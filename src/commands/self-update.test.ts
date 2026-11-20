@@ -71,7 +71,12 @@ describe('self update', () => {
     expect(updateCommand('npm-global', '8.1.0', null)).toBe('npm install -g @seomator/seo-audit@8.1.0');
     expect(updateCommand('npx', '8.1.0', null)).toBe('npx -y @seomator/seo-audit@latest <command>');
     expect(updateCommand('other-global', '8.1.0', '/Users/a/Library/pnpm/global/5/node_modules/@seomator/seo-audit')).toBe('pnpm add -g @seomator/seo-audit@latest');
-    expect(updateCommand('project', '8.1.0', '/work/site/node_modules/@seomator/seo-audit')).toBe('cd /work/site && npm install @seomator/seo-audit@8.1.0');
+    expect(updateCommand('project', '8.1.0', '/work/site/node_modules/@seomator/seo-audit')).toBe("cd '/work/site' && npm install @seomator/seo-audit@8.1.0");
+  });
+
+  it('quotes a project path, so a hint an agent runs stays one argument', () => {
+    expect(updateCommand('project', '8.1.0', "/work/a b; rm -rf ~/'x/node_modules/@seomator/seo-audit"))
+      .toBe("cd '/work/a b; rm -rf ~/'\\''x' && npm install @seomator/seo-audit@8.1.0");
   });
 });
 

@@ -39,6 +39,9 @@ import {
   type CopyState,
 } from '../update/skill-install.js';
 import { compareVersions } from '../update/version.js';
+import { shellQuote } from '../update/shell-quote.js';
+
+export { shellQuote };
 
 export interface SkillInstallOptions {
   project?: boolean;
@@ -62,11 +65,6 @@ export interface SkillPathResult {
   command?: string;
   backup?: string;
   from?: string;
-}
-
-/** Quote a path for a POSIX shell, so a pasted command works with spaces */
-export function shellQuote(value: string): string {
-  return `'${value.replace(/'/g, `'\\''`)}'`;
 }
 
 function replaceCommand(dir: string): string {
@@ -124,9 +122,7 @@ function skippedResult(dir: string, state: CopyState): SkillPathResult {
       path: dir,
       outcome: 'skipped',
       code: 'skill-migration-required',
-      message: state.dirty
-        ? `${dir} is a git checkout with uncommitted changes. Commit or stash them, then replace it.`
-        : `${dir} is a git checkout (installed by another tool).`,
+      message: `${dir} is a git checkout (installed by another tool). Replacing it moves the whole folder, history and any uncommitted changes, to a backup.`,
       command: replaceCommand(dir),
     };
   }
@@ -162,14 +158,18 @@ function updateCopy(
   replace: boolean
 ): SkillPathResult {
   const marker = { version: release.version, files: releaseHashes(release) };
-  const state = classifyCopy(real, release);
+  let state: CopyState;
+  try {
+    state = classifyCopy(real, release);
+  } catch (error) {
+    return { path: dir, outcome: 'failed', code: 'skill-update-failed', message: `Couldn't read ${dir}: ${error instanceof Error ? error.message : String(error)}` };
+  }
 
   if (state.kind === 'ours' && state.marker.version === release.version
     && Object.keys(state.marker.files).length === Object.keys(marker.files).length
     && Object.entries(marker.files).every(([file, hash]) => state.marker.files[file] === hash)) {
     return { path: dir, outcome: 'current', message: `Skill current: ${dir} (${release.version})` };
   }
-  if (state.kind === 'git' && state.dirty) return skippedResult(dir, state);
   const replaceable = state.kind === 'ours' || state.kind === 'matches-release' || state.kind === 'empty';
   if (!replaceable && !replace) return skippedResult(dir, state);
 

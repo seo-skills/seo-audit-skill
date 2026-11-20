@@ -118,11 +118,39 @@ describe('skill install', () => {
     expect(fs.readdirSync(path.dirname(agentsDir()))).toEqual(['seo-audit']);
   });
 
-  it('refuses even with --replace when the checkout has uncommitted changes', async () => {
+  it('never runs git in a checkout, so a hostile repo config cannot execute', async () => {
+    const project = path.join(world.cwd, '.claude', 'skills', 'seo-audit');
+    gitCopy(project);
+    const marker = path.join(world.root, 'fsmonitor-ran');
+    execFileSync('git', ['-C', project, 'config', 'core.fsmonitor', `touch ${marker}`]);
+    await runSkillUpdate({ json: true }, where());
+    expect(json()).toMatchObject({ code: 'skill-migration-required' });
+    out = [];
+    await runSkillInstall({ dir: project, replace: true, json: true }, where());
+    expect(json().skills[0].outcome).toBe('updated');
+    expect(fs.existsSync(marker)).toBe(false);
+  });
+
+  it('--replace keeps uncommitted changes, whole, in the backup', async () => {
     gitCopy(agentsDir(), true);
     await runSkillInstall({ dir: agentsDir(), replace: true, json: true }, where());
+    const [result] = json().skills;
+    expect(read(result.backup, 'SKILL.md')).toBe('edited skill');
+    expect(read(agentsDir(), 'SKILL.md')).toBe(SKILL_FILES['SKILL.md']);
+  });
+
+  it('does not follow a symlink or read an oversized file in a copy', async () => {
+    fs.mkdirSync(userDir(), { recursive: true });
+    fs.writeFileSync(path.join(userDir(), 'SKILL.md'), 'mine');
+    fs.symlinkSync('/dev/zero', path.join(userDir(), 'zero'));
+    await runSkillUpdate({ json: true }, where());
     expect(json()).toMatchObject({ code: 'skill-migration-required' });
-    expect(read(agentsDir(), 'SKILL.md')).toBe('edited skill');
+
+    fs.rmSync(path.join(userDir(), 'zero'));
+    fs.writeFileSync(path.join(userDir(), 'huge.md'), Buffer.alloc(2 * 1024 * 1024));
+    out = [];
+    await runSkillUpdate({ json: true }, where());
+    expect(json()).toMatchObject({ code: 'skill-migration-required' });
   });
 
   it('rejects --project with --dir before doing anything', async () => {

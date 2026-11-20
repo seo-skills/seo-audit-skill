@@ -9,6 +9,7 @@ import { findWebAssets } from '../dashboard/static.js';
 import { getVersion } from '../version.js';
 import { checkDisabled, openChannel, refresh, statusFrom } from '../update/check.js';
 import { findCopies, readMarker } from '../update/skill-paths.js';
+import { shellQuote } from '../update/shell-quote.js';
 
 export interface SelfDoctorOptions {
   verbose: boolean;
@@ -331,7 +332,7 @@ function checkSkills(): CheckResult[] {
         name: 'Agent skill',
         status: 'pass',
         message: `${copy.path}: version unknown (installed by another tool)`,
-        details: `To get updates: seomator skill install --dir '${copy.path}' --replace`,
+        details: `To get updates: seomator skill install --dir ${shellQuote(copy.path)} --replace`,
       };
     }
     if (marker.version !== current) {

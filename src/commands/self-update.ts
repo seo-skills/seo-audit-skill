@@ -28,6 +28,7 @@ import {
   type InstallKind,
 } from '../update/install-kind.js';
 import { compareVersions, isValidVersion } from '../update/version.js';
+import { shellQuote } from '../update/shell-quote.js';
 
 export interface SelfUpdateOptions {
   check?: boolean;
@@ -93,7 +94,7 @@ export function updateCommand(kind: InstallKind, version: string, root: string |
     case 'other-global':
       return (root && otherGlobalManager(root)?.command) ?? `npm install -g ${PACKAGE_NAME}@${version}`;
     case 'project':
-      return root ? `cd ${projectOf(root)} && npm install ${PACKAGE_NAME}@${version}` : `npm install ${PACKAGE_NAME}@${version}`;
+      return root ? `cd ${shellQuote(projectOf(root))} && npm install ${PACKAGE_NAME}@${version}` : `npm install ${PACKAGE_NAME}@${version}`;
     case 'source':
       return `npm install -g ${PACKAGE_NAME}@${version}`;
   }

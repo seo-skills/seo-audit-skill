@@ -10,10 +10,9 @@
  */
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { execFileSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { getGlobalDir } from '../storage/paths.js';
-import { SKILL_MARKER, sha256Hex, type ReleaseManifest } from './manifest.js';
+import { SKILL_FILE_MAX_BYTES, SKILL_MARKER, SKILL_TOTAL_MAX_BYTES, sha256Hex, type ReleaseManifest } from './manifest.js';
 import { readMarker, type SkillMarkerData } from './skill-paths.js';
 
 /** Files an OS drops into folders on its own; never a user's edit */
@@ -27,16 +26,27 @@ export type CopyState =
   | { kind: 'matches-release' }
   /** Marker present, files changed, added or removed since */
   | { kind: 'modified'; files: string[] }
-  /** A git checkout, such as a clone made by `npx skills add` */
-  | { kind: 'git'; dirty: boolean }
+  /**
+   * A git checkout, such as a clone made by `npx skills add`. git is never run
+   * in it: a folder found under the current directory may come from a cloned
+   * repository, and its `.git/config` can name commands (`core.fsmonitor`,
+   * filter drivers) that `git status` would execute.
+   */
+  | { kind: 'git' }
   /** No marker and not a published release: installed by something else */
   | { kind: 'foreign' }
   /** An empty folder */
   | { kind: 'empty' };
 
-/** Every file under `dir` with its sha256, or null when there are too many to be a skill */
+/**
+ * Every file under `dir` with its sha256, or null when the folder cannot be a
+ * skill the CLI wrote: too many files, a file over the size caps, or anything
+ * that is not a plain file or folder. Symlinks are never followed, so a link
+ * to `/dev/zero` or to the rest of the disk is not read.
+ */
 export function hashFolder(dir: string): Map<string, string> | null {
   const hashes = new Map<string, string>();
+  let total = 0;
   const walk = (folder: string, prefix: string): boolean => {
     for (const entry of fs.readdirSync(folder, { withFileTypes: true })) {
       if (OS_LITTER.has(entry.name)) continue;
@@ -44,11 +54,15 @@ export function hashFolder(dir: string): Map<string, string> | null {
       const full = path.join(folder, entry.name);
       if (entry.isDirectory()) {
         if (!walk(full, relative)) return false;
-      } else {
-        if (relative === SKILL_MARKER) continue;
-        hashes.set(relative, sha256Hex(fs.readFileSync(full)));
-        if (hashes.size > MAX_SCANNED_FILES) return false;
+        continue;
       }
+      if (!entry.isFile()) return false;
+      if (relative === SKILL_MARKER) continue;
+      const { size } = fs.lstatSync(full);
+      total += size;
+      if (size > SKILL_FILE_MAX_BYTES || total > SKILL_TOTAL_MAX_BYTES) return false;
+      hashes.set(relative, sha256Hex(fs.readFileSync(full)));
+      if (hashes.size > MAX_SCANNED_FILES) return false;
     }
     return true;
   };
@@ -71,19 +85,10 @@ export function releaseHashes(release: ReleaseManifest): Record<string, string> 
   return Object.fromEntries(release.skill.files.map((file) => [file.path, file.sha256]));
 }
 
-/** Uncommitted changes in a git checkout; when git cannot say, assume there are */
-function gitDirty(dir: string): boolean {
-  try {
-    return execFileSync('git', ['-C', dir, 'status', '--porcelain'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() !== '';
-  } catch {
-    return true;
-  }
-}
-
 /** What is in an existing skill folder, and so what may be done to it */
 export function classifyCopy(dir: string, release: ReleaseManifest | null): CopyState {
   if (!fs.existsSync(dir)) return { kind: 'empty' };
-  if (fs.existsSync(path.join(dir, '.git'))) return { kind: 'git', dirty: gitDirty(dir) };
+  if (fs.existsSync(path.join(dir, '.git'))) return { kind: 'git' };
   const files = hashFolder(dir);
   if (files === null) return { kind: 'foreign' };
   const marker = readMarker(dir);

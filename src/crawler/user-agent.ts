@@ -10,7 +10,7 @@
 
 /** Identity used when the config does not override it */
 export const DEFAULT_USER_AGENT =
-  'SEOmatorBot/3.0 (+https://github.com/seo-skills/seo-audit-skill)';
+  'SEOmatorBot/3.0 (+https://www.npmjs.com/package/@seomator/seo-audit)';
 
 /**
  * User-Agent for the mobile-parity render.
@@ -22,7 +22,7 @@ export const DEFAULT_USER_AGENT =
  */
 export const MOBILE_USER_AGENT =
   'Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) ' +
-  'Chrome/120.0.0.0 Mobile Safari/537.36 SEOmatorBot/3.0 (+https://github.com/seo-skills/seo-audit-skill)';
+  'Chrome/120.0.0.0 Mobile Safari/537.36 SEOmatorBot/3.0 (+https://www.npmjs.com/package/@seomator/seo-audit)';
 
 let currentUserAgent = DEFAULT_USER_AGENT;
 

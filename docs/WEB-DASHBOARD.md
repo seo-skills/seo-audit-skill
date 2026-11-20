@@ -187,7 +187,7 @@ cookie.
 ```
 Port 7360 is in use.
   Try: seomator serve --port 7361
-  See: https://github.com/seo-skills/seo-audit-skill/blob/main/docs/WEB-DASHBOARD.md#port-in-use
+  See: https://www.npmjs.com/package/@seomator/seo-audit#port-in-use
 ```
 
 `serve` exits with code 1. Pass another `--port`, or `--port 0` to take any free

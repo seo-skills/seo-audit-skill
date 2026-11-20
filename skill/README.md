@@ -74,5 +74,5 @@ Claude will provide:
 ## Links
 
 - **npm**: https://www.npmjs.com/package/@seomator/seo-audit
-- **GitHub**: https://github.com/seo-skills/seo-audit-skill
+- **Downloads and updates**: https://downloads.seomator.com/index.html
 - **Web UI**: https://seomator.com/free-seo-audit-tool

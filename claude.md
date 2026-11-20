@@ -35,6 +35,10 @@ The `package.json` serves **both** the npm CLI package and the Electron desktop 
 4. `npm pack --dry-run` → confirm only `dist/` files + README + package.json
 5. `npm publish --access public`
 6. The `prepublishOnly` script auto-runs `npm run build` before publish
+7. `npm run release:assets -- prepare`, then `-- promote <version>`: publishes the
+   skill, source archive and signed `latest.json` to downloads.seomator.com. Skip it
+   and `seomator skill install` reports `skill-not-published` for the new version.
+   Setup, rollback and the leaked-key runbook: `docs/RELEASING.md`
 
 Published as `@seomator/seo-audit` on npm. Current version: **8.0.1**.
 

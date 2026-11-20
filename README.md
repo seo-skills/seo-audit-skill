@@ -11,6 +11,8 @@
 
 > **Prefer a web interface?** Try our [Free SEO Audit Tool](https://seomator.com/free-seo-audit-tool) for a visual, browser-based SEO analysis.
 
+> **Downloads and updates:** [downloads.seomator.com](https://downloads.seomator.com/index.html) · [npm](https://www.npmjs.com/package/@seomator/seo-audit). Update an install with `seomator self update`.
+
 ## Where SEOmator fits
 
 SEOmator is an SEO audit you can automate and trust the answer of.
@@ -87,11 +89,34 @@ seomator audit https://example.com
 
 > **Note:** The CLI automatically uses your system Chrome, Chromium, or Edge browser for Core Web Vitals measurement (`--cwv`). No additional browser installation is required if you have Chrome installed.
 
-### From source
+### Update
 
 ```bash
-git clone https://github.com/seo-skills/seo-audit-skill.git
-cd seo-audit-skill
+seomator self update          # the CLI, and every seo-audit skill copy it installed
+seomator self update --check  # only report: exit 0 current, 1 an update exists, 2 could not check
+```
+
+A global npm install is updated in place. Installed another way (npx, pnpm, yarn, Volta, Bun, a project dependency, a source checkout), `self update` prints the exact command to run instead.
+
+### Update check and privacy
+
+Once a day, in the background, the CLI asks `https://downloads.seomator.com/latest.json` whether a newer version exists, and prints one line on the terminal when one does. The request carries the CLI version, the operating system and how SEOmator was installed (`seomator-cli/8.1.0 (darwin; installed)`), plus the IP address every request reveals. Nothing about your audits is sent. It never runs in CI, and a command never waits for it.
+
+Turn it off with either:
+
+```bash
+seomator config update.check false --global
+export SEOMATOR_NO_UPDATE_CHECK=1   # NO_UPDATE_NOTIFIER=1 and DO_NOT_TRACK=1 work too
+```
+
+### From source
+
+The source archive for each release is on [downloads.seomator.com](https://downloads.seomator.com/index.html). It is for building, not contributing: it has no git history and no remote.
+
+```bash
+curl -fsSLO https://downloads.seomator.com/source/seomator-latest-source.tar.gz
+tar xzf seomator-latest-source.tar.gz
+cd seomator-*/
 npm install
 npm run build
 
@@ -114,13 +139,16 @@ The desktop app provides a visual audit dashboard with real-time progress stream
 ### Running
 
 ```bash
-# From source
-git clone https://github.com/seo-skills/seo-audit-skill.git
-cd seo-audit-skill
+# From the source archive
+curl -fsSLO https://downloads.seomator.com/source/seomator-latest-source.tar.gz
+tar xzf seomator-latest-source.tar.gz
+cd seomator-*/
 npm install
 npm run rebuild:electron   # Compile native module for Electron
 npm run electron:dev                          # Launch with hot reload
 ```
+
+No build needed for the same screens in a browser: `npx -y @seomator/seo-audit@latest serve`.
 
 ### Building
 
@@ -341,6 +369,26 @@ Check system setup and dependencies.
 seomator self doctor -v          # Verbose diagnostics
 ```
 
+## Dashboard troubleshooting
+
+The `seomator serve` error messages link here.
+
+#### Port in use
+
+`Port 7360 is in use.` Pass another `--port`, or `--port 0` to take any free port.
+
+#### Missing web assets
+
+The dashboard UI ships in the package as `dist/web`. In an installed package, reinstall: `npm install -g @seomator/seo-audit`. In a source checkout, build it with `npm run web:build`; until then `serve` answers `/api` only.
+
+#### Data directory
+
+`Cannot use the data directory …` means `SEOMATOR_HOME` (default `~/.seomator`) is not writable. Point it at a writable folder: `SEOMATOR_HOME=/tmp/seomator seomator serve`.
+
+#### Startup
+
+`Could not start the dashboard:` is followed by the reason. Run `seomator self doctor -v`, and start with `--verbose` to log one line per request.
+
 ## Exit Codes
 
 | Code | Meaning |
@@ -349,6 +397,8 @@ seomator self doctor -v          # Verbose diagnostics
 | 1 | A gate failed: the score is below `--fail-under`, a `fail_ci` rule failed, a `fail_ci` rule could not be measured, or a crawl measured less than `--min-coverage`. The last line on stderr says which |
 | 2 | The command could not do its job: bad flag, invalid config, unreachable URL, a start page that stays rate-limited |
 | 130 | The run was cancelled (Ctrl-C or SIGTERM) |
+
+`seomator self update --check` uses `1` for "an update is available".
 
 Gate a build on the rules that matter to you, whatever the score:
 
@@ -1012,8 +1062,13 @@ Use SEOmator directly in [Claude Code](https://claude.ai/claude-code) as an AI s
 ### Setup
 
 ```bash
-npx skills add seo-skills/seo-audit-skill
+npm install -g @seomator/seo-audit
+seomator skill install
 ```
+
+This installs the skill that matches your CLI into `~/.claude/skills/seo-audit/` (`--project` puts it in `./.claude/skills/`, `--dir <path>` anywhere else). `seomator self update` keeps the CLI and the skill in step; `seomator skill update` updates the skill alone. A copy installed another way, such as a git clone, is left alone, and the command prints how to replace it with a backup kept.
+
+`npx skills add seo-skills/seo-audit-skill` also works.
 
 ### Usage
 

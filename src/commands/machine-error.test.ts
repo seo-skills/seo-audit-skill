@@ -126,7 +126,7 @@ describe('5.0.0 — errors exit 2, matching audit', () => {
     const { readFileSync } = await import('node:fs');
     const root = new URL('./', import.meta.url).pathname;
 
-    for (const file of ['analyze.ts', 'compare.ts', 'report.ts']) {
+    for (const file of ['analyze.ts', 'compare.ts', 'report.ts', 'skill.ts', 'self-update.ts']) {
       const text = readFileSync(root + file, 'utf8');
       const calls = (text.match(/emitCommandError\(\{/g) || []).length;
       const coded = (text.match(/exitCode: 2/g) || []).length;

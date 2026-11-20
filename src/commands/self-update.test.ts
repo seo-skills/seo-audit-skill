@@ -1,0 +1,95 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import { runSelfUpdate, updateCommand } from './self-update.js';
+import { runConfig } from './config.js';
+import { getVersion } from '../version.js';
+import { startChannel, tempWorld, type TestChannel } from '../update/test-channel.js';
+
+const saved = { ...process.env };
+const current = getVersion();
+let world: ReturnType<typeof tempWorld>;
+let channel: TestChannel;
+let out: string[];
+let err: string[];
+
+beforeEach(async () => {
+  world = tempWorld();
+  channel = await startChannel();
+  process.env = { ...saved, SEOMATOR_HOME: world.seomatorHome, ...channel.env() };
+  out = [];
+  err = [];
+  vi.spyOn(console, 'log').mockImplementation((...args) => void out.push(args.join(' ')));
+  vi.spyOn(console, 'error').mockImplementation((...args) => void err.push(args.join(' ')));
+  process.exitCode = 0;
+});
+
+afterEach(async () => {
+  vi.restoreAllMocks();
+  process.env = { ...saved };
+  process.exitCode = 0;
+  await channel.close();
+  world.cleanup();
+});
+
+describe('self update --check', () => {
+  it('exits 1 with the version and command when an update exists', async () => {
+    channel.publish('99.0.0', { serial: 1 });
+    await runSelfUpdate({ check: true, json: true });
+    const result = JSON.parse(out.join('\n'));
+    expect(result).toMatchObject({ current, latest: '99.0.0', status: 'available', kind: 'source', source: 'downloads', lastError: null });
+    expect(result.command).toBe('npm install -g @seomator/seo-audit@99.0.0');
+    expect(process.exitCode).toBe(1);
+  });
+
+  it('exits 0 when this is the latest', async () => {
+    channel.publish(current, { serial: 1 });
+    await runSelfUpdate({ check: true });
+    expect(out).toEqual([`SEOmator ${current} is the latest.`]);
+    expect(process.exitCode).toBe(0);
+  });
+
+  it('says so when this version is ahead of the published one', async () => {
+    channel.publish('0.0.1', { serial: 1 });
+    await runSelfUpdate({ check: true });
+    expect(out[0]).toBe(`You have ${current}; the published version is 0.0.1.`);
+    expect(process.exitCode).toBe(0);
+  });
+});
+
+describe('self update', () => {
+  it('gives a copy it cannot update in place the exact command, and exits 2', async () => {
+    channel.publish('99.0.0', { serial: 1 });
+    await runSelfUpdate({ json: true });
+    const result = JSON.parse(out.join('\n'));
+    expect(result).toMatchObject({ error: true, code: 'manual-update-required', exitCode: 2, details: { kind: 'source' } });
+    expect(result.hint).toBe('Run: npm install -g @seomator/seo-audit@99.0.0');
+    expect(process.exitCode).toBe(2);
+  });
+
+  it('has a command for every install kind', () => {
+    expect(updateCommand('npm-global', '8.1.0', null)).toBe('npm install -g @seomator/seo-audit@8.1.0');
+    expect(updateCommand('npx', '8.1.0', null)).toBe('npx -y @seomator/seo-audit@latest <command>');
+    expect(updateCommand('other-global', '8.1.0', '/Users/a/Library/pnpm/global/5/node_modules/@seomator/seo-audit')).toBe('pnpm add -g @seomator/seo-audit@latest');
+    expect(updateCommand('project', '8.1.0', '/work/site/node_modules/@seomator/seo-audit')).toBe('cd /work/site && npm install @seomator/seo-audit@8.1.0');
+  });
+});
+
+describe('update.check in config', () => {
+  it('is a global setting only', async () => {
+    await runConfig('update.check', 'false', { global: false, local: false, list: false });
+    expect(process.exitCode).toBe(2);
+    expect(err.join('\n')).toContain('Run: seomator config update.check false --global');
+  });
+
+  it('writes the global setting the check reads', async () => {
+    await runConfig('update.check', 'false', { global: true, local: false, list: false });
+    const settings = JSON.parse(fs.readFileSync(path.join(world.seomatorHome, 'settings.json'), 'utf8'));
+    expect(settings.update.check).toBe(false);
+  });
+
+  it('rejects a value other than true or false', async () => {
+    await runConfig('update.check', 'sometimes', { global: true, local: false, list: false });
+    expect(process.exitCode).toBe(2);
+  });
+});

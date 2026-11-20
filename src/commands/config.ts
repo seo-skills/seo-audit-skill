@@ -254,6 +254,21 @@ export async function runConfig(key: string | undefined, value: string | undefin
   }
 
   if (key && value) {
+    // The update check belongs to this machine, not to a project: a setting in
+    // a repo would switch it off for everyone who clones it
+    if (key === 'update' || key.startsWith('update.')) {
+      if (!options.global) {
+        console.error(chalk.red(`${key} is a global setting.`) + ` Run: seomator config ${key} ${value} --global`);
+        process.exitCode = 2;
+        return;
+      }
+      if (key !== 'update.check' || !['true', 'false'].includes(value)) {
+        console.error(chalk.red(`Unknown update setting: ${key} = ${value}.`) + ' The only one is update.check, true or false.');
+        process.exitCode = 2;
+        return;
+      }
+    }
+
     // Set value
     const settingsPath = options.global
       ? getGlobalSettingsPath()

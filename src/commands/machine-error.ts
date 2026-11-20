@@ -12,6 +12,8 @@ export interface CommandFailure {
   hint?: string;
   /** Process exit code. Defaults to 1, which is what these paths already used. */
   exitCode?: number;
+  /** Structured context for agents, such as one result per skill copy. JSON only. */
+  details?: Record<string, unknown>;
 }
 
 /**
@@ -29,7 +31,7 @@ export interface CommandFailure {
  * handle in one, and three of its error paths exited straight past it.
  */
 export function emitCommandError(failure: CommandFailure): void {
-  const { json, code, message, hint, exitCode = 1 } = failure;
+  const { json, code, message, hint, exitCode = 1, details } = failure;
 
   if (json) {
     console.log(
@@ -39,6 +41,8 @@ export function emitCommandError(failure: CommandFailure): void {
           code,
           message,
           ...(hint && { hint }),
+          ...(details && { details }),
+          exitCode,
           timestamp: new Date().toISOString(),
         },
         null,

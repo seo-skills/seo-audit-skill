@@ -7,6 +7,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`seomator self update`** updates a global npm install to the latest
+  version, then updates every copy of the seo-audit skill it installed.
+  Installed another way (npx, pnpm, yarn, Volta, Bun, a project dependency, a
+  source checkout, or on Windows), it prints the exact command instead.
+  `--check` only reports: exit 0 when current, 1 when an update exists, 2 when
+  it could not tell. `--json` prints one document with a stable error code.
+- **`seomator skill install` and `seomator skill update`** install the skill
+  that matches the running CLI, from downloads.seomator.com, checked against a
+  signed manifest before anything is written. A copy the CLI did not install
+  (a git clone from `npx skills add`, say) or one with local edits is left
+  alone; `skill install --dir <path> --replace` replaces it and keeps a backup
+  in `~/.seomator/skill-backups/`.
+- **A once-a-day update check.** In the background, never delaying a command,
+  the CLI asks `https://downloads.seomator.com/latest.json` whether a newer
+  version exists, and prints one line on the terminal at most once a day when
+  one does. The request carries the CLI version, the OS and the install kind.
+  It never runs in CI. Turn it off with
+  `seomator config update.check false --global`, `SEOMATOR_NO_UPDATE_CHECK=1`,
+  `NO_UPDATE_NOTIFIER=1` or `DO_NOT_TRACK=1`.
+- **`seomator self doctor`** shows the version against the latest one, and
+  each installed skill copy with its version.
+- **`npm run release:assets`** (maintainers) publishes a release to
+  downloads.seomator.com; see `docs/RELEASING.md`.
+
+### Changed
+
+- **The crawler's User-Agent** now links to the npm page:
+  `SEOmatorBot/3.0 (+https://www.npmjs.com/package/@seomator/seo-audit)`.
+  A firewall rule matching the old GitHub URL needs updating.
+- **Links to the GitHub repository** in the docs, the skill and `package.json`
+  `homepage` now point at the npm page or downloads.seomator.com. `serve`'s
+  error messages link to the README's new "Dashboard troubleshooting" section.
+
 ## [8.0.1] - 2026-11-19
 
 ### Changed

@@ -32,19 +32,15 @@ The CLI runs the audits. The skill is a `SKILL.md` file that tells the agent whe
    npm install -g @seomator/seo-audit
    ```
 
-2. Install the skill from the GitHub repository with the [`skills`](https://github.com/vercel-labs/skills) CLI:
+2. Install the skill that matches the CLI:
 
    ```bash
-   npx skills add seo-skills/seo-audit-skill
+   seomator skill install
    ```
 
-   It asks which agents to install the skill for. To install it for Claude Code in every project, with no prompts:
+   It goes to `~/.claude/skills/seo-audit/`, for Claude Code in every project. `--project` installs into `./.claude/skills/` instead, and `--dir <path>` into any folder another agent reads. The files come from downloads.seomator.com and are checked against a signed manifest before anything is written. `seomator self update` later updates the CLI and every copy it installed; `seomator skill update` updates the skill alone.
 
-   ```bash
-   npx skills add seo-skills/seo-audit-skill --skill seo-audit -g -a claude-code -y
-   ```
-
-   The skill is the repository's root `SKILL.md`, named `seo-audit`. For Claude Code it goes to `.claude/skills/` in the current project, or to `~/.claude/skills/` with `-g`. For another agent, pass its name to `-a`, for example `cursor` or `codex`.
+   For another agent, the [`skills`](https://github.com/vercel-labs/skills) CLI also works: `npx skills add seo-skills/seo-audit-skill -a cursor` (or `codex`). A copy installed that way is left alone by `skill update`, which prints the command to replace it.
 
 3. Start a new agent session, then ask in plain language:
 
@@ -80,14 +76,15 @@ Checking system setup...
 All 7 checks passed. Ready to audit!
 ```
 
-`npx skills list` shows `seo-audit` among the installed skills. Add `-g` to list a global install.
+`seomator self doctor` lists each installed copy of the skill and its version, and warns when it does not match the CLI.
 
 ### Troubleshooting
 
 - **`seomator: command not found`.** The global install failed, or npm's global bin directory is not on `PATH`. Run `npm install -g @seomator/seo-audit` again and read its output.
 - **`self doctor` says Node.js is too old.** SEOmator needs 20.18.1 or later.
 - **No browser found.** Install Chrome, or run `npx playwright install chromium`. Or audit without `--cwv` and accept that the browser checks report unmeasured.
-- **The agent does not use the skill.** Check that `npx skills list` shows it, then start a new session.
+- **The agent does not use the skill.** Check that `seomator self doctor` lists it, then start a new session.
+- **`skill install` says a skill already exists elsewhere.** An older copy (often a git clone from `npx skills add`) is in another skills folder. Run the `seomator skill install --dir '<path>' --replace` command it prints: the old copy moves to `~/.seomator/skill-backups/` and the matching skill takes its place.
 - **The agent runs `seomator init` and no `seomator.toml` appears.** The skill tells the agent to create a config when the project has none. Plain `seomator init` asks questions, and with no terminal attached it exits 0 without writing a file. Use `seomator init -y`. An audit does not need a config file.
 
 ## Run an audit and read the report
@@ -257,7 +254,26 @@ All 7 checks passed. Ready to audit!
    | `2` | The command line was rejected before anything ran: a URL without a scheme, an unknown flag, a bad `--format` value | Empty. The reason is on stderr, starting `error:` |
    | `130` | Cancelled | An `aborted` error document, or nothing |
 
-   Exit `1` always means a gate failed. Exit `2` with empty stdout and an `error:` line on stderr is a usage error, not a failed site.
+   Exit `1` always means a gate failed, except for `seomator self update --check`, where it means an update is available. Exit `2` with empty stdout and an `error:` line on stderr is a usage error, not a failed site.
+
+   The update and skill commands (`self update`, `skill install`, `skill update`, each with `--json`) use exit `2` with one of these codes:
+
+   | Code | Meaning |
+   |------|---------|
+   | `update-check-failed` | Neither downloads.seomator.com nor npm said what the latest version is |
+   | `manual-update-required` | This copy is not a global npm install (npx, pnpm, yarn, Volta, Bun, a project, a source checkout, or Windows); `hint` has the command |
+   | `npm-install-failed` | npm failed; the install may be partial. `details` has npm's exit code and prefix |
+   | `skill-not-installed` | No skill copy found; `details.searched` lists where it looked |
+   | `skill-not-published` | No skill is published for this version yet; the installed skill keeps working |
+   | `skill-exists-elsewhere` | Another copy exists; installing would load two |
+   | `skill-migration-required` | A copy was installed by another tool, such as a git clone; `details.skills[].command` replaces it with a backup |
+   | `skill-modified` | A copy has local edits; replacing it backs them up first |
+   | `skill-verify-failed` | A downloaded file or manifest failed its signature or hash; nothing was written |
+   | `skill-update-failed` | The download failed; nothing was written |
+   | `skill-swap-failed` | Writing the new copy failed; the old copy was restored |
+   | `usage` | Conflicting or missing options |
+
+   `self update` exits `0` once the CLI is updated, and reports each skill copy in `skills` (`updated`, `current`, `skipped`, `failed`) without failing on them.
 
 3. On exit `2`, read the error. Under `--format json`:
 

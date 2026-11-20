@@ -15,7 +15,8 @@ re-signed. The desktop app is not published to npm; only the CLI is.
 - A clone of the repository with dependencies installed:
 
   ```bash
-  git clone https://github.com/seo-skills/seo-audit-skill.git
+  curl -fsSLO https://downloads.seomator.com/source/seomator-latest-source.tar.gz
+  tar xzf seomator-latest-source.tar.gz
   cd seo-audit-skill
   npm install
   ```

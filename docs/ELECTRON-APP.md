@@ -134,9 +134,48 @@ re-signed, and only the scripts re-sign it.
 `SEOmator.app/Contents/Resources/app.asar.unpacked/node_modules/better-sqlite3/build/Release/`,
 because native modules cannot load from inside an asar file.
 
-`electron-builder.yml` configures no signing identity and no notarization, so a
-build is not ready to hand out: macOS Gatekeeper warns when it is opened on
-another Mac.
+### Sign and notarize the macOS app
+
+`electron:dist:mac` signs the app with a Developer ID Application certificate
+under the hardened runtime (`electron/resources/entitlements.mac.plist`). The
+certificate and its private key must be in the login keychain:
+
+```bash
+security find-identity -v -p codesigning   # must list a "Developer ID Application" identity
+```
+
+electron-builder finds it on its own. With more than one, name the one to use:
+`CSC_NAME="<the name after 'Developer ID Application: '>"`.
+
+If it is listed but not as valid, Apple's Developer ID G2 intermediate is
+missing: install `https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer`.
+The first build asks whether `codesign` may use the key; choose Always Allow.
+On a machine without the certificate the build fails (`forceCodeSigning`)
+rather than producing an unsigned app; build unsigned on purpose with
+`npx electron-builder --mac -c.mac.identity=null -c.mac.forceCodeSigning=false`.
+
+`A timestamp was expected but was not found` is Apple's timestamp server
+failing under a burst of signing requests. Run `npx electron-builder --mac
+--publish never` again; the compiled app is reused.
+
+A signed app still needs notarization before another Mac opens it without a
+warning. electron-builder notarizes when Apple credentials are in the
+environment, and skips it otherwise. The recommended credential is an App Store
+Connect API key (Users and Access → Integrations → Team Keys):
+
+```bash
+APPLE_API_KEY=~/path/AuthKey_XXXX.p8 APPLE_API_KEY_ID=XXXX APPLE_API_ISSUER=<issuer uuid> \
+  npm run electron:dist:mac
+```
+
+Check the result:
+
+```bash
+codesign --verify --deep --strict --verbose=2 release/mac-universal/SEOmator.app
+spctl --assess --type execute -vv release/mac-universal/SEOmator.app   # "accepted, source=Notarized Developer ID"
+```
+
+Before notarization `spctl` answers `rejected (Unnotarized Developer ID)`.
 
 ### Regenerate the app icon
 

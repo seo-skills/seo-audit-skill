@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Hardened-runtime exceptions for the signed desktop app.
+
+  Notarization requires the hardened runtime; these two exceptions are what
+  Electron's V8 needs under it to compile JavaScript. Nothing else is granted:
+  no library-validation exception (electron-builder signs better-sqlite3's
+  .node with the same identity) and no sandbox (the app writes ~/.seomator
+  and launches a browser for Core Web Vitals).
+-->
+<plist version="1.0">
+<dict>
+  <key>com.apple.security.cs.allow-jit</key>
+  <true/>
+  <key>com.apple.security.cs.allow-unsigned-executable-memory</key>
+  <true/>
+</dict>
+</plist>

@@ -3,6 +3,35 @@
 Deferred work, with the context needed to pick it up later. Items are added by review
 passes; nothing here is lost scope, it is scope that was consciously not taken.
 
+## From the GitHub-independent updates review (2026-11-19)
+
+8.1.0 ships the update core, `self update`, `skill install|update`, the daily
+notice and the doctor row. The rest of that work is here.
+
+- **P2 — Update status agents can read.** `<update/>` in the `llm` report, an
+  `update` key in `--format json`, the status object on MCP `audit_url` and
+  `audit_status`. From the local cache only; absent under CI and VITEST so
+  existing output tests stay byte-stable; never stored.
+- **P2 — Dashboard update status.** `/api/update-status` (token-protected, cache
+  only) and a quiet `ui/components/UpdateStatus.tsx` in the header toolbar, polled
+  every 30 minutes; `serve` refreshes the cache every 24 h. One line in
+  DESIGN.md "Components".
+- **P2 — Docs mirror.** `release-assets` uploads rendered `docs/` per release and
+  a `docs/latest/` alias, so error hints keep working without the GitHub
+  repository. Depends on where the docs should live.
+- **P2 — Desktop installers and in-app update** (Phase 2 of the plan): a
+  packaging spike first (Developer ID certificate, a universal signed and
+  notarized DMG, both render paths in a packaged app from a clean account).
+- **P3 — `release-assets --resign`** for the leaked-key runbook: re-upload
+  only the manifest envelopes with a new key and purge them.
+- **P3 — A real Windows VM run of `self update`.** Until then Windows prints
+  the npm command (`manual-update-required`).
+- **P3 — Release orchestrator.** One `npm run release` for version, publish,
+  prepare and promote.
+- **P3 — Per-version adoption analytics** (a Worker on `latest.json`); npm's
+  per-version downloads API covers the success metric for now.
+- **P3 — Windows code signing**, before any Windows desktop auto-update.
+
 ## From the design-system review (2026-09-03)
 
 ### P1 — must land before Release 2 of the design plan

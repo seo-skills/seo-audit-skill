@@ -39,6 +39,7 @@
     "gen:tokens": "node scripts/gen-tokens.mjs",
     "check:tokens": "node scripts/gen-tokens.mjs --check",
     "check:docs": "node scripts/sync-docs.mjs --check",
+    "release:assets": "node scripts/release-assets.mjs",
     "web:build": "vite build -c vite.web.config.ts",
     "web:dev": "concurrently -n api,web -c blue,green \"node --watch dist/cli.js serve --port 7360 --no-open\" \"vite -c vite.web.config.ts\""
   },
@@ -73,7 +74,7 @@
   "bugs": {
     "url": "https://github.com/seo-skills/seo-audit-skill/issues"
   },
-  "homepage": "https://github.com/seo-skills/seo-audit-skill#readme",
+  "homepage": "https://www.npmjs.com/package/@seomator/seo-audit",
   "engines": {
     "node": ">=20.18.1"
   },

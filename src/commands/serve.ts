@@ -15,9 +15,11 @@ import { getAuditsDatabase, closeAuditsDatabase } from '../storage/audits-db/ind
 import { getGlobalDir } from '../storage/paths.js';
 import { getVersion } from '../version.js';
 import { tildePath } from '../dashboard/api.js';
+import { emitNotice } from '../update/check.js';
 
 /** Where the docs for a given failure live */
-const DOCS = 'https://github.com/seo-skills/seo-audit-skill/blob/main/docs/WEB-DASHBOARD.md';
+// The README's dashboard troubleshooting headings, as the npm page renders them
+const DOCS = 'https://www.npmjs.com/package/@seomator/seo-audit';
 
 export interface ServeOptions {
   port: number;
@@ -168,6 +170,8 @@ export async function runServe(options: ServeOptions): Promise<void> {
   console.log(chalk.dim(`  Agents: read it from ${tildePath(getServeFilePath())}, send it as X-SEOmator-Token.`));
   console.log(chalk.dim('  Press Ctrl-C to stop.'));
   console.log();
+  // It runs for hours, so the update notice comes now rather than at exit
+  if (process.stderr.isTTY) emitNotice('serve');
 
   if (options.open && assets.available) openBrowser(url);
 

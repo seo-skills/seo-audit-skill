@@ -6,6 +6,10 @@ import * as os from 'os';
 import { fileURLToPath } from 'url';
 import { getGlobalDir, getAuditsDbPath } from '../storage/paths.js';
 import { findWebAssets } from '../dashboard/static.js';
+import { getVersion } from '../version.js';
+import { checkDisabled, openChannel, refresh, statusFrom } from '../update/check.js';
+import { findCopies, readMarker } from '../update/skill-paths.js';
+import { shellQuote } from '../update/shell-quote.js';
 
 export interface SelfDoctorOptions {
   verbose: boolean;
@@ -273,6 +277,72 @@ function checkPermissions(): CheckResult {
 }
 
 /**
+ * Check this version against the newest published one.
+ *
+ * Asks downloads.seomator.com now (3 s at most) rather than trusting the
+ * daily cache, and says why when it cannot tell.
+ */
+async function checkVersion(): Promise<CheckResult> {
+  const current = getVersion();
+  const disabled = checkDisabled();
+  if (disabled) {
+    const why = { ci: 'CI is set', test: 'under a test runner', env: 'turned off by an environment variable', setting: 'update.check is false' }[disabled];
+    return { name: 'Version', status: 'pass', message: `SEOmator ${current} (update check off: ${why})` };
+  }
+  try {
+    const { cache } = await refresh(openChannel());
+    const status = statusFrom(cache, current, false);
+    switch (status.status) {
+      case 'current':
+        return { name: 'Version', status: 'pass', message: `SEOmator ${current} is the latest` };
+      case 'ahead':
+        return { name: 'Version', status: 'pass', message: `SEOmator ${current} (the published version is ${status.latest})` };
+      case 'available':
+        return { name: 'Version', status: 'warn', message: `SEOmator ${status.latest} is out (you have ${current}). Run: seomator self update` };
+      case 'withdrawn':
+        return { name: 'Version', status: 'warn', message: `SEOmator ${current} was withdrawn. Run: seomator self update` };
+      default:
+        return {
+          name: 'Version',
+          status: 'warn',
+          message: `SEOmator ${current}; couldn't check for updates: ${status.lastError?.detail ?? 'no answer'}`,
+        };
+    }
+  } catch (error) {
+    return { name: 'Version', status: 'warn', message: `SEOmator ${current}; couldn't check for updates: ${error instanceof Error ? error.message : String(error)}` };
+  }
+}
+
+/**
+ * One row per installed copy of the seo-audit skill.
+ *
+ * A copy the CLI installed carries a marker with its version, so a CLI
+ * updated with plain `npm i -g` shows here as a skill left behind.
+ */
+function checkSkills(): CheckResult[] {
+  const current = getVersion();
+  const { copies } = findCopies();
+  if (copies.length === 0) {
+    return [{ name: 'Agent skill', status: 'pass', message: 'Not installed', details: 'Run `seomator skill install` to add it to Claude Code' }];
+  }
+  return copies.map((copy) => {
+    const marker = readMarker(copy.real);
+    if (!marker) {
+      return {
+        name: 'Agent skill',
+        status: 'pass',
+        message: `${copy.path}: version unknown (installed by another tool)`,
+        details: `To get updates: seomator skill install --dir ${shellQuote(copy.path)} --replace`,
+      };
+    }
+    if (marker.version !== current) {
+      return { name: 'Agent skill', status: 'warn', message: `${copy.path} is ${marker.version}; SEOmator is ${current}. Run: seomator skill update` };
+    }
+    return { name: 'Agent skill', status: 'pass', message: `${copy.path} (${marker.version})` };
+  });
+}
+
+/**
  * Print a check result
  */
 function printResult(result: CheckResult, verbose: boolean): void {
@@ -316,6 +386,8 @@ export async function runSelfDoctor(options: SelfDoctorOptions): Promise<void> {
     checkLocalConfig(),
     checkPermissions(),
     checkWebAssets(),
+    await checkVersion(),
+    ...checkSkills(),
   ];
 
   for (const check of checks) {

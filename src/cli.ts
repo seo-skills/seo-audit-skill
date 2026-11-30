@@ -25,6 +25,9 @@ import {
   runSelfDoctor,
   runExplain,
 } from './commands/index.js';
+import { runSelfUpdate } from './commands/self-update.js';
+import { runSkillInstall, runSkillUpdate } from './commands/skill.js';
+import { installUpdateCheck, runRefreshCommand } from './update/check.js';
 
 /**
  * Validate that a string is a URL the crawler can actually fetch.
@@ -350,6 +353,42 @@ selfCommand
   .description('Check system setup and dependencies')
   .option('-v, --verbose', 'Show detailed output', false)
   .action(runSelfDoctor);
+
+selfCommand
+  .command('update')
+  .description('Update SEOmator and the seo-audit skill to the latest version')
+  .option('--check', 'Only report: exit 0 when current, 1 when an update exists, 2 when the check failed', false)
+  .option('--json', 'Output as JSON', false)
+  .action(runSelfUpdate);
+
+// Started in the background by the daily update check; not for people
+selfCommand
+  .command('__refresh-update-cache', { hidden: true })
+  .action(runRefreshCommand);
+
+// Skill command: the agent skill that drives this CLI
+const skillCommand = program
+  .command('skill')
+  .description('Install or update the seo-audit agent skill for this version');
+
+skillCommand
+  .command('install')
+  .description('Install the seo-audit skill (default: ~/.claude/skills/seo-audit)')
+  .option('--project', 'Install into ./.claude/skills/seo-audit instead', false)
+  .option('--dir <path>', 'Install into this folder instead')
+  .option('--replace', 'Replace a copy installed by another tool, keeping a backup', false)
+  .option('--json', 'Output as JSON', false)
+  .action((options) => runSkillInstall(options));
+
+skillCommand
+  .command('update')
+  .description('Update every installed copy of the skill to match this version')
+  .option('--dir <path>', 'Update only this folder')
+  .option('--json', 'Output as JSON', false)
+  .action((options) => runSkillUpdate(options));
+
+// Once a day, in the background: learn whether a newer version exists
+installUpdateCheck();
 
 try {
   program.parse();

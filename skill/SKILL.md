@@ -16,7 +16,7 @@ SEOmator is a command-line auditor. Point it at a URL and it fetches the page (o
 ## Links
 
 * SEOmator npm package: [npmjs.com/package/@seomator/seo-audit](https://www.npmjs.com/package/@seomator/seo-audit)
-* GitHub repository: [github.com/seo-skills/seo-audit-skill](https://github.com/seo-skills/seo-audit-skill)
+* Downloads and updates: [downloads.seomator.com](https://downloads.seomator.com/index.html)
 * Web UI: [seomator.com/free-seo-audit-tool](https://seomator.com/free-seo-audit-tool)
 
 ## Coverage
@@ -488,6 +488,16 @@ nor against the site — you cannot score what you did not measure. This is why:
 Once the fixes are in, tell the user what changed and which issue each change resolves. Independent fixes can be split into separate tasks and handed to sub-agents in parallel.
 
 ## Troubleshooting
+
+### A flag in this skill is unknown, or an update is available
+
+This skill matches one CLI version. Check whether a newer one exists:
+
+```bash
+seomator self update --check   # exit 0: current, 1: an update exists, 2: could not check
+```
+
+Tell the user when an update is available, or when `seomator skill update` reports a copy that needs migrating. Do not run `seomator self update` or `--replace` yourself unless the user asks: both change their machine outside the project.
 
 ### `seomator: command not found`
 

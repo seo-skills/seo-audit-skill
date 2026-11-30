@@ -155,7 +155,7 @@ describe('Crawl-delay', () => {
 
 describe('robots.txt groups', () => {
   it('matches the product token, not any substring of the user-agent string', () => {
-    const ua = 'SEOmatorBot/3.0 (+https://github.com/seo-skills/seo-audit-skill)';
+    const ua = 'SEOmatorBot/3.0 (+https://www.npmjs.com/package/@seomator/seo-audit)';
     expect(new RobotsMatcher('User-agent: bot\nDisallow: /\n', ua).isAllowed('https://x.com/a')).toBe(true);
     expect(new RobotsMatcher('User-agent: seomator\nDisallow: /\n', ua).isAllowed('https://x.com/a')).toBe(false);
     expect(new RobotsMatcher('User-agent: SEOmatorBot\nCrawl-delay: 3\n', ua).crawlDelaySeconds).toBe(3);

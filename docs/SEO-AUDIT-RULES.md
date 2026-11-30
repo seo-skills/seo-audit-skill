@@ -1801,7 +1801,7 @@ seomator audit https://example.com -c core,perf,links
 
 - **CLI:** `npm install -g @seomator/seo-audit`
 - **npm:** https://www.npmjs.com/package/@seomator/seo-audit
-- **GitHub:** https://github.com/seo-skills/seo-audit-skill
+- **Downloads and updates:** https://downloads.seomator.com/index.html
 - **Web UI:** https://seomator.com/free-seo-audit-tool
 - **Schema Validator:** https://search.google.com/test/rich-results
 - **WCAG Guidelines:** https://www.w3.org/WAI/WCAG22/quickref/

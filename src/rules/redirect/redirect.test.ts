@@ -3,6 +3,8 @@ import { resourceBrokenRedirectRule } from './resource-broken.js';
 import { resourceLoopRedirectRule } from './resource-loop.js';
 import { resourceChainRedirectRule } from './resource-chain.js';
 import { brokenRedirectRule } from './broken.js';
+import { resourceRedirectRule } from './resource.js';
+import { mixedContentRule } from '../security/mixed-content.js';
 import { createTestContext } from '../test-context.js';
 import type { AssetInfo } from '../../types.js';
 
@@ -216,5 +218,18 @@ describe('brokenRedirectRule', () => {
 
   it('is not measured when no chain was recorded', async () => {
     expect((await run(200, [])).status).toBe('not-measured');
+  });
+});
+
+describe('resourceRedirectRule', () => {
+  const html = '<html><head><script src="http://cdn.example.com/app.js"></script></head><body><img src="http://example.com/a.png" alt="a"></body></html>';
+  const context = () => createTestContext(html, { url: 'https://example.com/' });
+
+  it('lists http resources on an https page but leaves the score to security-mixed-content', async () => {
+    const result = await resourceRedirectRule.run(context());
+    expect(result.status).toBe('pass');
+    expect(result.details?.totalHttpResources).toBe(2);
+    expect(result.details?.scoredBy).toBe('security-mixed-content');
+    expect((await mixedContentRule.run(context())).status).toBe('fail');
   });
 });

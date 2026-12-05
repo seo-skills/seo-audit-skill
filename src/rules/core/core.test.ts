@@ -13,6 +13,7 @@ import { canonicalExternalRule } from './canonical-external.js';
 import { robotsDirectiveMismatchRule } from './robots-directive-mismatch.js';
 import { createTestContext } from '../test-context.js';
 import { canonicalLoopRule } from './canonical-loop.js';
+import { canonicalConflictingRule } from './canonical-conflicting.js';
 
 /**
  * Create a mock AuditContext for testing
@@ -75,6 +76,25 @@ describe('Core SEO Rules', () => {
       expect(result.message).toContain('mismatch');
       expect(result.details?.htmlCanonical).toBe('https://example.com/page1');
       expect(result.details?.headerCanonical).toBe('https://example.com/page2');
+    });
+  });
+
+  describe('an HTML/Link header canonical conflict is scored once', () => {
+    const conflict = () =>
+      createContext('<html><head><link rel="canonical" href="https://example.com/page1"></head></html>', {
+        link: '<https://example.com/page2>; rel="canonical"',
+      });
+
+    it('core-canonical-conflicting fails it', async () => {
+      expect((await canonicalConflictingRule.run(conflict())).status).toBe('fail');
+      expect(canonicalConflictingRule.advisory).toBeFalsy();
+    });
+
+    it('core-canonical-header only notes it, as an advisory warning', async () => {
+      expect(canonicalHeaderRule.advisory).toBe(true);
+      const result = await canonicalHeaderRule.run(conflict());
+      expect(result.status).toBe('warn');
+      expect(result.message).toContain('scored under core-canonical-conflicting');
     });
   });
 

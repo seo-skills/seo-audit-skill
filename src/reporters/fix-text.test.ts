@@ -25,7 +25,7 @@ import { closeAuditsDatabase } from '../storage/audits-db/index.js';
 import { buildCategoryResult } from '../scoring.js';
 import { getRuleById } from '../rules/registry.js';
 import { createTestContext } from '../rules/test-context.js';
-import type { AuditContext, AuditResult, RuleResult } from '../types.js';
+import type { AuditContext, AuditResult, InboundEdge, RuleResult, SiteContext } from '../types.js';
 
 interface FixCase {
   ruleId: string;
@@ -41,6 +41,17 @@ interface FixCase {
 
 const PAGE = 'https://example.com/page';
 const page = (html: string, overrides: Partial<AuditContext> = {}) => createTestContext(html, { url: PAGE, ...overrides });
+
+/** A crawl in which `edges` point at PAGE */
+const inboundSite = (edges: InboundEdge[]): SiteContext => ({
+  entryUrl: 'https://example.com/',
+  pageCount: 3,
+  depthByUrl: new Map(),
+  inboundLinksByUrl: new Map([[PAGE, new Set(edges.map((edge) => edge.from))]]),
+  outboundLinksByUrl: new Map(),
+  inboundEdgesByUrl: new Map([[PAGE, edges]]),
+  normalize: (url) => url,
+});
 
 const CASES: FixCase[] = [
   {
@@ -157,6 +168,53 @@ const CASES: FixCase[] = [
     },
     fix: 'answers 200 without redirecting',
   },
+  {
+    ruleId: 'core-canonical-header',
+    offending: () =>
+      page('<html><head><link rel="canonical" href="https://example.com/page1"></head></html>', {
+        headers: { link: '<https://example.com/page2>; rel="canonical"' },
+      }),
+    corrected: () =>
+      page(`<html><head><link rel="canonical" href="${PAGE}"></head></html>`, { headers: { link: `<${PAGE}>; rel="canonical"` } }),
+    fix: 'core-canonical-conflicting scores the conflict',
+    withdrawn: 'reserve Link header for PDFs',
+  },
+  {
+    ruleId: 'core-canonical-conflicting',
+    offending: () =>
+      page('<html><head><link rel="canonical" href="https://example.com/page1"></head></html>', {
+        headers: { link: '<https://example.com/page2>; rel="canonical"' },
+      }),
+    corrected: () =>
+      page(`<html><head><link rel="canonical" href="${PAGE}"></head></html>`, { headers: { link: `<${PAGE}>; rel="canonical"` } }),
+    fix: 'HTTP Link header name the same URL',
+    withdrawn: 'sitemap',
+  },
+  {
+    ruleId: 'links-weak-inbound',
+    offending: () =>
+      page('<html></html>', {
+        site: inboundSite([
+          { from: 'https://example.com/', nofollow: false, anchor: 'Page', chrome: true },
+          { from: 'https://example.com/', nofollow: false, anchor: 'Our page', chrome: false },
+        ]),
+      }),
+    corrected: () =>
+      page('<html></html>', {
+        site: inboundSite([
+          { from: 'https://example.com/', nofollow: false, anchor: 'Page', chrome: true },
+          { from: 'https://example.com/blog', nofollow: false, anchor: 'Our page', chrome: false },
+        ]),
+      }),
+    fix: 'from a second relevant page',
+  },
+  {
+    ruleId: 'links-orphan-pages',
+    offending: () => page('<html></html>', { site: inboundSite([]) }),
+    corrected: () =>
+      page('<html></html>', { site: inboundSite([{ from: 'https://example.com/', nofollow: false, anchor: 'Page', chrome: true }]) }),
+    fix: 'links-weak-inbound',
+  },
 ];
 
 let home: string;
@@ -232,5 +290,22 @@ describe.each(CASES)('$ruleId fix text', ({ ruleId, offending, corrected, fix, w
     expect(['fail', 'warn']).not.toContain(result.status);
     const report = await getAudit(ruleId, result);
     expect(report).not.toContain(`rule="${ruleId}"`);
+  });
+});
+
+describe('redirect-resource fix text', () => {
+  // It never flags now, so there is no offending page: an http resource is
+  // listed, passes, and is scored by security-mixed-content
+  it('explain says where the finding is scored', () => {
+    expect((explainRule('redirect-resource') as RuleExplanation).fix).toContain('security-mixed-content');
+  });
+
+  it('a page with http resources has no redirect-resource issue in get_audit', async () => {
+    const result = await judge(
+      'redirect-resource',
+      await page('<html><head><script src="http://cdn.example.com/app.js"></script></head></html>')
+    );
+    expect(result.status).toBe('pass');
+    expect(await getAudit('redirect-resource', result)).not.toContain('rule="redirect-resource"');
   });
 });

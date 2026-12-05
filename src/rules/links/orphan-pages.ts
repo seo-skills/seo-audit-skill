@@ -1,12 +1,13 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
+import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
 
 /**
  * Rule: Inbound Internal Links
  *
  * Measures how many pages link to this one. Inbound internal links carry
- * ranking signal and are how crawlers reach a page, so a page hanging off a
- * single link is one edit away from being unreachable.
+ * ranking signal and are how crawlers reach a page. A page with none fails
+ * here; a page hanging off a single followed link is `links-weak-inbound`'s
+ * warning, so it is not counted twice.
  *
  * A note on true orphans: a crawl can only reach a page by following a link to
  * it, so every page it finds necessarily has at least one inbound link. A page
@@ -79,9 +80,9 @@ export const orphanPagesRule = defineRule({
     }
 
     if (inboundCount === 1) {
-      return warn(
+      return pass(
         'links-orphan-pages',
-        'Only one internal link points to this page, so it is one edit away from being orphaned',
+        'One internal page links here; a single followed link is judged by links-weak-inbound',
         details
       );
     }

@@ -8,6 +8,7 @@ import { registerRule } from '../registry.js';
 
 import { brokenInternalRule } from './broken-internal.js';
 import { externalValidRule } from './external-valid.js';
+import { externalRedirectRule } from './external-redirect.js';
 import { internalPresentRule } from './internal-present.js';
 import { nofollowAppropriateRule } from './nofollow-appropriate.js';
 import { anchorTextRule } from './anchor-text.js';
@@ -70,6 +71,7 @@ export {
 // Register all rules
 registerRule(brokenInternalRule);
 registerRule(externalValidRule);
+registerRule(externalRedirectRule);
 registerRule(internalPresentRule);
 registerRule(nofollowAppropriateRule);
 registerRule(anchorTextRule);

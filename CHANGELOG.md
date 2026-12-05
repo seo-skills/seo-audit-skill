@@ -167,6 +167,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   crawl, each only on pages that declare it, and `social-twitter-attribute`
   (now "Twitter Card Markup") warns on a `twitter:image` that is a relative
   path. Both stay advisory: reported, never scored.
+- **Advisory: external links that redirect** (`links-external-redirect`).
+  Reads the run's one check of each external target and lists the links
+  whose address redirects, with the URL each ends at; the message names the
+  first. Targets answered from the link cache carry no final URL and are
+  listed as not checked this run. Advisory: reported, never scored.
 
 ### Fixed
 

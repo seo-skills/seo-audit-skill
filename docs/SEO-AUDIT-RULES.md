@@ -387,6 +387,7 @@ Analyzes internal and external links, anchor text, broken links, and link qualit
 |---------|------|-------:|----------|-------------|
 | `links-broken-internal` | No Broken Internal Links | 1 | warn/fail | Fails on internal links that return 404, 410 or 5xx; warns when some links got no answer and could not be checked |
 | `links-external-valid` | External Links Valid | 1 | warn | Checks external links are accessible |
+| `links-external-redirect` | External Links That Redirect | 2 (advisory) | warn | External links whose address redirects, listed with the URL each ends at; link-cache answers are not checked this run |
 | `links-internal-present` | Internal Links Present | 1 | warn | Checks page has internal links |
 | `links-nofollow-appropriate` | Nofollow Used Appropriately | 1 | warn | Paid and user-content links carry `sponsored`, `ugc` or `nofollow` |
 | `links-anchor-text` | Descriptive Anchor Text | 1 | warn | Checks for descriptive anchor text; an image link's alt text is its text |
@@ -422,6 +423,10 @@ Analyzes internal and external links, anchor text, broken links, and link qualit
 #### links-external-valid
 - **What it checks:** Every external link on the page. The run checks each target once (HEAD, then GET when HEAD fails) before rules run, so a link on many pages is one request. A target that is gone (404, 410, another 5xx, a domain that does not resolve) warns. A refusal (401, 403, 429, 999) or no answer is listed as could not verify and never changes the status. Settled answers are cached for `[external_links] cache_ttl_days`; `audit --refresh` checks again. Options: `max_urls` (2000) and `max_seconds` (300) bound a crawl's checks; a single page gets 30 seconds.
 - **Fix:** Fix or remove dead external links.
+
+#### links-external-redirect
+- **What it checks:** The same run-wide check of each external target that `links-external-valid` reads, so it sends no request of its own. A target whose answer came from a different URL than the one linked (the request followed one or more redirects) warns, and the details list each link with the URL it ends at and that URL's status; the message names the first. An answer from the link cache has a status but no final URL, so those targets are counted and listed as not checked this run (`audit --refresh` checks again). No external links, checking turned off, or no live answer: not measured. Credentials in a link are left out of the report. Advisory
+- **Fix:** Point each link at the URL it ends at, after checking that page is still the one you meant
 
 #### links-anchor-text
 - **Bad:** "click here", "read more", "link". **Good:** Descriptive text explaining the destination. An image link's text is the image's `alt`, so a linked image with alt text is not empty.

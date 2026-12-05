@@ -464,6 +464,7 @@ the launch checklist.
 | `core-unavailable-after` | A past `unavailable_after` date removes the page from search (advisory) |
 | `core-obsolete-robots-directives` | `noodp` and `noydir` do nothing any more (advisory) |
 | `core-canonical-fragment` | The canonical URL should not contain `#` (advisory) |
+| `core-preview-directives` | Lists the robots directives that limit search previews; warns on `max-image-preview:none` (advisory) |
 
 ### Performance (35 rules) - 10% weight
 
@@ -511,6 +512,7 @@ the launch checklist.
 |------|-------------|
 | `links-broken-internal` | Internal links should return 200 |
 | `links-external-valid` | External links should be reachable |
+| `links-external-redirect` | External links that redirect, with the URL each ends at (advisory) |
 | `links-internal-present` | Page should have internal links |
 | `links-nofollow-appropriate` | nofollow used appropriately |
 | `links-anchor-text` | Anchor text should be descriptive |
@@ -519,8 +521,10 @@ the launch checklist.
 | `links-https-downgrade` | HTTPS pages should not link to HTTP |
 | `links-external-count` | Warn if >100 external links |
 | `links-invalid` | No empty, javascript:, or malformed hrefs |
+| `links-malformed-href` | Hrefs that parse but are mistyped: `www.` without a scheme, `https:/`, backslashes (advisory) |
 | `links-tel-mailto` | Valid tel: and mailto: link formats |
 | `links-redirect-chains` | Links should not go through redirects |
+| `links-avoidable-redirect` | Internal links that redirect only for a trailing slash, letter case or http to https (advisory) |
 | `links-orphan-pages` | Pages have enough inbound internal links (requires `--crawl`) |
 | `links-localhost` | No localhost/127.0.0.1 URLs in production |
 | `links-local-file` | No file:// protocol links |
@@ -550,6 +554,7 @@ the launch checklist.
 | `images-responsive` | Use srcset for responsive images |
 | `images-broken` | Images should not return 404 |
 | `images-oversized-delivery` | Images not served much larger than shown, needs `--cwv` (advisory) |
+| `images-loaded-not-shown` | Images downloaded but hidden or without a box on screen, needs `--cwv` (advisory) |
 | `images-figure-captions` | Figure elements should have figcaption |
 | `images-filename-quality` | Use descriptive filenames |
 | `images-inline-svg-size` | Inline SVGs should be <5KB |
@@ -636,6 +641,7 @@ the launch checklist.
 | `crawl-pagination-noindex` | Paginated pages should not be noindexed |
 | `crawl-pagination-orphaned` | Paginated pages should be linked from content |
 | `crawl-sitemap-lastmod` | Sitemap lastmod values are valid, not future-dated, and not bulk-identical |
+| `crawl-sitemap-hreflang` | Hreflang alternates in this page's sitemap entry: valid codes, full URLs, listed and linking back (advisory) |
 | `crawl-blocked-images` | Image URLs should not be disallowed by robots.txt |
 | `crawl-pagination-isolated` | Paginated URLs should have incoming internal links (requires `--crawl`) |
 | `crawl-sitemap-non-200` | Sitemap URLs should return 200 when crawled (requires `--crawl`) |
@@ -651,6 +657,7 @@ the launch checklist.
 | `crawl-hreflang-disallowed-target` | Disallowed pages should not receive hreflang annotations (requires `--crawl`) |
 | `crawl-hreflang-incoming-conflict` | Incoming hreflang annotations should not conflict (requires `--crawl`) |
 | `crawl-hreflang-reciprocity` | Hreflang targets should annotate this page in return (requires `--crawl`) |
+| `crawl-hreflang-target-canonicalized` | Hreflang targets should be canonical pages, not point elsewhere (requires `--crawl`, advisory) |
 | `crawl-isolated-url` | Page should be reachable via ordinary internal links (requires `--crawl`) |
 | `crawl-canonical-form-drift` | Canonicals agree on www, scheme, and trailing slash (requires `--crawl`) |
 | `crawl-sitemap-date-drift` | Sitemap lastmod and schema dateModified fall on the same day |
@@ -883,6 +890,7 @@ the launch checklist.
 |------|-------------|
 | `i18n-lang-attribute` | HTML lang attribute present |
 | `i18n-hreflang` | Hreflang tags for multilingual sites |
+| `i18n-hreflang-region` | The region in an hreflang code is a country code: `en-GB`, not `en-UK` (advisory) |
 | `i18n-hreflang-return-links` | Hreflang targets link back to source |
 | `i18n-hreflang-to-noindex` | Hreflang should not point to noindexed pages |
 | `i18n-hreflang-to-non-canonical` | Hreflang should point to canonical URLs |

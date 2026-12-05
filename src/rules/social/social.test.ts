@@ -16,6 +16,7 @@ import { shareImages } from './share-image.js';
 import { canonicalPresentRule } from '../core/canonical-present.js';
 import { robotsMetaRule } from '../core/robots-meta.js';
 import { hreflangRule } from '../i18n/hreflang.js';
+import { metaInBodyRule } from '../content/meta-in-body.js';
 
 /**
  * Helper to create an audit context from HTML
@@ -363,5 +364,25 @@ describe('indexing rules note a tag written after a head break, without changing
   it('i18n-hreflang', async () => {
     const result = await hreflangRule.run(page('<link rel="alternate" hreflang="en" href="https://example.com/"><link rel="alternate" hreflang="x-default" href="https://example.com/">'));
     expect(result.details?.afterHeadBreak).toContain('hreflang tag');
+  });
+});
+
+describe('a share tag written in <body> is scored once', () => {
+  it('fails social-og-title, is named by social-tags-in-body, and content-meta-in-body leaves it', async () => {
+    const context = createContext(
+      '<html><head><title>T</title></head><body><meta property="og:title" content="Only here"></body></html>'
+    );
+    expect((await ogTitleRule.run(context)).status).toBe('fail');
+    expect((await tagsInBodyRule.run(context)).status).toBe('warn');
+    expect((await metaInBodyRule.run(context)).status).toBe('pass');
+  });
+
+  it('content-meta-in-body still fails a description meta written in <body>', async () => {
+    const context = createContext(
+      '<html><head><title>T</title></head><body><meta property="og:title" content="X"><meta name="description" content="Lost"></body></html>'
+    );
+    const result = await metaInBodyRule.run(context);
+    expect(result.status).toBe('fail');
+    expect((result.details?.issues as Array<{ tag: string }>).map((issue) => issue.tag)).toEqual(['<meta name="description">']);
   });
 });

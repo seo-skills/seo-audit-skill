@@ -12,8 +12,9 @@ import { movedFromHeadNote, outsideHead } from '../htmlval/head-source.js';
  * Position is judged by where an element was written. One written in the head
  * source after something closed the head early is parsed into <body> as well,
  * but htmlval-invalid-head already charges that break, so it is noted here,
- * not counted. A canonical written in <body> is left to
- * core-canonical-outside-head, so one mistake is scored once.
+ * not counted. Elements another rule owns are left to it, so one mistake is
+ * scored once: a canonical in <body> is core-canonical-outside-head's, and an
+ * og:* or twitter:* tag in <body> is missing for the share-preview rules.
  *
  * Critical issue - returns fail status.
  */
@@ -38,6 +39,9 @@ export const metaInBodyRule = defineRule({
       // an item (a typeof/vocab scope), as in Google's BreadcrumbList example.
       if ($el.attr('itemprop') !== undefined) continue;
       if ($el.attr('property') && $el.parents('[typeof], [vocab]').length > 0) continue;
+      // Share tags: the og:* and twitter:* presence rules score one written in
+      // <body> as missing, and social-tags-in-body names it
+      if (/^(?:og|twitter):/i.test(($el.attr('property') ?? $el.attr('name') ?? '').trim())) continue;
 
       const attribute = ['name', 'property', 'http-equiv', 'charset'].find(
         (attr) => $el.attr(attr) !== undefined

@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **The Mac desktop app is a download now.**
+  `https://downloads.seomator.com/desktop/SEOmator-mac.dmg` always serves the
+  newest version, signed and notarized by Apple, for macOS 12 or later on Apple
+  Silicon and Intel. It does not update itself yet: download it again to update.
 - **`seomator self update`** updates a global npm install to the latest
   version, then updates every copy of the seo-audit skill it installed.
   Installed another way (npx, pnpm, yarn, Volta, Bun, a project dependency, a

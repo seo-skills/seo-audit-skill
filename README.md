@@ -111,12 +111,9 @@ export SEOMATOR_NO_UPDATE_CHECK=1   # NO_UPDATE_NOTIFIER=1 and DO_NOT_TRACK=1 wo
 
 ### From source
 
-The source archive for each release is on [downloads.seomator.com](https://downloads.seomator.com/index.html). It is for building, not contributing: it has no git history and no remote.
+Build from a copy of the source: a clone of this repository, or a release's source archive once one is listed on [downloads.seomator.com](https://downloads.seomator.com/). An archive is for building, not contributing: it has no git history and no remote. In that folder:
 
 ```bash
-curl -fsSLO https://downloads.seomator.com/source/seomator-latest-source.tar.gz
-tar xzf seomator-latest-source.tar.gz
-cd seomator-*/
 npm install
 npm run build
 
@@ -136,16 +133,20 @@ The desktop app provides a visual audit dashboard with real-time progress stream
 
 `seomator serve` shows the same screens in your browser.
 
-### Running
+### Download for Mac
+
+**[Download SEOmator for Mac](https://downloads.seomator.com/desktop/SEOmator-mac.dmg)**: always the newest version, for macOS 12 or later on Apple Silicon and Intel, signed and notarized by Apple. Open the disk image and drag SEOmator to Applications. The app does not update itself yet: to update, download it again. Each version and its sha256 are on [downloads.seomator.com](https://downloads.seomator.com/).
+
+There is no Windows or Linux download yet; build those from source.
+
+### Running from source
+
+In a copy of the source (see [From source](#from-source)):
 
 ```bash
-# From the source archive
-curl -fsSLO https://downloads.seomator.com/source/seomator-latest-source.tar.gz
-tar xzf seomator-latest-source.tar.gz
-cd seomator-*/
 npm install
-npm run rebuild:electron   # Compile native module for Electron
-npm run electron:dev                          # Launch with hot reload
+npm run rebuild:electron   # Compile the native module for Electron
+npm run electron:dev       # Launch with hot reload
 ```
 
 No build needed for the same screens in a browser: `npx -y @seomator/seo-audit@latest serve`.

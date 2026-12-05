@@ -8,16 +8,17 @@ module between the Electron and Node.js builds, and build or package the app.
 This page has two parts: contributor tasks, then an
 [Explanation](#explanation) of how the app reuses the engine and the UI, how
 the IPC bridge works, and why the native module has to be rebuilt and
-re-signed. The desktop app is not published to npm; only the CLI is.
+re-signed. The desktop app is not published to npm; only the CLI is. To use
+the app on a Mac without building it, download the signed, notarized build:
+https://downloads.seomator.com/desktop/SEOmator-mac.dmg (always the newest).
 
 ## Prerequisites
 
-- A clone of the repository with dependencies installed:
+- A copy of the source with dependencies installed: a clone of this
+  repository, or a release's source archive once one is listed on
+  downloads.seomator.com. In that folder:
 
   ```bash
-  curl -fsSLO https://downloads.seomator.com/source/seomator-latest-source.tar.gz
-  tar xzf seomator-latest-source.tar.gz
-  cd seo-audit-skill
   npm install
   ```
 

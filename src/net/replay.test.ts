@@ -271,12 +271,13 @@ describe('replay', () => {
   });
 });
 
-// Launched rather than looked up: headless runs use the headless shell,
-// which can be installed without the full browser
-const hasChromium = await chromium.launch().then(
-  (browser) => browser.close().then(() => true),
-  () => false
-);
+const hasChromium = (() => {
+  try {
+    return existsSync(chromium.executablePath());
+  } catch {
+    return false;
+  }
+})();
 
 describe.skipIf(!hasChromium)('replay of a browser render', () => {
   it('serves the render from its HAR, with no request', async () => {

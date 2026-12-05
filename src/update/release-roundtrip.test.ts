@@ -104,6 +104,31 @@ describe.skipIf(!hasTag)('release-assets → CLI round trip', () => {
     expect(page).not.toContain('github.com');
   });
 
+  it('publishes a Mac disk image under its own name and the latest name, and the page links it', () => {
+    const dmg = path.join(out, 'SEOmator-8.0.1-mac.dmg');
+    fs.writeFileSync(dmg, Buffer.from('stand-in for a disk image'));
+    const run = release('desktop', '--dmg', dmg, '--version', version, '--allow-unnotarized');
+    expect(run.status, run.output).toBe(0);
+    const versioned = fs.readFileSync(path.join(out, 'desktop', `SEOmator-${version}-mac.dmg`));
+    expect(fs.readFileSync(path.join(out, 'desktop', 'SEOmator-mac.dmg')).equals(versioned)).toBe(true);
+    const info = JSON.parse(fs.readFileSync(path.join(out, 'desktop', 'mac.json'), 'utf8'));
+    expect(info).toMatchObject({ schema: 1, version, file: `SEOmator-${version}-mac.dmg`, bytes: versioned.length });
+    const page = fs.readFileSync(path.join(out, 'index.html'), 'utf8');
+    expect(page).toContain('/desktop/SEOmator-mac.dmg');
+    expect(page).toContain(info.sha256);
+  });
+
+  it('keeps the Mac section when a release is promoted later', () => {
+    expect(release('promote', version).status).toBe(0);
+    expect(fs.readFileSync(path.join(out, 'index.html'), 'utf8')).toContain('Download for Mac');
+  });
+
+  it.runIf(process.platform === 'darwin')('refuses a file that is not a notarized disk image', () => {
+    const run = release('desktop', '--dmg', path.join(out, 'SEOmator-8.0.1-mac.dmg'), '--version', version);
+    expect(run.status).not.toBe(0);
+    expect(run.output).toContain('is not a disk image macOS can open');
+  });
+
   it('refuses to change a published file', () => {
     fs.rmSync(path.join(out, 'releases', version, '.complete'));
     fs.writeFileSync(path.join(out, 'releases', version, 'notes.md'), 'changed');

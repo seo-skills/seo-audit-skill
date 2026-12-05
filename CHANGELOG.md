@@ -30,6 +30,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `NO_UPDATE_NOTIFIER=1` or `DO_NOT_TRACK=1`.
 - **`seomator self doctor`** shows the version against the latest one, and
   each installed skill copy with its version.
+- **`npm run release:assets -- desktop`** (maintainers) publishes the notarized
+  Mac app at `downloads.seomator.com/desktop/SEOmator-mac.dmg`, always the newest,
+  and adds it to the downloads page. It refuses an app that is not notarized.
 - **`npm run release:assets`** (maintainers) publishes a release to
   downloads.seomator.com; see `docs/RELEASING.md`.
 

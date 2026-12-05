@@ -71,6 +71,26 @@ To publish a release without its source archive, pass `--no-source` to `prepare`
 Rehearse on staging first: `--staging` writes under `staging/`, and
 `SEOMATOR_UPDATE_BASE=https://downloads.seomator.com/staging` points a CLI at it.
 
+## Publish the Mac app
+
+Build it notarized (`docs/ELECTRON-APP.md`), then:
+
+```bash
+npm run release:assets -- desktop --dmg release/SEOmator-<v>-mac.dmg
+```
+
+It mounts the disk image and refuses an app that Gatekeeper does not accept as
+notarized, or whose version is not `<v>`. Then it uploads:
+
+- `desktop/SEOmator-<v>-mac.dmg`, which never changes;
+- a copy at `desktop/SEOmator-mac.dmg`, the address that always serves the
+  newest (cached 5 minutes, saved under the versioned name);
+- `desktop/mac.json` describing it.
+
+The downloads page gains a "Desktop app for Mac" section linking the newest,
+and every later `promote` keeps it. The app does not update itself yet: users
+download it again.
+
 ## Backfilling 8.0.1 (Phase 0)
 
 8.0.1 shipped before the channel existed. Publish its folder without

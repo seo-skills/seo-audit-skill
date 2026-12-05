@@ -30,6 +30,14 @@ function normalizeUrl(urlString: string): string {
   }
 }
 
+function resolveAgainst(href: string, pageUrl: string): string {
+  try {
+    return new URL(href, pageUrl).href;
+  } catch {
+    return href;
+  }
+}
+
 /**
  * Rule: Check that og:url matches the canonical URL
  *
@@ -50,8 +58,10 @@ export const ogUrlCanonicalRule = defineRule({
     // Either attribute counts: social-og-url reports a name= deviation once.
     const ogUrl = findOgTag($, 'og:url')?.content;
 
-    // Get canonical URL
-    const canonical = $('link[rel="canonical"]').first().attr('href')?.trim();
+    // Get canonical URL, resolved against the page: a relative canonical is
+    // valid and names the same URL as its absolute form
+    const canonicalHref = $('link[rel="canonical"]').first().attr('href')?.trim();
+    const canonical = canonicalHref ? resolveAgainst(canonicalHref, context.url) : canonicalHref;
 
     // Neither exists - can't compare
     if (!ogUrl && !canonical) {

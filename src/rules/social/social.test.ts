@@ -102,6 +102,18 @@ describe('Social Rules', () => {
       expect(result.details?.hasOgUrl).toBe(false);
     });
 
+    it('resolves a relative canonical against the page before comparing', async () => {
+      const context = createContext(
+        `<html><head>
+          <meta property="og:url" content="https://example.com/blog/post">
+          <link rel="canonical" href="/blog/post">
+        </head></html>`,
+        'https://example.com/blog/post?utm_source=x'
+      );
+      const result = await ogUrlCanonicalRule.run(context);
+      expect(result.status).toBe('pass');
+    });
+
     it('should warn when neither og:url nor canonical exists', async () => {
       const context = createContext('<html><head></head></html>');
       const result = await ogUrlCanonicalRule.run(context);

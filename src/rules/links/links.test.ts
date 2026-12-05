@@ -9,6 +9,8 @@ import type { AuditContext, InboundEdge, SiteContext, SitePageInfo } from '../..
 import { createTestContext } from '../test-context.js';
 import { localFileRule } from './local-file.js';
 import { nofollowAppropriateRule } from './nofollow-appropriate.js';
+import { localhostRule } from './localhost.js';
+import { anchorTextRule } from './anchor-text.js';
 
 // Helper to create minimal AuditContext
 function createContext(html: string): AuditContext {
@@ -410,6 +412,74 @@ describe('nofollowAppropriateRule', () => {
         links: [{ href: 'https://example.com/pricing', text: 'Pricing', isInternal: true, isNoFollow: true }],
       })
     );
+    expect(result.status).toBe('warn');
+  });
+});
+
+describe('localhostRule', () => {
+  const PAGE = 'https://example.com/';
+  const run = (href: string, inLinks = true) =>
+    localhostRule.run(
+      createTestContext(`<html><body><a href="${href}">Link</a></body></html>`, {
+        url: PAGE,
+        links: inLinks ? [{ href: new URL(href, PAGE).href, text: 'Link', isInternal: false, isNoFollow: false }] : [],
+      })
+    );
+
+  it.each([
+    'https://example.com/blog/localhost-tips',
+    'https://example.com/go?next=http://127.0.0.1/',
+    'https://mylocalhost.example/',
+    '/docs/0.0.0.0-explained',
+  ])('passes %s, whose host is not local', async (href) => {
+    expect((await run(href)).status).toBe('pass');
+  });
+
+  it.each([
+    'http://localhost/',
+    'http://LOCALHOST:8080/page',
+    'http://app.localhost/',
+    'http://127.0.0.1/',
+    'http://127.1.2.3/',
+    'http://0.0.0.0/',
+    'http://[::1]/',
+    'https://staging.example.com:5173/',
+    '//localhost/asset',
+  ])('fails %s', async (href) => {
+    expect((await run(href)).status).toBe('fail');
+  });
+
+  it('reads script and image sources by host too', async () => {
+    const html =
+      '<html><head><script src="http://localhost:3000/app.js"></script></head><body><img src="/img/localhost.png" alt="x"></body></html>';
+    const result = await localhostRule.run(createTestContext(html, { url: PAGE }));
+    expect(result.status).toBe('fail');
+    expect(result.details?.localhostCount).toBe(1);
+  });
+});
+
+describe('anchorTextRule', () => {
+  const PAGE = 'https://example.com/';
+  const run = (anchorHtml: string, text: string) =>
+    anchorTextRule.run(
+      createTestContext(`<html><body>${anchorHtml}</body></html>`, {
+        url: PAGE,
+        links: [{ href: 'https://example.com/pricing', text, isInternal: true, isNoFollow: false }],
+      })
+    );
+
+  it('takes an image link’s alt as its text', async () => {
+    const result = await run('<a href="/pricing"><img src="/p.png" alt="Pricing plans"></a>', '');
+    expect(result.status).toBe('pass');
+  });
+
+  it('still flags an image link with no alt', async () => {
+    const result = await run('<a href="/pricing"><img src="/p.png"></a>', '');
+    expect(result.status).toBe('warn');
+  });
+
+  it('still flags an image link whose alt says nothing', async () => {
+    const result = await run('<a href="/pricing"><img src="/p.png" alt="click here"></a>', '');
     expect(result.status).toBe('warn');
   });
 });

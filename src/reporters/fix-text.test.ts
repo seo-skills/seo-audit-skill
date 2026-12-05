@@ -102,6 +102,33 @@ const CASES: FixCase[] = [
       }),
     fix: 'rel="sponsored"',
   },
+  {
+    ruleId: 'links-localhost',
+    offending: () => page('<html><body><a href="http://localhost:3000/pricing">Pricing</a></body></html>'),
+    corrected: () => page('<html><body><a href="https://example.com/blog/localhost-tips">Tips</a></body></html>'),
+    fix: 'a path that only mentions localhost is fine',
+    withdrawn: 'Remove localhost and 127.0.0.1 links',
+  },
+  {
+    ruleId: 'links-anchor-text',
+    offending: () =>
+      page('<html><body><a href="/pricing"><img src="/p.png"></a></body></html>', {
+        links: [{ href: 'https://example.com/pricing', text: '', isInternal: true, isNoFollow: false }],
+      }),
+    corrected: () =>
+      page('<html><body><a href="/pricing"><img src="/p.png" alt="Pricing plans"></a></body></html>', {
+        links: [{ href: 'https://example.com/pricing', text: '', isInternal: true, isNoFollow: false }],
+      }),
+    fix: 'alt text',
+  },
+  {
+    ruleId: 'social-og-url-canonical',
+    offending: () =>
+      page('<html><head><meta property="og:url" content="https://example.com/other"><link rel="canonical" href="/page"></head></html>'),
+    corrected: () =>
+      page('<html><head><meta property="og:url" content="https://example.com/page"><link rel="canonical" href="/page"></head></html>'),
+    fix: 'relative canonical',
+  },
 ];
 
 let home: string;

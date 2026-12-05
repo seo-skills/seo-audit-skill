@@ -28,6 +28,10 @@
  *   failed page; a rule whose request misses is not measured
  *   (`could-not-verify`). The run carries on either way.
  *
+ * Replay covers what the Auditor runs (`audit`, `analyze`, the dashboard, the
+ * desktop app, MCP audits). Under SEOMATOR_REPLAY=playback any other request
+ * (`seomator crawl`, say) fails as a miss rather than reach the network.
+ *
  * Each run's misses are listed in its manifest, which the CLI writes beside
  * `-o <name>.json` as `<name>.replay-manifest.json`. In playback the probe
  * token, the clock (`context.now`) and page response times come from

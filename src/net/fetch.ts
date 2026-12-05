@@ -22,6 +22,7 @@ import { isBlockedAddress, isMetadataAddress } from './address.js';
 import { rethrowIfAborted, throwIfAborted } from '../errors.js';
 import { currentNetPolicy, pinKey, privateAddressesOf, runWithNetPolicy, type NetPolicy } from './policy.js';
 import { getUserAgent } from '../crawler/user-agent.js';
+import { ReplayMissError } from './replay.js';
 
 /** A request refused because its destination resolves to a private address */
 export class PrivateAddressError extends Error {
@@ -235,6 +236,12 @@ export async function pinEntryRedirects(
 export async function netFetch(input: string | URL, init?: RequestInit): Promise<Response> {
   const policy = currentNetPolicy();
   if (policy.replay) return policy.replay.fetch(input, init);
+  // Playback promises no request at all: one made outside a replayed run
+  // (a command that does not replay) fails as a miss instead of going out
+  if (process.env['SEOMATOR_REPLAY']?.trim() === 'playback') {
+    const method = (init?.method ?? 'GET').toUpperCase();
+    throw new ReplayMissError(method, String(input), process.env['SEOMATOR_REPLAY_DIR'] ?? '(no SEOMATOR_REPLAY_DIR)');
+  }
   if (!policy.blockPrivate) return globalThis.fetch(input, init);
 
   // The platform fetch with a guarded dispatcher, rather than undici's own

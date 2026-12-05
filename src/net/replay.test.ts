@@ -235,6 +235,22 @@ describe('replay', () => {
     expect(busyAnswered).toBe(2);
   });
 
+  it('refuses a request outside a replayed run when playback is asked for', async () => {
+    const saved = { mode: process.env.SEOMATOR_REPLAY, dir: process.env.SEOMATOR_REPLAY_DIR };
+    process.env.SEOMATOR_REPLAY = 'playback';
+    process.env.SEOMATOR_REPLAY_DIR = dir;
+    const before = requests;
+    try {
+      await expect(netFetch(`${origin}/`)).rejects.toMatchObject({ code: 'replay-miss', url: `${origin}/`, recordings: dir });
+    } finally {
+      if (saved.mode === undefined) delete process.env.SEOMATOR_REPLAY;
+      else process.env.SEOMATOR_REPLAY = saved.mode;
+      if (saved.dir === undefined) delete process.env.SEOMATOR_REPLAY_DIR;
+      else process.env.SEOMATOR_REPLAY_DIR = saved.dir;
+    }
+    expect(requests).toBe(before);
+  });
+
   it('writes the manifest beside the report file', () => {
     expect(replayManifestPath('/tmp/out/base1.json')).toBe('/tmp/out/base1.replay-manifest.json');
     expect(replayManifestPath('report')).toBe('report.replay-manifest.json');

@@ -50,6 +50,8 @@ export interface ScoreTrendPointDto {
   score: number;
   date: string;
   engineVersion: string | null;
+  /** The scoring model behind `score`; null when the audit does not record one */
+  scoringVersion: number | null;
 }
 
 /** Display metadata for a rule, resolved from the registry at read time */
@@ -126,6 +128,14 @@ export interface StoredComparison {
   categoryDeltas: CategoryDelta[];
   /** True when both engine versions are known and differ */
   engineChanged: boolean;
+  /** Each audit's scoring model; null when an audit does not record one */
+  scoringVersions: { previous: number | null; current: number | null };
+  /**
+   * True when the two scores come from different scoring models, so the
+   * deltas are not the site's alone. An unrecorded model next to a recorded
+   * one counts; two unrecorded ones do not.
+   */
+  scoringModelChanged: boolean;
   rules: RuleDiff;
 }
 

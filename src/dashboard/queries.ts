@@ -9,6 +9,7 @@ import type { AuditsDatabase } from '../storage/audits-db/index.js';
 import type { AuditQueryOptions, DbAudit, HydratedAudit } from '../storage/types.js';
 import { toAuditSummary } from '../storage/audits-db/audits.js';
 import { diffRules } from '../storage/audits-db/rule-diff.js';
+import { scoringModelDiffers, scoringVersionOf } from '../storage/audits-db/scoring-model.js';
 import { categories as categoryDefinitions } from '../categories/index.js';
 import { getRuleById } from '../rules/registry.js';
 import { rulePriority } from '../rules/priority.js';
@@ -277,6 +278,7 @@ export function getTrend(db: AuditsDatabase, domain: string, limit = SPARKLINE_P
     score: p.score,
     date: p.date.toISOString(),
     engineVersion: p.engineVersion,
+    scoringVersion: p.scoringVersion,
   }));
 }
 
@@ -368,12 +370,16 @@ export function compareStored(
   const comparison = db.buildComparison(current.id, previous.id);
   if (!comparison) return null;
 
+  const scoringVersions = { previous: scoringVersionOf(previous.run), current: scoringVersionOf(current.run) };
+
   return {
     current: summaryOf(current),
     previous: summaryOf(previous),
     scoreDelta: comparison.scoreDelta,
     categoryDeltas: comparison.categoryDeltas,
     engineChanged: comparison.engineChanged,
+    scoringVersions,
+    scoringModelChanged: scoringModelDiffers(scoringVersions.previous, scoringVersions.current),
     rules: diffRules(db.getAllResults(previous.id), db.getAllResults(current.id)),
   };
 }

@@ -3,6 +3,7 @@ import { saveAuditToDatabase } from '../storage/save-audit.js';
 import { makeAuditResult, simpleSpec, tempDatabase } from '../storage/audits-db/test-fixtures.js';
 import { compareStored, getAuditDetail, getTrend, listDomains } from './queries.js';
 import type { RuleSummary } from './contract.js';
+import type { AuditRunOptions } from '../types.js';
 
 describe('dashboard queries', () => {
   const cleanups: Array<() => void> = [];
@@ -124,5 +125,40 @@ describe('dashboard queries', () => {
 
     expect(compareStored(db, first.auditId)).toBeNull();
     expect(db.getStats().comparisons).toBe(2); // only the saves recorded rows
+  });
+
+  it('says which scoring model scored each audit, on the trend and the comparison', () => {
+    const db = open();
+    const url = 'https://model.test/';
+    const run = (scoringVersion?: number): AuditRunOptions => ({
+      crawl: false,
+      maxPages: 1,
+      concurrency: 3,
+      measureCwv: false,
+      mobile: false,
+      simulateInteraction: false,
+      categories: [],
+      timeout: 30000,
+      ...(scoringVersion !== undefined && { scoringVersion }),
+    });
+    const legacy = saveAuditToDatabase(makeAuditResult(url, simpleSpec(url), 60), { db });
+    const four = saveAuditToDatabase(makeAuditResult(url, simpleSpec(url), 70), { db, run: run(4) });
+    const five = saveAuditToDatabase(makeAuditResult(url, simpleSpec(url), 90), { db, run: run(5) });
+    const fiveAgain = saveAuditToDatabase(makeAuditResult(url, simpleSpec(url), 88), { db, run: run(5) });
+
+    expect(getTrend(db, 'model.test').map((p) => p.scoringVersion)).toEqual([null, 4, 5, 5]);
+
+    const acrossModels = compareStored(db, five.auditId, four.auditId)!;
+    expect(acrossModels.scoringVersions).toEqual({ previous: 4, current: 5 });
+    expect(acrossModels.scoringModelChanged).toBe(true);
+
+    const sameModel = compareStored(db, fiveAgain.auditId)!;
+    expect(sameModel.scoringVersions).toEqual({ previous: 5, current: 5 });
+    expect(sameModel.scoringModelChanged).toBe(false);
+
+    // An audit that recorded no model is not given one, and is not taken to match
+    const againstLegacy = compareStored(db, four.auditId, legacy.auditId)!;
+    expect(againstLegacy.scoringVersions).toEqual({ previous: null, current: 4 });
+    expect(againstLegacy.scoringModelChanged).toBe(true);
   });
 });

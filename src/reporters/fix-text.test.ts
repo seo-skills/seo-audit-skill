@@ -58,6 +58,26 @@ const CASES: FixCase[] = [
     fix: 'point its canonical at itself',
     withdrawn: 'Break the canonical loop',
   },
+  {
+    ruleId: 'redirect-broken',
+    offending: () =>
+      page('<html></html>', {
+        statusCode: 404,
+        redirectChain: [
+          { url: PAGE, statusCode: 301 },
+          { url: 'https://example.com/gone', statusCode: 404 },
+        ],
+      }),
+    corrected: () =>
+      page('<html></html>', {
+        statusCode: 200,
+        redirectChain: [
+          { url: PAGE, statusCode: 301 },
+          { url: 'https://example.com/new', statusCode: 200 },
+        ],
+      }),
+    fix: 'not a broken redirect',
+  },
 ];
 
 let home: string;

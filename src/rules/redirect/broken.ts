@@ -15,6 +15,11 @@ interface RedirectChainEntry {
  * Checks if a redirect chain ends in a non-200 status code (4xx or 5xx).
  * A broken redirect wastes crawl budget and results in a dead end
  * for both users and search engines.
+ *
+ * Only a chain with at least one redirect hop is judged. The recorded chain
+ * always holds the final response, so a page reached directly has a chain of
+ * one entry: a 404 there is a missing page, not a broken redirect, and is
+ * judged by the status rules.
  */
 export const brokenRedirectRule = defineRule({
   id: 'redirect-broken',
@@ -32,6 +37,14 @@ export const brokenRedirectRule = defineRule({
     }
 
     const { statusCode } = context;
+
+    // Reached without a redirect: nothing here is a redirect to judge
+    if (redirectChain.length < 2) {
+      return pass('redirect-broken', 'The page was reached without a redirect', {
+        finalStatusCode: statusCode,
+        chainLength: redirectChain.length,
+      });
+    }
 
     // Redirect chain exists and final status is an error
     if (statusCode >= 400) {

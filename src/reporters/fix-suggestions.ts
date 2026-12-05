@@ -377,7 +377,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'redirect-http-refresh': 'Replace HTTP Refresh headers with proper 301/302 redirect status codes',
   'redirect-loop': 'Fix redirect loop by ensuring the redirect chain terminates at a final, non-redirecting URL',
   'redirect-type': 'Use 301 (permanent) for moved pages and 302 (temporary) only for truly temporary redirects',
-  'redirect-broken': 'Fix broken redirects that lead to 4xx/5xx errors; update to valid destination URLs',
+  'redirect-broken': 'Point the redirect at a page that answers 200, or remove the redirect and update links to the working URL; a page that errors without redirecting is not a broken redirect',
   'redirect-resource': 'Fix redirecting resources (CSS, JS, images); serve them directly without redirects for better performance',
   'redirect-case-normalization': 'Ensure URLs are case-normalized; redirect mixed-case URLs to lowercase canonical versions',
   'redirect-resource-broken': 'Update resource URLs to point directly at a working destination instead of a broken redirect',

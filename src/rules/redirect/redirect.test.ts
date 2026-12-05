@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { resourceBrokenRedirectRule } from './resource-broken.js';
 import { resourceLoopRedirectRule } from './resource-loop.js';
 import { resourceChainRedirectRule } from './resource-chain.js';
+import { brokenRedirectRule } from './broken.js';
 import { createTestContext } from '../test-context.js';
 import type { AssetInfo } from '../../types.js';
 
@@ -185,5 +186,35 @@ describe('resourceChainRedirectRule', () => {
       })
     );
     expect(result.status).toBe('pass');
+  });
+});
+
+describe('brokenRedirectRule', () => {
+  const PAGE = 'https://example.com/old';
+  const run = (statusCode: number, chain: Array<{ url: string; statusCode: number }>) =>
+    brokenRedirectRule.run(createTestContext('<html></html>', { url: PAGE, statusCode, redirectChain: chain }));
+
+  it('passes a page reached directly, whatever its status', async () => {
+    // The chain always holds the final response: one entry means no redirect,
+    // so a plain 404 is a missing page, not a broken redirect
+    const result = await run(404, [{ url: PAGE, statusCode: 404 }]);
+    expect(result.status).toBe('pass');
+  });
+
+  it('fails a redirect that ends in a 404', async () => {
+    const result = await run(404, [
+      { url: PAGE, statusCode: 301 },
+      { url: 'https://example.com/new', statusCode: 404 },
+    ]);
+    expect(result.status).toBe('fail');
+    expect(result.details?.chainLength).toBe(2);
+  });
+
+  it('passes a direct 200, as before', async () => {
+    expect((await run(200, [{ url: PAGE, statusCode: 200 }])).status).toBe('pass');
+  });
+
+  it('is not measured when no chain was recorded', async () => {
+    expect((await run(200, [])).status).toBe('not-measured');
   });
 });

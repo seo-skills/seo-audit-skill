@@ -1,8 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail } from '../define-rule.js';
 
-// Reference hint: indexability/canonical-outside-of-head
-
 /**
  * Rule: Canonical element outside of <head>
  *

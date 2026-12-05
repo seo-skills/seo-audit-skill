@@ -2,13 +2,6 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
 import { parseRobotsDirectives } from './robots-meta.js';
 
-// Reference hints: indexability/mismatched-noindex-directives-in-html-and-header,
-// indexability/mismatched-nofollow-directives-in-html-and-header,
-// indexability/multiple-noindex-directives,
-// indexability/multiple-nofollow-directives,
-// indexability/noindex-in-html-and-http-header,
-// indexability/nofollow-in-html-and-http-header
-
 /** Directive presence distilled from one declaration location */
 interface DirectiveFlags {
   noindex: boolean;

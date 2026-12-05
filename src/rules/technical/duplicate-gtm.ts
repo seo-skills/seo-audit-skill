@@ -1,8 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 
-// Reference hint: internal/url-contains-more-than-one-google-tag-manager-code
-
 /**
  * Matches a Google Tag Manager container ID (e.g. GTM-ABC123)
  */

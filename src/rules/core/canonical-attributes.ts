@@ -1,9 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
 
-// Reference hints: indexability/canonical-contains-invalid-html-attributes,
-// indexability/canonical-contains-superfluous-html-attributes
-
 /**
  * Attributes that change the canonical element's semantics and cause search
  * engines to ignore the annotation entirely.

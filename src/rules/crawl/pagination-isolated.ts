@@ -5,8 +5,6 @@ import { looksPaginated } from './site-page-utils.js';
 /**
  * Rule: Pagination URL Has No Incoming Internal Links
  *
- * Reference hint: links/pagination-url-has-no-incoming-internal-links
- *
  * A paginated page (URL pattern like ?page=N or /page/N, or self-declared
  * rel="next"/"prev") that no internal <a> link points to is reachable only
  * through rel links, the sitemap, or not at all — crawlers and link equity

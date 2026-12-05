@@ -1,8 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
 
-// Reference hint: on-page/html-is-missing-or-empty
-
 /**
  * Rule: Detect pages with missing or empty HTML
  *

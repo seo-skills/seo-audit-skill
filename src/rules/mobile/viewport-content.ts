@@ -1,12 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 
-// Reference hints:
-// - mobile-friendly/the-viewport-meta-tag-does-not-have-a-width-set
-// - mobile-friendly/the-viewport-meta-tag-is-missing-an-initial-scale
-// - mobile-friendly/the-viewport-meta-tag-initial-scale-is-incorrect
-// - mobile-friendly/the-viewport-meta-tag-has-a-minimum-scale-set
-
 /** The only correct initial-scale value */
 const CORRECT_INITIAL_SCALE = 1;
 

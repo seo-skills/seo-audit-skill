@@ -2,8 +2,6 @@ import type { AssetInfo, AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 import { assetContentLength, partitionBySizeKnown, unsizedReason } from './asset-size.js';
 
-// Reference hint: performance/enable-text-compression
-
 /**
  * Thresholds for the per-asset text compression check
  */

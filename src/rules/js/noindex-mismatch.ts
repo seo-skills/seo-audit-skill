@@ -1,9 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
 
-// Reference hints: rendered/noindex-only-in-the-http-response-html,
-// rendered/nofollow-only-in-the-http-response-html
-
 /**
  * Check if a Cheerio instance carries a given robots meta directive.
  */

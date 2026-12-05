@@ -152,7 +152,6 @@ describe('noindexMismatchRule', () => {
   });
 
   it('fails when nofollow is present only in the raw HTML', async () => {
-    // Reference hint: rendered/nofollow-only-in-the-http-response-html
     const result = await noindexMismatchRule.run(renderContext('nofollow', null));
     expect(result.status).toBe('fail');
     expect(result.details?.rawHasNofollow).toBe(true);

@@ -20,8 +20,6 @@ const PARAMS_WARN = 5;
  *
  * Also warns on malformed query strings: the same parameter name appearing
  * more than once, or more than one literal '?' character in the URL.
- * Reference hints: internal/query-string-contains-repetitive-parameters,
- * internal/query-string-contains-a-question-mark
  */
 export const parametersRule = defineRule({
   id: 'url-parameters',

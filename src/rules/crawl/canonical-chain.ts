@@ -5,8 +5,6 @@ import { walkCanonical } from './site-page-utils.js';
 /**
  * Rule: Canonical Points To Another Canonicalized URL
  *
- * Reference hint: indexability/canonical-points-to-another-canonicalized-url
- *
  * This page's canonical target is itself canonicalized to a different URL,
  * forming a canonical chain. Search engines usually follow the chain to its
  * end, but each hop weakens the signal and the final destination may not be

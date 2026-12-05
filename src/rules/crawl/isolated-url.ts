@@ -4,12 +4,6 @@ import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
 /**
  * Rule: Isolated URL
  *
- * Reference hints:
- * - indexability/isolated-url-only-found-via-a-canonical
- * - indexability/isolated-url-only-found-via-a-redirect
- * - indexability/isolated-url-only-found-via-a-noindex-follow
- * - indexability/isolated-url-only-linked-from-other-isolated-urls
- *
  * A URL is isolated when nothing links to it with an ordinary anchor: the
  * crawl only learned about it through a canonical tag, a redirect hop, or the
  * XML sitemap. Search engines discover and rank pages primarily by following

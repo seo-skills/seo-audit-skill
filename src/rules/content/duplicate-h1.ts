@@ -2,7 +2,6 @@ import type { AuditContext, RuleOptionValues } from '../../types.js';
 import { defineRule, pass, warn, notMeasured, readRuleOptions } from '../define-rule.js';
 import { ELIGIBILITY_RULE_OPTIONS, duplicatesOf, eligibilityFrom, pageEligibility } from '../../site/groups.js';
 
-// Reference hint: duplicate-content/urls-with-duplicate-h1s
 /**
  * Rule: Duplicate H1 Across Pages
  *

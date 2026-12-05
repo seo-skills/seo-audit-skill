@@ -2,8 +2,6 @@ import type { AuditContext, SiteContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 import { getInboundEdges, NEEDS_SITE_GRAPH_MESSAGE } from './inbound.js';
 
-// Reference hint: links/only-receives-nofollow-links-or-links-from-canonicalized-urls
-
 /**
  * Whether the linking page is canonicalized away from itself, i.e. its
  * canonical tag points at a different URL. Links from such pages pass no

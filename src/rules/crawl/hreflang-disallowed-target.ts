@@ -3,9 +3,7 @@ import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
 import { getOwnPageInfo } from './site-page-utils.js';
 
 /**
- * Rule: Disallowed URL Has Incoming Hreflang
- *
- * Reference hint: international/disallowed-url-has-incoming-hreflang
+ * Rule: Hreflang Points at a Robots-Blocked Page
  *
  * The mirror of the outgoing check: this page is disallowed by robots.txt,
  * yet other pages point hreflang annotations at it. Crawlers following those
@@ -16,7 +14,7 @@ import { getOwnPageInfo } from './site-page-utils.js';
  */
 export const hreflangDisallowedTargetRule = defineRule({
   id: 'crawl-hreflang-disallowed-target',
-  name: 'Disallowed URL Has Incoming Hreflang',
+  name: 'Hreflang Points at a Robots-Blocked Page',
   description: 'Checks that no other page points hreflang annotations at this robots.txt-disallowed page',
   category: 'crawl',
   weight: 7,

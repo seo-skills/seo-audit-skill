@@ -2,8 +2,6 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 import { resolveHreflangOut, lookupPage, isSameUrl } from './site-page-utils.js';
 
-// Reference hint: international/missing-reciprocal-hreflang-no-return-tag
-
 /**
  * Rule: Hreflang Reciprocity
  *

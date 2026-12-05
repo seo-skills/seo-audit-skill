@@ -5,8 +5,6 @@ import { lookupPage, resolveHreflangOut } from './site-page-utils.js';
 /**
  * Rule: Hreflang To Disallowed URLs
  *
- * Reference hint: international/has-outgoing-hreflang-annotations-to-disallowed-urls
- *
  * hreflang annotations point crawlers at localized equivalents of this page,
  * but a robots.txt disallow tells crawlers not to fetch those targets — so
  * the annotation may never be discovered on the far side and the cluster

@@ -1,10 +1,8 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass } from '../define-rule.js';
 
-// Reference hint: international/hreflang-annotation-also-x-default
-
 /**
- * Rule: Hreflang Annotation Also X-Default (insight)
+ * Rule: Language Alternate Same as x-default (insight)
  *
  * Insight-level check that reports when the URL targeted by the x-default
  * annotation is also targeted by a language/region annotation on the same
@@ -16,7 +14,7 @@ import { defineRule, pass } from '../define-rule.js';
  */
 export const hreflangXDefaultRule = defineRule({
   id: 'i18n-hreflang-x-default',
-  name: 'Hreflang Annotation Also X-Default',
+  name: 'Language Alternate Same as x-default',
   description:
     'Reports when an hreflang language annotation targets the same URL as x-default',
   category: 'i18n',

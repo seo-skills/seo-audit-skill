@@ -3,8 +3,6 @@ import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
 import { RobotsMatcher } from '../../crawler/robots.js';
 import { getUserAgent } from '../../crawler/user-agent.js';
 
-// Reference hint: indexability/disallowed-image
-
 /** How many offending image URLs to list in details before truncating. */
 const MAX_LISTED = 10;
 

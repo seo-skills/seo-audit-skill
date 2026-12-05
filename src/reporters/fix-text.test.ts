@@ -215,6 +215,49 @@ const CASES: FixCase[] = [
       page('<html></html>', { site: inboundSite([{ from: 'https://example.com/', nofollow: false, anchor: 'Page', chrome: true }]) }),
     fix: 'links-weak-inbound',
   },
+  {
+    ruleId: 'social-og-title',
+    offending: () => page('<html><head><title>T</title></head><body><meta property="og:title" content="T"></body></html>'),
+    corrected: () => page('<html><head><title>T</title><meta property="og:title" content="T"></head><body></body></html>'),
+    fix: 'a tag written in <body> does not count',
+  },
+  {
+    ruleId: 'social-og-description',
+    offending: () => page('<html><head><title>T</title></head><body><meta property="og:description" content="D"></body></html>'),
+    corrected: () => page('<html><head><title>T</title><meta property="og:description" content="D"></head><body></body></html>'),
+    fix: 'a tag written in <body> does not count',
+  },
+  {
+    ruleId: 'social-og-image',
+    offending: () => page('<html><head><title>T</title></head><body><meta property="og:image" content="https://example.com/i.png"></body></html>'),
+    corrected: () => page('<html><head><title>T</title><meta property="og:image" content="https://example.com/i.png"></head><body></body></html>'),
+    fix: 'a tag written in <body> does not count',
+  },
+  {
+    ruleId: 'social-twitter-card',
+    offending: () => page('<html><head><title>T</title></head><body><meta name="twitter:card" content="summary"></body></html>'),
+    corrected: () => page('<html><head><title>T</title><meta name="twitter:card" content="summary"></head><body></body></html>'),
+    fix: 'a tag written in <body> does not count',
+  },
+  {
+    ruleId: 'social-og-url',
+    offending: () => page('<html><head><title>T</title></head><body><meta property="og:url" content="https://example.com/page"></body></html>'),
+    corrected: () => page('<html><head><title>T</title><meta property="og:url" content="https://example.com/page"></head><body></body></html>'),
+    fix: 'inside <head>',
+  },
+  {
+    ruleId: 'social-tags-in-body',
+    offending: () => page('<html><head><title>T</title></head><body><meta property="og:title" content="T"></body></html>'),
+    corrected: () => page('<html><head><title>T</title><meta property="og:title" content="T"></head><body></body></html>'),
+    fix: 'from <body> into <head>',
+  },
+  {
+    ruleId: 'htmlval-invalid-head',
+    offending: () => page('<html><head><title>T</title><div>promo</div><link rel="canonical" href="https://example.com/page"></head><body></body></html>'),
+    corrected: () => page('<html><head><title>T</title><link rel="canonical" href="https://example.com/page"></head><body><div>promo</div></body></html>'),
+    fix: 'noscript and template',
+    withdrawn: 'only meta, link, title, style, script, and base belong there',
+  },
 ];
 
 let home: string;

@@ -2,6 +2,8 @@ import { describe, it, expect } from 'vitest';
 import { titleOutsideHeadRule } from './title-outside-head.js';
 import { baseUrlRule } from './base-url.js';
 import { sizeLimitRule } from './size-limit.js';
+import { invalidHeadRule } from './invalid-head.js';
+import { scanHead } from './head-source.js';
 import { createTestContext } from '../test-context.js';
 
 /**
@@ -149,5 +151,85 @@ describe('HTML Validation Rules', () => {
       expect(result.message).toContain('2 MB');
       expect(result.details?.threshold).toBe('~2 MB');
     });
+  });
+});
+
+describe('htmlval-invalid-head: the eight allowed elements', () => {
+  const page = (head: string, body = '<p>Body</p>') => createTestContext(`<!doctype html><html><head>${head}</head><body>${body}</body></html>`);
+
+  it('passes a head with only allowed elements, comments, and a noscript tracking pixel', async () => {
+    const head = `<meta charset="utf-8"><title>T</title><base href="/"><link rel="canonical" href="https://example.com/">
+      <script>var a = "<div>";</script><style>p{}</style><template><div>x</div></template>
+      <!-- <div>commented</div> --><noscript><img src="https://example.com/pixel.gif" alt=""></noscript>
+      <meta name="robots" content="index">`;
+    const result = await invalidHeadRule.run(page(head));
+    expect(result.status).toBe('pass');
+  });
+
+  it.each(['<h1>Heading</h1>', '<iframe src="/x"></iframe>', '<svg></svg>', '<br>', '<my-widget></my-widget>'])(
+    'warns on %s, which the old list of body elements missed',
+    async (element) => {
+      const result = await invalidHeadRule.run(page(`<title>T</title>${element}`));
+      expect(result.status).toBe('warn');
+    }
+  );
+
+  it('treats stray text as a break', async () => {
+    const result = await invalidHeadRule.run(page('<title>T</title> } <meta name="description" content="d">'));
+    expect(result.status).toBe('warn');
+    expect(result.details?.closedBy).toBe('text "}"');
+    expect(result.details?.invalidElements).toEqual([]);
+  });
+
+  it('fails when a canonical, robots or hreflang tag comes after the break', async () => {
+    const head =
+      '<title>T</title><div>promo</div><link rel="canonical" href="https://example.com/"><meta name="robots" content="noindex"><link rel="alternate" hreflang="de" href="https://example.com/de/">';
+    const result = await invalidHeadRule.run(page(head));
+    expect(result.status).toBe('fail');
+    expect(result.details?.misplaced).toEqual(['canonical', 'robots', 'hreflang']);
+    expect(result.details?.closedBy).toBe('<div>');
+  });
+
+  it('only warns when those tags come before the break', async () => {
+    const head = '<link rel="canonical" href="https://example.com/"><meta name="robots" content="index"><title>T</title><div>promo</div><meta name="description" content="d">';
+    expect((await invalidHeadRule.run(page(head))).status).toBe('warn');
+  });
+
+  it('does not judge a document with no written <head>', async () => {
+    const result = await invalidHeadRule.run(createTestContext('<title>T</title><div>x</div><link rel="canonical" href="/">'));
+    expect(result.status).toBe('pass');
+  });
+});
+
+describe('scanHead', () => {
+  it('ends a written head at </head> and records the tags written in it', () => {
+    const html = '<!DOCTYPE html><html><head><title>A <div> in a title</title><meta property="og:title" content="T &amp; U"></head><body><meta name="twitter:card" content="summary"></body></html>';
+    const layout = scanHead(html);
+    expect(layout.written).toBe(true);
+    expect(layout.headBreak).toBeNull();
+    expect(layout.tags.map((tag) => tag.name)).toEqual(['title', 'meta']);
+    expect(layout.tags[1].attrs['content']).toBe('T & U');
+    expect(layout.bodyShareTags.map((tag) => tag.attrs['name'])).toEqual(['twitter:card']);
+  });
+
+  it('does not break on a <noscript> tracking pixel or a doctype', () => {
+    const html = '<!doctype html>\n<html><head><noscript><img height="1" width="1" src="https://example.com/px"></noscript><link rel="canonical" href="/"></head></html>';
+    expect(scanHead(html).headBreak).toBeNull();
+  });
+
+  it('names the element that closes the head, with its line', () => {
+    const html = '<html><head>\n<title>T</title>\n<div>x</div>\n<link rel="canonical" href="/"></head></html>';
+    const layout = scanHead(html);
+    expect(layout.headBreak).toMatchObject({ closedBy: '<div>', line: 3 });
+    expect(layout.tags.some((tag) => tag.name === 'link')).toBe(true);
+  });
+
+  it('ends an implied head at the first body content, which is no break', () => {
+    const html = '<meta property="og:title" content="T"><p>Hello</p><meta property="og:image" content="i.png">';
+    const layout = scanHead(html);
+    expect(layout.written).toBe(false);
+    expect(layout.headBreak).toBeNull();
+    expect(layout.tags).toHaveLength(1);
+    expect(layout.bodyShareTags).toHaveLength(1);
   });
 });

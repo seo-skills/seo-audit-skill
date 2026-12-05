@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { isRobotsTag, withHeadBreakNote } from '../htmlval/head-source.js';
 
 /**
  * Split a robots directive string (meta content or X-Robots-Tag value) into
@@ -19,7 +20,7 @@ export function parseRobotsDirectives(content: string): string[] {
  * Detects directives like noindex, nofollow, noarchive that may
  * limit search visibility or indexation.
  */
-export const robotsMetaRule = defineRule({
+const check = defineRule({
   id: 'core-robots-meta',
   name: 'Robots Meta',
   description: 'Reads meta robots and X-Robots-Tag for noindex, nofollow and similar directives',
@@ -128,3 +129,6 @@ export const robotsMetaRule = defineRule({
     );
   },
 });
+
+/** A note when the tag is written after something that closed <head> early */
+export const robotsMetaRule = withHeadBreakNote(check, isRobotsTag, 'robots meta tag');

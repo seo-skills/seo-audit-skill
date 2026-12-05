@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
 import { findOgTag } from './open-graph.js';
+import { headTags$ } from '../htmlval/head-source.js';
 
 /**
  * Normalize URL for comparison
@@ -56,7 +57,9 @@ export const ogUrlCanonicalRule = defineRule({
 
     // Get og:url
     // Either attribute counts: social-og-url reports a name= deviation once.
-    const ogUrl = findOgTag($, 'og:url')?.content;
+    // og:url counts only when written in <head>; the canonical is read
+    // wherever it is, as the canonical rules read it
+    const ogUrl = findOgTag(headTags$(context), 'og:url')?.content;
 
     // Get canonical URL, resolved against the page: a relative canonical is
     // valid and names the same URL as its absolute form

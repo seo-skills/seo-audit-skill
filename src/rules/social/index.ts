@@ -19,6 +19,7 @@ import { ogImageReachableRule } from './og-image-reachable.js';
 import { socialMetaMultipleRule } from './meta-multiple.js';
 import { twitterAttributeRule } from './twitter-attribute.js';
 import { duplicateOgRule } from './duplicate-og.js';
+import { tagsInBodyRule } from './tags-in-body.js';
 
 // Export all rules
 export {
@@ -47,3 +48,4 @@ registerRule(ogImageReachableRule);
 registerRule(socialMetaMultipleRule);
 registerRule(twitterAttributeRule);
 registerRule(duplicateOgRule);
+registerRule(tagsInBodyRule);

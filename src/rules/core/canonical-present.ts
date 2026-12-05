@@ -1,10 +1,11 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail } from '../define-rule.js';
+import { isCanonicalTag, withHeadBreakNote } from '../htmlval/head-source.js';
 
 /**
  * Rule: Check that a <link rel="canonical"> tag exists in the document
  */
-export const canonicalPresentRule = defineRule({
+const check = defineRule({
   id: 'core-canonical-present',
   name: 'Canonical URL Present',
   description: 'Checks that a <link rel="canonical"> tag exists in the document',
@@ -44,3 +45,6 @@ export const canonicalPresentRule = defineRule({
     );
   },
 });
+
+/** A note when the tag is written after something that closed <head> early */
+export const canonicalPresentRule = withHeadBreakNote(check, isCanonicalTag, 'canonical tag');

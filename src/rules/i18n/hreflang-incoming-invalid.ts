@@ -2,13 +2,11 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
 import { isHreflangCode } from './language-tag.js';
 
-// Reference hint: international/invalid-incoming-hreflang-annotations
-
 // The same code check `i18n-hreflang` applies to outgoing annotations
 // (`language-tag.ts`); the crawl records codes verbatim from the source pages.
 
 /**
- * Rule: Invalid Incoming Hreflang Annotations
+ * Rule: Hreflang to This Page Uses Invalid Codes
  *
  * The incoming counterpart to `i18n-hreflang`'s outgoing validation: other
  * crawled pages that point hreflang annotations AT this URL must use valid
@@ -25,7 +23,7 @@ import { isHreflangCode } from './language-tag.js';
  */
 export const hreflangIncomingInvalidRule = defineRule({
   id: 'i18n-hreflang-incoming-invalid',
-  name: 'Invalid Incoming Hreflang Annotations',
+  name: 'Hreflang to This Page Uses Invalid Codes',
   description:
     'Checks that hreflang annotations from other crawled pages targeting this URL use valid language/region codes',
   category: 'i18n',

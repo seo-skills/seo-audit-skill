@@ -2,8 +2,6 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 import { getInboundEdges, NEEDS_SITE_GRAPH_MESSAGE } from './inbound.js';
 
-// Reference hint: indexability/url-only-has-nofollow-incoming-internal-links
-
 /**
  * Rule: Inbound Links All Nofollow
  *

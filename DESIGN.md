@@ -155,10 +155,11 @@ where the agent is pointing.
 
 **Product context:** `@seomator/seo-audit`, a local SEO audit engine (398 rules,
 20 weighted categories). Readers are SEO practitioners, technical marketers and
-developers deciding what to fix first. Peers: Sitebulb, Ahrefs and Semrush Site
-Audit, Lighthouse/PageSpeed Insights, Screaming Frog. Every one of them ranks by
-severity tier and paints health as a red-to-green gauge; SEOmator can do what
-they can't, because its score is a linear weighted average with recorded caps.
+developers deciding what to fix first. Peers: Ahrefs and Semrush Site Audit,
+Lighthouse/PageSpeed Insights, Screaming Frog and other desktop audit crawlers.
+Every one of them ranks by severity tier and paints health as a red-to-green
+gauge; SEOmator can do what they can't, because its score is a linear weighted
+average with recorded caps.
 
 **Mode per surface:**
 - History and the run form: Operate.
@@ -170,8 +171,8 @@ they can't, because its score is a linear weighted average with recorded caps.
 same React code in `ui/`; the single-file HTML report shares `src/design/tokens.ts`
 and follows this file in its own markup.
 
-**Reference sites (2026-11-18):** sitebulb.com/features/prioritized-hints,
-ahrefs.com/site-audit, semrush.com/siteaudit, vercel.com/geist. The brand source
+**Reference sites (2026-11-18):** a desktop audit crawler's prioritized-issues
+page, ahrefs.com/site-audit, semrush.com/siteaudit, vercel.com/geist. The brand source
 is `~/Desktop/github/seomator-website` (`design.md`, `wiki/design/*`,
 `.claude/skills/seomator-agent-style`), and the owner's 2026-10-24 SEO-report
 design there (mono deltas, states by shape, the agent docked with one sentence,
@@ -409,7 +410,7 @@ data, never a slogan, never a claim the numbers don't support. Examples:
 
 | Date | Decision | Rationale |
 |------|----------|-----------|
-| 2026-11-18 | Initial design system created ("The Fix Brief") | /design-consultation. Memorable thing: "It told me exactly what to fix first." Research: Sitebulb, Ahrefs, Semrush, Vercel Geist (PageSpeed Insights refused the headless browser). Outside voices: Codex ("The Fix Brief") and a Claude subagent ("One-Bit Bench"), both completed |
+| 2026-11-18 | Initial design system created ("The Fix Brief") | /design-consultation. Memorable thing: "It told me exactly what to fix first." Research: a desktop audit crawler, Ahrefs, Semrush, Vercel Geist (PageSpeed Insights refused the headless browser). Outside voices: Codex ("The Fix Brief") and a Claude subagent ("One-Bit Bench"), both completed |
 | 2026-11-18 | ~~R1: the first fix owns the headline~~ → reversed: the report opens on the score, and the queue starts at 01 | Owner, on a real audit: "dont feature a fix on report beginning". One fix set at 40px read as the only thing to do, and it repeated row 01 of the queue under it. The queue's order still says what to fix first; the agent's sentence moved over the queue and speaks about it as a whole |
 | 2026-11-18 | R2: one queue ranked by score points, across fail/warn, with points shown | The score is linear with recorded caps, so points are exact (verified: gains sum to the missing 8.77). Codex argued against showing points; kept, labelled as score points, never traffic |
 | 2026-11-18 | R3: colour only where it's wrong, no gauge; green only for improvement; D-grade orange retired | Today 20 green bars and 279 green passes are the loudest thing on a report |

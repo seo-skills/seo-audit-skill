@@ -1,8 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 
-// Reference hint: links/has-link-to-a-non-http-protocol
-
 /**
  * Matches a URI scheme at the start of an href (e.g. "ftp:", "intent:").
  */

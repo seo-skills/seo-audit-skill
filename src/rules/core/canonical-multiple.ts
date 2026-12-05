@@ -1,9 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
 
-// Reference hints: indexability/multiple-mismatched-canonical-tags,
-// indexability/multiple-canonical-tags
-
 /**
  * Normalize a URL for comparison by lowercasing the origin and removing trailing slashes.
  */
@@ -30,7 +27,7 @@ function normalizeUrl(url: string): string {
  */
 export const canonicalMultipleRule = defineRule({
   id: 'core-canonical-multiple',
-  name: 'Multiple Canonical Tags',
+  name: 'Canonical Declared More Than Once',
   description: 'Checks for multiple <link rel="canonical"> elements in the HTML and whether they agree',
   category: 'core',
   weight: 6,

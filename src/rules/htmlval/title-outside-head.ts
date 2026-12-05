@@ -9,7 +9,6 @@ import { DOCUMENT_TITLE } from '../document-title.js';
  * ignored by search engines entirely, so the page can end up without a
  * recognised title for indexing and display in search results.
  */
-// Reference hint: on-page/title-tag-outside-of-head
 export const titleOutsideHeadRule = defineRule({
   id: 'htmlval-title-outside-head',
   name: 'Title Element Inside Head',

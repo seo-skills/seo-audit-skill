@@ -1,8 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 
-// Reference hint: internal/url-contains-more-than-one-google-analytics-code
-
 /**
  * Matches Google Analytics property IDs: Universal Analytics (UA-XXXXX-X)
  * and GA4 measurement IDs (G-XXXXXXX)

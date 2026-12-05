@@ -3,8 +3,6 @@ import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 import { getInboundEdges, NEEDS_SITE_GRAPH_MESSAGE } from './inbound.js';
 import { NON_DESCRIPTIVE_PATTERNS } from './anchor-text.js';
 
-// Reference hint: links/has-incoming-followed-links-that-do-not-use-descriptive-anchor-text
-
 /**
  * Whether an inbound anchor is generic: empty (image-only links have no text),
  * shorter than 2 characters, or an exact match of the non-descriptive phrase

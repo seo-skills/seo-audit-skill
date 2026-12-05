@@ -5,8 +5,6 @@ import { lookupPage, resolveHreflangOut } from './site-page-utils.js';
 /**
  * Rule: Hreflang To Noindex URLs
  *
- * Reference hint: international/has-outgoing-hreflang-annotations-to-noindex-urls
- *
  * hreflang annotations tell search engines which localized equivalent of
  * this page to serve. Pointing one at a noindex URL is contradictory: the
  * annotation asks for the target to be served in search while the target

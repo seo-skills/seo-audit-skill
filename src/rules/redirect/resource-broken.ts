@@ -1,9 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
 
-// Reference hint: redirects/external-url-redirect-broken-4xx-or-5xx
-// Reference hint: redirects/resource-url-redirect-broken-4xx-or-5xx
-
 /** Maximum number of broken resources listed in the result details */
 const MAX_LISTED = 20;
 

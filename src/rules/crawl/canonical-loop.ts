@@ -3,9 +3,7 @@ import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
 import { walkCanonical } from './site-page-utils.js';
 
 /**
- * Rule: Canonical Loop
- *
- * Reference hint: indexability/canonical-loop
+ * Rule: Circular Canonical Chain
  *
  * Following this page's canonical target leads back to a URL already in the
  * chain (A canonicalizes to B, B canonicalizes to A). A loop gives search
@@ -17,7 +15,7 @@ import { walkCanonical } from './site-page-utils.js';
  */
 export const canonicalLoopRule = defineRule({
   id: 'crawl-canonical-loop',
-  name: 'Canonical Loop',
+  name: 'Circular Canonical Chain',
   description: 'Checks that following canonical targets does not loop back to a visited URL',
   category: 'crawl',
   weight: 8,

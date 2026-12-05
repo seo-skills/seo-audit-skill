@@ -1,8 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 
-// Reference hint: mobile-friendly/has-one-or-more-image-map-map-tags
-
 /**
  * Rule: Image Maps
  *

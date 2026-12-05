@@ -1,10 +1,8 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass } from '../define-rule.js';
 
-// Reference hint: indexability/canonical-points-to-external-url
-
 /**
- * Rule: Canonical Points To External URL (insight)
+ * Rule: Canonical on Another Host (insight)
  *
  * Insight-level check that reports when the page's canonical URL points to a
  * different host.
@@ -17,7 +15,7 @@ import { defineRule, pass } from '../define-rule.js';
  */
 export const canonicalExternalRule = defineRule({
   id: 'core-canonical-external',
-  name: 'Canonical Points To External URL',
+  name: 'Canonical on Another Host',
   description:
     'Reports when the canonical URL points to a different host (legitimate for syndication, worth verifying)',
   category: 'core',

@@ -74,6 +74,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Links to the GitHub repository** in the docs, the skill and `package.json`
   `homepage` now point at the npm page or downloads.seomator.com. `serve`'s
   error messages link to the README's new "Dashboard troubleshooting" section.
+- **Seven rule display names are reworded:** `core-canonical-external` is
+  "Canonical on Another Host", `core-canonical-multiple` "Canonical Declared
+  More Than Once", `crawl-canonical-loop` "Circular Canonical Chain",
+  `crawl-hreflang-disallowed-target` "Hreflang Points at a Robots-Blocked
+  Page", `i18n-hreflang-incoming-invalid` "Hreflang to This Page Uses Invalid
+  Codes", `i18n-hreflang-x-default` "Language Alternate Same as x-default" and
+  `js-description-modified` "Meta Description Changed After Rendering". The
+  ids are unchanged, so `[rules.override]` entries, `fail_ci` lists and
+  comparisons keep working, and no score moves.
+
+### Removed
+
+- The research files in `reports/` and the three scripts that produced them
+  (`scripts/extract-hints.mjs`, `scripts/map-hints.mjs`,
+  `scripts/hints-mapping.mjs`). No command, test or published file used them.
+  The comments in 53 rule files that referred to that research are gone too;
+  each rule's own explanation stays.
 
 ## [8.0.1] - 2026-11-19
 

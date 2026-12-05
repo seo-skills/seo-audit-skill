@@ -2,9 +2,6 @@ import type { AssetInfo, AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
 import { assetContentLength, partitionBySizeKnown, unsizedReason } from './asset-size.js';
 
-// Reference hints: performance/efficiently-encode-images,
-// performance/transferred-image-size-is-over-100kb
-
 /**
  * Thresholds for the image encoding check
  */

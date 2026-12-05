@@ -1,12 +1,13 @@
 /**
- * The run form: every option a run can take, in the open (DESIGN.md, run screen).
+ * The run form: every option a run can take, sized to fit a window (DESIGN.md,
+ * run screen).
  *
- * The engine takes more than the form used to offer — the mobile render and
- * the interaction run were hidden until rendering was on, and categories, the
- * page timeout, staging, the crawl time limit, crawl-delay and the link cache
- * were CLI-only. Now each is on the page, grouped by what it decides, and an
- * option that needs another one first (or that this host cannot do) stays
- * visible, disabled, with the reason beside it rather than disappearing.
+ * Every engine option is here, including the CLI-only ones (categories, page
+ * timeout, staging, the crawl time limit, crawl-delay, the link cache). Shown
+ * in the open, they made a form two windows tall. Now the two choices most runs
+ * make, rendering and crawling, sit under the URL and open their own settings
+ * when ticked; categories and the rest are closed rows that print their current
+ * values. What this host cannot do is one line, not a row of dead checkboxes.
  *
  * The right column says what the run will do, and the same run as a CLI
  * command: every option here is a real flag, so the two can be copied across.
@@ -14,7 +15,7 @@
  * same way as the first.
  */
 
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react';
 import type { AuditRunArgs, Capabilities } from '../../electron/shared/ipc-types.js';
 import { CATEGORY_NAMES } from '../lib/fixes.js';
 
@@ -142,6 +143,20 @@ export function AuditRunner({
     categories ?? Object.keys(CATEGORY_NAMES).map((id) => ({ id, name: CATEGORY_NAMES[id]!, weight: 0 }));
   const chosen = options.categories.length === 0 ? allCategories.map((c) => c.id) : options.categories;
   const chosenWeight = allCategories.filter((c) => chosen.includes(c.id)).reduce((sum, c) => sum + c.weight, 0);
+  // What a rendered run cannot add on this host (the desktop app: both)
+  const elsewhere = [!canMobile && 'mobile parity', !canInteract && 'simulated interaction'].filter(
+    (name): name is string => Boolean(name)
+  );
+  const elsewhereNames = elsewhere.join(' and ').replace(/^./, (first) => first.toUpperCase());
+  // The closed "More settings" row says what it holds, so nothing set there is out of sight
+  const settingsSummary = [
+    options.staging && 'staging',
+    options.refresh && 'links checked again',
+    options.save && canSave ? 'saved' : 'not saved',
+    `${options.timeout} s timeout`,
+  ]
+    .filter(Boolean)
+    .join(' · ');
   const trimmed = url.trim();
   const normalizedUrl = trimmed && !/^https?:\/\//i.test(trimmed) ? `https://${trimmed}` : trimmed;
 
@@ -189,7 +204,7 @@ export function AuditRunner({
 
   return (
     <form onSubmit={handleSubmit} className="grid lg:grid-cols-[8fr_4fr]">
-      <div className="py-10 lg:pr-12 min-w-0">
+      <div className="py-8 lg:pr-12 min-w-0">
         {header}
 
         <div className="flex gap-3">
@@ -217,7 +232,10 @@ export function AuditRunner({
           )}
         </div>
 
-        <Group title="Measure">
+        {/* What most runs change: rendering and crawling. Their own settings
+            appear once they are on; the rest waits one click away below, its
+            values on the closed row. Every choice also shows in "This run". */}
+        <div className="mt-6 space-y-0.5">
           <Option
             label="Core Web Vitals and the rendered page"
             hint="PageSpeed-style lab metrics (LCP, CLS, INP, TBT), accessibility with axe, unused JavaScript and CSS, and image sizing. Opens each page in a browser: 5 to 15 seconds more a page."
@@ -226,39 +244,36 @@ export function AuditRunner({
             disabledReason={!canRender ? 'This build cannot render pages in a browser.' : undefined}
             onChange={(value) => set('measureCwv', value)}
           />
-          <Nested>
-            <Option
-              label="Mobile parity"
-              hint="Renders again at a phone size and reports what differs from desktop."
-              checked={options.mobile && options.measureCwv && canMobile}
-              disabled={isRunning || !canMobile || !options.measureCwv}
-              disabledReason={
-                !canMobile
-                  ? 'Not available in this app: run it from the CLI or the web dashboard.'
-                  : !options.measureCwv
-                    ? 'Needs Core Web Vitals on.'
-                    : undefined
-              }
-              onChange={(value) => set('mobile', value)}
-            />
-            <Option
-              label="Simulate interaction"
-              hint="Clicks and scrolls the page so responsiveness (INP) can be measured."
-              checked={options.simulateInteraction && options.measureCwv && canInteract}
-              disabled={isRunning || !canInteract || !options.measureCwv}
-              disabledReason={
-                !canInteract
-                  ? 'Not available in this app: run it from the CLI or the web dashboard.'
-                  : !options.measureCwv
-                    ? 'Needs Core Web Vitals on.'
-                    : undefined
-              }
-              onChange={(value) => set('simulateInteraction', value)}
-            />
-          </Nested>
-        </Group>
+          {options.measureCwv && canRender && (
+            <Nested>
+              {canMobile && (
+                <Option
+                  label="Mobile parity"
+                  hint="Renders again at a phone size and reports what differs from desktop."
+                  checked={options.mobile}
+                  disabled={isRunning}
+                  onChange={(value) => set('mobile', value)}
+                />
+              )}
+              {canInteract && (
+                <Option
+                  label="Simulate interaction"
+                  hint="Clicks and scrolls the page so responsiveness (INP) can be measured."
+                  checked={options.simulateInteraction}
+                  disabled={isRunning}
+                  onChange={(value) => set('simulateInteraction', value)}
+                />
+              )}
+              {elsewhere.length > 0 && (
+                // One line for what this host cannot do, not a dead row each
+                <p className="py-2 text-xs leading-snug max-w-[72ch] text-[var(--color-text-muted)]">
+                  {elsewhereNames}: not in this app. Run {elsewhere.length > 1 ? 'them' : 'it'} from the CLI or the
+                  web dashboard.
+                </p>
+              )}
+            </Nested>
+          )}
 
-        <Group title="Scope">
           <Option
             label="Crawl linked pages"
             hint="Audits the pages this one links to, not just this URL, and adds the checks that compare pages. Much slower."
@@ -266,129 +281,124 @@ export function AuditRunner({
             disabled={isRunning}
             onChange={(value) => set('crawl', value)}
           />
-          <Nested>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 py-1.5">
-              <NumberField
-                label="Pages, at most"
-                value={options.maxPages}
-                min={1}
-                max={1000}
-                disabled={isRunning || !options.crawl}
-                onChange={(value) => set('maxPages', value)}
+          {options.crawl && (
+            <Nested>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 py-1.5">
+                <NumberField
+                  label="Pages, at most"
+                  value={options.maxPages}
+                  min={1}
+                  max={1000}
+                  disabled={isRunning}
+                  onChange={(value) => set('maxPages', value)}
+                />
+                <NumberField
+                  label="Pages at once"
+                  hint="At most 2 per host, as in the CLI"
+                  value={options.concurrency}
+                  min={1}
+                  max={20}
+                  disabled={isRunning}
+                  onChange={(value) => set('concurrency', value)}
+                />
+                <NumberField
+                  label="Time limit, seconds"
+                  value={options.maxDuration}
+                  min={10}
+                  max={3600}
+                  placeholder="1 hour"
+                  hint="Empty: the hour every run gets"
+                  disabled={isRunning}
+                  onChange={(value) => set('maxDuration', value)}
+                />
+              </div>
+              <Option
+                label="Ignore the site's crawl-delay"
+                hint="Does not wait between pages when robots.txt asks it to. Only on a site you run."
+                checked={options.ignoreCrawlDelay}
+                disabled={isRunning}
+                onChange={(value) => set('ignoreCrawlDelay', value)}
               />
+            </Nested>
+          )}
+        </div>
+
+        <div className="mt-6 border-t border-[var(--color-border)]">
+          <Disclosure
+            title="Categories"
+            summary={`${chosen.length} of ${allCategories.length}${categories ? ` · ${chosenWeight}% of the score` : ''}`}
+          >
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-x-3 gap-y-0.5">
+              {allCategories.map((category) => (
+                <label
+                  key={category.id}
+                  className="flex items-center gap-2 rounded-[4px] px-2 py-1.5 -mx-2 text-[13px] cursor-pointer hover:bg-[var(--color-bg-hover)] has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--color-accent)]"
+                >
+                  <input
+                    type="checkbox"
+                    className="sr-only"
+                    checked={chosen.includes(category.id)}
+                    disabled={isRunning}
+                    onChange={() => toggleCategory(category.id)}
+                  />
+                  <Box checked={chosen.includes(category.id)} />
+                  <span className="truncate">{category.name}</span>
+                  {category.weight > 0 && (
+                    <span className="figure ml-auto text-[11px] text-[var(--color-text-muted)]">{category.weight}%</span>
+                  )}
+                </label>
+              ))}
+            </div>
+            {options.categories.length > 0 && (
+              <button
+                type="button"
+                className="mt-2 text-xs underline underline-offset-[3px] text-[var(--color-text-muted)] hover:text-[var(--color-text)] disabled:opacity-50"
+                disabled={isRunning}
+                onClick={() => set('categories', [])}
+              >
+                Select all
+              </button>
+            )}
+          </Disclosure>
+
+          <Disclosure title="More settings" summary={settingsSummary}>
+            <Option
+              label="Staging site"
+              hint="For a site kept out of search on purpose: waives the noindex and robots.txt score caps and crawls past robots.txt. The caps it waived are listed with the result."
+              checked={options.staging}
+              disabled={isRunning}
+              onChange={(value) => set('staging', value)}
+            />
+            <Option
+              label="Check external links again"
+              hint="Asks every outbound link afresh instead of using the answers cached from earlier runs."
+              checked={options.refresh}
+              disabled={isRunning}
+              onChange={(value) => set('refresh', value)}
+            />
+            <Option
+              label="Save to history"
+              hint="Keeps the result with your other audits so it can be compared and re-opened."
+              checked={options.save && canSave}
+              disabled={isRunning || !canSave}
+              disabledReason={!canSave ? 'This build cannot store audits.' : undefined}
+              onChange={(value) => set('save', value)}
+            />
+            <div className="py-1.5 max-w-[200px]">
               <NumberField
-                label="Pages at once"
-                hint="Across hosts; at most 2 per host, as in the CLI."
-                value={options.concurrency}
+                label="Page timeout, seconds"
+                value={options.timeout}
                 min={1}
-                max={20}
-                disabled={isRunning || !options.crawl}
-                onChange={(value) => set('concurrency', value)}
-              />
-              <NumberField
-                label="Time limit, seconds"
-                value={options.maxDuration}
-                min={10}
-                max={3600}
-                placeholder="1 hour"
-                hint="Empty: the hour every run gets"
-                disabled={isRunning || !options.crawl}
-                onChange={(value) => set('maxDuration', value)}
+                max={120}
+                disabled={isRunning}
+                onChange={(value) => set('timeout', value)}
               />
             </div>
-            <Option
-              label="Ignore the site's crawl-delay"
-              hint="Does not wait between pages when robots.txt asks it to. Only on a site you run."
-              checked={options.ignoreCrawlDelay && options.crawl}
-              disabled={isRunning || !options.crawl}
-              disabledReason={!options.crawl ? 'Needs Crawl linked pages on.' : undefined}
-              onChange={(value) => set('ignoreCrawlDelay', value)}
-            />
-          </Nested>
-          <Option
-            label="Staging site"
-            hint="For a site kept out of search on purpose: waives the noindex and robots.txt score caps and crawls past robots.txt. The caps it waived are listed with the result."
-            checked={options.staging}
-            disabled={isRunning}
-            onChange={(value) => set('staging', value)}
-          />
-        </Group>
-
-        <Group
-          title="Categories"
-          aside={
-            <span className="figure text-xs text-[var(--color-text-muted)]">
-              {chosen.length} of {allCategories.length}
-              {categories && ` · ${chosenWeight}% of the score`}
-              {options.categories.length > 0 && (
-                <>
-                  {' · '}
-                  <button
-                    type="button"
-                    className="underline underline-offset-[3px] hover:text-[var(--color-text)] disabled:opacity-50"
-                    disabled={isRunning}
-                    onClick={() => set('categories', [])}
-                  >
-                    select all
-                  </button>
-                </>
-              )}
-            </span>
-          }
-        >
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-x-3 gap-y-0.5">
-            {allCategories.map((category) => (
-              <label
-                key={category.id}
-                className="flex items-center gap-2 rounded-[4px] px-2 py-1.5 -mx-2 text-[13px] cursor-pointer hover:bg-[var(--color-bg-hover)] has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--color-accent)]"
-              >
-                <input
-                  type="checkbox"
-                  className="sr-only"
-                  checked={chosen.includes(category.id)}
-                  disabled={isRunning}
-                  onChange={() => toggleCategory(category.id)}
-                />
-                <Box checked={chosen.includes(category.id)} />
-                <span className="truncate">{category.name}</span>
-                {category.weight > 0 && (
-                  <span className="figure ml-auto text-[11px] text-[var(--color-text-muted)]">{category.weight}%</span>
-                )}
-              </label>
-            ))}
-          </div>
-        </Group>
-
-        <Group title="Run settings">
-          <div className="py-1.5 max-w-[200px]">
-            <NumberField
-              label="Page timeout, seconds"
-              value={options.timeout}
-              min={1}
-              max={120}
-              disabled={isRunning}
-              onChange={(value) => set('timeout', value)}
-            />
-          </div>
-          <Option
-            label="Check external links again"
-            hint="Asks every outbound link afresh instead of using the answers cached from earlier runs."
-            checked={options.refresh}
-            disabled={isRunning}
-            onChange={(value) => set('refresh', value)}
-          />
-          <Option
-            label="Save to history"
-            hint="Keeps the result with your other audits so it can be compared and re-opened."
-            checked={options.save && canSave}
-            disabled={isRunning || !canSave}
-            disabledReason={!canSave ? 'This build cannot store audits.' : undefined}
-            onChange={(value) => set('save', value)}
-          />
-        </Group>
+          </Disclosure>
+        </div>
       </div>
 
-      <aside className="py-10 lg:pl-8 border-t lg:border-t-0 lg:border-l border-[var(--color-border)] min-w-0">
+      <aside className="py-8 lg:pl-8 border-t lg:border-t-0 lg:border-l border-[var(--color-border)] min-w-0">
         <div className="lg:sticky lg:top-[calc(var(--header-height)+24px)]">
           <div className="label">This run</div>
           <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-[13px]">
@@ -406,8 +416,10 @@ export function AuditRunner({
             )}
             <Row term="Categories" value={`${chosen.length} of ${allCategories.length}`} />
             {options.crawl && <Row term="Time limit" value={options.maxDuration > 0 ? `${options.maxDuration} s` : '1 hour'} />}
+            {options.crawl && options.ignoreCrawlDelay && <Row term="Crawl-delay" value="ignored" />}
             <Row term="Page timeout" value={`${options.timeout} s`} />
             {options.staging && <Row term="Staging" value="caps waived" />}
+            {options.refresh && <Row term="External links" value="checked again" />}
             <Row term="History" value={options.save && canSave ? 'saved' : 'not saved'} />
           </dl>
 
@@ -433,20 +445,52 @@ export function AuditRunner({
   );
 }
 
-function Group({ title, aside, children }: { title: string; aside?: ReactNode; children: ReactNode }) {
+/**
+ * A row that opens in place. Closed, it still says what it holds (the summary),
+ * so a setting chosen inside it is never out of sight.
+ */
+function Disclosure({ title, summary, children }: { title: string; summary: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const bodyId = useId();
   return (
-    <section className="mt-8 pt-5 border-t border-[var(--color-border)] min-w-0" aria-label={title}>
-      <div className="flex items-baseline justify-between gap-4 mb-2">
-        <h2 className="label">{title}</h2>
-        {aside}
-      </div>
-      <div className="space-y-0.5">{children}</div>
+    <section className="border-b border-[var(--color-border)] min-w-0" aria-label={title}>
+      <h2>
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={open ? bodyId : undefined}
+          onClick={() => setOpen((value) => !value)}
+          className="flex w-[calc(100%+16px)] items-center gap-2.5 -mx-2 px-2 py-3 rounded-[4px] text-left transition-colors hover:bg-[var(--color-bg-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+        >
+          {/* As wide as a checkbox, so the titles line up with the options above */}
+          <span className="w-4 shrink-0 grid place-items-center" aria-hidden="true">
+            <svg
+              viewBox="0 0 10 10"
+              width="10"
+              height="10"
+              style={{ transform: open ? 'rotate(90deg)' : undefined, transition: 'transform 160ms ease', color: 'var(--color-text-secondary)' }}
+            >
+              <path d="M3.5 2l3 3-3 3" fill="none" stroke="currentColor" strokeWidth="1.4" />
+            </svg>
+          </span>
+          <span className="text-sm font-medium shrink-0" style={{ color: 'var(--color-text)' }}>
+            {title}
+          </span>
+          <span className="figure ml-auto min-w-0 truncate text-xs text-[var(--color-text-muted)]">{summary}</span>
+        </button>
+      </h2>
+      {open && (
+        <div id={bodyId} className="reveal pb-3 space-y-0.5">
+          {children}
+        </div>
+      )}
     </section>
   );
 }
 
+/** Settings that belong to the option above them, shown while it is on */
 function Nested({ children }: { children: ReactNode }) {
-  return <div className="ml-[26px] pl-3 border-l border-[var(--color-border)] space-y-0.5">{children}</div>;
+  return <div className="reveal ml-[26px] pl-3 border-l border-[var(--color-border)] space-y-0.5">{children}</div>;
 }
 
 function Row({ term, value }: { term: string; value: string }) {
@@ -523,7 +567,7 @@ function Option({
         <span className="block text-sm font-medium leading-tight" style={{ color: 'var(--color-text)' }}>
           {label}
         </span>
-        <span className="block text-xs leading-snug mt-1 max-w-[60ch]" style={{ color: 'var(--color-text-muted)' }}>
+        <span className="block text-xs leading-snug mt-1 max-w-[72ch]" style={{ color: 'var(--color-text-muted)' }}>
           {disabled && disabledReason ? disabledReason : hint}
         </span>
       </span>

@@ -352,6 +352,13 @@
     @starting-style { opacity: 0; filter: blur(2px); }
   }
 
+  /* Settings that appear in place (an option ticked, a row opened): a short
+     state entry on the enter curve. Closing is instant: the reader is done. */
+  .reveal {
+    transition: opacity 240ms cubic-bezier(0.23, 1, 0.32, 1), translate 240ms cubic-bezier(0.23, 1, 0.32, 1);
+    @starting-style { opacity: 0; translate: 0 -4px; }
+  }
+
   /* The agent speaking */
   .agent-say { font-family: var(--font-mono); font-size: 13px; line-height: 18px; color: var(--color-agent-text); overflow-wrap: anywhere; }
 

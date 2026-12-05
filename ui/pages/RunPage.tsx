@@ -98,7 +98,10 @@ export function RunPage() {
             }}
             header={
               <>
-                <div className="flex items-center gap-2.5 mb-6">
+                {/* The toolbar's "New audit" already names the page; the
+                    heading stays for screen readers and the agent leads */}
+                <h1 className="sr-only">Run an audit</h1>
+                <div className="flex items-center gap-2.5 mb-5">
                   <Agent state="idle" size={40} />
                   <span className="agent-say">
                     {appInfo
@@ -106,9 +109,6 @@ export function RunPage() {
                       : 'Waiting for a URL.'}
                   </span>
                 </div>
-                <h1 className="text-[32px] leading-[36px] lg:text-[40px] lg:leading-[44px] font-semibold tracking-[-0.02em] mb-6">
-                  Run an audit
-                </h1>
               </>
             }
             onRun={handleRun}

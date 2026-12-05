@@ -282,17 +282,21 @@ its lost points. Labels show where they fit; every column has an
 `aria-label` and a title with name, score, weight and points, and the table
 fallback lists them all. Clicking a column filters the queue.
 
-**Run screen:** the same 8/4 split. Before a run, the left side is the form: a
-labelled 40px URL field and "Run audit" (orange), then every option a run takes,
-in four groups with their consequences written inline: **Measure** (Core Web
-Vitals and the rendered page; nested, mobile parity and simulated interaction),
-**Scope** (crawl; nested, pages at most, pages at once, a time limit and
-ignoring crawl-delay; then staging), **Categories** (all 20 with their weights,
-at least one) and **Run settings** (page timeout, checking external links
-again, saving to history). An option that needs another first, or that the
-host cannot do, stays visible and disabled with its reason. The right column
-is a live summary of the run and the same run as a `seomator audit` command,
-each flag kept whole when it wraps. During a run the headline becomes the phase ("Auditing
+**Run screen:** the same 8/4 split, and the form fits a laptop window without
+scrolling. Before a run, the left side is the form: the agent's sentence (the
+toolbar already says "New audit", so the page heading is for screen readers), a
+40px URL field and "Run audit" (orange), then the two choices most runs make,
+each with its consequence written inline: **Core Web Vitals and the rendered
+page** and **Crawl linked pages**. Their own settings open in place, indented,
+once they are ticked (mobile parity and simulated interaction; pages at most,
+pages at once, a time limit and ignoring crawl-delay). What the host cannot do
+is one line under its parent, not a disabled row each. Below a hairline, two
+closed rows that open in place and show their current values while closed:
+**Categories** (all 20 with their weights, at least one) and **More settings**
+(staging, checking external links again, saving to history, page timeout). The
+right column is a live summary of every choice, including those in closed rows,
+and the same run as a `seomator audit` command, each flag kept whole when it
+wraps. During a run the headline becomes the phase ("Auditing
 seomator.com"), the agent is `crawling` beside one sentence that updates per
 step, a 2px orange line shows pages done, then elapsed time, the latest three
 events and a full log on request. The right column is the run's scope and Stop.
@@ -416,4 +420,5 @@ data, never a slogan, never a claim the numbers don't support. Examples:
 | 2026-11-18 | Implemented on `feat/fix-brief-design` | Owner: "okay i like it apply the design and ux changes into project" |
 | 2026-11-18 | Caps handled in the UI, not by mapping caps to rules | A cap is a condition (an empty page needs a title *and* content), so points stay on the uncapped average and the score band names the cap and what lifts it |
 | 2026-11-18 | History: the site cards above the table became a Site menu in its header | Owner: "i dont like the website list on top"; the cards pushed the audits down and gave every site equal weight |
+| 2026-12-05 | Run form: the two common choices first, the rest in closed rows that show their values | Owner: "make it more compact it requires lots of scroll". Every option in the open measured 1,411px against about 720px of window at 1190×770; now 446px, and 624px in the desktop app with render and crawl on. A closed row prints its values and "This run" lists every choice, so nothing chosen is out of sight. Replaces "an option that needs another stays visible and disabled" |
 | 2026-11-18 | Advisory findings stay out of the fix queue | They score nothing yet, so they cannot be what to fix first; they are counted with the measurement gaps and remain in All checks |

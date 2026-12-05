@@ -229,8 +229,8 @@ need the signature; Electron does.
 ### Mobile parity and Simulate interaction never appear
 
 Expected. The desktop app renders pages in a hidden Electron window, which
-cannot emulate a mobile viewport or drive an interaction, so the form hides
-both. Use `seomator audit <url> --cwv --mobile --simulate-interaction` or the
+cannot emulate a mobile viewport or drive an interaction. With Core Web
+Vitals ticked, the form says so in one line instead of offering them. Use `seomator audit <url> --cwv --mobile --simulate-interaction` or the
 web dashboard.
 
 ### "Retry save is not available in the desktop app yet."

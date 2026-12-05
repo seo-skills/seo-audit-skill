@@ -60,6 +60,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **The New audit form fits a window.** Core Web Vitals and Crawl linked pages
+  sit under the URL and show their own settings once ticked; Categories and
+  More settings (staging, checking external links again, saving to history,
+  page timeout) are closed rows that show their current values. With every
+  option in the open the form was 1,411px tall; in a 1190×770 window it is now
+  446px, so nothing scrolls. The desktop app, which cannot run mobile parity or
+  simulated interaction, says so in one line instead of two disabled options.
+  The same form serves the desktop app and the `seomator serve` dashboard.
 - **The crawler's User-Agent** now links to the npm page:
   `SEOmatorBot/3.0 (+https://www.npmjs.com/package/@seomator/seo-audit)`.
   A firewall rule matching the old GitHub URL needs updating.

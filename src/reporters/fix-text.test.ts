@@ -129,6 +129,18 @@ const CASES: FixCase[] = [
       page('<html><head><meta property="og:url" content="https://example.com/page"><link rel="canonical" href="/page"></head></html>'),
     fix: 'relative canonical',
   },
+  {
+    ruleId: 'a11y-button-name',
+    offending: () => page('<html><body><form><input type="submit"></form></body></html>'),
+    corrected: () => page('<html><body><form><input type="submit" value="Send"></form></body></html>'),
+    fix: 'takes its value as its name',
+  },
+  {
+    ruleId: 'a11y-aria-valid',
+    offending: () => page('<html><body><div role="doc-sidebar">x</div></body></html>'),
+    corrected: () => page('<html><body><section role="doc-chapter">x</section></body></html>'),
+    fix: 'doc-*',
+  },
 ];
 
 let home: string;

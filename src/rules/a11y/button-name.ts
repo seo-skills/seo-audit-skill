@@ -3,10 +3,25 @@ import type { Element } from 'domhandler';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 
-/** Whether a button-like element has an accessible name. */
+/** Input types whose `value` is the text drawn on the button, and so its name */
+const VALUE_NAMED_INPUTS = new Set(['submit', 'button', 'reset']);
+
+/**
+ * Whether a button-like element has an accessible name. On an
+ * `<input type="submit|button|reset">` the value attribute is the button's
+ * label (HTML Accessibility API Mappings, "input type=button, submit and
+ * reset accessible name computation").
+ */
 export function hasName($: CheerioAPI, el: Element): boolean {
   const node = $(el);
   if (node.attr('aria-label')?.trim()) return true;
+  if (
+    el.tagName?.toLowerCase() === 'input' &&
+    VALUE_NAMED_INPUTS.has((node.attr('type') ?? '').trim().toLowerCase()) &&
+    node.attr('value')?.trim()
+  ) {
+    return true;
+  }
   if (node.attr('aria-labelledby')?.trim()) return true;
   if (node.attr('title')?.trim()) return true;
   if (node.text().replace(/\s+/g, ' ').trim()) return true;
@@ -48,7 +63,7 @@ export const buttonNameRule = defineRule({
     return warn('a11y-button-name', `${unnamed.length} button(s) have no accessible name`, {
       unnamed,
       recommendation:
-        'Give the button text, an aria-label, or an img alt. An icon alone is not a name.',
+        'Give the button text, an aria-label, or an img alt (a value on an input button). An icon alone is not a name.',
     });
   },
 });

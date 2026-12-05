@@ -25,6 +25,8 @@ export interface RuleExplanation {
   fix: string;
   /** Shown in reports but not counted in the score yet */
   advisory: boolean;
+  /** Advisory for good: a note that is never counted in the score */
+  informational: boolean;
   /** Measured only with a browser render (`--cwv`) */
   requiresRender: boolean;
   /** The options the rule reads from `rule_options` */
@@ -61,6 +63,7 @@ export function explainRule(ruleId: string): RuleExplanation | UnknownRule {
     description: rule.description,
     fix: getFixSuggestion(rule.id),
     advisory: rule.advisory === true,
+    informational: rule.advisory === true && rule.informational === true,
     requiresRender: rule.requiresRender === true,
     options: Object.entries(rule.options ?? {}).map(([key, spec]) => ({
       key,
@@ -90,9 +93,11 @@ export function formatExplanation(explanation: RuleExplanation): string {
   const lines = [
     `${explanation.id}: ${explanation.name}`,
     `Category: ${explanation.categoryName} (${explanation.category}, ${explanation.categoryWeight}% of the score)`,
-    explanation.advisory
-      ? `Weight: ${explanation.weight} within the category once promoted. Advisory: reported, not counted in the score yet`
-      : `Weight: ${explanation.weight} within the category`,
+    explanation.informational
+      ? 'Advisory: a note, reported and never counted in the score'
+      : explanation.advisory
+        ? `Weight: ${explanation.weight} within the category once promoted. Advisory: reported, not counted in the score yet`
+        : `Weight: ${explanation.weight} within the category`,
     ...(explanation.requiresRender ? ['Needs a browser render: run with --render, or it is reported as not measured'] : []),
     '',
     explanation.description,

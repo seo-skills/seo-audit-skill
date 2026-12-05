@@ -107,14 +107,14 @@ Essential SEO checks for meta tags, canonical URLs, H1 headings, and indexing di
 | `core-favicon-present` | Favicon Present | 1 | fail | Checks for favicon link tags |
 | `core-h1-present` | H1 Tag Present | 15 | fail | Checks for at least one `<h1>` tag |
 | `core-h1-single` | Single H1 Tag | 1 | warn/fail | Validates only one `<h1>` per page |
-| `core-canonical-header` | Canonical Header Validation | 7 (advisory) | warn | Notes a mismatch between the HTML canonical and the HTTP Link header; the mismatch is scored by `core-canonical-conflicting` |
+| `core-canonical-header` | Canonical Header Validation | 7 (advisory, a note) | warn | Notes a mismatch between the HTML canonical and the HTTP Link header; the mismatch is scored by `core-canonical-conflicting` |
 | `core-nosnippet` | Nosnippet Directive | 7 | warn | Detects `nosnippet` or `max-snippet:0`; `max-snippet:-1` (no limit) passes |
 | `core-robots-meta` | Robots Meta | 5 | warn | Checks for noindex, nofollow, noarchive directives |
 | `core-title-unique` | Title Uniqueness | 5 | warn/fail | Checks titles are unique across crawled pages; a page without a title fails (requires --crawl) |
 | `core-canonical-conflicting` | Conflicting Canonical URLs | 8 | fail | Fails when the HTML canonical and the Link header canonical point to different URLs |
 | `core-canonical-to-homepage` | Canonical Pointing to Homepage | 6 | fail | Flags deep pages canonicalizing to homepage |
 | `core-canonical-http-mismatch` | Canonical Protocol Mismatch | 7 | fail | Detects protocol mismatch between page and canonical |
-| `core-canonical-loop` | Canonicalized Page | 7 (advisory) | warn | Notes that the canonical names another URL, so search engines index that URL instead; real loops are `crawl-canonical-loop` |
+| `core-canonical-loop` | Canonicalized Page | 7 (advisory, a note) | warn | Notes that the canonical names another URL, so search engines index that URL instead; real loops are `crawl-canonical-loop` |
 | `core-canonical-to-noindex` | Canonical and Noindex Conflict | 7 | warn | Warns when a noindex page has a canonical pointing to a different URL |
 | `core-canonical-outside-head` | Canonical Outside Head | 8 | fail | Detects `<link rel="canonical">` elements written in the `<body>`; one written in `<head>` after a head break is `htmlval-invalid-head`'s finding |
 | `core-canonical-attributes` | Canonical Attributes | 7 | warn/fail | Checks canonical elements carry only `rel` and `href` attributes |

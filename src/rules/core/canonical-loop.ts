@@ -34,6 +34,9 @@ export const canonicalLoopRule = defineRule({
   category: 'core',
   weight: 7,
   advisory: true,
+  // A note for good: whether a page should be canonicalized elsewhere is the
+  // site's decision, so this never joins the score
+  informational: true,
   run: async (context: AuditContext) => {
     const { $, url } = context;
 

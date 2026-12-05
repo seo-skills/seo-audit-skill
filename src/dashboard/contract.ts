@@ -57,6 +57,8 @@ export interface RuleMetadata {
   name: string;
   description: string;
   fix: string;
+  /** An advisory rule that stays a note and is never counted in the score */
+  informational?: boolean;
 }
 
 /**

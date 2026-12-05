@@ -13,7 +13,7 @@ import { StatusShape } from './Status.js';
 
 const STATUS_WORDS = { pass: 'Passes', warn: 'Warning', fail: 'Fails', 'not-measured': 'Not measured' } as const;
 import { getFixSuggestion } from '../lib/fix-suggestions.js';
-import { ADVISORY_CHIP, NOT_MEASURED_REASONS, reasonOf } from '../lib/audit-state.js';
+import { ADVISORY_CHIP, INFORMATIONAL_CHIP, NOT_MEASURED_REASONS, reasonOf } from '../lib/audit-state.js';
 
 interface RuleCardProps {
   rule: RuleResult;
@@ -151,7 +151,7 @@ export function RuleCard({ rule, metadata, showPage = false }: RuleCardProps) {
                 className="text-[11px] px-1.5 py-0.5 rounded border"
                 style={{ color: 'var(--color-text-secondary)', borderColor: 'var(--color-border)' }}
               >
-                {ADVISORY_CHIP}
+                {metadata?.informational ? INFORMATIONAL_CHIP : ADVISORY_CHIP}
               </span>
             )}
           </div>

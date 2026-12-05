@@ -69,6 +69,9 @@ export function coverageText(result: AuditResult): string | null {
 /** Advisory findings: reported, not counted in the score yet */
 export const ADVISORY_CHIP = 'Advisory · not counted in the score yet';
 
+/** Advisory for good: a note that never joins the score */
+export const INFORMATIONAL_CHIP = 'Advisory · a note, never counted in the score';
+
 /** Counts the page's chip and stats show for advisory results */
 export function advisoryCount(result: AuditResult): number {
   return allResults(result).filter((rule) => rule.advisory && !isNotMeasured(rule)).length;

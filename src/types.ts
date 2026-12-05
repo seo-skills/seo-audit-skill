@@ -766,6 +766,13 @@ export interface AuditRule {
    */
   advisory?: boolean;
   /**
+   * An advisory rule that stays advisory: a note about the page, reported
+   * and never counted in the score, rather than a new check waiting to be
+   * promoted. `explain` and the report chips say so instead of "not counted
+   * yet". Only meaningful with `advisory: true`.
+   */
+  informational?: boolean;
+  /**
    * Needs a browser render (`--cwv`). Without one the auditor reports the
    * rule not measured, reason `needs-render`, without running it, and the
    * console says how many checks a render would add.

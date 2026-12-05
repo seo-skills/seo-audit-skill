@@ -31,6 +31,10 @@ function validateRule(rule: Partial<AuditRule>): asserts rule is AuditRule {
     errors.push('Rule must have a "run" function');
   }
 
+  if (rule.informational && !rule.advisory) {
+    errors.push('An informational rule must also be advisory');
+  }
+
   for (const [key, spec] of Object.entries(rule.options ?? {})) {
     const problem = checkRuleOptionValue(spec, spec.default);
     if (problem) errors.push(`Option "${key}" has an invalid default: ${problem}`);

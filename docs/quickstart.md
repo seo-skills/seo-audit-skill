@@ -188,8 +188,8 @@ or `not measured`. The next line says what was found, and the `→` line names
 the page.
 
 Some issues come from advisory rules: new checks that are reported but not
-counted in the score yet. `seomator explain <rule-id>` says whether a rule is
-one.
+counted in the score yet, and a few notes that are never counted.
+`seomator explain <rule-id>` says whether a rule is one, and which kind.
 
 **Checks marked "not measured".** Lines that start with `–` are checks that
 took no reading on this run. They do not count toward the score. The message

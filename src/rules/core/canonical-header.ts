@@ -19,6 +19,8 @@ export const canonicalHeaderRule = defineRule({
   category: 'core',
   weight: 7,
   advisory: true,
+  // A note for good: core-canonical-conflicting scores the conflict
+  informational: true,
   run: async (context: AuditContext) => {
     const { $, headers } = context;
 

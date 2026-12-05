@@ -50,11 +50,11 @@ export function MeasurementGaps({ result, advisory }: { result: AuditResult; adv
                 <td>
                   <span className="status">
                     <StatusShape status="advisory" />
-                    <span className="text-[var(--color-text)]">Advisory: reported, not scored yet</span>
+                    <span className="text-[var(--color-text)]">Advisory: reported, not scored</span>
                   </span>
                 </td>
                 <td className="hidden md:table-cell text-[13px] text-[var(--color-text-secondary)]">
-                  New checks earn a place in the score before they count
+                  New checks earn a place in the score before they count; notes never do
                 </td>
                 <td className="num figure">{advisory}</td>
               </tr>

@@ -187,6 +187,12 @@ describe('a11y-button-name', () => {
   it('still warns on an input button with no value or label', async () => {
     expect((await run(buttonNameRule, '<form><input type="button"></form>')).status).toBe('warn');
   });
+  it.each(['submit', 'reset', 'SUBMIT'])('accepts an input type=%s without a value: the browser labels it', async (type) => {
+    expect((await run(buttonNameRule, `<form><input type="${type}"></form>`)).status).toBe('pass');
+  });
+  it('warns on an input type=submit whose value is empty, which removes the default label', async () => {
+    expect((await run(buttonNameRule, '<form><input type="submit" value=""></form>')).status).toBe('warn');
+  });
   it('does not take a value on a button element as its name', async () => {
     expect((await run(buttonNameRule, '<button value="x"><svg></svg></button>')).status).toBe('warn');
   });

@@ -7,6 +7,18 @@ import { defineRule, pass, warn } from '../define-rule.js';
 const VALUE_NAMED_INPUTS = new Set(['submit', 'button', 'reset']);
 
 /**
+ * Input types the browser labels itself when there is no `value` attribute.
+ * HTML Standard, Submit Button and Reset Button states: "If the element has a
+ * value attribute, the button's label must be the value of that attribute;
+ * otherwise, it must be an implementation-defined string that means 'Submit'"
+ * (or 'Reset') (https://html.spec.whatwg.org/multipage/input.html#submit-button-state-(type=submit)).
+ * HTML-AAM uses that implicit value as the accessible name, and axe-core's
+ * input-button-name rule passes these inputs. A `type="button"` input has no
+ * default label, and an empty `value=""` replaces the default with nothing.
+ */
+const DEFAULT_LABELLED_INPUTS = new Set(['submit', 'reset']);
+
+/**
  * Whether a button-like element has an accessible name. On an
  * `<input type="submit|button|reset">` the value attribute is the button's
  * label (HTML Accessibility API Mappings, "input type=button, submit and
@@ -15,12 +27,10 @@ const VALUE_NAMED_INPUTS = new Set(['submit', 'button', 'reset']);
 export function hasName($: CheerioAPI, el: Element): boolean {
   const node = $(el);
   if (node.attr('aria-label')?.trim()) return true;
-  if (
-    el.tagName?.toLowerCase() === 'input' &&
-    VALUE_NAMED_INPUTS.has((node.attr('type') ?? '').trim().toLowerCase()) &&
-    node.attr('value')?.trim()
-  ) {
-    return true;
+  if (el.tagName?.toLowerCase() === 'input') {
+    const type = (node.attr('type') ?? '').trim().toLowerCase();
+    if (VALUE_NAMED_INPUTS.has(type) && node.attr('value')?.trim()) return true;
+    if (DEFAULT_LABELLED_INPUTS.has(type) && node.attr('value') === undefined) return true;
   }
   if (node.attr('aria-labelledby')?.trim()) return true;
   if (node.attr('title')?.trim()) return true;

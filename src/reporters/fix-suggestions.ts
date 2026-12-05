@@ -289,7 +289,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'a11y-iframe-title': 'Add a descriptive title attribute to every <iframe> and <frame>',
   'a11y-input-image-alt': 'Add alt text to <input type="image"> describing the button action',
   'a11y-label-name-mismatch': 'Ensure the aria-label text contains the element visible label text',
-  'a11y-button-name': 'Give each button visible text, an aria-label, or an image alt; an input button takes its value as its name',
+  'a11y-button-name': 'Give each button visible text, an aria-label, or an image alt; an input button takes its value as its name, and a submit or reset input without a value keeps the browser\'s own label',
   'a11y-autocomplete': 'Set autocomplete="email" on email fields and autocomplete="tel" on telephone fields',
   'a11y-xml-lang-mismatch': 'Set lang and xml:lang on the html element to the same language tag',
   'a11y-aria-hidden-body': 'Remove aria-hidden from the html and body elements',

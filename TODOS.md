@@ -24,9 +24,6 @@ passes; nothing here is lost scope, it is scope that was consciously not taken.
 - **P3 — Record and replay desktop-app renders.** If renders are ever stored
   for replay, the Electron app renders in its own window rather than through
   the CLI's browser path, so it needs its own way to record them.
-- **P3 — `a11y-button-name` and inputs without a value.** A submit or reset
-  input with no `value` is named "Submit" or "Reset" by the browser and still
-  warns.
 - **P3 — One element in `<head>` can be charged twice.** A canonical after
   the head break fails `htmlval-invalid-head` and also
   `core-canonical-outside-head`; an Open Graph tag in `<body>` fails the share

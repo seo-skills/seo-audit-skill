@@ -142,9 +142,9 @@ const CASES: FixCase[] = [
   },
   {
     ruleId: 'a11y-button-name',
-    offending: () => page('<html><body><form><input type="submit"></form></body></html>'),
-    corrected: () => page('<html><body><form><input type="submit" value="Send"></form></body></html>'),
-    fix: 'takes its value as its name',
+    offending: () => page('<html><body><form><input type="button"></form></body></html>'),
+    corrected: () => page('<html><body><form><input type="submit"><input type="button" value="Send"></form></body></html>'),
+    fix: "keeps the browser's own label",
   },
   {
     ruleId: 'a11y-aria-valid',

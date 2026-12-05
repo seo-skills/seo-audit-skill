@@ -44,14 +44,44 @@ export function stripUrls(text: string): string {
 
 /**
  * Tokenize text into words
- * Removes punctuation and splits on whitespace
+ *
+ * A word is a run of letters, combining marks, digits or `_`, in any script.
+ * `\w` is ASCII-only in JavaScript, so the old `[^\w\s]` deleted every
+ * Cyrillic letter and cut accented words in two: a 400-word Russian page
+ * counted as 18 words (issue #17). Plain ASCII text tokenizes exactly as before.
  */
 export function tokenize(text: string): string[] {
   return text
     .toLowerCase()
-    .replace(/[^\w\s]/g, ' ')
+    .replace(/[^\p{L}\p{M}\p{N}_\s]/gu, ' ')
     .split(/\s+/)
     .filter((word) => word.length > 0);
+}
+
+/** The page's declared language (`<html lang>`), lowercased, or null */
+export function declaredLanguage($: CheerioAPI): string | null {
+  const lang = ($('html').attr('lang') ?? '').trim().toLowerCase();
+  return lang || null;
+}
+
+/** Share of words below which a page is not read as English */
+const ENGLISH_ASCII_SHARE = 0.9;
+
+/**
+ * Whether measures calibrated for English apply to this page: the Flesch
+ * reading-ease formula and the English stopword list.
+ *
+ * A declared language other than English (`ru`, `es`, `pt-BR`) settles it.
+ * Otherwise the words decide: English text is almost entirely ASCII, so a page
+ * is read as English when at least 90% of its words are. That also catches a
+ * Russian page whose template says `lang="en"`.
+ */
+export function readsAsEnglish($: CheerioAPI, words: string[]): boolean {
+  const lang = declaredLanguage($);
+  if (lang && lang !== 'en' && !lang.startsWith('en-')) return false;
+  if (words.length === 0) return true;
+  const ascii = words.filter((word) => /^[\x00-\x7f]+$/.test(word)).length;
+  return ascii / words.length >= ENGLISH_ASCII_SHARE;
 }
 
 /**

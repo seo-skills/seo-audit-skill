@@ -931,10 +931,12 @@ Analyzes text quality, readability, headings, and duplicate content.
 
 #### content-reading-level
 - **Optimal:** 60-70 Flesch-Kincaid (8th grade level, accessible to general audience).
+- **English only:** the formula and its syllable counter are English. A page that declares another language, or whose words are mostly not ASCII, is reported as not measured.
 - **Fix:** Use shorter sentences, simpler vocabulary, bullet points.
 
 #### content-keyword-stuffing
 - **Fix:** Write for the reader and vary the wording rather than repeating one keyword.
+- **English only:** the stopword list and thresholds are English, so other languages are reported as not measured, the same way as `content-reading-level`.
 
 #### content-heading-hierarchy
 - **Valid:** H1 -> H2 -> H3. **Invalid:** H1 -> H3 (skips H2).

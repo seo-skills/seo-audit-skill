@@ -1,10 +1,12 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn } from '../define-rule.js';
+import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
 import {
   extractMainContent,
   stripUrls,
   tokenize,
   getWordFrequency,
+  readsAsEnglish,
+  declaredLanguage,
 } from './utils/text-extractor.js';
 import { getKeywordWords } from './utils/stopwords.js';
 
@@ -70,6 +72,18 @@ export const keywordStuffingRule = defineRule({
     // fragments like "com" and register as keywords.
     const mainContent = stripUrls(extractMainContent($));
     const allWords = tokenize(mainContent);
+
+    // The stopword list and the density thresholds are English: on another
+    // language, its everyday words would read as stuffing (issue #17)
+    if (!readsAsEnglish($, allWords)) {
+      const lang = declaredLanguage($);
+      return notMeasured(
+        'content-keyword-stuffing',
+        `Keyword density not measured: its stopword list and thresholds are calibrated for English, and this page is not in English${lang ? ` (lang="${lang}")` : ''}`,
+        { wordCount: allWords.length, language: lang },
+        'unsupported'
+      );
+    }
 
     // Density is measured against content words, so the sample-size guard has
     // to be measured against content words too.

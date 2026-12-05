@@ -40,6 +40,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`npm run release:assets`** (maintainers) publishes a release to
   downloads.seomator.com; see `docs/RELEASING.md`.
 
+### Fixed
+
+- **Words in any language count as words** (#17). The word splitter kept only
+  ASCII letters, so Cyrillic text disappeared and accented words were cut in
+  two: a Russian page with ~400 words of body text was "Extremely thin content:
+  18 words". It now keeps letters, combining marks and digits in every script,
+  which corrects word count, thin content against the site, the page-level
+  score caps, mobile parity and article link density for non-English pages.
+  English text splits exactly as before.
+- **Reading level and keyword density are English-only, and now say so.** On a
+  page that declares another language, or whose words are mostly not ASCII,
+  `content-reading-level` and `content-keyword-stuffing` report not measured
+  instead of "very easy" reading or stuffing flagged on everyday words.
+
 ### Changed
 
 - **The crawler's User-Agent** now links to the npm page:

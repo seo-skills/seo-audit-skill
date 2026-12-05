@@ -1,6 +1,6 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn } from '../define-rule.js';
-import { extractMainContent, tokenize, countSentences } from './utils/text-extractor.js';
+import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
+import { extractMainContent, tokenize, countSentences, readsAsEnglish, declaredLanguage } from './utils/text-extractor.js';
 import {
   calculateFleschKincaid,
   getReadingLevelDescription,
@@ -40,6 +40,18 @@ export const readingLevelRule = defineRule({
     const mainContent = extractMainContent($);
     const words = tokenize(mainContent);
     const sentenceCount = countSentences(mainContent);
+
+    // The Flesch formula and its syllable counter are English: on any other
+    // language they report every page as very easy reading (issue #17)
+    if (!readsAsEnglish($, words)) {
+      const lang = declaredLanguage($);
+      return notMeasured(
+        'content-reading-level',
+        `Readability not measured: the Flesch reading-ease formula is calibrated for English, and this page is not in English${lang ? ` (lang="${lang}")` : ''}`,
+        { wordCount: words.length, language: lang },
+        'unsupported'
+      );
+    }
 
     // Skip check for very short content
     if (words.length < MIN_WORDS_FOR_CHECK) {

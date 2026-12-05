@@ -378,6 +378,53 @@ describe('E-E-A-T Rules', () => {
       const result = await physicalAddressRule.run(createContext(html));
       expect(result.status).toBe('pass');
     });
+
+    it('finds UK and US street addresses written in the footer', async () => {
+      for (const address of ['123 High Street, London, SW1A 1AA', '350 Fifth Avenue, New York, NY 10118']) {
+        const html = `<html><body><main>Shop</main><footer>Visit us: ${address}</footer></body></html>`;
+        const result = await physicalAddressRule.run(createContext(html));
+        expect(result.details?.hasAddress).toBe(true);
+        expect(JSON.stringify(result.details)).toContain(address.slice(0, 20));
+      }
+    });
+
+    it('finds an address whose parts are split across lines', async () => {
+      const html = `<html><body><footer>
+          Visit us: 123 High Street,
+              London,
+              SW1A 1AA
+        </footer></body></html>`;
+      const result = await physicalAddressRule.run(createContext(html));
+      expect(result.details?.hasAddress).toBe(true);
+    });
+
+    it('does not read "st" inside a word as a street', async () => {
+      const html = `<html><body><footer>
+          Terms of Service Product Collections ©Shop 2026
+          Facebook   Twitter   Pinterest   Instagram
+        </footer></body></html>`;
+      const result = await physicalAddressRule.run(createContext(html));
+      expect(result.details?.hasAddress).toBe(false);
+    });
+
+    it('stays fast on long footers full of numbers, words and spaces', async () => {
+      // Each shape made the old patterns try every way to split the text at
+      // every number: seconds on these, minutes on real shop footers.
+      const footers = {
+        words: Array.from({ length: 20 }, (_, i) => `${i} ` + 'word '.repeat(150)).join(''),
+        spaces: Array.from({ length: 20 }, (_, i) => `${i} a,` + ' '.repeat(3000)).join(''),
+        indented: Array.from({ length: 20 }, (_, i) => `${i} word\n` + '\n            '.repeat(300) + 'word,').join(''),
+        numbers: '1 '.repeat(50_000),
+        suffixes: '1 st '.repeat(20_000),
+        digits: '1'.repeat(100_000) + ' x',
+      };
+      for (const [shape, footer] of Object.entries(footers)) {
+        const html = `<html><body><main>Shop</main><footer>${footer}</footer></body></html>`;
+        const started = performance.now();
+        await physicalAddressRule.run(createContext(html));
+        expect(performance.now() - started, shape).toBeLessThan(500);
+      }
+    });
   });
 
   describe('eeat-privacy-policy', () => {

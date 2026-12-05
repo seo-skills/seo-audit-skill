@@ -34,6 +34,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   dashboard and desktop app audit page threw on such a reason; it now shows
   it as "not measured (<reason>)". Audits a later release writes into the
   same history stay readable.
+- **`eeat-physical-address` no longer takes minutes on a page with a long footer.**
+  Its address patterns put open-ended text and whitespace parts side by side,
+  so a long run of words or spaces was split every possible way at every number
+  in the footer. The rule now collapses whitespace before searching, and each
+  part of a pattern is bounded and cannot overlap its neighbour (street and town
+  text up to 80 characters each). A footer is searched up to 100,000
+  characters. Real addresses match as before, including ones split across lines.
 
 ### Changed
 
@@ -110,6 +117,12 @@ Rule verdicts changed in this release, so scores use scoring model 6.
 - **`perf-minify-css` and `perf-minify-js`** keep their inline verdict without
   a render and say in `details.externalNotMeasured` that external files were
   not measured.
+
+- **`eeat-physical-address` reads a street word only at the start of a word.**
+  "St", "Rd", "Way" and the other street words used to count inside any word,
+  so a footer naming "Pinterest" or a person called "Pendergast" could pass as
+  an address. Such a page now gets the rule's no-address result. On 330
+  recorded pages from 27 sites this moved one page.
 
 ## [8.1.1] - 2026-12-20
 

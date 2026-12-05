@@ -7,6 +7,81 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`social-tags-in-body`**, an advisory rule: it names `og:*` and
+  `twitter:*` tags written in `<body>`, or after something closed `<head>`
+  early, where share previews do not read them. Reported, never scored.
+- **A not-measured reason for readings a run did not ask for:
+  `not-requested`.** It means nothing to find in this run, like
+  `not-applicable`. `perf-http2` uses it without `--render`.
+- **`gate.skipped`** in the JSON (always present, usually empty) lists each
+  `fail_ci` rule that passed only because the run did not ask for its reading,
+  and `audit` and `analyze` print it on stderr:
+  `fail_ci rule perf-http2 not evaluated: this run did not render; add --render`.
+  The JSON schema version is 5.
+- **MCP `get_findings` marks advisory findings** with `advisory: true|false`
+  on every finding, and adds a `hint` to a finding that needs a render: over
+  MCP a render needs a server started with `--allow-private`, so the hint
+  says so, or says to run again with `render: true` when the server already
+  allows it. The stored message is unchanged.
+- **[Upgrading to 9.0](docs/upgrading-to-9.md)**: which gates change verdict,
+  why scores move, and how to take a new baseline.
+
+### Changed
+
+<!-- verdict-diff summary: filled in after the corpus run -->
+
+Rule verdicts changed in this release, so scores use scoring model 6.
+`compare` reads a model-5 audit as measured differently, not as a regression.
+
+- **`security-sri`** asks for an integrity hash only on scripts and
+  stylesheets a public CDN serves at an exact version (`@1.2.3`, a `/1.2.3/`
+  path segment, a versioned file name). Tag managers, analytics and other
+  files that change by design are counted as not judged.
+- **`core-canonical-loop`** is an advisory note, "page is canonicalized to
+  another URL", worst result warn, no score. The id is unchanged. Loops
+  are `crawl-canonical-loop`'s finding.
+- **`redirect-broken`** passes a page reached without a redirect, whatever its
+  status; it fails only a chain with at least one redirect that ends in 4xx or
+  5xx. Every 404 page of a crawl used to fail it at weight 15.
+- **`links-local-file`** flags `file:` URLs, Windows drive paths and Windows
+  network paths only. Site routes under `/home/` or `/Users/` pass.
+- **`core-nosnippet`** passes `max-snippet:-1`, which means no limit; only
+  `nosnippet` and `max-snippet:0` block a snippet.
+- **`links-nofollow-appropriate`** accepts `sponsored` and `ugc` as well as
+  `nofollow` on paid and user-content links.
+- **`links-localhost`** matches a link's host and port, not words in its path.
+- **`links-anchor-text`** reads an image link's alt text as the link's text.
+- **`social-og-url-canonical`** resolves a relative canonical against the page
+  before comparing it with `og:url`.
+- **`a11y-button-name`** names a submit, button or reset input by its `value`.
+- **`a11y-aria-valid`** accepts the DPUB-ARIA `doc-*` roles; the deprecated
+  `doc-biblioentry` and `doc-endnote` are still flagged.
+- **`crawl-canonical-redirect`** asks each hop again with GET when HEAD is
+  refused or gets no answer, and reports a page with no canonical as not
+  applicable instead of warning.
+- **`core-canonical-header`** is an advisory note; the HTML/header canonical
+  mismatch is scored once, by `core-canonical-conflicting`.
+- **`links-orphan-pages`** passes a page with one linking page;
+  **`links-weak-inbound`** owns that warning and counts distinct linking
+  pages.
+- **`redirect-resource`** lists `http://` resources on an `https://` page and
+  passes; `security-mixed-content` scores them.
+- **`htmlval-invalid-head`** allows only the eight elements that belong in
+  `<head>` and catches any other element or stray text. It fails when a
+  canonical, robots or hreflang tag comes after the element that closed the
+  head, and warns otherwise.
+- **The Open Graph and Twitter card rules** count only tags written in
+  `<head>`. A tag in `<body>` is missing, and the message says where it is.
+  `core-canonical-present`, `core-robots-meta` and `i18n-hreflang` keep their
+  verdicts and add a note when their tag comes after the head was closed.
+- **`perf-http2`** is not measured without `--render` (reason
+  `not-requested`) instead of warning; with a render it is unchanged.
+- **`perf-minify-css` and `perf-minify-js`** keep their inline verdict without
+  a render and say in `details.externalNotMeasured` that external files were
+  not measured.
+
 ## [8.1.1] - 2026-12-20
 
 ### Changed

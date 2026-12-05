@@ -3,6 +3,39 @@
 Deferred work, with the context needed to pick it up later. Items are added by review
 passes; nothing here is lost scope, it is scope that was consciously not taken.
 
+## From the rule verdict fixes (2026-12-05)
+
+- **P2 — Import Search Console data from a CSV.** Let `audit` and `crawl` read
+  a Performance export (pages with clicks and impressions) so findings on pages
+  that earn traffic rank first, and an orphan page with impressions reads as
+  more urgent than one without. No API access needed.
+- **P2 — Say in which version a rule's verdict last changed.** A per-rule
+  field (`explain`, JSON, the rules doc) would let a reader of a compare tell
+  a verdict fix from a change on the site. Decided against for 9.0; the
+  upgrading page lists the changes instead.
+- **P3 — Treat a redirect to the same site as part of the entry URL.**
+  `example.com` → `www.example.com` or `shop.example.co.uk` →
+  `example.co.uk` should count as one site. Needs the public suffix list to
+  tell a registrable domain from a shared suffix; wait for the sitemap URL
+  checks, which need the same thing.
+- **P3 — Root causes of layout shift from a performance trace.** If a
+  rendered layout-shift check cannot name the element that moved, read the
+  DevTools trace's layout-shift records (sources and their rectangles) instead.
+- **P3 — Record and replay desktop-app renders.** If renders are ever stored
+  for replay, the Electron app renders in its own window rather than through
+  the CLI's browser path, so it needs its own way to record them.
+- **P3 — `core-canonical-conflicting` compares raw strings.** A relative
+  HTML canonical and an absolute Link header canonical for the same URL read
+  as a conflict. Resolve both against the page first, as
+  `social-og-url-canonical` now does.
+- **P3 — `a11y-button-name` and inputs without a value.** A submit or reset
+  input with no `value` is named "Submit" or "Reset" by the browser and still
+  warns.
+- **P3 — One element in `<head>` can be charged twice.** A canonical after
+  the head break fails `htmlval-invalid-head` and also
+  `core-canonical-outside-head`; an Open Graph tag in `<body>` fails the share
+  presence rule and also `content-meta-in-body`. Decide which rule owns each.
+
 ## From the GitHub-independent updates review (2026-11-19)
 
 8.1.0 ships the update core, `self update`, `skill install|update`, the daily

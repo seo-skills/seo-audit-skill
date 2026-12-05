@@ -1,0 +1,128 @@
+/**
+ * The fix a rule prints follows its verdict.
+ *
+ * `seomator explain`, the console and the LLM report (MCP `get_audit`) print
+ * a rule's fix text beside its finding. When a rule stops flagging something
+ * it used to flag, the old advice must go too: an agent that reads "add an
+ * integrity hash to cross-origin scripts" will add one to a tag manager and
+ * break it at the next publish.
+ *
+ * Each case runs the rule on a page that still offends and on the corrected
+ * page, stores both audits, and reads them back through `get_audit`: the
+ * offending one shows the new fix, the corrected one has no issue for the rule.
+ */
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import '../rules/loader.js';
+import { createMcpServer } from '../mcp/server.js';
+import { explainRule, type RuleExplanation } from '../explain.js';
+import { saveAuditToDatabase } from '../storage/save-audit.js';
+import { closeAuditsDatabase } from '../storage/audits-db/index.js';
+import { buildCategoryResult } from '../scoring.js';
+import { getRuleById } from '../rules/registry.js';
+import { createTestContext } from '../rules/test-context.js';
+import type { AuditContext, AuditResult, RuleResult } from '../types.js';
+
+interface FixCase {
+  ruleId: string;
+  /** A page the rule still flags */
+  offending: () => AuditContext | Promise<AuditContext>;
+  /** The same page, corrected */
+  corrected: () => AuditContext | Promise<AuditContext>;
+  /** Words the new fix text carries */
+  fix: string;
+  /** Advice the old fix text gave and the new one must not */
+  withdrawn?: string;
+}
+
+const PAGE = 'https://example.com/page';
+const page = (html: string, overrides: Partial<AuditContext> = {}) => createTestContext(html, { url: PAGE, ...overrides });
+
+const CASES: FixCase[] = [
+  {
+    ruleId: 'security-sri',
+    offending: () => page('<html><body><script src="https://cdn.jsdelivr.net/npm/x@1.2.3/x.js"></script></body></html>'),
+    corrected: () =>
+      page('<html><body><script src="https://cdn.jsdelivr.net/npm/x@1.2.3/x.js" integrity="sha384-abc" crossorigin="anonymous"></script></body></html>'),
+    fix: 'public CDN at an exact version',
+    withdrawn: 'to cross-origin scripts and stylesheets',
+  },
+];
+
+let home: string;
+let client: Client;
+
+beforeAll(async () => {
+  home = mkdtempSync(join(tmpdir(), 'seomator-fix-text-'));
+  process.env['SEOMATOR_HOME'] = home;
+  const mcp = createMcpServer({ allowPrivate: false, allowHosts: [] });
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  await mcp.connect(serverTransport);
+  client = new Client({ name: 'test', version: '1.0.0' });
+  await client.connect(clientTransport);
+});
+
+afterAll(() => {
+  closeAuditsDatabase();
+  rmSync(home, { recursive: true, force: true });
+});
+
+/** Run a rule the way the auditor does: weight, advisory and page URL injected */
+async function judge(ruleId: string, context: AuditContext): Promise<RuleResult> {
+  const rule = getRuleById(ruleId)!;
+  const result = await rule.run(context);
+  return {
+    ...result,
+    weight: result.weight ?? rule.weight,
+    ...(rule.advisory && { advisory: true }),
+    details: { ...result.details, pageUrl: context.url },
+  };
+}
+
+/** Store a one-rule audit and read it back as `get_audit` serves it */
+async function getAudit(ruleId: string, result: RuleResult): Promise<string> {
+  const rule = getRuleById(ruleId)!;
+  const audit: AuditResult = {
+    url: PAGE,
+    overallScore: 80,
+    categoryResults: [buildCategoryResult(rule.category, [result])],
+    timestamp: new Date().toISOString(),
+    crawledPages: 1,
+  };
+  const saved = saveAuditToDatabase(audit, { projectName: 'fix-text' });
+  const response = (await client.callTool({ name: 'get_audit', arguments: { id: saved.auditId } })) as {
+    content: Array<{ text: string }>;
+  };
+  return response.content[0].text;
+}
+
+const escapeXml = (text: string) =>
+  text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
+
+describe.each(CASES)('$ruleId fix text', ({ ruleId, offending, corrected, fix, withdrawn }) => {
+  it('explain prints the new fix', () => {
+    const explanation = explainRule(ruleId) as RuleExplanation;
+    expect(explanation.fix).toContain(fix);
+    if (withdrawn) expect(explanation.fix).not.toContain(withdrawn);
+  });
+
+  it('get_audit prints it beside a page that still offends', async () => {
+    const result = await judge(ruleId, await offending());
+    expect(['fail', 'warn']).toContain(result.status);
+    const report = await getAudit(ruleId, result);
+    expect(report).toContain(`rule="${ruleId}"`);
+    const explanation = explainRule(ruleId) as RuleExplanation;
+    expect(report).toContain(`<fix>${escapeXml(explanation.fix)}</fix>`);
+  });
+
+  it('the corrected page drops out of get_audit’s issues', async () => {
+    const result = await judge(ruleId, await corrected());
+    expect(['fail', 'warn']).not.toContain(result.status);
+    const report = await getAudit(ruleId, result);
+    expect(report).not.toContain(`rule="${ruleId}"`);
+  });
+});

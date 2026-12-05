@@ -134,7 +134,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'security-info-disclosure': 'Suppress or genericise headers that reveal software versions (Server, X-Powered-By, X-Generator)',
   'security-paste-blocking': 'Remove onpaste handlers that cancel pasting; blocking paste breaks password managers',
   'security-trusted-types': "Add require-trusted-types-for 'script' to the Content-Security-Policy to block DOM XSS sinks",
-  'security-sri': 'Add an integrity hash and crossorigin="anonymous" to cross-origin scripts and stylesheets',
+  'security-sri': 'Add an integrity hash and crossorigin="anonymous" to files loaded from a public CDN at an exact version; leave tag managers, analytics and other files that change without one, since a hash would block them',
   'security-obfuscated-script': 'Remove long inline scripts that call eval, Function, or atob and that you do not recognise',
   'security-brand-impersonation': 'Point Sign in with Google, Microsoft, or Apple at that brand or at a URL on your own host',
 

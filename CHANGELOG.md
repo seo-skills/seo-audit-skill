@@ -28,6 +28,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **[Upgrading to 9.0](docs/upgrading-to-9.md)**: which gates change verdict,
   why scores move, and how to take a new baseline.
 
+### Fixed
+
+- **An audit with a not-measured reason the build does not know opens.** The
+  dashboard and desktop app audit page threw on such a reason; it now shows
+  it as "not measured (<reason>)". Audits a later release writes into the
+  same history stay readable.
+
 ### Changed
 
 <!-- verdict-diff summary: filled in after the corpus run -->
@@ -55,7 +62,10 @@ Rule verdicts changed in this release, so scores use scoring model 6.
 - **`links-anchor-text`** reads an image link's alt text as the link's text.
 - **`social-og-url-canonical`** resolves a relative canonical against the page
   before comparing it with `og:url`.
-- **`a11y-button-name`** names a submit, button or reset input by its `value`.
+- **`a11y-button-name`** names a submit, button or reset input by its `value`,
+  and passes a submit or reset input with no `value`, which the browser labels
+  "Submit" or "Reset" itself. A `type="button"` input with no value still
+  warns.
 - **`a11y-aria-valid`** accepts the DPUB-ARIA `doc-*` roles; the deprecated
   `doc-biblioentry` and `doc-endnote` are still flagged.
 - **`crawl-canonical-redirect`** asks each hop again with GET when HEAD is
@@ -63,6 +73,23 @@ Rule verdicts changed in this release, so scores use scoring model 6.
   applicable instead of warning.
 - **`core-canonical-header`** is an advisory note; the HTML/header canonical
   mismatch is scored once, by `core-canonical-conflicting`.
+- **`core-canonical-conflicting`** resolves the HTML canonical and the Link
+  header target against the page before comparing them, so `/page` and
+  `https://example.com/page` no longer conflict.
+- **`core-canonical-outside-head` and `content-meta-in-body`** judge a tag by
+  where it was written. One written in `<head>` after an element that closes
+  the head early is `htmlval-invalid-head`'s finding, so these two pass and
+  note it instead of failing the same mistake again. A tag written in `<body>`
+  is judged as before.
+- **`content-meta-in-body`** leaves a canonical in `<body>` to
+  `core-canonical-outside-head`, and `og:*` and `twitter:*` tags in `<body>`
+  to the share-preview rules, which score them as missing. It still fails a
+  description, robots or other meta tag, a `<title>` and an icon link written
+  in `<body>`.
+- **`seomator explain`** calls `core-canonical-loop` and
+  `core-canonical-header` notes that are never counted in the score, instead
+  of advisory checks "not counted yet"; the dashboard and desktop app chips
+  say the same. New advisory checks keep the "yet".
 - **`links-orphan-pages`** passes a page with one linking page;
   **`links-weak-inbound`** owns that warning and counts distinct linking
   pages.

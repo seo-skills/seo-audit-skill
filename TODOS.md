@@ -24,10 +24,12 @@ passes; nothing here is lost scope, it is scope that was consciously not taken.
 - **P3 — Record and replay desktop-app renders.** If renders are ever stored
   for replay, the Electron app renders in its own window rather than through
   the CLI's browser path, so it needs its own way to record them.
-- **P3 — One element in `<head>` can be charged twice.** A canonical after
-  the head break fails `htmlval-invalid-head` and also
-  `core-canonical-outside-head`; an Open Graph tag in `<body>` fails the share
-  presence rule and also `content-meta-in-body`. Decide which rule owns each.
+- **P3 — A misplaced `<title>` can still be charged twice.** A title written
+  in `<body>` fails `htmlval-title-outside-head` and `content-meta-in-body`,
+  and one written in `<head>` after a break fails `htmlval-title-outside-head`
+  while `htmlval-invalid-head` warns. Canonicals, meta tags and share tags
+  were sorted out in 9.0 (`outsideHead()` in `src/rules/htmlval/head-source.ts`);
+  give the title the same treatment.
 
 ## From the GitHub-independent updates review (2026-11-19)
 

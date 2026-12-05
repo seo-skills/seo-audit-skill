@@ -32,6 +32,9 @@ a gate. These can:
 | `a11y-aria-valid` | Failed every `doc-*` role | Accepts the DPUB-ARIA roles; `doc-biblioentry` and `doc-endnote` still fail as deprecated | Stops failing publishing markup |
 | `crawl-canonical-redirect` | Failed a canonical on a server that refuses HEAD; warned on a page with no canonical | Asks again with GET; a page with no canonical is not measured (not applicable) | Stops failing HEAD-refusing servers |
 | `social-og-url-canonical` | Failed a relative canonical | Resolves it against the page first | Stops failing relative canonicals |
+| `core-canonical-conflicting` | Failed a relative HTML canonical against an absolute Link header for the same URL | Resolves both against the page first | Stops failing that pair |
+| `core-canonical-outside-head` | Failed a canonical written in `<head>` after an element that closes it | Fails only a canonical written in `<body>`; the other is `htmlval-invalid-head`'s | Stops failing for a head break alone |
+| `content-meta-in-body` | Failed tags moved by a head break, a canonical in `<body>`, and `og:*`/`twitter:*` tags in `<body>` | Fails `<meta>`, `<title>` and icon links written in `<body>`, other than share tags | Stops failing for those three; a description or robots meta in `<body>` still fails |
 | `social-og-title`, `social-og-description`, `social-og-image`, `social-og-url`, `social-twitter-card` | A tag anywhere in the document counted | Only a tag written in `<head>`, before anything closes it, counts | **Can start failing**: a tag written in `<body>` is now missing |
 | `htmlval-invalid-head` | Warned on a short list of body elements | Allows only the eight head elements; fails when a canonical or hreflang tag comes after the break (a robots meta tag there only warns: Google reads robots meta tags in `<body>` too) | **Can start failing** |
 | `perf-http2` | Warned without `--render` | Not measured without `--render`, reason `not-requested` | Still exits 0, and now lists the rule in `gate.skipped` and on stderr: `fail_ci rule perf-http2 not evaluated: this run did not render; add --render`. With `--render`, unchanged. A render that was asked for and failed exits 1 |
@@ -57,7 +60,8 @@ Most moves are up, because rules stop flagging correct pages:
   `rel="ugc"` as well as `nofollow`.
 - **`links-anchor-text`** reads an image link's alt text as its text.
 - **`a11y-button-name`** names a submit, button or reset input by its
-  `value`.
+  `value`, and accepts a submit or reset input without one, which the
+  browser labels itself.
 - **One problem, one score.** A canonical header that disagrees with the
   HTML canonical is scored by `core-canonical-conflicting` only;
   `core-canonical-header` became an advisory note. A page linked from a

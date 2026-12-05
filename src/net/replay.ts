@@ -19,7 +19,9 @@
  *   other goes to the network through the run's network guard and is added.
  *   Run it again to fill what an earlier run missed: requests that ended
  *   before a response (time limits) are in its manifest, and requests that
- *   failed (DNS, reset) are tried again.
+ *   failed (DNS, reset), were rate limited (429, 503) or were cut short by
+ *   their caller are asked again. One response is kept per request, the
+ *   best one seen (see `ReplaySession.store`).
  * - `playback`: nothing reaches the network and no DNS lookup is made. A
  *   request with no recording fails with {@link ReplayMissError} (code
  *   `replay-miss`), never with an HTTP status. A page fetch that misses is a
@@ -342,6 +344,24 @@ class RecordingHandler implements Dispatcher.DispatchHandler {
   }
 }
 
+/** Statuses a live run asks again for, after a wait */
+const RATE_LIMITED = new Set([429, 503]);
+
+/** What a stored response is like, to decide whether a new one replaces it */
+interface Kept {
+  /** False when the caller stopped reading before the end */
+  complete: boolean;
+  rateLimited: boolean;
+  bytes: number;
+}
+
+function betterThan(candidate: Kept, kept: Kept | undefined): boolean {
+  if (!kept) return true;
+  if (candidate.rateLimited !== kept.rateLimited) return !candidate.rateLimited;
+  if (candidate.complete !== kept.complete) return candidate.complete;
+  return !candidate.complete && candidate.bytes > kept.bytes;
+}
+
 /** Store `captured` as the one response to the request in `options` */
 function putSnapshot(snapshots: SnapshotAgent, options: Dispatcher.DispatchOptions, captured: Captured): void {
   const recorder = snapshots.getRecorder();
@@ -376,8 +396,8 @@ type SnapshotRecord = {
 export class ReplaySession {
   private readonly dispatcher: ReplayDispatcher;
   private readonly misses = new Map<string, { method: string; url: string; purposes: Set<ReplayPurpose> }>();
-  /** Requests whose one stored response was cut short by its caller */
-  private readonly partial: Set<string>;
+  /** What each request's one stored response is like, from the file and this run */
+  private readonly kept = new Map<string, Kept>();
   /** What this run recorded, the best response per request; written on save */
   private readonly captures = new Map<string, { options: Dispatcher.DispatchOptions; captured: Captured }>();
   private rendered = false;
@@ -391,7 +411,17 @@ export class ReplaySession {
     private readonly network: Dispatcher | undefined
   ) {
     this.dispatcher = new ReplayDispatcher(this);
-    this.partial = new Set(runRecord.partial);
+    const partial = new Set(runRecord.partial);
+    for (const snapshot of snapshots.getRecorder().getSnapshots() as SnapshotRecord[]) {
+      const key = requestKey(snapshot.request.method, snapshot.request.url, snapshot.request.headers);
+      const response = snapshot.responses[0];
+      if (!response) continue;
+      this.kept.set(key, {
+        complete: !partial.has(key),
+        rateLimited: RATE_LIMITED.has(response.statusCode),
+        bytes: Buffer.byteLength(response.body, 'base64'),
+      });
+    }
   }
 
   /**
@@ -469,9 +499,12 @@ export class ReplaySession {
     const url = new URL(String(options.path), String(options.origin)).href;
     const key = requestKey(method, url, options.headers);
     const recorded = this.snapshots.getSnapshotInfo(options) !== null;
-    // A response cut short by its caller is fetched again when recording, in
-    // case this caller reads further; playback has nothing better to give
-    if (recorded && (this.mode === 'playback' || !this.partial.has(key))) return this.snapshots.dispatch(options, handler);
+    // Recording asks again for a response cut short (this caller may read
+    // further) or rate limited (a retry may get through), as a live run
+    // would; playback has nothing better to give
+    const kept = this.kept.get(key);
+    const weak = kept !== undefined && (!kept.complete || kept.rateLimited);
+    if (recorded && (this.mode === 'playback' || !weak)) return this.snapshots.dispatch(options, handler);
     if (this.mode === 'playback' || !this.network) {
       const failure = this.failures[key];
       return deliverError(handler, failure ? rebuildFailure(failure) : new ReplayMissError(method, url, this.dir));
@@ -495,21 +528,21 @@ export class ReplaySession {
   }
 
   /**
-   * Keep one response per request: a whole one over a cut one, the longer of
-   * two cut ones, else the first. A replay then never depends on which of
-   * two concurrent askers came first.
+   * Keep one response per request, so a replay never depends on which of
+   * two askers came first: one that is not rate limited over one that is,
+   * then a whole one over a cut one, then the longer of two cut ones, else
+   * the one already kept.
    */
   private store(options: Dispatcher.DispatchOptions, key: string, captured: Captured): void {
-    const kept = this.captures.get(key)?.captured;
-    const better =
-      !kept ||
-      (captured.complete && !kept.complete) ||
-      (!captured.complete && !kept.complete && captured.body.length > kept.body.length);
-    if (!better) return;
+    const candidate: Kept = {
+      complete: captured.complete,
+      rateLimited: RATE_LIMITED.has(captured.statusCode),
+      bytes: captured.body.length,
+    };
+    if (!betterThan(candidate, this.kept.get(key))) return;
+    this.kept.set(key, candidate);
     this.captures.set(key, { options, captured });
     putSnapshot(this.snapshots, options, captured);
-    if (captured.complete) this.partial.delete(key);
-    else this.partial.add(key);
   }
 
   private addMiss(method: string, url: string, purpose: ReplayPurpose): void {
@@ -557,7 +590,7 @@ export class ReplaySession {
     for (const { options, captured } of this.captures.values()) putSnapshot(this.snapshots, options, captured);
     for (const snapshot of this.snapshots.getRecorder().getSnapshots() as SnapshotRecord[]) snapshot.callCount = 0;
     await this.snapshots.saveSnapshots();
-    this.runRecord.partial = [...this.partial].sort();
+    this.runRecord.partial = [...this.kept].filter(([, kept]) => !kept.complete).map(([key]) => key).sort();
     writeJson(path.join(this.dir, RUN_FILE), this.runRecord);
     writeJson(path.join(this.dir, FAILURES_FILE), this.failures);
   }

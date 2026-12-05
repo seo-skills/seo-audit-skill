@@ -28,6 +28,7 @@ const PAGES: Record<string, string[]> = { '/': ['/a', '/b'], '/a': ['/', '/b'], 
 let server: http.Server;
 let origin = '';
 let requests = 0;
+let busyAnswered = 0;
 
 beforeAll(async () => {
   server = http.createServer((req, res) => {
@@ -41,6 +42,13 @@ beforeAll(async () => {
     if (url.pathname === '/cookies') {
       res.writeHead(200, { 'content-type': 'text/plain', 'set-cookie': ['first=1; Path=/', 'second=2; Path=/'] });
       res.end('two cookies');
+      return;
+    }
+    if (url.pathname === '/busy') {
+      // Rate limited on the first request only
+      busyAnswered++;
+      res.writeHead(busyAnswered === 1 ? 429 : 200, { 'content-type': 'text/plain' });
+      res.end(busyAnswered === 1 ? 'slow down' : 'here it is');
       return;
     }
     if (url.pathname === '/slow') {
@@ -207,6 +215,24 @@ describe('replay', () => {
       expect((await (await netFetch(`${origin}/slow`)).text()).length).toBe(128 * 1024);
     });
     expect(requests).toBe(before);
+  });
+
+  it('asks again for a rate-limited response when recording, and keeps the one that got through', async () => {
+    busyAnswered = 0;
+    const record = await ReplaySession.open({ mode: 'record', dir }, { blockPrivate: false, allowHosts: new Set() });
+    await runWithNetPolicy(replayPolicy(record), async () => {
+      expect((await netFetch(`${origin}/busy`)).status).toBe(429);
+      expect((await netFetch(`${origin}/busy`)).status).toBe(200);
+      // Now answered from the recording
+      expect((await netFetch(`${origin}/busy`)).status).toBe(200);
+    });
+    await record.finish();
+    expect(busyAnswered).toBe(2);
+
+    const playback = await ReplaySession.open({ mode: 'playback', dir }, { blockPrivate: false, allowHosts: new Set() });
+    const response = await runWithNetPolicy(replayPolicy(playback), () => netFetch(`${origin}/busy`));
+    expect([response.status, await response.text()]).toEqual([200, 'here it is']);
+    expect(busyAnswered).toBe(2);
   });
 
   it('writes the manifest beside the report file', () => {

@@ -141,8 +141,15 @@ function SinceLastRun({ comparison, auditId }: { comparison: StoredComparison; a
             score {delta > 0 ? '▲' : '▼'}{Math.abs(delta)}
           </span>
         )}
-        {comparison.scoringModelChanged &&
-          ` · scoring model ${describeScoringModelChange(comparison.scoringVersions)}`}
+        {/* The compare page says what a scoring model is and why this matters */}
+        {comparison.scoringModelChanged && (
+          <>
+            {' · '}
+            <Link to={`/compare/${auditId}`} className="underline underline-offset-[3px]">
+              scoring model {describeScoringModelChange(comparison.scoringVersions)}
+            </Link>
+          </>
+        )}
       </div>
       <ul className="mt-2 space-y-1 text-[13px]">
         {improved.slice(0, shown).map((rule) => (

@@ -9,7 +9,7 @@
  * the model's doing, not the site's, and one unbroken line would say otherwise.
  */
 
-import { useId } from 'react';
+import { useEffect, useId, useState } from 'react';
 import type { ScoreTrendPointDto } from '../../electron/shared/ipc-types.js';
 import { describeScoringModelChange, scoringModelChanges } from '../../src/storage/audits-db/scoring-model.js';
 
@@ -32,6 +32,18 @@ export const MIN_TREND_POINTS = 3;
 export function TrendChart({ points, height = 160, onSelect }: TrendChartProps) {
   const gradientId = useId();
 
+  // The chart draws in the pixels it is shown at. A fixed 600-wide space
+  // scaled to fit drew every label at about 5px on a phone, and left the
+  // chart a 600px island in the middle of a wide window.
+  const [frame, setFrame] = useState<SVGSVGElement | null>(null);
+  const [width, setWidth] = useState(600);
+  useEffect(() => {
+    if (!frame || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(([entry]) => entry && setWidth(Math.max(240, Math.round(entry.contentRect.width))));
+    observer.observe(frame);
+    return () => observer.disconnect();
+  }, [frame]);
+
   // Two points draw a straight segment between them, which reads as a trend
   // while being a single comparison — and the direction of that one line is
   // exactly what a reader takes away. Three is the fewest that can show a shape.
@@ -46,9 +58,6 @@ export function TrendChart({ points, height = 160, onSelect }: TrendChartProps) 
     );
   }
 
-  // A fixed viewBox with preserveAspectRatio="none" would distort the stroke,
-  // so the chart draws in a 600-wide coordinate space and scales as a whole.
-  const width = 600;
   const plotWidth = width - PADDING.left - PADDING.right;
   const plotHeight = height - PADDING.top - PADDING.bottom;
 
@@ -72,7 +81,7 @@ export function TrendChart({ points, height = 160, onSelect }: TrendChartProps) 
   // Each change is drawn midway between the last point of one model and the
   // first of the next, named above the plot. A label that would overlap the
   // one before it is left out; the sentence under the chart names them all.
-  const LABEL_CHAR_WIDTH = 6;
+  const LABEL_CHAR_WIDTH = 7; // Geist Mono at 11px
   let labelEnd = -Infinity;
   const boundaries = modelChanges.map((change) => {
     const at = (x(change.index - 1) + x(change.index)) / 2;
@@ -112,6 +121,7 @@ export function TrendChart({ points, height = 160, onSelect }: TrendChartProps) 
   return (
     <>
       <svg
+        ref={setFrame}
         viewBox={`0 0 ${width} ${height}`}
         className="w-full"
         style={{ height }}
@@ -185,7 +195,7 @@ export function TrendChart({ points, height = 160, onSelect }: TrendChartProps) 
                 x={boundary.center}
                 y={PADDING.top - 3}
                 textAnchor="middle"
-                fontSize="10"
+                fontSize="11"
                 fontFamily="var(--font-mono)"
                 fill="var(--color-text-muted)"
               >
@@ -229,8 +239,9 @@ export function TrendChart({ points, height = 160, onSelect }: TrendChartProps) 
       </svg>
       {modelChanges.length > 0 && (
         <p className="mt-2 text-[13px] text-[var(--color-text-muted)]">
-          The line breaks where the scoring model changed ({modelChanges.map(describeScoringModelChange).join(', ')}). A new
-          model moves scores by itself, so a jump across a break is not the site's.
+          The line breaks where the scoring model changed ({modelChanges.map(describeScoringModelChange).join(', ')}). The
+          scoring model is how the checks add up to a score; a new one moves scores with nothing changed on the site, so a
+          jump across a break is not the site's doing.
         </p>
       )}
     </>

@@ -1,7 +1,7 @@
 /**
  * Said where two audits are set side by side and their scores come from
- * different scoring models: a new model moves scores and verdicts by itself,
- * so the difference is not the site's alone.
+ * different scoring models: a new model moves scores and which checks pass by
+ * itself, so the difference is not the site's alone.
  *
  * Drawn the way DESIGN.md draws a state: the warning shape beside its word,
  * the versions in the label style, then one plain sentence. No box.
@@ -24,7 +24,7 @@ export function scoringModelSentence(previous: number | null, current: number | 
       : current === null
         ? `The earlier audit used scoring model ${previous}; this one does not record which model scored it.`
         : `The earlier audit was scored by model ${previous}, this one by model ${current}.`;
-  return `${which} A new scoring model moves scores and verdicts by itself, so the differences below are not all the site's.`;
+  return `${which} The scoring model is how the checks add up to a score. A new one can change the score, and which checks pass, with nothing changed on the site, so not every difference below is the site's doing.`;
 }
 
 export function ScoringModelNote({ comparison }: { comparison: ScoringModelComparison }) {

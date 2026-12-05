@@ -25,6 +25,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`/api/domains`, `listDomains()`) add `scoringVersions` and
   `scoringModelChanged`.
 
+### Fixed
+
+- **The History trend chart fills its panel and its labels stay readable on a
+  narrow window.** It drew in a fixed 600px space, so on a wide window it sat
+  in the middle of its panel, and at phone width its labels shrank to about
+  5px. It now draws at the width it is shown.
+
 ## [8.1.1] - 2026-12-20
 
 ### Changed

@@ -1,5 +1,6 @@
 import type Database from 'better-sqlite3';
 import type {
+  AuditRunOptions,
   DbAuditComparison,
   HydratedAuditComparison,
   CategoryDelta,
@@ -8,6 +9,7 @@ import type {
 import { getAuditById } from './audits.js';
 import { getCategories } from './results.js';
 import { parseSqliteUtc } from '../sqlite-time.js';
+import { scoringVersionOf } from './scoring-model.js';
 
 /**
  * Hydrate a comparison record
@@ -261,6 +263,22 @@ export interface ScoreTrendPoint {
   date: Date;
   /** null for audits stored before 3.4.0 */
   engineVersion: string | null;
+  /**
+   * The scoring model that produced `score`; null when the audit does not
+   * record one (stored before 5.0.0). See `scoring-model.ts`.
+   */
+  scoringVersion: number | null;
+}
+
+/** The scoring version inside a stored `run_json`, or null */
+function storedScoringVersion(runJson: string | null): number | null {
+  if (!runJson) return null;
+  try {
+    return scoringVersionOf(JSON.parse(runJson) as AuditRunOptions);
+  } catch {
+    // An unreadable run record says nothing about the model
+    return null;
+  }
 }
 
 /**
@@ -282,7 +300,7 @@ export function getScoreTrend(
   const rows = db
     .prepare(
       `
-    SELECT audit_id, overall_score, started_at, engine_version
+    SELECT audit_id, overall_score, started_at, engine_version, run_json
     FROM audits
     WHERE domain = ? AND status = 'completed'
     ORDER BY started_at DESC, id DESC
@@ -294,6 +312,7 @@ export function getScoreTrend(
     overall_score: number;
     started_at: string;
     engine_version: string | null;
+    run_json: string | null;
   }>;
 
   return rows
@@ -302,6 +321,7 @@ export function getScoreTrend(
       score: r.overall_score,
       date: parseSqliteUtc(r.started_at),
       engineVersion: r.engine_version ?? null,
+      scoringVersion: storedScoringVersion(r.run_json),
     }))
     .reverse();
 }

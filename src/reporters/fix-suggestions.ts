@@ -207,6 +207,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'crawl-sitemap-cross-duplicates': 'Assign each URL to a single sitemap so coverage reporting stays meaningful',
   'crawl-sitemap-disallowed': 'Remove disallowed URLs from the sitemap or allow them in robots.txt, whichever reflects intent',
   'crawl-sitemap-lastmod': 'Use truthful, valid W3C Datetime <lastmod> values; avoid future dates and stamping every URL with the same date',
+  'crawl-sitemap-hreflang': 'Give each sitemap hreflang alternate its own <url> entry that lists the same set back, with full URLs and valid codes',
   'crawl-sitemap-non-200': 'Remove erroring URLs from the sitemap or fix their responses; list final destination URLs, not redirects',
   'crawl-sitemap-non-canonical': 'List canonical target URLs in the sitemap instead of URLs that canonicalize away',
 

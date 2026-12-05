@@ -1,7 +1,7 @@
 import { gunzipSync } from 'node:zlib';
 import { getUserAgent } from './user-agent.js';
 import { rethrowIfAborted, throwIfAborted } from '../errors.js';
-import type { SitemapDocument, SitemapEntry, SitemapFetchResult, SitemapGap } from '../types.js';
+import type { SitemapAlternate, SitemapDocument, SitemapEntry, SitemapFetchResult, SitemapGap } from '../types.js';
 import { netFetch, readBodyCapped, MAX_SITEMAP_BYTES } from '../net/fetch.js';
 
 /**
@@ -83,6 +83,35 @@ function decodeXml(value: string): string {
     .replace(/&amp;/g, '&');
 }
 
+/** A `link` element under any namespace prefix (`xhtml:link` by convention) */
+const LINK_ELEMENT = /<(?:[a-z_][\w.-]*:)?link\b([^>]*)>/gi;
+
+/** One attribute's value from an element's attribute text, entities resolved */
+function attributeValue(attributes: string, name: string): string | undefined {
+  const match = attributes.match(new RegExp(`(?:^|\\s)${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, 'i'));
+  if (!match) return undefined;
+  return decodeXml((match[1] ?? match[2] ?? '').trim());
+}
+
+/**
+ * The hreflang alternates of one `<url>` block: each
+ * `<xhtml:link rel="alternate" hreflang="..." href="..."/>`, the sitemap form
+ * of hreflang Google documents beside the HTML and HTTP header forms.
+ */
+function parseAlternates(block: string): SitemapAlternate[] {
+  const alternates: SitemapAlternate[] = [];
+  for (const match of block.matchAll(LINK_ELEMENT)) {
+    const attributes = match[1] ?? '';
+    const rel = attributeValue(attributes, 'rel');
+    if (!rel || !rel.toLowerCase().split(/\s+/).includes('alternate')) continue;
+    const hreflang = attributeValue(attributes, 'hreflang');
+    const href = attributeValue(attributes, 'href');
+    if (hreflang === undefined || href === undefined) continue;
+    alternates.push({ hreflang, href });
+  }
+  return alternates;
+}
+
 /**
  * Determine whether a sitemap document is an index of other sitemaps.
  *
@@ -117,6 +146,8 @@ export function parseSitemapEntries(xml: string): SitemapEntry[] {
       const parsed = Number.parseFloat(priority);
       if (!Number.isNaN(parsed)) entry.priority = parsed;
     }
+    const alternates = parseAlternates(block);
+    if (alternates.length > 0) entry.alternates = alternates;
     entries.push(entry);
   }
 

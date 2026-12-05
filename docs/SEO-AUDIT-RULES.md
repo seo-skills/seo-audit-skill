@@ -720,6 +720,7 @@ The cross-page rules (`crawl-sitemap-orphan-urls`, `crawl-pagination-isolated`, 
 | `crawl-crawl-delay` | Crawl Delay | 5 | warn | Crawl-delay above 10 seconds for `*`, Googlebot or Bingbot in robots.txt |
 | `crawl-sitemap-in-robotstxt` | Sitemap in robots.txt | 6 | warn | Sitemap not referenced in robots.txt |
 | `crawl-sitemap-lastmod` | Sitemap lastmod Quality | 5 | warn | No sitemap entry has a lastmod, or values are invalid, future-dated, or 90% on one day |
+| `crawl-sitemap-hreflang` | Sitemap Hreflang Alternates | 4 (advisory) | warn | The `xhtml:link` hreflang alternates in this page's sitemap entry: valid codes, full URLs, each listed in the sitemap and linking back |
 | `crawl-pagination-broken` | Pagination Broken Links | 6 | fail | A `rel="next"` or `rel="prev"` href does not parse as a URL; the targets are not fetched |
 | `crawl-pagination-loop` | Pagination Loop Detection | 6 | fail | `rel="next"` or `rel="prev"` points back to the page itself |
 | `crawl-pagination-sequence` | Pagination Sequence Validation | 5 | fail | `rel="next"` and `rel="prev"` point to the same URL |
@@ -786,6 +787,10 @@ The cross-page rules (`crawl-sitemap-orphan-urls`, `crawl-pagination-isolated`, 
 
 #### crawl-sitemap-in-robotstxt
 - **Fix:** Add `Sitemap: https://example.com/sitemap.xml` to robots.txt.
+
+#### crawl-sitemap-hreflang
+- **What it checks:** The `<xhtml:link rel="alternate" hreflang>` children of the audited page's own `<url>` entry, the sitemap form of hreflang. Each alternate warns when its code is not an hreflang code or its region is not a country code (as `i18n-hreflang-region` reads it), when its href is not a full URL, when it has no `<url>` entry of its own in the sitemap, or when that entry does not list this page back. A sitemap read only in part leaves missing entries uncounted rather than flagged. Not measured when the sitemap was not read, the page is not in it, or its entry has no alternates. Only this rule reads sitemap alternates; the scored hreflang rules read the HTML. Advisory
+- **Fix:** Give every alternate its own `<url>` entry listing the same set, itself included, with full URLs and valid codes
 
 #### crawl-pagination-broken / crawl-pagination-loop / crawl-pagination-sequence
 - **Fix:** Ensure pagination links are valid, non-circular, and sequential.
@@ -1610,7 +1615,7 @@ Checks language declarations and multi-language hreflang implementation.
 - **Fix:** Add `<html lang="en">` with a valid BCP 47 language code (e.g., "en", "en-US", "zh-Hans").
 
 #### i18n-hreflang
-- **What it checks:** Each `<link rel="alternate" hreflang>`. An empty value, a code that is not an ISO 639-1 language with an optional ISO 15924 script and ISO 3166-1 alpha-2 region (`en`, `en-GB`, `zh-Hant`, `zh-Hans-US`, in any case; numeric regions such as `es-419` are not hreflang codes), or a repeated code (`en-GB` and `en-gb` are one code) fails. A relative href, no self-reference, or no x-default among two or more annotations warns. A page with no hreflang link elements passes when the HTTP `Link` header declares hreflang. Otherwise it warns only when the page links to its own path under another locale prefix (`/en/docs/x` to `/fr/docs/x`) and its first path segment matches `<html lang>`. Hreflang in the XML sitemap is not read.
+- **What it checks:** Each `<link rel="alternate" hreflang>`. An empty value, a code that is not an ISO 639-1 language with an optional ISO 15924 script and ISO 3166-1 alpha-2 region (`en`, `en-GB`, `zh-Hant`, `zh-Hans-US`, in any case; numeric regions such as `es-419` are not hreflang codes), or a repeated code (`en-GB` and `en-gb` are one code) fails. A relative href, no self-reference, or no x-default among two or more annotations warns. A page with no hreflang link elements passes when the HTTP `Link` header declares hreflang. Otherwise it warns only when the page links to its own path under another locale prefix (`/en/docs/x` to `/fr/docs/x`) and its first path segment matches `<html lang>`. Hreflang in the XML sitemap is not read here; the advisory `crawl-sitemap-hreflang` checks it.
 - **Fix:** Add `<link rel="alternate" hreflang="xx" href="...">` for each language version. Include x-default.
 
 #### i18n-hreflang-return-links

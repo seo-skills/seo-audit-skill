@@ -135,6 +135,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   page names a different URL as canonical is listed with that canonical.
   Targets the crawl did not fetch are counted, not judged. Advisory: reported,
   never scored.
+- **Advisory: hreflang in the XML sitemap** (`crawl-sitemap-hreflang`). The
+  sitemap reader now keeps each entry's `<xhtml:link rel="alternate">`
+  alternates. For the audited page's own entry, the rule checks that each
+  alternate has a valid code, a full URL, a `<url>` entry of its own, and that
+  this entry lists the page back. The scored hreflang rules still read only
+  the HTML. Advisory: reported, never scored.
 
 ### Fixed
 

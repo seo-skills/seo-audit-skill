@@ -23,6 +23,7 @@ import { sitemapSizeLimitRule } from './sitemap-size-limit.js';
 import { sitemapDuplicateUrlsRule } from './sitemap-duplicate-urls.js';
 import { sitemapOrphanUrlsRule } from './sitemap-orphan-urls.js';
 import { sitemapLastmodRule } from './sitemap-lastmod.js';
+import { sitemapHreflangRule } from './sitemap-hreflang.js';
 
 // Robots.txt rules
 import { blockedResourcesRule } from './blocked-resources.js';
@@ -111,7 +112,7 @@ export {
 };
 
 // Export orphan registry utilities for testing and cross-page analysis
-export { sitemapLastmodRule };
+export { sitemapLastmodRule, sitemapHreflangRule };
 
 // Register all rules
 
@@ -142,6 +143,7 @@ registerRule(paginationSequenceRule);
 registerRule(paginationNoindexRule);
 registerRule(paginationOrphanedRule);
 registerRule(sitemapLastmodRule);
+registerRule(sitemapHreflangRule);
 registerRule(paginationIsolatedRule);
 
 // Cross-page rules (crawl mode only; notMeasured in single-page audits)

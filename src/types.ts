@@ -274,6 +274,18 @@ export interface SitemapEntry {
   changefreq?: string;
   /** Declared priority, 0.0-1.0 */
   priority?: number;
+  /**
+   * hreflang alternates declared inside the entry with
+   * `<xhtml:link rel="alternate" hreflang="…" href="…"/>`, as written. Only
+   * the advisory `crawl-sitemap-hreflang` rule reads them.
+   */
+  alternates?: SitemapAlternate[];
+}
+
+/** One `<xhtml:link rel="alternate">` inside a sitemap `<url>` entry */
+export interface SitemapAlternate {
+  hreflang: string;
+  href: string;
 }
 
 /**

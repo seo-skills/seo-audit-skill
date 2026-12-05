@@ -65,3 +65,72 @@ export function isHreflangCode(value: string): boolean {
   const match = HREFLANG_CODE.exec(value);
   return match !== null && isTwoLetterLanguage(match[1]!);
 }
+
+/**
+ * The 249 officially assigned ISO 3166-1 alpha-2 country codes, plus `XK`.
+ *
+ * Google reads the region of an hreflang code as an ISO 3166-1 alpha-2 code
+ * (Google Search Central, "Tell Google about localized versions of your
+ * page"). `Intl.DisplayNames` cannot be the test: it also names reserved and
+ * withdrawn codes such as `UK`, `EU` and `SU`. `XK` sits in the private-use
+ * block, but Kosovo is widely written that way (CLDR uses it), so it passes.
+ */
+const COUNTRY_CODES = new Set(
+  (
+    'AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ ' +
+    'CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET ' +
+    'FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ' +
+    'ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ ' +
+    'LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ ' +
+    'NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW ' +
+    'SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ ' +
+    'UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW XK'
+  ).split(' ')
+);
+
+/** Codes people write for a country whose ISO code is a different one */
+const MISTAKEN_FOR: Record<string, string> = {
+  UK: 'GB', // the United Kingdom is GB; UK is only reserved
+  EL: 'GR', // EL is the EU's own abbreviation for Greece
+};
+
+/** Reserved codes that name a group of countries, so no single country can replace them */
+const GROUPINGS = new Set(['EU', 'EZ', 'UN']);
+
+/** ISO 3166-1 keeps AA, QM to QZ, XA to XZ and ZZ for private use */
+function isPrivateUse(region: string): boolean {
+  return region === 'AA' || region === 'ZZ' || /^Q[M-Z]$/.test(region) || /^X[A-Z]$/.test(region);
+}
+
+/** An hreflang code's two-letter region subtag, as written */
+const HREFLANG_REGION = /^[a-z]{2}(?:-[a-z]{4})?-([a-z]{2})$/i;
+
+/** Why an hreflang code's region names no country */
+export interface HreflangRegionIssue {
+  /** The region subtag as written */
+  region: string;
+  /** The country code the author most likely meant (`UK` → `GB`) */
+  likely?: string;
+  /** A group of countries (`EU`): the fix is to drop the region */
+  grouping?: true;
+  /** A code kept for private use (`AA`, `QM`–`QZ`, `XA`–`XZ`, `ZZ`) */
+  privateUse?: true;
+}
+
+/**
+ * What is wrong with the region of an hreflang code, or null when there is
+ * nothing to report: the region is an assigned country code (in any case),
+ * the code has no region, or the value is not an hreflang code at all, which
+ * `isHreflangCode` and the rules that call it already report.
+ */
+export function hreflangRegionIssue(value: string): HreflangRegionIssue | null {
+  if (isXDefault(value) || !isHreflangCode(value)) return null;
+  const written = HREFLANG_REGION.exec(value)?.[1];
+  if (written === undefined) return null;
+  const region = written.toUpperCase();
+  if (COUNTRY_CODES.has(region)) return null;
+  if (MISTAKEN_FOR[region]) return { region: written, likely: MISTAKEN_FOR[region] };
+  if (GROUPINGS.has(region)) return { region: written, grouping: true };
+  if (isPrivateUse(region)) return { region: written, privateUse: true };
+  return { region: written };
+}

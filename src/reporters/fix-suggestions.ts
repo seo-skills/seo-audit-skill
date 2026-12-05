@@ -426,6 +426,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'i18n-hreflang-incoming-invalid': 'Fix source pages to use valid hreflang codes (ISO 639-1 language, optional ISO 3166-1 region, e.g. "en-GB")',
   'i18n-hreflang-relative-url': 'Use absolute URLs in hreflang annotations; relative URLs are not valid',
   'i18n-hreflang-x-default': 'Confirm the overlap is intentional; x-default is a fallback, not a language claim',
+  'i18n-hreflang-region': 'Put a real country code after the language (en-GB, not en-UK), or write the language alone when the region is a group such as EU',
 
   // ============ HTML Validation (11 rules) ============
   'htmlval-missing-doctype': 'Add <!DOCTYPE html> as the first line of HTML documents for standards mode rendering',

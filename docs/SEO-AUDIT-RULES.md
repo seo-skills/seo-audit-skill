@@ -1598,6 +1598,7 @@ Checks language declarations and multi-language hreflang implementation.
 | `i18n-hreflang-relative-url` | Hreflang Relative URLs | 6 | fail | Hreflang annotations must use absolute URLs, not relative ones |
 | `i18n-hreflang-x-default` | Language Alternate Same as x-default | 1 | pass only | Reports when a language annotation targets the same URL as x-default (insight) |
 | `i18n-hreflang-incoming-invalid` | Hreflang to This Page Uses Invalid Codes | 8 | fail | Hreflang annotations from other crawled pages targeting this URL use invalid language/region codes (requires --crawl) |
+| `i18n-hreflang-region` | Hreflang Region Is a Country | 5 (advisory) | warn | The region in an hreflang code is not an assigned ISO 3166-1 country code (`en-UK`, `en-EU`) |
 
 #### i18n-lang-attribute
 - **What it checks:** The `lang` attribute on `<html>`. A missing or empty one fails. A value that is not a well-formed BCP 47 tag warns. Tags are read in any case and may carry a script, a region of two letters or three digits, and variants (`en-US`, `EN-US`, `zh-Hant-TW`, `es-419`, `de-CH-1996`); a two-letter language must exist, so `es419`, `en_US`, `english` and `GB` warn.
@@ -1645,6 +1646,10 @@ Checks language declarations and multi-language hreflang implementation.
 #### i18n-hreflang-incoming-invalid
 - **What it checks:** The incoming counterpart to i18n-hreflang's outgoing validation: other crawled pages pointing hreflang annotations AT this URL must use valid codes, read as `i18n-hreflang` reads them: a language with an optional script and region, in any case (`en`, `en-GB`, `zh-Hant`; x-default is always valid). An invalid code makes the annotation unusable, so this page loses the cluster membership the source page tried to declare. Crawl mode only
 - **Fix:** Fix the annotations on the source pages to use valid ISO 639-1 language codes with an optional ISO 15924 script and ISO 3166-1 Alpha-2 region (e.g. "en", "en-GB", "zh-Hant")
+
+#### i18n-hreflang-region
+- **What it checks:** The region part of each hreflang code on the page, in any case, against the 249 assigned ISO 3166-1 alpha-2 country codes plus `XK` (Kosovo). `en-UK`, `en-uk`, `en-EU` and `en-AA` warn; `en-GB`, `en-gb`, `sq-XK`, `zh-Hant`, `zh-Hans-US` and `x-default` pass. The message names the code meant for a known mix-up (`UK` is `GB`, `EL` is `GR`) and says to drop the region for a group of countries (`EU`). Codes that are not hreflang codes at all are left to `i18n-hreflang`, whose verdicts this rule does not change. Pages without hreflang are not measured. Advisory
+- **Fix:** Write a country code after the language (`en-GB`), or the language alone when the page serves a group of countries
 
 ---
 

@@ -125,6 +125,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **[Upgrading to 9.0](docs/upgrading-to-9.md)**: which gates change verdict,
   why scores move, and how to take a new baseline.
 
+- **Advisory: hreflang regions that are not countries**
+  (`i18n-hreflang-region`). `en-UK`, `en-EU` and `en-AA` are well-formed, so
+  `i18n-hreflang` accepts them, but none names a country and Google skips the
+  annotation. The message names the code meant (`en-GB` for `en-UK`) or says
+  to drop the region (`en-EU`). Advisory: reported, never scored.
+
 ### Fixed
 
 - **An audit with a not-measured reason the build does not know opens.** The

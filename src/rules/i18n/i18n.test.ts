@@ -7,6 +7,9 @@ import { hreflangXDefaultRule } from './hreflang-x-default.js';
 import { hreflangToBrokenRule } from './hreflang-to-broken.js';
 import { hreflangToRedirectRule } from './hreflang-to-redirect.js';
 import { hreflangIncomingInvalidRule } from './hreflang-incoming-invalid.js';
+import { hreflangRegionRule } from './hreflang-region.js';
+import { hreflangRule } from './hreflang.js';
+import { hreflangRegionIssue, isHreflangCode } from './language-tag.js';
 
 /**
  * Helper to create an audit context from HTML
@@ -598,5 +601,91 @@ describe('i18n Rules', () => {
       expect(result.status).toBe('pass');
       expect(result.details?.incomingCount).toBe(0);
     });
+  });
+});
+
+describe('i18n-hreflang-region (advisory)', () => {
+  /** A page with one alternate under test, a self-reference and x-default */
+  const page = (code: string) =>
+    createContext(
+      '<html lang="en"><head>' +
+        `<link rel="alternate" hreflang="${code}" href="https://example.com/other/">` +
+        '<link rel="alternate" hreflang="en" href="https://example.com/en/">' +
+        '<link rel="alternate" hreflang="x-default" href="https://example.com/en/">' +
+        '</head></html>'
+    );
+
+  it.each(['en-UK', 'en-uk', 'en-EU', 'en-AA', 'en-QZ', 'en-XA', 'en-ZZ', 'en-JJ'])('flags the region of %s', (code) => {
+    expect(hreflangRegionIssue(code)).not.toBeNull();
+  });
+
+  it.each(['en-GB', 'en-gb', 'sq-XK', 'zh-Hant', 'zh-Hans-US', 'x-default', 'en', 'de-CH'])('accepts %s', (code) => {
+    expect(hreflangRegionIssue(code)).toBeNull();
+  });
+
+  it('leaves codes that are not hreflang codes to i18n-hreflang', () => {
+    expect(hreflangRegionIssue('es-419')).toBeNull();
+    expect(hreflangRegionIssue('english')).toBeNull();
+  });
+
+  it('names GB for UK, in either case', async () => {
+    for (const code of ['en-UK', 'en-uk']) {
+      const result = await hreflangRegionRule.run(page(code));
+      expect(result.status).toBe('warn');
+      expect(result.message).toContain('en-GB');
+    }
+  });
+
+  it('says to drop the region for EU', async () => {
+    const result = await hreflangRegionRule.run(page('en-EU'));
+    expect(result.status).toBe('warn');
+    expect(result.message).toMatch(/drop the region and write en$/);
+  });
+
+  it('calls a private-use region what it is', async () => {
+    const result = await hreflangRegionRule.run(page('en-AA'));
+    expect(result.message).toContain('private use');
+  });
+
+  it('passes a page whose regions are all countries, and counts every code', async () => {
+    const result = await hreflangRegionRule.run(page('sq-XK'));
+    expect(result.status).toBe('pass');
+    expect(result.details?.checked).toBe(3);
+  });
+
+  it('is not measured on a page without hreflang', async () => {
+    const result = await hreflangRegionRule.run(createContext('<html><head></head></html>'));
+    expect(result.status).toBe('not-measured');
+    expect(result.reason).toBe('not-applicable');
+  });
+
+  it('never fails, and lists each wrong code with its fix', async () => {
+    const context = createContext(
+      '<html><head>' +
+        '<link rel="alternate" hreflang="en-UK" href="https://example.com/uk/">' +
+        '<link rel="alternate" hreflang="en-EU" href="https://example.com/eu/">' +
+        '</head></html>'
+    );
+    const result = await hreflangRegionRule.run(context);
+    expect(result.status).toBe('warn');
+    expect(result.message).toMatch(/^2 hreflang codes/);
+    expect((result.details?.codes as unknown[]).length).toBe(2);
+    expect(hreflangRegionRule.advisory).toBe(true);
+  });
+
+  it('leaves the scored hreflang checks as they were for en-UK', async () => {
+    expect(isHreflangCode('en-UK')).toBe(true);
+    const outgoing = await hreflangRule.run(page('en-UK'));
+    expect(outgoing.status).toBe('pass');
+
+    const site = makeSiteWithPages({
+      'https://example.com/en/': { statusCode: 200 },
+      'https://example.com/uk/': { statusCode: 200, hreflangOut: { 'en-UK': 'https://example.com/en/' } },
+    });
+    const incoming = await hreflangIncomingInvalidRule.run(
+      createContext('<html><head></head></html>', 'https://example.com/en/', {}, site)
+    );
+    expect(incoming.status).toBe('pass');
+    expect(incoming.details?.incomingCount).toBe(1);
   });
 });

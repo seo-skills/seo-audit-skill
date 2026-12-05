@@ -1,0 +1,51 @@
+import type { AuditContext } from '../../types.js';
+import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
+import { readImageSizing } from '../../render/image-sizing.js';
+
+const ID = 'images-loaded-not-shown';
+
+/**
+ * Rule: images the page downloads are images it shows
+ *
+ * An image in a closed tab, a hidden carousel slide or a menu that starts
+ * collapsed is downloaded with the page and competes with what is on screen,
+ * yet nobody sees it until they act, if ever. Lighthouse's "Defer offscreen
+ * images" audit asks for hidden images, not only offscreen ones, to load
+ * later. Counted by the render's image-sizing probe once the page settled:
+ * loaded (natural size known) with no box, `display: none` or
+ * `visibility: hidden`. Images of 2 px or less, tracking pixels and spacers,
+ * are not counted.
+ */
+export const loadedNotShownRule = defineRule({
+  id: ID,
+  name: 'Images Downloaded but Not Shown',
+  description: 'Counts images the page downloads but does not display once loaded (hidden, or with no size on screen)',
+  category: 'images',
+  weight: 3,
+  advisory: true,
+  requiresRender: true,
+  run: (context: AuditContext) => {
+    if (context.renderedHtml === undefined) {
+      return notMeasured(ID, 'Needs a browser render: rerun with --render', undefined, 'needs-render');
+    }
+    const sizing = readImageSizing(context.probes?.['imageSizing']);
+    if (sizing?.loadedNotShown === undefined) {
+      return notMeasured(ID, 'The render did not report which images are shown', undefined, 'probe-failed');
+    }
+    const hidden = sizing.loadedNotShown;
+    const sample = sizing.loadedNotShownSample ?? [];
+    if (sizing.images.length + hidden === 0) {
+      return notMeasured(ID, 'No images had loaded when the page settled', undefined, 'not-applicable');
+    }
+    if (hidden === 0) {
+      return pass(ID, `Every loaded image (${sizing.images.length}) is shown`, { shown: sizing.images.length });
+    }
+    const first = sample[0] ? `; first, ${sample[0]}` : '';
+    return warn(ID, `${hidden} image(s) were downloaded but are not shown${first}`, {
+      shown: sizing.images.length,
+      loadedNotShown: hidden,
+      ...(sample.length > 0 && { sample }),
+      recommendation: 'Give images that start hidden (tabs, carousel slides, menus) loading="lazy", or add them when they are shown.',
+    });
+  },
+});

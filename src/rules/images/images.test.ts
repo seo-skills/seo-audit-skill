@@ -1,0 +1,110 @@
+/**
+ * images-loaded-not-shown: the rule on probe results, and the image-sizing
+ * probe's not-shown count in a real browser.
+ */
+import { describe, it, expect } from 'vitest';
+import { deflateSync, crc32 } from 'node:zlib';
+import { chromium } from 'playwright';
+import { createTestContext } from '../test-context.js';
+import { loadedNotShownRule } from './loaded-not-shown.js';
+import { IMAGE_SIZING_PROBE, readImageSizing } from '../../render/image-sizing.js';
+
+function rendered(probe: unknown) {
+  const context = createTestContext('<html></html>', { url: 'https://example.com/' });
+  context.renderedHtml = '<html></html>';
+  context.probes = { imageSizing: probe };
+  return context;
+}
+
+const shown = { src: 'https://example.com/a.png', naturalWidth: 400, naturalHeight: 200, width: 400, height: 200 };
+
+describe('images-loaded-not-shown (advisory)', () => {
+  it('warns on loaded images that are not shown, naming the first', async () => {
+    const result = await loadedNotShownRule.run(
+      rendered({ images: [shown], loadedNotShown: 2, loadedNotShownSample: ['https://example.com/slide2.jpg', 'https://example.com/slide3.jpg'] })
+    );
+    expect(result.status).toBe('warn');
+    expect(result.message).toBe('2 image(s) were downloaded but are not shown; first, https://example.com/slide2.jpg');
+    expect(result.details?.loadedNotShown).toBe(2);
+  });
+
+  it('passes when every loaded image is shown', async () => {
+    const result = await loadedNotShownRule.run(rendered({ images: [shown], loadedNotShown: 0, loadedNotShownSample: [] }));
+    expect(result.status).toBe('pass');
+  });
+
+  it('is not measured without a render, or with a result that has no count', async () => {
+    const noRender = createTestContext('<html></html>');
+    expect(await loadedNotShownRule.run(noRender)).toMatchObject({ status: 'not-measured', reason: 'needs-render' });
+    expect(await loadedNotShownRule.run(rendered(undefined))).toMatchObject({ status: 'not-measured', reason: 'probe-failed' });
+    // The older shape, a bare array of displayed images, carries no count
+    expect(await loadedNotShownRule.run(rendered([shown]))).toMatchObject({ status: 'not-measured', reason: 'probe-failed' });
+  });
+
+  it('is not measured on a page with no loaded images', async () => {
+    const result = await loadedNotShownRule.run(rendered({ images: [], loadedNotShown: 0, loadedNotShownSample: [] }));
+    expect(result).toMatchObject({ status: 'not-measured', reason: 'not-applicable' });
+    expect(loadedNotShownRule.advisory).toBe(true);
+    expect(loadedNotShownRule.requiresRender).toBe(true);
+  });
+
+  it('reads both probe shapes', () => {
+    expect(readImageSizing([shown])?.images).toEqual([shown]);
+    expect(readImageSizing({ images: [], loadedNotShown: 1 })?.loadedNotShown).toBe(1);
+    expect(readImageSizing(null)).toBeUndefined();
+  });
+});
+
+/** A solid greyscale PNG of the given size, as a data: URL */
+function pngDataUrl(width: number, height: number): string {
+  const chunk = (type: string, data: Buffer) => {
+    const head = Buffer.alloc(8);
+    head.writeUInt32BE(data.length, 0);
+    head.write(type, 4, 'ascii');
+    const crc = Buffer.alloc(4);
+    crc.writeUInt32BE(crc32(Buffer.concat([Buffer.from(type, 'ascii'), data])) >>> 0, 0);
+    return Buffer.concat([head, data, crc]);
+  };
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width, 0);
+  ihdr.writeUInt32BE(height, 4);
+  ihdr[8] = 8;
+  ihdr[9] = 0;
+  const png = Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk('IHDR', ihdr),
+    chunk('IDAT', deflateSync(Buffer.alloc((width + 1) * height, 128))),
+    chunk('IEND', Buffer.alloc(0)),
+  ]);
+  return `data:image/png;base64,${png.toString('base64')}`;
+}
+
+describe('the image-sizing probe in a real browser', () => {
+  it('counts loaded images that are hidden or boxless, and not tracking pixels', async (ctx) => {
+    const image = pngDataUrl(40, 20);
+    const pixel = pngDataUrl(1, 1);
+    // Skipped, not failed, where no Playwright browser is installed
+    const browser = await chromium.launch().catch((error: Error) => {
+      if (/Executable doesn't exist/i.test(error.message)) return null;
+      throw error;
+    });
+    if (!browser) return ctx.skip();
+    try {
+      const page = await browser.newPage();
+      await page.setContent(
+        `<img src="${image}" width="40" height="20" alt="shown">` +
+          `<img src="${image}#hidden" style="display:none" alt="hidden">` +
+          `<div style="display:none"><img src="${image}#in-hidden-parent" alt="tab"></div>` +
+          `<img src="${image}#invisible" style="visibility:hidden" alt="invisible">` +
+          `<img src="${pixel}" width="1" height="1" style="display:none" alt="">`,
+        { waitUntil: 'load' }
+      );
+      const result = readImageSizing(await page.evaluate(IMAGE_SIZING_PROBE.script as string));
+      expect(result?.images).toHaveLength(1);
+      expect(result?.loadedNotShown).toBe(3);
+      expect(result?.loadedNotShownSample).toHaveLength(3);
+    } finally {
+      await browser.close();
+    }
+  }, 60_000);
+});

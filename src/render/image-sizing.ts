@@ -11,31 +11,61 @@ export interface ImageSizingEntry {
   height: number;
 }
 
+/** What the image-sizing probe reports */
+export interface ImageSizingResult {
+  /** Loaded images that are displayed, at most 500 */
+  images: ImageSizingEntry[];
+  /**
+   * Images that finished downloading and are not displayed: no box,
+   * `display: none` or `visibility: hidden`. Images of 2 px or less on a side
+   * (tracking pixels, spacers) are not counted. Undefined in the older result
+   * shape, a bare array of displayed images.
+   */
+  loadedNotShown?: number;
+  /** URLs of the first ten of those images */
+  loadedNotShownSample?: string[];
+}
+
+/** The probe's result, or undefined when the render did not report one */
+export function readImageSizing(value: unknown): ImageSizingResult | undefined {
+  if (Array.isArray(value)) return { images: value as ImageSizingEntry[] };
+  if (value && typeof value === 'object' && Array.isArray((value as ImageSizingResult).images)) return value as ImageSizingResult;
+  return undefined;
+}
+
 /**
- * Reads every loaded, displayed <img>. Images not loaded yet (naturalWidth 0)
- * and those with no box are left out: there is nothing to compare.
+ * Reads every loaded <img>. A displayed one is measured against its box; one
+ * that downloaded but has no box, or is hidden, is counted as not shown.
+ * Images not loaded yet (naturalWidth 0) are neither: nothing was spent.
  */
 export const IMAGE_SIZING_PROBE: RenderProbe = {
   id: 'imageSizing',
   family: 'imageSizing',
   timeoutMs: 5000,
   script: `(() => {
-    const out = [];
+    const images = [];
+    const notShown = [];
+    let loadedNotShown = 0;
     for (const img of Array.from(document.images)) {
       if (!img.naturalWidth || !img.naturalHeight) continue;
       const box = img.getBoundingClientRect();
-      if (box.width < 1 || box.height < 1) continue;
       const style = getComputedStyle(img);
-      if (style.display === 'none' || style.visibility === 'hidden') continue;
-      out.push({
+      if (box.width < 1 || box.height < 1 || style.display === 'none' || style.visibility === 'hidden') {
+        if (img.naturalWidth > 2 && img.naturalHeight > 2) {
+          loadedNotShown++;
+          if (notShown.length < 10) notShown.push((img.currentSrc || img.src).slice(0, 300));
+        }
+        continue;
+      }
+      if (images.length >= 500) continue;
+      images.push({
         src: img.currentSrc || img.src,
         naturalWidth: img.naturalWidth,
         naturalHeight: img.naturalHeight,
         width: Math.round(box.width),
         height: Math.round(box.height),
       });
-      if (out.length >= 500) break;
     }
-    return out;
+    return { images, loadedNotShown, loadedNotShownSample: notShown };
   })()`,
 };

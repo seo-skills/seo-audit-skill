@@ -337,6 +337,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'mobile-separate-urls': 'Make the mobile page name the desktop page as its canonical, and make sure it loads',
   'technical-amp-pairing': 'Make the AMP page load and name this page as its canonical',
   'images-oversized-delivery': 'Serve each image at most twice its displayed size, with srcset for the sizes the layout uses',
+  'images-loaded-not-shown': 'Give images that start hidden (tabs, carousel slides, menus) loading="lazy", or add them to the page when they are shown',
   'perf-unused-js': 'Split bundles by route and load code when it is needed; drop libraries the page does not use',
   'perf-unused-css': 'Remove unused selectors, split CSS by page, and inline only what the first screen needs',
   'a11y-axe-names': 'Give the flagged elements an accessible name: alt text, a label or aria-label',

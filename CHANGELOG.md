@@ -157,6 +157,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `http//`, `https:/` and other wrong slash counts, and backslashes. The
   message shows where the first one really leads. Advisory: reported, never
   scored.
+- **Advisory: images downloaded but not shown** (`images-loaded-not-shown`).
+  With `--cwv`, the render's image-sizing probe now also counts images that
+  finished loading but are hidden or have no size on screen (closed tabs,
+  later carousel slides), leaving out tracking pixels. Without a render it is
+  not measured. Advisory: reported, never scored.
 
 ### Fixed
 

@@ -26,6 +26,7 @@ import { pictureElementRule } from './picture-element.js';
 import { altLengthRule } from './alt-length.js';
 import { backgroundSeoRule } from './background-seo.js';
 import { oversizedDeliveryRule } from './oversized-delivery.js';
+import { loadedNotShownRule } from './loaded-not-shown.js';
 
 // Export all rules
 export {
@@ -61,3 +62,4 @@ registerRule(pictureElementRule);
 registerRule(altLengthRule);
 registerRule(backgroundSeoRule);
 registerRule(oversizedDeliveryRule);
+registerRule(loadedNotShownRule);

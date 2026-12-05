@@ -24,10 +24,6 @@ passes; nothing here is lost scope, it is scope that was consciously not taken.
 - **P3 — Record and replay desktop-app renders.** If renders are ever stored
   for replay, the Electron app renders in its own window rather than through
   the CLI's browser path, so it needs its own way to record them.
-- **P3 — `core-canonical-conflicting` compares raw strings.** A relative
-  HTML canonical and an absolute Link header canonical for the same URL read
-  as a conflict. Resolve both against the page first, as
-  `social-og-url-canonical` now does.
 - **P3 — `a11y-button-name` and inputs without a value.** A submit or reset
   input with no `value` is named "Submit" or "Reset" by the browser and still
   warns.

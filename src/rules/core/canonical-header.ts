@@ -60,10 +60,11 @@ export const canonicalHeaderRule = defineRule({
     }
 
     // Both exist - check if they match
-    // Normalize URLs for comparison (remove trailing slashes, lowercase)
+    // Normalize URLs for comparison (resolved against the page, as
+    // core-canonical-conflicting does; trailing slash removed, lowercased)
     const normalizeUrl = (url: string): string => {
       try {
-        const parsed = new URL(url);
+        const parsed = new URL(url, context.url);
         return parsed.href.replace(/\/$/, '').toLowerCase();
       } catch {
         return url.replace(/\/$/, '').toLowerCase();

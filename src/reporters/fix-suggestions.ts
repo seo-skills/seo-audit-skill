@@ -21,7 +21,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'core-nosnippet': 'Remove nosnippet or max-snippet:0 unless the page must show no snippet; max-snippet:-1 means no limit and is fine',
   'core-robots-meta': 'Remove noindex/nofollow unless intentionally blocking search engines',
   'core-title-unique': 'Create unique titles for each page: "Page Topic | Brand Name"',
-  'core-canonical-conflicting': 'Make the HTML canonical tag and the HTTP Link header name the same URL, or remove one of them (on HTML pages, keep the tag)',
+  'core-canonical-conflicting': 'Make the HTML canonical tag and the HTTP Link header name the same URL, or remove one of them (on HTML pages, keep the tag); a relative URL in either is resolved against the page before they are compared',
   'core-canonical-to-homepage': 'Update canonical to point to the actual page URL, not the homepage; each page should self-reference',
   'core-canonical-http-mismatch': 'Ensure canonical URL uses the same protocol (HTTP/HTTPS) as the page; prefer HTTPS',
   'core-canonical-loop': 'Nothing to fix if this page should fold into its canonical target; if it should rank on its own, point its canonical at itself (loops are reported by crawl-canonical-loop)',

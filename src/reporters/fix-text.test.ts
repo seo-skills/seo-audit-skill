@@ -185,9 +185,10 @@ const CASES: FixCase[] = [
       page('<html><head><link rel="canonical" href="https://example.com/page1"></head></html>', {
         headers: { link: '<https://example.com/page2>; rel="canonical"' },
       }),
+    // A relative tag and an absolute header naming the same URL
     corrected: () =>
-      page(`<html><head><link rel="canonical" href="${PAGE}"></head></html>`, { headers: { link: `<${PAGE}>; rel="canonical"` } }),
-    fix: 'HTTP Link header name the same URL',
+      page('<html><head><link rel="canonical" href="/page"></head></html>', { headers: { link: `<${PAGE}>; rel="canonical"` } }),
+    fix: 'resolved against the page before they are compared',
     withdrawn: 'sitemap',
   },
   {

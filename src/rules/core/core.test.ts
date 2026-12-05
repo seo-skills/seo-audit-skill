@@ -90,6 +90,25 @@ describe('Core SEO Rules', () => {
       expect(canonicalConflictingRule.advisory).toBeFalsy();
     });
 
+    it('a relative HTML canonical and an absolute header naming the same URL do not conflict', async () => {
+      const same = createContext(
+        '<html><head><link rel="canonical" href="/page1"></head></html>',
+        { link: '<https://example.com/page1>; rel="canonical"' },
+        'https://example.com/page1?ref=nav'
+      );
+      expect((await canonicalConflictingRule.run(same)).status).toBe('pass');
+      expect((await canonicalHeaderRule.run(same)).status).toBe('pass');
+    });
+
+    it('a relative header target is resolved against the page too', async () => {
+      const relative = (path: string) =>
+        createContext('<html><head><link rel="canonical" href="https://example.com/page1"></head></html>', {
+          link: `<${path}>; rel="canonical"`,
+        }, 'https://example.com/page1');
+      expect((await canonicalConflictingRule.run(relative('/page1'))).status).toBe('pass');
+      expect((await canonicalConflictingRule.run(relative('/page2'))).status).toBe('fail');
+    });
+
     it('core-canonical-header only notes it, as an advisory warning', async () => {
       expect(canonicalHeaderRule.advisory).toBe(true);
       const result = await canonicalHeaderRule.run(conflict());

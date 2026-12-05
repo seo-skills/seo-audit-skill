@@ -417,7 +417,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   // ============ HTML Validation (11 rules) ============
   'htmlval-missing-doctype': 'Add <!DOCTYPE html> as the first line of HTML documents for standards mode rendering',
   'htmlval-missing-charset': 'Put <meta charset="utf-8"> at the very top of <head> so text decodes correctly',
-  'htmlval-invalid-head': 'Move everything but title, meta, script, style, link, base, noscript and template (and any stray text) out of <head>; at the least, keep the canonical, robots and hreflang tags above it',
+  'htmlval-invalid-head': 'Move everything but title, meta, script, style, link, base, noscript and template (and any stray text) out of <head>; at the least, keep the canonical and hreflang tags above it, since Google reads them only in <head> (robots meta tags are read in <body> too)',
   'htmlval-noscript-in-head': 'Move <noscript> content from <head> to <body>; <noscript> in <head> can cause parsing issues',
   'htmlval-multiple-heads': 'Remove duplicate <head> elements; HTML documents must have exactly one <head>',
   'htmlval-size-limit': 'Reduce HTML document size below 5MB; large HTML slows parsing and may not be fully indexed',

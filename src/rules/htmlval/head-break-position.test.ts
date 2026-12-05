@@ -58,12 +58,13 @@ describe('a canonical written in <body>', () => {
 });
 
 describe('a robots meta tag', () => {
-  it('written in <head> after a break fails htmlval-invalid-head only', async () => {
+  it('written in <head> after a break is judged by htmlval-invalid-head only, which warns', async () => {
     const { invalidHead, metaInBody, outsideHead } = await judge(
       `<html><head><title>T</title><div>Banner</div>${ROBOTS}</head><body><p>Text</p></body></html>`
     );
-    expect(invalidHead.status).toBe('fail');
-    expect(invalidHead.details?.misplaced).toEqual(['robots']);
+    // Google reads robots meta tags in <body> too, so the break only warns
+    expect(invalidHead.status).toBe('warn');
+    expect(invalidHead.details?.robotsAfterBreak).toBeDefined();
     expect(metaInBody.status).toBe('pass');
     expect(metaInBody.details?.afterHeadBreak).toMatch(/1 element written in <head> after <div>/);
     expect(outsideHead.status).toBe('pass');

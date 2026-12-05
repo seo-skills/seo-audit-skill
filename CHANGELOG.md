@@ -70,8 +70,10 @@ Rule verdicts changed in this release, so scores use scoring model 6.
   passes; `security-mixed-content` scores them.
 - **`htmlval-invalid-head`** allows only the eight elements that belong in
   `<head>` and catches any other element or stray text. It fails when a
-  canonical, robots or hreflang tag comes after the element that closed the
-  head, and warns otherwise.
+  canonical or hreflang tag comes after the element that closed the head,
+  since Google reads those only in the head, and warns otherwise. A robots
+  meta tag after the break only warns: Google honours robots meta tags in
+  `<body>` as well, per its robots meta tag documentation.
 - **The Open Graph and Twitter card rules** count only tags written in
   `<head>`. A tag in `<body>` is missing, and the message says where it is.
   `core-canonical-present`, `core-robots-meta` and `i18n-hreflang` keep their

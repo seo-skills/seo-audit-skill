@@ -33,7 +33,7 @@ a gate. These can:
 | `crawl-canonical-redirect` | Failed a canonical on a server that refuses HEAD; warned on a page with no canonical | Asks again with GET; a page with no canonical is not measured (not applicable) | Stops failing HEAD-refusing servers |
 | `social-og-url-canonical` | Failed a relative canonical | Resolves it against the page first | Stops failing relative canonicals |
 | `social-og-title`, `social-og-description`, `social-og-image`, `social-og-url`, `social-twitter-card` | A tag anywhere in the document counted | Only a tag written in `<head>`, before anything closes it, counts | **Can start failing**: a tag written in `<body>` is now missing |
-| `htmlval-invalid-head` | Warned on a short list of body elements | Allows only the eight head elements; fails when a canonical, robots or hreflang tag comes after the break | **Can start failing** |
+| `htmlval-invalid-head` | Warned on a short list of body elements | Allows only the eight head elements; fails when a canonical or hreflang tag comes after the break (a robots meta tag there only warns: Google reads robots meta tags in `<body>` too) | **Can start failing** |
 | `perf-http2` | Warned without `--render` | Not measured without `--render`, reason `not-requested` | Still exits 0, and now lists the rule in `gate.skipped` and on stderr: `fail_ci rule perf-http2 not evaluated: this run did not render; add --render`. With `--render`, unchanged. A render that was asked for and failed exits 1 |
 
 For the two that can start failing, look at the page source: something in

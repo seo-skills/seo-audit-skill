@@ -10,8 +10,15 @@ import { headLayout, isCanonicalTag, isHreflangTag, isRobotsTag, type HeadTag } 
  * other element, or any text that is not whitespace, makes the browser close
  * the head right there, and every tag written after it, up to </head>, is
  * parsed as part of <body>. Google stops reading the head at the same point
- * (Google Search Central, "Use valid HTML elements in the <head>"), so a
- * canonical, robots or hreflang tag written after the break may be ignored.
+ * (Google Search Central, "Use valid HTML elements in the <head>").
+ *
+ * A canonical or hreflang tag written after the break fails: Google reads
+ * both only in the head (Google Search Central, "How to specify a canonical
+ * URL" and "Tell Google about localized versions of your page"). A robots
+ * meta tag after the break only warns, because Google reads those anywhere:
+ * "Google Search doesn't enforce placement of meta robots in the HTML head
+ * and will respect robots meta tags in the body section of an HTML document
+ * as well" (https://developers.google.com/search/docs/crawling-indexing/robots-meta-tag).
  *
  * The check reads the source, not the parsed tree, which has already moved
  * the late tags. `<noscript>` content in the head is text to the parser and
@@ -21,10 +28,9 @@ import { headLayout, isCanonicalTag, isHreflangTag, isRobotsTag, type HeadTag } 
  * and Open Graph rules only add a note when their tag comes after it.
  */
 
-/** Tags that may be ignored once they land in <body>, named for the message */
-const INDEXING_TAGS: Array<[string, (tag: HeadTag) => boolean]> = [
+/** Tags that are ignored once they land in <body>, named for the message */
+const HEAD_ONLY_TAGS: Array<[string, (tag: HeadTag) => boolean]> = [
   ['canonical', isCanonicalTag],
-  ['robots', isRobotsTag],
   ['hreflang', isHreflangTag],
 ];
 
@@ -32,7 +38,7 @@ export const invalidHeadRule = defineRule({
   id: 'htmlval-invalid-head',
   name: 'Valid Head Elements',
   description:
-    'Checks that <head> holds only its eight allowed elements, and that nothing closes it before a canonical, robots or hreflang tag',
+    'Checks that <head> holds only its eight allowed elements, and that nothing closes it before a canonical or hreflang tag',
   category: 'htmlval',
   weight: 10,
   run: async (context: AuditContext) => {
@@ -48,7 +54,8 @@ export const invalidHeadRule = defineRule({
     }
 
     const late = layout.tags.filter((tag) => tag.start > headBreak.offset);
-    const misplaced = INDEXING_TAGS.filter(([, matches]) => late.some(matches)).map(([label]) => label);
+    const misplaced = HEAD_ONLY_TAGS.filter(([, matches]) => late.some(matches)).map(([label]) => label);
+    const robotsAfterBreak = late.some(isRobotsTag);
     const details = {
       closedBy: headBreak.closedBy,
       line: headBreak.line,
@@ -56,6 +63,9 @@ export const invalidHeadRule = defineRule({
       count: layout.strayElements.length,
       tagsAfterBreak: late.length,
       misplaced,
+      ...(robotsAfterBreak && {
+        robotsAfterBreak: 'A robots meta tag is written after the break; Google reads robots meta tags in <body> too, so it still applies',
+      }),
     };
 
     if (misplaced.length > 0) {

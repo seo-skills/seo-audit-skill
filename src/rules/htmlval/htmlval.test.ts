@@ -181,13 +181,30 @@ describe('htmlval-invalid-head: the eight allowed elements', () => {
     expect(result.details?.invalidElements).toEqual([]);
   });
 
-  it('fails when a canonical, robots or hreflang tag comes after the break', async () => {
+  it('fails when a canonical or hreflang tag comes after the break', async () => {
     const head =
       '<title>T</title><div>promo</div><link rel="canonical" href="https://example.com/"><meta name="robots" content="noindex"><link rel="alternate" hreflang="de" href="https://example.com/de/">';
     const result = await invalidHeadRule.run(page(head));
     expect(result.status).toBe('fail');
-    expect(result.details?.misplaced).toEqual(['canonical', 'robots', 'hreflang']);
+    expect(result.details?.misplaced).toEqual(['canonical', 'hreflang']);
+    expect(result.details?.robotsAfterBreak).toMatch(/Google reads robots meta tags in <body> too/);
     expect(result.details?.closedBy).toBe('<div>');
+  });
+
+  it.each([
+    ['canonical', '<link rel="canonical" href="https://example.com/">'],
+    ['hreflang', '<link rel="alternate" hreflang="de" href="https://example.com/de/">'],
+  ])('fails on a %s tag alone after the break', async (label, tag) => {
+    const result = await invalidHeadRule.run(page(`<title>T</title><div>promo</div>${tag}`));
+    expect(result.status).toBe('fail');
+    expect(result.details?.misplaced).toEqual([label]);
+  });
+
+  it('only warns on a robots meta tag after the break, which Google reads in <body> too', async () => {
+    const result = await invalidHeadRule.run(page('<title>T</title><div>promo</div><meta name="robots" content="noindex">'));
+    expect(result.status).toBe('warn');
+    expect(result.details?.misplaced).toEqual([]);
+    expect(result.details?.robotsAfterBreak).toBeDefined();
   });
 
   it('only warns when those tags come before the break', async () => {

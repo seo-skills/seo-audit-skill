@@ -12,6 +12,9 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import '../rules/loader.js';
 import { createMcpServer, type McpServerOptions } from './server.js';
+import { saveAuditToDatabase } from '../storage/save-audit.js';
+import { buildCategoryResult } from '../scoring.js';
+import { notMeasured, warn } from '../rules/define-rule.js';
 
 const PAGE = `<!doctype html><html lang="en"><head><title>MCP fixture page title</title>
 <meta name="viewport" content="width=device-width"></head>
@@ -248,5 +251,47 @@ describe('seomator-audit MCP server', () => {
     const unknown = await call(client, 'explain_rule', { ruleId: 'core-canonical-presnt' });
     expect(unknown.isError).toBe(true);
     expect(unknown.json).toMatchObject({ code: 'unknown-rule' });
+  });
+
+  describe('get_findings marks advisory findings and says how to get a render here', () => {
+    const PAGE_URL = 'https://example.com/page';
+    let auditId: string;
+
+    beforeAll(() => {
+      const canonicalised = { ...warn('core-canonical-loop', 'Page is canonicalized to another URL', { pageUrl: PAGE_URL }), weight: 7, advisory: true };
+      const scored = { ...warn('core-nosnippet', 'Page blocks search snippets', { pageUrl: PAGE_URL }), weight: 7 };
+      const http2 = notMeasured('perf-http2', 'This run did not render; add --render', { pageUrl: PAGE_URL }, 'not-requested');
+      auditId = saveAuditToDatabase({
+        url: PAGE_URL,
+        overallScore: 80,
+        categoryResults: [buildCategoryResult('core', [canonicalised, scored]), buildCategoryResult('perf', [http2])],
+        timestamp: new Date().toISOString(),
+        crawledPages: 1,
+      }).auditId;
+    });
+
+    type Row = { ruleId: string; advisory: boolean; message: string; reason?: string; hint?: string };
+    const rows = async (options: Partial<McpServerOptions> = {}) =>
+      ((await call(await connect(options), 'get_findings', { id: auditId })).json!['findings'] as Row[]);
+
+    it('has an advisory field on every finding', async () => {
+      const found = await rows();
+      expect(found.find((f) => f.ruleId === 'core-canonical-loop')?.advisory).toBe(true);
+      expect(found.find((f) => f.ruleId === 'core-nosnippet')?.advisory).toBe(false);
+    });
+
+    it('tells an agent a person must allow private destinations, keeping the stored message', async () => {
+      const http2 = (await rows()).find((f) => f.ruleId === 'perf-http2')!;
+      expect(http2.reason).toBe('not-requested');
+      expect(http2.message).toBe('This run did not render; add --render');
+      expect(http2.hint).toContain('--allow-private');
+      expect((await rows()).find((f) => f.ruleId === 'core-nosnippet')?.hint).toBeUndefined();
+    });
+
+    it('says render: true when the server already allows renders', async () => {
+      const http2 = (await rows({ allowPrivate: true })).find((f) => f.ruleId === 'perf-http2')!;
+      expect(http2.hint).toContain('render: true');
+      expect(http2.hint).not.toContain('--allow-private');
+    });
   });
 });

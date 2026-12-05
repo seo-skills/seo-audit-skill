@@ -152,6 +152,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   samples, it names those whose redirect only adds or drops a trailing slash,
   changes letter case, or moves from http to https. It shares that rule's
   requests. Advisory: reported, never scored.
+- **Advisory: mistyped link addresses** (`links-malformed-href`). Flags hrefs
+  that parse but lead somewhere else: `www.example.com` with no `https://`,
+  `http//`, `https:/` and other wrong slash counts, and backslashes. The
+  message shows where the first one really leads. Advisory: reported, never
+  scored.
 
 ### Fixed
 

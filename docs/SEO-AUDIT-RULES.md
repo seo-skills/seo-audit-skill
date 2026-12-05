@@ -395,6 +395,7 @@ Analyzes internal and external links, anchor text, broken links, and link qualit
 | `links-https-downgrade` | No HTTPS Downgrade Links | 1 | warn | Checks HTTPS pages don't link to HTTP |
 | `links-external-count` | External Links Count | 1 | warn | Warns if >100 external links |
 | `links-invalid` | No Invalid Links | 1 | warn | Detects empty, javascript:, or malformed hrefs |
+| `links-malformed-href` | Malformed Link Addresses | 3 (advisory) | warn | Hrefs the URL parser accepts but that are mistyped: `www.` with no scheme, `http//`, `https:/`, backslashes |
 | `links-tel-mailto` | Valid Tel & Mailto Links | 1 | warn | Validates tel: and mailto: link formats |
 | `links-redirect-chains` | No Redirect Chains | 1 | warn/fail | Samples up to 20 internal link targets: 1-2 redirect hops warn, 3 or more fail |
 | `links-avoidable-redirect` | Internal Links Redirected for URL Form | 2 (advisory) | warn | The same 20 sampled internal links: a redirect whose only change is a trailing slash, letter case, or http to https |
@@ -450,6 +451,10 @@ Analyzes internal and external links, anchor text, broken links, and link qualit
 
 #### links-whitespace-href
 - **Fix:** Trim whitespace from href attribute values.
+
+#### links-malformed-href
+- **What it checks:** Every `<a href>` for mistakes a browser parses without complaint: `www.` with no `https://` and `http//` with no colon (both resolve as a path on the current site), anything but two slashes after `http:` or `https:` (on an https page `https:/example.com` becomes the path `/example.com`), and backslashes in an http(s) or relative href. The message names the first and the URL it really leads to. Hrefs with another scheme (`mailto:`, `tel:`) are not read. Pages without links are not measured. Advisory
+- **Fix:** Write each link as a full URL or a path, with forward slashes
 
 #### links-non-http-protocol
 - **What it checks:** Anchor hrefs whose scheme is not `http:`, `https:`, `tel:`, `mailto:` or `javascript:`, such as `ftp:`, `file:`, `intent:`, `chrome:` or `data:`. Browsers hand these to external handlers. links-tel-mailto validates `tel:` and `mailto:` links, and links-invalid covers `javascript:`

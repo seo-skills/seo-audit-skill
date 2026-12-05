@@ -7,6 +7,7 @@ import { inboundLowQualityRule } from './inbound-low-quality.js';
 import { inboundAnchorTextRule } from './inbound-anchor-text.js';
 import { avoidableRedirectRule, formOnlyChanges } from './avoidable-redirect.js';
 import { redirectChainsRule } from './redirect-chains.js';
+import { hrefProblem, malformedHrefRule } from './malformed-href.js';
 import { UrlService } from '../../net/url-service.js';
 import type { AuditContext, InboundEdge, LinkInfo, SiteContext, SitePageInfo } from '../../types.js';
 import { createTestContext } from '../test-context.js';
@@ -562,5 +563,52 @@ describe('links-avoidable-redirect (advisory)', () => {
     expect(silent.status).toBe('not-measured');
     expect(silent.reason).toBe('could-not-verify');
     expect(avoidableRedirectRule.advisory).toBe(true);
+  });
+});
+
+describe('links-malformed-href (advisory)', () => {
+  const page = (body: string) => createTestContext(`<html><body>${body}</body></html>`, { url: 'https://example.com/blog/post' });
+
+  it.each([
+    ['www.example.com', 'no-scheme'],
+    ['WWW.example.com/a', 'no-scheme'],
+    ['http//example.com', 'missing-colon'],
+    ['https//example.com', 'missing-colon'],
+    ['https:/example.com', 'slashes'],
+    ['https:example.com', 'slashes'],
+    ['https:///example.com', 'slashes'],
+    ['https:\\\\example.com', 'backslash'],
+    ['/docs\\guide', 'backslash'],
+  ])('flags %s as %s', (href, problem) => {
+    expect(hrefProblem(href)).toBe(problem);
+  });
+
+  it.each(['https://example.com/a', '/a', 'a/b', '#top', '?q=1', 'mailto:a@example.com', 'tel:+1', 'javascript:void(0)', ''])(
+    'leaves %s alone',
+    (href) => {
+      expect(hrefProblem(href)).toBeNull();
+    }
+  );
+
+  it('warns, naming the first link and where it really leads', async () => {
+    const result = await malformedHrefRule.run(page('<a href="https://example.com/ok">ok</a><a href="www.partner.com">Partner</a><a href="https:/example.com/x">x</a>'));
+    expect(result.status).toBe('warn');
+    expect(result.message).toBe(
+      '2 link address(es) are mistyped; first, "www.partner.com" starts with www. but has no https:// and leads to https://example.com/blog/www.partner.com'
+    );
+    expect(result.details?.malformedCount).toBe(2);
+  });
+
+  it('passes well-formed links', async () => {
+    const result = await malformedHrefRule.run(page('<a href="/a">a</a><a href="https://other.com/">b</a>'));
+    expect(result.status).toBe('pass');
+    expect(result.details?.checked).toBe(2);
+  });
+
+  it('is not measured on a page without links', async () => {
+    const result = await malformedHrefRule.run(page('<p>none</p>'));
+    expect(result.status).toBe('not-measured');
+    expect(result.reason).toBe('not-applicable');
+    expect(malformedHrefRule.advisory).toBe(true);
   });
 });

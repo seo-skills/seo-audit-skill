@@ -55,3 +55,10 @@ seo-report-*.html
 
 # Design QA output (screenshots, probes, reports)
 .qa-design/
+
+# Signing keys and release secrets never belong in this public repo
+*.pem
+*.p8
+*.p12
+*.key
+seomator-release.env

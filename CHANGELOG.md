@@ -42,6 +42,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **The Mac app's window controls are round again** on macOS 26 and later.
+  The app no longer moves them to a fixed position, which assumed the smaller
+  controls of earlier macOS and drew them out of round. The mounted disk image
+  is now named "SEOmator <version>" instead of "SEOmator <version>-universal".
 - **Words in any language count as words** (#17). The word splitter kept only
   ASCII letters, so Cyrillic text disappeared and accented words were cut in
   two: a Russian page with ~400 words of body text was "Extremely thin content:

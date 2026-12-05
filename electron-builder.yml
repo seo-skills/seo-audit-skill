@@ -62,6 +62,8 @@ mac:
   artifactName: SEOmator-${version}-mac.${ext}
 
 dmg:
+  # The mounted volume's name; without it macOS shows "SEOmator <v>-universal"
+  title: "${productName} ${version}"
   artifactName: SEOmator-${version}-mac.${ext}
   contents:
     - x: 130

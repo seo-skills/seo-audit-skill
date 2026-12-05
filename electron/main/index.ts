@@ -39,9 +39,10 @@ function createWindow(): void {
     title: 'SEOmator',
     // Windows and Linux read the window icon at runtime; macOS uses the bundle.
     ...(devIcon && { icon: devIcon }),
+    // macOS places the window controls itself. A fixed trafficLightPosition
+    // assumed the 12pt buttons of macOS 15 and earlier; macOS 26 and later
+    // draw 14pt buttons, and moving them by hand left them out of round.
     titleBarStyle: 'hiddenInset',
-    // Centres the 12px lights in the 52px toolbar: 52/2 - 12/2 = 20.
-    trafficLightPosition: { x: 16, y: 20 },
     webPreferences: {
       preload: join(__dirname, '../preload/index.mjs'),
       contextIsolation: true,

@@ -17,10 +17,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   where it changes. In the dashboard and the desktop app the trend line breaks
   at each change, under a dashed rule naming both models; the compare page
   says "Different scoring models" with both versions and greys out the score
-  and category deltas, as does the audit page's "Since" line. An audit stored
+  and category deltas, as does the audit page's "Since" line. The History
+  Site menu says "scoring model changed" in place of ▲ or ▼. An audit stored
   before the model was recorded (before 5.0.0) reads "not recorded", never a
   guessed number. The trend API (`/api/domains/:domain/trend`, `getTrend()`)
-  adds `scoringVersion` per point; the compare API adds `scoringVersions` and
+  adds `scoringVersion` per point; the compare API and the domain summaries
+  (`/api/domains`, `listDomains()`) add `scoringVersions` and
   `scoringModelChanged`.
 
 ## [8.1.1] - 2026-12-20

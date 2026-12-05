@@ -1,6 +1,5 @@
 import type Database from 'better-sqlite3';
 import type {
-  AuditRunOptions,
   DbAuditComparison,
   HydratedAuditComparison,
   CategoryDelta,
@@ -9,7 +8,7 @@ import type {
 import { getAuditById } from './audits.js';
 import { getCategories } from './results.js';
 import { parseSqliteUtc } from '../sqlite-time.js';
-import { scoringVersionOf } from './scoring-model.js';
+import { scoringVersionOfStoredRun } from './scoring-model.js';
 
 /**
  * Hydrate a comparison record
@@ -270,17 +269,6 @@ export interface ScoreTrendPoint {
   scoringVersion: number | null;
 }
 
-/** The scoring version inside a stored `run_json`, or null */
-function storedScoringVersion(runJson: string | null): number | null {
-  if (!runJson) return null;
-  try {
-    return scoringVersionOf(JSON.parse(runJson) as AuditRunOptions);
-  } catch {
-    // An unreadable run record says nothing about the model
-    return null;
-  }
-}
-
 /**
  * Get score trend for a domain, oldest first.
  *
@@ -321,7 +309,7 @@ export function getScoreTrend(
       score: r.overall_score,
       date: parseSqliteUtc(r.started_at),
       engineVersion: r.engine_version ?? null,
-      scoringVersion: storedScoringVersion(r.run_json),
+      scoringVersion: scoringVersionOfStoredRun(r.run_json),
     }))
     .reverse();
 }

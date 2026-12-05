@@ -25,6 +25,20 @@ export function scoringVersionOf(run: Pick<AuditRunOptions, 'scoringVersion'> | 
   return typeof version === 'number' && Number.isFinite(version) ? version : null;
 }
 
+/**
+ * The scoring model inside a stored `run_json` column, or null when the row
+ * has none or it does not parse: an unreadable run record says nothing about
+ * the model.
+ */
+export function scoringVersionOfStoredRun(runJson: string | null): number | null {
+  if (!runJson) return null;
+  try {
+    return scoringVersionOf(JSON.parse(runJson) as Pick<AuditRunOptions, 'scoringVersion'> | null);
+  } catch {
+    return null;
+  }
+}
+
 /** A scoring version for display: the number, or "not recorded" */
 export function scoringModelLabel(version: number | null): string {
   return version === null ? 'not recorded' : String(version);

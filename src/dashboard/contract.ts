@@ -112,6 +112,13 @@ export interface DomainSummary {
   latest: AuditSummaryDto;
   /** Score movement since the previous audit; null when there is no previous one */
   scoreDelta: number | null;
+  /**
+   * The scoring model behind each side of `scoreDelta` (null for an audit that
+   * does not record one); null when there is no previous audit
+   */
+  scoringVersions: { previous: number | null; current: number | null } | null;
+  /** True when `scoreDelta` crosses a change of scoring model, so it is not the site's alone */
+  scoringModelChanged: boolean;
   /** Rules that fail now and did not before; null when there is no previous one */
   regressedRules: number | null;
   /** Rules that failed before and do not now; null when there is no previous one */

@@ -161,4 +161,49 @@ describe('dashboard queries', () => {
     expect(againstLegacy.scoringVersions).toEqual({ previous: null, current: 4 });
     expect(againstLegacy.scoringModelChanged).toBe(true);
   });
+
+  it('listDomains says when the latest score change crosses a change of scoring model', () => {
+    const db = open();
+    const run = (scoringVersion: number): AuditRunOptions => ({
+      crawl: false,
+      maxPages: 1,
+      concurrency: 3,
+      measureCwv: false,
+      mobile: false,
+      simulateInteraction: false,
+      categories: [],
+      timeout: 30000,
+      scoringVersion,
+    });
+    const save = (url: string, score: number, model?: number) =>
+      saveAuditToDatabase(makeAuditResult(url, simpleSpec(url), score), { db, ...(model !== undefined && { run: run(model) }) });
+
+    save('https://across.test/', 70, 4);
+    save('https://across.test/', 85, 5);
+    save('https://legacy.test/', 80);
+    save('https://legacy.test/', 77, 4);
+    save('https://same.test/', 66, 5);
+    save('https://same.test/', 70, 5);
+    save('https://single.test/', 90, 5);
+
+    const site = (domain: string) => listDomains(db).find((d) => d.domain === domain)!;
+
+    expect(site('across.test')).toMatchObject({
+      scoreDelta: 15,
+      scoringVersions: { previous: 4, current: 5 },
+      scoringModelChanged: true,
+    });
+    // An audit that recorded no model is not given one, and is not taken to match
+    expect(site('legacy.test')).toMatchObject({
+      scoreDelta: -3,
+      scoringVersions: { previous: null, current: 4 },
+      scoringModelChanged: true,
+    });
+    expect(site('same.test')).toMatchObject({
+      scoreDelta: 4,
+      scoringVersions: { previous: 5, current: 5 },
+      scoringModelChanged: false,
+    });
+    expect(site('single.test')).toMatchObject({ scoreDelta: null, scoringVersions: null, scoringModelChanged: false });
+  });
 });

@@ -115,6 +115,10 @@ the list draws its last 20 scores. Where the scoring model
 changed, the line breaks under a dashed rule labelled with both models, and a
 sentence under the chart lists the changes. `seomator compare <domain> --trend`
 prints the same history in the terminal, with a line at each change of model.
+The **Site** menu shows each site's latest score and its change since the audit
+before (`84 ▲4`); when the two audits were scored by different models it says
+so instead (`84 · scoring model changed`), with no ▲ or ▼, and the site's trend
+names the models.
 
 An audit started from the dashboard records its rule filter as an empty list,
 and one from `seomator audit` records `*`. Both mean every rule, and `seomator
@@ -572,8 +576,11 @@ uncapped score and the reason. Audits stored before 8.0 have no `scoreCap`.
 ### Domain summary
 
 `domain`, `auditCount`, `latest` (an audit summary), `scoreDelta`,
-`regressedRules`, `improvedRules` and `sparkline` (up to the last 10 scores,
-oldest first). The three deltas are null for a domain with one audit. Only
+`scoringVersions: { previous, current }` (the scoring model behind each side of
+`scoreDelta`, null for an audit that does not record one), `scoringModelChanged`
+(true when `scoreDelta` crosses a change of scoring model), `regressedRules`,
+`improvedRules` and `sparkline` (up to the last 10 scores, oldest first). The
+three deltas and `scoringVersions` are null for a domain with one audit. Only
 completed audits count.
 
 ### Comparison

@@ -10,7 +10,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { TrendChart } from './TrendChart.js';
 import { ScoringModelNote, scoringModelSentence } from './ScoringModelNote.js';
 import { Delta } from '../pages/ComparePage.js';
-import type { ScoreTrendPointDto, StoredComparison } from '../../src/dashboard/contract.js';
+import { siteMenuHint } from '../pages/HomePage.js';
+import type { DomainSummary, ScoreTrendPointDto, StoredComparison } from '../../src/dashboard/contract.js';
 
 function points(...rows: Array<[score: number, scoringVersion: number | null, engineVersion?: string]>): ScoreTrendPointDto[] {
   return rows.map(([score, scoringVersion, engineVersion = '8.0.1'], index) => ({
@@ -110,5 +111,32 @@ describe('compare page notice', () => {
 
     const plain = renderToStaticMarkup(createElement(Delta, { value: 12 }));
     expect(plain).toContain('var(--color-pass)');
+  });
+});
+
+describe('History site menu', () => {
+  const site = (over: Partial<DomainSummary>) =>
+    siteMenuHint({
+      latest: { overallScore: 84 } as DomainSummary['latest'],
+      scoreDelta: null,
+      scoringVersions: null,
+      scoringModelChanged: false,
+      ...over,
+    });
+
+  it('shows the latest score and its change when both audits used one model', () => {
+    expect(site({ scoreDelta: 4, scoringVersions: { previous: 5, current: 5 } })).toBe('84 ▲4');
+    expect(site({ scoreDelta: -3, scoringVersions: { previous: 5, current: 5 } })).toBe('84 ▼3');
+    expect(site({ scoreDelta: 0, scoringVersions: { previous: 5, current: 5 } })).toBe('84');
+    expect(site({})).toBe('84');
+  });
+
+  it('says the model changed instead of a rise or a fall across a change of model', () => {
+    const across = site({ scoreDelta: 13, scoringVersions: { previous: 4, current: 5 }, scoringModelChanged: true });
+    expect(across).toBe('84 · scoring model changed');
+    expect(across).not.toMatch(/[▲▼]/);
+
+    const legacy = site({ scoreDelta: -3, scoringVersions: { previous: null, current: 4 }, scoringModelChanged: true });
+    expect(legacy).toBe('84 · scoring model changed');
   });
 });

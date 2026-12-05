@@ -1,11 +1,14 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { nonHttpProtocolRule } from './non-http-protocol.js';
 import { nofollowInternalRule } from './nofollow-internal.js';
 import { inboundAllNofollowRule } from './inbound-all-nofollow.js';
 import { inboundMixedFollowRule } from './inbound-mixed-follow.js';
 import { inboundLowQualityRule } from './inbound-low-quality.js';
 import { inboundAnchorTextRule } from './inbound-anchor-text.js';
-import type { AuditContext, InboundEdge, SiteContext, SitePageInfo } from '../../types.js';
+import { avoidableRedirectRule, formOnlyChanges } from './avoidable-redirect.js';
+import { redirectChainsRule } from './redirect-chains.js';
+import { UrlService } from '../../net/url-service.js';
+import type { AuditContext, InboundEdge, LinkInfo, SiteContext, SitePageInfo } from '../../types.js';
 import { createTestContext } from '../test-context.js';
 import { localFileRule } from './local-file.js';
 import { nofollowAppropriateRule } from './nofollow-appropriate.js';
@@ -481,5 +484,83 @@ describe('anchorTextRule', () => {
   it('still flags an image link whose alt says nothing', async () => {
     const result = await run('<a href="/pricing"><img src="/p.png" alt="click here"></a>', '');
     expect(result.status).toBe('warn');
+  });
+});
+
+describe('links-avoidable-redirect (advisory)', () => {
+  const PAGE = 'https://example.com/';
+  const internal = (href: string) => ({ href, text: 'x', isInternal: true, isNoFollow: false }) as LinkInfo;
+
+  /** Stub fetch: a URL answers a redirect to its target, anything else 200 */
+  function redirects(map: Record<string, string>, failing: string[] = []) {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = typeof input === 'string' ? input : input.toString();
+        if (failing.includes(url)) throw new TypeError('fetch failed');
+        if (map[url]) return new Response(null, { status: 301, headers: { location: map[url] } });
+        return new Response(null, { status: 200 });
+      })
+    );
+  }
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('names the kind of change for each form-only redirect', () => {
+    expect(formOnlyChanges('https://example.com/a', 'https://example.com/a/')).toEqual(['trailing slash']);
+    expect(formOnlyChanges('https://example.com/About', 'https://example.com/about')).toEqual(['letter case']);
+    expect(formOnlyChanges('http://example.com/a', 'https://example.com/a')).toEqual(['http to https']);
+    expect(formOnlyChanges('http://example.com/About', 'https://example.com/about/')).toEqual(['http to https', 'letter case', 'trailing slash']);
+  });
+
+  it('leaves real moves alone', () => {
+    expect(formOnlyChanges('https://example.com/a', 'https://example.com/b')).toBeNull();
+    expect(formOnlyChanges('https://example.com/a', 'https://www.example.com/a')).toBeNull();
+    expect(formOnlyChanges('https://example.com/a?x=1', 'https://example.com/a')).toBeNull();
+    expect(formOnlyChanges('https://example.com/a', 'http://example.com/a')).toBeNull();
+  });
+
+  it('warns on links that redirect only for form, naming the first, and ignores real moves', async () => {
+    redirects({
+      'https://example.com/pricing': 'https://example.com/pricing/',
+      'https://example.com/old': 'https://example.com/new',
+    });
+    const links = [internal('https://example.com/pricing'), internal('https://example.com/old'), internal('https://example.com/ok')];
+    const result = await avoidableRedirectRule.run(createTestContext('<html></html>', { url: PAGE, links }));
+    expect(result.status).toBe('warn');
+    expect(result.message).toContain('first, https://example.com/pricing goes to https://example.com/pricing/ (trailing slash)');
+    expect(result.details?.flagged).toHaveLength(1);
+    expect(result.details?.checked).toBe(3);
+  });
+
+  it('asks no request links-redirect-chains has not already asked in the same run', async () => {
+    redirects({ 'https://example.com/pricing': 'https://example.com/pricing/' });
+    const links = [internal('https://example.com/pricing'), internal('https://example.com/ok')];
+    const context = createTestContext('<html></html>', { url: PAGE, links, urls: new UrlService({ siteUrl: PAGE }) });
+    await redirectChainsRule.run(context);
+    const asked = vi.mocked(fetch).mock.calls.length;
+    await avoidableRedirectRule.run(context);
+    expect(vi.mocked(fetch).mock.calls.length).toBe(asked);
+  });
+
+  it('passes when no sampled link redirects for form alone', async () => {
+    redirects({ 'https://example.com/old': 'https://example.com/new' });
+    const links = [internal('https://example.com/old'), internal('https://example.com/ok')];
+    const result = await avoidableRedirectRule.run(createTestContext('<html></html>', { url: PAGE, links }));
+    expect(result.status).toBe('pass');
+  });
+
+  it('is not measured without internal links, or when no link answered', async () => {
+    const none = await avoidableRedirectRule.run(createTestContext('<html></html>', { url: PAGE }));
+    expect(none.status).toBe('not-measured');
+    expect(none.reason).toBe('not-applicable');
+
+    redirects({}, ['https://example.com/down']);
+    const silent = await avoidableRedirectRule.run(
+      createTestContext('<html></html>', { url: PAGE, links: [internal('https://example.com/down')] })
+    );
+    expect(silent.status).toBe('not-measured');
+    expect(silent.reason).toBe('could-not-verify');
+    expect(avoidableRedirectRule.advisory).toBe(true);
   });
 });

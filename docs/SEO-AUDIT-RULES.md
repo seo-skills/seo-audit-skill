@@ -397,6 +397,7 @@ Analyzes internal and external links, anchor text, broken links, and link qualit
 | `links-invalid` | No Invalid Links | 1 | warn | Detects empty, javascript:, or malformed hrefs |
 | `links-tel-mailto` | Valid Tel & Mailto Links | 1 | warn | Validates tel: and mailto: link formats |
 | `links-redirect-chains` | No Redirect Chains | 1 | warn/fail | Samples up to 20 internal link targets: 1-2 redirect hops warn, 3 or more fail |
+| `links-avoidable-redirect` | Internal Links Redirected for URL Form | 2 (advisory) | warn | The same 20 sampled internal links: a redirect whose only change is a trailing slash, letter case, or http to https |
 | `links-orphan-pages` | Inbound Internal Links | 6 | fail | No internal page links here (requires --crawl); one linking page passes, judged by `links-weak-inbound`; true orphans via crawl-sitemap-orphan-urls |
 | `links-localhost` | No Localhost Links | 8 | fail | Detects links whose host is localhost, `*.localhost`, 127.0.0.0/8, 0.0.0.0 or ::1, or that use a common dev-server port (:3000, :8080, :5173 and others); the words in a path do not count |
 | `links-local-file` | No Local File References | 8 | fail | Detects `file:` URLs, Windows drive paths (`C:\`) and Windows network paths (`\\host\share`) in `href` or `src`; site routes such as `/home/` pass |
@@ -432,6 +433,10 @@ Analyzes internal and external links, anchor text, broken links, and link qualit
 
 #### links-redirect-chains
 - **Warn:** 1-2 hops. **Fail:** 3+ hops. **Fix:** Update links to point to final destination URL.
+
+#### links-avoidable-redirect
+- **What it checks:** The first 20 internal link targets, the same ones `links-redirect-chains` follows (one HEAD per hop, shared by both rules). A link whose redirects end at a URL that differs only in scheme (http to https), the letter case of the path, or a trailing slash warns; the message names the first link and what changed. A redirect to another host, path or query is a real move and is left to `links-redirect-chains`. Pages without internal links are not measured, and so is a page where no sampled link answered. Advisory
+- **Fix:** Write each link the way the server serves the page
 
 #### links-localhost / links-local-file
 - **What they check:** `links-localhost` parses each link and matches its host (localhost, `*.localhost`, 127.0.0.0/8, 0.0.0.0, ::1) and the common development ports; relative links stay on the page's own host and are skipped, and a word such as "localhost" in a path does not count. `links-local-file` flags only references that name a file on someone's own machine or network: `file:` URLs in any case, Windows drive paths (`C:\`, `D:/`) and Windows network paths (`\\host\share`, read from the raw attribute). Site routes such as `/home/` or `/Users/` pass.

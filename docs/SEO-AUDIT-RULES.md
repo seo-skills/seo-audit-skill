@@ -124,6 +124,7 @@ Essential SEO checks for meta tags, canonical URLs, H1 headings, and indexing di
 | `core-unavailable-after` | Unavailable-After Date | 10 (advisory) | warn/fail | Checks robots `unavailable_after` dates: a past date removes the page from search results |
 | `core-obsolete-robots-directives` | Obsolete Robots Directives | 2 (advisory) | warn | Flags robots directives no search engine reads any more (`noodp`, `noydir`) |
 | `core-canonical-fragment` | Canonical Without Fragment | 5 (advisory) | warn | Checks that the canonical URL has no `#fragment`, which search engines ignore |
+| `core-preview-directives` | Search Preview Directives | 2 (advisory) | warn | Lists `max-image-preview`, `max-video-preview`, `notranslate`, `indexifembedded` and `data-nosnippet`; warns only on `max-image-preview:none` |
 
 #### core-title-present
 - **What it checks:** A non-empty `<title>` element exists. A `<title>` inside inline SVG does not count. A missing or empty title fails.
@@ -223,6 +224,10 @@ Essential SEO checks for meta tags, canonical URLs, H1 headings, and indexing di
 #### core-canonical-fragment
 - **What it checks:** A canonical URL, in the element or the HTTP `Link` header, containing `#`. Search engines drop the fragment, so `/page#section` and a hash-bang `/#!/page` both point at the bare URL. Pages without a canonical are not measured. Advisory
 - **Fix:** Point the canonical at a URL without `#`
+
+#### core-preview-directives
+- **What it checks:** The robots directives Google reads for the page (the `robots` and `googlebot` meta tags, and X-Robots-Tag lines that are unprefixed or for `googlebot`) and the elements marked `data-nosnippet`. It lists `max-image-preview`, `max-video-preview`, `notranslate`, `indexifembedded` and `data-nosnippet` in the details and passes, except that `max-image-preview:none` warns: Google then shows no image preview, and Discover asks for large images. Pages with no robots directives for Google and no `data-nosnippet` are not measured. Advisory
+- **Fix:** Use `max-image-preview:large` unless the images must stay out of previews
 
 ---
 

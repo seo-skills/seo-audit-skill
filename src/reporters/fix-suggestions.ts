@@ -34,6 +34,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'core-unavailable-after': 'Remove the unavailable_after directive, or move its date, if the page should stay in search results',
   'core-obsolete-robots-directives': 'Remove noodp and noydir from the robots directives; no search engine reads them',
   'core-canonical-fragment': 'Point the canonical at a URL without #; give each piece of content its own path',
+  'core-preview-directives': 'Replace max-image-preview:none with max-image-preview:large unless the images must stay out of search previews',
 
   // ============ Performance (26 rules) ============
   'cwv-lcp': 'Optimize LCP: preload hero images, use CDN, reduce server response time',

@@ -141,6 +141,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   alternate has a valid code, a full URL, a `<url>` entry of its own, and that
   this entry lists the page back. The scored hreflang rules still read only
   the HTML. Advisory: reported, never scored.
+- **Advisory: the directives that shape a search result**
+  (`core-preview-directives`). Lists `max-image-preview`, `max-video-preview`,
+  `notranslate`, `indexifembedded` and `data-nosnippet` as Google reads them
+  for the page, and warns only on `max-image-preview:none`, which turns off
+  image previews and keeps the page's images out of Discover's large cards.
+  Advisory: reported, never scored.
 
 ### Fixed
 

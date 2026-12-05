@@ -69,7 +69,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'links-broken-internal': 'Fix or remove broken internal links (404 errors)',
   'links-external-valid': 'Remove or update broken external links',
   'links-internal-present': 'Add internal links to relevant pages for better navigation',
-  'links-nofollow-appropriate': 'Use nofollow only for untrusted, sponsored, or user-generated links',
+  'links-nofollow-appropriate': 'Mark paid links rel="sponsored" and user-written links rel="ugc" (nofollow also works for both); keep nofollow off ordinary internal links',
   'links-anchor-text': 'Use descriptive anchor text instead of "click here" or "read more"',
   'links-depth': 'Ensure important pages are within 3 clicks from homepage',
   'links-dead-end-pages': 'Add navigation links, related content, or breadcrumbs to avoid dead ends',

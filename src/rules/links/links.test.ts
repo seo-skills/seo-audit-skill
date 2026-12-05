@@ -8,6 +8,7 @@ import { inboundAnchorTextRule } from './inbound-anchor-text.js';
 import type { AuditContext, InboundEdge, SiteContext, SitePageInfo } from '../../types.js';
 import { createTestContext } from '../test-context.js';
 import { localFileRule } from './local-file.js';
+import { nofollowAppropriateRule } from './nofollow-appropriate.js';
 
 // Helper to create minimal AuditContext
 function createContext(html: string): AuditContext {
@@ -365,5 +366,50 @@ describe('localFileRule', () => {
 
   it('reads src too', async () => {
     expect((await run('<img src="file:///tmp/x.png" alt="x">')).status).toBe('fail');
+  });
+});
+
+describe('nofollowAppropriateRule', () => {
+  const PAGE = 'https://example.com/';
+  const external = (rel: string) => {
+    const html = `<html><body><a href="https://ads.example.net/offer"${rel ? ` rel="${rel}"` : ''}>Sponsored offer</a></body></html>`;
+    return nofollowAppropriateRule.run(
+      createTestContext(html, {
+        url: PAGE,
+        links: [
+          { href: 'https://ads.example.net/offer', text: 'Sponsored offer', isInternal: false, isNoFollow: rel.includes('nofollow') },
+        ],
+      })
+    );
+  };
+
+  it('warns on a paid-looking external link with no qualifying rel', async () => {
+    expect((await external('')).status).toBe('warn');
+  });
+
+  it.each(['sponsored', 'ugc', 'nofollow', 'noopener sponsored'])('accepts rel="%s" on a paid-looking link', async (rel) => {
+    expect((await external(rel)).status).toBe('pass');
+  });
+
+  it('accepts an internal link marked ugc with nofollow, wherever it points', async () => {
+    const html = '<html><body><a href="/go/answer-42" rel="ugc nofollow">Answer</a></body></html>';
+    const result = await nofollowAppropriateRule.run(
+      createTestContext(html, {
+        url: PAGE,
+        links: [{ href: 'https://example.com/go/answer-42', text: 'Answer', isInternal: true, isNoFollow: true }],
+      })
+    );
+    expect(result.status).toBe('pass');
+  });
+
+  it('still warns on nofollow on an ordinary internal link', async () => {
+    const html = '<html><body><a href="/pricing" rel="nofollow">Pricing</a></body></html>';
+    const result = await nofollowAppropriateRule.run(
+      createTestContext(html, {
+        url: PAGE,
+        links: [{ href: 'https://example.com/pricing', text: 'Pricing', isInternal: true, isNoFollow: true }],
+      })
+    );
+    expect(result.status).toBe('warn');
   });
 });

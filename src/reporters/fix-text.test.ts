@@ -90,6 +90,18 @@ const CASES: FixCase[] = [
     corrected: () => page('<html><head><meta name="robots" content="max-snippet:-1"></head></html>'),
     fix: 'max-snippet:-1 means no limit',
   },
+  {
+    ruleId: 'links-nofollow-appropriate',
+    offending: () =>
+      page('<html><body><a href="https://ads.example.net/offer">Sponsored offer</a></body></html>', {
+        links: [{ href: 'https://ads.example.net/offer', text: 'Sponsored offer', isInternal: false, isNoFollow: false }],
+      }),
+    corrected: () =>
+      page('<html><body><a href="https://ads.example.net/offer" rel="sponsored">Sponsored offer</a></body></html>', {
+        links: [{ href: 'https://ads.example.net/offer', text: 'Sponsored offer', isInternal: false, isNoFollow: false }],
+      }),
+    fix: 'rel="sponsored"',
+  },
 ];
 
 let home: string;

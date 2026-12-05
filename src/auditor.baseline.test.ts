@@ -96,10 +96,14 @@ export function makeBaselineFetch() {
 const EXPECTED_CATEGORIES: Record<string, [number, number, number, number, number]> = {
   // Not measured 1 -> 3: core-unavailable-after and core-obsolete-robots-directives
   // (advisory) find no directive to grade on the fixture. The score does not move.
-  core: [99, 21, 1, 1, 3],
+  // Passes 21 -> 19: core-canonical-loop and core-canonical-header became
+  // advisory, so their passes are counted apart. The score does not move.
+  core: [99, 19, 1, 1, 3],
   technical: [99, 17, 0, 1, 1],
   // Not measured 8 -> 10: perf-unused-js and perf-unused-css need a render. No score moves.
-  perf: [90, 15, 5, 0, 10],
+  // 90 -> 91, a warning to not measured: perf-http2 reads the protocol only
+  // from a render, and the fixture is not rendered (reason not-requested).
+  perf: [91, 15, 4, 0, 11],
   links: [97, 17, 1, 1, 8],
   // Not measured 0 -> 1: images-oversized-delivery needs a render. No score moves.
   images: [59, 8, 4, 2, 1],

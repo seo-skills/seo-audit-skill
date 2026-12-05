@@ -5,7 +5,7 @@
  */
 
 import type { AuditResult } from '../../src/types.js';
-import { NOT_MEASURED_REASONS, notMeasuredByReason } from '../lib/audit-state.js';
+import { notMeasuredByReason, reasonInfo } from '../lib/audit-state.js';
 import { StatusShape } from './Status.js';
 
 export function MeasurementGaps({ result, advisory }: { result: AuditResult; advisory: number }) {
@@ -40,7 +40,7 @@ export function MeasurementGaps({ result, advisory }: { result: AuditResult; adv
                   </span>
                 </td>
                 <td className="hidden md:table-cell text-[13px] text-[var(--color-text-secondary)]">
-                  {NOT_MEASURED_REASONS[group.reason].action ?? '–'}
+                  {reasonInfo(group.reason).action ?? '–'}
                 </td>
                 <td className="num figure">{group.ruleIds.length}</td>
               </tr>

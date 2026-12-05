@@ -90,6 +90,12 @@ head, not only a few.
 ## Rolling back
 
 Pin `@seomator/seo-audit@8.0.1` again and compare against the 8.x baseline you
-kept. Audits stored by 9.0 stay in the database. 8.0.1's dashboard and desktop
-app do not know the reason `not-requested`, so open audits stored by 9.0 with
-9.0, or run the audit again after rolling back.
+kept. Audits stored by 9.0 stay in the database, and the 8.0.1 CLI reads them.
+
+The audit page in 8.0.1's dashboard (`seomator serve`) and desktop app looks up
+each not-measured reason in a fixed list and stops with an error on one it does
+not know. A 9.0 audit run without `--render` records `not-requested` for
+`perf-http2`, so 8.0.1 cannot open that audit's page. Open those audits with 9.0,
+or run the audit again after rolling back. From 9.0 on, the dashboard and
+desktop app show a reason they do not know with a generic label, so a later
+release's new reason does not stop them.

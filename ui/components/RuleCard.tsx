@@ -13,7 +13,7 @@ import { StatusShape } from './Status.js';
 
 const STATUS_WORDS = { pass: 'Passes', warn: 'Warning', fail: 'Fails', 'not-measured': 'Not measured' } as const;
 import { getFixSuggestion } from '../lib/fix-suggestions.js';
-import { ADVISORY_CHIP, INFORMATIONAL_CHIP, NOT_MEASURED_REASONS, reasonOf } from '../lib/audit-state.js';
+import { ADVISORY_CHIP, INFORMATIONAL_CHIP, reasonInfo, reasonOf } from '../lib/audit-state.js';
 
 interface RuleCardProps {
   rule: RuleResult;
@@ -170,8 +170,8 @@ export function RuleCard({ rule, metadata, showPage = false }: RuleCardProps) {
 
           {rule.status === 'not-measured' && (
             <p className="text-xs mt-1" style={{ color: 'var(--color-text-muted)' }}>
-              Not measured: {NOT_MEASURED_REASONS[reasonOf(rule)].label}
-              {NOT_MEASURED_REASONS[reasonOf(rule)].action && ` · ${NOT_MEASURED_REASONS[reasonOf(rule)].action}`}
+              Not measured: {reasonInfo(reasonOf(rule)).label}
+              {reasonInfo(reasonOf(rule)).action && ` · ${reasonInfo(reasonOf(rule)).action}`}
             </p>
           )}
 

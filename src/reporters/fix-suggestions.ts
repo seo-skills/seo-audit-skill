@@ -24,7 +24,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'core-canonical-conflicting': 'Resolve conflicting canonical signals; ensure HTML canonical, Link header, and sitemap agree on the preferred URL',
   'core-canonical-to-homepage': 'Update canonical to point to the actual page URL, not the homepage; each page should self-reference',
   'core-canonical-http-mismatch': 'Ensure canonical URL uses the same protocol (HTTP/HTTPS) as the page; prefer HTTPS',
-  'core-canonical-loop': 'Break the canonical loop by pointing canonical to a single, self-referencing final URL',
+  'core-canonical-loop': 'Nothing to fix if this page should fold into its canonical target; if it should rank on its own, point its canonical at itself (loops are reported by crawl-canonical-loop)',
   'core-canonical-to-noindex': 'Either remove noindex from the canonical target or change canonical to point to an indexable page',
   'core-canonical-attributes': 'Remove invalid or superfluous attributes from canonical elements; keep only rel and href',
   'core-canonical-external': 'Confirm this cross-domain canonical is intentional; the page cedes its ranking signals to the other host',

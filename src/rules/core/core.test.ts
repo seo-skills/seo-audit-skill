@@ -12,6 +12,7 @@ import { canonicalMultipleRule } from './canonical-multiple.js';
 import { canonicalExternalRule } from './canonical-external.js';
 import { robotsDirectiveMismatchRule } from './robots-directive-mismatch.js';
 import { createTestContext } from '../test-context.js';
+import { canonicalLoopRule } from './canonical-loop.js';
 
 /**
  * Create a mock AuditContext for testing
@@ -542,6 +543,28 @@ describe('Core SEO Rules', () => {
       expect(result.status).toBe('pass');
       expect(result.details?.external).toBe(false);
       expect(result.details?.canonicalUrl).toBe('https://example.com/blog/post');
+    });
+  });
+  describe('canonicalLoopRule (canonicalized page note)', () => {
+    it('is advisory, so it never moves the score', () => {
+      expect(canonicalLoopRule.advisory).toBe(true);
+    });
+
+    it('notes a page canonicalized to another URL as a warning, never a failure', async () => {
+      const html = '<html><head><link rel="canonical" href="https://example.com/other"></head></html>';
+      const result = await canonicalLoopRule.run(createContext(html, {}, 'https://example.com/page'));
+      expect(result.status).toBe('warn');
+      expect(result.message).toContain('canonicalized to another URL');
+      expect(result.message).not.toMatch(/loop/i);
+    });
+
+    it('passes a self-referencing canonical', async () => {
+      const html = '<html><head><link rel="canonical" href="https://example.com/page/"></head></html>';
+      expect((await canonicalLoopRule.run(createContext(html, {}, 'https://example.com/page'))).status).toBe('pass');
+    });
+
+    it('passes a page with no canonical', async () => {
+      expect((await canonicalLoopRule.run(createContext('<html><head></head></html>'))).status).toBe('pass');
     });
   });
 });

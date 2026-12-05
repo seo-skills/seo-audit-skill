@@ -51,6 +51,13 @@ const CASES: FixCase[] = [
     fix: 'public CDN at an exact version',
     withdrawn: 'to cross-origin scripts and stylesheets',
   },
+  {
+    ruleId: 'core-canonical-loop',
+    offending: () => page('<html><head><link rel="canonical" href="https://example.com/other"></head></html>'),
+    corrected: () => page(`<html><head><link rel="canonical" href="${PAGE}"></head></html>`),
+    fix: 'point its canonical at itself',
+    withdrawn: 'Break the canonical loop',
+  },
 ];
 
 let home: string;

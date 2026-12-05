@@ -14,24 +14,26 @@ function normalizeUrl(url: string): string {
 }
 
 /**
- * Rule: Canonical Loop Detection
+ * Rule: Canonicalized page (advisory note)
  *
- * Detects potential canonical loops where page A canonicalizes to page B,
- * which may canonicalize back to A. In single-page audit mode, this rule
- * verifies whether the canonical is self-referencing (correct behavior) or
- * points to a different URL (which should be verified to ensure it does not
- * create a loop).
+ * Notes when a page's canonical names another URL. That is a statement, not
+ * a fault: the page asks search engines to index the other URL instead
+ * (Google Search Central, "How to specify a canonical URL"), which is right
+ * for a print view or a filtered listing and wrong for a page meant to rank.
+ * Only the site owner knows which, so the note never moves the score, and its
+ * worst result is a warning, so a `fail_ci` gate on it cannot fail.
  *
- * A self-referencing canonical is the recommended best practice. When the
- * canonical points elsewhere, it requires manual verification that the
- * target page does not point back to this page.
+ * This rule's id once named a loop check, and kept it so existing config
+ * overrides still resolve. Real loops (A names B, B names A) need both pages
+ * and are reported by `crawl-canonical-loop`.
  */
 export const canonicalLoopRule = defineRule({
   id: 'core-canonical-loop',
-  name: 'Canonical Loop Detection',
-  description: 'Checks if canonical URL may create a loop (non-self-referencing canonical)',
+  name: 'Canonicalized Page',
+  description: 'Notes a page whose canonical names another URL, so search engines index that URL instead; loops are crawl-canonical-loop',
   category: 'core',
   weight: 7,
+  advisory: true,
   run: async (context: AuditContext) => {
     const { $, url } = context;
 
@@ -41,7 +43,7 @@ export const canonicalLoopRule = defineRule({
     if (!canonicalHref) {
       return pass(
         'core-canonical-loop',
-        'No canonical tag present; no loop risk',
+        'No canonical tag present',
         { canonicalFound: false }
       );
     }
@@ -53,7 +55,7 @@ export const canonicalLoopRule = defineRule({
     } catch {
       return pass(
         'core-canonical-loop',
-        'Canonical URL could not be parsed; skipping loop check',
+        'Canonical URL could not be parsed',
         { canonicalHref }
       );
     }
@@ -74,15 +76,17 @@ export const canonicalLoopRule = defineRule({
       );
     }
 
-    // Canonical points to a different URL - potential loop risk
+    // A note, not a fault: whether this page should fold into another is
+    // the owner's call
     return warn(
       'core-canonical-loop',
-      `Canonical points to a different URL ("${canonicalUrl.href}"); verify the target does not canonicalize back to this page`,
+      `Page is canonicalized to another URL (${canonicalUrl.href}); search engines index that URL instead of this one`,
       {
         pageUrl: url,
         canonicalUrl: canonicalUrl.href,
         selfReferencing: false,
-        recommendation: 'Ensure the canonical target page does not point back to this page, which would create a loop that confuses search engines',
+        recommendation:
+          'Nothing to fix if this page should fold into that URL. If this page should rank on its own, point its canonical at itself.',
       }
     );
   },

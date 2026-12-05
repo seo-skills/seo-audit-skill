@@ -198,6 +198,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'crawl-hreflang-reciprocity': 'Add reciprocal hreflang annotations on the target pages pointing back at this URL',
   'crawl-hreflang-to-disallowed': 'Remove the robots.txt disallow for the hreflang targets, or drop the annotations pointing at them',
   'crawl-hreflang-to-noindex': 'Remove noindex from hreflang targets, or drop the annotations pointing at them',
+  'crawl-hreflang-target-canonicalized': 'Point each hreflang annotation at the URL the target page names as its canonical',
   'crawl-isolated-url': 'Link to this page from ordinary anchors on relevant, indexable pages; do not rely on canonicals or the sitemap',
   'crawl-canonical-form-drift': 'Use one canonical host, scheme, and trailing-slash form on every page',
   'crawl-sitemap-date-drift': 'Make sitemap lastmod and schema dateModified the same day',

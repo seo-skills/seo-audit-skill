@@ -130,6 +130,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `i18n-hreflang` accepts them, but none names a country and Google skips the
   annotation. The message names the code meant (`en-GB` for `en-UK`) or says
   to drop the region (`en-EU`). Advisory: reported, never scored.
+- **Advisory: hreflang that points at a canonicalized URL**
+  (`crawl-hreflang-target-canonicalized`). In a crawl, an hreflang target whose
+  page names a different URL as canonical is listed with that canonical.
+  Targets the crawl did not fetch are counted, not judged. Advisory: reported,
+  never scored.
 
 ### Fixed
 

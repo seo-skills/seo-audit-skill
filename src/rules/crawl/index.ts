@@ -52,6 +52,7 @@ import { hreflangToDisallowedRule } from './hreflang-to-disallowed.js';
 import { hreflangDisallowedTargetRule } from './hreflang-disallowed-target.js';
 import { hreflangIncomingConflictRule } from './hreflang-incoming-conflict.js';
 import { hreflangReciprocityRule } from './hreflang-reciprocity.js';
+import { hreflangTargetCanonicalizedRule } from './hreflang-target-canonicalized.js';
 import { crawlIsolatedUrlRule } from './isolated-url.js';
 import { canonicalFormDriftRule } from './canonical-form-drift.js';
 import { sitemapDateDriftRule } from './sitemap-date-drift.js';
@@ -102,6 +103,7 @@ export {
   hreflangDisallowedTargetRule,
   hreflangIncomingConflictRule,
   hreflangReciprocityRule,
+  hreflangTargetCanonicalizedRule,
   crawlIsolatedUrlRule,
   canonicalFormDriftRule,
   sitemapDateDriftRule,
@@ -156,6 +158,7 @@ registerRule(hreflangToDisallowedRule);
 registerRule(hreflangDisallowedTargetRule);
 registerRule(hreflangIncomingConflictRule);
 registerRule(hreflangReciprocityRule);
+registerRule(hreflangTargetCanonicalizedRule);
 registerRule(crawlIsolatedUrlRule);
 registerRule(canonicalFormDriftRule);
 registerRule(sitemapDateDriftRule);

@@ -700,7 +700,7 @@ Validates robots.txt, sitemap, status codes, URL structure, and analytics tag se
 
 Validates indexability signals, sitemap conflicts, canonical chains, and pagination.
 
-The cross-page rules (`crawl-sitemap-orphan-urls`, `crawl-pagination-isolated`, `crawl-sitemap-non-200`, `crawl-sitemap-non-canonical`, `crawl-sitemap-disallowed`, `crawl-sitemap-cross-duplicates`, `crawl-canonical-to-noindex`, `crawl-canonical-to-disallowed`, `crawl-canonical-chain`, `crawl-canonical-loop`, `crawl-hreflang-to-noindex`, `crawl-hreflang-to-disallowed`, `crawl-hreflang-disallowed-target`, `crawl-hreflang-incoming-conflict`, `crawl-hreflang-reciprocity`, `crawl-isolated-url`, `crawl-canonical-form-drift`) read data that only a multi-page crawl records, so they measure only with `--crawl`. In a single-page audit they report as not measured (weight 0, excluded from the score). `crawl-canonical-form-drift` also needs at least two crawled pages.
+The cross-page rules (`crawl-sitemap-orphan-urls`, `crawl-pagination-isolated`, `crawl-sitemap-non-200`, `crawl-sitemap-non-canonical`, `crawl-sitemap-disallowed`, `crawl-sitemap-cross-duplicates`, `crawl-canonical-to-noindex`, `crawl-canonical-to-disallowed`, `crawl-canonical-chain`, `crawl-canonical-loop`, `crawl-hreflang-to-noindex`, `crawl-hreflang-to-disallowed`, `crawl-hreflang-disallowed-target`, `crawl-hreflang-incoming-conflict`, `crawl-hreflang-reciprocity`, `crawl-hreflang-target-canonicalized`, `crawl-isolated-url`, `crawl-canonical-form-drift`) read data that only a multi-page crawl records, so they measure only with `--crawl`. In a single-page audit they report as not measured (weight 0, excluded from the score). `crawl-canonical-form-drift` also needs at least two crawled pages.
 
 | Rule ID | Name | Weight | Severity | Description |
 |---------|------|-------:|----------|-------------|
@@ -739,6 +739,7 @@ The cross-page rules (`crawl-sitemap-orphan-urls`, `crawl-pagination-isolated`, 
 | `crawl-hreflang-disallowed-target` | Hreflang Points at a Robots-Blocked Page | 7 | fail | Other pages point hreflang at this robots.txt-disallowed page (requires --crawl) |
 | `crawl-hreflang-incoming-conflict` | Conflicting Incoming Hreflang Annotations | 7 | fail | Other crawled pages annotate this URL with different hreflang codes (requires --crawl) |
 | `crawl-hreflang-reciprocity` | Hreflang Reciprocity | 6 | warn | Crawled hreflang targets do not annotate this page in return (requires --crawl) |
+| `crawl-hreflang-target-canonicalized` | Hreflang Targets Are Canonical | 5 (advisory) | warn | A crawled hreflang target names a different URL as its canonical (requires --crawl) |
 | `crawl-isolated-url` | Isolated URL | 8 | fail | URL reachable only via canonicals, redirects, hreflang or rel=next/prev annotations, the sitemap, noindex,follow paths, or other isolated URLs (requires --crawl) |
 | `crawl-canonical-form-drift` | Canonical Form Drift | 6 | warn | Canonicals agree on www, scheme, and trailing slash (requires --crawl) |
 | `crawl-sitemap-date-drift` | Sitemap Date Drift | 4 | warn | Sitemap lastmod and schema dateModified fall on the same day |
@@ -840,6 +841,10 @@ The cross-page rules (`crawl-sitemap-orphan-urls`, `crawl-pagination-isolated`, 
 #### crawl-hreflang-reciprocity
 - **What it checks:** Every crawled hreflang target of this page annotates this page in return (return tags), because annotations are only honoured when mutual. Warns rather than fails, since missing return tags are usually a template gap. Targets the crawl never visited are skipped, and details give `targetsCrawled` of `hreflangCount`; when none were crawled the rule is not measured
 - **Fix:** Add reciprocal hreflang annotations on the target pages pointing back at this URL
+
+#### crawl-hreflang-target-canonicalized
+- **What it checks:** Each hreflang target of this page, other than the page itself, against the canonical the crawl recorded for the target. A target whose page names a different URL as canonical warns, since the annotation then points at a URL Google folds into another one; the message names the first. Targets with no canonical, or a self-canonical, pass. Targets the crawl did not fetch, or that failed, are counted as not crawled; when none could be read the rule is not measured. The page's own self-annotation is left to `i18n-hreflang-to-non-canonical`. Advisory, crawl mode only
+- **Fix:** Point each annotation at the URL its page names as canonical
 
 #### crawl-isolated-url
 - **What it checks:** How the crawl discovered this URL (internal link, canonical tag, redirect, hreflang annotation, rel=next/prev link, XML sitemap, or the crawl entry point). Fails when no anchor link points to it (found only via a canonical, a redirect, an hreflang annotation, a rel=next/prev link or the sitemap), when every linking page is noindex,follow, or when every linker is itself isolated (one propagation pass). The crawl entry point always passes. Crawl mode only

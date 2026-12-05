@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { hreflangIncomingConflictRule } from './hreflang-incoming-conflict.js';
 import { hreflangReciprocityRule } from './hreflang-reciprocity.js';
+import { hreflangTargetCanonicalizedRule } from './hreflang-target-canonicalized.js';
 import { createTestContext } from '../test-context.js';
 import type { AuditContext, SiteContext, SitePageInfo } from '../../types.js';
 
@@ -180,5 +181,59 @@ describe('hreflangReciprocityRule', () => {
     const html = `<html><head><link rel="alternate" hreflang="fr" href="${PAGE_B}"></head></html>`;
     const result = await hreflangReciprocityRule.run(pageIn(PAGE_A, site, html));
     expect(result.status).toBe('warn');
+  });
+});
+
+describe('hreflangTargetCanonicalizedRule (advisory)', () => {
+  it('is not measured without crawl state', async () => {
+    const result = await hreflangTargetCanonicalizedRule.run(createTestContext('<html></html>', { url: PAGE_A }));
+    expect(result.status).toBe('not-measured');
+    expect(result.reason).toBe('needs-crawl');
+  });
+
+  it('warns when a target names another URL as canonical, naming the first', async () => {
+    const site = makeSite(HOME, {
+      [PAGE_A]: { hreflangOut: { en: PAGE_A, fr: PAGE_B } },
+      [PAGE_B]: { canonical: PAGE_C },
+    });
+    const result = await hreflangTargetCanonicalizedRule.run(pageIn(PAGE_A, site));
+    expect(result.status).toBe('warn');
+    expect(result.message).toContain(`fr points at ${PAGE_B}, which names ${PAGE_C}`);
+    expect(result.details?.flagged).toEqual([{ hreflang: 'fr', url: PAGE_B, canonical: PAGE_C }]);
+  });
+
+  it('passes targets that are their own canonical or declare none', async () => {
+    const site = makeSite(HOME, {
+      [PAGE_A]: { hreflangOut: { en: PAGE_A, fr: PAGE_B, de: PAGE_C } },
+      [PAGE_B]: { canonical: PAGE_B },
+      [PAGE_C]: {},
+    });
+    const result = await hreflangTargetCanonicalizedRule.run(pageIn(PAGE_A, site));
+    expect(result.status).toBe('pass');
+    expect(result.details?.checked).toBe(2);
+  });
+
+  it('leaves the self-annotation to the scored check', async () => {
+    const site = makeSite(HOME, {
+      [PAGE_A]: { canonical: PAGE_C, hreflangOut: { en: PAGE_A } },
+    });
+    const result = await hreflangTargetCanonicalizedRule.run(pageIn(PAGE_A, site));
+    expect(result.status).toBe('not-measured');
+    expect(result.reason).toBe('not-applicable');
+  });
+
+  it('counts uncrawled and failed targets as unknown, never as canonical', async () => {
+    const site = makeSite(HOME, {
+      [PAGE_A]: { hreflangOut: { fr: PAGE_B, de: 'https://example.com/uncrawled' } },
+      [PAGE_B]: { statusCode: 0, canonical: PAGE_C },
+    });
+    const result = await hreflangTargetCanonicalizedRule.run(pageIn(PAGE_A, site));
+    expect(result.status).toBe('not-measured');
+    expect(result.reason).toBe('could-not-verify');
+    expect(result.details?.notCrawled).toBe(2);
+  });
+
+  it('is advisory', () => {
+    expect(hreflangTargetCanonicalizedRule.advisory).toBe(true);
   });
 });

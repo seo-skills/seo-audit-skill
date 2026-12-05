@@ -270,7 +270,7 @@ audit is stored unless it ran with `--no-save`.
 | Option | Description | Default |
 |--------|-------------|---------|
 | `--against <auditId>` | Compare against a specific audit instead of the previous run | latest-but-one |
-| `--trend` | Show score history for the domain instead of a two-run diff | false |
+| `--trend` | Show score history for the domain instead of a two-run diff. A line marks each change of scoring model, with no delta across it; with `--json`, each point has `scoringVersion` and `scoringModelChanges` lists the changes | false |
 | `--json` / `-j` | Machine-readable diff | false |
 | `--fail-on-regression` | Exit 1 when the score dropped or any rule's status got worse. Two audits measured differently (Core Web Vitals, scoring model, rule filters, rule options, staging) are reported as not like-for-like and never fail | false |
 

@@ -303,7 +303,7 @@ seomator audit https://example.com           # run before the deploy
 seomator audit https://example.com           # run after
 
 seomator compare example.com                 # diff the two most recent runs
-seomator compare example.com --trend         # score history for the domain
+seomator compare example.com --trend         # score history; marks each scoring model change
 seomator compare example.com --against 2026-08-31-a1b2c3
 seomator compare example.com --json          # machine-readable diff
 seomator compare example.com --fail-on-regression   # exit 1 if worse (for CI)

@@ -653,7 +653,8 @@ Five PRD items were not built in 8.0.0 and were deferred when it shipped:
   pages that fails on a regression.
 - **Group findings** (`extras.groups`) and the shared **`details.table`**
   contract. See "Dashboard and desktop items not taken in 8.0.0" below.
-- **Scoring model on the compare page and trend chart.** Same section below.
+- ~~**Scoring model on the compare page and trend chart.**~~ **Built
+  2026-12-05, unreleased.** See the same section below.
 - **A preparation state before a crawl with a Crawl-delay.** Same section below.
 
 The desktop parity check for axe-core (below) was dropped from 8.0.0 at ship:
@@ -695,8 +696,10 @@ the strategic reasoner first).
 
 - Group findings (`extras.groups`) rendered as expandable groups in the rule
   card; a shared `details.table` contract rendered the same in every surface.
-- Compare page: say when two audits use different scoring models, mute the
-  deltas, and break the trend line at the change.
+- ~~Compare page: say when two audits use different scoring models, mute the
+  deltas, and break the trend line at the change.~~ **Built 2026-12-05,
+  unreleased**, with `compare --trend` marking the change too. The one-time
+  "new scoring model" note on the audit page (below) is still open.
 - A preparation state before a crawl with a Crawl-delay, with "Keep going" and
   "Restart without the delay"; rate-limit copy with a countdown and Try again.
 - Section states for Site and Custom checks (not run, nothing found,

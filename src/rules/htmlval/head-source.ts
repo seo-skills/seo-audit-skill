@@ -9,6 +9,7 @@
 
 import * as cheerio from 'cheerio';
 import type { CheerioAPI } from 'cheerio';
+import type { Element } from 'domhandler';
 import type { AuditContext, RuleResult } from '../../types.js';
 import { scanSource } from './source-scanner.js';
 
@@ -286,6 +287,35 @@ export function headTags$(context: Pick<AuditContext, 'html' | '$'>): CheerioAPI
   const page = pageHead(context);
   page.head$ ??= cheerio.load(context.html.slice(0, page.layout.end));
   return page.head$;
+}
+
+/**
+ * The parsed `<name>` elements that sit outside <head>, split by where they
+ * were written. A tag written in the head source after something closed the
+ * head early is parsed into <body> although its author put it in the head;
+ * `htmlval-invalid-head` carries the penalty for that, so rules judging
+ * position should not charge it again. The parser moves such tags in source
+ * order, ahead of everything written in the body itself, so they are the
+ * first of the elements outside <head>.
+ */
+export function outsideHead(
+  context: Pick<AuditContext, 'html' | '$'>,
+  name: 'meta' | 'link' | 'title'
+): { movedFromHead: Element[]; writtenInBody: Element[] } {
+  const { $ } = context;
+  const outside = $(name)
+    .toArray()
+    .filter((el) => $(el).closest('head').length === 0);
+  const { headBreak, tags } = headLayout(context);
+  const moved = headBreak ? tags.filter((tag) => tag.name === name && tag.start > headBreak.offset).length : 0;
+  return { movedFromHead: outside.slice(0, moved), writtenInBody: outside.slice(moved) };
+}
+
+/** The note a position rule adds for elements a head break moved into <body> */
+export function movedFromHeadNote(context: Pick<AuditContext, 'html' | '$'>, count: number, element: string): string {
+  const headBreak = headLayout(context).headBreak;
+  const where = headBreak ? `after ${headBreak.closedBy} on line ${headBreak.line}` : 'after the head was closed';
+  return `${count} ${element} written in <head> ${where} ${count === 1 ? 'is' : 'are'} parsed as part of <body>; htmlval-invalid-head reports that break, so ${count === 1 ? 'it is' : 'they are'} not counted here`;
 }
 
 /** Whether an og:* or twitter:* tag with this key is written in <body> */

@@ -413,11 +413,11 @@ describe('Content Rules', () => {
       expect(result.status).toBe('fail');
     });
 
-    it('should fail when canonical in body', async () => {
+    it('leaves a canonical in body to core-canonical-outside-head, which scores it', async () => {
       const html = '<html><head></head><body><link rel="canonical" href="https://example.com"></body></html>';
       const context = createContext(html);
       const result = await metaInBodyRule.run(context);
-      expect(result.status).toBe('fail');
+      expect(result.status).toBe('pass');
     });
   });
 

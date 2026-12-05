@@ -259,6 +259,21 @@ const CASES: FixCase[] = [
     withdrawn: 'only meta, link, title, style, script, and base belong there',
   },
   {
+    ruleId: 'core-canonical-outside-head',
+    offending: () => page(`<html><head><title>T</title></head><body><link rel="canonical" href="${PAGE}"></body></html>`),
+    // Written in <head> after a break: htmlval-invalid-head's finding, not this rule's
+    corrected: () => page(`<html><head><title>T</title><div>promo</div><link rel="canonical" href="${PAGE}"></head><body></body></html>`),
+    fix: "htmlval-invalid-head's finding",
+  },
+  {
+    ruleId: 'content-meta-in-body',
+    offending: () => page('<html><head><title>T</title></head><body><meta name="description" content="Lost"></body></html>'),
+    corrected: () =>
+      page('<html><head><title>T</title><div>promo</div><meta name="description" content="Late"></head><body></body></html>'),
+    fix: "htmlval-invalid-head's finding",
+    withdrawn: 'Put every <meta> element inside <head>',
+  },
+  {
     ruleId: 'perf-http2',
     offending: () => page('<html></html>', { renderedHtml: '<html></html>' }),
     corrected: () => page('<html></html>', { renderedHtml: '<html></html>', headers: { 'alt-svc': 'h3=":443"' } }),

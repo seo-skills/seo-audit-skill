@@ -116,7 +116,7 @@ Essential SEO checks for meta tags, canonical URLs, H1 headings, and indexing di
 | `core-canonical-http-mismatch` | Canonical Protocol Mismatch | 7 | fail | Detects protocol mismatch between page and canonical |
 | `core-canonical-loop` | Canonicalized Page | 7 (advisory) | warn | Notes that the canonical names another URL, so search engines index that URL instead; real loops are `crawl-canonical-loop` |
 | `core-canonical-to-noindex` | Canonical and Noindex Conflict | 7 | warn | Warns when a noindex page has a canonical pointing to a different URL |
-| `core-canonical-outside-head` | Canonical Outside Head | 8 | fail | Detects `<link rel="canonical">` elements placed outside the `<head>` |
+| `core-canonical-outside-head` | Canonical Outside Head | 8 | fail | Detects `<link rel="canonical">` elements written in the `<body>`; one written in `<head>` after a head break is `htmlval-invalid-head`'s finding |
 | `core-canonical-attributes` | Canonical Attributes | 7 | warn/fail | Checks canonical elements carry only `rel` and `href` attributes |
 | `core-canonical-multiple` | Canonical Declared More Than Once | 6 | warn/fail | Detects multiple canonical elements in the HTML and whether they agree |
 | `core-robots-directive-mismatch` | Robots Directive Mismatch | 5 | warn/fail | Checks robots directives in meta tags and the X-Robots-Tag header are consistent |
@@ -193,7 +193,7 @@ Essential SEO checks for meta tags, canonical URLs, H1 headings, and indexing di
 - **Fix:** Remove the noindex so the canonical can take effect, or remove the canonical and keep noindex if the page should stay out of the index
 
 #### core-canonical-outside-head
-- **What it checks:** `<link rel="canonical">` elements placed outside the `<head>` (e.g. in the `<body>`), which search engines ignore entirely
+- **What it checks:** `<link rel="canonical">` elements written in the `<body>`, which search engines ignore entirely. Position is read from the source: a canonical written in `<head>` after an element that closes it early is parsed into `<body>` too, but `htmlval-invalid-head` fails for that break, so this rule passes with `details.afterHeadBreak` instead of charging it again
 - **Fix:** Move the canonical element into the `<head>`
 
 #### core-canonical-attributes
@@ -904,7 +904,7 @@ Analyzes text quality, readability, headings, and duplicate content.
 | `content-keyword-stuffing` | Keyword Stuffing | 5 | warn | Detects excessive keyword repetition |
 | `content-article-links` | Article Link Density | 4 | warn | Checks link-to-content ratio |
 | `content-broken-html` | Broken HTML | 4 | warn/fail | Detects malformed HTML structure |
-| `content-meta-in-body` | Meta Tags in Body | 8 | fail | Meta tags incorrectly placed in body |
+| `content-meta-in-body` | Meta Tags in Body | 8 | fail | `<meta>`, `<title>` and icon links written in `<body>` |
 | `content-mime-type` | MIME Type Validation | 5 | warn/fail | Validates Content-Type header |
 | `content-duplicate-description` | Duplicate Description | 5 | warn/fail | Duplicate or under-50-character meta descriptions warn (requires --crawl); a missing description fails in any audit |
 | `content-heading-hierarchy` | Heading Hierarchy | 1 | warn/fail | Checks H1-H6 hierarchy sequence |
@@ -966,8 +966,8 @@ Analyzes text quality, readability, headings, and duplicate content.
 - **Fix:** Use an HTML validator. Fix duplicate IDs, invalid nesting, empty elements.
 
 #### content-meta-in-body
-- **What it checks:** `<meta>`, `<title>`, `<link rel="canonical">`, and icon links inside `<body>`. Microdata `<meta itemprop>` and RDFa `<meta property>` inside a `typeof` or `vocab` element are structured data and pass.
-- **Fix:** Move document `<meta>`, `<title>`, and `<link rel="canonical">` tags to `<head>`.
+- **What it checks:** `<meta>`, `<title>` and icon links written in `<body>`. Microdata `<meta itemprop>` and RDFa `<meta property>` inside a `typeof` or `vocab` element are structured data and pass. Position is read from the source: tags written in `<head>` after an element that closes it early are noted in `details.afterHeadBreak` and left to `htmlval-invalid-head`. A canonical in `<body>` is `core-canonical-outside-head`'s finding.
+- **Fix:** Move document `<meta>` and `<title>` tags to `<head>`.
 
 #### content-mime-type
 - **Fix:** Configure server to send `Content-Type: text/html; charset=utf-8`.

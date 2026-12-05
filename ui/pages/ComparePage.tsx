@@ -9,6 +9,7 @@ import { Link, useParams } from 'react-router-dom';
 import { getReads } from '../lib/api-client.js';
 import { useAsync } from '../lib/hooks.js';
 import { PageError } from '../components/PageError.js';
+import { ScoringModelNote } from '../components/ScoringModelNote.js';
 import { formatDate, getScoreColor } from '../lib/format.js';
 import type { RuleChange } from '../../electron/shared/ipc-types.js';
 
@@ -43,7 +44,7 @@ export function ComparePage() {
     );
   }
 
-  const { current, previous, scoreDelta, categoryDeltas, engineChanged, rules } = comparison.data;
+  const { current, previous, scoreDelta, categoryDeltas, engineChanged, scoringModelChanged, rules } = comparison.data;
   const moved = categoryDeltas.filter((delta) => delta.delta !== 0);
 
   return (
@@ -69,13 +70,18 @@ export function ComparePage() {
           <span className="text-3xl font-semibold tabular-nums" style={{ color: getScoreColor(current.overallScore) }}>
             {current.overallScore}
           </span>
-          <Delta value={scoreDelta} />
+          {/* Across a change of scoring model the deltas are partly the model's,
+              so they lose the colour that reads as better or worse */}
+          <Delta value={scoreDelta} muted={scoringModelChanged} />
         </div>
         <p className="text-sm" style={{ color: 'var(--color-text-secondary)' }}>
           {formatDate(previous.startedAt)} → {formatDate(current.startedAt)}
         </p>
 
-        {engineChanged && (
+        <ScoringModelNote comparison={comparison.data} />
+
+        {/* A model change names the engines too, so this note would repeat it */}
+        {engineChanged && !scoringModelChanged && (
           <p
             className="mt-3 text-sm px-3 py-2 rounded-lg"
             style={{ backgroundColor: 'var(--color-warn-bg)', color: 'var(--color-warn)' }}
@@ -103,7 +109,7 @@ export function ComparePage() {
                 <li key={delta.categoryId} className="flex items-center justify-between text-sm py-1">
                   <span style={{ color: 'var(--color-text)' }}>{delta.categoryName}</span>
                   <span className="tabular-nums" style={{ color: 'var(--color-text-secondary)' }}>
-                    {delta.previousScore} → {delta.currentScore} <Delta value={delta.delta} />
+                    {delta.previousScore} → {delta.currentScore} <Delta value={delta.delta} muted={scoringModelChanged} />
                   </span>
                 </li>
               ))}
@@ -128,11 +134,12 @@ export function ComparePage() {
   );
 }
 
-function Delta({ value }: { value: number }) {
+/** A score change; `muted` drops the better/worse colour when the change is not the site's alone */
+export function Delta({ value, muted = false }: { value: number; muted?: boolean }) {
   if (value === 0) return <span style={{ color: 'var(--color-text-muted)' }}>no change</span>;
   const up = value > 0;
   return (
-    <span style={{ color: up ? 'var(--color-pass)' : 'var(--color-fail)' }}>
+    <span style={{ color: muted ? 'var(--color-text-muted)' : up ? 'var(--color-pass)' : 'var(--color-fail)' }}>
       {up ? '▲' : '▼'} {Math.abs(value)}
     </span>
   );

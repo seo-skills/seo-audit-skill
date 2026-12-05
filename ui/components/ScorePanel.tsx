@@ -18,6 +18,7 @@ import { ScoreMeter } from './ScoreMeter.js';
 import { Status } from './Status.js';
 import { FixText } from './FixText.js';
 import { capHeadline, nextGradeLine, type Fix } from '../lib/fixes.js';
+import { describeScoringModelChange } from '../../src/storage/audits-db/scoring-model.js';
 
 interface ScorePanelProps {
   result: AuditResult;
@@ -126,10 +127,22 @@ function SinceLastRun({ comparison, auditId }: { comparison: StoredComparison; a
       <div className="label">
         Since {when(comparison.previous.startedAt, comparison.current.startedAt)} ·{' '}
         {delta === 0 ? 'score unchanged' : (
-          <span style={{ color: delta > 0 ? 'var(--color-pass)' : 'var(--color-fail)' }}>
+          // Across a new scoring model the change is not the site's alone, so
+          // it is neither green nor red, and the models are named.
+          <span
+            style={{
+              color: comparison.scoringModelChanged
+                ? 'var(--color-text-muted)'
+                : delta > 0
+                  ? 'var(--color-pass)'
+                  : 'var(--color-fail)',
+            }}
+          >
             score {delta > 0 ? '▲' : '▼'}{Math.abs(delta)}
           </span>
         )}
+        {comparison.scoringModelChanged &&
+          ` · scoring model ${describeScoringModelChange(comparison.scoringVersions)}`}
       </div>
       <ul className="mt-2 space-y-1 text-[13px]">
         {improved.slice(0, shown).map((rule) => (

@@ -218,9 +218,11 @@ export function AuditDetailPage() {
   const picked = stripCategory ? { id: stripCategory, name: CATEGORY_NAMES[stripCategory] ?? stripCategory } : null;
   // A run that just finished gets one reaction: delighted when the score went
   // up, alert when it found failures. Decided once the comparison has loaded.
+  // Across a new scoring model a higher score may be the model's doing, so it
+  // does not delight.
   const greet = !fromRun || comparison.loading
     ? undefined
-    : (comparison.data?.scoreDelta ?? 0) > 0
+    : (comparison.data?.scoreDelta ?? 0) > 0 && !comparison.data?.scoringModelChanged
       ? 'delighted'
       : fixes.some((fix) => fix.status === 'fail')
         ? 'alert'

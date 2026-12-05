@@ -3,10 +3,15 @@
  *
  * Recharts was 350 kB for one chart of at most twenty points. This is the
  * chart, in the page's own tokens, with no dependency.
+ *
+ * The line breaks where the scoring model changes, with a dashed rule naming
+ * both models and a sentence under the chart: a jump across a new model is
+ * the model's doing, not the site's, and one unbroken line would say otherwise.
  */
 
 import { useId } from 'react';
 import type { ScoreTrendPointDto } from '../../electron/shared/ipc-types.js';
+import { describeScoringModelChange, scoringModelChanges } from '../../src/storage/audits-db/scoring-model.js';
 
 interface TrendChartProps {
   points: ScoreTrendPointDto[];
@@ -50,97 +55,184 @@ export function TrendChart({ points, height = 160, onSelect }: TrendChartProps) 
   const x = (index: number) => PADDING.left + (index / (points.length - 1)) * plotWidth;
   const y = (score: number) => PADDING.top + (1 - score / 100) * plotHeight;
 
-  const line = points.map((point, index) => `${x(index)},${y(point.score)}`).join(' ');
-  const area = `${PADDING.left},${PADDING.top + plotHeight} ${line} ${x(points.length - 1)},${PADDING.top + plotHeight}`;
+  const bottom = PADDING.top + plotHeight;
+
+  // One segment per scoring model: the line does not join two scores that
+  // were computed differently.
+  const modelChanges = scoringModelChanges(points);
+  const modelChangeAt = new Map(modelChanges.map((change) => [change.index, change]));
+  const segments: Array<{ from: number; to: number }> = [];
+  let from = 0;
+  for (const change of modelChanges) {
+    segments.push({ from, to: change.index - 1 });
+    from = change.index;
+  }
+  segments.push({ from, to: points.length - 1 });
+
+  // Each change is drawn midway between the last point of one model and the
+  // first of the next, named above the plot. A label that would overlap the
+  // one before it is left out; the sentence under the chart names them all.
+  const LABEL_CHAR_WIDTH = 6;
+  let labelEnd = -Infinity;
+  const boundaries = modelChanges.map((change) => {
+    const at = (x(change.index - 1) + x(change.index)) / 2;
+    const text = describeScoringModelChange(change);
+    const half = (text.length * LABEL_CHAR_WIDTH) / 2;
+    const center = Math.min(Math.max(at, PADDING.left + half), width - PADDING.right - half);
+    const labelled = center - half > labelEnd + 4;
+    if (labelled) labelEnd = center + half;
+    return { index: change.index, at, text, center, labelled };
+  });
 
   // A point audited by a different engine version is marked: a score that
   // moved because the rules changed is not a score that moved because the
-  // site changed.
+  // site changed. Where the scoring model changed too, its rule says more.
   const engineChangedAt = new Set<number>();
   points.forEach((point, index) => {
     const previous = points[index - 1];
-    if (previous && point.engineVersion && previous.engineVersion && point.engineVersion !== previous.engineVersion) {
+    if (
+      previous &&
+      point.engineVersion &&
+      previous.engineVersion &&
+      point.engineVersion !== previous.engineVersion &&
+      !modelChangeAt.has(index)
+    ) {
       engineChangedAt.add(index);
     }
   });
 
+  // Read aloud as "70, 72; scoring model 4 → 5; 85, 84"
+  const spoken = segments
+    .map((segment, i) => {
+      const scores = points.slice(segment.from, segment.to + 1).map((p) => p.score).join(', ');
+      return i === 0 ? scores : `scoring model ${describeScoringModelChange(modelChangeAt.get(segment.from)!)}; ${scores}`;
+    })
+    .join('; ');
+
   return (
-    <svg
-      viewBox={`0 0 ${width} ${height}`}
-      className="w-full"
-      style={{ height }}
-      role="img"
-      aria-label={`Score history: ${points.map((p) => p.score).join(', ')}`}
-    >
-      <defs>
-        <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="var(--color-accent)" stopOpacity="0.18" />
-          <stop offset="100%" stopColor="var(--color-accent)" stopOpacity="0" />
-        </linearGradient>
-      </defs>
+    <>
+      <svg
+        viewBox={`0 0 ${width} ${height}`}
+        className="w-full"
+        style={{ height }}
+        role="img"
+        aria-label={`Score history: ${spoken}`}
+      >
+        <defs>
+          <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="var(--color-accent)" stopOpacity="0.18" />
+            <stop offset="100%" stopColor="var(--color-accent)" stopOpacity="0" />
+          </linearGradient>
+        </defs>
 
-      {[0, 50, 100].map((score) => (
-        <g key={score}>
-          <line
-            x1={PADDING.left}
-            y1={y(score)}
-            x2={width - PADDING.right}
-            y2={y(score)}
-            stroke="var(--color-border)"
-            strokeWidth="1"
-          />
-          <text
-            x={PADDING.left - 6}
-            y={y(score) + 4}
-            textAnchor="end"
-            fontSize="11"
-            fill="var(--color-text-muted)"
-          >
-            {score}
-          </text>
-        </g>
-      ))}
-
-      <polygon points={area} fill={`url(#${gradientId})`} />
-      <polyline
-        points={line}
-        fill="none"
-        stroke="var(--color-accent)"
-        strokeWidth="2"
-        strokeLinejoin="round"
-        strokeLinecap="round"
-      />
-
-      {points.map((point, index) => (
-        <g key={point.auditId}>
-          {engineChangedAt.has(index) && (
+        {[0, 50, 100].map((score) => (
+          <g key={score}>
             <line
-              x1={x(index)}
-              y1={PADDING.top}
-              x2={x(index)}
-              y2={PADDING.top + plotHeight}
-              stroke="var(--color-warn)"
+              x1={PADDING.left}
+              y1={y(score)}
+              x2={width - PADDING.right}
+              y2={y(score)}
+              stroke="var(--color-border)"
               strokeWidth="1"
-              strokeDasharray="3 3"
             />
-          )}
-          <circle
-            cx={x(index)}
-            cy={y(point.score)}
-            r="4"
-            fill="var(--color-bg-elevated)"
-            stroke="var(--color-accent)"
-            strokeWidth="2"
-            style={onSelect ? { cursor: 'pointer' } : undefined}
-            onClick={onSelect ? () => onSelect(point.auditId) : undefined}
-          >
-            <title>
-              {`${point.score}/100 · ${new Date(point.date).toLocaleString()}`}
-              {engineChangedAt.has(index) ? ` · engine ${point.engineVersion}` : ''}
-            </title>
-          </circle>
-        </g>
-      ))}
-    </svg>
+            <text
+              x={PADDING.left - 6}
+              y={y(score) + 4}
+              textAnchor="end"
+              fontSize="11"
+              fill="var(--color-text-muted)"
+            >
+              {score}
+            </text>
+          </g>
+        ))}
+
+        {segments.map((segment) => {
+          if (segment.to === segment.from) return null;
+          const line = points
+            .slice(segment.from, segment.to + 1)
+            .map((point, i) => `${x(segment.from + i)},${y(point.score)}`)
+            .join(' ');
+          const area = `${x(segment.from)},${bottom} ${line} ${x(segment.to)},${bottom}`;
+          return (
+            <g key={`segment-${segment.from}`} data-segment="">
+              <polygon points={area} fill={`url(#${gradientId})`} />
+              <polyline
+                points={line}
+                fill="none"
+                stroke="var(--color-accent)"
+                strokeWidth="2"
+                strokeLinejoin="round"
+                strokeLinecap="round"
+              />
+            </g>
+          );
+        })}
+
+        {boundaries.map((boundary) => (
+          <g key={`model-${boundary.index}`} data-scoring-model-change="">
+            <line
+              x1={boundary.at}
+              y1={PADDING.top}
+              x2={boundary.at}
+              y2={bottom}
+              stroke="var(--color-text-muted)"
+              strokeWidth="1"
+              strokeDasharray="4 3"
+            />
+            {boundary.labelled && (
+              <text
+                x={boundary.center}
+                y={PADDING.top - 3}
+                textAnchor="middle"
+                fontSize="10"
+                fontFamily="var(--font-mono)"
+                fill="var(--color-text-muted)"
+              >
+                {boundary.text}
+              </text>
+            )}
+          </g>
+        ))}
+
+        {points.map((point, index) => (
+          <g key={point.auditId}>
+            {engineChangedAt.has(index) && (
+              <line
+                x1={x(index)}
+                y1={PADDING.top}
+                x2={x(index)}
+                y2={bottom}
+                stroke="var(--color-warn)"
+                strokeWidth="1"
+                strokeDasharray="3 3"
+              />
+            )}
+            <circle
+              cx={x(index)}
+              cy={y(point.score)}
+              r="4"
+              fill="var(--color-bg-elevated)"
+              stroke="var(--color-accent)"
+              strokeWidth="2"
+              style={onSelect ? { cursor: 'pointer' } : undefined}
+              onClick={onSelect ? () => onSelect(point.auditId) : undefined}
+            >
+              <title>
+                {`${point.score}/100 · ${new Date(point.date).toLocaleString()}` +
+                  (engineChangedAt.has(index) ? ` · engine ${point.engineVersion}` : '') +
+                  (modelChangeAt.has(index) ? ` · scoring model ${describeScoringModelChange(modelChangeAt.get(index)!)}` : '')}
+              </title>
+            </circle>
+          </g>
+        ))}
+      </svg>
+      {modelChanges.length > 0 && (
+        <p className="mt-2 text-[13px] text-[var(--color-text-muted)]">
+          The line breaks where the scoring model changed ({modelChanges.map(describeScoringModelChange).join(', ')}). A new
+          model moves scores by itself, so a jump across a break is not the site's.
+        </p>
+      )}
+    </>
   );
 }

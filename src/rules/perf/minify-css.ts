@@ -96,7 +96,17 @@ export const minifyCssRule = defineRule({
     const inlineResult = checkInlineCss(context);
 
     const { assets } = context;
-    if (!assets) return inlineResult;
+    // External files are read from the render's asset list; without a render
+    // the verdict is the inline one alone, and says so
+    if (!assets) {
+      return {
+        ...inlineResult,
+        details: {
+          ...inlineResult.details,
+          externalNotMeasured: 'External stylesheets were not measured: this run did not render (add --render)',
+        },
+      };
+    }
 
     const { sized, unsized } = partitionBySizeKnown(findCandidateStylesheets(assets));
     const suspects = sized.filter(

@@ -117,7 +117,17 @@ export const minifyJsRule = defineRule({
     const inlineResult = checkInlineJs(context);
 
     const { assets } = context;
-    if (!assets) return inlineResult;
+    // External files are read from the render's asset list; without a render
+    // the verdict is the inline one alone, and says so
+    if (!assets) {
+      return {
+        ...inlineResult,
+        details: {
+          ...inlineResult.details,
+          externalNotMeasured: 'External scripts were not measured: this run did not render (add --render)',
+        },
+      };
+    }
 
     const { sized, unsized } = partitionBySizeKnown(findCandidateScripts(assets));
     const suspects = sized.filter(

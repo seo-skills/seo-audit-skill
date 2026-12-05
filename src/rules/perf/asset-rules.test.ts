@@ -5,6 +5,7 @@ import { assetCompressionRule } from './asset-compression.js';
 import { imageEncodingRule } from './image-encoding.js';
 import { minifyJsRule } from './minify-js.js';
 import { minifyCssRule } from './minify-css.js';
+import { http2Rule } from './http2.js';
 import type { AssetInfo, AuditContext } from '../../types.js';
 
 const HTML = '<html><body><p>Fixture</p></body></html>';
@@ -294,5 +295,28 @@ describe('perf-minify-css external asset extension', () => {
       ])
     );
     expect(result.status).toBe('pass');
+  });
+});
+
+describe('without a render', () => {
+  it('perf-http2 takes no reading: the run did not ask for one', async () => {
+    const result = await http2Rule.run(createContext());
+    expect(result).toMatchObject({ status: 'not-measured', reason: 'not-requested', message: 'This run did not render; add --render' });
+    expect(http2Rule.renderOptional).toBe(true);
+  });
+
+  it('perf-http2 reads alt-svc as before when the page was rendered', async () => {
+    const context = { ...createContext(), renderedHtml: HTML };
+    expect((await http2Rule.run(context)).status).toBe('warn');
+    expect((await http2Rule.run({ ...context, headers: { 'alt-svc': 'h3=":443"' } })).status).toBe('pass');
+  });
+
+  it.each([
+    ['perf-minify-css', minifyCssRule],
+    ['perf-minify-js', minifyJsRule],
+  ])('%s keeps its inline verdict and says external files were not measured', async (_id, rule) => {
+    const result = await rule.run(createContext());
+    expect(result.status).toBe('pass');
+    expect(result.details?.externalNotMeasured).toMatch(/not measured: this run did not render/);
   });
 });

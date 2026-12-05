@@ -9,7 +9,9 @@
  *   anywhere. A gate that cannot run must not pass silently: that is how a
  *   CI check stays green over the very failure it was set up to catch. A page
  *   where there was nothing to find (`not-applicable`, `not-compared`) does
- *   not count against it.
+ *   not count against it, and neither does a reading the run did not ask for
+ *   (`not-requested`, such as the HTTP version without a render). Those are
+ *   named in `gate.skipped` instead, so the pass is never silent.
  *
  * Exit 2 (usage, config, runtime) is decided before an audit result exists
  * and is not this module's business.
@@ -62,6 +64,7 @@ export function evaluateGate(result: AuditResult, options: GateOptions): AuditGa
   const failUnder = options.failUnder;
   const failedCiRules: AuditGate['failedCiRules'] = [];
   const unevaluated: AuditGate['unevaluated'] = [];
+  const skipped: AuditGate['skipped'] = [];
 
   for (const ruleId of gatedRuleIds(options.overrides)) {
     const results = result.categoryResults.flatMap((category) =>
@@ -94,7 +97,12 @@ export function evaluateGate(result: AuditResult, options: GateOptions): AuditGa
     // no reading anywhere is the gate treated as unevaluated.
     if (results.every((r) => isNotMeasured(r) && r.reason === undefined)) {
       unevaluated.push({ ruleId, reason: results[0].message });
+      continue;
     }
+
+    // A reading this run did not ask for satisfies the gate, but is named
+    const notRequested = results.find((r) => isNotMeasured(r) && r.reason === 'not-requested');
+    if (notRequested) skipped.push({ ruleId, reason: notRequested.message });
   }
 
   let coverageGate: AuditGate['coverage'];
@@ -124,12 +132,25 @@ export function evaluateGate(result: AuditResult, options: GateOptions): AuditGa
     score,
     failedCiRules,
     unevaluated,
+    skipped,
     ...(coverageGate && { coverage: coverageGate }),
     ...(failedCustomSearches.length > 0 && { failedCustomSearches }),
     exitCode,
   };
   if (exitCode === 1) gate.reason = describeGateFailure(gate);
   return gate;
+}
+
+/**
+ * One stderr line per `fail_ci` rule the run did not evaluate because it did
+ * not ask for its reading: the pass it gives is named, never silent.
+ *
+ * "fail_ci rule perf-http2 not evaluated: this run did not render; add --render"
+ */
+export function describeSkippedGates(gate: Pick<AuditGate, 'skipped'>): string[] {
+  return gate.skipped.map(
+    ({ ruleId, reason }) => `fail_ci rule ${ruleId} not evaluated: ${reason.charAt(0).toLowerCase()}${reason.slice(1)}`
+  );
 }
 
 /**

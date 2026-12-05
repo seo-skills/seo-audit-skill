@@ -123,7 +123,7 @@ describe('fail_ci rules', () => {
 describe('the exit line', () => {
   it('says the score failed when it did', () => {
     expect(
-      describeGateFailure({ failUnder: 70, score: 50, failedCiRules: [], unevaluated: [], exitCode: 1 })
+      describeGateFailure({ failUnder: 70, score: 50, failedCiRules: [], unevaluated: [], skipped: [], exitCode: 1 })
     ).toBe('score 50 is below fail-under 70');
   });
 });

@@ -724,6 +724,12 @@ export interface AuditGate {
   failedCiRules: Array<{ ruleId: string; pages: string[] }>;
   /** `fail_ci` rules that never produced a reading, so their gate could not pass */
   unevaluated: Array<{ ruleId: string; reason: string }>;
+  /**
+   * `fail_ci` rules that passed only because this run did not ask for their
+   * reading (reason `not-requested`), with that result's message. The run is
+   * not failed for them, but they are named here and on stderr.
+   */
+  skipped: Array<{ ruleId: string; reason: string }>;
   /** The coverage gate, when one is set: percent of attempted pages measured */
   coverage?: { minCoverage: number; measured: number; attempted: number; percent: number; passed: boolean };
   /** `fail_ci` custom searches that failed, checked nothing, or were stopped by the regex time limit */
@@ -766,6 +772,14 @@ export interface AuditRule {
    */
   requiresRender?: boolean;
   /**
+   * Reads something only a render reports, and is optional: a run that did
+   * not ask for a render reports the rule not measured, reason
+   * `not-requested`, without running it (a CI gate treats that as nothing to
+   * find and names the rule in `gate.skipped`). A render that was asked for
+   * and failed is `could-not-verify`, as for `requiresRender`.
+   */
+  renderOptional?: boolean;
+  /**
    * Function that executes the rule and returns a result. The Auditor
    * always passes `options`: the rule's declared options, defaults merged
    * with the project's `rule_options`. A direct call (a test) may leave it
@@ -794,19 +808,25 @@ export type RuleOptionValues = Readonly<Record<string, number | string | boolean
  * - `not-compared`: a cross-page check skipped this page on purpose
  *   (noindex, canonicalised elsewhere, paginated).
  * - `needs-render`: needs a browser render that this run did not do.
+ * - `not-requested`: an optional reading this run did not ask for (the HTTP
+ *   version, read only from a render). Unlike `needs-render`, the check had
+ *   a heuristic stand-in that is no longer scored; nothing is missing.
  * - `could-not-verify`: an outside resource could not be fetched reliably.
  * - `probe-failed`: the in-page script that measures it failed.
  * - `disabled`: turned off in the config.
  * - `unsupported`: the engine running this audit cannot do it.
  * - `rule-error`: the check itself crashed.
  *
- * Only `not-applicable` and `not-compared` mean "nothing was wrong to find";
- * the rest mean "could not look", which a CI gate must not read as a pass.
+ * `not-applicable`, `not-compared` and `not-requested` mean "nothing was
+ * wrong to find"; the rest mean "could not look", which a CI gate must not
+ * read as a pass. A gate satisfied by `not-requested` is still named, in
+ * `gate.skipped`, so the pass is never silent.
  */
 export type NotMeasuredReason =
   | 'not-applicable'
   | 'not-compared'
   | 'needs-render'
+  | 'not-requested'
   | 'needs-crawl'
   | 'could-not-verify'
   | 'probe-failed'
@@ -901,8 +921,9 @@ export interface PageSnapshot {
  * 4 added `RuleResult.reason` and `RuleResult.advisory`, and
  * `CategoryResult.advisoryCount`. A rule that crashes is now `not-measured`
  * with reason `rule-error`, not a `fail`.
+ * 5 added `gate.skipped` and the not-measured reason `not-requested`.
  */
-export const AUDIT_SCHEMA_VERSION = 4;
+export const AUDIT_SCHEMA_VERSION = 5;
 
 /**
  * The options an audit actually ran with.

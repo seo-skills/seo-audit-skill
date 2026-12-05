@@ -4,17 +4,27 @@ import { ELIGIBILITY_RULE_OPTIONS, duplicatesOf, eligibilityFrom, listedUrls, pa
 
 const ID = 'social-duplicate-og';
 
+/** The share fields compared, the tag each comes from, and the details key listing the other pages */
+const FIELDS = [
+  { field: 'ogTitle', tag: 'og:title', urls: 'sameTitleUrls' },
+  { field: 'ogDescription', tag: 'og:description', urls: 'sameDescriptionUrls' },
+  { field: 'twitterTitle', tag: 'twitter:title', urls: 'sameTwitterTitleUrls' },
+  { field: 'twitterDescription', tag: 'twitter:description', urls: 'sameTwitterDescriptionUrls' },
+] as const;
+
 /**
- * Rule: og:title and og:description differ between pages
+ * Rule: share titles and descriptions differ between pages
  *
  * When several pages share one share title or description, links to them
  * look identical in a feed. Compared over the whole crawl, among pages a
  * search engine would index, like the duplicate title and description rules.
+ * Open Graph and Twitter card tags are compared separately, each only where
+ * the page declares it.
  */
 export const duplicateOgRule = defineRule({
   id: ID,
   name: 'Unique Share Title and Description',
-  description: 'Checks that og:title and og:description are not shared by other crawled pages',
+  description: 'Checks that og:title, og:description, twitter:title and twitter:description are not shared by other crawled pages',
   category: 'social',
   weight: 3,
   advisory: true,
@@ -31,21 +41,25 @@ export const duplicateOgRule = defineRule({
     }
 
     const self = site.pages.get(site.normalize(context.url));
-    if (!self?.ogTitle && !self?.ogDescription) {
-      return notMeasured(ID, 'No og:title or og:description on this page', undefined, 'not-applicable');
+    const declared = FIELDS.filter(({ field }) => self?.[field]);
+    if (!self || declared.length === 0) {
+      return notMeasured(ID, 'No share title or description (Open Graph or Twitter) on this page', undefined, 'not-applicable');
     }
-    const sameTitle = self.ogTitle ? (duplicatesOf(site, context.url, 'ogTitle', eligibility) ?? []) : [];
-    const sameDescription = self.ogDescription ? (duplicatesOf(site, context.url, 'ogDescription', eligibility) ?? []) : [];
-    if (sameTitle.length === 0 && sameDescription.length === 0) {
-      return pass(ID, 'og:title and og:description are unique across the crawl');
+
+    const shared = declared
+      .map((entry) => ({ ...entry, others: duplicatesOf(site, context.url, entry.field, eligibility) ?? [] }))
+      .filter((entry) => entry.others.length > 0);
+    if (shared.length === 0) {
+      const tags = declared.map((entry) => entry.tag).join(', ');
+      return pass(ID, `${tags} ${declared.length === 1 ? 'is' : 'are'} unique across the crawl`);
     }
-    const parts = [
-      sameTitle.length > 0 ? `og:title is shared with ${sameTitle.length} other page(s)` : '',
-      sameDescription.length > 0 ? `og:description is shared with ${sameDescription.length} other page(s)` : '',
-    ].filter(Boolean);
-    return warn(ID, parts.join('; '), {
-      ...(sameTitle.length > 0 && { ogTitle: self.ogTitle, sameTitleUrls: listedUrls(sameTitle).urls }),
-      ...(sameDescription.length > 0 && { ogDescription: self.ogDescription, sameDescriptionUrls: listedUrls(sameDescription).urls }),
+    const details: Record<string, unknown> = {};
+    for (const entry of shared) {
+      details[entry.field] = self[entry.field];
+      details[entry.urls] = listedUrls(entry.others).urls;
+    }
+    return warn(ID, shared.map((entry) => `${entry.tag} is shared with ${entry.others.length} other page(s)`).join('; '), {
+      ...details,
       recommendation: 'Write a share title and description for each page.',
     });
   },

@@ -1300,8 +1300,8 @@ Validates Open Graph, Twitter Cards, and social sharing metadata.
 | `social-og-image-size` | Open Graph Image Size | 1 | warn | Declared `og:image:width` and `og:image:height` match the real size of the fetched image; a mismatch warns |
 | `social-og-image-reachable` | Share Image Loads | 5 (advisory) | warn/fail | Fetches `og:image` and `twitter:image`: unreachable, not an image, over 5 MB or under 600x315 fails; under 1200x630 or off 1.91:1 warns |
 | `social-meta-multiple` | Social Meta Declared Once | 2 (advisory) | warn | The same `og:*` or `twitter:*` property declared twice with different values (arrays such as `og:image` excepted) |
-| `social-twitter-attribute` | Twitter Card Attribute | 1 (advisory) | warn | `twitter:*` declared with `property=` instead of `name=` |
-| `social-duplicate-og` | Unique Share Title and Description | 3 (advisory) | warn | Crawl: `og:title` or `og:description` shared with other indexable pages |
+| `social-twitter-attribute` | Twitter Card Markup | 1 (advisory) | warn | `twitter:*` declared with `property=` instead of `name=`, or a `twitter:image` that is not a full http(s) URL |
+| `social-duplicate-og` | Unique Share Title and Description | 3 (advisory) | warn | Crawl: `og:title`, `og:description`, `twitter:title` or `twitter:description` shared with other indexable pages |
 | `social-og-url` | Open Graph URL | 1 | warn/fail | `og:url` tag in `<head>` with an absolute http(s) URL. Missing or empty fails; any other URL, or a `name=` declaration, warns |
 | `social-og-url-canonical` | Open Graph URL Matches Canonical | 1 | warn/fail | `og:url` in `<head>` matches the canonical URL, resolved against the page. A mismatch, or a canonical with no `og:url`, fails; `og:url` alone, or neither, warns |
 | `social-twitter-card` | Twitter Card | 1 | warn/fail | `twitter:card` tag in `<head>` with a known type (summary, summary_large_image, app, player). Missing or empty fails; an unknown type warns |
@@ -1322,8 +1322,8 @@ Validates Open Graph, Twitter Cards, and social sharing metadata.
 - **Fix:** Serve a JPEG or PNG of at least 1200x630 and under 5 MB.
 
 #### social-meta-multiple / social-twitter-attribute / social-duplicate-og
-- **What they check:** A property declared more than once with different values (platforms pick differently; `og:image` and its structured properties, `og:video*`, `og:audio*`, `og:locale:alternate`, `article:tag` and `article:author` are arrays and allowed). `twitter:*` written with `property=`, which X reads but the card markup does not specify. In a crawl, `og:title` or `og:description` shared with other pages a search engine would index. All advisory
-- **Fix:** One tag per property, `name=` for Twitter tags, and share text written for each page.
+- **What they check:** A property declared more than once with different values (platforms pick differently; `og:image` and its structured properties, `og:video*`, `og:audio*`, `og:locale:alternate`, `article:tag` and `article:author` are arrays and allowed). `twitter:*` written with `property=`, which X reads but the card markup does not specify, and a `twitter:image` that is a relative path or not http(s), which only a reader that resolves it against the page can fetch. In a crawl, `og:title`, `og:description`, `twitter:title` or `twitter:description` shared with other pages a search engine would index; each tag is compared only on pages that declare it, and the details list the other pages per tag. All advisory
+- **Fix:** One tag per property, `name=` for Twitter tags with a full `https://` URL in `twitter:image`, and share text written for each page.
 
 #### social-og-url / social-og-url-canonical
 - **What it checks:** `social-og-url` applies the same presence, `name=` and absolute-URL checks as `og:image`. `social-og-url-canonical` reads `og:url` where `social-og-url` does, resolves a relative canonical against the page, then compares `og:url` with it after lowercasing the host and dropping a trailing slash: a mismatch, or a canonical with no `og:url`, fails; `og:url` with no canonical, or neither tag, warns.

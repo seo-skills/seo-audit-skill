@@ -719,6 +719,10 @@ export interface SitePageInfo {
   ogTitle?: string;
   /** `og:description` content, trimmed */
   ogDescription?: string;
+  /** `twitter:title` content, trimmed */
+  twitterTitle?: string;
+  /** `twitter:description` content, trimmed */
+  twitterDescription?: string;
   /** Hash of the visible body text, for exact-duplicate detection; undefined below 50 characters */
   contentHash?: string;
   /**

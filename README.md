@@ -795,8 +795,8 @@ the launch checklist.
 | `social-og-image-size` | Declared og:image dimensions match the real image |
 | `social-og-image-reachable` | og:image loads, is an image, under 5 MB, at least 1200x630 (advisory) |
 | `social-meta-multiple` | Each og:*/twitter:* property declared once (advisory) |
-| `social-twitter-attribute` | twitter:* uses name=, not property= (advisory) |
-| `social-duplicate-og` | og:title and og:description unique across the crawl (advisory) |
+| `social-twitter-attribute` | twitter:* uses name=, not property=, and twitter:image is a full URL (advisory) |
+| `social-duplicate-og` | og:title, og:description, twitter:title and twitter:description unique across the crawl (advisory) |
 | `social-twitter-card` | twitter:card meta tag |
 | `social-og-url` | og:url meta tag |
 | `social-og-url-canonical` | og:url matches canonical |

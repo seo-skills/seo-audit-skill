@@ -1876,6 +1876,10 @@ export function buildSitePageInfo(page: Pick<CrawledPage, 'url' | 'context' | 'r
   if (ogTitle) info.ogTitle = ogTitle;
   const ogDescription = $('meta[property="og:description"]').first().attr('content')?.trim();
   if (ogDescription) info.ogDescription = ogDescription;
+  const twitterTitle = $('meta[name="twitter:title" i], meta[property="twitter:title" i]').first().attr('content')?.trim();
+  if (twitterTitle) info.twitterTitle = twitterTitle;
+  const twitterDescription = $('meta[name="twitter:description" i], meta[property="twitter:description" i]').first().attr('content')?.trim();
+  if (twitterDescription) info.twitterDescription = twitterDescription;
   const bodyText = visibleBodyText($);
   if (bodyText.length >= 50) info.contentHash = createHash('md5').update(bodyText).digest('hex');
   const main = mainContent.replace(/\s+/g, ' ').trim();

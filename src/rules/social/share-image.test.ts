@@ -173,6 +173,20 @@ describe('social-twitter-attribute', () => {
     expect((await twitterAttributeRule.run(page('<meta name="twitter:card" content="summary">'))).status).toBe('pass');
     expect((await twitterAttributeRule.run(page(''))).status).toBe('not-measured');
   });
+
+  it('warns on a twitter:image that is not a full URL, and says where it resolves', async () => {
+    const result = await twitterAttributeRule.run(page('<meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="/img/card.png">'));
+    expect(result.status).toBe('warn');
+    expect(result.message).toBe('twitter:image "/img/card.png" is not a full URL');
+    expect(result.details?.resolvesTo).toBe('https://example.com/img/card.png');
+  });
+
+  it('accepts a full twitter:image URL, and reports both problems together', async () => {
+    expect((await twitterAttributeRule.run(page('<meta name="twitter:image" content="https://cdn.example.com/card.png">'))).status).toBe('pass');
+    const both = await twitterAttributeRule.run(page('<meta property="twitter:image" content="card.png">'));
+    expect(both.status).toBe('warn');
+    expect(both.message).toBe('twitter:image declared with property= instead of name=; twitter:image "card.png" is not a full URL');
+  });
 });
 
 describe('social-duplicate-og', () => {
@@ -192,5 +206,34 @@ describe('social-duplicate-og', () => {
 
   it('is not measured on a single page', async () => {
     expect((await duplicateOgRule.run(page('<meta property="og:title" content="x">'))).status).toBe('not-measured');
+  });
+
+  it('compares twitter:title and twitter:description too, each only where declared', async () => {
+    const html = (title: string, head: string) => `<html><head><title>${title}</title>${head}</head><body></body></html>`;
+    const shared = '<meta name="twitter:title" content="Same card title"><meta name="twitter:description" content="Same card text">';
+    const { contexts } = await createTestSite([
+      { url: 'https://example.com/a', html: html('A', `<meta property="og:title" content="A share">${shared}`) },
+      { url: 'https://example.com/b', html: html('B', `<meta property="og:title" content="B share">${shared}`) },
+      { url: 'https://example.com/c', html: html('C', '<meta name="twitter:title" content="C card">') },
+    ]);
+    const a = await duplicateOgRule.run(contexts.get('https://example.com/a')!);
+    expect(a.status).toBe('warn');
+    expect(a.message).toBe('twitter:title is shared with 1 other page(s); twitter:description is shared with 1 other page(s)');
+    expect(a.details?.sameTwitterTitleUrls).toEqual(['https://example.com/b']);
+    expect(a.details?.sameTwitterDescriptionUrls).toEqual(['https://example.com/b']);
+    expect(a.details?.sameTitleUrls).toBeUndefined();
+
+    const c = await duplicateOgRule.run(contexts.get('https://example.com/c')!);
+    expect(c.status).toBe('pass');
+    expect(c.message).toBe('twitter:title is unique across the crawl');
+  });
+
+  it('is not measured on a crawled page with no share title or description', async () => {
+    const { contexts } = await createTestSite([
+      { url: 'https://example.com/a', html: '<html><head><title>A</title></head><body></body></html>' },
+      { url: 'https://example.com/b', html: '<html><head><title>B</title></head><body></body></html>' },
+    ]);
+    const a = await duplicateOgRule.run(contexts.get('https://example.com/a')!);
+    expect(a).toMatchObject({ status: 'not-measured', reason: 'not-applicable' });
   });
 });

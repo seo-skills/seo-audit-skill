@@ -162,6 +162,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   finished loading but are hidden or have no size on screen (closed tabs,
   later carousel slides), leaving out tracking pixels. Without a render it is
   not measured. Advisory: reported, never scored.
+- **Advisory: Twitter card text and image address.** `social-duplicate-og`
+  now also compares `twitter:title` and `twitter:description` across the
+  crawl, each only on pages that declare it, and `social-twitter-attribute`
+  (now "Twitter Card Markup") warns on a `twitter:image` that is a relative
+  path. Both stay advisory: reported, never scored.
 
 ### Fixed
 

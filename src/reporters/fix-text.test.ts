@@ -78,6 +78,12 @@ const CASES: FixCase[] = [
       }),
     fix: 'not a broken redirect',
   },
+  {
+    ruleId: 'links-local-file',
+    offending: () => page('<html><body><a href="file:///C:/site/page.html">Page</a></body></html>'),
+    corrected: () => page('<html><body><a href="/home/">Home</a></body></html>'),
+    fix: 'site routes such as /home/ are fine',
+  },
 ];
 
 let home: string;

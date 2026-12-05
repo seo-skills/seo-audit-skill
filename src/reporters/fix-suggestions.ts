@@ -80,7 +80,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'links-redirect-chains': 'Update links to point directly to final destination URLs',
   'links-orphan-pages': 'Add internal links from other pages to improve discoverability',
   'links-localhost': 'Remove localhost and 127.0.0.1 links before deploying to production',
-  'links-local-file': 'Remove file:// protocol links; use relative or absolute HTTP URLs instead',
+  'links-local-file': 'Replace file: URLs and Windows drive or network (\\\\host\\share) paths with http(s) URLs; site routes such as /home/ are fine',
   'links-broken-fragment': 'Fix or remove fragment links (#anchor) pointing to non-existent IDs on the page',
   'links-excessive': 'Reduce total number of links on the page; too many links dilute PageRank and confuse crawlers',
   'links-onclick': 'Replace onclick navigation with proper <a href="..."> links for crawlability and accessibility',

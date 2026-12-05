@@ -7,6 +7,7 @@ import { inboundLowQualityRule } from './inbound-low-quality.js';
 import { inboundAnchorTextRule } from './inbound-anchor-text.js';
 import type { AuditContext, InboundEdge, SiteContext, SitePageInfo } from '../../types.js';
 import { createTestContext } from '../test-context.js';
+import { localFileRule } from './local-file.js';
 
 // Helper to create minimal AuditContext
 function createContext(html: string): AuditContext {
@@ -340,5 +341,29 @@ describe('nofollowInternalRule', () => {
       )
     );
     expect(result.status).toBe('pass');
+  });
+});
+
+describe('localFileRule', () => {
+  const run = (body: string) => localFileRule.run(createTestContext(`<html><body>${body}</body></html>`));
+
+  it.each(['/home/', '/home/about', '/Users/profile', '/users/settings'])('passes the site route %s', async (href) => {
+    expect((await run(`<a href="${href}">Page</a>`)).status).toBe('pass');
+  });
+
+  it.each([
+    ['file:///C:/site/page.html', 'file: URL'],
+    ['FILE:///home/me/page.html', 'file: URL'],
+    ['C:\\site\\page.html', 'Windows drive path'],
+    ['d:/site/page.html', 'Windows drive path'],
+    ['\\\\fileserver\\share\\report.pdf', 'Windows network (UNC) path'],
+  ])('fails %s', async (href, reason) => {
+    const result = await run(`<a href="${href}">Doc</a>`);
+    expect(result.status).toBe('fail');
+    expect((result.details?.localFiles as Array<{ reason: string }>)[0].reason).toBe(reason);
+  });
+
+  it('reads src too', async () => {
+    expect((await run('<img src="file:///tmp/x.png" alt="x">')).status).toBe('fail');
   });
 });

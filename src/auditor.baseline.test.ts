@@ -98,7 +98,9 @@ const EXPECTED_CATEGORIES: Record<string, [number, number, number, number, numbe
   // (advisory) find no directive to grade on the fixture. The score does not move.
   // Passes 21 -> 19: core-canonical-loop and core-canonical-header became
   // advisory, so their passes are counted apart. The score does not move.
-  core: [99, 19, 1, 1, 3],
+  // Not measured 3 -> 4: core-preview-directives (advisory) finds no preview
+  // directive either.
+  core: [99, 19, 1, 1, 4],
   technical: [99, 17, 0, 1, 1],
   // Not measured 8 -> 10: perf-unused-js and perf-unused-css need a render. No score moves.
   // 90 -> 91, a warning to not measured: perf-http2 is judged only on a run
@@ -110,9 +112,12 @@ const EXPECTED_CATEGORIES: Record<string, [number, number, number, number, numbe
   perf: [91, 15, 4, 0, 16],
   links: [97, 17, 1, 1, 8],
   // Not measured 0 -> 1: images-oversized-delivery needs a render. No score moves.
-  images: [59, 8, 4, 2, 1],
+  // 1 -> 2: images-loaded-not-shown (advisory) needs a render too.
+  images: [59, 8, 4, 2, 2],
   security: [78, 15, 6, 3, 2],
-  crawl: [99, 20, 1, 0, 18],
+  // Not measured 18 -> 20: crawl-hreflang-target-canonicalized needs a crawl and
+  // crawl-sitemap-hreflang finds no sitemap alternates (both advisory). No score moves.
+  crawl: [99, 20, 1, 0, 20],
   schema: [92, 13, 2, 0, 4],
   // Not measured 1 -> 11: the ten a11y-axe-* rules need a render. No score moves.
   a11y: [98, 34, 1, 0, 11],
@@ -124,7 +129,8 @@ const EXPECTED_CATEGORIES: Record<string, [number, number, number, number, numbe
   eeat: [90, 12, 2, 0, 2],
   url: [100, 14, 0, 0, 0],
   mobile: [90, 6, 1, 0, 6],
-  i18n: [100, 12, 0, 0, 1],
+  // Not measured 1 -> 2: i18n-hreflang-region (advisory) has no hreflang to read.
+  i18n: [100, 12, 0, 0, 2],
   legal: [100, 1, 0, 0, 0],
   js: [100, 3, 0, 0, 14],
   redirect: [100, 8, 0, 0, 3],

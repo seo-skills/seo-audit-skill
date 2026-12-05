@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Recorded runs and a verdict diff** (contributors) for checking that a
+  change moves only the verdicts it means to: record a site's responses once,
+  replay them through two builds with no network, and compare the two
+  reports with `scripts/verdict-diff.mjs`. Its header has the steps;
+  `src/net/replay.ts` explains the recordings.
+
 ## [8.1.1] - 2026-12-20
 
 ### Changed

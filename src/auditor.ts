@@ -36,7 +36,8 @@ import {
   buildAuditResult,
 } from './scoring.js';
 import { netFetch, pinEntryRedirects, readTextCapped, MAX_PAGE_BYTES } from './net/fetch.js';
-import { policyForTarget, runWithNetPolicy, type NetMode } from './net/policy.js';
+import { policyForTarget, runWithNetPolicy, type NetMode, type NetPolicy } from './net/policy.js';
+import { ReplaySession, currentReplay, replayOptionsFromEnv, replayScope, type ReplayManifest, type ReplayOptions } from './net/replay.js';
 import { UrlService, type StatusCache } from './net/url-service.js';
 import { computeLinkScores, linkScoreSummary } from './site/link-score.js';
 import { CustomRunner, type CustomResults } from './custom/custom-checks.js';
@@ -234,6 +235,12 @@ export interface AuditorOptions {
   onExternalLinks?: (count: number) => void;
   /** `[[custom.search]]` and `[[custom.extract]]`: a separate pass, never scored */
   custom?: Partial<CustomConfig>;
+  /**
+   * Developer tooling: record the run's HTTP requests into a folder, or
+   * answer them from it with no network (see `net/replay.ts`). Defaults to
+   * `SEOMATOR_REPLAY` and `SEOMATOR_REPLAY_DIR` from the environment.
+   */
+  replay?: ReplayOptions;
 }
 
 export interface ExternalLinksOptions {
@@ -263,7 +270,8 @@ type OptionalAuditorKeys =
   | 'onCrawlDelay'
   | 'onWaiting'
   | 'onExternalLinks'
-  | 'custom';
+  | 'custom'
+  | 'replay';
 type ResolvedAuditorOptions = Required<Omit<AuditorOptions, OptionalAuditorKeys>> &
   Pick<AuditorOptions, OptionalAuditorKeys>;
 
@@ -285,6 +293,8 @@ export class Auditor {
   private runStartedAt = Date.now();
   /** The current run's custom checks */
   private custom = new CustomRunner({});
+  /** The last replayed run's manifest; see `getReplayManifest` */
+  private replayManifest: ReplayManifest | undefined;
 
   constructor(options: AuditorOptions = {}) {
     this.options = {
@@ -324,6 +334,7 @@ export class Auditor {
       externalLinks: options.externalLinks ?? {},
       onExternalLinks: options.onExternalLinks,
       custom: options.custom,
+      replay: options.replay ?? replayOptionsFromEnv(),
     };
 
     // Determine which categories to audit
@@ -448,7 +459,8 @@ export class Auditor {
     const ext = this.options.externalLinks;
     // A cache the caller passed is theirs to close; one opened here is ours
     let opened: LinkCache | undefined;
-    if (!ext.cache && ext.enabled !== false && (ext.cacheTtlDays ?? 0) > 0) {
+    // A replayed run never reads answers from an earlier run
+    if (!ext.cache && ext.enabled !== false && (ext.cacheTtlDays ?? 0) > 0 && !currentReplay()) {
       try {
         opened = new LinkCache({ ttlDays: ext.cacheTtlDays });
       } catch (error) {
@@ -459,7 +471,7 @@ export class Auditor {
     const service = this.createUrlService(siteUrl, ext.cache ?? opened ?? null);
     this.urls = service;
     this.externalLinksReport = undefined;
-    this.runStartedAt = Date.now();
+    this.runStartedAt = currentReplay()?.startedAt ?? Date.now();
     this.custom = new CustomRunner(this.options.custom ?? {});
     try {
       return await fn();
@@ -517,12 +529,35 @@ export class Auditor {
   private async underNetPolicy<T>(url: string, fn: () => Promise<T>): Promise<T> {
     const { mode, allowHosts } = this.options.network;
     throwIfAborted(this.options.signal);
+    const replay = this.options.replay;
+    // Playback makes no request and no DNS lookup, so no policy to work out
+    if (replay?.mode === 'playback') return this.withReplay(replay, { blockPrivate: false, allowHosts: new Set() }, fn);
     const base = await policyForTarget(url, mode ?? 'auto', allowHosts ?? []);
     const policy =
       (mode ?? 'auto') === 'auto'
         ? await pinEntryRedirects(url, base, { timeoutMs: this.options.timeout, signal: this.options.signal })
         : base;
+    if (replay) return this.withReplay(replay, policy, fn);
     return runWithNetPolicy(policy, fn);
+  }
+
+  /** Run `fn` against the recordings in `replay.dir`, then keep the run's manifest */
+  private async withReplay<T>(replay: ReplayOptions, policy: NetPolicy, fn: () => Promise<T>): Promise<T> {
+    this.replayManifest = undefined;
+    const session = await ReplaySession.open(replay, policy);
+    try {
+      return await runWithNetPolicy({ ...policy, replay: session }, fn);
+    } finally {
+      this.replayManifest = await session.finish();
+    }
+  }
+
+  /**
+   * The last replayed run's manifest: every request it had no recording
+   * for. Undefined after a live run.
+   */
+  getReplayManifest(): ReplayManifest | undefined {
+    return this.replayManifest;
   }
 
   private async auditSinglePage(url: string): Promise<AuditResult> {
@@ -972,8 +1007,12 @@ export class Auditor {
       this.options.onRuleComplete(rule.id, rule.name, result);
       return result;
     }
+    // Under replay, a rule whose request had no recording took no reading
+    const scope = replayScope('rule');
     try {
-      const result = await rule.run(context, this.optionsFor(rule));
+      const run = () => rule.run(context, this.optionsFor(rule));
+      const result = await (scope ? scope.run(run) : run());
+      if (scope?.missed) return this.notRecorded(rule, context, scope.missed);
       // Inject ruleId, weight and page URL for consistent tracking.
       // A result that set its own weight keeps it — that is how
       // notMeasured() opts a result out of scoring with weight 0.
@@ -993,6 +1032,7 @@ export class Auditor {
       // A cancelled run is not a rule failure: stop rather than scoring
       // 332 rules as "execution failed".
       rethrowIfAborted(error, this.options.signal);
+      if (scope?.missed) return this.notRecorded(rule, context, scope.missed);
 
       // A check that crashed took no reading. Scoring it as a weighted
       // fail blamed the site for the engine's bug, and let any thrown
@@ -1009,6 +1049,16 @@ export class Auditor {
       this.options.onRuleComplete(rule.id, rule.name, errorResult);
       return errorResult;
     }
+  }
+
+  /** A rule that read a request the recordings had no answer for */
+  private notRecorded(rule: AuditRule, context: AuditContext, url: string): RuleResult {
+    const result: RuleResult = {
+      ...notMeasured(rule.id, `Not measured: ${url} has no recording to replay (replay-miss)`, { pageUrl: context.url }, 'could-not-verify'),
+      ...(rule.advisory && { advisory: true }),
+    };
+    this.options.onRuleComplete(rule.id, rule.name, result);
+    return result;
   }
 
   /** Effective options per rule, resolved once per run */

@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { chromium, type Browser, type Page, type Request, type Response } from 'playwright';
@@ -7,6 +7,7 @@ import { getUserAgent, MOBILE_USER_AGENT } from './user-agent.js';
 import { rethrowIfAborted, throwIfAborted } from '../errors.js';
 import { runProbes, type RenderProbe } from '../render/probes.js';
 import { unusedFromBlockCoverage, unusedFromCssRanges, type CodeCoverage } from '../render/coverage.js';
+import { ReplayMissError, currentReplay } from '../net/replay.js';
 
 /**
  * Shape of a `web-vitals` report, narrowed to the fields we read.
@@ -503,16 +504,32 @@ export async function fetchPageWithPlaywright(
   options: RenderOptions = {}
 ): Promise<PlaywrightFetchResult> {
   throwIfAborted(options.signal);
+  // Under replay (developer tooling, net/replay.ts) each render has a HAR:
+  // recorded fresh in record mode, the only source of answers in playback
+  const replay = currentReplay();
+  const har = replay?.harFor(url, options.mobile === true);
+  if (replay && har?.mode === 'playback' && !existsSync(har.path)) {
+    replay.noteRenderMiss('GET', url);
+    throw new ReplayMissError('GET', url, har.path);
+  }
   const browser = await initBrowser();
   throwIfAborted(options.signal);
   // A context, not a bare page, so the render identifies itself with the same
   // User-Agent as the HTTP crawler instead of the default headless Chrome one.
-  const context = await browser.newContext(
-    options.mobile
-      ? { userAgent: MOBILE_USER_AGENT, ...MOBILE_CONTEXT }
-      : { userAgent: getUserAgent() }
-  );
+  const context = await browser.newContext({
+    ...(options.mobile ? { userAgent: MOBILE_USER_AGENT, ...MOBILE_CONTEXT } : { userAgent: getUserAgent() }),
+    // A service worker could answer a request the HAR should have
+    ...(har && { serviceWorkers: 'block' as const }),
+    ...(har?.mode === 'record' && { recordHar: { path: har.path, content: 'embed' as const, mode: 'full' as const } }),
+  });
+  if (har?.mode === 'playback') await context.routeFromHAR(har.path, { notFound: 'abort' });
   const page = await context.newPage();
+  // A request the HAR has no answer for is aborted with ERR_FAILED; requests
+  // cut off by closing the page end with ERR_ABORTED and are not misses
+  const onRequestFailed = (request: Request): void => {
+    if (request.failure()?.errorText === 'net::ERR_FAILED') replay?.noteRenderMiss(request.method(), request.url());
+  };
+  if (har?.mode === 'playback') page.on('requestfailed', onRequestFailed);
   // Closing the page is what makes a pending goto/evaluate reject, so a
   // cancelled run stops mid-render instead of after the timeout.
   const onAbort = (): void => {
@@ -585,6 +602,7 @@ export async function fetchPageWithPlaywright(
     throw error;
   } finally {
     options.signal?.removeEventListener('abort', onAbort);
+    page.off('requestfailed', onRequestFailed);
     await page.close().catch(() => {});
     await context.close().catch(() => {});
   }

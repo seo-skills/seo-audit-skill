@@ -69,7 +69,9 @@
  *   git worktree remove "$BASE"
  *
  * Each run starts in an empty directory with its own SEOMATOR_HOME, so no
- * seomator.toml, link cache or history from another run is read. To gate,
+ * seomator.toml, link cache or history from another run is read. Both builds
+ * need the replay layer (`src/net/replay.ts`); one without it ignores
+ * SEOMATOR_REPLAY and runs live, and its run is refused here as live. To gate,
  * add `--config gate.toml` with `fail_ci` only on rule ids both builds know;
  * gate new rule ids in a separate head-only run.
  */

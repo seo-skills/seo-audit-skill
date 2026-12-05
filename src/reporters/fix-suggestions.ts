@@ -164,7 +164,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'crawl-sitemap-domain': 'Remove cross-domain URLs from sitemap; all URLs must match sitemap host domain',
   'crawl-noindex-in-sitemap': 'Either remove noindexed page from sitemap or remove the noindex directive',
   'crawl-indexability-conflict': 'Choose one blocking method: either robots.txt disallow OR noindex meta, not both',
-  'crawl-canonical-redirect': 'Update canonical to point directly to final destination URL; avoid redirect chains',
+  'crawl-canonical-redirect': 'Point the canonical straight at the final URL, one that answers 200 without redirecting (a page with no canonical is core-canonical-present\'s finding)',
   'crawl-sitemap-url-limit': 'Split sitemaps with >50,000 URLs into multiple files using a sitemap index',
   'crawl-sitemap-size-limit': 'Split sitemaps larger than 50MB into smaller files using a sitemap index',
   'crawl-sitemap-duplicate-urls': 'Remove duplicate URLs from sitemap; each URL should appear only once',

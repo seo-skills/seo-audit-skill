@@ -11,7 +11,7 @@
  * page, stores both audits, and reads them back through `get_audit`: the
  * offending one shows the new fix, the corrected one has no issue for the rule.
  */
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from 'vitest';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -141,6 +141,22 @@ const CASES: FixCase[] = [
     corrected: () => page('<html><body><section role="doc-chapter">x</section></body></html>'),
     fix: 'doc-*',
   },
+  {
+    ruleId: 'crawl-canonical-redirect',
+    offending: () => {
+      // HEAD is refused and GET finds the canonical gone
+      vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 404 })));
+      return page('<html><head><link rel="canonical" href="https://example.com/gone"></head></html>');
+    },
+    corrected: () => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (_url: string | URL | Request, init?: RequestInit) => new Response(null, { status: init?.method === 'HEAD' ? 405 : 200 }))
+      );
+      return page(`<html><head><link rel="canonical" href="${PAGE}"></head></html>`);
+    },
+    fix: 'answers 200 without redirecting',
+  },
 ];
 
 let home: string;
@@ -155,6 +171,8 @@ beforeAll(async () => {
   client = new Client({ name: 'test', version: '1.0.0' });
   await client.connect(clientTransport);
 });
+
+afterEach(() => vi.unstubAllGlobals());
 
 afterAll(() => {
   closeAuditsDatabase();

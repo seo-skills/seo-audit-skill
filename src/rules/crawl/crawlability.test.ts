@@ -1,8 +1,10 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import * as cheerio from 'cheerio';
 import type { AuditContext } from '../../types.js';
 import { schemaNoindexConflictRule } from './schema-noindex-conflict.js';
 import { paginationCanonicalRule } from './pagination-canonical.js';
+import { canonicalRedirectRule } from './canonical-redirect.js';
+import { createTestContext } from '../test-context.js';
 
 /**
  * Helper to create an audit context from HTML
@@ -202,5 +204,57 @@ describe('Crawlability Rules', () => {
       const result2 = await paginationCanonicalRule.run(context2);
       expect(result2.details?.isPaginated).toBe(true);
     });
+  });
+});
+
+describe('crawl-canonical-redirect', () => {
+  const PAGE = 'https://example.com/page';
+  const withCanonical = (href: string) =>
+    createTestContext(`<html><head><link rel="canonical" href="${href}"></head></html>`, { url: PAGE });
+
+  /** A server that answers HEAD with `headStatus` and GET with `getStatus` */
+  const serve = (headStatus: number, getStatus: number) => {
+    const fetchSpy = vi.fn(async (_url: string | URL | Request, init?: RequestInit) =>
+      new Response(null, { status: init?.method === 'HEAD' ? headStatus : getStatus })
+    );
+    vi.stubGlobal('fetch', fetchSpy);
+    return fetchSpy;
+  };
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('is not measured on a page with no canonical: that is core-canonical-present’s finding', async () => {
+    const fetchSpy = serve(200, 200);
+    const result = await canonicalRedirectRule.run(createTestContext('<html><head></head></html>', { url: PAGE }));
+    expect(result.status).toBe('not-measured');
+    expect(result.reason).toBe('not-applicable');
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it.each([405, 403, 501])('asks again with GET when HEAD answers %i, and passes a canonical GET serves', async (status) => {
+    const fetchSpy = serve(status, 200);
+    const result = await canonicalRedirectRule.run(withCanonical(PAGE));
+    expect(result.status).toBe('pass');
+    expect(fetchSpy.mock.calls.map(([, init]) => init?.method)).toEqual(['HEAD', 'GET']);
+  });
+
+  it('still fails a canonical that GET also refuses', async () => {
+    serve(404, 404);
+    const result = await canonicalRedirectRule.run(withCanonical(PAGE));
+    expect(result.status).toBe('fail');
+    expect(result.message).toContain('404');
+  });
+
+  it('still warns on a canonical that redirects', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string | URL | Request) =>
+        String(url) === 'https://example.com/old'
+          ? new Response(null, { status: 301, headers: { location: '/page' } })
+          : new Response(null, { status: 200 })
+      )
+    );
+    const result = await canonicalRedirectRule.run(withCanonical('https://example.com/old'));
+    expect(result.status).toBe('warn');
+    expect(result.details?.finalUrl).toBe(PAGE);
   });
 });

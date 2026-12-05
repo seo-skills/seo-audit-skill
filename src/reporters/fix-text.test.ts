@@ -84,6 +84,12 @@ const CASES: FixCase[] = [
     corrected: () => page('<html><body><a href="/home/">Home</a></body></html>'),
     fix: 'site routes such as /home/ are fine',
   },
+  {
+    ruleId: 'core-nosnippet',
+    offending: () => page('<html><head><meta name="robots" content="max-snippet:0"></head></html>'),
+    corrected: () => page('<html><head><meta name="robots" content="max-snippet:-1"></head></html>'),
+    fix: 'max-snippet:-1 means no limit',
+  },
 ];
 
 let home: string;

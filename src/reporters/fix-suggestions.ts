@@ -18,7 +18,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'core-h1-present': 'Add a single H1 tag that describes the page main topic',
   'core-h1-single': 'Use only one H1 per page; use H2-H6 for subsections',
   'core-canonical-header': 'Use HTML canonical only; reserve Link header for PDFs and non-HTML resources',
-  'core-nosnippet': 'Remove nosnippet directive unless intentionally blocking search snippets',
+  'core-nosnippet': 'Remove nosnippet or max-snippet:0 unless the page must show no snippet; max-snippet:-1 means no limit and is fine',
   'core-robots-meta': 'Remove noindex/nofollow unless intentionally blocking search engines',
   'core-title-unique': 'Create unique titles for each page: "Page Topic | Brand Name"',
   'core-canonical-conflicting': 'Resolve conflicting canonical signals; ensure HTML canonical, Link header, and sitemap agree on the preferred URL',

@@ -111,6 +111,20 @@ describe('Core SEO Rules', () => {
       expect(result.message).toContain('blocks search snippets');
     });
 
+    it('passes max-snippet:-1, which means no limit', async () => {
+      for (const [name, content] of [['robots', 'max-snippet:-1'], ['googlebot', 'index, max-snippet:-1']]) {
+        const html = `<html><head><meta name="${name}" content="${content}"></head></html>`;
+        expect((await nosnippetRule.run(createContext(html))).status).toBe('pass');
+      }
+      const header = createContext('<html></html>', { 'x-robots-tag': 'max-snippet:-1' });
+      expect((await nosnippetRule.run(header)).status).toBe('pass');
+    });
+
+    it('still warns on max-snippet:0 in the X-Robots-Tag header', async () => {
+      const result = await nosnippetRule.run(createContext('<html></html>', { 'x-robots-tag': 'max-snippet:0' }));
+      expect(result.status).toBe('warn');
+    });
+
     it('should pass when max-snippet has positive value', async () => {
       const html = '<html><head><meta name="robots" content="max-snippet:160"></head></html>';
       const context = createContext(html);

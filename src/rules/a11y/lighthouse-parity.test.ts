@@ -178,6 +178,11 @@ describe('a11y-aria-valid', () => {
     const invented = await run(ariaValidRule, '<div role="doc-sidebar">x</div>');
     expect(invented.status).toBe('fail');
   });
+  it('accepts the graphics-* roles and still flags an invented one', async () => {
+    const html = '<svg role="graphics-document"><g role="graphics-object"><use role="graphics-symbol"/></g></svg>';
+    expect((await run(ariaValidRule, html)).status).toBe('pass');
+    expect((await run(ariaValidRule, '<svg role="graphics-chart"></svg>')).status).toBe('fail');
+  });
 });
 
 describe('a11y-button-name', () => {

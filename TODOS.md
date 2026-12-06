@@ -30,6 +30,13 @@ passes; nothing here is lost scope, it is scope that was consciously not taken.
   while `htmlval-invalid-head` warns. Canonicals, meta tags and share tags
   were sorted out in 9.0 (`outsideHead()` in `src/rules/htmlval/head-source.ts`);
   give the title the same treatment.
+- **P2 — `content-meta-in-body` fails valid RDFa `<meta property>` in `<body>`.**
+  HTML+RDFa allows `<meta property="…">` in the body, and wikis and blog
+  platforms write page-property and analytics metadata that way (for example
+  `property="mw:PageProp/notoc"`). The rule fails them at weight 8. Limit it
+  to the meta tags that only work in `<head>` (description, viewport, charset,
+  `http-equiv`), and decide `robots` with the calibration work: Google's robots
+  meta tag documentation says it honours robots meta tags in the body.
 
 ## From the GitHub-independent updates review (2026-11-19)
 

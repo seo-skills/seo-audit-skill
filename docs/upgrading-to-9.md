@@ -29,7 +29,7 @@ a gate. These can:
 | `redirect-broken` | Failed every 404 or 5xx page, redirected or not | Fails only a chain with at least one redirect that ends in 4xx or 5xx | A gate on it stops failing on error pages reached directly |
 | `links-local-file` | Failed any `href` or `src` starting with `/home/` or `/Users/` | Fails `file:` URLs, Windows drive paths and Windows network paths only | Stops failing sites with such routes |
 | `links-localhost` | Failed "localhost" or "127.0.0.1" anywhere in a URL | Matches the host and port only | Stops failing on words in a path |
-| `a11y-aria-valid` | Failed every `doc-*` role | Accepts the DPUB-ARIA roles; `doc-biblioentry` and `doc-endnote` still fail as deprecated | Stops failing publishing markup |
+| `a11y-aria-valid` | Failed every `doc-*` and `graphics-*` role | Accepts the DPUB-ARIA and Graphics ARIA roles; `doc-biblioentry` and `doc-endnote` still fail as deprecated | Stops failing publishing markup and SVG icons |
 | `crawl-canonical-redirect` | Failed a canonical on a server that refuses HEAD; warned on a page with no canonical | Asks again with GET; a page with no canonical is not measured (not applicable) | Stops failing HEAD-refusing servers |
 | `social-og-url-canonical` | Failed a relative canonical | Resolves it against the page first | Stops failing relative canonicals |
 | `core-canonical-conflicting` | Failed a relative HTML canonical against an absolute Link header for the same URL | Resolves both against the page first | Stops failing that pair |
@@ -75,6 +75,15 @@ Most moves are up, because rules stop flagging correct pages:
 Some move down: share tags written in `<body>` no longer count, and
 `htmlval-invalid-head` catches every element that does not belong in the
 head, not only a few.
+
+A category score can also fall by a point or two with no verdict getting
+worse. A category score is the weighted average of the rules that count in it.
+`core-canonical-header` and `core-canonical-loop` passed on most pages and are
+now notes, so they leave the `core` average; where the other core rules
+average below 100, `core` drops a little. `perf` drops the same way on a run
+without `--render`, where `perf-http2` used to pass and is now not measured.
+The overall score is not hurt by this on its own: on a test set of 27 sites
+it rose on 4 and stayed the same on 23.
 
 ## Behaviour that changed without breaking anything
 

@@ -73,8 +73,10 @@ Rule verdicts changed in this release, so scores use scoring model 6.
   and passes a submit or reset input with no `value`, which the browser labels
   "Submit" or "Reset" itself. A `type="button"` input with no value still
   warns.
-- **`a11y-aria-valid`** accepts the DPUB-ARIA `doc-*` roles; the deprecated
-  `doc-biblioentry` and `doc-endnote` are still flagged.
+- **`a11y-aria-valid`** accepts the DPUB-ARIA `doc-*` roles and the Graphics
+  ARIA roles (`graphics-document`, `graphics-object`, `graphics-symbol`, used on
+  SVG icons and charts). The deprecated `doc-biblioentry` and `doc-endnote`
+  are still flagged.
 - **`crawl-canonical-redirect`** asks each hop again with GET when HEAD is
   refused or gets no answer, and reports a page with no canonical as not
   applicable instead of warning.

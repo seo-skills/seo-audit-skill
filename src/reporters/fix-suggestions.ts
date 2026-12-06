@@ -281,7 +281,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'a11y-zoom-disabled': 'Let users zoom: take user-scalable=no and maximum-scale=1 out of the viewport tag',
   'a11y-accesskey-unique': 'Assign each accesskey value to only one element; duplicate accesskeys are ambiguous',
   'a11y-aria-hidden-focusable': 'Remove aria-hidden from elements containing focusable content, or make that content unfocusable',
-  'a11y-aria-valid': 'Fix invalid ARIA roles and misspelled aria-* attributes; use valid WAI-ARIA or digital publishing (doc-*) roles, names and values',
+  'a11y-aria-valid': 'Fix invalid ARIA roles and misspelled aria-* attributes; use valid WAI-ARIA, digital publishing (doc-*) or graphics (graphics-*) roles, names and values',
   'a11y-duplicate-id': 'Make every id attribute unique; duplicate IDs break ARIA references and label associations',
   'a11y-empty-heading': 'Remove empty headings or give them accessible text content',
   'a11y-form-multiple-labels': 'Associate each form control with a single label; remove duplicate labels',

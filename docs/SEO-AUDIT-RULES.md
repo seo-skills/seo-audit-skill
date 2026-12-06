@@ -1096,7 +1096,7 @@ Checks for WCAG compliance, screen reader support, and keyboard navigation.
 | `a11y-axe-language` | Document Language (axe) | 3 (advisory) | warn/fail | Needs `--cwv`. axe-core violations for a valid lang value on html. Serious or critical fails |
 | `a11y-axe-other` | Other Accessibility (axe) | 3 (advisory) | warn/fail | Needs `--cwv`. axe-core violations for every other axe rule no SEOmator rule covers, such as link-in-text-block. Serious or critical fails |
 | `a11y-aria-hidden-focusable` | aria-hidden Not Over Focusable Content | 4 | fail | aria-hidden not on body or wrapping focusable elements |
-| `a11y-aria-valid` | Valid ARIA Roles and Attributes | 5 | fail | ARIA roles exist (WAI-ARIA and the DPUB-ARIA `doc-*` roles) and aria-* attributes are spelled correctly |
+| `a11y-aria-valid` | Valid ARIA Roles and Attributes | 5 | fail | ARIA roles exist (WAI-ARIA, the DPUB-ARIA `doc-*` roles and the Graphics ARIA `graphics-*` roles) and aria-* attributes are spelled correctly |
 | `a11y-accesskey-unique` | Unique Access Keys | 2 | warn | No accesskey assigned to more than one element |
 | `a11y-duplicate-id` | Unique Element IDs | 4 | warn/fail | No ID reused where ARIA or labels reference it |
 | `a11y-empty-heading` | Headings Contain Content | 5 | fail | No heading element is empty or inaccessible |

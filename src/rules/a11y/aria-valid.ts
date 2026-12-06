@@ -35,6 +35,14 @@ const DPUB_ROLES = new Set([
   'doc-pullquote', 'doc-qna', 'doc-subtitle', 'doc-tip', 'doc-toc',
 ]);
 
+/**
+ * Roles from the W3C WAI-ARIA Graphics Module 1.0
+ * (https://www.w3.org/TR/graphics-aria-1.0/), used on SVG icons, charts and
+ * diagrams. Like the DPUB roles, they extend WAI-ARIA and are valid on any
+ * page.
+ */
+const GRAPHICS_ROLES = new Set(['graphics-document', 'graphics-object', 'graphics-symbol']);
+
 /** Roles removed or discouraged in WAI-ARIA 1.2 and DPUB-ARIA 1.1 */
 const DEPRECATED_ROLES = new Set(['directory', 'doc-biblioentry', 'doc-endnote']);
 
@@ -88,7 +96,7 @@ export const ariaValidRule = defineRule({
       for (const role of raw.split(/\s+/)) {
         if (DEPRECATED_ROLES.has(role)) {
           issues.push({ problem: 'deprecated-role', detail: role });
-        } else if (!VALID_ROLES.has(role) && !DPUB_ROLES.has(role)) {
+        } else if (!VALID_ROLES.has(role) && !DPUB_ROLES.has(role) && !GRAPHICS_ROLES.has(role)) {
           issues.push({ problem: 'invalid-role', detail: role });
         }
       }

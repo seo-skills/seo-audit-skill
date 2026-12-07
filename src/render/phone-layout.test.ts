@@ -1,0 +1,121 @@
+/**
+ * The phone-layout probes in a real browser's mobile render, against pages
+ * served on the loopback address. Skipped when no Chromium build can be
+ * launched.
+ */
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import * as http from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { initBrowser, closeBrowser } from '../crawler/playwright-fetcher.js';
+import { Auditor } from '../auditor.js';
+import type { AuditResult, RuleResult } from '../types.js';
+import '../rules/loader.js';
+
+const available = await initBrowser().then(
+  () => true,
+  () => false
+);
+
+const TEXT = 'Readable text for the sample, long enough to count. '.repeat(20);
+const DEVICE_WIDTH = '<meta name="viewport" content="width=device-width, initial-scale=1">';
+const ICON = 'display:inline-block;width:30px;height:30px';
+const ICONS = `<nav><a href="/a" style="${ICON}" aria-label="First"></a><a href="/b" style="${ICON}" aria-label="Second"></a></nav>`;
+const page = (body: string, head = ''): string =>
+  `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Phone fixture</title>${head}</head><body style="margin:0;font:16px/1.5 sans-serif">${body}</body></html>`;
+
+const PAGES: Record<string, string> = {
+  // Small text, an element wider than a phone, and two tiny links side by side
+  '/phone': page(
+    `<p style="font-size:9px">${TEXT}</p><p>Readable text.</p>
+     <div id="wide" style="width:900px;height:20px">wide</div>
+     <nav><a href="/a" style="display:inline-block;width:14px;height:14px;font-size:9px">a</a><a href="/b" style="display:inline-block;width:14px;height:14px;font-size:9px">b</a></nav>`,
+    DEVICE_WIDTH
+  ),
+  // The same 16px text and 30px icon links side by side, once with a
+  // device-width viewport and once without
+  '/fits': page(`<p>${TEXT}</p>${ICONS}`, DEVICE_WIDTH),
+  '/no-viewport': page(`<p>${TEXT}</p>${ICONS}`),
+};
+
+let server: http.Server;
+let origin = '';
+let home = '';
+
+beforeAll(async () => {
+  home = mkdtempSync(join(tmpdir(), 'seomator-phone-'));
+  process.env['SEOMATOR_HOME'] = home;
+  server = http.createServer((req, res) => {
+    const html = PAGES[new URL(req.url ?? '/', 'http://127.0.0.1').pathname];
+    res.writeHead(html ? 200 : 404, { 'content-type': html ? 'text/html; charset=utf-8' : 'text/plain' });
+    res.end(html ?? 'not found');
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+});
+
+afterAll(async () => {
+  await closeBrowser();
+  server.closeAllConnections();
+  server.close();
+  rmSync(home, { recursive: true, force: true });
+});
+
+const find = (result: AuditResult, ruleId: string): RuleResult => {
+  const found = result.categoryResults.flatMap((c) => c.results).find((r) => r.ruleId === ruleId);
+  if (!found) throw new Error(`no result for ${ruleId}`);
+  return found;
+};
+
+const phoneAudit = (path: string) =>
+  new Auditor({ measureCwv: true, mobileParity: true, categories: ['mobile', 'a11y'] }).audit(`${origin}${path}`);
+
+describe.skipIf(!available)('the phone-layout probes', () => {
+  it('report small text, a wide element and crowded targets from a single-page render', async () => {
+    const result = await phoneAudit('/phone');
+    const font = find(result, 'mobile-font-size');
+    expect(font.details?.['measured']).toBe('phone-width render');
+    expect(['warn', 'fail']).toContain(font.status);
+    expect(font.message).toContain('9px');
+
+    const width = find(result, 'mobile-horizontal-scroll');
+    expect(width.status).toBe('fail');
+    expect(width.message).toContain('#wide');
+
+    const taps = find(result, 'a11y-touch-targets');
+    expect(taps.status).toBe('fail');
+    expect(taps.details?.['measured']).toBe('phone-width render');
+  }, 60_000);
+
+  it('pass a page that fits the phone', async () => {
+    const result = await phoneAudit('/fits');
+    for (const id of ['mobile-font-size', 'mobile-horizontal-scroll', 'a11y-touch-targets']) {
+      expect(find(result, id), id).toMatchObject({ status: 'pass', details: { measured: 'phone-width render' } });
+    }
+  }, 60_000);
+
+  it('measure a page without a device-width viewport as the phone shows it, zoomed out', async () => {
+    const result = await phoneAudit('/no-viewport');
+    const font = find(result, 'mobile-font-size');
+    expect(font.status).toBe('fail');
+    expect(font.message).toContain('no device-width viewport');
+    expect(font.details?.['zoom']).toBeLessThan(0.5);
+    // Its content fits its own 980px layout; the missing viewport is the viewport rules' finding
+    const width = find(result, 'mobile-horizontal-scroll');
+    expect(width.status).toBe('pass');
+    expect(width.message).toContain('zoomed out');
+    expect(find(result, 'a11y-touch-targets').status).toBe('fail');
+  }, 60_000);
+
+  it('are not used in a crawl, which keeps the static checks', async () => {
+    const result = await new Auditor({ measureCwv: true, mobileParity: true, categories: ['mobile'] }).auditWithCrawl(
+      `${origin}/phone`,
+      1,
+      1
+    );
+    const font = find(result, 'mobile-font-size');
+    expect(font.details?.['measured']).toBeUndefined();
+  }, 60_000);
+});

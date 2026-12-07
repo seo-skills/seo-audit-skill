@@ -1,5 +1,6 @@
-import type { AuditContext } from '../../types.js';
+import type { AuditContext, RuleResult } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
+import { LEGIBLE_FONT_PX, LEGIBLE_TEXT_SHARE, type FontSizeSample } from '../../render/phone-layout.js';
 
 interface FontIssue {
   /** Element or CSS selector */
@@ -23,6 +24,12 @@ interface FontIssue {
  * - Inline styles with small font-size values
  * - CSS declarations with fixed small font sizes
  * - Line-height values that are too tight
+ *
+ * When the mobile render ran, the rule reads the font size of a sample of
+ * visible text as the phone displays it instead: under 60% of the text at
+ * 12px or more fails, the line Lighthouse's legible-font-size audit drew
+ * (developer.chrome.com/docs/lighthouse/seo/font-size). A page without a
+ * device-width viewport is shown zoomed out, so its text is measured smaller.
  */
 export const fontSizeRule = defineRule({
   id: 'mobile-font-size',
@@ -31,6 +38,9 @@ export const fontSizeRule = defineRule({
   category: 'mobile',
   weight: 15,
   run: (context: AuditContext) => {
+    const measured = judgeMeasured(context);
+    if (measured) return measured;
+
     const { $ } = context;
 
     const issues: FontIssue[] = [];
@@ -203,6 +213,49 @@ export const fontSizeRule = defineRule({
     );
   },
 });
+
+/**
+ * Font sizes as the mobile render computed them, when it ran; null otherwise,
+ * so the rule falls back to reading the source.
+ */
+function judgeMeasured(context: AuditContext): RuleResult | null {
+  const sample = context.mobileProbes?.['fontSizes'] as FontSizeSample | undefined;
+  if (!sample || typeof sample.sampledChars !== 'number' || typeof sample.smallChars !== 'number') return null;
+
+  const legible = sample.sampledChars > 0 ? (sample.sampledChars - sample.smallChars) / sample.sampledChars : 1;
+  const zoom = typeof sample.zoom === 'number' ? sample.zoom : 1;
+  const details = {
+    measured: 'phone-width render',
+    sampledNodes: sample.sampledNodes,
+    sampledChars: sample.sampledChars,
+    smallChars: sample.smallChars,
+    legiblePercent: Math.round(legible * 100),
+    small: sample.small,
+    zoom,
+    threshold: { minPx: LEGIBLE_FONT_PX, legibleShare: LEGIBLE_TEXT_SHARE },
+  };
+  if (sample.sampledChars === 0) {
+    return pass('mobile-font-size', 'No visible text to measure at a phone\'s width', details);
+  }
+  const first = sample.small[0];
+  const example = first ? `, such as "${first.text}" at ${first.fontSize}px in ${first.element}` : '';
+  // Said, because the CSS sizes then look fine and the cause is the viewport
+  const zoomed =
+    zoom < 1 ? ` (the page has no device-width viewport, so the phone shows it at ${Math.round(zoom * 100)}% size)` : '';
+  if (legible < LEGIBLE_TEXT_SHARE) {
+    return fail(
+      'mobile-font-size',
+      `Only ${details.legiblePercent}% of the text is ${LEGIBLE_FONT_PX}px or larger at a phone's width${zoomed}${example}`,
+      details
+    );
+  }
+  if (sample.smallChars > 0) {
+    const share = sample.smallChars / sample.sampledChars;
+    const amount = share < 0.01 ? 'Under 1%' : `${Math.round(share * 100)}%`;
+    return warn('mobile-font-size', `${amount} of the text is under ${LEGIBLE_FONT_PX}px at a phone's width${example}`, details);
+  }
+  return pass('mobile-font-size', `All measured text is ${LEGIBLE_FONT_PX}px or larger at a phone's width`, details);
+}
 
 /**
  * Convert font size to approximate pixel value

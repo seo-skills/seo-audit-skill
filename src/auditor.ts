@@ -610,6 +610,7 @@ export class Auditor {
     let render: PlaywrightFetchResult | undefined;
     let mobileHtml: string | undefined;
     let mobile$: import('cheerio').CheerioAPI | undefined;
+    let mobileProbes: Record<string, unknown> | undefined;
     if (this.options.measureCwv) {
       const fetcher = this.options.browserFetcher ?? fetchPageWithPlaywright;
       try {
@@ -632,6 +633,9 @@ export class Auditor {
               const cheerio = await import('cheerio');
               mobile$ = cheerio.load(mobileHtml);
             }
+            // The phone-layout probes run in this render only; the
+            // mobile-friendly rules read them instead of guessing from source
+            if (mobileResult.probes) mobileProbes = mobileResult.probes;
           } catch (error) {
             rethrowIfAborted(error, this.options.signal);
             // Mobile render failed; parity rules report unmeasured
@@ -663,6 +667,7 @@ export class Auditor {
       context.mobileHtml = mobileHtml;
       context.mobile$ = mobile$;
     }
+    if (mobileProbes) context.mobileProbes = mobileProbes;
 
     // Run all categories
     await this.prepareExternalLinks([context], false);

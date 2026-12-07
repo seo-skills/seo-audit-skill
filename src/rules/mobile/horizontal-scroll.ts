@@ -1,5 +1,6 @@
-import type { AuditContext } from '../../types.js';
+import type { AuditContext, RuleResult } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
+import type { ContentWidth } from '../../render/phone-layout.js';
 
 interface ScrollIssue {
   /** Element description */
@@ -23,6 +24,15 @@ interface ScrollIssue {
  * - Elements with explicit pixel widths > 400px
  * - Pre/code blocks without overflow handling
  * - Iframes with fixed dimensions
+ *
+ * When the mobile render ran, the rule reads the laid-out page instead: the
+ * content is wider than the phone's viewport and the page can scroll
+ * sideways (web.dev, "Responsive web design basics": content should fit
+ * the viewport, because scrolling sideways to see the page is a poor
+ * experience). One pixel over is layout rounding, not a scrolling page.
+ * A page without a device-width viewport is laid out wider than the screen
+ * and shown zoomed out; that is the viewport rules' finding, so this rule
+ * only says so.
  */
 export const horizontalScrollRule = defineRule({
   id: 'mobile-horizontal-scroll',
@@ -31,6 +41,9 @@ export const horizontalScrollRule = defineRule({
   category: 'mobile',
   weight: 15,
   run: (context: AuditContext) => {
+    const measured = judgeMeasured(context);
+    if (measured) return measured;
+
     const { $ } = context;
 
     const issues: ScrollIssue[] = [];
@@ -249,3 +262,36 @@ export const horizontalScrollRule = defineRule({
     );
   },
 });
+
+/**
+ * The page's width as the mobile render laid it out, when it ran; null
+ * otherwise, so the rule falls back to reading the source.
+ */
+function judgeMeasured(context: AuditContext): RuleResult | null {
+  const width = context.mobileProbes?.['contentWidth'] as ContentWidth | undefined;
+  if (!width || typeof width.viewportWidth !== 'number' || typeof width.contentWidth !== 'number') return null;
+
+  const details = { measured: 'phone-width render', ...width };
+  if (width.contentWidth > width.viewportWidth + 1 && !width.clipped) {
+    const widest = width.widest[0] ? `; it reaches past the edge at ${width.widest[0].element}` : '';
+    return fail(
+      'mobile-horizontal-scroll',
+      `The page is ${width.contentWidth}px wide on a ${width.viewportWidth}px phone screen and scrolls sideways${widest}`,
+      details
+    );
+  }
+  if (typeof width.screenWidth === 'number' && width.screenWidth > 0 && width.viewportWidth > width.screenWidth + 1) {
+    return pass(
+      'mobile-horizontal-scroll',
+      `The content fits the page's ${width.viewportWidth}px layout, which a ${width.screenWidth}px phone shows zoomed out because the page has no device-width viewport`,
+      details
+    );
+  }
+  return pass(
+    'mobile-horizontal-scroll',
+    width.contentWidth > width.viewportWidth + 1
+      ? `The page fits a ${width.viewportWidth}px phone screen (wider content is clipped, not scrollable)`
+      : `The page fits a ${width.viewportWidth}px phone screen`,
+    details
+  );
+}

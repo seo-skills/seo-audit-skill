@@ -743,6 +743,13 @@ export interface AuditContext {
   mobileHtml?: string;
   /** Cheerio instance of the mobile-rendered DOM */
   mobile$?: CheerioAPI;
+  /**
+   * Probe results from the mobile render, by probe id: the desktop render's
+   * probes plus the phone-layout ones (`fontSizes`, `contentWidth`,
+   * `tapTargets`; see `render/phone-layout.ts`). Absent when no mobile render
+   * ran, which is every crawl page and every desktop-app run.
+   */
+  mobileProbes?: Record<string, unknown>;
 
   // --- Site graph (present in crawl mode only) ---
 

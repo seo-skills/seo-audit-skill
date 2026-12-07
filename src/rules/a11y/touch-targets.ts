@@ -1,6 +1,7 @@
-import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn } from '../define-rule.js';
+import type { AuditContext, RuleResult } from '../../types.js';
+import { defineRule, pass, warn, fail } from '../define-rule.js';
 import { axeVerdict } from './axe-rules.js';
+import { MIN_TARGET_PX, type TapTargets } from '../../render/phone-layout.js';
 
 interface SmallTarget {
   /** Element description */
@@ -23,6 +24,12 @@ interface SmallTarget {
  *
  * Note: Full touch target analysis requires visual rendering.
  * This provides heuristic detection based on available HTML/CSS.
+ *
+ * With a render, the measured answer is used instead. The mobile render's
+ * tap-target probe comes first: targets laid out at a phone's width and
+ * measured as displayed, held to WCAG 2.2 SC 2.5.8 (24x24 CSS pixels, or
+ * spaced so a 24-pixel circle on each touches no other target). Without a mobile render, axe-core's
+ * `target-size` on the desktop render, which applies the same criterion.
  */
 export const touchTargetsRule = defineRule({
   id: 'a11y-touch-targets',
@@ -31,6 +38,10 @@ export const touchTargetsRule = defineRule({
   category: 'a11y',
   weight: 6,
   run: (context: AuditContext) => {
+    // Laid out at a phone's width, where tap targets matter
+    const phone = judgePhoneTargets(context);
+    if (phone) return phone;
+
     // Rendered with axe: laid-out target sizes, not sizing hints in the source
     const measured = axeVerdict(context, 'a11y-touch-targets', 'target-size', 'touch target size');
     if (measured) return measured;
@@ -146,6 +157,43 @@ export const touchTargetsRule = defineRule({
     );
   },
 });
+
+/**
+ * Tap targets as the mobile render laid them out, when it ran; null
+ * otherwise, so the rule falls back to axe or the source.
+ */
+function judgePhoneTargets(context: AuditContext): RuleResult | null {
+  const taps = context.mobileProbes?.['tapTargets'] as TapTargets | undefined;
+  if (!taps || typeof taps.checked !== 'number' || typeof taps.crowded !== 'number') return null;
+
+  const details = {
+    measured: 'phone-width render',
+    checked: taps.checked,
+    undersized: taps.undersized,
+    crowded: taps.crowded,
+    examples: taps.examples,
+    ...(typeof taps.zoom === 'number' && { zoom: taps.zoom }),
+    wcagReference: `WCAG 2.2 SC 2.5.8 Target Size (Minimum, Level AA): ${MIN_TARGET_PX}x${MIN_TARGET_PX} CSS pixels, or enough space around`,
+  };
+  if (taps.crowded > 0) {
+    const first = taps.examples[0];
+    const example = first ? `, such as ${first.element} (${first.width}x${first.height}px)` : '';
+    const zoomed =
+      typeof taps.zoom === 'number' && taps.zoom < 1
+        ? ` (the page has no device-width viewport, so the phone shows it at ${Math.round(taps.zoom * 100)}% size)`
+        : '';
+    return fail(
+      'a11y-touch-targets',
+      `${taps.crowded} tap target(s) at a phone's width are smaller than ${MIN_TARGET_PX}x${MIN_TARGET_PX}px with another target too close${zoomed}${example}`,
+      details
+    );
+  }
+  return pass(
+    'a11y-touch-targets',
+    `All ${taps.checked} tap target(s) at a phone's width are at least ${MIN_TARGET_PX}x${MIN_TARGET_PX}px or have room around them`,
+    details
+  );
+}
 
 /**
  * Whether a selector's subject (its last compound) is a link or button

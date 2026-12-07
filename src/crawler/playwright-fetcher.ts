@@ -5,7 +5,7 @@ import { chromium, type Browser, type Page, type Request, type Response } from '
 import type { AssetInfo, CoreWebVitals, FailedRequestInfo, RenderDiagnostics } from '../types.js';
 import { getUserAgent, MOBILE_USER_AGENT } from './user-agent.js';
 import { rethrowIfAborted, throwIfAborted } from '../errors.js';
-import { runProbes, type RenderProbe } from '../render/probes.js';
+import { runProbes, MOBILE_RENDER_PROBES, RENDER_PROBES, type RenderProbe } from '../render/probes.js';
 import { unusedFromBlockCoverage, unusedFromCssRanges, type CodeCoverage } from '../render/coverage.js';
 
 /**
@@ -355,7 +355,10 @@ export interface RenderOptions {
   simulateInteraction?: boolean;
   /** Cancels the render: the page is closed and the call rejects */
   signal?: AbortSignal;
-  /** Probes to run after the metrics are read; default every registered probe */
+  /**
+   * Probes to run after the metrics are read. Default: every desktop probe,
+   * or for the mobile render those plus the phone-layout probes.
+   */
   probes?: RenderProbe[];
   /** Collect JavaScript and CSS coverage (default true; never for the mobile render) */
   coverage?: boolean;
@@ -567,7 +570,10 @@ export async function fetchPageWithPlaywright(
     }
 
     // Probes run last, so their work cannot show up in the metrics
-    const probes = await runProbes((script) => page.evaluate(script), options.probes);
+    const probes = await runProbes(
+      (script) => page.evaluate(script),
+      options.probes ?? (options.mobile ? MOBILE_RENDER_PROBES : RENDER_PROBES)
+    );
     const coverage = coverageOn ? await collectCoverage(page).catch(() => undefined) : undefined;
 
     return {

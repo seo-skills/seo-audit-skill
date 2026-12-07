@@ -46,7 +46,70 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-<!-- verdict-diff summary: filled in after the corpus run -->
+- **Measured on 27 recorded sites, 270 pages.** The sites were WordPress,
+  Shopify, Next.js and documentation sites, plus Arabic, Japanese and Russian
+  sites. Each was crawled to 10 pages and replayed with no network, twice
+  through the code before these changes and twice through this release. No
+  result differed between the two runs of one build. These verdicts moved:
+
+  | Rule | Pages worse | Pages better | Other change |
+  |---|---:|---:|---:|
+  | `security-sri` | 0 | 158 | 0 |
+  | `a11y-button-name` | 0 | 52 | 0 |
+  | `core-nosnippet` | 0 | 30 | 0 |
+  | `links-anchor-text` | 0 | 28 | 0 |
+  | `links-orphan-pages` | 0 | 14 | 0 |
+  | `eeat-physical-address` | 1 | 0 | 0 |
+  | `a11y-aria-valid` | 0 | 10 | 0 |
+  | `redirect-broken` | 0 | 5 | 0 |
+  | `crawl-canonical-redirect` | 0 | 1 | 27 |
+  | `links-localhost` | 0 | 1 | 0 |
+  | `links-weak-inbound` | 3 | 0 | 0 |
+  | `core-canonical-header` | 0 | 0 | 270 |
+  | `core-canonical-loop` | 0 | 0 | 270 |
+  | `perf-http2` | 0 | 0 | 270 |
+
+  "Other change" means the result changed kind, not direction:
+  - `core-canonical-header` and `core-canonical-loop` are now advisory notes
+    with their old verdict;
+  - `perf-http2` is not measured without `--render`;
+  - `crawl-canonical-redirect` reports a page with no canonical as not
+    applicable.
+
+  Notes on the rows:
+  - The 3 pages where `links-weak-inbound` now warns are 3 of the 14 where
+    `links-orphan-pages` stopped warning. Each has one linking page.
+  - `eeat-physical-address` now warns on one page of a WordPress site, which
+    had passed on a person's name read as a street ("st" inside a longer
+    word). Every page of a Shopify shop had passed the same way on "st" in
+    "request" and passes now on the street address its footer prints
+    ("Blvd.", read since this release).
+  - `a11y-aria-valid` now passes on 10 pages of one Next.js site. Each had
+    failed only for `role="graphics-symbol"` on SVG icons.
+
+  No other rule moved. `social-tags-in-body` passed on 253 pages and was not
+  measured on the other 17, which have no share tags.
+
+  **Gates.** The runs used `fail_under = 70` and `fail_ci` on 37 of the
+  changed rules that the previous code also has (all but
+  `eeat-physical-address`). One site's exit code changed, from 1 to 0: its 10
+  `a11y-aria-valid` failures were all `graphics-symbol` roles. No other exit
+  code changed. Four `fail_ci` rules failed on fewer pages:
+  - `a11y-aria-valid`: 27 pages on three sites, now 17 on two;
+  - `redirect-broken`: 8 pages on one site, now 3;
+  - `crawl-canonical-redirect`: 1 page, now 0;
+  - `links-localhost`: 1 page, now 0.
+
+  Nothing newly failed a gate. Every site now lists `perf-http2` in
+  `gate.skipped`. No score crossed `fail_under`. `fail_ci` on
+  `social-tags-in-body` changed no gate.
+
+  **Scores.** The overall score rose by 1 on 5 sites and was unchanged on
+  22. Category scores moved both ways:
+  - `security` rose on 16 sites;
+  - `core` fell by 1 or 2 on 12 sites, with no core verdict getting worse,
+    because the two canonical notes passed on most pages and no longer count;
+  - `perf` fell by 1 on the 8 sites where `perf-http2` used to pass.
 
 Rule verdicts changed in this release, so scores use scoring model 6.
 `compare` reads a model-5 audit as measured differently, not as a regression.
@@ -124,8 +187,8 @@ Rule verdicts changed in this release, so scores use scoring model 6.
 
 - **`eeat-physical-address` reads a street word only at the start of a word.**
   "St", "Rd", "Way" and the other street words used to count inside any word,
-  so a footer naming "Pinterest" or a person called "Pendergast" could pass as
-  an address. Such a page now gets the rule's no-address result. On 270
+  so a footer with words like "Pinterest" or "request" could pass as an
+  address. Such a page now gets the rule's no-address result. On 270
   recorded pages from 27 sites this moved one page's verdict; ten others
   matched a false address before and their real one now.
 

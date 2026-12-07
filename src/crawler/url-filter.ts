@@ -227,27 +227,35 @@ export function stripUserinfo(url: string): string {
   }
 }
 
+/** Schemes whose authority a backslash ends, as in the WHATWG URL parser */
+const SPECIAL_SCHEMES = new Set(['http:', 'https:', 'ws:', 'wss:', 'ftp:', 'file:']);
+
 /**
- * `scheme://user:password@`: the credential part of any absolute URL in text.
- *
- * The authority runs to the first `/`, `?`, `#` or `\` (a path delimiter for
- * http and https, per the WHATWG URL Standard), whitespace, `"`, `<` or `>`.
- * The credentials are everything in it up to its LAST `@`, as a URL parser
- * reads them, so `@` and `'` are allowed inside and the greedy run backtracks
- * to the last `@`. The scheme is capped at 32 characters and the match may
- * start inside a longer word: each position then costs at most 32 steps
- * before `://`, which keeps the scan linear on long dotted text.
+ * `scheme://` and the run after it that can belong to the authority: up to
+ * the first `/`, `?`, `#`, whitespace, `"`, `<` or `>`, and never into the
+ * next `scheme://`, so `https://a.example,https://u:p@b.example/` is two URLs.
+ * The scheme is capped at 32 characters and may start inside a longer word,
+ * so each position costs a bounded number of steps and the scan stays linear
+ * on long text. There is no trailing `@` to backtrack to.
  */
-const USERINFO_IN_TEXT = /([a-z][a-z0-9+.-]{0,31}:\/\/)[^\s/?#\\"<>]*@/gi;
+const URL_AUTHORITY_IN_TEXT = /([a-z][a-z0-9+.-]{0,31}:)\/\/((?:(?![a-z][a-z0-9+.-]{0,31}:\/\/)[^\s/?#"<>])*)/gi;
 
 /**
  * Remove the credential part of every absolute URL inside a piece of text:
- * a message, an error, a detail value. `mailto:` addresses have no `//` and
- * are left alone.
+ * a message, an error, a detail value. As a URL parser reads them, the
+ * credentials are everything in the authority up to its LAST `@`, and for
+ * the special schemes a backslash ends the authority (for any other scheme
+ * it is an ordinary character). `mailto:` addresses have no `//` and are
+ * left alone.
  */
 export function redactUserinfo(text: string): string {
   if (!text.includes('@')) return text;
-  return text.replace(USERINFO_IN_TEXT, '$1');
+  return text.replace(URL_AUTHORITY_IN_TEXT, (match, scheme: string, rest: string) => {
+    const cut = SPECIAL_SCHEMES.has(scheme.toLowerCase()) ? rest.indexOf('\\') : -1;
+    const authority = cut === -1 ? rest : rest.slice(0, cut);
+    const at = authority.lastIndexOf('@');
+    return at === -1 ? match : `${scheme}//${rest.slice(at + 1)}`;
+  });
 }
 
 /**

@@ -129,7 +129,16 @@ describe('credentials in URLs', () => {
     expect(redactUserinfo("https://user:pa'ss@host/")).toBe('https://host/');
   });
 
-  it('ends the authority at a backslash, as WHATWG does for http(s)', () => {
+  it('reads a backslash as part of the credentials outside the special schemes', () => {
+    expect(redactUserinfo('foo://user:p\\w@host/')).toBe('foo://host/');
+  });
+
+  it('keeps two URLs apart when the first has no path', () => {
+    expect(redactUserinfo('https://a.example,https://u:p@b.example/')).toBe('https://a.example,https://b.example/');
+    expect(redactUserinfo('https://u:p@a.example,https://v:q@b.example/')).toBe('https://a.example,https://b.example/');
+  });
+
+  it('ends the authority at a backslash for http(s), leaving the rest as written', () => {
     const redacted = redactUserinfo('https://user:pw@host\\@evil/');
     expect(redacted).not.toContain('user');
     expect(redacted).not.toContain('pw');
@@ -151,6 +160,8 @@ describe('credentials in URLs', () => {
       'http://' + '@'.repeat(50_000),
       'a.'.repeat(25_000) + '://' + 'b'.repeat(50_000) + ' @',
       ('x://' + 'y'.repeat(20) + ' ').repeat(4_000) + '@',
+      'https://' + 'a'.repeat(100_000) + '@',
+      'https://' + 'a:'.repeat(50_000) + '@',
     ];
     for (const input of inputs) {
       const started = performance.now();

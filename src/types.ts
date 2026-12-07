@@ -1,4 +1,5 @@
 import type { CheerioAPI } from 'cheerio';
+import type { RobotsSnapshot, RobotsTxtOutcome } from './crawler/robots.js';
 import type { UrlService } from './net/url-service.js';
 import type { ExternalLinkCheck, ExternalLinksExtras } from './site/external-links.js';
 import type { CodeCoverage } from './render/coverage.js';
@@ -446,6 +447,12 @@ export interface SiteContext {
   inboundEdgesByUrl?: Map<string, InboundEdge[]>;
   /** Crawled URL to the URL its redirects ended at, both normalised; only for URLs that redirect */
   redirectTargetByUrl?: Map<string, string>;
+  /**
+   * The origin the crawl stayed on: where the start URL landed when that was
+   * the `www.` form of the same name or its https version, otherwise the
+   * start URL's own. Internal links, robots.txt and the sitemap belong to it.
+   */
+  origin?: string;
 }
 
 /**
@@ -512,6 +519,11 @@ export interface SitePageInfo {
    * it as unknown, never as broken or missing.
    */
   rateLimited?: boolean;
+  /**
+   * The URL redirects in a loop, so there was no page to read. Its
+   * `statusCode` is the 3xx its first hop answered.
+   */
+  redirectLoop?: boolean;
 }
 
 /**
@@ -539,8 +551,23 @@ export interface SchemaNodeSummary {
  * Context passed to each audit rule's run function
  */
 export interface AuditContext {
-  /** The URL being audited */
+  /**
+   * The URL that was requested for this page: the page's identity. Stored
+   * page keys, the redirect rules and comparisons between runs read it.
+   */
   url: string;
+  /**
+   * The URL that served the page, after redirects. Absent when the fetch
+   * recorded none; read it through `finalUrlOf()`, which falls back to `url`.
+   * Comparisons of the page with itself (a self-referencing canonical,
+   * hreflang self-reference, `og:url`) read this, not `url`.
+   */
+  finalUrl?: string;
+  /**
+   * `finalUrl` with the document's `<base href>` applied: what relative
+   * references in the HTML resolve against. Read it through `baseUrlOf()`.
+   */
+  baseUrl?: string;
   /** Raw HTML content of the page */
   html: string;
   /** Cheerio instance for DOM querying */
@@ -578,8 +605,22 @@ export interface AuditContext {
 
   // --- Tier 2: Network-fetched data (optional) ---
 
-  /** robots.txt content for the site (fetched once per audit) */
+  /** robots.txt content for the site (fetched once per audit); absent unless the file was read */
   robotsTxtContent?: string;
+  /**
+   * How the run's robots.txt request ended: `ok`, `absent` (any 4xx except
+   * 429: everything is allowed) or `error` (5xx, 429 after retries, timeout,
+   * network). Absent when the run did not record it, such as a stored crawl
+   * replayed by `seomator analyze`.
+   */
+  robotsTxtStatus?: RobotsTxtOutcome;
+  /** The run's one robots.txt reading, shared by every page (see `RobotsSnapshot`) */
+  robotsTxt?: RobotsSnapshot;
+  /**
+   * Audited as a staging site: a blocking robots.txt and noindex are
+   * intended there. Absent on production runs.
+   */
+  staging?: boolean;
   /** Sitemap XML content (fetched once per audit) */
   sitemapContent?: string;
   /** URLs extracted from sitemap, including nested sitemaps under an index */
@@ -999,6 +1040,22 @@ export interface AuditCoverage {
   failed?: number;
   /** Queued pages never requested: a host was given up, or the time limit hit */
   notFetched?: number;
+  /**
+   * URLs that redirect in a loop: fetched, with no page to audit. Counted in
+   * `attempted` and not in `measured`, as a page that failed to load is.
+   */
+  loops?: number;
+  /** Internal URLs found as links and not crawled because robots.txt disallows them */
+  robotsBlocked?: number;
+  /** The first 50 of those, in the order the crawl found them */
+  robotsBlockedSample?: string[];
+  /**
+   * How the robots.txt request ended, when it did not answer with the file
+   * or a 4xx: the crawl then went ahead as if there were none.
+   */
+  robotsTxtProblem?: { url: string; problem: string };
+  /** Requested URL to the URL that served it, for pages that were redirected */
+  finalUrls?: Record<string, string>;
 }
 
 /**

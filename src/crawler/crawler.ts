@@ -1,15 +1,15 @@
 import * as cheerio from 'cheerio';
-import { fetchPage as defaultFetchPage, createAuditContext, type FetchPageOptions, type FetchResult } from './fetcher.js';
+import { fetchPage as defaultFetchPage, createAuditContext, redirectFailureError, type FetchPageOptions, type FetchResult } from './fetcher.js';
 import { AuditError, rethrowIfAborted, throwIfAborted, waitUnlessAborted } from '../errors.js';
 import type { AssetInfo, AuditContext, CoreWebVitals, DiscoverySource, InboundEdge, RenderDiagnostics, SiteContext, SitePageInfo } from '../types.js';
 import { summarizeSchemaNodes } from '../rules/schema/utils.js';
 import { pageKindFrom } from '../rules/content/page-kind.js';
 import { countWords, extractMainContent } from '../rules/content/utils/text-extractor.js';
-import { UrlFilter, type UrlFilterOptions } from './url-filter.js';
-import { RobotsMatcher } from './robots.js';
+import { UrlFilter, baseUrlOf, stripUserinfo, type UrlFilterOptions } from './url-filter.js';
+import { RobotsMatcher, loadRobotsSnapshot, robotsMatcherFor, type RobotsSnapshot } from './robots.js';
 import { getUserAgent } from './user-agent.js';
 import { DOCUMENT_TITLE } from '../rules/document-title.js';
-import { netFetch, readTextCapped, MAX_PAGE_BYTES } from '../net/fetch.js';
+import { netFetch } from '../net/fetch.js';
 import { createHash } from 'node:crypto';
 import { isNoindex, isNofollow, isPaginatedPage, readCanonical } from '../indexability.js';
 import { shingleText } from '../site/near-duplicates.js';
@@ -151,6 +151,77 @@ export interface CrawlerOptions {
   onWaiting?: (waiting: CrawlWaiting) => void;
   /** Told once, before the first page, when a Crawl-delay applies */
   onCrawlDelay?: (delay: CrawlDelayNotice) => void;
+  /**
+   * Reads robots.txt for the origin the crawl settles on, once. Defaults to
+   * {@link loadRobotsSnapshot}; a caller that already read it (the MCP
+   * preflight) hands its reading back so the file is requested once a run.
+   */
+  loadRobots?: (siteUrl: string) => Promise<RobotsSnapshot>;
+}
+
+/**
+ * Where a crawl's start URL landed, and whether the crawl moved there.
+ *
+ * A start URL that redirects to the `www.` form of the same name (or back),
+ * or from http to the https of the same host, is the same site: the crawl
+ * follows it, and the internal links, robots.txt and Crawl-delay are the
+ * landing origin's. Any other redirect leaves the crawl on the start URL's
+ * host, with a warning, because no public-suffix list decides here which
+ * other hosts belong to one site.
+ */
+export interface CrawlLanding {
+  /** The start URL as requested */
+  requested: string;
+  /** Where its redirects ended */
+  landed: string;
+  /** The origin the crawl kept to */
+  origin: string;
+  /** The crawl moved to the landing origin */
+  adopted: boolean;
+  /** Said when the start URL redirected off the origin and the crawl did not follow */
+  warning?: string;
+}
+
+/**
+ * Whether a crawl that started at `requested` and landed on `landed` moves
+ * to the landing origin: only between a name and its `www.` form, and from
+ * http to https, never the other way and never to another port.
+ */
+export function adoptsLanding(requested: string, landed: string): boolean {
+  let from: URL;
+  let to: URL;
+  try {
+    from = new URL(requested);
+    to = new URL(landed);
+  } catch {
+    return false;
+  }
+  if (from.origin === to.origin) return true;
+  const upgrade = from.protocol === to.protocol || (from.protocol === 'http:' && to.protocol === 'https:');
+  if (!upgrade || from.port !== to.port) return false;
+  const bare = (host: string) => host.toLowerCase().replace(/^www\./, '');
+  return bare(from.hostname) === bare(to.hostname);
+}
+
+/**
+ * Settle where a crawl that starts at `requested` and lands on `landed` lives,
+ * with the warning to give when the start URL redirected off its origin and
+ * the crawl did not follow.
+ */
+export function crawlLanding(requested: string, landed: string): CrawlLanding {
+  const adopted = adoptsLanding(requested, landed);
+  const origin = new URL(adopted ? landed : requested).origin;
+  const offOrigin = new URL(landed).origin !== new URL(requested).origin;
+  return {
+    requested,
+    landed,
+    origin,
+    adopted,
+    ...(offOrigin &&
+      !adopted && {
+        warning: `start URL redirected to ${stripUserinfo(landed)}; the crawl stays on ${stripUserinfo(origin)}; audit ${stripUserinfo(landed)} instead`,
+      }),
+  };
 }
 
 /** The crawl is waiting on a host */
@@ -198,7 +269,16 @@ export interface CrawlReport {
   crawlDelay: CrawlDelayNotice | null;
   /** The crawl stopped at its time limit */
   stoppedByDeadline: boolean;
+  /** URLs that redirect in a loop: fetched, no page to audit */
+  loops?: number;
+  /** Internal URLs found as links that robots.txt kept the crawl from */
+  robotsBlocked?: number;
+  /** The first {@link ROBOTS_BLOCKED_SAMPLE} of them, in the order found, credentials removed */
+  robotsBlockedSample?: string[];
 }
+
+/** How many robots-blocked URLs a report lists */
+export const ROBOTS_BLOCKED_SAMPLE = 50;
 
 /** Per-host scheduling state */
 interface HostState {
@@ -257,6 +337,11 @@ export interface CrawledPage {
   error?: string;
   /** The site was still rate-limiting this page after its retries */
   rateLimited?: boolean;
+  /**
+   * The URL redirects in a loop: there is no page, only the loop. Only
+   * `redirect-loop` is run for it; it counts as attempted, not measured.
+   */
+  redirectLoop?: boolean;
 }
 
 /**
@@ -284,6 +369,12 @@ export class Crawler {
   private urlFilter: UrlFilter;
   /** Built once per crawl from the site's robots.txt; null when not applied. */
   private robots: RobotsMatcher | null = null;
+  /** The crawl's one robots.txt reading, from the origin it settled on */
+  private robotsSnapshot: RobotsSnapshot | null = null;
+  /** Where the start URL landed; set once its fetch answered */
+  private landing: CrawlLanding | null = null;
+  /** Robots-blocked link targets already counted */
+  private robotsBlockedSeen = new Set<string>();
   private hosts = new Map<string, HostState>();
   /** Requests made per URL, for the rate-limit retry budget */
   private attempts = new Map<string, number>();
@@ -299,12 +390,25 @@ export class Crawler {
       abandonedHosts: [],
       crawlDelay: null,
       stoppedByDeadline: false,
+      loops: 0,
+      robotsBlocked: 0,
+      robotsBlockedSample: [],
     };
   }
 
   /** What the last crawl could not do */
   getReport(): CrawlReport {
     return this.report;
+  }
+
+  /** The last crawl's robots.txt reading; null before its start page answered */
+  getRobotsSnapshot(): RobotsSnapshot | null {
+    return this.robotsSnapshot;
+  }
+
+  /** Where the last crawl's start URL landed; null before it answered */
+  getLanding(): CrawlLanding | null {
+    return this.landing;
   }
 
   private hostOf(url: string): string {
@@ -356,6 +460,7 @@ export class Crawler {
       deadline: options.deadline,
       onWaiting: options.onWaiting,
       onCrawlDelay: options.onCrawlDelay,
+      loadRobots: options.loadRobots,
     };
 
     // Initialize URL filter with provided options
@@ -363,30 +468,49 @@ export class Crawler {
   }
 
   /**
-   * Fetch and parse the site's robots.txt once per crawl.
+   * Settle where the crawl lives, once the start URL has answered: the
+   * landing origin when the redirect stayed within the site (see
+   * {@link adoptsLanding}), else the start URL's. Then read that origin's
+   * robots.txt, once, and apply its Crawl-delay.
    *
-   * A site with no robots.txt, or one that cannot be reached, permits
-   * everything — the same posture every other crawler takes.
+   * A robots.txt that is missing (4xx) or could not be read (5xx, timeout)
+   * permits everything here, the same posture every other crawler takes;
+   * the rules that judge robots.txt targets tell the two apart.
    */
-  private async loadRobots(startUrl: string): Promise<void> {
-    this.robots = null;
-    if (!this.options.respectRobots) return;
-
-    const signal = this.options.signal;
-    try {
-      const robotsUrl = new URL('/robots.txt', startUrl).href;
-      const timeout = AbortSignal.timeout(this.options.timeout);
-      const response = await netFetch(robotsUrl, {
-        headers: { 'User-Agent': getUserAgent() },
-        signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
-      });
-      if (!response.ok) return;
-      this.robots = new RobotsMatcher(await readTextCapped(response, MAX_PAGE_BYTES), getUserAgent());
-    } catch (error) {
-      // Unreachable robots.txt is not a reason to refuse to crawl — but a
-      // cancelled one is a cancelled crawl.
-      rethrowIfAborted(error, signal);
+  private async settleOrigin(startUrl: string, landed: string): Promise<void> {
+    this.landing = crawlLanding(startUrl, landed);
+    const { origin, adopted } = this.landing;
+    this.hostname = new URL(origin).hostname;
+    // The page the start URL landed on is the start page: a link to it is
+    // not a new page to fetch
+    if (adopted) {
+      const landedKey = this.normalizeUrl(landed);
+      if (!this.visited.has(landedKey)) {
+        this.visited.add(landedKey);
+        this.depthByUrl.set(landedKey, 0);
+      }
     }
+
+    // A crawler that ignores robots.txt and was handed no reader has no use
+    // for the file; an audit always hands one, since its rules read it
+    if (!this.options.loadRobots && !this.options.respectRobots) return;
+    const load =
+      this.options.loadRobots ??
+      ((siteUrl: string) =>
+        loadRobotsSnapshot(siteUrl, {
+          timeoutMs: this.options.timeout,
+          ...(this.options.signal && { signal: this.options.signal }),
+          ...(this.options.maxRetryAfterMs !== undefined && { maxRetryAfterMs: this.options.maxRetryAfterMs }),
+          ...(this.options.backoffBaseMs !== undefined && { backoffBaseMs: this.options.backoffBaseMs }),
+        }));
+    this.robotsSnapshot = await load(origin);
+    this.robots = this.options.respectRobots ? robotsMatcherFor(this.robotsSnapshot, getUserAgent()) : null;
+    this.applyCrawlDelay(origin);
+    // The start page was requested before the delay was known: the next
+    // request to this host still waits the delay out after it
+    const host = new URL(origin).host;
+    const hostDelay = Math.max(this.options.perHostDelayMs ?? 0, this.crawlDelayMs);
+    if (hostDelay > 0) this.nextHostSlot.set(host, Math.max(this.nextHostSlot.get(host) ?? 0, Date.now() + hostDelay));
   }
 
   /**
@@ -422,17 +546,20 @@ export class Crawler {
       this.options.concurrency = concurrency;
     }
 
-    // Extract hostname from start URL
+    // The start URL's host, until the start page answers and the crawl
+    // settles on where it landed (see settleOrigin)
     try {
       const url = new URL(startUrl);
       this.hostname = url.hostname;
     } catch {
       throw new Error(`Invalid start URL: ${startUrl}`);
     }
+    this.robots = null;
+    this.robotsSnapshot = null;
+    this.landing = null;
+    this.robotsBlockedSeen.clear();
 
     throwIfAborted(this.options.signal);
-    await this.loadRobots(startUrl);
-    this.applyCrawlDelay(startUrl);
 
     // Normalize and add start URL to queue
     const normalizedStart = this.normalizeUrl(startUrl);
@@ -453,7 +580,7 @@ export class Crawler {
   /**
    * Honour the site's Crawl-delay, capped, and say what it will cost.
    *
-   * Applied to the entry host only: the crawl stays on that host, and the
+   * Applied to the crawl's host only: the crawl stays on that host, and the
    * delay is the site's request about its own server.
    */
   private applyCrawlDelay(startUrl: string): void {
@@ -656,6 +783,7 @@ export class Crawler {
       try {
         fetchResult = await this.options.fetchPage!(url, this.options.timeout, {
           trackRedirects: true,
+          keepRedirectFailure: true,
           ...(this.options.signal && { signal: this.options.signal }),
         });
       } catch (error) {
@@ -671,6 +799,26 @@ export class Crawler {
           error: error instanceof Error ? error.message : 'Unknown error',
         });
         this.noteFailure(host);
+        return;
+      }
+
+      // Redirects that never reach a page. At the start URL there is nothing
+      // to crawl from, so the run stops naming the loop; anywhere else the
+      // loop is a finding about that URL, and the crawl goes on.
+      if (fetchResult.redirectFailure) {
+        if (url === this.entryUrl) throw redirectFailureError(url, fetchResult.redirectFailure);
+        if (fetchResult.redirectFailure.kind === 'too-many') {
+          this.results.push({
+            url,
+            context: this.createEmptyContext(url),
+            error: `${url} exceeded the redirect limit`,
+          });
+          this.noteFailure(host);
+          return;
+        }
+        this.report.loops = (this.report.loops ?? 0) + 1;
+        this.results.push({ url, context: createAuditContext(url, fetchResult, {}), redirectLoop: true });
+        this.noteSuccess(host);
         return;
       }
 
@@ -704,6 +852,12 @@ export class Crawler {
       if (fetchResult.statusCode >= 500) this.noteFailure(host);
       else this.noteSuccess(host);
 
+      // The start page answered: settle the crawl's origin, robots.txt and
+      // Crawl-delay before any of its links is queued
+      if (url === this.entryUrl && !this.landing) {
+        await this.settleOrigin(url, fetchResult.finalUrl ?? fetchResult.redirectChain?.at(-1)?.url ?? url);
+      }
+
       // Render in a browser if a renderer was provided
       let render: PageRenderResult | undefined;
       if (this.options.renderPage) {
@@ -715,8 +869,9 @@ export class Crawler {
         }
       }
 
-      // Create audit context
-      const context = createAuditContext(url, fetchResult, render?.cwv ?? {});
+      // Create audit context. Internal means the crawl's host, which is not
+      // the page's own when the start URL redirected off the site.
+      const context = createAuditContext(url, fetchResult, render?.cwv ?? {}, { originHost: this.hostname });
       if (this.options.signal) {
         context.signal = this.options.signal;
       }
@@ -806,6 +961,7 @@ export class Crawler {
 
     return {
       entryUrl: this.entryUrl,
+      ...(this.landing && { origin: this.landing.origin }),
       pageCount,
       depthByUrl: this.depthByUrl,
       inboundLinksByUrl,
@@ -820,9 +976,18 @@ export class Crawler {
 
   /** One crawled page's record, with this crawl's robots.txt answer */
   private buildPageInfo(page: CrawledPage): SitePageInfo {
-    // Best-effort: the matcher exists only when respectRobots is on and
-    // robots.txt was reachable, so "unknown" is reported as false.
+    // Best-effort: the matcher exists only when respectRobots is on, so
+    // "unknown" is reported as false.
     return buildSitePageInfo(page, this.robots ? !this.robots.isAllowed(page.url) : false);
+  }
+
+  /** Count an internal link target robots.txt keeps the crawl from, once */
+  private noteRobotsBlocked(normalizedUrl: string): void {
+    if (this.robotsBlockedSeen.has(normalizedUrl)) return;
+    this.robotsBlockedSeen.add(normalizedUrl);
+    this.report.robotsBlocked = (this.report.robotsBlocked ?? 0) + 1;
+    const sample = (this.report.robotsBlockedSample ??= []);
+    if (sample.length < ROBOTS_BLOCKED_SAMPLE) sample.push(stripUserinfo(normalizedUrl));
   }
 
   /**
@@ -869,8 +1034,9 @@ export class Crawler {
         continue;
       }
 
-      // Respect the site's robots.txt, which until now was ignored entirely.
+      // Respect the site's robots.txt, and say how many it kept out
       if (this.robots && !this.robots.isAllowed(normalizedUrl)) {
+        this.noteRobotsBlocked(normalizedUrl);
         continue;
       }
 
@@ -900,7 +1066,7 @@ export class Crawler {
     const canonicalHref = context.$('link[rel="canonical"]').first().attr('href');
     if (canonicalHref !== undefined) {
       try {
-        const canonicalUrl = new URL(canonicalHref, context.url).href;
+        const canonicalUrl = new URL(canonicalHref, baseUrlOf(context)).href;
         if (this.isHttpSameDomain(canonicalUrl) && !this.isNonHtmlResource(canonicalUrl)) {
           const normalizedCanonical = this.normalizeUrl(canonicalUrl);
           this.recordDiscoverySource(normalizedCanonical, 'canonical');
@@ -1070,7 +1236,7 @@ export class Crawler {
     const host = this.hostOf(url);
     const state = this.hostState(host);
     const delay = this.options.delayMs ?? 0;
-    const crawlDelay = host === this.hostOf(this.entryUrl) ? this.crawlDelayMs : 0;
+    const crawlDelay = this.landing && host === new URL(this.landing.origin).host ? this.crawlDelayMs : 0;
     const hostDelay = Math.max(this.options.perHostDelayMs ?? 0, crawlDelay) + state.extraDelayMs;
 
     if (delay > 0 || hostDelay > 0) await this.reserveSlot(host, delay, hostDelay);
@@ -1111,8 +1277,15 @@ export class Crawler {
  * fetches. Errored pages carry an empty context, so parsing them yields the
  * defaults with `statusCode: 0`.
  */
-export function buildSitePageInfo(page: Pick<CrawledPage, 'url' | 'context' | 'rateLimited'>, disallowed: boolean): SitePageInfo {
+export function buildSitePageInfo(page: Pick<CrawledPage, 'url' | 'context' | 'rateLimited' | 'redirectLoop'>, disallowed: boolean): SitePageInfo {
   const { $, headers, statusCode } = page.context;
+
+  // A loop has no page. It keeps the status its first hop answered (a 3xx),
+  // never 0, which the sitemap rules read as a fetch that timed out
+  if (page.redirectLoop) {
+    const statusCode = page.context.redirectChain?.[0]?.statusCode ?? 0;
+    return { statusCode, noindex: false, nofollow: false, disallowed, hreflangOut: {}, redirectLoop: true };
+  }
 
   const info: SitePageInfo = {
     statusCode,
@@ -1125,7 +1298,13 @@ export function buildSitePageInfo(page: Pick<CrawledPage, 'url' | 'context' | 'r
 
   // One classifier for every reader of indexability: the score caps, these
   // records and the cross-page checks built on them.
-  const page$ = { $, headers, url: page.url };
+  const page$ = {
+    $,
+    headers,
+    url: page.url,
+    ...(page.context.finalUrl !== undefined && { finalUrl: page.context.finalUrl }),
+    ...(page.context.baseUrl !== undefined && { baseUrl: page.context.baseUrl }),
+  };
   const canonical = readCanonical(page$);
   if (canonical !== undefined) info.canonical = canonical;
   info.noindex = isNoindex(page$);
@@ -1137,7 +1316,7 @@ export function buildSitePageInfo(page: Pick<CrawledPage, 'url' | 'context' | 'r
     const href = $(el).attr('href');
     if (!code || !href) return;
     try {
-      info.hreflangOut[code] = new URL(href, page.url).href;
+      info.hreflangOut[code] = new URL(href, baseUrlOf(page.context)).href;
     } catch {
       // An unresolvable hreflang target is a per-page finding, not recorded here.
     }
@@ -1182,39 +1361,102 @@ export function createCrawler(options?: Partial<CrawlerOptions>): Crawler {
 }
 
 /**
+ * Where a start URL's redirects lead, without downloading any page: each hop
+ * is asked with GET and its body dropped unread. Stops at the first answer
+ * that is not a redirect, at a URL already seen, or after 20 hops.
+ *
+ * @returns The last URL reached; the start URL when nothing answered
+ */
+export async function traceStartUrl(startUrl: string, timeout = 10_000, signal?: AbortSignal): Promise<string> {
+  const seen = new Set<string>();
+  let url = startUrl;
+  for (let hop = 0; hop < 20 && !seen.has(url); hop++) {
+    seen.add(url);
+    throwIfAborted(signal);
+    let location: string | null;
+    try {
+      const timer = AbortSignal.timeout(timeout);
+      const response = await netFetch(url, {
+        redirect: 'manual',
+        headers: { 'User-Agent': getUserAgent() },
+        signal: signal ? AbortSignal.any([signal, timer]) : timer,
+      });
+      await response.body?.cancel().catch(() => {});
+      location = response.status >= 300 && response.status < 400 ? response.headers.get('location') : null;
+    } catch (error) {
+      rethrowIfAborted(error, signal);
+      return url;
+    }
+    if (!location) return url;
+    try {
+      url = new URL(location, url).href;
+    } catch {
+      return url;
+    }
+  }
+  return url;
+}
+
+/** The Crawl-delay notice a crawl of `maxPages` pages would send, from its robots.txt */
+export function crawlDelayNotice(
+  robots: RobotsSnapshot,
+  maxPages: number,
+  perHostDelayMs = 0
+): CrawlDelayNotice | null {
+  const seconds = robotsMatcherFor(robots, getUserAgent()).crawlDelaySeconds;
+  if (seconds === undefined || seconds <= 0) return null;
+  const requestedMs = Math.round(seconds * 1000);
+  const delayMs = Math.min(requestedMs, MAX_CRAWL_DELAY_MS);
+  return {
+    host: new URL(robots.origin).host,
+    delayMs,
+    requestedMs,
+    capped: requestedMs > delayMs,
+    projectedMs: Math.max(delayMs, perHostDelayMs) * Math.max(0, maxPages - 1),
+  };
+}
+
+/** What a crawl will start from, read before it starts */
+export interface CrawlPreflight {
+  /**
+   * Where the start URL lands and whether a crawl would follow it. Null when
+   * the start origin's own Crawl-delay already ruled the crawl out, so no
+   * page was requested to find out.
+   */
+  landing: CrawlLanding | null;
+  /** The robots.txt the estimate read: hand it to the run so it is read once */
+  robots: RobotsSnapshot;
+  /** The Crawl-delay notice, or null when no delay applies */
+  notice: CrawlDelayNotice | null;
+}
+
+/**
  * What a crawl's Crawl-delay will cost, before the crawl starts.
  *
- * Reads the site's robots.txt the way the crawl will and projects the
- * duration at `maxPages`. For callers that must decide up front whether the
- * crawl fits their time budget (an agent cannot wait 28 hours for an answer).
- *
- * @returns The notice the crawl would send, or null when no delay applies
+ * Reads the start origin's robots.txt first. When its Crawl-delay already
+ * puts `maxPages` past `budgetMs`, that is the answer, and no page has been
+ * requested. Otherwise it follows the start URL to the origin the crawl will
+ * settle on (see {@link adoptsLanding}) and, when that is another origin,
+ * reads its robots.txt instead: that file governs the crawl. For callers
+ * that must decide up front whether the crawl fits their time budget (an
+ * agent cannot wait 28 hours for an answer).
  */
-export async function projectCrawlDelay(
+export async function preflightCrawl(
   startUrl: string,
   maxPages: number,
-  perHostDelayMs = 0,
-  timeout = 10_000
-): Promise<CrawlDelayNotice | null> {
-  try {
-    const response = await netFetch(new URL('/robots.txt', startUrl).href, {
-      headers: { 'User-Agent': getUserAgent() },
-      signal: AbortSignal.timeout(timeout),
-    });
-    if (!response.ok) return null;
-    const robots = new RobotsMatcher(await readTextCapped(response, MAX_PAGE_BYTES), getUserAgent());
-    const seconds = robots.crawlDelaySeconds;
-    if (seconds === undefined || seconds <= 0) return null;
-    const requestedMs = Math.round(seconds * 1000);
-    const delayMs = Math.min(requestedMs, MAX_CRAWL_DELAY_MS);
-    return {
-      host: new URL(startUrl).host,
-      delayMs,
-      requestedMs,
-      capped: requestedMs > delayMs,
-      projectedMs: Math.max(delayMs, perHostDelayMs) * Math.max(0, maxPages - 1),
-    };
-  } catch {
-    return null;
+  options: { perHostDelayMs?: number; timeout?: number; signal?: AbortSignal; budgetMs?: number } = {}
+): Promise<CrawlPreflight> {
+  const { perHostDelayMs = 0, timeout = 10_000, signal, budgetMs } = options;
+  const read = (origin: string) => loadRobotsSnapshot(origin, { timeoutMs: timeout, ...(signal && { signal }) });
+  const startOrigin = new URL(startUrl).origin;
+  let robots = await read(startOrigin);
+  let notice = crawlDelayNotice(robots, maxPages, perHostDelayMs);
+  if (budgetMs !== undefined && notice && notice.projectedMs > budgetMs) return { landing: null, robots, notice };
+
+  const landing = crawlLanding(startUrl, await traceStartUrl(startUrl, timeout, signal));
+  if (landing.origin !== startOrigin) {
+    robots = await read(landing.origin);
+    notice = crawlDelayNotice(robots, maxPages, perHostDelayMs);
   }
+  return { landing, robots, notice };
 }

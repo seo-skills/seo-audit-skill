@@ -414,20 +414,23 @@ export async function getText(
  * run, so a hop many links share (`/old` to `/new`) is one request.
  *
  * Same result as `fetchUrlWithRedirects`: status 0 for no answer, and for a
- * chain longer than `maxRedirects`.
+ * chain longer than `maxRedirects`. A hop back to a URL already in the chain
+ * stops there with `loop: true`: the chain ends with the repeated URL.
  */
 export async function redirectChain(
   context: { url: string; urls?: UrlService; signal?: AbortSignal },
   url: string,
   maxRedirects = 5
-): Promise<{ finalUrl: string; statusCode: number; redirectCount: number; chain: string[] }> {
+): Promise<{ finalUrl: string; statusCode: number; redirectCount: number; chain: string[]; loop?: true }> {
   const urls = urlServiceFor(context);
   const chain = [url];
   let current = url;
   for (let hops = 0; hops < maxRedirects; hops++) {
     const info = await urls.get(current, { method: 'HEAD', followRedirects: false });
     if (info.status >= 300 && info.status < 400 && info.location) {
+      const repeated = chain.includes(info.location);
       chain.push(info.location);
+      if (repeated) return { finalUrl: info.location, statusCode: info.status, redirectCount: hops + 1, chain, loop: true };
       current = info.location;
       continue;
     }

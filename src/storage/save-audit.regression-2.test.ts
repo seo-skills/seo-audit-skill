@@ -85,3 +85,33 @@ describe('a stored single-page audit', () => {
     expect(coverageLine(stored)).toBeNull();
   });
 });
+
+describe('a stored crawl keeps its coverage notes', () => {
+  it('reads back loops, robots.txt exclusions, a robots.txt problem, final URLs and the start-URL warning, without credentials', () => {
+    const live = crawl('completed', {
+      attempted: 3,
+      measured: 2,
+      rateLimited: 0,
+      failed: 0,
+      notFetched: 0,
+      loops: 1,
+      robotsBlocked: 2,
+      robotsBlockedSample: ['https://user:pass@site.test/private?x=1', 'https://site.test/admin'],
+      robotsTxtProblem: { url: 'https://site.test/robots.txt', problem: 'HTTP 503' },
+      finalUrls: { 'https://site.test/': 'https://www.site.test/' },
+    });
+    live.extras = { crawl: { startUrlWarning: 'start URL redirected to https://b.test/; the crawl stays on https://site.test; audit https://b.test/ instead' } };
+    const stored = storedCopy(live);
+    expect(stored.coverage).toMatchObject({
+      loops: 1,
+      robotsBlocked: 2,
+      robotsBlockedSample: ['https://site.test/private?x=1', 'https://site.test/admin'],
+      robotsTxtProblem: { url: 'https://site.test/robots.txt', problem: 'HTTP 503' },
+      finalUrls: { 'https://site.test/': 'https://www.site.test/' },
+    });
+    expect((stored.extras?.crawl as { startUrlWarning?: string } | undefined)?.startUrlWarning).toContain('start URL redirected');
+    expect(coverageLine(stored)).toBe(
+      'Measured 2 of 3 pages · Redirect loops: 1 · Robots.txt: 2 linked URLs not crawled · robots.txt returned 503: crawled as if absent; robots checks not measured'
+    );
+  });
+});

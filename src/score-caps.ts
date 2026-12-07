@@ -24,7 +24,8 @@ import type { AuditContext, AuditResult, ScoreCap } from './types.js';
 import { isNoindex } from './indexability.js';
 import { DOCUMENT_TITLE } from './rules/document-title.js';
 import { extractMainContent, countWords } from './rules/content/utils/text-extractor.js';
-import { RobotsMatcher } from './crawler/robots.js';
+import { judgeAgainstRobots, onOrigin, robotsSnapshotOf } from './crawler/robots.js';
+import { finalUrlOf } from './crawler/url-filter.js';
 
 /** What the caps decide on, read once from the fetched page */
 export interface PageFacts {
@@ -72,12 +73,16 @@ function isAppShell($: AuditContext['$']): boolean {
  * HTML and headers, which Google reads before it decides to render.
  */
 export function readPageFacts(context: AuditContext): PageFacts {
-  const { $, url } = context;
+  const { $ } = context;
   const page = context.rendered$ ?? $;
   const unread = !context.rendered$ && isAppShell($);
+  // Judged where the page was served from, against the run's one reading of
+  // robots.txt; a page served from another origin is not that file's to judge
+  const robots = robotsSnapshotOf(context);
+  const served = finalUrlOf(context);
   return {
     noindex: isNoindex(context),
-    robotsDisallowed: !new RobotsMatcher(context.robotsTxtContent ?? '', 'Googlebot').isAllowed(url),
+    robotsDisallowed: robots !== undefined && onOrigin(served, robots.origin) && !judgeAgainstRobots(robots, served, 'Googlebot').allowed,
     hasTitle: page(DOCUMENT_TITLE).first().text().trim().length > 0,
     mainContentWords: unread ? null : countWords(extractMainContent(page)),
   };

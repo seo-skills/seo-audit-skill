@@ -40,7 +40,8 @@ import { getAuditsDatabase, getGlobalDir } from '../storage/index.js';
 import { compareStored, getAuditDetail, listAudits } from '../dashboard/queries.js';
 import { policyForTarget, resolvesPublic, runWithNetPolicy } from '../net/policy.js';
 import { toUrlFilterOptions } from '../config/url-filter-options.js';
-import { projectCrawlDelay } from '../crawler/crawler.js';
+import { preflightCrawl, type CrawlPreflight } from '../crawler/crawler.js';
+import { stripUserinfo } from '../crawler/url-filter.js';
 import { isBlockedAddress } from '../net/address.js';
 import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
@@ -159,6 +160,12 @@ function summarize(outcome: RunOutcome) {
         rateLimited: result.coverage.rateLimited ?? 0,
         failed: result.coverage.failed ?? 0,
         notFetched: result.coverage.notFetched ?? 0,
+        ...(result.coverage.loops && { loops: result.coverage.loops }),
+        ...(result.coverage.robotsBlocked && {
+          robotsBlocked: result.coverage.robotsBlocked,
+          robotsBlockedSample: result.coverage.robotsBlockedSample ?? [],
+        }),
+        ...(result.coverage.robotsTxtProblem && { robotsTxtProblem: result.coverage.robotsTxtProblem }),
       },
     }),
     ...(result.scoreCap && { scoreCap: result.scoreCap }),
@@ -314,16 +321,28 @@ export function createMcpServer(options: McpServerOptions): McpServer {
           if (refused) return failure(refused);
         }
 
-        // A Crawl-delay that cannot fit the time budget is refused up front,
-        // with both ways out, rather than started and cut off.
+        // A crawl settles where its start URL lands (the `www.` form or the
+        // https of the same name); that origin's robots.txt is read once here
+        // and handed to the run. A Crawl-delay that cannot fit the time budget
+        // is refused up front, with both ways out, rather than started and cut off.
         const durationS = maxDurationS ?? SESSION_MAX_DURATION_MS / 1000;
         const honourDelay = (respectCrawlDelay ?? true) && loaded.config.crawler.respect_crawl_delay;
-        if (crawl && honourDelay) {
+        let preflight: CrawlPreflight | null = null;
+        if (crawl) {
           const pages = Math.min(maxPages ?? RUN_LIMITS.maxPages.fallback, RUN_LIMITS.maxPages.max);
           const policy = await policyForTarget(parsed.href, options.allowPrivate ? 'open' : 'strict', options.allowHosts);
-          const notice = await runWithNetPolicy(policy, () =>
-            projectCrawlDelay(parsed.href, pages, loaded.config.crawler.per_host_delay_ms)
-          );
+          try {
+            preflight = await runWithNetPolicy(policy, () =>
+              preflightCrawl(parsed.href, pages, {
+                perHostDelayMs: loaded.config.crawler.per_host_delay_ms,
+                ...(honourDelay && { budgetMs: durationS * 1000 }),
+              })
+            );
+          } catch {
+            // The run itself says what could not be reached
+          }
+          if (preflight?.landing?.warning) warnings.push(preflight.landing.warning);
+          const notice = honourDelay ? preflight?.notice : null;
           if (notice && notice.projectedMs > durationS * 1000) {
             return failure({
               code: 'crawl-too-slow',
@@ -357,6 +376,7 @@ export function createMcpServer(options: McpServerOptions): McpServer {
             respectRobots: loaded.config.crawler.respect_robots,
             externalLinks: externalLinksOptions(loaded.config),
             custom: loaded.config.custom,
+            ...(preflight && { robotsSnapshot: preflight.robots }),
           },
           ruleOverrides: loaded.config.rules.override,
         });
@@ -398,7 +418,7 @@ export function createMcpServer(options: McpServerOptions): McpServer {
       runId,
       state: record.outcome ? 'completed' : record.failure ? (state.status === 'cancelled' ? 'cancelled' : 'failed') : stateName(state),
       phase: state.phase,
-      url: state.url,
+      url: state.url ? stripUserinfo(state.url) : state.url,
       startedAt: state.startedAt,
       finishedAt: state.finishedAt,
       progress: {

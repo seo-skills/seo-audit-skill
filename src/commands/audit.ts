@@ -24,6 +24,7 @@ import type { OutputConfig } from '../config/schema.js';
 import type { AuditResult } from '../types.js';
 import { AuditAbortedError, classifyError } from '../errors.js';
 import { setUserAgent } from '../crawler/user-agent.js';
+import { stripUserinfo } from '../crawler/url-filter.js';
 import { saveReport, createReport, saveAuditToDatabase, getAuditsDbPath } from '../storage/index.js';
 import { resolvePersistence, SAVE_DEPRECATION_NOTICE } from './persistence.js';
 import { assertRunnableConfig, externalLinksOptions } from './run-config.js';
@@ -254,8 +255,15 @@ export function formatDuration(ms: number): string {
 export function crawlWarnings(result: AuditResult, minCoverage: number): string[] {
   const warnings: string[] = [];
   const crawl = result.extras?.['crawl'] as
-    | { rateLimitedHosts?: Array<{ host: string; pages: number; lastRetryAfterS: number | null }>; abandonedHosts?: string[]; stoppedByDeadline?: boolean }
+    | {
+        rateLimitedHosts?: Array<{ host: string; pages: number; lastRetryAfterS: number | null }>;
+        abandonedHosts?: string[];
+        stoppedByDeadline?: boolean;
+        startUrlWarning?: string;
+      }
     | undefined;
+  // First: it says the crawl may have covered another site than the one meant
+  if (crawl?.startUrlWarning) warnings.push(crawl.startUrlWarning);
   for (const host of crawl?.rateLimitedHosts ?? []) {
     const suggested = Math.max(1000, (host.lastRetryAfterS ?? 2) * 1000);
     warnings.push(
@@ -291,6 +299,9 @@ export function isDocumentFormat(outputFormat: string): boolean {
 }
 
 export async function runAudit(url: string, options: AuditOptions): Promise<void> {
+  // What the terminal, the reports and the errors show: the URL without any
+  // `user:password@`, which is never printed or stored
+  const shownUrl = stripUserinfo(url);
   const isCrawlMode = options.crawl;
   const isVerbose = options.verbose;
   // The browser render is opt-in. One resolver for the CLI and the dashboard,
@@ -338,7 +349,7 @@ export async function runAudit(url: string, options: AuditOptions): Promise<void
     // never fires.
     configWarnings = assertRunnableConfig(loaded.config, loaded.configPath, { categories: selectedCategories });
   } catch (error) {
-    reportAuditError(error, url, isDocumentFormat(cliFormat), cliFormat === 'json');
+    reportAuditError(error, shownUrl, isDocumentFormat(cliFormat), cliFormat === 'json');
     return;
   }
   const { config, configPath } = loaded;
@@ -409,7 +420,7 @@ export async function runAudit(url: string, options: AuditOptions): Promise<void
     // Show banner (only for console output)
     if (outputFormat === 'console') {
       renderBanner({
-        url,
+        url: shownUrl,
         configPath: configPath ?? undefined,
         maxPages: config.crawler.max_pages,
         crawlMode: isCrawlMode,
@@ -420,7 +431,7 @@ export async function runAudit(url: string, options: AuditOptions): Promise<void
     const startTime = Date.now();
 
     // Start progress display
-    progress.start(url);
+    progress.start(shownUrl);
 
     // Create auditor with options and callbacks
     const auditor = new Auditor({
@@ -518,7 +529,7 @@ export async function runAudit(url: string, options: AuditOptions): Promise<void
     if (persistence.legacyJson) {
       const report = createReport(
         '', // No crawl ID for inline audits
-        url,
+        shownUrl,
         config.project.name || 'default',
         config,
         result.overallScore,
@@ -632,13 +643,13 @@ export async function runAudit(url: string, options: AuditOptions): Promise<void
       } else if (isJsonMode) {
         console.log(JSON.stringify({ error: true, code: 'aborted', message: 'Audit cancelled' }, null, 2));
       } else {
-        console.log(renderLlmError({ url, code: 'aborted', message: 'Audit cancelled' }));
+        console.log(renderLlmError({ url: shownUrl, code: 'aborted', message: 'Audit cancelled' }));
       }
       process.exitCode = 130;
       return;
     }
 
-    reportAuditError(error, url, isMachineMode, isJsonMode);
+    reportAuditError(error, shownUrl, isMachineMode, isJsonMode);
   } finally {
     process.off('SIGINT', onInterrupt);
     process.off('SIGTERM', onInterrupt);

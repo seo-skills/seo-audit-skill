@@ -6,6 +6,13 @@
  * crawl would happily fetch paths the site had asked crawlers to stay out of.
  */
 
+import { netFetch, readTextCapped, MAX_PAGE_BYTES } from '../net/fetch.js';
+import { getUserAgent } from './user-agent.js';
+import { requestSignal } from './fetcher.js';
+import { MAX_RATE_LIMIT_RETRIES, parseRetryAfter } from './crawler.js';
+import { rethrowIfAborted, throwIfAborted, waitUnlessAborted } from '../errors.js';
+import { getText, type UrlService } from '../net/url-service.js';
+
 /** One Allow or Disallow rule within a group. */
 interface RobotsRule {
   /** True for Allow, false for Disallow */
@@ -219,3 +226,272 @@ export class RobotsMatcher {
     return { allowed: decision, pattern: decision ? null : pattern };
   }
 }
+
+/**
+ * How the run's robots.txt request ended.
+ *
+ * - `ok`: a 2xx answer; its body is the file.
+ * - `absent`: any 4xx except 429. There is no robots.txt, so every URL is
+ *   allowed (RFC 9309 §2.3.1.3; Google Search Central reads it the same way).
+ * - `error`: a 5xx, a 429 still refused after the rate-limit retries, a
+ *   timeout or a network failure. Nothing can be said about what it allows.
+ */
+export type RobotsTxtOutcome = 'ok' | 'absent' | 'error';
+
+/**
+ * The one reading of a site's robots.txt that a run makes.
+ *
+ * Fetched once, from the origin the crawl settled on, and shared by the
+ * crawler (its own user-agent's rules and Crawl-delay), the MCP preflight,
+ * the score caps and every rule that reads robots.txt. Nothing else requests
+ * the file, so no two readers can see two different answers.
+ */
+export interface RobotsSnapshot {
+  /** The robots.txt URL requested */
+  url: string;
+  /** The origin it governs */
+  origin: string;
+  outcome: RobotsTxtOutcome;
+  /** HTTP status of the last answer; null when nothing answered */
+  status: number | null;
+  /** The file, when `outcome` is `ok` */
+  content?: string;
+  /** When `outcome` is `error`: `HTTP 503`, `timed out` or `network error` */
+  problem?: string;
+}
+
+/** Options for {@link loadRobotsSnapshot} */
+export interface RobotsLoadOptions {
+  /** Per request, in ms, body included (default 10 s) */
+  timeoutMs?: number;
+  /** The run's cancellation signal */
+  signal?: AbortSignal;
+  /** Longest `Retry-After` honoured, in ms (default 120 s) */
+  maxRetryAfterMs?: number;
+  /** Retries after a 429 before giving up (default: the page fetch's) */
+  retries?: number;
+  /** First wait when a 429 carries no `Retry-After`, doubling after (default 5 s) */
+  backoffBaseMs?: number;
+}
+
+/**
+ * Read `origin`'s robots.txt once.
+ *
+ * A 429 is the site asking for fewer requests, so it is retried the way a
+ * start page is: after its `Retry-After` (capped), or 5 s doubling when it
+ * sends none. Redirects are followed. A cancelled run throws; every other
+ * failure becomes the `error` outcome, never an exception.
+ *
+ * @param siteUrl - Any URL on the origin whose robots.txt is wanted
+ */
+export async function loadRobotsSnapshot(siteUrl: string, options: RobotsLoadOptions = {}): Promise<RobotsSnapshot> {
+  const { timeoutMs = 10_000, signal, maxRetryAfterMs = 120_000, retries = MAX_RATE_LIMIT_RETRIES, backoffBaseMs = 5_000 } = options;
+  const origin = new URL(siteUrl).origin;
+  const url = `${origin}/robots.txt`;
+  for (let attempt = 0; ; attempt++) {
+    throwIfAborted(signal);
+    const request = requestSignal(timeoutMs, signal);
+    let status: number;
+    let retryAfter: string | null = null;
+    try {
+      const response = await netFetch(url, { headers: { 'User-Agent': getUserAgent() }, signal: request.signal });
+      status = response.status;
+      if (response.ok) {
+        // The timer stays armed through the body: a file that sends headers
+        // and then drips bytes is cut off at the same limit
+        return { url, origin, outcome: 'ok', status, content: await readTextCapped(response, MAX_PAGE_BYTES) };
+      }
+      retryAfter = response.headers.get('retry-after');
+      await response.body?.cancel().catch(() => {});
+    } catch (error) {
+      rethrowIfAborted(error, signal);
+      return { url, origin, outcome: 'error', status: null, problem: request.timedOut() ? 'timed out' : 'network error' };
+    } finally {
+      request.dispose();
+    }
+    if (status === 429 && attempt < retries) {
+      const requested = parseRetryAfter(retryAfter ?? undefined);
+      await waitUnlessAborted(Math.min(requested ?? backoffBaseMs * 2 ** attempt, maxRetryAfterMs), signal);
+      continue;
+    }
+    if (status >= 400 && status < 500 && status !== 429) return { url, origin, outcome: 'absent', status };
+    return { url, origin, outcome: 'error', status, problem: `HTTP ${status}` };
+  }
+}
+
+/** Whether `url` is on `origin` (scheme, host and port) */
+export function onOrigin(url: string, origin: string): boolean {
+  try {
+    return new URL(url).origin === origin;
+  } catch {
+    return false;
+  }
+}
+
+/** Matchers and verdicts per snapshot and agent: one run's memo, dropped with it */
+const judged = new WeakMap<RobotsSnapshot, Map<string, { matcher: RobotsMatcher; verdicts: Map<string, RobotsVerdict> }>>();
+
+/** What robots.txt says about one URL, for one agent */
+export interface RobotsVerdict {
+  allowed: boolean;
+  /** The Disallow pattern that decided it; null when allowed */
+  pattern: string | null;
+}
+
+/**
+ * Judge `url` against a snapshot as `agent` would read it, remembering the
+ * answer for the rest of the run. An `absent` or `error` snapshot allows
+ * everything here, as the crawl does; readers that must tell `error` apart
+ * look at the outcome first.
+ */
+export function judgeAgainstRobots(snapshot: RobotsSnapshot, url: string, agent: string): RobotsVerdict {
+  let byAgent = judged.get(snapshot);
+  if (!byAgent) {
+    byAgent = new Map();
+    judged.set(snapshot, byAgent);
+  }
+  let entry = byAgent.get(agent);
+  if (!entry) {
+    entry = { matcher: new RobotsMatcher(snapshot.outcome === 'ok' ? (snapshot.content ?? '') : '', agent), verdicts: new Map() };
+    byAgent.set(agent, entry);
+  }
+  let verdict = entry.verdicts.get(url);
+  if (!verdict) {
+    verdict = entry.matcher.explain(url);
+    entry.verdicts.set(url, verdict);
+  }
+  return verdict;
+}
+
+/** The snapshot's matcher for one agent, shared with {@link judgeAgainstRobots} */
+export function robotsMatcherFor(snapshot: RobotsSnapshot, agent: string): RobotsMatcher {
+  judgeAgainstRobots(snapshot, snapshot.url, agent);
+  return judged.get(snapshot)!.get(agent)!.matcher;
+}
+
+/**
+ * The page's robots.txt as a rule can read it: the run's snapshot, or one
+ * built from `robotsTxtContent` when a context was assembled by hand (tests,
+ * a library caller). Undefined when neither is there.
+ */
+export function robotsSnapshotOf(context: {
+  url: string;
+  finalUrl?: string;
+  robotsTxt?: RobotsSnapshot;
+  robotsTxtContent?: string;
+  robotsTxtStatus?: RobotsTxtOutcome;
+}): RobotsSnapshot | undefined {
+  if (context.robotsTxt) return context.robotsTxt;
+  if (context.robotsTxtContent === undefined && context.robotsTxtStatus === undefined) return undefined;
+  let origin = '';
+  try {
+    origin = new URL(context.finalUrl ?? context.url).origin;
+  } catch {
+    // An unparsable page URL judges nothing; the caller's own parse reports it
+  }
+  const outcome = context.robotsTxtStatus ?? (context.robotsTxtContent !== undefined ? 'ok' : 'absent');
+  return {
+    url: `${origin}/robots.txt`,
+    origin,
+    outcome,
+    status: null,
+    ...(context.robotsTxtContent !== undefined && { content: context.robotsTxtContent }),
+  };
+}
+
+/**
+ * The sentence a rule gives when robots.txt could not be read: which URL,
+ * what happened, and that it is temporary on the site's side.
+ */
+export function robotsErrorMessage(snapshot: Pick<RobotsSnapshot, 'url' | 'problem' | 'status'>): string {
+  const what = snapshot.problem === 'timed out' ? 'did not answer in time' : `returned ${snapshot.problem ?? `HTTP ${snapshot.status}`}`;
+  return (
+    `${snapshot.url} ${what}. This is temporary on the site's side: rerun, nothing was changed. ` +
+    'A robots.txt that keeps answering with a server error stops Google from crawling the site.'
+  );
+}
+
+/** What {@link readRobotsTxt} needs from a page */
+type RobotsReader = {
+  url: string;
+  finalUrl?: string;
+  robotsTxt?: RobotsSnapshot;
+  urls?: UrlService;
+  signal?: AbortSignal;
+};
+
+/**
+ * The robots.txt URL for the page's site: the run's reading's, or the one
+ * at the origin that served the page.
+ */
+export function robotsTxtUrlOf(context: RobotsReader): string {
+  return context.robotsTxt?.url ?? `${new URL(context.finalUrl ?? context.url).origin}/robots.txt`;
+}
+
+/**
+ * robots.txt the way `getText` answers for any URL: the run's reading when
+ * the page carries it, so a rule never requests the file a second time;
+ * otherwise requested through the run's request service, as for a rule run
+ * on its own. Throws, as `getText` does, when nothing answered.
+ */
+export async function readRobotsTxt(context: RobotsReader): Promise<{ statusCode: number; html: string }> {
+  const snapshot = context.robotsTxt;
+  if (!snapshot) {
+    const result = await getText(context, robotsTxtUrlOf(context));
+    return { statusCode: result.statusCode, html: result.html };
+  }
+  if (snapshot.status === null) throw new Error(`${snapshot.url} did not answer (${snapshot.problem ?? 'network error'})`);
+  return { statusCode: snapshot.status, html: snapshot.outcome === 'ok' ? (snapshot.content ?? '') : '' };
+}
+
+/** How a list of target URLs stands against the page's robots.txt */
+export type RobotsTargets =
+  /** The page carries no robots.txt reading: a context built by hand */
+  | { kind: 'no-reading' }
+  /** robots.txt could not be read; `message` says which URL and why */
+  | { kind: 'unverified'; message: string }
+  | {
+      kind: 'judged';
+      /** Targets on the robots.txt's origin that it disallows, with the pattern that did */
+      blocked: Array<{ url: string; pattern: string | null }>;
+      /** How many targets were on that origin and judged */
+      judged: number;
+      /** Targets on another origin: that host's own robots.txt governs them */
+      skipped: number;
+    };
+
+/**
+ * Judge target URLs (sitemap entries, canonical and hreflang targets, image
+ * URLs) against the page's robots.txt as `agent` reads it, each verdict
+ * remembered for the run. A target on another origin is skipped on its own;
+ * an `absent` robots.txt allows every target (RFC 9309 §2.3.1.3).
+ */
+export function judgeRobotsTargets(
+  context: Parameters<typeof robotsSnapshotOf>[0],
+  urls: Iterable<string>,
+  agent: string
+): RobotsTargets {
+  const snapshot = robotsSnapshotOf(context);
+  if (!snapshot) return { kind: 'no-reading' };
+  if (snapshot.outcome === 'error') return { kind: 'unverified', message: robotsErrorMessage(snapshot) };
+  const blocked: Array<{ url: string; pattern: string | null }> = [];
+  let judged = 0;
+  let skipped = 0;
+  for (const url of urls) {
+    if (!onOrigin(url, snapshot.origin)) {
+      skipped++;
+      continue;
+    }
+    judged++;
+    const verdict = judgeAgainstRobots(snapshot, url, agent);
+    if (!verdict.allowed) blocked.push({ url, pattern: verdict.pattern });
+  }
+  return { kind: 'judged', blocked, judged, skipped };
+}
+
+/** The agent the target checks judge as: the one the score caps use */
+export const TARGET_AGENT = 'Googlebot';
+
+/** Why the target checks do not judge a staging site */
+export const STAGING_NOT_APPLICABLE =
+  'Staging audit: a robots.txt that blocks crawlers is intended there, so its targets are not judged';

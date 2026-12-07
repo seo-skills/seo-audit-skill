@@ -216,6 +216,7 @@ export interface AuditSessionOptions {
     | 'urlFilter'
     | 'delayMs'
     | 'perHostDelayMs'
+    | 'robotsSnapshot'
   >;
   /** `[rules.override]`: re-ranks findings before the result is summarized or stored */
   ruleOverrides?: Record<string, RuleOverride>;

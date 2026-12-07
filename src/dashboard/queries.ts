@@ -199,6 +199,7 @@ export function getAuditDetail(db: AuditsDatabase, auditId: string): AuditDetail
   attachPoints(categoryResults);
   // A crawl's gaps come back too, so it never reads as complete when it was not
   const completion = storedCompletion(extras?.['completion']);
+  const coverageDetail = storedCoverageDetail(extras?.['coverageDetail']);
 
   const result: AuditResult = {
     url: audit.startUrl,
@@ -206,7 +207,7 @@ export function getAuditDetail(db: AuditsDatabase, auditId: string): AuditDetail
     categoryResults,
     timestamp: audit.startedAt.toISOString(),
     crawledPages: audit.pagesAudited,
-    coverage: { pages, detail: 'aggregated', ...completion?.counts },
+    coverage: { pages, detail: 'aggregated', ...completion?.counts, ...coverageDetail },
     ...(completion && { completionState: completion.state }),
     ...(isCap(extras?.['scoreCap']) && { scoreCap: extras!['scoreCap'] as AuditResult['scoreCap'] }),
     ...(Array.isArray(extras?.['waivedCaps']) && { waivedCaps: extras!['waivedCaps'] as AuditResult['waivedCaps'] }),
@@ -397,6 +398,34 @@ function storedCompletion(value: unknown): { state: CompletionState; counts: Par
     if (typeof count === 'number') counts[key] = count;
   }
   return { state: stored['state'], counts };
+}
+
+/**
+ * The coverage notes saved beside the counts: redirect loops, URLs robots.txt
+ * kept out, a robots.txt that could not be read, and final URLs. Each field
+ * is read back only when it has the shape it was saved with.
+ */
+function storedCoverageDetail(value: unknown): Partial<AuditCoverage> {
+  if (!value || typeof value !== 'object') return {};
+  const stored = value as Record<string, unknown>;
+  const detail: Partial<AuditCoverage> = {};
+  if (typeof stored['loops'] === 'number') detail.loops = stored['loops'];
+  if (typeof stored['robotsBlocked'] === 'number') {
+    detail.robotsBlocked = stored['robotsBlocked'];
+    const sample = stored['robotsBlockedSample'];
+    detail.robotsBlockedSample = Array.isArray(sample) ? sample.filter((url): url is string => typeof url === 'string') : [];
+  }
+  const problem = stored['robotsTxtProblem'] as { url?: unknown; problem?: unknown } | undefined;
+  if (problem && typeof problem.url === 'string' && typeof problem.problem === 'string') {
+    detail.robotsTxtProblem = { url: problem.url, problem: problem.problem };
+  }
+  const finalUrls = stored['finalUrls'];
+  if (finalUrls && typeof finalUrls === 'object' && !Array.isArray(finalUrls)) {
+    detail.finalUrls = Object.fromEntries(
+      Object.entries(finalUrls as Record<string, unknown>).filter((entry): entry is [string, string] => typeof entry[1] === 'string')
+    );
+  }
+  return detail;
 }
 
 function isCap(value: unknown): boolean {

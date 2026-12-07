@@ -9,6 +9,7 @@
  */
 
 import { findPrivateAddressError } from './net/fetch.js';
+import { redactUserinfo } from './crawler/url-filter.js';
 
 export type AuditErrorCode =
   | 'dns'
@@ -22,11 +23,16 @@ export type AuditErrorCode =
   | 'config'
   | 'private-address'
   | 'rate-limited'
+  | 'redirect-loop'
+  | 'too-many-redirects'
   | 'crawl-too-slow'
   | 'busy'
   | 'run-not-found'
   | 'aborted'
   | 'unknown';
+
+/** A start URL whose redirects never reach a page: the fix is on the server */
+const REDIRECT_HINT = 'Fix the redirect on the server, then rerun, or audit the URL the page should land on.';
 
 const HINTS: Partial<Record<AuditErrorCode, string>> = {
   dns: 'Check the hostname for typos and that you are online.',
@@ -38,6 +44,8 @@ const HINTS: Partial<Record<AuditErrorCode, string>> = {
   config: 'Check the --config path, or drop the flag to search for seomator.toml.',
   'rate-limited':
     'Try again later, lower --concurrency to 1, or set crawler.per_host_delay_ms (for example 2000) to space requests out.',
+  'redirect-loop': REDIRECT_HINT,
+  'too-many-redirects': REDIRECT_HINT,
   'crawl-too-slow':
     "The site's Crawl-delay makes this crawl longer than allowed. Crawl fewer pages, raise the duration limit, or skip the Crawl-delay.",
   'private-address':
@@ -52,10 +60,13 @@ export class AuditError extends Error {
   readonly hint: string | undefined;
 
   constructor(code: AuditErrorCode, message: string, options: { cause?: unknown; hint?: string } = {}) {
-    super(message, options.cause !== undefined ? { cause: options.cause } : undefined);
+    // Every surface prints this message (stderr, JSON, MCP, the dashboard),
+    // and the URL it names may carry `user:password@`: never echo it
+    super(redactUserinfo(message), options.cause !== undefined ? { cause: options.cause } : undefined);
     this.name = 'AuditError';
     this.code = code;
-    this.hint = options.hint ?? HINTS[code];
+    const hint = options.hint ?? HINTS[code];
+    this.hint = hint === undefined ? undefined : redactUserinfo(hint);
   }
 }
 

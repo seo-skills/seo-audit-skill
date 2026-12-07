@@ -24,16 +24,22 @@ let server: http.Server;
 let host: string;
 let home: string;
 let slowRelease: (() => void) | null = null;
+const held: http.ServerResponse[] = [];
 
 beforeAll(async () => {
   home = mkdtempSync(join(tmpdir(), 'seomator-mcp-'));
   process.env['SEOMATOR_HOME'] = home;
   server = http.createServer((req, res) => {
     if (req.url === '/slow') {
-      // Held until the test releases it, so a run stays in flight
+      // Held until the test releases it, so a run stays in flight. A crawl's
+      // preflight asks for the start URL too, so every held answer is kept
+      // and each is sent once.
+      held.push(res);
       slowRelease = () => {
-        res.writeHead(200, { 'content-type': 'text/html' });
-        res.end(PAGE);
+        for (const waiting of held.splice(0)) {
+          waiting.writeHead(200, { 'content-type': 'text/html' });
+          waiting.end(PAGE);
+        }
       };
       return;
     }

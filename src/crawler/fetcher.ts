@@ -17,6 +17,7 @@ import type {
   RedirectChainEntry,
 } from '../types.js';
 import { netFetch, readTextCapped, MAX_PAGE_BYTES } from '../net/fetch.js';
+import { stripUserinfo } from './url-filter.js';
 
 /**
  * Result of fetching a page
@@ -52,6 +53,28 @@ export interface FetchResult {
    * an empty chain, which would claim the page was reached directly.
    */
   redirectChain?: RedirectChainEntry[];
+  /**
+   * The URL that answered, after redirects: the last hop of a tracked chain,
+   * or the response's own URL when redirects were followed silently.
+   */
+  finalUrl?: string;
+  /**
+   * The redirects never reached a page: they loop back to a URL already
+   * visited, or run past {@link MAX_TRACKED_REDIRECTS} hops. `html` is empty
+   * and `redirectChain` ends with the repeated URL, so `redirect-loop` can
+   * read the loop. Set only when redirects are tracked.
+   */
+  redirectFailure?: RedirectFailure;
+}
+
+/** Why tracked redirects ended without a page */
+export interface RedirectFailure {
+  kind: 'loop' | 'too-many';
+  /**
+   * The URLs visited, in order, ending with the repeat for a loop. At most 21
+   * (20 hops), with any `user:password@` removed: it is printed.
+   */
+  cycle: string[];
 }
 
 /**
@@ -104,7 +127,7 @@ export function unauditableReason(
 }
 
 /** Hop limit when following redirects by hand, matching browser behaviour. */
-const MAX_TRACKED_REDIRECTS = 20;
+export const MAX_TRACKED_REDIRECTS = 20;
 
 /** Request headers shared by both fetch paths. */
 function pageRequestHeaders(): Record<string, string> {
@@ -127,6 +150,12 @@ export interface FetchPageOptions {
    * `redirect-loop` and `redirect-broken` had nothing to read.
    */
   trackRedirects?: boolean;
+  /**
+   * Hand back redirects that loop or run past the hop limit as a result
+   * (`redirectFailure`) instead of throwing. A crawl sets it: a loop deep in
+   * a site is a finding about that URL, not the end of the run.
+   */
+  keepRedirectFailure?: boolean;
   /** Cancels the request; the run's signal, combined with the timeout */
   signal?: AbortSignal;
 }
@@ -152,17 +181,20 @@ export function requestSignal(
  * Walk a redirect chain by hand, returning the first non-redirect response.
  *
  * Stops early on a URL already seen so the chain still carries the repeat for
- * `redirect-loop` to find, rather than spending the full hop budget on it.
+ * `redirect-loop` to find, rather than spending the full hop budget on it. A
+ * loop, or a chain longer than the hop limit, comes back as a result with no
+ * page: inside a crawl it is a finding about that URL, and only the caller
+ * knows whether it is also the end of the run.
  */
 async function fetchFollowingRedirects(
   url: string,
   signal: AbortSignal
-): Promise<{ response: Response; chain: RedirectChainEntry[] }> {
+): Promise<{ response: Response; chain: RedirectChainEntry[]; failure?: RedirectFailure }> {
   const chain: RedirectChainEntry[] = [];
-  const seen = new Set<string>();
+  const seen = new Map<string, number>();
   let currentUrl = url;
 
-  for (let hop = 0; hop <= MAX_TRACKED_REDIRECTS; hop++) {
+  for (let hop = 0; ; hop++) {
     const response = await netFetch(currentUrl, {
       method: 'GET',
       signal,
@@ -179,18 +211,32 @@ async function fetchFollowingRedirects(
     if (!location) return { response, chain };
 
     const nextUrl = new URL(location, currentUrl).href;
-    if (seen.has(nextUrl)) {
+    seen.set(currentUrl, response.status);
+    const repeated = seen.get(nextUrl);
+    if (repeated !== undefined || hop >= MAX_TRACKED_REDIRECTS) {
       // A looping URL has no page to audit, and the 3xx body it would hand
-      // back reads as "empty response" — which hides the actual cause. Name
-      // the loop instead, listing the cycle.
-      const cycle = [...chain.map((hop) => hop.url), nextUrl];
-      throw new Error(`${url} redirects in a loop: ${cycle.join(' -> ')}`);
+      // back reads as "empty response", which hides the actual cause
+      await response.body?.cancel().catch(() => {});
+      const kind = repeated !== undefined ? 'loop' : 'too-many';
+      if (kind === 'loop') chain.push({ url: nextUrl, statusCode: repeated! });
+      const cycle = [...chain.map((entry) => entry.url), ...(kind === 'loop' ? [] : [nextUrl])]
+        .slice(0, MAX_TRACKED_REDIRECTS + 1)
+        .map(stripUserinfo);
+      return { response, chain, failure: { kind, cycle } };
     }
-    seen.add(currentUrl);
+    await response.body?.cancel().catch(() => {});
     currentUrl = nextUrl;
   }
+}
 
-  throw new Error(`${url} exceeded ${MAX_TRACKED_REDIRECTS} redirects`);
+/**
+ * The error that ends a run whose start URL never reached a page. A loop or
+ * an overflow further into a crawl is a finding instead (see the crawler).
+ */
+export function redirectFailureError(url: string, failure: RedirectFailure): AuditError {
+  return failure.kind === 'loop'
+    ? new AuditError('redirect-loop', `${url} redirects in a loop: ${failure.cycle.join(' -> ')}`)
+    : new AuditError('too-many-redirects', `${url} exceeded ${MAX_TRACKED_REDIRECTS} redirects: ${failure.cycle.join(' -> ')}`);
 }
 
 export async function fetchPage(
@@ -211,6 +257,18 @@ export async function fetchPage(
       const tracked = await fetchFollowingRedirects(url, request.signal);
       response = tracked.response;
       redirectChain = tracked.chain;
+      if (tracked.failure) {
+        if (!options.keepRedirectFailure) throw redirectFailureError(url, tracked.failure);
+        return {
+          html: '',
+          $: cheerio.load(''),
+          headers: {},
+          statusCode: response.status,
+          responseTime: Math.round(performance.now() - startTime),
+          redirectChain,
+          redirectFailure: tracked.failure,
+        };
+      }
     } else {
       response = await netFetch(url, {
         method: 'GET',
@@ -239,6 +297,7 @@ export async function fetchPage(
       responseTime: Math.round(responseTime),
       cookies: parseSetCookieHeaders(response.headers),
       ...(redirectChain && { redirectChain }),
+      finalUrl: redirectChain ? redirectChain[redirectChain.length - 1]!.url : response.url || url,
     };
   } catch (error) {
     // A cancelled run and a slow server both surface as AbortError; tell them
@@ -316,13 +375,13 @@ interface LinkExtractionResult {
 /**
  * Extract links from parsed HTML
  * @param $ - Cheerio instance
- * @param baseUrl - Base URL for resolving relative links
+ * @param baseUrl - What relative links resolve against: the final URL with `<base href>` applied
+ * @param originHost - The hostname a link must have to count as internal: the crawl's, or the page's own
  * @returns Object with valid links and invalid links
  */
-function extractLinks($: CheerioAPI, baseUrl: string): LinkExtractionResult {
+function extractLinks($: CheerioAPI, baseUrl: string, originHost: string): LinkExtractionResult {
   const links: LinkInfo[] = [];
   const invalidLinks: InvalidLinkInfo[] = [];
-  const baseUrlObj = new URL(baseUrl);
 
   $('a[href]').each((_, element) => {
     const $el = $(element);
@@ -359,8 +418,8 @@ function extractLinks($: CheerioAPI, baseUrl: string): LinkExtractionResult {
       const resolvedUrl = new URL(href, baseUrl);
       const normalizedHref = resolvedUrl.href;
 
-      // Determine if internal
-      const isInternal = resolvedUrl.hostname === baseUrlObj.hostname;
+      // Determine if internal: against the site, not wherever <base> points
+      const isInternal = resolvedUrl.hostname === originHost;
 
       // Check for nofollow
       const rel = $el.attr('rel') || '';
@@ -674,8 +733,34 @@ export async function fetchUrlWithRedirects(
 }
 
 /**
+ * The document's base URL: its first `<base href>` resolved against the URL
+ * that served it, as a browser does (WHATWG HTML, "document base URL").
+ * Only http(s) results count; anything else falls back to the final URL.
+ */
+export function documentBaseUrl($: CheerioAPI, finalUrl: string): string {
+  const href = $('base[href]').first().attr('href');
+  if (href === undefined) return finalUrl;
+  try {
+    const resolved = new URL(href.trim(), finalUrl);
+    return resolved.protocol === 'http:' || resolved.protocol === 'https:' ? resolved.href : finalUrl;
+  } catch {
+    return finalUrl;
+  }
+}
+
+/** Options for {@link createAuditContext} */
+export interface AuditContextOptions {
+  /**
+   * The hostname links must have to count as internal: the crawl's own,
+   * which may differ from the page's when the crawl did not follow a start
+   * URL that redirected elsewhere. Defaults to the final URL's hostname.
+   */
+  originHost?: string;
+}
+
+/**
  * Build full AuditContext from fetch result
- * @param url - The URL that was fetched
+ * @param url - The URL that was fetched (the requested URL)
  * @param fetchResult - Result from fetchPage
  * @param cwv - Optional Core Web Vitals metrics
  * @returns Complete AuditContext object
@@ -683,14 +768,29 @@ export async function fetchUrlWithRedirects(
 export function createAuditContext(
   url: string,
   fetchResult: FetchResult,
-  cwv: CoreWebVitals = {}
+  cwv: CoreWebVitals = {},
+  options: AuditContextOptions = {}
 ): AuditContext {
   const { html, $, headers, statusCode, responseTime, cookies, redirectChain } = fetchResult;
-  const { links, invalidLinks } = extractLinks($, url);
+  // Relative references resolve where the page was served from, after
+  // redirects and any <base href>, as a browser resolves them
+  const finalUrl = fetchResult.finalUrl ?? redirectChain?.at(-1)?.url ?? url;
+  const baseUrl = documentBaseUrl($, finalUrl);
+  let originHost = options.originHost;
+  if (originHost === undefined) {
+    try {
+      originHost = new URL(finalUrl).hostname;
+    } catch {
+      originHost = '';
+    }
+  }
+  const { links, invalidLinks } = extractLinks($, baseUrl, originHost);
   const specialLinks = extractSpecialLinks($);
 
   return {
     url,
+    ...(finalUrl !== url && { finalUrl }),
+    ...(baseUrl !== finalUrl && { baseUrl }),
     html,
     $,
     headers,
@@ -698,7 +798,7 @@ export function createAuditContext(
     responseTime,
     cwv,
     links,
-    images: extractImages($, url),
+    images: extractImages($, baseUrl),
     invalidLinks,
     specialLinks,
     figures: extractFigures($),

@@ -14,7 +14,12 @@ import { parseRobotsDirectives } from './rules/core/robots-meta.js';
 export interface IndexabilityInput {
   $: CheerioAPI;
   headers: Record<string, string>;
+  /** The requested URL */
   url: string;
+  /** Where the page was served from, after redirects (see `finalUrlOf`) */
+  finalUrl?: string;
+  /** What the HTML's relative references resolve against (see `baseUrlOf`) */
+  baseUrl?: string;
 }
 
 /**
@@ -123,16 +128,18 @@ export function canonicalFromLinkHeader(header: string | undefined, base: string
  * @returns The resolved URL; null when a canonical was declared but its href
  *          cannot be resolved; undefined when none was declared
  */
-export function readCanonical({ $, headers, url }: IndexabilityInput): string | null | undefined {
+export function readCanonical({ $, headers, url, finalUrl, baseUrl }: IndexabilityInput): string | null | undefined {
+  // The element resolves against the document's base URL; the header,
+  // which is not part of the document, against the URL that served it
   const href = $('link[rel="canonical"]').first().attr('href');
   if (href !== undefined) {
     try {
-      return new URL(href, url).href;
+      return new URL(href, baseUrl ?? finalUrl ?? url).href;
     } catch {
       return null;
     }
   }
-  return canonicalFromLinkHeader(headers['link'], url);
+  return canonicalFromLinkHeader(headers['link'], finalUrl ?? url);
 }
 
 /**

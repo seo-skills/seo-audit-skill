@@ -178,6 +178,98 @@ export class UrlFilter {
   }
 }
 
+/** The URL fields of a page context; see `AuditContext` */
+interface PageUrls {
+  url: string;
+  finalUrl?: string;
+  baseUrl?: string;
+}
+
+/**
+ * The URL that served the page, after redirects; the requested URL when no
+ * redirect was recorded (a stored crawl, a context built by hand).
+ *
+ * Comparisons of a page with itself read this: whether a canonical, an
+ * hreflang alternate or `og:url` names the page. A site that answers
+ * `example.com` from `www.example.com` declares the `www.` form, and
+ * comparing that with the requested URL reads a correct tag as wrong.
+ */
+export function finalUrlOf(context: PageUrls): string {
+  return context.finalUrl ?? context.url;
+}
+
+/**
+ * What relative references in the page's HTML resolve against: the final
+ * URL with the document's `<base href>` applied.
+ */
+export function baseUrlOf(context: PageUrls): string {
+  return context.baseUrl ?? finalUrlOf(context);
+}
+
+/**
+ * Drop `user:password@` from a URL.
+ *
+ * Audits of staging sites behind basic auth pass credentials in the URL, and
+ * pages can link to URLs that carry them. They are needed to fetch, never to
+ * display or store: the database is readable by anything running as the
+ * user, and reports are shared. The query string is kept: the site published
+ * it in its own pages.
+ */
+export function stripUserinfo(url: string): string {
+  try {
+    const parsed = new URL(url);
+    if (!parsed.username && !parsed.password) return url;
+    parsed.username = '';
+    parsed.password = '';
+    return parsed.href;
+  } catch {
+    return url;
+  }
+}
+
+/** `scheme://user:password@`: the credential part of any absolute URL in text */
+const USERINFO_IN_TEXT = /\b([a-z][a-z0-9+.-]*:\/\/)[^\s/?#@"'<>]*@/gi;
+
+/**
+ * Remove the credential part of every absolute URL inside a piece of text:
+ * a message, an error, a detail value. `mailto:` addresses have no `//` and
+ * are left alone.
+ */
+export function redactUserinfo(text: string): string {
+  if (!text.includes('@')) return text;
+  return text.replace(USERINFO_IN_TEXT, '$1');
+}
+
+/**
+ * A copy of a JSON-like value with {@link redactUserinfo} applied to every
+ * string in it, object keys included. Values that hold no `@` anywhere come
+ * back as they were.
+ */
+export function redactUserinfoDeep<T>(value: T): T {
+  if (typeof value === 'string') return redactUserinfo(value) as T;
+  if (Array.isArray(value)) {
+    let changed = false;
+    const out = value.map((item) => {
+      const next = redactUserinfoDeep(item);
+      if (next !== item) changed = true;
+      return next;
+    });
+    return (changed ? out : value) as T;
+  }
+  if (value && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype) {
+    let changed = false;
+    const out: Record<string, unknown> = {};
+    for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
+      const nextKey = redactUserinfo(key);
+      const next = redactUserinfoDeep(item);
+      if (nextKey !== key || next !== item) changed = true;
+      out[nextKey] = next;
+    }
+    return (changed ? out : value) as T;
+  }
+  return value;
+}
+
 /**
  * Create a URL filter instance with options
  * @param options - Filter configuration

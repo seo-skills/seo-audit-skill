@@ -9,6 +9,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **A render reads LCP and layout shifts inside the page.** One collector,
+  installed before the page loads, describes the LCP element while it is in
+  the page (tag, `loading`, `fetchpriority`, the image it loaded), splits LCP
+  into time to first byte, load delay, load time and render delay, and
+  records what the largest layout shift moved and when each image loaded.
+  `cwv-lcp` details carry the element, its resource and the four parts;
+  `cwv-cls` details name the element the largest shift moved, and both name
+  the element in a warning or failure message. The desktop app installs the
+  same collector in its hidden window; that path is not yet confirmed in a
+  packaged app (see `docs/ELECTRON-APP.md`).
+- **`perf-lcp-subparts`**, an advisory rule: when LCP is over 2.5s and one of
+  its four sub-parts is over 500ms, it names the largest, so you know whether
+  to work on the server, finding the image, downloading it or drawing it.
+- **`perf-cls-unsized-image`**, an advisory rule: when CLS is 0.1 or more, it
+  warns if an image without width and height, placed before what the largest
+  shift moved, finished loading just before that shift. A banner pushing an
+  image down does not make it fire. Both new rules warn at most.
+- **Phone-layout measurements in the mobile render.** A single-page
+  `--render --mobile` audit measures the displayed font size of a sample of
+  text, the page's width against the phone's viewport, and the size and
+  spacing of tap targets; `mobile-font-size`, `mobile-horizontal-scroll` and
+  `a11y-touch-targets` read them instead of guessing from the source.
+- **The grouped axe rules show rendered violations an HTML check also
+  covers.** With a render, the 47 axe rules a SEOmator rule also answers from
+  the HTML used to be dropped; their violations now show in the `a11y-axe-*`
+  group for their area, with the elements and the HTML rule's id, as a
+  warning at most.
 - **`url-parameter-order`**, an advisory rule: it names URLs the page and its
   links write with the same query parameters in more than one order, which
   search engines read as separate URLs. Reported, never scored.
@@ -399,6 +426,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `core` fell by 1 or 2 on 12 sites, with no core verdict getting worse,
     because the two canonical notes passed on most pages and no longer count;
   - `perf` fell by 1 on the 8 sites where `perf-http2` used to pass.
+
+<!-- verdict-diff summary (B): filled in after the corpus run -->
+
+**Render runs.** These verdicts can change only on runs with a render
+(`--render`); a run without one is scored as before:
+
+- **`perf-lcp-hints`** judges the LCP element the browser reported instead of
+  guessing it from the markup. A lazy LCP image fails even when a script
+  inserted it; an LCP image the initial HTML neither shows nor preloads
+  warns; one in the HTML with `fetchpriority="high"` passes without a
+  preload.
+- **`perf-lazy-above-fold`** takes the LCP element as the hero: a lazy LCP
+  image fails wherever it sits in the source, and a lazy first image that is
+  not the LCP element warns instead of failing.
+- **`mobile-font-size`, `mobile-horizontal-scroll` and
+  `a11y-touch-targets`** (with `--mobile`, single page) judge the page as a
+  phone displays it. A page without a device-width viewport is shown zoomed
+  out, so its text and tap targets are measured smaller; its content fits
+  its own layout, so horizontal scroll passes.
+- **`a11y-axe-*`** can rise from pass to warn on violations an HTML check
+  also covers. Advisory, so no score moves, and no group fails where it did
+  not before.
+- **`cwv-lcp` and `cwv-cls`** keep their verdicts; the messages name the
+  element.
+
+<!-- verdict-diff summary: filled in after the corpus run -->
 
 Rule verdicts changed in this release, so scores use scoring model 6.
 `compare` reads a model-5 audit as measured differently, not as a regression.

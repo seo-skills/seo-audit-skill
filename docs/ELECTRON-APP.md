@@ -351,17 +351,37 @@ The CLI renders pages with Playwright. The desktop app renders them in a hidden
 `BrowserWindow` instead (`electron/main/electron-fetcher.ts`), because a
 Playwright Chromium binary inside the `.app` bundle is blocked by macOS
 Gatekeeper. The hidden window returns the rendered HTML, the status code,
-Core Web Vitals read from the page's performance APIs, and the render probes
-(axe-core and image sizing, run through `webContents.executeJavaScript`), in
-the same shape Playwright's fetcher returns, so the auditor cannot tell them
-apart.
+Core Web Vitals, and the render probes (axe-core and image sizing, run through
+`webContents.executeJavaScript`), in the same shape Playwright's fetcher
+returns, so the auditor cannot tell them apart.
+
+Core Web Vitals come from the same collector the CLI uses
+(`src/render/vitals.ts`). It has to be in the page before the page's own
+scripts run, so the window attaches `webContents.debugger` and installs it
+with the DevTools protocol's `Page.addScriptToEvaluateOnNewDocument`, the hook
+Playwright's `addInitScript` uses. It describes the LCP element as the page
+reported it, splits LCP into its four sub-parts and records the largest layout
+shift's cause, which `perf-lcp-hints`, `perf-lazy-above-fold`,
+`perf-lcp-subparts` and `perf-cls-unsized-image` read. If the collector cannot
+be installed (the debugger is already attached, or the `web-vitals` build is
+missing from the package), the window falls back to reading the page's
+performance entries after load: LCP, CLS, FCP and TTFB values only, so those
+four rules keep their no-render behaviour or report not measured.
+
+The collector path builds (`npm run electron:build`) and is covered by tests
+of the shared code, but it has not yet been checked in a packaged, signed app.
+Until that check is done, do not rely on the desktop app for the LCP element,
+the LCP sub-parts or the layout-shift cause.
 
 The trade-off is reach. A `BrowserWindow` cannot emulate a mobile viewport or
 drive a synthetic interaction, so the desktop build reports `mobileParity` and
 `simulateInteraction` as unavailable and the form hides both, rather than
 offering settings that would do nothing. It does not collect script and
 stylesheet coverage yet (`codeCoverage: false`), so `perf-unused-js` and
-`perf-unused-css` are not measured in the desktop app.
+`perf-unused-css` are not measured in the desktop app. With no mobile render,
+the phone-layout probes never run either, so `mobile-font-size`,
+`mobile-horizontal-scroll` and `a11y-touch-targets` keep their source checks
+(touch targets use axe's `target-size` on the desktop render).
 
 One more difference from the CLI: a run started in the app does not read
 `seomator.toml`, because the shared session never loads it. Core Web Vitals

@@ -40,7 +40,7 @@ The `package.json` serves **both** the npm CLI package and the Electron desktop 
    and `seomator skill install` reports `skill-not-published` for the new version.
    Setup, rollback and the leaked-key runbook: `docs/RELEASING.md`
 
-Published as `@seomator/seo-audit` on npm. Current version: **8.0.1**.
+Published as `@seomator/seo-audit` on npm. Current version: **8.1.0**.
 
 ### better-sqlite3 Native Module ABI
 

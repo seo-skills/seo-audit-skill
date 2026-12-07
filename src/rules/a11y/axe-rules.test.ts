@@ -14,6 +14,8 @@ import { Auditor } from '../../auditor.js';
 import { fetchPageWithPlaywright, closeBrowser } from '../../crawler/playwright-fetcher.js';
 import { AXE_PROBE, type AxeViolation } from '../../render/axe.js';
 import { getRuleById } from '../registry.js';
+import { evaluateGate } from '../../gate.js';
+import type { AuditResult, RuleResult } from '../../types.js';
 import '../loader.js';
 
 const rule = (key: string) => axeGroupRules.find((r) => r.id === `a11y-axe-${key}`)!;
@@ -63,6 +65,114 @@ describe('grouped axe rules', () => {
 
   it('are not measured when the engine did not run', async () => {
     expect(await rule('aria').run(rendered(null))).toMatchObject({ status: 'not-measured', reason: 'probe-failed' });
+  });
+});
+
+describe('violations a static rule also covers', () => {
+  // Every statically covered id shows in one group, except the two whose
+  // static rule reports axe's own verdict
+  const SHOWN = Object.keys(AXE_STATIC_EQUIVALENTS).filter((id) => id !== 'color-contrast' && id !== 'target-size');
+
+  it('are 47 axe ids, each shown by exactly one group', async () => {
+    expect(SHOWN).toHaveLength(47);
+    for (const id of SHOWN) {
+      const raised: string[] = [];
+      for (const group of axeGroupRules) {
+        if ((await group.run(rendered([violation(id, 'critical')]))).status !== 'pass') raised.push(group.id);
+      }
+      expect(raised, id).toHaveLength(1);
+    }
+  });
+
+  it('raise a passing group to a warning, naming the rule, the element and the static rule', async () => {
+    const result = await rule('names').run(rendered([violation('button-name', 'critical')]));
+    expect(result.status).toBe('warn');
+    expect(result.message).toContain('button-name');
+    expect(result.message).toContain('#a');
+    expect(result.details?.staticRuleViolations).toEqual([
+      expect.objectContaining({ axeRule: 'button-name', staticRule: AXE_STATIC_EQUIVALENTS['button-name'], examples: ['#a', '#b'] }),
+    ]);
+  });
+
+  it('leave a group failing on its own violations failing, and a warning a warning', async () => {
+    const failing = await rule('names').run(rendered([violation('aria-dialog-name'), violation('link-name')]));
+    expect(failing.status).toBe('fail');
+    expect(failing.message).toContain('link-name');
+    const warning = await rule('names').run(rendered([violation('aria-dialog-name', 'minor'), violation('link-name')]));
+    expect(warning.status).toBe('warn');
+  });
+
+  it('never show color-contrast or target-size, whose static rules take axe verdict', async () => {
+    for (const group of axeGroupRules) {
+      expect((await group.run(rendered([violation('color-contrast'), violation('target-size')]))).status).toBe('pass');
+    }
+  });
+
+  it('follow disable_axe_rules', async () => {
+    const result = await rule('names').run(rendered([violation('button-name')]), { disable_axe_rules: ['button-name'] });
+    expect(result.status).toBe('pass');
+  });
+
+  it('do not change the static rule: it still reads the HTML', async () => {
+    const imagesAlt = getRuleById('images-alt-present')!;
+    const html = '<html><body><img src="/a.png" alt="A logo"></body></html>';
+    const plain = createTestContext(html);
+    const withAxe = createTestContext(html);
+    withAxe.renderedHtml = html;
+    withAxe.probes = { axe: { version: '4.14.1', violations: [violation('image-alt', 'critical')] } };
+    const before = await imagesAlt.run(plain, {});
+    const after = await imagesAlt.run(withAxe, {});
+    expect(after.status).toBe(before.status);
+  });
+
+  describe('under a fail_ci gate on the group', () => {
+    const PAGE = 'https://example.com/';
+    const audit = async (violations: AxeViolation[] | null): Promise<AuditResult> => {
+      const context = violations ? rendered(violations) : createTestContext('<html></html>');
+      // A page without a render: the auditor reports the group not measured, needs-render
+      const row: RuleResult = violations
+        ? await rule('names').run(context)
+        : { ruleId: 'a11y-axe-names', status: 'not-measured', message: 'Needs a browser render', score: 50, reason: 'needs-render' };
+      return {
+        url: PAGE,
+        overallScore: 90,
+        timestamp: '2026-12-05T00:00:00.000Z',
+        crawledPages: 1,
+        categoryResults: [
+          {
+            categoryId: 'a11y',
+            score: 90,
+            passCount: 0,
+            warnCount: 0,
+            failCount: 0,
+            results: [{ ...row, details: { ...row.details, pageUrl: PAGE } }],
+          },
+        ],
+      };
+    };
+    const gate = async (violations: AxeViolation[] | null) =>
+      evaluateGate(await audit(violations), { failUnder: 0, overrides: { 'a11y-axe-names': { fail_ci: true } } });
+
+    it('old violations only: fails as before', async () => {
+      expect((await gate([violation('aria-dialog-name')])).exitCode).toBe(1);
+    });
+
+    it('new violations only: a warning, which never trips the gate', async () => {
+      expect((await gate([violation('button-name', 'critical'), violation('link-name', 'serious')])).exitCode).toBe(0);
+    });
+
+    it('mixed: fails on the old violation, exactly as without the new ones', async () => {
+      const mixed = await gate([violation('aria-dialog-name'), violation('button-name', 'critical')]);
+      const old = await gate([violation('aria-dialog-name')]);
+      expect(mixed.exitCode).toBe(1);
+      expect(mixed.failedCiRules).toEqual(old.failedCiRules);
+    });
+
+    it('unrendered page: unevaluated, as before', async () => {
+      const unrendered = await gate(null);
+      expect(unrendered.exitCode).toBe(1);
+      expect(unrendered.unevaluated.map((u) => u.ruleId)).toEqual(['a11y-axe-names']);
+    });
   });
 });
 

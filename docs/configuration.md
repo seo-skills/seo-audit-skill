@@ -96,7 +96,7 @@ arguments instead; see [Which commands read it](#which-commands-read-it).
 | `timeout_ms` | integer | `30000` | 1000 to 300000 | Timeout in milliseconds for each page request and browser render, and for the crawl's robots.txt request. A typed `--timeout` overrides it. |
 | `delay_ms` | integer | `100` | 0 to 60000 | Minimum gap in milliseconds between the starts of any two page requests. |
 | `per_host_delay_ms` | integer | `200` | 0 to 60000 | Minimum gap in milliseconds between the starts of two page requests to one host. A crawl stays on one host, so the larger of the two delays sets the pace: 200 ms by default. |
-| `respect_robots` | boolean | `true` | `true`, `false` | When `true`, a crawl does not follow URLs that robots.txt disallows for the configured user agent. The start URL is always fetched. `audit --staging` crawls past robots.txt whatever this says. The robots.txt score cap does not depend on this key: the cap always reads Googlebot's rules. |
+| `respect_robots` | boolean | `true` | `true`, `false` | When `true`, a crawl does not follow URLs that robots.txt disallows for the configured user agent; it counts them in the report's coverage (`Robots.txt: 3 linked URLs not crawled`). The start URL is always fetched. `audit --staging` crawls past robots.txt whatever this says. Either way robots.txt is requested once per run, from the origin the crawl settles on (the start URL's own, or the `www.` or `https` form it redirects to), and the checks that judge canonical, hreflang and sitemap targets read it as Googlebot does: `false` stops the crawl obeying the file, not the checks reporting what it says. A robots.txt that answers 4xx (other than 429) counts as absent and allows everything; a 429 is retried as the start page is, honouring `Retry-After` up to `max_retry_after_ms`; a 5xx, a 429 that never lifts, a timeout or a network error leaves the crawl running as if robots.txt were absent, and those target checks not measured (`could-not-verify`). The robots.txt score cap does not depend on this key: the cap always reads Googlebot's rules. |
 | `user_agent` | string | `""` | Any string | `User-Agent` header on every request: pages, browser renders, robots.txt, sitemaps and the requests some rules make. It also picks the robots.txt group a crawl obeys: a group applies when its `User-agent` line is the start of a product token in the header (`SEOmator` matches `SEOmatorBot/3.0`; `bot` does not), the longest match wins, and `*` applies when none does. Empty means `SEOmatorBot/3.0 (+https://www.npmjs.com/package/@seomator/seo-audit)`. The `--mobile` render always sends a fixed Android Chrome user agent. |
 | `include` | list of strings | `[]` | Strings | Path patterns a crawl may follow. Empty means every path. See [URL patterns](#url-patterns). |
 | `exclude` | list of strings | `[]` | Strings | Path patterns a crawl never follows. |
@@ -917,7 +917,7 @@ $ jq '{url, overallScore}' reports/audit.json
 
 - [Quickstart](./quickstart.md): run a first audit
 - [Introduction](./introduction.md): what SEOmator checks
-- [SEO Audit Rules](./SEO-AUDIT-RULES.md): all 399 rules and their IDs
+- [SEO Audit Rules](./SEO-AUDIT-RULES.md): all 400 rules and their IDs
 - [AI Agent Integration](./ai-agent-integration.md): drive SEOmator from an agent
 - [Storage Architecture](./STORAGE-ARCHITECTURE.md): the databases under `$SEOMATOR_HOME`
 - [The local dashboard](./WEB-DASHBOARD.md): `seomator serve`

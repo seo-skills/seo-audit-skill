@@ -9,6 +9,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **`url-parameter-order`**, an advisory rule: it names URLs the page and its
+  links write with the same query parameters in more than one order, which
+  search engines read as separate URLs. Reported, never scored.
+- **Coverage notes for a crawl** in the JSON, the coverage line, the
+  dashboard and MCP: `coverage.loops` (URLs that redirect in a loop),
+  `coverage.robotsBlocked` with the first 50 in `robotsBlockedSample` (links
+  robots.txt kept the crawl from), `coverage.robotsTxtProblem` (a robots.txt
+  that could not be read) and `coverage.finalUrls` (where each page was
+  served from). The coverage line names them even when every page was
+  measured. Stored audits keep them. The JSON schema version is 6.
+- **Error codes `redirect-loop` and `too-many-redirects`** for a start URL
+  that never reaches a page, with the cycle in the message and the hint "Fix
+  the redirect on the server, then rerun, or audit the URL the page should
+  land on." Exit 2 on the CLI, `state: "failed"` over MCP.
+- **[Upgrading to 10.0](docs/upgrading-to-10.md)**: which gates change
+  verdict, why scores move, and how to take a new baseline.
+
 - **`social-tags-in-body`**, an advisory rule: it names `og:*` and
   `twitter:*` tags written in `<body>`, where share previews do not read
   them. A tag written in `<head>` after something closed it early is not
@@ -46,6 +63,47 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   stopped the US and generic patterns before.
 
 ### Changed
+
+- **A crawl starts where its start URL lands.** A start URL that redirects to
+  the `www.` form of its name, or from `http` to `https`, moves the crawl
+  there: its links, robots.txt, `Crawl-delay` and sitemap. Any other entry
+  redirect keeps the crawl on the start host and warns on stderr, in the JSON
+  `warnings` and in MCP `warnings`: `start URL redirected to <X>; the crawl
+  stays on <Y>; audit <X> instead`. The MCP crawl estimate reads the landing
+  origin's `Crawl-delay`.
+- **A page is judged under the URL that served it.** Self-canonical,
+  hreflang self-reference and `og:url` checks compare against the final URL
+  after redirects. So do the checks of the page's protocol, host or origin:
+  `security-https`, `security-hsts`, `security-mixed-content`,
+  `security-form-https`, `security-password-http`, `security-cookie-flags`,
+  `security-ssl-expiry` and `security-ssl-protocol`, and the files looked for
+  on the site (`technical-sitemap-exists`, `technical-sitemap-valid`,
+  `technical-404-page`, `geo-well-known`, `geo-agents-md`,
+  `geo-markdown-page`, `geo-markdown-response`, `geo-rsl-license`). Relative
+  links, images, canonicals, hreflang and pagination URLs resolve against the
+  final URL and the page's `<base href>`; links a `<base href>` on another
+  origin resolves are external. Rules about the URL itself (`url-*`) still
+  read the URL that was requested.
+- **robots.txt is read once per run**, from the origin the crawl settles on,
+  and every reader shares that answer. A 429 is retried honouring
+  `Retry-After`; a 4xx other than 429 means no robots.txt. The checks that
+  judge canonical, hreflang and sitemap targets read it as Googlebot does,
+  for every target on the site's origin, crawled or not; they are not
+  measured (`could-not-verify`) when robots.txt answered 5xx, kept answering
+  429, timed out or could not be reached, and not applicable on `--staging`.
+  `respect_robots = false` still reads the file for them.
+- **A redirect loop inside a crawl is a finding**, scored by `redirect-loop`
+  on the looping URL alone, instead of a page that failed to load.
+  `links-redirect-chains` names links into a loop. Redirect chains are
+  followed for at most 20 hops.
+- **`url-tracking-params` and `url-parameters` read links as written**: a
+  crawl drops tracking parameters and sorts the rest before it requests a
+  URL, so both now also warn on the page's internal links that carry
+  tracking parameters, a repeated parameter or a second `?`.
+- **No credentials in output.** `user:password@` is removed from every URL in
+  `details.pageUrl`, messages, coverage fields, the JSON report, the console,
+  MCP replies and the database; query strings are kept.
+<!-- verdict-diff summary (A2): filled in after the corpus run -->
 
 - **Measured on 27 recorded sites, 270 pages.** The sites were WordPress,
   Shopify, Next.js and documentation sites, plus Arabic, Japanese and Russian

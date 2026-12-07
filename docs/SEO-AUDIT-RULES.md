@@ -2,7 +2,7 @@
 
 > **Type:** Reference
 
-This is the catalog of every check SEOmator runs: **399 rules** across **20 categories**. For each rule it lists the ID, the name reports print, the rule's weight, the result it gives when it finds a problem, and what it checks. Rules that need more than one line also have a details entry below their category table. The rule IDs are the values that `[rules] enable` and `[rules] disable` in `seomator.toml` match.
+This is the catalog of every check SEOmator runs: **400 rules** across **20 categories**. For each rule it lists the ID, the name reports print, the rule's weight, the result it gives when it finds a problem, and what it checks. Rules that need more than one line also have a details entry below their category table. The rule IDs are the values that `[rules] enable` and `[rules] disable` in `seomator.toml` match.
 
 ## How to read this reference
 
@@ -1357,7 +1357,7 @@ Experience, Expertise, Authority, and Trust signals for content quality.
 
 <a id="url"></a>
 
-### URL Structure (14 rules)
+### URL Structure (15 rules)
 
 Analyzes URL formatting, keywords, parameters, and common issues.
 
@@ -1377,6 +1377,7 @@ Analyzes URL formatting, keywords, parameters, and common issues.
 | `url-tracking-params` | Tracking Parameters in URL | 5 | warn | Detects UTM and tracking parameters |
 | `url-internal-search` | Internal Search URL | 4 | warn | Warns when the URL looks like an internal search results page: a search parameter such as `q` or `s`, or a `/search` path with a query |
 | `url-http-https-duplicate` | HTTP/HTTPS Canonical Mismatch | 4 | warn | Warns when an absolute canonical URL uses a different protocol (HTTP vs HTTPS) than the page |
+| `url-parameter-order` | One Order for Query Parameters | 3 (advisory) | warn | Warns when the page and its links write the same URL with its query parameters in more than one order |
 
 #### url-slug-keywords
 - **Good:** `/blue-running-shoes`. **Bad:** `/product-12345`, `/?p=123`.
@@ -1408,14 +1409,15 @@ Analyzes URL formatting, keywords, parameters, and common issues.
 - **Fix:** Remove repeated segments like `/shoes/shoes/blue-shoes`.
 
 #### url-parameters
-- **What it checks:** Excessive query parameters (3-5 warn, more than 5 fail), plus malformed query strings: the same parameter name repeated, or more than one literal `?` in the URL (usually a concatenation mistake)
+- **What it checks:** Excessive query parameters (3-5 warn, more than 5 fail), plus malformed query strings: the same parameter name repeated, or more than one literal `?` in the URL (usually a concatenation mistake). When the page's own URL passes, the page's internal links are read as written, and a link with a malformed query string warns: a crawl sorts and re-encodes the URLs it requests, so only the href still shows the mistake.
 - **Fix:** Minimize query parameters. Use clean URL paths instead. Join values of repeated parameters and ensure only one `?` separates the path from the query
 
 #### url-session-ids
 - **Fix:** Remove session IDs from URLs. Use cookies for session management instead.
 
 #### url-tracking-params
-- **Fix:** Strip UTM and tracking parameters from canonical URLs. Handle via server-side analytics.
+- **What it checks:** Tracking parameters (`utm_*`, `gclid`, `fbclid` and similar) in the page's requested URL, then in its internal links as written. A crawl drops these parameters before it requests a URL, so a site that links to its own pages with them is found from the href. Links to other sites are not read.
+- **Fix:** Strip UTM and tracking parameters from canonical URLs and from links between your own pages. Handle via server-side analytics.
 
 #### url-internal-search
 - **What it checks:** The URL only: a query parameter that search forms use (`q`, `s`, `query`, `search`, `keyword` and similar), or a path ending in `/search`, `/results`, `/search-results` or `/site-search` with a query string. A noindex on the page does not change the result.
@@ -1424,6 +1426,10 @@ Analyzes URL formatting, keywords, parameters, and common issues.
 #### url-http-https-duplicate
 - **What it checks:** An absolute canonical URL whose protocol differs from the page's, such as an HTTPS page with an `http://` canonical. A missing or relative canonical passes. The rule does not request the page over the other protocol.
 - **Fix:** Make the canonical use the same protocol as the page, preferably HTTPS for both.
+
+#### url-parameter-order
+- **What it checks:** The page's URL and its internal links, as written, grouped by path and by the set of query parameters. Two written forms with the same set in a different order (`?color=red&size=m` and `?size=m&color=red`) are two URLs to a search engine for one page, so it is crawled twice and its signals split until a canonical joins them. URLs with fewer than two parameters are not judged. Advisory: reported, not scored.
+- **Fix:** Build each URL's query string in one fixed parameter order wherever the site links to it, and point a canonical at that form.
 
 ---
 

@@ -513,7 +513,7 @@ Failures: `400 invalid-option` with `details: { option, allowed, received }`;
 | `categories` | `[{ categoryId, categoryName, score, passCount, warnCount, failCount, notMeasuredCount, pages }]` | One row per category, however many pages it was scored on |
 | `recentRules` | `[{ ruleId, ruleName, status, message }]` | The last 50 rule results |
 | `auditId` | string or null | Set once the result is stored |
-| `error` | `{ code, message, hint? }` or null | `code` is one of `dns`, `unreachable`, `tls`, `timeout`, `http-error`, `non-html`, `rate-limited`, `private-address`, `playwright-missing`, `no-pages`, `config`, `aborted`, `unknown` |
+| `error` | `{ code, message, hint? }` or null | `code` is one of `dns`, `unreachable`, `tls`, `timeout`, `http-error`, `non-html`, `rate-limited`, `redirect-loop`, `too-many-redirects`, `private-address`, `playwright-missing`, `no-pages`, `config`, `aborted`, `unknown`. `redirect-loop` and `too-many-redirects` mean the start URL never reached a page; the message names the redirects and the hint is "Fix the redirect on the server, then rerun, or audit the URL the page should land on." |
 
 ### Event stream
 

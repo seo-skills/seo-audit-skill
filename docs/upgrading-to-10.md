@@ -1,0 +1,108 @@
+# Upgrading to 10.0
+
+10.0 fixes how a crawl reads a site: where it starts, which robots.txt it
+obeys, what happens at a redirect loop, and which URLs the URL checks see.
+Scores move on sites that did not change, and a few CI gates change their
+verdict. This page says which, why, and how to move a pipeline across without
+a false alarm.
+
+## Before you upgrade
+
+1. **Pin the exact version in CI.** Use `npx -y @seomator/seo-audit@10.0.0`
+   (or `"@seomator/seo-audit": "10.0.0"` in `package.json`), not a range. A
+   range lets the scoring model change under a pipeline between two runs.
+2. **Take a new baseline.** Run the audit you gate on once with 10.0 and
+   store it (the default; `--no-save` skips it). Compare later runs against
+   that audit, not against one from 9.x.
+3. **Expect one quiet comparison.** Scores from 10.0 use scoring model 7.
+   `compare` reads a 9.x audit (model 6) as measured differently, not as a
+   regression, so `compare --fail-on-regression` exits 0 on the first pair
+   that crosses the change, whatever moved. The next comparison, 10.0 against
+   10.0, gates normally.
+
+## What can change a CI gate
+
+`fail_ci` trips only on a `fail`, or on a gated rule that could not take a
+reading. These can change:
+
+| Rule or case | 9.x | 10.0 | Gate effect |
+|---|---|---|---|
+| `redirect-loop` | A linked URL that redirects in a loop failed to load, and the crawl ended `completed-with-gaps` | The looping URL is scored by `redirect-loop` alone, and counted in `coverage.loops` | **Can start failing** a crawl that links to a loop |
+| `crawl-sitemap-disallowed`, `crawl-canonical-to-disallowed`, `crawl-hreflang-to-disallowed`, `crawl-hreflang-disallowed-target` | Looked a target up among the crawled pages, so a target robots.txt kept the crawl from was unknown | Judge every target on the site's origin against robots.txt as Googlebot reads it, crawled or not; a target on another host is skipped | **Can start failing** on targets the crawl never fetched |
+| The same four, when robots.txt could not be read | Read as allowed | Not measured, reason `could-not-verify`, naming the robots.txt URL and its status | A gate on one of them **exits 1** until robots.txt answers again |
+| The same four, on `--staging` | Judged | Not applicable | Stops failing staging sites that block crawlers on purpose |
+| A start URL that redirects in a loop, or more than 20 times | Exit 2, with a generic code such as `unknown` | Exit 2, code `redirect-loop` or `too-many-redirects`, with the cycle in the message | Same exit code; a script that matches on `code` sees the new one |
+
+`url-tracking-params` and `url-parameters` now also read the page's links
+(below), but on those they only warn, so they cannot change a gate. The new
+`url-parameter-order` is advisory.
+
+## Why scores move
+
+- **The crawl lands where the start URL lands.** A crawl of `example.com`
+  that redirects to `www.example.com`, or of `http://` that redirects to
+  `https://`, now crawls the landing origin: its links count as internal, and
+  its robots.txt, `Crawl-delay` and sitemap are the ones read. Any other
+  redirect (another name, another subdomain, another site) keeps the crawl on
+  the start host and prints `start URL redirected to <X>; the crawl stays on
+  <Y>; audit <X> instead` on stderr, in the JSON `warnings` and in MCP
+  `warnings`.
+- **A page is judged under the URL that served it.** Self-canonical,
+  hreflang self-reference and `og:url` checks compare against the final URL
+  after redirects, and relative references resolve against it and the page's
+  `<base href>`. A site that serves `example.com` from `www.example.com` and
+  declares the `www.` form no longer reads as wrong. The protocol, host and
+  origin checks read the final URL too: an `http://` start URL that lands on
+  `https://` passes `security-https`, `security-hsts`,
+  `security-mixed-content`, `security-form-https`, `security-password-http`,
+  `security-cookie-flags` and the certificate checks on the host that served
+  it, and the sitemap, 404 and well-known file checks look on that origin.
+  Whether the `http://` URL redirects at all is still
+  `security-https-redirect`'s question. The `url-*` rules keep reading the
+  URL that was requested.
+- **One robots.txt reading per run.** The crawl, the robots and sitemap
+  checks, the target checks and the score caps read the same answer, fetched
+  once. A 429 is retried as the start page is, honouring `Retry-After`; a 4xx
+  other than 429 means no robots.txt, which allows everything.
+- **A redirect loop no longer ends the crawl.** `links-redirect-chains` names
+  links into a loop on the pages that carry them.
+- **The URL checks read what the site wrote.** A crawl drops tracking
+  parameters and sorts the rest before it requests a URL, so the URL a page
+  was fetched under had lost what `url-tracking-params` and `url-parameters`
+  look for. Both now also read the page's internal links as written, and warn
+  on tracking parameters, repeated parameter names or a second `?` there.
+
+## Behaviour that changed without breaking anything
+
+- **New advisory rule `url-parameter-order`** names URLs the page writes with
+  the same query parameters in more than one order. It is reported and never
+  moves the score. The rule count is one higher.
+- **The JSON schema version is 6.** New in `coverage`, each present only when
+  set: `loops`, `robotsBlocked` with the first 50 URLs in
+  `robotsBlockedSample` (internal links robots.txt kept the crawl from),
+  `robotsTxtProblem` (`{ url, problem }`) and `finalUrls` (requested URL to
+  the URL that served it). New error codes `redirect-loop` and
+  `too-many-redirects`, both with the hint "Fix the redirect on the server,
+  then rerun, or audit the URL the page should land on."
+- **The coverage line speaks up at full coverage** when there is something
+  to say: `Redirect loops: 1`, `Robots.txt: 3 linked URLs not crawled`, or
+  `robots.txt returned 503: crawled as if absent; robots checks not
+  measured`.
+- **No credentials in output.** `user:password@` is removed from
+  `details.pageUrl`, messages, the coverage fields, the JSON report, the
+  console, MCP replies and the database. Query strings are kept. An entry URL
+  that carries credentials is refused without repeating them.
+- **`respect_robots = false` still reads robots.txt.** The crawl stops
+  obeying it; the checks still report what it says.
+- **The MCP crawl estimate follows the start URL.** It reads robots.txt once,
+  and when the start URL lands on its `www.` or `https` form, uses that
+  origin's `Crawl-delay`. A `Crawl-delay` on the start origin that already
+  rules the crawl out is refused before any page is requested.
+
+## Rolling back
+
+Pin `@seomator/seo-audit@9.0.0` again and compare against the 9.x baseline
+you kept. Audits stored by 10.0 stay in the database; 9.0 reads them without
+the new coverage notes. 9.0's dashboard and desktop app do not know the error
+codes `redirect-loop` and `too-many-redirects`, and show them as an unknown
+error.

@@ -12,16 +12,17 @@ import { defineRule } from '../define-rule.js';
  * was split every possible way at every number in the text, and a long footer
  * took minutes. Free-text parts stop at 80 characters, longer than any street
  * or town name. A street word must start a word, so the "st" inside
- * "Pinterest" or "Forest" is not read as a street.
+ * "Pinterest" or "Forest" is not read as a street, and it may end in a period
+ * ("St.", "Blvd.").
  */
 const ADDRESS_PATTERNS = {
   // US-style: 123 Main St, City, ST 12345
-  us: /\d{1,6} [\w ]{1,80}\b(?:street|st|avenue|ave|road|rd|drive|dr|lane|ln|boulevard|blvd|way|court|ct|place|pl)[ ,]{1,3}[\w ]{1,80},? ?[A-Z]{2} ?\d{5}(-\d{4})?/i,
+  us: /\d{1,6} [\w ]{1,80}\b(?:street|st|avenue|ave|road|rd|drive|dr|lane|ln|boulevard|blvd|way|court|ct|place|pl)\.?[ ,]{1,3}[\w ]{1,80},? ?[A-Z]{2} ?\d{5}(-\d{4})?/i,
   // UK-style: 123 High Street, London, SW1A 1AA (the street and town either
   // run together or are split by one comma, then an optional comma)
   uk: /\d{1,6} (?:[\w ]{2,160}|[\w ]{1,80},[\w ]{1,80}),? ?[A-Z]{1,2}\d{1,2}[A-Z]? ?\d[A-Z]{2}/i,
   // Generic: number + street name + city/region pattern
-  generic: /\d{1,6}[- ]?\d{0,6} [\w ]{3,30}\b(?:street|st|avenue|ave|road|rd|drive|dr|lane|ln|way|plaza|square|park)[ ,]{1,3}[\w ]+/i,
+  generic: /\d{1,6}[- ]?\d{0,6} [\w ]{3,30}\b(?:street|st|avenue|ave|road|rd|drive|dr|lane|ln|way|plaza|square|park)\.?[ ,]{1,3}[\w ]+/i,
   // PO Box
   poBox: /p\.?o\.? ?box ?\d{1,10}/i,
 };

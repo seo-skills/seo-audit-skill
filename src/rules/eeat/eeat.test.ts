@@ -388,6 +388,15 @@ describe('E-E-A-T Rules', () => {
       }
     });
 
+    it('finds an address whose street word ends in a period', async () => {
+      for (const address of ['8484 Wilshire Blvd., Beverly Hills, CA 90211', '123 Main St., Springfield, IL 62701']) {
+        const html = `<html><body><main>Shop</main><footer>Visit us: ${address}</footer></body></html>`;
+        const result = await physicalAddressRule.run(createContext(html));
+        expect(result.details?.hasAddress).toBe(true);
+        expect(JSON.stringify(result.details)).toContain(address.slice(0, 20));
+      }
+    });
+
     it('finds an address whose parts are split across lines', async () => {
       const html = `<html><body><footer>
           Visit us: 123 High Street,

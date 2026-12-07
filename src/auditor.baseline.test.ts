@@ -103,7 +103,9 @@ const EXPECTED_CATEGORIES: Record<string, [number, number, number, number, numbe
   // Not measured 8 -> 10: perf-unused-js and perf-unused-css need a render. No score moves.
   // 90 -> 91, a warning to not measured: perf-http2 is judged only on a run
   // with a render, and the fixture is not rendered (reason not-requested).
-  perf: [91, 15, 4, 0, 11],
+  // Not measured 11 -> 13: perf-lcp-subparts and perf-cls-unsized-image
+  // (advisory) need a render. No score moves.
+  perf: [91, 15, 4, 0, 13],
   links: [97, 17, 1, 1, 8],
   // Not measured 0 -> 1: images-oversized-delivery needs a render. No score moves.
   images: [59, 8, 4, 2, 1],

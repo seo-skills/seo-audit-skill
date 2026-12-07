@@ -61,6 +61,73 @@ export interface CoreWebVitals {
   lcpElement?: string;
   /** CSS selector of the element behind the single largest layout shift */
   clsLargestShiftTarget?: string;
+  /**
+   * LCP split into its four sub-parts, in milliseconds, as web.dev's
+   * "Optimize LCP" names them. Present when the render reported them.
+   */
+  lcpParts?: LcpParts;
+  /** URL of the LCP image or video poster; absent when the LCP element is text */
+  lcpResourceUrl?: string;
+  /**
+   * The LCP element as it was in the page when LCP was reported. Read inside
+   * the page, so an element a script inserted is described as rendered.
+   */
+  lcpNode?: LcpNode;
+  /** The single largest layout shift, what moved, and the images loaded before it */
+  clsShift?: LayoutShiftInfo;
+}
+
+/**
+ * The four sub-parts of LCP, in milliseconds: time to first byte, the delay
+ * before the LCP resource starts loading, its load time, and the delay from
+ * then until the element renders. Load delay and load time are 0 when the
+ * LCP element is text.
+ */
+export interface LcpParts {
+  ttfb: number;
+  loadDelay: number;
+  loadTime: number;
+  renderDelay: number;
+}
+
+/** The LCP element's tag and loading attributes, read in the page */
+export interface LcpNode {
+  /** Lower-case tag name, such as `img` or `h1` */
+  tag: string;
+  /** The `loading` attribute, when set */
+  loading?: string;
+  /** The `fetchpriority` attribute, when set */
+  fetchPriority?: string;
+  /** The resource the browser chose for an image or video, srcset included */
+  currentSrc?: string;
+}
+
+/** The largest layout shift of a render */
+export interface LayoutShiftInfo {
+  /** When it happened, in milliseconds since navigation */
+  time: number;
+  /** Its layout shift score */
+  value: number;
+  /** Selectors of the elements that moved, in document order (up to 5) */
+  sources: string[];
+  /**
+   * Displayed images placed before the first moved element in the document,
+   * nearest first (up to 10), with when each finished loading
+   */
+  precedingImages: LayoutShiftImage[];
+}
+
+/** An image placed before a layout shift's moved elements */
+export interface LayoutShiftImage {
+  /** Selector of the image */
+  element: string;
+  src: string;
+  /** Width and height attributes, or a CSS aspect-ratio, reserve its box */
+  sized: boolean;
+  /** When its load event fired, in milliseconds since navigation */
+  loadedAt: number;
+  /** Displayed height in CSS pixels */
+  height: number;
 }
 
 /**

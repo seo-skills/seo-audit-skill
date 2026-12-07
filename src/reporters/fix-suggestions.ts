@@ -47,7 +47,12 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'perf-preconnect': 'Add <link rel="preconnect" href="..."> for third-party origins',
   'perf-render-blocking': 'Add async/defer to scripts; use media queries for non-critical CSS',
   'perf-lazy-above-fold': 'Remove loading="lazy" from above-fold images; add fetchpriority="high"',
-  'perf-lcp-hints': 'Give the LCP image fetchpriority="high" and a <link rel="preload" as="image"> in <head>',
+  'perf-lcp-hints':
+    'Put the LCP image in the HTML as an <img> (or preload it with <link rel="preload" as="image">), never lazy-load it, and give it fetchpriority="high"',
+  'perf-lcp-subparts':
+    'Work on the part named: a slow server for time to first byte; an image found late (put it in the HTML or preload it) for load delay; a large file (resize, compress, serve from a CDN) for load time; render-blocking CSS or scripts for render delay',
+  'perf-cls-unsized-image':
+    'Add width and height attributes, or a CSS aspect-ratio, to the image named, so its space is held before it loads',
   'perf-text-compression': 'Enable gzip or Brotli compression on the server for text-based responses (HTML, CSS, JS)',
   'perf-brotli': 'Enable Brotli compression for 15-25% better compression than gzip; configure server or CDN',
   'perf-cache-policy': 'Set Cache-Control headers with appropriate max-age; use immutable for versioned assets',
@@ -276,7 +281,8 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'a11y-link-text': 'Use descriptive link text instead of "click here" or "read more"',
   'a11y-skip-link': 'Add skip-to-content link at top of page for keyboard users',
   'a11y-table-headers': 'Add <th scope="col/row"> to data table headers',
-  'a11y-touch-targets': 'Ensure interactive elements are at least 44x44 CSS pixels',
+  'a11y-touch-targets':
+    'Make each tap target at least 24x24 CSS pixels at a phone\'s width, or leave room so it does not crowd its neighbours; 44x44 is easier to hit',
   'a11y-video-captions': 'Add <track kind="captions"> or link to transcript for videos',
   'a11y-zoom-disabled': 'Let users zoom: take user-scalable=no and maximum-scale=1 out of the viewport tag',
   'a11y-accesskey-unique': 'Assign each accesskey value to only one element; duplicate accesskeys are ambiguous',

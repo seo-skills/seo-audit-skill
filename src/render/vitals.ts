@@ -1,0 +1,243 @@
+/**
+ * The page measurement collector: Core Web Vitals and their causes.
+ *
+ * Two scripts, shared by both render engines. `vitalsInitScript()` is
+ * installed before the page loads (Playwright's `addInitScript`; the desktop
+ * app's DevTools `Page.addScriptToEvaluateOnNewDocument`), because LCP,
+ * layout shifts and image loads happen during the load and an observer added
+ * afterwards sees only what the buffer still holds. `VITALS_READ_SCRIPT` is
+ * evaluated once the page has settled and returns plain JSON.
+ *
+ * Each LCP candidate is described when the browser reports it, inside the
+ * page: tag, `loading`, `fetchpriority` and `currentSrc`. A selector resolved
+ * later against the HTML misses elements a script inserted, and the static
+ * HTML is the wrong document to read a rendered element's attributes from.
+ * The collector keeps its own record of the candidates rather than reading
+ * web-vitals' attribution: web-vitals reports a candidate only when the LCP
+ * time changes, so an image painted in the same frame as an earlier heading
+ * would be left described as the heading.
+ */
+
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
+import { DESCRIBE_ELEMENT } from './describe.js';
+
+/** Where the collector keeps what it has seen, on the page's window */
+const STORE = '__seomatorVitals';
+
+/** Images whose load time is kept; a gallery page can load thousands */
+export const MAX_IMAGE_LOADS = 500;
+
+/** Images before the largest shift's first moved element that are reported */
+export const MAX_PRECEDING_IMAGES = 10;
+
+/** LCP candidates kept; each is larger than the last, so a page has few */
+const MAX_LCP_CANDIDATES = 50;
+
+let webVitalsSource: string | null = null;
+
+/**
+ * Source of the `web-vitals` attribution IIFE build, read once per process.
+ *
+ * The package's `exports` map blocks deep subpath resolution, so the file is
+ * located relative to the resolved main entry (both live in `dist/`).
+ */
+function webVitalsBuild(): string {
+  if (webVitalsSource === null) {
+    const require = createRequire(import.meta.url);
+    const distDir = dirname(require.resolve('web-vitals'));
+    webVitalsSource = readFileSync(join(distDir, 'web-vitals.attribution.iife.js'), 'utf8');
+  }
+  return webVitalsSource;
+}
+
+/**
+ * The collector, as page JavaScript. Runs in the top frame only, before any
+ * page script. `reportAllChanges` makes every new candidate arrive as it
+ * happens, so the latest reading is there without waiting for the page-hide
+ * that normally finalises LCP and CLS.
+ */
+const INSTALL = `
+  const store = { metrics: {}, lcpCandidates: [], cls: null, longTasks: [], imageLoads: [] };
+  Object.defineProperty(window, '${STORE}', { value: store });
+  const options = { reportAllChanges: true };
+  ${DESCRIBE_ELEMENT}
+
+  // Every LCP candidate, described while its element is in the page
+  try {
+    new PerformanceObserver((list) => {
+      for (const entry of list.getEntries()) {
+        if (store.lcpCandidates.length >= ${MAX_LCP_CANDIDATES}) store.lcpCandidates.shift();
+        const el = entry.element;
+        store.lcpCandidates.push({
+          entry,
+          element: el ? describe(el) : undefined,
+          node: el
+            ? {
+                tag: el.localName,
+                loading: el.getAttribute('loading') || undefined,
+                fetchPriority: el.getAttribute('fetchpriority') || undefined,
+                currentSrc: typeof el.currentSrc === 'string' && el.currentSrc ? el.currentSrc : undefined,
+              }
+            : undefined,
+        });
+      }
+    }).observe({ type: 'largest-contentful-paint', buffered: true });
+  } catch (e) {
+    // No LCP support; the metric goes unreported too
+  }
+
+  const subscribe = {
+    onLCP: (metric) => { store.metrics.lcp = metric.value; },
+    onCLS: (metric) => { store.metrics.cls = metric.value; store.cls = metric; },
+    onINP: (metric) => { store.metrics.inp = metric.value; },
+    onFCP: (metric) => { store.metrics.fcp = metric.value; },
+    onTTFB: (metric) => { store.metrics.ttfb = metric.value; },
+  };
+  for (const name of Object.keys(subscribe)) {
+    try {
+      webVitals[name](subscribe[name], options);
+    } catch (e) {
+      // A metric this browser does not support goes unreported
+    }
+  }
+
+  // Long tasks feed TBT, which web-vitals does not cover
+  try {
+    new PerformanceObserver((list) => {
+      for (const entry of list.getEntries()) {
+        store.longTasks.push({ start: entry.startTime, duration: entry.duration });
+      }
+    }).observe({ type: 'longtask', buffered: true });
+  } catch (e) {
+    // No longtask support; TBT goes unreported
+  }
+
+  // When each image finished loading, so a layout shift can be matched to
+  // the image whose arrival caused it. Load events do not bubble, but a
+  // capturing listener on the document sees them.
+  document.addEventListener('load', (event) => {
+    const target = event.target;
+    if (!target || target.localName !== 'img') return;
+    if (store.imageLoads.length >= ${MAX_IMAGE_LOADS}) return;
+    store.imageLoads.push({ node: target, at: performance.now() });
+  }, true);
+`;
+
+/**
+ * The script to install before navigation. Throws when the `web-vitals`
+ * build cannot be read; a caller treats that as "no collector" and keeps its
+ * fallback.
+ */
+export function vitalsInitScript(): string {
+  return `(() => {
+  if (window !== window.top || window.${STORE}) return;
+  ${webVitalsBuild()}
+  ;
+  if (typeof webVitals !== 'object' || !webVitals) return;
+  ${INSTALL}
+})();`;
+}
+
+/**
+ * Read what the collector saw, as `CoreWebVitals`. Evaluates to null when
+ * the collector was never installed in this page.
+ */
+export const VITALS_READ_SCRIPT = `(() => {
+  const store = window.${STORE};
+  if (!store) return null;
+  const round = (value) => Math.round(value);
+  const m = store.metrics;
+  const out = {};
+
+  ${DESCRIBE_ELEMENT}
+
+  if (typeof m.lcp === 'number') {
+    out.lcp = round(m.lcp);
+    const nav = performance.getEntriesByType('navigation')[0];
+    const shift = (nav && nav.activationStart) || 0;
+    // The candidate LCP is: the last one painted at the reported time (of two
+    // painted in one frame, the browser reports the larger one last)
+    const at = store.lcpCandidates.filter((c) => Math.abs(c.entry.startTime - shift - m.lcp) < 1);
+    const lcp = at[at.length - 1] || store.lcpCandidates[store.lcpCandidates.length - 1];
+    if (lcp) {
+      if (lcp.element) out.lcpElement = lcp.element;
+      if (lcp.entry.url) out.lcpResourceUrl = lcp.entry.url;
+      if (lcp.node) out.lcpNode = lcp.node;
+      // The four sub-parts web.dev's "Optimize LCP" splits LCP into: the
+      // server's first byte; the wait until the LCP resource is requested;
+      // its download; and the wait from download to paint. A text element
+      // has no resource, so its middle two are zero.
+      if (nav) {
+        const resource = lcp.entry.url
+          ? performance.getEntriesByType('resource').find((r) => r.name === lcp.entry.url)
+          : undefined;
+        const ttfb = Math.max(0, nav.responseStart - shift);
+        const requested = Math.max(ttfb, resource ? (resource.requestStart || resource.startTime) - shift : 0);
+        const loaded = Math.max(requested, resource ? resource.responseEnd - shift : 0);
+        const painted = Math.max(loaded, m.lcp);
+        out.lcpParts = {
+          ttfb: round(ttfb),
+          loadDelay: round(requested - ttfb),
+          loadTime: round(loaded - requested),
+          renderDelay: round(painted - loaded),
+        };
+      }
+    }
+  }
+  if (typeof m.fcp === 'number') out.fcp = round(m.fcp);
+  if (typeof m.ttfb === 'number') out.ttfb = round(m.ttfb);
+  if (typeof m.inp === 'number') out.inp = round(m.inp);
+
+  if (typeof m.cls === 'number') {
+    // A CLS of 0 is a real, good result, not a missing one
+    out.cls = Math.round(m.cls * 1000) / 1000;
+    const a = (store.cls && store.cls.attribution) || {};
+    if (a.largestShiftTarget) out.clsLargestShiftTarget = a.largestShiftTarget;
+    const entry = a.largestShiftEntry;
+    if (entry) {
+      const sources = (entry.sources || []).map((s) => s.node).filter((n) => n && n.nodeType === 1 && n.isConnected);
+      const first = sources[0];
+      const preceding = [];
+      if (first) {
+        for (const load of store.imageLoads) {
+          const img = load.node;
+          if (!img.isConnected || sources.includes(img)) continue;
+          // The image comes before the first moved element in the document
+          if (!(img.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING)) continue;
+          if (img.contains(first)) continue;
+          const box = img.getBoundingClientRect();
+          if (box.height < 1 || box.width < 1) continue;
+          preceding.push({ img, at: load.at, box });
+        }
+        // Nearest to the moved element first
+        preceding.sort((x, y) => (x.img.compareDocumentPosition(y.img) & Node.DOCUMENT_POSITION_FOLLOWING ? 1 : -1));
+      }
+      out.clsShift = {
+        time: round(entry.startTime),
+        value: Math.round(entry.value * 1000) / 1000,
+        sources: sources.slice(0, 5).map(describe),
+        precedingImages: preceding.slice(0, ${MAX_PRECEDING_IMAGES}).map(({ img, at, box }) => ({
+          element: describe(img),
+          src: img.currentSrc || img.src,
+          // width and height attributes, or a CSS aspect-ratio, reserve the box
+          sized: getComputedStyle(img).aspectRatio !== 'auto',
+          loadedAt: round(at),
+          height: round(box.height),
+        })),
+      };
+    }
+  }
+
+  // TBT: long-task time beyond the 50 ms budget, counted after FCP. Lighthouse
+  // bounds the window at TTI; there is no TTI here, so this is the FCP-onward
+  // sum: close on typical pages, an overestimate on ones busy long after load.
+  if (out.fcp !== undefined) {
+    const fcp = out.fcp;
+    out.tbt = round(store.longTasks
+      .filter((task) => task.start + task.duration > fcp)
+      .reduce((total, task) => total + Math.max(0, task.duration - 50), 0));
+  }
+  return out;
+})()`;

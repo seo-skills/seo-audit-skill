@@ -1,4 +1,4 @@
-import type { AuditContext } from '../../types.js';
+import type { AuditContext, RuleResult } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
 
 interface LcpCandidate {
@@ -124,21 +124,142 @@ function analyzeLcpHints($: AuditContext['$']): LcpAnalysis {
   };
 }
 
+/** A URL as an absolute address without its fragment, or null when it does not parse */
+function absolute(url: string, base: string): string | null {
+  try {
+    const parsed = new URL(url, base);
+    parsed.hash = '';
+    return parsed.href;
+  } catch {
+    return null;
+  }
+}
+
+/** Every URL in a srcset, without its width or density descriptor */
+function srcsetUrls(srcset: string | undefined): string[] {
+  if (!srcset) return [];
+  return srcset
+    .split(',')
+    .map((candidate) => candidate.trim().split(/\s+/)[0])
+    .filter(Boolean);
+}
+
+/**
+ * Where the initial HTML names the LCP resource: in an image, picture source
+ * or video poster the parser sees, or in an image preload. A resource named
+ * in neither is found only once a script or a stylesheet runs.
+ * (web.dev, "Optimize LCP": the LCP resource should be discoverable from the
+ * HTML source.)
+ */
+function findInHtml(context: AuditContext, resourceUrl: string): { inMarkup: boolean; preloadHigh: boolean | null } {
+  const { $ } = context;
+  const base = absolute($('base[href]').first().attr('href') ?? '', context.url) ?? context.url;
+  const target = absolute(resourceUrl, base);
+  const matches = (urls: Array<string | undefined>): boolean =>
+    urls.some((url) => url !== undefined && url !== '' && absolute(url, base) === target);
+
+  let inMarkup = false;
+  $('img, picture source, video[poster], input[type="image"]').each((_, el) => {
+    const $el = $(el);
+    if (matches([$el.attr('src'), $el.attr('poster'), ...srcsetUrls($el.attr('srcset'))])) {
+      inMarkup = true;
+      return false;
+    }
+    return undefined;
+  });
+
+  // null: no preload for it; otherwise whether the preload asks for high priority
+  let preloadHigh: boolean | null = null;
+  $('link[rel~="preload"][as="image"]').each((_, el) => {
+    const $el = $(el);
+    if (matches([$el.attr('href'), ...srcsetUrls($el.attr('imagesrcset'))])) {
+      preloadHigh = ($el.attr('fetchpriority') ?? '').toLowerCase() === 'high';
+      return false;
+    }
+    return undefined;
+  });
+  return { inMarkup, preloadHigh };
+}
+
+/**
+ * Judge the LCP element the render measured, as it was in the page when LCP
+ * was reported. The static HTML is read only to say whether its resource
+ * was discoverable there.
+ */
+function judgeMeasured(context: AuditContext): RuleResult | null {
+  const { cwv } = context;
+  const node = cwv.lcpNode;
+  if (cwv.lcp === undefined || !node) return null;
+
+  const label = cwv.lcpElement ? `<${node.tag}> ${cwv.lcpElement}` : `<${node.tag}>`;
+  const resourceUrl = cwv.lcpResourceUrl ?? node.currentSrc;
+  const measured = {
+    measured: true,
+    element: cwv.lcpElement ?? null,
+    tag: node.tag,
+    loading: node.loading ?? null,
+    fetchPriority: node.fetchPriority ?? null,
+    resourceUrl: resourceUrl ?? null,
+  };
+
+  if ((node.loading ?? '').toLowerCase() === 'lazy') {
+    return fail(
+      'perf-lcp-hints',
+      `The LCP element (${label}) has loading="lazy", so the browser waits for layout before fetching it`,
+      measured
+    );
+  }
+  if (!resourceUrl) {
+    return pass('perf-lcp-hints', `The LCP element is text (${label}); there is no image to prioritise`, measured);
+  }
+  // An inline image needs no request to be found
+  if (resourceUrl.startsWith('data:')) {
+    return pass('perf-lcp-hints', `The LCP image (${label}) is inline in the page`, measured);
+  }
+
+  const found = findInHtml(context, resourceUrl);
+  const details = { ...measured, inInitialHtml: found.inMarkup, preloaded: found.preloadHigh !== null };
+  if (!found.inMarkup && found.preloadHigh === null) {
+    return warn(
+      'perf-lcp-hints',
+      `The LCP image ${resourceUrl} (${label}) is not in the initial HTML, so the browser finds it only after a script or stylesheet runs`,
+      details
+    );
+  }
+  const high = (node.fetchPriority ?? '').toLowerCase() === 'high' || found.preloadHigh === true;
+  if (!high) {
+    return warn('perf-lcp-hints', `The LCP image ${resourceUrl} (${label}) has no fetchpriority="high"`, details);
+  }
+  return pass(
+    'perf-lcp-hints',
+    `The LCP image ${resourceUrl} (${label}) is in the initial HTML with fetchpriority="high"`,
+    details
+  );
+}
+
 /**
  * Rule: Check LCP optimization hints
  *
- * The Largest Contentful Paint (LCP) element should be prioritized:
- * - Preload the LCP image: <link rel="preload" as="image" href="...">
- * - Add fetchpriority="high" to the LCP image
- * - Never lazy-load the LCP element
+ * The Largest Contentful Paint (LCP) image should be found and fetched early
+ * (web.dev, "Optimize LCP"):
+ * - it is named in the initial HTML, or preloaded with
+ *   <link rel="preload" as="image">;
+ * - it carries fetchpriority="high";
+ * - it is never lazy-loaded.
+ *
+ * With a render, the LCP element is the one the browser reported. Without
+ * one, the rule guesses it from hero and banner markup or the first image.
  */
 export const lcpHintsRule = defineRule({
   id: 'perf-lcp-hints',
   name: 'LCP Optimization Hints',
-  description: 'Checks for Largest Contentful Paint optimization (preload, fetchpriority)',
+  description: 'Checks that the LCP image is in the initial HTML, not lazy-loaded, and fetched with high priority',
   category: 'perf',
   weight: 10,
   run: (context: AuditContext) => {
+    const measured = judgeMeasured(context);
+    if (measured) return measured;
+
     const { $ } = context;
     const analysis = analyzeLcpHints($);
 

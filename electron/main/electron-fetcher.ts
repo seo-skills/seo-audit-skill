@@ -9,6 +9,7 @@
 import { BrowserWindow, session } from 'electron';
 import type { PlaywrightFetchResult } from '@core/crawler/index.js';
 import { runProbes } from '@core/render/probes.js';
+import { vitalsInitScript, VITALS_READ_SCRIPT } from '@core/render/vitals.js';
 import type { CoreWebVitals } from '@core/types.js';
 
 /**
@@ -66,6 +67,10 @@ export async function fetchPageWithBrowserWindow(
       scale: 1,
     });
 
+    // The shared collector, before the page's own scripts: LCP, layout
+    // shifts and image loads happen during the load
+    const collector = await installCollector(win);
+
     const startTime = performance.now();
 
     // Navigate to the URL
@@ -81,8 +86,9 @@ export async function fetchPageWithBrowserWindow(
       'document.documentElement.outerHTML',
     );
 
-    // Measure Core Web Vitals
-    const cwv = await measureCwvInWindow(win);
+    // Measure Core Web Vitals: from the collector, or as before without it
+    const collected = collector ? await readCollector(win) : null;
+    const cwv = collected ?? (await measureCwvInWindow(win));
 
     // The same probe scripts the CLI runs through Playwright
     const probes = await runProbes((script) => win.webContents.executeJavaScript(script));
@@ -100,8 +106,42 @@ export async function fetchPageWithBrowserWindow(
 }
 
 /**
- * Measure Core Web Vitals via executeJavaScript.
- * Uses the same PerformanceObserver approach as playwright-fetcher.ts.
+ * Install the shared measurement collector (`render/vitals.ts`) before
+ * navigation, through the DevTools protocol's
+ * `Page.addScriptToEvaluateOnNewDocument`: the hook Playwright's
+ * `addInitScript` uses, so the page gets the same script in both engines.
+ *
+ * Returns false when it could not be installed (the debugger is taken, or
+ * the web-vitals build is missing from the bundle); the window then measures
+ * as it did before, and the rules that need the collector's readings fall
+ * back to what they do without a render.
+ */
+async function installCollector(win: BrowserWindow): Promise<boolean> {
+  try {
+    const source = vitalsInitScript();
+    const devtools = win.webContents.debugger;
+    devtools.attach('1.3');
+    await devtools.sendCommand('Page.enable');
+    await devtools.sendCommand('Page.addScriptToEvaluateOnNewDocument', { source });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** What the collector saw, or null when it is not in the page */
+async function readCollector(win: BrowserWindow): Promise<CoreWebVitals | null> {
+  try {
+    return ((await win.webContents.executeJavaScript(VITALS_READ_SCRIPT)) as CoreWebVitals | null) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Measure Core Web Vitals via executeJavaScript, without the collector:
+ * LCP, CLS, FCP and TTFB from buffered performance entries. The fallback
+ * when the collector could not be installed.
  */
 async function measureCwvInWindow(win: BrowserWindow): Promise<CoreWebVitals> {
   return win.webContents.executeJavaScript(`

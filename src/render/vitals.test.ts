@@ -1,0 +1,213 @@
+/**
+ * The in-page collector, in a real browser, against pages served on the
+ * loopback address. Skipped when no Chromium build can be launched.
+ */
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import * as http from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { runInNewContext } from 'node:vm';
+import { VITALS_READ_SCRIPT } from './vitals.js';
+import { initBrowser, closeBrowser, fetchPageWithPlaywright } from '../crawler/playwright-fetcher.js';
+import { Auditor } from '../auditor.js';
+import type { AuditResult, RuleResult } from '../types.js';
+import '../rules/loader.js';
+
+const available = await initBrowser().then(
+  () => true,
+  () => false
+);
+
+/**
+ * An image file with an intrinsic size. The comment pads it past the
+ * bits-per-pixel floor below which the browser does not count an image as
+ * the largest contentful paint.
+ */
+const image = (width: number, height: number): string =>
+  `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="100%" height="100%" fill="#2a7"/><!-- ${'pad '.repeat(12_000)} --></svg>`;
+
+const TEXT = 'A paragraph long enough to fill the screen, so that moving it is a large layout shift. '.repeat(40);
+const page = (body: string, head = ''): string =>
+  `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Collector fixture</title>${head}</head><body style="margin:0;font:16px/1.5 sans-serif">${body}</body></html>`;
+
+const PAGES: Record<string, string> = {
+  // A lazy hero a script inserts: the HTML shows no image at all
+  '/lcp-script': page(
+    `<h1>Shop</h1><script>
+      const hero = document.createElement('img');
+      hero.loading = 'lazy';
+      hero.alt = 'Hero';
+      hero.src = '/hero.svg';
+      document.body.append(hero);
+      document.body.append(document.createElement('button'));
+    </script>`
+  ),
+  // The hero in the HTML, served slowly: LCP is late and the download is most of it
+  '/lcp-slow': page(`<img src="/hero.svg?ms=2800" width="800" height="500" alt="Hero"><p>${TEXT.slice(0, 200)}</p>`),
+  // An image without dimensions above a paragraph it pushes down when it loads
+  '/shift-unsized': page(`<img src="/hero.svg?ms=700" alt="Photo"><p id="para">${TEXT}</p>`),
+  // The same image with width and height: its space is held from the start
+  '/shift-sized': page(`<img src="/hero.svg?ms=700" width="800" height="500" alt="Photo"><p id="para">${TEXT}</p>`),
+  // A banner pushes an unsized image, loaded early, and the text down
+  '/shift-banner': page(
+    `<img src="/logo.svg" alt="Logo"><p id="para">${TEXT}</p><script>
+      addEventListener('load', () => {
+        fetch('/hold?ms=1500');
+        setTimeout(() => {
+          const banner = document.createElement('div');
+          banner.style.height = '400px';
+          banner.textContent = 'Sale';
+          document.body.prepend(banner);
+        }, 600);
+      });
+    </script>`
+  ),
+};
+
+let server: http.Server;
+let origin = '';
+let home = '';
+
+beforeAll(async () => {
+  home = mkdtempSync(join(tmpdir(), 'seomator-vitals-'));
+  process.env['SEOMATOR_HOME'] = home;
+  server = http.createServer((req, res) => {
+    const url = new URL(req.url ?? '/', 'http://127.0.0.1');
+    const delay = Number(url.searchParams.get('ms') ?? 0);
+    const send = (type: string, body: string): void => {
+      setTimeout(() => {
+        if (res.destroyed) return;
+        res.writeHead(200, { 'content-type': type, 'cache-control': 'no-store' });
+        res.end(body);
+      }, delay);
+    };
+    if (url.pathname === '/hero.svg') return send('image/svg+xml', image(800, 500));
+    if (url.pathname === '/logo.svg') return send('image/svg+xml', image(200, 60));
+    if (url.pathname === '/hold') return send('text/plain', 'ok');
+    const html = PAGES[url.pathname];
+    if (html) return send('text/html; charset=utf-8', html);
+    res.writeHead(404, { 'content-type': 'text/plain' });
+    res.end('not found');
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+});
+
+afterAll(async () => {
+  await closeBrowser();
+  server.closeAllConnections();
+  server.close();
+  rmSync(home, { recursive: true, force: true });
+});
+
+const find = (result: AuditResult, ruleId: string): RuleResult => {
+  const found = result.categoryResults.flatMap((c) => c.results).find((r) => r.ruleId === ruleId);
+  if (!found) throw new Error(`no result for ${ruleId}`);
+  return found;
+};
+
+describe.skipIf(!available)('the collector in a real browser', () => {
+  it('describes a script-inserted lazy LCP image, which the rules judge', async () => {
+    const result = await new Auditor({ measureCwv: true, categories: ['perf', 'a11y'] }).audit(`${origin}/lcp-script`);
+    const lcp = find(result, 'cwv-lcp');
+    expect(lcp.details?.['element']).toContain('img');
+    expect(Object.keys(lcp.details?.['parts'] as object).sort()).toEqual(['loadDelay', 'loadTime', 'renderDelay', 'ttfb']);
+
+    const hints = find(result, 'perf-lcp-hints');
+    expect(hints.status).toBe('fail');
+    expect(hints.details).toMatchObject({ measured: true, tag: 'img', loading: 'lazy' });
+    expect(find(result, 'perf-lazy-above-fold').status).toBe('fail');
+
+    // The button the script added has no name; only the render sees it
+    const names = find(result, 'a11y-axe-names');
+    expect(names.status).toBe('warn');
+    expect(names.message).toContain('button-name');
+  }, 60_000);
+
+  it('names the largest LCP sub-part when LCP is slow', async () => {
+    const render = await fetchPageWithPlaywright(`${origin}/lcp-slow`, 30_000, { probes: [], coverage: false });
+    expect(render.cwv.lcp).toBeGreaterThan(2500);
+    expect(render.cwv.lcpResourceUrl).toContain('/hero.svg');
+    const result = await new Auditor({
+      measureCwv: true,
+      categories: ['perf'],
+      browserFetcher: async () => render,
+    }).audit(`${origin}/lcp-slow`);
+    const subparts = find(result, 'perf-lcp-subparts');
+    expect(subparts.status).toBe('warn');
+    expect(subparts.details?.['largest']).toBe('loadTime');
+    expect(subparts.message).toContain('load time');
+  }, 60_000);
+
+  describe('layout shift from an unsized image', () => {
+    const audit = async (path: string) =>
+      new Auditor({ measureCwv: true, categories: ['perf'] }).audit(`${origin}${path}`);
+
+    it('fires when an unsized image pushes the paragraph below it down', async () => {
+      const result = await audit('/shift-unsized');
+      const cls = find(result, 'cwv-cls');
+      expect(cls.details?.['value']).toBeGreaterThanOrEqual(0.1);
+      expect(cls.message).toContain('the largest shift moved');
+      const rule = find(result, 'perf-cls-unsized-image');
+      expect(rule.status).toBe('warn');
+      expect(rule.message).toContain('/hero.svg');
+      expect(rule.message).toContain('#para');
+    }, 60_000);
+
+    it('clears when the image has width and height', async () => {
+      const result = await audit('/shift-sized');
+      expect(find(result, 'cwv-cls').status).toBe('pass');
+      expect(find(result, 'perf-cls-unsized-image').status).toBe('pass');
+    }, 60_000);
+
+    it('does not fire when a banner pushes the image down', async () => {
+      const result = await audit('/shift-banner');
+      expect(find(result, 'cwv-cls').details?.['value']).toBeGreaterThanOrEqual(0.1);
+      expect(find(result, 'perf-cls-unsized-image').status).toBe('pass');
+    }, 60_000);
+  });
+});
+
+describe('reading the collector', () => {
+  /** Evaluate the read script against a hand-made store, without a browser */
+  const read = (store: Record<string, unknown>, resources: Array<Record<string, unknown>> = []) =>
+    runInNewContext(VITALS_READ_SCRIPT, {
+      window: { __seomatorVitals: store },
+      performance: {
+        getEntriesByType: (type: string) =>
+          type === 'navigation' ? [{ responseStart: 100, activationStart: 0 }] : resources,
+      },
+    }) as Record<string, unknown>;
+  const store = (lcp: number, candidates: unknown[]) => ({
+    metrics: { lcp },
+    lcpCandidates: candidates,
+    cls: null,
+    longTasks: [],
+    imageLoads: [],
+  });
+  const heading = { entry: { startTime: 900, url: '' }, element: 'h1', node: { tag: 'h1' } };
+  const hero = { entry: { startTime: 900, url: 'https://x.test/hero.jpg' }, element: 'main>img', node: { tag: 'img' } };
+
+  it('takes the last candidate painted at the LCP time, so an image in the same frame as a heading wins', () => {
+    const out = read(store(900, [heading, hero]), [
+      { name: 'https://x.test/hero.jpg', startTime: 150, requestStart: 300, responseEnd: 800 },
+    ]);
+    expect(out).toMatchObject({
+      lcp: 900,
+      lcpElement: 'main>img',
+      lcpResourceUrl: 'https://x.test/hero.jpg',
+      lcpParts: { ttfb: 100, loadDelay: 200, loadTime: 500, renderDelay: 100 },
+    });
+  });
+
+  it('gives a text element no load delay or load time', () => {
+    const out = read(store(900, [heading]));
+    expect(out['lcpParts']).toEqual({ ttfb: 100, loadDelay: 0, loadTime: 0, renderDelay: 800 });
+  });
+
+  it('is null when the collector never ran', () => {
+    expect(runInNewContext(VITALS_READ_SCRIPT, { window: {}, performance: {} })).toBeNull();
+  });
+});

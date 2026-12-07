@@ -21,6 +21,8 @@ import { clsRule } from './cls.js';
 import { inpRule } from './inp.js';
 import { ttfbRule } from './ttfb.js';
 import { fcpRule } from './fcp.js';
+import { lcpSubpartsRule } from './lcp-subparts.js';
+import { clsUnsizedImageRule } from './cls-unsized-image.js';
 
 // Performance hints
 import { domSizeRule } from './dom-size.js';
@@ -68,6 +70,8 @@ export {
   inpRule,
   ttfbRule,
   fcpRule,
+  lcpSubpartsRule,
+  clsUnsizedImageRule,
   // Performance hints
   domSizeRule,
   cssFileSizeRule,
@@ -106,6 +110,8 @@ registerRule(clsRule);
 registerRule(inpRule);
 registerRule(ttfbRule);
 registerRule(fcpRule);
+registerRule(lcpSubpartsRule);
+registerRule(clsUnsizedImageRule);
 registerRule(domSizeRule);
 registerRule(cssFileSizeRule);
 registerRule(fontLoadingRule);

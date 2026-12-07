@@ -11,7 +11,8 @@ import { lcpRule } from './lcp.js';
 import { clsRule } from './cls.js';
 import { lcpSubpartsRule } from './lcp-subparts.js';
 import { clsUnsizedImageRule, shiftingImage } from './cls-unsized-image.js';
-import type { CoreWebVitals, ImageInfo, LayoutShiftInfo } from '../../types.js';
+import { evaluateGate } from '../../gate.js';
+import type { AuditResult, CoreWebVitals, ImageInfo, LayoutShiftInfo, RuleResult } from '../../types.js';
 
 const URL_ = 'https://www.example.com/page';
 
@@ -239,5 +240,54 @@ describe('perf-cls-unsized-image', () => {
     expect(
       await clsUnsizedImageRule.run(page('<html></html>', { cls: 0.3, clsShift: { ...shift([unsized]), sources: [] } }))
     ).toMatchObject({ status: 'not-measured', reason: 'could-not-verify' });
+  });
+});
+
+describe('a fail_ci gate on the two advisory rules', () => {
+  const audit = (row: RuleResult): AuditResult => ({
+    url: URL_,
+    overallScore: 90,
+    timestamp: '2026-12-05T00:00:00.000Z',
+    crawledPages: 1,
+    categoryResults: [
+      { categoryId: 'perf', score: 90, passCount: 0, warnCount: 0, failCount: 0, results: [{ ...row, details: { ...row.details, pageUrl: URL_ } }] },
+    ],
+  });
+  const gate = (row: RuleResult) =>
+    evaluateGate(audit(row), { failUnder: 0, overrides: { [row.ruleId]: { fail_ci: true } } });
+  const slow: CoreWebVitals = { lcp: 5200, lcpParts: { ttfb: 200, loadDelay: 4000, loadTime: 600, renderDelay: 400 } };
+  const shifted: CoreWebVitals = {
+    cls: 0.3,
+    clsShift: {
+      time: 612,
+      value: 0.3,
+      sources: ['p#para'],
+      precedingImages: [{ element: 'body>img', src: 'https://www.example.com/a.png', sized: false, loadedAt: 610, height: 600 }],
+    },
+  };
+
+  it('never trips on their worst result, a warning', async () => {
+    for (const row of [await lcpSubpartsRule.run(page('<html></html>', slow)), await clsUnsizedImageRule.run(page('<html></html>', shifted))]) {
+      expect(row.status, row.ruleId).toBe('warn');
+      expect(gate(row).exitCode, row.ruleId).toBe(0);
+    }
+  });
+
+  it('is unevaluated when the render could not tell, so the gate exits 1', async () => {
+    for (const row of [
+      await lcpSubpartsRule.run(page('<html></html>', { lcp: 5200 })),
+      await clsUnsizedImageRule.run(page('<html></html>', { cls: 0.3 })),
+    ]) {
+      const result = gate(row);
+      expect(result.exitCode, row.ruleId).toBe(1);
+      expect(result.unevaluated.map((u) => u.ruleId)).toEqual([row.ruleId]);
+    }
+  });
+
+  it('is unevaluated on a run without a render, like every render-only rule', () => {
+    for (const ruleId of ['perf-lcp-subparts', 'perf-cls-unsized-image']) {
+      const row: RuleResult = { ruleId, status: 'not-measured', message: 'Needs a browser render', score: 50, reason: 'needs-render' };
+      expect(gate(row).exitCode, ruleId).toBe(1);
+    }
   });
 });

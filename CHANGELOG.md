@@ -103,6 +103,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **No credentials in output.** `user:password@` is removed from every URL in
   `details.pageUrl`, messages, coverage fields, the JSON report, the console,
   MCP replies and the database; query strings are kept.
+- Scoring model 7.
 <!-- verdict-diff summary (A2): filled in after the corpus run -->
 
 - **Measured on 27 recorded sites, 270 pages.** The sites were WordPress,

@@ -970,8 +970,13 @@ export interface PageSnapshot {
  * `CategoryResult.advisoryCount`. A rule that crashes is now `not-measured`
  * with reason `rule-error`, not a `fail`.
  * 5 added `gate.skipped` and the not-measured reason `not-requested`.
+ * 6 added `coverage.loops`, `coverage.robotsBlocked`,
+ * `coverage.robotsBlockedSample`, `coverage.robotsTxtProblem` and
+ * `coverage.finalUrls`, the error codes `redirect-loop` and
+ * `too-many-redirects`, and a start-URL redirect warning. URLs in
+ * `details.pageUrl` and the coverage fields carry no `user:password@`.
  */
-export const AUDIT_SCHEMA_VERSION = 5;
+export const AUDIT_SCHEMA_VERSION = 6;
 
 /**
  * The options an audit actually ran with.

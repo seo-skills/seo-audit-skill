@@ -2,7 +2,7 @@
 
 <!-- Updated: 2026-09-01 -->
 
-SEOmator ships **399 rules across 20 weighted categories**. Category weights
+SEOmator ships **400 rules across 20 weighted categories**. Category weights
 sum to exactly 100. Each rule returns `pass` (100), `warn` (50), or `fail` (0);
 the category score is the average of its rule results weighted by each rule's
 declared `weight`, and the overall score is the weighted average of category
@@ -27,9 +27,9 @@ neither side of the average.
 | `content` | Content | 5% | 27 | Word count, thin content, readability, duplicate content |
 | `js` | JavaScript Rendering | 5% | 17 | CSR vs SSR, rendered-DOM diff, JS-dependent content, console errors, failed requests |
 | `a11y` | Accessibility | 7% | 46 | ARIA, contrast, form labels, skip links, focus management |
-| `social` | Social | 3% | 13 | Open Graph, Twitter Card, og:image validity |
+| `social` | Social | 3% | 14 | Open Graph, Twitter Card, og:image validity |
 | `eeat` | E-E-A-T | 3% | 16 | Author bylines, dates, about/contact pages, external citations |
-| `url` | URL Structure | 3% | 14 | Lowercase, hyphens, length, parameters, trailing slash |
+| `url` | URL Structure | 3% | 15 | Lowercase, hyphens, length, parameters, trailing slash |
 | `redirect` | Redirects | 3% | 11 | Chains, loops, 302-vs-301, meta refresh |
 | `mobile` | Mobile | 2% | 13 | Viewport, font sizes, tap spacing, mobile-first parity (content, title, canonical, structured data, links) |
 | `i18n` | Internationalization | 2% | 13 | hreflang validity, x-default, lang attributes |

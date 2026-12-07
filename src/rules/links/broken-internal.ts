@@ -3,6 +3,7 @@ import { defineRule, pass, warn, fail } from '../define-rule.js';
 import { urlServiceFor } from '../../net/url-service.js';
 import { rethrowIfAborted } from '../../errors.js';
 import { internalLinkTargets } from './link-targets.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
 
 /**
  * Rule: Check that internal links return 200 (fail if 404/410/5xx)
@@ -25,7 +26,7 @@ export const brokenInternalRule = defineRule({
       );
     }
 
-    const targets = internalLinkTargets(links, context.url);
+    const targets = internalLinkTargets(links, finalUrlOf(context));
 
     const brokenLinks: Array<{ href: string; statusCode: number }> = [];
     // Status 0 means the check got no answer (timeout or network error). That

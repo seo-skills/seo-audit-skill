@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail } from '../define-rule.js';
+import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
 
 /**
  * Resolve a potentially relative canonical href to an absolute URL.
@@ -27,7 +28,11 @@ export const canonicalToHomepageRule = defineRule({
   category: 'core',
   weight: 6,
   run: async (context: AuditContext) => {
-    const { $, url } = context;
+    const { $ } = context;
+    // Resolve against the document's base; compare with the URL that served
+    // the page, which is what a self-reference names after a redirect
+    const url = finalUrlOf(context);
+    const base = baseUrlOf(context);
 
     const canonicalHref = $('link[rel="canonical"]').first().attr('href')?.trim();
 
@@ -63,7 +68,7 @@ export const canonicalToHomepageRule = defineRule({
     }
 
     // Resolve canonical to absolute URL
-    const canonicalUrl = resolveCanonical(canonicalHref, url);
+    const canonicalUrl = resolveCanonical(canonicalHref, base);
     if (!canonicalUrl) {
       return pass(
         'core-canonical-to-homepage',

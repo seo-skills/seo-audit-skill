@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { baseUrlOf } from '../../crawler/url-filter.js';
 
 /**
  * Non-descriptive anchor text patterns to flag.
@@ -45,7 +46,7 @@ function imageAltByHref(context: AuditContext): Map<string, string> {
       .join(' ');
     if (!alt) return;
     try {
-      const href = new URL(anchor.attr('href')!.trim(), context.url).href;
+      const href = new URL(anchor.attr('href')!.trim(), baseUrlOf(context)).href;
       if (!alts.has(href)) alts.set(href, alt);
     } catch {
       // An unparseable href is not in the link list either

@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail } from '../define-rule.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
 
 /**
  * Rule: Password Input on HTTP
@@ -19,7 +20,9 @@ export const passwordHttpRule = defineRule({
   category: 'security',
   weight: 10,
   run: (context: AuditContext) => {
-    const { $, url } = context;
+    const { $ } = context;
+    // The protocol the page was served over, after redirects
+    const url = finalUrlOf(context);
 
     // If page is served over HTTPS, password fields are safe
     if (url.startsWith('https://')) {

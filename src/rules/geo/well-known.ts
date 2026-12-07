@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { looksLikeHtml, probeOnce } from './probe.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
 
 const MANIFESTS = [
   '/.well-known/mcp.json',
@@ -30,7 +31,7 @@ export const wellKnownAgentRule = defineRule({
   category: 'geo',
   weight: 1,
   run: async (context: AuditContext) => {
-    const origin = originOf(context.url);
+    const origin = originOf(finalUrlOf(context));
     if (!origin) {
       return pass('geo-well-known', 'Page URL has no origin to probe', { found: false });
     }

@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass } from '../define-rule.js';
+import { baseUrlOf } from '../../crawler/url-filter.js';
 
 export const hreflangXDefaultRule = defineRule({
   id: 'i18n-hreflang-x-default',
@@ -9,7 +10,7 @@ export const hreflangXDefaultRule = defineRule({
   category: 'i18n',
   weight: 1,
   run: (context: AuditContext) => {
-    const { $, url } = context;
+    const { $ } = context;
 
     const hreflangElements = $('link[rel="alternate"][hreflang]');
     if (hreflangElements.length === 0) {
@@ -20,7 +21,7 @@ export const hreflangXDefaultRule = defineRule({
 
     const normalize = (href: string): string => {
       try {
-        return new URL(href, url).href;
+        return new URL(href, baseUrlOf(context)).href;
       } catch {
         return href;
       }

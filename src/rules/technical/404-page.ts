@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
 import { getText } from '../../net/url-service.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
 
 /**
  * Generates a random non-existent path for testing 404 responses
@@ -175,7 +176,7 @@ export const fourOhFourPageRule = defineRule({
   category: 'technical',
   weight: 1,
   run: async (context: AuditContext) => {
-    const baseUrl = getBaseUrl(context.url);
+    const baseUrl = getBaseUrl(finalUrlOf(context));
     const testPath = generateRandomPath(context.urls?.runToken);
     const testUrl = `${baseUrl}${testPath}`;
 

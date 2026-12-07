@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
 
 type MixedContentType = 'script' | 'stylesheet' | 'image' | 'iframe' | 'audio' | 'video' | 'object' | 'embed';
 
@@ -27,7 +28,9 @@ export const mixedContentRule = defineRule({
   category: 'security',
   weight: 8,
   run: (context: AuditContext) => {
-    const { $, url } = context;
+    const { $ } = context;
+    // Mixed content is judged on the protocol the page was served over
+    const url = finalUrlOf(context);
 
     // Only relevant for HTTPS pages
     if (!url.startsWith('https://')) {

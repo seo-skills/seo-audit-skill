@@ -1,5 +1,6 @@
 import type { AuditContext, RuleResult } from '../../types.js';
 import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
 
 /** One resource wasting this much warns (the Lighthouse convention) */
 const WARN_RESOURCE_BYTES = 20 * 1024;
@@ -38,7 +39,7 @@ function judge(id: string, kind: 'js' | 'css', context: AuditContext): RuleResul
     unusedBytes: total,
     top: ranked.slice(0, LISTED).map((r) => ({
       url: r.url,
-      party: isFirstParty(r.url, context.url) ? 'first-party' : 'third-party',
+      party: isFirstParty(r.url, finalUrlOf(context)) ? 'first-party' : 'third-party',
       totalBytes: r.totalBytes,
       unusedBytes: r.unusedBytes,
       unusedPercent: r.totalBytes ? Math.round((r.unusedBytes / r.totalBytes) * 100) : 0,

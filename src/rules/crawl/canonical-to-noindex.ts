@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
 import { isSameUrl, lookupPage, resolveCanonical } from './site-page-utils.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
 
 export const canonicalToNoindexRule = defineRule({
   id: 'crawl-canonical-to-noindex',
@@ -28,7 +29,7 @@ export const canonicalToNoindexRule = defineRule({
       );
     }
 
-    if (isSameUrl(site, canonical, context.url)) {
+    if (isSameUrl(site, canonical, finalUrlOf(context))) {
       return pass('crawl-canonical-to-noindex', 'Canonical is self-referencing', {
         canonical,
       });

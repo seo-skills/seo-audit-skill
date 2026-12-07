@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
 
 /**
  * Parse HSTS header value and extract directives
@@ -47,7 +48,9 @@ export const hstsRule = defineRule({
   category: 'security',
   weight: 6,
   run: (context: AuditContext) => {
-    const { headers, url } = context;
+    const { headers } = context;
+    // The header comes from the response that served the page, after redirects
+    const url = finalUrlOf(context);
 
     // HSTS only applies to HTTPS
     try {

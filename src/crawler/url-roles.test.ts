@@ -1,0 +1,148 @@
+/**
+ * The URLs a page has: the one requested, the one that served it after
+ * redirects, and the one its relative references resolve against. Plus the
+ * credential stripping every URL shown or stored goes through.
+ */
+import { describe, it, expect } from 'vitest';
+import * as cheerio from 'cheerio';
+import { baseUrlOf, finalUrlOf, redactUserinfo, redactUserinfoDeep, stripUserinfo } from './url-filter.js';
+import { createAuditContext, documentBaseUrl, type FetchResult } from './fetcher.js';
+import { createTestContext } from '../rules/test-context.js';
+import { canonicalLoopRule } from '../rules/core/canonical-loop.js';
+import { hreflangRule } from '../rules/i18n/hreflang.js';
+import { ogUrlCanonicalRule } from '../rules/social/og-url-canonical.js';
+import { httpsRule } from '../rules/security/https.js';
+import { coverageLine } from '../reporters/coverage-line.js';
+import type { AuditCoverage, AuditResult } from '../types.js';
+
+function fetched(html: string, finalUrl?: string): FetchResult {
+  return { html, $: cheerio.load(html), headers: {}, statusCode: 200, responseTime: 10, ...(finalUrl && { finalUrl }) } as FetchResult;
+}
+
+describe('a page context keeps each URL in its role', () => {
+  it('keeps the requested URL, records the final one, and resolves links against <base href>', () => {
+    const html = '<html><head><base href="/docs/"></head><body><a href="guide">g</a><a href="https://other.example/x">o</a></body></html>';
+    const context = createAuditContext('https://example.com/start', fetched(html, 'https://www.example.com/landing'));
+    expect(context.url).toBe('https://example.com/start');
+    expect(finalUrlOf(context)).toBe('https://www.example.com/landing');
+    expect(baseUrlOf(context)).toBe('https://www.example.com/docs/');
+    expect(context.links.map((l) => [l.href, l.isInternal])).toEqual([
+      ['https://www.example.com/docs/guide', true],
+      ['https://other.example/x', false],
+    ]);
+  });
+
+  it('falls back to the requested URL when nothing redirected', () => {
+    const context = createAuditContext('https://example.com/', fetched('<a href="a">a</a>'));
+    expect(context.finalUrl).toBeUndefined();
+    expect(context.baseUrl).toBeUndefined();
+    expect(finalUrlOf(context)).toBe('https://example.com/');
+    expect(baseUrlOf(context)).toBe('https://example.com/');
+  });
+
+  it('resolves relative links against the final URL after a redirect into another directory', () => {
+    const context = createAuditContext('https://example.com/old/page', fetched('<a href="next">n</a><a href="../up">u</a>', 'https://example.com/new/section/page'));
+    expect(context.links.map((l) => l.href)).toEqual([
+      'https://example.com/new/section/next',
+      'https://example.com/new/up',
+    ]);
+  });
+
+  it('keeps links external when <base href> names another origin', () => {
+    const html = '<base href="https://cdn.example.net/assets/"><a href="file">f</a><a href="/about">a</a><a href="https://example.com/x">x</a>';
+    const context = createAuditContext('https://example.com/', fetched(html));
+    expect(context.links.map((l) => [l.href, l.isInternal])).toEqual([
+      ['https://cdn.example.net/assets/file', false],
+      ['https://cdn.example.net/about', false],
+      ['https://example.com/x', true],
+    ]);
+  });
+
+  it('ignores a <base href> that is not http(s)', () => {
+    expect(documentBaseUrl(cheerio.load('<base href="javascript:void(0)">'), 'https://example.com/a')).toBe('https://example.com/a');
+    expect(documentBaseUrl(cheerio.load('<base href="https://cdn.example.com/">'), 'https://example.com/a')).toBe('https://cdn.example.com/');
+  });
+});
+
+describe('a page compares itself under the URL that served it', () => {
+  const requested = 'https://example.com/';
+  const finalUrl = 'https://www.example.com/';
+
+  it('reads a canonical naming the final URL as self-referencing', async () => {
+    const html = `<html><head><link rel="canonical" href="${finalUrl}"></head></html>`;
+    const result = await canonicalLoopRule.run(createTestContext(html, { url: requested, finalUrl }));
+    expect(result.status).toBe('pass');
+  });
+
+  it('finds the hreflang self-reference under the final URL', async () => {
+    const html =
+      `<html lang="en"><head><link rel="alternate" hreflang="en" href="${finalUrl}">` +
+      `<link rel="alternate" hreflang="de" href="https://www.example.com/de/"></head></html>`;
+    const issues = async (context: Parameters<typeof hreflangRule.run>[0]) =>
+      JSON.stringify((await hreflangRule.run(context)).details?.['issues'] ?? []);
+    expect(await issues(createTestContext(html, { url: requested, finalUrl }))).not.toContain('self-referencing');
+    // Without the final URL the same tags read as missing the page itself
+    expect(await issues(createTestContext(html, { url: requested }))).toContain('self-referencing');
+  });
+
+  it('matches og:url with a relative canonical resolved against the final URL', async () => {
+    const html = `<html><head><link rel="canonical" href="/"><meta property="og:url" content="${finalUrl}"></head></html>`;
+    const result = await ogUrlCanonicalRule.run(createTestContext(html, { url: requested, finalUrl }));
+    expect(result.status).toBe('pass');
+  });
+});
+
+describe('a page is judged by the protocol it was served over', () => {
+  it('passes security-https for an http:// request that landed on https', async () => {
+    const result = await httpsRule.run(createTestContext('<html></html>', { url: 'http://example.com/', finalUrl: 'https://example.com/' }));
+    expect(result.status).toBe('pass');
+  });
+
+  it('fails it for a page served over http', async () => {
+    const result = await httpsRule.run(createTestContext('<html></html>', { url: 'http://example.com/' }));
+    expect(result.status).toBe('fail');
+  });
+});
+
+describe('credentials in URLs', () => {
+  it('drops user:password@ and keeps the query string', () => {
+    expect(stripUserinfo('https://user:pass@example.com/a?b=1#c')).toBe('https://example.com/a?b=1#c');
+    expect(stripUserinfo('https://example.com/a?b=1')).toBe('https://example.com/a?b=1');
+    expect(stripUserinfo('not a url')).toBe('not a url');
+  });
+
+  it('removes the credential part of every URL in a text, and leaves mail addresses alone', () => {
+    expect(redactUserinfo('from https://u:p@a.example/x to http://v@b.example/y')).toBe('from https://a.example/x to http://b.example/y');
+    expect(redactUserinfo('write to someone@example.com')).toBe('write to someone@example.com');
+  });
+
+  it('walks a JSON value, keys included, and returns untouched values as they were', () => {
+    const clean = { a: ['https://example.com/'], b: 1 };
+    expect(redactUserinfoDeep(clean)).toBe(clean);
+    expect(redactUserinfoDeep({ 'https://u:p@example.com/': ['see https://u:p@example.com/x'] })).toEqual({
+      'https://example.com/': ['see https://example.com/x'],
+    });
+  });
+});
+
+describe('the coverage line', () => {
+  const line = (coverage: Partial<AuditCoverage>) => coverageLine({ coverage } as AuditResult);
+
+  it('names loops and robots.txt exclusions even when every page was measured', () => {
+    expect(line({ pages: [], attempted: 4, measured: 4, robotsBlocked: 2 })).toBe('Robots.txt: 2 linked URLs not crawled');
+    expect(line({ pages: [], attempted: 3, measured: 2, loops: 1 })).toBe('Measured 2 of 3 pages · Redirect loops: 1');
+    expect(line({ pages: [], attempted: 3, measured: 3, robotsBlocked: 1 })).toBe('Robots.txt: 1 linked URL not crawled');
+  });
+
+  it('says how robots.txt failed and what that meant for the crawl', () => {
+    const problem = { url: 'https://example.com/robots.txt', problem: 'HTTP 503' };
+    expect(line({ pages: [], attempted: 2, measured: 2, robotsTxtProblem: problem })).toBe(
+      'robots.txt returned 503: crawled as if absent; robots checks not measured'
+    );
+    expect(line({ pages: [], robotsTxtProblem: { ...problem, problem: 'timed out' } })).toBe('robots.txt timed out: robots checks not measured');
+  });
+
+  it('says nothing when there is nothing to say', () => {
+    expect(line({ pages: [], attempted: 2, measured: 2 })).toBeNull();
+  });
+});

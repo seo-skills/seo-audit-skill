@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
 
 /**
  * Rule: Check that page has internal links (warn if no internal links)
@@ -11,7 +12,9 @@ export const internalPresentRule = defineRule({
   category: 'links',
   weight: 1,
   run: async (context: AuditContext) => {
-    const { links, url } = context;
+    const { links } = context;
+    // A link to the page itself names the URL that served it
+    const url = finalUrlOf(context);
     const internalLinks = links.filter((link) => link.isInternal);
 
     // Filter out self-referencing links (same page anchors)

@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { urlServiceFor } from '../../net/url-service.js';
+import { baseUrlOf } from '../../crawler/url-filter.js';
 
 /** A linked PDF above this size is expensive to crawl and to download. */
 const WARN_BYTES = 10 * 1024 * 1024;
@@ -47,7 +48,7 @@ export const pdfSizeRule = defineRule({
     const urls: string[] = [];
     context.$('a[href]').each((_, el) => {
       if (urls.length >= SAMPLE_LIMIT) return;
-      const href = pdfUrl(context.$(el).attr('href') || '', context.url);
+      const href = pdfUrl(context.$(el).attr('href') || '', baseUrlOf(context));
       if (href && !urls.includes(href)) urls.push(href);
     });
 

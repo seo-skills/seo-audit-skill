@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
 
 /**
  * Rule: URL Case Normalization
@@ -20,7 +21,7 @@ export const caseNormalizationRule = defineRule({
     // Judge the URL the server actually served. A requested case variant that
     // 301s to the canonical is the normalization this rule asks for, not a
     // reason to ask for it.
-    const url = redirectChain?.at(-1)?.url ?? context.url;
+    const url = redirectChain?.at(-1)?.url ?? finalUrlOf(context);
 
     const canonicalElement = $('link[rel="canonical"]');
 
@@ -40,7 +41,7 @@ export const caseNormalizationRule = defineRule({
 
     try {
       normalizedUrl = new URL(url).href;
-      normalizedCanonical = new URL(canonicalHref, url).href;
+      normalizedCanonical = new URL(canonicalHref, baseUrlOf(context)).href;
     } catch {
       return pass('redirect-case-normalization', 'Could not parse URLs for comparison');
     }

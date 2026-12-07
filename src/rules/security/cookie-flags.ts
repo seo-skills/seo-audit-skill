@@ -1,6 +1,7 @@
 import type { AuditContext, CookieInfo } from '../../types.js';
 import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
 import { cookieLifetimeDays } from '../../crawler/cookies.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
 
 /**
  * Cookies whose names indicate they carry authentication or session state.
@@ -72,7 +73,7 @@ export const cookieFlagsRule = defineRule({
       });
     }
 
-    const secureSite = isHttps(context.url);
+    const secureSite = isHttps(finalUrlOf(context));
     const sessionCookies = cookies.filter(isSessionCookie);
 
     // Secure only means anything on HTTPS; flagging it on an HTTP page would

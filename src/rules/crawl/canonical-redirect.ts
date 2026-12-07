@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
 import { urlServiceFor, type UrlInfo } from '../../net/url-service.js';
+import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
 
 /**
  * Normalize URL for comparison (lowercase host, consistent trailing slash)
@@ -79,7 +80,9 @@ export const canonicalRedirectRule = defineRule({
   category: 'crawl',
   weight: 15,
   run: async (context: AuditContext) => {
-    const { $, url } = context;
+    const { $ } = context;
+    // A canonical naming the URL that served the page is self-referencing
+    const url = finalUrlOf(context);
 
     // Get canonical URL
     const canonical = $('link[rel="canonical"]').attr('href');
@@ -97,7 +100,7 @@ export const canonicalRedirectRule = defineRule({
     // Resolve relative canonical to absolute URL
     let absoluteCanonical: string;
     try {
-      absoluteCanonical = new URL(canonical, url).href;
+      absoluteCanonical = new URL(canonical, baseUrlOf(context)).href;
     } catch {
       return fail(
         'crawl-canonical-redirect',

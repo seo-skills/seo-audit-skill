@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
 
 /**
  * Rule: TLS/SSL Protocol Configuration
@@ -19,7 +20,9 @@ export const sslProtocolRule = defineRule({
   category: 'security',
   weight: 6,
   run: (context: AuditContext) => {
-    const { headers, url } = context;
+    const { headers } = context;
+    // The connection is the one that served the page, after redirects
+    const url = finalUrlOf(context);
 
     // Only relevant for HTTPS sites
     if (!url.startsWith('https://')) {

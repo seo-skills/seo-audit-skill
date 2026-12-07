@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
 import { pageStatus } from '../../site/groups.js';
+import { baseUrlOf } from '../../crawler/url-filter.js';
 
 export const hreflangToBrokenRule = defineRule({
   id: 'i18n-hreflang-to-broken',
@@ -9,7 +10,7 @@ export const hreflangToBrokenRule = defineRule({
   category: 'i18n',
   weight: 10,
   run: (context: AuditContext) => {
-    const { $, url } = context;
+    const { $ } = context;
 
     const hreflangElements = $('link[rel="alternate"][hreflang]');
     if (hreflangElements.length === 0) {
@@ -43,7 +44,7 @@ export const hreflangToBrokenRule = defineRule({
       }
 
       try {
-        const parsed = new URL(trimmedHref, url);
+        const parsed = new URL(trimmedHref, baseUrlOf(context));
         if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
           brokenUrls.push({
             hreflang,

@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { pageStatus } from '../../site/groups.js';
+import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
 
 export const hreflangToRedirectRule = defineRule({
   id: 'i18n-hreflang-to-redirect',
@@ -9,7 +10,9 @@ export const hreflangToRedirectRule = defineRule({
   category: 'i18n',
   weight: 8,
   run: (context: AuditContext) => {
-    const { $, url } = context;
+    const { $ } = context;
+    // The protocol the page was served over, after redirects
+    const url = finalUrlOf(context);
 
     const hreflangElements = $('link[rel="alternate"][hreflang]');
     if (hreflangElements.length === 0) {
@@ -54,7 +57,7 @@ export const hreflangToRedirectRule = defineRule({
       for (const { hreflang, href } of annotations) {
         let absolute: string;
         try {
-          absolute = new URL(href, url).href;
+          absolute = new URL(href, baseUrlOf(context)).href;
         } catch {
           continue;
         }

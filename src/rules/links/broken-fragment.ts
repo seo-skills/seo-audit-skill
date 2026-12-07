@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
 
 /**
  * Escape a string for safe use inside a CSS selector.
@@ -24,11 +25,12 @@ export const brokenFragmentRule = defineRule({
   category: 'links',
   weight: 6,
   run: (context: AuditContext) => {
-    const { links, url, $ } = context;
+    const { links, $ } = context;
 
     let pageUrl: URL;
     try {
-      pageUrl = new URL(url);
+      // Same-page links name the URL that served the page
+      pageUrl = new URL(finalUrlOf(context));
     } catch {
       return pass(
         'links-broken-fragment',

@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
 
 interface InsecureForm {
   /** Form action URL */
@@ -25,7 +26,9 @@ export const formHttpsRule = defineRule({
   category: 'security',
   weight: 5,
   run: (context: AuditContext) => {
-    const { $, url } = context;
+    const { $ } = context;
+    // The protocol the page was served over, after redirects
+    const url = finalUrlOf(context);
     const isHttpsPage = url.startsWith('https://');
 
     const forms = $('form');

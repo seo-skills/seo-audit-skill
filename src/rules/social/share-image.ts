@@ -10,6 +10,7 @@ import { urlServiceFor, type UrlInfo } from '../../net/url-service.js';
 import { findOgTag } from './open-graph.js';
 import { headTags$ } from '../htmlval/head-source.js';
 import { readImageHeader, type ImageHeader } from './image-header.js';
+import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
 
 /** Enough of an image to read its header */
 export const SHARE_IMAGE_BYTES = 64 * 1024;
@@ -49,10 +50,10 @@ function absolute(href: string | undefined, base: string): string | null {
 export function shareImages(context: AuditContext): ShareImage[] {
   // Only tags written in <head> count: share previews do not read <body>
   const $ = headTags$(context);
-  const og = absolute(findOgTag($, 'og:image')?.content, context.url);
+  const og = absolute(findOgTag($, 'og:image')?.content, baseUrlOf(context));
   const twitter = absolute(
     $('meta[name="twitter:image" i], meta[property="twitter:image" i], meta[name="twitter:image:src" i]').first().attr('content'),
-    context.url
+    baseUrlOf(context)
   );
   const card = ($('meta[name="twitter:card" i], meta[property="twitter:card" i]').first().attr('content') ?? '').trim().toLowerCase();
 
@@ -73,7 +74,7 @@ function fullSize(info: UrlInfo): number | null {
 }
 
 export async function fetchShareImage(context: AuditContext, image: ShareImage): Promise<FetchedShareImage> {
-  const sameOrigin = new URL(image.url).origin === new URL(context.url).origin;
+  const sameOrigin = new URL(image.url).origin === new URL(finalUrlOf(context)).origin;
   if (!sameOrigin && context.externalLinks?.enabled === false) {
     return { image, size: null, unverified: { reason: 'disabled', why: 'external requests are off ([external_links] enabled = false)' } };
   }

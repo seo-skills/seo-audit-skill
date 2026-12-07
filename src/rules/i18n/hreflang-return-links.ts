@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
 
 /**
  * Rule: Hreflang Return Links (Self-Referencing)
@@ -21,7 +22,11 @@ export const hreflangReturnLinksRule = defineRule({
   category: 'i18n',
   weight: 12,
   run: (context: AuditContext) => {
-    const { $, url } = context;
+    const { $ } = context;
+    // Resolve against the document's base; compare with the URL that served
+    // the page, which is what a self-reference names after a redirect
+    const url = finalUrlOf(context);
+    const base = baseUrlOf(context);
     const hreflangElements = $('link[rel="alternate"][hreflang]');
 
     if (hreflangElements.length === 0) {
@@ -51,7 +56,7 @@ export const hreflangReturnLinksRule = defineRule({
 
       if (href) {
         try {
-          const hrefUrl = new URL(href, url);
+          const hrefUrl = new URL(href, base);
           if (
             hrefUrl.host === currentUrl.host &&
             hrefUrl.pathname === currentUrl.pathname

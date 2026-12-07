@@ -2,6 +2,7 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
 import { isHreflangTag, withHeadBreakNote } from '../htmlval/head-source.js';
 import { isHreflangCode, isXDefault } from './language-tag.js';
+import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
 
 interface HreflangTag {
   /** Language/region code */
@@ -46,7 +47,7 @@ const LOCALE_SEGMENT = /^[a-z]{2}(?:-[a-z0-9]{2,4})?$/i;
 function findTranslationLinks(context: AuditContext): string[] {
   let page: URL;
   try {
-    page = new URL(context.url);
+    page = new URL(finalUrlOf(context));
   } catch {
     return [];
   }
@@ -80,7 +81,11 @@ const check = defineRule({
   category: 'i18n',
   weight: 10,
   run: (context: AuditContext) => {
-    const { $, url } = context;
+    const { $ } = context;
+    // Resolve against the document's base; compare with the URL that served
+    // the page, which is what a self-reference names after a redirect
+    const url = finalUrlOf(context);
+    const base = baseUrlOf(context);
     const issues: HreflangIssue[] = [];
     const hreflangTags: HreflangTag[] = [];
 
@@ -183,7 +188,7 @@ const check = defineRule({
 
       // Check for self-reference
       try {
-        const hrefUrl = new URL(href, url);
+        const hrefUrl = new URL(href, base);
         const currentUrl = new URL(url);
         if (hrefUrl.pathname === currentUrl.pathname && hrefUrl.host === currentUrl.host) {
           hasSelfReference = true;

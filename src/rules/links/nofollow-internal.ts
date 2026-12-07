@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
 
 const SAMPLE_LIMIT = 8;
 
@@ -7,14 +8,14 @@ const SAMPLE_LIMIT = 8;
  * Whether an href points at the same host as the page.
  * Relative URLs are internal. Fragments, mailto, tel, and javascript are not links.
  */
-function isInternalHref(href: string, pageUrl: string): boolean {
+function isInternalHref(href: string, baseUrl: string, pageUrl: string): boolean {
   const trimmed = href.trim();
   if (!trimmed || trimmed.startsWith('#') || trimmed.startsWith('?')) return false;
   if (/^(?:mailto|tel|javascript|data):/i.test(trimmed)) return false;
 
   try {
     const page = new URL(pageUrl);
-    const target = new URL(trimmed, page);
+    const target = new URL(trimmed, baseUrl);
     if (target.protocol !== 'http:' && target.protocol !== 'https:') return false;
     return target.hostname === page.hostname;
   } catch {
@@ -42,7 +43,7 @@ export const nofollowInternalRule = defineRule({
       const rel = (node.attr('rel') || '').toLowerCase().split(/\s+/);
       if (!rel.includes('nofollow')) return;
       const href = node.attr('href') || '';
-      if (!isInternalHref(href, context.url)) return;
+      if (!isInternalHref(href, baseUrlOf(context), finalUrlOf(context))) return;
       if (found.length >= SAMPLE_LIMIT) return;
       found.push({ href, text: node.text().replace(/\s+/g, ' ').trim().slice(0, 80) });
     });

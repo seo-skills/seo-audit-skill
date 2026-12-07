@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { baseUrlOf } from '../../crawler/url-filter.js';
 
 /**
  * Patterns that suggest user-generated content
@@ -28,7 +29,7 @@ function relTokensByHref(context: AuditContext): Map<string, Set<string>> {
     const node = context.$(el);
     let href: string;
     try {
-      href = new URL(node.attr('href')!.trim(), context.url).href;
+      href = new URL(node.attr('href')!.trim(), baseUrlOf(context)).href;
     } catch {
       return;
     }

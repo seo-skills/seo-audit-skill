@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 import { resolveHreflangOut, lookupPage, isSameUrl } from './site-page-utils.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
 
 export const hreflangReciprocityRule = defineRule({
   id: 'crawl-hreflang-reciprocity',
@@ -32,7 +33,8 @@ export const hreflangReciprocityRule = defineRule({
         continue;
       }
       const reciprocates = Object.values(target.hreflangOut).some((back) =>
-        isSameUrl(site, back, context.url)
+        // A return link names the URL that served this page, or the one requested
+        isSameUrl(site, back, finalUrlOf(context)) || isSameUrl(site, back, context.url)
       );
       if (!reciprocates) {
         missingReturn.push({ code, target: targetUrl });

@@ -1,5 +1,6 @@
 import type { AuditContext, RuleResult } from '../../types.js';
 import { defineRule } from '../define-rule.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
 
 /**
  * Authoritative domain patterns
@@ -97,8 +98,9 @@ export const citationsRule = defineRule({
   weight: 6,
 
   run(context: AuditContext): RuleResult {
-    const { $, url } = context;
-    const currentDomain = new URL(url).hostname;
+    const { $ } = context;
+    // The site is the host that served the page, after redirects
+    const currentDomain = new URL(finalUrlOf(context)).hostname;
     const currentSite = siteOf(currentDomain);
 
     const citations: Array<{

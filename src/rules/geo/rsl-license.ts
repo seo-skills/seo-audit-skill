@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
 import { looksLikeHtml, probeOnce } from './probe.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
 
 function licenseUrls(robots: string, pageUrl: string): string[] {
   const urls: string[] = [];
@@ -43,7 +44,7 @@ export const rslLicenseRule = defineRule({
       );
     }
 
-    const urls = licenseUrls(context.robotsTxtContent, context.url);
+    const urls = licenseUrls(context.robotsTxtContent, finalUrlOf(context));
     if (urls.length === 0) {
       return pass('geo-rsl-license', 'robots.txt has no License directive', { urls: [] });
     }

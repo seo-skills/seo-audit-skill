@@ -1,4 +1,5 @@
 import type { AuditContext, SiteContext, SitePageInfo } from '../../types.js';
+import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
 
 /**
  * Shared helpers for crawl-mode rules that cross-reference per-page crawl
@@ -30,7 +31,7 @@ export function resolveCanonical(context: AuditContext): string | null | undefin
   const href = context.$('link[rel="canonical"]').attr('href');
   if (!href) return undefined;
   try {
-    return new URL(href, context.url).href;
+    return new URL(href, baseUrlOf(context)).href;
   } catch {
     return null;
   }
@@ -52,7 +53,7 @@ export function resolveHreflangOut(context: AuditContext): Record<string, string
     const href = context.$(el).attr('href');
     if (!code || !href) return;
     try {
-      out[code.toLowerCase()] = new URL(href, context.url).href;
+      out[code.toLowerCase()] = new URL(href, baseUrlOf(context)).href;
     } catch {
       // Unresolvable target - other rules report invalid hreflang URLs.
     }
@@ -147,7 +148,8 @@ export function walkCanonical(context: AuditContext): CanonicalWalk {
 
   const canonical = resolveCanonical(context);
   if (!canonical) return { kind: 'none' };
-  if (isSameUrl(site, canonical, context.url)) return { kind: 'self' };
+  // A canonical naming the URL the page was served from is self-referencing
+  if (isSameUrl(site, canonical, finalUrlOf(context))) return { kind: 'self' };
 
   const path: string[] = [context.url, canonical];
   const visited = new Set<string>([site.normalize(context.url)]);

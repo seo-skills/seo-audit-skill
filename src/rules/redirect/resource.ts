@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass } from '../define-rule.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
 
 /**
  * Represents an HTTP resource found on an HTTPS page.
@@ -31,7 +32,9 @@ export const resourceRedirectRule = defineRule({
   category: 'redirect',
   weight: 10,
   run: (context: AuditContext) => {
-    const { $, url } = context;
+    const { $ } = context;
+    // The protocol the page was served over, after redirects
+    const url = finalUrlOf(context);
 
     // Only relevant for HTTPS pages
     if (!url.startsWith('https://')) {

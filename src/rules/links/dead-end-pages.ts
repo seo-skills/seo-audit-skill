@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
 
 /**
  * Rule: Check for dead-end pages (no outgoing internal links)
@@ -14,8 +15,9 @@ export const deadEndPagesRule = defineRule({
   category: 'links',
   weight: 1,
   run: (context: AuditContext) => {
-    const { links, url } = context;
-    const pageUrl = new URL(url);
+    const { links } = context;
+    // Same-page links name the URL that served the page
+    const pageUrl = new URL(finalUrlOf(context));
 
     // Filter to internal links, excluding self-anchors (same page with hash)
     const outgoingInternalLinks = links.filter((link) => {

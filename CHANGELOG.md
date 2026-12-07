@@ -18,7 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `cwv-cls` details name the element the largest shift moved, and both name
   the element in a warning or failure message. The desktop app installs the
   same collector in its hidden window; that path is not yet confirmed in a
-  packaged app (see `docs/ELECTRON-APP.md`).
+  packaged app (see `docs/ELECTRON-APP.md`). The JSON schema version is 7.
 - **`perf-lcp-subparts`**, an advisory rule: when LCP is over 2.5s and one of
   its four sub-parts is over 500ms, it names the largest, so you know whether
   to work on the server, finding the image, downloading it or drawing it.
@@ -430,7 +430,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 <!-- verdict-diff summary (B): filled in after the corpus run -->
 
 **Render runs.** These verdicts can change only on runs with a render
-(`--render`); a run without one is scored as before:
+(`--render`); a run without one is scored as before. Scores use scoring
+model 8; `compare` reads a model-7 audit as measured differently, not as a
+regression:
 
 - **`perf-lcp-hints`** judges the LCP element the browser reported instead of
   guessing it from the markup. A lazy LCP image fails even when a script

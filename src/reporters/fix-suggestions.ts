@@ -367,6 +367,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'url-length': 'Keep URLs under 2048 characters; shorter URLs (under 75 chars) are easier to share and remember',
   'url-repetitive-path': 'Remove repetitive path segments (e.g., /blog/blog/post); simplify URL structure',
   'url-parameters': 'Minimize URL parameters; use clean URL paths instead of query strings for important pages',
+  'url-parameter-order': 'Build each URL\'s query string in one fixed parameter order wherever the site links to it, and point a canonical at that form',
   'url-session-ids': 'Remove session IDs from URLs; use cookies instead to prevent duplicate content issues',
   'url-tracking-params': 'Strip tracking parameters (utm_*, gclid, fbclid) from canonical URLs; use canonical tags or parameter handling in GSC',
   'url-internal-search': 'Block internal search result pages from indexing with noindex or robots.txt; they create thin content',

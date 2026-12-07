@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
+import { writtenSiteUrls } from './written-urls.js';
 
 const PARAMS_GOOD = 2;
 
@@ -59,6 +60,25 @@ export const parametersRule = defineRule({
       }
 
       if (paramCount <= PARAMS_GOOD) {
+        // The site's own links, as written. A crawl sorts every URL's
+        // parameters and re-encodes a second '?', so the query string a page
+        // was fetched under no longer shows these mistakes; its links do.
+        const malformedLinks = writtenSiteUrls(context)
+          .linked.map((href) => ({ url: href, issues: malformedQuery(href) }))
+          .filter((entry) => entry.issues.length > 0);
+        if (malformedLinks.length > 0) {
+          return warn(
+            'url-parameters',
+            `${malformedLinks.length} internal link(s) have a malformed query string: ${malformedLinks[0].issues.join('; ')}`,
+            {
+              ...details,
+              malformedLinkCount: malformedLinks.length,
+              malformedLinks: malformedLinks.slice(0, 10),
+              fix: 'Fix the links\' query strings: join values of repeated parameters and ensure only one \'?\' separates the path from the query',
+            }
+          );
+        }
+
         return pass(
           'url-parameters',
           paramCount === 0
@@ -92,3 +112,22 @@ export const parametersRule = defineRule({
     }
   },
 });
+
+/**
+ * What is wrong with a URL's query string, as written: the same parameter
+ * name more than once, or more than one literal '?'. Empty when nothing is.
+ */
+function malformedQuery(url: string): string[] {
+  const issues: string[] = [];
+  const questionMarks = (url.match(/\?/g) || []).length;
+  if (questionMarks > 1) issues.push(`query string contains ${questionMarks} '?' characters`);
+  let names: string[];
+  try {
+    names = Array.from(new URL(url).searchParams.keys());
+  } catch {
+    return issues;
+  }
+  const repeated = [...new Set(names.filter((name) => names.indexOf(name) !== names.lastIndexOf(name)))];
+  if (repeated.length > 0) issues.push(`repetitive parameter(s): ${repeated.join(', ')}`);
+  return issues;
+}

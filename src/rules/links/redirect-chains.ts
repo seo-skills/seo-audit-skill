@@ -3,6 +3,7 @@ import { defineRule, pass, warn, fail } from '../define-rule.js';
 import { redirectChain } from '../../net/url-service.js';
 import { rethrowIfAborted } from '../../errors.js';
 import { internalLinkTargets } from './link-targets.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
 
 /**
  * Rule: Check for redirect chains in internal links
@@ -21,7 +22,7 @@ export const redirectChainsRule = defineRule({
 
     // Distinct other pages: a sample spent on fragments of this page, or on
     // the page itself, checks nothing (3 of 20 on developer.mozilla.org)
-    const uniqueUrls = internalLinkTargets(links, context.url);
+    const uniqueUrls = internalLinkTargets(links, finalUrlOf(context));
 
     if (uniqueUrls.length === 0) {
       return pass(
@@ -41,13 +42,18 @@ export const redirectChainsRule = defineRule({
       redirectCount: number;
       chain: string[];
     }> = [];
+    // Links whose redirects come back to a URL already visited: they never
+    // reach a page, for a visitor or a crawler
+    const loopingLinks: Array<{ url: string; chain: string[] }> = [];
 
     // Check each sampled link
     for (const url of sampled) {
       try {
         const result = await redirectChain(context, url, 5);
 
-        if (result.redirectCount > 0) {
+        if (result.loop) {
+          loopingLinks.push({ url, chain: result.chain });
+        } else if (result.redirectCount > 0) {
           redirectingLinks.push({
             url,
             finalUrl: result.finalUrl,
@@ -59,6 +65,22 @@ export const redirectChainsRule = defineRule({
         rethrowIfAborted(error, context.signal);
         // Skip errors
       }
+    }
+
+    if (loopingLinks.length > 0) {
+      return fail(
+        'links-redirect-chains',
+        `Found ${loopingLinks.length} link(s) into a redirect loop`,
+        {
+          totalChecked: sampleSize,
+          totalInternalLinks: uniqueUrls.length,
+          loopCount: loopingLinks.length,
+          loops: loopingLinks.slice(0, 5),
+          longChainCount: redirectingLinks.filter((l) => l.redirectCount >= 3).length,
+          shortChainCount: redirectingLinks.filter((l) => l.redirectCount < 3).length,
+          recommendation: 'Fix the redirect so it ends on a page, or point the links at the page they should reach',
+        }
+      );
     }
 
     if (redirectingLinks.length === 0) {

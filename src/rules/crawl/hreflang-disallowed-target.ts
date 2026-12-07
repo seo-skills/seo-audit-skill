@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
 import { getOwnPageInfo } from './site-page-utils.js';
+import { judgeRobotsTargets, STAGING_NOT_APPLICABLE, TARGET_AGENT } from '../../crawler/robots.js';
 
 export const hreflangDisallowedTargetRule = defineRule({
   id: 'crawl-hreflang-disallowed-target',
@@ -17,19 +18,45 @@ export const hreflangDisallowedTargetRule = defineRule({
       );
     }
 
-    const own = getOwnPageInfo(context);
-    if (!own) {
+    if (context.staging) {
+      return notMeasured('crawl-hreflang-disallowed-target', STAGING_NOT_APPLICABLE, undefined, 'not-applicable');
+    }
+
+    // Whether this page is disallowed, as Googlebot reads robots.txt; the
+    // crawl's record holds the crawler's own answer, under its own name
+    const robots = judgeRobotsTargets(context, [context.url], TARGET_AGENT);
+    if (robots.kind === 'unverified') {
+      return notMeasured('crawl-hreflang-disallowed-target', robots.message, undefined, 'could-not-verify');
+    }
+    if (robots.kind === 'judged' && robots.judged === 0) {
       return notMeasured(
         'crawl-hreflang-disallowed-target',
-        'This page has no crawl record, so its robots.txt state is unknown'
+        "This page is on another origin than the site's robots.txt governs",
+        undefined,
+        'not-applicable'
       );
     }
 
-    if (!own.disallowed) {
-      return pass(
-        'crawl-hreflang-disallowed-target',
-        'Page is not disallowed by robots.txt'
-      );
+    if (robots.kind === 'judged') {
+      if (robots.blocked.length === 0) {
+        return pass('crawl-hreflang-disallowed-target', 'Page is not disallowed by robots.txt');
+      }
+    } else {
+      // No robots.txt reading on this page (a context built by hand): the
+      // crawl's own record is all there is
+      const own = getOwnPageInfo(context);
+      if (!own) {
+        return notMeasured(
+          'crawl-hreflang-disallowed-target',
+          'This page has no crawl record, so its robots.txt state is unknown'
+        );
+      }
+      if (!own.disallowed) {
+        return pass(
+          'crawl-hreflang-disallowed-target',
+          'Page is not disallowed by robots.txt'
+        );
+      }
     }
 
     const ownKey = site.normalize(context.url);

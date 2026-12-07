@@ -1,19 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail } from '../define-rule.js';
-import { urlServiceFor } from '../../net/url-service.js';
 import { rethrowIfAborted } from '../../errors.js';
-
-/**
- * Extracts the base URL (origin) from a full URL
- */
-function getBaseUrl(url: string): string {
-  try {
-    const urlObj = new URL(url);
-    return urlObj.origin;
-  } catch {
-    return url;
-  }
-}
+import { readRobotsTxt, robotsTxtUrlOf } from '../../crawler/robots.js';
 
 /**
  * Rule: Check that /robots.txt exists and returns 200
@@ -25,11 +13,10 @@ export const robotsTxtExistsRule = defineRule({
   category: 'technical',
   weight: 1,
   run: async (context: AuditContext) => {
-    const baseUrl = getBaseUrl(context.url);
-    const robotsTxtUrl = `${baseUrl}/robots.txt`;
+    const robotsTxtUrl = robotsTxtUrlOf(context);
 
     try {
-      const statusCode = (await urlServiceFor(context).status(robotsTxtUrl)).status;
+      const statusCode = (await readRobotsTxt(context)).statusCode;
 
       if (statusCode === 200) {
         return pass(

@@ -1,6 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
-import { getText } from '../../net/url-service.js';
+import { readRobotsTxt, robotsTxtUrlOf } from '../../crawler/robots.js';
 
 /**
  * Known AI crawler user-agent identifiers.
@@ -55,18 +55,6 @@ const AI_BOTS = [
 ] as const;
 
 const CITATION_BOTS: readonly string[] = AI_BOTS_BY_PURPOSE.citation;
-
-/**
- * Extracts the base URL (origin) from a full URL
- */
-function getBaseUrl(url: string): string {
-  try {
-    const urlObj = new URL(url);
-    return urlObj.origin;
-  } catch {
-    return url;
-  }
-}
 
 /**
  * Parses robots.txt content and returns which AI bots are blocked with
@@ -200,13 +188,12 @@ export const aiBotAccessRule = defineRule({
   category: 'geo',
   weight: 20,
   run: async (context: AuditContext) => {
-    const baseUrl = getBaseUrl(context.url);
-    const robotsTxtUrl = `${baseUrl}/robots.txt`;
+    const robotsTxtUrl = robotsTxtUrlOf(context);
 
     let robotsContent: string | null = null;
 
     try {
-      const result = await getText(context, robotsTxtUrl);
+      const result = await readRobotsTxt(context);
       if (result.statusCode === 200) {
         robotsContent = result.html;
       }

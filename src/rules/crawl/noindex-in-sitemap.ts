@@ -2,6 +2,8 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
 import { getText } from '../../net/url-service.js';
 import { MAX_SITEMAP_BYTES } from '../../net/fetch.js';
+import { readRobotsTxt, robotsTxtUrlOf } from '../../crawler/robots.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
 
 /**
  * Extracts the base URL (origin) from a full URL
@@ -117,7 +119,9 @@ export const noindexInSitemapRule = defineRule({
   category: 'crawl',
   weight: 15,
   run: async (context: AuditContext) => {
-    const { $, url, headers } = context;
+    const { $, headers } = context;
+    // The noindex is the served page's, so the sitemap entry to look for is its URL
+    const url = finalUrlOf(context);
 
     // First check if current page is noindexed
     const isNoindexed = hasNoindex($, headers);
@@ -134,7 +138,7 @@ export const noindexInSitemapRule = defineRule({
     // Page is noindexed - now check if it's in the sitemap
     const baseUrl = getBaseUrl(url);
     const sitemapUrl = `${baseUrl}/sitemap.xml`;
-    const robotsTxtUrl = `${baseUrl}/robots.txt`;
+    const robotsTxtUrl = robotsTxtUrlOf(context);
 
     // Try to fetch sitemap
     let sitemapContent: string | null = null;
@@ -152,7 +156,7 @@ export const noindexInSitemapRule = defineRule({
     // If not found, try from robots.txt
     if (!sitemapContent) {
       try {
-        const robotsResult = await getText(context, robotsTxtUrl);
+        const robotsResult = await readRobotsTxt(context);
         if (robotsResult.statusCode === 200) {
           const sitemapsInRobots = extractSitemapUrlsFromRobotsTxt(robotsResult.html);
           if (sitemapsInRobots.length > 0) {

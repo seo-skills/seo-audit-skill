@@ -1,19 +1,8 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
-import { getText } from '../../net/url-service.js';
 import { RobotsMatcher } from '../../crawler/robots.js';
-
-/**
- * Extracts the base URL (origin) from a full URL
- */
-function getBaseUrl(url: string): string {
-  try {
-    const urlObj = new URL(url);
-    return urlObj.origin;
-  } catch {
-    return url;
-  }
-}
+import { readRobotsTxt } from '../../crawler/robots.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
 
 /**
  * Get path from URL
@@ -69,15 +58,15 @@ export const indexabilityConflictRule = defineRule({
   category: 'crawl',
   weight: 15,
   run: async (context: AuditContext) => {
-    const { $, url, headers } = context;
+    const { $, headers } = context;
+    // robots.txt is judged for the URL that served the page
+    const url = finalUrlOf(context);
 
     // Get noindex sources
     const noindexSources = getNoindexDirectives($, headers);
     const hasNoindex = noindexSources.length > 0;
 
     // Fetch and parse robots.txt
-    const baseUrl = getBaseUrl(url);
-    const robotsTxtUrl = `${baseUrl}/robots.txt`;
     const pagePath = getPath(url);
 
     let robotsTxtStatus: 'accessible' | 'not-found' | 'error' = 'not-found';
@@ -88,7 +77,7 @@ export const indexabilityConflictRule = defineRule({
       robotsTxtStatus = 'accessible';
     } else {
       try {
-        const result = await getText(context, robotsTxtUrl);
+        const result = await readRobotsTxt(context);
         if (result.statusCode === 200) {
           robotsTxtStatus = 'accessible';
           robotsTxt = result.html;

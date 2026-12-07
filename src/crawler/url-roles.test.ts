@@ -116,6 +116,50 @@ describe('credentials in URLs', () => {
     expect(redactUserinfo('write to someone@example.com')).toBe('write to someone@example.com');
   });
 
+  it('takes the credentials up to the last @ before the host, as a URL parser does', () => {
+    expect(redactUserinfo('https://user:p@ss@host/x')).toBe('https://host/x');
+    expect(new URL('https://user:p@ss@host/x').host).toBe('host');
+  });
+
+  it('finds a URL whose scheme is longer than 32 characters', () => {
+    expect(redactUserinfo(`${'x'.repeat(40)}://user:pw@host/`)).toBe(`${'x'.repeat(40)}://host/`);
+  });
+
+  it('removes a password that holds a quote', () => {
+    expect(redactUserinfo("https://user:pa'ss@host/")).toBe('https://host/');
+  });
+
+  it('ends the authority at a backslash, as WHATWG does for http(s)', () => {
+    const redacted = redactUserinfo('https://user:pw@host\\@evil/');
+    expect(redacted).not.toContain('user');
+    expect(redacted).not.toContain('pw');
+    expect(redacted).toBe('https://host\\@evil/');
+    expect(new URL('https://user:pw@host\\@evil/').host).toBe('host');
+  });
+
+  it('leaves mailto: and plain addresses next to a URL alone', () => {
+    expect(redactUserinfo('mailto:a@b.c')).toBe('mailto:a@b.c');
+    expect(redactUserinfo('see https://example.com/x or write to bob@example.org')).toBe(
+      'see https://example.com/x or write to bob@example.org'
+    );
+    expect(redactUserinfo('"https://example.com/", "bob@example.org"')).toBe('"https://example.com/", "bob@example.org"');
+  });
+
+  it('stays linear on long adversarial text', () => {
+    const inputs = [
+      'a.'.repeat(50_000) + '@',
+      'http://' + '@'.repeat(50_000),
+      'a.'.repeat(25_000) + '://' + 'b'.repeat(50_000) + ' @',
+      ('x://' + 'y'.repeat(20) + ' ').repeat(4_000) + '@',
+    ];
+    for (const input of inputs) {
+      const started = performance.now();
+      redactUserinfo(input);
+      expect(performance.now() - started).toBeLessThan(500);
+    }
+    expect(redactUserinfo('http://' + '@'.repeat(50_000))).toBe('http://');
+  });
+
   it('walks a JSON value, keys included, and returns untouched values as they were', () => {
     const clean = { a: ['https://example.com/'], b: 1 };
     expect(redactUserinfoDeep(clean)).toBe(clean);

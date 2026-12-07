@@ -227,8 +227,18 @@ export function stripUserinfo(url: string): string {
   }
 }
 
-/** `scheme://user:password@`: the credential part of any absolute URL in text */
-const USERINFO_IN_TEXT = /\b([a-z][a-z0-9+.-]*:\/\/)[^\s/?#@"'<>]*@/gi;
+/**
+ * `scheme://user:password@`: the credential part of any absolute URL in text.
+ *
+ * The authority runs to the first `/`, `?`, `#` or `\` (a path delimiter for
+ * http and https, per the WHATWG URL Standard), whitespace, `"`, `<` or `>`.
+ * The credentials are everything in it up to its LAST `@`, as a URL parser
+ * reads them, so `@` and `'` are allowed inside and the greedy run backtracks
+ * to the last `@`. The scheme is capped at 32 characters and the match may
+ * start inside a longer word: each position then costs at most 32 steps
+ * before `://`, which keeps the scan linear on long dotted text.
+ */
+const USERINFO_IN_TEXT = /([a-z][a-z0-9+.-]{0,31}:\/\/)[^\s/?#\\"<>]*@/gi;
 
 /**
  * Remove the credential part of every absolute URL inside a piece of text:

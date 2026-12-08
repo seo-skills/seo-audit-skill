@@ -1,7 +1,7 @@
 import * as cheerio from 'cheerio';
 import { fetchPage as defaultFetchPage, createAuditContext, redirectFailureError, type FetchPageOptions, type FetchResult } from './fetcher.js';
 import { AuditError, rethrowIfAborted, throwIfAborted, waitUnlessAborted } from '../errors.js';
-import type { AssetInfo, AuditContext, CoreWebVitals, DiscoverySource, InboundEdge, RenderDiagnostics, SiteContext, SitePageInfo, UrlObservation } from '../types.js';
+import type { AssetInfo, AuditContext, CoreWebVitals, DiscoverySource, InboundEdge, RenderDiagnostics, ResourceLedger, SiteContext, SitePageInfo, UrlObservation } from '../types.js';
 import { summarizeSchemaNodes } from '../rules/schema/utils.js';
 import { pageKindFrom } from '../rules/content/page-kind.js';
 import { countWords, extractMainContent } from '../rules/content/utils/text-extractor.js';
@@ -62,6 +62,8 @@ export interface PageRenderResult {
   diagnostics?: RenderDiagnostics;
   /** Per-subresource response data observed during the render */
   assets?: AssetInfo[];
+  /** Totals of every request the render made */
+  resourceLedger?: ResourceLedger;
   /** Render probe results by id */
   probes?: Record<string, unknown>;
   /** How much of each script and stylesheet the load used */
@@ -80,6 +82,7 @@ export function applyRender(context: AuditContext, render: PageRenderResult): vo
   }
   if (render.diagnostics) context.renderDiagnostics = render.diagnostics;
   if (render.assets) context.assets = render.assets;
+  if (render.resourceLedger) context.resourceLedger = render.resourceLedger;
   if (render.probes) context.probes = render.probes;
   if (render.coverage) context.coverage = render.coverage;
 }

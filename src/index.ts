@@ -143,6 +143,8 @@ export type {
   ConsoleMessageInfo,
   FailedRequestInfo,
   AssetInfo,
+  ResourceLedger,
+  ResourceTypeTotals,
   SiteContext,
   PageSnapshot,
 } from './types.js';

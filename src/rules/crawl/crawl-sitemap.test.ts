@@ -4,7 +4,7 @@ import { sitemapNonCanonicalRule } from './sitemap-non-canonical.js';
 import { sitemapDisallowedRule } from './sitemap-disallowed.js';
 import { sitemapCrossDuplicatesRule } from './sitemap-cross-duplicates.js';
 import { createTestContext } from '../test-context.js';
-import type { AuditContext, SiteContext, SitePageInfo } from '../../types.js';
+import type { AuditContext, SiteContext, SitemapCheckSummary, SitePageInfo } from '../../types.js';
 
 /**
  * URL normalisation matching the crawler's contract: lowercase host, strip a
@@ -129,6 +129,78 @@ describe('sitemapNon200Rule', () => {
     expect(result.status).toBe('pass');
     expect(result.details?.notCrawledCount).toBe(1);
     expect(result.details?.checkedCount).toBe(1);
+  });
+});
+
+describe('sitemapNon200Rule: what the run learned about each exact URL', () => {
+  const checks = (over: Partial<SitemapCheckSummary> = {}): SitemapCheckSummary => ({
+    enabled: true,
+    eligible: 1,
+    cap: 10,
+    checked: 1,
+    notChecked: 0,
+    perSitemap: [],
+    unread: [],
+    ...over,
+  });
+
+  it('reads a listed form that redirects as a redirect, even when the page it reaches was crawled', async () => {
+    const site = makeSite({ [OK]: {} });
+    site.formStatus = new Map([[`${OK}/`, { status: 301, location: OK }]]);
+    const result = await sitemapNon200Rule.run(ctx({ site, sitemapUrls: [`${OK}/`] }));
+    expect(result.status).toBe('warn');
+    expect(result.details?.redirects).toEqual([{ url: `${OK}/`, statusCode: 301 }]);
+  });
+
+  it('fails on a 404 only a status check saw', async () => {
+    const site = makeSite({ [OK]: {} });
+    site.sitemapStatusByUrl = new Map([[GONE, { status: 404 }]]);
+    site.sitemapChecks = checks();
+    const result = await sitemapNon200Rule.run(ctx({ site, sitemapUrls: [OK, GONE] }));
+    expect(result.status).toBe('fail');
+    expect(result.details?.sitemapChecks).toMatchObject({ judgedByCheckOnly: 1 });
+  });
+
+  it('never calls a check that got no answer broken, nor counts it as read', async () => {
+    const site = makeSite({ [OK]: {} });
+    site.sitemapStatusByUrl = new Map([
+      [SLOW, { status: 0, failure: 'timeout' }],
+      [BOOM, { status: 429, rateLimited: true }],
+    ]);
+    site.sitemapChecks = checks({ eligible: 2, checked: 2 });
+    const result = await sitemapNon200Rule.run(ctx({ site, sitemapUrls: [OK, SLOW, BOOM] }));
+    expect(result.status).toBe('pass');
+    expect(result.details).toMatchObject({ checkedCount: 1, notVerifiedCount: 2, timedOutCount: 0 });
+  });
+
+  it('could not verify when nothing was read, or when the time limit cut the checks short', async () => {
+    const none = makeSite({});
+    none.sitemapStatusByUrl = new Map([[SLOW, { status: 0, failure: 'timeout' }]]);
+    none.sitemapChecks = checks();
+    expect(await sitemapNon200Rule.run(ctx({ site: none, sitemapUrls: [SLOW] }))).toMatchObject({
+      status: 'not-measured',
+      reason: 'could-not-verify',
+    });
+
+    const cut = makeSite({ [OK]: {}, [MOVED]: { statusCode: 200 } });
+    cut.sitemapChecks = checks({ eligible: 3, checked: 0, notChecked: 3 });
+    expect(await sitemapNon200Rule.run(ctx({ site: cut, sitemapUrls: [OK, MOVED, GONE] }))).toMatchObject({
+      status: 'not-measured',
+      reason: 'could-not-verify',
+    });
+
+    // A confirmed error still fails, cut short or not
+    cut.sitemapStatusByUrl = new Map([[GONE, { status: 410 }]]);
+    expect((await sitemapNon200Rule.run(ctx({ site: cut, sitemapUrls: [OK, MOVED, GONE, BOOM] }))).status).toBe('fail');
+  });
+
+  it('says not requested when nothing listed was crawled and the checks were turned off', async () => {
+    const site = makeSite({ [OK]: {} });
+    site.sitemapChecks = { enabled: false, eligible: 0, cap: 0, checked: 0, notChecked: 0, perSitemap: [], unread: [] };
+    expect(await sitemapNon200Rule.run(ctx({ site, sitemapUrls: [GONE] }))).toMatchObject({
+      status: 'not-measured',
+      reason: 'not-requested',
+    });
   });
 });
 

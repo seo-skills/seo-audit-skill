@@ -420,6 +420,13 @@ function storedCoverageDetail(value: unknown): Partial<AuditCoverage> {
     detail.formChecksEligible = stored['formChecksEligible'];
     detail.formChecks = typeof stored['formChecks'] === 'number' ? stored['formChecks'] : 0;
   }
+  if (typeof stored['sitemapEligible'] === 'number') {
+    const number = (key: string, fallback: number) => (typeof stored[key] === 'number' ? (stored[key] as number) : fallback);
+    detail.sitemapEligible = stored['sitemapEligible'];
+    detail.sitemapChecked = number('sitemapChecked', 0);
+    detail.sitemapCap = number('sitemapCap', stored['sitemapEligible']);
+    detail.sitemapNotChecked = number('sitemapNotChecked', 0);
+  }
   const problem = stored['robotsTxtProblem'] as { url?: unknown; problem?: unknown } | undefined;
   if (problem && typeof problem.url === 'string' && typeof problem.problem === 'string') {
     detail.robotsTxtProblem = { url: problem.url, problem: problem.problem };

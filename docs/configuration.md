@@ -105,7 +105,8 @@ arguments instead; see [Which commands read it](#which-commands-read-it).
 | `per_host_concurrency` | integer | `2` | 1 to 5 | Most page requests in flight to one host at the same time. A crawl stays on one host, so the smaller of this and `concurrency` is how many pages load at once: 2 by default. |
 | `respect_crawl_delay` | boolean | `true` | `true`, `false` | When `true`, a crawl waits at least the `Crawl-delay` of the matching robots.txt group between requests to its host, capped at 10 s. `audit` prints how long the crawl may take before it starts. `--ignore-crawl-delay` turns it off for one run, and `--staging` always ignores it. |
 | `max_retry_after_ms` | integer | `120000` | 0 to 600000 | Longest a crawl waits on one `Retry-After` from a 429 or 503 before it asks again. A longer `Retry-After` is cut to this. |
-| `max_duration_s` | integer | `0` | 0 to 86400 | Stop requesting pages after this many seconds and score the pages fetched so far. The rest are reported as not fetched. `0` means no limit. A typed `--max-duration` overrides it. |
+| `max_duration_s` | integer | `0` | 0 to 86400 | Stop requesting pages after this many seconds and score the pages fetched so far. The rest are reported as not fetched. `0` means no limit. A typed `--max-duration` overrides it. Part of the limit, at most half of it, is kept for the status checks that follow the pages (other linked forms and sitemap URLs). |
+| `check_sitemap_urls` | boolean | `true` | `true`, `false` | When `true`, `audit --crawl` checks the first response of sitemap URLs the crawl did not reach, so a 404 or a redirect listed in the sitemap is reported even when no page links it. Only URLs on the crawl's origin that its URL patterns and robots.txt allow are checked, at most 500 or `max_pages`, whichever is smaller, one URL from each child sitemap in turn. Each check is a HEAD (a GET when the HEAD fails), spaced like page requests (`delay_ms`, `per_host_delay_ms`, `Crawl-delay`). The answers are statuses, not pages: they are never scored as pages and the URLs stay orphans. A single-page audit never checks them. `--no-check-sitemap-urls` turns it off for one run. See [Sitemap URLs the crawl did not reach](#sitemap-urls-the-crawl-did-not-reach). |
 | `breadth_first` | boolean | `true` | `true`, `false` | Not implemented. The queue is always breadth-first. |
 | `follow_redirects` | boolean | `true` | `true`, `false` | Not implemented. Redirects are always followed. |
 | `max_prefix_budget` | number | `0.25` | 0 to 1 | Not implemented. No prefix budget is applied. |
@@ -138,6 +139,41 @@ fetch instead of scoring it.
   measured, for example `Measured 3 of 4 pages · 1 rate-limited`. A run that
   skipped pages ends `completed-with-gaps` in JSON (`completionState`). To fail
   CI on it, set `[ci] min_coverage` or pass `--min-coverage`.
+
+#### Sitemap URLs the crawl did not reach
+
+A crawl follows links, so a URL listed only in the sitemap is never fetched as
+a page. With `check_sitemap_urls` on (the default), `audit --crawl` asks each
+such URL for its first response after the pages, and
+`crawl-sitemap-non-200` reads it: a 4xx or 5xx fails, a redirect warns.
+
+- **Which URLs.** Those on the origin the crawl settled on, allowed by
+  `include`, `exclude` and robots.txt (when `respect_robots` is on), without
+  `user:password@`, and whose exact URL the crawl did not request. Another
+  host, port or scheme is never asked.
+- **How many.** At most 500, or `max_pages` when that is smaller. When a
+  sitemap index lists several sitemaps, the checks take one URL from each
+  sitemap in turn, in the order they were read, so a long first sitemap does
+  not use them all up. The rest are counted, not checked.
+- **What it costs.** One request per URL (a HEAD; a GET when the HEAD gets no
+  usable answer), spaced like page requests, so a `Crawl-delay` of 10 s makes
+  100 checks take about 17 minutes. The `Crawl-delay` estimate `audit` prints
+  counts them.
+- **The time limit.** With `max_duration_s` (or `--max-duration`) set, the
+  crawl keeps part of the limit for the checks. When the limit stops them
+  before the cap, `crawl-sitemap-non-200` reports `could-not-verify` unless a
+  check already found an error, and `audit` says how many were left.
+- **What is reported.** The coverage line, for example `Sitemap: checked 10
+  of 2,340 URLs the crawl did not reach (limit: max_pages)`, and JSON
+  `coverage.sitemapEligible`, `sitemapChecked`, `sitemapCap` and
+  `sitemapNotChecked`. The rule's details break the checks down per sitemap
+  and name child sitemaps that could not be read. A check that got no answer
+  (a timeout, a dropped connection, a 429 that never lifted) is counted as
+  not verified, never as broken.
+- **A canonical in the `Link` header.** A checked URL that answered 2xx with
+  a `Link: <…>; rel="canonical"` pointing elsewhere is reported by
+  `crawl-sitemap-non-canonical`; a canonical in the HTML is not read, since
+  the page was not downloaded.
 
 ### [rules]
 
@@ -678,6 +714,7 @@ Local settings:
 | `--min-coverage <pct>` | `audit` | `ci.min_coverage` | Range 0 to 100. Crawls only. |
 | `--max-duration <s>` | `audit` | `crawler.max_duration_s` | Range 1 to 86400. Crawls only. |
 | `--ignore-crawl-delay` | `audit` | `crawler.respect_crawl_delay` | Sets it to `false` for this run. |
+| `--no-check-sitemap-urls` | `audit`, `serve --audit` | `crawler.check_sitemap_urls` | Sets it to `false` for this run. Crawls only; a single-page audit prints a note that it has no effect. |
 | `-r, --refresh` | `audit` | `external_links.cache_ttl_days` | Ignores the link cache for this run and stores the fresh answers. |
 | `-f, --format <type>` | `audit` | `output.format` | `console`, `json`, `html`, `markdown` or `llm`. Also cancels `output.path`. |
 | `-j, --json` | `audit` | `output.format` | Deprecated form of `--format json`. Also cancels `output.path`. |

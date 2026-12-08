@@ -80,6 +80,11 @@ export interface AuditOptions {
   maxDuration?: number;
   /** Do not honour robots.txt Crawl-delay */
   ignoreCrawlDelay?: boolean;
+  /**
+   * False (`--no-check-sitemap-urls`) to skip a crawl's status checks of
+   * sitemap URLs it did not reach; otherwise `crawler.check_sitemap_urls`
+   */
+  checkSitemapUrls?: boolean;
 }
 
 /**
@@ -278,6 +283,13 @@ export function crawlWarnings(result: AuditResult, minCoverage: number): string[
     warnings.push('The crawl reached its time limit; pages still queued were not fetched.');
   }
   const coverage = result.coverage;
+  if (coverage?.sitemapNotChecked) {
+    const asked = (coverage.sitemapChecked ?? 0) + coverage.sitemapNotChecked;
+    warnings.push(
+      `Sitemap: checked ${coverage.sitemapChecked ?? 0} of ${asked} URLs before the time limit; ` +
+        'raise --max-duration (MCP: maxDurationS) or set check_sitemap_urls = false.'
+    );
+  }
   if (!minCoverage && coverage?.attempted && coverage.measured !== undefined) {
     const percent = Math.floor((coverage.measured / coverage.attempted) * 100);
     if (percent < 90) {
@@ -361,6 +373,10 @@ export async function runAudit(url: string, options: AuditOptions): Promise<void
   }
 
   warnUnimplementedFlags(options as unknown as Record<string, unknown>, 'audit');
+  // A single-page audit never checks sitemap URLs, so the flag changes nothing
+  if (options.checkSitemapUrls === false && !isCrawlMode) {
+    console.error(chalk.yellow('Note: --no-check-sitemap-urls has no effect without --crawl; a single-page audit does not check sitemap URLs.'));
+  }
 
   // A filtered run scores differently from a full one. Say so on the run it
   // affects, on stderr so a redirected document is still only the document.
@@ -450,6 +466,7 @@ export async function runAudit(url: string, options: AuditOptions): Promise<void
       perHostDelayMs: config.crawler.per_host_delay_ms,
       perHostConcurrency: config.crawler.per_host_concurrency,
       respectCrawlDelay: !options.ignoreCrawlDelay && config.crawler.respect_crawl_delay,
+      checkSitemapUrls: options.checkSitemapUrls !== false && config.crawler.check_sitemap_urls,
       maxRetryAfterMs: config.crawler.max_retry_after_ms,
       ...(maxDurationS > 0 && { maxDurationMs: maxDurationS * 1000 }),
       externalLinks: externalLinksOptions(config, options.refresh === true),
@@ -461,10 +478,13 @@ export async function runAudit(url: string, options: AuditOptions): Promise<void
       // projection is information, not a question an unattended run can answer.
       onCrawlDelay: (notice) => {
         const capped = notice.capped ? ` (capped from ${Math.round(notice.requestedMs / 1000)} s)` : '';
+        const sitemap = notice.sitemapChecks
+          ? ` It counts up to ${notice.sitemapChecks} sitemap URL checks; --no-check-sitemap-urls skips them.`
+          : '';
         console.error(
           chalk.yellow(
             `${notice.host} asks for ${notice.delayMs / 1000} s between requests${capped}. ` +
-              `This crawl may take up to ${formatDuration(notice.projectedMs)}. Pass --ignore-crawl-delay to skip the delay.`
+              `This crawl may take up to ${formatDuration(notice.projectedMs)}. Pass --ignore-crawl-delay to skip the delay.${sitemap}`
           )
         );
       },

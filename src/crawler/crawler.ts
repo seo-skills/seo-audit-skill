@@ -149,6 +149,13 @@ export interface CrawlerOptions {
    * fetched. The crawl ends "with gaps"; it is not cancelled.
    */
   deadline?: number;
+  /**
+   * Status checks the run makes after the page crawl besides the crawl's own
+   * form checks (sitemap URLs the crawl did not reach). Counted in the
+   * Crawl-delay estimate, and given their share of `deadline`: page fetches
+   * stop early enough to leave it.
+   */
+  reservedChecks?: number;
   /** Told when the crawl waits on a host: a rate limit or a Crawl-delay */
   onWaiting?: (waiting: CrawlWaiting) => void;
   /** Told once, before the first page, when a Crawl-delay applies */
@@ -254,12 +261,16 @@ export interface CrawlDelayNotice {
   capped: boolean;
   /** How long the crawl may take at this delay, in milliseconds */
   projectedMs: number;
+  /** Sitemap URL checks counted in `projectedMs`, when the run makes them */
+  sitemapChecks?: number;
 }
 
 /** Retries per URL on 429 and 503 before it is recorded as rate-limited */
 export const MAX_RATE_LIMIT_RETRIES = 3;
 /** Most a robots.txt Crawl-delay is honoured for */
 export const MAX_CRAWL_DELAY_MS = 10_000;
+/** What one status check is assumed to take when no delay sets the pace */
+const ASSUMED_CHECK_MS = 300;
 /** Most a host's delay grows to while it keeps rate-limiting */
 const MAX_ADAPTIVE_DELAY_MS = 60_000;
 /** Consecutive failed pages (rate-limited or 5xx) before a host is given up */
@@ -407,6 +418,8 @@ export class Crawler {
   private attempts = new Map<string, number>();
   /** The Crawl-delay applied to the entry host, in milliseconds */
   private crawlDelayMs = 0;
+  /** When the current crawl started: its time limit's share for checks is measured from here */
+  private startedAt = 0;
   private report: CrawlReport = Crawler.emptyReport();
 
   private static emptyReport(): CrawlReport {
@@ -489,6 +502,7 @@ export class Crawler {
       onCrawlDelay: options.onCrawlDelay,
       loadRobots: options.loadRobots,
       urlService: options.urlService,
+      reservedChecks: options.reservedChecks,
     };
 
     // Initialize URL filter with provided options
@@ -565,6 +579,7 @@ export class Crawler {
     this.attempts.clear();
     this.crawlDelayMs = 0;
     this.report = Crawler.emptyReport();
+    this.startedAt = Date.now();
     this.retryQueue = [];
     this.outcomes.clear();
     this.formStatus = new Map();
@@ -633,7 +648,8 @@ export class Crawler {
       delayMs,
       requestedMs,
       capped: requestedMs > delayMs,
-      projectedMs: spacing * Math.max(0, this.options.maxPages - 1),
+      projectedMs: spacing * Math.max(0, this.options.maxPages - 1 + this.statusCheckAllowance()),
+      ...(this.options.reservedChecks && { sitemapChecks: this.options.reservedChecks }),
     };
     this.report.crawlDelay = notice;
     this.options.onCrawlDelay?.(notice);
@@ -694,8 +710,9 @@ export class Crawler {
     while (true) {
       throwIfAborted(this.options.signal);
 
-      // Out of time: stop starting requests; what was fetched is kept
-      if (this.options.deadline !== undefined && Date.now() >= this.options.deadline) {
+      // Out of time: stop starting requests; what was fetched is kept. The
+      // status checks after the page crawl keep their share of the limit
+      if (this.options.deadline !== undefined && Date.now() >= this.options.deadline - this.checksReserveMs()) {
         this.report.stoppedByDeadline = true;
         break;
       }
@@ -1019,6 +1036,69 @@ export class Crawler {
     });
     // A chain that does not start at the requested URL (never expected)
     this.observe(url, { status: chain[0].statusCode, finalStatus });
+  }
+
+  /**
+   * How many status checks may follow the page crawl: the other linked forms
+   * (at most `maxPages`, made only with a request service) and the run's
+   * reserved checks.
+   */
+  private statusCheckAllowance(): number {
+    return (this.options.urlService ? this.options.maxPages : 0) + (this.options.reservedChecks ?? 0);
+  }
+
+  /**
+   * The share of the time limit the status checks after the page crawl may
+   * need, so a crawl that fills its limit still leaves them their turn. One
+   * check per gap the host asks for (the larger of `delay_ms`, the per-host
+   * delay and Crawl-delay), or per {@link ASSUMED_CHECK_MS} spread over the
+   * requests allowed in flight, whichever is longer. Never more than half the
+   * limit: the pages come first.
+   */
+  private checksReserveMs(): number {
+    const deadline = this.options.deadline;
+    if (deadline === undefined) return 0;
+    const half = Math.max(0, (deadline - this.startedAt) / 2);
+    const parallel = Math.max(1, Math.min(this.options.concurrency, this.options.perHostConcurrency ?? this.options.concurrency));
+    const perCheck = Math.max(
+      this.options.delayMs ?? 0,
+      this.options.perHostDelayMs ?? 0,
+      this.crawlDelayMs,
+      ASSUMED_CHECK_MS / parallel
+    );
+    const reserved = this.options.reservedChecks ?? 0;
+    const upper = Math.min(half, (this.statusCheckAllowance()) * perCheck);
+    // Far from the limit, the bound is enough; near it, count the forms known
+    if (upper === 0 || Date.now() < deadline - upper) return upper;
+    const forms = this.options.urlService
+      ? Math.min(this.options.maxPages, this.outcomes.otherForms().filter((form) => !this.formStatus.has(form)).length)
+      : 0;
+    return Math.min(half, (forms + reserved) * perCheck);
+  }
+
+  /**
+   * Whether the crawl would request this URL: on the origin it settled on,
+   * allowed by the include and exclude patterns, and by robots.txt when it
+   * obeys robots.txt. Asks nothing and counts nothing.
+   */
+  mayRequest(url: string): boolean {
+    let parsed: URL;
+    try {
+      parsed = new URL(url);
+    } catch {
+      return false;
+    }
+    const origin = this.landing?.origin ?? (this.entryUrl ? new URL(this.entryUrl).origin : null);
+    if (parsed.origin !== origin) return false;
+    // A listed URL carrying credentials is not sent them
+    if (parsed.username || parsed.password) return false;
+    if (!this.urlFilter.shouldCrawl(this.normalizeUrl(url))) return false;
+    return !this.robots || this.robots.isAllowed(url);
+  }
+
+  /** Whether the crawl already knows what this exact URL answered first */
+  hasObserved(url: string): boolean {
+    return this.formStatus.has(url);
   }
 
   /**
@@ -1628,11 +1708,16 @@ export async function traceStartUrl(startUrl: string, timeout = 10_000, signal?:
   return url;
 }
 
-/** The Crawl-delay notice a crawl of `maxPages` pages would send, from its robots.txt */
+/**
+ * The Crawl-delay notice a crawl of `maxPages` pages would send, from its
+ * robots.txt. `statusChecks` counts the status checks after the page crawl
+ * (other linked forms, sitemap URLs), each spaced like a page request.
+ */
 export function crawlDelayNotice(
   robots: RobotsSnapshot,
   maxPages: number,
-  perHostDelayMs = 0
+  perHostDelayMs = 0,
+  statusChecks = 0
 ): CrawlDelayNotice | null {
   const seconds = robotsMatcherFor(robots, getUserAgent()).crawlDelaySeconds;
   if (seconds === undefined || seconds <= 0) return null;
@@ -1643,7 +1728,7 @@ export function crawlDelayNotice(
     delayMs,
     requestedMs,
     capped: requestedMs > delayMs,
-    projectedMs: Math.max(delayMs, perHostDelayMs) * Math.max(0, maxPages - 1),
+    projectedMs: Math.max(delayMs, perHostDelayMs) * Math.max(0, maxPages - 1 + statusChecks),
   };
 }
 
@@ -1670,24 +1755,25 @@ export interface CrawlPreflight {
  * settle on (see {@link adoptsLanding}) and, when that is another origin,
  * reads its robots.txt instead: that file governs the crawl. For callers
  * that must decide up front whether the crawl fits their time budget (an
- * agent cannot wait 28 hours for an answer).
+ * agent cannot wait 28 hours for an answer). `statusChecks` is as for
+ * {@link crawlDelayNotice}.
  */
 export async function preflightCrawl(
   startUrl: string,
   maxPages: number,
-  options: { perHostDelayMs?: number; timeout?: number; signal?: AbortSignal; budgetMs?: number } = {}
+  options: { perHostDelayMs?: number; timeout?: number; signal?: AbortSignal; budgetMs?: number; statusChecks?: number } = {}
 ): Promise<CrawlPreflight> {
-  const { perHostDelayMs = 0, timeout = 10_000, signal, budgetMs } = options;
+  const { perHostDelayMs = 0, timeout = 10_000, signal, budgetMs, statusChecks = 0 } = options;
   const read = (origin: string) => loadRobotsSnapshot(origin, { timeoutMs: timeout, ...(signal && { signal }) });
   const startOrigin = new URL(startUrl).origin;
   let robots = await read(startOrigin);
-  let notice = crawlDelayNotice(robots, maxPages, perHostDelayMs);
+  let notice = crawlDelayNotice(robots, maxPages, perHostDelayMs, statusChecks);
   if (budgetMs !== undefined && notice && notice.projectedMs > budgetMs) return { landing: null, robots, notice };
 
   const landing = crawlLanding(startUrl, await traceStartUrl(startUrl, timeout, signal));
   if (landing.origin !== startOrigin) {
     robots = await read(landing.origin);
-    notice = crawlDelayNotice(robots, maxPages, perHostDelayMs);
+    notice = crawlDelayNotice(robots, maxPages, perHostDelayMs, statusChecks);
   }
   return { landing, robots, notice };
 }

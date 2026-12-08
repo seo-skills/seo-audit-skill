@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
+import { canonicalFromLinkHeader } from '../../indexability.js';
 
 const MAX_LISTED = 10;
 
@@ -8,6 +9,12 @@ interface CanonicalisedEntry {
   canonical: string;
 }
 
+/**
+ * A sitemap URL the crawl only status-checked has no HTML to read, but its
+ * first response may still name a canonical in the HTTP `Link` header. One
+ * that answered 2xx with a canonical elsewhere is reported; one without
+ * proves nothing, so it never counts as checked.
+ */
 export const sitemapNonCanonicalRule = defineRule({
   id: 'crawl-sitemap-non-canonical',
   name: 'Canonicalised URLs in Sitemap',
@@ -38,10 +45,18 @@ export const sitemapNonCanonicalRule = defineRule({
     let checked = 0;
     let notCrawled = 0;
 
+    let headersOnly = 0;
+
     for (const url of sitemapUrls) {
       const key = site.normalize(url);
       const info = pages.get(key);
       if (!info) {
+        const canonical = headerCanonical(context, url);
+        if (canonical !== undefined) headersOnly++;
+        if (canonical !== undefined && site.normalize(canonical) !== key) {
+          canonicalised.push({ url, canonical });
+          continue;
+        }
         notCrawled++;
         continue;
       }
@@ -60,6 +75,7 @@ export const sitemapNonCanonicalRule = defineRule({
       sitemapUrlCount: sitemapUrls.length,
       checkedCount: checked,
       notCrawledCount: notCrawled,
+      headerCanonicalCount: headersOnly,
       canonicalisedCount: canonicalised.length,
       canonicalisedUrls: canonicalised.slice(0, MAX_LISTED),
     };
@@ -85,3 +101,14 @@ export const sitemapNonCanonicalRule = defineRule({
     );
   },
 });
+
+/**
+ * The canonical a status-checked sitemap URL named in its `Link` header,
+ * when its first response was a 2xx (a redirect's headers say nothing about
+ * a page)
+ */
+function headerCanonical(context: AuditContext, url: string): string | undefined {
+  const observation = context.site?.sitemapStatusByUrl?.get(url);
+  if (!observation || observation.status < 200 || observation.status >= 300) return undefined;
+  return canonicalFromLinkHeader(observation.link, url);
+}

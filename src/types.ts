@@ -462,6 +462,38 @@ export interface SiteContext {
    * form a page linked rather than the form the crawl happened to fetch.
    */
   formStatus?: Map<string, UrlObservation>;
+  /**
+   * Sitemap URLs on the crawl's origin that the crawl did not request, each
+   * checked once for its first response, keyed by the URL as listed. Status
+   * records only: they are not pages, and no rule that reads `pages` sees
+   * them. See `sitemapChecks` for how many there were and how many were
+   * checked.
+   */
+  sitemapStatusByUrl?: Map<string, UrlObservation>;
+  /** How the sitemap-only checks went; absent when the run did not plan any */
+  sitemapChecks?: SitemapCheckSummary;
+}
+
+/**
+ * The status checks a crawl made of sitemap URLs it did not reach.
+ * `checked` + `notChecked` is how many it set out to check: the eligible
+ * URLs, up to `cap`.
+ */
+export interface SitemapCheckSummary {
+  /** False when `check_sitemap_urls` was off: none were checked on purpose */
+  enabled: boolean;
+  /** Sitemap URLs on the crawl's origin, allowed to the crawl and not requested by it */
+  eligible: number;
+  /** The most one crawl checks: the smaller of 500 and `max_pages` */
+  cap: number;
+  /** URLs asked, an answer or not */
+  checked: number;
+  /** URLs inside the cap the time limit left unchecked */
+  notChecked: number;
+  /** Per child sitemap, in the order they were read */
+  perSitemap: Array<{ sitemap: string; eligible: number; checked: number }>;
+  /** Child sitemaps that were listed and not read, so their URLs are unknown */
+  unread: string[];
 }
 
 /**
@@ -1006,8 +1038,10 @@ export interface PageSnapshot {
  * 5 added `gate.skipped` and the not-measured reason `not-requested`.
  * 6 added `coverage.loops`, `coverage.robotsBlocked`,
  * `coverage.robotsBlockedSample`, `coverage.robotsTxtProblem`,
- * `coverage.formChecks`, `coverage.formChecksEligible` and
- * `coverage.finalUrls`, the error codes `redirect-loop` and
+ * `coverage.formChecks`, `coverage.formChecksEligible`,
+ * `coverage.sitemapEligible`, `coverage.sitemapChecked`,
+ * `coverage.sitemapCap`, `coverage.sitemapNotChecked`,
+ * `runOptions.checkSitemapUrls` and `coverage.finalUrls`, the error codes `redirect-loop` and
  * `too-many-redirects`, and a start-URL redirect warning. URLs in
  * `details.pageUrl` and the coverage fields carry no `user:password@`.
  */
@@ -1048,6 +1082,12 @@ export interface AuditRunOptions {
    */
   ruleOptions?: Record<string, Record<string, unknown>>;
   timeout: number;
+  /**
+   * A crawl checked the status of sitemap URLs it did not reach
+   * (`check_sitemap_urls`). Recorded for crawls only; absent reads as false,
+   * which is what every crawl stored before the option existed did.
+   */
+  checkSitemapUrls?: boolean;
 }
 
 /**
@@ -1096,6 +1136,17 @@ export interface AuditCoverage {
   formChecks?: number;
   /** How many such forms there were: `formChecks` of `formChecksEligible` */
   formChecksEligible?: number;
+  /**
+   * Sitemap URLs on the crawl's origin the crawl did not reach, allowed by
+   * the URL patterns and robots.txt. Present when the crawl planned checks.
+   */
+  sitemapEligible?: number;
+  /** How many of them were checked for their first response */
+  sitemapChecked?: number;
+  /** The most one crawl checks: the smaller of 500 and `max_pages` */
+  sitemapCap?: number;
+  /** Inside the cap, left unchecked by the time limit */
+  sitemapNotChecked?: number;
   /**
    * How the robots.txt request ended, when it did not answer with the file
    * or a 4xx: the crawl then went ahead as if there were none.

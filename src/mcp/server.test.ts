@@ -216,6 +216,53 @@ describe('seomator-audit MCP server', () => {
     }
   }, 60000);
 
+  it('checks sitemap URLs a crawl did not reach unless checkSitemapUrls is false', async () => {
+    const requested: string[] = [];
+    const site = http.createServer((req, res) => {
+      requested.push(`${req.method} ${req.url}`);
+      const origin = `http://${req.headers.host}`;
+      if (req.url === '/robots.txt') {
+        res.writeHead(200, { 'content-type': 'text/plain' });
+        return void res.end(`User-agent: *\nSitemap: ${origin}/sitemap.xml\n`);
+      }
+      if (req.url === '/sitemap.xml') {
+        res.writeHead(200, { 'content-type': 'application/xml' });
+        return void res.end(
+          `<?xml version="1.0"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${origin}/</loc></url><url><loc>${origin}/listed-only</loc></url></urlset>`
+        );
+      }
+      if (req.url === '/') {
+        res.writeHead(200, { 'content-type': 'text/html' });
+        return void res.end(PAGE);
+      }
+      res.writeHead(404).end();
+    });
+    await new Promise<void>((resolve) => site.listen(0, '127.0.0.1', resolve));
+    const siteHost = `127.0.0.1:${(site.address() as AddressInfo).port}`;
+    const asked = () => requested.filter((r) => r.endsWith(' /listed-only'));
+    try {
+      const client = await connect({ allowHosts: [siteHost] });
+      const on = await call(client, 'audit_url', { url: `http://${siteHost}/`, crawl: true, maxPages: 3, waitS: 25 });
+      expect(on.json).toMatchObject({ state: 'completed' });
+      expect(asked().length).toBeGreaterThan(0);
+      const coverage = (on.json!['summary'] as { coverage?: Record<string, unknown> }).coverage;
+      expect(coverage).toMatchObject({ sitemapEligible: 1, sitemapChecked: 1, sitemapCap: 3, sitemapNotChecked: 0 });
+
+      requested.length = 0;
+      const off = await call(client, 'audit_url', {
+        url: `http://${siteHost}/`,
+        crawl: true,
+        maxPages: 3,
+        checkSitemapUrls: false,
+        waitS: 25,
+      });
+      expect(off.json).toMatchObject({ state: 'completed' });
+      expect(asked()).toEqual([]);
+    } finally {
+      site.close();
+    }
+  }, 60000);
+
   it("refuses a crawl the site's Crawl-delay could not finish in time, before requesting a page", async () => {
     const pageRequests: string[] = [];
     const delayed = http.createServer((req, res) => {
@@ -234,8 +281,15 @@ describe('seomator-audit MCP server', () => {
       const args = { url: `http://${delayedHost}/`, crawl: true, maxPages: 100, maxDurationS: 60 };
       const { isError, json } = await call(client, 'audit_url', args);
       expect(isError).toBe(true);
-      expect(json).toMatchObject({ code: 'crawl-too-slow', projectedS: 990 });
+      // 99 gaps between pages, up to 100 other linked forms, up to 100 sitemap URLs
+      expect(json).toMatchObject({ code: 'crawl-too-slow', projectedS: 2990 });
       expect(String(json!['hint'])).toContain('respectCrawlDelay');
+      expect(String(json!['hint'])).toContain('checkSitemapUrls: false');
+
+      // Without the sitemap checks the estimate drops them, and the hint stops naming them
+      const without = await call(client, 'audit_url', { ...args, checkSitemapUrls: false });
+      expect(without.json).toMatchObject({ code: 'crawl-too-slow', projectedS: 1990 });
+      expect(String(without.json!['hint'])).not.toContain('checkSitemapUrls');
       expect(pageRequests).toEqual([]);
     } finally {
       delayed.close();

@@ -23,6 +23,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   forms pages linked an audited page in (`/a` beside the `/a/` fetched), and
   how many of them were checked. The coverage line says `Link forms: checked
   23 of 31`.
+- **`crawler.check_sitemap_urls`** (default `true`), **`--no-check-sitemap-urls`**
+  on `audit` and `serve --audit`, `checkSitemapUrls` on the MCP `audit_url`
+  tool and the dashboard run API: turn off a crawl's checks of sitemap URLs
+  it did not reach. `run.checkSitemapUrls` records the choice on crawls, and
+  `compare` reads two crawls that differ in it as measured differently.
+  `coverage.sitemapEligible`, `sitemapChecked`, `sitemapCap` and
+  `sitemapNotChecked` say how many there were and how many were checked; the
+  coverage line says `Sitemap: checked 10 of 2,340 URLs the crawl did not
+  reach (limit: max_pages)`, and `audit` warns when the time limit left some.
 - **Error codes `redirect-loop` and `too-many-redirects`** for a start URL
   that never reaches a page, with the cycle in the message and the hint "Fix
   the redirect on the server, then rerun, or audit the URL the page should
@@ -123,6 +132,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   URL requested: `Disallow: /x/` keeps out `/x/`, not `/x`. Two forms that
   both answer 2xx with different content still depend on order: the first
   fetched is audited.
+- **A crawl checks sitemap URLs it did not reach.** After the pages, `audit
+  --crawl` asks each sitemap URL on the crawl's origin that it did not
+  request, allowed by `include`, `exclude` and robots.txt, for its first
+  response (HEAD, GET when HEAD fails), spaced like page requests: at most
+  500, or `max_pages` when smaller, one URL from each child sitemap in turn.
+  `crawl-sitemap-non-200` reads each sitemap URL exactly as listed, so a 404
+  no page links to fails and a listed `/a` that redirects to the crawled
+  `/a/` warns; a check that got no answer is not verified, never broken.
+  When the time limit stops the checks short and none found an error, the
+  rule is not measured (`could-not-verify`). `crawl-sitemap-non-canonical`
+  also reports a checked URL whose 2xx answer names another canonical in its
+  `Link` header. The checked URLs are not pages: they are not scored and
+  stay orphans. A crawl with a time limit keeps part of it, at most half,
+  for these and the link-form checks, and the `Crawl-delay` estimate (CLI
+  notice, dashboard, MCP `crawl-too-slow`) counts both. A single-page audit
+  checks none.
 - Scoring model 7.
 <!-- verdict-diff summary (A2): filled in after the corpus run -->
 

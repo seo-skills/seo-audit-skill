@@ -1,27 +1,134 @@
-import type { AuditContext } from '../../types.js';
+import type { AuditContext, SiteContext } from '../../types.js';
 import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
 import { pageStatus } from '../../site/groups.js';
 
 const MAX_LISTED = 10;
+
+/** How many child sitemaps to list in the per-sitemap breakdown */
+const MAX_SITEMAPS_LISTED = 20;
 
 interface BucketEntry {
   url: string;
   statusCode: number;
 }
 
+/** What one sitemap URL answered, as far as this run knows */
+type Reading =
+  | { kind: 'ok' }
+  | { kind: 'server-error' | 'client-error' | 'redirect'; status: number }
+  /** Fetched for content and got no page: timed out or kept rate-limited */
+  | { kind: 'timed-out' }
+  /** Only status-checked, and the check got no answer: could not verify */
+  | { kind: 'not-verified' }
+  /** Neither crawled nor checked */
+  | { kind: 'not-reached' };
+
+interface Analysis {
+  serverErrors: BucketEntry[];
+  clientErrors: BucketEntry[];
+  redirects: BucketEntry[];
+  timedOut: string[];
+  notVerified: string[];
+  judged: number;
+  notReached: number;
+  /** Judged from a sitemap status check alone: the crawl never asked it */
+  checkedOnly: number;
+}
+
+function byStatus(status: number): Reading {
+  if (status >= 500) return { kind: 'server-error', status };
+  if (status >= 400) return { kind: 'client-error', status };
+  if (status >= 300) return { kind: 'redirect', status };
+  return { kind: 'ok' };
+}
+
+/**
+ * Read one sitemap URL. The exact URL's first response comes first (the
+ * crawl fetched or checked that very URL), so a listed `/a` that redirects
+ * to the `/a/` the crawl audited reads as the redirect it is. Without one,
+ * the crawled page under the same key stands in.
+ */
+function readingOf(site: SiteContext, url: string): { reading: Reading; checkedOnly: boolean } {
+  const crawled = site.formStatus?.get(url);
+  const observation = crawled ?? site.sitemapStatusByUrl?.get(url);
+  if (observation) {
+    // Fetched for content: the crawl gave this URL its full retries
+    const fetched = observation.finalStatus !== undefined;
+    const reading: Reading =
+      observation.rateLimited || observation.status === 0
+        ? { kind: fetched ? 'timed-out' : 'not-verified' }
+        : byStatus(observation.status);
+    return { reading, checkedOnly: crawled === undefined };
+  }
+  const info = site.pages?.get(site.normalize(url));
+  if (!info) return { reading: { kind: 'not-reached' }, checkedOnly: false };
+  const status = pageStatus(info);
+  return { reading: status === null ? { kind: 'timed-out' } : byStatus(status), checkedOnly: false };
+}
+
+/** One analysis per crawl: every page of it reads the same sitemap */
+const analyses = new WeakMap<SiteContext, { sitemapUrls: string[]; analysis: Analysis }>();
+
+function analyze(site: SiteContext, sitemapUrls: string[]): Analysis {
+  const cached = analyses.get(site);
+  if (cached && cached.sitemapUrls === sitemapUrls) return cached.analysis;
+
+  const analysis: Analysis = {
+    serverErrors: [],
+    clientErrors: [],
+    redirects: [],
+    timedOut: [],
+    notVerified: [],
+    judged: 0,
+    notReached: 0,
+    checkedOnly: 0,
+  };
+  for (const url of new Set(sitemapUrls)) {
+    const { reading, checkedOnly } = readingOf(site, url);
+    if (reading.kind === 'not-reached') {
+      analysis.notReached++;
+      continue;
+    }
+    if (reading.kind === 'not-verified') {
+      analysis.notVerified.push(url);
+      continue;
+    }
+    if (reading.kind === 'timed-out') analysis.timedOut.push(url);
+    else if (reading.kind === 'server-error') analysis.serverErrors.push({ url, statusCode: reading.status });
+    else if (reading.kind === 'client-error') analysis.clientErrors.push({ url, statusCode: reading.status });
+    else if (reading.kind === 'redirect') analysis.redirects.push({ url, statusCode: reading.status });
+    analysis.judged++;
+    if (checkedOnly) analysis.checkedOnly++;
+  }
+  analyses.set(site, { sitemapUrls, analysis });
+  return analysis;
+}
+
+/**
+ * Each listed URL is read from what the run learned about that exact URL:
+ * the crawl's own fetch, or the status check a crawl makes of sitemap URLs it
+ * did not reach (`check_sitemap_urls`, up to 500 or `max_pages`). A URL that
+ * was neither carries no reading; one whose check got no answer could not be
+ * verified, and is never called broken.
+ *
+ * 4xx and 5xx fail outright. Redirects (3xx) and timeouts warn: the target
+ * may still be fine, but the sitemap should name the final URL and the
+ * timeout may be transient. When the time limit stopped the checks short of
+ * the cap and nothing failed, the rule says it could not verify rather than
+ * speak for URLs nobody asked.
+ */
 export const sitemapNon200Rule = defineRule({
   id: 'crawl-sitemap-non-200',
   name: 'Non-200 URLs in Sitemap',
   description:
-    'Cross-references sitemap URLs against crawled status codes; fails on 4xx/5xx, warns on 3xx and timed-out URLs',
+    'Reads the status of sitemap URLs the crawl fetched or checked; fails on 4xx/5xx, warns on 3xx and timed-out URLs',
   category: 'crawl',
   weight: 10,
   run: (context: AuditContext) => {
     const site = context.site;
-    const pages = site?.pages;
     const sitemapUrls = context.sitemapUrls;
 
-    if (!site || !pages) {
+    if (!site || !site.pages) {
       return notMeasured(
         'crawl-sitemap-non-200',
         'Per-page crawl data needs a multi-page crawl - run with --crawl to build it', undefined, 'needs-crawl'
@@ -35,53 +142,42 @@ export const sitemapNon200Rule = defineRule({
       );
     }
 
-    const serverErrors: BucketEntry[] = [];
-    const clientErrors: BucketEntry[] = [];
-    const redirects: BucketEntry[] = [];
-    const timedOut: string[] = [];
-    let checked = 0;
-    let notCrawled = 0;
-
-    for (const url of sitemapUrls) {
-      const info = pages.get(site.normalize(url));
-      if (!info) {
-        notCrawled++;
-        continue;
-      }
-      checked++;
-
-      const status = pageStatus(info);
-      if (status === null) {
-        timedOut.push(url);
-      } else if (status >= 500) {
-        serverErrors.push({ url, statusCode: status });
-      } else if (status >= 400) {
-        clientErrors.push({ url, statusCode: status });
-      } else if (status >= 300) {
-        redirects.push({ url, statusCode: status });
-      }
-    }
-
+    const a = analyze(site, sitemapUrls);
+    const checks = site.sitemapChecks;
     const details = {
       sitemapUrlCount: sitemapUrls.length,
-      checkedCount: checked,
-      notCrawledCount: notCrawled,
-      serverErrorCount: serverErrors.length,
-      clientErrorCount: clientErrors.length,
-      forbiddenCount: clientErrors.filter((e) => e.statusCode === 403).length,
-      redirectCount: redirects.length,
-      timedOutCount: timedOut.length,
-      serverErrors: serverErrors.slice(0, MAX_LISTED),
-      clientErrors: clientErrors.slice(0, MAX_LISTED),
-      redirects: redirects.slice(0, MAX_LISTED),
-      timedOutUrls: timedOut.slice(0, MAX_LISTED),
+      checkedCount: a.judged,
+      notCrawledCount: a.notReached,
+      serverErrorCount: a.serverErrors.length,
+      clientErrorCount: a.clientErrors.length,
+      forbiddenCount: a.clientErrors.filter((e) => e.statusCode === 403).length,
+      redirectCount: a.redirects.length,
+      timedOutCount: a.timedOut.length,
+      notVerifiedCount: a.notVerified.length,
+      serverErrors: a.serverErrors.slice(0, MAX_LISTED),
+      clientErrors: a.clientErrors.slice(0, MAX_LISTED),
+      redirects: a.redirects.slice(0, MAX_LISTED),
+      timedOutUrls: a.timedOut.slice(0, MAX_LISTED),
+      notVerifiedUrls: a.notVerified.slice(0, MAX_LISTED),
+      ...(checks && {
+        sitemapChecks: {
+          enabled: checks.enabled,
+          eligible: checks.eligible,
+          cap: checks.cap,
+          checked: checks.checked,
+          notChecked: checks.notChecked,
+          judgedByCheckOnly: a.checkedOnly,
+          perSitemap: checks.perSitemap.slice(0, MAX_SITEMAPS_LISTED),
+          unreadSitemaps: checks.unread.slice(0, MAX_LISTED),
+        },
+      }),
     };
 
-    if (serverErrors.length > 0 || clientErrors.length > 0) {
-      const total = serverErrors.length + clientErrors.length;
+    if (a.serverErrors.length > 0 || a.clientErrors.length > 0) {
+      const total = a.serverErrors.length + a.clientErrors.length;
       return fail(
         'crawl-sitemap-non-200',
-        `${total} sitemap URL(s) return an error status (${serverErrors.length} 5xx, ${clientErrors.length} 4xx)`,
+        `${total} sitemap URL(s) return an error status (${a.serverErrors.length} 5xx, ${a.clientErrors.length} 4xx)`,
         {
           ...details,
           impact:
@@ -92,10 +188,40 @@ export const sitemapNon200Rule = defineRule({
       );
     }
 
-    if (redirects.length > 0 || timedOut.length > 0) {
+    if (a.judged === 0) {
+      if (checks && !checks.enabled) {
+        return notMeasured(
+          'crawl-sitemap-non-200',
+          'No sitemap URL was crawled, and checking the others is turned off (check_sitemap_urls = false)',
+          details,
+          'not-requested'
+        );
+      }
+      return notMeasured(
+        'crawl-sitemap-non-200',
+        'No sitemap URL was crawled or answered a status check',
+        details,
+        'could-not-verify'
+      );
+    }
+
+    // The time limit cut the checks short: a pass or a warning would speak
+    // for URLs nobody asked
+    if (checks?.enabled && checks.notChecked > 0) {
+      const found = a.redirects.length + a.timedOut.length;
+      return notMeasured(
+        'crawl-sitemap-non-200',
+        `${checks.notChecked} sitemap URL(s) were not checked (the time limit came first, or the host stopped answering)` +
+          (found > 0 ? `; among those read, ${a.redirects.length} redirect and ${a.timedOut.length} timed out` : ''),
+        details,
+        'could-not-verify'
+      );
+    }
+
+    if (a.redirects.length > 0 || a.timedOut.length > 0) {
       return warn(
         'crawl-sitemap-non-200',
-        `${redirects.length} sitemap URL(s) redirect (3xx) and ${timedOut.length} could not be fetched during the crawl (timed out or rate-limited)`,
+        `${a.redirects.length} sitemap URL(s) redirect (3xx) and ${a.timedOut.length} could not be fetched during the crawl (timed out or rate-limited)`,
         {
           ...details,
           impact:
@@ -108,7 +234,7 @@ export const sitemapNon200Rule = defineRule({
 
     return pass(
       'crawl-sitemap-non-200',
-      `All ${checked} crawled sitemap URLs return a success status`,
+      `All ${a.judged} sitemap URLs the crawl fetched or checked return a success status`,
       details
     );
   },

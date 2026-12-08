@@ -37,6 +37,7 @@ const LABELS: Record<string, string> = {
   maxPages: 'page limit',
   staging: 'staging mode',
   ruleOptions: 'rule options',
+  checkSitemapUrls: 'sitemap URL checks',
 };
 
 /**
@@ -49,6 +50,8 @@ const ABSENT_MEANS: Partial<Record<keyof AuditRunOptions, unknown>> = {
   // Recorded only when an option differs from its default, so absent means
   // "every rule ran on its defaults".
   ruleOptions: {},
+  // Crawls stored before the checks existed made none
+  checkSitemapUrls: false,
 };
 
 /**
@@ -75,7 +78,13 @@ const MATERIAL = new Set([
   'staging',
   // A threshold change moves verdicts without the site changing.
   'ruleOptions',
+  // Checking sitemap URLs the crawl did not reach can turn the sitemap
+  // status rule from a pass on the crawled pages into a failure.
+  'checkSitemapUrls',
 ]);
+
+/** Options that only mean something when both runs were crawls */
+const CRAWL_ONLY = new Set(['checkSitemapUrls']);
 
 /**
  * JSON with keys sorted at every level, so two maps holding the same values
@@ -128,6 +137,8 @@ export function compareRunProfiles(
   const differences: ProfileDifference[] = [];
   for (const option of Object.keys(LABELS)) {
     const key = option as keyof AuditRunOptions;
+    // A single-page run and a crawl already differ by crawl mode
+    if (CRAWL_ONLY.has(option) && !(previous.crawl && current.crawl)) continue;
     const before = previous[key] ?? ABSENT_MEANS[key];
     const after = current[key] ?? ABSENT_MEANS[key];
     if (render(option, before) === render(option, after)) continue;

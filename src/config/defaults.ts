@@ -30,6 +30,7 @@ export function getDefaultConfig(): SeomatorConfig {
       respect_crawl_delay: true,
       max_retry_after_ms: 120000,
       max_duration_s: 0,
+      check_sitemap_urls: true,
     },
     rules: {
       enable: ['*'],

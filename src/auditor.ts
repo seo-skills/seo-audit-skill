@@ -31,6 +31,7 @@ import { AuditError, rethrowIfAborted, throwIfAborted, waitUnlessAborted } from 
 import { finalUrlOf, redactUserinfo, redactUserinfoDeep, stripUserinfo, type UrlFilterOptions } from './crawler/url-filter.js';
 import { loadRobotsSnapshot, type RobotsSnapshot } from './crawler/robots.js';
 import { fetchSitemap } from './crawler/sitemap.js';
+import { planSitemapChecks, sitemapCheckCap, summarizeSitemapChecks } from './crawler/sitemap-checks.js';
 import {
   buildCategoryResult,
   buildAuditResult,
@@ -214,6 +215,13 @@ export interface AuditorOptions {
   perHostConcurrency?: number;
   /** Honour robots.txt Crawl-delay, capped at 10 s. Default true. */
   respectCrawlDelay?: boolean;
+  /**
+   * In a crawl, check the first response of sitemap URLs on the crawl's
+   * origin that the crawl did not reach, up to 500 (or `max_pages` when
+   * smaller), spaced like page requests (`crawler.check_sitemap_urls`).
+   * Default true. A single-page audit never checks them.
+   */
+  checkSitemapUrls?: boolean;
   /** Longest Retry-After honoured, in ms (`crawler.max_retry_after_ms`) */
   maxRetryAfterMs?: number;
   /**
@@ -324,6 +332,7 @@ export class Auditor {
       ruleOptions: options.ruleOptions ?? {},
       perHostConcurrency: options.perHostConcurrency,
       respectCrawlDelay: options.respectCrawlDelay ?? true,
+      checkSitemapUrls: options.checkSitemapUrls ?? true,
       maxRetryAfterMs: options.maxRetryAfterMs ?? 120_000,
       maxDurationMs: options.maxDurationMs,
       onCrawlDelay: options.onCrawlDelay,
@@ -693,6 +702,7 @@ export class Auditor {
     // once its start page has answered, from the origin it settles on; the
     // pages, the sitemap and the score caps read that same reading.
     const fetcher = this.options.browserFetcher ?? fetchPageWithPlaywright;
+    const sitemapCap = sitemapCheckCap(maxPages);
     const crawler = new Crawler({
       maxPages,
       concurrency,
@@ -706,6 +716,8 @@ export class Auditor {
       respectCrawlDelay: this.options.respectCrawlDelay && !this.options.staging,
       maxRetryAfterMs: this.options.maxRetryAfterMs,
       ...(this.options.maxDurationMs !== undefined && { deadline: Date.now() + this.options.maxDurationMs }),
+      // The sitemap checks after the pages get their share of the time limit
+      ...(this.options.checkSitemapUrls && { reservedChecks: sitemapCap }),
       ...(this.options.onCrawlDelay && { onCrawlDelay: this.options.onCrawlDelay }),
       ...(this.options.onWaiting && { onWaiting: this.options.onWaiting }),
       ...(this.options.signal && { signal: this.options.signal }),
@@ -758,6 +770,7 @@ export class Auditor {
     // rules can answer cross-page questions (inbound links, click depth).
     const site = crawler.buildSiteContext();
     markSitemapDiscoverySources(site, sitemapData);
+    await this.checkSitemapOnlyUrls(crawler, site, sitemapData, sitemapCap);
 
     // Enrich each crawled page context with shared data
     for (const crawledPage of crawledPages) {
@@ -807,6 +820,13 @@ export class Auditor {
         formChecks: report.formChecks ?? 0,
         formChecksEligible: report.formChecksEligible,
       }),
+      ...(site.sitemapChecks?.enabled &&
+        site.sitemapChecks.eligible > 0 && {
+          sitemapEligible: site.sitemapChecks.eligible,
+          sitemapChecked: site.sitemapChecks.checked,
+          sitemapCap: site.sitemapChecks.cap,
+          sitemapNotChecked: site.sitemapChecks.notChecked,
+        }),
     };
     const built = buildAuditResult(
       stripUserinfo(url),
@@ -849,6 +869,36 @@ export class Auditor {
       built,
       siteCaps(readPageFacts(start.context), start.url, { staging: this.options.staging })
     );
+  }
+
+  /**
+   * Check the first response of sitemap URLs the crawl did not reach: on its
+   * origin, allowed by its URL patterns and robots.txt, at most `cap`, shared
+   * across the child sitemaps, spaced like page requests and stopped by the
+   * crawl's time limit. The answers go to `site.sitemapStatusByUrl`, never
+   * `site.pages`: they are statuses, not pages. With the switch off nothing
+   * is requested, and the summary says so.
+   */
+  private async checkSitemapOnlyUrls(
+    crawler: Crawler,
+    site: SiteContext,
+    sitemap: SitemapFetchResult,
+    cap: number
+  ): Promise<void> {
+    if (sitemap.urls.length === 0) return;
+    if (!this.options.checkSitemapUrls) {
+      site.sitemapChecks = { enabled: false, eligible: 0, cap: 0, checked: 0, notChecked: 0, perSitemap: [], unread: [] };
+      return;
+    }
+    const plan = planSitemapChecks(
+      sitemap,
+      cap,
+      (url) => crawler.mayRequest(url),
+      (url) => crawler.hasObserved(url)
+    );
+    const { observed } = await crawler.checkStatuses(plan.selected);
+    site.sitemapStatusByUrl = observed;
+    site.sitemapChecks = summarizeSitemapChecks(plan, new Set(observed.keys()));
   }
 
   /**
@@ -1139,6 +1189,8 @@ export class Auditor {
       ...(this.options.staging && { staging: true }),
       ...(this.changedRuleOptions() && { ruleOptions: this.changedRuleOptions() }),
       timeout: this.options.timeout,
+      // A crawl's only: a single page never checks sitemap URLs
+      ...(crawl && { checkSitemapUrls: this.options.checkSitemapUrls }),
     };
   }
 

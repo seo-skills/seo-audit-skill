@@ -245,6 +245,7 @@ refused), `playwright-missing`, `no-pages`, `config`, `aborted` or `unknown`.
 | `--min-coverage <pct>` | | With `--crawl`: exit 1 when fewer than pct% of the attempted pages were measured | 0 |
 | `--max-duration <s>` | | With `--crawl`: stop requesting pages after s seconds and score what was fetched | no limit |
 | `--ignore-crawl-delay` | | With `--crawl`: do not honour the site's robots.txt `Crawl-delay` | false |
+| `--no-check-sitemap-urls` | | With `--crawl`: do not check the status of sitemap URLs the crawl did not reach (up to 500 or `--max-pages`) | checks on |
 | `--refresh` | `-r` | Check every external link again instead of using the link cache | false |
 
 Audits are stored by default, so `compare` and `report` always have history.

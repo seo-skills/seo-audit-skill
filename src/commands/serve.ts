@@ -33,6 +33,8 @@ export interface ServeOptions {
   categories?: string[];
   mobile?: boolean;
   simulateInteraction?: boolean;
+  /** False with `--no-check-sitemap-urls`: the crawl skips its sitemap URL checks */
+  checkSitemapUrls?: boolean;
 }
 
 /** Where this build's files sit, whether running from source or from dist */
@@ -188,6 +190,7 @@ export async function runServe(options: ServeOptions): Promise<void> {
           ...(options.categories && { categories: options.categories }),
           ...(options.mobile !== undefined && { mobile: options.mobile }),
           ...(options.simulateInteraction !== undefined && { simulateInteraction: options.simulateInteraction }),
+          ...(options.checkSitemapUrls === false && { checkSitemapUrls: false }),
         })
         .catch(() => {
           // Reported through the run state, which the dashboard is showing.

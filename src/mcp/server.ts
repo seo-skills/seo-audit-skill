@@ -41,6 +41,7 @@ import { compareStored, getAuditDetail, listAudits } from '../dashboard/queries.
 import { policyForTarget, resolvesPublic, runWithNetPolicy } from '../net/policy.js';
 import { toUrlFilterOptions } from '../config/url-filter-options.js';
 import { preflightCrawl, type CrawlPreflight } from '../crawler/crawler.js';
+import { sitemapCheckCap } from '../crawler/sitemap-checks.js';
 import { stripUserinfo } from '../crawler/url-filter.js';
 import { isBlockedAddress } from '../net/address.js';
 import { lookup } from 'node:dns/promises';
@@ -169,6 +170,12 @@ function summarize(outcome: RunOutcome) {
           formChecks: result.coverage.formChecks ?? 0,
           formChecksEligible: result.coverage.formChecksEligible,
         }),
+        ...(result.coverage.sitemapEligible && {
+          sitemapEligible: result.coverage.sitemapEligible,
+          sitemapChecked: result.coverage.sitemapChecked ?? 0,
+          sitemapCap: result.coverage.sitemapCap ?? result.coverage.sitemapEligible,
+          sitemapNotChecked: result.coverage.sitemapNotChecked ?? 0,
+        }),
         ...(result.coverage.robotsTxtProblem && { robotsTxtProblem: result.coverage.robotsTxtProblem }),
       },
     }),
@@ -274,10 +281,16 @@ export function createMcpServer(options: McpServerOptions): McpServer {
           .max(86400)
           .optional()
           .describe('Stop the crawl after this many seconds and score what was fetched (default 3600)'),
+        checkSitemapUrls: z
+          .boolean()
+          .optional()
+          .describe(
+            'With crawl: check the status of sitemap URLs the crawl did not reach, up to 500 or maxPages (default true, or crawler.check_sitemap_urls)'
+          ),
         waitS: z.number().min(0).max(25).optional().describe('Seconds to wait for the result before returning (max 25)'),
       },
     },
-    async ({ url, crawl, maxPages, render, categories, respectCrawlDelay, maxDurationS, waitS }) =>
+    async ({ url, crawl, maxPages, render, categories, respectCrawlDelay, maxDurationS, checkSitemapUrls, waitS }) =>
       guarded(async () => {
         const busyBefore = refuseIfBusy();
         if (busyBefore) return busyBefore;
@@ -331,6 +344,7 @@ export function createMcpServer(options: McpServerOptions): McpServer {
         // is refused up front, with both ways out, rather than started and cut off.
         const durationS = maxDurationS ?? SESSION_MAX_DURATION_MS / 1000;
         const honourDelay = (respectCrawlDelay ?? true) && loaded.config.crawler.respect_crawl_delay;
+        const checkSitemap = (checkSitemapUrls ?? true) && loaded.config.crawler.check_sitemap_urls;
         let preflight: CrawlPreflight | null = null;
         if (crawl) {
           const pages = Math.min(maxPages ?? RUN_LIMITS.maxPages.fallback, RUN_LIMITS.maxPages.max);
@@ -339,6 +353,9 @@ export function createMcpServer(options: McpServerOptions): McpServer {
             preflight = await runWithNetPolicy(policy, () =>
               preflightCrawl(parsed.href, pages, {
                 perHostDelayMs: loaded.config.crawler.per_host_delay_ms,
+                // Each run checks the other forms pages were linked in (up to
+                // maxPages) and, unless turned off, sitemap URLs it did not reach
+                statusChecks: pages + (checkSitemap ? sitemapCheckCap(pages) : 0),
                 ...(honourDelay && { budgetMs: durationS * 1000 }),
               })
             );
@@ -351,7 +368,9 @@ export function createMcpServer(options: McpServerOptions): McpServer {
             return failure({
               code: 'crawl-too-slow',
               message: `${notice.host} asks for ${notice.delayMs / 1000} s between requests, so ${pages} pages may take up to ${Math.ceil(notice.projectedMs / 60000)} min, past the ${Math.ceil(durationS / 60)} min limit.`,
-              hint: 'Crawl fewer pages (maxPages), raise maxDurationS, or pass respectCrawlDelay: false.',
+              hint:
+                'Crawl fewer pages (maxPages), raise maxDurationS, or pass respectCrawlDelay: false' +
+                (checkSitemap ? ' (checkSitemapUrls: false also skips up to ' + sitemapCheckCap(pages) + ' sitemap URL checks).' : '.'),
               projectedS: Math.ceil(notice.projectedMs / 1000),
             });
           }
@@ -375,6 +394,7 @@ export function createMcpServer(options: McpServerOptions): McpServer {
             perHostDelayMs: loaded.config.crawler.per_host_delay_ms,
             perHostConcurrency: loaded.config.crawler.per_host_concurrency,
             respectCrawlDelay: honourDelay,
+            checkSitemapUrls: checkSitemap,
             maxRetryAfterMs: loaded.config.crawler.max_retry_after_ms,
             maxDurationMs: durationS * 1000,
             respectRobots: loaded.config.crawler.respect_robots,

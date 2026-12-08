@@ -225,6 +225,12 @@ function storedCoverageDetail(coverage: AuditResult['coverage']): Record<string,
     detail['formChecks'] = coverage.formChecks ?? 0;
     detail['formChecksEligible'] = coverage.formChecksEligible;
   }
+  if (coverage.sitemapEligible) {
+    detail['sitemapEligible'] = coverage.sitemapEligible;
+    detail['sitemapChecked'] = coverage.sitemapChecked ?? 0;
+    detail['sitemapCap'] = coverage.sitemapCap ?? coverage.sitemapEligible;
+    detail['sitemapNotChecked'] = coverage.sitemapNotChecked ?? 0;
+  }
   if (coverage.robotsTxtProblem) {
     detail['robotsTxtProblem'] = { url: stripUserinfo(coverage.robotsTxtProblem.url), problem: coverage.robotsTxtProblem.problem };
   }

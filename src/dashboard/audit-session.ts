@@ -70,6 +70,8 @@ export interface AuditRunArgs {
   ignoreCrawlDelay?: boolean;
   /** `--max-duration`: stop requesting pages after this many seconds */
   maxDuration?: number;
+  /** `--no-check-sitemap-urls`: false skips a crawl's checks of sitemap URLs it did not reach */
+  checkSitemapUrls?: boolean;
 }
 
 /** The same request after validation, safe to hand to the engine */
@@ -209,6 +211,7 @@ export interface AuditSessionOptions {
     | 'ruleOptions'
     | 'perHostConcurrency'
     | 'respectCrawlDelay'
+    | 'checkSitemapUrls'
     | 'maxRetryAfterMs'
     | 'maxDurationMs'
     | 'externalLinks'
@@ -281,6 +284,8 @@ export function normalizeRunArgs(args: AuditRunArgs, capabilities: Capabilities)
     refresh: args.refresh === true,
     ignoreCrawlDelay: args.ignoreCrawlDelay === true,
     maxDuration: args.maxDuration === undefined ? null : clamp(args.maxDuration, RUN_LIMITS.maxDuration) || null,
+    // Only a crawl checks sitemap URLs; only an explicit false turns that off
+    ...(args.crawl === true && args.checkSitemapUrls === false && { checkSitemapUrls: false }),
   };
 }
 
@@ -540,6 +545,7 @@ export class AuditSession {
       staging: args.staging,
       ...(args.maxDuration !== null && { maxDurationMs: Math.min(args.maxDuration * 1000, SESSION_MAX_DURATION_MS) }),
       ...(args.ignoreCrawlDelay && { respectCrawlDelay: false }),
+      ...(args.checkSitemapUrls === false && { checkSitemapUrls: false }),
       perHostConcurrency: this.options.auditorOptions?.perHostConcurrency ?? getDefaultConfig().crawler.per_host_concurrency,
       ...(args.refresh && { externalLinks: { ...this.options.auditorOptions?.externalLinks, refresh: true } }),
       categories: args.categories,
@@ -588,7 +594,9 @@ export class AuditSession {
       },
       onCrawlDelay: (notice) => {
         this.patch({
-          activity: `${notice.host} asks for ${notice.delayMs / 1000} s between requests; this crawl may take up to ${Math.ceil(notice.projectedMs / 60000)} min`,
+          activity:
+            `${notice.host} asks for ${notice.delayMs / 1000} s between requests; this crawl may take up to ${Math.ceil(notice.projectedMs / 60000)} min` +
+            (notice.sitemapChecks ? `, with up to ${notice.sitemapChecks} sitemap URL checks` : ''),
         });
       },
       onPageComplete: (pageUrl, pageNumber, totalPages) => {

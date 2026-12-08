@@ -125,3 +125,38 @@ describe('a stored crawl keeps its link-form checks', () => {
     expect(coverageLine(stored)).toBe('Link forms: checked 23 of 31');
   });
 });
+
+describe('a stored crawl keeps its sitemap URL checks', () => {
+  it('reads back how many sitemap URLs the crawl did not reach were checked, and what the time limit left', () => {
+    const stored = storedCopy(
+      crawl('completed', {
+        attempted: 2,
+        measured: 2,
+        rateLimited: 0,
+        failed: 0,
+        notFetched: 0,
+        sitemapEligible: 2340,
+        sitemapChecked: 10,
+        sitemapCap: 10,
+        sitemapNotChecked: 0,
+      })
+    );
+    expect(stored.coverage).toMatchObject({ sitemapEligible: 2340, sitemapChecked: 10, sitemapCap: 10, sitemapNotChecked: 0 });
+    expect(coverageLine(stored)).toBe('Sitemap: checked 10 of 2,340 URLs the crawl did not reach (limit: max_pages)');
+
+    const cut = storedCopy(
+      crawl('completed', {
+        attempted: 2,
+        measured: 2,
+        rateLimited: 0,
+        failed: 0,
+        notFetched: 0,
+        sitemapEligible: 900,
+        sitemapChecked: 120,
+        sitemapCap: 500,
+        sitemapNotChecked: 380,
+      })
+    );
+    expect(coverageLine(cut)).toBe('Sitemap: checked 120 of 900 URLs the crawl did not reach (limit: 500; 380 not checked before the time limit)');
+  });
+});

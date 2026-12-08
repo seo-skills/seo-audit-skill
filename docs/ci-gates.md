@@ -172,7 +172,21 @@ What counts:
   rule could not look, and the gate exits 1 as above. Before 9.0 this rule
   read `alt-svc` on every run: it passed when the header was there and
   warned when it was not, and `fail_ci` never fails on a warning, so a gate
-  on it passed then and passes now. No other rule uses `not-requested` yet.
+  on it passed then and passes now. `crawl-sitemap-non-200` is the
+  other rule that uses `not-requested`: on a crawl with
+  `--no-check-sitemap-urls` (or `check_sitemap_urls = false`) that reached
+  none of the sitemap's URLs, it had nothing it was asked to read.
+
+- `crawl-sitemap-non-200` also reads the status checks a crawl makes of
+  sitemap URLs it did not reach (up to 500 or `max_pages`). When the time
+  limit (`--max-duration`, `max_duration_s`, or the hour every dashboard
+  and MCP run has) stops those checks before the cap and none found a 4xx or
+  5xx, the rule is not measured with reason `could-not-verify`, and a gate on
+  it exits 1: a pass would speak for URLs nobody asked. An error a check did
+  find still fails the gate. Raise the time limit, or turn the checks off
+  with `--no-check-sitemap-urls` to gate on the crawled pages alone. When
+  `max_pages` is the limit, the URLs past it are counted in the coverage
+  line, not checked, and the gate reads what was checked.
 
 - A robots.txt that could not be read leaves four checks unable to look:
   `crawl-sitemap-disallowed`, `crawl-canonical-to-disallowed`,

@@ -1,8 +1,9 @@
 # Upgrading to 10.0
 
 10.0 fixes how a crawl reads a site: where it starts, which robots.txt it
-obeys, which URL it requests for a link, what happens at a redirect loop, and
-which URLs the URL checks see.
+obeys, which URL it requests for a link, what happens at a redirect loop,
+which URLs the URL checks see, and what it learns about sitemap URLs no page
+links to.
 Scores move on sites that did not change, and a few CI gates change their
 verdict. This page says which, why, and how to move a pipeline across without
 a false alarm.
@@ -34,6 +35,10 @@ reading. These can change:
 | The same four, on `--staging` | Judged | Not applicable | Stops failing staging sites that block crawlers on purpose |
 | `links-broken-internal` | A page linked as both `/b` and `/b/` was fetched once, in its sorted, slash-less form, so a broken `/b` beside a working `/b/` could pass | Each form a page linked is judged by what that exact URL answers | **Can start failing** on a broken form of a page that also has a working one |
 | `redirect-type`, `redirect-broken` | A page linked only as `/about/` was requested as `/about`; a redirect to `/about/` was judged as the page's own | The form a page linked is requested, and a redirect between two forms of one page is skipped | **Can stop failing** on trailing-slash redirects the crawl itself caused |
+| `crawl-sitemap-non-200` | Read only sitemap URLs the crawl had fetched as pages; the others carried no reading | Also reads the first response of sitemap URLs the crawl did not reach (up to 500 or `max_pages`), and reads each listed URL exactly as written, so a listed `/a` that redirects to the crawled `/a/` warns | **Can start failing** on a 4xx or 5xx listed only in the sitemap |
+| `crawl-sitemap-non-200`, when the time limit stops the checks | - | Not measured, reason `could-not-verify`, unless a check found an error | A gate on it **exits 1** on a crawl that ran out of time; raise `--max-duration` or pass `--no-check-sitemap-urls` |
+| `crawl-sitemap-non-200`, with the checks off and no listed URL crawled | Passed on nothing | Not measured, reason `not-requested`, named in `gate.skipped` | Still passes the gate |
+| `crawl-sitemap-non-canonical` | Read only crawled pages | Also reports a checked sitemap URL whose 2xx answer names another URL as canonical in its `Link` header | **Can start failing** on such a URL |
 | A start URL that redirects in a loop, or more than 20 times | Exit 2, with a generic code such as `unknown` | Exit 2, code `redirect-loop` or `too-many-redirects`, with the cycle in the message | Same exit code; a script that matches on `code` sees the new one |
 
 `url-tracking-params` and `url-parameters` now also read the page's links
@@ -76,6 +81,14 @@ reading. These can change:
   the next one when the first ends on an error and the next answers 2xx; the
   other forms are each checked once, at most `max_pages` checks a crawl. See
   [Query parameters](configuration.md#query-parameters).
+- **A crawl checks sitemap URLs it did not reach.** After the pages,
+  `audit --crawl` asks each sitemap URL on its origin that it did not
+  request (allowed by `include`, `exclude` and robots.txt) for its first
+  response: up to 500, or `max_pages` when smaller, one from each child
+  sitemap in turn. `crawl-sitemap-non-200` reads the answers; the URLs are
+  not scored as pages and stay orphans. `check_sitemap_urls = false` or
+  `--no-check-sitemap-urls` turns this off. See
+  [Sitemap URLs the crawl did not reach](configuration.md#sitemap-urls-the-crawl-did-not-reach).
 - **A redirect loop no longer ends the crawl.** `links-redirect-chains` names
   links into a loop on the pages that carry them.
 - **The URL checks read what the site wrote.** A crawl drops tracking
@@ -97,14 +110,24 @@ reading. These can change:
   `too-many-redirects`, both with the hint "Fix the redirect on the server,
   then rerun, or audit the URL the page should land on." Also new in
   `coverage`: `formChecksEligible`, the other forms pages linked an audited
-  page in, and `formChecks`, how many of them were checked.
+  page in, and `formChecks`, how many of them were checked; and
+  `sitemapEligible`, `sitemapChecked`, `sitemapCap` and `sitemapNotChecked`
+  for the sitemap URLs the crawl did not reach. `run.checkSitemapUrls`
+  records whether a crawl checked them; `compare` reads two crawls that
+  differ in it as measured differently.
 - **The coverage line speaks up at full coverage** when there is something
   to say: `Redirect loops: 1`, `Robots.txt: 3 linked URLs not crawled`,
-  `Link forms: checked 23 of 31`, or `robots.txt returned 503: crawled as if
-  absent; robots checks not measured`.
+  `Link forms: checked 23 of 31`, `Sitemap: checked 10 of 2,340 URLs the
+  crawl did not reach (limit: max_pages)`, or `robots.txt returned 503:
+  crawled as if absent; robots checks not measured`.
 - **A few more requests per crawl.** The other linked forms of a page are
   checked with one HEAD each (GET when HEAD fails), at most `max_pages` a
-  crawl, and spaced like page requests.
+  crawl, and spaced like page requests. Sitemap URLs the crawl did not reach
+  are checked the same way, at most 500 or `max_pages`. With a time limit,
+  the crawl keeps part of it (never more than half) for these checks. The
+  `Crawl-delay` estimate counts both, so it can be up to three times the
+  page-only estimate of 9.x; the MCP server's `crawl-too-slow` refusal reads
+  the same estimate and names `checkSitemapUrls: false` as a way out.
 - **No credentials in output.** `user:password@` is removed from
   `details.pageUrl`, messages, the coverage fields, the JSON report, the
   console, MCP replies and the database. Query strings are kept. An entry URL

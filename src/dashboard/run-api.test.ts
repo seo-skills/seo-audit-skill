@@ -80,3 +80,10 @@ describe('parseRunArgs', () => {
     expect(parseRunArgs({ url: 'https://example.com', save: false }).save).toBe(false);
   });
 });
+
+describe('parseRunArgs: checkSitemapUrls', () => {
+  it('takes a boolean, and nothing else', () => {
+    expect(parseRunArgs({ url: 'https://example.com', crawl: true, checkSitemapUrls: false }).checkSitemapUrls).toBe(false);
+    expect(reject({ url: 'https://example.com', checkSitemapUrls: 'no' }).details).toMatchObject({ option: 'checkSitemapUrls' });
+  });
+});

@@ -339,7 +339,8 @@ The crawl finishes before any rule runs. That is what lets every page see the co
 Some choices about scope, most of them explained in comments in `src/crawler/crawler.ts` and `src/auditor.ts`:
 
 - **Canonical targets are queued**, a deliberate small widening of scope: a canonical is a strong page-equivalence signal, and without it the "reachable only through a canonical" checks could never fire. Redirect targets are recorded as discovered but not queued, since the fetch already followed them.
-- **Sitemap URLs are marked as discovered but never queued.** Queuing them would let a large sitemap take over the crawl.
+- **hreflang and rel=next/prev targets are queued after links.** Same-host targets of `<link rel="alternate" hreflang>` and `<link rel="next">` / `rel="prev"` are recorded as discovered (`hreflang`, `pagination`) and wait in a side queue. They are released, ahead of any deeper URL, only when no URL found by a link at their depth or above is queued or being fetched, so a page's links get the page slots first whichever page answered first. URL patterns and robots.txt apply to them as to links.
+- **Sitemap URLs are marked as discovered but never queued.** Queuing them would let a large sitemap take over the crawl. `audit --crawl` checks the first response of up to 500 of them (or `max_pages`) after the pages instead, and keeps the answers apart from the pages (`site.sitemapStatusByUrl`).
 - **Depth is the shortest path.** The queue is first in, first out, and a URL is queued at most once, so the depth recorded on first discovery is its shortest click distance from the start page.
 - **The crawler obeys robots.txt for its own user agent** (`SEOmatorBot` by default, `[crawler] user_agent`), while the `robots-disallowed` cap reads the Googlebot group. `[crawler] respect_robots = false` or `--staging` turns the crawler's check off.
 

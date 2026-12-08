@@ -42,6 +42,7 @@ export const hreflangToNoindexRule = defineRule({
         {
           flagged: flagged.slice(0, 10),
           hreflangCount: annotations.length,
+          targetsCrawled: annotations.length - unknown,
           impact:
             'Hreflang asks search engines to serve a URL that asks not to be indexed, so the localized cluster can break down.',
           recommendation:
@@ -54,12 +55,13 @@ export const hreflangToNoindexRule = defineRule({
       return notMeasured(
         'crawl-hreflang-to-noindex',
         'None of the hreflang targets were crawled, so their robots state is unknown',
-        { hreflangCount: annotations.length }
+        { hreflangCount: annotations.length, targetsCrawled: 0 }
       );
     }
 
     return pass('crawl-hreflang-to-noindex', 'No hreflang annotation points to a noindex URL', {
       hreflangCount: annotations.length,
+      targetsCrawled: annotations.length - unknown,
       uncheckedTargets: unknown,
     });
   },

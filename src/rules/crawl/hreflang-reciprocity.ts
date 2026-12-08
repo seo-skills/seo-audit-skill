@@ -45,7 +45,7 @@ export const hreflangReciprocityRule = defineRule({
       return notMeasured(
         'crawl-hreflang-reciprocity',
         'None of the hreflang targets were crawled, so their return tags cannot be checked',
-        { hreflangCount: annotations.length }
+        { hreflangCount: annotations.length, targetsCrawled: 0 }
       );
     }
 
@@ -56,6 +56,7 @@ export const hreflangReciprocityRule = defineRule({
         {
           missingReturn: missingReturn.slice(0, 10),
           hreflangCount: annotations.length,
+          targetsCrawled: annotations.length - unknown,
           uncheckedTargets: unknown,
           recommendation:
             'Add reciprocal hreflang annotations on the target pages pointing back at this URL.',
@@ -66,7 +67,7 @@ export const hreflangReciprocityRule = defineRule({
     return pass(
       'crawl-hreflang-reciprocity',
       'All crawled hreflang targets annotate this page in return',
-      { hreflangCount: annotations.length, uncheckedTargets: unknown }
+      { hreflangCount: annotations.length, targetsCrawled: annotations.length - unknown, uncheckedTargets: unknown }
     );
   },
 });

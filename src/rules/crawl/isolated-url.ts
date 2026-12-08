@@ -7,9 +7,11 @@ const SOURCE_LABELS: Record<DiscoverySource, string> = {
   redirect: 'a redirect',
   sitemap: 'the XML sitemap',
   entry: 'the crawl entry point',
+  hreflang: 'an hreflang annotation',
+  pagination: 'a rel=next/prev link',
 };
 
-const REPORTABLE_SOURCES: DiscoverySource[] = ['canonical', 'redirect', 'sitemap'];
+const REPORTABLE_SOURCES: DiscoverySource[] = ['canonical', 'redirect', 'sitemap', 'hreflang', 'pagination'];
 
 export const crawlIsolatedUrlRule = defineRule({
   id: 'crawl-isolated-url',

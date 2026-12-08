@@ -148,6 +148,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   for these and the link-form checks, and the `Crawl-delay` estimate (CLI
   notice, dashboard, MCP `crawl-too-slow`) counts both. A single-page audit
   checks none.
+- **A crawl follows hreflang and rel=next/prev targets.** Same-host targets
+  of `<link rel="alternate" hreflang>` and `<link rel="next">` / `rel="prev"`
+  are recorded as discovered (`hreflang`, `pagination`) and crawled within
+  `max_pages`, after every page found by a link at the same depth or above,
+  whichever page answered first: a home page's 30 alternates no longer
+  compete with its navigation for a 10-page crawl. URL patterns and
+  robots.txt apply as to links. `crawl-pagination-isolated` and
+  `crawl-isolated-url` now see series and locale pages no anchor links; the
+  hreflang target rules judge the targets this brings in, and say how many
+  of a page's targets were crawled (`targetsCrawled`);
+  `crawl-pagination-isolated` gives `paginationTargets` (found, crawled).
 - Scoring model 7.
 <!-- verdict-diff summary (A2): filled in after the corpus run -->
 

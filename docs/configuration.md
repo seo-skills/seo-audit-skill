@@ -91,7 +91,7 @@ arguments instead; see [Which commands read it](#which-commands-read-it).
 
 | Key | Type | Default | Valid values | Effect |
 |---|---|---|---|---|
-| `max_pages` | integer | `10` | 1 to 10000. Warning above 5000. | Most pages one crawl fetches. It also caps the status checks of other linked forms of those pages (see [Query parameters](#query-parameters)). A typed `-m` overrides it. |
+| `max_pages` | integer | `10` | 1 to 10000. Warning above 5000. | Most pages one crawl fetches. Pages are found through links, canonical tags, and the same-host targets of `<link rel="alternate" hreflang>` and `<link rel="next">` / `rel="prev"`; those last two take the slots left once no page found by a link at their depth or above is waiting, so 30 alternates of the home page do not crowd out its navigation. It also caps the status checks of other linked forms of those pages (see [Query parameters](#query-parameters)) and of sitemap URLs the crawl did not reach (at most 500; see `check_sitemap_urls`). A typed `-m` overrides it. |
 | `concurrency` | integer | `3` | 1 to 20. Warning above 10. | Pages a crawl fetches at the same time. A typed `--concurrency` overrides it. |
 | `timeout_ms` | integer | `30000` | 1000 to 300000 | Timeout in milliseconds for each page request and browser render, and for the crawl's robots.txt request. A typed `--timeout` overrides it. |
 | `delay_ms` | integer | `100` | 0 to 60000 | Minimum gap in milliseconds between the starts of any two page requests. |

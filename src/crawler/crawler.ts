@@ -388,6 +388,18 @@ export class Crawler {
   private formStatus = new Map<string, UrlObservation>();
   /** Fetches in flight for keys with no result yet: each will take a page slot */
   private newInFlight = 0;
+  /**
+   * Same-host targets of hreflang and rel=next/prev annotations, waiting
+   * until no URL found by a link at their depth or above is left to fetch
+   * (see {@link releaseAnnotated})
+   */
+  private annotated: Array<{ form: string; key: string; depth: number }> = [];
+  /** Keys waiting in `annotated` */
+  private annotatedKeys = new Set<string>();
+  /** Depth of each form queued because something linked it (not released from `annotated`) */
+  private linkDepth = new Map<string, number>();
+  /** Depth of each such form being fetched */
+  private linkInFlight = new Map<string, number>();
   /** Click distance from the entry URL, set when a URL is first discovered */
   private depthByUrl: Map<string, number> = new Map();
   /** How each normalised URL was discovered (link, canonical, redirect, entry) */
@@ -584,6 +596,10 @@ export class Crawler {
     this.outcomes.clear();
     this.formStatus = new Map();
     this.newInFlight = 0;
+    this.annotated = [];
+    this.annotatedKeys.clear();
+    this.linkDepth.clear();
+    this.linkInFlight.clear();
 
     // Apply overrides
     if (maxPages !== undefined) {
@@ -616,6 +632,7 @@ export class Crawler {
     this.depthByUrl.set(normalizedStart, 0);
     this.visited.add(normalizedStart);
     this.queue.push(startForm);
+    this.linkDepth.set(startForm, 0);
     this.outcomes.queue(normalizedStart, startForm);
     this.recordDiscoverySource(normalizedStart, 'entry');
 
@@ -666,10 +683,11 @@ export class Crawler {
     // Counted from the results, where a loop that a working form of the same
     // page replaced no longer stands
     this.report.loops = this.results.filter((page) => page.redirectLoop).length;
-    for (const url of this.queue) {
+    for (const url of [...this.queue, ...this.annotated.filter((entry) => !this.visited.has(entry.key)).map((entry) => entry.form)]) {
       if (this.report.stoppedByDeadline || this.hosts.get(this.hostOf(url))?.abandoned) this.report.notFetched.push(url);
     }
     this.queue = [];
+    this.annotated = [];
     // Coverage is measured against what the crawl would have fetched: no more
     // than the pages its budget had left, however many links were queued
     const budget = Math.max(0, this.options.maxPages - this.results.length);
@@ -764,10 +782,55 @@ export class Crawler {
       return null;
     }
 
+    this.releaseAnnotated();
     const url = this.takeFrom(this.queue, true);
     if (!url) return null;
     this.newInFlight++;
+    const depth = this.linkDepth.get(url);
+    if (depth !== undefined) this.linkInFlight.set(url, depth);
     return { url, isNew: true };
+  }
+
+  /**
+   * Move annotation targets into the queue once nothing found by a link at
+   * their depth or above is queued or being fetched. A page's hreflang
+   * alternates and rel=next/prev targets then take the page slots its links
+   * left, whichever page answered first: a site with 30 locales does not
+   * spend a 10-page crawl on translations of its home page. Each goes in
+   * ahead of any deeper URL, so the queue stays in depth order.
+   */
+  private releaseAnnotated(): void {
+    if (this.annotated.length === 0) return;
+    const shallowest = this.annotated.reduce((min, entry) => Math.min(min, entry.depth), Infinity);
+    let floor = Infinity;
+    for (const depth of this.linkInFlight.values()) floor = Math.min(floor, depth);
+    for (const form of this.queue) {
+      if (floor <= shallowest) return;
+      const depth = this.linkDepth.get(form);
+      if (depth !== undefined && depth < floor) floor = depth;
+    }
+    if (floor <= shallowest) return;
+
+    const waiting: typeof this.annotated = [];
+    for (const entry of this.annotated) {
+      // Found by a link meanwhile: queued with that link
+      if (this.visited.has(entry.key)) {
+        this.annotatedKeys.delete(entry.key);
+        continue;
+      }
+      if (entry.depth >= floor) {
+        waiting.push(entry);
+        continue;
+      }
+      this.annotatedKeys.delete(entry.key);
+      this.visited.add(entry.key);
+      this.depthByUrl.set(entry.key, entry.depth);
+      this.outcomes.addForm(entry.key, entry.form);
+      this.outcomes.queue(entry.key, entry.form);
+      const at = this.queue.findIndex((form) => (this.depthByUrl.get(this.normalizeUrl(form)) ?? 0) > entry.depth);
+      this.queue.splice(at === -1 ? this.queue.length : at, 0, entry.form);
+    }
+    this.annotated = waiting;
   }
 
   /**
@@ -966,9 +1029,13 @@ export class Crawler {
 
       // Record canonical/redirect discovery (canonical targets also get queued)
       this.discoverFromPageSignals(context);
+
+      // hreflang and rel=next/prev targets wait their turn
+      this.discoverAnnotated(context);
     } finally {
       this.activeCount--;
       if (isNew) this.newInFlight--;
+      this.linkInFlight.delete(url);
       this.hostState(host).inFlight--;
       this.notifyProgress();
     }
@@ -1295,6 +1362,7 @@ export class Crawler {
       // key is queued at most once, so this is its shortest path
       this.depthByUrl.set(key, depth);
       this.queue.push(form);
+      this.linkDepth.set(form, depth);
       this.outcomes.queue(key, form);
       return;
     }
@@ -1394,6 +1462,43 @@ export class Crawler {
         this.recordDiscoverySource(this.normalizeUrl(hop.url), 'redirect');
       }
     }
+  }
+
+  /**
+   * Note the same-host targets of the page's hreflang alternates and its
+   * rel=next/prev links as discovered, and set them aside for the crawl:
+   * they are fetched within `max_pages`, after the URLs found by links at
+   * the same depth (see {@link releaseAnnotated}). URL patterns and
+   * robots.txt apply as to a link.
+   */
+  private discoverAnnotated(context: AuditContext): void {
+    const parentDepth = this.depthByUrl.get(this.normalizeUrl(context.url)) ?? 0;
+    const base = baseUrlOf(context);
+    context.$('link[rel][href]').each((_, el) => {
+      const element = context.$(el);
+      const rel = (element.attr('rel') ?? '').toLowerCase().split(/\s+/);
+      const source: DiscoverySource | null =
+        rel.includes('alternate') && element.attr('hreflang') !== undefined
+          ? 'hreflang'
+          : rel.includes('next') || rel.includes('prev') || rel.includes('previous')
+            ? 'pagination'
+            : null;
+      if (!source) return;
+      let url: string;
+      try {
+        url = new URL(element.attr('href') ?? '', base).href;
+      } catch {
+        return;
+      }
+      if (!this.isHttpSameDomain(url) || this.isNonHtmlResource(url)) return;
+      const form = this.urlFilter.requestForm(url);
+      const key = this.normalizeUrl(form);
+      this.recordDiscoverySource(key, source);
+      if (this.visited.has(key) || this.annotatedKeys.has(key)) return;
+      if (!this.mayFetch(form, key)) return;
+      this.annotatedKeys.add(key);
+      this.annotated.push({ form, key, depth: parentDepth + 1 });
+    });
   }
 
   /**

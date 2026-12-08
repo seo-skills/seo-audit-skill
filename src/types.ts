@@ -386,9 +386,11 @@ export interface AssetInfo {
  *
  * A URL can carry several sources — being linked does not stop it also being
  * in the sitemap. The isolated-URL hints look for URLs whose sources never
- * include `link`.
+ * include `link`. `hreflang` and `pagination` are same-host targets of a
+ * crawled page's `<link rel="alternate" hreflang>` and `<link rel="next">`
+ * or `rel="prev"`.
  */
-export type DiscoverySource = 'link' | 'canonical' | 'redirect' | 'sitemap' | 'entry';
+export type DiscoverySource = 'link' | 'canonical' | 'redirect' | 'sitemap' | 'entry' | 'hreflang' | 'pagination';
 
 /**
  * One inbound link edge: who links to a URL, and how.

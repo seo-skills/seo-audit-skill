@@ -39,6 +39,8 @@ reading. These can change:
 | `crawl-sitemap-non-200`, when the time limit stops the checks | - | Not measured, reason `could-not-verify`, unless a check found an error | A gate on it **exits 1** on a crawl that ran out of time; raise `--max-duration` or pass `--no-check-sitemap-urls` |
 | `crawl-sitemap-non-200`, with the checks off and no listed URL crawled | Passed on nothing | Not measured, reason `not-requested`, named in `gate.skipped` | Still passes the gate |
 | `crawl-sitemap-non-canonical` | Read only crawled pages | Also reports a checked sitemap URL whose 2xx answer names another URL as canonical in its `Link` header | **Can start failing** on such a URL |
+| `crawl-pagination-isolated`, `crawl-isolated-url` | A page reachable only through `rel="next"`/`"prev"` or hreflang was never crawled, so never judged | Same-host targets of those tags are crawled within `max_pages`, after the pages links found at the same depth; a crawled page no anchor reaches fails | **Can start failing** on series pages and locale pages that no anchor links |
+| `crawl-hreflang-to-noindex`, `crawl-hreflang-reciprocity`, `i18n-hreflang-to-broken`, `i18n-hreflang-to-redirect` | Judged only targets that a link had brought into the crawl | Also judge same-host hreflang targets the crawl now fetches | **Can start failing** on a noindex, missing return tag or broken locale page no anchor links |
 | A start URL that redirects in a loop, or more than 20 times | Exit 2, with a generic code such as `unknown` | Exit 2, code `redirect-loop` or `too-many-redirects`, with the cycle in the message | Same exit code; a script that matches on `code` sees the new one |
 
 `url-tracking-params` and `url-parameters` now also read the page's links
@@ -89,6 +91,16 @@ reading. These can change:
   not scored as pages and stay orphans. `check_sitemap_urls = false` or
   `--no-check-sitemap-urls` turns this off. See
   [Sitemap URLs the crawl did not reach](configuration.md#sitemap-urls-the-crawl-did-not-reach).
+- **A crawl follows hreflang and rel=next/prev targets.** Same-host
+  targets of `<link rel="alternate" hreflang>` and `<link rel="next">` /
+  `rel="prev"` are fetched within `max_pages`, once no page found by a link
+  at their depth or above is waiting, so a home page's 30 alternates do not
+  take a 10-page crawl from its navigation. Which pages fill a small
+  `max_pages` can change; `exclude` keeps a locale path out. The hreflang
+  target rules say how many of a page's targets were crawled
+  (`targetsCrawled`), and `crawl-pagination-isolated` how many
+  rel=next/prev targets the crawl found and fetched (`paginationTargets`).
+  `seomator crawl` follows them too.
 - **A redirect loop no longer ends the crawl.** `links-redirect-chains` names
   links into a loop on the pages that carry them.
 - **The URL checks read what the site wrote.** A crawl drops tracking

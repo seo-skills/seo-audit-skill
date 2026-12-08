@@ -68,6 +68,38 @@ export function lookupPage(site: SiteContext, url: string): SitePageInfo | undef
   return site.pages?.get(site.normalize(url));
 }
 
+/** Per crawl and source: how many annotation targets were found and crawled */
+const annotationCounts = new WeakMap<SiteContext, Map<string, { found: number; crawled: number }>>();
+
+/**
+ * How many URLs the crawl found as targets of `source` annotations
+ * (`hreflang` alternates or rel=next/prev), and how many of them it fetched.
+ * Undefined without the crawl's discovery records.
+ */
+export function annotationTargets(
+  site: SiteContext,
+  source: 'hreflang' | 'pagination'
+): { found: number; crawled: number } | undefined {
+  const discovery = site.discoverySourceByUrl;
+  if (!discovery) return undefined;
+  let counts = annotationCounts.get(site);
+  if (!counts) {
+    counts = new Map();
+    annotationCounts.set(site, counts);
+  }
+  let entry = counts.get(source);
+  if (!entry) {
+    entry = { found: 0, crawled: 0 };
+    for (const [url, sources] of discovery) {
+      if (!sources.has(source)) continue;
+      entry.found++;
+      if (site.pages?.has(url)) entry.crawled++;
+    }
+    counts.set(source, entry);
+  }
+  return entry;
+}
+
 /**
  * Whether two URLs are the same page under the crawl's normalisation.
  */

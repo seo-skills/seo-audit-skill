@@ -211,7 +211,7 @@ export const sitemapNon200Rule = defineRule({
       const found = a.redirects.length + a.timedOut.length;
       return notMeasured(
         'crawl-sitemap-non-200',
-        `${checks.notChecked} sitemap URL(s) were not checked (the time limit came first, or the host stopped answering)` +
+        `Checked ${checks.checked} of ${checks.checked + checks.notChecked} sitemap URLs the crawl did not reach before the time limit` +
           (found > 0 ? `; among those read, ${a.redirects.length} redirect and ${a.timedOut.length} timed out` : ''),
         details,
         'could-not-verify'

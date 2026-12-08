@@ -115,3 +115,13 @@ describe('a stored crawl keeps its coverage notes', () => {
     );
   });
 });
+
+describe('a stored crawl keeps its link-form checks', () => {
+  it('reads back how many other linked forms were checked, and says so at full page coverage', () => {
+    const stored = storedCopy(
+      crawl('completed', { attempted: 2, measured: 2, rateLimited: 0, failed: 0, notFetched: 0, formChecks: 23, formChecksEligible: 31 })
+    );
+    expect(stored.coverage).toMatchObject({ formChecks: 23, formChecksEligible: 31 });
+    expect(coverageLine(stored)).toBe('Link forms: checked 23 of 31');
+  });
+});

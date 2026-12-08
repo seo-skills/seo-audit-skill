@@ -58,6 +58,9 @@ export function SiteSection({ result }: { result: AuditResult }) {
     coverage?.robotsBlocked
       ? `robots.txt kept the crawl from ${coverage.robotsBlocked} linked URL${coverage.robotsBlocked === 1 ? '' : 's'}.`
       : null,
+    coverage?.formChecksEligible
+      ? `Pages were linked in ${coverage.formChecksEligible} other form${coverage.formChecksEligible === 1 ? '' : 's'} (such as /a beside /a/); ${coverage.formChecks ?? 0} ${coverage.formChecks === 1 ? 'was' : 'were'} checked.`
+      : null,
     crawl?.crawlDelayApplied && `${crawl.crawlDelayApplied.host} asked for ${crawl.crawlDelayApplied.delayMs / 1000} s between requests; the crawl waited.`,
     ...(crawl?.rateLimitedHosts ?? []).map((h) => `${h.host} rate-limited ${h.pages} page${h.pages === 1 ? '' : 's'}; they were not scored.`),
     ...(crawl?.abandonedHosts ?? []).map((host) => `${host} kept failing; the crawl stopped asking it.`),

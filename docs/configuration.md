@@ -91,7 +91,7 @@ arguments instead; see [Which commands read it](#which-commands-read-it).
 
 | Key | Type | Default | Valid values | Effect |
 |---|---|---|---|---|
-| `max_pages` | integer | `10` | 1 to 10000. Warning above 5000. | Most pages one crawl fetches. A typed `-m` overrides it. |
+| `max_pages` | integer | `10` | 1 to 10000. Warning above 5000. | Most pages one crawl fetches. It also caps the status checks of other linked forms of those pages (see [Query parameters](#query-parameters)). A typed `-m` overrides it. |
 | `concurrency` | integer | `3` | 1 to 20. Warning above 10. | Pages a crawl fetches at the same time. A typed `--concurrency` overrides it. |
 | `timeout_ms` | integer | `30000` | 1000 to 300000 | Timeout in milliseconds for each page request and browser render, and for the crawl's robots.txt request. A typed `--timeout` overrides it. |
 | `delay_ms` | integer | `100` | 0 to 60000 | Minimum gap in milliseconds between the starts of any two page requests. |
@@ -100,7 +100,7 @@ arguments instead; see [Which commands read it](#which-commands-read-it).
 | `user_agent` | string | `""` | Any string | `User-Agent` header on every request: pages, browser renders, robots.txt, sitemaps and the requests some rules make. It also picks the robots.txt group a crawl obeys: a group applies when its `User-agent` line is the start of a product token in the header (`SEOmator` matches `SEOmatorBot/3.0`; `bot` does not), the longest match wins, and `*` applies when none does. Empty means `SEOmatorBot/3.0 (+https://www.npmjs.com/package/@seomator/seo-audit)`. The `--mobile` render always sends a fixed Android Chrome user agent. |
 | `include` | list of strings | `[]` | Strings | Path patterns a crawl may follow. Empty means every path. See [URL patterns](#url-patterns). |
 | `exclude` | list of strings | `[]` | Strings | Path patterns a crawl never follows. |
-| `drop_query_prefixes` | list of strings | `["utm_", "gclid", "fbclid", "mc_", "_ga"]` | Strings | Query parameters whose names start with one of these are removed from each URL a crawl queues. Ignored while `allow_query_params` is not empty. See [Query parameters](#query-parameters). |
+| `drop_query_prefixes` | list of strings | `["utm_", "gclid", "fbclid", "mc_", "_ga"]` | Strings | Query parameters whose names start with one of these are removed from each URL a crawl requests and from its page key. Ignored while `allow_query_params` is not empty. See [Query parameters](#query-parameters). |
 | `allow_query_params` | list of strings | `[]` | Strings | When not empty, a crawl keeps only these query parameters and removes all others. |
 | `per_host_concurrency` | integer | `2` | 1 to 5 | Most page requests in flight to one host at the same time. A crawl stays on one host, so the smaller of this and `concurrency` is how many pages load at once: 2 by default. |
 | `respect_crawl_delay` | boolean | `true` | `true`, `false` | When `true`, a crawl waits at least the `Crawl-delay` of the matching robots.txt group between requests to its host, capped at 10 s. `audit` prints how long the crawl may take before it starts. `--ignore-crawl-delay` turns it off for one run, and `--staging` always ignores it. |
@@ -361,27 +361,61 @@ Results from the matcher:
 
 ### Query parameters
 
-A crawl normalizes every URL before it queues and fetches it, the start URL
-included:
+A crawl tells pages apart by a page key, and requests each page in a form a
+page linked.
 
-1. The fragment (`#...`) is removed.
+The page key is the URL with:
+
+1. The fragment (`#...`) removed.
 2. If `allow_query_params` is not empty, every parameter whose name is not in
-   it is removed. Names must match exactly, case included, and
+   it removed. Names must match exactly, case included, and
    `drop_query_prefixes` is not used.
 3. Otherwise, every parameter whose name starts with an entry of
-   `drop_query_prefixes` is removed, ignoring case. Entries are prefixes: `ref`
+   `drop_query_prefixes` removed, ignoring case. Entries are prefixes: `ref`
    also removes `referrer`.
-4. The remaining parameters are sorted, so `?b=2&a=1` and `?a=1&b=2` are one
-   page.
+4. The remaining parameters sorted, so `?b=2&a=1` and `?a=1&b=2` are one
+   page, and a trailing slash removed, so `/about` and `/about/` are one page.
 
-Results from the normalizer:
+Each page key is audited once. The URL requested is the link as written,
+without its fragment and without the parameters steps 2 and 3 remove; the
+rest of the query keeps its order and encoding, and a trailing slash stays.
+A site that only links `/about/` is asked for `/about/`.
 
-| Settings | URL found | URL crawled |
-|---|---|---|
-| Defaults | `https://example.com/p?_ga=1&mc_cid=2&gclid=3&fbclid=4&ref=5` | `https://example.com/p?ref=5` |
-| Defaults | `https://example.com/p?b=2&a=1#top` | `https://example.com/p?a=1&b=2` |
-| `drop_query_prefixes = ["ref"]` | `https://example.com/p?referrer=x&REF=y&id=1` | `https://example.com/p?id=1` |
-| `allow_query_params = ["page"]` | `https://example.com/p?page=2&utm_source=a&sort=asc` | `https://example.com/p?page=2` |
+| Settings | Link found | URL requested | Page key |
+|---|---|---|---|
+| Defaults | `https://example.com/p?_ga=1&mc_cid=2&gclid=3&fbclid=4&ref=5` | `https://example.com/p?ref=5` | `https://example.com/p?ref=5` |
+| Defaults | `https://example.com/p?b=2&a=1#top` | `https://example.com/p?b=2&a=1` | `https://example.com/p?a=1&b=2` |
+| Defaults | `https://example.com/about/` | `https://example.com/about/` | `https://example.com/about` |
+| `drop_query_prefixes = ["ref"]` | `https://example.com/p?referrer=x&REF=y&id=1` | `https://example.com/p?id=1` | `https://example.com/p?id=1` |
+| `allow_query_params = ["page"]` | `https://example.com/p?page=2&utm_source=a&sort=asc` | `https://example.com/p?page=2` | `https://example.com/p?page=2` |
+
+When pages link one page key in more than one form (`/a` and `/a/`, or the
+same parameters in another order):
+
+- The first form found is fetched, following redirects, and audited. If it
+  ends on a 4xx or 5xx, gets no answer or redirects in a loop, the next
+  linked form is fetched, and audited instead if it answers 2xx.
+- Every other form is checked once: a HEAD, confirmed with GET when HEAD
+  fails, that records the first response without following a redirect. At
+  most `max_pages` checks a crawl, spaced like page requests (`delay_ms`,
+  `per_host_delay_ms`, `Crawl-delay`). A form a page fetch already passed
+  through needs no check. The coverage line counts them: `Link forms:
+  checked 23 of 31`.
+- `links-broken-internal` and `links-redirect-chains` judge the form each
+  page linked, so a broken `/b` linked beside a working `/b/` is reported
+  whichever was found first, and `/a` answering 301 to `/a/` is a redirect.
+  A check that gets no answer means the link could not be checked, never
+  that it is broken.
+- `redirect-type` and `redirect-broken` skip a redirect from one form of
+  the page to another (a trailing slash, a removed parameter): which form
+  was fetched first is the crawl's choice. A redirect that changes letter
+  case is still judged; the page key keeps the case of the path.
+- robots.txt is matched against the URL requested: `Disallow: /x/` keeps
+  out a link to `/x/` and not one to `/x`.
+
+One case still depends on the order links are found: two forms that both
+answer 2xx with different content. The first one fetched is the one
+audited.
 
 ### Rule patterns
 

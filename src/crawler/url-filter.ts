@@ -102,6 +102,41 @@ export class UrlFilter {
     return true;
   }
 
+  /** Whether the page key leaves out a query parameter of this name */
+  private dropsParam(name: string): boolean {
+    // With an allow list, only the listed parameters stay
+    if (this.allowQueryParams.size > 0) return !this.allowQueryParams.has(name);
+    const lower = name.toLowerCase();
+    return this.dropQueryPrefixes.some((prefix) => lower.startsWith(prefix.toLowerCase()));
+  }
+
+  /**
+   * The URL a crawl requests for a link: the link as written, without its
+   * fragment and without the query parameters the page key leaves out.
+   *
+   * Unlike {@link normalizeUrl}, a trailing slash stays and the rest of the
+   * query is cut from the raw string, so the parameters keep their order and
+   * encoding. A site that only links `/about/` is asked for `/about/`, not
+   * for a form nobody linked.
+   */
+  requestForm(url: string): string {
+    let parsed: URL;
+    try {
+      parsed = new URL(url);
+    } catch {
+      return url;
+    }
+    parsed.hash = '';
+    const href = parsed.href;
+    const mark = href.indexOf('?');
+    if (mark === -1) return href;
+    const kept = href
+      .slice(mark + 1)
+      .split('&')
+      .filter((pair) => pair !== '' && !this.dropsParam(queryName(pair)));
+    return kept.length > 0 ? `${href.slice(0, mark)}?${kept.join('&')}` : href.slice(0, mark);
+  }
+
   /**
    * Normalize a URL by removing unwanted query parameters
    * @param url - URL to normalize
@@ -118,21 +153,7 @@ export class UrlFilter {
       const paramsToDelete: string[] = [];
 
       urlObj.searchParams.forEach((_, key) => {
-        // Check if this param should be dropped by prefix
-        const shouldDropByPrefix = this.dropQueryPrefixes.some(prefix =>
-          key.toLowerCase().startsWith(prefix.toLowerCase())
-        );
-
-        // Keep the param only if it's in the allow list or not dropped by prefix
-        if (this.allowQueryParams.size > 0) {
-          // If allowQueryParams is specified, only keep those
-          if (!this.allowQueryParams.has(key)) {
-            paramsToDelete.push(key);
-          }
-        } else if (shouldDropByPrefix) {
-          // If no allowQueryParams, just drop the prefix-matched ones
-          paramsToDelete.push(key);
-        }
+        if (this.dropsParam(key)) paramsToDelete.push(key);
       });
 
       // Delete the params after iteration
@@ -175,6 +196,16 @@ export class UrlFilter {
 
     const regex = globToRegex(pattern);
     return regex.test(pathname);
+  }
+}
+
+/** The decoded name of one `name=value` pair of a raw query string */
+function queryName(pair: string): string {
+  const raw = pair.split('=', 1)[0].replace(/\+/g, ' ');
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
   }
 }
 

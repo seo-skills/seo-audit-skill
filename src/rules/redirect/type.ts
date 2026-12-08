@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
+import { pageRedirectChain } from './page-chain.js';
 
 /** HTTP status codes that represent permanent redirects */
 const PERMANENT_REDIRECTS = new Set([301, 308]);
@@ -24,7 +25,7 @@ export const redirectTypeRule = defineRule({
   run: (context: AuditContext) => {
     // The page's own status is the final one, after the fetcher followed any
     // redirects, so it can never be a 3xx. The hops live in the chain.
-    const { redirectChain } = context;
+    const redirectChain = pageRedirectChain(context);
 
     if (!redirectChain || redirectChain.length === 0) {
       return notMeasured('redirect-type', 'Redirect chain was not recorded for this page');

@@ -453,6 +453,40 @@ export interface SiteContext {
    * start URL's own. Internal links, robots.txt and the sitemap belong to it.
    */
   origin?: string;
+  /**
+   * What each exact linked URL of an audited page answered first, keyed by
+   * the URL as requested (the link as written, without its fragment and the
+   * query parameters the page key drops). A page key can be linked in more
+   * than one form (`/a` and `/a/`): the form fetched for content is recorded
+   * from that fetch, the others from a status check. Lets a rule judge the
+   * form a page linked rather than the form the crawl happened to fetch.
+   */
+  formStatus?: Map<string, UrlObservation>;
+}
+
+/**
+ * What one exact URL answered to its first request, before any redirect was
+ * followed. See `SiteContext.formStatus`.
+ */
+export interface UrlObservation {
+  /** HTTP status of the first response; 0 when none came (see `failure`) */
+  status: number;
+  /** Where a redirect pointed, resolved */
+  location?: string;
+  /** Why no status came: timeout, network, private-address and the like */
+  failure?: string;
+  /** The host was still rate-limiting after the retries: could not verify */
+  rateLimited?: boolean;
+  /**
+   * Set when this URL was the one fetched for a page's content: the status
+   * the fetch ended on after following redirects (0 when it never reached a
+   * page: a failure, a loop, too many redirects).
+   */
+  finalStatus?: number;
+  /** `X-Robots-Tag` of the first response, when it sent one */
+  xRobotsTag?: string;
+  /** HTTP `Link` header of the first response, when it sent one */
+  link?: string;
 }
 
 /**
@@ -971,7 +1005,8 @@ export interface PageSnapshot {
  * with reason `rule-error`, not a `fail`.
  * 5 added `gate.skipped` and the not-measured reason `not-requested`.
  * 6 added `coverage.loops`, `coverage.robotsBlocked`,
- * `coverage.robotsBlockedSample`, `coverage.robotsTxtProblem` and
+ * `coverage.robotsBlockedSample`, `coverage.robotsTxtProblem`,
+ * `coverage.formChecks`, `coverage.formChecksEligible` and
  * `coverage.finalUrls`, the error codes `redirect-loop` and
  * `too-many-redirects`, and a start-URL redirect warning. URLs in
  * `details.pageUrl` and the coverage fields carry no `user:password@`.
@@ -1054,6 +1089,13 @@ export interface AuditCoverage {
   robotsBlocked?: number;
   /** The first 50 of those, in the order the crawl found them */
   robotsBlockedSample?: string[];
+  /**
+   * Other linked forms of audited pages (`/a` linked beside `/a/`) whose
+   * first response was checked; at most `max_pages` a crawl.
+   */
+  formChecks?: number;
+  /** How many such forms there were: `formChecks` of `formChecksEligible` */
+  formChecksEligible?: number;
   /**
    * How the robots.txt request ended, when it did not answer with the file
    * or a 4xx: the crawl then went ahead as if there were none.

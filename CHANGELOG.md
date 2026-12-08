@@ -19,6 +19,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   that could not be read) and `coverage.finalUrls` (where each page was
   served from). The coverage line names them even when every page was
   measured. Stored audits keep them. The JSON schema version is 6.
+- **`coverage.formChecks` and `coverage.formChecksEligible`**: how many other
+  forms pages linked an audited page in (`/a` beside the `/a/` fetched), and
+  how many of them were checked. The coverage line says `Link forms: checked
+  23 of 31`.
 - **Error codes `redirect-loop` and `too-many-redirects`** for a start URL
   that never reaches a page, with the cycle in the message and the hint "Fix
   the redirect on the server, then rerun, or audit the URL the page should
@@ -103,6 +107,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **No credentials in output.** `user:password@` is removed from every URL in
   `details.pageUrl`, messages, coverage fields, the JSON report, the console,
   MCP replies and the database; query strings are kept.
+- **A crawl requests the form a page linked.** A link to `/about/` is fetched
+  as `/about/`, its query in the order written, without the fragment and the
+  parameters `drop_query_prefixes` or `allow_query_params` remove. Pages are
+  still told apart by the sorted, slash-less page key and audited once. When
+  pages link one page as `/a` and `/a/`, the first form found is audited; if
+  it ends on a 4xx or 5xx, no answer or a loop, the next linked form is
+  fetched and audited instead when it answers 2xx. The other forms are each
+  checked once (HEAD, GET when HEAD fails, first response only), at most
+  `max_pages` checks a crawl, spaced by `delay_ms`, `per_host_delay_ms` and
+  `Crawl-delay`. `links-broken-internal` and `links-redirect-chains` judge the
+  form each page linked, so a broken `/b` beside a working `/b/` is reported
+  in either discovery order. `redirect-type` and `redirect-broken` skip a
+  redirect between two forms of one page. robots.txt is matched against the
+  URL requested: `Disallow: /x/` keeps out `/x/`, not `/x`. Two forms that
+  both answer 2xx with different content still depend on order: the first
+  fetched is audited.
 - Scoring model 7.
 <!-- verdict-diff summary (A2): filled in after the corpus run -->
 

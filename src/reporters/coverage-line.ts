@@ -5,8 +5,9 @@ import type { AuditCoverage, AuditResult } from '../types.js';
  * say about its coverage. One wording for every report, so the console, the
  * markdown and the agent report never disagree about coverage.
  *
- * Loops, URLs robots.txt kept out and a robots.txt that could not be read are
- * said even when every page was measured: each changes what the score covers.
+ * Loops, URLs robots.txt kept out, other linked forms of a page checked and a
+ * robots.txt that could not be read are said even when every page was
+ * measured: each changes what the score covers.
  */
 export function coverageLine(result: AuditResult): string | null {
   const coverage = result.coverage;
@@ -22,6 +23,7 @@ export function coverageLine(result: AuditResult): string | null {
   if (coverage.robotsBlocked) {
     parts.push(`Robots.txt: ${coverage.robotsBlocked} linked ${coverage.robotsBlocked === 1 ? 'URL' : 'URLs'} not crawled`);
   }
+  if (coverage.formChecksEligible) parts.push(`Link forms: checked ${coverage.formChecks ?? 0} of ${coverage.formChecksEligible}`);
   if (coverage.robotsTxtProblem) parts.push(robotsProblemClause(coverage.robotsTxtProblem, Boolean(coverage.attempted)));
   return parts.length > 0 ? parts.join(' · ') : null;
 }

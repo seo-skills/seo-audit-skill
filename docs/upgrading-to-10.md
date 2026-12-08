@@ -1,7 +1,8 @@
 # Upgrading to 10.0
 
 10.0 fixes how a crawl reads a site: where it starts, which robots.txt it
-obeys, what happens at a redirect loop, and which URLs the URL checks see.
+obeys, which URL it requests for a link, what happens at a redirect loop, and
+which URLs the URL checks see.
 Scores move on sites that did not change, and a few CI gates change their
 verdict. This page says which, why, and how to move a pipeline across without
 a false alarm.
@@ -31,6 +32,8 @@ reading. These can change:
 | `crawl-sitemap-disallowed`, `crawl-canonical-to-disallowed`, `crawl-hreflang-to-disallowed`, `crawl-hreflang-disallowed-target` | Looked a target up among the crawled pages, so a target robots.txt kept the crawl from was unknown | Judge every target on the site's origin against robots.txt as Googlebot reads it, crawled or not; a target on another host is skipped | **Can start failing** on targets the crawl never fetched |
 | The same four, when robots.txt could not be read | Read as allowed | Not measured, reason `could-not-verify`, naming the robots.txt URL and its status | A gate on one of them **exits 1** until robots.txt answers again |
 | The same four, on `--staging` | Judged | Not applicable | Stops failing staging sites that block crawlers on purpose |
+| `links-broken-internal` | A page linked as both `/b` and `/b/` was fetched once, in its sorted, slash-less form, so a broken `/b` beside a working `/b/` could pass | Each form a page linked is judged by what that exact URL answers | **Can start failing** on a broken form of a page that also has a working one |
+| `redirect-type`, `redirect-broken` | A page linked only as `/about/` was requested as `/about`; a redirect to `/about/` was judged as the page's own | The form a page linked is requested, and a redirect between two forms of one page is skipped | **Can stop failing** on trailing-slash redirects the crawl itself caused |
 | A start URL that redirects in a loop, or more than 20 times | Exit 2, with a generic code such as `unknown` | Exit 2, code `redirect-loop` or `too-many-redirects`, with the cycle in the message | Same exit code; a script that matches on `code` sees the new one |
 
 `url-tracking-params` and `url-parameters` now also read the page's links
@@ -64,6 +67,15 @@ reading. These can change:
   checks, the target checks and the score caps read the same answer, fetched
   once. A 429 is retried as the start page is, honouring `Retry-After`; a 4xx
   other than 429 means no robots.txt, which allows everything.
+- **A crawl requests the form a page linked.** A link to `/about/` is
+  fetched as `/about/`, with its query in the order written; only the
+  fragment and the parameters `drop_query_prefixes` or `allow_query_params`
+  remove are cut. Pages are still told apart by a page key, which sorts the
+  parameters and drops a trailing slash, and each is audited once. When pages
+  link one page in more than one form, the first form found is audited, or
+  the next one when the first ends on an error and the next answers 2xx; the
+  other forms are each checked once, at most `max_pages` checks a crawl. See
+  [Query parameters](configuration.md#query-parameters).
 - **A redirect loop no longer ends the crawl.** `links-redirect-chains` names
   links into a loop on the pages that carry them.
 - **The URL checks read what the site wrote.** A crawl drops tracking
@@ -83,11 +95,16 @@ reading. These can change:
   `robotsTxtProblem` (`{ url, problem }`) and `finalUrls` (requested URL to
   the URL that served it). New error codes `redirect-loop` and
   `too-many-redirects`, both with the hint "Fix the redirect on the server,
-  then rerun, or audit the URL the page should land on."
+  then rerun, or audit the URL the page should land on." Also new in
+  `coverage`: `formChecksEligible`, the other forms pages linked an audited
+  page in, and `formChecks`, how many of them were checked.
 - **The coverage line speaks up at full coverage** when there is something
-  to say: `Redirect loops: 1`, `Robots.txt: 3 linked URLs not crawled`, or
-  `robots.txt returned 503: crawled as if absent; robots checks not
-  measured`.
+  to say: `Redirect loops: 1`, `Robots.txt: 3 linked URLs not crawled`,
+  `Link forms: checked 23 of 31`, or `robots.txt returned 503: crawled as if
+  absent; robots checks not measured`.
+- **A few more requests per crawl.** The other linked forms of a page are
+  checked with one HEAD each (GET when HEAD fails), at most `max_pages` a
+  crawl, and spaced like page requests.
 - **No credentials in output.** `user:password@` is removed from
   `details.pageUrl`, messages, the coverage fields, the JSON report, the
   console, MCP replies and the database. Query strings are kept. An entry URL

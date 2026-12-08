@@ -165,6 +165,10 @@ function summarize(outcome: RunOutcome) {
           robotsBlocked: result.coverage.robotsBlocked,
           robotsBlockedSample: result.coverage.robotsBlockedSample ?? [],
         }),
+        ...(result.coverage.formChecksEligible && {
+          formChecks: result.coverage.formChecks ?? 0,
+          formChecksEligible: result.coverage.formChecksEligible,
+        }),
         ...(result.coverage.robotsTxtProblem && { robotsTxtProblem: result.coverage.robotsTxtProblem }),
       },
     }),

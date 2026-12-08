@@ -710,6 +710,8 @@ export class Auditor {
       ...(this.options.onWaiting && { onWaiting: this.options.onWaiting }),
       ...(this.options.signal && { signal: this.options.signal }),
       loadRobots: (origin) => this.readRobots(origin, this.options.timeout),
+      // Status checks beside the page fetches share the run's answers
+      ...(this.urls && { urlService: this.urls }),
       onProgress: (progress) =>
         this.options.onCrawlProgress(progress.currentUrl ? { ...progress, currentUrl: stripUserinfo(progress.currentUrl) } : progress),
       onPageStart: (pageUrl) => this.options.onPageStart(stripUserinfo(pageUrl)),
@@ -801,6 +803,10 @@ export class Auditor {
       }),
       ...robotsCoverage(robots),
       ...(Object.keys(finalUrls).length > 0 && { finalUrls }),
+      ...((report.formChecksEligible ?? 0) > 0 && {
+        formChecks: report.formChecks ?? 0,
+        formChecksEligible: report.formChecksEligible,
+      }),
     };
     const built = buildAuditResult(
       stripUserinfo(url),

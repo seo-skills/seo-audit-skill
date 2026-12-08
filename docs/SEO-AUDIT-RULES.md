@@ -381,7 +381,7 @@ Analyzes internal and external links, anchor text, broken links, and link qualit
 | `links-chrome-inbound` | Chrome-Only Inbound Links | 4 | warn | At least one inbound link sits outside nav, header, and footer (requires --crawl) |
 
 #### links-broken-internal
-- **What it checks:** Each distinct internal link target on the page, with fragments stripped and links to the page itself skipped. Each target gets a HEAD request, confirmed with GET when HEAD fails. 404, 410 and 5xx fail. A target that gives no answer (timeout or network error) is reported as unchecked and warns. Other 4xx statuses pass.
+- **What it checks:** Each distinct internal link target on the page, with fragments stripped and links to the page itself skipped. Each target gets a HEAD request, confirmed with GET when HEAD fails. 404, 410 and 5xx fail. A target that gives no answer (timeout or network error) is reported as unchecked and warns. Other 4xx statuses pass. In a crawl, a target the crawl already fetched or checked is judged by what that exact URL answered then, following its redirects, with no new request: a page linked as `/b` is judged by `/b`, even when the crawl audited the same page as `/b/`.
 - **Fix:** Update or remove links returning 404. Point to correct destination URLs.
 
 #### links-external-valid
@@ -1468,9 +1468,10 @@ Validates redirect implementation, types, and common redirect issues.
 #### redirect-type
 - **301 (permanent):** For pages that have moved permanently. Passes link equity.
 - **302 (temporary):** For temporary moves only. **Fix:** Use 301 for permanent redirects.
+- **In a crawl:** a hop from one linked form of the page to another form of the same page (`/a` to `/a/`, or one that only drops a tracking parameter) is skipped, as in `redirect-broken`: which form the crawl fetched first is its own choice. The redirect is reported on the pages that link `/a`, by `links-redirect-chains`. A hop that changes letter case is still judged.
 
 #### redirect-broken
-- **What it checks:** The final status of a redirect chain with at least one redirect hop. A 4xx or 5xx at its end fails. A page reached without a redirect passes whatever its status, since an error page there is not a broken redirect. A single-page audit of an error page stops with exit code 2 (`http-error`) before rules run. Not measured when no redirect chain was recorded
+- **What it checks:** The final status of a redirect chain with at least one redirect hop. A 4xx or 5xx at its end fails. A page reached without a redirect passes whatever its status, since an error page there is not a broken redirect. In a crawl, a hop from one linked form of the page to another form of the same page (`/a` to `/a/`) does not count as a redirect. A single-page audit of an error page stops with exit code 2 (`http-error`) before rules run. Not measured when no redirect chain was recorded
 - **Fix:** Update or remove redirects whose target URL returns 4xx or 5xx errors.
 
 #### redirect-resource

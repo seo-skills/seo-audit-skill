@@ -116,11 +116,16 @@ describe('perf-http2 judges the protocols the files arrived over', () => {
   });
 
   it('passes 5, other sites, localhost and files over h2 or h3', async () => {
-    expect((await http2Rule.run(context({ assets: files(5, { protocol: 'http/1.1' }), ledger: ledger() }))).status).toBe('pass');
+    const five = await http2Rule.run(context({ assets: files(5, { protocol: 'http/1.1' }), ledger: ledger() }));
+    expect(five.status).toBe('pass');
+    // A pass with HTTP/1.x files says why they do not count
+    expect(five.message).toBe(
+      'The page arrived over h2; 0 of its 5 own static file(s) arrived over HTTP/2 or HTTP/3, and the 5 over HTTP/1.x come from a local host or from origins serving fewer than 6 each'
+    );
     const thirdParty = Array.from({ length: 8 }, (_, i) => asset({ url: `https://widgets.other.net/${i}.js`, protocol: 'http/1.1' }));
     expect((await http2Rule.run(context({ assets: thirdParty, ledger: ledger() }))).status).toBe('pass');
     const modern = await http2Rule.run(context({ assets: files(9, { protocol: 'h3' }), ledger: ledger() }));
-    expect(modern).toMatchObject({ status: 'pass', message: 'The page arrived over h2, and 9 of its 9 own static file(s) over HTTP/2 or HTTP/3' });
+    expect(modern).toMatchObject({ status: 'pass', message: 'The page arrived over h2, and all 9 of its own static file(s) over HTTP/2 or HTTP/3' });
   });
 
   it('does not count localhost', async () => {

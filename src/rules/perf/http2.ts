@@ -68,14 +68,18 @@ function judgeProtocols(pageUrl: string, assets: AssetInfo[], ledger: ResourceLe
   }
 
   const modern = ownStatic.filter((a) => !isHttp1(a.protocol)).length;
+  const older = ownStatic.length - modern;
   const page = documentProtocol ? `The page arrived over ${documentProtocol}` : 'The page';
-  return pass(
-    'perf-http2',
-    ownStatic.length > 0
-      ? `${page}, and ${modern} of its ${ownStatic.length} own static file(s) over HTTP/2 or HTTP/3`
-      : `${page}, with no static files of its own`,
-    details
-  );
+  let message = `${page}, with no static files of its own`;
+  if (ownStatic.length > 0 && older === 0) {
+    message = `${page}, and all ${ownStatic.length} of its own static file(s) over HTTP/2 or HTTP/3`;
+  } else if (ownStatic.length > 0) {
+    // Say why HTTP/1.x files still pass, so the message does not read as a problem
+    message =
+      `${page}; ${modern} of its ${ownStatic.length} own static file(s) arrived over HTTP/2 or HTTP/3, ` +
+      `and the ${older} over HTTP/1.x come from a local host or from origins serving fewer than ${MIN_FILES_PER_ORIGIN} each`;
+  }
+  return pass('perf-http2', message, details);
 }
 
 /**

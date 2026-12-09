@@ -20,12 +20,11 @@ export function getPresetConfig(preset: ConfigPreset): PartialSeomatorConfig {
   switch (preset) {
     case 'blog':
       return {
+        // No rule_options: the 120-160 description band it once pinned has
+        // no public source, so blog configs follow the rule's defaults.
         crawler: {
           max_pages: 500,
           exclude: ['/wp-admin/**', '/wp-content/uploads/**', '*.pdf'],
-        },
-        rule_options: {
-          'core-description-length': { min_length: 120, max_length: 160 },
         },
       };
 

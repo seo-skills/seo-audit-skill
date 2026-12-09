@@ -102,7 +102,9 @@ const EXPECTED_CATEGORIES: Record<string, [number, number, number, number, numbe
   // directive either.
   // Passes 19 -> 18: core-title-length became advisory (it counts words now,
   // and the score never read it). The score does not move.
-  core: [99, 18, 1, 1, 4],
+  // Warnings 1 -> 0: core-description-length became advisory with no default
+  // floor; the fixture's 108-character description warned under the old 120.
+  core: [99, 18, 0, 1, 4],
   technical: [99, 17, 0, 1, 1],
   // Not measured 8 -> 10: perf-unused-js and perf-unused-css need a render. No score moves.
   // 90 -> 91, a warning to not measured: perf-http2 is judged only on a run

@@ -16,6 +16,8 @@ import { createTestContext } from '../test-context.js';
 import { canonicalLoopRule } from './canonical-loop.js';
 import { canonicalConflictingRule } from './canonical-conflicting.js';
 import { titleLengthRule } from './title-length.js';
+import { descriptionLengthRule } from './description-length.js';
+import { getPresetConfig } from '../../config/writer.js';
 
 /**
  * Create a mock AuditContext for testing
@@ -754,5 +756,51 @@ describe('core-title-length (advisory, words not characters)', () => {
     const result = await titleLengthRule.run(page('Wikipedia:Contents — Wikipedia'));
     expect(result.details?.words).toBe(3);
     expect(result.status).toBe('pass');
+  });
+});
+
+describe('core-description-length (advisory, no default floor)', () => {
+  const page = (description: string | null) =>
+    createTestContext(
+      `<html><head>${description === null ? '' : `<meta name="description" content="${description}">`}</head><body></body></html>`
+    );
+  // Google's own "good" snippet examples include descriptions of 80 and 108 characters
+  const short = 'Learn about the Mechanical Pencil: how it works, its history and where to buy one.';
+
+  it('is advisory: the description length moves no score', () => {
+    expect(descriptionLengthRule.advisory).toBe(true);
+  });
+
+  it('leaves a missing or empty description to core-description-present', async () => {
+    for (const description of [null, '', '  ']) {
+      const result = await descriptionLengthRule.run(page(description));
+      expect(result.status).toBe('not-measured');
+      expect(result.reason).toBe('not-applicable');
+    }
+  });
+
+  it('passes a short description by default: there is no 120-character floor', async () => {
+    expect(short.length).toBeLessThan(120);
+    const result = await descriptionLengthRule.run(page(short));
+    expect(result.status).toBe('pass');
+  });
+
+  it('warns past 160 characters', async () => {
+    const result = await descriptionLengthRule.run(page('x'.repeat(161)));
+    expect(result.status).toBe('warn');
+    expect(result.message).toContain('over 160');
+  });
+
+  it('keeps a configured minimum and maximum working', async () => {
+    const options = { min_length: 120, max_length: 160 };
+    const under = await descriptionLengthRule.run(page(short), options);
+    expect(under.status).toBe('warn');
+    expect(under.message).toContain('configured minimum of 120');
+    const inside = await descriptionLengthRule.run(page('y'.repeat(130)), options);
+    expect(inside.status).toBe('pass');
+  });
+
+  it('is no longer pinned to 120-160 by the blog preset', () => {
+    expect(getPresetConfig('blog').rule_options).toBeUndefined();
   });
 });

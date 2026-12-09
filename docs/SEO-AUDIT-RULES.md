@@ -100,7 +100,7 @@ Essential SEO checks for meta tags, canonical URLs, H1 headings, and indexing di
 | `core-title-present` | Title Tag Present | 25 | fail | Checks for a non-empty `<title>`; a `<title>` inside inline SVG does not count |
 | `core-title-length` | Title Tag Length | 1 (advisory) | warn | Warns on a title of two words or fewer; a missing title is `core-title-present`'s finding, and truncation `content-title-pixel-width`'s |
 | `core-description-present` | Meta Description Present | 15 | fail | Checks for `<meta name="description">` |
-| `core-description-length` | Meta Description Length | 1 | warn | Validates description length (120-160 characters) |
+| `core-description-length` | Meta Description Length | 1 (advisory) | warn | Warns on a description over 160 characters, or under a `min_length` you set; a missing one is `core-description-present`'s finding |
 | `core-canonical-present` | Canonical URL Present | 10 | fail | Checks for `<link rel="canonical">` |
 | `core-canonical-valid` | Canonical URL Valid | 1 | warn/fail | Checks the canonical href is an absolute http(s) URL; a page without a canonical warns |
 | `core-viewport-present` | Viewport Meta Tag Present | 20 | fail | Checks for viewport meta tag |
@@ -139,7 +139,8 @@ Essential SEO checks for meta tags, canonical URLs, H1 headings, and indexing di
 - **Fix:** Add a compelling meta description summarizing the page
 
 #### core-description-length
-- **Optimal:** 120-160 characters. Shorter is incomplete; longer gets truncated.
+- **What it checks:** The meta description's length in characters. Over 160 warns, since search results may cut it; Google sets no limit and cuts by the device's width, which `content-description-pixel-width` estimates. There is no minimum by default: Google's own good examples include 80- and 108-character descriptions. Set `[rule_options."core-description-length"]` `min_length` and `max_length` for a house range; they decide the verdict. A missing or empty description is not measured (`not-applicable`): `core-description-present` fails it. Advisory
+- **Fix:** Summarize the page in a sentence or two and put what matters first
 
 #### core-canonical-present
 - **What it checks:** `<link rel="canonical" href="...">` exists

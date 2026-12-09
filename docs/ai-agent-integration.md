@@ -126,7 +126,7 @@ All 7 checks passed. Ready to audit!
        <issue severity="critical" rule="core-description-present" cat="core">
          <on>https://example.com</on>
          <msg><untrusted-eb0f132b8def2328f7301c50f52c11c4>No &lt;meta name=&quot;description&quot;&gt; tag found in the document</untrusted-eb0f132b8def2328f7301c50f52c11c4></msg>
-         <fix>Add &lt;meta name=&quot;description&quot; content=&quot;...&quot;&gt; with 120-160 characters</fix>
+         <fix>Add &lt;meta name=&quot;description&quot; content=&quot;...&quot;&gt; that summarizes this page in a sentence or two</fix>
          <details><untrusted-eb0f132b8def2328f7301c50f52c11c4>found=false, pageUrl=https://example.com</untrusted-eb0f132b8def2328f7301c50f52c11c4></details>
        </issue>
        ...

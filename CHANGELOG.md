@@ -231,6 +231,13 @@ the page it follows:
   the screen's width, which `content-title-pixel-width` estimates. A missing
   or empty title is not measured (`not-applicable`): `core-title-present`
   fails it, so it is no longer failed twice.
+- **`core-description-length` is advisory and has no minimum by default.**
+  Google sets no length and its own good examples are 80 and 108 characters,
+  so the 120-character floor is gone (`min_length` defaults to 0); over 160
+  still warns, as a hint. A missing or empty description is not measured:
+  `core-description-present` fails it. `seomator init --preset blog` no
+  longer writes `min_length = 120, max_length = 160`; a `seomator.toml` that
+  sets them keeps that range.
 
 - **Measured on 8 recorded sites with renders, 80 pages, against 11.0.** The sites were
   WordPress, Shopify, Next.js and documentation sites, plus Arabic, Japanese

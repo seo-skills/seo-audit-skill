@@ -9,8 +9,8 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   // ============ Core SEO (24 rules) ============
   'core-title-present': 'Add <title> tag inside the <head> section',
   'core-title-length': 'Name the page\'s topic in more than two words; a long title is cut to fit the screen\'s width, which content-title-pixel-width estimates',
-  'core-description-present': 'Add <meta name="description" content="..."> with 120-160 characters',
-  'core-description-length': 'Keep meta description between 120-160 characters',
+  'core-description-present': 'Add <meta name="description" content="..."> that summarizes this page in a sentence or two',
+  'core-description-length': 'Put what matters first: search results cut a long description to the screen\'s width (content-description-pixel-width estimates where); there is no minimum unless you set min_length',
   'core-canonical-present': 'Add <link rel="canonical" href="..."> to specify preferred URL',
   'core-canonical-valid': 'Ensure canonical URL is absolute, accessible, and returns 200 status',
   'core-viewport-present': 'Add <meta name="viewport" content="width=device-width, initial-scale=1">',

@@ -13,7 +13,8 @@
  *   failures.json  requests that got no response (DNS, refused, reset,
  *                  refused by the network guard), replayed as the same error
  *   run.json       the run token, the run clock and each page's response time
- *   render/        one HAR per browser render
+ *   render/        one HAR per browser render, without the requests that
+ *                  got no response (see `dropUnansweredHarEntries`)
  *
  * - `record` (tee): a request already in the folder is answered from it; any
  *   other goes to the network through the run's network guard and is added.
@@ -110,7 +111,8 @@ export interface ReplayManifest {
   render: boolean;
   /**
    * Requests with no recording, sorted by URL then method. In record mode,
-   * the requests that ended before a response arrived (time limits).
+   * the requests that ended before a response arrived (time limits, and a
+   * render's requests still open or failed when it closed).
    */
   misses: Array<{ method: string; url: string; purposes: ReplayPurpose[] }>;
 }
@@ -379,6 +381,41 @@ function putSnapshot(snapshots: SnapshotAgent, options: Dispatcher.DispatchOptio
   stored.responses.splice(0, stored.responses.length, response);
 }
 
+interface HarEntry {
+  request: { method: string; url: string };
+  response?: { status?: number };
+}
+
+/**
+ * Drop the entries of a recorded HAR that never got a response.
+ *
+ * The browser writes a request that was still open when its context closed,
+ * or that failed before any response (blocked, reset), with status -1 or 0.
+ * Playwright's HAR playback answers such an entry by never answering, so a
+ * page whose blocking script had one waited out its navigation time limit on
+ * every playback. Without the entry, playback aborts the request as it does
+ * any request the HAR lacks.
+ *
+ * @returns The requests dropped
+ */
+export function dropUnansweredHarEntries(file: string): Array<{ method: string; url: string }> {
+  let har: { log?: { entries?: HarEntry[] } };
+  try {
+    har = JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
+    throw new Error(`replay: cannot read ${file}: ${(error as Error).message}`);
+  }
+  const entries = har.log?.entries ?? [];
+  const unanswered = new Set(entries.filter((entry) => !((entry.response?.status ?? -1) >= 100)));
+  if (unanswered.size === 0) return [];
+  har.log!.entries = entries.filter((entry) => !unanswered.has(entry));
+  const temp = `${file}.${process.pid}.tmp`;
+  fs.writeFileSync(temp, JSON.stringify(har));
+  fs.renameSync(temp, file);
+  return [...unanswered].map((entry) => ({ method: entry.request.method, url: entry.request.url }));
+}
+
 /** Sends fetch's requests to the session instead of the network */
 class ReplayDispatcher extends Dispatcher {
   constructor(private readonly session: ReplaySession) {
@@ -571,6 +608,14 @@ export class ReplaySession {
   /** A render's request the HAR had no answer for */
   noteRenderMiss(method: string, url: string): void {
     this.addMiss(method.toUpperCase(), url, 'render');
+  }
+
+  /**
+   * A recorded render's HAR, once the browser has written it: the requests
+   * that got no response are dropped from it and listed as misses.
+   */
+  settleRecordedHar(file: string): void {
+    for (const request of dropUnansweredHarEntries(file)) this.noteRenderMiss(request.method, request.url);
   }
 
   /** Save what was recorded and return the run's manifest */

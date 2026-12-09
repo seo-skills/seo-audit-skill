@@ -9,7 +9,14 @@ import { Auditor } from '../auditor.js';
 import type { AuditResult } from '../types.js';
 import { netFetch } from './fetch.js';
 import { runWithNetPolicy } from './policy.js';
-import { ReplayMissError, ReplaySession, replayManifestPath, replayOptionsFromEnv, type ReplayMode } from './replay.js';
+import {
+  ReplayMissError,
+  ReplaySession,
+  dropUnansweredHarEntries,
+  replayManifestPath,
+  replayOptionsFromEnv,
+  type ReplayMode,
+} from './replay.js';
 import { UrlService } from './url-service.js';
 
 const COPYRIGHT_YEAR = 2020;
@@ -49,6 +56,16 @@ beforeAll(async () => {
       busyAnswered++;
       res.writeHead(busyAnswered === 1 ? 429 : 200, { 'content-type': 'text/plain' });
       res.end(busyAnswered === 1 ? 'slow down' : 'here it is');
+      return;
+    }
+    if (url.pathname === '/blocking') {
+      // A parser-blocking script whose request gets no response at all
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+      res.end(page('Blocking', []).replace('</head>', '<script src="/no-answer.js"></script></head>'));
+      return;
+    }
+    if (url.pathname === '/no-answer.js') {
+      req.socket.destroy();
       return;
     }
     if (url.pathname === '/slow') {
@@ -251,6 +268,24 @@ describe('replay', () => {
     expect(requests).toBe(before);
   });
 
+  it('drops the HAR entries that got no response, and leaves a HAR without any alone', () => {
+    const file = join(dir, 'render.har');
+    const entry = (url: string, status: number) => ({ request: { method: 'GET', url }, response: { status } });
+    writeFileSync(file, JSON.stringify({ log: { entries: [entry('https://a.test/', 200), entry('https://a.test/open.js', -1), entry('https://a.test/beacon', 0), entry('https://a.test/moved', 301)] } }));
+
+    expect(dropUnansweredHarEntries(file)).toEqual([
+      { method: 'GET', url: 'https://a.test/open.js' },
+      { method: 'GET', url: 'https://a.test/beacon' },
+    ]);
+    const kept = JSON.parse(readFileSync(file, 'utf8')).log.entries.map((e: { request: { url: string } }) => e.request.url);
+    expect(kept).toEqual(['https://a.test/', 'https://a.test/moved']);
+
+    const before = readFileSync(file, 'utf8');
+    expect(dropUnansweredHarEntries(file)).toEqual([]);
+    expect(readFileSync(file, 'utf8')).toBe(before);
+    expect(dropUnansweredHarEntries(join(dir, 'none.har'))).toEqual([]);
+  });
+
   it('writes the manifest beside the report file', () => {
     expect(replayManifestPath('/tmp/out/base1.json')).toBe('/tmp/out/base1.replay-manifest.json');
     expect(replayManifestPath('report')).toBe('report.replay-manifest.json');
@@ -309,5 +344,27 @@ describe.skipIf(!hasChromium)('replay of a browser render', () => {
     expect(requests).toBe(before);
     expect(result.categoryResults.length).toBeGreaterThan(0);
     expect(run.getReplayManifest()?.misses).toEqual([{ method: 'GET', url: `${origin}/`, purposes: ['render'] }]);
+  }, 60_000);
+
+  it('aborts a request that got no response when recorded, instead of leaving the render waiting', async () => {
+    const noAnswer = { method: 'GET', url: `${origin}/no-answer.js`, purposes: ['render'] };
+    const recording = auditor('record', true);
+    await recording.audit(`${origin}/blocking`);
+    const [har] = readdirSync(join(dir, 'render')).filter((name) => name.endsWith('.har'));
+    const recorded = JSON.parse(readFileSync(join(dir, 'render', har), 'utf8')).log.entries as Array<{ request: { url: string } }>;
+    expect(recorded.map((entry) => entry.request.url)).not.toContain(noAnswer.url);
+    expect(recording.getReplayManifest()?.misses).toEqual([noAnswer]);
+    const before = requests;
+
+    const run = auditor('playback', true);
+    const result = await run.audit(`${origin}/blocking`);
+
+    expect(requests).toBe(before);
+    // Aborted as a miss: a render left waiting on it would have timed out
+    // and closed the page, which is not a miss
+    expect(run.getReplayManifest()?.misses).toEqual([noAnswer]);
+    const failed = resultFor(result, 'js-failed-requests', `${origin}/blocking`);
+    expect(failed?.status).toBe('fail');
+    expect(failed?.message).toContain('/no-answer.js');
   }, 60_000);
 });

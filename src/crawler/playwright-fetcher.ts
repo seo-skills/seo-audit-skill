@@ -605,6 +605,8 @@ export async function fetchPageWithPlaywright(
     page.off('requestfailed', onRequestFailed);
     await page.close().catch(() => {});
     await context.close().catch(() => {});
+    // The context writes the HAR as it closes
+    if (har?.mode === 'record') replay?.settleRecordedHar(har.path);
   }
 }
 

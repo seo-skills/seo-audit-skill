@@ -1195,8 +1195,11 @@ export interface PageSnapshot {
  * shift, and the measured readings of the LCP, phone-layout and axe group
  * rules. (`CoreWebVitals.lcpParts`, `lcpResourceUrl`, `lcpNode` and
  * `clsShift` carry them on the audit context; `AuditResult` has no `cwv`.)
+ * 8 added what a render downloaded: `AssetInfo.transferBytes`, `decodedBytes`
+ * and `protocol`, `extras.resources`, and the details of the rules that read
+ * them.
  */
-export const AUDIT_SCHEMA_VERSION = 7;
+export const AUDIT_SCHEMA_VERSION = 8;
 
 /**
  * The options an audit actually ran with.

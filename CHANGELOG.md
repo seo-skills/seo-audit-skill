@@ -35,7 +35,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   in, so no file is held in memory. The totals by resource type cover every
   request, also past the 500 rows kept per page, and each kept row carries
   its sizes and protocol. CLI and web dashboard; the desktop app's renderer
-  does not report them, and its rules keep their header-based readings.
+  does not report them, and its rules keep their header-based readings. The
+  JSON schema version is 8.
 - **`extras.resources`** in the JSON and the stored audit: the run's
   totals by resource type, each page's totals, and the files a resource rule
   would report (listed once with the number of pages that load them), within
@@ -146,7 +147,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 <!-- verdict-diff summary (B2): filled in after the corpus run -->
 
 **Render runs.** These verdicts can change only on runs with a render; a run
-without one is scored as before:
+without one is scored as before. Scores use scoring model 9; `compare` reads
+a model-8 audit as measured differently, not as a regression:
 
 - **`perf-http2`** judges the protocol the site's own static files arrived
   over: it warns when one origin serves 6 or more of them over HTTP/1.1, and

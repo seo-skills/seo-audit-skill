@@ -224,7 +224,7 @@ Comparing example.com
 
 Nothing changed between these two runs. Yours may show a small change even
 though the page is the same, because some checks time the page on every run.
-`cwv-ttfb` times the server's first response: if it was under 800 ms on the
+`cwv-ttfb` times the server's first response: if it was 800 ms or less on the
 first run and between 800 and 1800 ms on the second, the rule is listed under
 `Regressed` as `pass → warn`.
 

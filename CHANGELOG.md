@@ -238,6 +238,15 @@ the page it follows:
   `core-description-present` fails it. `seomator init --preset blog` no
   longer writes `min_length = 120, max_length = 160`; a `seomator.toml` that
   sets them keeps that range.
+- **Time to first byte has one source, web.dev: 800 ms or less is good, over
+  1800 ms is poor.** `perf-response-time` used 500/1000 ms: it now passes up
+  to 800 ms, warns to 1800 ms and fails past it, and says the time is one
+  sample from the audit's network. When a render measured TTFB,
+  `perf-response-time` is not measured (`not-applicable`) and `cwv-ttfb`
+  scores it, so a slow server costs points once; a `fail_ci` gate on
+  `perf-response-time` then passes, so gate `cwv-ttfb` on render runs.
+  `cwv-ttfb` passes exactly 800 ms, and its weight drops from 15 to 7: it is
+  not a Core Web Vital, and `cwv-lcp` already counts what it delays.
 
 - **Measured on 8 recorded sites with renders, 80 pages, against 11.0.** The sites were
   WordPress, Shopify, Next.js and documentation sites, plus Arabic, Japanese

@@ -1,19 +1,20 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
-
-/**
- * TTFB thresholds in milliseconds
- * Good: < 800ms
- * Needs Improvement: 800ms - 1800ms
- * Poor: > 1800ms
- */
-const TTFB_GOOD = 800;
-const TTFB_POOR = 1800;
+import { TTFB_GOOD_MS as TTFB_GOOD, TTFB_POOR_MS as TTFB_POOR } from './ttfb-thresholds.js';
 
 /**
  * Rule: Check Time to First Byte (TTFB) metric
  * TTFB measures the time from when the browser requests a page
  * to when it receives the first byte of information from the server.
+ *
+ * Good is inclusive: web.dev calls "0.8 seconds or less" good. TTFB is not a
+ * Core Web Vital ("it's not absolutely necessary that sites meet the 'good'
+ * TTFB threshold, provided that it doesn't impede their ability to score well
+ * on the metrics that matter", web.dev), and a slow first byte already delays
+ * LCP, which cwv-lcp scores at weight 25. So it weighs 7, the same as
+ * perf-response-time, which stands in for it on runs without a render.
+ * Lighthouse gives its server-response audit weight 0; no public source sets
+ * a weight, so this one is a judgment.
  */
 export const ttfbRule = defineRule({
   id: 'cwv-ttfb',
@@ -21,7 +22,7 @@ export const ttfbRule = defineRule({
   description:
     'Measures server response time by checking how long until the first byte is received',
   category: 'perf',
-  weight: 15,
+  weight: 7,
   requiresRender: true,
   run: async (context: AuditContext) => {
     const { cwv } = context;
@@ -34,46 +35,25 @@ export const ttfbRule = defineRule({
       });
     }
 
-    if (ttfb < TTFB_GOOD) {
-      return pass('cwv-ttfb', `TTFB is ${ttfb}ms (good, under 800ms)`, {
-        metric: 'TTFB',
-        value: ttfb,
-        valueFormatted: `${ttfb}ms`,
-        threshold: {
-          good: TTFB_GOOD,
-          poor: TTFB_POOR,
-        },
-      });
+    const details = {
+      metric: 'TTFB',
+      value: ttfb,
+      valueFormatted: `${ttfb}ms`,
+      threshold: {
+        good: TTFB_GOOD,
+        poor: TTFB_POOR,
+      },
+    };
+    const sample = `TTFB is ${ttfb}ms, one sample from the render`;
+
+    if (ttfb <= TTFB_GOOD) {
+      return pass('cwv-ttfb', `${sample} (good, ${TTFB_GOOD}ms or less)`, details);
     }
 
     if (ttfb <= TTFB_POOR) {
-      return warn(
-        'cwv-ttfb',
-        `TTFB is ${ttfb}ms (needs improvement, should be under 800ms)`,
-        {
-          metric: 'TTFB',
-          value: ttfb,
-          valueFormatted: `${ttfb}ms`,
-          threshold: {
-            good: TTFB_GOOD,
-            poor: TTFB_POOR,
-          },
-        }
-      );
+      return warn('cwv-ttfb', `${sample} (needs improvement, should be ${TTFB_GOOD}ms or less)`, details);
     }
 
-    return fail(
-      'cwv-ttfb',
-      `TTFB is ${ttfb}ms (poor, should be under 800ms)`,
-      {
-        metric: 'TTFB',
-        value: ttfb,
-        valueFormatted: `${ttfb}ms`,
-        threshold: {
-          good: TTFB_GOOD,
-          poor: TTFB_POOR,
-        },
-      }
-    );
+    return fail('cwv-ttfb', `${sample} (poor, should be ${TTFB_GOOD}ms or less)`, details);
   },
 });

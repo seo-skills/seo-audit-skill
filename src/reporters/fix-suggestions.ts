@@ -65,7 +65,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'perf-cache-policy': 'Set Cache-Control headers with appropriate max-age; use immutable for versioned assets',
   'perf-minify-css': 'Minify CSS to remove whitespace and comments; use cssnano or lightningcss (external stylesheets are judged only when the run renders, with --render)',
   'perf-minify-js': 'Minify JavaScript to reduce payload; use terser or esbuild (external scripts are judged only when the run renders, with --render)',
-  'perf-response-time': 'Reduce server response time below 200ms; use CDN, optimize backend, enable caching',
+  'perf-response-time': 'Bring time to first byte to 800ms or less: cache pages, serve from a CDN near your visitors, and speed up the backend',
   'perf-http2': 'Enable HTTP/2 or HTTP/3 on your server or CDN for multiplexed requests and header compression; this is read only when the run renders (--render)',
   'perf-page-weight': 'Reduce total page weight below 3MB; compress images, minify code, lazy-load resources',
   'perf-js-file-size': 'Split large JavaScript bundles; use code splitting and tree shaking to reduce individual file sizes',

@@ -1,56 +1,57 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn, fail } from '../define-rule.js';
+import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
+import { TTFB_GOOD_MS, TTFB_POOR_MS } from './ttfb-thresholds.js';
 
-/**
- * Response time thresholds in milliseconds
- */
+const ID = 'perf-response-time';
+
+/** web.dev's TTFB bands (see ttfb-thresholds.ts): good at 800 ms or less, poor over 1800 ms */
 const THRESHOLDS = {
-  good: 500,
-  warning: 1000,
+  good: TTFB_GOOD_MS,
+  poor: TTFB_POOR_MS,
 };
 
 /**
- * Rule: Check page response time
+ * Rule: time to first byte of the page, without a render
  *
- * Response time (time to receive the HTML document) directly impacts
- * Time to First Byte (TTFB) and overall page load speed. Slow response
- * times indicate server-side performance issues, lack of caching, or
- * network latency.
+ * The fetch is timed from the request until the response headers arrive,
+ * redirects included: the quantity web.dev calls TTFB, as one sample from
+ * the network the audit ran on (not the field p75 web.dev's bands describe).
+ * When a render measured TTFB, cwv-ttfb scores it and this rule is not
+ * measured, so a slow server is counted once.
  */
 export const responseTimeRule = defineRule({
-  id: 'perf-response-time',
+  id: ID,
   name: 'Response Time',
-  description: 'Checks page response time against performance thresholds',
+  description: 'Time to first byte of the page when no render measured it: 800ms or less passes, over 1800ms fails (web.dev)',
   category: 'perf',
   weight: 7,
   run: (context: AuditContext) => {
     const responseTime = context.responseTime;
+    const rendered = context.cwv?.ttfb;
+
+    if (rendered !== undefined) {
+      return notMeasured(
+        ID,
+        `The render measured time to first byte (${rendered}ms); cwv-ttfb scores it`,
+        { responseTimeMs: responseTime, renderTtfbMs: rendered },
+        'not-applicable'
+      );
+    }
 
     const details: Record<string, unknown> = {
       responseTimeMs: responseTime,
       thresholds: THRESHOLDS,
     };
+    const sample = `${responseTime}ms, one sample from the network this audit ran on`;
 
-    if (responseTime > THRESHOLDS.warning) {
-      return fail(
-        'perf-response-time',
-        `Response time is ${responseTime}ms (threshold: ${THRESHOLDS.warning}ms) — consider server-side optimizations, caching, or a CDN`,
-        details
-      );
+    if (responseTime > THRESHOLDS.poor) {
+      return fail(ID, `Time to first byte was ${sample}: poor, over ${THRESHOLDS.poor}ms`, details);
     }
 
     if (responseTime > THRESHOLDS.good) {
-      return warn(
-        'perf-response-time',
-        `Response time is ${responseTime}ms (recommended: <${THRESHOLDS.good}ms) — may impact user experience`,
-        details
-      );
+      return warn(ID, `Time to first byte was ${sample}: needs improvement, over ${THRESHOLDS.good}ms`, details);
     }
 
-    return pass(
-      'perf-response-time',
-      `Response time is ${responseTime}ms — within optimal range`,
-      details
-    );
+    return pass(ID, `Time to first byte was ${sample}: good, ${THRESHOLDS.good}ms or less`, details);
   },
 });

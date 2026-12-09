@@ -244,7 +244,7 @@ Core Web Vitals measurements and static performance optimization hints.
 | `cwv-lcp` | Largest Contentful Paint (LCP) | 25 | warn/fail | Largest Contentful Paint: under 2.5s passes, over 4.0s fails. Details name the LCP element, its resource and the four sub-parts (requires render; not measured without --cwv) |
 | `cwv-cls` | Cumulative Layout Shift (CLS) | 25 | warn/fail | Cumulative Layout Shift: under 0.1 passes, over 0.25 fails. Details name the element the largest shift moved (requires render; not measured without --cwv) |
 | `cwv-inp` | Interaction to Next Paint (INP) | 20 | not measured | Interaction to Next Paint. Not scored: an audit has no real user input, and `--cwv --simulate-interaction` gives an indicative value only |
-| `cwv-ttfb` | Time to First Byte (TTFB) | 15 | warn/fail | Time to First Byte: under 800ms passes, over 1800ms fails (requires render; not measured without --cwv) |
+| `cwv-ttfb` | Time to First Byte (TTFB) | 7 | warn/fail | Time to First Byte: 800ms or less passes, over 1800ms fails (requires render; not measured without --cwv) |
 | `cwv-fcp` | First Contentful Paint (FCP) | 15 | warn/fail | First Contentful Paint: under 1.8s passes, over 3.0s fails (requires render; not measured without --cwv) |
 | `perf-dom-size` | DOM Size | 15 | warn/fail | Checks DOM node count, depth, and children |
 | `perf-css-file-size` | CSS File Size | 10 | warn/fail | Checks external CSS count and inline CSS size |
@@ -268,7 +268,7 @@ Core Web Vitals measurements and static performance optimization hints.
 | `perf-asset-cache-policy` | Static Asset Cache Policy | 6 | warn | Per-asset check: static CSS/JS/image/font responses can be reused from cache for at least 1 hour, by `Cache-Control` max-age or else `Expires` minus `Date` (requires render; not measured without --cwv) |
 | `perf-asset-compression` | Text Asset Compression | 6 | warn | Per-asset check: text-based assets over 2KB (decoded size from the render, else content-length) are served with gzip/Brotli (requires render; not measured without --cwv) |
 | `perf-image-encoding` | Efficient Image Encoding | 6 | warn/fail | Per-asset check: images transferred over 100KB (warn) or served in legacy BMP/TIFF formats (fail) (requires render; not measured without --cwv) |
-| `perf-response-time` | Response Time | 7 | warn/fail | Measures server response time for the page |
+| `perf-response-time` | Response Time | 7 | warn/fail | Time to first byte of the page without a render: 800ms or less passes, over 1800ms fails; not measured when a render measured it (`cwv-ttfb` scores it then) |
 | `perf-http2` | HTTP/2+ Support | 5 | warn | With `--render`, warns when an origin of the site serves 6 or more of the page's own static files over HTTP/1.1 (the desktop app, which reports no protocol, reads the `alt-svc` header instead). Not measured without a render (reason `not-requested`) |
 | `perf-page-weight` | Page Weight | 8 | warn/fail | Size of the HTML document: over 100KB warns, over 300KB fails |
 | `perf-js-file-size` | Inline JS Size | 5 | warn/fail | Total inline JavaScript in `<script>` tags without `src`: over 50KB warns, over 150KB fails |
@@ -284,7 +284,7 @@ Core Web Vitals measurements and static performance optimization hints.
 | LCP | < 2.5s | 2.5-4.0s | > 4.0s |
 | CLS | < 0.1 | 0.1-0.25 | > 0.25 |
 | INP (not scored) | < 200ms | 200-500ms | > 500ms |
-| TTFB | < 800ms | 800-1800ms | > 1800ms |
+| TTFB | ≤ 800ms | 800-1800ms | > 1800ms |
 | FCP | < 1.8s | 1.8-3.0s | > 3.0s |
 
 #### cwv-lcp / cwv-cls / cwv-inp / cwv-ttfb / cwv-fcp
@@ -363,6 +363,7 @@ Core Web Vitals measurements and static performance optimization hints.
 - **Fix:** Compress oversized images; re-encode BMP/TIFF as WebP or AVIF
 
 #### perf-response-time
+- **What it checks:** How long the page's fetch took to get the response headers back, redirects, DNS, connection and TLS included: the quantity web.dev calls time to first byte. Its bands are web.dev's and PageSpeed Insights', the same as `cwv-ttfb`: 800ms or less passes, over 800ms warns, over 1800ms fails. It is one sample from the network the audit ran on, not the field p75 the bands describe, so it can differ between runs. When a render measured TTFB, `cwv-ttfb` scores it and this rule is not measured (`not-applicable`), so a slow server costs points once; a `fail_ci` gate on this rule then passes, so gate `cwv-ttfb` on render runs.
 - **Fix:** Optimize server processing, enable caching, use CDN
 
 #### perf-http2

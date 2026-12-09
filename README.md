@@ -473,7 +473,7 @@ the launch checklist.
 | `cwv-lcp` | Largest Contentful Paint (<2.5s pass, >4s fail) |
 | `cwv-cls` | Cumulative Layout Shift (<0.1 pass, >0.25 fail) |
 | `cwv-inp` | Interaction to Next Paint (<200ms pass, >500ms fail) |
-| `cwv-ttfb` | Time to First Byte (<800ms pass, >1800ms fail) |
+| `cwv-ttfb` | Time to First Byte (≤800ms pass, >1800ms fail) |
 | `cwv-fcp` | First Contentful Paint (<1.8s pass, >3s fail) |
 | `perf-dom-size` | DOM under 800 nodes passes; over 1500 nodes fails |
 | `perf-css-file-size` | CSS files should be reasonably sized |
@@ -491,7 +491,7 @@ the launch checklist.
 | `perf-unused-css` | CSS loaded but unused, needs `--cwv` (advisory) |
 | `perf-lcp-subparts` | When LCP is slow, which of its four sub-parts takes the longest, needs `--cwv` (advisory) |
 | `perf-cls-unsized-image` | When CLS is high, whether an image without dimensions caused the largest shift, needs `--cwv` (advisory) |
-| `perf-response-time` | Response time under 500ms passes; over 1000ms warns |
+| `perf-response-time` | Time to first byte without a render: 800ms or less passes; over 1800ms fails |
 | `perf-http2` | Site should serve its own static files over HTTP/2 or HTTP/3 (with a render: the protocol each file arrived over) |
 | `perf-page-weight` | HTML document under 100KB passes; over 300KB warns |
 | `perf-js-file-size` | Total inline JavaScript under 50KB passes; over 150KB warns |

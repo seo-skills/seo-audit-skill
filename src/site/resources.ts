@@ -1,4 +1,4 @@
-import type { AssetInfo, ResourceLedger } from '../types.js';
+import type { AssetInfo, ResourceLedger, ResourceTypeTotals } from '../types.js';
 
 /**
  * Facts about the files a render downloaded, shared by the rules that judge
@@ -127,4 +127,212 @@ export function uninspectedRows(ledger: ResourceLedger | undefined): {
     suffix: ` among the first ${ledger.rows} resources (${ledger.droppedRows} more were counted, not inspected)`,
     details: { rowsNotInspected: ledger.droppedRows },
   };
+}
+
+// --- The stored summary -------------------------------------------------
+
+/** URLs in the stored summary are cut to this many characters */
+export const STORED_URL_CHARS = 512;
+
+/** The stored summary stays under this many bytes of JSON, inside the 1 MiB extras section cap */
+export const RESOURCE_SUMMARY_BUDGET_BYTES = 900_000;
+
+function isSuccess(asset: AssetInfo): boolean {
+  return asset.statusCode >= 200 && asset.statusCode < 300;
+}
+
+/** Why a file is listed in the stored summary */
+export type ResourceFlag =
+  | 'error-status'
+  | 'redirected'
+  | 'over-2mb'
+  | 'uncompressed'
+  | 'short-cache'
+  | 'private-cache'
+  | 'http1';
+
+/**
+ * What the resource rules would report about one file.
+ *
+ * @param asset - One row of the page's ledger
+ * @param now - When the render ran
+ */
+export function resourceFlags(asset: AssetInfo, now?: number): ResourceFlag[] {
+  const flags: ResourceFlag[] = [];
+  if (asset.statusCode >= 400) flags.push('error-status');
+  if (asset.redirectChain.length > 0) flags.push('redirected');
+  const size = decodedSize(asset);
+  if (GOOGLEBOT_LIMITED_TYPES.has(asset.resourceType) && size !== null && size > GOOGLEBOT_FILE_LIMIT_BYTES) {
+    flags.push('over-2mb');
+  }
+  if (isSuccess(asset)) {
+    if (isTextAsset(asset) && !isCompressed(asset) && size !== null && size > MIN_COMPRESSIBLE_BYTES) {
+      flags.push('uncompressed');
+    }
+    if (STATIC_TYPES.has(asset.resourceType)) {
+      if (cacheLifetimeSeconds(asset, now) < MIN_CACHE_LIFETIME_SECONDS) flags.push('short-cache');
+      if (isPrivateCache(asset)) flags.push('private-cache');
+      if (asset.protocol === 'http/1.1' || asset.protocol === 'http/1.0') flags.push('http1');
+    }
+  }
+  return flags;
+}
+
+/** One page's render, as the summary reads it */
+export interface ResourcePage {
+  url: string;
+  ledger?: ResourceLedger;
+  assets?: AssetInfo[];
+}
+
+/** One page's totals in the stored summary */
+export interface StoredPageResources extends ResourceTypeTotals {
+  url: string;
+  failedRequests: number;
+  /** Rows past the per-page cap, counted in the totals but not flagged */
+  droppedRows: number;
+}
+
+/** One flagged file in the stored summary, listed once however many pages load it */
+export interface StoredFlaggedResource {
+  url: string;
+  type: string;
+  status: number;
+  transferBytes?: number;
+  decodedBytes?: number;
+  protocol?: string;
+  flags: ResourceFlag[];
+  /** Pages that loaded it, and the first of them */
+  pages: number;
+  firstPage: string;
+}
+
+/**
+ * The audit's resource summary, as stored in `extras.resources`: audit-wide
+ * totals first, then each page's totals, then flagged files, until the byte
+ * budget is spent. What did not fit is counted, never silently lost.
+ */
+export interface StoredResources {
+  /** Pages whose render reported a ledger */
+  pages: number;
+  totals: ResourceTypeTotals;
+  byType: Record<string, ResourceTypeTotals>;
+  failedRequests: number;
+  pageTotals: StoredPageResources[];
+  flagged: StoredFlaggedResource[];
+  /**
+   * Page rows left out, and flagged rows left out (a file left out counts
+   * once for each page that loaded it)
+   */
+  dropped: { pageTotals: number; flagged: number };
+  budgetBytes: number;
+}
+
+function cut(url: string): string {
+  return url.length > STORED_URL_CHARS ? url.slice(0, STORED_URL_CHARS) : url;
+}
+
+function jsonBytes(value: unknown): number {
+  return Buffer.byteLength(JSON.stringify(value), 'utf8');
+}
+
+function addTotals(into: ResourceTypeTotals, from: ResourceTypeTotals): void {
+  into.requests += from.requests;
+  into.transferBytes += from.transferBytes;
+  into.decodedBytes += from.decodedBytes;
+}
+
+/**
+ * Build the stored summary of every page's ledger, within a byte budget.
+ *
+ * Flagged files are collected by URL so a stylesheet every page loads is one
+ * entry; once the budget is spent, files not yet listed are only counted, so
+ * memory stays bounded however many pages the crawl had.
+ *
+ * @param pages - Each audited page with its render's ledger and rows
+ * @param options.budgetBytes - Serialized size the summary must stay under
+ * @param options.now - When the run started, for cache lifetimes
+ * @returns The summary, or undefined when no page reported a ledger
+ */
+export function summarizeResources(
+  pages: Iterable<ResourcePage>,
+  options: { budgetBytes?: number; now?: number } = {}
+): StoredResources | undefined {
+  const budgetBytes = options.budgetBytes ?? RESOURCE_SUMMARY_BUDGET_BYTES;
+  const measured = [...pages].filter((page): page is ResourcePage & { ledger: ResourceLedger } => page.ledger !== undefined);
+  if (measured.length === 0) return undefined;
+
+  const summary: StoredResources = {
+    pages: measured.length,
+    totals: { requests: 0, transferBytes: 0, decodedBytes: 0 },
+    byType: {},
+    failedRequests: 0,
+    pageTotals: [],
+    flagged: [],
+    dropped: { pageTotals: 0, flagged: 0 },
+    budgetBytes,
+  };
+  for (const { ledger } of measured) {
+    addTotals(summary.totals, ledger.totals);
+    summary.failedRequests += ledger.failedRequests;
+    for (const [type, totals] of Object.entries(ledger.byType)) {
+      addTotals((summary.byType[type] ??= { requests: 0, transferBytes: 0, decodedBytes: 0 }), totals);
+    }
+  }
+
+  // Room left once the fixed part is written; the drop counts are written as
+  // the largest numbers they could be, so filling in the real ones never
+  // pushes the summary over
+  const reserve = jsonBytes({ pageTotals: measured.length, flagged: Number.MAX_SAFE_INTEGER });
+  let used = jsonBytes(summary) + reserve;
+
+  for (const page of measured) {
+    const row: StoredPageResources = {
+      url: cut(page.url),
+      ...page.ledger.totals,
+      failedRequests: page.ledger.failedRequests,
+      droppedRows: page.ledger.droppedRows,
+    };
+    const size = jsonBytes(row) + 1;
+    if (used + size > budgetBytes) {
+      summary.dropped.pageTotals++;
+      continue;
+    }
+    summary.pageTotals.push(row);
+    used += size;
+  }
+
+  const byUrl = new Map<string, StoredFlaggedResource>();
+  for (const page of measured) {
+    for (const asset of page.assets ?? []) {
+      const known = byUrl.get(asset.url);
+      if (known) {
+        known.pages++;
+        continue;
+      }
+      const flags = resourceFlags(asset, options.now);
+      if (flags.length === 0) continue;
+      const entry: StoredFlaggedResource = {
+        url: cut(asset.url),
+        type: asset.resourceType,
+        status: asset.statusCode,
+        ...(asset.transferBytes !== undefined && { transferBytes: asset.transferBytes }),
+        ...(asset.decodedBytes !== undefined && { decodedBytes: asset.decodedBytes }),
+        ...(asset.protocol && { protocol: asset.protocol }),
+        flags,
+        pages: 1,
+        firstPage: cut(page.url),
+      };
+      // Page counts can grow after an entry is written: leave room for them
+      const size = jsonBytes(entry) + 1 + String(measured.length).length;
+      if (used + size > budgetBytes) {
+        summary.dropped.flagged++;
+        continue;
+      }
+      byUrl.set(asset.url, entry);
+      summary.flagged.push(entry);
+      used += size;
+    }
+  }
+  return summary;
 }

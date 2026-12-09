@@ -23,6 +23,7 @@ import { collectIgnoredFindings } from '../rules/overrides.js';
 import { coverageLine } from './coverage-line.js';
 import { brokenExternalSection } from './external-links-section.js';
 import type { LinkScoreSummary } from '../site/link-score.js';
+import type { StoredResources } from '../site/resources.js';
 import { customResults, customSearchRows } from './custom-section.js';
 import { AUDIT_SCHEMA_VERSION } from '../types.js';
 import type { AuditResult } from '../types.js';
@@ -156,6 +157,9 @@ export const MAX_ISSUES = 150;
 const MAX_EXTRACTION_PAGES = 20;
 const MAX_EXTRACTION_VALUES = 5;
 const MAX_EXTRACTION_VALUE_CHARS = 200;
+
+/** Flagged files listed in the resources block; `--format json` has the stored list */
+const MAX_FLAGGED_RESOURCES = 15;
 
 function clipValue(value: string): string {
   return value.length > MAX_EXTRACTION_VALUE_CHARS ? `${value.slice(0, MAX_EXTRACTION_VALUE_CHARS)}…` : value;
@@ -375,6 +379,33 @@ export function renderLlmReport(result: AuditResult, prettyPrint = false, maxIss
       lines.push(`${t2}<weakest-indexable>${wrapUntrusted(list(linkSummary.lowestIndexable), nonce)}</weakest-indexable>${nl}`);
     }
     lines.push(`${t1}</link-score>${nl}`);
+  }
+  // What the render downloaded: a measurement, not a finding
+  const resources = result.extras?.resources as StoredResources | undefined;
+  if (resources && resources.totals) {
+    const kib = (bytes: number) => Math.round(bytes / 1024);
+    const types = Object.entries(resources.byType)
+      .sort((a, b) => b[1].transferBytes - a[1].transferBytes)
+      .slice(0, 6)
+      .map(([type, t]) => `${type} ${kib(t.transferBytes)} KiB in ${t.requests}`)
+      .join('; ');
+    lines.push(
+      `${t1}<resources pages="${resources.pages}" requests="${resources.totals.requests}" ` +
+        `transfer-kib="${kib(resources.totals.transferBytes)}" decoded-kib="${kib(resources.totals.decodedBytes)}" ` +
+        `failed="${resources.failedRequests}">${nl}`
+    );
+    if (types) lines.push(`${t2}<by-type>${types}</by-type>${nl}`);
+    if (resources.flagged.length > 0) {
+      const shown = resources.flagged.slice(0, MAX_FLAGGED_RESOURCES);
+      const list = shown.map((f) => `${f.url} [${f.flags.join(', ')}]${f.pages > 1 ? ` on ${f.pages} pages` : ''}`).join('\n');
+      // Listed files past this block's cap, and rows the stored summary had no room for
+      const omitted = resources.flagged.length - shown.length + resources.dropped.flagged;
+      lines.push(
+        `${t2}<flagged-files count="${resources.flagged.length}"${omitted > 0 ? ` omitted="${omitted}"` : ''}>` +
+          `${wrapUntrusted(list, nonce)}</flagged-files>${nl}`
+      );
+    }
+    lines.push(`${t1}</resources>${nl}`);
   }
   // Hidden by `[rules.override]`. Named so an agent never mistakes a finding
   // the team chose to hide for one the audit did not raise.

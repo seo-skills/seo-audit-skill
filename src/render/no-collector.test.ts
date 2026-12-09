@@ -134,6 +134,10 @@ describe('a render that reports no network facts', () => {
       expect(find(id), id).toMatchObject({ status: 'not-measured', reason: 'unsupported' });
     }
   });
+
+  it('stores no resource summary', () => {
+    expect(result.extras?.['resources']).toBeUndefined();
+  });
 });
 
 describe('a stored crawl scored again by analyze', () => {

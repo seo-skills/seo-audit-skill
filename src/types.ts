@@ -3,6 +3,7 @@ import type { RobotsSnapshot, RobotsTxtOutcome } from './crawler/robots.js';
 import type { UrlService } from './net/url-service.js';
 import type { ExternalLinkCheck, ExternalLinksExtras } from './site/external-links.js';
 import type { CodeCoverage } from './render/coverage.js';
+import type { StoredResources } from './site/resources.js';
 import type { LinkScoreSummary } from './site/link-score.js';
 import type { CustomResults } from './custom/custom-checks.js';
 
@@ -1419,6 +1420,8 @@ export interface AuditExtras {
   linkScoreSummary?: LinkScoreSummary;
   /** Results of `[[custom.search]]` and `[[custom.extract]]` */
   custom?: CustomResults;
+  /** What the render downloaded: totals, per-page totals and flagged files (render runs only) */
+  resources?: StoredResources;
   /** A section that exceeded its size cap, replaced by this marker */
   [section: string]: unknown;
 }

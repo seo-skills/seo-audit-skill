@@ -118,6 +118,13 @@ describe('NetworkLedger', () => {
     expect(ledger.result(1).ledger.totals.requests).toBe(3);
   });
 
+  it('does not count a failed CORS preflight as a failure of its own', () => {
+    const ledger = new NetworkLedger();
+    load(ledger, '1', 'https://api.example.net/data', 'Preflight', { fail: true });
+    load(ledger, '2', 'https://api.example.net/data', 'Fetch', { fail: true });
+    expect(ledger.result(1).ledger.failedRequests).toBe(1);
+  });
+
   it('keeps the larger counts when one URL is requested twice (a preload, then its use)', () => {
     const ledger = new NetworkLedger();
     load(ledger, '1', 'https://example.com/app.js', 'Other', { encoded: 64_000, chunks: [] });

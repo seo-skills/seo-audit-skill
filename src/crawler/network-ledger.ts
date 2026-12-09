@@ -190,10 +190,13 @@ export class NetworkLedger {
         document = { url: entry.url, ...facts };
         continue;
       }
+      // Playwright never reports CORS preflights: they are neither rows the
+      // collector dropped nor failures of their own (a failed preflight fails
+      // the request it guarded, which is counted)
+      if (entry.type === 'preflight') continue;
       // As the diagnostics count them: a frame's document reports its own status
       if (entry.failed || (entry.status !== undefined && entry.status >= 400 && entry.type !== 'document')) failedRequests++;
-      // The asset collector never sees CORS preflights, so they are not rows it dropped
-      if (entry.status !== undefined && entry.type !== 'document' && entry.type !== 'preflight') respondedSubresources++;
+      if (entry.status !== undefined && entry.type !== 'document') respondedSubresources++;
       // One URL requested twice (a preload, then its use from the preload
       // cache) splits its bytes between the requests: keep the larger counts
       byUrl.set(entry.url, mergeFacts(byUrl.get(entry.url), facts));

@@ -5,8 +5,6 @@ import { isSameUrl, lookupPage, resolveCanonical } from './site-page-utils.js';
 /**
  * Rule: Canonical Points To Disallowed URL
  *
- * Reference hint: indexability/canonical-points-to-a-disallowed-url
- *
  * A canonical tag delegates indexing to its target, but a robots.txt
  * disallow tells crawlers not to fetch that target at all — so the canonical
  * signal on this page may never be seen, and the disallowed URL cannot be

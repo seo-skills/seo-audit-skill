@@ -1,9 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail } from '../define-rule.js';
 
-// Reference hints: international/has-conflicting-outgoing-hreflang-annotations,
-// international/has-multiple-self-referencing-hreflang-annotations
-
 /**
  * Rule: Conflicting Hreflang Annotations
  *

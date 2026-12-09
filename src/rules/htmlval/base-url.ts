@@ -10,7 +10,6 @@ import { defineRule, pass, warn, fail } from '../define-rule.js';
  * ones are invalid, and conflicting ones leave the effective base
  * ambiguous.
  */
-// Reference hints: indexability/base-url-malformed-or-empty,
 // indexability/multiple-base-urls, indexability/multiple-mismatched-base-urls
 
 const ABSOLUTE_SCHEME_PATTERN = /^[a-zA-Z][a-zA-Z0-9+.-]*:/;

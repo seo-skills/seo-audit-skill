@@ -1,8 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
 
-// Reference hint: xml-sitemaps/canonicalized-url-in-xml-sitemaps
-
 /** How many offending URLs to list in details before truncating. */
 const MAX_LISTED = 10;
 

@@ -1,8 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 
-// Reference hint: redirects/redirected-page-resource-urls
-
 /** Maximum number of chained resources listed in the result details */
 const MAX_LISTED = 20;
 

@@ -1,8 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail } from '../define-rule.js';
 
-// Reference hint: international/has-outgoing-hreflang-annotations-using-relative-urls
-
 /** Hreflang targets must be fully qualified absolute URLs with a scheme */
 const ABSOLUTE_URL_PATTERN = /^https?:\/\//i;
 

@@ -2,8 +2,6 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { DOCUMENT_TITLE } from '../document-title.js';
 
-// Reference hint: on-page/title-and-meta-description-are-the-same
-
 /**
  * Normalize text for comparison: lowercase, collapse whitespace, trim
  */

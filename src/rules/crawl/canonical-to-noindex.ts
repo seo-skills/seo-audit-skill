@@ -5,8 +5,6 @@ import { isSameUrl, lookupPage, resolveCanonical } from './site-page-utils.js';
 /**
  * Rule: Canonical Points To Noindex URL
  *
- * Reference hint: indexability/canonical-points-to-a-noindex-url
- *
  * A canonical tag tells search engines to index the target instead of this
  * page. When that target is itself noindex, the two signals contradict each
  * other: this page delegates its indexing to a URL that asks not to be

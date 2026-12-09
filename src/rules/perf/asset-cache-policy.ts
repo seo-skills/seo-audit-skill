@@ -1,8 +1,6 @@
 import type { AssetInfo, AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 
-// Reference hint: performance/serve-static-assets-with-an-efficient-cache-policy
-
 /**
  * Thresholds for the per-asset cache policy check
  */

@@ -1,8 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 
-// Reference hint: indexability/url-contains-a-form-with-a-get-method
-
 /**
  * Rule: Detect forms that use the GET method
  *

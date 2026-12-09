@@ -2,7 +2,6 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
 import { pageStatus } from '../../site/groups.js';
 
-// Reference hint: international/has-outgoing-hreflang-annotations-to-broken-urls
 /**
  * Rule: Hreflang to Broken URLs
  *

@@ -3,7 +3,7 @@ import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 import { compareAttribute } from './utils/compare-dom.js';
 
 /**
- * Rule: Meta Description Modified by JavaScript
+ * Rule: Meta Description Changed After Rendering
  *
  * Detects when the meta description content attribute is changed by JavaScript.
  * Search engines may use the raw HTML description for snippets. If JavaScript
@@ -11,7 +11,7 @@ import { compareAttribute } from './utils/compare-dom.js';
  */
 export const descriptionModifiedRule = defineRule({
   id: 'js-description-modified',
-  name: 'Meta Description Modified by JavaScript',
+  name: 'Meta Description Changed After Rendering',
   description: 'Checks if the meta description is modified by JavaScript execution',
   category: 'js',
   weight: 7,

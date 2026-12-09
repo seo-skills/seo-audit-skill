@@ -2,8 +2,6 @@ import type { AssetInfo, AuditContext, RuleResult } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 import { assetContentLength, partitionBySizeKnown, unsizedReason } from './asset-size.js';
 
-// Reference hint: performance/minify-javascript
-
 /**
  * Thresholds for inline JavaScript minification check
  */

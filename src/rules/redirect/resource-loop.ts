@@ -1,9 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
 
-// Reference hint: redirects/page-resource-url-redirects-back-to-itself
-// Reference hint: redirects/page-resource-url-is-part-of-a-chained-redirect-loop
-
 /** Maximum number of looping resources listed in the result details */
 const MAX_LISTED = 20;
 

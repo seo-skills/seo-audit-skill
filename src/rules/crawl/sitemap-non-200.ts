@@ -2,12 +2,6 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
 import { pageStatus } from '../../site/groups.js';
 
-// Reference hint: xml-sitemaps/error-5xx-url-in-xml-sitemaps
-// Reference hint: xml-sitemaps/not-found-4xx-url-in-xml-sitemaps
-// Reference hint: xml-sitemaps/forbidden-403-url-in-xml-sitemaps
-// Reference hint: xml-sitemaps/redirect-3xx-url-in-xml-sitemaps
-// Reference hint: xml-sitemaps/timed-out-url-in-xml-sitemaps
-
 /** How many offending URLs to list in details before truncating. */
 const MAX_LISTED = 10;
 

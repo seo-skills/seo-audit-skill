@@ -363,15 +363,23 @@ Playwright's `addInitScript` uses. It describes the LCP element as the page
 reported it, splits LCP into its four sub-parts and records the largest layout
 shift's cause, which `perf-lcp-hints`, `perf-lazy-above-fold`,
 `perf-lcp-subparts` and `perf-cls-unsized-image` read. If the collector cannot
-be installed (the debugger is already attached, or the `web-vitals` build is
-missing from the package), the window falls back to reading the page's
-performance entries after load: LCP, CLS, FCP and TTFB values only, so those
-four rules keep their no-render behaviour or report not measured.
+be installed (a DevTools call fails or takes longer than 5 seconds, or the
+`web-vitals` build is missing from the package), the window falls back to
+reading the page's performance entries after load: LCP, CLS, FCP and TTFB
+values only, so those four rules keep their no-render behaviour or report not
+measured.
 
-The collector path builds (`npm run electron:build`) and is covered by tests
-of the shared code, but it has not yet been checked in a packaged, signed app.
-Until that check is done, do not rely on the desktop app for the LCP element,
-the LCP sub-parts or the layout-shift cause.
+The hidden window loads `about:blank` before it sets its 1280x720 viewport and
+installs the collector. A new window has no renderer until its first
+navigation, and on a window without one Electron 40 crashes the main process
+when emulation is set, and never answers the collector's `Page.enable`.
+
+The collector path was checked on 2026-12-09 in a packaged app signed with the
+Developer ID Application certificate (not notarized). On two local test sites,
+an 11-page crawl and a 3-page crawl with Core Web Vitals on, the LCP element,
+the LCP sub-parts and the layout-shift cause it stored matched a CLI render of
+the same pages, and so did the verdicts and messages of `cwv-lcp`, `cwv-cls`,
+`perf-lcp-subparts` and `perf-cls-unsized-image`.
 
 The trade-off is reach. A `BrowserWindow` cannot emulate a mobile viewport or
 drive a synthetic interaction, so the desktop build reports `mobileParity` and

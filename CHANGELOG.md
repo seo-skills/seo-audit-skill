@@ -17,8 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `cwv-lcp` details carry the element, its resource and the four parts;
   `cwv-cls` details name the element the largest shift moved, and both name
   the element in a warning or failure message. The desktop app installs the
-  same collector in its hidden window; that path is not yet confirmed in a
-  packaged app (see `docs/ELECTRON-APP.md`). The JSON schema version is 7.
+  same collector in its hidden window. The JSON schema version is 7.
 - **`perf-lcp-subparts`**, an advisory rule: when LCP is over 2.5s and one of
   its four sub-parts is over 500ms, it names the largest, so you know whether
   to work on the server, finding the image, downloading it or drawing it.

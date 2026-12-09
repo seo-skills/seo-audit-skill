@@ -68,9 +68,7 @@ element, and their details carry the LCP sub-parts and the largest shift.
   and `clsShift` (the largest shift and what it moved). The same readings are
   in the details of `cwv-lcp`, `cwv-cls` and the rules above, and in the
   exported `CoreWebVitals` type.
-- **The desktop app** installs the same in-page collector, but this has not
-  yet been checked in a packaged, signed app. Until it has, do not rely on the
-  desktop app for the LCP element, the sub-parts or the shift cause (see
+- **The desktop app** installs the same in-page collector (see
   [How to run and package the desktop app](./ELECTRON-APP.md)). The desktop
   app has no phone render, so its phone checks keep reading the source.
 

@@ -3,6 +3,7 @@ import { createTestContext } from '../test-context.js';
 import { evaluateGate } from '../../gate.js';
 import type { RuleResult } from '../../types.js';
 import { hstsRule } from './hsts.js';
+import { xContentTypeRule } from './x-content-type.js';
 
 /** The exit code of a run with one result and fail_ci on its rule */
 function gateExit(result: RuleResult): number {
@@ -50,5 +51,13 @@ describe('security-hsts', () => {
     expect(short.status).toBe('warn');
     const year = await hstsRule.run(page('https://example.com/', { 'strict-transport-security': 'max-age=31536000' }));
     expect(year.status).toBe('pass');
+  });
+});
+
+describe('security-x-content-type-options (advisory)', () => {
+  it('reports a missing nosniff without moving the score', async () => {
+    const result = await xContentTypeRule.run(createTestContext('<html></html>'));
+    expect(result.status).toBe('fail');
+    expect(xContentTypeRule.advisory).toBe(true);
   });
 });

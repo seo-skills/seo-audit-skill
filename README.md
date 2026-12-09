@@ -572,7 +572,7 @@ the launch checklist.
 | `security-hsts` | Strict-Transport-Security header |
 | `security-csp` | Content-Security-Policy header |
 | `security-x-frame-options` | X-Frame-Options header |
-| `security-x-content-type-options` | X-Content-Type-Options: nosniff |
+| `security-x-content-type-options` | X-Content-Type-Options: nosniff (advisory) |
 | `security-external-links` | External target="_blank" links have noopener/noreferrer |
 | `security-form-https` | Form actions use HTTPS |
 | `security-mixed-content` | No HTTP resources on HTTPS pages |

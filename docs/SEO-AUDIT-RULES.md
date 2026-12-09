@@ -566,7 +566,7 @@ Validates HTTPS, security headers, mixed content, SSL, and leaked secrets.
 | `security-hsts` | HSTS Header | 6 | warn/fail | Checks Strict-Transport-Security on HTTPS pages: missing fails, max-age under a year warns; not measured on HTTP pages (`security-https` reports them) |
 | `security-csp` | Content-Security-Policy | 4 | warn | Checks Content-Security-Policy header |
 | `security-x-frame-options` | X-Frame-Options | 5 | warn/fail | Checks X-Frame-Options header |
-| `security-x-content-type-options` | X-Content-Type-Options | 4 | fail | Checks X-Content-Type-Options: nosniff |
+| `security-x-content-type-options` | X-Content-Type-Options | 4 (advisory) | fail | Checks X-Content-Type-Options: nosniff |
 | `security-external-links` | External Link Security | 3 | warn | Checks target="_blank" has noopener/noreferrer |
 | `security-form-https` | Form HTTPS | 5 | warn/fail | Flags forms that submit to an insecure http:// URL |
 | `security-mixed-content` | Mixed Content | 8 | warn/fail | Flags http:// subresources loaded by an HTTPS page |
@@ -603,6 +603,7 @@ Validates HTTPS, security headers, mixed content, SSL, and leaked secrets.
 - **Fix:** Add `X-Frame-Options: DENY` or `SAMEORIGIN` to prevent clickjacking.
 
 #### security-x-content-type-options
+- **What it checks:** The page's `X-Content-Type-Options` header is `nosniff`; missing or another value fails. Advisory: the harm needs files served with the wrong MIME type (often user uploads), which one page cannot show, and Lighthouse has no audit for it.
 - **Fix:** Add `X-Content-Type-Options: nosniff` to prevent MIME sniffing.
 
 #### security-external-links

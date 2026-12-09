@@ -270,6 +270,10 @@ the page it follows:
   (`not-applicable`), where it warned: browsers ignore the header there, and
   `security-https` already reports the page. HTTPS pages are judged as
   before.
+- **`security-x-content-type-options` is advisory.** A missing `nosniff`
+  still fails and is listed, but moves no score: its harm needs files served
+  with the wrong MIME type, which one page cannot show, and Lighthouse has
+  no audit for it. A `fail_ci` gate on it still trips on a failure.
 
 - **Measured on 8 recorded sites with renders, 80 pages, against 11.0.** The sites were
   WordPress, Shopify, Next.js and documentation sites, plus Arabic, Japanese

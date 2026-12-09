@@ -89,10 +89,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   after redirects. So do the checks of the page's protocol, host or origin:
   `security-https`, `security-hsts`, `security-mixed-content`,
   `security-form-https`, `security-password-http`, `security-cookie-flags`,
-  `security-ssl-expiry` and `security-ssl-protocol`, and the files looked for
-  on the site (`technical-sitemap-exists`, `technical-sitemap-valid`,
-  `technical-404-page`, `geo-well-known`, `geo-agents-md`,
-  `geo-markdown-page`, `geo-markdown-response`, `geo-rsl-license`). Relative
+  `security-ssl-expiry` and `security-ssl-protocol`, and `geo-markdown-page`,
+  which asks for the page's own Markdown version. The files that belong to
+  the whole site (`technical-sitemap-exists`, `technical-sitemap-valid`,
+  `crawl-sitemap-domain`, `technical-404-page`, `geo-well-known`,
+  `geo-agents-md`, `geo-markdown-response`, `geo-rsl-license`) are looked for
+  on the run's site, the origin its robots.txt was read from: where a start
+  URL lands on its `www.` or `https` form, and never the host of a page the
+  crawl reached through a redirect to another host. Relative
   links, images, canonicals, hreflang and pagination URLs resolve against the
   final URL and the page's `<base href>`; links a `<base href>` on another
   origin resolves are external. Rules about the URL itself (`url-*`) still
@@ -132,6 +136,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   URL requested: `Disallow: /x/` keeps out `/x/`, not `/x`. Two forms that
   both answer 2xx with different content still depend on order: the first
   fetched is audited.
+- **A redirect walk asks again with GET when HEAD fails.** Each hop of a
+  link's redirect chain was a HEAD, so a server that refused HEAD (a 405, or
+  a 404 to HEAD alone) ended the walk at that hop. Each hop is now the URL's
+  first-response check, shared with the crawl's link-form and sitemap checks:
+  HEAD, then GET when HEAD fails. `links-redirect-chains` can report more or
+  longer chains on such servers, such as login links that redirect several
+  times.
 - **A crawl checks sitemap URLs it did not reach.** After the pages, `audit
   --crawl` asks each sitemap URL on the crawl's origin that it did not
   request, allowed by `include`, `exclude` and robots.txt, for its first

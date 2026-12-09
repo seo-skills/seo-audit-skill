@@ -66,8 +66,11 @@ reading. These can change:
   `https://` passes `security-https`, `security-hsts`,
   `security-mixed-content`, `security-form-https`, `security-password-http`,
   `security-cookie-flags` and the certificate checks on the host that served
-  it, and the sitemap, 404 and well-known file checks look on that origin.
-  Whether the `http://` URL redirects at all is still
+  it. The checks for files the whole site has (sitemap, 404 page,
+  well-known files, `AGENTS.md`, Markdown at the root, the robots.txt
+  license) look on the run's site, the origin its robots.txt was read from:
+  the landing origin above, and never the host of a page the crawl reached
+  through a redirect to another host. Whether the `http://` URL redirects at all is still
   `security-https-redirect`'s question. The `url-*` rules keep reading the
   URL that was requested.
 - **One robots.txt reading per run.** The crawl, the robots and sitemap
@@ -111,6 +114,9 @@ reading. These can change:
 
 ## Behaviour that changed without breaking anything
 
+- **A redirect walk asks again with GET when HEAD fails.** A server that
+  refuses HEAD no longer ends a link's redirect chain early, so
+  `links-redirect-chains` can report more or longer chains on such servers.
 - **New advisory rule `url-parameter-order`** names URLs the page writes with
   the same query parameters in more than one order. It is reported and never
   moves the score. The rule count is one higher.

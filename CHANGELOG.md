@@ -13,7 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   change moves only the verdicts it means to: record a site's responses once,
   replay them through two builds with no network, and compare the two
   reports with `scripts/verdict-diff.mjs`. Its header has the steps;
-  `src/net/replay.ts` explains the recordings.
+  `src/net/replay.ts` explains the recordings. Rendered runs replay too; the
+  diff then leaves out the rules a played-back render cannot judge (timing,
+  protocol, transfer and `content-length` sizes, file redirects) and says
+  which.
 
 ## [8.1.1] - 2026-12-20
 

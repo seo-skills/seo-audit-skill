@@ -44,9 +44,29 @@
  * they differ between any two runs. They never cause a refusal. They are
  * compared by method, origin and path (query dropped), counted per run and
  * listed by side; their effect on a rule shows as that rule being unstable.
- * Misses that only one side has are listed apart. When a run rendered pages
- * under replay, the timing rules (`cwv-*`, `perf-response-time`) are left
- * out: a replayed render has no real timing.
+ * Misses that only one side has are listed apart.
+ *
+ * Rules left out. A run whose manifest says it rendered pages (`render`) has
+ * no real timing, so the timing rules are left out: `cwv-*`,
+ * `perf-response-time`, and `perf-lcp-subparts` and `perf-cls-unsized-image`,
+ * which read the same LCP and layout-shift entries. When the render was played
+ * back (`mode` "playback"), the browser's answers came from the recorded HAR,
+ * and these are left out too:
+ *   - `perf-http2`: the browser reports every played-back response as
+ *     HTTP/1.1;
+ *   - `perf-download-weight`: playback serves the recorded body already
+ *     decoded, so a transfer size is the decoded size plus headers;
+ *   - `perf-asset-compression`, `perf-minify-css`, `perf-minify-js`,
+ *     `perf-image-encoding`, `images-oversized-delivery`: they read a file's
+ *     `content-length`, and playback adds one, the decoded size, to every file
+ *     recorded without it;
+ *   - `redirect-resource-chain`, `redirect-resource-broken`,
+ *     `redirect-resource-loop`: playback follows a file's recorded redirect
+ *     itself and answers with the final response, so the render sees no hop;
+ *   - `js-failed-requests`, when any run has render misses: playback aborts a
+ *     request it has no answer for, and that counts as a failed request.
+ * Compare these on live runs. The output names each group left out and why,
+ * and marks their entries in the gate.
  *
  * Output, in order: the per-rule summary (pages that moved worse, better,
  * changed without a direction, unstable, and present on one side only), the
@@ -100,7 +120,57 @@ class Refusal extends Error {}
 
 const TRACKING_EXACT = new Set(['gclid', 'fbclid', '_ga']);
 const TRACKING_PREFIXES = ['utm_', 'mc_'];
-const TIMING_RULE = /^(cwv-|perf-response-time$)/;
+/**
+ * Rules a replayed render cannot judge; see "Rules left out" in the header.
+ * `when` is what the runs' manifests must show: a render under replay, a
+ * render played back, or a played-back render with render misses.
+ */
+const LEFT_OUT = [
+  {
+    when: 'render',
+    test: (ruleId) => /^cwv-/.test(ruleId) || ['perf-response-time', 'perf-lcp-subparts', 'perf-cls-unsized-image'].includes(ruleId),
+    label: 'timing rules (cwv-*, perf-response-time, perf-lcp-subparts, perf-cls-unsized-image)',
+    reason: 'a replayed render has no real timing',
+  },
+  {
+    when: 'playback',
+    ids: ['perf-http2'],
+    reason: 'the browser reports every played-back response as HTTP/1.1',
+  },
+  {
+    when: 'playback',
+    ids: ['perf-download-weight'],
+    reason: 'playback serves recorded bodies already decoded, so transfer sizes are decoded sizes plus headers',
+  },
+  {
+    when: 'playback',
+    ids: ['perf-asset-compression', 'perf-minify-css', 'perf-minify-js', 'perf-image-encoding', 'images-oversized-delivery'],
+    reason: 'they read content-length, and playback adds one (the decoded size) to every file recorded without it',
+  },
+  {
+    when: 'playback',
+    ids: ['redirect-resource-chain', 'redirect-resource-broken', 'redirect-resource-loop'],
+    reason: "playback follows a file's recorded redirect itself and answers with the final response, so the render sees no hop",
+  },
+  {
+    when: 'render-miss',
+    ids: ['js-failed-requests'],
+    reason: 'playback aborts each request its recording lacks, and those count as failed requests',
+  },
+].map((group) => ({ test: (ruleId) => group.ids.includes(ruleId), label: group.ids?.join(', '), ...group }));
+
+/** The groups of `LEFT_OUT` that apply to these runs */
+function leftOutGroups(runs) {
+  const manifests = runs.map((run) => run.manifest).filter(Boolean);
+  const rendered = manifests.filter((manifest) => manifest.render);
+  const played = rendered.filter((manifest) => manifest.mode === 'playback');
+  const applies = {
+    render: rendered.length > 0,
+    playback: played.length > 0,
+    'render-miss': played.some((manifest) => manifest.renderMisses.length > 0),
+  };
+  return LEFT_OUT.filter((group) => applies[group.when]);
+}
 
 function isTracking(name) {
   const lower = name.toLowerCase();
@@ -184,6 +254,7 @@ function readManifest(file) {
   return {
     path,
     recordings: manifest.recordings ?? null,
+    mode: manifest.mode ?? null,
     render: manifest.render === true,
     misses: listed(manifest.misses.filter((miss) => !renderOnly(miss)), display),
     renderMisses: listed(manifest.misses.filter(renderOnly), originAndPath),
@@ -362,11 +433,13 @@ function scoreText(values) {
 function diff(baseRuns, headRuns) {
   const out = [];
   const print = (line = '') => out.push(line);
-  const renderReplay = [...baseRuns, ...headRuns].some((run) => run.manifest?.render);
-  const ruleIncluded = (ruleId) => !(renderReplay && TIMING_RULE.test(ruleId));
+  const leftOut = leftOutGroups([...baseRuns, ...headRuns]);
+  const ruleIncluded = (ruleId) => !leftOut.some((group) => group.test(ruleId));
+  // A gate entry starts with its rule id
+  const markLeftOut = (items) => items.map((item) => (ruleIncluded(item.split(' ')[0]) ? item : `${item} [left out above]`));
 
   print(`Verdict diff: base ${baseRuns.map((run) => run.file).join(', ')}; head ${headRuns.map((run) => run.file).join(', ')}`);
-  if (renderReplay) print('Left out: timing rules (cwv-*, perf-response-time), since pages were rendered under replay');
+  for (const group of leftOut) print(`Left out: ${group.label}, since ${group.reason}`);
 
   const keys = [...new Set([...baseRuns, ...headRuns].flatMap((run) => [...run.pages.keys()]))].sort();
   const summary = new Map();
@@ -438,9 +511,9 @@ function diff(baseRuns, headRuns) {
     if (baseGate.unstable) lines.push('  base: the gate differs between its runs');
     if (headGate.unstable) lines.push('  head: the gate differs between its runs');
     if (baseGate.gate.exitCode !== headGate.gate.exitCode) lines.push(`  exit code: base ${baseGate.gate.exitCode}, head ${headGate.gate.exitCode}`);
-    lines.push(...listChange('fail_ci failed', baseGate.gate.failed, headGate.gate.failed));
-    lines.push(...listChange('not evaluated', baseGate.gate.unevaluated, headGate.gate.unevaluated));
-    lines.push(...listChange('skipped', baseGate.gate.skipped, headGate.gate.skipped));
+    lines.push(...listChange('fail_ci failed', markLeftOut(baseGate.gate.failed), markLeftOut(headGate.gate.failed)));
+    lines.push(...listChange('not evaluated', markLeftOut(baseGate.gate.unevaluated), markLeftOut(headGate.gate.unevaluated)));
+    lines.push(...listChange('skipped', markLeftOut(baseGate.gate.skipped), markLeftOut(headGate.gate.skipped)));
     if (lines.length === 0) print(`  unchanged (exit ${baseGate.gate.exitCode}, fail under ${baseGate.gate.failUnder})`);
     for (const line of lines) print(line);
   }

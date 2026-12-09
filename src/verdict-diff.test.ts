@@ -190,6 +190,74 @@ describe('verdict-diff: the diff', () => {
     expect(result.stdout).toContain('no verdict moved');
   });
 
+  describe('rules a played-back render cannot judge', () => {
+    const U = 'https://example.com/';
+    const distorted = [
+      'perf-http2',
+      'perf-download-weight',
+      'perf-asset-compression',
+      'perf-minify-css',
+      'perf-minify-js',
+      'perf-image-encoding',
+      'images-oversized-delivery',
+      'redirect-resource-chain',
+      'redirect-resource-broken',
+      'redirect-resource-loop',
+    ];
+    const timing = ['cwv-lcp', 'perf-response-time', 'perf-lcp-subparts', 'perf-cls-unsized-image'];
+    const ids = [...distorted, ...timing, 'js-failed-requests', 'core-x'];
+    const side = (status: 'pass' | 'fail'): Pages => ({ [U]: Object.fromEntries(ids.map((id) => [id, { status }])) });
+    const failing = { failUnder: 70, score: 80, failedCiRules: [{ ruleId: 'perf-http2', pages: [U] }, { ruleId: 'core-x', pages: [U] }], unevaluated: [], exitCode: 1 };
+    const summaryRow = (id: string) => new RegExp(`^\\s+${id}\\s+\\d`, 'm');
+
+    function pair(extra: Record<string, unknown>, misses: Miss[]): string[] {
+      const base = write(audit(side('pass')));
+      const head = write(audit(side('fail'), { gate: failing }));
+      manifest(base, misses, extra);
+      manifest(head, misses, extra);
+      return ['--base', base, '--head', head];
+    }
+
+    it('leaves them out of a played-back render, says why, and marks them in the gate', () => {
+      const result = run(...pair({ render: true, mode: 'playback' }, [renderMiss(`${U}beacon?id=1`)]));
+      expect(result.status).toBe(0);
+      const out = result.stdout;
+      expect(out).toMatch(/core-x\s+1\s+0/);
+      for (const id of [...distorted, ...timing, 'js-failed-requests']) expect(out).not.toMatch(summaryRow(id));
+      expect(out).toContain('Left out: timing rules (cwv-*, perf-response-time, perf-lcp-subparts, perf-cls-unsized-image), since a replayed render has no real timing');
+      expect(out).toContain('Left out: perf-http2, since the browser reports every played-back response as HTTP/1.1');
+      expect(out).toContain('Left out: perf-download-weight, since');
+      expect(out).toContain('Left out: perf-asset-compression, perf-minify-css, perf-minify-js, perf-image-encoding, images-oversized-delivery, since they read content-length');
+      expect(out).toContain('Left out: redirect-resource-chain, redirect-resource-broken, redirect-resource-loop, since');
+      expect(out).toContain('Left out: js-failed-requests, since playback aborts each request its recording lacks');
+      expect(out).toContain('fail_ci failed: + perf-http2 (1 pages) [left out above] (head only)');
+      expect(out).toContain('fail_ci failed: + core-x (1 pages) (head only)');
+    });
+
+    it('keeps js-failed-requests when no render missed a request', () => {
+      const out = run(...pair({ render: true, mode: 'playback' }, [])).stdout;
+      expect(out).toMatch(/js-failed-requests\s+1\s+0/);
+      expect(out).not.toMatch(summaryRow('perf-http2'));
+      expect(out).not.toContain('Left out: js-failed-requests');
+    });
+
+    it('leaves out only the timing rules when the render was recorded live', () => {
+      const out = run(...pair({ render: true, mode: 'record' }, [renderMiss(`${U}beacon?id=1`)])).stdout;
+      for (const id of [...distorted, 'js-failed-requests']) expect(out).toMatch(summaryRow(id));
+      for (const id of timing) expect(out).not.toMatch(summaryRow(id));
+      expect(out).not.toContain('Left out: perf-http2');
+      expect(out).toContain('fail_ci failed: + perf-http2 (1 pages) (head only)');
+    });
+
+    it('leaves out nothing on live runs', () => {
+      const base = write(audit(side('pass')));
+      const head = write(audit(side('fail')));
+      const out = run('--base', base, '--head', head).stdout;
+      for (const id of ids) expect(out).toMatch(summaryRow(id));
+      expect(out).not.toContain('Left out');
+    });
+  });
+
   it('compares render misses by origin and path, and never refuses on them', () => {
     const page: Pages = { 'https://example.com/': { 'core-x': {} } };
     const [base1, base2, head1, head2] = [1, 2, 3, 4].map(() => write(audit(page)));

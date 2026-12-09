@@ -4,6 +4,7 @@ import { hreflangReciprocityRule } from './hreflang-reciprocity.js';
 import { hreflangTargetCanonicalizedRule } from './hreflang-target-canonicalized.js';
 import { createTestContext } from '../test-context.js';
 import type { AuditContext, SiteContext, SitePageInfo } from '../../types.js';
+import type { RobotsSnapshot } from '../../crawler/robots.js';
 
 /**
  * Build a SiteContext with per-page crawl records.
@@ -231,6 +232,65 @@ describe('hreflangTargetCanonicalizedRule (advisory)', () => {
     expect(result.status).toBe('not-measured');
     expect(result.reason).toBe('could-not-verify');
     expect(result.details?.notCrawled).toBe(2);
+  });
+
+  it('knows the page by the URL that served it, as well as the one asked for', async () => {
+    const OLD = 'https://example.com/a-old';
+    const site = makeSite(HOME, {
+      [OLD]: { hreflangOut: { en: PAGE_A, fr: PAGE_B } },
+      [PAGE_A]: { canonical: PAGE_C },
+      [PAGE_B]: {},
+    });
+    const context = createTestContext('<html></html>', { url: OLD, finalUrl: PAGE_A, site });
+    const result = await hreflangTargetCanonicalizedRule.run(context);
+    expect(result.status).toBe('pass');
+    expect(result.details).toEqual({ checked: 1 });
+  });
+
+  it('leaves a target that redirects to another page to the redirect check', async () => {
+    const site = makeSite(HOME, {
+      [PAGE_A]: { hreflangOut: { fr: PAGE_B, de: PAGE_C } },
+      // Fetched through its redirect: the record is the page it landed on
+      [PAGE_B]: { canonical: 'https://example.com/b-new' },
+      [PAGE_C]: {},
+    });
+    site.redirectTargetByUrl = new Map([[PAGE_B, 'https://example.com/b-new']]);
+    const result = await hreflangTargetCanonicalizedRule.run(pageIn(PAGE_A, site));
+    expect(result.status).toBe('pass');
+    expect(result.details).toEqual({ checked: 1, redirecting: 1 });
+
+    // Status-checked rather than fetched: the first response says where it goes
+    const checkedOnly = makeSite(HOME, { [PAGE_A]: { hreflangOut: { fr: PAGE_B } } });
+    checkedOnly.formStatus = new Map([[PAGE_B, { status: 301, location: PAGE_C }], [PAGE_C, { status: 200 }]]);
+    const alone = await hreflangTargetCanonicalizedRule.run(pageIn(PAGE_A, checkedOnly));
+    expect(alone).toMatchObject({ status: 'not-measured', reason: 'not-applicable', details: { checked: 0, redirecting: 1 } });
+  });
+
+  it('says which unread targets robots.txt keeps the crawl from, and which are on another site', async () => {
+    const robotsTxt: RobotsSnapshot = {
+      url: 'https://example.com/robots.txt',
+      origin: 'https://example.com',
+      outcome: 'ok',
+      status: 200,
+      content: 'User-agent: *\nDisallow: /de/\n',
+    };
+    const site = makeSite(HOME, {
+      [PAGE_A]: { hreflangOut: { de: 'https://example.com/de/', fr: 'https://example.fr/', it: 'https://example.com/it/' } },
+    });
+    const result = await hreflangTargetCanonicalizedRule.run(
+      createTestContext('<html></html>', { url: PAGE_A, site, robotsTxt })
+    );
+    expect(result).toMatchObject({
+      status: 'not-measured',
+      reason: 'could-not-verify',
+      details: { checked: 0, robotsBlocked: 1, otherOrigin: 1, notCrawled: 1 },
+    });
+
+    const blockedOnly = makeSite(HOME, { [PAGE_A]: { hreflangOut: { de: 'https://example.com/de/' } } });
+    const blocked = await hreflangTargetCanonicalizedRule.run(
+      createTestContext('<html></html>', { url: PAGE_A, site: blockedOnly, robotsTxt })
+    );
+    expect(blocked).toMatchObject({ status: 'not-measured', reason: 'not-applicable', details: { robotsBlocked: 1 } });
   });
 
   it('is advisory', () => {

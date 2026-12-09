@@ -133,8 +133,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Advisory: hreflang that points at a canonicalized URL**
   (`crawl-hreflang-target-canonicalized`). In a crawl, an hreflang target whose
   page names a different URL as canonical is listed with that canonical.
-  Targets the crawl did not fetch are counted, not judged. Advisory: reported,
-  never scored.
+  Targets the crawl did not fetch are counted, not judged, and the details
+  say why from the run's robots.txt reading (disallowed, another site, or
+  not crawled). A target that redirects to another page is left to
+  `i18n-hreflang-to-redirect`. Advisory: reported, never scored.
 - **Advisory: hreflang in the XML sitemap** (`crawl-sitemap-hreflang`). The
   sitemap reader now keeps each entry's `<xhtml:link rel="alternate">`
   alternates. For the audited page's own entry, the rule checks that each

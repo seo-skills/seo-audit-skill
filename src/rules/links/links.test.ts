@@ -720,6 +720,22 @@ describe('links-malformed-href (advisory)', () => {
     expect(result.details?.malformedCount).toBe(2);
   });
 
+  it('says where a link leads from the served URL and the page\'s <base href>', async () => {
+    const body = '<a href="www.partner.com">Partner</a>';
+    const redirected = createTestContext(`<html><body>${body}</body></html>`, {
+      url: 'http://example.com/old',
+      finalUrl: 'https://example.com/blog/post',
+    });
+    expect((await malformedHrefRule.run(redirected)).details?.malformed).toMatchObject([
+      { resolvesTo: 'https://example.com/blog/www.partner.com' },
+    ]);
+    const withBase = createTestContext(`<html><body>${body}</body></html>`, {
+      url: 'https://example.com/blog/post',
+      baseUrl: 'https://example.com/en/',
+    });
+    expect((await malformedHrefRule.run(withBase)).details?.malformed).toMatchObject([{ resolvesTo: 'https://example.com/en/www.partner.com' }]);
+  });
+
   it('passes well-formed links', async () => {
     const result = await malformedHrefRule.run(page('<a href="/a">a</a><a href="https://other.com/">b</a>'));
     expect(result.status).toBe('pass');

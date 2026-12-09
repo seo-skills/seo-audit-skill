@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
+import { baseUrlOf } from '../../crawler/url-filter.js';
 
 const ID = 'links-malformed-href';
 const LISTED = 10;
@@ -69,7 +70,8 @@ export const malformedHrefRule = defineRule({
       if (!problem) return;
       let resolvesTo: string | undefined;
       try {
-        resolvesTo = new URL(href.trim(), context.url).href;
+        // Where a browser takes it: against the served URL and any <base href>
+        resolvesTo = new URL(href.trim(), baseUrlOf(context)).href;
       } catch {
         // Unparseable hrefs are links-invalid's to report
       }

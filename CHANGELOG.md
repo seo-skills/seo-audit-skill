@@ -266,6 +266,10 @@ the page it follows:
   the new advisory rule `perf-inline-css-size` reports inline CSS, counted in
   bytes rather than characters. A page with over 100 KB of inline CSS no
   longer fails a scored rule.
+- **`security-hsts` is not measured on a page served over HTTP**
+  (`not-applicable`), where it warned: browsers ignore the header there, and
+  `security-https` already reports the page. HTTPS pages are judged as
+  before.
 
 - **Measured on 8 recorded sites with renders, 80 pages, against 11.0.** The sites were
   WordPress, Shopify, Next.js and documentation sites, plus Arabic, Japanese

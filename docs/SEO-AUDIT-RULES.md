@@ -563,7 +563,7 @@ Validates HTTPS, security headers, mixed content, SSL, and leaked secrets.
 |---------|------|-------:|----------|-------------|
 | `security-https` | HTTPS | 10 | fail | Checks site uses HTTPS |
 | `security-https-redirect` | HTTP to HTTPS Redirect | 8 | warn/fail | Checks HTTP redirects to HTTPS |
-| `security-hsts` | HSTS Header | 6 | warn/fail | Checks Strict-Transport-Security header |
+| `security-hsts` | HSTS Header | 6 | warn/fail | Checks Strict-Transport-Security on HTTPS pages: missing fails, max-age under a year warns; not measured on HTTP pages (`security-https` reports them) |
 | `security-csp` | Content-Security-Policy | 4 | warn | Checks Content-Security-Policy header |
 | `security-x-frame-options` | X-Frame-Options | 5 | warn/fail | Checks X-Frame-Options header |
 | `security-x-content-type-options` | X-Content-Type-Options | 4 | fail | Checks X-Content-Type-Options: nosniff |
@@ -592,6 +592,7 @@ Validates HTTPS, security headers, mixed content, SSL, and leaked secrets.
 - **Fix:** Install SSL certificate, set up 301 redirect from HTTP to HTTPS.
 
 #### security-hsts
+- **What it checks:** The `Strict-Transport-Security` header of the response that served the page. A missing header or one without a valid `max-age` fails; a `max-age` under a year (31536000 seconds, as Lighthouse's `has-hsts` audit asks) warns, since a staged rollout starts low. A page served over HTTP is not measured (`not-applicable`): browsers ignore the header over HTTP, and `security-https` reports the page.
 - **Fix:** Add `Strict-Transport-Security: max-age=31536000; includeSubDomains`
 
 #### security-csp

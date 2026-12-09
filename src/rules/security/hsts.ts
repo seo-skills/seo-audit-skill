@@ -1,5 +1,5 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn, fail } from '../define-rule.js';
+import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 
 /**
@@ -35,11 +35,22 @@ function parseHstsHeader(value: string): {
   return result;
 }
 
-// Minimum recommended max-age (1 year in seconds)
+/**
+ * Minimum recommended max-age: one year in seconds. Lighthouse's `has-hsts`
+ * audit flags a max-age below 31536000 and recommends "a rollout in stages,
+ * starting with a low max-age", so a short max-age warns rather than fails;
+ * MDN's Strict-Transport-Security page uses the same year.
+ */
 const RECOMMENDED_MAX_AGE = 31536000;
 
 /**
  * Rule: Check Strict-Transport-Security header is present
+ *
+ * Only HTTPS pages are judged. Browsers ignore the header on a response sent
+ * over HTTP (MDN, Strict-Transport-Security,
+ * https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Strict-Transport-Security),
+ * and a page served over HTTP is security-https's finding, so it is not
+ * charged a second time here.
  */
 export const hstsRule = defineRule({
   id: 'security-hsts',
@@ -56,10 +67,11 @@ export const hstsRule = defineRule({
     try {
       const urlObj = new URL(url);
       if (urlObj.protocol !== 'https:') {
-        return warn(
+        return notMeasured(
           'security-hsts',
-          'HSTS only applies to HTTPS URLs; site is currently served over HTTP',
-          { url, protocol: urlObj.protocol }
+          'HSTS applies only to pages served over HTTPS; security-https reports this HTTP page',
+          { url, protocol: urlObj.protocol },
+          'not-applicable'
         );
       }
     } catch {

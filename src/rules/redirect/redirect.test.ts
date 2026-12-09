@@ -6,6 +6,7 @@ import { brokenRedirectRule } from './broken.js';
 import { resourceRedirectRule } from './resource.js';
 import { mixedContentRule } from '../security/mixed-content.js';
 import { createTestContext } from '../test-context.js';
+import { metaRefreshRule } from './meta-refresh.js';
 import type { AssetInfo } from '../../types.js';
 
 function asset(overrides: Partial<AssetInfo> = {}): AssetInfo {
@@ -231,5 +232,34 @@ describe('resourceRedirectRule', () => {
     expect(result.details?.totalHttpResources).toBe(2);
     expect(result.details?.scoredBy).toBe('security-mixed-content');
     expect((await mixedContentRule.run(context())).status).toBe('fail');
+  });
+});
+
+describe('redirect-meta-refresh', () => {
+  const run = (meta: string) => metaRefreshRule.run(createTestContext(`<html><head>${meta}</head><body></body></html>`));
+
+  it('warns on an instant redirect, which Google treats as a permanent one', async () => {
+    const result = await run('<meta http-equiv="refresh" content="0; url=https://example.com/new">');
+    expect(result.status).toBe('warn');
+    expect(result.details?.targetUrl).toBe('https://example.com/new');
+  });
+
+  it('fails a delayed redirect (WCAG F40)', async () => {
+    const result = await run('<meta http-equiv="refresh" content="5;url=/new">');
+    expect(result.status).toBe('fail');
+  });
+
+  it('fails a refresh that reloads the page (WCAG F41)', async () => {
+    expect((await run('<meta http-equiv="refresh" content="30">')).status).toBe('fail');
+    expect((await run('<meta http-equiv="refresh" content="0">')).status).toBe('fail');
+  });
+
+  it('matches http-equiv in any letter case', async () => {
+    expect((await run('<meta http-equiv="Refresh" content="10; URL=/new">')).status).toBe('fail');
+    expect((await run('<meta HTTP-EQUIV="REFRESH" content="0;url=/new">')).status).toBe('warn');
+  });
+
+  it('passes content browsers ignore', async () => {
+    expect((await run('<meta http-equiv="refresh" content="url=/new">')).status).toBe('pass');
   });
 });

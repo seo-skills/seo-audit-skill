@@ -289,6 +289,14 @@ the page it follows:
   `target="_blank"` links on their own (WHATWG HTML; Chrome 88, Firefox 79,
   Safari 12.1), so a missing `rel="noopener"` is listed for older browsers
   and moves no score.
+- **`redirect-meta-refresh` severities are reversed.** An instant redirect
+  (delay 0 with a URL) now warns, where it failed: Google treats it as a
+  permanent redirect, though a server-side one is preferred. A redirect
+  after a delay now fails, where it warned: Google treats it as temporary,
+  and WCAG lists a timed redirect as a Level A failure (F40). A refresh with
+  no URL reloads the page and fails (F41). `http-equiv` is matched in any
+  letter case, so `Refresh` is no longer missed, and `content` is read as
+  browsers read it.
 
 - **Measured on 8 recorded sites with renders, 80 pages, against 11.0.** The sites were
   WordPress, Shopify, Next.js and documentation sites, plus Arabic, Japanese

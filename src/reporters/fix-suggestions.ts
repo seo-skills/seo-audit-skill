@@ -394,7 +394,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'url-http-https-duplicate': 'Redirect HTTP version to HTTPS and set canonical to HTTPS to prevent duplicate content',
 
   // ============ Redirects (11 rules) ============
-  'redirect-meta-refresh': 'Replace <meta http-equiv="refresh"> redirects with server-side 301 redirects',
+  'redirect-meta-refresh': 'Replace <meta http-equiv="refresh"> redirects with server-side 301 redirects; never redirect after a delay or reload the page on a timer',
   'redirect-javascript': 'Replace JavaScript redirects (window.location) with server-side 301 redirects for crawlability',
   'redirect-http-refresh': 'Replace HTTP Refresh headers with proper 301/302 redirect status codes',
   'redirect-loop': 'Fix redirect loop by ensuring the redirect chain terminates at a final, non-redirecting URL',

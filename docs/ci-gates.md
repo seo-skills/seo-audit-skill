@@ -550,6 +550,8 @@ seo:
 - [Configuration](./configuration.md): `[ci]`, `[rules.override]` and every
   other key
 - [Custom checks](./custom-checks.md): your own searches, and gating CI on them
+- [Upgrading to 12.0](./upgrading-to-12.md): what a render downloaded, and
+  the rules that read it on render runs
 - [Upgrading to 11.0](./upgrading-to-11.md): the render measurements, and
   which gates change verdict on render runs
 - [Upgrading to 10.0](./upgrading-to-10.md): the crawl fixes, which gates

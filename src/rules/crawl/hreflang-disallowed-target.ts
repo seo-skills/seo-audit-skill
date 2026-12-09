@@ -2,18 +2,6 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
 import { getOwnPageInfo } from './site-page-utils.js';
 
-/**
- * Rule: Disallowed URL Has Incoming Hreflang
- *
- * Reference hint: international/disallowed-url-has-incoming-hreflang
- *
- * The mirror of the outgoing check: this page is disallowed by robots.txt,
- * yet other pages point hreflang annotations at it. Crawlers following those
- * annotations are told not to fetch this page, so its return tags can never
- * be confirmed and the hreflang cluster breaks.
- *
- * Needs the whole crawl's hreflang map, so it runs in crawl mode only.
- */
 export const hreflangDisallowedTargetRule = defineRule({
   id: 'crawl-hreflang-disallowed-target',
   name: 'Disallowed URL Has Incoming Hreflang',

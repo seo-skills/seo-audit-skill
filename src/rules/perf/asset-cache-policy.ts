@@ -1,52 +1,24 @@
 import type { AssetInfo, AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 
-// Reference hint: performance/serve-static-assets-with-an-efficient-cache-policy
-
-/**
- * Thresholds for the per-asset cache policy check
- */
 const THRESHOLDS = {
-  /** Static assets should be cacheable for at least one hour */
   minMaxAgeSeconds: 3600,
-  /** How many offending asset URLs to list in the result message */
   maxListed: 5,
 };
 
-/** Subresource types considered static, cacheable assets */
 const STATIC_TYPES = new Set(['stylesheet', 'script', 'image', 'font']);
 
-/**
- * Parse max-age value from a cache-control header string.
- * Returns the numeric value or -1 if not found.
- */
 function parseMaxAge(cacheControl: string): number {
   const match = cacheControl.match(/max-age\s*=\s*(\d+)/i);
   return match ? parseInt(match[1], 10) : -1;
 }
 
-/**
- * The effective cache lifetime of an asset in seconds, from cache-control.
- * -1 when the asset carries no usable caching directive. The Expires header
- * is intentionally not consulted: without the response's Date header its
- * freshness window cannot be computed, and cache-control is the signal the
- * reference hint checks for.
- */
 function cacheLifetimeSeconds(asset: AssetInfo): number {
   const cacheControl = asset.headers['cache-control'];
   if (!cacheControl) return -1;
   return parseMaxAge(cacheControl);
 }
 
-/**
- * Rule: Check that static assets are served with an efficient cache policy
- *
- * Stylesheets, scripts, images, and fonts rarely change between deploys, so
- * they should carry a cache-control max-age of at least one hour. Assets
- * without one are re-downloaded on every repeat visit. Only assets observed
- * during a rendered page load can be checked, so the rule is not measured
- * without render data.
- */
 export const assetCachePolicyRule = defineRule({
   id: 'perf-asset-cache-policy',
   name: 'Static Asset Cache Policy',
@@ -73,7 +45,6 @@ export const assetCachePolicyRule = defineRule({
     const offenders = staticAssets
       .map((a) => ({ url: a.url, maxAge: cacheLifetimeSeconds(a) }))
       .filter((a) => a.maxAge < THRESHOLDS.minMaxAgeSeconds)
-      // Worst first: no cache-control at all, then shortest max-age
       .sort((a, b) => a.maxAge - b.maxAge);
 
     const details: Record<string, unknown> = {

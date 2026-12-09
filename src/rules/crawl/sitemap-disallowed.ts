@@ -1,24 +1,8 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
 
-// Reference hint: xml-sitemaps/disallowed-url-in-xml-sitemaps
-
-/** How many offending URLs to list in details before truncating. */
 const MAX_LISTED = 10;
 
-/**
- * Rule: Disallowed URLs in Sitemap
- *
- * robots.txt Disallow tells crawlers to stay away; a sitemap entry tells them
- * to come index the URL. Listing a disallowed URL sends both signals at once,
- * and since a disallowed page cannot be crawled, search engines may index it
- * blind — URL only, no content signals.
- *
- * The crawler's `disallowed` flag is best-effort: it is false whenever
- * robots.txt was not fetched or could not be matched. So when nothing anywhere
- * in the crawl was disallowed and no robots.txt content was captured, a clean
- * bill of health would be vacuous — the rule reports unmeasured instead.
- */
 export const sitemapDisallowedRule = defineRule({
   id: 'crawl-sitemap-disallowed',
   name: 'Disallowed URLs in Sitemap',
@@ -83,8 +67,6 @@ export const sitemapDisallowedRule = defineRule({
       );
     }
 
-    // `disallowed` is false whenever the robots answer is unknown, so "nothing
-    // disallowed" only means something if robots.txt was actually evaluated.
     const anyDisallowed = [...pages.values()].some((p) => p.disallowed);
     if (!anyDisallowed && !context.robotsTxtContent) {
       return notMeasured(

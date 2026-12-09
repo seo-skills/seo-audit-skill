@@ -2,23 +2,10 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { DOCUMENT_TITLE } from '../document-title.js';
 
-// Reference hint: on-page/title-and-meta-description-are-the-same
-
-/**
- * Normalize text for comparison: lowercase, collapse whitespace, trim
- */
 function normalizeText(text: string): string {
   return text.toLowerCase().replace(/\s+/g, ' ').trim();
 }
 
-/**
- * Rule: Check if the title tag and meta description are identical
- *
- * The title and meta description serve different purposes in search results:
- * the title is the headline, the description the supporting snippet. Identical
- * text wastes the opportunity to give searchers more information and weakens
- * the snippet search engines can build for the page.
- */
 export const titleSameAsDescriptionRule = defineRule({
   id: 'content-title-same-as-description',
   name: 'Title Same as Meta Description',
@@ -32,7 +19,6 @@ export const titleSameAsDescriptionRule = defineRule({
     const title = $(DOCUMENT_TITLE).first().text().trim();
     const description = ($('meta[name="description"]').attr('content') || '').trim();
 
-    // If either is missing, this rule is not applicable (other rules handle those)
     if (!title || !description) {
       return pass(
         'content-title-same-as-description',

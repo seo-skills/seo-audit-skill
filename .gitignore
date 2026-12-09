@@ -52,6 +52,7 @@ seo-report-*.html
 # Local scratch and research folders (never published)
 *-poc/
 .gstack/
+internal/
 
 # Design QA output (screenshots, probes, reports)
 .qa-design/

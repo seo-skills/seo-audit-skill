@@ -2,34 +2,16 @@ import type { AssetInfo, AuditContext, RuleResult } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 import { assetContentLength, partitionBySizeKnown, unsizedReason } from './asset-size.js';
 
-// Reference hint: performance/minify-javascript
-
-/**
- * Thresholds for inline JavaScript minification check
- */
 const THRESHOLDS = {
-  /** Minimum bytes of inline JS before we check minification */
   minBytesToCheck: 500,
-  /** Whitespace ratio above this value suggests unminified JS */
   whitespaceRatio: 0.15,
 };
 
-/**
- * Thresholds for the external-script heuristic. Asset bodies cannot be read
- * (only response headers are captured), so external minification is inferred
- * from size and the absence of a `.min.` marker in the URL.
- */
 const EXTERNAL_THRESHOLDS = {
-  /** External scripts above this size should be minified */
   minBytesToCheck: 2048,
-  /** How many suspect URLs to list in the result message */
   maxListed: 5,
 };
 
-/**
- * Calculate the whitespace ratio in a string.
- * Counts newlines, consecutive spaces (>1), and tabs as wasteful whitespace.
- */
 function calculateWhitespaceRatio(text: string): number {
   if (text.length === 0) return 0;
 
@@ -41,19 +23,11 @@ function calculateWhitespaceRatio(text: string): number {
   return wastedChars / text.length;
 }
 
-/**
- * Check for multi-line comments that should be stripped during minification.
- */
 function countBlockCommentBytes(text: string): number {
   const comments = text.match(/\/\*[\s\S]*?\*\//g) || [];
   return comments.reduce((sum, c) => sum + c.length, 0);
 }
 
-/**
- * External scripts whose minification is worth judging: served OK, and from a
- * URL without a `.min.` marker. Size decides which of these are actually
- * suspect, and size is only readable when `content-length` is set.
- */
 function findCandidateScripts(assets: AssetInfo[]): AssetInfo[] {
   return assets.filter(
     (a) =>
@@ -64,24 +38,14 @@ function findCandidateScripts(assets: AssetInfo[]): AssetInfo[] {
   );
 }
 
-/**
- * Check if inline JavaScript appears to be minified.
- *
- * Unminified inline JavaScript wastes bytes in the HTML document.
- * Minification strips whitespace, comments, and shortens identifiers
- * without changing behavior. Multi-line comments (block comments)
- * are a strong signal of unminified code.
- */
 function checkInlineJs(context: AuditContext): RuleResult {
   const { $ } = context;
 
   let totalInlineJs = '';
   let scriptTagCount = 0;
 
-  // Only check inline scripts (without src attribute)
   $('script:not([src])').each((_, el) => {
     const content = $(el).html() || '';
-    // Skip JSON-LD and other non-JS script types
     const type = $(el).attr('type') || '';
     if (type && type !== 'text/javascript' && type !== 'module' && type !== 'application/javascript') {
       return;
@@ -100,7 +64,6 @@ function checkInlineJs(context: AuditContext): RuleResult {
     thresholds: THRESHOLDS,
   };
 
-  // Not enough inline JS to warrant checking
   if (totalBytes <= THRESHOLDS.minBytesToCheck) {
     return pass(
       'perf-minify-js',
@@ -143,14 +106,6 @@ function checkInlineJs(context: AuditContext): RuleResult {
   );
 }
 
-/**
- * Rule: Check if JavaScript appears to be minified
- *
- * Inline JavaScript is checked directly (whitespace and block comments).
- * When per-asset render data is available, large external scripts served
- * from URLs without a `.min.` marker are flagged as suspects — a heuristic
- * only, since asset bodies are not captured.
- */
 export const minifyJsRule = defineRule({
   id: 'perf-minify-js',
   name: 'Minify Inline JS',
@@ -170,9 +125,6 @@ export const minifyJsRule = defineRule({
     );
 
     if (suspects.length === 0) {
-      // No suspect is provable and some candidates could not be sized. The
-      // inline verdict alone would read as a clean bill of health for scripts
-      // this audit never examined.
       if (unsized.length > 0 && inlineResult.status === 'pass') {
         return notMeasured(
           'perf-minify-js',

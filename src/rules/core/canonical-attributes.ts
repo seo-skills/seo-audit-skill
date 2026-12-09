@@ -1,25 +1,10 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
 
-// Reference hints: indexability/canonical-contains-invalid-html-attributes,
-// indexability/canonical-contains-superfluous-html-attributes
-
-/**
- * Attributes that change the canonical element's semantics and cause search
- * engines to ignore the annotation entirely.
- */
 const INVALID_ATTRIBUTES = ['hreflang', 'lang', 'media', 'type'];
 
-/** A canonical link element may only carry rel and href. */
 const ALLOWED_ATTRIBUTES = ['rel', 'href'];
 
-/**
- * Rule: Canonical element attributes
- *
- * A <link rel="canonical"> may only carry rel and href. hreflang, lang,
- * media, or type change the element's semantics and cause search engines to
- * ignore the canonical; any other extra attribute is superfluous and ignored.
- */
 export const canonicalAttributesRule = defineRule({
   id: 'core-canonical-attributes',
   name: 'Canonical Attributes',

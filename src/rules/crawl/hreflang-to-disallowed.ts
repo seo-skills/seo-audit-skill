@@ -2,20 +2,6 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
 import { lookupPage, resolveHreflangOut } from './site-page-utils.js';
 
-/**
- * Rule: Hreflang To Disallowed URLs
- *
- * Reference hint: international/has-outgoing-hreflang-annotations-to-disallowed-urls
- *
- * hreflang annotations point crawlers at localized equivalents of this page,
- * but a robots.txt disallow tells crawlers not to fetch those targets — so
- * the annotation may never be discovered on the far side and the cluster
- * cannot be confirmed.
- *
- * The disallow flag is best-effort (unknown reads as false), and targets'
- * state only exists once the crawl fetched them, so this runs in crawl mode
- * only.
- */
 export const hreflangToDisallowedRule = defineRule({
   id: 'crawl-hreflang-to-disallowed',
   name: 'Hreflang To Disallowed URLs',

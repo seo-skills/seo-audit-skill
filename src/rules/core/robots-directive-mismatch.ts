@@ -2,14 +2,6 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
 import { parseRobotsDirectives } from './robots-meta.js';
 
-// Reference hints: indexability/mismatched-noindex-directives-in-html-and-header,
-// indexability/mismatched-nofollow-directives-in-html-and-header,
-// indexability/multiple-noindex-directives,
-// indexability/multiple-nofollow-directives,
-// indexability/noindex-in-html-and-http-header,
-// indexability/nofollow-in-html-and-http-header
-
-/** Directive presence distilled from one declaration location */
 interface DirectiveFlags {
   noindex: boolean;
   index: boolean;
@@ -17,10 +9,6 @@ interface DirectiveFlags {
   follow: boolean;
 }
 
-/**
- * Reduce parsed directive tokens to the four index/follow flags, expanding
- * the shorthands: `none` means noindex + nofollow, `all` means index + follow.
- */
 function summarizeDirectives(tokens: string[]): DirectiveFlags {
   const expanded = tokens.flatMap((t) =>
     t === 'none' ? ['noindex', 'nofollow'] : t === 'all' ? ['index', 'follow'] : [t]
@@ -33,12 +21,6 @@ function summarizeDirectives(tokens: string[]): DirectiveFlags {
   };
 }
 
-/**
- * Extract the general (non bot-specific) directives from an X-Robots-Tag
- * header value. Bot-prefixed segments such as "googlebot: noindex" are
- * targeted overrides, not page-wide directives, so they are dropped before
- * comparing against the HTML meta robots tag.
- */
 function parseHeaderDirectives(headerValue: string): string[] {
   const segments = headerValue
     .split(',')
@@ -47,16 +29,6 @@ function parseHeaderDirectives(headerValue: string): string[] {
   return parseRobotsDirectives(segments.join(','));
 }
 
-/**
- * Rule: Robots directive consistency between HTML and HTTP header
- *
- * Compares index/follow directives from meta robots tags against the
- * X-Robots-Tag response header. Flags:
- * - mismatches, where one location declares index/follow and the other
- *   declares noindex/nofollow (search engines apply the most restrictive);
- * - duplicated declarations, where noindex or nofollow is declared in more
- *   than one location (multiple meta robots tags, or both HTML and header).
- */
 export const robotsDirectiveMismatchRule = defineRule({
   id: 'core-robots-directive-mismatch',
   name: 'Robots Directive Mismatch',
@@ -66,7 +38,6 @@ export const robotsDirectiveMismatchRule = defineRule({
   run: async (context: AuditContext) => {
     const { $, headers } = context;
 
-    // Each meta robots tag is one HTML declaration location
     const htmlDeclarations: DirectiveFlags[] = [];
     $('meta[name="robots"]').each((_, el) => {
       const content = $(el).attr('content') || '';
@@ -82,7 +53,6 @@ export const robotsDirectiveMismatchRule = defineRule({
     const htmlNoindexCount = htmlDeclarations.filter((d) => d.noindex).length;
     const htmlNofollowCount = htmlDeclarations.filter((d) => d.nofollow).length;
 
-    // The X-Robots-Tag header is a single declaration location
     const headerValue = headers['x-robots-tag'] || headers['X-Robots-Tag'] || '';
     const header: DirectiveFlags | null = headerValue
       ? summarizeDirectives(parseHeaderDirectives(headerValue))
@@ -99,7 +69,6 @@ export const robotsDirectiveMismatchRule = defineRule({
       );
     }
 
-    // Mismatches: one location explicitly allows what the other forbids
     const mismatches: string[] = [];
     if (header) {
       if ((html.noindex && header.index && !header.noindex) || (header.noindex && html.index && !html.noindex)) {
@@ -124,7 +93,6 @@ export const robotsDirectiveMismatchRule = defineRule({
       );
     }
 
-    // Duplicated declarations of the same restrictive directive
     const duplicates: string[] = [];
     if (noindexLocations > 1) {
       duplicates.push(`noindex declared in ${noindexLocations} locations`);

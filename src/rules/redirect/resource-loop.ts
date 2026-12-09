@@ -1,20 +1,8 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
 
-// Reference hint: redirects/page-resource-url-redirects-back-to-itself
-// Reference hint: redirects/page-resource-url-is-part-of-a-chained-redirect-loop
-
-/** Maximum number of looping resources listed in the result details */
 const MAX_LISTED = 20;
 
-/**
- * Rule: Resource Redirect Loop Detection
- *
- * Checks that no page resource request loops back to a URL already present in
- * its own redirect chain. A looping resource never resolves — the browser
- * aborts with ERR_TOO_MANY_REDIRECTS — so the page loads without that script,
- * stylesheet, or image.
- */
 export const resourceLoopRedirectRule = defineRule({
   id: 'redirect-resource-loop',
   name: 'No Resource Redirect Loops',

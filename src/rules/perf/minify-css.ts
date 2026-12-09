@@ -2,53 +2,27 @@ import type { AssetInfo, AuditContext, RuleResult } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 import { assetContentLength, partitionBySizeKnown, unsizedReason } from './asset-size.js';
 
-// Reference hint: performance/minify-css
-
-/**
- * Thresholds for inline CSS minification check
- */
 const THRESHOLDS = {
-  /** Minimum bytes of inline CSS before we check minification */
   minBytesToCheck: 500,
-  /** Whitespace ratio above this value suggests unminified CSS */
   whitespaceRatio: 0.15,
 };
 
-/**
- * Thresholds for the external-stylesheet heuristic. Asset bodies cannot be
- * read (only response headers are captured), so external minification is
- * inferred from size and the absence of a `.min.` marker in the URL.
- */
 const EXTERNAL_THRESHOLDS = {
-  /** External stylesheets above this size should be minified */
   minBytesToCheck: 2048,
-  /** How many suspect URLs to list in the result message */
   maxListed: 5,
 };
 
-/**
- * Calculate the whitespace ratio in a string.
- * Counts newlines, consecutive spaces (>1), and tabs as wasteful whitespace.
- */
 function calculateWhitespaceRatio(text: string): number {
   if (text.length === 0) return 0;
 
-  // Count newlines
   const newlineCount = (text.match(/\n/g) || []).length;
-  // Count runs of 2+ spaces (the extra spaces beyond the first)
   const extraSpaces = (text.match(/ {2,}/g) || []).reduce((sum, m) => sum + m.length - 1, 0);
-  // Count tabs
   const tabCount = (text.match(/\t/g) || []).length;
 
   const wastedChars = newlineCount + extraSpaces + tabCount;
   return wastedChars / text.length;
 }
 
-/**
- * External stylesheets whose minification is worth judging: served OK, and
- * from a URL without a `.min.` marker. Size decides which of these are
- * actually suspect, and size is only readable when `content-length` is set.
- */
 function findCandidateStylesheets(assets: AssetInfo[]): AssetInfo[] {
   return assets.filter(
     (a) =>
@@ -59,13 +33,6 @@ function findCandidateStylesheets(assets: AssetInfo[]): AssetInfo[] {
   );
 }
 
-/**
- * Check if inline CSS appears to be minified.
- *
- * Unminified inline CSS wastes bytes in the HTML document, increasing
- * page weight and slowing initial render. Minification removes unnecessary
- * whitespace, comments, and formatting without changing behavior.
- */
 function checkInlineCss(context: AuditContext): RuleResult {
   const { $ } = context;
 
@@ -88,7 +55,6 @@ function checkInlineCss(context: AuditContext): RuleResult {
     thresholds: THRESHOLDS,
   };
 
-  // Not enough inline CSS to warrant checking
   if (totalBytes <= THRESHOLDS.minBytesToCheck) {
     return pass(
       'perf-minify-css',
@@ -119,14 +85,6 @@ function checkInlineCss(context: AuditContext): RuleResult {
   );
 }
 
-/**
- * Rule: Check if CSS appears to be minified
- *
- * Inline CSS is checked directly (whitespace ratio). When per-asset render
- * data is available, large external stylesheets served from URLs without a
- * `.min.` marker are flagged as suspects — a heuristic only, since asset
- * bodies are not captured.
- */
 export const minifyCssRule = defineRule({
   id: 'perf-minify-css',
   name: 'Minify Inline CSS',
@@ -146,9 +104,6 @@ export const minifyCssRule = defineRule({
     );
 
     if (suspects.length === 0) {
-      // No suspect is provable and some candidates could not be sized. The
-      // inline verdict alone ("No inline CSS found") would read as a clean bill
-      // of health for stylesheets this audit never examined.
       if (unsized.length > 0 && inlineResult.status === 'pass') {
         return notMeasured(
           'perf-minify-css',

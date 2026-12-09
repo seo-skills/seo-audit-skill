@@ -1,18 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 
-// Reference hint: indexability/url-contains-a-form-with-a-get-method
-
-/**
- * Rule: Detect forms that use the GET method
- *
- * Forms submitted with GET append their input data to the action URL as a
- * query string. Those URLs can be crawled, cached and indexed, and
- * unrestricted inputs can generate an unbounded number of unique URLs —
- * hurting crawl efficiency and causing index bloat. The HTML default for
- * the method attribute is GET, so a form without a method attribute uses
- * GET too.
- */
 export const formGetMethodRule = defineRule({
   id: 'technical-form-get-method',
   name: 'Form GET Method',
@@ -33,7 +21,6 @@ export const formGetMethodRule = defineRule({
     const getFormActions: string[] = [];
 
     $('form').each((_, form) => {
-      // The method attribute defaults to GET when omitted
       const method = ($(form).attr('method') ?? 'get').trim().toLowerCase();
       if (method === 'get') {
         const action = ($(form).attr('action') ?? '').trim();

@@ -1,26 +1,11 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
 
-// Reference hints: rendered/noindex-only-in-the-http-response-html,
-// rendered/nofollow-only-in-the-http-response-html
-
-/**
- * Check if a Cheerio instance carries a given robots meta directive.
- */
 function hasRobotsDirective($: any, directive: 'noindex' | 'nofollow'): boolean {
   const robotsContent = $('meta[name="robots"]').attr('content') || '';
   return new RegExp(directive, 'i').test(robotsContent);
 }
 
-/**
- * Rule: Noindex/Nofollow Mismatch Between Raw and Rendered DOM
- *
- * Detects when robots meta directives change after JavaScript execution.
- * This is extremely dangerous: JavaScript could accidentally add or remove
- * noindex or nofollow, causing pages to be hidden from or exposed to search
- * engines — and their links followed or ignored — depending on whether the
- * crawler executes JavaScript.
- */
 export const noindexMismatchRule = defineRule({
   id: 'js-noindex-mismatch',
   name: 'Noindex/Nofollow Mismatch (Raw vs Rendered)',

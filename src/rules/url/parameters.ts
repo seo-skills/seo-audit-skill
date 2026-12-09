@@ -1,28 +1,10 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
 
-/**
- * Maximum number of query parameters considered acceptable
- */
 const PARAMS_GOOD = 2;
 
-/**
- * Maximum number of query parameters before warning
- */
 const PARAMS_WARN = 5;
 
-/**
- * Rule: Check for excessive URL query parameters
- *
- * Too many query parameters can hurt SEO by creating numerous URL
- * variations that dilute page authority and waste crawl budget.
- * Search engines may also struggle to determine the canonical version.
- *
- * Also warns on malformed query strings: the same parameter name appearing
- * more than once, or more than one literal '?' character in the URL.
- * Reference hints: internal/query-string-contains-repetitive-parameters,
- * internal/query-string-contains-a-question-mark
- */
 export const parametersRule = defineRule({
   id: 'url-parameters',
   name: 'Excessive URL Parameters',
@@ -45,11 +27,8 @@ export const parametersRule = defineRule({
         parameters: paramNames,
       };
 
-      // More than one '?' means the query string itself contains a literal
-      // question mark — almost always a concatenation mistake.
       const questionMarkCount = (url.match(/\?/g) || []).length;
 
-      // Repetitive parameters: the same name appears more than once.
       const uniqueNames = new Set(paramNames);
       const repetitiveNames = [
         ...new Set(

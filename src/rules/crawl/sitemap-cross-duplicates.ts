@@ -1,9 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 
-// Reference hint: xml-sitemaps/url-in-multiple-xml-sitemaps
-
-/** How many offending URLs to list in details before truncating. */
 const MAX_LISTED = 10;
 
 interface CrossDuplicateEntry {
@@ -11,19 +8,6 @@ interface CrossDuplicateEntry {
   sitemaps: string[];
 }
 
-/**
- * Rule: URLs in Multiple Sitemaps
- *
- * Detects page URLs declared by more than one sitemap document. Unlike
- * crawl-sitemap-duplicate-urls, which spots repeated `<loc>` entries within a
- * single sitemap, this compares membership across sibling documents — a
- * common byproduct of overlapping sitemap generators (posts sitemap plus
- * pages sitemap plus a handcrafted one).
- *
- * Informational rather than harmful: crawlers dedupe on their side, but
- * overlapping declarations are a maintenance smell that usually means the
- * sitemap ownership is unclear.
- */
 export const sitemapCrossDuplicatesRule = defineRule({
   id: 'crawl-sitemap-cross-duplicates',
   name: 'URLs in Multiple Sitemaps',

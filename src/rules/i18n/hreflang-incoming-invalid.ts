@@ -2,27 +2,6 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
 import { isHreflangCode } from './language-tag.js';
 
-// Reference hint: international/invalid-incoming-hreflang-annotations
-
-// The same code check `i18n-hreflang` applies to outgoing annotations
-// (`language-tag.ts`); the crawl records codes verbatim from the source pages.
-
-/**
- * Rule: Invalid Incoming Hreflang Annotations
- *
- * The incoming counterpart to `i18n-hreflang`'s outgoing validation: other
- * crawled pages that point hreflang annotations AT this URL must use valid
- * language/region codes. An invalid code (unknown language, malformed
- * region, stray separators) makes the annotation unusable, so this page
- * loses the cluster membership the source page tried to declare.
- *
- * The page's own annotations are excluded — those are the outgoing side,
- * already validated from the HTML by `i18n-hreflang`. x-default is a valid
- * value and never flagged. (Entries whose href could not be resolved at all
- * never reach the crawl record; `i18n-hreflang-to-broken` reports those.)
- *
- * Requires the per-page hreflang records, so it runs in crawl mode only.
- */
 export const hreflangIncomingInvalidRule = defineRule({
   id: 'i18n-hreflang-incoming-invalid',
   name: 'Invalid Incoming Hreflang Annotations',

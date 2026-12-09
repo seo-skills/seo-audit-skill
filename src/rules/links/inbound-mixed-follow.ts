@@ -2,19 +2,6 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 import { getInboundEdges, NEEDS_SITE_GRAPH_MESSAGE } from './inbound.js';
 
-// Reference hint: links/url-receives-both-follow-nofollow-internal-links
-
-/**
- * Rule: Mixed Follow/Nofollow Inbound Links
- *
- * Flags pages receiving a mixture of followed and nofollowed internal links.
- * A mixture usually means the nofollow was applied inconsistently — a template
- * or widget nofollowing links that the rest of the site follows — rather than
- * a deliberate policy.
- *
- * All-nofollow is not flagged here; that is `links-inbound-all-nofollow`'s
- * message. No inbound links at all is `links-orphan-pages`' territory.
- */
 export const inboundMixedFollowRule = defineRule({
   id: 'links-inbound-mixed-follow',
   name: 'Mixed Follow/Nofollow Inbound Links',

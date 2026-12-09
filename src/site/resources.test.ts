@@ -159,4 +159,14 @@ describe('summarizeResources', () => {
     expect(summary.flagged.length + summary.dropped.flagged).toBe(4000);
     expect(summary.dropped.flagged).toBeGreaterThan(0);
   });
+
+  it('counts a file left out once, however many pages load it', () => {
+    const shared = Array.from({ length: 50 }, (_, j) => asset({ url: `https://example.com/shared/f${j}.js` }));
+    const pages: ResourcePage[] = Array.from({ length: 30 }, (_, i) => ({ url: `https://example.com/page-${i}`, ledger: ledger(), assets: shared }));
+    const summary = summarizeResources(pages, { budgetBytes: 8_000 })!;
+    expect(summary.dropped.flagged).toBeGreaterThan(0);
+    expect(summary.flagged.length + summary.dropped.flagged).toBe(50);
+    // A file that fitted still counts every page that loads it
+    expect(summary.flagged.every((f) => f.pages === 30)).toBe(true);
+  });
 });

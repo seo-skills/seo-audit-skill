@@ -302,16 +302,19 @@ export function summarizeResources(
     used += size;
   }
 
-  const byUrl = new Map<string, StoredFlaggedResource>();
+  // Each file is judged once: its stored entry, or null when it has no flag
+  // or did not fit, so a file many pages load is counted once either way
+  const byUrl = new Map<string, StoredFlaggedResource | null>();
   for (const page of measured) {
     for (const asset of page.assets ?? []) {
       const known = byUrl.get(asset.url);
-      if (known) {
-        known.pages++;
+      if (known) known.pages++;
+      if (known !== undefined) continue;
+      const flags = resourceFlags(asset, options.now);
+      if (flags.length === 0) {
+        byUrl.set(asset.url, null);
         continue;
       }
-      const flags = resourceFlags(asset, options.now);
-      if (flags.length === 0) continue;
       const entry: StoredFlaggedResource = {
         url: cut(asset.url),
         type: asset.resourceType,
@@ -327,6 +330,7 @@ export function summarizeResources(
       const size = jsonBytes(entry) + 1 + String(measured.length).length;
       if (used + size > budgetBytes) {
         summary.dropped.flagged++;
+        byUrl.set(asset.url, null);
         continue;
       }
       byUrl.set(asset.url, entry);

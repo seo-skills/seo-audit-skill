@@ -226,74 +226,74 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-**Measured on 27 recorded sites, 270 pages, against 12.0.** The sites were
-WordPress, Shopify, Next.js and documentation sites, plus Arabic, Japanese
-and Russian sites. Each was crawled to 10 pages and replayed with no network,
-twice through the code before these changes and twice through this release,
-without a render. No result differed between the two runs of one build, and
-both builds made the same requests. These verdicts moved:
+- **Measured on 27 recorded sites, 270 pages, against 12.0.** The sites were
+  WordPress, Shopify, Next.js and documentation sites, plus Arabic, Japanese
+  and Russian sites. Each was crawled to 10 pages and replayed with no network,
+  twice through the code before these changes and twice through this release,
+  without a render. No result differed between the two runs of one build, and
+  both builds made the same requests. These verdicts moved:
 
-| Rule | Pages worse | Pages better | Other change |
-|---|---:|---:|---:|
-| `core-title-length` | 0 | 110 | 160 |
-| `core-description-length` | 0 | 68 | 202 |
-| `perf-response-time` | 0 | 60 | 0 |
-| `perf-css-file-size` | 0 | 2 | 0 |
-| `perf-js-file-size` | 0 | 0 | 270 |
-| `security-x-content-type-options` | 0 | 0 | 270 |
-| `security-x-frame-options` | 10 | 0 | 260 |
-| `security-external-links` | 0 | 0 | 270 |
-| `social-og-description` | 0 | 52 | 17 |
-| `social-og-image` | 0 | 0 | 17 |
-| `social-og-url` | 0 | 0 | 17 |
-| `social-og-url-canonical` | 0 | 0 | 84 |
+  | Rule | Pages worse | Pages better | Other change |
+  |---|---:|---:|---:|
+  | `core-title-length` | 0 | 110 | 160 |
+  | `core-description-length` | 0 | 68 | 202 |
+  | `perf-response-time` | 0 | 60 | 0 |
+  | `perf-css-file-size` | 0 | 2 | 0 |
+  | `perf-js-file-size` | 0 | 0 | 270 |
+  | `security-x-content-type-options` | 0 | 0 | 270 |
+  | `security-x-frame-options` | 10 | 0 | 260 |
+  | `security-external-links` | 0 | 0 | 270 |
+  | `social-og-description` | 0 | 52 | 17 |
+  | `social-og-image` | 0 | 0 | 17 |
+  | `social-og-url` | 0 | 0 | 17 |
+  | `social-og-url-canonical` | 0 | 0 | 84 |
 
-"Other change" means a result kept its verdict and became advisory, or went
-from measured to not measured. Notes on the rows:
+  "Other change" means a result kept its verdict and became advisory, or went
+  from measured to not measured. Notes on the rows:
 
-- `core-title-length`: titles under 30 characters with three or more words
-  now pass; 4 missing titles are not measured.
-- `core-description-length`: descriptions of 7 to 118 characters now pass;
-  88 missing descriptions are not measured.
-- `perf-response-time`: 47 pages between 500 and 800 ms now pass, and 13
-  between 1000 and 1800 ms warn instead of failing.
-- `perf-css-file-size`: 2 pages failed or warned only on their inline CSS.
-  The new advisory `perf-inline-css-size` passed 237 pages, warned on 31 and
-  failed 2, where the old inline half fired.
-- `security-x-frame-options`: all 10 worse pages are one shop whose only
-  framing header is `frame-ancestors *`.
-- The Open Graph rows: 17 pages without Open Graph tags now fail
-  `social-og-title` alone; 52 pages with a block but no `og:description`
-  warn; `social-og-url-canonical` is not measured on 84 pages that lack
-  `og:url` (57), a canonical (16) or both (11).
+  - `core-title-length`: titles under 30 characters with three or more words
+    now pass; 4 missing titles are not measured.
+  - `core-description-length`: descriptions of 7 to 118 characters now pass;
+    88 missing descriptions are not measured.
+  - `perf-response-time`: 47 pages between 500 and 800 ms now pass, and 13
+    between 1000 and 1800 ms warn instead of failing.
+  - `perf-css-file-size`: 2 pages failed or warned only on their inline CSS.
+    The new advisory `perf-inline-css-size` passed 237 pages, warned on 31 and
+    failed 2, where the old inline half fired.
+  - `security-x-frame-options`: all 10 worse pages are one shop whose only
+    framing header is `frame-ancestors *`.
+  - The Open Graph rows: 17 pages without Open Graph tags now fail
+    `social-og-title` alone; 52 pages with a block but no `og:description`
+    warn; `social-og-url-canonical` is not measured on 84 pages that lack
+    `og:url` (57), a canonical (16) or both (11).
 
-Not exercised by these pages: `security-hsts` (no page was served over HTTP),
-`links-onclick`, `redirect-meta-refresh`, and the changes that need a render
-(`cwv-ttfb`, `perf-asset-cache-policy`, the accessibility rules that take
-axe-core's verdict). Those were checked on local test pages with a render,
-and every other rule moved nowhere.
+  Not exercised by these pages: `security-hsts` (no page was served over HTTP),
+  `links-onclick`, `redirect-meta-refresh`, and the changes that need a render
+  (`cwv-ttfb`, `perf-asset-cache-policy`, the accessibility rules that take
+  axe-core's verdict). Those were checked on local test pages with a render,
+  and every other rule moved nowhere.
 
-**Gates.** The runs used `fail_under = 70` and `fail_ci` on the 46 rules this
-release changes that the previous code also has. No exit code changed: every
-site exited 1 on both builds, and no score crossed `fail_under`.
-- Newly failing: `security-x-frame-options`, 87 pages, now 97 (the shop with
-  `frame-ancestors *`).
-- Fewer failures:
-  - `social-og-description`: 77 pages on 15 sites, now 8 on 2 (empty tags);
-  - `social-og-url-canonical`: 68 pages, now 11 (real mismatches);
-  - `social-og-url`: 68 pages, now 51; `social-og-image`: 44, now 27;
-  - `perf-response-time`: 19 pages, now 6 (all over 1800 ms);
-  - `core-title-length`: 4 pages, now 0;
-  - `perf-css-file-size`: 99 pages, now 98.
-- `security-x-content-type-options` and `perf-js-file-size` fail on the same
-  pages as before: advisory rules still trip a gate when they fail.
-- `fail_ci` on `perf-inline-css-size` changed no exit code.
+  **Gates.** The runs used `fail_under = 70` and `fail_ci` on the 46 rules this
+  release changes that the previous code also has. No exit code changed: every
+  site exited 1 on both builds, and no score crossed `fail_under`.
+  - Newly failing: `security-x-frame-options`, 87 pages, now 97 (the shop with
+    `frame-ancestors *`).
+  - Fewer failures:
+    - `social-og-description`: 77 pages on 15 sites, now 8 on 2 (empty tags);
+    - `social-og-url-canonical`: 68 pages, now 11 (real mismatches);
+    - `social-og-url`: 68 pages, now 51; `social-og-image`: 44, now 27;
+    - `perf-response-time`: 19 pages, now 6 (all over 1800 ms);
+    - `core-title-length`: 4 pages, now 0;
+    - `perf-css-file-size`: 99 pages, now 98.
+  - `security-x-content-type-options` and `perf-js-file-size` fail on the same
+    pages as before: advisory rules still trip a gate when they fail.
+  - `fail_ci` on `perf-inline-css-size` changed no exit code.
 
-**Scores.** The overall score rose by 1 on 11 sites, fell by 1 on one (the
-shop with `frame-ancestors *`, whose framing pass no longer counts), and was
-unchanged on 15. `social` rose on 16 sites, by 1 to 13. `security` rose on
-14 sites and fell by 1 or 2 on 11, as two header checks left the average.
-`perf` rose on 11 sites and fell by 1 on 7, and `core` rose by 1 on 4.
+  **Scores.** The overall score rose by 1 on 11 sites, fell by 1 on one (the
+  shop with `frame-ancestors *`, whose framing pass no longer counts), and was
+  unchanged on 15. `social` rose on 16 sites, by 1 to 13. `security` rose on
+  14 sites and fell by 1 or 2 on 11, as two header checks left the average.
+  `perf` rose on 11 sites and fell by 1 on 7, and `core` rose by 1 on 4.
 
 **Thresholds and severities checked against public sources.** These verdicts
 change on every run, with or without a render. Each rule's code comment cites

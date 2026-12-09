@@ -429,6 +429,17 @@ export function robotsTxtUrlOf(context: RobotsReader): string {
 }
 
 /**
+ * The origin of the site the run audits: the one its robots.txt reading
+ * governs, or the origin that served the page when the run has no reading.
+ * Site-wide files (the sitemap, the 404 probe, `/.well-known`, `agents.md`)
+ * belong to it. A page the crawl reached through a redirect to another host
+ * is still judged against the run's site, not that host's files.
+ */
+export function siteOriginOf(context: RobotsReader): string {
+  return context.robotsTxt?.origin ?? new URL(context.finalUrl ?? context.url).origin;
+}
+
+/**
  * robots.txt the way `getText` answers for any URL: the run's reading when
  * the page carries it, so a rule never requests the file a second time;
  * otherwise requested through the run's request service, as for a rule run

@@ -12,6 +12,9 @@ import { canonicalLoopRule } from '../rules/core/canonical-loop.js';
 import { hreflangRule } from '../rules/i18n/hreflang.js';
 import { ogUrlCanonicalRule } from '../rules/social/og-url-canonical.js';
 import { httpsRule } from '../rules/security/https.js';
+import { sitemapDomainRule } from '../rules/crawl/sitemap-domain.js';
+import { agentsMdRule } from '../rules/geo/agents-md.js';
+import { siteOriginOf, type RobotsSnapshot } from './robots.js';
 import { coverageLine } from '../reporters/coverage-line.js';
 import type { AuditCoverage, AuditResult } from '../types.js';
 
@@ -101,6 +104,51 @@ describe('a page is judged by the protocol it was served over', () => {
   it('fails it for a page served over http', async () => {
     const result = await httpsRule.run(createTestContext('<html></html>', { url: 'http://example.com/' }));
     expect(result.status).toBe('fail');
+  });
+});
+
+describe('a page served from another host keeps the run\'s site', () => {
+  // A crawl of www.shop.test follows a link that redirects to account.shop.test.
+  // The page is judged as served, but the site's files belong to www.shop.test.
+  const robotsTxt: RobotsSnapshot = {
+    url: 'https://www.shop.test/robots.txt',
+    origin: 'https://www.shop.test',
+    outcome: 'ok',
+    status: 200,
+    content: 'User-agent: *\nAllow: /\n',
+  };
+  const urls = { url: 'https://www.shop.test/account/redirect', finalUrl: 'https://account.shop.test/login' };
+
+  it('takes the site origin from the run\'s robots.txt reading, else from the served URL', () => {
+    expect(siteOriginOf({ ...urls, robotsTxt })).toBe('https://www.shop.test');
+    expect(siteOriginOf(urls)).toBe('https://account.shop.test');
+  });
+
+  it('checks the sitemap against the run\'s site, not the host the page landed on', async () => {
+    const context = createTestContext('<html></html>', {
+      ...urls,
+      robotsTxt,
+      sitemapContent: '<urlset></urlset>',
+      sitemapIsIndex: false,
+      sitemapUrls: ['https://www.shop.test/', 'https://www.shop.test/a', 'https://shop.test/b'],
+    });
+    const result = await sitemapDomainRule.run(context);
+    expect(result.status).toBe('pass');
+    expect(result.details?.invalidCount ?? 0).toBe(0);
+  });
+
+  it('looks for the site\'s own files on the run\'s site', async () => {
+    const requested: string[] = [];
+    const service = {
+      get: async (url: string) => {
+        requested.push(url);
+        return { status: 404, contentType: 'text/html', bytes: new Uint8Array(0) };
+      },
+    };
+    const context = createTestContext('<html></html>', { ...urls, robotsTxt, urls: service as never });
+    await agentsMdRule.run(context);
+    expect(requested.length).toBeGreaterThan(0);
+    expect(requested.every((url) => url.startsWith('https://www.shop.test/'))).toBe(true);
   });
 });
 

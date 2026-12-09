@@ -2,20 +2,7 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
 import { getText } from '../../net/url-service.js';
 import { MAX_SITEMAP_BYTES } from '../../net/fetch.js';
-import { readRobotsTxt, robotsTxtUrlOf } from '../../crawler/robots.js';
-import { finalUrlOf } from '../../crawler/url-filter.js';
-
-/**
- * Extracts the base URL (origin) from a full URL
- */
-function getBaseUrl(url: string): string {
-  try {
-    const urlObj = new URL(url);
-    return urlObj.origin;
-  } catch {
-    return url;
-  }
-}
+import { readRobotsTxt, robotsTxtUrlOf, siteOriginOf } from '../../crawler/robots.js';
 
 /**
  * Extracts sitemap URLs from robots.txt content
@@ -135,7 +122,7 @@ export const sitemapValidRule = defineRule({
   category: 'technical',
   weight: 1,
   run: async (context: AuditContext) => {
-    const baseUrl = getBaseUrl(finalUrlOf(context));
+    const baseUrl = siteOriginOf(context);
     const sitemapUrl = `${baseUrl}/sitemap.xml`;
     const robotsTxtUrl = robotsTxtUrlOf(context);
 

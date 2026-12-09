@@ -1,7 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { looksLikeHtml, probeOnce } from './probe.js';
-import { finalUrlOf } from '../../crawler/url-filter.js';
+import { siteOriginOf } from '../../crawler/robots.js';
 
 const MANIFESTS = [
   '/.well-known/mcp.json',
@@ -9,14 +9,6 @@ const MANIFESTS = [
   '/.well-known/agent.json',
 ];
 const LEGACY = '/.well-known/ai-plugin.json';
-
-function originOf(url: string): string | null {
-  try {
-    return new URL(url).origin;
-  } catch {
-    return null;
-  }
-}
 
 /**
  * Rule: Well-known agent manifests
@@ -31,7 +23,7 @@ export const wellKnownAgentRule = defineRule({
   category: 'geo',
   weight: 1,
   run: async (context: AuditContext) => {
-    const origin = originOf(finalUrlOf(context));
+    const origin = siteOriginOf(context);
     if (!origin) {
       return pass('geo-well-known', 'Page URL has no origin to probe', { found: false });
     }

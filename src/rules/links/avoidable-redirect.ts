@@ -3,25 +3,34 @@ import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 import { redirectChain } from '../../net/url-service.js';
 import { rethrowIfAborted } from '../../errors.js';
 import { internalLinkTargets } from './link-targets.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
+import { observedRedirectEnd } from '../../site/first-hops.js';
 
 const ID = 'links-avoidable-redirect';
 /**
  * The same targets `links-redirect-chains` follows, in the same order, so in
  * a run where both rules run every hop is asked once (the run's URL service
- * remembers each HEAD).
+ * remembers each first response). Links the crawl already asked are read
+ * from its records and cost nothing, so in a crawl they are judged whether
+ * or not they fall in the sample.
  */
 const SAMPLE = 20;
 const LISTED = 10;
 
-type FormChange = 'http to https' | 'letter case' | 'trailing slash';
+type FormChange = 'http to https' | 'letter case' | 'trailing slash' | 'query parameters';
 
 /**
  * How the final URL differs from the linked one, when the only differences
  * are the scheme going from http to https, the letter case of the path, and
  * a trailing slash. Null when anything else changed (host, query, a
  * different path), which is a real move rather than a spelling.
+ *
+ * In a crawl, `pageKey` is the crawl's page key. A query that differs only
+ * in what the key ignores (the order of the parameters, the ones it drops)
+ * is then a change of form too: the redirect rules leave such a hop out of
+ * the page's own chain, and this rule is where the link is named.
  */
-export function formOnlyChanges(linked: string, final: string): FormChange[] | null {
+export function formOnlyChanges(linked: string, final: string, pageKey?: (url: string) => string): FormChange[] | null {
   let from: URL;
   let to: URL;
   try {
@@ -35,7 +44,15 @@ export function formOnlyChanges(linked: string, final: string): FormChange[] | n
     if (from.protocol !== 'http:' || to.protocol !== 'https:') return null;
     changes.push('http to https');
   }
-  if (from.host !== to.host || from.search !== to.search) return null;
+  if (from.host !== to.host) return null;
+  let queryChanged = false;
+  if (from.search !== to.search) {
+    if (!pageKey) return null;
+    const sameQuery = new URL(to.href);
+    sameQuery.search = from.search;
+    if (pageKey(sameQuery.href) !== pageKey(to.href)) return null;
+    queryChanged = true;
+  }
   if (from.pathname !== to.pathname) {
     const bare = (path: string) => (path.length > 1 && path.endsWith('/') ? path.slice(0, -1) : path);
     if (bare(from.pathname) === bare(to.pathname)) changes.push('trailing slash');
@@ -43,8 +60,12 @@ export function formOnlyChanges(linked: string, final: string): FormChange[] | n
     else if (bare(from.pathname).toLowerCase() === bare(to.pathname).toLowerCase()) changes.push('letter case', 'trailing slash');
     else return null;
   }
+  if (queryChanged) changes.push('query parameters');
   return changes.length > 0 ? changes : null;
 }
+
+/** Where a link's redirects end; null when it could not be told */
+type LinkEnd = { finalUrl: string; hops: number; loop?: true } | null;
 
 /**
  * Rule: internal links point at the URL form the site serves
@@ -55,6 +76,10 @@ export function formOnlyChanges(linked: string, final: string): FormChange[] | n
  * ("Redirects and Google Search") suggests linking to the final URL rather
  * than relying on a redirect. Real moves are `links-redirect-chains`' to
  * report; this one names links where only the spelling differs.
+ *
+ * In a crawl, each link is first read from what the crawl recorded for that
+ * exact URL (`site.formStatus`: the form it fetched and the other forms it
+ * checked), so no request is made for a link the crawl already asked.
  */
 export const avoidableRedirectRule = defineRule({
   id: ID,
@@ -64,41 +89,51 @@ export const avoidableRedirectRule = defineRule({
   weight: 2,
   advisory: true,
   run: async (context: AuditContext) => {
-    const targets = internalLinkTargets(context.links, context.url);
+    const targets = internalLinkTargets(context.links, finalUrlOf(context));
     if (targets.length === 0) {
       return notMeasured(ID, 'No internal links to other pages', undefined, 'not-applicable');
     }
 
-    const sampled = targets.slice(0, SAMPLE);
+    const sampled = new Set(targets.slice(0, SAMPLE));
     const flagged: Array<{ url: string; finalUrl: string; changes: FormChange[] }> = [];
+    let checked = 0;
     let unknown = 0;
-    for (const url of sampled) {
-      try {
-        const chain = await redirectChain(context, url, 5);
-        if (chain.statusCode === 0) {
-          unknown++;
-          continue;
+    let fromCrawl = 0;
+    for (const url of targets) {
+      let end: LinkEnd | undefined = observedRedirectEnd(context.site, url);
+      if (end !== undefined) fromCrawl++;
+      else if (!sampled.has(url)) continue;
+      else {
+        try {
+          const chain = await redirectChain(context, url, 5);
+          end = chain.statusCode === 0 && !chain.loop ? null : { finalUrl: chain.finalUrl, hops: chain.redirectCount, ...(chain.loop && { loop: true as const }) };
+        } catch (error) {
+          rethrowIfAborted(error, context.signal);
+          end = null;
         }
-        if (chain.redirectCount === 0) continue;
-        const changes = formOnlyChanges(url, chain.finalUrl);
-        if (changes) flagged.push({ url, finalUrl: chain.finalUrl, changes });
-      } catch (error) {
-        rethrowIfAborted(error, context.signal);
-        unknown++;
       }
+      if (end === null) {
+        unknown++;
+        continue;
+      }
+      checked++;
+      // A loop never lands on a page: links-redirect-chains reports it
+      if (end.hops === 0 || end.loop) continue;
+      const changes = formOnlyChanges(url, end.finalUrl, context.site?.normalize);
+      if (changes) flagged.push({ url, finalUrl: end.finalUrl, changes });
     }
 
-    const checked = sampled.length - unknown;
     if (checked === 0) {
-      return notMeasured(ID, `None of the ${sampled.length} sampled internal link(s) answered`, undefined, 'could-not-verify');
+      return notMeasured(ID, `None of the ${unknown} internal link(s) checked answered`, undefined, 'could-not-verify');
     }
     const details = {
       checked,
       totalInternalLinks: targets.length,
+      ...(fromCrawl > 0 && { readFromCrawl: fromCrawl }),
       ...(unknown > 0 && { noAnswer: unknown }),
     };
     if (flagged.length === 0) {
-      return pass(ID, `None of the ${checked} sampled internal link(s) redirects only to change the URL's form`, details);
+      return pass(ID, `None of the ${checked} internal link(s) checked redirects only to change the URL's form`, details);
     }
     const first = flagged[0];
     return warn(
@@ -107,7 +142,7 @@ export const avoidableRedirectRule = defineRule({
       {
         ...details,
         flagged: flagged.slice(0, LISTED),
-        recommendation: 'Write each link the way the server serves the page: the same scheme, letter case and trailing slash.',
+        recommendation: 'Write each link the way the server serves the page: the same scheme, letter case, trailing slash and query.',
       }
     );
   },

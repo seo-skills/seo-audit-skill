@@ -148,10 +148,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   image previews and keeps the page's images out of Discover's large cards.
   Advisory: reported, never scored.
 - **Advisory: internal links that redirect only for spelling**
-  (`links-avoidable-redirect`). Among the internal links `links-redirect-chains`
-  samples, it names those whose redirect only adds or drops a trailing slash,
-  changes letter case, or moves from http to https. It shares that rule's
-  requests. Advisory: reported, never scored.
+  (`links-avoidable-redirect`). Names internal links whose redirect only adds
+  or drops a trailing slash, changes letter case, or moves from http to
+  https. In a crawl it reads every link from what the crawl already asked of
+  that exact URL, with no request of its own, and also names a redirect that
+  only reorders the query: the hops `redirect-type` and `redirect-broken`
+  leave out of a page's own chain are named on the pages that link that way.
+  Other links are judged among the ones `links-redirect-chains` samples,
+  sharing its requests. Advisory: reported, never scored.
 - **Advisory: mistyped link addresses** (`links-malformed-href`). Flags hrefs
   that parse but lead somewhere else: `www.example.com` with no `https://`,
   `http//`, `https:/` and other wrong slash counts, and backslashes. The

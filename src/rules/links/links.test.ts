@@ -7,12 +7,15 @@ import { inboundLowQualityRule } from './inbound-low-quality.js';
 import { inboundAnchorTextRule } from './inbound-anchor-text.js';
 import { avoidableRedirectRule, formOnlyChanges } from './avoidable-redirect.js';
 import { redirectChainsRule } from './redirect-chains.js';
+import { redirectTypeRule } from '../redirect/type.js';
+import { brokenRedirectRule } from '../redirect/broken.js';
+import { UrlFilter } from '../../crawler/url-filter.js';
 import { hrefProblem, malformedHrefRule } from './malformed-href.js';
 import { externalRedirectRule } from './external-redirect.js';
 import { EXTERNAL_LINKS_DISABLED, type ExternalLinkCheck } from '../../site/external-links.js';
 import type { UrlInfo } from '../../net/url-service.js';
 import { UrlService } from '../../net/url-service.js';
-import type { AuditContext, InboundEdge, LinkInfo, SiteContext, SitePageInfo } from '../../types.js';
+import type { AuditContext, InboundEdge, LinkInfo, SiteContext, SitePageInfo, UrlObservation } from '../../types.js';
 import { createTestContext } from '../test-context.js';
 import { localFileRule } from './local-file.js';
 import { nofollowAppropriateRule } from './nofollow-appropriate.js';
@@ -567,6 +570,121 @@ describe('links-avoidable-redirect (advisory)', () => {
     expect(silent.reason).toBe('could-not-verify');
     expect(avoidableRedirectRule.advisory).toBe(true);
   });
+});
+
+describe('links-avoidable-redirect in a crawl', () => {
+  const ORIGIN = 'https://example.com';
+  const filter = new UrlFilter();
+  const internal = (href: string) => ({ href, text: 'x', isInternal: true, isNoFollow: false }) as LinkInfo;
+
+  /** A crawl's records: what each exact URL answered first, keyed as the crawler keys them */
+  function crawlSite(observed: Record<string, UrlObservation>): SiteContext {
+    return {
+      entryUrl: `${ORIGIN}/`,
+      pageCount: 1,
+      depthByUrl: new Map(),
+      inboundLinksByUrl: new Map(),
+      outboundLinksByUrl: new Map(),
+      normalize: (url: string) => filter.normalizeUrl(url),
+      formStatus: new Map(Object.entries(observed)),
+    } as SiteContext;
+  }
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("reads every link the crawl already asked, past the sample, without a request", async () => {
+    const fetchSpy = vi.fn(async () => {
+      throw new Error('no request expected');
+    });
+    vi.stubGlobal('fetch', fetchSpy);
+    const observed: Record<string, UrlObservation> = {};
+    const links: LinkInfo[] = [];
+    for (let i = 0; i < 25; i++) {
+      observed[`${ORIGIN}/p${i}`] = { status: 200 };
+      links.push(internal(`${ORIGIN}/p${i}`));
+    }
+    observed[`${ORIGIN}/late`] = { status: 301, location: `${ORIGIN}/late/` };
+    observed[`${ORIGIN}/late/`] = { status: 200 };
+    links.push(internal(`${ORIGIN}/late`));
+
+    const result = await avoidableRedirectRule.run(
+      createTestContext('<html></html>', { url: `${ORIGIN}/`, links, site: crawlSite(observed) })
+    );
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(result.status).toBe('warn');
+    expect(result.details).toMatchObject({ checked: 26, readFromCrawl: 26, totalInternalLinks: 26 });
+    expect(result.details?.flagged).toEqual([{ url: `${ORIGIN}/late`, finalUrl: `${ORIGIN}/late/`, changes: ['trailing slash'] }]);
+  });
+
+  it('names the links whose hop the redirect rules leave out of the page they reach', async () => {
+    // /a answers 301 to /a/, and /s with its parameters in another order:
+    // both are the crawler's choice of form, so redirect-type and
+    // redirect-broken judge the pages as reached directly, and the linking
+    // page is where the links are reported
+    const observed: Record<string, UrlObservation> = {
+      [`${ORIGIN}/a`]: { status: 301, location: `${ORIGIN}/a/` },
+      [`${ORIGIN}/a/`]: { status: 200 },
+      [`${ORIGIN}/s?b=2&a=1`]: { status: 302, location: `${ORIGIN}/s?a=1&b=2` },
+      [`${ORIGIN}/s?a=1&b=2`]: { status: 200 },
+    };
+    const site = crawlSite(observed);
+    const reached = [
+      createTestContext('<html></html>', {
+        url: `${ORIGIN}/a`,
+        site,
+        redirectChain: [
+          { url: `${ORIGIN}/a`, statusCode: 301 },
+          { url: `${ORIGIN}/a/`, statusCode: 200 },
+        ],
+      }),
+      createTestContext('<html></html>', {
+        url: `${ORIGIN}/s?b=2&a=1`,
+        site,
+        redirectChain: [
+          { url: `${ORIGIN}/s?b=2&a=1`, statusCode: 302 },
+          { url: `${ORIGIN}/s?a=1&b=2`, statusCode: 200 },
+        ],
+      }),
+    ];
+    for (const page of reached) {
+      expect((await redirectTypeRule.run(page)).message).toBe('Page is not a redirect');
+      expect((await brokenRedirectRule.run(page)).message).toBe('The page was reached without a redirect');
+    }
+
+    const linking = createTestContext('<html></html>', {
+      url: `${ORIGIN}/`,
+      site,
+      links: [internal(`${ORIGIN}/a`), internal(`${ORIGIN}/s?b=2&a=1`)],
+    });
+    const result = await avoidableRedirectRule.run(linking);
+    expect(result.status).toBe('warn');
+    expect(result.details?.flagged).toEqual([
+      { url: `${ORIGIN}/a`, finalUrl: `${ORIGIN}/a/`, changes: ['trailing slash'] },
+      { url: `${ORIGIN}/s?b=2&a=1`, finalUrl: `${ORIGIN}/s?a=1&b=2`, changes: ['query parameters'] },
+    ]);
+  });
+
+  it('treats another query as a real move outside a crawl', () => {
+    expect(formOnlyChanges(`${ORIGIN}/s?b=2&a=1`, `${ORIGIN}/s?a=1&b=2`)).toBeNull();
+    expect(formOnlyChanges(`${ORIGIN}/s?a=1`, `${ORIGIN}/s?a=2`, (url) => filter.normalizeUrl(url))).toBeNull();
+  });
+
+  it('leaves out a link to the URL that served the page', async () => {
+    redirectsNowhere();
+    const result = await avoidableRedirectRule.run(
+      createTestContext('<html></html>', {
+        url: `${ORIGIN}/start`,
+        finalUrl: `${ORIGIN}/start/`,
+        links: [internal(`${ORIGIN}/start/`), internal(`${ORIGIN}/other`)],
+      })
+    );
+    expect(result.details).toMatchObject({ checked: 1, totalInternalLinks: 1 });
+  });
+
+  /** Every URL answers 200 */
+  function redirectsNowhere() {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 200 })));
+  }
 });
 
 describe('links-malformed-href (advisory)', () => {

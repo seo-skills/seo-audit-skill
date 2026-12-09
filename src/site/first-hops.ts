@@ -15,6 +15,36 @@ export function observationFor(site: SiteContext | undefined, url: string): UrlO
 }
 
 /**
+ * Where a URL's redirects lead and how many there were, read from the
+ * crawl's observations alone, one first response per step.
+ *
+ * @returns the last URL and its status, with `loop` when a redirect came
+ *          back to a URL already passed; `null` when a step got no answer or
+ *          stayed rate-limited; `undefined` when the crawl did not observe
+ *          some step, so the caller has to ask
+ */
+export function observedRedirectEnd(
+  site: SiteContext | undefined,
+  url: string
+): { finalUrl: string; status: number; hops: number; loop?: true } | null | undefined {
+  const seen = new Set<string>();
+  let current = url;
+  for (let hop = 0; hop <= MAX_HOPS; hop++) {
+    if (seen.has(current)) return { finalUrl: current, status: 0, hops: hop, loop: true };
+    seen.add(current);
+    const observation = observationFor(site, current);
+    if (!observation) return undefined;
+    if (observation.rateLimited || observation.status === 0) return null;
+    if (observation.status >= 300 && observation.status < 400 && observation.location) {
+      current = observation.location;
+      continue;
+    }
+    return { finalUrl: current, status: observation.status, hops: hop };
+  }
+  return null;
+}
+
+/**
  * Where a URL's redirects end, read from the crawl's observations alone.
  *
  * @returns the status the last response gave; `null` when a request on the

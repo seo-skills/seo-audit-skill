@@ -274,6 +274,13 @@ the page it follows:
   still fails and is listed, but moves no score: its harm needs files served
   with the wrong MIME type, which one page cannot show, and Lighthouse has
   no audit for it. A `fail_ci` gate on it still trips on a failure.
+- **`security-x-frame-options` is advisory, and `frame-ancestors *` no
+  longer passes.** Clickjacking harms pages with actions a framed click
+  could trigger, which one page does not show, and Lighthouse weighs its
+  clickjacking audit 0. The rule now reads the `frame-ancestors` sources: `*`
+  or a bare scheme such as `https:` lets any site frame the page and fails,
+  even next to `X-Frame-Options`, which browsers ignore when
+  `frame-ancestors` is set.
 
 - **Measured on 8 recorded sites with renders, 80 pages, against 11.0.** The sites were
   WordPress, Shopify, Next.js and documentation sites, plus Arabic, Japanese

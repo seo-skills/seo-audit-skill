@@ -565,7 +565,7 @@ Validates HTTPS, security headers, mixed content, SSL, and leaked secrets.
 | `security-https-redirect` | HTTP to HTTPS Redirect | 8 | warn/fail | Checks HTTP redirects to HTTPS |
 | `security-hsts` | HSTS Header | 6 | warn/fail | Checks Strict-Transport-Security on HTTPS pages: missing fails, max-age under a year warns; not measured on HTTP pages (`security-https` reports them) |
 | `security-csp` | Content-Security-Policy | 4 | warn | Checks Content-Security-Policy header |
-| `security-x-frame-options` | X-Frame-Options | 5 | warn/fail | Checks X-Frame-Options header |
+| `security-x-frame-options` | X-Frame-Options | 5 (advisory) | warn/fail | Checks X-Frame-Options or CSP `frame-ancestors`; a `frame-ancestors` that allows any site fails |
 | `security-x-content-type-options` | X-Content-Type-Options | 4 (advisory) | fail | Checks X-Content-Type-Options: nosniff |
 | `security-external-links` | External Link Security | 3 | warn | Checks target="_blank" has noopener/noreferrer |
 | `security-form-https` | Form HTTPS | 5 | warn/fail | Flags forms that submit to an insecure http:// URL |
@@ -600,6 +600,7 @@ Validates HTTPS, security headers, mixed content, SSL, and leaked secrets.
 - **Fix:** Add `Content-Security-Policy` header restricting resource sources.
 
 #### security-x-frame-options
+- **What it checks:** Whether the page may be framed by other sites: `X-Frame-Options: DENY` or `SAMEORIGIN`, or a CSP `frame-ancestors` directive. Neither fails, `ALLOW-FROM` warns (obsolete), another value fails. A `frame-ancestors` of `*` or a bare scheme (`https:`) allows any site and fails, even with `X-Frame-Options`, which browsers ignore when `frame-ancestors` is set. Advisory: clickjacking harms pages with actions a framed click could trigger, which one page does not show, and Lighthouse's clickjacking audit has weight 0.
 - **Fix:** Add `X-Frame-Options: DENY` or `SAMEORIGIN` to prevent clickjacking.
 
 #### security-x-content-type-options

@@ -122,7 +122,9 @@ const EXPECTED_CATEGORIES: Record<string, [number, number, number, number, numbe
   images: [59, 8, 4, 2, 2],
   // 78 -> 80, fails 3 -> 2: security-x-content-type-options became advisory
   // (the fixture sends no nosniff), so its failure no longer counts.
-  security: [80, 15, 6, 2, 2],
+  // 80 -> 79, passes 15 -> 14: security-x-frame-options became advisory, and
+  // its pass (the fixture sends DENY) no longer counts.
+  security: [79, 14, 6, 2, 2],
   // Not measured 18 -> 20: crawl-hreflang-target-canonicalized needs a crawl and
   // crawl-sitemap-hreflang finds no sitemap alternates (both advisory). No score moves.
   crawl: [99, 20, 1, 0, 20],

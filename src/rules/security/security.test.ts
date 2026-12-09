@@ -4,6 +4,7 @@ import { evaluateGate } from '../../gate.js';
 import type { RuleResult } from '../../types.js';
 import { hstsRule } from './hsts.js';
 import { xContentTypeRule } from './x-content-type.js';
+import { xFrameRule } from './x-frame.js';
 
 /** The exit code of a run with one result and fail_ci on its rule */
 function gateExit(result: RuleResult): number {
@@ -59,5 +60,34 @@ describe('security-x-content-type-options (advisory)', () => {
     const result = await xContentTypeRule.run(createTestContext('<html></html>'));
     expect(result.status).toBe('fail');
     expect(xContentTypeRule.advisory).toBe(true);
+  });
+});
+
+describe('security-x-frame-options (advisory)', () => {
+  const run = (headers: Record<string, string>) => xFrameRule.run(createTestContext('<html></html>', { headers }));
+
+  it('is advisory', () => {
+    expect(xFrameRule.advisory).toBe(true);
+  });
+
+  it('fails frame-ancestors *, which lets any site frame the page', async () => {
+    expect((await run({ 'content-security-policy': "default-src 'self'; frame-ancestors *" })).status).toBe('fail');
+    expect((await run({ 'content-security-policy': 'frame-ancestors https:' })).status).toBe('fail');
+  });
+
+  it('fails a permissive frame-ancestors even with X-Frame-Options, which browsers then ignore', async () => {
+    const result = await run({ 'content-security-policy': 'frame-ancestors *', 'x-frame-options': 'DENY' });
+    expect(result.status).toBe('fail');
+  });
+
+  it('passes a frame-ancestors that restricts framing', async () => {
+    for (const csp of ["frame-ancestors 'none'", "frame-ancestors 'self' https://partner.example", 'frame-ancestors *, frame-ancestors \'self\'']) {
+      expect((await run({ 'content-security-policy': csp })).status, csp).toBe('pass');
+    }
+  });
+
+  it('still judges X-Frame-Options on its own', async () => {
+    expect((await run({ 'x-frame-options': 'SAMEORIGIN' })).status).toBe('pass');
+    expect((await run({})).status).toBe('fail');
   });
 });

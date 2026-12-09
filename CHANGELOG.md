@@ -227,7 +227,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 **Thresholds and severities checked against public sources.** These verdicts
 change on every run, with or without a render. Each rule's code comment cites
-the page it follows:
+the page it follows. Scores use scoring model 10; `compare` reads a model-9
+audit as measured differently, not as a regression. The JSON schema stays at
+8: no field changed, and new details (`staticCheck`, `optedOutCount`) sit
+inside existing rules' `details`:
 
 - **`core-title-length` is advisory and counts words, not characters.** A
   title of one or two words warns (MDN's `<title>` guidance); there is no 30-

@@ -116,8 +116,19 @@ export function calculateCategoryScore(results: RuleResult[]): number {
  *     files from their text; perf-asset-compression sizes files by what the
  *     browser decoded; perf-asset-cache-policy reads Expires. Runs without a
  *     render score as in 8.
+ * 10 — thresholds and severities follow public sources: title and
+ *     description length, inline script and style size,
+ *     X-Content-Type-Options, X-Frame-Options and target=_blank links are
+ *     advisory; time to first byte uses web.dev's 800/1800 ms once (the
+ *     render's reading when there is one, cwv-ttfb at weight 7); HSTS is not
+ *     measured on HTTP pages; onclick anchors with a crawlable href pass; an
+ *     instant meta refresh warns and a delayed one fails; a page with no
+ *     Open Graph tags gets one finding; perf-css-file-size counts external
+ *     stylesheets only. With a render, static files need a 30-day cache
+ *     lifetime unless they opt out, and 18 accessibility rules score
+ *     axe-core's verdict.
  */
-export const SCORING_VERSION = 9;
+export const SCORING_VERSION = 10;
 
 /**
  * Calculate the overall audit score from category results

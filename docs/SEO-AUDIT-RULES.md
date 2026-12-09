@@ -745,7 +745,7 @@ The cross-page rules (`crawl-sitemap-orphan-urls`, `crawl-pagination-isolated`, 
 | `crawl-crawl-delay` | Crawl Delay | 5 | warn | Crawl-delay above 10 seconds for `*`, Googlebot or Bingbot in robots.txt |
 | `crawl-sitemap-in-robotstxt` | Sitemap in robots.txt | 6 | warn | Sitemap not referenced in robots.txt |
 | `crawl-sitemap-lastmod` | Sitemap lastmod Quality | 5 | warn | No sitemap entry has a lastmod, or values are invalid, future-dated, or 90% on one day |
-| `crawl-sitemap-hreflang` | Sitemap Hreflang Alternates | 4 (advisory) | warn | The `xhtml:link` hreflang alternates in this page's sitemap entry: valid codes, full URLs, each listed in the sitemap and linking back |
+| `crawl-sitemap-hreflang` | Sitemap Hreflang Alternates | 4 (advisory) | warn | The `xhtml:link` hreflang alternates in this page's sitemap entry: valid codes, full URLs, each listed in the sitemap and linking back, none disallowed by robots.txt |
 | `crawl-pagination-broken` | Pagination Broken Links | 6 | fail | A `rel="next"` or `rel="prev"` href does not parse as a URL; the targets are not fetched |
 | `crawl-pagination-loop` | Pagination Loop Detection | 6 | fail | `rel="next"` or `rel="prev"` points back to the page itself |
 | `crawl-pagination-sequence` | Pagination Sequence Validation | 5 | fail | `rel="next"` and `rel="prev"` point to the same URL |
@@ -814,7 +814,7 @@ The cross-page rules (`crawl-sitemap-orphan-urls`, `crawl-pagination-isolated`, 
 - **Fix:** Add `Sitemap: https://example.com/sitemap.xml` to robots.txt.
 
 #### crawl-sitemap-hreflang
-- **What it checks:** The `<xhtml:link rel="alternate" hreflang>` children of the audited page's own `<url>` entry, the sitemap form of hreflang. Each alternate warns when its code is not an hreflang code or its region is not a country code (as `i18n-hreflang-region` reads it), when its href is not a full URL, when it has no `<url>` entry of its own in the sitemap, or when that entry does not list this page back. A sitemap read only in part leaves missing entries uncounted rather than flagged. Not measured when the sitemap was not read, the page is not in it, or its entry has no alternates. Only this rule reads sitemap alternates; the scored hreflang rules read the HTML. Advisory
+- **What it checks:** The `<xhtml:link rel="alternate" hreflang>` children of the audited page's own `<url>` entry (the entry of the URL that served the page, else of the one asked for), the sitemap form of hreflang. Each alternate warns when its code is not an hreflang code or its region is not a country code (as `i18n-hreflang-region` reads it), when its href is not a full URL, when it has no `<url>` entry of its own in the sitemap, when that entry does not list this page back, or when robots.txt disallows it as Googlebot reads the run's reading (not judged on a staging audit). A sitemap read only in part leaves missing entries uncounted rather than flagged, and so does an alternate on another origin, which that site's own sitemap lists (`otherOriginNotListed`). Not measured when the sitemap was not read, the page is not in it, or its entry has no alternates. Only this rule reads sitemap alternates; the scored hreflang rules read the HTML. Advisory
 - **Fix:** Give every alternate its own `<url>` entry listing the same set, itself included, with full URLs and valid codes
 
 #### crawl-pagination-broken / crawl-pagination-loop / crawl-pagination-sequence

@@ -140,9 +140,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Advisory: hreflang in the XML sitemap** (`crawl-sitemap-hreflang`). The
   sitemap reader now keeps each entry's `<xhtml:link rel="alternate">`
   alternates. For the audited page's own entry, the rule checks that each
-  alternate has a valid code, a full URL, a `<url>` entry of its own, and that
-  this entry lists the page back. The scored hreflang rules still read only
-  the HTML. Advisory: reported, never scored.
+  alternate has a valid code, a full URL, a `<url>` entry of its own, that
+  this entry lists the page back, and that robots.txt does not disallow it.
+  An alternate on another site is not expected in this site's sitemap. The
+  scored hreflang rules still read only the HTML. Advisory: reported, never
+  scored.
 - **Advisory: the directives that shape a search result**
   (`core-preview-directives`). Lists `max-image-preview`, `max-video-preview`,
   `notranslate`, `indexifembedded` and `data-nosnippet` as Google reads them

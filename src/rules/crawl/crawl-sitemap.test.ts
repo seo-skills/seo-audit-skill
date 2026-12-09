@@ -417,6 +417,36 @@ describe('sitemapHreflangRule (advisory)', () => {
     expect(plain.reason).toBe('not-applicable');
   });
 
+  it("reads the entry of the URL that served the page", async () => {
+    const result = await sitemapHreflangRule.run(
+      ctx({ url: 'https://example.com/english', finalUrl: EN, sitemapEntries: cluster(), sitemapComplete: true })
+    );
+    expect(result.status).toBe('pass');
+  });
+
+  it("does not ask this site's sitemap for another site's alternate", async () => {
+    const entries: SitemapEntry[] = [{ loc: EN, alternates: [alt('en', EN), alt('fr', 'https://example.fr/')] }];
+    const result = await sitemapHreflangRule.run(ctx({ url: EN, sitemapEntries: entries, sitemapComplete: true }));
+    expect(result.status).toBe('pass');
+    expect(result.details?.otherOriginNotListed).toBe(1);
+  });
+
+  it('reports an alternate robots.txt disallows, as Googlebot reads it', async () => {
+    const robotsTxt = {
+      url: 'https://example.com/robots.txt',
+      origin: 'https://example.com',
+      outcome: 'ok' as const,
+      status: 200,
+      content: 'User-agent: Googlebot\nDisallow: /de/\n',
+    };
+    const result = await sitemapHreflangRule.run(ctx({ url: EN, robotsTxt, sitemapEntries: cluster(), sitemapComplete: true }));
+    expect(result.status).toBe('warn');
+    expect(result.message).toContain(`the de alternate ${DE} is disallowed by robots.txt`);
+
+    const staging = await sitemapHreflangRule.run(ctx({ url: EN, robotsTxt, staging: true, sitemapEntries: cluster(), sitemapComplete: true }));
+    expect(staging.status).toBe('pass');
+  });
+
   it('is advisory', () => {
     expect(sitemapHreflangRule.advisory).toBe(true);
   });

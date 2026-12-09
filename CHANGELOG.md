@@ -171,7 +171,117 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   of a page's targets were crawled (`targetsCrawled`);
   `crawl-pagination-isolated` gives `paginationTargets` (found, crawled).
 - Scoring model 7.
-<!-- verdict-diff summary (A2): filled in after the corpus run -->
+- **Measured on 27 recorded sites, 270 pages, against 9.0.** The sites were WordPress,
+  Shopify, Next.js and documentation sites, plus Arabic, Japanese and Russian
+  sites. Each was crawled to 10 pages and replayed with no network, twice
+  through the code before these changes and twice through this release. No
+  result differed between the two runs of one build. These verdicts moved:
+
+  | Rule | Pages worse | Pages better | Other change |
+  |---|---:|---:|---:|
+  | `crawl-sitemap-non-200` | 69 | 0 | 0 |
+  | `crawl-sitemap-disallowed` | 30 | 0 | 10 |
+  | `i18n-hreflang-return-links` | 0 | 29 | 0 |
+  | `links-redirect-chains` | 22 | 8 | 0 |
+  | `i18n-hreflang` | 0 | 23 | 0 |
+  | `crawl-canonical-to-disallowed` | 0 | 0 | 13 |
+  | `crawl-blocked-images` | 0 | 0 | 10 |
+  | `crawl-hreflang-to-disallowed` | 0 | 0 | 10 |
+  | `links-broken-internal` | 1 | 9 | 0 |
+  | `redirect-type` | 0 | 10 | 0 |
+  | `url-tracking-params` | 6 | 0 | 0 |
+  | `core-canonical-loop` | 0 | 5 | 0 |
+  | `crawl-canonical-chain` | 0 | 0 | 5 |
+  | `crawl-canonical-loop` | 0 | 0 | 5 |
+  | `crawl-canonical-to-noindex` | 0 | 0 | 5 |
+  | `crawl-hreflang-disallowed-target` | 0 | 0 | 2 |
+  | `geo-markdown-page` | 1 | 0 | 1 |
+  | `security-hsts` | 2 | 0 | 0 |
+  | `security-https` | 0 | 2 | 0 |
+  | `security-ssl-expiry` | 0 | 2 | 0 |
+  | `url-parameters` | 2 | 0 | 0 |
+  | `i18n-hreflang-to-non-canonical` | 0 | 1 | 0 |
+  | `links-chrome-inbound` | 0 | 1 | 0 |
+  | `links-https-downgrade` | 1 | 0 | 0 |
+  | `links-inbound-low-quality` | 0 | 1 | 0 |
+  | `schema-website-search` | 0 | 1 | 0 |
+  | `security-https-redirect` | 0 | 1 | 0 |
+  | `social-duplicate-og` | 0 | 1 | 0 |
+  | `url-slug-keywords` | 0 | 1 | 0 |
+
+  "Other change" means a result went from not measured to measured, or the
+  reverse:
+  - targets the crawl never fetched are now judged against robots.txt
+    (`crawl-canonical-to-disallowed`, `crawl-hreflang-to-disallowed`);
+  - a robots.txt that answers 404 now means everything is allowed, where it
+    used to mean "not fetched" (`crawl-sitemap-disallowed`,
+    `crawl-blocked-images`);
+  - a page served after a redirect is compared with the URL that served it,
+    so its canonical chain is measured (`crawl-canonical-chain`, `-loop`,
+    `-to-noindex`);
+  - an `http://` page is on another origin than the run's robots.txt, so it is
+    not applicable (`crawl-hreflang-disallowed-target`).
+
+  Notes on the rows:
+  - `crawl-sitemap-non-200` and `crawl-sitemap-disallowed` now read sitemap
+    URLs no page linked. A site-wide finding is reported on every page of the
+    crawl: one 404, a few 3xx (most of them listed URLs that redirect), and
+    listed URLs that robots.txt disallows.
+  - The hreflang and canonical rows that moved better are pages served after a
+    redirect, mostly a trailing slash added. Their self-reference matches the
+    URL that served them.
+  - `redirect-type` and `security-https-redirect` stopped flagging slash
+    redirects the crawl caused by requesting `/a` when pages link `/a/`.
+  - `links-broken-internal` and `links-redirect-chains` moved better where
+    relative links used to resolve against a slash-less URL that redirected.
+  - `links-redirect-chains` moved worse in two ways:
+    - on 4 pages that link their own other form;
+    - on 18 pages of two sites whose login links redirect 4 or 5 times. Each
+      hop that refuses HEAD is now asked again with GET.
+  - The `security-*` rows are `http://` links whose pages are served over
+    `https://`.
+  - `url-tracking-params` and `url-parameters` now read the page's links as
+    written.
+  - `links-chrome-inbound` and `links-inbound-low-quality` (one page) moved
+    with the same relative-link fix.
+  - `social-duplicate-og` (one page) moved because the page that shared its
+    title is no longer crawled: robots.txt is now matched against the form a
+    page is linked in.
+  - `url-slug-keywords` reads the URL requested, which is now the linked form.
+  - On a start URL that redirects to a locale page, `schema-website-search`,
+    `geo-markdown-page` and `i18n-hreflang-to-non-canonical` judge the locale
+    URL.
+
+  A few more results moved on one site only because its recorded pages
+  changed between two recording dates, not because of this release. They are
+  left out of the table.
+
+  No other rule moved. `url-parameter-order` passed on all 270 pages.
+
+  **Gates.** The runs used `fail_under = 70` and `fail_ci` on the 140 rules
+  this release changes that the previous code also has. No exit code changed:
+  every site exited 1 on both builds, and no score crossed `fail_under`.
+  - Newly failing:
+    - `crawl-sitemap-disallowed`: 0 pages, now 30 on three sites;
+    - `crawl-sitemap-non-200`: 0 pages, now 10 on one site;
+    - `links-redirect-chains`: 5 pages on one site, now 24 on three;
+    - `security-hsts`: 38 pages, now 40.
+  - Fewer failures:
+    - `links-broken-internal`: 55 pages on 11 sites, now 44 on 9;
+    - `security-https`: 2 pages, now 0;
+    - `security-ssl-expiry`: 2 pages, now 0.
+  - `links-excessive` and `perf-lazy-above-fold` each fail on one more page,
+    which only the new build crawled.
+  - `fail_ci` on `url-parameter-order` changed no gate.
+
+  **Scores.** The overall score fell by 1 on 2 sites and was unchanged on 25.
+  Category scores moved both ways:
+  - `crawl` fell by 1 to 4 on 8 sites, through the sitemap checks, and rose by
+    1 on one;
+  - `i18n` rose on 6 sites;
+  - `security` and `redirect` rose on one site each;
+  - on one documentation site, a different set of crawled pages lowered
+    `legal`, `mobile`, `perf`, `images` and `geo` and raised `links` and `url`.
 
 - **Measured on 27 recorded sites, 270 pages.** The sites were WordPress,
   Shopify, Next.js and documentation sites, plus Arabic, Japanese and Russian

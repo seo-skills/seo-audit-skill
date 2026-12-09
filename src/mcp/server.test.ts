@@ -22,6 +22,7 @@ import { createTestContext } from '../rules/test-context.js';
 import { lcpRule } from '../rules/perf/lcp.js';
 import { clsUnsizedImageRule } from '../rules/perf/cls-unsized-image.js';
 import { lcpSubpartsRule } from '../rules/perf/lcp-subparts.js';
+import { summarizeResources } from '../site/resources.js';
 
 const PAGE = `<!doctype html><html lang="en"><head><title>MCP fixture page title</title>
 <meta name="viewport" content="width=device-width"></head>
@@ -495,5 +496,35 @@ describe('seomator-audit MCP server', () => {
       expect(message('perf-cls-unsized-image')).toContain('article>img');
       expect(message('perf-cls-unsized-image')).toContain('p#para');
     });
+  });
+
+  it('get_audit shows what a render downloaded', async () => {
+    const resources = summarizeResources([
+      {
+        url: 'https://example.com/',
+        ledger: {
+          totals: { requests: 12, transferBytes: 400_000, decodedBytes: 1_200_000 },
+          byType: { script: { requests: 5, transferBytes: 300_000, decodedBytes: 1_000_000 } },
+          failedRequests: 1,
+          origins: ['https://example.com'],
+          rows: 11,
+          droppedRows: 0,
+        },
+        assets: [
+          { url: 'https://example.com/app.js', resourceType: 'script', statusCode: 200, headers: {}, redirectChain: [], redirectLoop: false, protocol: 'h2' },
+        ],
+      },
+    ]);
+    const auditId = saveAuditToDatabase({
+      url: 'https://example.com/',
+      overallScore: 80,
+      categoryResults: [],
+      timestamp: new Date().toISOString(),
+      crawledPages: 1,
+      extras: { resources },
+    }).auditId;
+    const report = await call(await connect(), 'get_audit', { id: auditId });
+    expect(report.text).toContain('<resources pages="1" requests="12" transfer-kib="391" decoded-kib="1172" failed="1">');
+    expect(report.text).toContain('https://example.com/app.js [short-cache]');
   });
 });

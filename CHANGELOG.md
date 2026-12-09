@@ -118,7 +118,66 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-<!-- verdict-diff summary (B): filled in after the corpus run -->
+- **Measured on 8 recorded sites with renders, 80 pages, against 10.0.** The sites were
+  WordPress, Shopify, Next.js and documentation sites, plus Arabic, Japanese
+  and Russian sites. Each was crawled to 10 pages with `--render` once, then
+  replayed with no network, twice through the code before these changes and
+  twice through this release. A replayed render has no real timing, so the
+  timing rules (`cwv-*`, `perf-response-time` and the two new rules) are not
+  in the table. These verdicts moved:
+
+  | Rule | Pages worse | Pages better | Other change |
+  |---|---:|---:|---:|
+  | `a11y-axe-names` | 33 | 0 | 0 |
+  | `perf-lcp-hints` | 8 | 29 | 0 |
+  | `perf-lazy-above-fold` | 3 | 24 | 0 |
+  | `a11y-axe-frames` | 17 | 0 | 0 |
+  | `a11y-axe-lists` | 13 | 0 | 0 |
+  | `a11y-axe-aria` | 5 | 0 | 0 |
+
+  Notes on the rows:
+  - `perf-lcp-hints` moved better on 25 pages whose LCP element is text, where
+    the old check had guessed an image from the markup, and on 4 pages whose
+    LCP image is in the HTML with `fetchpriority="high"`. It moved worse on 5
+    pages whose LCP image is lazy (fail) and on 3 pages whose LCP image has no
+    `fetchpriority` where the old check found no candidate (warn).
+  - `perf-lazy-above-fold` moved better on 24 pages where the lazy first
+    images are not the LCP element: they warn instead of failing. It moved
+    worse on 3 pages whose LCP element is a lazy image.
+  - The `a11y-axe-*` rows are pages where a violation an HTML check also
+    covers now shows, as a warning: missing or redundant image alt text,
+    link names, accessible names that differ from the visible label, frames
+    without a title, list markup, and ARIA required children. These
+    rules are advisory, so no score moved with them, and no group failed where
+    it did not before.
+  - `mobile-font-size`, `mobile-horizontal-scroll` and `a11y-touch-targets`
+    did not move: crawls keep their source checks, and the phone-layout
+    readings apply to single-page `--mobile` audits.
+
+  On one page the frames group warned in one of the two runs only: an ad
+  frame without a title loads in some renders and not others. One console
+  error from a third-party script also came and went between runs of either
+  build on one site. Both are left out of the table.
+
+  **Gates.** The runs used `fail_under = 70` and `fail_ci` on the 17 rules
+  this release changes that the previous code also has (`perf-lcp-hints`,
+  `perf-lazy-above-fold`, `cwv-lcp`, `cwv-cls`, the three phone-layout rules
+  and the ten `a11y-axe-*` groups). One site's exit code changed from 0 to 1:
+  two of its pages have a lazy LCP image, so `perf-lazy-above-fold` and
+  `perf-lcp-hints` fail there. Across the sites:
+  - `perf-lazy-above-fold` failed on 27 pages of 4 sites, now on 6 pages of 4
+    sites;
+  - `perf-lcp-hints` failed on 8 pages of 1 site, now on 6 pages of 4 sites;
+  - the other gated rules failed on the same pages as before.
+
+  `fail_ci` on `perf-lcp-subparts` and `perf-cls-unsized-image` changed no
+  gate: they warn at most.
+
+  **Scores.** The overall score fell by 1 on 1 site and was unchanged on 7.
+  `perf` rose on 4 sites (by 2 to 4) and fell by 1 on 2, through
+  `perf-lcp-hints` and `perf-lazy-above-fold`; on one site it also differed by
+  1 between the two runs of each build, through the timing rules. `a11y` did
+  not move.
 
 **Render runs.** These verdicts can change only on runs with a render
 (`--render`); a run without one is scored as before. Scores use scoring

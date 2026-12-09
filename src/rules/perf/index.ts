@@ -23,6 +23,9 @@ import { ttfbRule } from './ttfb.js';
 import { fcpRule } from './fcp.js';
 import { lcpSubpartsRule } from './lcp-subparts.js';
 import { clsUnsizedImageRule } from './cls-unsized-image.js';
+import { downloadWeightRule } from './download-weight.js';
+import { privateStaticCacheRule } from './private-static-cache.js';
+import { preconnectUnusedRule } from './preconnect-unused.js';
 
 // Performance hints
 import { domSizeRule } from './dom-size.js';
@@ -72,6 +75,10 @@ export {
   fcpRule,
   lcpSubpartsRule,
   clsUnsizedImageRule,
+  // Network facts from the render's resource ledger
+  downloadWeightRule,
+  privateStaticCacheRule,
+  preconnectUnusedRule,
   // Performance hints
   domSizeRule,
   cssFileSizeRule,
@@ -112,6 +119,9 @@ registerRule(ttfbRule);
 registerRule(fcpRule);
 registerRule(lcpSubpartsRule);
 registerRule(clsUnsizedImageRule);
+registerRule(downloadWeightRule);
+registerRule(privateStaticCacheRule);
+registerRule(preconnectUnusedRule);
 registerRule(domSizeRule);
 registerRule(cssFileSizeRule);
 registerRule(fontLoadingRule);

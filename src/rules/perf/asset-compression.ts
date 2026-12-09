@@ -1,23 +1,21 @@
-import type { AssetInfo, AuditContext } from '../../types.js';
+import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
-import { assetContentLength, partitionBySizeKnown, unsizedReason } from './asset-size.js';
+import { unsizedReason } from './asset-size.js';
+import { decodedSize, isCompressed, isTextAsset, MIN_COMPRESSIBLE_BYTES } from '../../site/resources.js';
 
 const THRESHOLDS = {
-  minSizeBytes: 2048,
+  minSizeBytes: MIN_COMPRESSIBLE_BYTES,
   maxListed: 5,
 };
 
-function isTextAsset(asset: AssetInfo): boolean {
-  if (asset.resourceType === 'stylesheet' || asset.resourceType === 'script') return true;
-  const contentType = asset.headers['content-type'] || '';
-  return contentType.startsWith('text/') || /javascript|json|xml|svg/.test(contentType);
-}
-
-function isCompressed(asset: AssetInfo): boolean {
-  const encoding = asset.headers['content-encoding'] || '';
-  return /gzip|br|deflate|zstd/i.test(encoding);
-}
-
+/**
+ * Text resources (CSS, JavaScript, JSON, SVG) compress well and should be
+ * served with gzip or Brotli. Assets observed uncompressed above 2KB waste
+ * bandwidth on every load. The size is the browser's own count of the
+ * decoded body where the render reported it, else `content-length`. Only
+ * assets observed during a rendered page load can be checked, so the rule is
+ * not measured without render data.
+ */
 export const assetCompressionRule = defineRule({
   id: 'perf-asset-compression',
   name: 'Text Asset Compression',
@@ -40,11 +38,12 @@ export const assetCompressionRule = defineRule({
     const candidates = assets.filter(
       (a) => a.statusCode >= 200 && a.statusCode < 300 && isTextAsset(a) && !isCompressed(a)
     );
-    const { sized, unsized } = partitionBySizeKnown(candidates);
+    const sized = candidates.filter((a) => decodedSize(a) !== null);
+    const unsized = candidates.filter((a) => decodedSize(a) === null);
 
     const uncompressed = sized
-      .filter((a) => (assetContentLength(a) ?? 0) > THRESHOLDS.minSizeBytes)
-      .sort((a, b) => (assetContentLength(b) ?? 0) - (assetContentLength(a) ?? 0));
+      .filter((a) => (decodedSize(a) ?? 0) > THRESHOLDS.minSizeBytes)
+      .sort((a, b) => (decodedSize(b) ?? 0) - (decodedSize(a) ?? 0));
 
     const details: Record<string, unknown> = {
       assetCount: assets.length,
@@ -56,7 +55,7 @@ export const assetCompressionRule = defineRule({
     if (uncompressed.length > 0) {
       const listed = uncompressed
         .slice(0, THRESHOLDS.maxListed)
-        .map((a) => `${a.url} (${assetContentLength(a)} bytes)`);
+        .map((a) => `${a.url} (${decodedSize(a)} bytes)`);
       const suffix =
         uncompressed.length > THRESHOLDS.maxListed
           ? `, and ${uncompressed.length - THRESHOLDS.maxListed} more`

@@ -1,12 +1,18 @@
 import type { AssetInfo, AuditContext, RuleResult } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 import { assetContentLength, partitionBySizeKnown, unsizedReason } from './asset-size.js';
+import { judgeExternalFromText } from './minify-external.js';
 
 const THRESHOLDS = {
   minBytesToCheck: 500,
   whitespaceRatio: 0.15,
 };
 
+/**
+ * Thresholds for the external-stylesheet heuristic, used when the render
+ * collected no coverage: without the file's text, minification is inferred
+ * from size and the absence of a `.min.` marker in the URL.
+ */
 const EXTERNAL_THRESHOLDS = {
   minBytesToCheck: 2048,
   maxListed: 5,
@@ -85,11 +91,18 @@ function checkInlineCss(context: AuditContext): RuleResult {
   );
 }
 
+/**
+ * Inline CSS is checked directly (whitespace ratio). External stylesheets
+ * are judged from their own text when the render collected coverage (see
+ * `minify-external.ts`). A render without coverage leaves only the
+ * heuristic: large external stylesheets served from URLs without a `.min.`
+ * marker are flagged as suspects.
+ */
 export const minifyCssRule = defineRule({
   id: 'perf-minify-css',
   name: 'Minify Inline CSS',
   description:
-    'Checks if inline CSS in <style> tags appears to be minified, and heuristically flags large external stylesheets without a .min. URL marker',
+    'Checks if inline CSS in <style> tags appears to be minified, and whether external stylesheets are (from their text when the render read it)',
   category: 'perf',
   weight: 5,
   run: (context: AuditContext) => {
@@ -106,6 +119,12 @@ export const minifyCssRule = defineRule({
           externalNotMeasured: 'External stylesheets were not measured: they are read from a browser render, and this page was not rendered',
         },
       };
+    }
+
+    // The files' own text, judged while the page was in memory; the URL
+    // heuristic below is for a render that collected no coverage
+    if (context.coverage) {
+      return judgeExternalFromText('perf-minify-css', 'css', 'stylesheet', inlineResult, context.coverage.css);
     }
 
     const { sized, unsized } = partitionBySizeKnown(findCandidateStylesheets(assets));

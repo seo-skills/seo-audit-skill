@@ -1,4 +1,5 @@
 import type { AuditContext } from '../../types.js';
+import { uninspectedRows } from '../../site/resources.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 
 const MAX_LISTED = 20;
@@ -24,8 +25,10 @@ export const resourceChainRedirectRule = defineRule({
     const chained = assets.filter((asset) => !asset.redirectLoop && asset.redirectChain.length >= 2);
 
     if (chained.length === 0) {
-      return pass('redirect-resource-chain', 'No multi-hop resource redirect chains detected', {
+      const uninspected = uninspectedRows(context.resourceLedger);
+      return pass('redirect-resource-chain', `No multi-hop resource redirect chains detected${uninspected.suffix}`, {
         assetsChecked: assets.length,
+        ...uninspected.details,
         singleHopRedirects: singleHopCount,
       });
     }

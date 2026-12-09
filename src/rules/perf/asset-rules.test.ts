@@ -68,7 +68,7 @@ describe('perf-asset-cache-policy', () => {
       createContext([createAsset({ headers: {} })])
     );
     expect(result.status).toBe('warn');
-    expect(result.message).toContain('no cache-control');
+    expect(result.message).toContain('no cache lifetime');
     expect(result.details?.uncachedCount).toBe(1);
   });
 

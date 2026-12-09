@@ -1,4 +1,5 @@
 import type { AuditContext } from '../../types.js';
+import { uninspectedRows } from '../../site/resources.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
 
 const MAX_LISTED = 20;
@@ -23,8 +24,10 @@ export const resourceLoopRedirectRule = defineRule({
     const looping = assets.filter((asset) => asset.redirectLoop);
 
     if (looping.length === 0) {
-      return pass('redirect-resource-loop', 'No resource redirect loops detected', {
+      const uninspected = uninspectedRows(context.resourceLedger);
+      return pass('redirect-resource-loop', `No resource redirect loops detected${uninspected.suffix}`, {
         assetsChecked: assets.length,
+        ...uninspected.details,
       });
     }
 

@@ -329,7 +329,8 @@ describe.skipIf(!hasChromium)('replay of a browser render', () => {
     expect(requests).toBe(before);
     expect(first.getReplayManifest()).toEqual(second.getReplayManifest());
     expect(first.getReplayManifest()).toMatchObject({ render: true, misses: [] });
-    const timing = (line: string) => /\scwv-|\sperf-response-time\s/.test(line);
+    // The timing rules scripts/verdict-diff.mjs leaves out of replayed renders
+    const timing = (line: string) => /\scwv-|\s(perf-response-time|perf-lcp-subparts|perf-cls-unsized-image)\s/.test(line);
     expect(verdicts(one).filter((line) => !timing(line))).toEqual(verdicts(two).filter((line) => !timing(line)));
   }, 60_000);
 

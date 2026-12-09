@@ -45,7 +45,7 @@ import { autocompleteRule } from './autocomplete.js';
 import { xmlLangMismatchRule } from './xml-lang-mismatch.js';
 import { ariaHiddenBodyRule } from './aria-hidden-body.js';
 import { ariaRequiredRule } from './aria-required.js';
-import { axeGroupRules } from './axe-rules.js';
+import { axeGroupRules, withAxeVerdict } from './axe-rules.js';
 
 // Export all rules
 export {
@@ -87,41 +87,42 @@ export {
   ariaRequiredRule,
 };
 
-// Register all rules
+// Register all rules. withAxeVerdict: on a render that ran axe, the rule
+// scores axe's verdict on the axe ids it owns (see axe-rules.ts).
 registerRule(ariaLabelsRule);
 registerRule(colorContrastRule);
 registerRule(focusVisibleRule);
 registerRule(formLabelsRule);
-registerRule(headingOrderRule);
+registerRule(withAxeVerdict(headingOrderRule));
 registerRule(landmarkRegionsRule);
 registerRule(linkTextRule);
 registerRule(skipLinkRule);
 registerRule(tableHeadersRule);
 registerRule(touchTargetsRule);
 registerRule(videoCaptionsRule);
-registerRule(zoomDisabledRule);
-registerRule(iframeTitleRule);
-registerRule(objectAltRule);
-registerRule(emptyHeadingRule);
-registerRule(inputImageAltRule);
+registerRule(withAxeVerdict(zoomDisabledRule));
+registerRule(withAxeVerdict(iframeTitleRule));
+registerRule(withAxeVerdict(objectAltRule));
+registerRule(withAxeVerdict(emptyHeadingRule));
+registerRule(withAxeVerdict(inputImageAltRule));
 registerRule(mainLandmarkRule);
 registerRule(listStructureRule);
 registerRule(duplicateIdRule);
-registerRule(tabindexPositiveRule);
-registerRule(accesskeyUniqueRule);
-registerRule(formMultipleLabelsRule);
-registerRule(ariaValidRule);
-registerRule(ariaHiddenFocusableRule);
-registerRule(svgImgAltRule);
-registerRule(presentationRoleConflictRule);
-registerRule(validLangElementRule);
+registerRule(withAxeVerdict(tabindexPositiveRule));
+registerRule(withAxeVerdict(accesskeyUniqueRule));
+registerRule(withAxeVerdict(formMultipleLabelsRule));
+registerRule(withAxeVerdict(ariaValidRule));
+registerRule(withAxeVerdict(ariaHiddenFocusableRule));
+registerRule(withAxeVerdict(svgImgAltRule));
+registerRule(withAxeVerdict(presentationRoleConflictRule));
+registerRule(withAxeVerdict(validLangElementRule));
 registerRule(redundantAltRule);
 registerRule(tableCaptionRule);
-registerRule(identicalLinksPurposeRule);
-registerRule(labelNameMismatchRule);
+registerRule(withAxeVerdict(identicalLinksPurposeRule));
+registerRule(withAxeVerdict(labelNameMismatchRule));
 registerRule(buttonNameRule);
 registerRule(autocompleteRule);
-registerRule(xmlLangMismatchRule);
+registerRule(withAxeVerdict(xmlLangMismatchRule));
 registerRule(ariaHiddenBodyRule);
-registerRule(ariaRequiredRule);
+registerRule(withAxeVerdict(ariaRequiredRule));
 for (const rule of axeGroupRules) registerRule(rule);

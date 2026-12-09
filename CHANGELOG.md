@@ -305,6 +305,21 @@ the page it follows:
   `social-og-url` and `core-canonical-present` report those. On a page that
   has a block, a missing `og:description` warns instead of failing, since
   The Open Graph protocol lists it as optional.
+- **On a render that ran axe-core, 18 more accessibility rules score axe's
+  verdict** (render runs only), as `a11y-color-contrast` and
+  `a11y-touch-targets` already did: their HTML check tests the same thing as
+  their axe rules, and axe reads the page users get. A serious or critical
+  violation fails, any other warns, none passes; the HTML check's verdict
+  stays in `details.staticCheck`, with `details.staticAgrees`. The rules are
+  `a11y-accesskey-unique`, `-aria-hidden-focusable`, `-aria-required`,
+  `-aria-valid`, `-empty-heading`, `-form-multiple-labels`,
+  `-heading-order`, `-identical-links-purpose`, `-iframe-title`,
+  `-input-image-alt`, `-label-name-mismatch`, `-object-alt`,
+  `-presentation-role-conflict`, `-svg-img-alt`, `-valid-lang-element`,
+  `-xml-lang-mismatch`, `-zoom-disabled` and `-tabindex-positive`. Their axe
+  violations no longer also show in the `a11y-axe-*` groups. Rules whose HTML
+  check covers more than their axe rules, and the images, title, h1, lang
+  and meta refresh rules, keep their own verdict.
 
 - **Measured on 8 recorded sites with renders, 80 pages, against 11.0.** The sites were
   WordPress, Shopify, Next.js and documentation sites, plus Arabic, Japanese

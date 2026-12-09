@@ -8,7 +8,8 @@ import type { AddressInfo } from 'node:net';
 import { existsSync } from 'node:fs';
 import { chromium } from 'playwright';
 import { createTestContext } from '../test-context.js';
-import { axeGroupRules, AXE_STATIC_EQUIVALENTS } from './axe-rules.js';
+import { axeGroupRules, AXE_STATIC_EQUIVALENTS, AXE_VERDICT_IDS } from './axe-rules.js';
+import { headingOrderRule } from './heading-order.js';
 import { colorContrastRule } from './color-contrast.js';
 import { Auditor } from '../../auditor.js';
 import { fetchPageWithPlaywright, closeBrowser } from '../../crawler/playwright-fetcher.js';
@@ -69,12 +70,12 @@ describe('grouped axe rules', () => {
 });
 
 describe('violations a static rule also covers', () => {
-  // Every statically covered id shows in one group, except the two whose
+  // Every statically covered id shows in one group, except those whose
   // static rule reports axe's own verdict
-  const SHOWN = Object.keys(AXE_STATIC_EQUIVALENTS).filter((id) => id !== 'color-contrast' && id !== 'target-size');
+  const SHOWN = Object.keys(AXE_STATIC_EQUIVALENTS).filter((id) => !AXE_VERDICT_IDS.has(id));
 
-  it('are 47 axe ids, each shown by exactly one group', async () => {
-    expect(SHOWN).toHaveLength(47);
+  it('are the 26 axe ids whose rule keeps its own verdict, each shown by exactly one group', async () => {
+    expect(SHOWN).toHaveLength(26);
     for (const id of SHOWN) {
       const raised: string[] = [];
       for (const group of axeGroupRules) {
@@ -102,9 +103,10 @@ describe('violations a static rule also covers', () => {
     expect(warning.status).toBe('warn');
   });
 
-  it('never show color-contrast or target-size, whose static rules take axe verdict', async () => {
+  it('never show an id whose static rule takes axe verdict', async () => {
+    expect(AXE_VERDICT_IDS.size).toBe(23);
     for (const group of axeGroupRules) {
-      expect((await group.run(rendered([violation('color-contrast'), violation('target-size')]))).status).toBe('pass');
+      expect((await group.run(rendered([...AXE_VERDICT_IDS].map((id) => violation(id))))).status).toBe('pass');
     }
   });
 
@@ -186,6 +188,57 @@ describe('static rules that defer to axe', () => {
   it('and its own heuristic without one', async () => {
     const result = await colorContrastRule.run(createTestContext('<html><body><p>plain</p></body></html>'));
     expect(result.details?.engine).toBeUndefined();
+  });
+});
+
+describe('accessibility rules that score axe verdict on a rendered page', () => {
+  // h1 then h3 skips a level in the HTML; axe judged the rendered page
+  const SKIPPING = '<html><body><h1>Title</h1><h3>Part</h3></body></html>';
+  const renderedPage = (html: string, violations: AxeViolation[] | null) => {
+    const context = createTestContext(html);
+    context.renderedHtml = html;
+    if (violations) context.probes = { axe: { version: '4.14.1', violations } };
+    return context;
+  };
+  const registered = () => getRuleById('a11y-heading-order')!;
+
+  it('take axe pass over a skip only the HTML shows, and keep the HTML check in details', async () => {
+    expect((await headingOrderRule.run(createTestContext(SKIPPING))).status).not.toBe('pass');
+    const result = await registered().run(renderedPage(SKIPPING, []), {});
+    expect(result.status).toBe('pass');
+    expect(result.details?.engine).toBe('axe-core 4.14.1');
+    expect(result.details?.staticCheck).toMatchObject({ status: (await headingOrderRule.run(createTestContext(SKIPPING))).status });
+    expect(result.details?.staticAgrees).toBe(false);
+  });
+
+  it('fail on a serious violation the HTML check could not see, and warn on a lesser one', async () => {
+    const clean = '<html><body><h1>Title</h1><h2>Part</h2></body></html>';
+    expect((await registered().run(renderedPage(clean, [violation('heading-order', 'serious')]), {})).status).toBe('fail');
+    const moderate = await registered().run(renderedPage(clean, [violation('heading-order', 'moderate')]), {});
+    expect(moderate.status).toBe('warn');
+    expect(moderate.details?.staticAgrees).toBe(false);
+  });
+
+  it('read only the axe ids the rule owns, the union of several', async () => {
+    const ariaRequired = getRuleById('a11y-aria-required')!;
+    const page = renderedPage('<html><body></body></html>', [violation('aria-required-parent'), violation('region', 'moderate')]);
+    const result = await ariaRequired.run(page, {});
+    expect(result.status).toBe('fail');
+    expect(result.details?.violations).toEqual([expect.objectContaining({ axeRule: 'aria-required-parent' })]);
+  });
+
+  it('answer from the HTML without a render, or when axe did not run', async () => {
+    expect((await registered().run(createTestContext(SKIPPING), {})).status).toBe((await headingOrderRule.run(createTestContext(SKIPPING))).status);
+    const failedProbe = await registered().run(renderedPage(SKIPPING, null), {});
+    expect(failedProbe.details?.engine).toBeUndefined();
+  });
+
+  it('leave rules whose HTML check covers more than their axe ids, and non-accessibility owners, on their own verdict', async () => {
+    for (const id of ['a11y-skip-link', 'a11y-duplicate-id', 'a11y-aria-labels', 'a11y-video-captions', 'images-alt-present', 'redirect-meta-refresh']) {
+      const owned = Object.entries(AXE_STATIC_EQUIVALENTS).filter(([, owner]) => owner === id).map(([axeId]) => axeId);
+      const result = await getRuleById(id)!.run(renderedPage('<html><body><main><h1>T</h1></main></body></html>', owned.map((axeId) => violation(axeId, 'critical'))), {});
+      expect(result.details?.engine, id).toBeUndefined();
+    }
   });
 });
 

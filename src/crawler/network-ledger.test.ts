@@ -99,12 +99,23 @@ describe('NetworkLedger', () => {
     const ledger = new NetworkLedger();
     load(ledger, 'doc', 'https://example.com/', 'Document');
     for (let i = 0; i < 12; i++) load(ledger, `r${i}`, `https://example.com/${i}.png`, 'Image', { encoded: 10 });
-    const { ledger: result } = ledger.result(10);
+    const { ledger: result } = ledger.result(10, 10);
     expect(result.rows).toBe(10);
     expect(result.droppedRows).toBe(2);
     // Every request still counts in the totals
     expect(result.totals.requests).toBe(13);
     expect(result.totals.transferBytes).toBe(120);
+  });
+
+  it('drops no rows below the cap, and never counts CORS preflights as rows', () => {
+    const ledger = new NetworkLedger();
+    load(ledger, 'doc', 'https://example.com/', 'Document');
+    load(ledger, '1', 'https://api.example.net/data', 'Preflight', { status: 204 });
+    load(ledger, '2', 'https://api.example.net/data', 'Fetch');
+    // The collector kept the fetch; DevTools also saw its preflight
+    expect(ledger.result(1).ledger.droppedRows).toBe(0);
+    expect(ledger.result(1, 1).ledger.droppedRows).toBe(0);
+    expect(ledger.result(1).ledger.totals.requests).toBe(3);
   });
 
   it('keeps the larger counts when one URL is requested twice (a preload, then its use)', () => {

@@ -500,7 +500,7 @@ export async function fetchPageWithPlaywright(
     // Responses still arrive until the page closes: the rows and the ledger
     // are read at the same moment, so its row count matches what is returned
     const rows = assets.slice();
-    const ledger = networkLedger?.result(rows.length);
+    const ledger = networkLedger?.result(rows.length, MAX_ASSETS);
     if (ledger) annotateAssets(rows, ledger.byUrl);
 
     return {

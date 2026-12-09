@@ -154,8 +154,9 @@ export class NetworkLedger {
    * The ledger so far, and the facts per URL for annotating asset rows.
    *
    * @param keptRows - How many subresource rows the asset collector kept
+   * @param rowCap - The most rows the collector keeps; below it, none were dropped
    */
-  result(keptRows: number): { ledger: ResourceLedger; byUrl: Map<string, UrlFacts> } {
+  result(keptRows: number, rowCap = Infinity): { ledger: ResourceLedger; byUrl: Map<string, UrlFacts> } {
     const totals: ResourceTypeTotals = { requests: 0, transferBytes: 0, decodedBytes: 0 };
     const byType: Record<string, ResourceTypeTotals> = {};
     const byUrl = new Map<string, UrlFacts>();
@@ -191,7 +192,8 @@ export class NetworkLedger {
       }
       // As the diagnostics count them: a frame's document reports its own status
       if (entry.failed || (entry.status !== undefined && entry.status >= 400 && entry.type !== 'document')) failedRequests++;
-      if (entry.status !== undefined && entry.type !== 'document') respondedSubresources++;
+      // The asset collector never sees CORS preflights, so they are not rows it dropped
+      if (entry.status !== undefined && entry.type !== 'document' && entry.type !== 'preflight') respondedSubresources++;
       // One URL requested twice (a preload, then its use from the preload
       // cache) splits its bytes between the requests: keep the larger counts
       byUrl.set(entry.url, mergeFacts(byUrl.get(entry.url), facts));
@@ -207,7 +209,7 @@ export class NetworkLedger {
         ...(document && { document }),
         rows: keptRows,
         // Approximate where the same URL was requested twice; exact otherwise
-        droppedRows: Math.max(0, respondedSubresources - keptRows),
+        droppedRows: keptRows < rowCap ? 0 : Math.max(0, respondedSubresources - keptRows),
       },
       byUrl,
     };

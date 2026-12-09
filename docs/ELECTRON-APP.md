@@ -387,9 +387,10 @@ drive a synthetic interaction, so the desktop build reports `mobileParity` and
 offering settings that would do nothing. It does not collect script and
 stylesheet coverage yet (`codeCoverage: false`), so `perf-unused-js` and
 `perf-unused-css` are not measured in the desktop app. Nor does its window
-report what each request transferred, decoded or arrived over, so the
-desktop app stores no `extras.resources`, `perf-http2` reads the `alt-svc`
-header, external minification falls back to the `.min.` URL heuristic, and
+report the files a page loaded, or what each request transferred, decoded or
+arrived over, so the desktop app stores no `extras.resources`, `perf-http2`
+reads the `alt-svc` header, `perf-minify-js` and `perf-minify-css` judge
+inline code only (external files are not checked), and
 `perf-download-weight`, `perf-private-static-cache` and
 `perf-preconnect-unused` are not measured (`unsupported`). With no mobile render,
 the phone-layout probes never run either, so `mobile-font-size`,

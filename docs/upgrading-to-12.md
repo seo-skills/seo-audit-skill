@@ -72,8 +72,10 @@ a site whose large file names looked minified but were not can lose a few.
   minification is judged from each file's text while the page is in memory;
   only the result is kept.
 - **The desktop app** does not report these network facts yet. Its
-  `perf-http2` and minify rules keep their header and file-name readings,
-  and the three new rules show as not measured, reason `unsupported`.
+  `perf-http2` keeps reading the `alt-svc` header, its minify rules judge
+  inline code only, as before (it has never reported the files a page
+  loaded), and the three new rules show as not measured, reason
+  `unsupported`.
 
 ## Rolling back
 

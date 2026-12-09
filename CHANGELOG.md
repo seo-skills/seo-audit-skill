@@ -247,6 +247,13 @@ the page it follows:
   `perf-response-time` then passes, so gate `cwv-ttfb` on render runs.
   `cwv-ttfb` passes exactly 800 ms, and its weight drops from 15 to 7: it is
   not a Core Web Vital, and `cwv-lcp` already counts what it delays.
+- **`perf-asset-cache-policy` asks for 30 days, not 1 hour** (render runs
+  only), the bar in Chrome's cache-lifetime guidance. A file sent with
+  `no-cache`, `no-store`, `must-revalidate` or `private` has opted out on
+  purpose and is no longer listed, and audio and video files are judged too.
+  Sites caching for an hour to a month now warn; sites that revalidate on
+  purpose stop warning. The `short-cache` flag in `extras.resources` follows
+  the same rule.
 
 - **Measured on 8 recorded sites with renders, 80 pages, against 11.0.** The sites were
   WordPress, Shopify, Next.js and documentation sites, plus Arabic, Japanese

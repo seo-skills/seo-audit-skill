@@ -30,9 +30,9 @@ function ledger(): ResourceLedger {
 }
 
 /**
- * A file every resource rule would report: redirected twice, over 2 MB,
- * uncompressed, uncached, private, and HTTP/1.1 (when its origin serves the
- * page six such files)
+ * A file nearly every resource rule would report: redirected twice, over
+ * 2 MB, uncompressed, private (which also opts it out of the cache-lifetime
+ * check), and HTTP/1.1 (when its origin serves the page six such files)
  */
 function flaggedFile(url: string): AssetInfo {
   return {
@@ -103,7 +103,7 @@ describe('the stored resource summary', () => {
     const report = renderLlmReport(detail.result);
     expect(report).toContain('<resources pages="1" requests="40" transfer-kib="1953" decoded-kib="4883" failed="2">');
     expect(report).toContain('<by-type>script 977 KiB in 20</by-type>');
-    expect(report).toMatch(/<flagged-files count="6">.*https:\/\/example\.com\/app\.js \[redirected, over-2mb, uncompressed, short-cache, private-cache, http1\]/s);
+    expect(report).toMatch(/<flagged-files count="6">.*https:\/\/example\.com\/app\.js \[redirected, over-2mb, uncompressed, private-cache, http1\]/s);
   });
 
   it('an audit without a render stores no summary', () => {

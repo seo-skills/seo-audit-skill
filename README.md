@@ -497,7 +497,7 @@ the launch checklist.
 | `perf-js-file-size` | Total inline JavaScript under 50KB passes; over 150KB warns |
 | `perf-video-for-animations` | Use `<video>` instead of animated GIFs |
 | `perf-asset-compression` | Text assets >2KB should be gzip/Brotli compressed (requires render) |
-| `perf-asset-cache-policy` | Static assets should be cacheable for at least 1 hour, by max-age or Expires (requires render) |
+| `perf-asset-cache-policy` | Static assets should be cacheable for at least 30 days, by max-age or Expires; files sent `no-cache`, `no-store`, `must-revalidate` or `private` are not judged (requires render) |
 | `perf-download-weight` | Total download under 4,000 KiB, and no HTML, script or stylesheet over the 2 MB Googlebot reads (requires render, advisory) |
 | `perf-private-static-cache` | The site's own static files should not be marked `Cache-Control: private` (requires render, advisory) |
 | `perf-preconnect-unused` | Every preconnected origin should be used by the page (requires render, advisory) |

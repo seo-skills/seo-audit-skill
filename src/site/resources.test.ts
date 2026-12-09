@@ -112,7 +112,7 @@ describe('small facts', () => {
   it('isPrivateCache reads the plain private directive, without no-store', () => {
     expect(isPrivateCache(asset({ headers: { 'cache-control': 'private, max-age=3600' } }))).toBe(true);
     expect(isPrivateCache(asset({ headers: { 'cache-control': 'public, max-age=3600' } }))).toBe(false);
-    // Nobody may keep it: a different problem, which the cache policy rule reports
+    // Nobody may keep it at all: a deliberate choice, which neither rule judges
     expect(isPrivateCache(asset({ headers: { 'cache-control': 'private, no-cache, no-store, must-revalidate' } }))).toBe(false);
     // Only the named field is kept from shared caches
     expect(isPrivateCache(asset({ headers: { 'cache-control': 'private="Set-Cookie", max-age=3600' } }))).toBe(false);
@@ -147,11 +147,18 @@ describe('resourceFlags', () => {
       }),
       { url: 'https://example.com/', slowOrigins: new Set(['https://example.com']) }
     );
-    expect(flags.sort()).toEqual(['http1', 'over-2mb', 'private-cache', 'redirected', 'short-cache', 'uncompressed']);
+    // private opts out of the cache-lifetime check, so no short-cache flag
+    expect(flags.sort()).toEqual(['http1', 'over-2mb', 'private-cache', 'redirected', 'uncompressed']);
+  });
+
+  it('flags a lifetime under 30 days, media included, and not a file that opts out', () => {
+    expect(resourceFlags(asset({ protocol: 'h2', headers: { 'cache-control': 'max-age=86400' } }), PAGE)).toEqual(['short-cache']);
+    expect(resourceFlags(asset({ resourceType: 'media', protocol: 'h2', headers: {} }), PAGE)).toEqual(['short-cache']);
+    expect(resourceFlags(asset({ protocol: 'h2', headers: { 'cache-control': 'no-cache' } }), PAGE)).toEqual([]);
   });
 
   it('flags HTTP/1.1 only on an origin perf-http2 reports', () => {
-    const served = (url: string) => asset({ url, protocol: 'http/1.1', headers: { 'cache-control': 'max-age=86400', 'content-encoding': 'br' } });
+    const served = (url: string) => asset({ url, protocol: 'http/1.1', headers: { 'cache-control': 'max-age=31536000', 'content-encoding': 'br' } });
     const six = Array.from({ length: 6 }, (_, i) => served(`https://static.example.com/${i}.js`));
     const pageUrl = 'https://www.example.com/';
     expect([...slowHttp1Origins(pageUrl, six).entries()]).toEqual([['https://static.example.com', 6]]);
@@ -172,7 +179,7 @@ describe('resourceFlags', () => {
   });
 
   it('flags a redirect chain of two hops or a loop, not a single hop', () => {
-    const cached = { 'cache-control': 'max-age=86400' };
+    const cached = { 'cache-control': 'max-age=31536000' };
     const hop = { url: 'http://example.com/a.js', statusCode: 301 };
     expect(resourceFlags(asset({ headers: cached, redirectChain: [hop] }), PAGE)).toEqual([]);
     expect(resourceFlags(asset({ headers: cached, redirectChain: [hop, hop] }), PAGE)).toEqual(['redirected']);
@@ -180,7 +187,7 @@ describe('resourceFlags', () => {
   });
 
   it('holds only delivered files the network count saw to the 2 MB limit, as perf-download-weight does', () => {
-    const big = { decodedBytes: 3 * 1024 * 1024, headers: { 'cache-control': 'max-age=86400', 'content-encoding': 'br' } };
+    const big = { decodedBytes: 3 * 1024 * 1024, headers: { 'cache-control': 'max-age=31536000', 'content-encoding': 'br' } };
     expect(resourceFlags(asset({ ...big, transferBytes: 900_000 }), PAGE)).toEqual(['over-2mb']);
     // A row from a worker or a frame on another site has no transfer size or protocol
     expect(resourceFlags(asset(big), PAGE)).toEqual([]);
@@ -197,7 +204,7 @@ describe('resourceFlags', () => {
 
   it('does not apply the 2 MB limit to images', () => {
     const flags = resourceFlags(
-      asset({ resourceType: 'image', decodedBytes: 5_000_000, protocol: 'h2', headers: { 'cache-control': 'max-age=86400' } }),
+      asset({ resourceType: 'image', decodedBytes: 5_000_000, protocol: 'h2', headers: { 'cache-control': 'max-age=31536000' } }),
       PAGE
     );
     expect(flags).toEqual([]);
@@ -213,7 +220,7 @@ describe('summarizeResources', () => {
     const shared = asset({ url: 'https://example.com/shared.js', headers: {} });
     const summary = summarizeResources([
       { url: 'https://example.com/', ledger: ledger(), assets: [shared] },
-      { url: 'https://example.com/b', ledger: ledger(), assets: [shared, asset({ url: 'https://example.com/ok.js', headers: { 'cache-control': 'max-age=86400' } })] },
+      { url: 'https://example.com/b', ledger: ledger(), assets: [shared, asset({ url: 'https://example.com/ok.js', headers: { 'cache-control': 'max-age=31536000' } })] },
     ])!;
     expect(summary.pages).toBe(2);
     expect(summary.totals).toEqual({ requests: 20, transferBytes: 100_000, decodedBytes: 240_000 });

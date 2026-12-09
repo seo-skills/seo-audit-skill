@@ -49,18 +49,45 @@ describe('perf-asset-cache-policy', () => {
     expect(result.status).toBe('not-measured');
   });
 
-  it('passes when static assets carry a max-age of at least 1 hour', async () => {
+  it('passes when static assets carry a max-age of at least 30 days', async () => {
     const result = await assetCachePolicyRule.run(
       createContext([
         createAsset({ headers: { 'cache-control': 'public, max-age=31536000' } }),
         createAsset({
           url: 'https://example.com/logo.png',
           resourceType: 'image',
-          headers: { 'cache-control': 'public, max-age=86400, immutable' },
+          headers: { 'cache-control': 'public, max-age=2592000, immutable' },
         }),
       ])
     );
     expect(result.status).toBe('pass');
+  });
+
+  it('warns on a lifetime of a day, which the old 1-hour bar passed', async () => {
+    const result = await assetCachePolicyRule.run(
+      createContext([createAsset({ headers: { 'cache-control': 'public, max-age=86400' } })])
+    );
+    expect(result.status).toBe('warn');
+    expect(result.message).toContain('less than 30 days');
+    expect(result.message).toContain('max-age=86400s');
+  });
+
+  it('does not judge files that opt out of long caching', async () => {
+    for (const cacheControl of ['no-cache', 'no-store', 'max-age=0, must-revalidate', 'private, max-age=60']) {
+      const result = await assetCachePolicyRule.run(
+        createContext([createAsset({ headers: { 'cache-control': cacheControl } })])
+      );
+      expect(result.status, cacheControl).toBe('pass');
+      expect(result.details?.optedOutCount).toBe(1);
+    }
+  });
+
+  it('judges audio and video files too', async () => {
+    const result = await assetCachePolicyRule.run(
+      createContext([createAsset({ url: 'https://example.com/intro.mp4', resourceType: 'media', headers: {} })])
+    );
+    expect(result.status).toBe('warn');
+    expect(result.message).toContain('intro.mp4');
   });
 
   it('warns when a static asset has no cache-control header', async () => {
@@ -72,7 +99,7 @@ describe('perf-asset-cache-policy', () => {
     expect(result.details?.uncachedCount).toBe(1);
   });
 
-  it('warns when max-age is under 1 hour', async () => {
+  it('warns when max-age is a few minutes', async () => {
     const result = await assetCachePolicyRule.run(
       createContext([createAsset({ headers: { 'cache-control': 'public, max-age=300' } })])
     );

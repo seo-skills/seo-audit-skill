@@ -84,9 +84,10 @@ describe('perf-asset-cache-policy reads Expires', () => {
     expect(result.message).toContain('(expires after 300s)');
   });
 
-  it('names no-cache rather than calling it max-age=0', async () => {
+  it('leaves a no-cache file alone: it revalidates on purpose', async () => {
     const result = await assetCachePolicyRule.run(context({ assets: [asset({ headers: { 'cache-control': 'no-cache' } })] }));
-    expect(result.message).toContain('(no-cache)');
+    expect(result.status).toBe('pass');
+    expect(result.message).toContain('opt out of long caching');
   });
 });
 

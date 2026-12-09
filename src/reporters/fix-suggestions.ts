@@ -70,7 +70,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'perf-page-weight': 'Reduce total page weight below 3MB; compress images, minify code, lazy-load resources',
   'perf-js-file-size': 'Split large JavaScript bundles; use code splitting and tree shaking to reduce individual file sizes',
   'perf-video-for-animations': 'Replace large animated GIFs with MP4/WebM video for 80-90% smaller file sizes',
-  'perf-asset-cache-policy': 'Set Cache-Control max-age (or an Expires date) of at least 1 hour on static assets (CSS, JS, images, fonts)',
+  'perf-asset-cache-policy': 'Set Cache-Control max-age (or an Expires date) of at least 30 days on static assets (CSS, JS, images, fonts, media), a year with immutable for content-hashed URLs; send no-cache for a file that must be checked on every visit',
   'perf-asset-compression': 'Serve text assets over 2KB (CSS, JS, JSON, SVG) with gzip or Brotli compression',
   'perf-image-encoding': 'Replace BMP/TIFF images with WebP or AVIF; compress images transferred at over 100KB',
   'perf-legacy-javascript': 'Drop legacy polyfills and ES5 transpiler runtimes modern browsers do not need; ship modern syntax',

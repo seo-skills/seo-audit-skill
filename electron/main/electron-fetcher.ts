@@ -11,6 +11,7 @@ import type { PlaywrightFetchResult } from '@core/crawler/index.js';
 import { runProbes } from '@core/render/probes.js';
 import { vitalsInitScript, VITALS_READ_SCRIPT } from '@core/render/vitals.js';
 import type { CoreWebVitals } from '@core/types.js';
+import { installCollector } from './install-collector.js';
 
 /**
  * Fetch a page using a hidden Electron BrowserWindow.
@@ -52,9 +53,10 @@ export async function fetchPageWithBrowserWindow(
   });
 
   try {
-    // A new window has no renderer until its first navigation, and setting
+    // A new window has no renderer until its first navigation. Setting
     // emulation on a window with no renderer crashes Electron 40's main
-    // process. A blank page gives it one before the viewport is set.
+    // process, and the collector's Page.enable is never answered. A blank
+    // page gives the window one before either.
     await win.loadURL('about:blank');
     // The layout Playwright renders: 1280x720 at a pixel ratio of 1, whatever
     // the display, so axe and the image-size probe see the same boxes
@@ -69,7 +71,7 @@ export async function fetchPageWithBrowserWindow(
 
     // The shared collector, before the page's own scripts: LCP, layout
     // shifts and image loads happen during the load
-    const collector = await installCollector(win);
+    const collector = await installCollector(win.webContents.debugger, vitalsInitScript);
 
     const startTime = performance.now();
 
@@ -102,30 +104,6 @@ export async function fetchPageWithBrowserWindow(
     };
   } finally {
     win.destroy();
-  }
-}
-
-/**
- * Install the shared measurement collector (`render/vitals.ts`) before
- * navigation, through the DevTools protocol's
- * `Page.addScriptToEvaluateOnNewDocument`: the hook Playwright's
- * `addInitScript` uses, so the page gets the same script in both engines.
- *
- * Returns false when it could not be installed (the debugger is taken, or
- * the web-vitals build is missing from the bundle); the window then measures
- * as it did before, and the rules that need the collector's readings fall
- * back to what they do without a render.
- */
-async function installCollector(win: BrowserWindow): Promise<boolean> {
-  try {
-    const source = vitalsInitScript();
-    const devtools = win.webContents.debugger;
-    devtools.attach('1.3');
-    await devtools.sendCommand('Page.enable');
-    await devtools.sendCommand('Page.addScriptToEvaluateOnNewDocument', { source });
-    return true;
-  } catch {
-    return false;
   }
 }
 

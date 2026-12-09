@@ -2,7 +2,7 @@
 
 > **Type:** Reference
 
-This is the catalog of every check SEOmator runs: **405 rules** across **20 categories**. For each rule it lists the ID, the name reports print, the rule's weight, the result it gives when it finds a problem, and what it checks. Rules that need more than one line also have a details entry below their category table. The rule IDs are the values that `[rules] enable` and `[rules] disable` in `seomator.toml` match.
+This is the catalog of every check SEOmator runs: **413 rules** across **20 categories**. For each rule it lists the ID, the name reports print, the rule's weight, the result it gives when it finds a problem, and what it checks. Rules that need more than one line also have a details entry below their category table. The rule IDs are the values that `[rules] enable` and `[rules] disable` in `seomator.toml` match.
 
 ## How to read this reference
 
@@ -91,7 +91,7 @@ The ID is the value `-c` takes and the prefix of every rule ID in the category. 
 
 <a id="core"></a>
 
-### Core (27 rules)
+### Core (28 rules)
 
 Essential SEO checks for meta tags, canonical URLs, H1 headings, and indexing directives.
 
@@ -379,7 +379,7 @@ Core Web Vitals measurements and static performance optimization hints.
 
 <a id="links"></a>
 
-### Links (27 rules)
+### Links (30 rules)
 
 Analyzes internal and external links, anchor text, broken links, and link quality.
 
@@ -481,7 +481,7 @@ Analyzes internal and external links, anchor text, broken links, and link qualit
 
 <a id="images"></a>
 
-### Images (15 rules)
+### Images (16 rules)
 
 Checks alt attributes, dimensions, lazy loading, optimization, and accessibility.
 
@@ -721,7 +721,7 @@ Validates robots.txt, sitemap, status codes, URL structure, and analytics tag se
 
 <a id="crawl"></a>
 
-### Crawlability (39 rules)
+### Crawlability (41 rules)
 
 Validates indexability signals, sitemap conflicts, canonical chains, and pagination.
 
@@ -1614,7 +1614,7 @@ Mobile-friendliness checks for font size, viewport, and responsive layout.
 
 <a id="i18n"></a>
 
-### Internationalization (13 rules)
+### Internationalization (14 rules)
 
 Checks language declarations and multi-language hreflang implementation.
 

@@ -60,12 +60,18 @@ function write(contents: unknown, name = `run-${++counter}.json`): string {
   return file;
 }
 
-function manifest(file: string, misses: string[], extra: Record<string, unknown> = {}): void {
+type Miss = string | { url: string; purposes: string[] };
+
+/** A replay manifest beside `file`; a bare URL is a page miss */
+function manifest(file: string, misses: Miss[], extra: Record<string, unknown> = {}): void {
+  const listed = misses.map((miss) => (typeof miss === 'string' ? { method: 'GET', url: miss, purposes: ['page'] } : { method: 'GET', ...miss }));
   fs.writeFileSync(
     file.replace(/\.json$/, '.replay-manifest.json'),
-    JSON.stringify({ version: 1, mode: 'playback', recordings: '/rec', misses: misses.map((url) => ({ method: 'GET', url, purposes: ['page'] })), ...extra })
+    JSON.stringify({ version: 1, mode: 'playback', recordings: '/rec', misses: listed, ...extra })
   );
 }
+
+const renderMiss = (url: string): Miss => ({ url, purposes: ['render'] });
 
 function run(...args: string[]): { status: number | null; stdout: string; stderr: string } {
   const result = spawnSync(process.execPath, [script, ...args], { encoding: 'utf8' });
@@ -182,6 +188,37 @@ describe('verdict-diff: the diff', () => {
     expect(result.stdout).toContain('1 misses on both sides, 0 base only, 1 head only');
     expect(result.stdout).toContain('Left out: timing rules');
     expect(result.stdout).toContain('no verdict moved');
+  });
+
+  it('compares render misses by origin and path, and never refuses on them', () => {
+    const page: Pages = { 'https://example.com/': { 'core-x': {} } };
+    const [base1, base2, head1, head2] = [1, 2, 3, 4].map(() => write(audit(page)));
+    const probe = 'https://example.com/nonexistent-probe';
+    manifest(base1, [probe, renderMiss('https://example.com/beacon?id=1'), renderMiss('https://example.com/a.js')], { render: true });
+    manifest(base2, [probe, renderMiss('https://example.com/beacon?id=2'), renderMiss('https://example.com/b.js')], { render: true });
+    manifest(head1, [probe, renderMiss('https://example.com/beacon?id=3')], { render: true });
+    manifest(head2, [probe, renderMiss('https://example.com/beacon?id=4#x')], { render: true });
+
+    const result = run('--base', base1, '--base', base2, '--head', head1, '--head', head2);
+    expect(result.stderr).toBe('');
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain('page and check misses: 1 misses on both sides, 0 base only, 0 head only');
+    expect(result.stdout).toContain('render misses, by origin and path: base 2|2 and head 1|1 per run; 1 on both sides, 2 base only, 0 head only');
+    expect(result.stdout).toContain('render, base only  GET https://example.com/a.js');
+    expect(result.stdout).toContain('render, base only  GET https://example.com/b.js');
+    expect(result.stdout).not.toContain('id=');
+  });
+
+  it('still refuses two runs whose page misses differ, also when a render made the same request', () => {
+    const page: Pages = { 'https://example.com/': { 'core-x': {} } };
+    const one = write(audit(page));
+    const two = write(audit(page));
+    manifest(one, [{ url: 'https://example.com/x', purposes: ['page', 'render'] }], { render: true });
+    manifest(two, [], { render: true });
+    const result = run('--base', one, '--base', two, '--head', write(audit(page)));
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('list different page and check misses');
+    expect(result.stderr).toContain('https://example.com/x');
   });
 });
 

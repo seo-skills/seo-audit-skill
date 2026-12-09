@@ -30,15 +30,23 @@
  *   - an audit that is not per page (`coverage.detail` other than `per-page`),
  *     such as a saved report, whose rows are aggregated across pages
  *   - two different URLs of one audit that map to one key (both are named)
- *   - the two runs of one side with different replay manifests (see below)
+ *   - the two runs of one side whose replay manifests list different page or
+ *     check misses (see below)
  *
  * Replay manifests. A run made under the replay layer (`SEOMATOR_REPLAY`)
  * with `-o <name>.json` leaves `<name>.replay-manifest.json` beside it: every
- * request the recordings had no answer for. Two runs of one side must have
- * the same list, since equal counts can hide different missing URLs. Misses
- * that only one side has are listed apart. When a run rendered pages under
- * replay, the timing rules (`cwv-*`, `perf-response-time`) are left out:
- * a replayed render has no real timing.
+ * request the recordings had no answer for, and what it was for. Page fetches
+ * and checks make the same requests on every run of a build, so two runs of
+ * one side must miss exactly the same ones, since equal counts can hide
+ * different missing URLs. A render's misses are different: the page's own
+ * scripts build beacon URLs from clocks and random ids, and which requests
+ * they make at all depends on timing, so no recording answers them twice and
+ * they differ between any two runs. They never cause a refusal. They are
+ * compared by method, origin and path (query dropped), counted per run and
+ * listed by side; their effect on a rule shows as that rule being unstable.
+ * Misses that only one side has are listed apart. When a run rendered pages
+ * under replay, the timing rules (`cwv-*`, `perf-response-time`) are left
+ * out: a replayed render has no real timing.
  *
  * Output, in order: the per-rule summary (pages that moved worse, better,
  * changed without a direction, unstable, and present on one side only), the
@@ -170,12 +178,26 @@ function readManifest(file) {
   if (!existsSync(path)) return null;
   const manifest = readJson(path);
   if (!manifest || !Array.isArray(manifest.misses)) throw new Refusal(`${path} is not a replay manifest (no "misses" list)`);
+  // A miss only a render made; one a page fetch or a check also made is compared exactly
+  const renderOnly = (miss) => Array.isArray(miss.purposes) && miss.purposes.length > 0 && miss.purposes.every((purpose) => purpose === 'render');
+  const listed = (misses, form) => [...new Set(misses.map((miss) => `${miss.method ?? 'GET'} ${form(miss.url)}`))].sort();
   return {
     path,
     recordings: manifest.recordings ?? null,
     render: manifest.render === true,
-    misses: [...new Set(manifest.misses.map((miss) => `${miss.method ?? 'GET'} ${display(miss.url)}`))].sort(),
+    misses: listed(manifest.misses.filter((miss) => !renderOnly(miss)), display),
+    renderMisses: listed(manifest.misses.filter(renderOnly), originAndPath),
   };
+}
+
+/** A render miss as compared: origin and path, without query or fragment */
+function originAndPath(raw) {
+  try {
+    const url = new URL(raw);
+    return `${url.protocol}//${url.host}${url.pathname}`;
+  } catch {
+    return String(raw);
+  }
 }
 
 /** One audit JSON, checked and indexed by page key */
@@ -227,7 +249,7 @@ function loadRun(file) {
 
 const fingerprint = (r) => (r ? `${r.status}|${r.score}|${r.weight}|${r.advisory ? 'advisory' : ''}` : 'absent');
 
-/** Refuse a side whose runs did not see the same recordings */
+/** Refuse a side whose runs did not see the same recordings; render misses are not compared */
 function checkManifests(side, runs) {
   if (runs.length < 2) return;
   const [a, b] = runs;
@@ -242,7 +264,7 @@ function checkManifests(side, runs) {
   if (onlyA.length === 0 && onlyB.length === 0) return;
   const sample = (list) => list.slice(0, 5).join(', ') + (list.length > 5 ? `, and ${list.length - 5} more` : '');
   throw new Refusal(
-    `${side}: the replay manifests of ${a.file} and ${b.file} differ (${a.manifest.misses.length} and ${b.manifest.misses.length} misses).` +
+    `${side}: the replay manifests of ${a.file} and ${b.file} list different page and check misses (${a.manifest.misses.length} and ${b.manifest.misses.length}).` +
       (onlyA.length ? ` Only ${a.file}: ${sample(onlyA)}.` : '') +
       (onlyB.length ? ` Only ${b.file}: ${sample(onlyB)}.` : '')
   );
@@ -469,9 +491,24 @@ function diff(baseRuns, headRuns) {
     const baseOnly = baseManifest.misses.filter((miss) => !headManifest.misses.includes(miss));
     const headOnly = headManifest.misses.filter((miss) => !baseManifest.misses.includes(miss));
     const shared = baseManifest.misses.length - baseOnly.length;
-    print(`  ${shared} misses on both sides, ${baseOnly.length} base only, ${headOnly.length} head only (recordings: ${headManifest.recordings})`);
+    print(`  page and check misses: ${shared} misses on both sides, ${baseOnly.length} base only, ${headOnly.length} head only (recordings: ${headManifest.recordings})`);
     for (const miss of baseOnly) print(`  base only  ${miss}`);
     for (const miss of headOnly) print(`  head only  ${miss}`);
+    // Render misses vary run to run (see the header): each side's runs together
+    const renderOf = (runs) => [...new Set(runs.flatMap((run) => run.manifest.renderMisses))];
+    const perRun = (runs) => runs.map((run) => run.manifest.renderMisses.length).join('|');
+    const baseRender = renderOf(baseRuns);
+    const headRender = renderOf(headRuns);
+    if (baseRender.length > 0 || headRender.length > 0) {
+      const renderBaseOnly = baseRender.filter((miss) => !headRender.includes(miss)).sort();
+      const renderHeadOnly = headRender.filter((miss) => !baseRender.includes(miss)).sort();
+      print(
+        `  render misses, by origin and path: base ${perRun(baseRuns)} and head ${perRun(headRuns)} per run; ` +
+          `${baseRender.length - renderBaseOnly.length} on both sides, ${renderBaseOnly.length} base only, ${renderHeadOnly.length} head only`
+      );
+      for (const miss of renderBaseOnly) print(`  render, base only  ${miss}`);
+      for (const miss of renderHeadOnly) print(`  render, head only  ${miss}`);
+    }
   }
   return out.join('\n');
 }

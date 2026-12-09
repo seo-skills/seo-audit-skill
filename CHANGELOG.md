@@ -103,6 +103,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   that never reaches a page, with the cycle in the message and the hint "Fix
   the redirect on the server, then rerun, or audit the URL the page should
   land on." Exit 2 on the CLI, `state: "failed"` over MCP.
+- **[Upgrading to 13.0](docs/upgrading-to-13.md)**: which gates change
+  with the calibrated thresholds, with and without a render, why scores move,
+  and when to take a new baseline.
 - **[Upgrading to 12.0](docs/upgrading-to-12.md)**: which rules read what a
   render downloaded, and when to take a new baseline.
 - **[Upgrading to 11.0](docs/upgrading-to-11.md)**: which gates change

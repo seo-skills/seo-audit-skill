@@ -138,7 +138,12 @@ What counts:
   `i18n-hreflang-region`, `crawl-hreflang-target-canonicalized`,
   `crawl-sitemap-hreflang`, `core-preview-directives`,
   `links-avoidable-redirect`, `links-malformed-href`,
-  `links-external-redirect` and `images-loaded-not-shown`. Listed under
+  `links-external-redirect` and `images-loaded-not-shown`. So do the rules
+  13.0 made advisory that only warn: `core-title-length`,
+  `core-description-length` and `security-external-links`. The advisory
+  rules that can fail (`perf-js-file-size`, `perf-inline-css-size`,
+  `security-x-content-type-options`, `security-x-frame-options`) still trip
+  a gate when they fail, though they move no score. Listed under
   `fail_ci`, one still trips it when it could not take a reading, like any
   gated rule (see below): the render-only ones on a run without `--render`,
   or a render that did not report what the rule reads. The grouped axe
@@ -259,7 +264,7 @@ The console marks the re-ranked finding and lists the ignored one at the end:
 
 ```
   security-hsts HSTS Header (warning) [priority: low · seomator.toml]
-    ⚠ security-hsts: HSTS only applies to HTTPS URLs; site is currently served over HTTP
+    ⚠ security-hsts: HSTS max-age is 86400 seconds (recommended: 31536000 seconds / 1 year)
 ...
 Ignored by config (1): social-og-image
 ```
@@ -555,6 +560,8 @@ seo:
 - [Configuration](./configuration.md): `[ci]`, `[rules.override]` and every
   other key
 - [Custom checks](./custom-checks.md): your own searches, and gating CI on them
+- [Upgrading to 13.0](./upgrading-to-13.md): the calibrated thresholds and
+  severities, and which gates they move with and without a render
 - [Upgrading to 12.0](./upgrading-to-12.md): what a render downloaded, and
   the rules that read it on render runs
 - [Upgrading to 11.0](./upgrading-to-11.md): the render measurements, and

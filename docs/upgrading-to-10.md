@@ -39,6 +39,7 @@ reading. These can change:
 | `crawl-sitemap-non-200`, when the time limit stops the checks | - | Not measured, reason `could-not-verify`, unless a check found an error | A gate on it **exits 1** on a crawl that ran out of time; raise `--max-duration` or pass `--no-check-sitemap-urls` |
 | `crawl-sitemap-non-200`, with the checks off and no listed URL crawled | Passed on nothing | Not measured, reason `not-requested`, named in `gate.skipped` | Still passes the gate |
 | `crawl-sitemap-non-canonical` | Read only crawled pages | Also reports a checked sitemap URL whose 2xx answer names another URL as canonical in its `Link` header | **Can start failing** on such a URL |
+| `crawl-noindex-in-sitemap` | Judged only whether the audited page was noindex and listed | In a crawl, also fails on every page when a sitemap URL the crawl only checked answered 2xx with `X-Robots-Tag: noindex` or `none` for every crawler or for `googlebot`; not measured, reason `could-not-verify`, when the time limit stopped the checks and nothing failed | **Can start failing** on a crawl whose sitemap lists such a URL; a gate on it **exits 1** on a crawl that ran out of time |
 | `crawl-pagination-isolated`, `crawl-isolated-url` | A page reachable only through `rel="next"`/`"prev"` or hreflang was never crawled, so never judged | Same-host targets of those tags are crawled within `max_pages`, after the pages links found at the same depth; a crawled page no anchor reaches fails | **Can start failing** on series pages and locale pages that no anchor links |
 | `crawl-hreflang-to-noindex`, `crawl-hreflang-reciprocity`, `i18n-hreflang-to-broken`, `i18n-hreflang-to-redirect` | Judged only targets that a link had brought into the crawl | Also judge same-host hreflang targets the crawl now fetches | **Can start failing** on a noindex, missing return tag or broken locale page no anchor links |
 | A start URL that redirects in a loop, or more than 20 times | Exit 2, with a generic code such as `unknown` | Exit 2, code `redirect-loop` or `too-many-redirects`, with the cycle in the message | Same exit code; a script that matches on `code` sees the new one |
@@ -90,7 +91,8 @@ reading. These can change:
   `audit --crawl` asks each sitemap URL on its origin that it did not
   request (allowed by `include`, `exclude` and robots.txt) for its first
   response: up to 500, or `max_pages` when smaller, one from each child
-  sitemap in turn. `crawl-sitemap-non-200` reads the answers; the URLs are
+  sitemap in turn. `crawl-sitemap-non-200` reads their status, and
+  `crawl-noindex-in-sitemap` a noindex in their `X-Robots-Tag`; the URLs are
   not scored as pages and stay orphans. `check_sitemap_urls = false` or
   `--no-check-sitemap-urls` turns this off. See
   [Sitemap URLs the crawl did not reach](configuration.md#sitemap-urls-the-crawl-did-not-reach).

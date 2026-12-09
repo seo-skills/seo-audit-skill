@@ -43,8 +43,19 @@ export function googleRobotsDirectives({ $, headers }: Pick<IndexabilityInput, '
     tokens.push(...parseRobotsDirectives($(el).attr('content') ?? ''));
   });
 
+  tokens.push(...googleHeaderDirectives(headers['x-robots-tag']));
+  return tokens;
+}
+
+/**
+ * The directives an X-Robots-Tag header value gives Google, read as
+ * `googleRobotsDirectives` reads them: the unprefixed segments and those
+ * after `googlebot:`. For a response whose body was never read.
+ */
+export function googleHeaderDirectives(header: string | undefined): string[] {
+  const tokens: string[] = [];
   let agent: string | null = null; // null: the directive applies to every crawler
-  for (const segment of (headers['x-robots-tag'] ?? '').split(',')) {
+  for (const segment of (header ?? '').split(',')) {
     let directive = segment;
     const prefixed = /^\s*([a-z][a-z0-9_-]*)\s*:(.*)$/i.exec(segment);
     if (prefixed && !VALUED_DIRECTIVES.has(prefixed[1].toLowerCase())) {

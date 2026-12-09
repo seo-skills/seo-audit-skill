@@ -159,6 +159,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   for these and the link-form checks, and the `Crawl-delay` estimate (CLI
   notice, dashboard, MCP `crawl-too-slow`) counts both. A single-page audit
   checks none.
+- **`crawl-noindex-in-sitemap` reads the sitemap URLs a crawl checked.** A
+  sitemap URL the crawl did not reach, whose checked first answer was a 2xx
+  with `X-Robots-Tag: noindex` or `none` for every crawler or for
+  `googlebot`, fails the rule on every page of the crawl, since the URL has
+  no page of its own; `crawl-sitemap-non-200` reports a listed 404 the same
+  way. Only the header is read, as the page was not downloaded, and a
+  noindex addressed to another crawler is not judged. When the time limit
+  stops the checks short and nothing failed, the rule is not measured
+  (`could-not-verify`); with the checks off, each page is judged alone, as
+  before. `details.sitemapOnly` lists the URLs.
 - **A crawl follows hreflang and rel=next/prev targets.** Same-host targets
   of `<link rel="alternate" hreflang>` and `<link rel="next">` / `rel="prev"`
   are recorded as discovered (`hreflang`, `pagination`) and crawled within

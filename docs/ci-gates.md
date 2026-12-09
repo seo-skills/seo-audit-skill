@@ -187,6 +187,9 @@ What counts:
   with `--no-check-sitemap-urls` to gate on the crawled pages alone. When
   `max_pages` is the limit, the URLs past it are counted in the coverage
   line, not checked, and the gate reads what was checked.
+  `crawl-noindex-in-sitemap` reads the same checks for a noindex in the
+  `X-Robots-Tag` header and is not measured the same way when the time
+  limit cuts them, unless it already found a noindex page or URL.
 
 - A robots.txt that could not be read leaves four checks unable to look:
   `crawl-sitemap-disallowed`, `crawl-canonical-to-disallowed`,

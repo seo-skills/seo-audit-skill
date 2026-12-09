@@ -106,7 +106,7 @@ arguments instead; see [Which commands read it](#which-commands-read-it).
 | `respect_crawl_delay` | boolean | `true` | `true`, `false` | When `true`, a crawl waits at least the `Crawl-delay` of the matching robots.txt group between requests to its host, capped at 10 s. `audit` prints how long the crawl may take before it starts. `--ignore-crawl-delay` turns it off for one run, and `--staging` always ignores it. |
 | `max_retry_after_ms` | integer | `120000` | 0 to 600000 | Longest a crawl waits on one `Retry-After` from a 429 or 503 before it asks again. A longer `Retry-After` is cut to this. |
 | `max_duration_s` | integer | `0` | 0 to 86400 | Stop requesting pages after this many seconds and score the pages fetched so far. The rest are reported as not fetched. `0` means no limit. A typed `--max-duration` overrides it. Part of the limit, at most half of it, is kept for the status checks that follow the pages (other linked forms and sitemap URLs). |
-| `check_sitemap_urls` | boolean | `true` | `true`, `false` | When `true`, `audit --crawl` checks the first response of sitemap URLs the crawl did not reach, so a 404 or a redirect listed in the sitemap is reported even when no page links it. Only URLs on the crawl's origin that its URL patterns and robots.txt allow are checked, at most 500 or `max_pages`, whichever is smaller, one URL from each child sitemap in turn. Each check is a HEAD (a GET when the HEAD fails), spaced like page requests (`delay_ms`, `per_host_delay_ms`, `Crawl-delay`). The answers are statuses, not pages: they are never scored as pages and the URLs stay orphans. A single-page audit never checks them. `--no-check-sitemap-urls` turns it off for one run. See [Sitemap URLs the crawl did not reach](#sitemap-urls-the-crawl-did-not-reach). |
+| `check_sitemap_urls` | boolean | `true` | `true`, `false` | When `true`, `audit --crawl` checks the first response of sitemap URLs the crawl did not reach, so a listed URL that answers 404, redirects or sends noindex in its `X-Robots-Tag` is reported even when no page links it. Only URLs on the crawl's origin that its URL patterns and robots.txt allow are checked, at most 500 or `max_pages`, whichever is smaller, one URL from each child sitemap in turn. Each check is a HEAD (a GET when the HEAD fails), spaced like page requests (`delay_ms`, `per_host_delay_ms`, `Crawl-delay`). The answers are statuses, not pages: they are never scored as pages and the URLs stay orphans. A single-page audit never checks them. `--no-check-sitemap-urls` turns it off for one run. See [Sitemap URLs the crawl did not reach](#sitemap-urls-the-crawl-did-not-reach). |
 | `breadth_first` | boolean | `true` | `true`, `false` | Not implemented. The queue is always breadth-first. |
 | `follow_redirects` | boolean | `true` | `true`, `false` | Not implemented. Redirects are always followed. |
 | `max_prefix_budget` | number | `0.25` | 0 to 1 | Not implemented. No prefix budget is applied. |
@@ -162,7 +162,8 @@ such URL for its first response after the pages, and
 - **The time limit.** With `max_duration_s` (or `--max-duration`) set, the
   crawl keeps part of the limit for the checks. When the limit stops them
   before the cap, `crawl-sitemap-non-200` reports `could-not-verify` unless a
-  check already found an error, and `audit` says how many were left.
+  check already found an error, `crawl-noindex-in-sitemap` does the same
+  unless it already found a noindex, and `audit` says how many were left.
 - **What is reported.** The coverage line, for example `Sitemap: checked 10
   of 2,340 URLs the crawl did not reach (limit: max_pages)`, and JSON
   `coverage.sitemapEligible`, `sitemapChecked`, `sitemapCap` and
@@ -174,6 +175,11 @@ such URL for its first response after the pages, and
   a `Link: <…>; rel="canonical"` pointing elsewhere is reported by
   `crawl-sitemap-non-canonical`; a canonical in the HTML is not read, since
   the page was not downloaded.
+- **A noindex in the `X-Robots-Tag` header.** A checked URL that answered
+  2xx with `X-Robots-Tag: noindex` or `none`, for every crawler or for
+  `googlebot`, is reported by `crawl-noindex-in-sitemap` on every page of the
+  crawl; a `robots` meta tag is not read, for the same reason, and a noindex
+  addressed to another crawler is left alone.
 
 ### [rules]
 

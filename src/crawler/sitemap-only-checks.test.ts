@@ -203,6 +203,8 @@ describe('sitemap URLs the crawl did not reach', () => {
     const gate = evaluateGate(result, { failUnder: 0, overrides: { 'crawl-sitemap-non-200': { fail_ci: true } } });
     expect(gate.unevaluated.map((u) => u.ruleId)).toEqual(['crawl-sitemap-non-200']);
     expect(coverageLine(result)).toBe('Sitemap: checked 1 of 5 URLs the crawl did not reach (4 not checked before the time limit)');
+    // The noindex reading of the same checks cannot vouch for the URLs nobody asked either
+    expect(rule(result, 'crawl-noindex-in-sitemap')).toMatchObject({ status: 'not-measured', reason: 'could-not-verify' });
     expect(crawlWarnings(result, 0)).toContain(
       'Sitemap: checked 1 of 5 URLs before the time limit; raise --max-duration (MCP: maxDurationS) or set check_sitemap_urls = false.'
     );
@@ -276,6 +278,66 @@ describe('sitemap URLs the crawl did not reach', () => {
       canonicalisedUrls: [{ url: `${base}/alias`, canonical: `${base}/a` }],
     });
   }, 30000);
+
+  describe('noindex in the X-Robots-Tag of a checked URL', () => {
+    const noindexResults = (result: AuditResult) => all(result).filter((r) => r.ruleId === 'crawl-noindex-in-sitemap');
+
+    it('fails every page of the crawl when a checked URL answers noindex', async () => {
+      routes['/hidden'] = { headers: { 'x-robots-tag': 'noindex' } };
+      routes['/shown'] = {};
+      sitemaps['/sitemap.xml'] = urlset(['/', '/a', '/hidden', '/shown']);
+      const result = await crawl();
+
+      const results = noindexResults(result);
+      expect(results).toHaveLength(2);
+      for (const pageResult of results) {
+        expect(pageResult.status).toBe('fail');
+        expect(pageResult.message).toContain('1 sitemap URL(s) the crawl did not reach answer noindex');
+        expect(pageResult.details?.['sitemapOnly']).toMatchObject({
+          enabled: true,
+          judgedByHeaders: 2,
+          noindexCount: 1,
+          noindexUrls: [{ url: `${base}/hidden`, xRobotsTag: 'noindex' }],
+        });
+      }
+      // Read from the first response's headers: the page itself was never downloaded
+      expect(requestsFor('/hidden')).toEqual(['HEAD /hidden']);
+      expect(result.crawledPages).toBe(2);
+    }, 30000);
+
+    it('reads a noindex addressed to googlebot', async () => {
+      routes['/hidden'] = { headers: { 'x-robots-tag': 'googlebot: noindex' } };
+      sitemaps['/sitemap.xml'] = urlset(['/', '/hidden']);
+      const result = await crawl();
+      const noindex = rule(result, 'crawl-noindex-in-sitemap');
+      expect(noindex?.status).toBe('fail');
+      expect(noindex?.details?.['sitemapOnly']).toMatchObject({ noindexCount: 1 });
+    }, 30000);
+
+    it('leaves a noindex addressed to another crawler alone', async () => {
+      routes['/hidden'] = { headers: { 'x-robots-tag': 'otherbot: noindex' } };
+      sitemaps['/sitemap.xml'] = urlset(['/', '/hidden']);
+      const result = await crawl();
+      const noindex = rule(result, 'crawl-noindex-in-sitemap');
+      expect(noindex?.status).toBe('pass');
+      expect(noindex?.details?.['sitemapOnly']).toMatchObject({ judgedByHeaders: 1, noindexCount: 0, noindexUrls: [] });
+    }, 30000);
+
+    it('judges only the crawled pages with the checks turned off', async () => {
+      routes['/hidden'] = { headers: { 'x-robots-tag': 'noindex' } };
+      sitemaps['/sitemap.xml'] = urlset(['/', '/hidden']);
+      const result = await crawl(10, { checkSitemapUrls: false });
+      expect(requestsFor('/hidden')).toEqual([]);
+      const noindex = rule(result, 'crawl-noindex-in-sitemap');
+      // The page itself was judged, so its verdict stands and a gate reads it
+      expect(noindex?.status).toBe('pass');
+      expect(noindex?.details?.['sitemapOnly']).toMatchObject({ enabled: false, checked: 0, noindexCount: 0 });
+      const gate = evaluateGate(result, { failUnder: 0, overrides: { 'crawl-noindex-in-sitemap': { fail_ci: true } } });
+      expect(gate.failedCiRules).toEqual([]);
+      expect(gate.unevaluated).toEqual([]);
+      expect(gate.skipped).toEqual([]);
+    }, 30000);
+  });
 
   it('runs through createAuditor().auditWithCrawl() with the checks on by default', async () => {
     sitemaps['/sitemap.xml'] = urlset(['/', '/gone']);

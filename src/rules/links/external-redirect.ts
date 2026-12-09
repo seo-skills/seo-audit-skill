@@ -2,24 +2,12 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 import { urlServiceFor } from '../../net/url-service.js';
 import { SINGLE_PAGE_BUDGET_MS, checkExternalLinks, externalTarget } from '../../site/external-links.js';
+import { stripUserinfo } from '../../crawler/url-filter.js';
 
 const ID = 'links-external-redirect';
 const LISTED = 10;
 /** What `links-external-valid` checks on a single page when no option says otherwise */
 const DEFAULT_MAX_URLS = 2000;
-
-/** A URL without any `user:password@`, so a credential in a link is never repeated in a report */
-function withoutCredentials(url: string): string {
-  try {
-    const parsed = new URL(url);
-    if (!parsed.username && !parsed.password) return url;
-    parsed.username = '';
-    parsed.password = '';
-    return parsed.href;
-  } catch {
-    return url;
-  }
-}
 
 /**
  * Rule: external links point at the address that answers
@@ -71,12 +59,15 @@ export const externalRedirectRule = defineRule({
     for (const target of targets) {
       const info = check.results.get(target);
       if (!info) notChecked++;
-      else if (info.cached) fromCache.push(withoutCredentials(target));
+      else if (info.cached) fromCache.push(stripUserinfo(target));
       else if (info.status > 0) {
         checked++;
-        if (info.finalUrl !== target) {
-          redirecting.push({ url: withoutCredentials(target), finalUrl: withoutCredentials(info.finalUrl), status: info.status });
-        }
+        // Compared and listed without `user:password@`: a credential is
+        // never repeated in a report, and a request that sent it as a header
+        // ends on the same address without it
+        const from = stripUserinfo(target);
+        const to = stripUserinfo(info.finalUrl);
+        if (to !== from) redirecting.push({ url: from, finalUrl: to, status: info.status });
       } else notChecked++;
     }
 

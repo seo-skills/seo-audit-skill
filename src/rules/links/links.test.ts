@@ -809,6 +809,15 @@ describe('links-external-redirect (advisory)', () => {
     expect(result.message).toContain('https://old.test/a goes to https://new.test/a');
   });
 
+  it('does not read a credential dropped on the way as a redirect', async () => {
+    const result = await run(
+      [external('https://user:secret@old.test/a')],
+      checked(answer('https://user:secret@old.test/a', 'https://old.test/a'))
+    );
+    expect(result.status).toBe('pass');
+    expect(JSON.stringify(result)).not.toContain('secret');
+  });
+
   it('is not measured when checking is off, with no external links, or when only the cache answered', async () => {
     expect(await run([external('https://a.test/')], EXTERNAL_LINKS_DISABLED)).toMatchObject({ status: 'not-measured', reason: 'disabled' });
     expect(await run([], checked())).toMatchObject({ status: 'not-measured', reason: 'not-applicable' });

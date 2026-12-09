@@ -181,6 +181,14 @@ describe('social-twitter-attribute', () => {
     expect(result.details?.resolvesTo).toBe('https://example.com/img/card.png');
   });
 
+  it("resolves a relative twitter:image against the page's base URL", async () => {
+    const context = createTestContext(
+      '<html><head><meta name="twitter:card" content="summary"><meta name="twitter:image" content="card.png"></head><body></body></html>',
+      { url: 'https://example.com/old', finalUrl: 'https://example.com/news/item', baseUrl: 'https://cdn.example.com/assets/' }
+    );
+    expect((await twitterAttributeRule.run(context)).details?.resolvesTo).toBe('https://cdn.example.com/assets/card.png');
+  });
+
   it('accepts a full twitter:image URL, and reports both problems together', async () => {
     expect((await twitterAttributeRule.run(page('<meta name="twitter:image" content="https://cdn.example.com/card.png">'))).status).toBe('pass');
     const both = await twitterAttributeRule.run(page('<meta property="twitter:image" content="card.png">'));

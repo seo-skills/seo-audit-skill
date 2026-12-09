@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 import { headTags$ } from '../htmlval/head-source.js';
+import { baseUrlOf } from '../../crawler/url-filter.js';
 
 const ID = 'social-twitter-attribute';
 
@@ -68,7 +69,7 @@ export const twitterAttributeRule = defineRule({
     }
     return warn(ID, problems.join('; '), {
       ...(withProperty.length > 0 && { properties: withProperty }),
-      ...(imageNotFull && { twitterImage: image.slice(0, 200), resolvesTo: resolve(image, context.url) }),
+      ...(imageNotFull && { twitterImage: image.slice(0, 200), resolvesTo: resolve(image, baseUrlOf(context)) }),
       recommendation: 'Write Twitter card tags as <meta name="twitter:..." content="...">, with twitter:image as a full https:// URL.',
     });
   },

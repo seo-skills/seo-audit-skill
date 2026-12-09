@@ -56,8 +56,6 @@ describe('consoleErrorsRule', () => {
   });
 
   it('ignores extension and browser-intervention noise', async () => {
-    // These come from the visitor's browser, not the page, and the site
-    // owner cannot act on them.
     const result = await consoleErrorsRule.run(
       createContext({
         ...empty,
@@ -84,7 +82,6 @@ describe('failedRequestsRule', () => {
   });
 
   it('fails when a script 404s', async () => {
-    // Invisible to a static parse: the <script> tag is present and well-formed.
     const result = await failedRequestsRule.run(
       createContext({
         ...empty,
@@ -152,7 +149,6 @@ describe('noindexMismatchRule', () => {
   });
 
   it('fails when nofollow is present only in the raw HTML', async () => {
-    // Reference hint: rendered/nofollow-only-in-the-http-response-html
     const result = await noindexMismatchRule.run(renderContext('nofollow', null));
     expect(result.status).toBe('fail');
     expect(result.details?.rawHasNofollow).toBe(true);
@@ -168,8 +164,6 @@ describe('noindexMismatchRule', () => {
 
 describe('js category scoring without rendering', () => {
   it('does not award a perfect score for checks that never ran', async () => {
-    // Regression: js rules used to return pass() when the rendered DOM was
-    // absent, so --no-cwv scored the category 100 having measured nothing.
     const noRender = createContext();
     const results: RuleResult[] = [
       await consoleErrorsRule.run(noRender),
@@ -180,7 +174,6 @@ describe('js category scoring without rendering', () => {
     for (const result of results) {
       expect(result.weight).toBe(0);
     }
-    // Nothing measurable means no score to report, not a free 100.
     expect(calculateCategoryScore(results)).toBe(0);
   });
 });

@@ -1,16 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
 
-// Reference hint: on-page/html-is-missing-or-empty
-
-/**
- * Rule: Detect pages with missing or empty HTML
- *
- * A page that returns HTTP 200 with no meaningful HTML content gives users
- * and search engines nothing to see or index. This is usually an accident
- * or misconfiguration — an empty response body, a document with no <html>
- * content, or an empty/missing <body>.
- */
 export const emptyHtmlRule = defineRule({
   id: 'technical-empty-html',
   name: 'Empty HTML',
@@ -28,8 +18,6 @@ export const emptyHtmlRule = defineRule({
       );
     }
 
-    // Only a 200 response is expected to carry HTML; error responses are
-    // covered by the status-code rules.
     if (statusCode !== 200) {
       return pass(
         'technical-empty-html',

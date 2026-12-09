@@ -1,21 +1,8 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 
-// Reference hint: redirects/redirected-page-resource-urls
-
-/** Maximum number of chained resources listed in the result details */
 const MAX_LISTED = 20;
 
-/**
- * Rule: Resource Redirect Chain Detection
- *
- * Checks that page resources do not resolve through multi-hop redirect chains.
- * A single hop is usually benign (http to https, trailing-slash
- * normalisation), but every extra hop adds latency to page load and wastes
- * crawl budget. Resources caught in a redirect loop are excluded here — they
- * are already failed by `redirect-resource-loop`, and a loop's chain length
- * says nothing about how the resource should be fixed.
- */
 export const resourceChainRedirectRule = defineRule({
   id: 'redirect-resource-chain',
   name: 'No Resource Redirect Chains',

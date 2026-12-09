@@ -2,25 +2,6 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 import { resolveHreflangOut, lookupPage, isSameUrl } from './site-page-utils.js';
 
-// Reference hint: international/missing-reciprocal-hreflang-no-return-tag
-
-/**
- * Rule: Hreflang Reciprocity
- *
- * hreflang annotations are only honoured when they are mutual: if this page
- * declares T as its 'fr' alternate, T must declare this page as an alternate
- * in return. Without the return tag, search engines cannot confirm the
- * relationship and may drop both annotations.
- *
- * Reciprocity failures are usually unintentional — a template that renders
- * annotations on one locale but not another — so this warns rather than
- * fails.
- *
- * Only targets the crawl actually fetched can be checked: a target outside
- * the crawled set may reciprocate perfectly well for all we know. When none
- * of the targets were crawled, there is nothing to judge and the rule is
- * not measured.
- */
 export const hreflangReciprocityRule = defineRule({
   id: 'crawl-hreflang-reciprocity',
   name: 'Hreflang Reciprocity',

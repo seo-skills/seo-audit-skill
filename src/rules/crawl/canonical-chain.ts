@@ -2,20 +2,6 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 import { walkCanonical } from './site-page-utils.js';
 
-/**
- * Rule: Canonical Points To Another Canonicalized URL
- *
- * Reference hint: indexability/canonical-points-to-another-canonicalized-url
- *
- * This page's canonical target is itself canonicalized to a different URL,
- * forming a canonical chain. Search engines usually follow the chain to its
- * end, but each hop weakens the signal and the final destination may not be
- * the one intended.
- *
- * Following the chain needs the target's own canonical, which only exists
- * once the crawl fetched it — so this runs in crawl mode only. Loops are
- * reported by crawl-canonical-loop instead.
- */
 export const canonicalChainRule = defineRule({
   id: 'crawl-canonical-chain',
   name: 'Canonical Chain',
@@ -48,7 +34,6 @@ export const canonicalChainRule = defineRule({
           { canonical: walk.target || undefined }
         );
       case 'loop':
-        // crawl-canonical-loop reports this at fail severity.
         return pass('crawl-canonical-chain', 'Canonical forms a loop - reported by crawl-canonical-loop', {
           path: walk.path,
         });

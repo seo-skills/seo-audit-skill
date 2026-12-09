@@ -2,14 +2,6 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail } from '../define-rule.js';
 import { DOCUMENT_TITLE } from '../document-title.js';
 
-/**
- * Rule: Check that every <title> element is inside <head>
- *
- * A <title> placed in the <body> (or anywhere else outside <head>) may be
- * ignored by search engines entirely, so the page can end up without a
- * recognised title for indexing and display in search results.
- */
-// Reference hint: on-page/title-tag-outside-of-head
 export const titleOutsideHeadRule = defineRule({
   id: 'htmlval-title-outside-head',
   name: 'Title Element Inside Head',

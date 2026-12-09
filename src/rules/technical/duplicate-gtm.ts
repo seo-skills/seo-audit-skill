@@ -1,17 +1,8 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 
-// Reference hint: internal/url-contains-more-than-one-google-tag-manager-code
-
-/**
- * Matches a Google Tag Manager container ID (e.g. GTM-ABC123)
- */
 const GTM_ID_PATTERN = /\bGTM-[A-Z0-9]+\b/g;
 
-/**
- * Collects the distinct GTM container IDs referenced by script tags,
- * from both src attributes and inline snippets
- */
 function collectGtmContainerIds($: AuditContext['$']): string[] {
   const ids = new Set<string>();
 
@@ -32,13 +23,6 @@ function collectGtmContainerIds($: AuditContext['$']): string[] {
   return [...ids].sort();
 }
 
-/**
- * Rule: Detect multiple Google Tag Manager containers on one page
- *
- * More than one distinct GTM container embedded in the page is supported
- * by Google but not recommended — it often signals a configuration error
- * (e.g. a plugin adding a second snippet) and hurts performance.
- */
 export const duplicateGtmRule = defineRule({
   id: 'technical-duplicate-gtm',
   name: 'Multiple Google Tag Manager Containers',

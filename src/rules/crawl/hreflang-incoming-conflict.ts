@@ -1,28 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
 
-// Reference hint: international/has-conflicting-incoming-hreflang-annotations
-
-/**
- * Rule: Conflicting Incoming Hreflang Annotations
- *
- * Every page in an hreflang cluster should agree on which language/region
- * code each member URL represents. When page X annotates this URL as 'en'
- * and page Y annotates it as 'fr', search engines cannot tell which version
- * this actually is and may ignore the cluster's annotations entirely.
- *
- * This is the incoming side of the conflict check: `i18n-hreflang-conflicting`
- * covers annotations a page makes itself (one code → several URLs, one URL →
- * several codes, multiple self-references); this rule compares what OTHER
- * crawled pages say about this URL. The page's own annotations are excluded —
- * self-reference conflicts are the outgoing rule's job.
- *
- * x-default is excluded from the comparison: it is a fallback declaration,
- * not a language claim, so targeting this URL as x-default alongside a
- * language annotation elsewhere is not a conflict.
- *
- * Requires the per-page hreflang records, so it runs in crawl mode only.
- */
 export const hreflangIncomingConflictRule = defineRule({
   id: 'crawl-hreflang-incoming-conflict',
   name: 'Conflicting Incoming Hreflang Annotations',
@@ -41,21 +19,17 @@ export const hreflangIncomingConflictRule = defineRule({
 
     const ownKey = site.normalize(context.url);
 
-    // Incoming annotations, grouped by hreflang code: every other crawled
-    // page's annotation whose target is this URL.
     const sourcesByCode = new Map<string, Set<string>>();
     for (const [sourceUrl, info] of site.pages) {
       if (sourceUrl === ownKey) continue;
       for (const [code, target] of Object.entries(info.hreflangOut)) {
         if (site.normalize(target) !== ownKey) continue;
-        // Codes are compared case-insensitively; 'EN' and 'en' are the same claim.
         const normalizedCode = code.trim().toLowerCase();
         if (!sourcesByCode.has(normalizedCode)) sourcesByCode.set(normalizedCode, new Set());
         sourcesByCode.get(normalizedCode)!.add(sourceUrl);
       }
     }
 
-    // x-default is a fallback, not a language claim - it cannot conflict.
     sourcesByCode.delete('x-default');
 
     if (sourcesByCode.size === 0) {

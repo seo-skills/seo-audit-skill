@@ -1,19 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass } from '../define-rule.js';
 
-// Reference hint: international/hreflang-annotation-also-x-default
-
-/**
- * Rule: Hreflang Annotation Also X-Default (insight)
- *
- * Insight-level check that reports when the URL targeted by the x-default
- * annotation is also targeted by a language/region annotation on the same
- * page.
- *
- * This is not an error — x-default is simply the fallback shown when no
- * language matches — but the overlap is worth surfacing so the intent is
- * deliberate. Always passes; the finding travels in the message and details.
- */
 export const hreflangXDefaultRule = defineRule({
   id: 'i18n-hreflang-x-default',
   name: 'Hreflang Annotation Also X-Default',
@@ -40,7 +27,6 @@ export const hreflangXDefaultRule = defineRule({
     };
 
     const xDefaultUrls = new Set<string>();
-    /** Language codes whose target matches an x-default target */
     const overlapping: Array<{ hreflang: string; href: string }> = [];
     const languageAnnotations: Array<{ hreflang: string; href: string }> = [];
 

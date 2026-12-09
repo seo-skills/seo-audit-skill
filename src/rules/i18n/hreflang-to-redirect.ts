@@ -2,26 +2,6 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { pageStatus } from '../../site/groups.js';
 
-// Reference hint: international/has-outgoing-hreflang-annotations-to-redirecting-urls
-/**
- * Rule: Hreflang to Redirect
- *
- * Checks if any hreflang URLs are likely to redirect.
- * The static check is whether hreflang uses HTTP URLs when the current page
- * is served over HTTPS, which almost certainly triggers a redirect.
- *
- * In crawl mode the per-page fetch results (`site.pages`) add a live check:
- * targets that answered with a 3xx status are reported directly, whatever
- * protocol heuristic the static check could apply.
- *
- * Hreflang URLs should point to the final destination URL. When they redirect,
- * search engines may:
- * - Take longer to process the hreflang relationship
- * - Drop the hreflang annotation entirely
- * - Show the wrong language version in search results
- *
- * Reference: https://developers.google.com/search/docs/specialty/international/localized-versions
- */
 export const hreflangToRedirectRule = defineRule({
   id: 'i18n-hreflang-to-redirect',
   name: 'Hreflang to Redirect',
@@ -61,15 +41,11 @@ export const hreflangToRedirectRule = defineRule({
 
       annotations.push({ hreflang, href });
 
-      // Check if the hreflang URL explicitly uses HTTP
       if (isCurrentHttps && href.startsWith('http://')) {
         httpUrls.push({ hreflang, href });
       }
     });
 
-    // Crawl-mode live check: a 3xx from the crawl is direct evidence of a
-    // redirect, independent of the protocol heuristic. statusCode 0 (timeout)
-    // says nothing about redirection and is ignored here.
     const pages = context.site?.pages;
     const redirectingUrls: Array<{ hreflang: string; href: string; statusCode: number }> = [];
 
@@ -80,10 +56,10 @@ export const hreflangToRedirectRule = defineRule({
         try {
           absolute = new URL(href, url).href;
         } catch {
-          continue; // unresolvable target - broken-URL rules cover this
+          continue;
         }
         const info = pages.get(normalize(absolute));
-        if (!info) continue; // target was not crawled - nothing to check
+        if (!info) continue;
         const status = pageStatus(info);
         if (status !== null && status >= 300 && status < 400) {
           redirectingUrls.push({ hreflang, href: absolute, statusCode: status });
@@ -92,7 +68,6 @@ export const hreflangToRedirectRule = defineRule({
     }
 
     if (httpUrls.length === 0 && redirectingUrls.length === 0) {
-      // Only the protocol heuristic depends on the current page being HTTPS
       if (!isCurrentHttps) {
         return pass(
           'i18n-hreflang-to-redirect',

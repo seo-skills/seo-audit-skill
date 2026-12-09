@@ -1,14 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail } from '../define-rule.js';
 
-// Reference hint: indexability/canonical-outside-of-head
-
-/**
- * Rule: Canonical element outside of <head>
- *
- * A <link rel="canonical"> placed outside the <head> (e.g. in the <body>)
- * is ignored by search engines, so the canonical signal is lost entirely.
- */
 export const canonicalOutsideHeadRule = defineRule({
   id: 'core-canonical-outside-head',
   name: 'Canonical Outside Head',

@@ -1,31 +1,13 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail } from '../define-rule.js';
 
-// Reference hint: international/has-outgoing-hreflang-annotations-using-relative-urls
-
-/** Hreflang targets must be fully qualified absolute URLs with a scheme */
 const ABSOLUTE_URL_PATTERN = /^https?:\/\//i;
 
 interface RelativeHreflang {
-  /** Language/region code on the annotation */
   hreflang: string;
-  /** The relative href value, as written */
   href: string;
 }
 
-/**
- * Rule: Hreflang Annotations Using Relative URLs
- *
- * Checks that every hreflang annotation points to an absolute URL.
- *
- * Hreflang targets must be absolute URLs including the protocol. Relative
- * targets ("/fr/", "fr/page", or protocol-relative "//example.com/fr/") are
- * invalid per the hreflang specification and may be ignored by search
- * engines, breaking the entire annotation set.
- *
- * Example violation:
- *   <link rel="alternate" hreflang="fr" href="/fr/">
- */
 export const hreflangRelativeUrlRule = defineRule({
   id: 'i18n-hreflang-relative-url',
   name: 'Hreflang Relative URLs',

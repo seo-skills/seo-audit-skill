@@ -68,7 +68,7 @@ Silicon (see `claude.md`).
 
 ## Adding a Rule Without Breaking the Stable Audit
 
-This is the checklist for the hint-coverage-expansion rules:
+Follow this checklist for every new rule:
 
 1. **File**: `src/rules/<category>/<rule-name>.ts`, ID `<category>-<name>`
    (e.g. `crawl-canonical-to-noindex`). Register it in the category's
@@ -93,9 +93,8 @@ This is the checklist for the hint-coverage-expansion rules:
 6. **Score impact is expected but must be visible**: each new rule dilutes its
    category average, so existing sites' scores will shift. Note this in
    `CHANGELOG.md`. Do not "compensate" by changing category weights.
-7. **Update the hardcoded rule count** (currently "398 rules"; was 287 before the
-   hint-coverage expansion) everywhere when rules
-   ship: `README.md`, `SKILL.md`, `skill/SKILL.md`, `skill/references/rules.md`,
+7. **Update the hardcoded rule count** (currently "398 rules") everywhere when
+   rules ship: `README.md`, `SKILL.md`, `skill/SKILL.md`, `skill/references/rules.md`,
    `references/rules.md`, `docs/introduction.md`, `docs/SEO-AUDIT-RULES.md`
    (add the rule entries themselves), `claude.md`, `package.json` description.
 8. **Verify before done**: `npm run typecheck && npm run test:run` green, plus
@@ -107,14 +106,6 @@ This is the checklist for the hint-coverage-expansion rules:
    don't change shared types (`AuditContext`, `RuleResult`, `AuditResult`) in
    ways that break `electron/shared` IPC contracts. Additive optional fields
    only.
-
-## Reference Material for the Hint-Coverage Work
-
-- `reports/hints-catalog.json` — extracted hint inventory
-- `reports/hints-mapping.json` — per-hint COVERED/PARTIAL/MISSING
-  verdict with our rule IDs
-- `scripts/map-hints.mjs` — re-runnable validation (fails on unmapped
-  slug) if the reference catalog changes
 
 ## Style
 

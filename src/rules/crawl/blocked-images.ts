@@ -3,23 +3,8 @@ import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
 import { RobotsMatcher } from '../../crawler/robots.js';
 import { getUserAgent } from '../../crawler/user-agent.js';
 
-// Reference hint: indexability/disallowed-image
-
-/** How many offending image URLs to list in details before truncating. */
 const MAX_LISTED = 10;
 
-/**
- * Rule: Blocked Images
- *
- * Flags images on the page whose URLs are disallowed by robots.txt. A
- * disallowed image cannot be crawled, so search engines cannot index it for
- * image search. Unlike `crawl-blocked-resources` (which heuristically flags
- * suspicious Disallow patterns), this rule matches each image URL against the
- * same RFC 9309 matcher the crawler uses, so a hit is definitive.
- *
- * Only same-origin images are evaluated: another host's robots.txt governs
- * its own images.
- */
 export const blockedImagesRule = defineRule({
   id: 'crawl-blocked-images',
   name: 'Blocked Images',
@@ -59,7 +44,6 @@ export const blockedImagesRule = defineRule({
       let absolute: string;
       try {
         const resolved = new URL(image.src, context.url);
-        // Only the site's own robots.txt governs its images.
         if (resolved.origin !== pageOrigin) continue;
         absolute = resolved.href;
       } catch {

@@ -2,21 +2,6 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
 import { looksPaginated } from './site-page-utils.js';
 
-/**
- * Rule: Pagination URL Has No Incoming Internal Links
- *
- * Reference hint: links/pagination-url-has-no-incoming-internal-links
- *
- * A paginated page (URL pattern like ?page=N or /page/N, or self-declared
- * rel="next"/"prev") that no internal <a> link points to is reachable only
- * through rel links, the sitemap, or not at all — crawlers and link equity
- * flow through ordinary anchor links.
- *
- * Needs the site-wide link graph, so it runs in crawl mode only. Note the
- * same caveat as links-orphan-pages: a page the crawler found by following
- * anchors necessarily has an inbound link, so this fires for paginated URLs
- * discovered some other way.
- */
 export const paginationIsolatedRule = defineRule({
   id: 'crawl-pagination-isolated',
   name: 'Pagination URL Without Incoming Links',
@@ -40,8 +25,6 @@ export const paginationIsolatedRule = defineRule({
       });
     }
 
-    // The crawl began here; nothing inside the crawl is expected to link
-    // "down" to it.
     if (url === site.entryUrl) {
       return pass('crawl-pagination-isolated', 'Crawl entry point', {
         isPaginated: true,

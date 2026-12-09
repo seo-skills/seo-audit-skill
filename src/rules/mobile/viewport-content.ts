@@ -1,28 +1,8 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 
-// Reference hints:
-// - mobile-friendly/the-viewport-meta-tag-does-not-have-a-width-set
-// - mobile-friendly/the-viewport-meta-tag-is-missing-an-initial-scale
-// - mobile-friendly/the-viewport-meta-tag-initial-scale-is-incorrect
-// - mobile-friendly/the-viewport-meta-tag-has-a-minimum-scale-set
-
-/** The only correct initial-scale value */
 const CORRECT_INITIAL_SCALE = 1;
 
-/**
- * Rule: Viewport Meta Content
- *
- * Validates the directives inside the viewport meta tag's content attribute:
- * - a `width` directive must be present
- * - an `initial-scale` directive must be present and equal to 1
- * - `minimum-scale` must not be set, as it limits how far users can zoom out
- *
- * Complements `mobile-viewport-width`, which flags a fixed pixel width; this
- * rule checks the remaining directives. When no viewport meta tag exists at
- * all the rule is not measured — that absence is reported by
- * `core-viewport-present`.
- */
 export const viewportContentRule = defineRule({
   id: 'mobile-viewport-content',
   name: 'Viewport Meta Content',
@@ -34,7 +14,6 @@ export const viewportContentRule = defineRule({
 
     const viewport = $('meta[name="viewport"]').first().attr('content');
 
-    // No viewport tag - handled by the viewport-present rule
     if (!viewport) {
       return notMeasured(
         'mobile-viewport-content',
@@ -44,7 +23,6 @@ export const viewportContentRule = defineRule({
       );
     }
 
-    // Parse the comma-separated directives into a lowercase-keyed map
     const directives = new Map<string, string>();
     for (const part of viewport.split(',')) {
       const [key, ...rest] = part.split('=');

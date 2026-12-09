@@ -3,13 +3,6 @@ import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 import { getInboundEdges, NEEDS_SITE_GRAPH_MESSAGE } from './inbound.js';
 import { NON_DESCRIPTIVE_PATTERNS } from './anchor-text.js';
 
-// Reference hint: links/has-incoming-followed-links-that-do-not-use-descriptive-anchor-text
-
-/**
- * Whether an inbound anchor is generic: empty (image-only links have no text),
- * shorter than 2 characters, or an exact match of the non-descriptive phrase
- * list shared with the outgoing anchor-text rule.
- */
 function isGenericAnchor(anchor: string): boolean {
   const text = anchor.trim().toLowerCase();
 
@@ -20,18 +13,6 @@ function isGenericAnchor(anchor: string): boolean {
   );
 }
 
-/**
- * Rule: Descriptive Inbound Anchor Text
- *
- * Flags pages whose followed inbound links all use generic anchors ("click
- * here", "read more", empty/image-only). Inbound anchor text is a relevance
- * signal for the target page, and only the target page's owner can feel its
- * absence — the linking side is already covered by `links-anchor-text`.
- *
- * Pages with no followed inbound links pass; that condition is
- * `links-inbound-all-nofollow`'s message, and no inbound links at all is
- * `links-orphan-pages`' territory.
- */
 export const inboundAnchorTextRule = defineRule({
   id: 'links-inbound-anchor-text',
   name: 'Descriptive Inbound Anchor Text',
@@ -53,7 +34,6 @@ export const inboundAnchorTextRule = defineRule({
       );
     }
 
-    // Nofollowed edges pass no anchor-text signal worth judging here.
     const followed = edges.filter((edge) => !edge.nofollow);
 
     if (followed.length === 0) {

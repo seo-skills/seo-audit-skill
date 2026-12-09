@@ -2,19 +2,6 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 import { getInboundEdges, NEEDS_SITE_GRAPH_MESSAGE } from './inbound.js';
 
-// Reference hint: indexability/url-only-has-nofollow-incoming-internal-links
-
-/**
- * Rule: Inbound Links All Nofollow
- *
- * Flags pages whose every inbound internal link carries nofollow. Nofollow
- * links do not pass link equity, so the page is effectively cut off from
- * internal ranking signal even though it is linked. Insight-level in the
- * reference catalog, so this warns at most — it never fails.
- *
- * A page with no inbound links at all passes here; that condition is
- * `links-orphan-pages`' territory.
- */
 export const inboundAllNofollowRule = defineRule({
   id: 'links-inbound-all-nofollow',
   name: 'Inbound Links All Nofollow',

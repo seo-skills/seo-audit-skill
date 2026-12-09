@@ -2,19 +2,6 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
 import { walkCanonical } from './site-page-utils.js';
 
-/**
- * Rule: Canonical Loop
- *
- * Reference hint: indexability/canonical-loop
- *
- * Following this page's canonical target leads back to a URL already in the
- * chain (A canonicalizes to B, B canonicalizes to A). A loop gives search
- * engines no final destination, so they fall back to their own choice of
- * canonical — or index neither page.
- *
- * Detecting a loop needs the targets' own canonicals, which only exist once
- * the crawl fetched them — so this runs in crawl mode only.
- */
 export const canonicalLoopRule = defineRule({
   id: 'crawl-canonical-loop',
   name: 'Canonical Loop',

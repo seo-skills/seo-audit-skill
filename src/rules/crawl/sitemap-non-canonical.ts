@@ -1,9 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
 
-// Reference hint: xml-sitemaps/canonicalized-url-in-xml-sitemaps
-
-/** How many offending URLs to list in details before truncating. */
 const MAX_LISTED = 10;
 
 interface CanonicalisedEntry {
@@ -11,19 +8,6 @@ interface CanonicalisedEntry {
   canonical: string;
 }
 
-/**
- * Rule: Canonicalised URLs in Sitemap
- *
- * A sitemap entry tells crawlers "index this URL"; a canonical pointing
- * elsewhere tells them "index that URL instead". Listing a URL that
- * canonicalises away sends both signals at once, and the canonical wins — the
- * sitemap entry is ignored.
- *
- * Pages the crawl never reached, and pages whose canonical could not be
- * resolved (`null`), carry no reading and are skipped. Both sides are compared
- * through the crawler's own URL normalisation, so a self-referential canonical
- * with cosmetic differences still passes.
- */
 export const sitemapNonCanonicalRule = defineRule({
   id: 'crawl-sitemap-non-canonical',
   name: 'Canonicalised URLs in Sitemap',
@@ -63,8 +47,6 @@ export const sitemapNonCanonicalRule = defineRule({
       }
       checked++;
 
-      // undefined: no canonical declared. null: declared but unresolvable.
-      // Neither proves the URL canonicalises elsewhere.
       if (typeof info.canonical !== 'string') {
         continue;
       }

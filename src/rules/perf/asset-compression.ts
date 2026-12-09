@@ -2,47 +2,22 @@ import type { AssetInfo, AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 import { assetContentLength, partitionBySizeKnown, unsizedReason } from './asset-size.js';
 
-// Reference hint: performance/enable-text-compression
-
-/**
- * Thresholds for the per-asset text compression check
- */
 const THRESHOLDS = {
-  /** Text assets below this size gain little from compression */
   minSizeBytes: 2048,
-  /** How many offending asset URLs to list in the result message */
   maxListed: 5,
 };
 
-/**
- * Whether an asset is text-based and therefore benefits from gzip/brotli.
- * Stylesheets and scripts by resource type, plus anything served with a
- * text-like content type (covers JSON, XML, SVG fetched as other types).
- */
 function isTextAsset(asset: AssetInfo): boolean {
   if (asset.resourceType === 'stylesheet' || asset.resourceType === 'script') return true;
   const contentType = asset.headers['content-type'] || '';
   return contentType.startsWith('text/') || /javascript|json|xml|svg/.test(contentType);
 }
 
-/**
- * Whether the response was served compressed. `content-length` reflects the
- * compressed size in that case, so an uncompressed reading is only trusted
- * when no content-encoding is present.
- */
 function isCompressed(asset: AssetInfo): boolean {
   const encoding = asset.headers['content-encoding'] || '';
   return /gzip|br|deflate|zstd/i.test(encoding);
 }
 
-/**
- * Rule: Check that text-based assets are served with compression
- *
- * Text resources (CSS, JavaScript, JSON, SVG) compress well and should be
- * served with gzip or Brotli. Assets observed uncompressed above 2KB waste
- * bandwidth on every load. Only assets observed during a rendered page load
- * can be checked, so the rule is not measured without render data.
- */
 export const assetCompressionRule = defineRule({
   id: 'perf-asset-compression',
   name: 'Text Asset Compression',
@@ -62,8 +37,6 @@ export const assetCompressionRule = defineRule({
       );
     }
 
-    // Every uncompressed text asset is a candidate; only its size decides
-    // whether it is worth flagging, and that size is often unreadable.
     const candidates = assets.filter(
       (a) => a.statusCode >= 200 && a.statusCode < 300 && isTextAsset(a) && !isCompressed(a)
     );
@@ -97,8 +70,6 @@ export const assetCompressionRule = defineRule({
       );
     }
 
-    // No offender is provable, but uncompressed assets of unknown size remain:
-    // claiming they are all fine would be asserting what was never read.
     if (unsized.length > 0) {
       return notMeasured(
         'perf-asset-compression',

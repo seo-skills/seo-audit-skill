@@ -2,19 +2,6 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
 import { isSameUrl, lookupPage, resolveCanonical } from './site-page-utils.js';
 
-/**
- * Rule: Canonical Points To Noindex URL
- *
- * Reference hint: indexability/canonical-points-to-a-noindex-url
- *
- * A canonical tag tells search engines to index the target instead of this
- * page. When that target is itself noindex, the two signals contradict each
- * other: this page delegates its indexing to a URL that asks not to be
- * indexed, so both can drop out of the index.
- *
- * Cross-page by nature — the target's robots state is only known once the
- * crawl fetched it — so it runs in crawl mode only.
- */
 export const canonicalToNoindexRule = defineRule({
   id: 'crawl-canonical-to-noindex',
   name: 'Canonical Points To Noindex URL',
@@ -41,8 +28,6 @@ export const canonicalToNoindexRule = defineRule({
       );
     }
 
-    // A self-referencing canonical on a noindex page is an explicit opt-out,
-    // not a contradictory delegation.
     if (isSameUrl(site, canonical, context.url)) {
       return pass('crawl-canonical-to-noindex', 'Canonical is self-referencing', {
         canonical,

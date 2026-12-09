@@ -1,19 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 
-// Reference hint: mobile-friendly/has-one-or-more-image-map-map-tags
-
-/**
- * Rule: Image Maps
- *
- * Detects client-side image maps (<map> with <area> children). Image maps
- * rely on precise pixel coordinates over a fixed-size image, so their tap
- * targets do not reflow or rescale with the layout and are effectively
- * unusable on small touch screens.
- *
- * Responsive alternatives are SVG with <a> links, or absolutely-positioned
- * links over a fluid image.
- */
 export const imageMapsRule = defineRule({
   id: 'mobile-image-maps',
   name: 'Image Maps',

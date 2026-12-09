@@ -1,12 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
 
-// Reference hints: indexability/multiple-mismatched-canonical-tags,
-// indexability/multiple-canonical-tags
-
-/**
- * Normalize a URL for comparison by lowercasing the origin and removing trailing slashes.
- */
 function normalizeUrl(url: string): string {
   try {
     const parsed = new URL(url);
@@ -16,18 +10,6 @@ function normalizeUrl(url: string): string {
   }
 }
 
-/**
- * Rule: Multiple canonical elements in the HTML
- *
- * More than one <link rel="canonical"> in the same document sends conflicting
- * or redundant signals. When the URLs disagree, search engines may ignore the
- * canonical instruction entirely; identical duplicates are error-prone but
- * harmless while they agree.
- *
- * Scope note: an HTML canonical combined with a Link response header is
- * covered by core-canonical-conflicting / core-canonical-header; this rule
- * counts elements within the HTML only.
- */
 export const canonicalMultipleRule = defineRule({
   id: 'core-canonical-multiple',
   name: 'Multiple Canonical Tags',

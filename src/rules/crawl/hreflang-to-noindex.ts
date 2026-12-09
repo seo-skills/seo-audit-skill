@@ -2,19 +2,6 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
 import { lookupPage, resolveHreflangOut } from './site-page-utils.js';
 
-/**
- * Rule: Hreflang To Noindex URLs
- *
- * Reference hint: international/has-outgoing-hreflang-annotations-to-noindex-urls
- *
- * hreflang annotations tell search engines which localized equivalent of
- * this page to serve. Pointing one at a noindex URL is contradictory: the
- * annotation asks for the target to be served in search while the target
- * asks not to be indexed at all.
- *
- * The targets' robots state only exists once the crawl fetched them, so
- * this runs in crawl mode only.
- */
 export const hreflangToNoindexRule = defineRule({
   id: 'crawl-hreflang-to-noindex',
   name: 'Hreflang To Noindex URLs',

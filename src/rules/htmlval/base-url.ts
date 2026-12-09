@@ -1,18 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
 
-/**
- * Rule: Validate the <base> element
- *
- * The <base> element sets the base URL for every relative link on the page.
- * An empty or malformed base href breaks relative-link resolution for
- * crawlers, and a document may contain at most one <base> element — extra
- * ones are invalid, and conflicting ones leave the effective base
- * ambiguous.
- */
-// Reference hints: indexability/base-url-malformed-or-empty,
-// indexability/multiple-base-urls, indexability/multiple-mismatched-base-urls
-
 const ABSOLUTE_SCHEME_PATTERN = /^[a-zA-Z][a-zA-Z0-9+.-]*:/;
 
 interface BaseUrlProblem {
@@ -20,10 +8,6 @@ interface BaseUrlProblem {
   reason: 'empty' | 'malformed' | 'invalid-protocol';
 }
 
-/**
- * Classifies a single base href. Returns null when the href is usable.
- * Relative hrefs are valid per the HTML spec and resolve against the page URL.
- */
 function classifyBaseHref(rawHref: string | undefined, pageUrl: string): BaseUrlProblem | null {
   const href = (rawHref ?? '').trim();
 

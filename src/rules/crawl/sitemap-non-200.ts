@@ -2,13 +2,6 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
 import { pageStatus } from '../../site/groups.js';
 
-// Reference hint: xml-sitemaps/error-5xx-url-in-xml-sitemaps
-// Reference hint: xml-sitemaps/not-found-4xx-url-in-xml-sitemaps
-// Reference hint: xml-sitemaps/forbidden-403-url-in-xml-sitemaps
-// Reference hint: xml-sitemaps/redirect-3xx-url-in-xml-sitemaps
-// Reference hint: xml-sitemaps/timed-out-url-in-xml-sitemaps
-
-/** How many offending URLs to list in details before truncating. */
 const MAX_LISTED = 10;
 
 interface BucketEntry {
@@ -16,21 +9,6 @@ interface BucketEntry {
   statusCode: number;
 }
 
-/**
- * Rule: Non-200 URLs in Sitemap
- *
- * Cross-references every sitemap URL against the per-page fetch state recorded
- * during the crawl. A sitemap is a promise that each listed URL is worth
- * indexing; URLs that error, redirect, or time out break that promise and
- * waste crawl budget on dead ends.
- *
- * 4xx and 5xx fail outright. Redirects (3xx) and timeouts (statusCode 0) warn:
- * the target may still be fine, but the sitemap should name the final URL and
- * the timeout may be transient.
- *
- * Sitemap URLs the crawl never reached carry no reading here — that gap is
- * what crawl-sitemap-orphan-urls measures.
- */
 export const sitemapNon200Rule = defineRule({
   id: 'crawl-sitemap-non-200',
   name: 'Non-200 URLs in Sitemap',
@@ -72,7 +50,6 @@ export const sitemapNon200Rule = defineRule({
       }
       checked++;
 
-      // Unknown when the fetch timed out or the site kept rate-limiting it
       const status = pageStatus(info);
       if (status === null) {
         timedOut.push(url);

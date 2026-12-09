@@ -306,7 +306,11 @@ export function summarizeResources(
   // or did not fit, so a file many pages load is counted once either way
   const byUrl = new Map<string, StoredFlaggedResource | null>();
   for (const page of measured) {
+    // A page can list one file twice (a preload, then its use): count the page once
+    const onThisPage = new Set<string>();
     for (const asset of page.assets ?? []) {
+      if (onThisPage.has(asset.url)) continue;
+      onThisPage.add(asset.url);
       const known = byUrl.get(asset.url);
       if (known) known.pages++;
       if (known !== undefined) continue;

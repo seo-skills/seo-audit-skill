@@ -138,6 +138,16 @@ describe('summarizeResources', () => {
     expect(summary.dropped).toEqual({ pageTotals: 0, flagged: 0 });
   });
 
+  it('counts a page once when it lists the same file twice', () => {
+    const file = asset({ url: 'https://example.com/shared.js' });
+    const summary = summarizeResources([
+      { url: 'https://example.com/', ledger: ledger(), assets: [file, { ...file }] },
+      { url: 'https://example.com/b', ledger: ledger(), assets: [file, { ...file }] },
+    ])!;
+    expect(summary.flagged).toHaveLength(1);
+    expect(summary.flagged[0].pages).toBe(2);
+  });
+
   it('cuts long URLs', () => {
     const long = `https://example.com/${'a'.repeat(1000)}.js`;
     const summary = summarizeResources([{ url: long, ledger: ledger(), assets: [asset({ url: long })] }])!;

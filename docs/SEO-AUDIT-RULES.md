@@ -568,7 +568,7 @@ Validates HTTPS, security headers, mixed content, SSL, and leaked secrets.
 | `security-csp` | Content-Security-Policy | 4 | warn | Checks Content-Security-Policy header |
 | `security-x-frame-options` | X-Frame-Options | 5 (advisory) | warn/fail | Checks X-Frame-Options or CSP `frame-ancestors`; a `frame-ancestors` that allows any site fails |
 | `security-x-content-type-options` | X-Content-Type-Options | 4 (advisory) | fail | Checks X-Content-Type-Options: nosniff |
-| `security-external-links` | External Link Security | 3 | warn | Checks target="_blank" has noopener/noreferrer |
+| `security-external-links` | External Link Security | 3 (advisory) | warn | Checks target="_blank" has noopener/noreferrer |
 | `security-form-https` | Form HTTPS | 5 | warn/fail | Flags forms that submit to an insecure http:// URL |
 | `security-mixed-content` | Mixed Content | 8 | warn/fail | Flags http:// subresources loaded by an HTTPS page |
 | `security-permissions-policy` | Permissions-Policy | 2 | warn | Checks for Permissions-Policy header |
@@ -609,6 +609,7 @@ Validates HTTPS, security headers, mixed content, SSL, and leaked secrets.
 - **Fix:** Add `X-Content-Type-Options: nosniff` to prevent MIME sniffing.
 
 #### security-external-links
+- **What it checks:** External links with `target="_blank"` and neither `noopener` nor `noreferrer` in `rel` warn. Advisory: current browsers treat `target="_blank"` as `noopener` on their own (WHATWG HTML; Chrome 88, Firefox 79, Safari 12.1), so the rel matters only for older browsers.
 - **Fix:** Add `rel="noopener noreferrer"` to all external `target="_blank"` links.
 
 #### security-mixed-content

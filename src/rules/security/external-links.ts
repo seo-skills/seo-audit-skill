@@ -16,13 +16,21 @@ interface InsecureLink {
 }
 
 /**
- * Rule: External Link Security
+ * Rule: External Link Security (advisory)
  *
  * Checks that external links with target="_blank" have rel="noopener"
  * and optionally "noreferrer" to prevent security and privacy issues.
  *
  * - noopener: Prevents new page from accessing window.opener (security)
  * - noreferrer: Also prevents passing referrer header (privacy)
+ *
+ * Browsers now apply noopener to target="_blank" on their own. WHATWG HTML,
+ * "get an element's noopener"
+ * (https://html.spec.whatwg.org/multipage/links.html): when the link types do
+ * not include `opener` and the target is `_blank`, noopener is true. MDN's
+ * browser-compat data (`html.elements.a.implicit_noopener`) lists Chrome 88,
+ * Firefox 79 and Safari 12.1, and Lighthouse dropped its audit. The missing
+ * rel is reported for older browsers, not scored.
  */
 export const externalLinksSecurityRule = defineRule({
   id: 'security-external-links',
@@ -30,6 +38,7 @@ export const externalLinksSecurityRule = defineRule({
   description: 'Checks external target="_blank" links for noopener and noreferrer',
   category: 'security',
   weight: 3,
+  advisory: true,
   run: (context: AuditContext) => {
     const { $ } = context;
     // The page's own host is the one that served it; hrefs resolve against its base

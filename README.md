@@ -573,7 +573,7 @@ the launch checklist.
 | `security-csp` | Content-Security-Policy header |
 | `security-x-frame-options` | X-Frame-Options header or CSP frame-ancestors (advisory) |
 | `security-x-content-type-options` | X-Content-Type-Options: nosniff (advisory) |
-| `security-external-links` | External target="_blank" links have noopener/noreferrer |
+| `security-external-links` | External target="_blank" links have noopener/noreferrer (advisory) |
 | `security-form-https` | Form actions use HTTPS |
 | `security-mixed-content` | No HTTP resources on HTTPS pages |
 | `security-permissions-policy` | Permissions-Policy header present |

@@ -124,7 +124,9 @@ const EXPECTED_CATEGORIES: Record<string, [number, number, number, number, numbe
   // (the fixture sends no nosniff), so its failure no longer counts.
   // 80 -> 79, passes 15 -> 14: security-x-frame-options became advisory, and
   // its pass (the fixture sends DENY) no longer counts.
-  security: [79, 14, 6, 2, 2],
+  // Passes 14 -> 13: security-external-links became advisory (the fixture's
+  // external link has rel="noopener"). The score does not move.
+  security: [79, 13, 6, 2, 2],
   // Not measured 18 -> 20: crawl-hreflang-target-canonicalized needs a crawl and
   // crawl-sitemap-hreflang finds no sitemap alternates (both advisory). No score moves.
   crawl: [99, 20, 1, 0, 20],

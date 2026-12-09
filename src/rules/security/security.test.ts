@@ -5,6 +5,7 @@ import type { RuleResult } from '../../types.js';
 import { hstsRule } from './hsts.js';
 import { xContentTypeRule } from './x-content-type.js';
 import { xFrameRule } from './x-frame.js';
+import { externalLinksSecurityRule } from './external-links.js';
 
 /** The exit code of a run with one result and fail_ci on its rule */
 function gateExit(result: RuleResult): number {
@@ -89,5 +90,15 @@ describe('security-x-frame-options (advisory)', () => {
   it('still judges X-Frame-Options on its own', async () => {
     expect((await run({ 'x-frame-options': 'SAMEORIGIN' })).status).toBe('pass');
     expect((await run({})).status).toBe('fail');
+  });
+});
+
+describe('security-external-links (advisory)', () => {
+  it('still lists target="_blank" links without noopener, without moving the score', async () => {
+    const result = await externalLinksSecurityRule.run(
+      createTestContext('<html><body><a href="https://other.example/" target="_blank">Other</a></body></html>')
+    );
+    expect(result.status).toBe('warn');
+    expect(externalLinksSecurityRule.advisory).toBe(true);
   });
 });

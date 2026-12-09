@@ -285,6 +285,10 @@ the page it follows:
   whatever its `onclick` does: Google lists that exact pattern as a link it
   can parse. An `<a>` with no `href`, an empty one, `#` or `javascript:`,
   and a `span`, `div` or `button` that navigates by `onclick`, still fail.
+- **`security-external-links` is advisory.** Browsers apply `noopener` to
+  `target="_blank"` links on their own (WHATWG HTML; Chrome 88, Firefox 79,
+  Safari 12.1), so a missing `rel="noopener"` is listed for older browsers
+  and moves no score.
 
 - **Measured on 8 recorded sites with renders, 80 pages, against 11.0.** The sites were
   WordPress, Shopify, Next.js and documentation sites, plus Arabic, Japanese

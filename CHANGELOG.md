@@ -146,7 +146,48 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-<!-- verdict-diff summary (B2): filled in after the corpus run -->
+- **Measured on 8 recorded sites with renders, 80 pages, against 11.0.** The sites were
+  WordPress, Shopify, Next.js and documentation sites, plus Arabic, Japanese
+  and Russian sites. Each was crawled to 10 pages with `--render` once, then
+  replayed with no network, twice through the previous code and twice through
+  this release. A replayed render cannot judge the protocol, transfer sizes,
+  `content-length`, file redirects or failed requests (the recording answers
+  every request itself), so those rules were compared on live runs instead:
+  2 of the 8 sites and a local test site, one run per build, minutes apart.
+
+  On the recorded pages, no verdict of a rule both builds have moved. The two
+  new rules that playback can judge:
+
+  | Rule | Pages that warn | Pages that pass |
+  |---|---:|---:|
+  | `perf-private-static-cache` | 58 (6 sites) | 22 |
+  | `perf-preconnect-unused` | 31 (4 sites) | 49 |
+
+  On the live runs (31 pages):
+
+  | Rule | Pages that moved | How |
+  |---|---:|---|
+  | `perf-http2` | 21 | warn to pass: the files arrived over HTTP/2 (10 pages), or over HTTP/1.1 from a local host (11); the old check warned for want of an `alt-svc` header |
+  | `perf-minify-css` | 20 | not measured to measured: 10 pass, and 10 warn on one shared stylesheet that minifying would shrink by 7 to 17 KB; the old check could not size files sent without `content-length` |
+  | `perf-minify-js` | 6 | not measured to pass, the same way |
+  | `perf-asset-compression` | 1 | not measured to pass: files sent without `content-length` are sized now |
+  | `perf-download-weight` (new) | | warns on 2 pages: one downloads 4,281 KiB, the test page 5,633 KiB with a 3 MB script |
+
+  `perf-asset-cache-policy`, `perf-image-encoding`,
+  `images-oversized-delivery`, `js-failed-requests` and the three
+  `redirect-resource-*` rules did not move on either set of runs.
+
+  **Gates.** The runs used `fail_under = 70` and `fail_ci` on the 9 rules this
+  release changes that the previous code also has. No exit code changed, on
+  the recorded sites or the live ones, and no rule failed on a different page.
+  On both live sites `perf-minify-css` left the gate's "not evaluated" list:
+  the old code could not measure it there. `fail_ci` on the three new rules
+  changed no gate: they warn at most.
+
+  **Scores.** The overall score was unchanged on all 8 recorded sites and on
+  the live runs. On the live runs `perf` rose by 1 on one site and fell by 2
+  on the other, where a stylesheet is now found unminified and the server
+  also answered more slowly during the second run.
 
 **Render runs.** These verdicts can change only on runs with a render; a run
 without one is scored as before. Scores use scoring model 9; `compare` reads

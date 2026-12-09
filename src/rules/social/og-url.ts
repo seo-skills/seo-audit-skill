@@ -1,6 +1,6 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn, fail } from '../define-rule.js';
-import { findOgTag, nameAttributeMessage } from './open-graph.js';
+import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
+import { findOgTag, hasOpenGraphTags, nameAttributeMessage, NO_OPEN_GRAPH_TAGS } from './open-graph.js';
 import { headTags$, isShareTag, sharedInBody, withHeadBreakNote } from '../htmlval/head-source.js';
 
 /**
@@ -30,6 +30,10 @@ const check = defineRule({
     const tag = findOgTag($, 'og:url');
 
     if (!tag) {
+      // A page with no Open Graph tags at all is social-og-title's finding
+      if (!hasOpenGraphTags($)) {
+        return notMeasured('social-og-url', NO_OPEN_GRAPH_TAGS, { found: false }, 'not-applicable');
+      }
       return fail(
         'social-og-url',
         `No <meta property="og:url"> tag found in <head>${sharedInBody(context, 'og:url') ? '; one is written in <body>, where share previews do not read it' : ''}`,

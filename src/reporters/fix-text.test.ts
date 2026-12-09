@@ -224,14 +224,15 @@ const CASES: FixCase[] = [
   },
   {
     ruleId: 'social-og-description',
-    offending: () => page('<html><head><title>T</title></head><body><meta property="og:description" content="D"></body></html>'),
-    corrected: () => page('<html><head><title>T</title><meta property="og:description" content="D"></head><body></body></html>'),
+    // The page has an Open Graph block, so the rule judges the description
+    offending: () => page('<html><head><title>T</title><meta property="og:title" content="T"></head><body><meta property="og:description" content="D"></body></html>'),
+    corrected: () => page('<html><head><title>T</title><meta property="og:title" content="T"><meta property="og:description" content="D"></head><body></body></html>'),
     fix: 'a tag written in <body> does not count',
   },
   {
     ruleId: 'social-og-image',
-    offending: () => page('<html><head><title>T</title></head><body><meta property="og:image" content="https://example.com/i.png"></body></html>'),
-    corrected: () => page('<html><head><title>T</title><meta property="og:image" content="https://example.com/i.png"></head><body></body></html>'),
+    offending: () => page('<html><head><title>T</title><meta property="og:title" content="T"></head><body><meta property="og:image" content="https://example.com/i.png"></body></html>'),
+    corrected: () => page('<html><head><title>T</title><meta property="og:title" content="T"><meta property="og:image" content="https://example.com/i.png"></head><body></body></html>'),
     fix: 'a tag written in <body> does not count',
   },
   {
@@ -242,8 +243,8 @@ const CASES: FixCase[] = [
   },
   {
     ruleId: 'social-og-url',
-    offending: () => page('<html><head><title>T</title></head><body><meta property="og:url" content="https://example.com/page"></body></html>'),
-    corrected: () => page('<html><head><title>T</title><meta property="og:url" content="https://example.com/page"></head><body></body></html>'),
+    offending: () => page('<html><head><title>T</title><meta property="og:title" content="T"></head><body><meta property="og:url" content="https://example.com/page"></body></html>'),
+    corrected: () => page('<html><head><title>T</title><meta property="og:title" content="T"><meta property="og:url" content="https://example.com/page"></head><body></body></html>'),
     fix: 'inside <head>',
   },
   {

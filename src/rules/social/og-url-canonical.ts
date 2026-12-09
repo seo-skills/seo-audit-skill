@@ -1,5 +1,5 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn, fail } from '../define-rule.js';
+import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
 import { findOgTag } from './open-graph.js';
 import { headTags$ } from '../htmlval/head-source.js';
 import { baseUrlOf } from '../../crawler/url-filter.js';
@@ -45,6 +45,11 @@ function resolveAgainst(href: string, pageUrl: string): string {
  *
  * The og:url should match the canonical URL to ensure consistent
  * signals to search engines and social platforms.
+ *
+ * Only a page with both can be compared. A missing og:url is social-og-url's
+ * finding (or social-og-title's, when the page has no Open Graph tags), and a
+ * missing canonical is core-canonical-present's, so neither is charged again
+ * here.
  */
 export const ogUrlCanonicalRule = defineRule({
   id: 'social-og-url-canonical',
@@ -67,30 +72,17 @@ export const ogUrlCanonicalRule = defineRule({
     const canonicalHref = $('link[rel="canonical"]').first().attr('href')?.trim();
     const canonical = canonicalHref ? resolveAgainst(canonicalHref, baseUrlOf(context)) : canonicalHref;
 
-    // Neither exists - can't compare
-    if (!ogUrl && !canonical) {
-      return warn(
+    // Either is missing: nothing to compare, and each absence has its own rule
+    if (!ogUrl || !canonical) {
+      return notMeasured(
         'social-og-url-canonical',
-        'Neither og:url nor canonical URL found - add both for consistent SEO signals',
-        { hasOgUrl: false, hasCanonical: false }
-      );
-    }
-
-    // Only canonical exists
-    if (!ogUrl && canonical) {
-      return fail(
-        'social-og-url-canonical',
-        `Missing og:url - should match canonical: ${canonical}`,
-        { hasOgUrl: false, hasCanonical: true, canonical }
-      );
-    }
-
-    // Only og:url exists
-    if (ogUrl && !canonical) {
-      return warn(
-        'social-og-url-canonical',
-        'og:url exists but no canonical URL to compare against',
-        { hasOgUrl: true, hasCanonical: false, ogUrl }
+        !ogUrl && !canonical
+          ? 'Neither og:url nor a canonical URL to compare'
+          : !ogUrl
+            ? 'No og:url to compare with the canonical; social-og-url reports it'
+            : 'No canonical URL to compare og:url with; core-canonical-present reports it',
+        { hasOgUrl: Boolean(ogUrl), hasCanonical: Boolean(canonical), ...(ogUrl && { ogUrl }), ...(canonical && { canonical }) },
+        'not-applicable'
       );
     }
 

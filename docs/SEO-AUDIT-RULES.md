@@ -1309,23 +1309,23 @@ Validates Open Graph, Twitter Cards, and social sharing metadata.
 
 | Rule ID | Name | Weight | Severity | Description |
 |---------|------|-------:|----------|-------------|
-| `social-og-title` | Open Graph Title | 1 | warn/fail | `og:title` tag in `<head>` with content. Missing or empty fails; declared with `name=` instead of `property=` warns |
-| `social-og-description` | Open Graph Description | 1 | warn/fail | `og:description` tag in `<head>` with content. Missing or empty fails; declared with `name=` instead of `property=` warns |
-| `social-og-image` | Open Graph Image | 1 | warn/fail | `og:image` tag in `<head>` with an absolute http(s) URL. Missing or empty fails; any other URL, or a `name=` declaration, warns |
+| `social-og-title` | Open Graph Title | 1 | warn/fail | `og:title` tag in `<head>` with content. Missing or empty fails, and a page with no Open Graph tags fails here once; declared with `name=` instead of `property=` warns |
+| `social-og-description` | Open Graph Description | 1 | warn/fail | `og:description` tag in `<head>` with content. Missing warns (optional on ogp.me), empty fails; declared with `name=` instead of `property=` warns. Not measured on a page with no Open Graph tags |
+| `social-og-image` | Open Graph Image | 1 | warn/fail | `og:image` tag in `<head>` with an absolute http(s) URL. Missing or empty fails; any other URL, or a `name=` declaration, warns. Not measured on a page with no Open Graph tags |
 | `social-og-image-size` | Open Graph Image Size | 1 | warn | Declared `og:image:width` and `og:image:height` match the real size of the fetched image; a mismatch warns |
 | `social-og-image-reachable` | Share Image Loads | 5 (advisory) | warn/fail | Fetches `og:image` and `twitter:image`: unreachable, not an image, over 5 MB or under 600x315 fails; under 1200x630 or off 1.91:1 warns |
 | `social-meta-multiple` | Social Meta Declared Once | 2 (advisory) | warn | The same `og:*` or `twitter:*` property declared twice with different values (arrays such as `og:image` excepted) |
 | `social-twitter-attribute` | Twitter Card Markup | 1 (advisory) | warn | `twitter:*` declared with `property=` instead of `name=`, or a `twitter:image` that is not a full http(s) URL |
 | `social-duplicate-og` | Unique Share Title and Description | 3 (advisory) | warn | Crawl: `og:title`, `og:description`, `twitter:title` or `twitter:description` shared with other indexable pages |
-| `social-og-url` | Open Graph URL | 1 | warn/fail | `og:url` tag in `<head>` with an absolute http(s) URL. Missing or empty fails; any other URL, or a `name=` declaration, warns |
-| `social-og-url-canonical` | Open Graph URL Matches Canonical | 1 | warn/fail | `og:url` in `<head>` matches the canonical URL, resolved against the page. A mismatch, or a canonical with no `og:url`, fails; `og:url` alone, or neither, warns |
+| `social-og-url` | Open Graph URL | 1 | warn/fail | `og:url` tag in `<head>` with an absolute http(s) URL. Missing or empty fails; any other URL, or a `name=` declaration, warns. Not measured on a page with no Open Graph tags |
+| `social-og-url-canonical` | Open Graph URL Matches Canonical | 1 | fail | `og:url` in `<head>` matches the canonical URL, resolved against the page; a mismatch fails. Not measured when either is missing |
 | `social-twitter-card` | Twitter Card | 1 | warn/fail | `twitter:card` tag in `<head>` with a known type (summary, summary_large_image, app, player). Missing or empty fails; an unknown type warns |
 | `social-share-buttons` | Social Share Buttons | 1 | warn | Checks for social sharing buttons |
 | `social-profiles` | Social Profile Links | 1 | warn | Checks for links to social media profiles |
 | `social-tags-in-body` | Share Tags Written in Body | 1 (advisory) | warn | `og:*` and `twitter:*` tags written in `<body>`, where share previews do not read them |
 
 #### social-og-title / social-og-description / social-og-image
-- **What it checks:** Each tag must exist in `<head>` with non-empty content; a missing or empty tag fails. Only tags written in the head source count, including any written between `</head>` and `<body>`, which the parser still puts in `<head>`: share previews do not read `<body>`, so a tag there is missing (the message says so, and `social-tags-in-body` names it). A tag written in `<head>` after something closed it early still counts, with `details.afterHeadBreak`; `htmlval-invalid-head` reports the break. A tag declared with `name=` (for example `<meta name="og:title">`) instead of `property=` is still found, and warns. `og:image` must be an absolute http(s) URL; any other value warns.
+- **What it checks:** Each tag must exist in `<head>` with non-empty content; a missing or empty tag fails, except that a missing `og:description` warns, since The Open Graph protocol lists it as optional. A page with no `og:*` tag in `<head>` at all fails `social-og-title` once ("No Open Graph tags"), and `social-og-description`, `social-og-image` and `social-og-url` are not measured (`not-applicable`): leaving out the block is one decision, not four findings. Only tags written in the head source count, including any written between `</head>` and `<body>`, which the parser still puts in `<head>`: share previews do not read `<body>`, so a tag there is missing (the message says so, and `social-tags-in-body` names it). A tag written in `<head>` after something closed it early still counts, with `details.afterHeadBreak`; `htmlval-invalid-head` reports the break. A tag declared with `name=` (for example `<meta name="og:title">`) instead of `property=` is still found, and warns. `og:image` must be an absolute http(s) URL; any other value warns.
 - **Fix:** Add `<meta property="og:title">`, `og:description`, and `og:image` (1200x630px) for social sharing.
 
 #### social-og-image-size
@@ -1341,7 +1341,7 @@ Validates Open Graph, Twitter Cards, and social sharing metadata.
 - **Fix:** One tag per property, `name=` for Twitter tags with a full `https://` URL in `twitter:image`, and share text written for each page.
 
 #### social-og-url / social-og-url-canonical
-- **What it checks:** `social-og-url` applies the same presence, `name=` and absolute-URL checks as `og:image`. `social-og-url-canonical` reads `og:url` where `social-og-url` does, resolves a relative canonical against the page, then compares `og:url` with it after lowercasing the host and dropping a trailing slash: a mismatch, or a canonical with no `og:url`, fails; `og:url` with no canonical, or neither tag, warns.
+- **What it checks:** `social-og-url` applies the same presence, `name=` and absolute-URL checks as `og:image`. `social-og-url-canonical` reads `og:url` where `social-og-url` does, resolves a relative canonical against the page, then compares `og:url` with it after lowercasing the host and dropping a trailing slash: a mismatch fails. When either is missing it is not measured (`not-applicable`): `social-og-url` (or `social-og-title`, on a page with no Open Graph tags) reports a missing `og:url`, and `core-canonical-present` a missing canonical.
 - **Fix:** Set `og:url` to match the canonical URL exactly.
 
 #### social-twitter-card

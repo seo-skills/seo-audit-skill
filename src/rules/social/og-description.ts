@@ -1,6 +1,6 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn, fail } from '../define-rule.js';
-import { findOgTag, nameAttributeMessage } from './open-graph.js';
+import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
+import { findOgTag, hasOpenGraphTags, nameAttributeMessage, NO_OPEN_GRAPH_TAGS } from './open-graph.js';
 import { headTags$, isShareTag, sharedInBody, withHeadBreakNote } from '../htmlval/head-source.js';
 
 /**
@@ -9,6 +9,11 @@ import { headTags$, isShareTag, sharedInBody, withHeadBreakNote } from '../htmlv
  * Only tags written in the head source count (from <head> to </head>): share
  * previews read the head, and a tag written in <body> is reported by
  * social-tags-in-body instead.
+ *
+ * A missing og:description warns: The Open Graph protocol (https://ogp.me/)
+ * lists it under optional metadata, though Meta's sharing guide counts it
+ * among the basic tags. On a page with no Open Graph tags at all the rule is
+ * not applicable; social-og-title reports the missing block.
  */
 const check = defineRule({
   id: 'social-og-description',
@@ -22,7 +27,10 @@ const check = defineRule({
     const tag = findOgTag($, 'og:description');
 
     if (!tag) {
-      return fail(
+      if (!hasOpenGraphTags($)) {
+        return notMeasured('social-og-description', NO_OPEN_GRAPH_TAGS, { found: false }, 'not-applicable');
+      }
+      return warn(
         'social-og-description',
         `No <meta property="og:description"> tag found in <head>${sharedInBody(context, 'og:description') ? '; one is written in <body>, where share previews do not read it' : ''}`,
         { found: false }

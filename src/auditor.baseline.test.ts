@@ -137,7 +137,9 @@ const EXPECTED_CATEGORIES: Record<string, [number, number, number, number, numbe
   // 61 -> 63: social-og-image-size now compares declared with real dimensions,
   // and the fixture declares none, so its "missing dimensions" warning became
   // not measured. social-duplicate-og (advisory) is not measured on one page.
-  social: [63, 4, 2, 2, 2],
+  // 63 -> 71: social-og-url-canonical is not applicable without an og:url
+  // (social-og-url fails that once), so fails 2 -> 1 and not measured 2 -> 3.
+  social: [71, 4, 2, 1, 3],
   eeat: [90, 12, 2, 0, 2],
   url: [100, 14, 0, 0, 0],
   mobile: [90, 6, 1, 0, 6],

@@ -297,6 +297,14 @@ the page it follows:
   no URL reloads the page and fails (F41). `http-equiv` is matched in any
   letter case, so `Refresh` is no longer missed, and `content` is read as
   browsers read it.
+- **A page with no Open Graph tags gets one finding.** `social-og-title`
+  fails with "No Open Graph tags in `<head>`", and `social-og-description`,
+  `social-og-image` and `social-og-url` are not measured (`not-applicable`),
+  where all four failed. `social-og-url-canonical` is not measured when
+  either `og:url` or the canonical is missing, where it failed or warned:
+  `social-og-url` and `core-canonical-present` report those. On a page that
+  has a block, a missing `og:description` warns instead of failing, since
+  The Open Graph protocol lists it as optional.
 
 - **Measured on 8 recorded sites with renders, 80 pages, against 11.0.** The sites were
   WordPress, Shopify, Next.js and documentation sites, plus Arabic, Japanese

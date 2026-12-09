@@ -29,6 +29,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   just before that shift. Moved text counts, named by the element that
   holds it. A banner pushing an image down does not make it fire. Both new
   rules warn at most.
+- **A render counts every request it makes.** The browser's own network
+  layer reports each request's transfer size (headers included), its size
+  once decoded and the protocol it arrived over, counted as the bytes stream
+  in, so no file is held in memory. The totals by resource type cover every
+  request, also past the 500 rows kept per page, and each kept row carries
+  its sizes and protocol. CLI and web dashboard; the desktop app's renderer
+  does not report them, and its rules keep their header-based readings.
+- **`extras.resources`** in the JSON and the stored audit: the run's
+  totals by resource type, each page's totals, and the files a resource rule
+  would report (listed once with the number of pages that load them), within
+  900 KB. What did not fit is counted in `dropped`. The LLM report and MCP
+  `get_audit` show it as a `<resources>` block, and the MCP run summary
+  gives the totals.
+- **`perf-download-weight`**, an advisory rule: it warns when a page
+  downloads over 4,000 KiB in all, or when the page or one of its scripts or
+  stylesheets is over 2 MB decoded, where Googlebot stops reading a file.
+- **`perf-private-static-cache`**, an advisory rule: it warns when
+  stylesheets, scripts, images or fonts are sent with
+  `Cache-Control: private`, which keeps them out of CDN and proxy caches.
+- **`perf-preconnect-unused`**, an advisory rule: it warns when a
+  preconnect hint names an origin the page never requests. The three new
+  rules warn at most.
 - **Phone-layout measurements in the mobile render.** A single-page
   `--render --mobile` audit measures the displayed font size of a sample of
   text, the page's width against the phone's viewport, and the size and
@@ -120,6 +142,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   measured and nothing was left out.
 
 ### Changed
+
+<!-- verdict-diff summary (B2): filled in after the corpus run -->
+
+**Render runs.** These verdicts can change only on runs with a render; a run
+without one is scored as before:
+
+- **`perf-http2`** judges the protocol the site's own static files arrived
+  over: it warns when one origin serves 6 or more of them over HTTP/1.1, and
+  passes otherwise, where it used to warn on any page without an `alt-svc`
+  header. The desktop app still reads `alt-svc`.
+- **`perf-minify-css` and `perf-minify-js`** judge external files from
+  their own text: a file warns when removing comments and whitespace would
+  save over 2 KiB and over 10% of a script or 5% of a stylesheet. A large
+  file without `.min.` in its URL no longer warns for that alone, and a file
+  the URL heuristic passed can now warn.
+- **`perf-asset-compression`** sizes files by the decoded size the browser
+  counted, so files sent without `content-length` (most files over HTTP/2)
+  are judged instead of leaving the rule not measured.
+- **`perf-asset-cache-policy`** reads `Expires` (minus `Date`) when there is
+  no `max-age`, so a file with a far-future `Expires` passes.
+- **`js-failed-requests`** and the three `redirect-resource-*` rules keep
+  their verdicts; details give the render's full count of failed requests,
+  and a pass says when resources past the 500-row cap were not inspected.
 
 - **Measured on 8 recorded sites with renders, 80 pages, against 10.0.** The sites were
   WordPress, Shopify, Next.js and documentation sites, plus Arabic, Japanese

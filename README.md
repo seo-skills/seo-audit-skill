@@ -5,7 +5,7 @@
 [![node](https://img.shields.io/node/v/@seomator/seo-audit.svg)](https://www.npmjs.com/package/@seomator/seo-audit)
 [![license: MIT](https://img.shields.io/npm/l/@seomator/seo-audit.svg)](./LICENSE)
 
-**SEOmator is a comprehensive SEO audit tool that scans any website against 402 rules across 20 categories** — technical SEO, Core Web Vitals, structured data, accessibility, security headers, and AI/GEO search readiness — and returns a prioritized, actionable report. It ships as a **command-line tool**, an **Electron desktop app**, and a **Claude Code skill**, so you can run an SEO audit from a terminal, a visual dashboard, or directly inside an AI coding agent.
+**SEOmator is a comprehensive SEO audit tool that scans any website against 404 rules across 20 categories** — technical SEO, Core Web Vitals, structured data, accessibility, security headers, and AI/GEO search readiness — and returns a prioritized, actionable report. It ships as a **command-line tool**, an **Electron desktop app**, and a **Claude Code skill**, so you can run an SEO audit from a terminal, a visual dashboard, or directly inside an AI coding agent.
 
 ![seomator audit https://books.toscrape.com in a terminal: the categories fill in as they run, then the report opens with an 85/100 score, a bar per category and the first issues](docs/assets/cli-demo.gif)
 
@@ -46,7 +46,7 @@ and Search Console data is not part of the audit yet.
 - [Desktop App](#desktop-app)
 - [Quick Start (CLI)](#quick-start-cli)
 - [Commands](#commands)
-- [Categories & Rules](#categories--rules-402-total)
+- [Categories & Rules](#categories--rules-404-total)
 - [Configuration](#configuration)
 - [Output Formats](#output-formats)
 - [CI/CD Integration](#cicd-integration)
@@ -58,7 +58,7 @@ and Search Console data is not part of the audit yet.
 
 ## Features
 
-- **402 SEO Audit Rules** across 20 categories
+- **404 SEO Audit Rules** across 20 categories
 - **Desktop App** - Visual audit dashboard with real-time progress, interactive results, score history, and light/dark theme
 - **CLI Tool** - Single page & crawl mode with 5 output formats
 - **Core Web Vitals** - LCP, CLS, FCP, TTFB, INP measurement via Playwright
@@ -431,7 +431,7 @@ A staging site is blocked on purpose: audit it with `--staging`. That waives the
 noindex and robots.txt caps, crawls past robots.txt, and lists what it waived as
 the launch checklist.
 
-## Categories & Rules (402 total)
+## Categories & Rules (404 total)
 
 ### Core (27 rules) - 11% weight
 
@@ -465,7 +465,7 @@ the launch checklist.
 | `core-obsolete-robots-directives` | `noodp` and `noydir` do nothing any more (advisory) |
 | `core-canonical-fragment` | The canonical URL should not contain `#` (advisory) |
 
-### Performance (32 rules) - 10% weight
+### Performance (35 rules) - 10% weight
 
 | Rule | Description |
 |------|-------------|
@@ -484,19 +484,22 @@ the launch checklist.
 | `perf-text-compression` | Responses should use gzip/Brotli compression |
 | `perf-brotli` | Prefer Brotli over gzip for better compression |
 | `perf-cache-policy` | Static assets should have cache headers |
-| `perf-minify-css` | CSS should be minified |
-| `perf-minify-js` | JavaScript should be minified |
+| `perf-minify-css` | CSS should be minified (with a render: judged from each file's text) |
+| `perf-minify-js` | JavaScript should be minified (with a render: judged from each file's text) |
 | `perf-unused-js` | JavaScript loaded but not run, needs `--cwv` (advisory) |
 | `perf-unused-css` | CSS loaded but unused, needs `--cwv` (advisory) |
 | `perf-lcp-subparts` | When LCP is slow, which of its four sub-parts takes the longest, needs `--cwv` (advisory) |
 | `perf-cls-unsized-image` | When CLS is high, whether an image without dimensions caused the largest shift, needs `--cwv` (advisory) |
 | `perf-response-time` | Response time under 500ms passes; over 1000ms warns |
-| `perf-http2` | Site should serve over HTTP/2 |
+| `perf-http2` | Site should serve its own static files over HTTP/2 or HTTP/3 (with a render: the protocol each file arrived over) |
 | `perf-page-weight` | HTML document under 100KB passes; over 300KB warns |
 | `perf-js-file-size` | Total inline JavaScript under 50KB passes; over 150KB warns |
 | `perf-video-for-animations` | Use `<video>` instead of animated GIFs |
 | `perf-asset-compression` | Text assets >2KB should be gzip/Brotli compressed (requires render) |
-| `perf-asset-cache-policy` | Static assets should have cache max-age of at least 1 hour (requires render) |
+| `perf-asset-cache-policy` | Static assets should be cacheable for at least 1 hour, by max-age or Expires (requires render) |
+| `perf-download-weight` | Total download under 4,000 KiB, and no HTML, script or stylesheet over the 2 MB Googlebot reads (requires render, advisory) |
+| `perf-private-static-cache` | Static files should not be marked `Cache-Control: private` (requires render, advisory) |
+| `perf-preconnect-unused` | Every preconnected origin should be used by the page (requires render, advisory) |
 | `perf-legacy-javascript` | No polyfills modern browsers do not need |
 | `perf-duplicate-js` | A known library is not loaded from more than one script URL |
 | `perf-source-maps` | No sourceMappingURL comment or SourceMap header |
@@ -1086,7 +1089,7 @@ This installs the skill that matches your CLI into `~/.claude/skills/seo-audit/`
 
 ### What is SEOmator?
 
-SEOmator is an SEO audit tool that checks a website against 402 rules across 20 categories — covering technical SEO, Core Web Vitals, structured data, accessibility, security headers, content quality, and AI/GEO search readiness — and returns a scored, prioritized report of what to fix first. It's available as an open-source CLI, an Electron desktop app, and a Claude Code skill.
+SEOmator is an SEO audit tool that checks a website against 404 rules across 20 categories — covering technical SEO, Core Web Vitals, structured data, accessibility, security headers, content quality, and AI/GEO search readiness — and returns a scored, prioritized report of what to fix first. It's available as an open-source CLI, an Electron desktop app, and a Claude Code skill.
 
 ### How is SEOmator different from Lighthouse or PageSpeed Insights?
 

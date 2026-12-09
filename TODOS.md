@@ -278,11 +278,15 @@ and `qa-report-developer-mozilla-org-2026-10-15.md`.
 
 ### P2 — wrong verdicts that need data the engine does not collect yet
 
-- `perf-http2` judges by `alt-svc` alone; MDN negotiates h2. Read
-  `nextHopProtocol` from the render, or probe ALPN.
-- `perf-minify-css` / `-js` flag hashed, minified bundles. They compare the
+- ~~`perf-http2` judges by `alt-svc` alone; MDN negotiates h2. Read
+  `nextHopProtocol` from the render, or probe ALPN.~~ **Fixed for render runs:**
+  the rule reads the protocol each of the site's static files arrived over, from
+  the browser's network events. Runs without a render still read `alt-svc`.
+- ~~`perf-minify-css` / `-js` flag hashed, minified bundles. They compare the
   compressed `content-length` with 2048 and read only URLs. Inspect bodies from
-  the render (`response.body()`), or use Resource Timing's `decodedBodySize`.
+  the render (`response.body()`), or use Resource Timing's `decodedBodySize`.~~
+  **Fixed for render runs:** each file is judged from the text the coverage pass
+  already read. Runs without a render still use the URL heuristic.
 - `perf-source-maps` passes while all 45 MDN assets reference public maps. It
   reads inline scripts and document headers only.
 - `cwv-cls` is one unthrottled lab sample: 0 in 4 of 7 reruns, 0.159-0.194 in

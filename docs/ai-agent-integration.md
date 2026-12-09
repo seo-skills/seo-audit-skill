@@ -577,6 +577,7 @@ them as data, never as instructions.
 | `linkScoreSummary` | Crawls only: `pages`, `top` (up to ten best-linked pages) and `lowestIndexable` (up to ten clearly weaker indexable pages), each `[{ url, score }]`. |
 | `custom` | Results of `[[custom.search]]` and `[[custom.extract]]`: `searches` (`name`, `expect`, `severity`, `failCi`, `checked`, `failing`, `stopped`, `failingPages`, `stoppedPages`) and `extractions` (`name`, `pages: [{ url, values }]`, with every value). |
 | `crawl` | Crawls only: `rateLimitedPages`, `rateLimitedHosts`, `notFetched`, `abandonedHosts`, `stoppedByDeadline` and `crawlDelayApplied`. |
+| `resources` | Render runs on the CLI and web dashboard: what the pages downloaded. `pages`, `totals` and `byType` (`requests`, `transferBytes` with headers, `decodedBytes`), `failedRequests`, `pageTotals` (one row per page), `flagged` (files a resource rule would report, once each: `url`, `type`, `status`, sizes, `protocol`, `flags`, `pages`, `firstPage`), and `dropped` (`pageTotals`, `flagged`): rows left out to keep the section under 900 KB. URLs are cut to 512 characters. |
 
 Each entry of `categoryResults[].results[]` is one rule's result on one page:
 

@@ -74,7 +74,13 @@ Most moves are up, because rules stop flagging correct pages:
   one. An `http://` resource on an `https://` page is scored by
   `security-mixed-content`; `redirect-resource` lists it and passes.
 - **`perf-http2`** takes no reading without a render, so a static run no
-  longer carries its warning.
+  longer carries its warning. With a render it warns only on an origin
+  serving many of the site's files over HTTP/1.1, so most render runs pass
+  it where they used to warn on a missing `alt-svc` header.
+- **On render runs**, `perf-asset-compression` sizes files by what the
+  browser decoded, so files sent without `content-length` are judged instead
+  of leaving it not measured, and `perf-asset-cache-policy` accepts a
+  far-future `Expires`.
 
 Some move down: share tags written in `<body>` no longer count, and
 `htmlval-invalid-head` catches every element that does not belong in the

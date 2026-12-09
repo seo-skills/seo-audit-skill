@@ -2,7 +2,7 @@
 
 > **Type:** Reference
 
-This is the catalog of every check SEOmator runs: **402 rules** across **20 categories**. For each rule it lists the ID, the name reports print, the rule's weight, the result it gives when it finds a problem, and what it checks. Rules that need more than one line also have a details entry below their category table. The rule IDs are the values that `[rules] enable` and `[rules] disable` in `seomator.toml` match.
+This is the catalog of every check SEOmator runs: **404 rules** across **20 categories**. For each rule it lists the ID, the name reports print, the rule's weight, the result it gives when it finds a problem, and what it checks. Rules that need more than one line also have a details entry below their category table. The rule IDs are the values that `[rules] enable` and `[rules] disable` in `seomator.toml` match.
 
 ## How to read this reference
 
@@ -228,7 +228,7 @@ Essential SEO checks for meta tags, canonical URLs, H1 headings, and indexing di
 
 <a id="perf"></a>
 
-### Performance (32 rules)
+### Performance (35 rules)
 
 Core Web Vitals measurements and static performance optimization hints.
 
@@ -249,17 +249,20 @@ Core Web Vitals measurements and static performance optimization hints.
 | `perf-text-compression` | Text Compression | 8 | warn | Checks the page response is compressed (gzip, br, deflate or zstd) |
 | `perf-brotli` | Brotli Compression | 5 | warn | Checks for Brotli over gzip for better ratios |
 | `perf-cache-policy` | Cache Policy | 7 | warn | Checks the page response for caching headers (Cache-Control, ETag, Last-Modified, Expires); none at all warns |
-| `perf-minify-css` | Minify Inline CSS | 5 | warn | Checks inline CSS is minified; with render data, also flags large external stylesheets lacking a `.min.` URL marker (heuristic); without a render, details say external files were not measured |
-| `perf-minify-js` | Minify Inline JS | 5 | warn | Checks inline JavaScript is minified; with render data, also flags large external scripts lacking a `.min.` URL marker (heuristic); without a render, details say external files were not measured |
+| `perf-minify-css` | Minify Inline CSS | 5 | warn | Checks inline CSS is minified, and external stylesheets: from their own text when the render collected coverage (comments and whitespace over 2 KiB and 5% of the file warn), else by size and a missing `.min.` URL marker; without a render, details say external files were not measured |
+| `perf-minify-js` | Minify Inline JS | 5 | warn | Checks inline JavaScript is minified, and external scripts: from their own text when the render collected coverage (comments and whitespace over 2 KiB and 10% of the file warn), else by size and a missing `.min.` URL marker; without a render, details say external files were not measured |
 | `perf-unused-js` | Unused JavaScript | 5 (advisory) | warn/fail | Needs `--cwv` (CLI and web; not the desktop app). JavaScript each file loads but does not run during load: a file wasting 20 KiB warns, 250 KiB in total fails; top ten listed, first- or third-party |
 | `perf-unused-css` | Unused CSS | 5 (advisory) | warn/fail | Needs `--cwv`. CSS no element on the page uses, by stylesheet, with the same thresholds |
 | `perf-lcp-subparts` | Slowest Part of LCP | 3 (advisory) | warn | Needs `--cwv`. When LCP is 2.5s or more and one sub-part (time to first byte, load delay, load time, render delay) is over 500ms, names the largest |
 | `perf-cls-unsized-image` | Layout Shift From an Unsized Image | 3 (advisory) | warn | Needs `--cwv`. When CLS is 0.1 or more, warns if an image without width and height, placed before the elements the largest shift moved, finished loading just before it |
-| `perf-asset-cache-policy` | Static Asset Cache Policy | 6 | warn | Per-asset check: static CSS/JS/image/font responses carry a cache-control max-age of at least 1 hour (requires render; not measured without --cwv) |
-| `perf-asset-compression` | Text Asset Compression | 6 | warn | Per-asset check: text-based assets over 2KB are served with gzip/Brotli (requires render; not measured without --cwv) |
+| `perf-download-weight` | Download Size | 3 (advisory) | warn | Needs `--cwv` (CLI and web; not the desktop app). Warns when the page downloads over 4,000 KiB in all, or when the page or one of its scripts or stylesheets is over 2 MB decoded (Googlebot reads the first 2 MB of each file); a file whose decoded size was not reported leaves it not measured |
+| `perf-private-static-cache` | Shared Caching of Static Files | 3 (advisory) | warn | Needs `--cwv`. Warns when stylesheets, scripts, images or fonts are sent with `Cache-Control: private`, which no CDN or proxy may store |
+| `perf-preconnect-unused` | Unused Preconnect Hints | 3 (advisory) | warn | Needs `--cwv` (CLI and web; not the desktop app). Warns when a `rel=preconnect` hint names an origin the render never requested |
+| `perf-asset-cache-policy` | Static Asset Cache Policy | 6 | warn | Per-asset check: static CSS/JS/image/font responses can be reused from cache for at least 1 hour, by `Cache-Control` max-age or else `Expires` minus `Date` (requires render; not measured without --cwv) |
+| `perf-asset-compression` | Text Asset Compression | 6 | warn | Per-asset check: text-based assets over 2KB (decoded size from the render, else content-length) are served with gzip/Brotli (requires render; not measured without --cwv) |
 | `perf-image-encoding` | Efficient Image Encoding | 6 | warn/fail | Per-asset check: images transferred over 100KB (warn) or served in legacy BMP/TIFF formats (fail) (requires render; not measured without --cwv) |
 | `perf-response-time` | Response Time | 7 | warn/fail | Measures server response time for the page |
-| `perf-http2` | HTTP/2+ Support | 5 | warn | With `--render`, warns when the response has no `alt-svc` header. Not measured without a render (reason `not-requested`) |
+| `perf-http2` | HTTP/2+ Support | 5 | warn | With `--render`, warns when an origin of the site serves 6 or more of the page's own static files over HTTP/1.1 (the desktop app, which reports no protocol, reads the `alt-svc` header instead). Not measured without a render (reason `not-requested`) |
 | `perf-page-weight` | Page Weight | 8 | warn/fail | Size of the HTML document: over 100KB warns, over 300KB fails |
 | `perf-js-file-size` | Inline JS Size | 5 | warn/fail | Total inline JavaScript in `<script>` tags without `src`: over 50KB warns, over 150KB fails |
 | `perf-video-for-animations` | Video for Animations | 4 | warn | Warns on any GIF image and suggests `<video>`; it cannot tell whether the GIF is animated |
@@ -317,6 +320,18 @@ Core Web Vitals measurements and static performance optimization hints.
 - **What it checks:** Only when CLS is 0.1 or more. The Layout Instability API names the nodes a shift moved, not the image that grew, so the rule looks at the images placed before the first moved node (moved text counts, named by the element that holds it): it warns when one of them has no `width` and `height` (or CSS `aspect-ratio`, or a CSS `height` in length units) and finished loading within 500ms before (or 250ms after) the largest shift. A banner inserted above the content does not make it fire. Not measured without a render, or when the moved elements are no longer in the page. Advisory: `cwv-cls` scores the total.
 - **Fix:** Add `width` and `height` attributes, or a CSS `aspect-ratio`, to the image named
 
+#### perf-download-weight
+- **What it checks:** Every request the render made, counted by the browser's network layer before any cap on stored rows: warns when the transfer total is over 4,000 KiB (the median Lighthouse's `total-byte-weight` scores against), or when the page's HTML or one of its scripts or stylesheets is over 2 MB once decoded, since Googlebot stops reading a file there (Google Search Central, "Googlebot"; images and video have their own crawlers and limits). Details break the totals out by scripts, stylesheets, fonts and images. A script or stylesheet whose decoded size the render did not report cannot be cleared, so the rule is then not measured (`could-not-verify`). Not measured on the desktop app (`unsupported`). Requests from sandboxed cross-site frames run in their own browser process and are not counted. Advisory: warns at most.
+- **Fix:** Compress and resize images, split or drop unused JavaScript, and keep the HTML and each script or stylesheet under 2 MB decoded
+
+#### perf-private-static-cache
+- **What it checks:** Stylesheets, scripts, images and fonts sent with `Cache-Control: private`, which lets only the visitor's browser store them (RFC 9111 §5.2.2.7): a CDN or proxy must fetch them from the origin on every first visit. Other responses (an API answer, the HTML) are left alone. Advisory: warns at most.
+- **Fix:** Send files that are the same for every visitor with `Cache-Control: public, max-age=…`
+
+#### perf-preconnect-unused
+- **What it checks:** Each `rel=preconnect` hint in the rendered page, against every origin the render started a request to. A hint to an origin the page never requests opens a connection the browser closes unused. If the page reached more origins than the render records (200), the unmatched hints are not measured. Not measured on the desktop app (`unsupported`). Advisory: warns at most.
+- **Fix:** Remove the hint, or point it at an origin the page loads from early; check its `crossorigin` attribute matches how the files are fetched
+
 #### perf-text-compression / perf-brotli
 - **Fix:** Enable gzip or Brotli compression on the server for text resources (HTML, CSS, JS)
 
@@ -325,15 +340,15 @@ Core Web Vitals measurements and static performance optimization hints.
 - **Fix:** Send a `Cache-Control` header with the HTML, or at least `ETag` or `Last-Modified` so browsers can revalidate
 
 #### perf-minify-css / perf-minify-js
-- **What it checks:** Inline CSS and JavaScript directly, once there is more than 500 bytes of it: more than 15% whitespace, or a block comment in JavaScript, warns. With render data, external stylesheets and scripts over 2KB (by content-length) whose URL has no `.min.` marker are also flagged. That part is a heuristic, because asset bodies are not captured, so it never goes beyond a warn. When some external files could not be sized and the inline check passes, the rule reports not measured. Without a render the inline verdict stands and `details.externalNotMeasured` says external files were not measured.
+- **What it checks:** Inline CSS and JavaScript directly, once there is more than 500 bytes of it: more than 15% whitespace, or a block comment in JavaScript, warns. With a render that collected coverage (the CLI and the web dashboard), each external stylesheet and script is judged from its own text while the page is in memory: the characters that dropping comments and unneeded whitespace would remove, kept as a count, never the text. Over 2 KiB and over 10% of a script, or 5% of a stylesheet (the floors of Lighthouse's `unminified-javascript` and `unminified-css`), warns. The estimate leaves out renaming, so it errs low. A file over 8 million characters is not read, and with the inline check passing the rule then reports not measured. A render without coverage (the desktop app) falls back to the heuristic: external files over 2KB by content-length whose URL has no `.min.` marker are flagged, and files that could not be sized leave the rule not measured. Without a render the inline verdict stands and `details.externalNotMeasured` says external files were not measured.
 - **Fix:** Use build tools (esbuild, terser, cssnano) to minify CSS and JavaScript
 
 #### perf-asset-cache-policy
-- **What it checks:** Static assets (stylesheets, scripts, images, fonts) seen during the rendered page load whose `cache-control` max-age is missing or below 1 hour. The Expires header is not read. Not measured without `--cwv`, because per-asset headers come from the Playwright render
+- **What it checks:** Static assets (stylesheets, scripts, images, fonts) seen during the rendered page load that cannot be reused from cache for 1 hour. The lifetime follows RFC 9111 §4.2.1: `Cache-Control` max-age when present (it overrides `Expires`), else `Expires` minus the response's `Date`; `no-store` and `no-cache` count as 0, and an `Expires` that is not a date as already expired. The message says how each listed file stated its lifetime. Not measured without `--cwv`, because per-asset headers come from the render
 - **Fix:** Serve static assets with `Cache-Control: max-age=3600` or longer (a year for content-hashed URLs)
 
 #### perf-asset-compression
-- **What it checks:** Text-based assets (CSS, JS, JSON, XML, SVG) over 2KB observed during render with no gzip/Brotli/deflate/zstd content-encoding. Size is read from the content-length header; chunked responses without one are not judged. Not measured without `--cwv`
+- **What it checks:** Text-based assets (CSS, JS, JSON, XML, SVG) over 2KB observed during render with no gzip/Brotli/deflate/zstd content-encoding. The size is the decoded size the browser counted (CLI and web dashboard), else the content-length header; a file with neither is not judged, and if no other file is flagged the rule reports not measured. Not measured without `--cwv`
 - **Fix:** Enable gzip or Brotli compression for text resources
 
 #### perf-image-encoding
@@ -344,8 +359,8 @@ Core Web Vitals measurements and static performance optimization hints.
 - **Fix:** Optimize server processing, enable caching, use CDN
 
 #### perf-http2
-- **What it checks:** Only the `alt-svc` response header, and only on a run with `--render`. With it the rule passes; without it the rule warns, even when the server already speaks HTTP/2. The negotiated protocol is not read. Without a render the rule is not measured with reason `not-requested` ("This run did not render; add --render"): a `fail_ci` gate on it passes and lists the rule in `gate.skipped`. A render that was asked for and failed is `could-not-verify`, and a gate on it exits 1.
-- **Fix:** Enable HTTP/2 or HTTP/3 on your server or CDN, and advertise HTTP/3 with an `alt-svc` header
+- **What it checks:** On a run with `--render`, the protocol each of the page's own static files (stylesheets, scripts, images, fonts from the same site) arrived over. An origin serving 6 or more of them over HTTP/1.1 warns, as Chrome DevTools' "Modern HTTP" insight counts it; localhost and other sites' files are left out. Details give the page's own protocol and the files by protocol. The desktop app reports no protocol, so there the rule reads the `alt-svc` header as before: present passes, absent warns. Without a render the rule is not measured with reason `not-requested` ("This run did not render; add --render"): a `fail_ci` gate on it passes and lists the rule in `gate.skipped`. A render that was asked for and failed is `could-not-verify`, and a gate on it exits 1.
+- **Fix:** Enable HTTP/2 or HTTP/3 on the server or CDN that serves the origins named
 
 #### perf-page-weight
 - **Thresholds:** the HTML document alone: over 100KB warns, over 300KB fails. Images, scripts and stylesheets are counted in the details but not weighed.
@@ -1048,7 +1063,7 @@ Compares the served HTML with the DOM after JavaScript runs, and checks the rend
 | `js-ssr-check` | Server-Side Rendering Check | 10 | warn/fail | Checks if server-side rendering is implemented |
 | `js-ajax-crawling-scheme` | AJAX Crawling Scheme | 5 (advisory) | fail | Internal `#!` links or `<meta name="fragment" content="!">`: Google stopped supporting the scheme in 2018 |
 | `js-console-errors` | JavaScript Console Errors | 8 | warn/fail | Uncaught exceptions (fail) and console errors (warn) captured while rendering (requires render; not measured without --cwv) |
-| `js-failed-requests` | Failed Resource Requests | 8 | warn/fail | Subresources that failed to load while rendering; a failed script, stylesheet, document, fetch or XHR fails (requires render; not measured without --cwv) |
+| `js-failed-requests` | Failed Resource Requests | 8 | warn/fail | Subresources that failed to load while rendering; a failed script, stylesheet, document, fetch or XHR fails. The listed failures stop at 50; details give the render's full count (requires render; not measured without --cwv) |
 | `js-document-write` | No document.write() | 7 | warn | Inline scripts do not use `document.write()` |
 
 #### js-rendered-title / js-rendered-description / js-rendered-h1 / js-rendered-canonical
@@ -1506,6 +1521,8 @@ Validates redirect implementation, types, and common redirect issues.
 #### redirect-resource-chain
 - **What it checks:** Page resources that resolve through redirect chains of 2 or more hops. Each extra hop adds latency. A single hop (http to https, trailing-slash normalisation) passes, and redirect-resource-loop reports looping resources instead. Not measured without `--cwv`
 - **Fix:** Point resource URLs directly at the final destination
+
+The three resource redirect rules read the first 500 resources a render recorded per page. When a page loaded more, the rest are counted in the render's totals but not inspected, and a pass says so ("among the first 500 resources (N more were counted, not inspected)", `details.rowsNotInspected`).
 
 ---
 

@@ -474,6 +474,10 @@ export async function runAudit(url: string, options: AuditOptions): Promise<void
       onExternalLinks: (count) => {
         if (outputFormat === 'console' || isVerbose) progress.onExternalLinks(count);
       },
+      // The checks after the pages can run for minutes under a Crawl-delay
+      onStatusChecks: (checks) => {
+        if (outputFormat === 'console' || isVerbose) progress.onStatusChecks(checks);
+      },
       // Said before the first page, on stderr, and the run carries on: a
       // projection is information, not a question an unattended run can answer.
       onCrawlDelay: (notice) => {

@@ -302,6 +302,25 @@ describe('AuditSession', () => {
     await run;
   });
 
+  it('says what the status checks after the pages are doing, and stops when they end', async () => {
+    const fake = makeFakeAuditor();
+    const session = new AuditSession({ source: 'dashboard', createAuditor: fake.createAuditor });
+    const run = session.start({ url: URL_UNDER_TEST, crawl: true, maxPages: 20, save: false });
+
+    fake.callbacks().onStatusChecks?.({ kind: 'link-forms', checked: 2, total: 5, done: false });
+    expect(session.getState().activity).toBe('Checking link forms: 2 of 5');
+    fake.callbacks().onStatusChecks?.({ kind: 'sitemap-urls', checked: 12, total: 120, done: false });
+    expect(session.getState().activity).toBe('Checking sitemap URLs: 12 of 120');
+    expect(session.getState().checks).toEqual({ kind: 'sitemap-urls', checked: 12, total: 120, done: false });
+
+    fake.callbacks().onStatusChecks?.({ kind: 'sitemap-urls', checked: 120, total: 120, done: true });
+    expect(session.getState().activity).toBeNull();
+    expect(session.getState().checks).toBeUndefined();
+
+    fake.settle(makeResult());
+    await run;
+  });
+
   it('stores the finished audit with its provenance and reports the audit id', async () => {
     const fake = makeFakeAuditor();
     const saveAudit: typeof saveAuditToDatabase = vi.fn(() => ({

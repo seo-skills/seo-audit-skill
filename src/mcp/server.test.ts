@@ -15,6 +15,9 @@ import { createMcpServer, type McpServerOptions } from './server.js';
 import { saveAuditToDatabase } from '../storage/save-audit.js';
 import { buildCategoryResult } from '../scoring.js';
 import { notMeasured, warn } from '../rules/define-rule.js';
+import { AuditSession } from '../dashboard/audit-session.js';
+import type { Auditor, AuditorOptions } from '../auditor.js';
+import type { AuditResult } from '../types.js';
 
 const PAGE = `<!doctype html><html lang="en"><head><title>MCP fixture page title</title>
 <meta name="viewport" content="width=device-width"></head>
@@ -294,6 +297,35 @@ describe('seomator-audit MCP server', () => {
     } finally {
       delayed.close();
     }
+  });
+
+  it('names the status checks after a crawl\'s pages in audit_status while they run', async () => {
+    let auditorOptions: AuditorOptions = {};
+    let stop!: (error: unknown) => void;
+    const pending = new Promise<AuditResult>((_, reject) => {
+      stop = reject;
+    });
+    const client = await connect({
+      createSession: (sessionOptions) =>
+        new AuditSession({
+          ...sessionOptions,
+          createAuditor: (options) => {
+            auditorOptions = options;
+            return { audit: () => pending, auditWithCrawl: () => pending } as unknown as Auditor;
+          },
+        }),
+    });
+    const started = await call(client, 'audit_url', { url: `http://${host}/` });
+    const runId = started.json!['runId'] as string;
+
+    auditorOptions.onStatusChecks?.({ kind: 'sitemap-urls', checked: 3, total: 10, done: false });
+    const running = await call(client, 'audit_status', { runId });
+    expect(running.json).toMatchObject({ progress: { checks: { kind: 'sitemap-urls', checked: 3, total: 10 } } });
+
+    auditorOptions.onStatusChecks?.({ kind: 'sitemap-urls', checked: 10, total: 10, done: true });
+    const after = await call(client, 'audit_status', { runId });
+    expect((after.json!['progress'] as Record<string, unknown>)['checks']).toBeUndefined();
+    stop(new Error('stopped by the test'));
   });
 
   it('says run-not-found for an id it does not know', async () => {

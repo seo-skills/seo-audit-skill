@@ -2,7 +2,7 @@ import ora, { type Ora } from 'ora';
 import cliProgress from 'cli-progress';
 import chalk from 'chalk';
 import type { CategoryResult, RuleResult, RuleStatus } from '../types.js';
-import type { CrawlProgress } from '../crawler/crawler.js';
+import type { CrawlProgress, StatusCheckProgress } from '../crawler/crawler.js';
 import { getCategoryById } from '../categories/index.js';
 import { getRuleCount } from '../rules/registry.js';
 
@@ -253,6 +253,29 @@ export class ProgressReporter {
       return;
     }
     process.stderr.write(`${chalk.dim(`  ${message}`)}\n`);
+  }
+
+  /**
+   * The status checks after the page crawl are running: other forms pages
+   * linked an audited page in, then sitemap URLs the crawl did not reach.
+   *
+   * Under a Crawl-delay they can take minutes while no page moves, so the
+   * live bar says what it is waiting on, as for external links. With nothing
+   * live, a line when they start and one when they end.
+   */
+  onStatusChecks(progress: StatusCheckProgress): void {
+    const what = progress.kind === 'sitemap-urls' ? 'sitemap URLs' : 'link forms';
+    const message = `${progress.done ? 'checked' : 'checking'} ${what}: ${progress.checked} of ${progress.total}`;
+    const bar = this.progressBar ?? this.crawlBar;
+    if (bar) {
+      bar.update({ url: message });
+      return;
+    }
+    if (this.spinner) {
+      this.spinner.text = chalk.yellow(message);
+      return;
+    }
+    if (progress.checked === 0 || progress.done) process.stderr.write(`${chalk.dim(`  ${message}`)}\n`);
   }
 
   /** Build a page bar with the shared format */

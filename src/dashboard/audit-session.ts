@@ -12,6 +12,7 @@
  */
 
 import { Auditor, type AuditorOptions } from '../auditor.js';
+import type { StatusCheckProgress } from '../crawler/crawler.js';
 import { resolveBrowserRender } from '../browser-render.js';
 import type { AuditResult, CategoryResult, RuleResult } from '../types.js';
 import { categories as categoryDefinitions, getCategoryById } from '../categories/index.js';
@@ -162,6 +163,11 @@ export interface RunState {
    * "Waiting on example.com, 12 s". Null when the progress bar says enough.
    */
   activity: string | null;
+  /**
+   * The status checks a crawl runs after its pages (other linked forms,
+   * sitemap URLs it did not reach), while they run; absent otherwise
+   */
+  checks?: StatusCheckProgress;
   /** Set once the finished audit has been stored */
   auditId: string | null;
   error: RunError | null;
@@ -591,6 +597,14 @@ export class AuditSession {
       },
       onWaiting: (waiting) => {
         this.patch({ activity: `Waiting on ${waiting.host}, ${Math.ceil(waiting.waitMs / 1000)} s (it asked to slow down)` });
+      },
+      onStatusChecks: (checks) => {
+        const what = checks.kind === 'sitemap-urls' ? 'sitemap URLs' : 'link forms';
+        this.patch(
+          checks.done
+            ? { activity: null, checks: undefined }
+            : { activity: `Checking ${what}: ${checks.checked} of ${checks.total}`, checks }
+        );
       },
       onCrawlDelay: (notice) => {
         this.patch({

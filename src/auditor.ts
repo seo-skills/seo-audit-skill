@@ -50,7 +50,7 @@ import {
   externalLinksExtras,
   type ExternalLinksExtras,
 } from './site/external-links.js';
-import { MAX_RATE_LIMIT_RETRIES, applyRender, parseRetryAfter, rateLimitedMessage, type CrawlDelayNotice, type CrawlWaiting } from './crawler/crawler.js';
+import { MAX_RATE_LIMIT_RETRIES, applyRender, parseRetryAfter, rateLimitedMessage, type CrawlDelayNotice, type CrawlWaiting, type StatusCheckProgress } from './crawler/crawler.js';
 import { notMeasured, resolveRuleOptions, defaultRuleOptions, RENDER_NOT_REQUESTED } from './rules/define-rule.js';
 import type { AuditCoverage, AuditRule, RuleOptionValues } from './types.js';
 
@@ -234,6 +234,11 @@ export interface AuditorOptions {
   /** Told when the crawl waits on a rate-limited host */
   onWaiting?: (waiting: CrawlWaiting) => void;
   /**
+   * Told as a crawl's status checks after the pages (other linked forms,
+   * sitemap URLs it did not reach) start, advance and end
+   */
+  onStatusChecks?: (progress: StatusCheckProgress) => void;
+  /**
    * `[external_links]`. Without `cacheTtlDays` nothing persists between runs;
    * the CLI passes the configured 7 days.
    */
@@ -276,6 +281,7 @@ type OptionalAuditorKeys =
   | 'maxDurationMs'
   | 'onCrawlDelay'
   | 'onWaiting'
+  | 'onStatusChecks'
   | 'onExternalLinks'
   | 'custom'
   | 'robotsSnapshot';
@@ -337,6 +343,7 @@ export class Auditor {
       maxDurationMs: options.maxDurationMs,
       onCrawlDelay: options.onCrawlDelay,
       onWaiting: options.onWaiting,
+      onStatusChecks: options.onStatusChecks,
       externalLinks: options.externalLinks ?? {},
       onExternalLinks: options.onExternalLinks,
       custom: options.custom,
@@ -720,6 +727,7 @@ export class Auditor {
       ...(this.options.checkSitemapUrls && { reservedChecks: sitemapCap }),
       ...(this.options.onCrawlDelay && { onCrawlDelay: this.options.onCrawlDelay }),
       ...(this.options.onWaiting && { onWaiting: this.options.onWaiting }),
+      ...(this.options.onStatusChecks && { onStatusChecks: this.options.onStatusChecks }),
       ...(this.options.signal && { signal: this.options.signal }),
       loadRobots: (origin) => this.readRobots(origin, this.options.timeout),
       // Status checks beside the page fetches share the run's answers
@@ -896,7 +904,7 @@ export class Auditor {
       (url) => crawler.mayRequest(url),
       (url) => crawler.hasObserved(url)
     );
-    const { observed } = await crawler.checkStatuses(plan.selected);
+    const { observed } = await crawler.checkStatuses(plan.selected, { kind: 'sitemap-urls' });
     site.sitemapStatusByUrl = observed;
     site.sitemapChecks = summarizeSitemapChecks(plan, new Set(observed.keys()));
   }

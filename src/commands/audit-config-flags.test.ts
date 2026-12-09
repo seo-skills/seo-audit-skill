@@ -130,6 +130,18 @@ describe('audit checks sitemap URLs a crawl did not reach, unless told not to', 
     expect(asked(requests)).toEqual([]);
   }, 60000);
 
+  it('says on stderr that it is checking them, when it starts and when it ends', async () => {
+    const progress: string[] = [];
+    vi.spyOn(process.stderr, 'write').mockImplementation(((chunk: unknown) => void progress.push(String(chunk))) as never);
+    // --verbose with --format json: no bar, so plain progress lines on stderr
+    const { result } = await sitemapRun('[crawler]\ndelay_ms = 0\n', { verbose: true });
+    expect(result.coverage).toMatchObject({ sitemapChecked: 1 });
+    const lines = progress.join('').split('\n').filter((line) => line.includes('sitemap URLs:'));
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toContain('checking sitemap URLs: 0 of 1');
+    expect(lines[1]).toContain('checked sitemap URLs: 1 of 1');
+  }, 60000);
+
   it('says the flag does nothing on a single page, which never checks them', async () => {
     const { result, requests, stderr } = await sitemapRun('', { crawl: false, checkSitemapUrls: false });
     expect(result.run.checkSitemapUrls).toBeUndefined();

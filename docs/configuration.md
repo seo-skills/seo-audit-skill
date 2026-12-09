@@ -158,7 +158,9 @@ such URL for its first response after the pages, and
 - **What it costs.** One request per URL (a HEAD; a GET when the HEAD gets no
   usable answer), spaced like page requests, so a `Crawl-delay` of 10 s makes
   100 checks take about 17 minutes. The `Crawl-delay` estimate `audit` prints
-  counts them.
+  counts them, and while they run the progress bar reads `checking sitemap
+  URLs: 12 of 120` (the link-form checks before them read `checking link
+  forms: 3 of 31`).
 - **The time limit.** With `max_duration_s` (or `--max-duration`) set, the
   crawl keeps part of the limit for the checks. When the limit stops them
   before the cap, `crawl-sitemap-non-200` reports `could-not-verify` unless a

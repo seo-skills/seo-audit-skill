@@ -160,6 +160,8 @@ export interface CrawlerOptions {
   onWaiting?: (waiting: CrawlWaiting) => void;
   /** Told once, before the first page, when a Crawl-delay applies */
   onCrawlDelay?: (delay: CrawlDelayNotice) => void;
+  /** Told as the status checks after the page crawl start, advance and end */
+  onStatusChecks?: (progress: StatusCheckProgress) => void;
   /**
    * Reads robots.txt for the origin the crawl settles on, once. Defaults to
    * {@link loadRobotsSnapshot}; a caller that already read it (the MCP
@@ -263,6 +265,21 @@ export interface CrawlDelayNotice {
   projectedMs: number;
   /** Sitemap URL checks counted in `projectedMs`, when the run makes them */
   sitemapChecks?: number;
+}
+
+/**
+ * Where the status checks after the page crawl stand. They can take minutes
+ * under a Crawl-delay, with no page moving, so they report on their own.
+ */
+export interface StatusCheckProgress {
+  /** Other forms pages linked an audited page in, or sitemap URLs the crawl did not reach */
+  kind: 'link-forms' | 'sitemap-urls';
+  /** Checks answered or given up so far */
+  checked: number;
+  /** Checks planned */
+  total: number;
+  /** True on the last call; `checked` stays below `total` when the time limit cut them */
+  done: boolean;
 }
 
 /** Retries per URL on 429 and 503 before it is recorded as rate-limited */
@@ -512,6 +529,7 @@ export class Crawler {
       deadline: options.deadline,
       onWaiting: options.onWaiting,
       onCrawlDelay: options.onCrawlDelay,
+      onStatusChecks: options.onStatusChecks,
       loadRobots: options.loadRobots,
       urlService: options.urlService,
       reservedChecks: options.reservedChecks,
@@ -1179,11 +1197,14 @@ export class Crawler {
    * A check that got no answer is kept with its failure: it means "could not
    * verify", never "broken".
    *
+   * With a `kind`, `onStatusChecks` is told when the checks start, after
+   * each answer, and when they end.
+   *
    * @returns the observations, and how many URLs were never asked
    */
   async checkStatuses(
     urls: string[],
-    options: { deadline?: number } = {}
+    options: { deadline?: number; kind?: StatusCheckProgress['kind'] } = {}
   ): Promise<{ observed: Map<string, UrlObservation>; notChecked: number }> {
     const observed = new Map<string, UrlObservation>();
     const service = this.options.urlService;
@@ -1192,6 +1213,13 @@ export class Crawler {
     let next = 0;
     let notChecked = 0;
     const outOfTime = () => deadline !== undefined && Date.now() >= deadline;
+    const kind = options.kind;
+    const report = (done: boolean) => {
+      if (kind && urls.length > 0) {
+        this.options.onStatusChecks?.({ kind, checked: observed.size, total: urls.length, done });
+      }
+    };
+    report(false);
     const worker = async () => {
       while (next < urls.length) {
         throwIfAborted(this.options.signal);
@@ -1211,10 +1239,12 @@ export class Crawler {
           continue;
         }
         observed.set(url, observationOf(await service.firstHop(url)));
+        report(false);
       }
     };
     const workers = Math.max(1, Math.min(this.options.concurrency, urls.length));
     await Promise.all(Array.from({ length: workers }, worker));
+    report(true);
     return { observed, notChecked };
   }
 
@@ -1230,7 +1260,7 @@ export class Crawler {
     const eligible = this.outcomes.otherForms();
     if (eligible.length === 0 || !this.options.urlService) return;
     const unobserved = eligible.filter((form) => !this.formStatus.has(form));
-    const { observed } = await this.checkStatuses(unobserved.slice(0, this.options.maxPages));
+    const { observed } = await this.checkStatuses(unobserved.slice(0, this.options.maxPages), { kind: 'link-forms' });
     for (const [url, observation] of observed) this.formStatus.set(url, observation);
     this.report.formChecks = eligible.filter((form) => this.formStatus.has(form)).length;
     this.report.formChecksEligible = eligible.length;

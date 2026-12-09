@@ -449,6 +449,8 @@ export function createMcpServer(options: McpServerOptions): McpServer {
         pagesCompleted: state.pages.completed,
         pagesTotal: state.pages.total,
         ...(state.crawl && { crawled: state.crawl.crawled, discovered: state.crawl.discovered }),
+        // The status checks after a crawl's pages, while they run
+        ...(state.checks && { checks: state.checks }),
       },
       configPath: record.configPath,
       ...(warnings.length > 0 && { warnings }),

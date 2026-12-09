@@ -17,6 +17,7 @@ import { evaluateGate } from '../gate.js';
 import { coverageLine } from '../reporters/coverage-line.js';
 import { crawlWarnings } from '../commands/audit.js';
 import type { AuditResult, RuleResult } from '../types.js';
+import type { StatusCheckProgress } from './crawler.js';
 import '../rules/loader.js';
 
 interface Route {
@@ -338,6 +339,25 @@ describe('sitemap URLs the crawl did not reach', () => {
       expect(gate.skipped).toEqual([]);
     }, 30000);
   });
+
+  it('tells the caller how the link-form checks, then the sitemap checks, are going', async () => {
+    routes['/'] = { links: ['/a', '/a/'] };
+    routes['/a/'] = {};
+    routes['/fine'] = {};
+    sitemaps['/sitemap.xml'] = urlset(['/', '/a', '/gone', '/fine']);
+    const events: StatusCheckProgress[] = [];
+    await crawl(10, { onStatusChecks: (progress) => void events.push(progress) });
+
+    const forms = events.filter((e) => e.kind === 'link-forms');
+    const listed = events.filter((e) => e.kind === 'sitemap-urls');
+    expect(forms[0]).toEqual({ kind: 'link-forms', checked: 0, total: 1, done: false });
+    expect(forms.at(-1)).toEqual({ kind: 'link-forms', checked: 1, total: 1, done: true });
+    expect(listed[0]).toEqual({ kind: 'sitemap-urls', checked: 0, total: 2, done: false });
+    expect(listed).toContainEqual({ kind: 'sitemap-urls', checked: 1, total: 2, done: false });
+    expect(listed.at(-1)).toEqual({ kind: 'sitemap-urls', checked: 2, total: 2, done: true });
+    // The link forms are checked inside the crawl, the sitemap URLs after it
+    expect(events.map((e) => e.kind)).toEqual([...forms.map(() => 'link-forms'), ...listed.map(() => 'sitemap-urls')]);
+  }, 30000);
 
   it('runs through createAuditor().auditWithCrawl() with the checks on by default', async () => {
     sitemaps['/sitemap.xml'] = urlset(['/', '/gone']);

@@ -32,6 +32,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `sitemapNotChecked` say how many there were and how many were checked; the
   coverage line says `Sitemap: checked 10 of 2,340 URLs the crawl did not
   reach (limit: max_pages)`, and `audit` warns when the time limit left some.
+- **Progress while a crawl checks link forms and sitemap URLs.** Both sets of
+  checks run after the pages and can take minutes under a `Crawl-delay`. The
+  progress bar now counts them (`checking sitemap URLs: 12 of 120`);
+  `--verbose` without a bar prints a line when each starts and ends. The
+  dashboard and desktop app say the same while the bar stands still, MCP
+  `audit_status` gives `progress.checks` (`kind`, `checked`, `total`) while
+  they run, and the library takes an `onStatusChecks` callback.
 - **Error codes `redirect-loop` and `too-many-redirects`** for a start URL
   that never reaches a page, with the cycle in the message and the hint "Fix
   the redirect on the server, then rerun, or audit the URL the page should

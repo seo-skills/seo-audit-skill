@@ -148,6 +148,12 @@ reading. These can change:
   `Crawl-delay` estimate counts both, so it can be up to three times the
   page-only estimate of 9.x; the MCP server's `crawl-too-slow` refusal reads
   the same estimate and names `checkSitemapUrls: false` as a way out.
+- **Those checks show progress.** While they run, `audit`'s progress bar
+  reads `checking link forms: 3 of 31` or `checking sitemap URLs: 12 of
+  120` (with `--verbose` and no bar, a line when each starts and ends), the
+  dashboard and desktop app say the same, and MCP `audit_status` carries
+  `progress.checks` with `kind` (`link-forms` or `sitemap-urls`), `checked`
+  and `total`.
 - **No credentials in output.** `user:password@` is removed from
   `details.pageUrl`, messages, the coverage fields, the JSON report, the
   console, MCP replies and the database. Query strings are kept. An entry URL

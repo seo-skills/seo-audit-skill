@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **A render could hang at shutdown when the system browser left helper
+  processes running.** While a Chrome update is pending, its crash handler and
+  updater helper can keep the browser's output pipes open after the browser
+  exits, and closing the browser waited for those pipes, so a `--render` audit
+  could stop before its report and never return to the shell. Closing now
+  waits at most five seconds, then ends the browser and releases its pipes; the
+  audit finishes and exits as usual. The desktop app renders in its own window
+  and was not affected.
+
 ## [8.1.1] - 2026-12-20
 
 ### Changed

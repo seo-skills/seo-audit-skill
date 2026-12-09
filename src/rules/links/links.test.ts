@@ -21,6 +21,7 @@ import { localFileRule } from './local-file.js';
 import { nofollowAppropriateRule } from './nofollow-appropriate.js';
 import { localhostRule } from './localhost.js';
 import { anchorTextRule } from './anchor-text.js';
+import { onclickRule } from './onclick.js';
 
 // Helper to create minimal AuditContext
 function createContext(html: string): AuditContext {
@@ -849,5 +850,30 @@ describe('links-external-redirect (advisory)', () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+});
+
+describe('links-onclick', () => {
+  const page = (body: string) => createTestContext(`<html><body>${body}</body></html>`, { url: 'https://example.com/shop/' });
+
+  it('passes an anchor whose href a crawler can follow, whatever its onclick does', async () => {
+    const result = await onclickRule.run(
+      page(`<a href="/products/category/shoes" onclick="window.location='/products/category/shoes?ref=nav'">Shoes</a>`)
+    );
+    expect(result.status).toBe('pass');
+    const relative = await onclickRule.run(page(`<a href="boots" onclick="location.href='boots'">Boots</a>`));
+    expect(relative.status).toBe('pass');
+  });
+
+  it('fails an anchor whose only way to the target is the onclick', async () => {
+    for (const href of ['', ' href=""', ' href="#"', ' href="javascript:void(0)"']) {
+      const result = await onclickRule.run(page(`<a${href} onclick="window.location='/shoes'">Shoes</a>`));
+      expect(result.status, href || 'no href').toBe('fail');
+    }
+  });
+
+  it('still fails a span, div or button that navigates by onclick', async () => {
+    const result = await onclickRule.run(page(`<div onclick="location.assign('/shoes')">Shoes</div>`));
+    expect(result.status).toBe('fail');
   });
 });

@@ -410,7 +410,7 @@ Analyzes internal and external links, anchor text, broken links, and link qualit
 | `links-local-file` | No Local File References | 8 | fail | Detects `file:` URLs, Windows drive paths (`C:\`) and Windows network paths (`\\host\share`) in `href` or `src`; site routes such as `/home/` pass |
 | `links-broken-fragment` | No Broken Fragment Links | 6 | warn | Detects #anchor links with no matching ID |
 | `links-excessive` | Reasonable Link Count | 5 | warn/fail | Warns above 100 links on the page and fails above 300 |
-| `links-onclick` | No Onclick Navigation | 5 | fail | Detects onclick-based navigation instead of hrefs |
+| `links-onclick` | No Onclick Navigation | 5 | fail | Detects onclick-based navigation with no crawlable href: an `<a>` whose href a crawler can follow passes |
 | `links-whitespace-href` | No Whitespace in Hrefs | 4 | warn | Detects href values with leading/trailing whitespace |
 | `links-non-http-protocol` | No Non-HTTP Protocol Links | 4 | warn | Detects anchor links using protocols other than HTTP(S), tel: or mailto: (e.g. ftp:, file:, intent:) |
 | `links-inbound-all-nofollow` | Inbound Links All Nofollow | 2 | warn | Every inbound internal link is nofollow, so no link equity reaches the page (requires --crawl) |
@@ -457,6 +457,7 @@ Analyzes internal and external links, anchor text, broken links, and link qualit
 - **Fix:** Ensure `#anchor` links have a matching `id` attribute on the target element.
 
 #### links-onclick
+- **What it checks:** Elements whose `onclick` navigates (`window.location`, `location.href`, `location.assign`, `location.replace`, `document.location`). An `<a>` fails only when its `href` is missing, empty, a bare `#fragment` or not an http(s) URL once resolved against the page: Google crawls `<a>` elements with an `href` and lists `<a href="/shoes" onclick="...">` as a link it can parse. A `span`, `div` or `button` that navigates this way fails.
 - **Fix:** Use proper `<a href="...">` links instead of `onclick` handlers for navigation.
 
 #### links-whitespace-href

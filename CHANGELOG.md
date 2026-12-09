@@ -281,6 +281,10 @@ the page it follows:
   or a bare scheme such as `https:` lets any site frame the page and fails,
   even next to `X-Frame-Options`, which browsers ignore when
   `frame-ancestors` is set.
+- **`links-onclick` passes an `<a>` whose `href` a crawler can follow,**
+  whatever its `onclick` does: Google lists that exact pattern as a link it
+  can parse. An `<a>` with no `href`, an empty one, `#` or `javascript:`,
+  and a `span`, `div` or `button` that navigates by `onclick`, still fail.
 
 - **Measured on 8 recorded sites with renders, 80 pages, against 11.0.** The sites were
   WordPress, Shopify, Next.js and documentation sites, plus Arabic, Japanese

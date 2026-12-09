@@ -5,7 +5,7 @@
 [![node](https://img.shields.io/node/v/@seomator/seo-audit.svg)](https://www.npmjs.com/package/@seomator/seo-audit)
 [![license: MIT](https://img.shields.io/npm/l/@seomator/seo-audit.svg)](./LICENSE)
 
-**SEOmator is a comprehensive SEO audit tool that scans any website against 413 rules across 20 categories** — technical SEO, Core Web Vitals, structured data, accessibility, security headers, and AI/GEO search readiness — and returns a prioritized, actionable report. It ships as a **command-line tool**, an **Electron desktop app**, and a **Claude Code skill**, so you can run an SEO audit from a terminal, a visual dashboard, or directly inside an AI coding agent.
+**SEOmator is a comprehensive SEO audit tool that scans any website against 414 rules across 20 categories** — technical SEO, Core Web Vitals, structured data, accessibility, security headers, and AI/GEO search readiness — and returns a prioritized, actionable report. It ships as a **command-line tool**, an **Electron desktop app**, and a **Claude Code skill**, so you can run an SEO audit from a terminal, a visual dashboard, or directly inside an AI coding agent.
 
 ![seomator audit https://books.toscrape.com in a terminal: the categories fill in as they run, then the report opens with an 85/100 score, a bar per category and the first issues](docs/assets/cli-demo.gif)
 
@@ -46,7 +46,7 @@ and Search Console data is not part of the audit yet.
 - [Desktop App](#desktop-app)
 - [Quick Start (CLI)](#quick-start-cli)
 - [Commands](#commands)
-- [Categories & Rules](#categories--rules-413-total)
+- [Categories & Rules](#categories--rules-414-total)
 - [Configuration](#configuration)
 - [Output Formats](#output-formats)
 - [CI/CD Integration](#cicd-integration)
@@ -58,7 +58,7 @@ and Search Console data is not part of the audit yet.
 
 ## Features
 
-- **413 SEO Audit Rules** across 20 categories
+- **414 SEO Audit Rules** across 20 categories
 - **Desktop App** - Visual audit dashboard with real-time progress, interactive results, score history, and light/dark theme
 - **CLI Tool** - Single page & crawl mode with 5 output formats
 - **Core Web Vitals** - LCP, CLS, FCP, TTFB, INP measurement via Playwright
@@ -431,7 +431,7 @@ A staging site is blocked on purpose: audit it with `--staging`. That waives the
 noindex and robots.txt caps, crawls past robots.txt, and lists what it waived as
 the launch checklist.
 
-## Categories & Rules (413 total)
+## Categories & Rules (414 total)
 
 ### Core (28 rules) - 11% weight
 
@@ -466,7 +466,7 @@ the launch checklist.
 | `core-canonical-fragment` | The canonical URL should not contain `#` (advisory) |
 | `core-preview-directives` | Lists the robots directives that limit search previews; warns on `max-image-preview:none` (advisory) |
 
-### Performance (35 rules) - 10% weight
+### Performance (36 rules) - 10% weight
 
 | Rule | Description |
 |------|-------------|
@@ -476,7 +476,7 @@ the launch checklist.
 | `cwv-ttfb` | Time to First Byte (≤800ms pass, >1800ms fail) |
 | `cwv-fcp` | First Contentful Paint (<1.8s pass, >3s fail) |
 | `perf-dom-size` | DOM under 800 nodes passes; over 1500 nodes fails |
-| `perf-css-file-size` | CSS files should be reasonably sized |
+| `perf-css-file-size` | No more than 3 external stylesheets; more than 6 fails |
 | `perf-font-loading` | Font-display: swap should be used |
 | `perf-preconnect` | Preconnect hints for third-party origins |
 | `perf-render-blocking` | Scripts should use async/defer |
@@ -494,7 +494,8 @@ the launch checklist.
 | `perf-response-time` | Time to first byte without a render: 800ms or less passes; over 1800ms fails |
 | `perf-http2` | Site should serve its own static files over HTTP/2 or HTTP/3 (with a render: the protocol each file arrived over) |
 | `perf-page-weight` | HTML document under 100KB passes; over 300KB warns |
-| `perf-js-file-size` | Total inline JavaScript under 50KB passes; over 150KB warns |
+| `perf-js-file-size` | Total inline JavaScript under 50KB passes; over 150KB fails (advisory) |
+| `perf-inline-css-size` | Total inline CSS under 50KB passes; over 100KB fails (advisory) |
 | `perf-video-for-animations` | Use `<video>` instead of animated GIFs |
 | `perf-asset-compression` | Text assets >2KB should be gzip/Brotli compressed (requires render) |
 | `perf-asset-cache-policy` | Static assets should be cacheable for at least 30 days, by max-age or Expires; files sent `no-cache`, `no-store`, `must-revalidate` or `private` are not judged (requires render) |
@@ -1097,7 +1098,7 @@ This installs the skill that matches your CLI into `~/.claude/skills/seo-audit/`
 
 ### What is SEOmator?
 
-SEOmator is an SEO audit tool that checks a website against 413 rules across 20 categories — covering technical SEO, Core Web Vitals, structured data, accessibility, security headers, content quality, and AI/GEO search readiness — and returns a scored, prioritized report of what to fix first. It's available as an open-source CLI, an Electron desktop app, and a Claude Code skill.
+SEOmator is an SEO audit tool that checks a website against 414 rules across 20 categories — covering technical SEO, Core Web Vitals, structured data, accessibility, security headers, content quality, and AI/GEO search readiness — and returns a scored, prioritized report of what to fix first. It's available as an open-source CLI, an Electron desktop app, and a Claude Code skill.
 
 ### How is SEOmator different from Lighthouse or PageSpeed Insights?
 

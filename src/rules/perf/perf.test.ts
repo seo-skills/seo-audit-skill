@@ -6,6 +6,9 @@ import { ttfbRule } from './ttfb.js';
 import { inpRule } from './inp.js';
 import { responseTimeRule } from './response-time.js';
 import { evaluateGate } from '../../gate.js';
+import { jsFileSizeRule } from './js-file-size.js';
+import { cssFileSizeRule } from './css-file-size.js';
+import { inlineCssSizeRule } from './inline-css-size.js';
 import { calculateCategoryScore } from '../../scoring.js';
 import type { AuditContext, CoreWebVitals, RuleResult } from '../../types.js';
 import * as cheerio from 'cheerio';
@@ -161,5 +164,40 @@ describe('time to first byte: one source, web.dev 800/1800', () => {
     expect((await ttfbRule.run(createContext({ ttfb: 1801 }))).status).toBe('fail');
     expect(ttfbRule.weight).toBe(7);
     expect(responseTimeRule.weight).toBe(7);
+  });
+});
+
+describe('inline script and style size: advisory hints, apart from the stylesheet count', () => {
+  const page = (body: string) => {
+    const html = `<html><head>${body}</head><body></body></html>`;
+    return { ...createContext({}), html, $: cheerio.load(html) };
+  };
+  const css = (kb: number) => `<style>${'a{b:c}'.repeat(Math.ceil((kb * 1024) / 6))}</style>`;
+
+  it('inline JavaScript and inline CSS move no score', () => {
+    expect(jsFileSizeRule.advisory).toBe(true);
+    expect(inlineCssSizeRule.advisory).toBe(true);
+    expect(cssFileSizeRule.advisory).toBeUndefined();
+  });
+
+  it('the stylesheet count ignores inline CSS: 120KB of it no longer fails perf-css-file-size', async () => {
+    const result = await cssFileSizeRule.run(page(css(120)));
+    expect(result.status).toBe('pass');
+  });
+
+  it('the stylesheet count still warns past 3 files and fails past 6', async () => {
+    const links = (n: number) => Array.from({ length: n }, (_, i) => `<link rel="stylesheet" href="/s${i}.css">`).join('');
+    expect((await cssFileSizeRule.run(page(links(4)))).status).toBe('warn');
+    expect((await cssFileSizeRule.run(page(links(7)))).status).toBe('fail');
+  });
+
+  it('perf-inline-css-size reports inline CSS in bytes', async () => {
+    expect((await inlineCssSizeRule.run(page(css(10)))).status).toBe('pass');
+    expect((await inlineCssSizeRule.run(page(css(60)))).status).toBe('warn');
+    expect((await inlineCssSizeRule.run(page(css(120)))).status).toBe('fail');
+    // 30,000 two-byte characters are 60,000 bytes: over 50KB, though only 29KB of characters
+    const wide = await inlineCssSizeRule.run(page(`<style>/*${'é'.repeat(30_000)}*/</style>`));
+    expect(wide.status).toBe('warn');
+    expect(wide.details?.totalBytes).toBeGreaterThan(60_000);
   });
 });

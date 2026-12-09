@@ -113,7 +113,9 @@ const EXPECTED_CATEGORIES: Record<string, [number, number, number, number, numbe
   // (advisory) need a render. No score moves.
   // Not measured 13 -> 16: perf-download-weight, perf-private-static-cache and
   // perf-preconnect-unused (advisory) read the render's network facts. No score moves.
-  perf: [91, 15, 4, 0, 16],
+  // Passes 15 -> 14: perf-js-file-size became advisory, and the new
+  // perf-inline-css-size is advisory too. No score moves.
+  perf: [91, 14, 4, 0, 16],
   links: [97, 17, 1, 1, 8],
   // Not measured 0 -> 1: images-oversized-delivery needs a render. No score moves.
   // 1 -> 2: images-loaded-not-shown (advisory) needs a render too.

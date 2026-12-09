@@ -2,7 +2,7 @@
 
 > **Type:** Reference
 
-This is the catalog of every check SEOmator runs: **413 rules** across **20 categories**. For each rule it lists the ID, the name reports print, the rule's weight, the result it gives when it finds a problem, and what it checks. Rules that need more than one line also have a details entry below their category table. The rule IDs are the values that `[rules] enable` and `[rules] disable` in `seomator.toml` match.
+This is the catalog of every check SEOmator runs: **414 rules** across **20 categories**. For each rule it lists the ID, the name reports print, the rule's weight, the result it gives when it finds a problem, and what it checks. Rules that need more than one line also have a details entry below their category table. The rule IDs are the values that `[rules] enable` and `[rules] disable` in `seomator.toml` match.
 
 ## How to read this reference
 
@@ -235,7 +235,7 @@ Essential SEO checks for meta tags, canonical URLs, H1 headings, and indexing di
 
 <a id="perf"></a>
 
-### Performance (35 rules)
+### Performance (36 rules)
 
 Core Web Vitals measurements and static performance optimization hints.
 
@@ -247,7 +247,7 @@ Core Web Vitals measurements and static performance optimization hints.
 | `cwv-ttfb` | Time to First Byte (TTFB) | 7 | warn/fail | Time to First Byte: 800ms or less passes, over 1800ms fails (requires render; not measured without --cwv) |
 | `cwv-fcp` | First Contentful Paint (FCP) | 15 | warn/fail | First Contentful Paint: under 1.8s passes, over 3.0s fails (requires render; not measured without --cwv) |
 | `perf-dom-size` | DOM Size | 15 | warn/fail | Checks DOM node count, depth, and children |
-| `perf-css-file-size` | CSS File Size | 10 | warn/fail | Checks external CSS count and inline CSS size |
+| `perf-css-file-size` | External Stylesheet Count | 10 | warn/fail | External stylesheets the page loads: more than 3 warns, more than 6 fails |
 | `perf-font-loading` | Font Loading | 15 | warn/fail | Checks font-display, preload, display=swap |
 | `perf-preconnect` | Preconnect Hints | 15 | warn | Checks preconnect to critical third-party origins |
 | `perf-render-blocking` | Render-Blocking Resources | 20 | warn/fail | Checks scripts in head without async/defer |
@@ -271,7 +271,8 @@ Core Web Vitals measurements and static performance optimization hints.
 | `perf-response-time` | Response Time | 7 | warn/fail | Time to first byte of the page without a render: 800ms or less passes, over 1800ms fails; not measured when a render measured it (`cwv-ttfb` scores it then) |
 | `perf-http2` | HTTP/2+ Support | 5 | warn | With `--render`, warns when an origin of the site serves 6 or more of the page's own static files over HTTP/1.1 (the desktop app, which reports no protocol, reads the `alt-svc` header instead). Not measured without a render (reason `not-requested`) |
 | `perf-page-weight` | Page Weight | 8 | warn/fail | Size of the HTML document: over 100KB warns, over 300KB fails |
-| `perf-js-file-size` | Inline JS Size | 5 | warn/fail | Total inline JavaScript in `<script>` tags without `src`: over 50KB warns, over 150KB fails |
+| `perf-js-file-size` | Inline JS Size | 5 (advisory) | warn/fail | Total inline JavaScript in `<script>` tags without `src`: over 50KB warns, over 150KB fails |
+| `perf-inline-css-size` | Inline CSS Size | 5 (advisory) | warn/fail | Total CSS in `<style>` elements, in bytes: over 50KB warns, over 100KB fails |
 | `perf-video-for-animations` | Video for Animations | 4 | warn | Warns on any GIF image and suggests `<video>`; it cannot tell whether the GIF is animated |
 | `perf-legacy-javascript` | Legacy JavaScript | 5 | warn | Detects polyfills and transpiler runtimes modern browsers do not need |
 | `perf-duplicate-js` | Duplicate JavaScript Libraries | 4 | warn | A known library is not loaded from more than one script URL |
@@ -301,8 +302,9 @@ Core Web Vitals measurements and static performance optimization hints.
 - **Thresholds:** more than 800 nodes warns, more than 1,500 fails; nesting deeper than 32 warns, deeper than 48 fails; an element with more than 60 children warns
 - **Fix:** Remove unused elements, use virtualization for long lists
 
-#### perf-css-file-size / perf-js-file-size
-- **Thresholds:** CSS: more than 3 external stylesheets warns, more than 6 fails; inline CSS over 50KB warns, over 100KB fails. JS: inline JavaScript (scripts without `src`) over 50KB in total warns, over 150KB fails. External script files are not measured.
+#### perf-css-file-size / perf-inline-css-size / perf-js-file-size
+- **Thresholds:** `perf-css-file-size`: more than 3 external stylesheets warns, more than 6 fails. `perf-inline-css-size`: CSS in `<style>` elements over 50KB in total warns, over 100KB fails, counted in UTF-8 bytes. `perf-js-file-size`: inline JavaScript (scripts without `src`) over 50KB in total warns, over 150KB fails. External script files are not measured.
+- **Advisory:** the two inline checks. No public source gives a limit for inline code; web.dev's critical-CSS guidance (under 14 KB compressed, inline sparingly) is about the first view, and the search harm of a heavy HTML file, past the 2 MB Googlebot reads, is `htmlval-size-limit`'s.
 - **Fix:** Bundle stylesheets, and move large inline scripts and styles into external files that browsers can cache
 
 #### perf-font-loading

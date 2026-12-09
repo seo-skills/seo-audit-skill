@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **`perf-inline-css-size`**, an advisory rule: the CSS in `<style>`
+  elements, counted in bytes, warns over 50 KB and fails over 100 KB. It
+  takes over the inline half of `perf-css-file-size`, which now counts
+  external stylesheets only.
 - **A render reads LCP and layout shifts inside the page.** One collector,
   installed before the page loads, describes the LCP element while it is in
   the page (tag, `loading`, `fetchpriority`, the image it loaded), splits LCP
@@ -254,6 +258,14 @@ the page it follows:
   Sites caching for an hour to a month now warn; sites that revalidate on
   purpose stop warning. The `short-cache` flag in `extras.resources` follows
   the same rule.
+- **Inline JavaScript and CSS size are advisory hints.** No public source
+  gives a limit for inline code, and the search harm of a heavy HTML file is
+  `htmlval-size-limit`'s. `perf-js-file-size` is advisory. Inline CSS leaves
+  `perf-css-file-size`, which now counts external stylesheets only (more
+  than 3 warns, more than 6 fails) and is named "External Stylesheet Count";
+  the new advisory rule `perf-inline-css-size` reports inline CSS, counted in
+  bytes rather than characters. A page with over 100 KB of inline CSS no
+  longer fails a scored rule.
 
 - **Measured on 8 recorded sites with renders, 80 pages, against 11.0.** The sites were
   WordPress, Shopify, Next.js and documentation sites, plus Arabic, Japanese

@@ -5,7 +5,7 @@ ground in more depth — read it for anything not spelled out here.
 
 ## Project Overview
 
-SEOmator (`@seomator/seo-audit`) is an SEO audit engine: **400 rules across 20
+SEOmator (`@seomator/seo-audit`) is an SEO audit engine: **402 rules across 20
 weighted categories**, shipped as (a) an npm CLI, (b) an Electron desktop app,
 (c) a Claude Code skill. It fetches pages, parses HTML with Cheerio, optionally
 renders with Playwright (Core Web Vitals + rendered DOM), and produces weighted

@@ -70,6 +70,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   that never reaches a page, with the cycle in the message and the hint "Fix
   the redirect on the server, then rerun, or audit the URL the page should
   land on." Exit 2 on the CLI, `state: "failed"` over MCP.
+- **[Upgrading to 11.0](docs/upgrading-to-11.md)**: which gates change
+  verdict on render runs, and when to take a new baseline.
 - **[Upgrading to 10.0](docs/upgrading-to-10.md)**: which gates change
   verdict, why scores move, and how to take a new baseline.
 - **`social-tags-in-body`**, an advisory rule: it names `og:*` and
@@ -115,6 +117,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   measured and nothing was left out.
 
 ### Changed
+
+<!-- verdict-diff summary (B): filled in after the corpus run -->
+
+**Render runs.** These verdicts can change only on runs with a render
+(`--render`); a run without one is scored as before. Scores use scoring
+model 8; `compare` reads a model-7 audit as measured differently, not as a
+regression:
+
+- **`perf-lcp-hints`** judges the LCP element the browser reported instead of
+  guessing it from the markup. A lazy LCP image fails even when a script
+  inserted it; an LCP image the initial HTML neither shows nor preloads
+  warns; one in the HTML with `fetchpriority="high"` passes without a
+  preload.
+- **`perf-lazy-above-fold`** takes the LCP element as the hero: a lazy LCP
+  image fails wherever it sits in the source, and a lazy first image that is
+  not the LCP element warns instead of failing.
+- **`mobile-font-size`, `mobile-horizontal-scroll` and
+  `a11y-touch-targets`** (with `--mobile`, single page) judge the page as a
+  phone displays it. A page without a device-width viewport is shown zoomed
+  out, so its text and tap targets are measured smaller; its content fits
+  its own layout, so horizontal scroll passes.
+- **`a11y-axe-*`** can rise from pass to warn on violations an HTML check
+  also covers. Advisory, so no score moves, and no group fails where it did
+  not before.
+- **`cwv-lcp` and `cwv-cls`** keep their verdicts; the messages name the
+  element.
 
 - **A crawl starts where its start URL lands.** A start URL that redirects to
   the `www.` form of its name, or from `http` to `https`, moves the crawl
@@ -426,34 +454,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `core` fell by 1 or 2 on 12 sites, with no core verdict getting worse,
     because the two canonical notes passed on most pages and no longer count;
   - `perf` fell by 1 on the 8 sites where `perf-http2` used to pass.
-
-<!-- verdict-diff summary (B): filled in after the corpus run -->
-
-**Render runs.** These verdicts can change only on runs with a render
-(`--render`); a run without one is scored as before. Scores use scoring
-model 8; `compare` reads a model-7 audit as measured differently, not as a
-regression:
-
-- **`perf-lcp-hints`** judges the LCP element the browser reported instead of
-  guessing it from the markup. A lazy LCP image fails even when a script
-  inserted it; an LCP image the initial HTML neither shows nor preloads
-  warns; one in the HTML with `fetchpriority="high"` passes without a
-  preload.
-- **`perf-lazy-above-fold`** takes the LCP element as the hero: a lazy LCP
-  image fails wherever it sits in the source, and a lazy first image that is
-  not the LCP element warns instead of failing.
-- **`mobile-font-size`, `mobile-horizontal-scroll` and
-  `a11y-touch-targets`** (with `--mobile`, single page) judge the page as a
-  phone displays it. A page without a device-width viewport is shown zoomed
-  out, so its text and tap targets are measured smaller; its content fits
-  its own layout, so horizontal scroll passes.
-- **`a11y-axe-*`** can rise from pass to warn on violations an HTML check
-  also covers. Advisory, so no score moves, and no group fails where it did
-  not before.
-- **`cwv-lcp` and `cwv-cls`** keep their verdicts; the messages name the
-  element.
-
-<!-- verdict-diff summary: filled in after the corpus run -->
 
 Rule verdicts changed in this release, so scores use scoring model 6.
 `compare` reads a model-5 audit as measured differently, not as a regression.
@@ -1525,7 +1525,6 @@ readable — by a person looking at a number, and by an agent reading an exit co
   cancelled. `compare` keeps `1` for `--fail-on-regression`. The exit codes are
   documented in `SKILL.md`.
 
-
 ## [4.1.0] - 2026-09-05
 
 ### Added
@@ -1650,7 +1649,6 @@ readable — by a person looking at a number, and by an agent reading an exit co
   exist, so they matched zero rules even in principle. Applying the filter is
   tracked in `TODOS.md`: it changes the score, so it has to reach the run
   profile before `compare` can be trusted across it.
-
 
 ## [4.0.0] - 2026-09-04
 

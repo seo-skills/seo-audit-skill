@@ -219,6 +219,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+<!-- verdict-diff summary (P): filled in after the corpus run -->
+
+**Thresholds and severities checked against public sources.** These verdicts
+change on every run, with or without a render. Each rule's code comment cites
+the page it follows:
+
+- **`core-title-length` is advisory and counts words, not characters.** A
+  title of one or two words warns (MDN's `<title>` guidance); there is no 30-
+  or 60-character bound, because Google sets no length and cuts a title to
+  the screen's width, which `content-title-pixel-width` estimates. A missing
+  or empty title is not measured (`not-applicable`): `core-title-present`
+  fails it, so it is no longer failed twice.
+
 - **Measured on 8 recorded sites with renders, 80 pages, against 11.0.** The sites were
   WordPress, Shopify, Next.js and documentation sites, plus Arabic, Japanese
   and Russian sites. Each was crawled to 10 pages with `--render` once, then

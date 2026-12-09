@@ -98,7 +98,7 @@ Essential SEO checks for meta tags, canonical URLs, H1 headings, and indexing di
 | Rule ID | Name | Weight | Severity | Description |
 |---------|------|-------:|----------|-------------|
 | `core-title-present` | Title Tag Present | 25 | fail | Checks for a non-empty `<title>`; a `<title>` inside inline SVG does not count |
-| `core-title-length` | Title Tag Length | 1 | warn/fail | Validates title length (30-60 characters) |
+| `core-title-length` | Title Tag Length | 1 (advisory) | warn | Warns on a title of two words or fewer; a missing title is `core-title-present`'s finding, and truncation `content-title-pixel-width`'s |
 | `core-description-present` | Meta Description Present | 15 | fail | Checks for `<meta name="description">` |
 | `core-description-length` | Meta Description Length | 1 | warn | Validates description length (120-160 characters) |
 | `core-canonical-present` | Canonical URL Present | 10 | fail | Checks for `<link rel="canonical">` |
@@ -131,7 +131,8 @@ Essential SEO checks for meta tags, canonical URLs, H1 headings, and indexing di
 - **Fix:** Add `<title>Page Title</title>` in `<head>`
 
 #### core-title-length
-- **Optimal:** 30-60 characters. Too short is vague; too long gets truncated in SERPs.
+- **What it checks:** The title's words, in any script (Japanese, Chinese and Thai titles are split into words without spaces). One or two words warns: MDN's `<title>` guidance says to avoid one- or two-word titles, and Google's title-link guidance names vague titles such as "Home". There is no character range. Google sets no limit on a title's length and cuts the title link to fit the device's width, which `content-title-pixel-width` estimates, so a long title passes here. A missing or empty title is not measured (`not-applicable`): `core-title-present` fails it. Advisory
+- **Fix:** Name the page's topic, not only the site or a section
 
 #### core-description-present
 - **What it checks:** `<meta name="description" content="...">` exists

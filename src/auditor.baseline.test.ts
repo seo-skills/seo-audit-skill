@@ -100,7 +100,9 @@ const EXPECTED_CATEGORIES: Record<string, [number, number, number, number, numbe
   // advisory, so their passes are counted apart. The score does not move.
   // Not measured 3 -> 4: core-preview-directives (advisory) finds no preview
   // directive either.
-  core: [99, 19, 1, 1, 4],
+  // Passes 19 -> 18: core-title-length became advisory (it counts words now,
+  // and the score never read it). The score does not move.
+  core: [99, 18, 1, 1, 4],
   technical: [99, 17, 0, 1, 1],
   // Not measured 8 -> 10: perf-unused-js and perf-unused-css need a render. No score moves.
   // 90 -> 91, a warning to not measured: perf-http2 is judged only on a run

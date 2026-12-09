@@ -15,6 +15,7 @@ import { previewDirectivesRule } from './preview-directives.js';
 import { createTestContext } from '../test-context.js';
 import { canonicalLoopRule } from './canonical-loop.js';
 import { canonicalConflictingRule } from './canonical-conflicting.js';
+import { titleLengthRule } from './title-length.js';
 
 /**
  * Create a mock AuditContext for testing
@@ -703,5 +704,55 @@ describe('core-preview-directives (advisory)', () => {
     expect(result.status).toBe('not-measured');
     expect(result.reason).toBe('not-applicable');
     expect(previewDirectivesRule.advisory).toBe(true);
+  });
+});
+
+describe('core-title-length (advisory, words not characters)', () => {
+  const page = (title: string | null) =>
+    createTestContext(`<html><head>${title === null ? '' : `<title>${title}</title>`}</head><body></body></html>`);
+
+  it('is advisory: the title length moves no score', () => {
+    expect(titleLengthRule.advisory).toBe(true);
+  });
+
+  it('leaves a missing or empty title to core-title-present', async () => {
+    for (const title of [null, '', '   ']) {
+      const result = await titleLengthRule.run(page(title));
+      expect(result.status).toBe('not-measured');
+      expect(result.reason).toBe('not-applicable');
+    }
+  });
+
+  it('warns on a title of one or two words', async () => {
+    for (const title of ['Home', 'About Us']) {
+      const result = await titleLengthRule.run(page(title));
+      expect(result.status).toBe('warn');
+      expect(result.details?.words).toBe(title.split(' ').length);
+    }
+  });
+
+  it('passes a short title of three words, which a 30-character floor warned on', async () => {
+    const result = await titleLengthRule.run(page('Acme Widget Pricing'));
+    expect(result.status).toBe('pass');
+    expect(result.details?.length).toBeLessThan(30);
+  });
+
+  it('passes a long title: truncation is content-title-pixel-width\'s finding', async () => {
+    const title = 'Industrial Widgets for Assembly Lines, Tested to Tolerance and Shipped On Time — Acme Supply';
+    expect(title.length).toBeGreaterThan(60);
+    const result = await titleLengthRule.run(page(title));
+    expect(result.status).toBe('pass');
+  });
+
+  it('counts words in scripts written without spaces', async () => {
+    const result = await titleLengthRule.run(page('東京の天気予報'));
+    expect(result.status).toBe('pass');
+    expect(result.details?.words).toBeGreaterThan(2);
+  });
+
+  it('counts the words on either side of a colon', async () => {
+    const result = await titleLengthRule.run(page('Wikipedia:Contents — Wikipedia'));
+    expect(result.details?.words).toBe(3);
+    expect(result.status).toBe('pass');
   });
 });

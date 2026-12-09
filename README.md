@@ -438,7 +438,7 @@ the launch checklist.
 | Rule | Description |
 |------|-------------|
 | `core-title-present` | `<title>` tag exists |
-| `core-title-length` | Title should be 30-60 characters |
+| `core-title-length` | Title should be more than two words (advisory) |
 | `core-description-present` | Meta description exists |
 | `core-description-length` | Description should be 120-160 characters |
 | `core-canonical-present` | Canonical URL exists |

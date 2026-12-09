@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Desktop audits with Core Web Vitals on no longer close the app.** The
+  window that renders a page set its viewport before it had loaded anything;
+  it now loads a blank page first.
+
 ## [8.1.0] - 2026-12-08
 
 ### Added

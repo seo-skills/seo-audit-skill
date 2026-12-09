@@ -42,7 +42,9 @@ const desktopRender = async (): Promise<PlaywrightFetchResult> => ({
   responseTime: 120,
   cwv: { ttfb: 300, fcp: 900, lcp: 3400, cls: 0.3 },
   probes: {
-    imageSizing: [],
+    // The image-sizing probe's result as the desktop window's page script
+    // returns it: the displayed images and the count of hidden ones
+    imageSizing: { images: [], loadedNotShown: 1, loadedNotShownSample: ['https://example.com/tab.jpg'] },
     axe: { version: '4.14.1', violations: [violation('marquee')] },
   },
 });
@@ -66,7 +68,7 @@ beforeAll(async () => {
   const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   result = await new Auditor({
     measureCwv: true,
-    categories: ['perf', 'mobile', 'a11y'],
+    categories: ['perf', 'mobile', 'a11y', 'images'],
     browserFetcher: desktopRender,
   }).audit(`${origin}/`);
 }, 60_000);
@@ -115,6 +117,13 @@ describe('a render without the collector', () => {
     expect(find('a11y-axe-media').status).toBe('fail');
     expect(find('a11y-axe-names').status).toBe('pass');
   });
+
+  it('the image rules read the image-sizing probe the desktop window runs', () => {
+    expect(find('images-loaded-not-shown')).toMatchObject({ status: 'warn', details: { loadedNotShown: 1 } });
+    // Hidden images are listed without their bytes: this renderer has no ledger
+    expect(find('images-loaded-not-shown').details?.['sampleTransferBytes']).toBeUndefined();
+    expect(find('images-oversized-delivery')).toMatchObject({ status: 'not-measured', reason: 'not-applicable' });
+  });
 });
 
 describe('a render that reports no network facts', () => {
@@ -150,11 +159,12 @@ describe('a stored crawl scored again by analyze', () => {
       { html: PAGE, $: cheerio.load(PAGE), headers: { 'content-type': 'text/html' }, statusCode: 200, responseTime: 120 },
       { lcp: 3400, cls: 0.3 }
     );
-    const categories = await new Auditor({ measureCwv: false, categories: ['perf', 'mobile'] }).auditPages([{ url, context }]);
+    const categories = await new Auditor({ measureCwv: false, categories: ['perf', 'mobile', 'images'] }).auditPages([{ url, context }]);
     const rows = categories.flatMap((c) => c.results);
     const row = (id: string) => rows.find((r) => r.ruleId === id);
     expect(row('perf-lcp-subparts')).toMatchObject({ status: 'not-measured', reason: 'needs-render' });
     expect(row('perf-cls-unsized-image')).toMatchObject({ status: 'not-measured', reason: 'needs-render' });
+    expect(row('images-loaded-not-shown')).toMatchObject({ status: 'not-measured', reason: 'needs-render' });
     expect(row('perf-lcp-hints')?.details?.['measured']).toBeUndefined();
     expect(row('mobile-font-size')?.details?.['measured']).toBeUndefined();
   });

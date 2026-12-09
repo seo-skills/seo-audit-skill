@@ -15,6 +15,10 @@ const ID = 'images-loaded-not-shown';
  * loaded (natural size known) with no box, `display: none` or
  * `visibility: hidden`. Images of 2 px or less, tracking pixels and spacers,
  * are not counted.
+ *
+ * What the listed images cost comes from the render's network ledger (the
+ * bytes the browser received for each, `AssetInfo.transferBytes`), when the
+ * renderer reports it; no request is made to size them.
  */
 export const loadedNotShownRule = defineRule({
   id: ID,
@@ -40,11 +44,16 @@ export const loadedNotShownRule = defineRule({
     if (hidden === 0) {
       return pass(ID, `Every loaded image (${sizing.images.length}) is shown`, { shown: sizing.images.length });
     }
+    // The listed images' bytes, as the render's network ledger counted them
+    const sized = sample
+      .map((src) => context.assets?.find((asset) => asset.url === src)?.transferBytes)
+      .filter((bytes): bytes is number => bytes !== undefined);
     const first = sample[0] ? `; first, ${sample[0]}` : '';
     return warn(ID, `${hidden} image(s) were downloaded but are not shown${first}`, {
       shown: sizing.images.length,
       loadedNotShown: hidden,
       ...(sample.length > 0 && { sample }),
+      ...(sized.length > 0 && { sampleSized: sized.length, sampleTransferBytes: sized.reduce((sum, bytes) => sum + bytes, 0) }),
       recommendation: 'Give images that start hidden (tabs, carousel slides, menus) loading="lazy", or add them when they are shown.',
     });
   },

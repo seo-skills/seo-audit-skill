@@ -28,6 +28,34 @@ describe('images-loaded-not-shown (advisory)', () => {
     expect(result.details?.loadedNotShown).toBe(2);
   });
 
+  it("adds what the listed images weighed, from the render's network ledger", async () => {
+    const context = rendered({
+      images: [shown],
+      loadedNotShown: 3,
+      loadedNotShownSample: ['https://example.com/slide2.jpg', 'https://example.com/slide3.jpg', 'https://example.com/unsized.jpg'],
+    });
+    const asset = (url: string, transferBytes?: number) => ({
+      url,
+      resourceType: 'image',
+      statusCode: 200,
+      headers: {},
+      redirectChain: [],
+      redirectLoop: false,
+      ...(transferBytes !== undefined && { transferBytes }),
+    });
+    context.assets = [
+      asset('https://example.com/slide2.jpg', 120_000),
+      asset('https://example.com/slide3.jpg', 80_000),
+      asset('https://example.com/unsized.jpg'),
+    ];
+    const result = await loadedNotShownRule.run(context);
+    expect(result.details).toMatchObject({ sampleSized: 2, sampleTransferBytes: 200_000 });
+
+    // A renderer without the ledger (the desktop app) lists the images unsized
+    context.assets = undefined;
+    expect((await loadedNotShownRule.run(context)).details?.sampleTransferBytes).toBeUndefined();
+  });
+
   it('passes when every loaded image is shown', async () => {
     const result = await loadedNotShownRule.run(rendered({ images: [shown], loadedNotShown: 0, loadedNotShownSample: [] }));
     expect(result.status).toBe('pass');

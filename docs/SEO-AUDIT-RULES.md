@@ -496,7 +496,7 @@ Checks alt attributes, dimensions, lazy loading, optimization, and accessibility
 | `images-responsive` | Responsive Images | 10 | warn | Checks srcset for responsive images |
 | `images-broken` | No Broken Images | 15 | fail | Checks images don't return 404 |
 | `images-oversized-delivery` | Images Sized For Display | 5 (advisory) | warn/fail | Needs `--cwv`. Each image against the largest box it is shown in, at a 2x pixel ratio: waste over 4 KiB warns, over 200 KiB in total fails |
-| `images-loaded-not-shown` | Images Downloaded but Not Shown | 3 (advisory) | warn | Loaded images that are hidden or have no box once the page settled (requires render; not measured without --cwv) |
+| `images-loaded-not-shown` | Images Downloaded but Not Shown | 3 (advisory) | warn | Loaded images that are hidden or have no box once the page settled (requires render; not measured without --render) |
 | `images-figure-captions` | Figure Captions | 5 | warn | Checks figure elements have figcaption |
 | `images-filename-quality` | Image Filename Quality | 5 | warn | Checks for descriptive image filenames |
 | `images-inline-svg-size` | Inline SVG Size | 5 | warn | Checks inline SVGs aren't too large (>5KB) |
@@ -543,7 +543,7 @@ Checks alt attributes, dimensions, lazy loading, optimization, and accessibility
 - **Fix:** Use `<img>` tags instead of CSS `background-image` for content-relevant images so search engines can index them.
 
 #### images-loaded-not-shown
-- **What it checks:** From the render's image-sizing probe, once the page settled: `<img>` elements that finished downloading but have no box on screen, `display: none` or `visibility: hidden`, such as closed tabs, later carousel slides and collapsed menus. Images of 2 px or less on a side (tracking pixels, spacers) are not counted, and images not loaded yet are neither shown nor counted. Any such image warns, and the message names the first. Not measured without a render, or when no image had loaded. Advisory
+- **What it checks:** From the render's image-sizing probe, once the page settled: `<img>` elements that finished downloading but have no box on screen, `display: none` or `visibility: hidden`, such as closed tabs, later carousel slides and collapsed menus. Images of 2 px or less on a side (tracking pixels, spacers) are not counted, and images not loaded yet are neither shown nor counted. Any such image warns, and the message names the first. The details list up to ten of them, with what they weighed (`sampleTransferBytes`, the bytes received) when the render's network ledger sized them; the desktop app's renderer has no ledger, so there they are listed unsized. Not measured without a render, or when no image had loaded. Advisory
 - **Fix:** Give images that start hidden `loading="lazy"`, or add them when they are shown
 
 ---

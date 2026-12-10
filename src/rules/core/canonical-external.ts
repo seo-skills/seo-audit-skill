@@ -3,7 +3,7 @@ import { defineRule, pass } from '../define-rule.js';
 
 export const canonicalExternalRule = defineRule({
   id: 'core-canonical-external',
-  name: 'Canonical Points To External URL',
+  name: 'Canonical on Another Host',
   description:
     'Reports when the canonical URL points to a different host (legitimate for syndication, worth verifying)',
   category: 'core',

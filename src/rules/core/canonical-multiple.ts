@@ -12,7 +12,7 @@ function normalizeUrl(url: string): string {
 
 export const canonicalMultipleRule = defineRule({
   id: 'core-canonical-multiple',
-  name: 'Multiple Canonical Tags',
+  name: 'Canonical Declared More Than Once',
   description: 'Checks for multiple <link rel="canonical"> elements in the HTML and whether they agree',
   category: 'core',
   weight: 6,

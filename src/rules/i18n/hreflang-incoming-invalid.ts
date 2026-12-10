@@ -4,7 +4,7 @@ import { isHreflangCode } from './language-tag.js';
 
 export const hreflangIncomingInvalidRule = defineRule({
   id: 'i18n-hreflang-incoming-invalid',
-  name: 'Invalid Incoming Hreflang Annotations',
+  name: 'Hreflang to This Page Uses Invalid Codes',
   description:
     'Checks that hreflang annotations from other crawled pages targeting this URL use valid language/region codes',
   category: 'i18n',

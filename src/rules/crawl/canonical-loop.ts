@@ -4,7 +4,7 @@ import { walkCanonical } from './site-page-utils.js';
 
 export const canonicalLoopRule = defineRule({
   id: 'crawl-canonical-loop',
-  name: 'Canonical Loop',
+  name: 'Circular Canonical Chain',
   description: 'Checks that following canonical targets does not loop back to a visited URL',
   category: 'crawl',
   weight: 8,

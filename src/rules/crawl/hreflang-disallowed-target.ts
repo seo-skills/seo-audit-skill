@@ -4,7 +4,7 @@ import { getOwnPageInfo } from './site-page-utils.js';
 
 export const hreflangDisallowedTargetRule = defineRule({
   id: 'crawl-hreflang-disallowed-target',
-  name: 'Disallowed URL Has Incoming Hreflang',
+  name: 'Hreflang Points at a Robots-Blocked Page',
   description: 'Checks that no other page points hreflang annotations at this robots.txt-disallowed page',
   category: 'crawl',
   weight: 7,

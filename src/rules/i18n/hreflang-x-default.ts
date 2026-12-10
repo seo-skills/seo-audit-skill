@@ -3,7 +3,7 @@ import { defineRule, pass } from '../define-rule.js';
 
 export const hreflangXDefaultRule = defineRule({
   id: 'i18n-hreflang-x-default',
-  name: 'Hreflang Annotation Also X-Default',
+  name: 'Language Alternate Same as x-default',
   description:
     'Reports when an hreflang language annotation targets the same URL as x-default',
   category: 'i18n',

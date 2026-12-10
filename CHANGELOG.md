@@ -7,13 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Fixed
-
-- **Desktop audits with Core Web Vitals on no longer close the app.** The
-  window that renders a page set its viewport before it had loaded anything;
-  it now loads a blank page first.
-
-## [8.1.0] - 2026-12-08
+## [8.1.0] - 2026-12-10
 
 ### Added
 
@@ -50,6 +44,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Desktop audits with Core Web Vitals on no longer close the app.** The
+  window that renders a page set its viewport before it had loaded anything;
+  it now loads a blank page first.
 - **The Mac app's window controls are round again** on macOS 26 and later.
   The app no longer moves them to a fixed position, which assumed the smaller
   controls of earlier macOS and drew them out of round. The mounted disk image
@@ -76,6 +73,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   446px, so nothing scrolls. The desktop app, which cannot run mobile parity or
   simulated interaction, says so in one line instead of two disabled options.
   The same form serves the desktop app and the `seomator serve` dashboard.
+- **Seven rule names are reworded**, for example `crawl-canonical-loop` is now
+  "Circular Canonical Chain" and `core-canonical-multiple` "Canonical Declared
+  More Than Once". Rule IDs, checks and scoring are unchanged, so configs and
+  CI gates keep working; only the names shown in reports differ.
 - **The crawler's User-Agent** now links to the npm page:
   `SEOmatorBot/3.0 (+https://www.npmjs.com/package/@seomator/seo-audit)`.
   A firewall rule matching the old GitHub URL needs updating.

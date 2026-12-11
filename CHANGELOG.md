@@ -23,6 +23,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Metni", "Kişisel Verilerin Korunması", "Kullanım Koşulları", "Hizmet
   Şartları" and "Üyelik Sözleşmesi", and Spanish, Portuguese, French and
   Turkish URL slugs.
+- **A large crawl's JSON report is written in pieces.** `--format json`, to a
+  file with `-o` or to stdout, built the whole report as one string. A crawl
+  of about 2,700 heavy pages makes a report past the longest string Node can
+  hold (about 512 MB), so the run ended in `RangeError: Invalid string length`
+  after the crawl had finished. The text is unchanged. A report written with
+  `-o` goes to a temporary file first and is renamed into place, so a run that
+  fails part way leaves no cut-off report.
 
 ## [8.1.0] - 2026-12-10
 

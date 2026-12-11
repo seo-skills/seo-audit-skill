@@ -7,6 +7,7 @@ import {
   ProgressReporter,
   renderTerminalReport,
   outputJsonReport,
+  streamJson,
   renderHtmlReport,
   renderMarkdownReport,
   renderLlmReport,
@@ -180,11 +181,38 @@ export function resolveOutputTarget(
  * be written at all. The `ci` preset ships exactly that path as its default.
  *
  * The confirmation goes to stderr so a redirect still captures only the report.
+ *
+ * `contents` may be a function that writes the report in pieces, for a report
+ * too long for one string (see `streamJson`). The pieces go to a temporary
+ * file beside `outputPath`, renamed into place once all are written, so a run
+ * that fails part way leaves no cut-off report under the real name.
  */
-export function writeReport(outputPath: string, contents: string, label: string): void {
+export function writeReport(
+  outputPath: string,
+  contents: string | ((write: (chunk: string) => void) => void),
+  label: string
+): void {
   const dir = path.dirname(outputPath);
   if (dir && dir !== '.') fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(outputPath, contents, 'utf-8');
+  if (typeof contents === 'string') {
+    fs.writeFileSync(outputPath, contents, 'utf-8');
+  } else {
+    const partial = `${outputPath}.${process.pid}.partial`;
+    const fd = fs.openSync(partial, 'w');
+    try {
+      contents((chunk) => fs.writeFileSync(fd, chunk, 'utf-8'));
+      fs.closeSync(fd);
+      fs.renameSync(partial, outputPath);
+    } catch (error) {
+      try {
+        fs.closeSync(fd);
+      } catch {
+        // Already closed before the rename failed
+      }
+      fs.rmSync(partial, { force: true });
+      throw error;
+    }
+  }
   console.error(chalk.green(`${label} saved to: ${outputPath}`));
 }
 
@@ -521,7 +549,7 @@ export async function runAudit(url: string, options: AuditOptions): Promise<void
     switch (outputFormat) {
       case 'json':
         if (outputPath) {
-          writeReport(outputPath, JSON.stringify(result, null, 2), 'Report');
+          writeReport(outputPath, (write) => streamJson(result, write), 'Report');
         } else {
           outputJsonReport(result);
         }

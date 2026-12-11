@@ -1,4 +1,5 @@
 import chalk from 'chalk';
+import { randomBytes } from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
 import { Auditor } from '../auditor.js';
@@ -213,8 +214,10 @@ export function writeReport(
       fs.closeSync(fd);
     }
   } else {
-    const partial = `${outputPath}.${process.pid}.partial`;
-    const fd = fs.openSync(partial, 'w');
+    // A random name opened with 'wx': a guessable name opened with 'w' would
+    // follow a link someone else planted there and overwrite its target
+    const partial = `${outputPath}.${randomBytes(8).toString('hex')}.partial`;
+    const fd = fs.openSync(partial, 'wx');
     try {
       contents((chunk) => fs.writeFileSync(fd, chunk, 'utf-8'));
       fs.closeSync(fd);

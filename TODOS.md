@@ -814,3 +814,36 @@ is left:
   requesting pages"), but the run form calls the same setting "Time limit,
   seconds". Either cap the link checks by the same deadline, or name the field
   for what it limits.
+
+### Left after the large-crawl fixes (/qa, 2026-12-11)
+
+A crawl of a 3,900-page Next.js site ran out of memory and crawled slowly. Fixed
+and checked against 8.0.1 on a local fixture site: JSON-LD written as a
+top-level array, privacy and terms links with accents or in Portuguese and
+Turkish, `mobile-horizontal-scroll` on images with `srcset`, `-m` up to 10,000,
+and a JSON report past V8's longest string. What is left:
+
+**P1: needs the release stack rebased onto main first**
+
+- **Every page's parsed DOM is kept until scoring ends**, about 9 MB per
+  400 KB page; 1,772 pages needed 14 GB. Park each page after crawl discovery
+  (gzipped HTML, about 0.2 MB) and parse it again in the scoring worker. Keep
+  parse5: the head-source rules rely on its browser-like tree repair.
+- **Stop starting pages near the heap limit** and score what was fetched, the
+  way `stoppedByDeadline` already does.
+- **The site's own link checks share the external-link pool** (5 slots) and
+  per-host slots (2), so they queue behind each other; see the crawl QA note
+  above. Give them their own pool and report time and requests per phase.
+- **A page that redirects off the crawled host is still audited.**
+- `seomator crawl` keeps every page's HTML in one JSON file that `analyze`
+  reads with one `JSON.parse`, so it hits the same string limit past about
+  1,300 heavy pages. Store one page per line or in SQLite.
+
+**P3: found by QA, not fixed (pre-existing in 8.0.1)**
+
+- **Numeric flags accept trailing characters.** `parseIntValue` in
+  `src/cli.ts` uses `parseInt`, so `-m 50x` runs as 50 and `-m 1e4` as 1.
+  Rejecting non-digits changes every numeric flag at once.
+- **`-o /dev/stdout` into a pipe stops after 64 KB with EAGAIN.** Node sets
+  stdout pipes non-blocking, and a second handle on the same pipe gets EAGAIN
+  when the buffer fills. Writing to stdout without `-o` works.

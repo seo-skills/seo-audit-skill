@@ -185,7 +185,10 @@ export function resolveOutputTarget(
  * `contents` may be a function that writes the report in pieces, for a report
  * too long for one string (see `streamJson`). The pieces go to a temporary
  * file beside `outputPath`, renamed into place once all are written, so a run
- * that fails part way leaves no cut-off report under the real name.
+ * that fails part way leaves no cut-off report under the real name. A path
+ * that is not a plain file is written in place: no file can be created beside
+ * /dev/stdout, and a rename would replace a symbolic link instead of writing
+ * to the file it points to.
  */
 export function writeReport(
   outputPath: string,
@@ -194,8 +197,21 @@ export function writeReport(
 ): void {
   const dir = path.dirname(outputPath);
   if (dir && dir !== '.') fs.mkdirSync(dir, { recursive: true });
+  let plainFile = true;
+  try {
+    plainFile = fs.lstatSync(outputPath).isFile();
+  } catch {
+    // Nothing there yet: a new report
+  }
   if (typeof contents === 'string') {
     fs.writeFileSync(outputPath, contents, 'utf-8');
+  } else if (!plainFile) {
+    const fd = fs.openSync(outputPath, 'w');
+    try {
+      contents((chunk) => fs.writeFileSync(fd, chunk, 'utf-8'));
+    } finally {
+      fs.closeSync(fd);
+    }
   } else {
     const partial = `${outputPath}.${process.pid}.partial`;
     const fd = fs.openSync(partial, 'w');

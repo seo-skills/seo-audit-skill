@@ -37,7 +37,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   hold (about 512 MB), so the run ended in `RangeError: Invalid string length`
   after the crawl had finished. The text is unchanged. A report written with
   `-o` goes to a temporary file first and is renamed into place, so a run that
-  fails part way leaves no cut-off report.
+  fails part way leaves no cut-off report. A path that is not a plain file,
+  such as `/dev/stdout` or a symbolic link, is written in place as before.
 - **`mobile-horizontal-scroll` no longer fails pages for images that only
   state their size.** Without a browser render, an image with a `srcset` or
   `sizes` is read as a responsive image: its `width` attribute is the file's

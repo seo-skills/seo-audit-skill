@@ -84,6 +84,14 @@ const VALIDATION_RULES = {
 } as const;
 
 /**
+ * The pages one crawl may fetch, for `crawler.max_pages` and for the `-m`
+ * flag of `audit` and `crawl`, so a crawl the config file allows is one the
+ * flag allows too. `serve` and the MCP server keep their own lower cap: a run
+ * there shares one long-lived process with every other run.
+ */
+export const MAX_PAGES_RANGE = VALIDATION_RULES['crawler.max_pages'];
+
+/**
  * Get nested value from object by dot-separated path
  */
 function getNestedValue(obj: Record<string, unknown>, path: string): unknown {

@@ -637,7 +637,7 @@ Local settings:
 
 | Flag | Command | Key | Notes |
 |---|---|---|---|
-| `-m, --max-pages <n>` | `audit` | `crawler.max_pages` | Applied only when typed. Range 1 to 1000. |
+| `-m, --max-pages <n>` | `audit` | `crawler.max_pages` | Applied only when typed. Range 1 to 10000, the same as the key. |
 | `--concurrency <n>` | `audit` | `crawler.concurrency` | Applied only when typed. Range 1 to 20. |
 | `--timeout <ms>` | `audit` | `crawler.timeout_ms` | Applied only when typed. Range 1000 to 120000. |
 | `--fail-under <n>` | `audit`, `analyze` | `ci.fail_under` | Range 0 to 100. |
@@ -651,7 +651,7 @@ Local settings:
 | `--no-save` | `audit`, `analyze` | `output.save` | |
 | `--config <path>` | `audit`, `analyze`, `mcp`, `config validate` | Which `seomator.toml` is read | |
 | `--staging` | `audit` | `crawler.respect_robots` | A crawl ignores robots.txt. Also waives the noindex and robots.txt score caps. No config key sets it. |
-| `-m, --max-pages <n>` | `crawl` | `crawler.max_pages` | Applied only when given. Range 1 to 1000. |
+| `-m, --max-pages <n>` | `crawl` | `crawler.max_pages` | Applied only when given. Range 1 to 10000, the same as the key. |
 
 These exist only as flags, with no config key: `--crawl`, `-c, --categories`,
 `--render` (or `--cwv`), `--mobile`, `--simulate-interaction`, `--json-report` and

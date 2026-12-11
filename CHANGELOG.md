@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **`-m, --max-pages` on `audit` and `crawl` accepts 1 to 10,000**, the same
+  range as `crawler.max_pages` in `seomator.toml`. The flag stopped at 1,000,
+  so a crawl the config file allowed could not be asked for on the command
+  line. `serve --audit` and the MCP server keep their cap of 1,000: their runs
+  share one long-lived process.
+
 ### Fixed
 
 - **`schema-type` and `schema-required-fields` read a top-level JSON-LD

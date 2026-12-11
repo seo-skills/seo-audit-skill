@@ -6,6 +6,7 @@ import { OUTPUT_FORMATS, type AuditOptions } from './commands/audit.js';
 import type { AnalyzeOptions } from './commands/analyze.js';
 import type { ServeOptions } from './commands/serve.js';
 import { CONFIG_PRESETS } from './config/writer.js';
+import { MAX_PAGES_RANGE } from './config/validator.js';
 
 /** Formats the `report` command can render. */
 const REPORT_FORMATS = ['table', 'json'] as const;
@@ -144,7 +145,7 @@ program
   )
   .option('-o, --output <path>', 'Output file path (for html/markdown/json)')
   .option('--crawl', 'Enable multi-page crawl', false)
-  .option('-m, --max-pages <n>', 'Max pages to crawl', (v) => parseIntValue(v, 'max-pages', 1, 1000), 10)
+  .option('-m, --max-pages <n>', 'Max pages to crawl', (v) => parseIntValue(v, 'max-pages', MAX_PAGES_RANGE.min, MAX_PAGES_RANGE.max), 10)
   .option('--concurrency <n>', 'Concurrent requests', (v) => parseIntValue(v, 'concurrency', 1, 20), 3)
   .option('--timeout <ms>', 'Request timeout', (v) => parseIntValue(v, 'timeout', 1000, 120000), 30000)
   .option('-v, --verbose', 'Show progress', false)
@@ -223,7 +224,7 @@ program
   .command('crawl')
   .argument('<url>', 'URL to crawl', validateUrl)
   .description('Crawl website without analysis')
-  .option('-m, --max-pages <n>', 'Max pages to crawl', (v) => parseIntValue(v, 'max-pages', 1, 1000))
+  .option('-m, --max-pages <n>', 'Max pages to crawl', (v) => parseIntValue(v, 'max-pages', MAX_PAGES_RANGE.min, MAX_PAGES_RANGE.max))
   .addOption(new Option('-r, --refresh').hideHelp().default(false))
   .addOption(new Option('--resume').hideHelp().default(false))
   .option('--output <path>', 'Output directory')

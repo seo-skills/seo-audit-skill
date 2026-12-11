@@ -60,8 +60,9 @@ export const horizontalScrollRule = defineRule({
       }
     });
 
-    // Check width attributes on elements
-    $('[width]').each((_, el) => {
+    // Check width attributes on elements. Images and iframes have checks of
+    // their own below; counting them here as well put each one in twice.
+    $('[width]').not('img, iframe').each((_, el) => {
       const $el = $(el);
       const width = $el.attr('width');
 
@@ -87,11 +88,16 @@ export const horizontalScrollRule = defineRule({
       const style = $el.attr('style') || '';
       const width = $el.attr('width');
 
-      // Check if image has responsive constraint
+      // Check if image has responsive constraint. An image with a srcset or
+      // sizes is a responsive image: its width attribute is the file's size,
+      // given so the page can reserve the space (web.dev, "Optimize
+      // Cumulative Layout Shift"), and its drawn width comes from the
+      // stylesheet, which this rule cannot read.
       const hasMaxWidth = style.includes('max-width');
       const hasWidth100 = style.includes('width: 100%') || style.includes('width:100%');
+      const isResponsiveImage = $el.attr('srcset') !== undefined || $el.attr('sizes') !== undefined;
 
-      if (!hasMaxWidth && !hasWidth100) {
+      if (!hasMaxWidth && !hasWidth100 && !isResponsiveImage) {
         // Check if image has fixed large width
         if (width && !width.includes('%')) {
           const numWidth = parseInt(width, 10);

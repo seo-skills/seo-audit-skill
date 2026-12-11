@@ -2,9 +2,12 @@ import type { AuditContext, RuleResult } from '../../types.js';
 import { defineRule } from '../define-rule.js';
 import type { CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
+import { foldAccents, foldHref } from './fold-accents.js';
 
 /**
- * Terms of service link detection patterns
+ * Terms of service link detection patterns. Text and hrefs are matched with
+ * their accents removed (see `foldAccents`), so patterns are written without
+ * them.
  */
 const TOS_PATTERNS = {
   // Link text patterns (case insensitive)
@@ -16,8 +19,13 @@ const TOS_PATTERNS = {
     /legal\s*terms/i,
     /nutzungsbedingungen/i, // German
     /conditions\s*d'utilisation/i, // French
-    /t[eé]rminos\s*(y\s*condiciones|de\s*servicio)/i, // Spanish
+    /terminos\s*(y\s*condiciones|de\s*servicio)/i, // Spanish
     /termini\s*(di\s*servizio|e\s*condizioni)/i, // Italian
+    /termos\s*(de\s*(servico|uso)|e\s*condicoes)/i, // Portuguese
+    // Turkish ([ıi] stands for the dotless ı, which folding keeps)
+    /kullan[ıi]m\s*(kosullar[ıi]|sartlar[ıi]|sozlesmesi)/i,
+    /hizmet\s*(kosullar[ıi]|sartlar[ıi]|sozlesmesi)/i,
+    /uyelik\s*sozlesmesi/i,
   ],
   // URL path patterns
   urlPaths: [
@@ -41,6 +49,13 @@ const TOS_PATTERNS = {
     '/tos',
     'legal/terms',
     'user-agreement',
+    'terminos', // Spanish
+    'termos-', // Portuguese; the hyphen keeps out words like "termostato"
+    'kullanim-kosullari', // Turkish
+    'kullanim-sartlari', // Turkish
+    'hizmet-sartlari', // Turkish
+    'hizmet-kosullari', // Turkish
+    'uyelik-sozlesmesi', // Turkish
   ],
 };
 
@@ -71,7 +86,8 @@ export const termsOfServiceRule = defineRule({
       const text = $(el).text().trim();
       const ariaLabel = $(el).attr('aria-label') || '';
       const title = $(el).attr('title') || '';
-      const combinedText = `${text} ${ariaLabel} ${title}`;
+      const combinedText = foldAccents(`${text} ${ariaLabel} ${title}`);
+      const foldedHref = foldHref(href);
 
       // Check link text
       for (const pattern of TOS_PATTERNS.linkText) {
@@ -84,7 +100,7 @@ export const termsOfServiceRule = defineRule({
 
       // Check URL path
       for (const pattern of TOS_PATTERNS.urlPaths) {
-        if (pattern.test(href)) {
+        if (pattern.test(foldedHref)) {
           const location = detectLocation($, el);
           foundLinks.push({ href, text: text.slice(0, 50), location });
           return;
@@ -92,7 +108,7 @@ export const termsOfServiceRule = defineRule({
       }
 
       // Check common URLs
-      const hrefLower = href.toLowerCase();
+      const hrefLower = foldedHref.toLowerCase();
       for (const url of TOS_PATTERNS.urls) {
         if (hrefLower.includes(url)) {
           const location = detectLocation($, el);

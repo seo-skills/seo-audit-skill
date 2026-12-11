@@ -2,9 +2,12 @@ import type { AuditContext, RuleResult } from '../../types.js';
 import { defineRule } from '../define-rule.js';
 import type { CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
+import { foldAccents, foldHref } from './fold-accents.js';
 
 /**
- * Privacy policy link detection patterns
+ * Privacy policy link detection patterns. Text and hrefs are matched with
+ * their accents removed (see `foldAccents`), so patterns are written without
+ * them.
  */
 const PRIVACY_PATTERNS = {
   // Link text patterns (case insensitive)
@@ -15,8 +18,15 @@ const PRIVACY_PATTERNS = {
     /data\s*protection/i,
     /datenschutz/i, // German
     /politique\s*de\s*confidentialit/i, // French
-    /politica\s*de\s*privacidad/i, // Spanish
+    /politica\s*de\s*privacidad/i, // Spanish; also matches Portuguese "privacidade"
     /informativa\s*privacy/i, // Italian
+    // Turkish. Folding keeps the dotless ı, so [ıi] stands for it; an
+    // uppercase İ folds to I, which /i matches to i. KVKK is the law that
+    // requires the "aydınlatma metni", the notice a Turkish site links for privacy.
+    /gizlilik\s*(politikas[ıi]|bildirimi|sozlesmesi)/i,
+    /kisisel\s*verilerin\s*korunmas[ıi]/i,
+    /ayd[ıi]nlatma\s*metni/i,
+    /\bkvkk\b/i,
   ],
   // URL path patterns
   urlPaths: [
@@ -36,6 +46,11 @@ const PRIVACY_PATTERNS = {
     'legal/privacy',
     'policies/privacy',
     'data-protection',
+    'privacidad', // Spanish; also Portuguese "privacidade"
+    'confidentialite', // French
+    'gizlilik', // Turkish
+    'kvkk', // Turkish
+    'aydinlatma-metni', // Turkish
   ],
 };
 
@@ -66,7 +81,8 @@ export const privacyPolicyRule = defineRule({
       const text = $(el).text().trim();
       const ariaLabel = $(el).attr('aria-label') || '';
       const title = $(el).attr('title') || '';
-      const combinedText = `${text} ${ariaLabel} ${title}`;
+      const combinedText = foldAccents(`${text} ${ariaLabel} ${title}`);
+      const foldedHref = foldHref(href);
 
       // Check link text
       for (const pattern of PRIVACY_PATTERNS.linkText) {
@@ -79,7 +95,7 @@ export const privacyPolicyRule = defineRule({
 
       // Check URL path
       for (const pattern of PRIVACY_PATTERNS.urlPaths) {
-        if (pattern.test(href)) {
+        if (pattern.test(foldedHref)) {
           const location = detectLocation($, el);
           foundLinks.push({ href, text: text.slice(0, 50), location });
           return;
@@ -87,7 +103,7 @@ export const privacyPolicyRule = defineRule({
       }
 
       // Check common URLs
-      const hrefLower = href.toLowerCase();
+      const hrefLower = foldedHref.toLowerCase();
       for (const url of PRIVACY_PATTERNS.urls) {
         if (hrefLower.includes(url)) {
           const location = detectLocation($, el);

@@ -14,6 +14,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   lists its nodes the way `@graph` does. Both rules ignored it, so
   `schema-type` failed the page for having no `@type` and
   `schema-required-fields` warned that it found no types to check.
+- **`eeat-privacy-policy` and `eeat-terms-of-service` match links written with
+  accents, in Portuguese and in Turkish.** Link text and hrefs are matched with
+  accents removed, so "Política de privacidad" and
+  `/es/pol%C3%ADtica-de-privacidad` are found. Portuguese "Política de
+  Privacidade", "Termos de Serviço", "Termos de Uso" and "Termos e Condições"
+  are recognized, as are Turkish "Gizlilik Politikası", "KVKK Aydınlatma
+  Metni", "Kişisel Verilerin Korunması", "Kullanım Koşulları", "Hizmet
+  Şartları" and "Üyelik Sözleşmesi", and Spanish, Portuguese, French and
+  Turkish URL slugs.
 
 ## [8.1.0] - 2026-12-10
 

@@ -32,6 +32,9 @@ const COMMON_SCHEMA_TYPES = [
  * Extracts @type from JSON-LD object (handles nested @graph)
  */
 function extractTypes(data: unknown): string[] {
+  // A top-level array lists its nodes the way @graph does
+  if (Array.isArray(data)) return data.flatMap((item) => extractTypes(item));
+
   const types: string[] = [];
 
   if (!data || typeof data !== 'object') {

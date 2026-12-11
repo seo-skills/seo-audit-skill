@@ -101,6 +101,9 @@ interface FieldValidation {
  * Extracts all items with @type from JSON-LD (handles @graph)
  */
 function extractTypedItems(data: unknown): Array<{ type: string; fields: string[] }> {
+  // A top-level array lists its nodes the way @graph does
+  if (Array.isArray(data)) return data.flatMap((item) => extractTypedItems(item));
+
   const items: Array<{ type: string; fields: string[] }> = [];
 
   if (!data || typeof data !== 'object') {

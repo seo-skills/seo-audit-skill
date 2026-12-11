@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **`schema-type` and `schema-required-fields` read a top-level JSON-LD
+  array.** A script whose body is `[{"@type":"Organization"},{"@type":"WebSite"}]`
+  lists its nodes the way `@graph` does. Both rules ignored it, so
+  `schema-type` failed the page for having no `@type` and
+  `schema-required-fields` warned that it found no types to check.
+
 ## [8.1.0] - 2026-12-10
 
 ### Added

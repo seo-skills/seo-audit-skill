@@ -289,7 +289,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
   No other rule moved. `url-parameter-order` passed on all 270 pages.
 
-  **Gates.** The runs used `fail_under = 70` and `fail_ci` on the 140 rules
+  **Gates.** The runs used `fail_under = 70` and `fail_ci` on the 141 rules
   this release changes that the previous code also has. No exit code changed:
   every site exited 1 on both builds, and no score crossed `fail_under`.
   - Newly failing:
@@ -305,8 +305,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     which only the new build crawled.
   - `fail_ci` on `url-parameter-order` changed no gate.
 
-  **Scores.** The overall score fell by 1 on 2 sites and was unchanged on 25.
-  Category scores moved both ways:
+  **Scores.** The overall score fell by 1 on 4 sites, rose by 1 on one and was
+  unchanged on 22. Category scores moved both ways:
   - `crawl` fell by 1 to 4 on 8 sites, through the sitemap checks, and rose by
     1 on one;
   - `i18n` rose on 6 sites;

@@ -504,7 +504,7 @@ export function createMcpServer(options: McpServerOptions): McpServer {
         // the server refuses renders; the message itself stays as stored.
         const renderHint = options.allowPrivate
           ? 'Run the audit again with render: true to take this reading.'
-          : 'This server refuses browser renders. A person must re-register it with --allow-private: `claude mcp add seomator-audit -- npx -y @seomator/seo-audit mcp --allow-private`; then run the audit with render: true.';
+          : 'This server refuses browser renders. A person must re-register it with `seomator mcp --allow-private`, then run the audit with render: true.';
         const detail = getAuditDetail(getAuditsDatabase(), id);
         if (!detail) {
           return failure({ code: 'audit-not-found', message: `No stored audit with id ${id}.`, hint: 'Call list_audits for the ids.' });

@@ -284,7 +284,9 @@ describe('seomator-audit MCP server', () => {
       const http2 = (await rows()).find((f) => f.ruleId === 'perf-http2')!;
       expect(http2.reason).toBe('not-requested');
       expect(http2.message).toBe('This run did not render; add --render');
-      expect(http2.hint).toContain('--allow-private');
+      expect(http2.hint).toContain('`seomator mcp --allow-private`');
+      // Any MCP client can host the server, so the hint names no client's command
+      expect(http2.hint).not.toMatch(/claude mcp add|npx/);
       expect((await rows()).find((f) => f.ruleId === 'core-nosnippet')?.hint).toBeUndefined();
     });
 

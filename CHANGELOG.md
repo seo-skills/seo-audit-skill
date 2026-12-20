@@ -45,7 +45,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   land on." Exit 2 on the CLI, `state: "failed"` over MCP.
 - **[Upgrading to 10.0](docs/upgrading-to-10.md)**: which gates change
   verdict, why scores move, and how to take a new baseline.
-
 - **`social-tags-in-body`**, an advisory rule: it names `og:*` and
   `twitter:*` tags written in `<body>`, where share previews do not read
   them. A tag written in `<head>` after something closed it early is not

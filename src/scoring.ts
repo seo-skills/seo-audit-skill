@@ -99,10 +99,13 @@ export function calculateCategoryScore(results: RuleResult[]): number {
  *     under the URL that served it (canonical, hreflang, og:url, protocol,
  *     host and origin checks) and resolves its HTML against <base href>;
  *     a redirect loop is scored on the looping URL alone instead of ending
- *     the crawl;
- *     canonical, hreflang and sitemap targets are judged against robots.txt
- *     as Googlebot reads it, and not measured when robots.txt could not be
- *     read; the URL checks read hrefs as the site wrote them.
+ *     the crawl; canonical, hreflang and sitemap targets are judged against
+ *     robots.txt as Googlebot reads it, and not measured when robots.txt
+ *     could not be read; the URL checks read hrefs as the site wrote them;
+ *     a crawl requests the form a page linked and checks the other forms,
+ *     checks the sitemap URLs it did not reach (crawl-sitemap-non-200,
+ *     crawl-noindex-in-sitemap read them), and crawls hreflang and
+ *     rel=next/prev targets.
  */
 export const SCORING_VERSION = 7;
 

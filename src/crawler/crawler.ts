@@ -575,6 +575,8 @@ export class Crawler {
           ...(this.options.signal && { signal: this.options.signal }),
           ...(this.options.maxRetryAfterMs !== undefined && { maxRetryAfterMs: this.options.maxRetryAfterMs }),
           ...(this.options.backoffBaseMs !== undefined && { backoffBaseMs: this.options.backoffBaseMs }),
+          onWait: (waitMs, status) =>
+            this.options.onWaiting?.({ host: new URL(siteUrl).host, waitMs, reason: 'rate-limited', status }),
         }));
     this.robotsSnapshot = await load(origin);
     this.robots = this.options.respectRobots ? robotsMatcherFor(this.robotsSnapshot, getUserAgent()) : null;

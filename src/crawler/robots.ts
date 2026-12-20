@@ -272,6 +272,8 @@ export interface RobotsLoadOptions {
   retries?: number;
   /** First wait when a 429 carries no `Retry-After`, doubling after (default 5 s) */
   backoffBaseMs?: number;
+  /** Told before each wait on a 429, so a long one does not look like a hang */
+  onWait?: (waitMs: number, status: number) => void;
 }
 
 /**
@@ -285,7 +287,7 @@ export interface RobotsLoadOptions {
  * @param siteUrl - Any URL on the origin whose robots.txt is wanted
  */
 export async function loadRobotsSnapshot(siteUrl: string, options: RobotsLoadOptions = {}): Promise<RobotsSnapshot> {
-  const { timeoutMs = 10_000, signal, maxRetryAfterMs = 120_000, retries = MAX_RATE_LIMIT_RETRIES, backoffBaseMs = 5_000 } = options;
+  const { timeoutMs = 10_000, signal, maxRetryAfterMs = 120_000, retries = MAX_RATE_LIMIT_RETRIES, backoffBaseMs = 5_000, onWait } = options;
   const origin = new URL(siteUrl).origin;
   const url = `${origin}/robots.txt`;
   for (let attempt = 0; ; attempt++) {
@@ -311,7 +313,9 @@ export async function loadRobotsSnapshot(siteUrl: string, options: RobotsLoadOpt
     }
     if (status === 429 && attempt < retries) {
       const requested = parseRetryAfter(retryAfter ?? undefined);
-      await waitUnlessAborted(Math.min(requested ?? backoffBaseMs * 2 ** attempt, maxRetryAfterMs), signal);
+      const waitMs = Math.min(requested ?? backoffBaseMs * 2 ** attempt, maxRetryAfterMs);
+      onWait?.(waitMs, status);
+      await waitUnlessAborted(waitMs, signal);
       continue;
     }
     if (status >= 400 && status < 500 && status !== 429) return { url, origin, outcome: 'absent', status };

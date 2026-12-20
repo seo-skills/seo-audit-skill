@@ -389,10 +389,14 @@ export class Auditor {
     const origin = new URL(siteUrl).origin;
     const given = this.options.robotsSnapshot;
     if (given?.origin === origin) return given;
+    const { onWaiting } = this.options;
     return loadRobotsSnapshot(origin, {
       timeoutMs,
       maxRetryAfterMs: this.options.maxRetryAfterMs,
       ...(this.options.signal && { signal: this.options.signal }),
+      ...(onWaiting && {
+        onWait: (waitMs: number, status: number) => onWaiting({ host: new URL(origin).host, waitMs, reason: 'rate-limited', status }),
+      }),
     });
   }
 

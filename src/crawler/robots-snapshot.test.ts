@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { judgeRobotsTargets, loadRobotsSnapshot, readRobotsTxt, robotsErrorMessage, type RobotsSnapshot } from './robots.js';
 import { Auditor } from '../auditor.js';
+import type { CrawlWaiting } from './crawler.js';
 
 const servers: http.Server[] = [];
 afterEach(() => {
@@ -194,6 +195,19 @@ describe('one robots.txt request per run', () => {
     const exists = result.categoryResults.flatMap((c) => c.results).filter((r) => r.ruleId === 'technical-robots-txt-exists');
     expect(exists.length).toBeGreaterThan(0);
     for (const r of exists) expect(r.message).toContain('HTTP 503');
+  }, 30000);
+
+  it('says it is waiting while a robots.txt 429 is waited out', async () => {
+    let robotsHits = 0;
+    const { base } = await site((res) => {
+      if (robotsHits++ === 0) return void res.writeHead(429, { 'retry-after': '1' }).end();
+      res.writeHead(200, { 'content-type': 'text/plain' });
+      res.end('User-agent: *\nAllow: /\n');
+    });
+    const waits: CrawlWaiting[] = [];
+    await new Auditor({ measureCwv: false, externalLinks: { enabled: false }, onWaiting: (w) => void waits.push(w) }).auditWithCrawl(`${base}/`, 2, 1);
+    expect(robotsHits).toBe(2);
+    expect(waits).toContainEqual({ host: new URL(base).host, waitMs: 1000, reason: 'rate-limited', status: 429 });
   }, 30000);
 
   it('gives a single-page audit the run\'s timeout for robots.txt, not 5 s', async () => {

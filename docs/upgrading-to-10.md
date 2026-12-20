@@ -165,7 +165,10 @@ reading. These can change:
 - **The MCP crawl estimate follows the start URL.** It reads robots.txt once,
   and when the start URL lands on its `www.` or `https` form, uses that
   origin's `Crawl-delay`. A `Crawl-delay` on the start origin that already
-  rules the crawl out is refused before any page is requested.
+  rules the crawl out is refused before any page is requested. The estimate
+  takes at most 5 seconds: it asks robots.txt once without waiting out a
+  429, and stops following a slow start URL. What it could not read, the run
+  reads with its own retries.
 
 ## Rolling back
 

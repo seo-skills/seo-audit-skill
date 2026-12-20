@@ -299,6 +299,66 @@ describe('seomator-audit MCP server', () => {
     }
   });
 
+  it('starts a crawl within seconds when robots.txt is rate-limited or the start page is slow', async () => {
+    const holding: http.ServerResponse[] = [];
+    let mode: 'rate-limited' | 'slow' = 'rate-limited';
+    const site = http.createServer((req, res) => {
+      if (req.url === '/robots.txt') {
+        if (mode === 'rate-limited') return void res.writeHead(429, { 'retry-after': '120' }).end();
+        return void res.writeHead(404).end();
+      }
+      if (mode === 'slow') return void holding.push(res);
+      res.writeHead(200, { 'content-type': 'text/html' });
+      res.end(PAGE);
+    });
+    await new Promise<void>((resolve) => site.listen(0, '127.0.0.1', resolve));
+    const siteHost = `127.0.0.1:${(site.address() as AddressInfo).port}`;
+    try {
+      const client = await connect({ allowHosts: [siteHost] });
+      for (const which of ['rate-limited', 'slow'] as const) {
+        mode = which;
+        const started = Date.now();
+        const reply = await call(client, 'audit_url', { url: `http://${siteHost}/`, crawl: true, maxPages: 2, waitS: 0 });
+        const tookMs = Date.now() - started;
+        expect(reply.json, which).toMatchObject({ state: 'running' });
+        // The estimate gives up after 5 s; the margin is for a loaded machine
+        expect(tookMs, which).toBeLessThan(8000);
+        await call(client, 'cancel_run', { runId: reply.json!['runId'] });
+      }
+    } finally {
+      for (const res of holding) res.destroy();
+      site.close();
+    }
+  }, 60000);
+
+  it('leaves a robots.txt the estimate could not wait for to the run, which honours it', async () => {
+    const requested: string[] = [];
+    let robotsAsked = 0;
+    const site = http.createServer((req, res) => {
+      requested.push(`${req.method} ${req.url}`);
+      if (req.url === '/robots.txt') {
+        if (robotsAsked++ === 0) return void res.writeHead(429, { 'retry-after': '1' }).end();
+        res.writeHead(200, { 'content-type': 'text/plain' });
+        return void res.end('User-agent: *\nDisallow: /blocked\n');
+      }
+      res.writeHead(200, { 'content-type': 'text/html' });
+      res.end(PAGE.replace('</body>', '<a href="/blocked">blocked</a><a href="/open">open</a></body>'));
+    });
+    await new Promise<void>((resolve) => site.listen(0, '127.0.0.1', resolve));
+    const siteHost = `127.0.0.1:${(site.address() as AddressInfo).port}`;
+    try {
+      const client = await connect({ allowHosts: [siteHost] });
+      const done = await call(client, 'audit_url', { url: `http://${siteHost}/`, crawl: true, maxPages: 5, checkSitemapUrls: false, waitS: 25 });
+      expect(done.json).toMatchObject({ state: 'completed' });
+      expect(robotsAsked).toBe(2);
+      // Crawled, not just checked: the run read robots.txt itself and kept out
+      expect(requested).toContain('GET /open');
+      expect(requested).not.toContain('GET /blocked');
+    } finally {
+      site.close();
+    }
+  }, 60000);
+
   it('names the status checks after a crawl\'s pages in audit_status while they run', async () => {
     let auditorOptions: AuditorOptions = {};
     let stop!: (error: unknown) => void;

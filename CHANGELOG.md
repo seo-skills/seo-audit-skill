@@ -90,7 +90,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   redirect keeps the crawl on the start host and warns on stderr, in the JSON
   `warnings` and in MCP `warnings`: `start URL redirected to <X>; the crawl
   stays on <Y>; audit <X> instead`. The MCP crawl estimate reads the landing
-  origin's `Crawl-delay`.
+  origin's `Crawl-delay`, and takes at most 5 seconds: a 429 on robots.txt or
+  a slow start page no longer holds up `audit_url`.
 - **A page is judged under the URL that served it.** Self-canonical,
   hreflang self-reference and `og:url` checks compare against the final URL
   after redirects. So do the checks of the page's protocol, host or origin:

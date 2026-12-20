@@ -1809,19 +1809,22 @@ export function createCrawler(options?: Partial<CrawlerOptions>): Crawler {
 /**
  * Where a start URL's redirects lead, without downloading any page: each hop
  * is asked with GET and its body dropped unread. Stops at the first answer
- * that is not a redirect, at a URL already seen, or after 20 hops.
+ * that is not a redirect, at a URL already seen, after 20 hops, or at `ends`
+ * (a `Date.now()` time).
  *
  * @returns The last URL reached; the start URL when nothing answered
  */
-export async function traceStartUrl(startUrl: string, timeout = 10_000, signal?: AbortSignal): Promise<string> {
+export async function traceStartUrl(startUrl: string, timeout = 10_000, signal?: AbortSignal, ends = Infinity): Promise<string> {
   const seen = new Set<string>();
   let url = startUrl;
   for (let hop = 0; hop < 20 && !seen.has(url); hop++) {
     seen.add(url);
     throwIfAborted(signal);
+    const left = Math.min(timeout, ends - Date.now());
+    if (left <= 0) return url;
     let location: string | null;
     try {
-      const timer = AbortSignal.timeout(timeout);
+      const timer = AbortSignal.timeout(left);
       const response = await netFetch(url, {
         redirect: 'manual',
         headers: { 'User-Agent': getUserAgent() },
@@ -1875,11 +1878,21 @@ export interface CrawlPreflight {
    * page was requested to find out.
    */
   landing: CrawlLanding | null;
-  /** The robots.txt the estimate read: hand it to the run so it is read once */
-  robots: RobotsSnapshot;
-  /** The Crawl-delay notice, or null when no delay applies */
+  /**
+   * The robots.txt the estimate read: hand it to the run so it is read once.
+   * Null when the estimate gave up on it sooner than the run would (a 429 it
+   * did not wait out, a timeout within its time limit): the run reads it.
+   */
+  robots: RobotsSnapshot | null;
+  /** The Crawl-delay notice, or null when no delay applies or none was read */
   notice: CrawlDelayNotice | null;
 }
+
+/**
+ * How long {@link preflightCrawl} may take in all. Its caller waits for it
+ * before the run starts; what it cannot learn in this time, the run learns.
+ */
+const PREFLIGHT_LIMIT_MS = 5_000;
 
 /**
  * What a crawl's Crawl-delay will cost, before the crawl starts.
@@ -1892,6 +1905,10 @@ export interface CrawlPreflight {
  * that must decide up front whether the crawl fits their time budget (an
  * agent cannot wait 28 hours for an answer). `statusChecks` is as for
  * {@link crawlDelayNotice}.
+ *
+ * It all fits in {@link PREFLIGHT_LIMIT_MS}, so the caller is not kept
+ * waiting by a slow site: each robots.txt is asked once, a 429 is not waited
+ * out, and the start URL is followed only while time is left.
  */
 export async function preflightCrawl(
   startUrl: string,
@@ -1899,16 +1916,25 @@ export async function preflightCrawl(
   options: { perHostDelayMs?: number; timeout?: number; signal?: AbortSignal; budgetMs?: number; statusChecks?: number } = {}
 ): Promise<CrawlPreflight> {
   const { perHostDelayMs = 0, timeout = 10_000, signal, budgetMs, statusChecks = 0 } = options;
-  const read = (origin: string) => loadRobotsSnapshot(origin, { timeoutMs: timeout, ...(signal && { signal }) });
+  const ends = Date.now() + PREFLIGHT_LIMIT_MS;
+  // One request within the time left: a 429 is not waited out here
+  const read = async (origin: string): Promise<RobotsSnapshot | null> => {
+    const left = Math.min(timeout, ends - Date.now());
+    if (left <= 0) return null;
+    const robots = await loadRobotsSnapshot(origin, { timeoutMs: left, retries: 0, ...(signal && { signal }) });
+    return robots.status === 429 || robots.problem === 'timed out' ? null : robots;
+  };
+  const estimate = (robots: RobotsSnapshot | null) =>
+    robots ? crawlDelayNotice(robots, maxPages, perHostDelayMs, statusChecks) : null;
   const startOrigin = new URL(startUrl).origin;
   let robots = await read(startOrigin);
-  let notice = crawlDelayNotice(robots, maxPages, perHostDelayMs, statusChecks);
+  let notice = estimate(robots);
   if (budgetMs !== undefined && notice && notice.projectedMs > budgetMs) return { landing: null, robots, notice };
 
-  const landing = crawlLanding(startUrl, await traceStartUrl(startUrl, timeout, signal));
+  const landing = crawlLanding(startUrl, await traceStartUrl(startUrl, timeout, signal, ends));
   if (landing.origin !== startOrigin) {
     robots = await read(landing.origin);
-    notice = crawlDelayNotice(robots, maxPages, perHostDelayMs, statusChecks);
+    notice = estimate(robots);
   }
   return { landing, robots, notice };
 }

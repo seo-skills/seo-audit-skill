@@ -402,7 +402,7 @@ export function createMcpServer(options: McpServerOptions): McpServer {
             respectRobots: loaded.config.crawler.respect_robots,
             externalLinks: externalLinksOptions(loaded.config),
             custom: loaded.config.custom,
-            ...(preflight && { robotsSnapshot: preflight.robots }),
+            ...(preflight?.robots && { robotsSnapshot: preflight.robots }),
           },
           ruleOverrides: loaded.config.rules.override,
         });

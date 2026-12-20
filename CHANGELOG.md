@@ -147,7 +147,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `delay_ms`, `per_host_delay_ms` and `Crawl-delay`. `links-broken-internal` and `links-redirect-chains` judge the
   form each page linked, so a broken `/b` beside a working `/b/` is reported
   in either discovery order. `redirect-type` and `redirect-broken` skip a
-  redirect between two forms of one page. robots.txt is matched against the
+  redirect between two forms of one page, except the start URL's own (the
+  form you gave). robots.txt is matched against the
   URL requested: `Disallow: /x/` keeps out `/x/`, not `/x`. Two forms that
   both answer 2xx with different content still depend on order: the first
   fetched is audited.

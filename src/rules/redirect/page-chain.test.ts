@@ -33,6 +33,13 @@ describe('the chain the redirect rules judge', () => {
     expect(pageRedirectChain({ redirectChain: SLASH_HOP })).toBe(SLASH_HOP);
   });
 
+  it('keeps the start URL\'s own hop in a crawl: that form was the one asked for', async () => {
+    const fromStart = { ...site, entryUrl: filter.normalizeUrl('https://example.com/a') } as SiteContext;
+    expect(pageRedirectChain({ redirectChain: SLASH_HOP, site: fromStart })).toBe(SLASH_HOP);
+    const start = createTestContext('<html></html>', { url: 'https://example.com/a', redirectChain: SLASH_HOP, site: fromStart });
+    expect((await redirectTypeRule.run(start)).status).toBe('warn');
+  });
+
   it('keeps a hop that changes letter case: the page key keeps it, and so does the rule that judges it', () => {
     const chain = [
       { url: 'https://example.com/About', statusCode: 301 },

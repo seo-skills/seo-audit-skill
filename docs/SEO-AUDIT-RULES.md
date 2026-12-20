@@ -1537,7 +1537,7 @@ Mobile-friendliness checks for font size, viewport, and responsive layout.
 - **Fix:** Use minimum 16px for body text, 12px absolute minimum. Prefer rem/em units.
 
 #### mobile-horizontal-scroll
-- **With a phone render** (`--cwv --mobile` on a single page): the page's content width against its layout viewport at 393 CSS pixels wide. Content more than one pixel wider, on a page that can scroll sideways, fails and names the outermost elements past the edge; a root or body with `overflow-x: hidden` or `clip` cannot scroll sideways and passes. A page without a device-width viewport is laid out 980px wide and shown zoomed out; its content fits that layout, so it passes, and the viewport rules report the missing viewport. Otherwise the rule reads the source for fixed widths and iframes.
+- **With a phone render** (`--cwv --mobile` on a single page): the page's content width against its layout viewport at 393 CSS pixels wide. Content more than one pixel wider, on a page that can scroll sideways, fails and names the outermost elements past the edge; on a `width=device-width` viewport without `initial-scale=1` the phone zooms out to fit that content instead of scrolling, which fails too and the message says so. A root or body with `overflow-x: hidden` or `clip` cannot scroll sideways and passes. A page without a device-width viewport is laid out 980px wide and shown zoomed out; it passes whatever its content's width, the message gives that width, and the viewport rules report the missing viewport. Otherwise the rule reads the source for fixed widths and iframes.
 - **Fix:** Add `max-width: 100%` to images, `overflow-x: auto` to tables, use responsive iframes.
 
 #### mobile-interstitials

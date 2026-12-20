@@ -1,6 +1,6 @@
 import type { AuditContext, RuleResult } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
-import type { ContentWidth } from '../../render/phone-layout.js';
+import { laidOutWiderThanScreen, type ContentWidth } from '../../render/phone-layout.js';
 
 interface ScrollIssue {
   /** Element description */
@@ -30,9 +30,12 @@ interface ScrollIssue {
  * sideways (web.dev, "Responsive web design basics": content should fit
  * the viewport, because scrolling sideways to see the page is a poor
  * experience). One pixel over is layout rounding, not a scrolling page.
+ * On a `width=device-width` viewport without `initial-scale=1` the phone
+ * zooms out to fit the wider content instead of scrolling; that fails too,
+ * and the message says so.
  * A page without a device-width viewport is laid out wider than the screen
- * and shown zoomed out; that is the viewport rules' finding, so this rule
- * only says so.
+ * and shown zoomed out, however wide its content; that is the viewport
+ * rules' finding, so this rule only says so.
  */
 export const horizontalScrollRule = defineRule({
   id: 'mobile-horizontal-scroll',
@@ -272,24 +275,35 @@ function judgeMeasured(context: AuditContext): RuleResult | null {
   if (!width || typeof width.viewportWidth !== 'number' || typeof width.contentWidth !== 'number') return null;
 
   const details = { measured: 'phone-width render', ...width };
-  if (width.contentWidth > width.viewportWidth + 1 && !width.clipped) {
-    const widest = width.widest[0] ? `; it reaches past the edge at ${width.widest[0].element}` : '';
-    return fail(
+  const overflows = width.contentWidth > width.viewportWidth + 1;
+  // First: without a device-width viewport the layout is not the screen's
+  // width, so content wider than it says nothing about the phone
+  if (laidOutWiderThanScreen(width)) {
+    const layout = `The page has no device-width viewport, so a ${width.screenWidth}px phone lays it out ${width.viewportWidth}px wide and shows it zoomed out`;
+    return pass(
       'mobile-horizontal-scroll',
-      `The page is ${width.contentWidth}px wide on a ${width.viewportWidth}px phone screen and scrolls sideways${widest}`,
+      overflows
+        ? `${layout}; its content is ${width.contentWidth}px wide. Set a device-width viewport (the viewport rules report it), then check the width again`
+        : `${layout}; its content fits that layout. The viewport rules report the missing viewport`,
       details
     );
   }
-  if (typeof width.screenWidth === 'number' && width.screenWidth > 0 && width.viewportWidth > width.screenWidth + 1) {
-    return pass(
+  if (overflows && !width.clipped) {
+    const widest = width.widest[0] ? `; it reaches past the edge at ${width.widest[0].element}` : '';
+    // Without initial-scale=1 the phone zooms out to fit the content instead
+    const zoomed =
+      typeof width.zoom === 'number' && width.zoom < 1
+        ? `, so the phone zooms out and shows the page at ${Math.round(width.zoom * 100)}% size`
+        : ' and scrolls sideways';
+    return fail(
       'mobile-horizontal-scroll',
-      `The content fits the page's ${width.viewportWidth}px layout, which a ${width.screenWidth}px phone shows zoomed out because the page has no device-width viewport`,
+      `The page is ${width.contentWidth}px wide on a ${width.viewportWidth}px phone screen${zoomed}${widest}`,
       details
     );
   }
   return pass(
     'mobile-horizontal-scroll',
-    width.contentWidth > width.viewportWidth + 1
+    overflows
       ? `The page fits a ${width.viewportWidth}px phone screen (wider content is clipped, not scrollable)`
       : `The page fits a ${width.viewportWidth}px phone screen`,
     details

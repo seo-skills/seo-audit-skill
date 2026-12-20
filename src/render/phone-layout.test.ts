@@ -38,6 +38,8 @@ const PAGES: Record<string, string> = {
   // device-width viewport and once without
   '/fits': page(`<p>${TEXT}</p>${ICONS}`, DEVICE_WIDTH),
   '/no-viewport': page(`<p>${TEXT}</p>${ICONS}`),
+  // No viewport, and content wider than the 980px layout
+  '/no-viewport-wide': page(`<p>${TEXT}</p><div style="width:1200px;height:20px">wide</div>`),
   // A device-width viewport without initial-scale=1 and a table wider than
   // the phone: the phone zooms out until the table fits
   '/shrink': page(
@@ -113,6 +115,12 @@ describe.skipIf(!available)('the phone-layout probes', () => {
     expect(width.status).toBe('pass');
     expect(width.message).toContain('zoomed out');
     expect(find(result, 'a11y-touch-targets').status).toBe('fail');
+
+    // Content wider than the 980px layout does not make the phone check fail either
+    const wide = find(await phoneAudit('/no-viewport-wide'), 'mobile-horizontal-scroll');
+    expect(wide.status).toBe('pass');
+    expect(wide.message).toContain('no device-width viewport');
+    expect(wide.message).toMatch(/its content is 120\dpx wide/);
   }, 60_000);
 
   it('blame content wider than the screen, not the viewport, when a device-width page is shrunk to fit', async () => {
@@ -128,6 +136,7 @@ describe.skipIf(!available)('the phone-layout probes', () => {
     const width = find(result, 'mobile-horizontal-scroll');
     expect(width.status).toBe('fail');
     expect(width.message).toContain('#wide');
+    expect(width.message).toContain('zooms out');
   }, 60_000);
 
   it('are not used in a crawl, which keeps the static checks', async () => {

@@ -124,6 +124,23 @@ describe('mobile-horizontal-scroll from the phone render', () => {
     expect(result.message).toContain('980px');
   });
 
+  it('leaves a page without a device-width viewport to the viewport rules, even when its content is wider than 980px', async () => {
+    const result = await horizontalScrollRule.run(phone({ contentWidth: width(1201, false, 980) }));
+    expect(result.status).toBe('pass');
+    expect(result.message).toContain('no device-width viewport');
+    expect(result.message).toContain('1201px');
+    expect(result.message).not.toContain('980px phone screen');
+  });
+
+  it('says the phone zooms out, not that the page scrolls, when it shrinks a device-width page to fit', async () => {
+    const shrunk = await horizontalScrollRule.run(phone({ contentWidth: { ...width(620), zoom: 0.634 } }));
+    expect(shrunk.status).toBe('fail');
+    expect(shrunk.message).toContain('63% size');
+    expect(shrunk.message).not.toContain('scrolls sideways');
+    const scrolls = await horizontalScrollRule.run(phone({ contentWidth: { ...width(620), zoom: 1 } }));
+    expect(scrolls.message).toContain('scrolls sideways');
+  });
+
   it('reads the source without the probe', async () => {
     const result = await horizontalScrollRule.run(createTestContext(HTML));
     expect(result.details?.['measured']).toBeUndefined();

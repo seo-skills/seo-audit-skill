@@ -199,8 +199,10 @@ regression:
   targets measured at the size they appear, and the message names the
   cause: no device-width viewport, or content wider than the screen on a
   `width=device-width` viewport without `initial-scale=1`, which the phone
-  shrinks to fit. A page without a device-width viewport whose content fits
-  its own layout passes horizontal scroll.
+  shrinks to fit. Horizontal scroll fails content wider than a device-width
+  layout, whether the phone scrolls it or zooms out to fit it. A page
+  without a device-width viewport passes it however wide its content is;
+  the viewport rules report that page.
 - **`a11y-axe-*`** can rise from pass to warn on violations an HTML check
   also covers. Advisory, so no score moves, and no group fails where it did
   not before.

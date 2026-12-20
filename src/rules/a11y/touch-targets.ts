@@ -1,7 +1,7 @@
 import type { AuditContext, RuleResult } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
 import { axeVerdict } from './axe-rules.js';
-import { MIN_TARGET_PX, type TapTargets } from '../../render/phone-layout.js';
+import { MIN_TARGET_PX, whyZoomedOut, type ContentWidth, type TapTargets } from '../../render/phone-layout.js';
 
 interface SmallTarget {
   /** Element description */
@@ -30,6 +30,9 @@ interface SmallTarget {
  * measured as displayed, held to WCAG 2.2 SC 2.5.8 (24x24 CSS pixels, or
  * spaced so a 24-pixel circle on each touches no other target). Without a mobile render, axe-core's
  * `target-size` on the desktop render, which applies the same criterion.
+ * On a page the phone shows zoomed out (no device-width viewport, or content
+ * wider than the screen), targets are measured at the size they appear, and
+ * the message says why.
  */
 export const touchTargetsRule = defineRule({
   id: 'a11y-touch-targets',
@@ -178,10 +181,8 @@ function judgePhoneTargets(context: AuditContext): RuleResult | null {
   if (taps.crowded > 0) {
     const first = taps.examples[0];
     const example = first ? `, such as ${first.element} (${first.width}x${first.height}px)` : '';
-    const zoomed =
-      typeof taps.zoom === 'number' && taps.zoom < 1
-        ? ` (the page has no device-width viewport, so the phone shows it at ${Math.round(taps.zoom * 100)}% size)`
-        : '';
+    const cause = whyZoomedOut(taps.zoom, context.mobileProbes?.['contentWidth'] as ContentWidth | undefined);
+    const zoomed = cause ? ` (${cause})` : '';
     return fail(
       'a11y-touch-targets',
       `${taps.crowded} tap target(s) at a phone's width are smaller than ${MIN_TARGET_PX}x${MIN_TARGET_PX}px with another target too close${zoomed}${example}`,

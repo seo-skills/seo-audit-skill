@@ -17,6 +17,18 @@ function phone(probes: { fontSizes?: FontSizeSample; contentWidth?: ContentWidth
   return context;
 }
 
+/** The page width reading of a page without a device-width viewport, laid out 980px wide */
+const NO_VIEWPORT: ContentWidth = { viewportWidth: 980, screenWidth: 393, contentWidth: 980, clipped: false, widest: [], zoom: 0.401 };
+/** A device-width page with a 620px table, which the phone shrinks to fit */
+const SHRUNK: ContentWidth = {
+  viewportWidth: 393,
+  screenWidth: 393,
+  contentWidth: 620,
+  clipped: false,
+  widest: [{ element: 'body>table', right: 620 }],
+  zoom: 0.634,
+};
+
 const sample = (sampledChars: number, smallChars: number, zoom = 1): FontSizeSample => ({
   sampledNodes: 10,
   sampledChars,
@@ -35,12 +47,26 @@ describe('mobile-font-size from the phone render', () => {
   });
 
   it('says when the text is small because the phone shows the page zoomed out', async () => {
-    const result = await fontSizeRule.run(phone({ fontSizes: sample(1000, 1000, 0.401) }));
+    const result = await fontSizeRule.run(phone({ fontSizes: sample(1000, 1000, 0.401), contentWidth: NO_VIEWPORT }));
     expect(result.status).toBe('fail');
     expect(result.message).toContain('no device-width viewport');
     expect(result.message).toContain('40% size');
     expect(result.details).toMatchObject({ zoom: 0.401 });
     expect((await fontSizeRule.run(phone({ fontSizes: sample(1000, 500) }))).message).not.toContain('viewport');
+  });
+
+  it('blames content wider than the screen, not the viewport, when a device-width page is shrunk to fit', async () => {
+    const result = await fontSizeRule.run(phone({ fontSizes: sample(1000, 1000, 0.634), contentWidth: SHRUNK }));
+    expect(result.status).toBe('fail');
+    expect(result.message).not.toContain('viewport');
+    expect(result.message).toContain('content 620px wide does not fit the 393px screen');
+    expect(result.message).toContain('63% size');
+  });
+
+  it('gives the zoom alone when the page width was not read', async () => {
+    const result = await fontSizeRule.run(phone({ fontSizes: sample(1000, 1000, 0.634) }));
+    expect(result.message).toContain('(the phone shows the page at 63% size)');
+    expect(result.message).not.toContain('viewport');
   });
 
   it('warns when some text is small but at least 60% is legible', async () => {
@@ -121,10 +147,15 @@ describe('a11y-touch-targets from the phone render', () => {
   });
 
   it('says when the targets are small because the phone shows the page zoomed out', async () => {
-    const result = await touchTargetsRule.run(phone({ tapTargets: taps(2, 0.401) }));
+    const result = await touchTargetsRule.run(phone({ tapTargets: taps(2, 0.401), contentWidth: NO_VIEWPORT }));
     expect(result.status).toBe('fail');
+    expect(result.message).toContain('no device-width viewport');
     expect(result.message).toContain('40% size');
     expect((await touchTargetsRule.run(phone({ tapTargets: taps(2) }))).message).not.toContain('viewport');
+
+    const shrunk = await touchTargetsRule.run(phone({ tapTargets: taps(2, 0.634), contentWidth: SHRUNK }));
+    expect(shrunk.message).not.toContain('viewport');
+    expect(shrunk.message).toContain('content 620px wide does not fit the 393px screen');
   });
 
   it('passes when the small targets have room around them', async () => {

@@ -38,6 +38,12 @@ const PAGES: Record<string, string> = {
   // device-width viewport and once without
   '/fits': page(`<p>${TEXT}</p>${ICONS}`, DEVICE_WIDTH),
   '/no-viewport': page(`<p>${TEXT}</p>${ICONS}`),
+  // A device-width viewport without initial-scale=1 and a table wider than
+  // the phone: the phone zooms out until the table fits
+  '/shrink': page(
+    `<p>${TEXT}</p><table id="wide" style="width:620px"><tr><td>wide table</td></tr></table>${ICONS}`,
+    '<meta name="viewport" content="width=device-width">'
+  ),
 };
 
 let server: http.Server;
@@ -107,6 +113,21 @@ describe.skipIf(!available)('the phone-layout probes', () => {
     expect(width.status).toBe('pass');
     expect(width.message).toContain('zoomed out');
     expect(find(result, 'a11y-touch-targets').status).toBe('fail');
+  }, 60_000);
+
+  it('blame content wider than the screen, not the viewport, when a device-width page is shrunk to fit', async () => {
+    const result = await phoneAudit('/shrink');
+    const font = find(result, 'mobile-font-size');
+    expect(font.details?.['zoom']).toBeLessThan(1);
+    expect(font.status).toBe('fail');
+    expect(font.message).not.toContain('viewport');
+    expect(font.message).toMatch(/content \d+px wide does not fit the 393px screen/);
+    const taps = find(result, 'a11y-touch-targets');
+    expect(taps.status).toBe('fail');
+    expect(taps.message).not.toContain('viewport');
+    const width = find(result, 'mobile-horizontal-scroll');
+    expect(width.status).toBe('fail');
+    expect(width.message).toContain('#wide');
   }, 60_000);
 
   it('are not used in a crawl, which keeps the static checks', async () => {

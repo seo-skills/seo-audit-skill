@@ -6,11 +6,18 @@
  * is bounded: a sample of text, a cap on the elements it measures, and the
  * probe timeout.
  *
- * Sizes are as the phone displays them. A page without a device-width
- * viewport is laid out 980 pixels wide and shown zoomed out to fit the
- * screen, so its 16-pixel text appears about 6 pixels tall; the font-size and
- * tap-target probes multiply by that zoom (`visualViewport.scale`, 1 on a
- * page with `width=device-width, initial-scale=1`).
+ * Sizes are as the phone displays them. The font-size and tap-target probes
+ * multiply by the phone's zoom (`visualViewport.scale`), which is under 1 for
+ * one of two causes:
+ * - the page has no device-width viewport: it is laid out 980 pixels wide
+ *   and shown zoomed out to fit the screen, so its 16-pixel text appears
+ *   about 6 pixels tall;
+ * - its viewport is `width=device-width` without `initial-scale=1`, and its
+ *   content is wider than the screen: the phone zooms out until the content
+ *   fits (Chrome's shrink-to-fit), and every size shrinks with it.
+ * The zoom is 1 on a page with `width=device-width, initial-scale=1`, and on
+ * a device-width page whose content fits. `whyZoomedOut` tells the causes
+ * apart from the page width reading.
  */
 
 import type { RenderProbe } from './probes.js';
@@ -74,6 +81,37 @@ export interface ContentWidth {
   clipped: boolean;
   /** The outermost elements that reach past the viewport's right edge */
   widest: Array<{ element: string; right: number }>;
+  /** The phone's zoom when the page loaded; under 1 when it is shown zoomed out */
+  zoom?: number;
+}
+
+/**
+ * Whether the page is laid out wider than the phone's screen: it has no
+ * device-width viewport (980 pixels without a viewport tag, or a fixed
+ * `width=`). One pixel over is rounding.
+ */
+export function laidOutWiderThanScreen(width: ContentWidth): boolean {
+  return typeof width.screenWidth === 'number' && width.screenWidth > 0 && width.viewportWidth > width.screenWidth + 1;
+}
+
+/**
+ * Why the phone shows the page below its full size, as a clause for a
+ * message; empty when it does not. The page width reading from the same
+ * render tells the two causes apart (see the top of this file); without it
+ * the clause gives the zoom alone.
+ */
+export function whyZoomedOut(zoom: number | undefined, width: ContentWidth | undefined): string {
+  if (typeof zoom !== 'number' || zoom >= 1) return '';
+  const size = `${Math.round(zoom * 100)}% size`;
+  if (width && typeof width.viewportWidth === 'number' && typeof width.contentWidth === 'number') {
+    if (laidOutWiderThanScreen(width)) {
+      return `the page has no device-width viewport, so the phone shows it at ${size}`;
+    }
+    if (width.contentWidth > width.viewportWidth + 1) {
+      return `content ${width.contentWidth}px wide does not fit the ${width.viewportWidth}px screen, so the phone zooms out and shows the page at ${size}`;
+    }
+  }
+  return `the phone shows the page at ${size}`;
 }
 
 /** Tap targets displayed smaller than 24x24 pixels with another target too close */
@@ -130,6 +168,7 @@ export const CONTENT_WIDTH_PROBE: RenderProbe = {
   timeoutMs: 5000,
   script: `(() => {
   ${DESCRIBE_ELEMENT}
+  ${ZOOM}
   const root = document.documentElement;
   const viewportWidth = root.clientWidth;
   const screenWidth = window.outerWidth || screen.width;
@@ -161,6 +200,7 @@ export const CONTENT_WIDTH_PROBE: RenderProbe = {
     contentWidth,
     clipped,
     widest: widest.map((w) => ({ element: describe(w.node), right: w.right })),
+    zoom: Math.round(zoom * 1000) / 1000,
   };
 })()`,
 };

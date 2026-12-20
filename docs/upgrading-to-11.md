@@ -33,7 +33,7 @@ reading. Only render runs can change, and only these rules:
 |---|---|---|---|
 | `perf-lcp-hints`, with `--render` | Guessed the LCP image from hero markup or the first image | Judges the LCP element the browser reported; the HTML only answers whether its resource is in the markup or preloaded | **Can start failing** on a lazy LCP image a script inserted or the guess missed; stops failing where the guessed image was not the LCP |
 | `perf-lazy-above-fold`, with `--render` | Failed a lazy first image | Fails a lazy LCP element wherever it sits; a lazy first image that is not the LCP warns | Either way |
-| `mobile-font-size`, `mobile-horizontal-scroll`, `a11y-touch-targets`, with `--render --mobile` on one page | Read the source (touch targets: axe's `target-size`) | Measure the page as a phone displays it | Either way; a page without a device-width viewport **can start failing** font size and touch targets, because the phone shows it zoomed out |
+| `mobile-font-size`, `mobile-horizontal-scroll`, `a11y-touch-targets`, with `--render --mobile` on one page | Read the source (touch targets: axe's `target-size`) | Measure the page as a phone displays it | Either way; a page the phone shows zoomed out **can start failing** font size and touch targets: one without a device-width viewport, or one whose content is wider than the screen and whose viewport has no `initial-scale=1`, which the phone shrinks to fit |
 
 A crawl renders each page once, at the desktop width, so the three phone
 checks keep reading the source in a crawl.

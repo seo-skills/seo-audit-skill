@@ -1,6 +1,12 @@
 import type { AuditContext, RuleResult } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
-import { LEGIBLE_FONT_PX, LEGIBLE_TEXT_SHARE, type FontSizeSample } from '../../render/phone-layout.js';
+import {
+  LEGIBLE_FONT_PX,
+  LEGIBLE_TEXT_SHARE,
+  whyZoomedOut,
+  type ContentWidth,
+  type FontSizeSample,
+} from '../../render/phone-layout.js';
 
 interface FontIssue {
   /** Element or CSS selector */
@@ -28,8 +34,10 @@ interface FontIssue {
  * When the mobile render ran, the rule reads the font size of a sample of
  * visible text as the phone displays it instead: under 60% of the text at
  * 12px or more fails, the line Lighthouse's legible-font-size audit drew
- * (developer.chrome.com/docs/lighthouse/seo/font-size). A page without a
- * device-width viewport is shown zoomed out, so its text is measured smaller.
+ * (developer.chrome.com/docs/lighthouse/seo/font-size). A page the phone
+ * shows zoomed out has its text measured at the size it appears, and the
+ * message says why: the page has no device-width viewport, or its content is
+ * wider than the screen and the phone shrinks the page to fit.
  */
 export const fontSizeRule = defineRule({
   id: 'mobile-font-size',
@@ -239,9 +247,9 @@ function judgeMeasured(context: AuditContext): RuleResult | null {
   }
   const first = sample.small[0];
   const example = first ? `, such as "${first.text}" at ${first.fontSize}px in ${first.element}` : '';
-  // Said, because the CSS sizes then look fine and the cause is the viewport
-  const zoomed =
-    zoom < 1 ? ` (the page has no device-width viewport, so the phone shows it at ${Math.round(zoom * 100)}% size)` : '';
+  // Said, because the CSS sizes then look fine and the cause is the layout
+  const cause = whyZoomedOut(zoom, context.mobileProbes?.['contentWidth'] as ContentWidth | undefined);
+  const zoomed = cause ? ` (${cause})` : '';
   if (legible < LEGIBLE_TEXT_SHARE) {
     return fail(
       'mobile-font-size',

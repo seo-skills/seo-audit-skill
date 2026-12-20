@@ -195,9 +195,12 @@ regression:
   not the LCP element warns instead of failing.
 - **`mobile-font-size`, `mobile-horizontal-scroll` and
   `a11y-touch-targets`** (with `--mobile`, single page) judge the page as a
-  phone displays it. A page without a device-width viewport is shown zoomed
-  out, so its text and tap targets are measured smaller; its content fits
-  its own layout, so horizontal scroll passes.
+  phone displays it. A page the phone shows zoomed out has its text and tap
+  targets measured at the size they appear, and the message names the
+  cause: no device-width viewport, or content wider than the screen on a
+  `width=device-width` viewport without `initial-scale=1`, which the phone
+  shrinks to fit. A page without a device-width viewport whose content fits
+  its own layout passes horizontal scroll.
 - **`a11y-axe-*`** can rise from pass to warn on violations an HTML check
   also covers. Advisory, so no score moves, and no group fails where it did
   not before.

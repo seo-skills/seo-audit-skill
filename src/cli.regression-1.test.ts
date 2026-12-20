@@ -12,7 +12,7 @@
 // This parses real argv through the real program in cli.ts, with only the
 // command handlers mocked. The default lives in the option declarations, and a
 // copy of those declarations would only test the copy.
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
 
 const handlers = vi.hoisted(() => ({
   runAudit: vi.fn(),
@@ -29,11 +29,15 @@ vi.mock('./commands/serve.js', () => ({ runServe: handlers.runServe }));
 
 const originalArgv = process.argv;
 
+/** The latest import of cli.ts: one a timed-out test started can still be running */
+let pending: Promise<unknown> = Promise.resolve();
+
 /** Run cli.ts as if invoked as `seomator <args>`, and return the options the handler got */
 async function parse(...args: string[]): Promise<Record<string, unknown>> {
   process.argv = ['node', 'seomator', ...args];
   vi.resetModules();
-  await import('./cli.js');
+  pending = import('./cli.js');
+  await pending;
   if (args[0] === 'serve') {
     await vi.waitFor(() => expect(handlers.runServe).toHaveBeenCalledTimes(1));
     return handlers.runServe.mock.calls[0][0];
@@ -42,10 +46,21 @@ async function parse(...args: string[]): Promise<Record<string, unknown>> {
   return handlers.runAudit.mock.calls[0][1];
 }
 
-beforeEach(() => {
+// The first import compiles the CLI's whole module graph, which can take over
+// 10 s on a loaded machine; later imports reuse the compiled modules. Done
+// here, so no test pays for it inside its own timeout.
+beforeAll(async () => {
+  await parse('audit', 'https://example.com');
+  process.argv = originalArgv;
+}, 120_000);
+
+beforeEach(async () => {
+  // Let an import left running by a test that timed out call its handler
+  // first, so that call cannot be counted in the next test
+  await pending.catch(() => undefined);
   handlers.runAudit.mockReset();
   handlers.runServe.mockReset();
-});
+}, 120_000);
 
 afterEach(() => {
   process.argv = originalArgv;

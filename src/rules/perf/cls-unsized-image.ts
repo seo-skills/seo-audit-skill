@@ -13,8 +13,9 @@ const LOADED_AFTER_MS = 250;
 
 /**
  * The unsized image whose load most likely caused the shift: placed before
- * the first element that moved, displayed, without width and height or a CSS
- * aspect-ratio, and loaded just before the shift. Images come nearest first.
+ * the first node that moved, displayed, with nothing holding its box (width
+ * and height, a CSS aspect-ratio or a CSS height), and loaded just before the
+ * shift. Images come nearest first.
  */
 export function shiftingImage(images: LayoutShiftImage[], shiftTime: number): LayoutShiftImage | undefined {
   return images.find(

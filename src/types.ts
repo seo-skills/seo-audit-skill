@@ -126,7 +126,10 @@ export interface LayoutShiftImage {
   /** Selector of the image */
   element: string;
   src: string;
-  /** Width and height attributes, or a CSS aspect-ratio, reserve its box */
+  /**
+   * Its box is held before it loads: width and height attributes, a CSS
+   * aspect-ratio, or a CSS height in length units
+   */
   sized: boolean;
   /** When its load event fired, in milliseconds since navigation */
   loadedAt: number;

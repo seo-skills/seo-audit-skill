@@ -171,6 +171,38 @@ describe.skipIf(!available)('the collector in a real browser', () => {
     expect(render.cwv.lcpParts?.loadTime).toBeGreaterThan(1000);
   }, 60_000);
 
+  it('counts an image as sized when CSS gives it a height, which getComputedStyle cannot tell', async () => {
+    const browser = await initBrowser();
+    const tab = await browser.newPage();
+    try {
+      const svg = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="100" height="50"/>')}`;
+      await tab.setContent(
+        `<style>.hero { height: 300px }</style>
+         <img id="css" class="hero" src="${svg}"><img id="attrs" width="100" height="50" src="${svg}">
+         <img id="bare" src="${svg}"><img id="inline" style="height: 120px" src="${svg}"><p id="moved">Text</p>`
+      );
+      // A store as the collector leaves it after a shift that moved the paragraph
+      await tab.evaluate(() => {
+        const moved = document.getElementById('moved');
+        Object.defineProperty(window, '__seomatorVitals', {
+          value: {
+            metrics: { cls: 0.2 },
+            lcpCandidates: [],
+            cls: { value: 0.2, attribution: { largestShiftEntry: { startTime: 500, value: 0.2, sources: [{ node: moved }] } } },
+            longTasks: [],
+            imageLoads: [...document.images].map((node) => ({ node, at: 490 })),
+            resources: new Map(),
+          },
+        });
+      });
+      const out = (await tab.evaluate(VITALS_READ_SCRIPT)) as { clsShift: { precedingImages: Array<{ element: string; sized: boolean }> } };
+      const sized = Object.fromEntries(out.clsShift.precedingImages.map((i) => [i.element, i.sized]));
+      expect(sized).toEqual({ 'img#css': true, 'img#attrs': true, 'img#bare': false, 'img#inline': true });
+    } finally {
+      await tab.close();
+    }
+  }, 60_000);
+
   describe('layout shift from an unsized image', () => {
     const audit = async (path: string) =>
       new Auditor({ measureCwv: true, categories: ['perf'] }).audit(`${origin}${path}`);

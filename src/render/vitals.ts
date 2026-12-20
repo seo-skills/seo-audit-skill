@@ -225,6 +225,21 @@ export const VITALS_READ_SCRIPT = `(() => {
       // can be text (a paragraph's text after a line break, text straight in
       // the body); it is described by the element that holds it.
       const holder = (n) => (n.nodeType === 1 ? n : n.parentElement);
+      // An image's box is held before it loads: width and height attributes
+      // or a CSS aspect-ratio give a ratio, and a CSS height in length units
+      // gives the height. getComputedStyle resolves height to pixels whether
+      // or not it was set, so the set value is read from the typed OM, where
+      // an unset height stays "auto". A percentage is left out: against a
+      // parent of auto height it behaves as auto.
+      const reservesBox = (img) => {
+        if (getComputedStyle(img).aspectRatio !== 'auto') return true;
+        try {
+          const height = img.computedStyleMap().get('height');
+          return !!height && String(height) !== 'auto' && height.unit !== 'percent';
+        } catch (e) {
+          return false;
+        }
+      };
       const sources = (entry.sources || [])
         .map((s) => s.node)
         .filter((n) => n && (n.nodeType === 1 || n.nodeType === 3) && n.isConnected && holder(n));
@@ -252,8 +267,7 @@ export const VITALS_READ_SCRIPT = `(() => {
         precedingImages: preceding.slice(0, ${MAX_PRECEDING_IMAGES}).map(({ img, at, box }) => ({
           element: describe(img),
           src: img.currentSrc || img.src,
-          // width and height attributes, or a CSS aspect-ratio, reserve the box
-          sized: getComputedStyle(img).aspectRatio !== 'auto',
+          sized: reservesBox(img),
           loadedAt: round(at),
           height: round(box.height),
         })),

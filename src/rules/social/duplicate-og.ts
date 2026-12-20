@@ -1,15 +1,19 @@
 import type { AuditContext, RuleOptionValues } from '../../types.js';
 import { defineRule, pass, warn, notMeasured, readRuleOptions } from '../define-rule.js';
-import { ELIGIBILITY_RULE_OPTIONS, duplicatesOf, eligibilityFrom, listedUrls, pageEligibility } from '../../site/groups.js';
+import { ELIGIBILITY_RULE_OPTIONS, duplicatesOf, eligibilityFrom, listedUrls, pageEligibility, textKey } from '../../site/groups.js';
 
 const ID = 'social-duplicate-og';
 
-/** The share fields compared, the tag each comes from, and the details key listing the other pages */
+/**
+ * The share fields compared, the tag each comes from, the details key listing
+ * the other pages, and for a Twitter card field the Open Graph one it often
+ * repeats
+ */
 const FIELDS = [
   { field: 'ogTitle', tag: 'og:title', urls: 'sameTitleUrls' },
   { field: 'ogDescription', tag: 'og:description', urls: 'sameDescriptionUrls' },
-  { field: 'twitterTitle', tag: 'twitter:title', urls: 'sameTwitterTitleUrls' },
-  { field: 'twitterDescription', tag: 'twitter:description', urls: 'sameTwitterDescriptionUrls' },
+  { field: 'twitterTitle', tag: 'twitter:title', urls: 'sameTwitterTitleUrls', og: 'ogTitle' },
+  { field: 'twitterDescription', tag: 'twitter:description', urls: 'sameTwitterDescriptionUrls', og: 'ogDescription' },
 ] as const;
 
 /**
@@ -19,7 +23,8 @@ const FIELDS = [
  * look identical in a feed. Compared over the whole crawl, among pages a
  * search engine would index, like the duplicate title and description rules.
  * Open Graph and Twitter card tags are compared separately, each only where
- * the page declares it.
+ * the page declares it. A Twitter card tag that repeats the page's Open Graph
+ * text is the same duplicate, named only when it adds another page.
  */
 export const duplicateOgRule = defineRule({
   id: ID,
@@ -46,9 +51,15 @@ export const duplicateOgRule = defineRule({
       return notMeasured(ID, 'No share title or description (Open Graph or Twitter) on this page', undefined, 'not-applicable');
     }
 
-    const shared = declared
+    const found = declared
       .map((entry) => ({ ...entry, others: duplicatesOf(site, context.url, entry.field, eligibility) ?? [] }))
       .filter((entry) => entry.others.length > 0);
+    const shared = found.filter((entry) => {
+      if (!('og' in entry)) return true;
+      const og = found.find((other) => other.field === entry.og);
+      if (!og || textKey(self[entry.field]) !== textKey(self[og.field])) return true;
+      return entry.others.some((url) => !og.others.includes(url));
+    });
     if (shared.length === 0) {
       const tags = declared.map((entry) => entry.tag).join(', ');
       return pass(ID, `${tags} ${declared.length === 1 ? 'is' : 'are'} unique across the crawl`);

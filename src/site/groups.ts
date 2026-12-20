@@ -76,7 +76,8 @@ export function pageEligibility(site: SiteContext, url: string, options: Eligibi
 export type GroupField = 'title' | 'description' | 'exactContent' | 'h1' | 'ogTitle' | 'ogDescription' | 'twitterTitle' | 'twitterDescription';
 
 /** Trim, collapse whitespace, ignore case */
-function textKey(value: string | undefined): string | undefined {
+/** How the duplicate checks compare text: case and runs of whitespace aside */
+export function textKey(value: string | undefined): string | undefined {
   const key = value?.toLowerCase().replace(/\s+/g, ' ').trim();
   return key ? key : undefined;
 }

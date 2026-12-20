@@ -236,6 +236,29 @@ describe('social-duplicate-og', () => {
     expect(c.message).toBe('twitter:title is unique across the crawl');
   });
 
+  it('does not repeat a twitter:title that mirrors a shared og:title, unless it names another page', async () => {
+    const html = (title: string, og: string, card: string) =>
+      `<html><head><title>${title}</title><meta property="og:title" content="${og}"><meta name="twitter:title" content="${card}"></head><body></body></html>`;
+    const { contexts } = await createTestSite([
+      { url: 'https://example.com/a', html: html('A', 'Same share title', 'Same share title') },
+      { url: 'https://example.com/b', html: html('B', 'Same share title', 'Same share title') },
+    ]);
+    const a = await duplicateOgRule.run(contexts.get('https://example.com/a')!);
+    expect(a.message).toBe('og:title is shared with 1 other page(s)');
+    expect(a.details?.sameTitleUrls).toEqual(['https://example.com/b']);
+    expect(a.details?.sameTwitterTitleUrls).toBeUndefined();
+
+    // A third page shares only the card title: that is news, so it is named
+    const third = await createTestSite([
+      { url: 'https://example.com/a', html: html('A', 'Same share title', 'Same share title') },
+      { url: 'https://example.com/b', html: html('B', 'Same share title', 'Same share title') },
+      { url: 'https://example.com/d', html: html('D', 'Its own share title', 'Same share title') },
+    ]);
+    const withD = await duplicateOgRule.run(third.contexts.get('https://example.com/a')!);
+    expect(withD.message).toBe('og:title is shared with 1 other page(s); twitter:title is shared with 2 other page(s)');
+    expect(withD.details?.sameTwitterTitleUrls).toEqual(['https://example.com/b', 'https://example.com/d']);
+  });
+
   it('is not measured on a crawled page with no share title or description', async () => {
     const { contexts } = await createTestSite([
       { url: 'https://example.com/a', html: '<html><head><title>A</title></head><body></body></html>' },

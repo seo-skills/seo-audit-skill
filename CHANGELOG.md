@@ -176,7 +176,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Advisory: reported, never scored.
 - **Advisory: Twitter card text and image address.** `social-duplicate-og`
   now also compares `twitter:title` and `twitter:description` across the
-  crawl, each only on pages that declare it, and `social-twitter-attribute`
+  crawl, each only on pages that declare it (one that repeats the page's
+  shared `og:*` text is not counted twice), and `social-twitter-attribute`
   (now "Twitter Card Markup") warns on a `twitter:image` that is a relative
   path. Both stay advisory: reported, never scored.
 - **Advisory: external links that redirect** (`links-external-redirect`).

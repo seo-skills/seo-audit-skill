@@ -100,7 +100,7 @@ A global npm install is updated in place. Installed another way (npx, pnpm, yarn
 
 ### Update check and privacy
 
-Once a day, in the background, the CLI asks `https://downloads.seomator.com/latest.json` whether a newer version exists, and prints one line on the terminal when one does. The request carries the CLI version, the operating system and how SEOmator was installed (`seomator-cli/8.1.0 (darwin; installed)`), plus the IP address every request reveals. Nothing about your audits is sent. It never runs in CI, and a command never waits for it.
+Once a day, in the background, the CLI asks `https://downloads.seomator.com/latest.json` whether a newer version exists, and prints one line on the terminal when one does. The request carries the CLI version, the operating system and how SEOmator was installed (`seomator-cli/8.1.1 (darwin; installed)`), plus the IP address every request reveals. Nothing about your audits is sent. It never runs in CI, and a command never waits for it.
 
 Turn it off with either:
 

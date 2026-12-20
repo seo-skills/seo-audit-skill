@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [8.1.1] - 2026-12-20
+
 ### Changed
 
 - **`-m, --max-pages` on `audit` and `crawl` accepts 1 to 10,000**, the same

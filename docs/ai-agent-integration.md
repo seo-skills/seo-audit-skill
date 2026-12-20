@@ -57,7 +57,7 @@ seomator --version
 ```
 
 ```
-8.1.0
+8.1.1
 ```
 
 ```bash

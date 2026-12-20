@@ -211,5 +211,17 @@ describe('a crawl keeps no parsed document once it is scored', () => {
       expect(holdsDocument(page.context)).toBe(false);
     }
     expect(parkCounters()).toEqual({ parses: 3, outsideWindow: 0 });
+
+    // A reader after the run (a caller holding the pages) still gets each
+    // page whole: decoded and parsed again, and counted as outside scoring
+    const titles: Record<string, string> = { [SITE]: 'Home', [`${SITE}about`]: 'About', [`${SITE}contact`]: 'Contact' };
+    for (const page of scored) {
+      expect(page.context.html).toBe(sitePage(titles[page.url]));
+      expect(page.context.$('h1').text()).toBe(titles[page.url]);
+      expect(holdsDocument(page.context)).toBe(true);
+      releasePage(page.context);
+      expect(holdsDocument(page.context)).toBe(false);
+    }
+    expect(parkCounters()).toEqual({ parses: 6, outsideWindow: 3 });
   }, 60_000);
 });

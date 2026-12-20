@@ -182,40 +182,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   1 between the two runs of each build, through the timing rules. `a11y` did
   not move.
 
-**Render runs.** These verdicts can change only on runs with a render
-(`--render`); a run without one is scored as before. Scores use scoring
-model 8; `compare` reads a model-7 audit as measured differently, not as a
-regression:
-
-- **`perf-lcp-hints`** judges the LCP element the browser reported instead of
-  guessing it from the markup. A lazy LCP image fails even when a script
-  inserted it; an LCP image the initial HTML neither shows nor preloads
-  warns; one in the HTML with `fetchpriority="high"` passes without a
-  preload. The HTML's image URLs resolve against the URL that served the
-  page and its `<base href>`, so a page reached through a redirect (apex to
-  `www.`, `/blog` to `/blog/`) is not told its LCP image is missing, and a
-  `srcset` is read as browsers read it, so an image CDN URL with commas in
-  it (`w_800,c_fill`) matches. An image preload in the HTTP `Link` header
-  counts as one in the HTML.
-- **`perf-lazy-above-fold`** takes the LCP element as the hero: a lazy LCP
-  image fails wherever it sits in the source, and a lazy first image that is
-  not the LCP element warns instead of failing.
-- **`mobile-font-size`, `mobile-horizontal-scroll` and
-  `a11y-touch-targets`** (with `--mobile`, single page) judge the page as a
-  phone displays it. A page the phone shows zoomed out has its text and tap
-  targets measured at the size they appear, and the message names the
-  cause: no device-width viewport, or content wider than the screen on a
-  `width=device-width` viewport without `initial-scale=1`, which the phone
-  shrinks to fit. Horizontal scroll fails content wider than a device-width
-  layout, whether the phone scrolls it or zooms out to fit it. A page
-  without a device-width viewport passes it however wide its content is;
-  the viewport rules report that page.
-- **`a11y-axe-*`** can rise from pass to warn on violations an HTML check
-  also covers. Advisory, so no score moves, and no group fails where it did
-  not before.
-- **`cwv-lcp` and `cwv-cls`** keep their verdicts; the messages name the
-  element.
-
+- **Render runs.** These verdicts can change only on runs with a render
+  (`--render`); a run without one is scored as before. Scores use scoring model
+  8; `compare` reads a model-7 audit as measured differently, not as a
+  regression:
+  - **`perf-lcp-hints`** judges the LCP element the browser reported instead of
+    guessing it from the markup. A lazy LCP image fails even when a script
+    inserted it; an LCP image the initial HTML neither shows nor preloads warns;
+    one in the HTML with `fetchpriority="high"` passes without a preload. The
+    HTML's image URLs resolve against the URL that served the page and its
+    `<base href>`, so a page reached through a redirect (apex to `www.`, `/blog`
+    to `/blog/`) is not told its LCP image is missing, and a `srcset` is read as
+    browsers read it, so an image CDN URL with commas in it (`w_800,c_fill`)
+    matches. An image preload in the HTTP `Link` header counts as one in the
+    HTML.
+  - **`perf-lazy-above-fold`** takes the LCP element as the hero: a lazy LCP
+    image fails wherever it sits in the source, and a lazy first image that is
+    not the LCP element warns instead of failing.
+  - **`mobile-font-size`, `mobile-horizontal-scroll` and `a11y-touch-targets`**
+    (with `--mobile`, single page) judge the page as a phone displays it. A page
+    the phone shows zoomed out has its text and tap targets measured at the size
+    they appear, and the message names the cause: no device-width viewport, or
+    content wider than the screen on a `width=device-width` viewport without
+    `initial-scale=1`, which the phone shrinks to fit. Horizontal scroll fails
+    content wider than a device-width layout, whether the phone scrolls it or
+    zooms out to fit it. A page without a device-width viewport passes it
+    however wide its content is; the viewport rules report that page.
+  - **`a11y-axe-*`** can rise from pass to warn on violations an HTML check also
+    covers. Advisory, so no score moves, and no group fails where it did not
+    before.
+  - **`cwv-lcp` and `cwv-cls`** keep their verdicts; the messages name the
+    element.
 - **A crawl starts where its start URL lands.** A start URL that redirects to
   the `www.` form of its name, or from `http` to `https`, moves the crawl
   there: its links, robots.txt, `Crawl-delay` and sitemap. The page it lands

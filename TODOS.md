@@ -873,9 +873,12 @@ and a JSON report past V8's longest string. What is left:
   parsed again in the scoring worker; parse5 stays. On a local site of
   392 KB pages, 200 pages hold 38 MiB after the crawl instead of 1,481 MiB,
   and 1,000 pages finish where the code before ran out of memory.
-- **A crawl stops starting pages near the heap limit** (85% of
-  `heap_size_limit`) and scores what it fetched: `stoppedByMemory`, carried
-  like `stoppedByDeadline`.
+- **A crawl stops starting pages near the heap limit** and scores what it
+  fetched: `stoppedByMemory`, carried like `stoppedByDeadline`. The guard
+  reads V8's old generation against its own limit, keeps 0.3 MB per page
+  fetched for scoring's results, stops at 85%, and once one worker sees it
+  none starts another page. A process run with `--max-old-space-size=128`
+  stops, scores and writes its report (`small-heap.test.ts`).
 - **The site's own link checks have their own pool**, sized like the crawl's
   per-host limit, and run before scoring beside the external checks;
   `extras.crawl.phases` and `--verbose` give time and requests per phase.
@@ -886,14 +889,18 @@ and a JSON report past V8's longest string. What is left:
 **Left from that work**
 
 - **Rule results are now the larger share of what a crawl keeps per page**:
-  about 0.29 MB for a 400 KB page against 0.18 MB for the parked page
-  (414 results, 103 KB as JSON). About 2 GiB at 4,000 pages, inside the
-  default heap. Compacting passing results, or writing results per page to
-  SQLite, would change what the JSON report carries.
-- **The heap guard reads `used_heap_size`, garbage included.** Parked pages
-  leave each parsed document as garbage, and the heap peaked at 1.6 GiB with
-  86 MiB live on a 1,000-page crawl. A crawl whose garbage reached 85% of the
-  limit before a collection would stop early; not seen in the benchmark.
+  about 0.29 MB for a 400 KB page, against some 0.07 MB of V8 heap for the
+  parked page (its gzipped HTML, 0.1 MB, is a buffer outside the heap). The
+  guard reserves 0.3 MB a page for them. Compacting passing results, or
+  writing results per page to SQLite, would let a crawl go further, but
+  would change what the JSON report carries.
+- **The heap guard reads the old generation's current use, garbage
+  included.** Parked pages leave each parsed document as garbage: on a crawl
+  of 3,000 such pages the old generation read up to 840 MiB with 218 MiB
+  live after the last major collection. With 0.3 MB reserved per page, a
+  crawl of more than about 6,000 heavy pages could stop before it had to.
+  Reading the old generation after each major collection (a `gc`
+  PerformanceObserver) would fix it.
 
 **P3: found by QA, not fixed (pre-existing in 8.0.1)**
 

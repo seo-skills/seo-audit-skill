@@ -12,7 +12,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import { Crawler, HEAP_STOP_RATIO } from './crawler.js';
+import { Crawler, HEAP_STOP_RATIO, SCORING_BYTES_PER_PAGE } from './crawler.js';
+import { oldGenerationLimit, oldGenerationUsed, processOldGenerationLimit } from './heap.js';
 import { Auditor } from '../auditor.js';
 import { crawlWarnings as auditWarnings, MEMORY_STOP_NOTICE } from '../commands/audit.js';
 import { crawlWarnings } from '../commands/crawl.js';
@@ -50,15 +51,51 @@ afterAll(() => {
 
 afterEach(() => vi.restoreAllMocks());
 
-/** Make every heap reading say the heap is 90% full */
+/**
+ * Make the old generation read these shares of its limit, one per reading,
+ * the last one from then on. Returns how many readings were taken.
+ */
+function fakeOldGeneration(...shares: number[]): () => number {
+  const limit = processOldGenerationLimit();
+  const real = v8.getHeapSpaceStatistics();
+  let readings = 0;
+  vi.spyOn(v8, 'getHeapSpaceStatistics').mockImplementation(() => {
+    const share = shares[Math.min(readings++, shares.length - 1)];
+    return real.map((space) => ({ ...space, space_used_size: space.space_name === 'old_space' ? Math.ceil(limit * share) : 0 }));
+  });
+  return () => readings;
+}
+
+/** Make every heap reading say the old generation is 90% full */
 function fakeFullHeap(): void {
-  const real = v8.getHeapStatistics();
-  vi.spyOn(v8, 'getHeapStatistics').mockReturnValue({ ...real, used_heap_size: Math.ceil(real.heap_size_limit * 0.9) });
+  fakeOldGeneration(0.9);
 }
 
 describe('the heap guard', () => {
-  it('defaults to 85% of the heap limit', () => {
+  it('defaults to 85% of the old generation, with 0.3 MB kept for scoring each page', () => {
     expect(HEAP_STOP_RATIO).toBe(0.85);
+    expect(SCORING_BYTES_PER_PAGE).toBe(0.3 * 1024 * 1024);
+  });
+
+  it('reads the old generation against its own limit, not the whole heap', () => {
+    const MiB = 1024 * 1024;
+    // V8's default split: the young generation is 3/67 of the heap, at most 192 MiB
+    expect(oldGenerationLimit(4288 * MiB, '')).toBe(4096 * MiB);
+    expect(oldGenerationLimit(8384 * MiB, '')).toBe(8192 * MiB);
+    // --max-old-space-size names the old generation's limit; the young one is added on top
+    expect(oldGenerationLimit(320 * MiB, '--max-old-space-size=128')).toBe(128 * MiB);
+    expect(oldGenerationLimit(320 * MiB, '--max_old_space_size 128 --inspect')).toBe(128 * MiB);
+    // The command line comes after NODE_OPTIONS and wins
+    expect(oldGenerationLimit(448 * MiB, '--max-old-space-size=8192 --max-old-space-size=256')).toBe(256 * MiB);
+    // A flag the runtime did not apply cannot raise the limit past the heap
+    expect(oldGenerationLimit(4288 * MiB, '--max-old-space-size=16384')).toBe(4288 * MiB);
+    // Three semi-spaces of the size given
+    expect(oldGenerationLimit(176 * MiB, '--max-semi-space-size=16')).toBe(128 * MiB);
+    // The young generation's contents are left out of the reading
+    const spaces = v8.getHeapSpaceStatistics();
+    const young = spaces.filter((space) => space.space_name.startsWith('new_')).reduce((n, space) => n + space.space_used_size, 0);
+    const all = spaces.reduce((n, space) => n + space.space_used_size, 0);
+    expect(Math.abs(oldGenerationUsed() - (all - young))).toBeLessThan(16 * MiB);
   });
 
   it('stops starting pages past a lowered limit, after the start page, and counts what was left', async () => {
@@ -74,16 +111,11 @@ describe('the heap guard', () => {
 
   it('stops every worker on one reading over the line, though the next readings are under it', async () => {
     // A collection between two readings: one over the line, then the rest under
-    const real = v8.getHeapStatistics();
-    let readings = 0;
-    vi.spyOn(v8, 'getHeapStatistics').mockImplementation(() => ({
-      ...real,
-      used_heap_size: Math.ceil(real.heap_size_limit * (++readings === 1 ? 0.9 : 0.1)),
-    }));
+    const readings = fakeOldGeneration(0.9, 0.1);
     const crawler = new Crawler({ maxPages: 13, concurrency: 4, respectRobots: false });
     const pages = await crawler.crawl(`${base}/`);
     const report = crawler.getReport();
-    expect(readings).toBeGreaterThan(0);
+    expect(readings()).toBeGreaterThan(0);
     expect(pages.map((page) => page.url)).toEqual([`${base}/`]);
     expect(report.stoppedByMemory).toBe(true);
     expect(report.notFetched).toHaveLength(12);

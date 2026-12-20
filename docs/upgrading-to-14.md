@@ -64,6 +64,13 @@ login page. No result changed on the 269 pages both versions scored.
   held 38 MiB after the crawl instead of 1,481 MiB, and 1,000 pages finished
   where 13.0 ran out of memory after about 540. `seomator analyze` reads a
   stored crawl one page at a time the same way.
+- **The stop near the heap limit** reads V8's old generation, the part that
+  runs out, and keeps about 0.3 MB for each page fetched, which scoring holds
+  for its results until the report is written. It stops at 85% of the old
+  generation's limit, so with `--max-old-space-size=128` a crawl of small
+  pages stops after a couple of hundred and writes its report. To crawl
+  further, give Node more memory
+  (`NODE_OPTIONS=--max-old-space-size=8192`).
 - **The site's own link checks** (the status of every internal link target)
   run before scoring in a request pool of their own, sized like the crawl's
   per-host limit (`per_host_concurrency`), beside the external link checks.

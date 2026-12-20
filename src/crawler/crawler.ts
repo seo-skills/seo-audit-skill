@@ -13,12 +13,12 @@ import { netFetch } from '../net/fetch.js';
 import type { UrlFailure, UrlInfo, UrlService } from '../net/url-service.js';
 import { KeyOutcomes } from './key-outcomes.js';
 import { createHash } from 'node:crypto';
-import v8 from 'node:v8';
 import { isNoindex, isNofollow, isPaginatedPage, readCanonical } from '../indexability.js';
 import { shingleText } from '../site/near-duplicates.js';
 import { bodyText as visibleBodyText } from '../rules/content/utils/visible-text.js';
 import type { CodeCoverage } from '../render/coverage.js';
 import { parkPage } from './park.js';
+import { oldGenerationUsed, processOldGenerationLimit } from './heap.js';
 
 /**
  * Progress callback for reporting crawl status
@@ -162,9 +162,10 @@ export interface CrawlerOptions {
    */
   reservedChecks?: number;
   /**
-   * Stop starting pages once the used heap passes this share of Node's heap
-   * limit, and return what was fetched, rather than die mid-crawl with
-   * nothing to show. Default {@link HEAP_STOP_RATIO}; 1 or more turns it off.
+   * Stop starting pages once the old generation, with room kept for scoring
+   * each page fetched, passes this share of its limit, and return what was
+   * fetched, rather than die with nothing to show. Default
+   * {@link HEAP_STOP_RATIO}; 1 or more turns it off.
    */
   heapStopRatio?: number;
   /** Told when the crawl waits on a host: a rate limit or a Crawl-delay */
@@ -319,8 +320,19 @@ const ASSUMED_CHECK_MS = 300;
 const MAX_ADAPTIVE_DELAY_MS = 60_000;
 /** Consecutive failed pages (rate-limited or 5xx) before a host is given up */
 export const HOST_FAILURE_LIMIT = 10;
-/** Share of the heap limit past which a crawl stops starting pages */
+/**
+ * Share of the old generation's limit past which a crawl stops starting
+ * pages, counting what scoring will keep. The rest is left for scoring's
+ * working set (a few parsed pages at a time) and V8's own headroom.
+ */
 export const HEAP_STOP_RATIO = 0.85;
+/**
+ * Heap scoring keeps for each crawled page until the report is written: its
+ * rule results, some 400 of them, measured at 0.15 to 0.3 MB a page (the
+ * report itself is written in chunks). Reserved for every page fetched, so
+ * a crawl stops while scoring still has room for them all.
+ */
+export const SCORING_BYTES_PER_PAGE = 0.3 * 1024 * 1024;
 
 /** What a crawl could not do, for the run summary and the coverage line */
 export interface CrawlReport {
@@ -878,12 +890,17 @@ export class Crawler {
     this.notifyProgress();
   }
 
-  /** Whether the used heap has passed the share of the heap limit set by `heapStopRatio` */
+  /**
+   * Whether the old generation, with what scoring will keep for every page
+   * fetched or in flight, has passed `heapStopRatio` of its limit (see
+   * `heap.ts`). Scoring holds each page's rule results until the run ends,
+   * so the room it needs grows with the pages, not with the time left.
+   */
   private nearHeapLimit(): boolean {
     const ratio = this.options.heapStopRatio ?? HEAP_STOP_RATIO;
     if (ratio >= 1) return false;
-    const { used_heap_size, heap_size_limit } = v8.getHeapStatistics();
-    return used_heap_size >= heap_size_limit * ratio;
+    const pages = this.results.length + this.activeCount;
+    return oldGenerationUsed() + pages * SCORING_BYTES_PER_PAGE >= processOldGenerationLimit() * ratio;
   }
 
   /** Resolve when a page finishes (and may have queued links) or the run is cancelled */

@@ -9,8 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **A crawl stops starting pages near the heap limit.** Once the used heap
-  passes 85% of Node's limit, the crawl requests no new page, scores what it
+- **A crawl stops starting pages near the heap limit.** Once V8's old
+  generation, with about 0.3 MB kept for each page fetched (what scoring will
+  hold for its results), passes 85% of the old generation's limit
+  (`--max-old-space-size`), the crawl requests no new page, scores what it
   fetched and ends completed with gaps; the queued pages count as not
   fetched. `extras.crawl.stoppedByMemory` records it beside
   `stoppedByDeadline`, `audit` and `crawl` print a notice (lower `max_pages`,

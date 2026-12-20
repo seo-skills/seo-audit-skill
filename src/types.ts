@@ -815,9 +815,9 @@ export type RuleOptionValues = Readonly<Record<string, number | string | boolean
  * - `not-compared`: a cross-page check skipped this page on purpose
  *   (noindex, canonicalised elsewhere, paginated).
  * - `needs-render`: needs a browser render that this run did not do.
- * - `not-requested`: an optional reading this run did not ask for (the HTTP
- *   version, read only from a render). Unlike `needs-render`, the check had
- *   a heuristic stand-in that is no longer scored; nothing is missing.
+ * - `not-requested`: an optional reading this run did not ask for
+ *   (`perf-http2`, judged only on a rendered run). Unlike `needs-render`, the
+ *   check had a heuristic stand-in that is no longer scored; nothing is missing.
  * - `could-not-verify`: an outside resource could not be fetched reliably.
  * - `probe-failed`: the in-page script that measures it failed.
  * - `disabled`: turned off in the config.

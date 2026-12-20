@@ -888,8 +888,12 @@ export class Auditor {
       return { crawledPages, landing, robots, sitemapData, site };
     });
 
+    // A URL that redirected off the crawl's host landed on another site's
+    // page: counted in the coverage, never scored
+    const onSite = crawledPages.filter((page) => !page.offHost);
+
     // Enrich each crawled page context with shared data
-    for (const crawledPage of crawledPages) {
+    for (const crawledPage of onSite) {
       if (crawledPage.context) {
         this.applyRobots(crawledPage.context, robots);
         crawledPage.context.site = site;
@@ -904,11 +908,11 @@ export class Auditor {
 
     // The start page is found by its key. Its facts for the score cap are
     // read while scoring has its document open, not parsed again after
-    const start = crawledPages.find((page) => site.normalize(page.url) === site.entryUrl && !page.error && !page.redirectLoop);
+    const start = onSite.find((page) => site.normalize(page.url) === site.entryUrl && !page.error && !page.redirectLoop);
     let startFacts: PageFacts | undefined;
 
     // Aggregate results from all pages
-    const allCategoryResults = await this.auditPages(crawledPages, (page) => {
+    const allCategoryResults = await this.auditPages(onSite, (page) => {
       if (page === start) startFacts = readPageFacts(page.context);
     });
 
@@ -917,22 +921,23 @@ export class Auditor {
     // pages behind it, it moved the score by a point (see score-caps.ts).
     const timestamp = new Date().toISOString();
     const report = crawler.getReport();
-    const failed = crawledPages.filter((page) => page.error && !page.rateLimited).length;
+    const failed = onSite.filter((page) => page.error && !page.rateLimited).length;
     const finalUrls: Record<string, string> = {};
     for (const page of crawledPages) {
       const served = page.context?.finalUrl;
       if (served !== undefined && !page.redirectLoop) finalUrls[stripUserinfo(page.url)] = stripUserinfo(served);
     }
     const coverage = {
-      pages: crawledPages.map((p) => stripUserinfo(p.url)),
+      pages: onSite.map((p) => stripUserinfo(p.url)),
       detail: 'per-page' as const,
-      attempted: crawledPages.length + report.notFetched.length,
+      attempted: onSite.length + report.notFetched.length,
       // A loop was fetched and has no page: attempted, not measured
-      measured: crawledPages.filter((page) => !page.error && !page.redirectLoop).length,
+      measured: onSite.filter((page) => !page.error && !page.redirectLoop).length,
       rateLimited: report.rateLimitedPages.length,
       failed,
       notFetched: report.notFetched.length,
       ...((report.loops ?? 0) > 0 && { loops: report.loops }),
+      ...((report.offHost ?? 0) > 0 && { offHost: report.offHost, offHostSample: report.offHostSample ?? [] }),
       ...((report.robotsBlocked ?? 0) > 0 && {
         robotsBlocked: report.robotsBlocked,
         robotsBlockedSample: report.robotsBlockedSample ?? [],
@@ -956,7 +961,7 @@ export class Auditor {
       allCategoryResults,
       this.categoriesToAudit,
       timestamp,
-      crawledPages.length,
+      onSite.length,
       undefined,
       this.runOptions(true, maxPages, concurrency),
       coverage
@@ -966,7 +971,7 @@ export class Auditor {
     // A metric, not a rule: shown in reports, changes no score
     const linkScores = computeLinkScores(site);
     const resources = summarizeResources(
-      crawledPages.map((page) => ({ url: stripUserinfo(page.url), ledger: page.context?.resourceLedger, assets: page.context?.assets })),
+      onSite.map((page) => ({ url: stripUserinfo(page.url), ledger: page.context?.resourceLedger, assets: page.context?.assets })),
       { now: this.runStartedAt }
     );
     built.extras = {
@@ -1049,7 +1054,7 @@ export class Auditor {
    * @returns One CategoryResult per audited category
    */
   async auditPages(pages: CrawledPage[], afterPage?: (page: CrawledPage) => void): Promise<CategoryResult[]> {
-    const audited = pages.filter((page) => !page.error && !page.redirectLoop && page.context).map((page) => page.context);
+    const audited = pages.filter((page) => !page.error && !page.redirectLoop && !page.offHost && page.context).map((page) => page.context);
     // `seomator analyze` calls this outside a run: it gets a service of its
     // own, and the same network policy an audit of that site would have, so a
     // stored page linking to a private address cannot make this machine ask it
@@ -1095,7 +1100,7 @@ export class Auditor {
         // only the loop, so only the loop rule reads it
         if (crawledPage.redirectLoop) {
           perPage[index] = await this.runLoopRule(crawledPage.context);
-        } else if (!crawledPage.error) {
+        } else if (!crawledPage.error && !crawledPage.offHost) {
           openPage(crawledPage.context);
           try {
             perPage[index] = await this.runAllCategories(crawledPage.context);

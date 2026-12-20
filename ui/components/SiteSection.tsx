@@ -56,6 +56,9 @@ export function SiteSection({ result }: { result: AuditResult }) {
   const crawlNotes = [
     crawl?.startUrlWarning && `The ${crawl.startUrlWarning}.`,
     coverage?.loops ? `${coverage.loops} URL${coverage.loops === 1 ? ' redirects' : 's redirect'} in a loop; only the loop was scored.` : null,
+    coverage?.offHost
+      ? `${coverage.offHost} linked URL${coverage.offHost === 1 ? ' redirects' : 's redirect'} to another site; ${coverage.offHost === 1 ? 'that page was' : 'those pages were'} not scored.`
+      : null,
     coverage?.robotsBlocked
       ? `robots.txt kept the crawl from ${coverage.robotsBlocked} linked URL${coverage.robotsBlocked === 1 ? '' : 's'}.`
       : null,

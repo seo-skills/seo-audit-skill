@@ -344,6 +344,10 @@ export interface CrawlReport {
   robotsBlocked?: number;
   /** The first {@link ROBOTS_BLOCKED_SAMPLE} of them, in the order found, credentials removed */
   robotsBlockedSample?: string[];
+  /** Linked URLs whose redirects left the crawl's host: fetched, not scored */
+  offHost?: number;
+  /** The first {@link OFF_HOST_SAMPLE} of them, in crawl order, credentials removed */
+  offHostSample?: string[];
   /** Other linked forms of audited pages whose first response was checked */
   formChecks?: number;
   /** How many such forms there were */
@@ -352,6 +356,8 @@ export interface CrawlReport {
 
 /** How many robots-blocked URLs a report lists */
 export const ROBOTS_BLOCKED_SAMPLE = 50;
+/** How many off-host redirects a report lists */
+export const OFF_HOST_SAMPLE = 50;
 
 /** Per-host scheduling state */
 interface HostState {
@@ -415,6 +421,12 @@ export interface CrawledPage {
    * `redirect-loop` is run for it; it counts as attempted, not measured.
    */
   redirectLoop?: boolean;
+  /**
+   * The URL redirects off the crawl's host: the page it lands on is another
+   * site's. It is not rendered, scored or read for links; the context holds
+   * the redirect only.
+   */
+  offHost?: boolean;
 }
 
 /**
@@ -496,6 +508,8 @@ export class Crawler {
       loops: 0,
       robotsBlocked: 0,
       robotsBlockedSample: [],
+      offHost: 0,
+      offHostSample: [],
     };
   }
 
@@ -741,6 +755,9 @@ export class Crawler {
     // Counted from the results, where a loop that a working form of the same
     // page replaced no longer stands
     this.report.loops = this.results.filter((page) => page.redirectLoop).length;
+    const offHost = this.results.filter((page) => page.offHost);
+    this.report.offHost = offHost.length;
+    this.report.offHostSample = offHost.slice(0, OFF_HOST_SAMPLE).map((page) => stripUserinfo(page.url));
     for (const url of [...this.queue, ...this.annotated.filter((entry) => !this.visited.has(entry.key)).map((entry) => entry.form)]) {
       if (this.report.stoppedByDeadline || this.report.stoppedByMemory || this.hosts.get(this.hostOf(url))?.abandoned) {
         this.report.notFetched.push(url);
@@ -1111,8 +1128,26 @@ export class Crawler {
 
       // The start page answered: settle the crawl's origin, robots.txt and
       // Crawl-delay before any of its links is queued
+      const landed = fetchResult.finalUrl ?? fetchResult.redirectChain?.at(-1)?.url ?? url;
       if (isEntry && !this.landing) {
-        await this.settleOrigin(url, fetchResult.finalUrl ?? fetchResult.redirectChain?.at(-1)?.url ?? url);
+        await this.settleOrigin(url, landed);
+      }
+
+      // A URL whose redirects left the crawl's host lands on another site's
+      // page: the redirect is recorded, the page is not rendered, scored or
+      // read for links. The start page decides the crawl's host instead (see
+      // crawlLanding), so it is never one.
+      if (!isEntry && !this.isSameDomain(landed)) {
+        this.observeFetch(url, fetchResult, fetchResult.statusCode);
+        const context = this.createEmptyContext(url);
+        context.statusCode = fetchResult.statusCode;
+        context.headers = fetchResult.headers;
+        context.finalUrl = landed;
+        if (fetchResult.redirectChain) context.redirectChain = fetchResult.redirectChain;
+        const ok = fetchResult.statusCode >= 200 && fetchResult.statusCode < 300;
+        this.settle(key, { url, context, offHost: true }, ok, fetchResult.statusCode >= 400);
+        this.recordRedirectDiscovery(context);
+        return;
       }
 
       // Render in a browser if a renderer was provided: the form fetched,
@@ -1429,7 +1464,8 @@ export class Crawler {
       // only — no HTML is retained.
       pages.set(from, this.buildPageInfo(page));
 
-      if (page.error) continue;
+      // A page that redirected off the host is not the site's: no page, no links
+      if (page.error || page.offHost) continue;
       pageCount++;
 
       const targets = new Set<string>();
@@ -1619,16 +1655,21 @@ export class Crawler {
       }
     }
 
-    // Now that the fetch records the chain, every URL a redirect pointed AT was
-    // discovered by that redirect. The first entry is the URL originally
-    // requested — it was reached some other way (entry, link, sitemap), so
-    // skipping it keeps a page fetched without any redirect from claiming to
-    // have discovered itself.
-    if (context.redirectChain) {
-      for (const hop of context.redirectChain.slice(1)) {
-        if (!this.isHttpSameDomain(hop.url)) continue;
-        this.recordDiscoverySource(this.normalizeUrl(hop.url), 'redirect');
-      }
+    this.recordRedirectDiscovery(context);
+  }
+
+  /**
+   * Now that the fetch records the chain, every URL a redirect pointed AT was
+   * discovered by that redirect. The first entry is the URL originally
+   * requested — it was reached some other way (entry, link, sitemap), so
+   * skipping it keeps a page fetched without any redirect from claiming to
+   * have discovered itself.
+   */
+  private recordRedirectDiscovery(context: AuditContext): void {
+    if (!context.redirectChain) return;
+    for (const hop of context.redirectChain.slice(1)) {
+      if (!this.isHttpSameDomain(hop.url)) continue;
+      this.recordDiscoverySource(this.normalizeUrl(hop.url), 'redirect');
     }
   }
 
@@ -1862,15 +1903,26 @@ function observationOf(info: UrlInfo): UrlObservation {
  * fetches. Errored pages carry an empty context, so parsing them yields the
  * defaults with `statusCode: 0`.
  */
-export function buildSitePageInfo(page: Pick<CrawledPage, 'url' | 'context' | 'rateLimited' | 'redirectLoop'>, disallowed: boolean): SitePageInfo {
-  const { $, headers, statusCode } = page.context;
-
+export function buildSitePageInfo(
+  page: Pick<CrawledPage, 'url' | 'context' | 'rateLimited' | 'redirectLoop' | 'offHost'>,
+  disallowed: boolean
+): SitePageInfo {
   // A loop has no page. It keeps the status its first hop answered (a 3xx),
-  // never 0, which the sitemap rules read as a fetch that timed out
-  if (page.redirectLoop) {
+  // never 0, which the sitemap rules read as a fetch that timed out. A
+  // redirect off the host is kept the same way: the page is another site's
+  if (page.redirectLoop || page.offHost) {
     const statusCode = page.context.redirectChain?.[0]?.statusCode ?? 0;
-    return { statusCode, noindex: false, nofollow: false, disallowed, hreflangOut: {}, redirectLoop: true };
+    return {
+      statusCode,
+      noindex: false,
+      nofollow: false,
+      disallowed,
+      hreflangOut: {},
+      ...(page.redirectLoop ? { redirectLoop: true } : { offHost: true }),
+    };
   }
+
+  const { $, headers, statusCode } = page.context;
 
   const info: SitePageInfo = {
     statusCode,

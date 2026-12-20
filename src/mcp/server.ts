@@ -172,6 +172,10 @@ function summarize(outcome: RunOutcome) {
         ...(crawlStop(result, 'stoppedByDeadline') && { stoppedByDeadline: true }),
         ...(crawlStop(result, 'stoppedByMemory') && { stoppedByMemory: true }),
         ...(result.coverage.loops && { loops: result.coverage.loops }),
+        ...(result.coverage.offHost && {
+          offHost: result.coverage.offHost,
+          offHostSample: result.coverage.offHostSample ?? [],
+        }),
         ...(result.coverage.robotsBlocked && {
           robotsBlocked: result.coverage.robotsBlocked,
           robotsBlockedSample: result.coverage.robotsBlockedSample ?? [],

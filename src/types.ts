@@ -744,6 +744,12 @@ export interface SitePageInfo {
    * `statusCode` is the 3xx its first hop answered.
    */
   redirectLoop?: boolean;
+  /**
+   * The URL redirects off the crawl's host, so the page it lands on is not
+   * the site's and was not read. Its `statusCode` is the 3xx its first hop
+   * answered.
+   */
+  offHost?: boolean;
 }
 
 /**
@@ -1300,6 +1306,15 @@ export interface AuditCoverage {
    * `attempted` and not in `measured`, as a page that failed to load is.
    */
   loops?: number;
+  /**
+   * Linked URLs of the site whose redirects left the crawl's host. The page
+   * each lands on is another site's: it is not scored and its links are not
+   * followed, and it is not counted in `pages`, `attempted` or `measured`.
+   * Where each landed is in `finalUrls`.
+   */
+  offHost?: number;
+  /** The first 50 of those, in crawl order */
+  offHostSample?: string[];
   /** Internal URLs found as links and not crawled because robots.txt disallows them */
   robotsBlocked?: number;
   /** The first 50 of those, in the order the crawl found them */

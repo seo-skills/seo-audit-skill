@@ -78,6 +78,10 @@ export function crawlWarnings(report: CrawlReport, fetched: number): string[] {
   if (report.rateLimitedPages.length > 0) {
     warnings.push(`${pages(report.rateLimitedPages.length)} stayed rate-limited after their retries.`);
   }
+  if (report.offHost) {
+    const linked = report.offHost === 1 ? '1 linked URL redirects' : `${report.offHost} linked URLs redirect`;
+    warnings.push(`${linked} to another host; ${report.offHost === 1 ? 'that page was' : 'those pages were'} not kept.`);
+  }
   return warnings;
 }
 
@@ -136,12 +140,14 @@ export async function runCrawl(url: string, options: CrawlOptions): Promise<void
       process.stderr.write('\n');
     }
 
-    // Convert to stored pages
+    // Convert to stored pages. A URL that redirected off the host landed on
+    // another site's page, which is not kept
     for (const page of crawledPages) {
       if (page.error) {
         errorCount++;
         continue;
       }
+      if (page.offHost) continue;
 
       const storedPage: StoredPage = {
         url: page.url,

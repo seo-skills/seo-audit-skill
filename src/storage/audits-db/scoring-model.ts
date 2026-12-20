@@ -10,9 +10,15 @@
  *
  * An audit that does not record its model (stored before 7.0.0, before 5.0.0
  * for `analyze`, or before the run options were kept at all) reads as `null`
- * and is shown as "not recorded". It is never assigned a number. Next to an audit that does record
- * one it counts as a change, as it does in `compareRunProfiles()`; two
- * unrecorded neighbours cannot be told apart and do not.
+ * and is shown as "not recorded". It is never assigned a number. Next to an
+ * audit that does record one it counts as a change; two unrecorded neighbours
+ * cannot be told apart and do not.
+ *
+ * `compareRunProfiles()`, behind `seomator compare`, agrees only when both
+ * audits kept their run options. When either kept none (stored before 3.4.0)
+ * it calls the pair comparable, since an unknown profile is not a known
+ * difference, while `compare --trend` and the dashboard's trend chart and
+ * compare page mark a model change.
  *
  * Pure: imported by `ui/` as well as the CLI.
  */

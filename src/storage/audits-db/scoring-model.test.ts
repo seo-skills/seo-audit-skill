@@ -1,4 +1,6 @@
 import { describe, it, expect } from 'vitest';
+import type { AuditRunOptions } from '../../types.js';
+import { compareRunProfiles } from './run-profile.js';
 import {
   describeScoringModelChange,
   scoringModelChanges,
@@ -36,8 +38,20 @@ describe('scoring model changes along a history', () => {
   });
 
   it('counts an unrecorded model next to a recorded one as a change', () => {
-    // As compare does: "not recorded → 5" is a difference, not like-for-like
+    // As compare does when both audits kept their run options: "not recorded → 5"
     expect(scoringModelChanges(points(null, 5))).toEqual([{ index: 1, previous: null, current: 5 }]);
+  });
+
+  it('still marks the change where compare finds none, next to an audit that kept no run options', () => {
+    // compareRunProfiles() calls a pair comparable when either side has no
+    // run options at all (stored before 3.4.0): an unknown profile is not a
+    // known difference. The history marks the change all the same.
+    const recorded = { scoringVersion: 5 } as AuditRunOptions;
+    expect(compareRunProfiles(null, recorded)).toEqual([]);
+    expect(compareRunProfiles({} as AuditRunOptions, recorded)).toMatchObject([
+      { option: 'scoring model', previous: 'not recorded', current: '5', material: true },
+    ]);
+    expect(scoringModelChanges(points(null, 5))).toHaveLength(1);
   });
 
   it('cannot tell two unrecorded models apart, so does not mark them', () => {

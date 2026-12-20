@@ -144,7 +144,7 @@ reading. These can change:
   crawled as if absent; robots checks not measured`.
 - **A few more requests per crawl.** The other linked forms of a page are
   checked with one HEAD each (GET when HEAD fails), at most `max_pages` a
-  crawl, and spaced like page requests. Sitemap URLs the crawl did not reach
+  crawl, each request spaced like page requests. Sitemap URLs the crawl did not reach
   are checked the same way, at most 500 or `max_pages`. With a time limit,
   the crawl keeps part of it (never more than half) for these checks. The
   `Crawl-delay` estimate counts both, so it can be up to three times the

@@ -39,6 +39,12 @@ export interface UrlRequest {
   maxBytes?: number;
   /** This request's timeout in ms, instead of the service's; not part of the memo key */
   timeoutMs?: number;
+  /**
+   * Awaited before a status check's GET after its HEAD failed, so a caller
+   * that spaces its requests spaces that second one too; not part of the
+   * memo key
+   */
+  beforeFallback?: () => Promise<void>;
 }
 
 export interface UrlInfo {
@@ -201,10 +207,11 @@ export class UrlService {
    * What one exact URL answers first, without following a redirect: its
    * status, `Location` and headers. A status check (HEAD, confirmed with GET
    * when HEAD fails), asked once per run whoever asks: crawl link-form checks,
-   * sitemap checks and redirect walks share it.
+   * sitemap checks and redirect walks share it. `beforeFallback` is as in
+   * {@link UrlRequest}.
    */
-  firstHop(url: string, signal?: AbortSignal): Promise<UrlInfo> {
-    return this.get(url, { followRedirects: false }, signal);
+  firstHop(url: string, signal?: AbortSignal, beforeFallback?: () => Promise<void>): Promise<UrlInfo> {
+    return this.get(url, { followRedirects: false, ...(beforeFallback && { beforeFallback }) }, signal);
   }
 
   /**
@@ -357,6 +364,11 @@ export class UrlService {
     if (request.method === undefined && request.needBytes === undefined) {
       const head = await this.send(url, { ...request, method: 'HEAD' }, signal);
       if (head.status !== 0 && head.status < 400) return head;
+      if (request.beforeFallback) {
+        await request.beforeFallback();
+        throwIfAborted(this.options.signal);
+        throwIfAbandoned(signal);
+      }
       const get = await this.send(url, { ...request, method: 'GET' }, signal);
       return get.status === 0 ? head : get;
     }

@@ -35,6 +35,10 @@ let routes: Record<string, Route> = {};
 let sitemaps: Record<string, string> = {};
 let robots: { status: number; body: string } = { status: 404, body: '' };
 let log: string[] = [];
+/** When each line of `log` arrived */
+let stamps: number[] = [];
+/** Answer every HEAD with 405, as some servers do */
+let refuseHead = false;
 /** Hold this path's response until the time given */
 let holdUntil: { path: string; at: number } | null = null;
 
@@ -60,6 +64,8 @@ beforeAll(async () => {
   server = http.createServer(async (req, res) => {
     const path = req.url ?? '/';
     log.push(`${req.method} ${path}`);
+    stamps.push(Date.now());
+    if (refuseHead && req.method === 'HEAD') return void res.writeHead(405).end();
     if (holdUntil && holdUntil.path === path) {
       const wait = holdUntil.at - Date.now();
       if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
@@ -94,6 +100,8 @@ beforeEach(() => {
   sitemaps = {};
   robots = { status: 200, body: `User-agent: *\nAllow: /\nSitemap: ${base}/sitemap.xml\n` };
   log = [];
+  stamps = [];
+  refuseHead = false;
   holdUntil = null;
 });
 
@@ -233,6 +241,21 @@ describe('sitemap URLs the crawl did not reach', () => {
     expect(requestsFor('/busy/1')).toEqual([]);
     expect(result.coverage).toMatchObject({ sitemapEligible: 2, sitemapChecked: 0, sitemapNotChecked: 2 });
     expect(rule(result, 'crawl-sitemap-non-200')).toMatchObject({ status: 'not-measured', reason: 'could-not-verify' });
+  }, 30000);
+
+  it('spaces the GET a refused HEAD leads to like any other request', async () => {
+    refuseHead = true;
+    robots = { status: 200, body: `User-agent: *\nCrawl-delay: 1\nSitemap: ${base}/sitemap.xml\n` };
+    routes['/s1'] = {};
+    routes['/s2'] = {};
+    sitemaps['/sitemap.xml'] = urlset(['/s1', '/s2']);
+    await crawl(10);
+    const at = (line: string) => stamps[log.indexOf(line)];
+    for (const path of ['/s1', '/s2']) {
+      expect(requestsFor(path)).toEqual([`HEAD ${path}`, `GET ${path}`]);
+      // Crawl-delay: 1 holds between the two requests of one check
+      expect(at(`GET ${path}`) - at(`HEAD ${path}`), path).toBeGreaterThanOrEqual(950);
+    }
   }, 30000);
 
   it('asks nothing outside the crawl: another port, an excluded path, a disallowed path, another host', async () => {

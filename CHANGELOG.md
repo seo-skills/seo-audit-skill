@@ -139,8 +139,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   it ends on a 4xx or 5xx, no answer or a loop, the next linked form is
   fetched and audited instead when it answers 2xx. The other forms are each
   checked once (HEAD, GET when HEAD fails, first response only), at most
-  `max_pages` checks a crawl, spaced by `delay_ms`, `per_host_delay_ms` and
-  `Crawl-delay`. `links-broken-internal` and `links-redirect-chains` judge the
+  `max_pages` checks a crawl, each request (the GET too) spaced by
+  `delay_ms`, `per_host_delay_ms` and `Crawl-delay`. `links-broken-internal` and `links-redirect-chains` judge the
   form each page linked, so a broken `/b` beside a working `/b/` is reported
   in either discovery order. `redirect-type` and `redirect-broken` skip a
   redirect between two forms of one page. robots.txt is matched against the

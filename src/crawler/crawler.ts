@@ -1236,14 +1236,15 @@ export class Crawler {
           notChecked++;
           continue;
         }
-        await this.waitForTurn(url);
+        await this.waitForTurn(url, stop);
         if (outOfTime()) {
           notChecked++;
           continue;
         }
         let info: UrlInfo;
         try {
-          info = await service.firstHop(url, stop);
+          // A GET after a refused HEAD is a second request: it waits its turn too
+          info = await service.firstHop(url, stop, () => this.waitForTurn(url, stop));
         } catch (error) {
           rethrowIfAborted(error, this.options.signal);
           if (!stop?.aborted) throw error;
@@ -1659,8 +1660,8 @@ export class Crawler {
   /**
    * Sleep helper
    */
-  private sleep(ms: number): Promise<void> {
-    return waitUnlessAborted(ms, this.options.signal);
+  private sleep(ms: number, stop?: AbortSignal): Promise<void> {
+    return waitUnlessAborted(ms, this.options.signal, stop);
   }
 
   /**
@@ -1669,27 +1670,28 @@ export class Crawler {
    * The slot is reserved synchronously before the await, so concurrent workers
    * queue behind each other instead of all reading the same "last request"
    * timestamp and starting together — which is how a delay silently becomes
-   * no delay at concurrency > 1.
+   * no delay at concurrency > 1. `stop` ends the wait early (a status check
+   * at the time limit); the caller checks it after.
    */
-  private async waitForTurn(url: string): Promise<void> {
+  private async waitForTurn(url: string, stop?: AbortSignal): Promise<void> {
     const host = this.hostOf(url);
     const state = this.hostState(host);
     const delay = this.options.delayMs ?? 0;
     const crawlDelay = this.landing && host === new URL(this.landing.origin).host ? this.crawlDelayMs : 0;
     const hostDelay = Math.max(this.options.perHostDelayMs ?? 0, crawlDelay) + state.extraDelayMs;
 
-    if (delay > 0 || hostDelay > 0) await this.reserveSlot(host, delay, hostDelay);
+    if (delay > 0 || hostDelay > 0) await this.reserveSlot(host, delay, hostDelay, stop);
 
     // A pause set while this request waited for its slot (another page got a
     // 429) still applies: a reserved slot is not permission to ignore it.
-    while (state.pausedUntil > Date.now()) {
+    while (state.pausedUntil > Date.now() && !stop?.aborted) {
       throwIfAborted(this.options.signal);
-      await this.sleep(state.pausedUntil - Date.now());
+      await this.sleep(state.pausedUntil - Date.now(), stop);
     }
   }
 
   /** Reserve this request's start time, synchronously, then wait for it */
-  private async reserveSlot(host: string, delay: number, hostDelay: number): Promise<void> {
+  private async reserveSlot(host: string, delay: number, hostDelay: number, stop?: AbortSignal): Promise<void> {
     const now = Date.now();
     const nextAllowed = Math.max(
       now,
@@ -1701,7 +1703,7 @@ export class Crawler {
     this.nextHostSlot.set(host, nextAllowed + hostDelay);
 
     const wait = nextAllowed - now;
-    if (wait > 0) await this.sleep(wait);
+    if (wait > 0) await this.sleep(wait, stop);
     throwIfAborted(this.options.signal);
   }
 }

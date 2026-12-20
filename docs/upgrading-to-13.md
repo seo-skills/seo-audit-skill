@@ -40,7 +40,7 @@ judge (`not-applicable`) satisfies the gate.
 | `perf-js-file-size` | Scored; failed over 150 KB of inline JavaScript | Advisory, same bands | A gate still trips over 150 KB |
 | `security-hsts` | Warned on a page served over HTTP | Not measured there (`not-applicable`); HTTPS pages as before | None |
 | `security-x-content-type-options` | Scored; failed without `nosniff` | Advisory, same verdict | None: a gate still trips without `nosniff` |
-| `security-x-frame-options` | Scored; passed any CSP that mentioned `frame-ancestors` | Advisory; `frame-ancestors *` or a bare scheme fails, even next to `X-Frame-Options` | A gate can newly trip on a page that allows any site to frame it |
+| `security-x-frame-options` | Scored; passed any CSP that mentioned `frame-ancestors` | Advisory; `frame-ancestors *`, a wildcard host such as `https://*`, or a bare scheme fails, even next to `X-Frame-Options`; a restrictive `frame-ancestors` passes whatever `X-Frame-Options` says | A gate can newly trip on a page that allows any site to frame it |
 | `links-onclick` | Failed an `<a>` whose onclick navigates, whatever its href | An `<a>` with an href a crawler can follow passes | Trips on fewer pages |
 | `security-external-links` | Scored warning | Advisory warning | None |
 | `redirect-meta-refresh` | Failed an instant redirect (delay 0); warned on a delayed one | Warns on an instant redirect; fails a delayed redirect or a reload, up to 20 hours (72,000 s); matches `http-equiv` in any case | Stops tripping on instant redirects; newly trips on delayed redirects, reloading refreshes, and `Refresh` written with a capital |

@@ -24,12 +24,24 @@ function frameAncestorsPolicies(csp: string | undefined): string[][] {
 }
 
 /**
+ * A host source whose host is the bare wildcard: `*`, `https://*`,
+ * `http://*:443` or `*:*`, with at most a `/` after it. CSP's host-part `*`
+ * matches every host (CSP Level 3, "host-source" and "Does url match
+ * expression in origin with redirect count?",
+ * https://www.w3.org/TR/CSP3/#match-url-to-source-expression), so a port
+ * still leaves every site. A longer path is compared with the framing
+ * page's origin, whose path is `/`, so it is not counted here. Only `http`
+ * and `https` (or no scheme) match the pages that frame others.
+ */
+const ANY_HOST_SOURCE = /^(?:https?:\/\/)?\*(?::(?:\d+|\*))?\/?$/;
+
+/**
  * Whether a frame-ancestors source list lets any site frame the page: `*`,
- * or a bare scheme such as `https:`, which matches every origin on it (MDN,
- * CSP frame-ancestors).
+ * a bare scheme such as `https:`, which matches every origin on it (MDN,
+ * CSP frame-ancestors), or a wildcard host such as `https://*`.
  */
 function allowsAnyAncestor(sources: string[]): boolean {
-  return sources.some((source) => source === '*' || /^[a-z][a-z0-9+.-]*:$/.test(source));
+  return sources.some((source) => ANY_HOST_SOURCE.test(source) || /^[a-z][a-z0-9+.-]*:$/.test(source));
 }
 
 /**
@@ -97,6 +109,17 @@ export const xFrameRule = defineRule({
 
     // X-Frame-Options is present - validate its value
     const normalizedValue = xFrameOptions.toLowerCase().trim();
+
+    // A frame-ancestors that restricts framing decides: browsers then ignore
+    // X-Frame-Options (WHATWG HTML, "check a navigation response's adherence
+    // to `X-Frame-Options`"), so an obsolete or invalid value does no harm
+    if (restrictsFraming && !VALID_X_FRAME_OPTIONS.includes(normalizedValue)) {
+      return pass(
+        'security-x-frame-options',
+        `CSP frame-ancestors restricts framing, so browsers ignore the X-Frame-Options value "${xFrameOptions}"`,
+        { ...details, value: xFrameOptions }
+      );
+    }
 
     // Check for ALLOW-FROM which is deprecated and not widely supported
     if (normalizedValue.startsWith('allow-from')) {

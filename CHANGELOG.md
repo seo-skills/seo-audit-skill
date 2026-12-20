@@ -350,10 +350,12 @@ inside existing rules' `details`:
 - **`security-x-frame-options` is advisory, and `frame-ancestors *` no
   longer passes.** Clickjacking harms pages with actions a framed click
   could trigger, which one page does not show, and Lighthouse weighs its
-  clickjacking audit 0. The rule now reads the `frame-ancestors` sources: `*`
-  or a bare scheme such as `https:` lets any site frame the page and fails,
-  even next to `X-Frame-Options`, which browsers ignore when
-  `frame-ancestors` is set.
+  clickjacking audit 0. The rule now reads the `frame-ancestors` sources: `*`,
+  a wildcard host such as `https://*`, or a bare scheme such as `https:` lets
+  any site frame the page and fails, even next to `X-Frame-Options`, which
+  browsers ignore when `frame-ancestors` is set. For the same reason a
+  `frame-ancestors` that restricts framing passes, whatever
+  `X-Frame-Options` says.
 - **`links-onclick` passes an `<a>` whose `href` a crawler can follow,**
   whatever its `onclick` does: Google lists that exact pattern as a link it
   can parse. An `<a>` with no `href`, an empty one, `#` or `javascript:`,

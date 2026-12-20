@@ -87,6 +87,24 @@ describe('security-x-frame-options (advisory)', () => {
     }
   });
 
+  it('fails a wildcard host, which lets any site frame the page like *', async () => {
+    for (const csp of ['frame-ancestors https://*', "frame-ancestors 'self' http://*:443", 'frame-ancestors *:*', 'frame-ancestors https://*/']) {
+      expect((await run({ 'content-security-policy': csp })).status, csp).toBe('fail');
+    }
+    // A wildcard subdomain names one site
+    expect((await run({ 'content-security-policy': 'frame-ancestors https://*.example.com' })).status).toBe('pass');
+  });
+
+  it('passes a restrictive frame-ancestors whatever X-Frame-Options says, since browsers then ignore it', async () => {
+    for (const xfo of ['ALLOW-FROM https://partner.example', 'ALLOWALL', 'deny, sameorigin']) {
+      const result = await run({ 'content-security-policy': "frame-ancestors 'self'", 'x-frame-options': xfo });
+      expect(result.status, xfo).toBe('pass');
+    }
+    // Without frame-ancestors the header still counts
+    expect((await run({ 'x-frame-options': 'ALLOW-FROM https://partner.example' })).status).toBe('warn');
+    expect((await run({ 'x-frame-options': 'ALLOWALL' })).status).toBe('fail');
+  });
+
   it('still judges X-Frame-Options on its own', async () => {
     expect((await run({ 'x-frame-options': 'SAMEORIGIN' })).status).toBe('pass');
     expect((await run({})).status).toBe('fail');

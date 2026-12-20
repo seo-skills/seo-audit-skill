@@ -3,6 +3,7 @@ import {
   cacheLifetimeSeconds,
   decodedSize,
   isPrivateCache,
+  parseHttpDate,
   resourceFlags,
   sameSite,
   slowHttp1Origins,
@@ -59,6 +60,16 @@ describe('cacheLifetimeSeconds', () => {
 
   it('treats an Expires that is not a date as already expired', () => {
     expect(cacheLifetimeSeconds(asset({ headers: { expires: '0' } }), NOW)).toBe(0);
+    // A number of seconds is not an HTTP-date either (RFC 9111 §5.3), though
+    // a lenient date parser reads it as the year 3600
+    const date = 'Tue, 08 Dec 2026 00:00:00 GMT';
+    expect(cacheLifetimeSeconds(asset({ headers: { expires: '3600', date } }), NOW)).toBe(0);
+    expect(cacheLifetimeSeconds(asset({ headers: { expires: '-1', date } }), NOW)).toBe(0);
+  });
+
+  it('measures from the run when the Date header is not a date', () => {
+    const headers = { expires: 'Tue, 08 Dec 2026 01:00:00 GMT', date: 'yesterday' };
+    expect(cacheLifetimeSeconds(asset({ headers }), NOW)).toBe(3600);
   });
 
   it('gives no-store and no-cache a lifetime of 0, and no headers -1', () => {
@@ -69,6 +80,31 @@ describe('cacheLifetimeSeconds', () => {
 
   it('does not read s-maxage as max-age', () => {
     expect(cacheLifetimeSeconds(asset({ headers: { 'cache-control': 's-maxage=86400' } }))).toBe(-1);
+  });
+});
+
+describe('parseHttpDate', () => {
+  const instant = Date.UTC(1994, 10, 6, 8, 49, 37);
+
+  it('reads the three forms RFC 9110 names, all in UTC', () => {
+    expect(parseHttpDate('Sun, 06 Nov 1994 08:49:37 GMT')).toBe(instant);
+    expect(parseHttpDate('Sunday, 06-Nov-94 08:49:37 GMT', NOW)).toBe(instant);
+    expect(parseHttpDate('Sun Nov  6 08:49:37 1994')).toBe(instant);
+  });
+
+  it('allows any letter case and a one-digit day', () => {
+    expect(parseHttpDate('sun, 6 nov 1994 08:49:37 GMT')).toBe(instant);
+  });
+
+  it('reads a two-digit year more than 50 years ahead as the last century', () => {
+    expect(parseHttpDate('Monday, 01-Jan-76 00:00:00 GMT', NOW)).toBe(Date.UTC(2076, 0, 1));
+    expect(parseHttpDate('Friday, 01-Jan-77 00:00:00 GMT', NOW)).toBe(Date.UTC(1977, 0, 1));
+  });
+
+  it('refuses anything else', () => {
+    for (const value of ['0', '-1', '3600', '2026-12-08T00:00:00Z', 'Sun, 31 Feb 2027 00:00:00 GMT', 'Sun, 06 Nov 1994 25:00:00 GMT', '']) {
+      expect(parseHttpDate(value), value).toBeNull();
+    }
   });
 });
 

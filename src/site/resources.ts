@@ -72,13 +72,56 @@ function hasDirective(cacheControl: string, name: string): boolean {
   return new RegExp(`(?:^|,)\\s*${name}\\s*(?:[=,]|$)`, 'i').test(cacheControl);
 }
 
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+
+/**
+ * Read an HTTP-date (RFC 9110 §5.6.7): `Sun, 06 Nov 1994 08:49:37 GMT`, or
+ * one of the two older forms a recipient must still accept,
+ * `Sunday, 06-Nov-94 08:49:37 GMT` and `Sun Nov  6 08:49:37 1994`. Names may
+ * be in any case and the day may have one digit, as some servers send them.
+ * Anything else, such as `0`, `-1` or `3600`, is not a date.
+ *
+ * @param value - The header value
+ * @param now - For the older form's two-digit year: one more than 50 years
+ *   ahead is read as the last century (RFC 9110 §5.6.7)
+ * @returns Milliseconds since the epoch, or null when the value is not an HTTP-date
+ */
+export function parseHttpDate(value: string, now: number = Date.now()): number | null {
+  const text = value.trim();
+  let day: string, month: string, year: number, time: string;
+  let m: RegExpMatchArray | null;
+  if ((m = text.match(/^[a-z]{3}, (\d{1,2}) ([a-z]{3}) (\d{4}) (\d{2}:\d{2}:\d{2}) GMT$/i))) {
+    [, day, month, , time] = m;
+    year = parseInt(m[3], 10);
+  } else if ((m = text.match(/^[a-z]{6,9}, (\d{1,2})-([a-z]{3})-(\d{2}) (\d{2}:\d{2}:\d{2}) GMT$/i))) {
+    [, day, month, , time] = m;
+    const thisYear = new Date(now).getUTCFullYear();
+    year = Math.floor(thisYear / 100) * 100 + parseInt(m[3], 10);
+    if (year > thisYear + 50) year -= 100;
+  } else if ((m = text.match(/^[a-z]{3} ([a-z]{3}) {1,2}(\d{1,2}) (\d{2}:\d{2}:\d{2}) (\d{4})$/i))) {
+    [, month, day, time] = m;
+    year = parseInt(m[4], 10);
+  } else {
+    return null;
+  }
+
+  const monthIndex = MONTHS.indexOf(month.toLowerCase());
+  const dayOfMonth = parseInt(day, 10);
+  const [hour, minute, second] = time.split(':').map((n) => parseInt(n, 10));
+  if (monthIndex < 0 || hour > 23 || minute > 59 || second > 60) return null;
+  // A leap second is read as the second before it
+  const at = Date.UTC(year, monthIndex, dayOfMonth, hour, minute, Math.min(second, 59));
+  // No 31 February: the day must survive the round trip
+  return new Date(at).getUTCDate() === dayOfMonth ? at : null;
+}
+
 /**
  * How long, in seconds, a browser may reuse the response from its cache
  * without asking the server again (RFC 9111 §4.2.1): `max-age` when present
  * (it overrides `Expires`, §5.3), else `Expires` minus `Date` (or minus `now`
- * when the response carried no `Date`). `no-store` and `no-cache` give 0, an
- * `Expires` that is not a date gives 0 (§5.3: already expired), and -1 means
- * no lifetime was stated at all.
+ * when the response carried no valid `Date`). `no-store` and `no-cache` give
+ * 0, an `Expires` that is not an HTTP-date gives 0 (§5.3: already expired),
+ * and -1 means no lifetime was stated at all.
  *
  * @param asset - The response's kept headers
  * @param now - When the render ran, for an `Expires` without a `Date`
@@ -90,11 +133,10 @@ export function cacheLifetimeSeconds(asset: AssetInfo, now: number = Date.now())
   if (maxAge) return parseInt(maxAge[1], 10);
   const expires = asset.headers['expires'];
   if (expires === undefined) return -1;
-  const expiresAt = Date.parse(expires);
-  if (Number.isNaN(expiresAt)) return 0;
-  const dateAt = asset.headers['date'] ? Date.parse(asset.headers['date']) : NaN;
-  const base = Number.isNaN(dateAt) ? now : dateAt;
-  return Math.max(0, Math.floor((expiresAt - base) / 1000));
+  const expiresAt = parseHttpDate(expires, now);
+  if (expiresAt === null) return 0;
+  const dateAt = asset.headers['date'] ? parseHttpDate(asset.headers['date'], now) : null;
+  return Math.max(0, Math.floor((expiresAt - (dateAt ?? now)) / 1000));
 }
 
 /**

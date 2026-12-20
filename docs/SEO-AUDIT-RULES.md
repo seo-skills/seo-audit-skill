@@ -344,7 +344,7 @@ Core Web Vitals measurements and static performance optimization hints.
 - **Fix:** Use build tools (esbuild, terser, cssnano) to minify CSS and JavaScript
 
 #### perf-asset-cache-policy
-- **What it checks:** Static assets (stylesheets, scripts, images, fonts) seen during the rendered page load that cannot be reused from cache for 1 hour. The lifetime follows RFC 9111 §4.2.1: `Cache-Control` max-age when present (it overrides `Expires`), else `Expires` minus the response's `Date`; `no-store` and `no-cache` count as 0, and an `Expires` that is not a date as already expired. The message says how each listed file stated its lifetime. Not measured without `--cwv`, because per-asset headers come from the render
+- **What it checks:** Static assets (stylesheets, scripts, images, fonts) seen during the rendered page load that cannot be reused from cache for 1 hour. The lifetime follows RFC 9111 §4.2.1: `Cache-Control` max-age when present (it overrides `Expires`), else `Expires` minus the response's `Date`; `no-store` and `no-cache` count as 0, and an `Expires` that is not an HTTP-date (`0`, `-1`, or a number of seconds such as `3600`) as already expired. The message says how each listed file stated its lifetime. Not measured without `--cwv`, because per-asset headers come from the render
 - **Fix:** Serve static assets with `Cache-Control: max-age=3600` or longer (a year for content-hashed URLs)
 
 #### perf-asset-compression

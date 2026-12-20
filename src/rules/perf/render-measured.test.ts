@@ -97,6 +97,20 @@ describe('perf-lcp-hints with the measured LCP element', () => {
     expect((await lcpHintsRule.run(based)).status).toBe('pass');
   });
 
+  it('reads srcset candidates whose URLs hold commas, as image CDNs write them', async () => {
+    const cdn = 'https://res.cloudinary.com/demo/image/upload';
+    const html = `<html><body><img src="/s.jpg" srcset="${cdn}/w_400,c_fill/hero.jpg 400w, ${cdn}/w_800,c_fill/hero.jpg 800w" fetchpriority="high" alt=""></body></html>`;
+    const result = await lcpHintsRule.run(page(html, hero({ tag: 'img', fetchPriority: 'high' }, `${cdn}/w_800,c_fill/hero.jpg`)));
+    expect(result.status).toBe('pass');
+
+    // Candidates may also be separated by a bare comma after a descriptor
+    const tight = '<html><body><img src="/a.jpg" srcset="/a.jpg 1x,/hero.jpg 2x" fetchpriority="high" alt=""></body></html>';
+    expect((await lcpHintsRule.run(page(tight, hero({ tag: 'img', fetchPriority: 'high' }))))).toMatchObject({ status: 'pass' });
+
+    const preload = `<html><head><link rel="preload" as="image" imagesrcset="${cdn}/w_400,c_fill/bg.jpg 400w, ${cdn}/w_800,c_fill/bg.jpg 800w" fetchpriority="high"></head><body><div class="hero"></div></body></html>`;
+    expect((await lcpHintsRule.run(page(preload, hero({ tag: 'div' }, `${cdn}/w_800,c_fill/bg.jpg`)))).status).toBe('pass');
+  });
+
   it('passes a text LCP element: there is no image to prioritise', async () => {
     const result = await lcpHintsRule.run(
       page('<html><body><img src="/a.jpg" loading="lazy"><h1>Big headline</h1></body></html>', {

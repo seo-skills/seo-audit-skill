@@ -136,13 +136,38 @@ function absolute(url: string, base: string): string | null {
   }
 }
 
-/** Every URL in a srcset, without its width or density descriptor */
+/**
+ * Every URL in a srcset, without its width or density descriptor. Parsed as
+ * WHATWG HTML's "parse a srcset attribute" does: a URL runs to the next
+ * whitespace and keeps any comma inside it (image CDNs write
+ * `w_800,c_fill`); a comma ends a candidate only at the end of a URL or
+ * after its descriptor.
+ */
 function srcsetUrls(srcset: string | undefined): string[] {
   if (!srcset) return [];
-  return srcset
-    .split(',')
-    .map((candidate) => candidate.trim().split(/\s+/)[0])
-    .filter(Boolean);
+  const urls: string[] = [];
+  let at = 0;
+  while (at < srcset.length) {
+    // Separators before the candidate
+    while (at < srcset.length && /[\s,]/.test(srcset[at])) at++;
+    const start = at;
+    while (at < srcset.length && !/\s/.test(srcset[at])) at++;
+    let url = srcset.slice(start, at);
+    if (url.endsWith(',')) {
+      // A comma at the end of the URL ends the candidate, which has no descriptor
+      url = url.replace(/,+$/, '');
+    } else {
+      // Skip the descriptor, up to a comma outside parentheses
+      let depth = 0;
+      while (at < srcset.length && (srcset[at] !== ',' || depth > 0)) {
+        if (srcset[at] === '(') depth++;
+        else if (srcset[at] === ')') depth = Math.max(0, depth - 1);
+        at++;
+      }
+    }
+    if (url) urls.push(url);
+  }
+  return urls;
 }
 
 /**

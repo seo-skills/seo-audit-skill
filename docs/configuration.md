@@ -162,8 +162,9 @@ such URL for its first response after the pages, and
   URLs: 12 of 120` (the link-form checks before them read `checking link
   forms: 3 of 31`).
 - **The time limit.** With `max_duration_s` (or `--max-duration`) set, the
-  crawl keeps part of the limit for the checks. When the limit stops them
-  before the cap, `crawl-sitemap-non-200` reports `could-not-verify` unless a
+  crawl keeps part of the limit for the checks. A check still under way at
+  the limit, such as one waiting out a 429's `Retry-After`, is stopped and
+  counted as not checked. When the limit stops them before the cap, `crawl-sitemap-non-200` reports `could-not-verify` unless a
   check already found an error, `crawl-noindex-in-sitemap` does the same
   unless it already found a noindex, and `audit` says how many were left.
 - **Nothing to check.** When no listed URL is one the crawl would request,

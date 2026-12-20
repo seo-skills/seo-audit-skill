@@ -170,9 +170,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   also reports a checked URL whose 2xx answer names another canonical in its
   `Link` header. The checked URLs are not pages: they are not scored and
   stay orphans. A crawl with a time limit keeps part of it, at most half,
-  for these and the link-form checks, and the `Crawl-delay` estimate (CLI
-  notice, dashboard, MCP `crawl-too-slow`) counts both. A single-page audit
-  checks none.
+  for these and the link-form checks, and stops a check still under way at
+  the limit (one waiting out a 429, say), which counts as not checked. The
+  `Crawl-delay` estimate (CLI notice, dashboard, MCP `crawl-too-slow`) counts
+  both. A single-page audit checks none.
 - **`crawl-noindex-in-sitemap` reads the sitemap URLs a crawl checked.** A
   sitemap URL the crawl did not reach, whose checked first answer was a 2xx
   with `X-Robots-Tag: noindex` or `none` for every crawler or for

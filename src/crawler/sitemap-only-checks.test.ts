@@ -192,23 +192,47 @@ describe('sitemap URLs the crawl did not reach', () => {
     sitemaps['/sitemap.xml'] = urlset(['/slow/0', '/slow/1', '/slow/2', '/slow/3', '/slow/4']);
     const limitMs = 3000;
     const startedAt = Date.now();
-    // The first check is answered only once the limit has passed
+    // The first check is answered only once the limit has passed: it is
+    // stopped there, and counts as not checked
     holdUntil = { path: '/slow/0', at: startedAt + limitMs + 200 };
     const result = await new Auditor({ measureCwv: false, externalLinks: { enabled: false }, maxDurationMs: limitMs })
       .auditWithCrawl(`${base}/`, 10, 1);
 
     expect(result.crawledPages).toBe(2);
-    expect(result.coverage).toMatchObject({ sitemapEligible: 5, sitemapChecked: 1, sitemapNotChecked: 4 });
+    expect(result.coverage).toMatchObject({ sitemapEligible: 5, sitemapChecked: 0, sitemapNotChecked: 5 });
     const status = rule(result, 'crawl-sitemap-non-200');
     expect(status).toMatchObject({ status: 'not-measured', reason: 'could-not-verify' });
     const gate = evaluateGate(result, { failUnder: 0, overrides: { 'crawl-sitemap-non-200': { fail_ci: true } } });
     expect(gate.unevaluated.map((u) => u.ruleId)).toEqual(['crawl-sitemap-non-200']);
-    expect(coverageLine(result)).toBe('Sitemap: checked 1 of 5 URLs the crawl did not reach (4 not checked before the time limit)');
+    expect(coverageLine(result)).toBe('Sitemap: checked 0 of 5 URLs the crawl did not reach (5 not checked before the time limit)');
     // The noindex reading of the same checks cannot vouch for the URLs nobody asked either
     expect(rule(result, 'crawl-noindex-in-sitemap')).toMatchObject({ status: 'not-measured', reason: 'could-not-verify' });
     expect(crawlWarnings(result, 0)).toContain(
-      'Sitemap: checked 1 of 5 URLs before the time limit; raise --max-duration (MCP: maxDurationS) or set check_sitemap_urls = false.'
+      'Sitemap: checked 0 of 5 URLs before the time limit; raise --max-duration (MCP: maxDurationS) or set check_sitemap_urls = false.'
     );
+  }, 30000);
+
+  it('stops a check waiting out a 429 at the time limit, and counts it as not checked', async () => {
+    for (const i of [0, 1]) routes[`/busy/${i}`] = { status: 429, headers: { 'retry-after': '10' } };
+    sitemaps['/sitemap.xml'] = urlset(['/busy/0', '/busy/1']);
+    const limitMs = 3000;
+    const startedAt = Date.now();
+    let checksEndedAt = 0;
+    const result = await new Auditor({
+      measureCwv: false,
+      externalLinks: { enabled: false },
+      maxDurationMs: limitMs,
+      onStatusChecks: (progress) => {
+        if (progress.kind === 'sitemap-urls' && progress.done) checksEndedAt = Date.now();
+      },
+    }).auditWithCrawl(`${base}/`, 10, 1);
+    // Without the stop, the retries alone run 30 s past the 429
+    expect(checksEndedAt - startedAt).toBeLessThan(limitMs + 2000);
+    // One status check (HEAD, then GET), never retried; the second never asked
+    expect(requestsFor('/busy/0')).toEqual(['HEAD /busy/0', 'GET /busy/0']);
+    expect(requestsFor('/busy/1')).toEqual([]);
+    expect(result.coverage).toMatchObject({ sitemapEligible: 2, sitemapChecked: 0, sitemapNotChecked: 2 });
+    expect(rule(result, 'crawl-sitemap-non-200')).toMatchObject({ status: 'not-measured', reason: 'could-not-verify' });
   }, 30000);
 
   it('asks nothing outside the crawl: another port, an excluded path, a disallowed path, another host', async () => {

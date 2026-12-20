@@ -1192,7 +1192,9 @@ export class Crawler {
    * one: every URL counts as not checked): a HEAD, confirmed
    * with GET when the HEAD fails. Each request waits its turn like a page
    * fetch, so Crawl-delay and the per-host delay space them too. Stops
-   * starting requests at `deadline` (default: the crawl's time limit).
+   * starting requests at `deadline` (default: the crawl's time limit), and
+   * stops a check still under way there (a 429 being waited out): it counts
+   * as not checked.
    *
    * A check that got no answer is kept with its failure: it means "could not
    * verify", never "broken".
@@ -1210,6 +1212,7 @@ export class Crawler {
     const service = this.options.urlService;
     if (!service) return { observed, notChecked: urls.length };
     const deadline = options.deadline ?? this.options.deadline;
+    const stop = deadline === undefined ? undefined : AbortSignal.timeout(Math.max(0, deadline - Date.now()));
     let next = 0;
     let notChecked = 0;
     const outOfTime = () => deadline !== undefined && Date.now() >= deadline;
@@ -1238,7 +1241,16 @@ export class Crawler {
           notChecked++;
           continue;
         }
-        observed.set(url, observationOf(await service.firstHop(url)));
+        let info: UrlInfo;
+        try {
+          info = await service.firstHop(url, stop);
+        } catch (error) {
+          rethrowIfAborted(error, this.options.signal);
+          if (!stop?.aborted) throw error;
+          notChecked++;
+          continue;
+        }
+        observed.set(url, observationOf(info));
         report(false);
       }
     };

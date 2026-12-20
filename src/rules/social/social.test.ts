@@ -124,6 +124,17 @@ describe('Social Rules', () => {
       expect(result.status).toBe('pass');
     });
 
+    it('reads og:url from <head> only, as social-og-url does', async () => {
+      const context = createContext(
+        `<html><head><title>T</title><link rel="canonical" href="https://example.com/p"></head>` +
+          `<body><meta property="og:url" content="https://example.com/p"><p>x</p></body></html>`,
+        'https://example.com/p'
+      );
+      const result = await ogUrlCanonicalRule.run(context);
+      expect(result.status).toBe('fail');
+      expect(result.details?.hasOgUrl).toBe(false);
+    });
+
     it('should warn when neither og:url nor canonical exists', async () => {
       const context = createContext('<html><head></head></html>');
       const result = await ogUrlCanonicalRule.run(context);

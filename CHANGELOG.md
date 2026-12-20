@@ -10,8 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **`social-tags-in-body`**, an advisory rule: it names `og:*` and
-  `twitter:*` tags written in `<body>`, or after something closed `<head>`
-  early, where share previews do not read them. Reported, never scored.
+  `twitter:*` tags written in `<body>`, where share previews do not read
+  them. A tag written in `<head>` after something closed it early is not
+  listed; `htmlval-invalid-head` reports that break. Reported, never scored.
 - **A not-measured reason for readings a run did not ask for:
   `not-requested`.** It means nothing to find in this run, like
   `not-applicable`. `perf-http2` uses it without `--render`.
@@ -133,7 +134,8 @@ Rule verdicts changed in this release, so scores use scoring model 6.
 - **`links-localhost`** matches a link's host and port, not words in its path.
 - **`links-anchor-text`** reads an image link's alt text as the link's text.
 - **`social-og-url-canonical`** resolves a relative canonical against the page
-  before comparing it with `og:url`.
+  before comparing it with `og:url`, and reads `og:url` only where
+  `social-og-url` does, so an `og:url` written in `<body>` is missing.
 - **`a11y-button-name`** names a submit, button or reset input by its `value`,
   and passes a submit or reset input with no `value`, which the browser labels
   "Submit" or "Reset" itself. A `type="button"` input with no value still

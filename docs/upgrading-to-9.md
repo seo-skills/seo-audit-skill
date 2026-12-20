@@ -31,17 +31,21 @@ a gate. These can:
 | `links-localhost` | Failed "localhost" or "127.0.0.1" anywhere in a URL | Matches the host and port only | Stops failing on words in a path |
 | `a11y-aria-valid` | Failed every `doc-*` and `graphics-*` role | Accepts the DPUB-ARIA and Graphics ARIA roles; `doc-biblioentry` and `doc-endnote` still fail as deprecated | Stops failing publishing markup and SVG icons |
 | `crawl-canonical-redirect` | Failed a canonical on a server that refuses HEAD; warned on a page with no canonical | Asks again with GET; a page with no canonical is not measured (not applicable) | Stops failing HEAD-refusing servers |
-| `social-og-url-canonical` | Failed a relative canonical | Resolves it against the page first | Stops failing relative canonicals |
+| `social-og-url-canonical` | Failed a relative canonical; read `og:url` anywhere in the document | Resolves the canonical against the page first; counts `og:url` only where `social-og-url` does | Stops failing relative canonicals. **Can start failing**: an `og:url` written in `<body>` is now missing |
 | `core-canonical-conflicting` | Failed a relative HTML canonical against an absolute Link header for the same URL | Resolves both against the page first | Stops failing that pair |
 | `core-canonical-outside-head` | Failed a canonical written in `<head>` after an element that closes it | Fails only a canonical written in `<body>`; the other is `htmlval-invalid-head`'s | Stops failing for a head break alone |
 | `content-meta-in-body` | Failed tags moved by a head break, a canonical in `<body>`, and `og:*`/`twitter:*` tags in `<body>` | Fails `<meta>`, `<title>` and icon links written in `<body>`, other than share tags | Stops failing for those three; a description or robots meta in `<body>` still fails |
-| `social-og-title`, `social-og-description`, `social-og-image`, `social-og-url`, `social-twitter-card` | A tag anywhere in the document counted | Only a tag written in `<head>`, before anything closes it, counts | **Can start failing**: a tag written in `<body>` is now missing |
+| `social-og-title`, `social-og-description`, `social-og-image`, `social-og-url`, `social-twitter-card` | A tag anywhere in the document counted | Only a tag written in `<head>`, or between `</head>` and `<body>`, counts. One written after something closed the head early still counts, with a note | **Can start failing**: a tag written in `<body>` is now missing |
 | `htmlval-invalid-head` | Warned on a short list of body elements | Allows only the eight head elements; fails when a canonical or hreflang tag comes after the break (a robots meta tag there only warns: Google reads robots meta tags in `<body>` too) | **Can start failing** |
 | `perf-http2` | Warned without `--render` | Not measured without `--render`, reason `not-requested` | Still exits 0, and now lists the rule in `gate.skipped` and on stderr: `fail_ci rule perf-http2 not evaluated: this run did not render; add --render`. With `--render`, unchanged. A render that was asked for and failed exits 1 |
 
-For the two that can start failing, look at the page source: something in
-`<head>` that only belongs in `<body>` (an `<img>`, an `<iframe>`, a `<div>`,
-stray text) closes the head early, and every tag after it is read as body,
+Three rows can start failing. The share-tag rules and
+`social-og-url-canonical` fail when a tag is written in `<body>`: move it into
+`<head>`. `social-tags-in-body` names each one and its line.
+
+`htmlval-invalid-head` fails when something in `<head>` that only belongs in
+`<body>` (an `<img>`, an `<iframe>`, a `<div>`, stray text) closes the head
+early before a canonical or hreflang tag. Every tag after it is read as body,
 by browsers and by search engines. Move it below `</head>`, or move the tags
 above it. `htmlval-invalid-head` names the element and its line.
 
@@ -83,7 +87,7 @@ now notes, so they leave the `core` average; where the other core rules
 average below 100, `core` drops a little. `perf` drops the same way on a run
 without `--render`, where `perf-http2` used to pass and is now not measured.
 The overall score is not hurt by this on its own: on a test set of 27 sites
-it rose on 4 and stayed the same on 23.
+it rose by 1 on 5 and stayed the same on 22.
 
 ## Behaviour that changed without breaking anything
 

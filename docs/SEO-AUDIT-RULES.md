@@ -1245,14 +1245,14 @@ Validates Open Graph, Twitter Cards, and social sharing metadata.
 | `social-twitter-attribute` | Twitter Card Attribute | 1 (advisory) | warn | `twitter:*` declared with `property=` instead of `name=` |
 | `social-duplicate-og` | Unique Share Title and Description | 3 (advisory) | warn | Crawl: `og:title` or `og:description` shared with other indexable pages |
 | `social-og-url` | Open Graph URL | 1 | warn/fail | `og:url` tag in `<head>` with an absolute http(s) URL. Missing or empty fails; any other URL, or a `name=` declaration, warns |
-| `social-og-url-canonical` | Open Graph URL Matches Canonical | 1 | warn/fail | `og:url` matches the canonical URL, resolved against the page. A mismatch, or a canonical with no `og:url`, fails; `og:url` alone, or neither, warns |
+| `social-og-url-canonical` | Open Graph URL Matches Canonical | 1 | warn/fail | `og:url` in `<head>` matches the canonical URL, resolved against the page. A mismatch, or a canonical with no `og:url`, fails; `og:url` alone, or neither, warns |
 | `social-twitter-card` | Twitter Card | 1 | warn/fail | `twitter:card` tag in `<head>` with a known type (summary, summary_large_image, app, player). Missing or empty fails; an unknown type warns |
 | `social-share-buttons` | Social Share Buttons | 1 | warn | Checks for social sharing buttons |
 | `social-profiles` | Social Profile Links | 1 | warn | Checks for links to social media profiles |
-| `social-tags-in-body` | Share Tags Written in Body | 1 (advisory) | warn | `og:*` and `twitter:*` tags written in `<body>`, or after something closed `<head>` early, where share previews do not read them |
+| `social-tags-in-body` | Share Tags Written in Body | 1 (advisory) | warn | `og:*` and `twitter:*` tags written in `<body>`, where share previews do not read them |
 
 #### social-og-title / social-og-description / social-og-image
-- **What it checks:** Each tag must exist in `<head>` with non-empty content; a missing or empty tag fails. Only tags written in the head source count, up to anything that closes `<head>` early: share previews do not read `<body>`, so a tag there is missing (the message says so, and `social-tags-in-body` names it). A tag declared with `name=` (for example `<meta name="og:title">`) instead of `property=` is still found, and warns. `og:image` must be an absolute http(s) URL; any other value warns.
+- **What it checks:** Each tag must exist in `<head>` with non-empty content; a missing or empty tag fails. Only tags written in the head source count, including any written between `</head>` and `<body>`, which the parser still puts in `<head>`: share previews do not read `<body>`, so a tag there is missing (the message says so, and `social-tags-in-body` names it). A tag written in `<head>` after something closed it early still counts, with `details.afterHeadBreak`; `htmlval-invalid-head` reports the break. A tag declared with `name=` (for example `<meta name="og:title">`) instead of `property=` is still found, and warns. `og:image` must be an absolute http(s) URL; any other value warns.
 - **Fix:** Add `<meta property="og:title">`, `og:description`, and `og:image` (1200x630px) for social sharing.
 
 #### social-og-image-size
@@ -1268,7 +1268,7 @@ Validates Open Graph, Twitter Cards, and social sharing metadata.
 - **Fix:** One tag per property, `name=` for Twitter tags, and share text written for each page.
 
 #### social-og-url / social-og-url-canonical
-- **What it checks:** `social-og-url` applies the same presence, `name=` and absolute-URL checks as `og:image`. `social-og-url-canonical` resolves a relative canonical against the page, then compares `og:url` with it after lowercasing the host and dropping a trailing slash: a mismatch, or a canonical with no `og:url`, fails; `og:url` with no canonical, or neither tag, warns.
+- **What it checks:** `social-og-url` applies the same presence, `name=` and absolute-URL checks as `og:image`. `social-og-url-canonical` reads `og:url` where `social-og-url` does, resolves a relative canonical against the page, then compares `og:url` with it after lowercasing the host and dropping a trailing slash: a mismatch, or a canonical with no `og:url`, fails; `og:url` with no canonical, or neither tag, warns.
 - **Fix:** Set `og:url` to match the canonical URL exactly.
 
 #### social-twitter-card
@@ -1276,7 +1276,7 @@ Validates Open Graph, Twitter Cards, and social sharing metadata.
 - **Fix:** Add `<meta name="twitter:card" content="summary_large_image">`.
 
 #### social-tags-in-body
-- **What it checks:** `og:*` and `twitter:*` meta tags written in `<body>`, or in `<head>` after something closed it early, which a browser parses as body. Share previews read only the head, so these tags are not seen. Not measured on a page with no share tags. Advisory
+- **What it checks:** `og:*` and `twitter:*` meta tags written in `<body>`. Share previews read only the head, so these tags are not seen. A tag written in `<head>` after something closed it early is not listed: the share-tag rules still count it, and `htmlval-invalid-head` reports the break. Not measured on a page with no share tags. Advisory
 - **Fix:** Move the `og:*` and `twitter:*` tags from `<body>` into `<head>`.
 
 #### social-share-buttons

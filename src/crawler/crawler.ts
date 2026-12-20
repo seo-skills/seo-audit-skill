@@ -204,7 +204,8 @@ export interface CrawlLanding {
 /**
  * Whether a crawl that started at `requested` and landed on `landed` moves
  * to the landing origin: only between a name and its `www.` form, and from
- * http to https, never the other way and never to another port.
+ * http to https, never the other way and never to another port. A trailing
+ * dot (`example.com.`, the fully qualified form) names the same host.
  */
 export function adoptsLanding(requested: string, landed: string): boolean {
   let from: URL;
@@ -218,7 +219,7 @@ export function adoptsLanding(requested: string, landed: string): boolean {
   if (from.origin === to.origin) return true;
   const upgrade = from.protocol === to.protocol || (from.protocol === 'http:' && to.protocol === 'https:');
   if (!upgrade || from.port !== to.port) return false;
-  const bare = (host: string) => host.toLowerCase().replace(/^www\./, '');
+  const bare = (host: string) => host.toLowerCase().replace(/\.$/, '').replace(/^www\./, '');
   return bare(from.hostname) === bare(to.hostname);
 }
 

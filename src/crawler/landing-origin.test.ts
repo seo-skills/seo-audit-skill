@@ -120,6 +120,9 @@ describe('which origin a start URL lands on', () => {
     expect(adoptsLanding('https://a.github.io/', 'https://b.github.io/')).toBe(false);
     expect(adoptsLanding('https://example.com/', 'https://shop.example.com/')).toBe(false);
     expect(adoptsLanding('http://example.com:8080/', 'https://example.com/')).toBe(false);
+    // A fully qualified name ends in a dot and names the same host
+    expect(adoptsLanding('https://example.com./', 'https://example.com/')).toBe(true);
+    expect(adoptsLanding('http://example.com/', 'https://www.example.com./')).toBe(true);
   });
 
   it('says where to look when it stays put', () => {

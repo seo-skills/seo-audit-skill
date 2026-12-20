@@ -163,34 +163,45 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
   | Rule | Pages that warn | Pages that pass |
   |---|---:|---:|
-  | `perf-private-static-cache` | 58 (6 sites) | 22 |
+  | `perf-private-static-cache` | 0 | 80 |
   | `perf-preconnect-unused` | 31 (4 sites) | 49 |
+
+  Every file these pages load with `Cache-Control: private` comes from
+  another site (tag managers, ad and analytics services), which
+  `perf-private-static-cache` leaves out, so it passes on all 80. On the live
+  runs it warns on the 2 test pages whose own files are sent `private`.
 
   On the live runs (31 pages):
 
   | Rule | Pages that moved | How |
   |---|---:|---|
   | `perf-http2` | 21 | warn to pass: the files arrived over HTTP/2 (10 pages), or over HTTP/1.1 from a local host (11); the old check warned for want of an `alt-svc` header |
-  | `perf-minify-css` | 20 | not measured to measured: 10 pass, and 10 warn on one shared stylesheet that minifying would shrink by 7 to 17 KB; the old check could not size files sent without `content-length` |
+  | `perf-minify-css` | 20 | not measured to pass: the old check could not size files sent without `content-length`; the one stylesheet with removable text arrives compressed, so minifying it would save under 2 KiB of the bytes downloaded |
   | `perf-minify-js` | 6 | not measured to pass, the same way |
   | `perf-asset-compression` | 1 | not measured to pass: files sent without `content-length` are sized now |
-  | `perf-download-weight` (new) | | warns on 2 pages: one downloads 4,281 KiB, the test page 5,633 KiB with a 3 MB script |
+  | `perf-download-weight` (new) | | warns on 2 pages: one downloads 4,447 KiB, the test page 5,633 KiB with a 3 MB script |
 
   `perf-asset-cache-policy`, `perf-image-encoding`,
-  `images-oversized-delivery`, `js-failed-requests` and the three
-  `redirect-resource-*` rules did not move on either set of runs.
+  `images-oversized-delivery` and the three `redirect-resource-*` rules did
+  not move on either set of runs. `js-failed-requests` did not move on the
+  recorded pages; on one live site it failed on one page more with this
+  release, for a prefetch request the page aborted, which comes and goes
+  between runs.
 
   **Gates.** The runs used `fail_under = 70` and `fail_ci` on the 9 rules this
   release changes that the previous code also has. No exit code changed, on
-  the recorded sites or the live ones, and no rule failed on a different page.
-  On both live sites `perf-minify-css` left the gate's "not evaluated" list:
-  the old code could not measure it there. `fail_ci` on the three new rules
-  changed no gate: they warn at most.
+  the recorded sites or the live ones. On the recorded sites no rule failed
+  on a different page; on one live site `js-failed-requests` failed on 10
+  pages instead of 9, the aborted request above. On both live sites
+  `perf-minify-css` left the gate's "not evaluated" list: the old code could
+  not measure it there. `fail_ci` on the three new rules changed no gate:
+  they warn at most.
 
-  **Scores.** The overall score was unchanged on all 8 recorded sites and on
-  the live runs. On the live runs `perf` rose by 1 on one site and fell by 2
-  on the other, where a stylesheet is now found unminified and the server
-  also answered more slowly during the second run.
+  **Scores.** The overall score was unchanged on all 8 recorded sites. On the
+  live runs `perf` rose by 2 on one site and by 1 on the other, as
+  `perf-http2` passes and files the old code could not size are measured; the
+  overall score rose by 1 on the second, and was unchanged on the first and
+  on the test site.
 
 **Render runs.** These verdicts can change only on runs with a render; a run
 without one is scored as before. Scores use scoring model 9; `compare` reads

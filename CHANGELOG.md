@@ -194,7 +194,8 @@ regression:
   page and its `<base href>`, so a page reached through a redirect (apex to
   `www.`, `/blog` to `/blog/`) is not told its LCP image is missing, and a
   `srcset` is read as browsers read it, so an image CDN URL with commas in
-  it (`w_800,c_fill`) matches.
+  it (`w_800,c_fill`) matches. An image preload in the HTTP `Link` header
+  counts as one in the HTML.
 - **`perf-lazy-above-fold`** takes the LCP element as the hero: a lazy LCP
   image fails wherever it sits in the source, and a lazy first image that is
   not the LCP element warns instead of failing.

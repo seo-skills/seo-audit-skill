@@ -1,6 +1,7 @@
 import type { AuditContext, RuleResult } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
-import { baseUrlOf } from '../../crawler/url-filter.js';
+import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
+import { linkHeaderLinks } from '../../indexability.js';
 
 interface LcpCandidate {
   type: 'image' | 'background' | 'video-poster';
@@ -172,8 +173,9 @@ function srcsetUrls(srcset: string | undefined): string[] {
 
 /**
  * Where the initial HTML names the LCP resource: in an image, picture source
- * or video poster the parser sees, or in an image preload. A resource named
- * in neither is found only once a script or a stylesheet runs.
+ * or video poster the parser sees, or in an image preload, in the HTML or in
+ * the HTTP `Link` header that came with it. A resource named in none of them
+ * is found only once a script or a stylesheet runs.
  * (web.dev, "Optimize LCP": the LCP resource should be discoverable from the
  * HTML source.)
  */
@@ -187,10 +189,10 @@ function findInHtml(context: AuditContext, resourceUrl: string): { inMarkup: boo
   // matched by the part it kept
   const cut = resourceUrl.endsWith('…') ? resourceUrl.slice(0, -1) : null;
   const target = cut ?? absolute(resourceUrl, base);
-  const matches = (urls: Array<string | undefined>): boolean =>
+  const matches = (urls: Array<string | undefined>, against = base): boolean =>
     urls.some((url) => {
       if (url === undefined || url === '') return false;
-      const resolved = absolute(url, base);
+      const resolved = absolute(url, against);
       return resolved !== null && (cut !== null ? resolved.startsWith(cut) : resolved === target);
     });
 
@@ -204,16 +206,24 @@ function findInHtml(context: AuditContext, resourceUrl: string): { inMarkup: boo
     return undefined;
   });
 
-  // null: no preload for it; otherwise whether the preload asks for high priority
+  // null: no preload for it; otherwise whether a preload asks for high priority
   let preloadHigh: boolean | null = null;
+  const preloaded = (fetchPriority: string | undefined): void => {
+    preloadHigh = preloadHigh === true || (fetchPriority ?? '').toLowerCase() === 'high';
+  };
   $('link[rel~="preload"][as="image"]').each((_, el) => {
     const $el = $(el);
-    if (matches([$el.attr('href'), ...srcsetUrls($el.attr('imagesrcset'))])) {
-      preloadHigh = ($el.attr('fetchpriority') ?? '').toLowerCase() === 'high';
-      return false;
-    }
-    return undefined;
+    if (matches([$el.attr('href'), ...srcsetUrls($el.attr('imagesrcset'))])) preloaded($el.attr('fetchpriority'));
   });
+  // A Link header's target resolves against the URL of the response, not
+  // the document's <base href> (RFC 8288, section 3.2)
+  for (const link of linkHeaderLinks(context.headers['link'])) {
+    const rel = (link.params['rel'] ?? '').toLowerCase().split(/\s+/);
+    if (!rel.includes('preload') || (link.params['as'] ?? '').toLowerCase() !== 'image') continue;
+    if (matches([link.target, ...srcsetUrls(link.params['imagesrcset'])], finalUrlOf(context))) {
+      preloaded(link.params['fetchpriority']);
+    }
+  }
   return { inMarkup, preloadHigh };
 }
 

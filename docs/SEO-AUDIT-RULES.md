@@ -306,7 +306,7 @@ Core Web Vitals measurements and static performance optimization hints.
 - **Fix:** Remove `loading="lazy"` from above-fold images; add `fetchpriority="high"` to hero image
 
 #### perf-lcp-hints
-- **What it checks:** With a render, the LCP element as the browser reported it (tag, `loading`, `fetchpriority`, the image it loaded): a lazy LCP image fails; an LCP image that the initial HTML neither shows nor preloads warns, because the browser finds it only after a script or stylesheet runs; one without `fetchpriority="high"` (on the image or its preload) warns. A text LCP element or an inline `data:` image passes. Without a render it guesses the LCP image from hero and banner markup or the first image, and asks for a preload and `fetchpriority="high"`.
+- **What it checks:** With a render, the LCP element as the browser reported it (tag, `loading`, `fetchpriority`, the image it loaded): a lazy LCP image fails; an LCP image that the initial HTML neither shows nor preloads warns, because the browser finds it only after a script or stylesheet runs; one without `fetchpriority="high"` (on the image or its preload) warns. A preload counts in the HTML (`<link rel="preload" as="image">`, `href` or `imagesrcset`) or in the HTTP `Link` header. The HTML's URLs resolve against the URL that served the page and its `<base href>`, a header's against the URL that served the page. A text LCP element or an inline `data:` image passes. Without a render it guesses the LCP image from hero and banner markup or the first image, and asks for a preload and `fetchpriority="high"`.
 - **Fix:** Put the LCP image in the HTML as an `<img>` (or preload it), never lazy-load it, and give it `fetchpriority="high"`
 
 #### perf-lcp-subparts

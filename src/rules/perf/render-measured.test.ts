@@ -119,6 +119,36 @@ describe('perf-lcp-hints with the measured LCP element', () => {
     expect(result.details).toMatchObject({ inInitialHtml: true });
   });
 
+  it('reads image preloads in the HTTP Link header', async () => {
+    const background = hero({ tag: 'div' }, 'https://www.example.com/blog/hero.jpg');
+    const html = '<html><head><base href="/media/"></head><body><div class="hero"></div></body></html>';
+    const served = (link: string) =>
+      createTestContext(html, {
+        url: 'https://www.example.com/blog/',
+        baseUrl: 'https://www.example.com/media/',
+        headers: { link },
+        cwv: background,
+      });
+    // The target resolves against the URL of the response, not the document's <base href>
+    const high = await lcpHintsRule.run(served('<hero.jpg>; rel=preload; as=image; fetchpriority=high, </app.css>; rel=preload; as=style'));
+    expect(high.status).toBe('pass');
+    expect(high.details).toMatchObject({ inInitialHtml: false, preloaded: true });
+
+    const plain = await lcpHintsRule.run(served('</blog/hero.jpg>; rel="preload"; as="image"'));
+    expect(plain.status).toBe('warn');
+    expect(plain.message).toContain('fetchpriority="high"');
+
+    const cdn = await lcpHintsRule.run(
+      served('</x.jpg>; rel=preload; as=image; imagesrcset="/blog/w_400,c_fill/a.jpg 400w, /blog/hero.jpg 800w"; fetchpriority=high')
+    );
+    expect(cdn.status).toBe('pass');
+
+    // A preload of something else, or of the image as another type, does not count
+    for (const link of ['<hero.jpg>; rel=prefetch; as=image', '<hero.jpg>; rel=preload; as=fetch']) {
+      expect((await lcpHintsRule.run(served(link))).message, link).toContain('not in the initial HTML');
+    }
+  });
+
   it('passes a text LCP element: there is no image to prioritise', async () => {
     const result = await lcpHintsRule.run(
       page('<html><body><img src="/a.jpg" loading="lazy"><h1>Big headline</h1></body></html>', {

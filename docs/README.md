@@ -34,7 +34,9 @@ to run your first audit and compare two of them.
 | Find out what a rule checks and how to fix it | [SEO audit rules](./SEO-AUDIT-RULES.md) |
 | Work on the desktop app | [Run and package the desktop app](./ELECTRON-APP.md) |
 | Understand where audits are stored and how `compare` reads them | [Storage](./STORAGE-ARCHITECTURE.md) |
-| Upgrade from 12.x, and see which CI gates and scores change | [Upgrading to 13.0](./upgrading-to-13.md) |
+| Upgrade from 13.x, and see which CI gates and scores change | [Upgrading to 14.0](./upgrading-to-14.md) |
+| Upgrade from 12.x, and see which CI gates and scores change | [Upgrading to 14.0](./upgrading-to-14.md) | The large-crawl changes in 14.0 (pages kept gzipped until scoring, a stop near the heap limit, the site's own link-check pool, redirects to another site left unscored, crawls stored one page per line), which CI gates they move, and how to take a new baseline. |
+| [Upgrading to 13.0](./upgrading-to-13.md) |
 | Upgrade from 11.x, and see which CI gates and scores change | [Upgrading to 12.0](./upgrading-to-12.md) |
 | Upgrade from 10.x, and see which CI gates and scores change | [Upgrading to 11.0](./upgrading-to-11.md) |
 | Upgrade from 9.x, and see which CI gates and scores change | [Upgrading to 10.0](./upgrading-to-10.md) |

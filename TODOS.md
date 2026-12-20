@@ -866,21 +866,34 @@ top-level array, privacy and terms links with accents or in Portuguese and
 Turkish, `mobile-horizontal-scroll` on images with `srcset`, `-m` up to 10,000,
 and a JSON report past V8's longest string. What is left:
 
-**P1: needs the release stack rebased onto main first**
+**Done (2026-12-20)**
 
-- **Every page's parsed DOM is kept until scoring ends**, about 9 MB per
-  400 KB page; 1,772 pages needed 14 GB. Park each page after crawl discovery
-  (gzipped HTML, about 0.2 MB) and parse it again in the scoring worker. Keep
-  parse5: the head-source rules rely on its browser-like tree repair.
-- **Stop starting pages near the heap limit** and score what was fetched, the
-  way `stoppedByDeadline` already does.
-- **The site's own link checks share the external-link pool** (5 slots) and
-  per-host slots (2), so they queue behind each other; see the crawl QA note
-  above. Give them their own pool and report time and requests per phase.
-- **A page that redirects off the crawled host is still audited.**
-- `seomator crawl` keeps every page's HTML in one JSON file that `analyze`
-  reads with one `JSON.parse`, so it hits the same string limit past about
-  1,300 heavy pages. Store one page per line or in SQLite.
+- **Every page's parsed DOM was kept until scoring ended.** A crawled page is
+  now parked once the crawl has read it (gzipped HTML, about 0.2 MB) and
+  parsed again in the scoring worker; parse5 stays. On a local site of
+  392 KB pages, 200 pages hold 38 MiB after the crawl instead of 1,481 MiB,
+  and 1,000 pages finish where the code before ran out of memory.
+- **A crawl stops starting pages near the heap limit** (85% of
+  `heap_size_limit`) and scores what it fetched: `stoppedByMemory`, carried
+  like `stoppedByDeadline`.
+- **The site's own link checks have their own pool**, sized like the crawl's
+  per-host limit, and run before scoring beside the external checks;
+  `extras.crawl.phases` and `--verbose` give time and requests per phase.
+- **A page that redirects off the crawled host is not scored** (`coverage.offHost`).
+- **`seomator crawl` stores one page per line** (`.jsonl`), and `analyze`
+  reads it page by page; `.json` crawls are still read.
+
+**Left from that work**
+
+- **Rule results are now the larger share of what a crawl keeps per page**:
+  about 0.29 MB for a 400 KB page against 0.18 MB for the parked page
+  (414 results, 103 KB as JSON). About 2 GiB at 4,000 pages, inside the
+  default heap. Compacting passing results, or writing results per page to
+  SQLite, would change what the JSON report carries.
+- **The heap guard reads `used_heap_size`, garbage included.** Parked pages
+  leave each parsed document as garbage, and the heap peaked at 1.6 GiB with
+  86 MiB live on a 1,000-page crawl. A crawl whose garbage reached 85% of the
+  limit before a collection would stop early; not seen in the benchmark.
 
 **P3: found by QA, not fixed (pre-existing in 8.0.1)**
 

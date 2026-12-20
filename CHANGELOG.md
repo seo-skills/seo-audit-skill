@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Desktop audits record the engine version.** The desktop app's main
+  process runs from `dist-electron/main/`, where the version lookup found no
+  `package.json`, so every desktop audit was stored, compared and shown as
+  engine 0.0.0. The version is now stamped into that bundle at build time;
+  the CLI still reads `package.json`.
+
 ## [8.1.1] - 2026-12-20
 
 ### Changed

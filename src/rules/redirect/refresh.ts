@@ -28,32 +28,81 @@ export interface Refresh {
  */
 export const MAX_TIMED_REFRESH_SECONDS = 72_000;
 
-/** ASCII whitespace as WHATWG defines it: tab, line feed, form feed, carriage return and space; not a no-break space */
-const WS = '[\\t\\n\\f\\r ]';
+/**
+ * Only the start of a value is read. A real refresh is a delay and a URL;
+ * the cap keeps a page that sends megabytes there from costing more.
+ */
+export const MAX_REFRESH_CHARS = 4096;
 
-const REFRESH_SYNTAX = new RegExp(`^${WS}*(\\d*)(?:\\.[\\d.]*)?(?:(?:${WS}*[;,]|${WS})${WS}*(.*))?$`, 's');
-const URL_PREFIX = new RegExp(`^url${WS}*=${WS}*`, 'i');
+/** ASCII whitespace as WHATWG defines it: tab, line feed, form feed, carriage return and space; not a no-break space */
+function isAsciiWhitespace(code: number): boolean {
+  return code === 0x09 || code === 0x0a || code === 0x0c || code === 0x0d || code === 0x20;
+}
+
+function isDigit(code: number): boolean {
+  return code >= 0x30 && code <= 0x39;
+}
 
 /**
- * Read a refresh value the way the shared declarative refresh steps do:
- * leading digits are the delay (a fraction is ignored), then `;`, `,` or
- * ASCII whitespace, an optional `url=`, and the URL, cut at a closing quote
- * when it opens with one. A value that does not start with a number (or a
- * `.`) is ignored by browsers, so it is null here. The URL is trimmed of
- * the C0 controls and spaces the URL parser strips; an empty one reloads
- * the page, as the document's own URL.
+ * Read a refresh value the way the shared declarative refresh steps do, in
+ * one pass: leading digits are the delay (a fraction is ignored), then `;`,
+ * `,` or ASCII whitespace, an optional `url=`, and the URL, cut at a closing
+ * quote when it opens with one. A value that does not start with a number
+ * (or a `.`) is ignored by browsers, so it is null here, as is one whose
+ * delay is followed by anything else. The URL is trimmed of the C0 controls
+ * and spaces the URL parser strips; an empty one reloads the page, as the
+ * document's own URL.
  */
 export function parseRefresh(content: string): Refresh | null {
-  const match = content.match(REFRESH_SYNTAX);
-  if (!match || (match[1] === '' && !new RegExp(`^${WS}*\\.`).test(content))) return null;
-  const delay = match[1] === '' ? 0 : parseInt(match[1], 10);
-  let target = (match[2] ?? '').replace(URL_PREFIX, '');
-  const quote = target[0];
-  if (quote === '"' || quote === "'") {
-    const end = target.indexOf(quote, 1);
-    target = end === -1 ? target.slice(1) : target.slice(1, end);
+  const input = content.slice(0, MAX_REFRESH_CHARS);
+  const end = input.length;
+  let at = 0;
+  const skipWhitespace = () => {
+    while (at < end && isAsciiWhitespace(input.charCodeAt(at))) at++;
+  };
+
+  skipWhitespace();
+  const digitsFrom = at;
+  while (at < end && isDigit(input.charCodeAt(at))) at++;
+  if (at === digitsFrom && input[at] !== '.') return null;
+  const delay = at === digitsFrom ? 0 : parseInt(input.slice(digitsFrom, at), 10);
+  // A fraction: digits and dots, ignored
+  while (at < end && (isDigit(input.charCodeAt(at)) || input[at] === '.')) at++;
+
+  if (at < end) {
+    if (input[at] !== ';' && input[at] !== ',' && !isAsciiWhitespace(input.charCodeAt(at))) return null;
+    skipWhitespace();
+    if (input[at] === ';' || input[at] === ',') at++;
+    skipWhitespace();
   }
-  target = target.replace(/^[\u0000- ]+|[\u0000- ]+$/g, '');
+
+  // An optional `url`, whitespace, `=`, whitespace. Without the `=`, the
+  // value from the `u` on is the URL, as written.
+  let target: string;
+  let quoted = true;
+  if (input.slice(at, at + 3).toLowerCase() === 'url') {
+    let next = at + 3;
+    while (next < end && isAsciiWhitespace(input.charCodeAt(next))) next++;
+    if (input[next] === '=') {
+      at = next + 1;
+      skipWhitespace();
+    } else {
+      quoted = false;
+    }
+  }
+  target = input.slice(at);
+  const quote = target[0];
+  if (quoted && (quote === '"' || quote === "'")) {
+    const close = target.indexOf(quote, 1);
+    target = close === -1 ? target.slice(1) : target.slice(1, close);
+  }
+
+  // Leading and trailing C0 controls and spaces, as the URL parser drops them
+  let from = 0;
+  let to = target.length;
+  while (from < to && target.charCodeAt(from) <= 0x20) from++;
+  while (to > from && target.charCodeAt(to - 1) <= 0x20) to--;
+  target = target.slice(from, to);
   return target ? { delay, targetUrl: target } : { delay };
 }
 

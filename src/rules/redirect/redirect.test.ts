@@ -7,7 +7,7 @@ import { resourceRedirectRule } from './resource.js';
 import { mixedContentRule } from '../security/mixed-content.js';
 import { createTestContext } from '../test-context.js';
 import { metaRefreshRule } from './meta-refresh.js';
-import { parseRefresh } from './refresh.js';
+import { parseRefresh, MAX_REFRESH_CHARS } from './refresh.js';
 import { httpRefreshRule } from './http-refresh.js';
 import type { AssetInfo } from '../../types.js';
 
@@ -303,6 +303,27 @@ describe('parseRefresh', () => {
     expect(parseRefresh('.5;url=/a')).toEqual({ delay: 0, targetUrl: '/a' });
     expect(parseRefresh('5;url=')).toEqual({ delay: 5 });
     expect(parseRefresh('url=/a')).toBeNull();
+  });
+
+  it('reads a long run of spaces or control characters in linear time', () => {
+    const run = ' '.repeat(200_000);
+    const values = [
+      // A quoted URL keeps the run, between two other characters
+      `0; url='a${run}x'`,
+      `0;a${'\u0001'.repeat(200_000)}x`,
+      `${run}x`,
+      `5${run}x`,
+      `0;url=${run}`,
+    ];
+    const started = performance.now();
+    for (const value of values) parseRefresh(value);
+    expect(performance.now() - started).toBeLessThan(100);
+  });
+
+  it(`reads only the first ${MAX_REFRESH_CHARS} characters`, () => {
+    const long = parseRefresh(`0;url=/${'a'.repeat(10_000)}`);
+    expect(long?.delay).toBe(0);
+    expect(long?.targetUrl?.length).toBe(MAX_REFRESH_CHARS - '0;url='.length);
   });
 
   it('skips only ASCII whitespace, not a no-break space', () => {

@@ -367,9 +367,11 @@ inside existing rules' `details`:
   permanent redirect, though a server-side one is preferred. A redirect
   after a delay now fails, where it warned: Google treats it as temporary,
   and WCAG lists a timed redirect as a Level A failure (F40). A refresh with
-  no URL reloads the page and fails (F41). `http-equiv` is matched in any
+  no URL reloads the page and fails (F41). Past 72,000 seconds (20 hours)
+  neither failure applies, as in WCAG's test procedures and axe-core: such a
+  reload passes and such a redirect warns. `http-equiv` is matched in any
   letter case, so `Refresh` is no longer missed, and `content` is read as
-  browsers read it.
+  browsers read it, skipping only ASCII whitespace.
 - **A page with no Open Graph tags gets one finding.** `social-og-title`
   fails with "No Open Graph tags in `<head>`", and `social-og-description`,
   `social-og-image` and `social-og-url` are not measured (`not-applicable`),

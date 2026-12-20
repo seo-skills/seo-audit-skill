@@ -1520,7 +1520,7 @@ Validates redirect implementation, types, and common redirect issues.
 
 | Rule ID | Name | Weight | Severity | Description |
 |---------|------|-------:|----------|-------------|
-| `redirect-meta-refresh` | No Meta Refresh Redirect | 15 | warn/fail | `<meta http-equiv="refresh">` in any letter case: an instant redirect warns; a delayed redirect or a reload fails |
+| `redirect-meta-refresh` | No Meta Refresh Redirect | 15 | warn/fail | `<meta http-equiv="refresh">` in any letter case: an instant redirect warns; a delayed redirect or a reload fails, unless due after more than 20 hours |
 | `redirect-javascript` | No JavaScript Redirects | 12 | warn | Detects JavaScript-based redirects |
 | `redirect-http-refresh` | No HTTP Refresh Header | 10 | fail | Detects Refresh HTTP header redirects |
 | `redirect-loop` | No Redirect Loops | 15 | fail | Detects circular redirect chains |
@@ -1533,7 +1533,7 @@ Validates redirect implementation, types, and common redirect issues.
 | `redirect-resource-chain` | No Resource Redirect Chains | 8 | warn | Page resources resolve through multi-hop redirect chains (requires render; not measured without --cwv) |
 
 #### redirect-meta-refresh
-- **What it checks:** The first `<meta http-equiv="refresh">`, matched in any letter case, read as browsers read its `content` (a delay, then `;`, `,` or a space, then an optional `url=`). An instant redirect (delay 0 with a URL) warns: Google treats it as a permanent redirect, though a server-side one is preferred. A redirect after a delay fails: Google treats it as temporary, and WCAG 2.2 F40 lists a timed redirect as a Level A failure. A refresh without a URL reloads the page and fails (WCAG F41). Content that does not start with a delay is ignored by browsers and passes.
+- **What it checks:** The first `<meta http-equiv="refresh">`, matched in any letter case, read as browsers read its `content` (a delay, then `;`, `,` or ASCII whitespace, then an optional `url=`; a no-break space is not whitespace there). An instant redirect (delay 0 with a URL) warns: Google treats it as a permanent redirect, though a server-side one is preferred. A redirect after a delay fails: Google treats it as temporary, and WCAG 2.2 F40 lists a timed redirect as a Level A failure. A refresh without a URL reloads the page and fails (WCAG F41). Neither failure applies to a delay over 72,000 seconds (20 hours), as in WCAG's test procedures and axe-core: such a reload passes, and such a redirect warns, since Google still treats it as temporary. Content that does not start with a delay is ignored by browsers and passes.
 - **Fix:** Replace `<meta http-equiv="refresh">` with server-side 301 redirects.
 
 #### redirect-javascript

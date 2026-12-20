@@ -43,7 +43,7 @@ judge (`not-applicable`) satisfies the gate.
 | `security-x-frame-options` | Scored; passed any CSP that mentioned `frame-ancestors` | Advisory; `frame-ancestors *` or a bare scheme fails, even next to `X-Frame-Options` | A gate can newly trip on a page that allows any site to frame it |
 | `links-onclick` | Failed an `<a>` whose onclick navigates, whatever its href | An `<a>` with an href a crawler can follow passes | Trips on fewer pages |
 | `security-external-links` | Scored warning | Advisory warning | None |
-| `redirect-meta-refresh` | Failed an instant redirect (delay 0); warned on a delayed one | Warns on an instant redirect; fails a delayed redirect or a reload; matches `http-equiv` in any case | Stops tripping on instant redirects; newly trips on delayed redirects, reloading refreshes, and `Refresh` written with a capital |
+| `redirect-meta-refresh` | Failed an instant redirect (delay 0); warned on a delayed one | Warns on an instant redirect; fails a delayed redirect or a reload, up to 20 hours (72,000 s); matches `http-equiv` in any case | Stops tripping on instant redirects; newly trips on delayed redirects, reloading refreshes, and `Refresh` written with a capital |
 | `social-og-title` | Failed when `og:title` was missing | Same; on a page with no Open Graph tags it says so | None |
 | `social-og-description` | Failed when missing | Warns when missing on a page with Open Graph tags; not measured on a page without | Stops tripping on a missing description |
 | `social-og-image`, `social-og-url` | Failed when missing | Not measured on a page with no Open Graph tags; fail as before on a page with some | Stop tripping on pages with no Open Graph tags |

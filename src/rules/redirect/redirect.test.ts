@@ -7,6 +7,7 @@ import { resourceRedirectRule } from './resource.js';
 import { mixedContentRule } from '../security/mixed-content.js';
 import { createTestContext } from '../test-context.js';
 import { metaRefreshRule } from './meta-refresh.js';
+import { parseRefresh } from './refresh.js';
 import type { AssetInfo } from '../../types.js';
 
 function asset(overrides: Partial<AssetInfo> = {}): AssetInfo {
@@ -261,5 +262,37 @@ describe('redirect-meta-refresh', () => {
 
   it('passes content browsers ignore', async () => {
     expect((await run('<meta http-equiv="refresh" content="url=/new">')).status).toBe('pass');
+  });
+
+  it('lets a refresh due after more than 20 hours pass as a reload and warn as a redirect (WCAG F40, F41)', async () => {
+    // 72,000 s is still inside the limit; one second more is past it
+    expect((await run('<meta http-equiv="refresh" content="72000">')).status).toBe('fail');
+    expect((await run('<meta http-equiv="refresh" content="72001">')).status).toBe('pass');
+    expect((await run('<meta http-equiv="refresh" content="86400">')).status).toBe('pass');
+    expect((await run('<meta http-equiv="refresh" content="72000; url=/new">')).status).toBe('fail');
+    const redirect = await run('<meta http-equiv="refresh" content="86400; url=/new">');
+    expect(redirect.status).toBe('warn');
+    expect(redirect.details).toMatchObject({ delay: 86400, targetUrl: '/new' });
+  });
+});
+
+describe('parseRefresh', () => {
+  it('reads the delay and the URL as browsers do', () => {
+    expect(parseRefresh('0; URL=/a')).toEqual({ delay: 0, targetUrl: '/a' });
+    expect(parseRefresh(" 5, url = '/a b' trailing")).toEqual({ delay: 5, targetUrl: '/a b' });
+    expect(parseRefresh('3 /next')).toEqual({ delay: 3, targetUrl: '/next' });
+    expect(parseRefresh('.5;url=/a')).toEqual({ delay: 0, targetUrl: '/a' });
+    expect(parseRefresh('5;url=')).toEqual({ delay: 5 });
+    expect(parseRefresh('url=/a')).toBeNull();
+  });
+
+  it('skips only ASCII whitespace, not a no-break space', () => {
+    // Browsers stop at a no-break space: before the delay, or after it, the
+    // refresh is ignored
+    expect(parseRefresh('\u00a05;url=/a')).toBeNull();
+    expect(parseRefresh('5\u00a0url=/a')).toBeNull();
+    expect(parseRefresh('\t5;\nurl=/a\r')).toEqual({ delay: 5, targetUrl: '/a' });
+    // A no-break space inside the URL is part of it
+    expect(parseRefresh('0;url=\u00a0')).toEqual({ delay: 0, targetUrl: '\u00a0' });
   });
 });

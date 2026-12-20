@@ -155,10 +155,10 @@ What counts:
   ```
 
 - A reading the run did not ask for is not a failure to look. `perf-http2`
-  reads the HTTP version, which only a browser render reports, so on a run
-  without `--render` it is not measured with reason `not-requested`. A gate
-  on it passes, but never silently: the rule is listed in `gate.skipped` and
-  on stderr, before any `Exit 1:` line.
+  is judged only on a run with `--render`, where it reads the page's
+  `alt-svc` response header; on a run without `--render` it is not measured
+  with reason `not-requested`. A gate on it passes, but never silently: the
+  rule is listed in `gate.skipped` and on stderr, before any `Exit 1:` line.
 
   ```
   $ seomator audit http://127.0.0.1:8080/ --no-save --format json -o r.json
@@ -170,9 +170,9 @@ What counts:
 
   Add `--render` to evaluate it. If the render was asked for and failed, the
   rule could not look, and the gate exits 1 as above. Before 9.0 this rule
-  warned on every run without a render, which `fail_ci` never fails on, so a
-  gate on it passed then and passes now. No other rule uses `not-requested`
-  yet.
+  read `alt-svc` on every run: it passed when the header was there and
+  warned when it was not, and `fail_ci` never fails on a warning, so a gate
+  on it passed then and passes now. No other rule uses `not-requested` yet.
 
 - A gated rule that the run would never execute is a config error, reported
   before the first request with exit 2. That covers a rule removed by

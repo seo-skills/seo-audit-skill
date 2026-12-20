@@ -779,7 +779,7 @@ export interface AuditRule {
    */
   requiresRender?: boolean;
   /**
-   * Reads something only a render reports, and is optional: a run that did
+   * Judged only on a run that renders, and optional: a run that did
    * not ask for a render reports the rule not measured, reason
    * `not-requested`, without running it (a CI gate treats that as nothing to
    * find and names the rule in `gate.skipped`). A render that was asked for

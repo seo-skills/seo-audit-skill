@@ -10,7 +10,7 @@
  *   CI check stays green over the very failure it was set up to catch. A page
  *   where there was nothing to find (`not-applicable`, `not-compared`) does
  *   not count against it, and neither does a reading the run did not ask for
- *   (`not-requested`, such as the HTTP version without a render). Those are
+ *   (`not-requested`, such as `perf-http2` without a render). Those are
  *   named in `gate.skipped` instead, so the pass is never silent.
  *
  * Exit 2 (usage, config, runtime) is decided before an audit result exists

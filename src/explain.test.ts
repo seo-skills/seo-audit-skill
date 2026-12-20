@@ -30,6 +30,18 @@ describe('explainRule', () => {
     });
   });
 
+  it('says a rule is judged only when the run renders', () => {
+    const explanation = explainRule('perf-http2');
+    if ('unknown' in explanation) throw new Error('expected a rule');
+    expect(explanation).toMatchObject({ requiresRender: false, renderOptional: true });
+    expect(formatExplanation(explanation)).toContain(
+      'Judged only with a browser render: without --render it is not measured (not requested)'
+    );
+    const other = explainRule('core-canonical-present');
+    if ('unknown' in other) throw new Error('expected a rule');
+    expect(formatExplanation(other)).not.toContain('browser render');
+  });
+
   it('lists every rule, or one category', () => {
     expect(listRuleIds()).toHaveLength(getRuleCount());
     const security = listRuleIds('security');

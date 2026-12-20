@@ -29,6 +29,8 @@ export interface RuleExplanation {
   informational: boolean;
   /** Measured only with a browser render (`--cwv`) */
   requiresRender: boolean;
+  /** Judged only on a run that renders; without one, not measured (not requested) */
+  renderOptional: boolean;
   /** The options the rule reads from `rule_options` */
   options: Array<{ key: string; type: string; default: unknown; min?: number; max?: number; description: string }>;
   /** Paste-ready `[rules.override]` lines for this rule */
@@ -65,6 +67,7 @@ export function explainRule(ruleId: string): RuleExplanation | UnknownRule {
     advisory: rule.advisory === true,
     informational: rule.advisory === true && rule.informational === true,
     requiresRender: rule.requiresRender === true,
+    renderOptional: rule.renderOptional === true,
     options: Object.entries(rule.options ?? {}).map(([key, spec]) => ({
       key,
       type: spec.type,
@@ -99,6 +102,9 @@ export function formatExplanation(explanation: RuleExplanation): string {
         ? `Weight: ${explanation.weight} within the category once promoted. Advisory: reported, not counted in the score yet`
         : `Weight: ${explanation.weight} within the category`,
     ...(explanation.requiresRender ? ['Needs a browser render: run with --render, or it is reported as not measured'] : []),
+    ...(explanation.renderOptional
+      ? ['Judged only with a browser render: without --render it is not measured (not requested)']
+      : []),
     '',
     explanation.description,
     '',

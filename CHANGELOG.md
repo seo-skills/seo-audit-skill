@@ -187,7 +187,9 @@ Rule verdicts changed in this release, so scores use scoring model 6.
   `core-canonical-present`, `core-robots-meta` and `i18n-hreflang` keep their
   verdicts and add a note when their tag comes after the head was closed.
 - **`perf-http2`** is not measured without `--render` (reason
-  `not-requested`) instead of warning; with a render it is unchanged.
+  `not-requested`) instead of reading the `alt-svc` header; with a render it
+  reads that header as before. `seomator explain` (and `explain --json`, as
+  `renderOptional`) says the rule is judged only with a render.
 - **`perf-minify-css` and `perf-minify-js`** keep their inline verdict without
   a render and say in `details.externalNotMeasured` that external files were
   not measured.

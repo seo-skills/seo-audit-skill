@@ -12,10 +12,10 @@ import { defineRule, pass, warn, notMeasured, RENDER_NOT_REQUESTED } from '../de
  * Note: HTTP protocol version is not directly exposed through fetch
  * response headers, so we use the alt-svc header as a heuristic.
  *
- * Only a browser render reports the protocol each response used, so without
- * one this rule takes no reading: the run did not ask for it, and an
- * alt-svc guess is not scored in its place. With a render it reads alt-svc
- * as before.
+ * The rule is judged only on a run that renders: a run without a render
+ * takes no reading (not requested) instead of scoring the guess. With a
+ * render it still reads only the alt-svc header, not the protocol the
+ * render used.
  */
 export const http2Rule = defineRule({
   id: 'perf-http2',

@@ -1225,8 +1225,12 @@ export interface PageSnapshot {
  * 8 added what a render downloaded: `AssetInfo.transferBytes`, `decodedBytes`
  * and `protocol`, `extras.resources`, and the details of the rules that read
  * them.
+ * 9 added `extras.crawl.stoppedByMemory` and `extras.crawl.phases`, and
+ * `coverage.offHost` with `coverage.offHostSample`; a URL that redirected
+ * off the crawled host is no longer counted in `coverage.pages`,
+ * `attempted`, `measured` or `crawledPages`.
  */
-export const AUDIT_SCHEMA_VERSION = 8;
+export const AUDIT_SCHEMA_VERSION = 9;
 
 /**
  * The options an audit actually ran with.

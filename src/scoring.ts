@@ -127,8 +127,12 @@ export function calculateCategoryScore(results: RuleResult[]): number {
  *     counts external stylesheets only. With a render, static files need a
  *     30-day cache lifetime unless they opt out, and 16 accessibility rules
  *     score axe-core's verdict.
+ * 11 — a crawl no longer scores a linked page that redirects off the
+ *     crawled host: it is recorded as a redirect, and the site graph keeps
+ *     its first hop's 3xx instead of the other site's page. Single pages
+ *     score as in 10.
  */
-export const SCORING_VERSION = 10;
+export const SCORING_VERSION = 11;
 
 /**
  * Calculate the overall audit score from category results

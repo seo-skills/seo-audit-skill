@@ -31,10 +31,15 @@
  *
  * Replay covers what the Auditor runs (`audit`, `analyze`, the dashboard, the
  * desktop app, MCP audits). Under SEOMATOR_REPLAY=playback any other request
- * (`seomator crawl`, say) fails as a miss rather than reach the network.
+ * (`seomator crawl`, say) fails as a miss rather than reach the network. The
+ * desktop app's renders are not replayed: they load in an Electron window,
+ * whose requests never pass through this layer, so they reach the network in
+ * either mode. Its HTTP fetches and checks are replayed.
  *
- * Each run's misses are listed in its manifest, which the CLI writes beside
- * `-o <name>.json` as `<name>.replay-manifest.json`. In playback the probe
+ * Each run's misses are listed in its manifest. Only `seomator audit` writes
+ * it, beside `-o <name>.json` as `<name>.replay-manifest.json`; `analyze`, the
+ * dashboard, the desktop app and MCP replay without keeping one, so their
+ * misses show only as failed pages and unmeasured rules. In playback the probe
  * token, the clock (`context.now`) and page response times come from
  * `run.json`, and the persisted link cache is never opened, so no answer
  * comes from an earlier run.

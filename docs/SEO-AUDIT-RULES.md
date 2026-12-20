@@ -1522,7 +1522,7 @@ Validates redirect implementation, types, and common redirect issues.
 |---------|------|-------:|----------|-------------|
 | `redirect-meta-refresh` | No Meta Refresh Redirect | 15 | warn/fail | `<meta http-equiv="refresh">` in any letter case: an instant redirect warns; a delayed redirect or a reload fails, unless due after more than 20 hours |
 | `redirect-javascript` | No JavaScript Redirects | 12 | warn | Detects JavaScript-based redirects |
-| `redirect-http-refresh` | No HTTP Refresh Header | 10 | fail | Detects Refresh HTTP header redirects |
+| `redirect-http-refresh` | No HTTP Refresh Header | 10 | warn/fail | The `Refresh` response header, judged as `redirect-meta-refresh` judges the element: an instant redirect warns; a delayed redirect or a reload fails, unless due after more than 20 hours |
 | `redirect-loop` | No Redirect Loops | 15 | fail | Detects circular redirect chains |
 | `redirect-type` | Redirect Type | 12 | warn | Warns when a hop in the page's redirect chain is temporary (302, 303, 307) rather than 301 or 308 |
 | `redirect-broken` | No Broken Redirects | 15 | fail | A redirect chain of at least one hop ends in 4xx or 5xx; a page reached without a redirect passes |
@@ -1540,6 +1540,7 @@ Validates redirect implementation, types, and common redirect issues.
 - **Fix:** Replace `window.location` redirects with server-side 301 redirects. Crawlers may not execute JS.
 
 #### redirect-http-refresh
+- **What it checks:** The `Refresh` response header. Browsers run the same declarative refresh steps on it as on `<meta http-equiv="refresh">` (WHATWG HTML), and Google reads it as the same redirect, so it gets the same verdicts as `redirect-meta-refresh`: an instant redirect warns, a delayed redirect or a reload fails, a reload due after more than 72,000 seconds passes and such a redirect warns, and a value that does not start with a delay passes.
 - **Fix:** Replace HTTP Refresh headers with proper 301/302 status codes.
 
 #### redirect-loop

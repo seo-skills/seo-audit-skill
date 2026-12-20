@@ -8,6 +8,7 @@ import { mixedContentRule } from '../security/mixed-content.js';
 import { createTestContext } from '../test-context.js';
 import { metaRefreshRule } from './meta-refresh.js';
 import { parseRefresh } from './refresh.js';
+import { httpRefreshRule } from './http-refresh.js';
 import type { AssetInfo } from '../../types.js';
 
 function asset(overrides: Partial<AssetInfo> = {}): AssetInfo {
@@ -273,6 +274,24 @@ describe('redirect-meta-refresh', () => {
     const redirect = await run('<meta http-equiv="refresh" content="86400; url=/new">');
     expect(redirect.status).toBe('warn');
     expect(redirect.details).toMatchObject({ delay: 86400, targetUrl: '/new' });
+  });
+});
+
+describe('redirect-http-refresh', () => {
+  const run = (refresh?: string) =>
+    httpRefreshRule.run(createTestContext('<html><head></head><body></body></html>', { headers: refresh === undefined ? {} : { refresh } }));
+
+  it('judges the header as the meta refresh is judged', async () => {
+    expect((await run()).status).toBe('pass');
+    const instant = await run('0; url=https://example.com/new');
+    expect(instant.status).toBe('warn');
+    expect(instant.details).toMatchObject({ refreshHeader: '0; url=https://example.com/new', delay: 0, targetUrl: 'https://example.com/new' });
+    expect((await run('5;url=/new')).status).toBe('fail');
+    expect((await run('30')).status).toBe('fail');
+    expect((await run('86400')).status).toBe('pass');
+    expect((await run('86400; url=/new')).status).toBe('warn');
+    // Not a delay: browsers ignore it
+    expect((await run('url=/new')).status).toBe('pass');
   });
 });
 

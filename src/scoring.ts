@@ -122,11 +122,11 @@ export function calculateCategoryScore(results: RuleResult[]): number {
  *     advisory; time to first byte uses web.dev's 800/1800 ms once (the
  *     render's reading when there is one, cwv-ttfb at weight 7); HSTS is not
  *     measured on HTTP pages; onclick anchors with a crawlable href pass; an
- *     instant meta refresh warns and a delayed one fails; a page with no
- *     Open Graph tags gets one finding; perf-css-file-size counts external
- *     stylesheets only. With a render, static files need a 30-day cache
- *     lifetime unless they opt out, and 16 accessibility rules score
- *     axe-core's verdict.
+ *     instant meta refresh or Refresh header warns and a delayed one fails;
+ *     a page with no Open Graph tags gets one finding; perf-css-file-size
+ *     counts external stylesheets only. With a render, static files need a
+ *     30-day cache lifetime unless they opt out, and 16 accessibility rules
+ *     score axe-core's verdict.
  */
 export const SCORING_VERSION = 10;
 

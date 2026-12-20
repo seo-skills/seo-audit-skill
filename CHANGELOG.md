@@ -371,7 +371,10 @@ inside existing rules' `details`:
   neither failure applies, as in WCAG's test procedures and axe-core: such a
   reload passes and such a redirect warns. `http-equiv` is matched in any
   letter case, so `Refresh` is no longer missed, and `content` is read as
-  browsers read it, skipping only ASCII whitespace.
+  browsers read it, skipping only ASCII whitespace. `redirect-http-refresh`
+  judges a `Refresh` response header the same way, where it failed every
+  one: browsers run the same refresh steps on it (WHATWG HTML), and Google
+  reads it as the same redirect.
 - **A page with no Open Graph tags gets one finding.** `social-og-title`
   fails with "No Open Graph tags in `<head>`", and `social-og-description`,
   `social-og-image` and `social-og-url` are not measured (`not-applicable`),

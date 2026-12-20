@@ -48,11 +48,11 @@ afterEach(() => {
   process.exitCode = undefined;
 });
 
-async function analyze(id: string): Promise<AuditResult> {
+async function analyze(id: string | undefined, stderr: string[] = []): Promise<AuditResult> {
   const stdout: string[] = [];
   vi.spyOn(process, 'cwd').mockReturnValue(dir);
   vi.spyOn(console, 'log').mockImplementation((...args: unknown[]) => void stdout.push(args.join(' ')));
-  vi.spyOn(console, 'error').mockImplementation(() => {});
+  vi.spyOn(console, 'error').mockImplementation((...args: unknown[]) => void stderr.push(args.join(' ')));
   await runAnalyze(id, { latest: false, save: false, json: true, verbose: false });
   vi.restoreAllMocks();
   return JSON.parse(stdout.join('\n')) as AuditResult;
@@ -86,5 +86,15 @@ describe('a crawl stored one page per line', () => {
     const verdicts = (result: AuditResult) =>
       result.categoryResults.flatMap((category) => category.results.map((r) => `${r.ruleId} ${r.details?.['pageUrl']} ${r.status} ${r.score}`));
     expect(verdicts(fromDocument)).toEqual(verdicts(fromLines));
+
+    // A newer crawl cut short: analyze with no id says so and takes the newest it can read
+    const cut = { ...stored, id: 'cut-short', timestamp: '2999-01-01T00:00:00.000Z' };
+    const lines = [JSON.stringify({ kind: 'crawl', version: 2, id: cut.id, url: cut.url, project: cut.project, timestamp: cut.timestamp, config: {} })];
+    writeFileSync(join(dir, '.seomator', 'crawls', 'cut-short.jsonl'), `${lines[0]}\n{"kind":"page","url":"${base}/"`);
+    const stderr: string[] = [];
+    const latest = await analyze(undefined, stderr);
+    expect(latest.crawledPages).toBe(3);
+    expect(stderr.join('\n')).toContain('Skipped a stored crawl that cannot be read: cut-short.jsonl has no end record');
+    expect(stderr.join('\n')).toMatch(/Crawl ID: (?!cut-short)/);
   }, 60_000);
 });

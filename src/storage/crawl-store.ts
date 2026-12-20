@@ -210,17 +210,32 @@ function lastLine(file: string): string | null {
   return lines.at(-1) ?? null;
 }
 
+/** One record of a stored crawl, or undefined when the text is not one whole JSON value */
+function parseRecord<T>(text: string): T | undefined {
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    return undefined;
+  }
+}
+
 /** Open a `.jsonl` crawl: its header and totals now, its pages as they are read */
 function openLines(file: string): OpenedCrawl {
+  const name = path.basename(file);
   const lines = readLines(file);
   const first = lines.next();
   lines.return(undefined);
-  if (first.done) throw new Error(`${path.basename(file)} is empty`);
-  const header = JSON.parse(first.value) as HeaderRecord;
-  if (header.kind !== 'crawl') throw new Error(`${path.basename(file)} does not start with a crawl record`);
+  if (first.done) throw new Error(`${name} is empty`);
+  const header = parseRecord<HeaderRecord>(first.value);
+  if (header?.kind !== 'crawl') throw new Error(`${name} does not start with a crawl record`);
+  if (header.version !== FORMAT_VERSION) {
+    throw new Error(`${name} is stored in format ${String(header.version)}; this version of seomator reads format ${FORMAT_VERSION}`);
+  }
   const end = lastLine(file);
-  const endRecord = end ? (JSON.parse(end) as { kind?: string; stats?: StoredCrawl['stats'] }) : null;
-  if (endRecord?.kind !== 'end' || !endRecord.stats) throw new Error(`${path.basename(file)} has no end record`);
+  const endRecord = end ? parseRecord<{ kind?: string; stats?: StoredCrawl['stats'] }>(end) : undefined;
+  if (endRecord?.kind !== 'end' || !endRecord.stats) {
+    throw new Error(`${name} has no end record: the crawl did not finish writing, or the file was cut short`);
+  }
   const stats = endRecord.stats;
   return {
     id: header.id,
@@ -231,8 +246,11 @@ function openLines(file: string): OpenedCrawl {
     stats,
     pageCount: stats.totalPages,
     *pages() {
+      let line = 0;
       for (const text of readLines(file)) {
-        const record = JSON.parse(text) as { kind?: string } & StoredPage;
+        line++;
+        const record = parseRecord<{ kind?: string } & StoredPage>(text);
+        if (!record) throw new Error(`${name} is damaged at line ${line}`);
         if (record.kind !== 'page') continue;
         const { kind: _kind, ...page } = record;
         yield page;
@@ -243,7 +261,8 @@ function openLines(file: string): OpenedCrawl {
 
 /** Open a crawl stored as one JSON document, before the line format */
 function openLegacy(file: string): OpenedCrawl {
-  const crawl = JSON.parse(fs.readFileSync(file, 'utf-8')) as StoredCrawl;
+  const crawl = parseRecord<StoredCrawl>(fs.readFileSync(file, 'utf-8'));
+  if (!crawl || !Array.isArray(crawl.pages)) throw new Error(`${path.basename(file)} is damaged: it is not one whole stored crawl`);
   const { pages, ...header } = crawl;
   return {
     ...header,
@@ -296,10 +315,18 @@ export function loadCrawl(baseDir: string, id: string): StoredCrawl | null {
   return { ...header, pages: [...pages()] };
 }
 
+/** A stored crawl file that could not be read, and why */
+export interface UnreadableCrawl {
+  file: string;
+  reason: string;
+}
+
 /**
- * List all crawls
+ * List all crawls. A file that cannot be read (cut short, damaged, or in a
+ * format this version does not read) is left out and passed to
+ * `onUnreadable`, so it never hides the others.
  */
-export function listCrawls(baseDir: string): CrawlSummary[] {
+export function listCrawls(baseDir: string, onUnreadable?: (crawl: UnreadableCrawl) => void): CrawlSummary[] {
   const crawlsDir = getCrawlsDir(baseDir);
 
   if (!fs.existsSync(crawlsDir)) {
@@ -310,7 +337,13 @@ export function listCrawls(baseDir: string): CrawlSummary[] {
   const summaries: CrawlSummary[] = [];
 
   for (const file of files) {
-    const crawl = openCrawlFile(path.join(crawlsDir, file));
+    let crawl: OpenedCrawl;
+    try {
+      crawl = openCrawlFile(path.join(crawlsDir, file));
+    } catch (error) {
+      onUnreadable?.({ file, reason: error instanceof Error ? error.message : String(error) });
+      continue;
+    }
 
     summaries.push({
       id: crawl.id,
@@ -328,10 +361,11 @@ export function listCrawls(baseDir: string): CrawlSummary[] {
 }
 
 /**
- * Open the most recent crawl for reading page by page
+ * Open the most recent crawl for reading page by page; see
+ * {@link listCrawls} for `onUnreadable`
  */
-export function openLatestCrawl(baseDir: string): OpenedCrawl | null {
-  const list = listCrawls(baseDir);
+export function openLatestCrawl(baseDir: string, onUnreadable?: (crawl: UnreadableCrawl) => void): OpenedCrawl | null {
+  const list = listCrawls(baseDir, onUnreadable);
   if (list.length === 0) {
     return null;
   }

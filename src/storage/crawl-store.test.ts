@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { saveCrawl, loadCrawl, listCrawls, getLatestCrawl, openCrawl, openCrawlWriter } from './crawl-store.js';
+import { saveCrawl, loadCrawl, listCrawls, getLatestCrawl, openCrawl, openCrawlWriter, openLatestCrawl } from './crawl-store.js';
 import { constants } from 'node:buffer';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -218,6 +218,54 @@ describe('crawl-store: one page per line', () => {
     done.writePage(page(1));
     done.finish({ totalPages: 1, duration: 1, errorCount: 0 });
     expect(listCrawls(dir).map((c) => c.id)).toEqual(['c-done']);
+  });
+
+  it('says what is wrong with a file cut short, and lists the other crawls', () => {
+    saveCrawl(dir, { id: 'c-good', ...header, pages: [page(1)], stats: { totalPages: 1, duration: 1, errorCount: 0 } });
+    saveCrawl(dir, { id: 'c-cut', ...header, timestamp: '2026-12-02T10:00:00Z', pages: [page(1), page(2)], stats: { totalPages: 2, duration: 1, errorCount: 0 } });
+    const cut = path.join(crawlsDir, 'c-cut.jsonl');
+    const whole = fs.readFileSync(cut);
+    // The end record cut in the middle, as a full disk or a killed process leaves it
+    fs.writeFileSync(cut, whole.subarray(0, whole.length - 20));
+
+    expect(() => openCrawl(dir, 'c-cut')).toThrow('c-cut.jsonl has no end record: the crawl did not finish writing, or the file was cut short');
+    const skipped: string[] = [];
+    expect(listCrawls(dir, ({ file, reason }) => skipped.push(`${file}: ${reason}`)).map((c) => c.id)).toEqual(['c-good']);
+    expect(skipped).toEqual(['c-cut.jsonl: c-cut.jsonl has no end record: the crawl did not finish writing, or the file was cut short']);
+    // The newer crawl cannot be read, so the latest readable one is opened
+    expect(openLatestCrawl(dir)?.id).toBe('c-good');
+
+    // A legacy document cut short
+    fs.writeFileSync(path.join(crawlsDir, 'c-half.json'), '{"id":"c-half","pages":[');
+    expect(() => openCrawl(dir, 'c-half')).toThrow('c-half.json is damaged: it is not one whole stored crawl');
+    expect(listCrawls(dir).map((c) => c.id)).toEqual(['c-good']);
+  });
+
+  it('names the damaged line of a page, and refuses a format it does not read', () => {
+    saveCrawl(dir, { id: 'c-mid', ...header, pages: [page(1), page(2), page(3)], stats: { totalPages: 3, duration: 1, errorCount: 0 } });
+    const file = path.join(crawlsDir, 'c-mid.jsonl');
+    const lines = fs.readFileSync(file, 'utf8').split('\n');
+    lines[2] = lines[2].slice(0, 30);
+    fs.writeFileSync(file, lines.join('\n'));
+    const read: string[] = [];
+    expect(() => {
+      for (const stored of openCrawl(dir, 'c-mid')!.pages()) read.push(stored.url);
+    }).toThrow('c-mid.jsonl is damaged at line 3');
+    expect(read).toEqual(['https://example.com/p1']);
+
+    lines[0] = lines[0].replace('"version":2', '"version":3');
+    fs.writeFileSync(file, lines.join('\n'));
+    expect(() => openCrawl(dir, 'c-mid')).toThrow('c-mid.jsonl is stored in format 3; this version of seomator reads format 2');
+  });
+
+  it('never writes through a link planted where its unfinished file goes', () => {
+    fs.mkdirSync(crawlsDir, { recursive: true });
+    const target = path.join(dir, 'elsewhere.txt');
+    fs.writeFileSync(target, 'keep me');
+    fs.symlinkSync(target, path.join(crawlsDir, 'c-link.jsonl.partial'));
+    expect(() => openCrawlWriter(dir, { id: 'c-link', ...header })).toThrow(/EEXIST/);
+    expect(fs.readFileSync(target, 'utf8')).toBe('keep me');
+    expect(listCrawls(dir)).toEqual([]);
   });
 
   it('reads a crawl larger than the longest string one JSON.parse can take', () => {

@@ -25,7 +25,7 @@ These paths are relative to the current working directory.
 
 | Path | Written by | Read by |
 |---|---|---|
-| `.seomator/crawls/<crawl-id>.jsonl` | `seomator crawl` (relative to `--output <path>` when given): a header line, one line per page, and a closing line with the totals; written as `<crawl-id>.jsonl.partial` and renamed once complete. Crawls stored before 14.0 are one `<crawl-id>.json` document, still read | `seomator analyze` (one page at a time), `db migrate` |
+| `.seomator/crawls/<crawl-id>.jsonl` | `seomator crawl` (relative to `--output <path>` when given): a header line, one line per page, and a closing line with the totals; written as `<crawl-id>.jsonl.partial` and renamed once complete. Crawls stored before 14.0 are one `<crawl-id>.json` document, still read. A file cut short, damaged, or in a format this version does not read fails with its name and what is wrong; `analyze` with no id passes it over, says so on stderr, and opens the newest crawl it can read | `seomator analyze` (one page at a time), `db migrate` |
 | `.seomator/reports/<report-id>.json` | `audit` or `analyze` with `--json-report` (also the deprecated `--save`) | `seomator report` when the audits database has no match, `db migrate` |
 | `.seomator/settings.json` | `seomator config <key> <value>` without `--global` | Every command that loads config |
 | `.seomator/crawls.bak/`, `.seomator/reports.bak/` | `db migrate --archive` | `db restore` |

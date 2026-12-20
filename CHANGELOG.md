@@ -318,8 +318,9 @@ schema version is 9. See [Upgrading to 14.0](docs/upgrading-to-14.md).
   heavy pages (V8's longest string). A crawl is now
   `.seomator/crawls/<id>.jsonl`, read one page at a time. Crawls stored as
   `.json` are still read by `analyze` and `db migrate`; 13.x cannot read the
-  new files. The command no longer keeps a page that redirected to another
-  host.
+  new files. A file cut short or damaged is reported by name, and `analyze`
+  with no id passes over it to the newest crawl it can read, saying so. The
+  command no longer keeps a page that redirected to another host.
 
 - **Measured on 27 recorded sites, 270 pages, against 12.0.** The sites were
   WordPress, Shopify, Next.js and documentation sites, plus Arabic, Japanese

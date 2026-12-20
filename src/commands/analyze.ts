@@ -166,7 +166,11 @@ export async function runAnalyze(crawlId: string | undefined, options: AnalyzeOp
   let crawl: OpenedCrawl | null = null;
 
   if (options.latest || !crawlId) {
-    crawl = openLatestCrawl(baseDir);
+    // A stored crawl that cannot be read is passed over, and said on
+    // stderr, beside the id of the crawl analysed instead
+    crawl = openLatestCrawl(baseDir, ({ reason }) => {
+      console.error(chalk.yellow(`Skipped a stored crawl that cannot be read: ${reason}`));
+    });
     if (!crawl) {
       emitCommandError({
         json: options.json === true,

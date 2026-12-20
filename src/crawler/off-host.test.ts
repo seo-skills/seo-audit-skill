@@ -75,7 +75,14 @@ beforeAll(async () => {
       return html(page('Help centre', `<a href="/en/a">a</a> <a href="/en/b">b</a> <a href="http://www.site.test:${port}/only-from-help">back</a>`));
     }
     if (host === 'site.test') {
+      // One page lives on the bare name; everything else moves to www.
+      if (path === '/bare-page') return html(page('Bare page', '<a href="/">Home</a>'));
       res.writeHead(301, { location: `http://www.site.test:${port}${path}` });
+      return void res.end();
+    }
+    if (path === '/moved-home') return html(page('Moved home', '<a href="/to-bare">Bare</a>'));
+    if (path === '/to-bare') {
+      res.writeHead(301, { location: `http://site.test:${port}/bare-page` });
       return void res.end();
     }
     if (path === '/university') {
@@ -151,6 +158,17 @@ describe('a linked URL that redirects to another host', () => {
     expect(site.pageCount).toBe(pages.filter((p) => !p.offHost && !p.error).length);
     expect(crawler.getReport()).toMatchObject({ offHost: 1 });
     expect(crawlWarnings(crawler.getReport(), pages.length).join('\n')).toContain('1 linked URL redirects to another host');
+  }, 30_000);
+
+  it('is the site\'s own page when it lands on the bare name of the crawled www. host', async () => {
+    const www = `http://www.site.test:${port}`;
+    const auditor = new Auditor({ measureCwv: false, network: { allowHosts: hosts() }, externalLinks: { enabled: false } });
+    const result = await auditor.auditWithCrawl(`${www}/moved-home`, 10, 1);
+    // As the start URL's move to www. and the site's request pool count them: one site
+    expect(scoredUrls(result).has(`${www}/to-bare`)).toBe(true);
+    expect(result.coverage?.offHost).toBeUndefined();
+    expect(result.crawledPages).toBe(2);
+    expect(result.coverage?.finalUrls?.[`${www}/to-bare`]).toBe(`http://site.test:${port}/bare-page`);
   }, 30_000);
 
   it('is counted in the MCP run summary', async () => {

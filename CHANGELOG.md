@@ -312,7 +312,10 @@ schema version is 9. See [Upgrading to 14.0](docs/upgrading-to-14.md).
   (`coverage.offHost`), not rendered, scored or read for links, and left
   out of `coverage.pages`, `attempted`, `measured` and `crawledPages`;
   `coverage.finalUrls` says where it landed. Cross-page rules read the URL
-  as the redirect it is. A start URL that moves to its `www.` form or to
+  as the redirect it is. It still uses one of the crawl's `max_pages`: the
+  redirect shows where it lands only once it is requested. A redirect
+  between the host's `www.` form and its bare name stays the site's page,
+  as for the start URL. A start URL that moves to its `www.` form or to
   `https` still moves the crawl, and any other start redirect is audited
   with the warning it had.
 - **`seomator crawl` stores one page per line.** It wrote every page's HTML

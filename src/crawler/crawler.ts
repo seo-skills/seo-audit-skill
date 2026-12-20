@@ -214,6 +214,14 @@ export interface CrawlLanding {
 }
 
 /**
+ * A host name without its `www.` and its trailing dot (`example.com.`, the
+ * fully qualified form): a name and its `www.` form are one site to a crawl
+ */
+function bareHost(hostname: string): string {
+  return hostname.toLowerCase().replace(/\.$/, '').replace(/^www\./, '');
+}
+
+/**
  * Whether a crawl that started at `requested` and landed on `landed` moves
  * to the landing origin: only between a name and its `www.` form, and from
  * http to https, never the other way and never to another port. A trailing
@@ -231,8 +239,7 @@ export function adoptsLanding(requested: string, landed: string): boolean {
   if (from.origin === to.origin) return true;
   const upgrade = from.protocol === to.protocol || (from.protocol === 'http:' && to.protocol === 'https:');
   if (!upgrade || from.port !== to.port) return false;
-  const bare = (host: string) => host.toLowerCase().replace(/\.$/, '').replace(/^www\./, '');
-  return bare(from.hostname) === bare(to.hostname);
+  return bareHost(from.hostname) === bareHost(to.hostname);
 }
 
 /**
@@ -1153,11 +1160,12 @@ export class Crawler {
         await this.settleOrigin(url, landed);
       }
 
-      // A URL whose redirects left the crawl's host lands on another site's
+      // A URL whose redirects left the crawl's site lands on another site's
       // page: the redirect is recorded, the page is not rendered, scored or
-      // read for links. The start page decides the crawl's host instead (see
-      // crawlLanding), so it is never one.
-      if (!isEntry && !this.isSameDomain(landed)) {
+      // read for links. The host's `www.` form and bare name are the same
+      // site, as for the start URL. The start page decides the crawl's host
+      // instead (see crawlLanding), so it is never one.
+      if (!isEntry && !this.isSameSite(landed)) {
         this.observeFetch(url, fetchResult, fetchResult.statusCode);
         const context = this.createEmptyContext(url);
         context.statusCode = fetchResult.statusCode;
@@ -1764,6 +1772,15 @@ export class Crawler {
     try {
       const urlObj = new URL(url);
       return urlObj.hostname === this.hostname;
+    } catch {
+      return false;
+    }
+  }
+
+  /** Whether a URL is on the crawled host, its `www.` form or its bare name */
+  private isSameSite(url: string): boolean {
+    try {
+      return bareHost(new URL(url).hostname) === bareHost(this.hostname);
     } catch {
       return false;
     }

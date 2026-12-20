@@ -101,4 +101,8 @@ Pin `@seomator/seo-audit@13.0.0` again and compare against the 13.x baseline
 you kept. Audits stored by 14.0 stay in the database and open in 13.0; their
 scores used model 11, so `compare` reads them against a 13.x audit as
 measured differently. Crawls stored by 14.0 (`.jsonl`) cannot be analysed by
-13.x: crawl again with 13.x.
+13.x, which does not see them at all: it lists only `.json` crawls. So
+`analyze` with no id (or `--latest`) in 13.x opens the newest `.json`
+crawl, one stored before the upgrade, and analyses it without a word about
+the newer ones. Crawl again with 13.x, or pass the id of the crawl you
+mean.

@@ -77,12 +77,15 @@ describe('planSitemapChecks', () => {
       cap: 4,
       checked: 3,
       notChecked: 1,
+      givenUp: 0,
       perSitemap: [
         { sitemap: `${S}/a.xml`, eligible: 3, checked: 2 },
         { sitemap: `${S}/b.xml`, eligible: 3, checked: 1 },
       ],
       unread: [],
     });
+    // URLs skipped on a host the crawl gave up on are not the time limit's
+    expect(summarizeSitemapChecks(plan, new Set([`${S}/a/0`]), 2)).toMatchObject({ checked: 1, notChecked: 1, givenUp: 2 });
   });
 });
 

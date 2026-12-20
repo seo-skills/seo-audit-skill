@@ -259,7 +259,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-<!-- verdict-diff summary (large crawls): filled in after the corpus run -->
+- **Measured on 27 recorded sites against 13.0.** The sites were WordPress,
+  Shopify, Next.js and documentation sites, plus Arabic, Japanese and Russian
+  sites. Each was crawled to 10 pages and replayed with no network, twice
+  through 13.0 and twice through this release, without a render. No result
+  differed between the two runs of one build, and parking pages moved
+  nothing: no result changed on the 269 pages both builds scored.
+
+  One URL changed. On a shop, a link to the customer login redirects to the
+  shop's account subdomain. 13.0 scored the login page as the shop's (no
+  title, no description); this release records it in `coverage.offHost` and
+  scores the other 9 pages. That shop's overall score stayed 88. Its
+  category scores moved as the login page's results left the averages:
+  `core` +5, `geo` +4, `social` +3, `js` +2, `technical`, `schema` and `eeat`
+  +1; `perf` and `images` -2, `links`, `security`, `a11y` and `mobile` -1.
+
+  **Gates.** The runs used `fail_under = 70` and `fail_ci` on the 56 rules
+  that read the crawl's site graph or its link checks. That shop now exits
+  0 instead of 1: its only failures were `core-title-unique` and
+  `content-duplicate-description` on the login page. The other 26 sites exit
+  as before, and no score crossed `fail_under`.
+
+  **Requests.** This release made no request 13.0 did not. It made 9 fewer
+  (30,696 distinct against 30,705), all asked by rules on the login page.
+
+  **Memory**, on a local site of 392 KB pages written in four languages:
+  at 200 pages the heap held after the crawl fell from 1,481 MiB to 38 MiB
+  and peak RSS from 1,993 MiB to 550 MiB, with the same score and wall time;
+  at 1,000 pages 13.0 ran out of Node's default 4 GiB heap after about 540
+  pages, and this release finished with 86 MiB held after the crawl and
+  409 MiB at most while scoring.
 
 **Large crawls.** A crawl of thousands of heavy pages fits Node's default
 heap, one that still nears the limit stops and scores what it fetched, and a

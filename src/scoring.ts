@@ -125,7 +125,7 @@ export function calculateCategoryScore(results: RuleResult[]): number {
  *     instant meta refresh warns and a delayed one fails; a page with no
  *     Open Graph tags gets one finding; perf-css-file-size counts external
  *     stylesheets only. With a render, static files need a 30-day cache
- *     lifetime unless they opt out, and 18 accessibility rules score
+ *     lifetime unless they opt out, and 16 accessibility rules score
  *     axe-core's verdict.
  */
 export const SCORING_VERSION = 10;

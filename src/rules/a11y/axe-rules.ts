@@ -96,6 +96,14 @@ const SERIOUS = new Set(['serious', 'critical']);
  * an axe id (images, title, h1, lang, meta refresh) judge a search harm and
  * keep theirs too. a11y-color-contrast and a11y-touch-targets read axe
  * through `axeVerdict` themselves.
+ *
+ * Every axe id listed here must be one axe can report as a violation, since
+ * the probe keeps violations only. `form-field-multiple-labels` and
+ * `identical-links-same-purpose` are not: axe-core reports two visible
+ * labels, and same-text links to different pages, as "needs review" and
+ * never as violations, so taking axe's verdict would pass every page.
+ * a11y-form-multiple-labels and a11y-identical-links-purpose keep their HTML
+ * check.
  */
 const AXE_VERDICT_AREAS: Record<string, string> = {
   'a11y-accesskey-unique': 'accesskey',
@@ -103,9 +111,7 @@ const AXE_VERDICT_AREAS: Record<string, string> = {
   'a11y-aria-required': 'required ARIA parent and child',
   'a11y-aria-valid': 'ARIA role and attribute name',
   'a11y-empty-heading': 'empty heading',
-  'a11y-form-multiple-labels': 'multiple label',
   'a11y-heading-order': 'heading order',
-  'a11y-identical-links-purpose': 'identical link',
   'a11y-iframe-title': 'frame title',
   'a11y-input-image-alt': 'image button name',
   'a11y-label-name-mismatch': 'label and name mismatch',

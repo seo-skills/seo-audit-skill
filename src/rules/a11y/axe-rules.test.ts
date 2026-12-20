@@ -12,7 +12,7 @@ import { axeGroupRules, AXE_STATIC_EQUIVALENTS, AXE_VERDICT_IDS } from './axe-ru
 import { headingOrderRule } from './heading-order.js';
 import { colorContrastRule } from './color-contrast.js';
 import { Auditor } from '../../auditor.js';
-import { fetchPageWithPlaywright, closeBrowser } from '../../crawler/playwright-fetcher.js';
+import { fetchPageWithPlaywright, closeBrowser, initBrowser } from '../../crawler/playwright-fetcher.js';
 import { AXE_PROBE, type AxeViolation } from '../../render/axe.js';
 import { getRuleById } from '../registry.js';
 import { evaluateGate } from '../../gate.js';
@@ -74,8 +74,8 @@ describe('violations a static rule also covers', () => {
   // static rule reports axe's own verdict
   const SHOWN = Object.keys(AXE_STATIC_EQUIVALENTS).filter((id) => !AXE_VERDICT_IDS.has(id));
 
-  it('are the 26 axe ids whose rule keeps its own verdict, each shown by exactly one group', async () => {
-    expect(SHOWN).toHaveLength(26);
+  it('are the 28 axe ids whose rule keeps its own verdict, each shown by exactly one group', async () => {
+    expect(SHOWN).toHaveLength(28);
     for (const id of SHOWN) {
       const raised: string[] = [];
       for (const group of axeGroupRules) {
@@ -104,7 +104,7 @@ describe('violations a static rule also covers', () => {
   });
 
   it('never show an id whose static rule takes axe verdict', async () => {
-    expect(AXE_VERDICT_IDS.size).toBe(23);
+    expect(AXE_VERDICT_IDS.size).toBe(21);
     for (const group of axeGroupRules) {
       expect((await group.run(rendered([...AXE_VERDICT_IDS].map((id) => violation(id))))).status).toBe('pass');
     }
@@ -234,7 +234,17 @@ describe('accessibility rules that score axe verdict on a rendered page', () => 
   });
 
   it('leave rules whose HTML check covers more than their axe ids, and non-accessibility owners, on their own verdict', async () => {
-    for (const id of ['a11y-skip-link', 'a11y-duplicate-id', 'a11y-aria-labels', 'a11y-video-captions', 'images-alt-present', 'redirect-meta-refresh']) {
+    for (const id of [
+      'a11y-skip-link',
+      'a11y-duplicate-id',
+      'a11y-aria-labels',
+      'a11y-video-captions',
+      // axe reports these only as "needs review", never as violations
+      'a11y-form-multiple-labels',
+      'a11y-identical-links-purpose',
+      'images-alt-present',
+      'redirect-meta-refresh',
+    ]) {
       const owned = Object.entries(AXE_STATIC_EQUIVALENTS).filter(([, owner]) => owner === id).map(([axeId]) => axeId);
       const result = await getRuleById(id)!.run(renderedPage('<html><body><main><h1>T</h1></main></body></html>', owned.map((axeId) => violation(axeId, 'critical'))), {});
       expect(result.details?.engine, id).toBeUndefined();
@@ -248,6 +258,30 @@ const FIXTURE_HTML = `<!doctype html><html lang="en"><head><title>Accessibility 
   <div role="button" aria-checked="true" tabindex="0">Toggle</div>
   <p style="color:#777777;background-color:#888888">Low contrast text</p>
 </body></html>`;
+
+/** One page with a violation of each axe rule whose verdict a rule scores */
+const VERDICT_IDS_HTML = `<!doctype html><html lang="en" xml:lang="de"><head><title>Verdict fixture</title>
+<meta name="viewport" content="width=device-width, maximum-scale=1">
+<meta name="viewport" content="width=device-width, maximum-scale=3"></head><body><main>
+  <h1>Main title</h1><h3>A skipped level</h3><h2></h2>
+  <p style="color:#777777;background-color:#888888">Low contrast text</p>
+  <div><button style="width:12px;height:12px;padding:0;border:0">a</button><button style="width:12px;height:12px;padding:0;border:0">b</button></div>
+  <a href="/one" accesskey="k">One</a> <a href="/two" accesskey="k">Two</a>
+  <div aria-hidden="true"><a href="/hidden">Hidden yet focusable</a></div>
+  <div role="tablist"><span>No tabs here</span></div>
+  <div role="listitem">An item without a list</div>
+  <span role="madeup">Unknown role</span> <span aria-madeup="yes">Unknown attribute</span>
+  <iframe src="about:blank"></iframe>
+  <input type="image" src="/go.png">
+  <button aria-label="Submit the form">Send</button>
+  <object data="/movie.swf"></object>
+  <img src="/x.png" alt="" role="presentation" tabindex="0">
+  <svg role="img" width="10" height="10"><circle cx="5" cy="5" r="4"></circle></svg>
+  <p lang="notalanguage">Text in an unknown language</p>
+  <div tabindex="4">A positive tabindex</div>
+  <label for="field">First label</label> <label for="field">Second label</label> <input id="field">
+  <a href="/story-a">Read more</a> <a href="/story-b">Read more</a>
+</main></body></html>`;
 
 const hasChromium = (() => {
   try {
@@ -296,5 +330,39 @@ describe.skipIf(!hasChromium)('axe in a real browser', () => {
     const axe = result.categoryResults[0].results.filter((r) => r.ruleId.startsWith('a11y-axe-'));
     expect(axe).toHaveLength(10);
     expect(axe.every((r) => r.status === 'not-measured' && r.reason === 'needs-render')).toBe(true);
+  }, 60_000);
+});
+
+// The system Chrome a render would use, when the bundled build is missing
+const browserAvailable = await initBrowser().then(
+  () => true,
+  () => false
+);
+
+describe.skipIf(!browserAvailable)('the axe rules whose verdict a rule scores, in a real browser', () => {
+  const server = http.createServer((_req, res) => {
+    res.writeHead(200, { 'content-type': 'text/html' });
+    res.end(VERDICT_IDS_HTML);
+  });
+  let url = '';
+  beforeAll(async () => {
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
+  });
+  afterAll(async () => {
+    server.close();
+    await closeBrowser();
+  });
+
+  it('can each be reported as a violation', async () => {
+    const render = await fetchPageWithPlaywright(url, 30000, { probes: [AXE_PROBE] });
+    const found = new Set((render.probes?.['axe'] as { violations: AxeViolation[] }).violations.map((v) => v.id));
+    // The probe keeps violations only: a rule scoring axe's verdict on an id
+    // axe never reports as one would pass every page
+    expect([...AXE_VERDICT_IDS].filter((id) => !found.has(id))).toEqual([]);
+    // The page has two visible labels on one field, and same-text links to
+    // different pages: axe leaves both as "needs review"
+    expect(found.has('form-field-multiple-labels')).toBe(false);
+    expect(found.has('identical-links-same-purpose')).toBe(false);
   }, 60_000);
 });

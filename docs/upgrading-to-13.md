@@ -54,7 +54,7 @@ judge (`not-applicable`) satisfies the gate.
 | Rule | 12.x, with `--render` | 13.0, with `--render` | Gate effect |
 |---|---|---|---|
 | `perf-asset-cache-policy` | Passed files cacheable for an hour; flagged `no-cache` and `no-store` files | Asks for 30 days; files sent with `no-cache`, `no-store`, `must-revalidate` or `private` are not judged; audio and video files are | None: it warns at most |
-| 18 accessibility rules (`a11y-heading-order`, `a11y-iframe-title`, `a11y-aria-valid` and others; see [the rules page](./SEO-AUDIT-RULES.md#accessibility-rules-that-take-axes-verdict)) | Judged the HTML source | Score axe-core's verdict when it ran in the render: a serious or critical violation fails, any other warns | A gate can trip where axe found a serious problem the HTML check missed, and stop where only the HTML check flagged one |
+| 16 accessibility rules (`a11y-heading-order`, `a11y-iframe-title`, `a11y-aria-valid` and others; see [the rules page](./SEO-AUDIT-RULES.md#accessibility-rules-that-take-axes-verdict)) | Judged the HTML source | Score axe-core's verdict when it ran in the render: a serious or critical violation fails, any other warns | A gate can trip where axe found a serious problem the HTML check missed, and stop where only the HTML check flagged one |
 
 ## Why scores move
 

@@ -153,15 +153,18 @@ export class NetworkLedger {
   /**
    * The ledger so far, and the facts per URL for annotating asset rows.
    *
+   * The row counts come from the asset collector, which alone knows which
+   * responses became rows: a redirect hop it keeps is one request here, a
+   * frame from another site sends it rows this session never sees.
+   *
    * @param keptRows - How many subresource rows the asset collector kept
-   * @param rowCap - The most rows the collector keeps; below it, none were dropped
+   * @param droppedRows - How many it left out past its cap
    */
-  result(keptRows: number, rowCap = Infinity): { ledger: ResourceLedger; byUrl: Map<string, UrlFacts> } {
+  result(keptRows: number, droppedRows = 0): { ledger: ResourceLedger; byUrl: Map<string, UrlFacts> } {
     const totals: ResourceTypeTotals = { requests: 0, transferBytes: 0, decodedBytes: 0 };
     const byType: Record<string, ResourceTypeTotals> = {};
     const byUrl = new Map<string, UrlFacts>();
     let failedRequests = 0;
-    let respondedSubresources = 0;
     let document: ResourceLedger['document'];
 
     for (const [id, entry] of this.entries) {
@@ -190,13 +193,11 @@ export class NetworkLedger {
         document = { url: entry.url, ...facts };
         continue;
       }
-      // Playwright never reports CORS preflights: they are neither rows the
-      // collector dropped nor failures of their own (a failed preflight fails
-      // the request it guarded, which is counted)
+      // Playwright never reports CORS preflights: a failed preflight fails the
+      // request it guarded, which is counted, so it is not a failure of its own
       if (entry.type === 'preflight') continue;
       // As the diagnostics count them: a frame's document reports its own status
       if (entry.failed || (entry.status !== undefined && entry.status >= 400 && entry.type !== 'document')) failedRequests++;
-      if (entry.status !== undefined && entry.type !== 'document') respondedSubresources++;
       // One URL requested twice (a preload, then its use from the preload
       // cache) splits its bytes between the requests: keep the larger counts
       byUrl.set(entry.url, mergeFacts(byUrl.get(entry.url), facts));
@@ -211,8 +212,7 @@ export class NetworkLedger {
         ...(this.originsTruncated && { originsTruncated: true }),
         ...(document && { document }),
         rows: keptRows,
-        // Approximate where the same URL was requested twice; exact otherwise
-        droppedRows: keptRows < rowCap ? 0 : Math.max(0, respondedSubresources - keptRows),
+        droppedRows,
       },
       byUrl,
     };

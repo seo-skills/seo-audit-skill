@@ -311,9 +311,10 @@ function buildAssetInfo(
  * Must run before `page.goto`, like the diagnostics collector.
  *
  * @param page - The page about to be navigated
+ * @param onDropped - Called for each row past the cap, so a reader can say how many were left out
  * @returns The array that fills as responses arrive
  */
-export function collectAssets(page: Page): AssetInfo[] {
+export function collectAssets(page: Page, onDropped?: () => void): AssetInfo[] {
   const assets: AssetInfo[] = [];
   const statusByRequest = new Map<Request, number>();
 
@@ -323,7 +324,10 @@ export function collectAssets(page: Page): AssetInfo[] {
 
     if (request.resourceType() === 'document') return;
     if (request.redirectedTo()) return;
-    if (assets.length >= MAX_ASSETS) return;
+    if (assets.length >= MAX_ASSETS) {
+      onDropped?.();
+      return;
+    }
 
     assets.push(buildAssetInfo(response, statusByRequest));
   });
@@ -443,7 +447,8 @@ export async function fetchPageWithPlaywright(
   // Listeners must be attached before goto to see load-time errors.
   const diagnostics = collectDiagnostics(page);
   // Same timing constraint: subresource responses fire during load.
-  const assets = collectAssets(page);
+  let droppedRows = 0;
+  const assets = collectAssets(page, () => droppedRows++);
   // And the byte counts and protocol of every request, from the browser's
   // network layer. Not for the mobile render, which only compares content.
   const networkLedger = options.mobile ? null : await attachNetworkLedger(page);
@@ -497,10 +502,10 @@ export async function fetchPageWithPlaywright(
       options.probes ?? (options.mobile ? MOBILE_RENDER_PROBES : RENDER_PROBES)
     );
     const coverage = coverageOn ? await collectCoverage(page).catch(() => undefined) : undefined;
-    // Responses still arrive until the page closes: the rows and the ledger
-    // are read at the same moment, so its row count matches what is returned
+    // Responses still arrive until the page closes: the rows, the count of
+    // rows past the cap and the ledger are read at the same moment
     const rows = assets.slice();
-    const ledger = networkLedger?.result(rows.length, MAX_ASSETS);
+    const ledger = networkLedger?.result(rows.length, droppedRows);
     if (ledger) annotateAssets(rows, ledger.byUrl);
 
     return {

@@ -191,7 +191,11 @@ Rule verdicts changed in this release, so scores use scoring model 6.
   so a footer with words like "Pinterest" or "request" could pass as an
   address. Such a page now gets the rule's no-address result. On 270
   recorded pages from 27 sites this moved one page's verdict; ten others
-  matched a false address before and their real one now.
+  matched a false address before and their real one now. Street words that
+  end in "way" are listed whole (Parkway, Broadway, Highway, Freeway,
+  Expressway, Gateway), so "away" is not a street, and a US address may have
+  no name before its street word ("1585 Broadway") and one more part before
+  the town ("1000 Highway 55, Eagan, MN 55121", "Suite 400,").
 
 ## [8.1.1] - 2026-12-20
 

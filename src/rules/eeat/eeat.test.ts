@@ -397,6 +397,26 @@ describe('E-E-A-T Rules', () => {
       }
     });
 
+    it('finds parkway, broadway, highway and gateway addresses', async () => {
+      for (const address of [
+        '1600 Amphitheatre Parkway, Mountain View, CA 94043',
+        '1585 Broadway, New York, NY 10036',
+        '1000 Highway 55, Eagan, MN 55121',
+        '1 Gateway Center, Newark, NJ 07102',
+      ]) {
+        const html = `<html><body><main>Shop</main><footer>© 2026 Acme Inc. ${address}. Privacy Terms</footer></body></html>`;
+        const result = await physicalAddressRule.run(createContext(html));
+        expect(result.details?.hasAddress, address).toBe(true);
+        expect(JSON.stringify(result.details), address).toContain(address.slice(0, 16));
+      }
+    });
+
+    it('does not read "way" inside a word as a street', async () => {
+      const html = `<html><body><main>Shop</main><footer>Open 7 days a week, always 5 minutes away from the station</footer></body></html>`;
+      const result = await physicalAddressRule.run(createContext(html));
+      expect(result.details?.hasAddress).toBe(false);
+    });
+
     it('finds an address whose parts are split across lines', async () => {
       const html = `<html><body><footer>
           Visit us: 123 High Street,

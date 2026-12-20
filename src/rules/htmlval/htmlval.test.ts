@@ -236,6 +236,24 @@ describe('htmlval-invalid-head: the eight allowed elements', () => {
     const result = await invalidHeadRule.run(createTestContext('<title>T</title><div>x</div><link rel="canonical" href="/">'));
     expect(result.status).toBe('pass');
   });
+
+  // Both tags may be omitted (WHATWG HTML, "Optional tags"): the head then
+  // ends where the body's content starts, and what follows is body
+  it.each([
+    ['an element', '<header>Site</header><p>Hello</p>'],
+    ['text', 'Hello <b>world</b>'],
+  ])('ends a written <head> with no </head> and no <body> at %s, which is no break', async (_label, content) => {
+    const html =
+      `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>T</title><link rel="canonical" href="https://example.com/">` +
+      `${content}<meta name="description" content="In body"><meta property="og:title" content="In body"></html>`;
+    const context = createTestContext(html);
+    const layout = scanHead(html);
+    expect(layout.headBreak).toBeNull();
+    expect(layout.end).toBe(html.indexOf(content));
+    expect(layout.tags.map((tag) => tag.name)).toEqual(['meta', 'title', 'link']);
+    expect((await invalidHeadRule.run(context)).status).toBe('pass');
+    expect((await metaInBodyRule.run(context)).status).toBe('fail');
+  });
 });
 
 describe('scanHead', () => {

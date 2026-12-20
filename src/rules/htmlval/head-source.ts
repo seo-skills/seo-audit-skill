@@ -134,7 +134,7 @@ export interface HeadLayout {
   written: boolean;
   /** Offset where the head source ends: <body>, the first body content (after </head> too), or the end */
   end: number;
-  /** What closed a written head early, or null; an implied head simply ends */
+  /** What closed a written head early, or null; a head with no </head> or <body> to close it simply ends */
   headBreak: HeadBreak | null;
   /** Head-content start tags written in the head source, outside <noscript> content */
   tags: HeadTag[];
@@ -284,9 +284,10 @@ export function scanHead(html: string): HeadLayout {
     if (text !== -1) breakAt(text, textBreak(html, text));
   }
 
-  // A head that is not written has no tag to close: the body simply starts
-  // at its first content, and nothing about that is a mistake
-  if (!layout.written && layout.headBreak) {
+  // A head that is not written, or written with neither </head> nor <body>
+  // (both are optional), has no tag to close it: the body simply starts at its
+  // first content, and nothing about that is a mistake
+  if ((!layout.written || !closer) && layout.headBreak) {
     end = layout.headBreak.offset;
     layout.end = end;
     layout.headBreak = null;

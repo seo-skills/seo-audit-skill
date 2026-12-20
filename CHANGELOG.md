@@ -230,6 +230,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   per-host limit, and the status of every internal link target the crawl
   did not already know is asked once before scoring, beside the external
   checks. The requests are the same.
+- **`db migrate` imports a stored crawl whole or not at all.** A crawl file
+  with a damaged line left the pages before it in the project database,
+  marked running, and the next run skipped it as migrated. Each crawl now
+  goes in as one transaction, and only a completed import counts as
+  migrated; one left part-way is imported again.
 - **`[external_links] enabled = false` stops every external request.** It
   used to apply only when `links-external-valid` ran: with that rule
   disabled, or the links category left out, the share image and mobile or

@@ -122,34 +122,40 @@ function migrateCrawl(
     // Already migrated. Re-running the migration reported this as
     // "UNIQUE constraint failed: crawls.crawl_id" under a green "Migration
     // complete!", which reads like a broken database rather than a no-op.
-    if (projectDb.getCrawl(crawl.id)) {
+    // Only a completed import counts: one left part-way is imported again.
+    const existing = projectDb.getCrawl(crawl.id);
+    if (existing?.status === 'completed') {
       return { success: true, skipped: true };
     }
 
-    // Create crawl record
-    const dbCrawl = projectDb.createCrawl({
-      crawlId: crawl.id,
-      startUrl: crawl.url,
-      config: crawl.config,
-    });
+    // One transaction: a file that cannot be read to its end (a damaged
+    // line) leaves nothing behind, never a part of the crawl that a later
+    // run would take for migrated
+    projectDb.getDb().transaction(() => {
+      if (existing) projectDb.deleteCrawl(crawl.id);
+      const dbCrawl = projectDb.createCrawl({
+        crawlId: crawl.id,
+        startUrl: crawl.url,
+        config: crawl.config,
+      });
 
-    // Insert pages, a batch at a time
-    let batch: InsertPageInput[] = [];
-    for (const page of crawl.pages()) {
-      batch.push(pageToInsertInput(page));
-      if (batch.length === PAGE_BATCH) {
-        projectDb.insertPages(dbCrawl.id, batch);
-        batch = [];
+      // Insert pages, a batch at a time
+      let batch: InsertPageInput[] = [];
+      for (const page of crawl.pages()) {
+        batch.push(pageToInsertInput(page));
+        if (batch.length === PAGE_BATCH) {
+          projectDb.insertPages(dbCrawl.id, batch);
+          batch = [];
+        }
       }
-    }
-    if (batch.length > 0) projectDb.insertPages(dbCrawl.id, batch);
+      if (batch.length > 0) projectDb.insertPages(dbCrawl.id, batch);
 
-    // Complete the crawl
-    projectDb.completeCrawl(crawl.id, {
-      totalPages: crawl.stats?.totalPages ?? crawl.pageCount,
-      duration: crawl.stats?.duration ?? 0,
-      errorCount: crawl.stats?.errorCount ?? 0,
-    });
+      projectDb.completeCrawl(crawl.id, {
+        totalPages: crawl.stats?.totalPages ?? crawl.pageCount,
+        duration: crawl.stats?.duration ?? 0,
+        errorCount: crawl.stats?.errorCount ?? 0,
+      });
+    })();
 
     return { success: true };
   } catch (error) {

@@ -391,7 +391,7 @@ Moves JSON crawls and legacy reports from `.seomator/` in the current directory 
 
 What it writes:
 
-- **Each crawl file** becomes a `projects` row (if the domain has none yet), a `crawls` row with `status = 'completed'`, and one `pages` row per stored page. A crawl id already present in the project database is skipped and counted under `Crawls skipped`.
+- **Each crawl file** becomes a `projects` row (if the domain has none yet), a `crawls` row with `status = 'completed'`, and one `pages` row per stored page, all in one transaction: a file that cannot be read to its end (a damaged line) leaves no row behind and is listed under `Errors`. A crawl id already present with `status = 'completed'` is skipped and counted under `Crawls skipped`; one present with any other status (an import an earlier version left part-way) is deleted and imported again.
 - **Each report file** becomes an `audits` row with the report's id, then `audit_categories` and `audit_results` rows (every result filed under the report URL, with weight 1), then `issues` rows. `source`, `engine_version` and `run_json` stay NULL. A report already migrated fails with `UNIQUE constraint failed: audits.audit_id`, is listed under `Errors`, and the other files still migrate. `Reports skipped` is always 0.
 - **`audits.db`** is opened, and created if missing, even when there are no report files.
 

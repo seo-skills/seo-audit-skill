@@ -20,9 +20,11 @@ import type { AssetInfo, ResourceLedger, ResourceTypeTotals } from '../types.js'
  * asset collector keeps (`collectAssets`, capped), so the cap on rows never
  * shrinks the totals.
  *
- * The session sees the page and its same-process frames. A sandboxed
- * cross-site frame runs in its own process, so its requests are left out of
- * the totals and its rows carry no sizes.
+ * The session sees the page and the frames on its own site. Chrome runs a
+ * frame from another site, and each web worker, as a target of its own that
+ * this session does not see: their requests are left out of the totals, and
+ * their rows, which Playwright reports, carry no sizes or protocol. (Their
+ * frame's own document request is the page's, and is counted.)
  */
 
 /** Origins kept for the unused-preconnect check; a page reaching more is unusual */

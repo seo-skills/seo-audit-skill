@@ -1,6 +1,6 @@
 import type { AuditContext, ResourceTypeTotals } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
-import { decodedSize, GOOGLEBOT_FILE_LIMIT_BYTES, GOOGLEBOT_LIMITED_TYPES } from '../../site/resources.js';
+import { decodedSize, GOOGLEBOT_FILE_LIMIT_BYTES, GOOGLEBOT_LIMITED_TYPES, isSuccess, seenByLedger } from '../../site/resources.js';
 
 /**
  * Bytes a page downloads in all, over which it is heavy: 4,000 KiB, the
@@ -28,6 +28,11 @@ const mb = (bytes: number): string => `${(bytes / (1024 * 1024)).toFixed(1)} MB`
  * 2 MB, so content or code past that point is not seen. A file whose decoded
  * size the render did not report cannot be cleared, so the rule then takes
  * no reading rather than pass.
+ *
+ * Only delivered files (2xx) are judged: Playwright reports each redirect
+ * hop's response as a row of its own, and a hop has no body. Files loaded
+ * by a web worker or inside a frame from another site are outside the
+ * network count (see `seenByLedger`): they are left out and counted.
  */
 export const downloadWeightRule = defineRule({
   id: 'perf-download-weight',
@@ -55,11 +60,13 @@ export const downloadWeightRule = defineRule({
     }
 
     // The page itself and its scripts and stylesheets, against Googlebot's limit
+    const delivered = (context.assets ?? []).filter(
+      (a) => GOOGLEBOT_LIMITED_TYPES.has(a.resourceType) && /^https?:/.test(a.url) && isSuccess(a)
+    );
+    const uncounted = delivered.filter((a) => !seenByLedger(a)).length;
     const files = [
       ...(ledger.document ? [{ url: ledger.document.url, size: ledger.document.decodedBytes ?? null }] : []),
-      ...(context.assets ?? [])
-        .filter((a) => GOOGLEBOT_LIMITED_TYPES.has(a.resourceType) && /^https?:/.test(a.url) && a.statusCode < 400)
-        .map((a) => ({ url: a.url, size: decodedSize(a) })),
+      ...delivered.filter(seenByLedger).map((a) => ({ url: a.url, size: decodedSize(a) })),
     ];
     const oversized = files
       .filter((f) => f.size !== null && f.size > GOOGLEBOT_FILE_LIMIT_BYTES)
@@ -74,7 +81,12 @@ export const downloadWeightRule = defineRule({
       thresholds: { totalTransferBytes: TOTAL_TRANSFER_BYTES, fileDecodedBytes: GOOGLEBOT_FILE_LIMIT_BYTES },
       ...(oversized.length > 0 && { oversized: oversized.map((f) => ({ url: f.url, decodedBytes: f.size })) }),
       ...(unsized.length > 0 && { unsizedFiles: unsized.length }),
+      ...(uncounted > 0 && { uncountedFiles: uncounted }),
     };
+    const outside =
+      uncounted > 0
+        ? ` (${uncounted} script or stylesheet file(s) loaded by a web worker or in a frame from another site were not counted)`
+        : '';
 
     const problems: string[] = [];
     if (ledger.totals.transferBytes > TOTAL_TRANSFER_BYTES) {
@@ -97,14 +109,14 @@ export const downloadWeightRule = defineRule({
     if (unsized.length > 0) {
       return notMeasured(
         'perf-download-weight',
-        `The page downloads ${kib(ledger.totals.transferBytes)}, but the render did not report the decoded size of ${unsized.length} file(s), so none can be said to be under 2 MB`,
+        `The page downloads ${kib(ledger.totals.transferBytes)}, but the render did not report the decoded size of ${unsized.length} file(s), so none can be said to be under 2 MB${outside}`,
         details,
         'could-not-verify'
       );
     }
     return pass(
       'perf-download-weight',
-      `The page downloads ${kib(ledger.totals.transferBytes)} in ${ledger.totals.requests} requests, and no file is over 2 MB decoded`,
+      `The page downloads ${kib(ledger.totals.transferBytes)} in ${ledger.totals.requests} requests, and no file is over 2 MB decoded${outside}`,
       details
     );
   },

@@ -176,11 +176,31 @@ describe('perf-minify-js and perf-minify-css judge external files from their tex
 });
 
 describe('perf-download-weight (advisory)', () => {
+  /** A row the render's network count sized */
+  const counted = (overrides: Partial<AssetInfo> = {}) => asset({ transferBytes: 400, decodedBytes: 1000, protocol: 'h2', ...overrides });
+
   it('passes a light page whose files were all sized', async () => {
-    const result = await downloadWeightRule.run(context({ ledger: ledger(), assets: [asset({ decodedBytes: 1000 })] }));
+    const result = await downloadWeightRule.run(context({ ledger: ledger(), assets: [counted()] }));
     expect(result.status).toBe('pass');
+    expect(result.message).toBe('The page downloads 879 KiB in 12 requests, and no file is over 2 MB decoded');
     expect(result.details?.['byType']).toHaveProperty('script');
     expect(downloadWeightRule.advisory).toBe(true);
+  });
+
+  it('leaves out redirect hops, which the asset list keeps as rows with no body', async () => {
+    const hop = asset({ url: 'https://example.com/old.js', statusCode: 301 });
+    const final = counted({ url: 'https://example.com/new.js', redirectChain: [{ url: hop.url, statusCode: 301 }] });
+    const result = await downloadWeightRule.run(context({ ledger: ledger(), assets: [hop, final] }));
+    expect(result.status).toBe('pass');
+    expect(result.details).not.toHaveProperty('unsizedFiles');
+  });
+
+  it('counts files the network count never saw (a worker, a frame from another site) and still passes', async () => {
+    const inFrame = asset({ url: 'https://widgets.other.net/embed.js', headers: { 'content-encoding': 'br' } });
+    const result = await downloadWeightRule.run(context({ ledger: ledger(), assets: [counted(), inFrame] }));
+    expect(result.status).toBe('pass');
+    expect(result.details?.['uncountedFiles']).toBe(1);
+    expect(result.message).toContain('(1 script or stylesheet file(s) loaded by a web worker or in a frame from another site were not counted)');
   });
 
   it('warns over 4,000 KiB in all', async () => {
@@ -193,7 +213,7 @@ describe('perf-download-weight (advisory)', () => {
   it('warns when the page or a script is over 2 MB decoded, and never fails', async () => {
     const bigDoc = ledger({ document: { url: 'https://example.com/', decodedBytes: 2_500_000, protocol: 'h2' } });
     const result = await downloadWeightRule.run(
-      context({ ledger: bigDoc, assets: [asset({ url: 'https://example.com/huge.js', decodedBytes: 3_200_000 })] })
+      context({ ledger: bigDoc, assets: [counted({ url: 'https://example.com/huge.js', decodedBytes: 3_200_000 })] })
     );
     expect(result.status).toBe('warn');
     expect(result.message).toContain('2 file(s) are over 2 MB decoded');
@@ -202,14 +222,15 @@ describe('perf-download-weight (advisory)', () => {
 
   it('does not hold images to the 2 MB limit', async () => {
     const result = await downloadWeightRule.run(
-      context({ ledger: ledger(), assets: [asset({ resourceType: 'image', url: 'https://example.com/big.png', decodedBytes: 6_000_000 })] })
+      context({ ledger: ledger(), assets: [counted({ resourceType: 'image', url: 'https://example.com/big.png', decodedBytes: 6_000_000 })] })
     );
     expect(result.status).toBe('pass');
   });
 
-  it('cannot clear a script whose decoded size is unknown', async () => {
-    const result = await downloadWeightRule.run(context({ ledger: ledger(), assets: [asset({ headers: { 'content-encoding': 'br' } })] }));
-    expect(result).toMatchObject({ status: 'not-measured', reason: 'could-not-verify' });
+  it('cannot clear a script the network count saw but did not size (still arriving)', async () => {
+    const arriving = asset({ protocol: 'h2', headers: { 'content-encoding': 'br' } });
+    const result = await downloadWeightRule.run(context({ ledger: ledger(), assets: [arriving] }));
+    expect(result).toMatchObject({ status: 'not-measured', reason: 'could-not-verify', details: { unsizedFiles: 1 } });
   });
 
   it('is unsupported without a ledger', async () => {

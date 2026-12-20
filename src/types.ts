@@ -467,6 +467,8 @@ export interface ResourceTypeTotals {
 /**
  * The whole render's requests, counted before the per-page row cap: every
  * request the page made adds to these totals even when its row was not kept.
+ * Requests made inside a frame from another site or by a web worker are not
+ * seen, and their rows carry no sizes or protocol.
  */
 export interface ResourceLedger {
   /** Every request of the render, the page's own document included */

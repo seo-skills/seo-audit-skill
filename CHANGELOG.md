@@ -29,14 +29,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   just before that shift. Moved text counts, named by the element that
   holds it. A banner pushing an image down does not make it fire. Both new
   rules warn at most.
-- **A render counts every request it makes.** The browser's own network
+- **A render counts the requests it makes.** The browser's own network
   layer reports each request's transfer size (headers included), its size
   once decoded and the protocol it arrived over, counted as the bytes stream
   in, so no file is held in memory. The totals by resource type cover every
-  request, also past the 500 rows kept per page, and each kept row carries
-  its sizes and protocol. CLI and web dashboard; the desktop app's renderer
-  does not report them, and its rules keep their header-based readings. The
-  JSON schema version is 8.
+  request of the page and the frames on its site, also past the 500 rows
+  kept per page, and each kept row carries its sizes and protocol. Requests
+  made inside a frame from another site or by a web worker are not counted,
+  and their rows carry no sizes. CLI and web dashboard; the desktop app's
+  renderer does not report them, and its rules keep their header-based
+  readings. The JSON schema version is 8.
 - **`extras.resources`** in the JSON and the stored audit: the run's
   totals by resource type, each page's totals, and the files a resource rule
   would report (listed once with the number of pages that load them), within

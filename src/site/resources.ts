@@ -38,6 +38,17 @@ export function isTextAsset(asset: AssetInfo): boolean {
   return contentType.startsWith('text/') || /javascript|json|xml|svg/.test(contentType);
 }
 
+/**
+ * Whether the render's network count saw the file. Chrome runs a frame from
+ * another site, and a web worker, as targets of their own, which the
+ * page's DevTools session does not see: their files reach the asset list,
+ * which Playwright fills, with headers but no transfer size and no
+ * protocol, and they are not in the ledger's totals.
+ */
+export function seenByLedger(asset: AssetInfo): boolean {
+  return asset.transferBytes !== undefined || asset.protocol !== undefined;
+}
+
 /** Whether the response was sent with a content encoding */
 export function isCompressed(asset: AssetInfo): boolean {
   return /gzip|br|deflate|zstd/i.test(asset.headers['content-encoding'] || '');
@@ -137,7 +148,8 @@ export const STORED_URL_CHARS = 512;
 /** The stored summary stays under this many bytes of JSON, inside the 1 MiB extras section cap */
 export const RESOURCE_SUMMARY_BUDGET_BYTES = 900_000;
 
-function isSuccess(asset: AssetInfo): boolean {
+/** A 2xx response: a file was delivered, not a redirect hop or an error page */
+export function isSuccess(asset: AssetInfo): boolean {
   return asset.statusCode >= 200 && asset.statusCode < 300;
 }
 

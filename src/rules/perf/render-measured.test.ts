@@ -111,6 +111,14 @@ describe('perf-lcp-hints with the measured LCP element', () => {
     expect((await lcpHintsRule.run(page(preload, hero({ tag: 'div' }, `${cdn}/w_800,c_fill/bg.jpg`)))).status).toBe('pass');
   });
 
+  it('finds an image whose URL the render cut short', async () => {
+    const long = `https://www.example.com/hero.jpg?${'q'.repeat(3000)}`;
+    const html = `<html><body><img src="${long}" fetchpriority="high" alt=""></body></html>`;
+    const result = await lcpHintsRule.run(page(html, hero({ tag: 'img', fetchPriority: 'high' }, `${long.slice(0, 2048)}…`)));
+    expect(result.status).toBe('pass');
+    expect(result.details).toMatchObject({ inInitialHtml: true });
+  });
+
   it('passes a text LCP element: there is no image to prioritise', async () => {
     const result = await lcpHintsRule.run(
       page('<html><body><img src="/a.jpg" loading="lazy"><h1>Big headline</h1></body></html>', {

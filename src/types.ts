@@ -67,7 +67,11 @@ export interface CoreWebVitals {
    * when the browser gave no timing for the LCP image.
    */
   lcpParts?: LcpParts;
-  /** URL of the LCP image or video poster; absent when the LCP element is text */
+  /**
+   * URL of the LCP image or video poster; absent when the LCP element is
+   * text. A URL over 2,048 characters, or a data: URI over 64, is cut and
+   * ends in "…".
+   */
   lcpResourceUrl?: string;
   /**
    * The LCP element as it was in the page when LCP was reported. Read inside
@@ -99,7 +103,7 @@ export interface LcpNode {
   loading?: string;
   /** The `fetchpriority` attribute, when set */
   fetchPriority?: string;
-  /** The resource the browser chose for an image or video, srcset included */
+  /** The resource the browser chose for an image or video, srcset included; cut as `lcpResourceUrl` is */
   currentSrc?: string;
 }
 
@@ -125,6 +129,7 @@ export interface LayoutShiftInfo {
 export interface LayoutShiftImage {
   /** Selector of the image */
   element: string;
+  /** The image's URL, cut as `CoreWebVitals.lcpResourceUrl` is */
   src: string;
   /**
    * Its box is held before it loads: width and height attributes, a CSS

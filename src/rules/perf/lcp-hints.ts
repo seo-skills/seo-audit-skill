@@ -183,9 +183,16 @@ function findInHtml(context: AuditContext, resourceUrl: string): { inMarkup: boo
   // (apex to www., /blog to /blog/) the requested URL resolves the HTML's
   // relative references to the wrong place
   const base = baseUrlOf(context);
-  const target = absolute(resourceUrl, base);
+  // The render cuts a very long URL and marks it with "…"; such a URL is
+  // matched by the part it kept
+  const cut = resourceUrl.endsWith('…') ? resourceUrl.slice(0, -1) : null;
+  const target = cut ?? absolute(resourceUrl, base);
   const matches = (urls: Array<string | undefined>): boolean =>
-    urls.some((url) => url !== undefined && url !== '' && absolute(url, base) === target);
+    urls.some((url) => {
+      if (url === undefined || url === '') return false;
+      const resolved = absolute(url, base);
+      return resolved !== null && (cut !== null ? resolved.startsWith(cut) : resolved === target);
+    });
 
   let inMarkup = false;
   $('img, picture source, video[poster], input[type="image"]').each((_, el) => {

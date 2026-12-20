@@ -38,6 +38,22 @@ const MAX_LCP_CANDIDATES = 50;
 /** Resource timings kept for the LCP sub-parts, the first one per URL */
 export const MAX_RESOURCE_TIMINGS = 2000;
 
+/**
+ * Image URLs are cut to this many characters, marked with "…": a data: URI
+ * to its start, which names the type, any other URL to the length browsers
+ * and servers commonly accept. An inline image can be tens of thousands of
+ * characters long, and it lands in rule details and messages.
+ */
+export const MAX_DATA_URL_CHARS = 64;
+export const MAX_URL_CHARS = 2048;
+
+/** Page JavaScript defining `shortUrl(url)` */
+const SHORT_URL = `const shortUrl = (url) => {
+    if (typeof url !== 'string') return url;
+    const max = /^data:/i.test(url) ? ${MAX_DATA_URL_CHARS} : ${MAX_URL_CHARS};
+    return url.length > max ? url.slice(0, max) + '…' : url;
+  };`;
+
 let webVitalsSource: string | null = null;
 
 /**
@@ -66,6 +82,7 @@ const INSTALL = `
   Object.defineProperty(window, '${STORE}', { value: store });
   const options = { reportAllChanges: true };
   ${DESCRIBE_ELEMENT}
+  ${SHORT_URL}
 
   // Every LCP candidate, described while its element is in the page
   try {
@@ -81,7 +98,7 @@ const INSTALL = `
                 tag: el.localName,
                 loading: el.getAttribute('loading') || undefined,
                 fetchPriority: el.getAttribute('fetchpriority') || undefined,
-                currentSrc: typeof el.currentSrc === 'string' && el.currentSrc ? el.currentSrc : undefined,
+                currentSrc: typeof el.currentSrc === 'string' && el.currentSrc ? shortUrl(el.currentSrc) : undefined,
               }
             : undefined,
         });
@@ -170,6 +187,7 @@ export const VITALS_READ_SCRIPT = `(() => {
   const out = {};
 
   ${DESCRIBE_ELEMENT}
+  ${SHORT_URL}
 
   if (typeof m.lcp === 'number') {
     out.lcp = round(m.lcp);
@@ -181,7 +199,7 @@ export const VITALS_READ_SCRIPT = `(() => {
     const lcp = at[at.length - 1] || store.lcpCandidates[store.lcpCandidates.length - 1];
     if (lcp) {
       if (lcp.element) out.lcpElement = lcp.element;
-      if (lcp.entry.url) out.lcpResourceUrl = lcp.entry.url;
+      if (lcp.entry.url) out.lcpResourceUrl = shortUrl(lcp.entry.url);
       if (lcp.node) out.lcpNode = lcp.node;
       // The four sub-parts web.dev's "Optimize LCP" splits LCP into: the
       // server's first byte; the wait until the LCP resource is requested;
@@ -266,7 +284,7 @@ export const VITALS_READ_SCRIPT = `(() => {
         sources: [...new Set(sources.map((n) => describe(holder(n))))].slice(0, 5),
         precedingImages: preceding.slice(0, ${MAX_PRECEDING_IMAGES}).map(({ img, at, box }) => ({
           element: describe(img),
-          src: img.currentSrc || img.src,
+          src: shortUrl(img.currentSrc || img.src),
           sized: reservesBox(img),
           loadedAt: round(at),
           height: round(box.height),

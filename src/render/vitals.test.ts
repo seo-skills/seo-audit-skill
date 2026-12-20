@@ -9,10 +9,10 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
-import { VITALS_READ_SCRIPT } from './vitals.js';
+import { MAX_DATA_URL_CHARS, MAX_URL_CHARS, VITALS_READ_SCRIPT } from './vitals.js';
 import { initBrowser, closeBrowser, fetchPageWithPlaywright } from '../crawler/playwright-fetcher.js';
 import { Auditor } from '../auditor.js';
-import type { AuditResult, RuleResult } from '../types.js';
+import type { AuditResult, LayoutShiftInfo, RuleResult } from '../types.js';
 import '../rules/loader.js';
 
 const available = await initBrowser().then(
@@ -53,6 +53,10 @@ const PAGES: Record<string, string> = {
   '/lcp-crowded': page(
     `<script>for (let i = 0; i < 300; i++) fetch('/hold?crowd=' + i).then((r) => r.text());</script>
      <img src="/hero.svg?after=300&ms=1200" width="800" height="500" alt="Hero">`
+  ),
+  // The hero inline, as a data: URI of some 64,000 characters
+  '/lcp-inline': page(
+    `<img src="data:image/svg+xml;base64,${Buffer.from(image(800, 500)).toString('base64')}" width="800" height="500" alt="Hero">`
   ),
   // An image without dimensions above a paragraph it pushes down when it loads
   '/shift-unsized': page(`<img src="/hero.svg?ms=700" alt="Photo"><p id="para">${TEXT}</p>`),
@@ -171,17 +175,15 @@ describe.skipIf(!available)('the collector in a real browser', () => {
     expect(render.cwv.lcpParts?.loadTime).toBeGreaterThan(1000);
   }, 60_000);
 
-  it('counts an image as sized when CSS gives it a height, which getComputedStyle cannot tell', async () => {
+  /**
+   * The largest-shift reading of a page whose images, as the collector would
+   * leave its store after a shift that moved `#moved`, all loaded at 490 ms
+   */
+  const shiftReading = async (html: string): Promise<LayoutShiftInfo> => {
     const browser = await initBrowser();
     const tab = await browser.newPage();
     try {
-      const svg = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="100" height="50"/>')}`;
-      await tab.setContent(
-        `<style>.hero { height: 300px }</style>
-         <img id="css" class="hero" src="${svg}"><img id="attrs" width="100" height="50" src="${svg}">
-         <img id="bare" src="${svg}"><img id="inline" style="height: 120px" src="${svg}"><p id="moved">Text</p>`
-      );
-      // A store as the collector leaves it after a shift that moved the paragraph
+      await tab.setContent(html);
       await tab.evaluate(() => {
         const moved = document.getElementById('moved');
         Object.defineProperty(window, '__seomatorVitals', {
@@ -195,12 +197,37 @@ describe.skipIf(!available)('the collector in a real browser', () => {
           },
         });
       });
-      const out = (await tab.evaluate(VITALS_READ_SCRIPT)) as { clsShift: { precedingImages: Array<{ element: string; sized: boolean }> } };
-      const sized = Object.fromEntries(out.clsShift.precedingImages.map((i) => [i.element, i.sized]));
-      expect(sized).toEqual({ 'img#css': true, 'img#attrs': true, 'img#bare': false, 'img#inline': true });
+      return ((await tab.evaluate(VITALS_READ_SCRIPT)) as { clsShift: LayoutShiftInfo }).clsShift;
     } finally {
       await tab.close();
     }
+  };
+  const svg = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="100" height="50"/>')}`;
+
+  it('counts an image as sized when CSS gives it a height, which getComputedStyle cannot tell', async () => {
+    const shift = await shiftReading(
+      `<style>.hero { height: 300px }</style>
+       <img id="css" class="hero" src="${svg}"><img id="attrs" width="100" height="50" src="${svg}">
+       <img id="bare" src="${svg}"><img id="inline" style="height: 120px" src="${svg}"><p id="moved">Text</p>`
+    );
+    const sized = Object.fromEntries(shift.precedingImages.map((i) => [i.element, i.sized]));
+    expect(sized).toEqual({ 'img#css': true, 'img#attrs': true, 'img#bare': false, 'img#inline': true });
+  }, 60_000);
+
+  it('keeps a long image URL short: a data: URI to its start, any other to 2,048 characters', async () => {
+    const big = `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="100" height="50"><!-- ${'pad '.repeat(5000)} --></svg>`)}`;
+    const shift = await shiftReading(`<img id="big" src="${big}"><p id="moved">Text</p>`);
+    const src = shift.precedingImages[0]?.src ?? '';
+    expect(src.length).toBeLessThanOrEqual(MAX_DATA_URL_CHARS + 1);
+    expect(src.startsWith('data:image/svg+xml,')).toBe(true);
+    expect(src.endsWith('…')).toBe(true);
+  }, 60_000);
+
+  it('describes an inline LCP image without its whole data: URI', async () => {
+    const render = await fetchPageWithPlaywright(`${origin}/lcp-inline`, 30_000, { probes: [], coverage: false });
+    expect(render.cwv.lcpResourceUrl?.startsWith('data:image/svg+xml')).toBe(true);
+    expect(render.cwv.lcpResourceUrl?.length).toBeLessThanOrEqual(MAX_DATA_URL_CHARS + 1);
+    expect(render.cwv.lcpNode?.currentSrc?.length).toBeLessThanOrEqual(MAX_DATA_URL_CHARS + 1);
   }, 60_000);
 
   describe('layout shift from an unsized image', () => {
@@ -293,6 +320,18 @@ describe('reading the collector', () => {
     const out = read(store(900, [hero]));
     expect(out['lcpResourceUrl']).toBe('https://x.test/hero.jpg');
     expect(out['lcpParts']).toBeUndefined();
+  });
+
+  it('keeps a long LCP resource URL short', () => {
+    const inline = { entry: { startTime: 900, url: `data:image/png;base64,${'A'.repeat(50_000)}` }, element: 'img', node: { tag: 'img' } };
+    const data = read(store(900, [inline]))['lcpResourceUrl'] as string;
+    expect(data).toBe(`data:image/png;base64,${'A'.repeat(MAX_DATA_URL_CHARS - 'data:image/png;base64,'.length)}…`);
+    const long = `https://x.test/hero.jpg?${'q'.repeat(5000)}`;
+    const remote = { entry: { startTime: 900, url: long }, element: 'img', node: { tag: 'img' } };
+    const url = read(store(900, [remote]), [{ name: long, startTime: 150, requestStart: 300, responseEnd: 800 }]);
+    expect(url['lcpResourceUrl']).toBe(`${long.slice(0, MAX_URL_CHARS)}…`);
+    // The full URL still finds its timing
+    expect(url['lcpParts']).toMatchObject({ loadTime: 500 });
   });
 
   it('is null when the collector never ran', () => {

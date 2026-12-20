@@ -425,8 +425,9 @@ export class Auditor {
   private async enrichContext(context: AuditContext): Promise<void> {
     const origin = new URL(finalUrlOf(context)).origin;
     // robots.txt first: its Sitemap lines are where sitemaps are found. Given
-    // 5 s, as a page audit always gave it: it is one file of many
-    const robots = await this.readRobots(origin, 5000);
+    // the run's timeout, as a crawl gives it: every robots rule reads this
+    // one answer, so a slow file must not read as a missing one
+    const robots = await this.readRobots(origin, this.options.timeout);
     this.applyRobots(context, robots);
     const sitemapData = await this.fetchSitemap(origin, context.robotsTxtContent);
     this.applySitemapData(context, sitemapData);

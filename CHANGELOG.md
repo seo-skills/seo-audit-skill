@@ -113,8 +113,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   redirected page no longer conflicts with a header naming the same URL.
   Rules about the URL itself (`url-*`) still read the URL that was requested.
 - **robots.txt is read once per run**, from the origin the crawl settles on,
-  and every reader shares that answer. A 429 is retried honouring
-  `Retry-After`; a 4xx other than 429 means no robots.txt. The checks that
+  and every reader shares that answer, within the run's `--timeout` (a
+  single-page audit too). A 429 is retried honouring `Retry-After`; a 4xx
+  other than 429 means no robots.txt. The checks that
   judge canonical, hreflang and sitemap targets read it as Googlebot does,
   for every target on the site's origin, crawled or not; they are not
   measured (`could-not-verify`) when robots.txt answered 5xx, kept answering

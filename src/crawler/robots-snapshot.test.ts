@@ -196,6 +196,18 @@ describe('one robots.txt request per run', () => {
     for (const r of exists) expect(r.message).toContain('HTTP 503');
   }, 30000);
 
+  it('gives a single-page audit the run\'s timeout for robots.txt, not 5 s', async () => {
+    const { base } = await site((res) => {
+      setTimeout(() => {
+        res.writeHead(200, { 'content-type': 'text/plain' });
+        res.end('User-agent: *\nAllow: /\n');
+      }, 5_500);
+    });
+    const result = await new Auditor({ measureCwv: false, timeout: 10_000, externalLinks: { enabled: false } }).audit(`${base}/`);
+    const exists = result.categoryResults.flatMap((c) => c.results).find((r) => r.ruleId === 'technical-robots-txt-exists');
+    expect(exists?.status).toBe('pass');
+  }, 30000);
+
   it('is built nowhere in the engine but the robots module', () => {
     // Every reader goes through src/crawler/robots.ts; a URL for the file
     // built anywhere else is a second request in waiting

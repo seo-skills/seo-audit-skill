@@ -80,7 +80,7 @@ The desktop app renders pages in an Electron `BrowserWindow` (`electron/main/ele
  5. Build context   createAuditContext(): Cheerio DOM, links, images, figures, SVGs, pictures
         |
         v
- 6. Enrich          robots.txt (5 s timeout), then sitemaps (src/crawler/sitemap.ts)
+ 6. Enrich          robots.txt (the run's timeout), then sitemaps (src/crawler/sitemap.ts)
         |
         v
  7. Run rules       external links checked once (src/site/external-links.ts), then

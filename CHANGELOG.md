@@ -162,9 +162,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   sharing its requests. Advisory: reported, never scored.
 - **Advisory: mistyped link addresses** (`links-malformed-href`). Flags hrefs
   that parse but lead somewhere else: `www.example.com` with no `https://`,
-  `http//`, `https:/` and other wrong slash counts, and backslashes. The
-  message shows where the first one really leads. Advisory: reported, never
-  scored.
+  `http//`, `https:/` and other wrong slash counts, and backslashes before
+  the query or fragment. The message shows where the first one really
+  leads. Advisory: reported, never scored.
 - **Advisory: images downloaded but not shown** (`images-loaded-not-shown`).
   With `--render`, the render's image-sizing probe now also counts images
   that finished loading but are hidden or have no size on screen (closed

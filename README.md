@@ -521,7 +521,7 @@ the launch checklist.
 | `links-https-downgrade` | HTTPS pages should not link to HTTP |
 | `links-external-count` | Warn if >100 external links |
 | `links-invalid` | No empty, javascript:, or malformed hrefs |
-| `links-malformed-href` | Hrefs that parse but are mistyped: `www.` without a scheme, `https:/`, backslashes (advisory) |
+| `links-malformed-href` | Hrefs that parse but are mistyped: `www.` without a scheme, `https:/`, backslashes in the path (advisory) |
 | `links-tel-mailto` | Valid tel: and mailto: link formats |
 | `links-redirect-chains` | Links should not go through redirects |
 | `links-avoidable-redirect` | Internal links that redirect only for a trailing slash, letter case or http to https (advisory) |

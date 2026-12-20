@@ -700,11 +700,13 @@ describe('links-malformed-href (advisory)', () => {
     ['https:///example.com', 'slashes'],
     ['https:\\\\example.com', 'backslash'],
     ['/docs\\guide', 'backslash'],
+    ['/docs\\guide?q=1', 'backslash'],
   ])('flags %s as %s', (href, problem) => {
     expect(hrefProblem(href)).toBe(problem);
   });
 
-  it.each(['https://example.com/a', '/a', 'a/b', '#top', '?q=1', 'mailto:a@example.com', 'tel:+1', 'javascript:void(0)', ''])(
+  // A backslash in the query or fragment is kept as typed: only the path reads it as a slash
+  it.each(['https://example.com/a', '/a', 'a/b', '#top', '?q=1', 'mailto:a@example.com', 'tel:+1', 'javascript:void(0)', '', '/search?q=C:\\Users', '/a#x\\y', 'https://example.com/?path=a\\b#c\\d'])(
     'leaves %s alone',
     (href) => {
       expect(hrefProblem(href)).toBeNull();

@@ -26,8 +26,9 @@ const WHAT: Record<Problem, string> = {
  *   `https:/example.com` becomes the path `/example.com` on the same site,
  *   while `https:///example.com` and, on an http page, `https:/example.com`
  *   are repaired to `https://example.com/`;
- * - a backslash is read as a slash in http(s) URLs ("invalid-reverse-solidus"),
- *   which tools that follow RFC 3986 instead do not do.
+ * - a backslash before the query or fragment is read as a slash in http(s)
+ *   URLs ("invalid-reverse-solidus"), which tools that follow RFC 3986
+ *   instead do not do. In the query and fragment it is kept as typed.
  */
 export function hrefProblem(raw: string): Problem | null {
   const href = raw.trim();
@@ -35,7 +36,7 @@ export function hrefProblem(raw: string): Problem | null {
   const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(href)?.[1]?.toLowerCase();
   if (scheme !== undefined && scheme !== 'http' && scheme !== 'https') return null;
   if (scheme === undefined && /^https?\/\//i.test(href)) return 'missing-colon';
-  if (href.includes('\\')) return 'backslash';
+  if (/^[^?#]*\\/.test(href)) return 'backslash';
   if (scheme !== undefined && !/^https?:\/\/[^/]/i.test(href)) return 'slashes';
   return null;
 }
@@ -52,7 +53,7 @@ export function hrefProblem(raw: string): Problem | null {
 export const malformedHrefRule = defineRule({
   id: ID,
   name: 'Malformed Link Addresses',
-  description: 'Flags link hrefs that parse but are mistyped: www. without a scheme, a missing colon, wrong slashes after the scheme, or backslashes',
+  description: 'Flags link hrefs that parse but are mistyped: www. without a scheme, a missing colon, wrong slashes after the scheme, or backslashes in the path',
   category: 'links',
   weight: 3,
   advisory: true,

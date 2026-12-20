@@ -243,6 +243,27 @@ describe('sitemap URLs the crawl did not reach', () => {
     expect(rule(result, 'crawl-sitemap-non-200')).toMatchObject({ status: 'not-measured', reason: 'could-not-verify' });
   }, 30000);
 
+  it('blames a host the crawl gave up on, not the time limit, for checks it skipped', async () => {
+    const failing = Array.from({ length: 12 }, (_, i) => `/down/${i}`);
+    routes['/'] = { links: failing };
+    for (const path of failing) routes[path] = { status: 500 };
+    routes['/listed'] = {};
+    sitemaps['/sitemap.xml'] = urlset(['/listed']);
+    const result = await crawl(20);
+
+    expect(result.extras?.['crawl']).toMatchObject({ abandonedHosts: [new URL(base).host], stoppedByDeadline: false });
+    expect(requestsFor('/listed')).toEqual([]);
+    expect(result.coverage?.sitemapNotChecked ?? 0).toBe(0);
+    const status = rule(result, 'crawl-sitemap-non-200');
+    expect(status).toMatchObject({ status: 'not-measured', reason: 'could-not-verify' });
+    expect(status?.details?.['sitemapChecks']).toMatchObject({ checked: 0, notChecked: 0, givenUp: 1 });
+    for (const text of [status?.message, rule(result, 'crawl-noindex-in-sitemap')?.message, coverageLine(result), ...crawlWarnings(result, 0)]) {
+      expect(text).not.toMatch(/time limit|max-duration/);
+    }
+    expect(status?.message).toContain('gave up');
+    expect(coverageLine(result)).toContain('1 on a host the crawl gave up on');
+  }, 30000);
+
   it('spaces the GET a refused HEAD leads to like any other request', async () => {
     refuseHead = true;
     robots = { status: 200, body: `User-agent: *\nCrawl-delay: 1\nSitemap: ${base}/sitemap.xml\n` };

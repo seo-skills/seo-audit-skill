@@ -33,14 +33,18 @@ export function coverageLine(result: AuditResult): string | null {
 /**
  * "Sitemap: checked 10 of 2,340 URLs the crawl did not reach (limit:
  * max_pages)"; the limit is named only when it left URLs out, and URLs the
- * time limit left unchecked are counted
+ * time limit left unchecked are counted, as are those skipped because the
+ * crawl had given up on their host (the planned checks the two leave over)
  */
 function sitemapClause(coverage: AuditCoverage): string {
   const eligible = coverage.sitemapEligible ?? 0;
   const cap = coverage.sitemapCap ?? eligible;
+  const notChecked = coverage.sitemapNotChecked ?? 0;
+  const givenUp = Math.min(eligible, cap) - (coverage.sitemapChecked ?? 0) - notChecked;
   const notes: string[] = [];
   if (eligible > cap) notes.push(`limit: ${cap >= MAX_SITEMAP_CHECKS ? MAX_SITEMAP_CHECKS : 'max_pages'}`);
-  if (coverage.sitemapNotChecked) notes.push(`${count(coverage.sitemapNotChecked)} not checked before the time limit`);
+  if (notChecked) notes.push(`${count(notChecked)} not checked before the time limit`);
+  if (givenUp > 0) notes.push(`${count(givenUp)} on a host the crawl gave up on`);
   const tail = notes.length > 0 ? ` (${notes.join('; ')})` : '';
   return `Sitemap: checked ${count(coverage.sitemapChecked ?? 0)} of ${count(eligible)} ${eligible === 1 ? 'URL' : 'URLs'} the crawl did not reach${tail}`;
 }

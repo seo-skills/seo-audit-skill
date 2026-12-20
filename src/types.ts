@@ -478,8 +478,8 @@ export interface SiteContext {
 
 /**
  * The status checks a crawl made of sitemap URLs it did not reach.
- * `checked` + `notChecked` is how many it set out to check: the eligible
- * URLs, up to `cap`.
+ * `checked` + `notChecked` + `givenUp` is how many it set out to check: the
+ * eligible URLs, up to `cap`.
  */
 export interface SitemapCheckSummary {
   /** False when `check_sitemap_urls` was off: none were checked on purpose */
@@ -492,6 +492,11 @@ export interface SitemapCheckSummary {
   checked: number;
   /** URLs inside the cap the time limit left unchecked */
   notChecked: number;
+  /**
+   * URLs inside the cap left unasked because the crawl had given up on their
+   * host after repeated failures; absent on summaries built without it
+   */
+  givenUp?: number;
   /** Per child sitemap, in the order they were read */
   perSitemap: Array<{ sitemap: string; eligible: number; checked: number }>;
   /** Child sitemaps that were listed and not read, so their URLs are unknown */

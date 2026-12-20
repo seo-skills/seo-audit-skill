@@ -5,6 +5,7 @@ import { MAX_SITEMAP_BYTES } from '../../net/fetch.js';
 import { readRobotsTxt, robotsTxtUrlOf } from '../../crawler/robots.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { googleHeaderDirectives } from '../../indexability.js';
+import { checksCutShort } from '../../crawler/sitemap-checks.js';
 
 const RULE_ID = 'crawl-noindex-in-sitemap';
 
@@ -286,8 +287,9 @@ function readCheckedOnly(observed: Map<string, UrlObservation>): CheckedOnlyRead
  * Such a URL is not a page and has no result of its own, so what it says is
  * a site-wide finding, reported on every page of the crawl, as
  * crawl-sitemap-non-200 reports a listed URL that answered 404. The page's
- * own failure comes first. When the time limit stopped the checks short and
- * nothing failed, the rule could not verify the URLs nobody asked. With the
+ * own failure comes first. When the time limit, or a host the crawl gave up
+ * on, stopped the checks short and nothing failed, the rule could not verify
+ * the URLs nobody asked. With the
  * checks off, the page is judged alone.
  */
 function withCheckedOnly(context: AuditContext, own: RuleResult): RuleResult {
@@ -301,6 +303,7 @@ function withCheckedOnly(context: AuditContext, own: RuleResult): RuleResult {
       enabled: checks.enabled,
       checked: checks.checked,
       notChecked: checks.notChecked,
+      givenUp: checks.givenUp ?? 0,
       judgedByHeaders: reading.judged,
       notVerifiedCount: reading.notVerified,
       noindexCount: reading.noindexed.length,
@@ -320,14 +323,9 @@ function withCheckedOnly(context: AuditContext, own: RuleResult): RuleResult {
       recommendation: 'Either remove these URLs from the sitemap or remove the noindex directive',
     });
   }
-  if (checks.enabled && checks.notChecked > 0) {
-    return notMeasured(
-      RULE_ID,
-      `Checked ${checks.checked} of ${checks.checked + checks.notChecked} sitemap URLs the crawl did not reach before the time limit` +
-        (own.status === 'warn' ? `; ${own.message}` : ''),
-      details,
-      'could-not-verify'
-    );
+  const cutShort = checksCutShort(checks);
+  if (cutShort) {
+    return notMeasured(RULE_ID, cutShort + (own.status === 'warn' ? `; ${own.message}` : ''), details, 'could-not-verify');
   }
   return { ...own, details };
 }

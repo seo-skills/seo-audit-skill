@@ -78,14 +78,19 @@ export function planSitemapChecks(
   };
 }
 
-/** The summary a crawl keeps once the planned checks ran (or were cut short) */
-export function summarizeSitemapChecks(plan: SitemapCheckPlan, checked: ReadonlySet<string>): SitemapCheckSummary {
+/**
+ * The summary a crawl keeps once the planned checks ran (or were cut short).
+ * `givenUp` of the planned URLs were skipped because their host was given
+ * up; the rest that were not checked, the time limit left.
+ */
+export function summarizeSitemapChecks(plan: SitemapCheckPlan, checked: ReadonlySet<string>, givenUp = 0): SitemapCheckSummary {
   return {
     enabled: true,
     eligible: plan.eligible,
     cap: plan.cap,
     checked: checked.size,
-    notChecked: plan.selected.length - checked.size,
+    notChecked: plan.selected.length - checked.size - givenUp,
+    givenUp,
     perSitemap: plan.perSitemap.map(({ sitemap, urls }) => ({
       sitemap,
       eligible: urls.length,
@@ -93,4 +98,18 @@ export function summarizeSitemapChecks(plan: SitemapCheckPlan, checked: Readonly
     })),
     unread: plan.unread,
   };
+}
+
+/**
+ * "Checked 3 of 10 sitemap URLs the crawl did not reach before the time
+ * limit", or null when every planned check ran. Names what cut them short:
+ * the time limit, a host the crawl had given up on, or both.
+ */
+export function checksCutShort(checks: SitemapCheckSummary): string | null {
+  const givenUp = checks.givenUp ?? 0;
+  if (!checks.enabled || (checks.notChecked === 0 && givenUp === 0)) return null;
+  const head = `Checked ${checks.checked} of ${checks.checked + checks.notChecked + givenUp} sitemap URLs the crawl did not reach`;
+  if (givenUp === 0) return `${head} before the time limit`;
+  const host = `${givenUp} on a host the crawl gave up on after repeated failures`;
+  return checks.notChecked === 0 ? `${head}; ${host}` : `${head}; ${checks.notChecked} not checked before the time limit, ${host}`;
 }

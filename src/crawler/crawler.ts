@@ -1202,19 +1202,21 @@ export class Crawler {
    * With a `kind`, `onStatusChecks` is told when the checks start, after
    * each answer, and when they end.
    *
-   * @returns the observations, and how many URLs were never asked
+   * @returns the observations, how many URLs the time limit left unasked,
+   *          and how many were skipped because their host was given up
    */
   async checkStatuses(
     urls: string[],
     options: { deadline?: number; kind?: StatusCheckProgress['kind'] } = {}
-  ): Promise<{ observed: Map<string, UrlObservation>; notChecked: number }> {
+  ): Promise<{ observed: Map<string, UrlObservation>; notChecked: number; givenUp: number }> {
     const observed = new Map<string, UrlObservation>();
     const service = this.options.urlService;
-    if (!service) return { observed, notChecked: urls.length };
+    if (!service) return { observed, notChecked: urls.length, givenUp: 0 };
     const deadline = options.deadline ?? this.options.deadline;
     const stop = deadline === undefined ? undefined : AbortSignal.timeout(Math.max(0, deadline - Date.now()));
     let next = 0;
     let notChecked = 0;
+    let givenUp = 0;
     const outOfTime = () => deadline !== undefined && Date.now() >= deadline;
     const kind = options.kind;
     const report = (done: boolean) => {
@@ -1233,7 +1235,7 @@ export class Crawler {
         }
         const url = urls[next++];
         if (this.hostState(this.hostOf(url)).abandoned) {
-          notChecked++;
+          givenUp++;
           continue;
         }
         await this.waitForTurn(url, stop);
@@ -1258,7 +1260,7 @@ export class Crawler {
     const workers = Math.max(1, Math.min(this.options.concurrency, urls.length));
     await Promise.all(Array.from({ length: workers }, worker));
     report(true);
-    return { observed, notChecked };
+    return { observed, notChecked, givenUp };
   }
 
   /**

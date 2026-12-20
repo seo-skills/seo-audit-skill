@@ -165,8 +165,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `crawl-sitemap-non-200` reads each sitemap URL exactly as listed, so a 404
   no page links to fails and a listed `/a` that redirects to the crawled
   `/a/` warns; a check that got no answer is not verified, never broken.
-  When the time limit stops the checks short and none found an error, the
-  rule is not measured (`could-not-verify`); when no listed URL is one the
+  When the time limit, or a host the crawl gave up on, stops the checks
+  short and none found an error, the rule is not measured
+  (`could-not-verify`), and says which; when no listed URL is one the
   crawl would request (all on another origin, or kept out by `exclude` or
   robots.txt), it is not measured (`not-applicable`), and a gate on it
   passes. `crawl-sitemap-non-canonical`

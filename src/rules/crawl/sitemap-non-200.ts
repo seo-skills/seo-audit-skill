@@ -1,6 +1,7 @@
 import type { AuditContext, SiteContext } from '../../types.js';
 import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
 import { pageStatus } from '../../site/groups.js';
+import { checksCutShort } from '../../crawler/sitemap-checks.js';
 
 const MAX_LISTED = 10;
 
@@ -113,9 +114,9 @@ function analyze(site: SiteContext, sitemapUrls: string[]): Analysis {
  *
  * 4xx and 5xx fail outright. Redirects (3xx) and timeouts warn: the target
  * may still be fine, but the sitemap should name the final URL and the
- * timeout may be transient. When the time limit stopped the checks short of
- * the cap and nothing failed, the rule says it could not verify rather than
- * speak for URLs nobody asked. When no listed URL is one the crawl would
+ * timeout may be transient. When the time limit, or a host the crawl gave
+ * up on, stopped the checks short of the cap and nothing failed, the rule
+ * says it could not verify rather than speak for URLs nobody asked. When no listed URL is one the crawl would
  * request, there is nothing to read.
  */
 export const sitemapNon200Rule = defineRule({
@@ -167,6 +168,7 @@ export const sitemapNon200Rule = defineRule({
           cap: checks.cap,
           checked: checks.checked,
           notChecked: checks.notChecked,
+          givenUp: checks.givenUp ?? 0,
           judgedByCheckOnly: a.checkedOnly,
           perSitemap: checks.perSitemap.slice(0, MAX_SITEMAPS_LISTED),
           unreadSitemaps: checks.unread.slice(0, MAX_LISTED),
@@ -210,20 +212,20 @@ export const sitemapNon200Rule = defineRule({
       }
       return notMeasured(
         'crawl-sitemap-non-200',
-        'No sitemap URL was crawled or answered a status check',
+        (checks && checksCutShort(checks)) ?? 'No sitemap URL was crawled or answered a status check',
         details,
         'could-not-verify'
       );
     }
 
-    // The time limit cut the checks short: a pass or a warning would speak
-    // for URLs nobody asked
-    if (checks?.enabled && checks.notChecked > 0) {
+    // The time limit, or a host given up, cut the checks short: a pass or a
+    // warning would speak for URLs nobody asked
+    const cutShort = checks ? checksCutShort(checks) : null;
+    if (cutShort) {
       const found = a.redirects.length + a.timedOut.length;
       return notMeasured(
         'crawl-sitemap-non-200',
-        `Checked ${checks.checked} of ${checks.checked + checks.notChecked} sitemap URLs the crawl did not reach before the time limit` +
-          (found > 0 ? `; among those read, ${a.redirects.length} redirect and ${a.timedOut.length} timed out` : ''),
+        cutShort + (found > 0 ? `; among those read, ${a.redirects.length} redirect and ${a.timedOut.length} timed out` : ''),
         details,
         'could-not-verify'
       );

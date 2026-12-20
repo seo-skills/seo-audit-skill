@@ -906,9 +906,9 @@ export class Auditor {
       (url) => crawler.mayRequest(url),
       (url) => crawler.hasObserved(url)
     );
-    const { observed } = await crawler.checkStatuses(plan.selected, { kind: 'sitemap-urls' });
+    const { observed, givenUp } = await crawler.checkStatuses(plan.selected, { kind: 'sitemap-urls' });
     site.sitemapStatusByUrl = observed;
-    site.sitemapChecks = summarizeSitemapChecks(plan, new Set(observed.keys()));
+    site.sitemapChecks = summarizeSitemapChecks(plan, new Set(observed.keys()), givenUp);
   }
 
   /**

@@ -53,10 +53,10 @@ element, and their details carry the LCP sub-parts and the largest shift.
 ## Behaviour that changed without breaking anything
 
 - **New advisory rules for render runs:** `perf-lcp-subparts` names the
-  slowest of LCP's four sub-parts when LCP is over 2.5 s and one part is over
-  500 ms, and `perf-cls-unsized-image` says when an image without dimensions
-  caused the largest layout shift. Both warn at most and never move the
-  score. Without a render they are not measured, reason `needs-render`. The
+  slowest of LCP's four sub-parts when LCP is 2.5 s or more and one part is
+  over 500 ms, and `perf-cls-unsized-image` says when an image without
+  dimensions caused the largest layout shift. Both warn at most and never
+  move the score. Without a render they are not measured, reason `needs-render`. The
   rule count is two higher.
 - **The grouped axe rules** (`a11y-axe-*`, advisory) also show rendered
   violations of axe rules an HTML check covers, with the elements and the

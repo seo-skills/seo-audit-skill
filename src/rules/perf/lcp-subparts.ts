@@ -27,8 +27,9 @@ const seconds = (ms: number): string => `${(ms / 1000).toFixed(2)}s`;
 /**
  * Rule: Slowest part of LCP
  *
- * When LCP is over 2.5 s and one of its sub-parts is over 500 ms, names the
- * largest sub-part. Advisory: it explains `cwv-lcp`, which scores the total.
+ * When LCP is 2.5 s or more (not good, as `cwv-lcp` draws the line) and one
+ * of its sub-parts is over 500 ms, names the largest sub-part. Advisory: it
+ * explains `cwv-lcp`, which scores the total.
  */
 export const lcpSubpartsRule = defineRule({
   id: 'perf-lcp-subparts',
@@ -50,8 +51,8 @@ export const lcpSubpartsRule = defineRule({
       ...(cwv.lcpResourceUrl && { resourceUrl: cwv.lcpResourceUrl }),
       thresholds: { lcp: LCP_GOOD, part: PART_MS },
     };
-    if (lcp <= LCP_GOOD) {
-      return pass('perf-lcp-subparts', `LCP is ${seconds(lcp)}, within 2.5s`, { ...base, ...(cwv.lcpParts && { parts: cwv.lcpParts }) });
+    if (lcp < LCP_GOOD) {
+      return pass('perf-lcp-subparts', `LCP is ${seconds(lcp)}, under 2.5s`, { ...base, ...(cwv.lcpParts && { parts: cwv.lcpParts }) });
     }
     const parts = cwv.lcpParts;
     if (!parts) {

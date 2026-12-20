@@ -253,7 +253,7 @@ Core Web Vitals measurements and static performance optimization hints.
 | `perf-minify-js` | Minify Inline JS | 5 | warn | Checks inline JavaScript is minified; with render data, also flags large external scripts lacking a `.min.` URL marker (heuristic); without a render, details say external files were not measured |
 | `perf-unused-js` | Unused JavaScript | 5 (advisory) | warn/fail | Needs `--cwv` (CLI and web; not the desktop app). JavaScript each file loads but does not run during load: a file wasting 20 KiB warns, 250 KiB in total fails; top ten listed, first- or third-party |
 | `perf-unused-css` | Unused CSS | 5 (advisory) | warn/fail | Needs `--cwv`. CSS no element on the page uses, by stylesheet, with the same thresholds |
-| `perf-lcp-subparts` | Slowest Part of LCP | 3 (advisory) | warn | Needs `--cwv`. When LCP is over 2.5s and one sub-part (time to first byte, load delay, load time, render delay) is over 500ms, names the largest |
+| `perf-lcp-subparts` | Slowest Part of LCP | 3 (advisory) | warn | Needs `--cwv`. When LCP is 2.5s or more and one sub-part (time to first byte, load delay, load time, render delay) is over 500ms, names the largest |
 | `perf-cls-unsized-image` | Layout Shift From an Unsized Image | 3 (advisory) | warn | Needs `--cwv`. When CLS is 0.1 or more, warns if an image without width and height, placed before the elements the largest shift moved, finished loading just before it |
 | `perf-asset-cache-policy` | Static Asset Cache Policy | 6 | warn | Per-asset check: static CSS/JS/image/font responses carry a cache-control max-age of at least 1 hour (requires render; not measured without --cwv) |
 | `perf-asset-compression` | Text Asset Compression | 6 | warn | Per-asset check: text-based assets over 2KB are served with gzip/Brotli (requires render; not measured without --cwv) |
@@ -310,7 +310,7 @@ Core Web Vitals measurements and static performance optimization hints.
 - **Fix:** Put the LCP image in the HTML as an `<img>` (or preload it), never lazy-load it, and give it `fetchpriority="high"`
 
 #### perf-lcp-subparts
-- **What it checks:** When LCP is over 2.5s, the largest of its four sub-parts, if it is over 500ms (a fifth of the 2.5s budget). Passes a good LCP and a slow one spread evenly; not measured without a render, or when the render did not report the parts (the desktop app when its collector could not be installed, or a page whose LCP image the browser gave no timing for). Advisory: `cwv-lcp` scores the total.
+- **What it checks:** When LCP is 2.5s or more (not good, as `cwv-lcp` draws the line), the largest of its four sub-parts, if it is over 500ms (a fifth of the 2.5s budget). Passes a good LCP and a slow one spread evenly; not measured without a render, or when the render did not report the parts (the desktop app when its collector could not be installed, or a page whose LCP image the browser gave no timing for). Advisory: `cwv-lcp` scores the total.
 - **Fix:** Time to first byte: a faster server, caching or a CDN. Load delay: put the LCP image in the HTML or preload it. Load time: a smaller image, better compression, a CDN. Render delay: less render-blocking CSS and JavaScript.
 
 #### perf-cls-unsized-image

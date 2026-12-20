@@ -242,6 +242,13 @@ describe('perf-lcp-subparts', () => {
     expect(result.details).toMatchObject({ largest: 'loadDelay', largestMs: 1900 });
   });
 
+  it('explains an LCP of exactly 2.5s, which cwv-lcp does not count as good', async () => {
+    const at = { lcp: 2500, lcpParts: { ttfb: 200, loadDelay: 1600, loadTime: 400, renderDelay: 300 } };
+    expect((await lcpRule.run(page('<html></html>', at))).status).toBe('warn');
+    expect((await lcpSubpartsRule.run(page('<html></html>', at))).status).toBe('warn');
+    expect((await lcpSubpartsRule.run(page('<html></html>', { ...at, lcp: 2400 }))).message).toBe('LCP is 2.40s, under 2.5s');
+  });
+
   it('passes a good LCP, and a slow one spread so no part is over 500ms', async () => {
     expect((await lcpSubpartsRule.run(page('<html></html>', { lcp: 1200 }))).status).toBe('pass');
     const spread = await lcpSubpartsRule.run(

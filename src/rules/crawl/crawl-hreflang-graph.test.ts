@@ -223,7 +223,7 @@ describe('hreflangTargetCanonicalizedRule (advisory)', () => {
     expect(result.reason).toBe('not-applicable');
   });
 
-  it('counts uncrawled and failed targets as unknown, never as canonical', async () => {
+  it('counts uncrawled targets and ones that got no answer as unknown, never as canonical', async () => {
     const site = makeSite(HOME, {
       [PAGE_A]: { hreflangOut: { fr: PAGE_B, de: 'https://example.com/uncrawled' } },
       [PAGE_B]: { statusCode: 0, canonical: PAGE_C },
@@ -232,6 +232,28 @@ describe('hreflangTargetCanonicalizedRule (advisory)', () => {
     expect(result.status).toBe('not-measured');
     expect(result.reason).toBe('could-not-verify');
     expect(result.details?.notCrawled).toBe(2);
+  });
+
+  it('leaves a target that answered with an error or looped to the broken-target checks', async () => {
+    const LOOP = 'https://example.com/loop';
+    const site = makeSite(HOME, {
+      [PAGE_A]: { hreflangOut: { fr: PAGE_B, de: LOOP, it: PAGE_C } },
+      [PAGE_B]: { statusCode: 404 },
+      [LOOP]: { statusCode: 301, redirectLoop: true },
+      [PAGE_C]: {},
+    });
+    const result = await hreflangTargetCanonicalizedRule.run(pageIn(PAGE_A, site));
+    expect(result).toMatchObject({ status: 'pass', details: { checked: 1, failed: 2 } });
+    expect(result.details).not.toHaveProperty('notCrawled');
+
+    // Every target failed: nothing is left unknown, so nothing to verify
+    const allFailed = makeSite(HOME, {
+      [PAGE_A]: { hreflangOut: { fr: PAGE_B } },
+      [PAGE_B]: { statusCode: 500 },
+    });
+    const none = await hreflangTargetCanonicalizedRule.run(pageIn(PAGE_A, allFailed));
+    expect(none).toMatchObject({ status: 'not-measured', reason: 'not-applicable', details: { checked: 0, failed: 1 } });
+    expect(none.message).toContain('i18n-hreflang-to-broken');
   });
 
   it('knows the page by the URL that served it, as well as the one asked for', async () => {

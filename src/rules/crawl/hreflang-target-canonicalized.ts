@@ -33,8 +33,9 @@ function redirectsElsewhere(site: SiteContext, url: string): boolean {
  *
  * Reads each target's canonical from the crawl records, so only targets the
  * crawl fetched can be judged. The page's annotation of itself is left to
- * `i18n-hreflang-to-non-canonical`, a target that redirects to
- * `i18n-hreflang-to-redirect`, and one robots.txt keeps the crawl from to
+ * `i18n-hreflang-to-non-canonical`, a target that redirects (or loops) to
+ * `i18n-hreflang-to-redirect`, one that answered 4xx or 5xx to
+ * `i18n-hreflang-to-broken`, and one robots.txt keeps the crawl from to
  * `crawl-hreflang-to-disallowed`, which judges it with the same reading.
  */
 export const hreflangTargetCanonicalizedRule = defineRule({
@@ -60,12 +61,18 @@ export const hreflangTargetCanonicalizedRule = defineRule({
     const flagged: Array<{ hreflang: string; url: string; canonical: string }> = [];
     const unread: string[] = [];
     let redirecting = 0;
+    let failed = 0;
     for (const [hreflang, url] of annotations) {
       if (redirectsElsewhere(site, url)) {
         redirecting++;
         continue;
       }
       const target = lookupPage(site, url);
+      // Fetched and answered with an error, or looped: known, and not a page
+      if (target && pageOutcome(target) === 'error') {
+        failed++;
+        continue;
+      }
       if (!target || pageOutcome(target) !== 'ok') {
         unread.push(url);
         continue;
@@ -82,19 +89,20 @@ export const hreflangTargetCanonicalizedRule = defineRule({
     const otherOrigin = robots?.kind === 'judged' ? robots.skipped : 0;
     const notCrawled = unread.length - robotsBlocked - otherOrigin;
 
-    const checked = annotations.length - redirecting - unread.length;
+    const checked = annotations.length - redirecting - failed - unread.length;
     const details = {
       checked,
       ...(notCrawled > 0 && { notCrawled }),
       ...(otherOrigin > 0 && { otherOrigin }),
       ...(robotsBlocked > 0 && { robotsBlocked }),
       ...(redirecting > 0 && { redirecting }),
+      ...(failed > 0 && { failed }),
     };
     if (checked === 0) {
       if (notCrawled + otherOrigin === 0) {
         return notMeasured(
           ID,
-          'Every hreflang target redirects or is disallowed by robots.txt; i18n-hreflang-to-redirect and crawl-hreflang-to-disallowed report those',
+          'Every hreflang target redirects, answers with an error or is disallowed by robots.txt; i18n-hreflang-to-redirect, i18n-hreflang-to-broken and crawl-hreflang-to-disallowed report those',
           details,
           'not-applicable'
         );

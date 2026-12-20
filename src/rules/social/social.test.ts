@@ -304,6 +304,19 @@ describe('share tags count only when written in <head>', () => {
     expect(result.details?.afterHeadBreak).toContain('<div>');
   });
 
+  it('counts tags written between </head> and <body>, which the parser puts in <head>', async () => {
+    const context = createContext(
+      `<!doctype html><html><head><title>T</title></head>\n${TAGS}\n<body><p>x</p></body></html>`
+    );
+    for (const rule of [ogTitleRule, ogImageRule, twitterCardRule]) {
+      const result = await rule.run(context);
+      expect(result.status, rule.id).toBe('pass');
+      expect(result.details?.afterHeadBreak, rule.id).toBeUndefined();
+    }
+    expect((await tagsInBodyRule.run(context)).status).toBe('pass');
+    expect((await socialMetaMultipleRule.run(context)).status).toBe('pass');
+  });
+
   it('the share image is read from <head> only', () => {
     expect(shareImages(inHead())).toHaveLength(1);
     expect(shareImages(inBody())).toHaveLength(0);

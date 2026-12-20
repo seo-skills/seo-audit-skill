@@ -11,7 +11,7 @@ import * as cheerio from 'cheerio';
 import type { CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
 import type { AuditContext, RuleResult } from '../../types.js';
-import { scanSource } from './source-scanner.js';
+import { scanSource, type SourceTag } from './source-scanner.js';
 
 /**
  * Source with comments, attribute values and raw-text content (script,
@@ -74,9 +74,11 @@ export function withoutNoscript(source: string): string {
 // (Google Search Central, "Use valid HTML elements in the <head>").
 //
 // Rules ask two questions of a page here. Which tags were *written* in the
-// head (from <head> up to </head> or <body>)? That is head membership, by
-// source offset, because the parsed tree has already moved the late ones.
-// And did something close the head early, and which tags came after it?
+// head (from <head> up to </head> or <body>, plus any metadata written between
+// </head> and <body>, which the parser still puts in the head)? That is head
+// membership, by source offset, because the parsed tree has already moved the
+// late ones. And did something close the head early, and which tags came
+// after it?
 // ---------------------------------------------------------------------------
 
 
@@ -85,6 +87,27 @@ const HEAD_CONTENT = new Set(['title', 'meta', 'script', 'style', 'link', 'base'
 
 /** Tags that neither belong to the head's content nor close it */
 const STRUCTURE = new Set(['html', 'head']);
+
+/**
+ * The elements the parser still puts in <head> when they are written between
+ * </head> and <body> (WHATWG HTML, "after head" insertion mode). <noscript>
+ * is not one of them: there it starts the body.
+ */
+const AFTER_HEAD_CONTENT = new Set([
+  'base',
+  'basefont',
+  'bgsound',
+  'link',
+  'meta',
+  'noframes',
+  'script',
+  'style',
+  'template',
+  'title',
+]);
+
+/** End tags that start the body when written after </head> */
+const AFTER_HEAD_CLOSERS = new Set(['body', 'html', 'br']);
 
 /** A start tag written in the head source, with its attributes */
 export interface HeadTag {
@@ -109,7 +132,7 @@ export interface HeadBreak {
 export interface HeadLayout {
   /** Whether the source writes a <head> start tag */
   written: boolean;
-  /** Offset where the head source ends: </head>, <body>, the first body content, or the end */
+  /** Offset where the head source ends: <body>, the first body content (after </head> too), or the end */
   end: number;
   /** What closed a written head early, or null; an implied head simply ends */
   headBreak: HeadBreak | null;
@@ -184,15 +207,37 @@ export const isShareTag =
   (tag: HeadTag): boolean =>
     shareKey(tag) === key;
 
+/**
+ * Where the head source ends when it has a </head>. Metadata written between
+ * </head> and <body> is still parsed into <head>, so the head runs on over
+ * those tags, whitespace and comments, and ends at <body>, at any other
+ * element, or at text.
+ */
+function endAfterHeadClose(masked: string, tags: SourceTag[], closeIndex: number): number {
+  let cursor = tags[closeIndex].end;
+  for (const tag of tags.slice(closeIndex + 1)) {
+    const text = firstText(masked, cursor, tag.start);
+    if (text !== -1) return text;
+    const startsBody = tag.closing
+      ? AFTER_HEAD_CLOSERS.has(tag.name)
+      : !AFTER_HEAD_CONTENT.has(tag.name) && !STRUCTURE.has(tag.name);
+    if (startsBody) return tag.start;
+    cursor = tag.end;
+  }
+  const text = firstText(masked, cursor, masked.length);
+  return text === -1 ? masked.length : text;
+}
+
 export function scanHead(html: string): HeadLayout {
   const { masked, tags } = scanSource(html);
   const headTag = tags.find((tag) => !tag.closing && tag.name === 'head');
   const htmlTag = tags.find((tag) => !tag.closing && tag.name === 'html');
   const start = headTag ? headTag.end : htmlTag ? htmlTag.end : 0;
-  const closer = tags.find(
+  const closeIndex = tags.findIndex(
     (tag) => tag.start >= start && ((tag.closing && tag.name === 'head') || (!tag.closing && tag.name === 'body'))
   );
-  let end = closer ? closer.start : html.length;
+  const closer = closeIndex === -1 ? undefined : tags[closeIndex];
+  let end = !closer ? html.length : closer.closing ? endAfterHeadClose(masked, tags, closeIndex) : closer.start;
 
   const layout: HeadLayout = { written: !!headTag, end, headBreak: null, tags: [], strayElements: [], bodyShareTags: [] };
   const breakAt = (offset: number, closedBy: string) => {

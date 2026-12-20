@@ -241,6 +241,29 @@ describe('scanHead', () => {
     expect(layout.tags.some((tag) => tag.name === 'link')).toBe(true);
   });
 
+  it('keeps metadata written between </head> and <body> in the head, as the parser does', () => {
+    const html =
+      '<html><head><title>T</title></head>\n<!-- x --><meta property="og:title" content="T"><link rel="canonical" href="/"><script>var a = "<div>";</script>\n' +
+      '<body><meta name="twitter:card" content="summary"></body></html>';
+    const layout = scanHead(html);
+    expect(layout.headBreak).toBeNull();
+    expect(layout.tags.map((tag) => tag.name)).toEqual(['title', 'meta', 'link', 'script']);
+    expect(layout.bodyShareTags.map((tag) => tag.attrs['name'])).toEqual(['twitter:card']);
+  });
+
+  it.each([
+    ['another element', '<div>x</div>'],
+    ['text', 'Hello '],
+    ['a <noscript>, which the parser no longer puts in the head there', '<noscript>x</noscript>'],
+  ])('ends the head after </head> at %s', (_label, content) => {
+    const html = `<html><head><title>T</title></head><meta property="og:title" content="T">${content}<meta property="og:image" content="i.png"></html>`;
+    const layout = scanHead(html);
+    expect(layout.headBreak).toBeNull();
+    expect(layout.end).toBe(html.indexOf(content));
+    expect(layout.tags.filter((tag) => tag.name === 'meta')).toHaveLength(1);
+    expect(layout.bodyShareTags.map((tag) => tag.attrs['property'])).toEqual(['og:image']);
+  });
+
   it('ends an implied head at the first body content, which is no break', () => {
     const html = '<meta property="og:title" content="T"><p>Hello</p><meta property="og:image" content="i.png">';
     const layout = scanHead(html);

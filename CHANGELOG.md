@@ -176,7 +176,8 @@ Rule verdicts changed in this release, so scores use scoring model 6.
   meta tag after the break only warns: Google honours robots meta tags in
   `<body>` as well, per its robots meta tag documentation.
 - **The Open Graph and Twitter card rules** count only tags written in
-  `<head>`. A tag in `<body>` is missing, and the message says where it is.
+  `<head>`, or between `</head>` and `<body>`, where the parser still puts
+  them. A tag in `<body>` is missing, and the message says where it is.
   `core-canonical-present`, `core-robots-meta` and `i18n-hreflang` keep their
   verdicts and add a note when their tag comes after the head was closed.
 - **`perf-http2`** is not measured without `--render` (reason

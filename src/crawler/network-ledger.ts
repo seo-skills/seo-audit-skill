@@ -291,7 +291,11 @@ export async function attachNetworkLedger(page: Page): Promise<NetworkLedger | n
   let session;
   try {
     session = await page.context().newCDPSession(page);
-    await session.send('Network.enable');
+    // Each session with the Network domain on keeps its own copy of response
+    // bodies it may be asked for (fetch and XHR answers; scripts and images
+    // are read from the page's cache). The ledger never asks: keep none, or
+    // a heavy page holds them twice
+    await session.send('Network.enable', { maxTotalBufferSize: 0, maxResourceBufferSize: 0 });
   } catch {
     return null;
   }

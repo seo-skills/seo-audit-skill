@@ -3,8 +3,8 @@ import * as http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { existsSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
-import { chromium } from 'playwright';
-import { NetworkLedger, annotateAssets } from './network-ledger.js';
+import { chromium, type Page } from 'playwright';
+import { NetworkLedger, annotateAssets, attachNetworkLedger } from './network-ledger.js';
 import { fetchPageWithPlaywright, closeBrowser } from './playwright-fetcher.js';
 import type { AssetInfo } from '../types.js';
 
@@ -162,6 +162,21 @@ describe('NetworkLedger', () => {
     load(ledger, '1', 'data:image/png;base64,AAAA', 'Image');
     load(ledger, '2', 'blob:https://example.com/123', 'Script');
     expect(ledger.result(0).ledger.totals.requests).toBe(0);
+  });
+});
+
+describe('attachNetworkLedger', () => {
+  it('asks the browser to keep no response bodies for its session', async () => {
+    const sent: Array<[string, unknown]> = [];
+    const session = { send: async (method: string, params?: unknown) => void sent.push([method, params]), on: () => {} };
+    const page = { context: () => ({ newCDPSession: async () => session }) } as unknown as Page;
+    expect(await attachNetworkLedger(page)).toBeInstanceOf(NetworkLedger);
+    expect(sent).toEqual([['Network.enable', { maxTotalBufferSize: 0, maxResourceBufferSize: 0 }]]);
+  });
+
+  it('gives no ledger when the browser offers no DevTools session', async () => {
+    const page = { context: () => ({ newCDPSession: async () => Promise.reject(new Error('not Chromium')) }) } as unknown as Page;
+    expect(await attachNetworkLedger(page)).toBeNull();
   });
 });
 

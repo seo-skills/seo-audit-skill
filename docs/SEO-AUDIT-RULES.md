@@ -329,7 +329,7 @@ Core Web Vitals measurements and static performance optimization hints.
 - **Fix:** Send files that are the same for every visitor with `Cache-Control: public, max-age=…`
 
 #### perf-preconnect-unused
-- **What it checks:** Each `rel=preconnect` hint in the rendered page, against every origin the render started a request to. A hint to an origin the page never requests opens a connection the browser closes unused. If the page reached more origins than the render records (200), the unmatched hints are not measured. Not measured on the desktop app (`unsupported`). Advisory: warns at most.
+- **What it checks:** Each `rel=preconnect` hint in the rendered page, against every origin the render started a request to and the origins of the files it received, which include those a web worker or a frame from another site loaded. A hint to an origin the page never requests opens a connection the browser closes unused. If the page reached more origins than the render records (200), the unmatched hints are not measured. Not measured on the desktop app (`unsupported`). Advisory: warns at most.
 - **Fix:** Remove the hint, or point it at an origin the page loads from early; check its `crossorigin` attribute matches how the files are fetched
 
 #### perf-text-compression / perf-brotli

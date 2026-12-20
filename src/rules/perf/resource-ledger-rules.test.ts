@@ -280,6 +280,14 @@ describe('perf-preconnect-unused (advisory)', () => {
     expect((await preconnectUnusedRule.run(context({ ledger: ledger() }))).status).toBe('pass');
   });
 
+  it('counts an origin only a worker or a frame from another site requested', async () => {
+    const html = head('<link rel="preconnect" href="https://api.example.org">');
+    // The row is there, with no sizes: the network count did not see it
+    const fromWorker = asset({ url: 'https://api.example.org/feed.json', resourceType: 'fetch' });
+    const result = await preconnectUnusedRule.run(context({ ledger: ledger(), html, assets: [fromWorker] }));
+    expect(result.status).toBe('pass');
+  });
+
   it('cannot call a hint unused once the origin list was cut', async () => {
     const html = head('<link rel="preconnect" href="https://fonts.example.net">');
     const result = await preconnectUnusedRule.run(context({ ledger: ledger({ originsTruncated: true }), html }));

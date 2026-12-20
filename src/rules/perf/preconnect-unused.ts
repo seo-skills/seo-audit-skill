@@ -14,7 +14,9 @@ import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
  * `uses-rel-preconnect` audit warns about the same hint).
  *
  * Read from the rendered DOM, so hints a script adds count, against every
- * origin the render started a request to.
+ * origin the render started a request to. The network count does not see
+ * requests from a web worker or from inside a frame from another site, so
+ * the origins of the asset rows, which do include them, count as well.
  */
 export const preconnectUnusedRule = defineRule({
   id: 'perf-preconnect-unused',
@@ -53,6 +55,13 @@ export const preconnectUnusedRule = defineRule({
     }
 
     const requested = new Set(ledger.origins);
+    for (const asset of context.assets ?? []) {
+      try {
+        requested.add(new URL(asset.url).origin);
+      } catch {
+        // A row's URL is always absolute; nothing to add otherwise
+      }
+    }
     const unused = [...hinted].filter((origin) => !requested.has(origin));
     const details: Record<string, unknown> = { preconnects: hinted.size, requestedOrigins: ledger.origins.length };
 

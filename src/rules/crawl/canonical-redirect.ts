@@ -18,7 +18,7 @@ function normalizeUrl(url: string): string {
   }
 }
 
-/** Redirects followed after the first, as before */
+/** Most redirects followed, the first included, so `chainLength` stops at 6 */
 const MAX_HOPS = 6;
 
 /**

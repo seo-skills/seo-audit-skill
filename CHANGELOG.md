@@ -307,7 +307,7 @@ inside existing rules' `details`:
   or 60-character bound, because Google sets no length and cuts a title to
   the screen's width, which `content-title-pixel-width` estimates. A missing
   or empty title is not measured (`not-applicable`): `core-title-present`
-  fails it, so it is no longer failed twice.
+  fails it, so the length rule no longer fails it as well.
 - **`core-description-length` is advisory and has no minimum by default.**
   Google sets no length and its own good examples are 80 and 108 characters,
   so the 120-character floor is gone (`min_length` defaults to 0); over 160
@@ -315,6 +315,11 @@ inside existing rules' `details`:
   `core-description-present` fails it. `seomator init --preset blog` no
   longer writes `min_length = 120, max_length = 160`; a `seomator.toml` that
   sets them keeps that range.
+- **`content-duplicate-description` judges uniqueness only.** On a crawl it
+  also warned on a unique description under 50 characters, a number with no
+  source; that page now passes. Its pass no longer carries
+  `isOptimalLength` (120 to 160 characters), and its advice names no length.
+  A missing description still fails it.
 - **Time to first byte has one source, web.dev: 800 ms or less is good, over
   1800 ms is poor.** `perf-response-time` used 500/1000 ms: it now passes up
   to 800 ms, warns to 1800 ms and fails past it, and says the time is one

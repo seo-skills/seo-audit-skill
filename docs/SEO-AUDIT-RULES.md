@@ -979,7 +979,7 @@ Analyzes text quality, readability, headings, and duplicate content.
 | `content-broken-html` | Broken HTML | 4 | warn/fail | Detects malformed HTML structure |
 | `content-meta-in-body` | Meta Tags in Body | 8 | fail | `<meta>`, `<title>` and icon links written in `<body>`; share tags and canonicals are left to the rules that score them |
 | `content-mime-type` | MIME Type Validation | 5 | warn/fail | Validates Content-Type header |
-| `content-duplicate-description` | Duplicate Description | 5 | warn/fail | Duplicate or under-50-character meta descriptions warn (requires --crawl); a missing description fails in any audit |
+| `content-duplicate-description` | Duplicate Description | 5 | warn/fail | A meta description another crawled page also uses warns (requires --crawl); a missing description fails in any audit; length is not judged |
 | `content-heading-hierarchy` | Heading Hierarchy | 1 | warn/fail | Checks H1-H6 hierarchy sequence |
 | `content-heading-length` | Heading Content Length | 1 | warn | Validates heading text length |
 | `content-heading-unique` | Unique Heading Content | 1 | warn | Checks for duplicate heading text on page |
@@ -1046,7 +1046,7 @@ Analyzes text quality, readability, headings, and duplicate content.
 - **Fix:** Configure server to send `Content-Type: text/html; charset=utf-8`.
 
 #### content-duplicate-description
-- **Fix:** Write unique, compelling descriptions (120-160 chars) for each page.
+- **Fix:** Write a description for each page that summarizes it and differs from the other pages. No length is required: `core-description-length` notes one over 160 characters as a hint.
 
 #### content-title-same-as-description
 - **What it checks:** The title tag and meta description contain identical text. Title and description serve different purposes in search results; identical text wastes the SERP snippet

@@ -2,10 +2,12 @@
 
 13.0 checks thresholds and severities against public sources: Google Search
 Central, web.dev, Chrome's and Lighthouse's documentation, MDN, WHATWG HTML,
-WCAG and The Open Graph protocol. Numbers no public source supports were
-dropped or made advisory, findings two rules charged are charged once, and
-the meta refresh severities were turned the right way round. Unlike 11.0 and
-12.0, most of these changes apply to every run, with or without a render.
+WCAG and The Open Graph protocol. The rules listed below lost the numbers no
+public source supports, or became advisory; others still use such numbers,
+among them `perf-css-file-size`'s stylesheet count (more than 3 warns, more
+than 6 fails). Findings several rules charged are charged by fewer of them,
+and the meta refresh severities were turned the right way round. Unlike 11.0
+and 12.0, most of these changes apply to every run, with or without a render.
 This page says which gates can change, why scores move, and how to move a
 pipeline across without a false alarm.
 
@@ -34,6 +36,7 @@ judge (`not-applicable`) satisfies the gate.
 |---|---|---|---|
 | `core-title-length` | Failed a missing or empty title; warned outside 30-60 characters | Advisory. Warns on a title of two words or fewer; not measured when the title is missing | A gate no longer trips on a missing title: gate `core-title-present`, which fails it |
 | `core-description-length` | Warned outside 120-160 characters and on a missing description | Advisory. Warns over 160 characters, or under a `min_length` you set; not measured when missing | None: it warns at most |
+| `content-duplicate-description` | With `--crawl`, also warned on a unique description under 50 characters | Judges uniqueness only; a missing description still fails | None: it no longer warns on a short unique description |
 | `perf-response-time` | Warned over 500 ms, failed over 1000 ms | Warns over 800 ms, fails over 1800 ms (web.dev). Not measured on a render run that measured TTFB | Trips only past 1800 ms. On render runs it passes; gate `cwv-ttfb` there |
 | `cwv-ttfb` | Warned at exactly 800 ms; weight 15 | 800 ms passes; weight 7 | None at the gate; render-run scores move |
 | `perf-css-file-size` | Failed on more than 6 stylesheets or over 100 KB of inline CSS | Counts external stylesheets only; named "External Stylesheet Count" | Inline CSS no longer trips it. The new advisory `perf-inline-css-size` fails over 100 KB, and a gate on it trips there |
@@ -69,9 +72,11 @@ from its HTML check, as in 12.x.
 - **Up, on most sites.** Seven rules no longer move the score (title and
   description length, inline JavaScript and CSS size, `X-Content-Type-Options`,
   `X-Frame-Options`, `target="_blank"` links), and four findings are charged
-  once instead of twice or more: a missing title, a missing description, an
-  HTTP page without HSTS, and a page without Open Graph tags (up to about one
-  point). Servers between 500 and 800 ms stop warning on time to first byte.
+  by fewer rules (up to about one point): an HTTP page without HSTS and a
+  page without Open Graph tags once, and a missing title or description no
+  longer by its length rule, though its `-present` rule and its uniqueness
+  rule (`core-title-unique`, `content-duplicate-description`) still fail it.
+  Servers between 500 and 800 ms stop warning on time to first byte.
 - **Down, on some pages.** A delayed meta refresh now fails a weight-15 rule,
   `frame-ancestors *` fails, and with a render static files cached for under
   30 days warn and axe-core's serious findings fail rules that passed the

@@ -184,6 +184,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`[external_links] enabled = false` stops every external request.** It
+  used to apply only when `links-external-valid` ran: with that rule
+  disabled, or the links category left out, the share image and mobile or
+  AMP page checks still fetched URLs on other sites, and
+  `links-external-redirect` checked each link itself. Those rules now report
+  not measured, as `links-external-valid` does. With checking on,
+  `links-external-redirect` reads the run's one check of each target even
+  when `links-external-valid` is disabled, within that rule's `max_urls` and
+  `max_seconds`.
 - **An audit with a not-measured reason the build does not know opens.** The
   dashboard and desktop app audit page threw on such a reason; it now shows
   it as "not measured (<reason>)". Audits a later release writes into the

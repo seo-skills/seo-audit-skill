@@ -510,28 +510,41 @@ export class Auditor {
 
   /**
    * Check every external link on `contexts` once, and hand each context the
-   * answers before its rules run. Skipped when `links-external-valid` will not
-   * run. A crawl uses the rule's `max_urls` and `max_seconds`; a single page
-   * gets 30 seconds.
+   * answers before its rules run.
+   *
+   * With `[external_links] enabled = false` every context is told so, whatever
+   * rules run: the rules that fetch an external share image or paired page
+   * read that too. Otherwise skipped unless `links-external-valid` or
+   * `links-external-redirect` will run. A crawl uses `links-external-valid`'s
+   * `max_urls` and `max_seconds`; a single page gets 30 seconds.
    */
   private async prepareExternalLinks(contexts: AuditContext[], crawl: boolean): Promise<void> {
-    const rule = getRuleById('links-external-valid');
-    const runs =
-      rule !== undefined &&
-      this.categoriesToAudit.some((category) => category.id === rule.category) &&
-      isRuleEnabled(rule.id, this.options.enableRules, this.options.disableRules);
-    if (!runs || contexts.length === 0) return;
-
+    if (contexts.length === 0) return;
     if (this.options.externalLinks.enabled === false) {
       for (const context of contexts) context.externalLinks = EXTERNAL_LINKS_DISABLED;
       return;
     }
+
+    const rule = getRuleById('links-external-valid');
+    const listsBroken = this.willRun('links-external-valid');
+    if (!rule || (!listsBroken && !this.willRun('links-external-redirect'))) return;
     const options = this.optionsFor(rule);
     const maxUrls = Number(options['max_urls']);
     const budgetMs = crawl ? Number(options['max_seconds']) * 1000 : SINGLE_PAGE_BUDGET_MS;
     const check = await checkExternalLinks(this.urls!, contexts, { maxUrls, budgetMs }, this.options.onExternalLinks);
     for (const context of contexts) context.externalLinks = check;
-    this.externalLinksReport = externalLinksExtras(check);
+    // The run's list of broken targets is `links-external-valid`'s finding
+    if (listsBroken) this.externalLinksReport = externalLinksExtras(check);
+  }
+
+  /** Whether the rule's category is audited and `rules.enable` / `rules.disable` keep it */
+  private willRun(ruleId: string): boolean {
+    const rule = getRuleById(ruleId);
+    return (
+      rule !== undefined &&
+      this.categoriesToAudit.some((category) => category.id === rule.category) &&
+      isRuleEnabled(rule.id, this.options.enableRules, this.options.disableRules)
+    );
   }
 
   /**

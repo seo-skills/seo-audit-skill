@@ -276,7 +276,7 @@ one request. `links-external-valid` reads the answers.
 
 | Key | Type | Default | Valid values | Effect |
 |---|---|---|---|---|
-| `enabled` | boolean | `true` | `true`, `false` | `false` requests no external link, and `links-external-valid` is reported as not measured. |
+| `enabled` | boolean | `true` | `true`, `false` | `false` requests no external URL, whichever rules run: no external link, and no share image or mobile or AMP page on another site. The rules that would check them are reported as not measured. |
 | `cache_ttl_days` | number | `7` | 0 to 365 | Days a settled answer is kept in the link cache (`$SEOMATOR_HOME/link-cache.db`) and reused by later runs. `0` keeps nothing. `audit --refresh` checks every link again and stores the fresh answers. |
 | `timeout_ms` | number | `10000` | 1000 to 60000 | Per request. A link that does not answer in time could not be verified, and never counts as broken. |
 | `concurrency` | number | `5` | 1 to 20 | External requests in flight at once. `crawler.per_host_concurrency` also limits requests to any one host. |
@@ -291,7 +291,9 @@ one request. `links-external-valid` reads the answers.
 - **Budget.** A single-page audit checks every external link on the page within
   30 seconds. A crawl checks up to `max_urls` (2000) unique targets within
   `max_seconds` (300), most-linked first; both are `[rule_options]` of
-  `links-external-valid`. Links past the budget are reported as not checked.
+  `links-external-valid`, and bound the same check when only
+  `links-external-redirect` runs. Links past the budget are reported as not
+  checked.
 - Every report lists broken targets once each, with the pages that link to
   them. JSON carries the list in `extras.externalLinks`.
 

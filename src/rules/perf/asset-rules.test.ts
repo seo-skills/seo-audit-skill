@@ -317,6 +317,7 @@ describe('without a render', () => {
   ])('%s keeps its inline verdict and says external files were not measured', async (_id, rule) => {
     const result = await rule.run(createContext());
     expect(result.status).toBe('pass');
-    expect(result.details?.externalNotMeasured).toMatch(/not measured: this run did not render/);
+    // Neutral on why: the run may not have asked for a render, or the render failed
+    expect(result.details?.externalNotMeasured).toMatch(/not measured: they are read from a browser render, and this page was not rendered$/);
   });
 });

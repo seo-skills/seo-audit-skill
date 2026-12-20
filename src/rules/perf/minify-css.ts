@@ -103,7 +103,7 @@ export const minifyCssRule = defineRule({
         ...inlineResult,
         details: {
           ...inlineResult.details,
-          externalNotMeasured: 'External stylesheets were not measured: this run did not render (add --render)',
+          externalNotMeasured: 'External stylesheets were not measured: they are read from a browser render, and this page was not rendered',
         },
       };
     }

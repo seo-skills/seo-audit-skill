@@ -200,10 +200,11 @@ a model-8 audit as measured differently, not as a regression:
   passes otherwise, where it used to warn on any page without an `alt-svc`
   header. The desktop app still reads `alt-svc`.
 - **`perf-minify-css` and `perf-minify-js`** judge external files from
-  their own text: a file warns when removing comments and whitespace would
-  save over 2 KiB and over 10% of a script or 5% of a stylesheet. A large
-  file without `.min.` in its URL no longer warns for that alone, and a file
-  the URL heuristic passed can now warn.
+  their own text: a file warns when comments and whitespace are over 10% of
+  a script or 5% of a stylesheet, and that share of the bytes it took to
+  download is over 2 KiB (so a compressed file must waste more text). A
+  large file without `.min.` in its URL no longer warns for that alone, and
+  a file the URL heuristic passed can now warn.
 - **`perf-asset-compression`** sizes files by the decoded size the browser
   counted, so files sent without `content-length` (most files over HTTP/2)
   are judged instead of leaving the rule not measured.

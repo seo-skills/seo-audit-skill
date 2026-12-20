@@ -124,7 +124,15 @@ export const minifyCssRule = defineRule({
     // The files' own text, judged while the page was in memory; the URL
     // heuristic below is for a render that collected no coverage
     if (context.coverage) {
-      return judgeExternalFromText('perf-minify-css', 'css', 'stylesheet', inlineResult, context.coverage.css);
+      return judgeExternalFromText(
+        'perf-minify-css',
+        'css',
+        'stylesheet',
+        inlineResult,
+        context.coverage.css,
+        assets,
+        context.resourceLedger?.byType['stylesheet']
+      );
     }
 
     const { sized, unsized } = partitionBySizeKnown(findCandidateStylesheets(assets));

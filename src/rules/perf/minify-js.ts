@@ -145,7 +145,15 @@ export const minifyJsRule = defineRule({
     // The files' own text, judged while the page was in memory; the URL
     // heuristic below is for a render that collected no coverage
     if (context.coverage) {
-      return judgeExternalFromText('perf-minify-js', 'js', 'script', inlineResult, context.coverage.js);
+      return judgeExternalFromText(
+        'perf-minify-js',
+        'js',
+        'script',
+        inlineResult,
+        context.coverage.js,
+        assets,
+        context.resourceLedger?.byType['script']
+      );
     }
 
     const { sized, unsized } = partitionBySizeKnown(findCandidateScripts(assets));

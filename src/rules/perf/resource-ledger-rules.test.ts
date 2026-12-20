@@ -151,6 +151,31 @@ describe('perf-minify-js and perf-minify-css judge external files from their tex
     expect(result.message).toContain('https://example.com/app.js (~6000 bytes)');
   });
 
+  it('applies the 2 KiB to the bytes downloaded, as Lighthouse does', async () => {
+    // Half the text is removable, but the file arrived gzipped in 1,301 bytes:
+    // the saving on the network is ~650 bytes
+    const css = { url: 'https://example.com/style.css', totalBytes: 12_179, unusedBytes: 0, minifiableBytes: 6_089 };
+    const gzipped = asset({ url: css.url, resourceType: 'stylesheet', transferBytes: 1_301, decodedBytes: 12_179, protocol: 'h2' });
+    const light = await minifyCssRule.run(context({ assets: [gzipped], coverage: coverage([], [css]) }));
+    expect(light.status).toBe('pass');
+
+    // The same file sent uncompressed saves ~6 KB on the network
+    const plain = { ...gzipped, transferBytes: 12_400 };
+    const heavy = await minifyCssRule.run(context({ assets: [plain], coverage: coverage([], [css]) }));
+    expect(heavy.status).toBe('warn');
+    expect(heavy.message).toContain('https://example.com/style.css (~6199 bytes)');
+    expect(heavy.details?.['externalUnminified']).toEqual([
+      { url: css.url, totalBytes: 12_179, minifiableBytes: 6_089, transferSavingsBytes: 6199 },
+    ]);
+  });
+
+  it('estimates the download from the other stylesheets when the file has no counted row', async () => {
+    const css = { url: 'https://example.com/late.css', totalBytes: 12_179, unusedBytes: 0, minifiableBytes: 6_089 };
+    // The page's stylesheets arrived at a fifth of their size: ~1,218 bytes saved
+    const fifth = ledger({ byType: { stylesheet: { requests: 3, transferBytes: 20_000, decodedBytes: 100_000 } } });
+    expect((await minifyCssRule.run(context({ assets: [], ledger: fifth, coverage: coverage([], [css]) }))).status).toBe('pass');
+  });
+
   it('uses 10% for scripts and 5% for stylesheets', async () => {
     const file = { url: 'https://example.com/x', totalBytes: 30_000, unusedBytes: 0, minifiableBytes: 2_400 };
     expect((await minifyJsRule.run(context({ assets: [], coverage: coverage([file]) }))).status).toBe('pass');

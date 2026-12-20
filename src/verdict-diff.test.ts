@@ -368,6 +368,21 @@ describe('verdict-diff: exit codes and refusals', () => {
     expect(result.stderr).toContain('ran under replay');
   });
 
+  it.each([
+    ['base', 'head'],
+    ['head', 'base'],
+  ])('refuses a %s that ran under replay against a %s that ran live (exit 1)', (replayedSide, liveSide) => {
+    const replayed = [write(audit(page)), write(audit(page))];
+    for (const file of replayed) manifest(file, []);
+    const live = [write(audit(page)), write(audit(page))];
+    const files: Record<string, string[]> = { [replayedSide]: replayed, [liveSide]: live };
+    const result = run('--base', files.base[0], '--base', files.base[1], '--head', files.head[0], '--head', files.head[1]);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(`refused: ${replayedSide} ran under replay and ${liveSide} ran live`);
+    expect(result.stderr).toContain(live[0].replace(/\.json$/, '.replay-manifest.json'));
+    expect(result.stdout).toBe('');
+  });
+
   it('exits 3 with a stack on an unexpected failure', () => {
     const broken = write({ ...audit(page), categoryResults: [null] });
     const result = run('--base', broken, '--head', write(audit(page)));

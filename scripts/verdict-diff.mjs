@@ -32,6 +32,9 @@
  *   - two different URLs of one audit that map to one key (both are named)
  *   - the two runs of one side whose replay manifests list different page or
  *     check misses (see below)
+ *   - a run made under replay next to one made live, on one side or across
+ *     the two: a live run reads the site as it is now, a replayed one the
+ *     recordings, so a moved verdict could come from either
  *
  * Replay manifests. A run made under the replay layer (`SEOMATOR_REPLAY`)
  * with `-o <name>.json` leaves `<name>.replay-manifest.json` beside it: every
@@ -99,9 +102,10 @@
  * Each run starts in an empty directory with its own SEOMATOR_HOME, so no
  * seomator.toml, link cache or history from another run is read. Both builds
  * need the replay layer (`src/net/replay.ts`); one without it ignores
- * SEOMATOR_REPLAY and runs live, and its run is refused here as live. To gate,
- * add `--config gate.toml` with `fail_ci` only on rule ids both builds know;
- * gate new rule ids in a separate head-only run.
+ * SEOMATOR_REPLAY and runs live, leaves no manifest, and the diff is refused
+ * as a replayed side against a live one. To gate, add `--config gate.toml`
+ * with `fail_ci` only on rule ids both builds know; gate new rule ids in a
+ * separate head-only run.
  */
 
 import { existsSync, readFileSync } from 'node:fs';
@@ -341,6 +345,18 @@ function checkManifests(side, runs) {
   );
 }
 
+/** Refuse a base and a head made differently: one under replay, the other live */
+function checkSides(baseRuns, headRuns) {
+  const [base, head] = [baseRuns[0], headRuns[0]];
+  if (!base.manifest === !head.manifest) return;
+  const [replayed, live] = base.manifest ? ['base', 'head'] : ['head', 'base'];
+  const liveRun = base.manifest ? head : base;
+  throw new Refusal(
+    `${replayed} ran under replay and ${live} ran live (no ${manifestPathOf(liveRun.file)}). ` +
+      'A live run reads the site as it is now and a replayed one reads the recordings, so a moved verdict could be either. Compare runs made the same way.'
+  );
+}
+
 function sideState(runs, key) {
   const perRun = runs.map((run) => run.pages.get(key));
   const present = perRun.filter(Boolean).length;
@@ -557,8 +573,8 @@ function diff(baseRuns, headRuns) {
   print('Replay');
   const baseManifest = baseRuns[0].manifest;
   const headManifest = headRuns[0].manifest;
+  // checkSides() refused a replayed side against a live one
   if (!baseManifest && !headManifest) print('  live runs on both sides (no replay manifest)');
-  else if (!baseManifest || !headManifest) print(`  ${baseManifest ? 'base' : 'head'} ran under replay, ${baseManifest ? 'head' : 'base'} ran live`);
   else {
     if (baseManifest.recordings !== headManifest.recordings) print(`  recordings differ: base ${baseManifest.recordings}, head ${headManifest.recordings}`);
     const baseOnly = baseManifest.misses.filter((miss) => !headManifest.misses.includes(miss));
@@ -602,6 +618,7 @@ function main(argv) {
   const headRuns = args.head.map(loadRun);
   checkManifests('base', baseRuns);
   checkManifests('head', headRuns);
+  checkSides(baseRuns, headRuns);
   process.stdout.write(`${diff(baseRuns, headRuns)}\n`);
   return 0;
 }

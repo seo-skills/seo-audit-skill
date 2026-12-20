@@ -131,7 +131,7 @@ Essential SEO checks for meta tags, canonical URLs, H1 headings, and indexing di
 - **Fix:** Add `<title>Page Title</title>` in `<head>`
 
 #### core-title-length
-- **What it checks:** The title's words, in any script (Japanese, Chinese and Thai titles are split into words without spaces). One or two words warns: MDN's `<title>` guidance says to avoid one- or two-word titles, and Google's title-link guidance names vague titles such as "Home". There is no character range. Google sets no limit on a title's length and cuts the title link to fit the device's width, which `content-title-pixel-width` estimates, so a long title passes here. A missing or empty title is not measured (`not-applicable`): `core-title-present` fails it. Advisory
+- **What it checks:** The title's words, in any script (Japanese, Chinese and Thai titles are split into words without spaces), counted approximately: symbols are not words (`C++` counts as `C`), a hyphen splits a word (`e-commerce` is two), and a one-character Japanese particle such as `の` is not counted, though a longer one such as `から` is. One or two words warns: MDN's `<title>` guidance says to avoid one- or two-word titles, and Google's title-link guidance names vague titles such as "Home". There is no character range. Google sets no limit on a title's length and cuts the title link to fit the device's width, which `content-title-pixel-width` estimates, so a long title passes here. A missing or empty title is not measured (`not-applicable`): `core-title-present` fails it. Advisory
 - **Fix:** Name the page's topic, not only the site or a section
 
 #### core-description-present

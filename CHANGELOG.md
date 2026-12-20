@@ -305,7 +305,9 @@ inside existing rules' `details`:
 - **`core-title-length` is advisory and counts words, not characters.** A
   title of one or two words warns (MDN's `<title>` guidance); there is no 30-
   or 60-character bound, because Google sets no length and cuts a title to
-  the screen's width, which `content-title-pixel-width` estimates. A missing
+  the screen's width, which `content-title-pixel-width` estimates. Words are
+  counted in any script, approximately: symbols are not words, and a
+  one-character Japanese particle such as `の` is not counted. A missing
   or empty title is not measured (`not-applicable`): `core-title-present`
   fails it, so the length rule no longer fails it as well.
 - **`core-description-length` is advisory and has no minimum by default.**

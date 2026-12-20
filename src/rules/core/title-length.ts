@@ -22,12 +22,24 @@ const MAX_GENERIC_WORDS = 2;
 /** Words in any script: CJK and Thai have no spaces, so the segmenter splits them */
 const WORDS = new Intl.Segmenter(undefined, { granularity: 'word' });
 
+/** One hiragana character on its own: a Japanese particle such as の or は */
+const LONE_HIRAGANA = /^\p{Script=Hiragana}$/u;
+
+/**
+ * Count a title's words, approximately. The segmenter's words are letters
+ * and digits, so symbols are not counted ("C++" is the word C) and a hyphen
+ * splits a word in two ("e-commerce" is two). In Japanese, the segmenter
+ * returns each particle as a word of its own; a single hiragana character
+ * is not counted, so 東京の天気予報 is 東京, 天気 and 予報, but a longer
+ * particle such as から still counts. Good enough to tell a one- or two-word
+ * title from a descriptive one, which is all this advisory rule asks.
+ */
 function countTitleWords(title: string): number {
   let words = 0;
   // Unicode word breaking keeps letters joined by a colon together
   // ("Wikipedia:Contents"); in a title a colon separates words
   for (const segment of WORDS.segment(title.replace(/[:\uFF1A]/g, ' '))) {
-    if (segment.isWordLike) words++;
+    if (segment.isWordLike && !LONE_HIRAGANA.test(segment.segment)) words++;
   }
   return words;
 }

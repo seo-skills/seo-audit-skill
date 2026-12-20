@@ -752,6 +752,15 @@ describe('core-title-length (advisory, words not characters)', () => {
     expect(result.details?.words).toBeGreaterThan(2);
   });
 
+  it('does not count a Japanese particle as a word', async () => {
+    // Tokyo's weather: 東京, 天気 and 予報, without の
+    expect((await titleLengthRule.run(page('東京の天気予報'))).details?.words).toBe(3);
+    // "Company overview", written with a particle: two words
+    const result = await titleLengthRule.run(page('会社の概要'));
+    expect(result.details?.words).toBe(2);
+    expect(result.status).toBe('warn');
+  });
+
   it('counts the words on either side of a colon', async () => {
     const result = await titleLengthRule.run(page('Wikipedia:Contents — Wikipedia'));
     expect(result.details?.words).toBe(3);

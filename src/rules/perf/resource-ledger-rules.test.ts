@@ -274,6 +274,22 @@ describe('perf-private-static-cache (advisory)', () => {
     ).toBe('pass');
   });
 
+  it("judges the site's own files only, and leaves no-store to the cache policy rule", async () => {
+    const pixel = asset({
+      url: 'https://www.tracker.example.net/tr?id=1',
+      resourceType: 'image',
+      headers: { 'cache-control': 'private, max-age=86400' },
+    });
+    const ownNoStore = asset({ url: 'https://cdn.example.com/a.js', headers: { 'cache-control': 'private, no-cache, no-store' } });
+    const result = await privateStaticCacheRule.run(context({ assets: [pixel, ownNoStore] }));
+    expect(result).toMatchObject({ status: 'pass', details: { staticFiles: 1, privateFiles: 0 } });
+
+    const own = asset({ url: 'https://cdn.example.com/b.js', headers: { 'cache-control': 'private, max-age=86400' } });
+    const warned = await privateStaticCacheRule.run(context({ assets: [pixel, own] }));
+    expect(warned).toMatchObject({ status: 'warn', details: { files: ['https://cdn.example.com/b.js'] } });
+    expect(warned.message).toMatch(/^1 of the site's static file\(s\) are sent with Cache-Control: private/);
+  });
+
   it('leaves a private API response alone', async () => {
     const api = asset({ url: 'https://example.com/api/me', resourceType: 'fetch', headers: { 'cache-control': 'private' } });
     expect((await privateStaticCacheRule.run(context({ assets: [api] }))).status).toBe('pass');

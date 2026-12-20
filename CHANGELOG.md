@@ -48,9 +48,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`perf-download-weight`**, an advisory rule: it warns when a page
   downloads over 4,000 KiB in all, or when the page or one of its scripts or
   stylesheets is over 2 MB decoded, where Googlebot stops reading a file.
-- **`perf-private-static-cache`**, an advisory rule: it warns when
-  stylesheets, scripts, images or fonts are sent with
+- **`perf-private-static-cache`**, an advisory rule: it warns when the
+  site's own stylesheets, scripts, images or fonts are sent with
   `Cache-Control: private`, which keeps them out of CDN and proxy caches.
+  Other sites' files and responses that also say `no-store` are left out.
 - **`perf-preconnect-unused`**, an advisory rule: it warns when a
   preconnect hint names an origin the page never requests. The three new
   rules warn at most.

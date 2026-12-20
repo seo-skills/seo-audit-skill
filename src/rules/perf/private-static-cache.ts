@@ -1,6 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
-import { isPrivateCache, STATIC_TYPES } from '../../site/resources.js';
+import { isOwnPrivateStaticFile, isSuccess, sameSite, STATIC_TYPES } from '../../site/resources.js';
 
 /** How many files to name */
 const MAX_LISTED = 5;
@@ -14,11 +14,16 @@ const MAX_LISTED = 5;
  * personalised page, but a stylesheet, script, image or font is the same for
  * everyone, and marking it private sends every first visit back to the
  * origin server.
+ *
+ * Only the site's own files are judged: another site's pixel or embed is
+ * often private on purpose, and its headers are not the site's to change.
+ * A file also sent `no-store` is left to perf-asset-cache-policy, since
+ * then no cache may keep it at all.
  */
 export const privateStaticCacheRule = defineRule({
   id: 'perf-private-static-cache',
   name: 'Shared Caching of Static Files',
-  description: 'Warns when stylesheets, scripts, images or fonts are sent with Cache-Control: private',
+  description: "Warns when the site's own stylesheets, scripts, images or fonts are sent with Cache-Control: private",
   category: 'perf',
   weight: 3,
   advisory: true,
@@ -35,9 +40,9 @@ export const privateStaticCacheRule = defineRule({
     }
 
     const staticFiles = assets.filter(
-      (a) => STATIC_TYPES.has(a.resourceType) && a.statusCode >= 200 && a.statusCode < 300
+      (a) => STATIC_TYPES.has(a.resourceType) && isSuccess(a) && sameSite(a.url, context.url)
     );
-    const privateFiles = staticFiles.filter(isPrivateCache);
+    const privateFiles = staticFiles.filter((a) => isOwnPrivateStaticFile(context.url, a));
     const details: Record<string, unknown> = {
       staticFiles: staticFiles.length,
       privateFiles: privateFiles.length,
@@ -47,8 +52,8 @@ export const privateStaticCacheRule = defineRule({
       return pass(
         'perf-private-static-cache',
         staticFiles.length > 0
-          ? `None of the ${staticFiles.length} static file(s) is marked Cache-Control: private`
-          : 'The render loaded no static files',
+          ? `None of the site's ${staticFiles.length} static file(s) is marked Cache-Control: private`
+          : 'The render loaded no static files from the site',
         details
       );
     }
@@ -57,7 +62,7 @@ export const privateStaticCacheRule = defineRule({
     const more = privateFiles.length > MAX_LISTED ? `, and ${privateFiles.length - MAX_LISTED} more` : '';
     return warn(
       'perf-private-static-cache',
-      `${privateFiles.length} static file(s) are sent with Cache-Control: private, so no CDN or proxy may keep a copy: ${listed.join(', ')}${more}`,
+      `${privateFiles.length} of the site's static file(s) are sent with Cache-Control: private, so no CDN or proxy may keep a copy: ${listed.join(', ')}${more}`,
       { ...details, files: privateFiles.map((a) => a.url) }
     );
   },

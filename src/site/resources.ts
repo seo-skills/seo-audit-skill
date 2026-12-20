@@ -97,9 +97,28 @@ export function cacheLifetimeSeconds(asset: AssetInfo, now: number = Date.now())
   return Math.max(0, Math.floor((expiresAt - base) / 1000));
 }
 
-/** Whether the response may only be stored by the browser, not by a CDN or proxy (RFC 9111 §5.2.2.7) */
+/**
+ * Whether a CDN or proxy is told not to keep the response although the
+ * browser may: `Cache-Control: private` in its plain form (RFC 9111
+ * §5.2.2.7). The qualified form (`private="Set-Cookie"`) keeps only the
+ * named fields out of shared caches, and with `no-store` nobody may keep
+ * the response at all, which perf-asset-cache-policy reports instead.
+ */
 export function isPrivateCache(asset: AssetInfo): boolean {
-  return hasDirective(asset.headers['cache-control'] ?? '', 'private');
+  const cacheControl = asset.headers['cache-control'] ?? '';
+  return /(?:^|,)\s*private\s*(?:,|$)/i.test(cacheControl) && !hasDirective(cacheControl, 'no-store');
+}
+
+/**
+ * The page's own static files a shared cache may not keep, as
+ * perf-private-static-cache reports them. Other sites' files (a tracking
+ * pixel, an embed) are left out: the site cannot change their headers.
+ *
+ * @param pageUrl - The audited page
+ * @param asset - One of its rows
+ */
+export function isOwnPrivateStaticFile(pageUrl: string, asset: AssetInfo): boolean {
+  return STATIC_TYPES.has(asset.resourceType) && isSuccess(asset) && sameSite(asset.url, pageUrl) && isPrivateCache(asset);
 }
 
 /**
@@ -205,14 +224,21 @@ export type ResourceFlag =
   | 'private-cache'
   | 'http1';
 
+/** The page a file was loaded by, for the flags that depend on it */
+export interface FlagPage {
+  url: string;
+  /** The page's origins `perf-http2` reports (`slowHttp1Origins`) */
+  slowOrigins?: ReadonlySet<string>;
+}
+
 /**
  * What the resource rules would report about one file.
  *
  * @param asset - One row of the page's ledger
- * @param slowOrigins - The page's origins `perf-http2` reports (`slowHttp1Origins`)
+ * @param page - The page that loaded it
  * @param now - When the render ran
  */
-export function resourceFlags(asset: AssetInfo, slowOrigins: ReadonlySet<string> = new Set(), now?: number): ResourceFlag[] {
+export function resourceFlags(asset: AssetInfo, page: FlagPage, now?: number): ResourceFlag[] {
   const flags: ResourceFlag[] = [];
   if (asset.statusCode >= 400) flags.push('error-status');
   // As the redirect rules report: a chain of two hops or more, or a loop
@@ -228,11 +254,11 @@ export function resourceFlags(asset: AssetInfo, slowOrigins: ReadonlySet<string>
     }
     if (STATIC_TYPES.has(asset.resourceType)) {
       if (cacheLifetimeSeconds(asset, now) < MIN_CACHE_LIFETIME_SECONDS) flags.push('short-cache');
-      if (isPrivateCache(asset)) flags.push('private-cache');
     }
   }
+  if (isOwnPrivateStaticFile(page.url, asset)) flags.push('private-cache');
   // One of the files perf-http2 counted against an origin it reports
-  if (STATIC_TYPES.has(asset.resourceType) && isHttp1(asset.protocol) && slowOrigins.has(originOf(asset.url))) flags.push('http1');
+  if (STATIC_TYPES.has(asset.resourceType) && isHttp1(asset.protocol) && page.slowOrigins?.has(originOf(asset.url))) flags.push('http1');
   return flags;
 }
 
@@ -383,7 +409,7 @@ export function summarizeResources(
       const known = byUrl.get(asset.url);
       if (known) known.pages++;
       if (known !== undefined) continue;
-      const flags = resourceFlags(asset, slowOrigins, options.now);
+      const flags = resourceFlags(asset, { url: page.url, slowOrigins }, options.now);
       if (flags.length === 0) {
         byUrl.set(asset.url, null);
         continue;

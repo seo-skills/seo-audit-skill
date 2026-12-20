@@ -56,9 +56,9 @@ a site whose large file names looked minified but were not can lose a few.
 - **New advisory rules from what a render downloaded:**
   `perf-download-weight` warns when a page downloads over 4,000 KiB, or when
   the page, a script or a stylesheet is over 2 MB decoded (Googlebot reads
-  the first 2 MB of a file); `perf-private-static-cache` warns on static
-  files sent with `Cache-Control: private`, which shared caches may not
-  keep; `perf-preconnect-unused` warns on a preconnect hint to an origin the
+  the first 2 MB of a file); `perf-private-static-cache` warns on the site's own
+  static files sent with `Cache-Control: private`, which shared caches may
+  not keep; `perf-preconnect-unused` warns on a preconnect hint to an origin the
   page never requests. They warn at most and never move the score. Without
   a render they are not measured, reason `needs-render`. The rule count is
   three higher.

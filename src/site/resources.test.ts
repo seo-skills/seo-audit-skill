@@ -38,6 +38,9 @@ function ledger(overrides: Partial<ResourceLedger> = {}): ResourceLedger {
 
 const NOW = Date.parse('2026-12-08T00:00:00Z');
 
+/** The page the fixture files load on */
+const PAGE = { url: 'https://example.com/' };
+
 describe('cacheLifetimeSeconds', () => {
   it('reads max-age, which overrides Expires', () => {
     expect(
@@ -70,9 +73,13 @@ describe('cacheLifetimeSeconds', () => {
 });
 
 describe('small facts', () => {
-  it('isPrivateCache reads the private directive only', () => {
+  it('isPrivateCache reads the plain private directive, without no-store', () => {
     expect(isPrivateCache(asset({ headers: { 'cache-control': 'private, max-age=3600' } }))).toBe(true);
     expect(isPrivateCache(asset({ headers: { 'cache-control': 'public, max-age=3600' } }))).toBe(false);
+    // Nobody may keep it: a different problem, which the cache policy rule reports
+    expect(isPrivateCache(asset({ headers: { 'cache-control': 'private, no-cache, no-store, must-revalidate' } }))).toBe(false);
+    // Only the named field is kept from shared caches
+    expect(isPrivateCache(asset({ headers: { 'cache-control': 'private="Set-Cookie", max-age=3600' } }))).toBe(false);
   });
 
   it('decodedSize prefers the browser count, else content-length of an uncompressed response', () => {
@@ -102,7 +109,7 @@ describe('resourceFlags', () => {
           { url: 'https://www.example.com/huge.js', statusCode: 301 },
         ],
       }),
-      new Set(['https://example.com'])
+      { url: 'https://example.com/', slowOrigins: new Set(['https://example.com']) }
     );
     expect(flags.sort()).toEqual(['http1', 'over-2mb', 'private-cache', 'redirected', 'short-cache', 'uncompressed']);
   });
@@ -118,36 +125,44 @@ describe('resourceFlags', () => {
     const local = Array.from({ length: 7 }, (_, i) => served(`http://localhost:8080/${i}.js`));
     expect(slowHttp1Origins('http://localhost:8080/', local).size).toBe(0);
 
-    expect(resourceFlags(six[0], new Set(slowHttp1Origins(pageUrl, six).keys()))).toEqual(['http1']);
-    expect(resourceFlags(six[0], new Set(slowHttp1Origins(pageUrl, six.slice(1)).keys()))).toEqual([]);
+    expect(resourceFlags(six[0], { url: pageUrl, slowOrigins: new Set(slowHttp1Origins(pageUrl, six).keys()) })).toEqual(['http1']);
+    expect(resourceFlags(six[0], { url: pageUrl, slowOrigins: new Set(slowHttp1Origins(pageUrl, six.slice(1)).keys()) })).toEqual([]);
+  });
+
+  it("flags private caching on the site's own files only, as perf-private-static-cache does", () => {
+    const privateFile = { 'cache-control': 'private, max-age=86400' };
+    expect(resourceFlags(asset({ url: 'https://cdn.example.com/a.js', headers: privateFile }), PAGE)).toEqual(['private-cache']);
+    expect(resourceFlags(asset({ url: 'https://widgets.other.net/a.js', headers: privateFile }), PAGE)).toEqual([]);
   });
 
   it('flags a redirect chain of two hops or a loop, not a single hop', () => {
     const cached = { 'cache-control': 'max-age=86400' };
     const hop = { url: 'http://example.com/a.js', statusCode: 301 };
-    expect(resourceFlags(asset({ headers: cached, redirectChain: [hop] }))).toEqual([]);
-    expect(resourceFlags(asset({ headers: cached, redirectChain: [hop, hop] }))).toEqual(['redirected']);
-    expect(resourceFlags(asset({ statusCode: 302, redirectChain: [hop], redirectLoop: true }))).toEqual(['redirected']);
+    expect(resourceFlags(asset({ headers: cached, redirectChain: [hop] }), PAGE)).toEqual([]);
+    expect(resourceFlags(asset({ headers: cached, redirectChain: [hop, hop] }), PAGE)).toEqual(['redirected']);
+    expect(resourceFlags(asset({ statusCode: 302, redirectChain: [hop], redirectLoop: true }), PAGE)).toEqual(['redirected']);
   });
 
   it('holds only delivered files the network count saw to the 2 MB limit, as perf-download-weight does', () => {
     const big = { decodedBytes: 3 * 1024 * 1024, headers: { 'cache-control': 'max-age=86400', 'content-encoding': 'br' } };
-    expect(resourceFlags(asset({ ...big, transferBytes: 900_000 }))).toEqual(['over-2mb']);
+    expect(resourceFlags(asset({ ...big, transferBytes: 900_000 }), PAGE)).toEqual(['over-2mb']);
     // A row from a worker or a frame on another site has no transfer size or protocol
-    expect(resourceFlags(asset(big))).toEqual([]);
+    expect(resourceFlags(asset(big), PAGE)).toEqual([]);
   });
 
   it('flags nothing on a well-served file', () => {
     expect(
       resourceFlags(
-        asset({ decodedBytes: 90_000, protocol: 'h2', headers: { 'cache-control': 'public, max-age=31536000', 'content-encoding': 'br' } })
+        asset({ decodedBytes: 90_000, protocol: 'h2', headers: { 'cache-control': 'public, max-age=31536000', 'content-encoding': 'br' } }),
+        PAGE
       )
     ).toEqual([]);
   });
 
   it('does not apply the 2 MB limit to images', () => {
     const flags = resourceFlags(
-      asset({ resourceType: 'image', decodedBytes: 5_000_000, protocol: 'h2', headers: { 'cache-control': 'max-age=86400' } })
+      asset({ resourceType: 'image', decodedBytes: 5_000_000, protocol: 'h2', headers: { 'cache-control': 'max-age=86400' } }),
+      PAGE
     );
     expect(flags).toEqual([]);
   });

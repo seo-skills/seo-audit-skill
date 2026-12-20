@@ -175,5 +175,5 @@ reading. These can change:
 Pin `@seomator/seo-audit@9.0.0` again and compare against the 9.x baseline
 you kept. Audits stored by 10.0 stay in the database; 9.0 reads them without
 the new coverage notes. 9.0's dashboard and desktop app do not know the error
-codes `redirect-loop` and `too-many-redirects`, and show them as an unknown
-error.
+codes `redirect-loop`, `too-many-redirects` and `credentials-in-url`, and
+show them as an unknown error.

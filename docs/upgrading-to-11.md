@@ -62,12 +62,19 @@ element, and their details carry the LCP sub-parts and the largest shift.
   violations of axe rules an HTML check covers, with the elements and the
   HTML check's id, as a warning at most. No group fails where it did not
   before, and the HTML checks keep their own verdicts.
-- **The JSON schema version is 7.** New in `cwv`, present only after a
-  render: `lcpParts` (time to first byte, load delay, load time and render
-  delay), `lcpResourceUrl`, `lcpNode` (the element as the page reported it)
-  and `clsShift` (the largest shift and what it moved). The same readings are
-  in the details of `cwv-lcp`, `cwv-cls` and the rules above, and in the
-  exported `CoreWebVitals` type.
+- **The JSON schema version is 7.** The JSON has no new top-level field:
+  what a render measured inside the page reaches it through rule details,
+  present only after a render. `cwv-lcp` details carry `element`,
+  `resourceUrl` and `parts` (time to first byte, load delay, load time and
+  render delay); `cwv-cls` details carry `largestShift` (the element, the
+  shift's score and time, and what it moved); `perf-lcp-hints` and
+  `perf-lazy-above-fold` details carry the measured LCP element with
+  `measured: true`; the three phone checks carry their readings with
+  `measured: "phone-width render"`; the `a11y-axe-*` groups carry
+  `staticRuleViolations`; and the two new rules carry theirs. Code
+  that reads the audit context gets the same readings on `context.cwv`: the
+  exported `CoreWebVitals` type adds `lcpParts`, `lcpResourceUrl`, `lcpNode`
+  and `clsShift`.
 - **The desktop app** installs the same in-page collector (see
   [How to run and package the desktop app](./ELECTRON-APP.md)). The desktop
   app has no phone render, so its phone checks keep reading the source.
@@ -75,5 +82,5 @@ element, and their details carry the LCP sub-parts and the largest shift.
 ## Rolling back
 
 Pin `@seomator/seo-audit@10.0.0` again and compare against the 10.x baseline
-you kept. Audits stored by 11.0 stay in the database; 10.0 reads them without
-the new `cwv` fields.
+you kept. Audits stored by 11.0 stay in the database, and 10.0 reads them;
+the new readings are rule details, kept as stored.

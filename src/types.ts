@@ -1143,10 +1143,11 @@ export interface PageSnapshot {
  * `runOptions.checkSitemapUrls` and `coverage.finalUrls`, the error codes `redirect-loop`,
  * `too-many-redirects` and `credentials-in-url`, and a start-URL redirect warning. URLs in
  * `details.pageUrl` and the coverage fields carry no `user:password@`.
- * 7 added what a render measured inside the page: `CoreWebVitals.lcpParts`,
- * `lcpResourceUrl`, `lcpNode` and `clsShift`, and the details they feed
- * (`cwv-lcp` parts and element, `cwv-cls` largest shift, the measured
- * readings of the LCP, phone-layout and axe group rules).
+ * 7 added what a render measured inside the page, which reaches the result
+ * through rule details only: `cwv-lcp` parts and element, `cwv-cls` largest
+ * shift, and the measured readings of the LCP, phone-layout and axe group
+ * rules. (`CoreWebVitals.lcpParts`, `lcpResourceUrl`, `lcpNode` and
+ * `clsShift` carry them on the audit context; `AuditResult` has no `cwv`.)
  */
 export const AUDIT_SCHEMA_VERSION = 7;
 

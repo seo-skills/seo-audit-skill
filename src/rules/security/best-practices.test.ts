@@ -182,6 +182,13 @@ describe('security-sri', () => {
     'https://cdn.jsdelivr.net/npm/x@latest/x.js',
     // Not a public CDN that serves fixed files
     'https://cdn.example/app.js',
+    // jsDelivr builds these on request, and a rebuild need not give the same bytes
+    'https://cdn.jsdelivr.net/npm/x@1.2.3/+esm',
+    'https://cdn.jsdelivr.net/npm/x@1.2.3/dist/x.js/+esm',
+    'https://cdn.jsdelivr.net/combine/npm/a@1.2.3/a.min.js,npm/b@2.0.0/b.min.js',
+    'https://cdn.jsdelivr.net/npm/x@1.2.3',
+    'https://cdn.jsdelivr.net/npm/@scope/x@1.2.3/',
+    'https://cdn.jsdelivr.net/gh/user/repo@v1.2.3',
   ])('does not ask for a hash on %s, whose content can change', async (src) => {
     const result = await sriRule.run(script(src));
     expect(result.status).toBe('pass');

@@ -49,10 +49,21 @@ function decodePath(value: string): string {
   }
 }
 
+/**
+ * Files jsDelivr builds on request: a combined file (`/combine/`), an ES
+ * module bundle (`/+esm`) and a package's default file (no file path, served
+ * minified). Building the same source again need not give the same bytes, so
+ * jsDelivr advises against an integrity hash on them
+ * (https://www.jsdelivr.com/using-sri-with-dynamic-files).
+ */
+const JSDELIVR_GENERATED = [/^\/combine\//, /\/\+esm\/?$/, /^\/(?:npm\/(?:@[^/]+\/)?|gh\/[^/]+\/)[^/@]+@[^/]+\/?$/];
+
 /** Whether a URL names a CDN file whose bytes are fixed, so a hash is possible */
 export function isPinnedCdnFile(url: URL): boolean {
-  if (!PINNABLE_HOSTS.has(url.hostname.toLowerCase())) return false;
+  const host = url.hostname.toLowerCase();
+  if (!PINNABLE_HOSTS.has(host)) return false;
   const path = decodePath(url.pathname);
+  if (host === 'cdn.jsdelivr.net' && JSDELIVR_GENERATED.some((pattern) => pattern.test(path))) return false;
   return PINNED.some((pattern) => pattern.test(path));
 }
 

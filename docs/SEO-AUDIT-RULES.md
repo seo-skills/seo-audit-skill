@@ -526,7 +526,7 @@ Validates HTTPS, security headers, mixed content, SSL, and leaked secrets.
 | `security-cookie-lifetime` | Cookie Lifetime | 4 | warn | Flags cookies beyond the 400-day browser cap |
 | `security-ssl-expiry` | SSL Certificate Health | 8 | warn/fail | Does not read the certificate: an HTTP page fails; HTTPS without HSTS, or an HSTS max-age under one year, warns |
 | `security-ssl-protocol` | TLS Protocol Configuration | 6 | warn/fail | Does not test the TLS version: an HTTP page or a missing HSTS header fails; HSTS without includeSubDomains and preload warns |
-| `security-sri` | Subresource Integrity | 3 | warn | Scripts and stylesheets served by a public CDN at an exact version have an integrity hash; other cross-origin files are not judged |
+| `security-sri` | Subresource Integrity | 3 | warn | Scripts and stylesheets served by a public CDN at an exact version have an integrity hash; other cross-origin files, and the files jsDelivr builds on request (`/combine/`, `/+esm`, a package's default file), are not judged |
 | `security-obfuscated-script` | Obfuscated Inline Script | 4 | warn | No long high-entropy inline script calls eval, Function, or atob |
 | `security-brand-impersonation` | Brand Sign-In Destination | 6 | warn | Brand sign-in links point at the brand or this host |
 

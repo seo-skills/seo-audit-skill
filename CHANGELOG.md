@@ -118,7 +118,9 @@ Rule verdicts changed in this release, so scores use scoring model 6.
 - **`security-sri`** asks for an integrity hash only on scripts and
   stylesheets a public CDN serves at an exact version (`@1.2.3`, a `/1.2.3/`
   path segment, a versioned file name). Tag managers, analytics and other
-  files that change by design are counted as not judged.
+  files that change by design are counted as not judged, as are the files
+  jsDelivr builds on request (`/combine/`, `/+esm`, a package's default
+  file), which it advises against hashing.
 - **`core-canonical-loop`** is an advisory note, "page is canonicalized to
   another URL", worst result warn, no score. The id is unchanged. Loops
   are `crawl-canonical-loop`'s finding.

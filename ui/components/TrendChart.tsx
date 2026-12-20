@@ -9,7 +9,7 @@
  * the model's doing, not the site's, and one unbroken line would say otherwise.
  */
 
-import { useEffect, useId, useState } from 'react';
+import { useId, useLayoutEffect, useState } from 'react';
 import type { ScoreTrendPointDto } from '../../electron/shared/ipc-types.js';
 import { describeScoringModelChange, scoringModelChanges } from '../../src/storage/audits-db/scoring-model.js';
 
@@ -34,12 +34,17 @@ export function TrendChart({ points, height = 160, onSelect }: TrendChartProps) 
 
   // The chart draws in the pixels it is shown at. A fixed 600-wide space
   // scaled to fit drew every label at about 5px on a phone, and left the
-  // chart a 600px island in the middle of a wide window.
+  // chart a 600px island in the middle of a wide window. The first width is
+  // read before the browser paints, so no frame is drawn 600 wide first; the
+  // observer follows the width after that.
   const [frame, setFrame] = useState<SVGSVGElement | null>(null);
   const [width, setWidth] = useState(600);
-  useEffect(() => {
-    if (!frame || typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(([entry]) => entry && setWidth(Math.max(240, Math.round(entry.contentRect.width))));
+  useLayoutEffect(() => {
+    if (!frame) return;
+    const fit = (measured: number) => setWidth(Math.max(240, Math.round(measured)));
+    fit(frame.getBoundingClientRect().width);
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(([entry]) => entry && fit(entry.contentRect.width));
     observer.observe(frame);
     return () => observer.disconnect();
   }, [frame]);

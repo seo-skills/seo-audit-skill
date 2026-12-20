@@ -163,7 +163,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   no page links to fails and a listed `/a` that redirects to the crawled
   `/a/` warns; a check that got no answer is not verified, never broken.
   When the time limit stops the checks short and none found an error, the
-  rule is not measured (`could-not-verify`). `crawl-sitemap-non-canonical`
+  rule is not measured (`could-not-verify`); when no listed URL is one the
+  crawl would request (all on another origin, or kept out by `exclude` or
+  robots.txt), it is not measured (`not-applicable`), and a gate on it
+  passes. `crawl-sitemap-non-canonical`
   also reports a checked URL whose 2xx answer names another canonical in its
   `Link` header. The checked URLs are not pages: they are not scored and
   stay orphans. A crawl with a time limit keeps part of it, at most half,

@@ -194,6 +194,20 @@ describe('sitemapNon200Rule: what the run learned about each exact URL', () => {
     expect((await sitemapNon200Rule.run(ctx({ site: cut, sitemapUrls: [OK, MOVED, GONE, BOOM] }))).status).toBe('fail');
   });
 
+  it('has nothing to read when no listed URL is one the crawl would request', async () => {
+    const site = makeSite({ [OK]: {} });
+    site.sitemapChecks = checks({ eligible: 0, checked: 0 });
+    expect(await sitemapNon200Rule.run(ctx({ site, sitemapUrls: ['http://www.example.com/elsewhere'] }))).toMatchObject({
+      status: 'not-measured',
+      reason: 'not-applicable',
+    });
+
+    // A check that got no answer still could not verify
+    site.sitemapStatusByUrl = new Map([[SLOW, { status: 0, failure: 'timeout' }]]);
+    site.sitemapChecks = checks({ eligible: 1, checked: 1 });
+    expect(await sitemapNon200Rule.run(ctx({ site, sitemapUrls: [SLOW] }))).toMatchObject({ reason: 'could-not-verify' });
+  });
+
   it('says not requested when nothing listed was crawled and the checks were turned off', async () => {
     const site = makeSite({ [OK]: {} });
     site.sitemapChecks = { enabled: false, eligible: 0, cap: 0, checked: 0, notChecked: 0, perSitemap: [], unread: [] };

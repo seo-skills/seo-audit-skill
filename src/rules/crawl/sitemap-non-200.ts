@@ -115,7 +115,8 @@ function analyze(site: SiteContext, sitemapUrls: string[]): Analysis {
  * may still be fine, but the sitemap should name the final URL and the
  * timeout may be transient. When the time limit stopped the checks short of
  * the cap and nothing failed, the rule says it could not verify rather than
- * speak for URLs nobody asked.
+ * speak for URLs nobody asked. When no listed URL is one the crawl would
+ * request, there is nothing to read.
  */
 export const sitemapNon200Rule = defineRule({
   id: 'crawl-sitemap-non-200',
@@ -195,6 +196,16 @@ export const sitemapNon200Rule = defineRule({
           'No sitemap URL was crawled, and checking the others is turned off (check_sitemap_urls = false)',
           details,
           'not-requested'
+        );
+      }
+      // Every listed URL is on another origin, or one the crawl's patterns or
+      // robots.txt keep it from: there was nothing to ask
+      if (checks?.enabled && checks.eligible === 0 && a.notVerified.length === 0) {
+        return notMeasured(
+          'crawl-sitemap-non-200',
+          `None of the ${new Set(sitemapUrls).size} sitemap URLs is one this crawl requests (on its origin and allowed by its URL patterns and robots.txt)`,
+          details,
+          'not-applicable'
         );
       }
       return notMeasured(

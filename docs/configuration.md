@@ -166,6 +166,10 @@ such URL for its first response after the pages, and
   before the cap, `crawl-sitemap-non-200` reports `could-not-verify` unless a
   check already found an error, `crawl-noindex-in-sitemap` does the same
   unless it already found a noindex, and `audit` says how many were left.
+- **Nothing to check.** When no listed URL is one the crawl would request,
+  for example a sitemap of `http://` URLs for an `https` crawl,
+  `crawl-sitemap-non-200` is not measured (`not-applicable`), and a gate on
+  it passes.
 - **What is reported.** The coverage line, for example `Sitemap: checked 10
   of 2,340 URLs the crawl did not reach (limit: max_pages)`, and JSON
   `coverage.sitemapEligible`, `sitemapChecked`, `sitemapCap` and

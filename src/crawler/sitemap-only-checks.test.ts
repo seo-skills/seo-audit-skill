@@ -246,6 +246,21 @@ describe('sitemap URLs the crawl did not reach', () => {
     }
   }, 30000);
 
+  it('passes a gate when no listed URL is one the crawl would request', async () => {
+    // The same server under another name: another origin, so never asked
+    const elsewhere = base.replace('127.0.0.1', 'localhost');
+    sitemaps['/sitemap.xml'] = urlset([`${elsewhere}/`, `${elsewhere}/a`, '/private/x']);
+    const result = await crawl(10, {
+      urlFilter: { include: [], exclude: ['/private/**'], allowQueryParams: [], dropQueryPrefixes: [] },
+    });
+    expect(requestsFor('/private/x')).toEqual([]);
+    const status = rule(result, 'crawl-sitemap-non-200');
+    expect(status).toMatchObject({ status: 'not-measured', reason: 'not-applicable' });
+    const gate = evaluateGate(result, { failUnder: 0, overrides: { 'crawl-sitemap-non-200': { fail_ci: true } } });
+    expect(gate.unevaluated).toEqual([]);
+    expect(gate.exitCode).toBe(0);
+  }, 30000);
+
   it('reads a sitemap URL that loops as the redirect it answers, after one request', async () => {
     routes['/loop-a'] = { status: 301, location: `${base}/loop-b` };
     routes['/loop-b'] = { status: 301, location: `${base}/loop-a` };

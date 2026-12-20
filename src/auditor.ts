@@ -27,7 +27,7 @@ import {
 import { buildPageSnapshot } from './page-snapshot.js';
 import { SCORING_VERSION } from './scoring.js';
 import { applyScoreCaps, pageCaps, readPageFacts, siteCaps } from './score-caps.js';
-import { AuditError, rethrowIfAborted, throwIfAborted, waitUnlessAborted } from './errors.js';
+import { AuditError, refuseCredentialedUrl, rethrowIfAborted, throwIfAborted, waitUnlessAborted } from './errors.js';
 import { finalUrlOf, redactUserinfo, redactUserinfoDeep, stripUserinfo, type UrlFilterOptions } from './crawler/url-filter.js';
 import { loadRobotsSnapshot, type RobotsSnapshot } from './crawler/robots.js';
 import { fetchSitemap } from './crawler/sitemap.js';
@@ -453,6 +453,7 @@ export class Auditor {
    * @returns AuditResult for the page
    */
   async audit(url: string): Promise<AuditResult> {
+    refuseCredentialedUrl(url);
     return this.underNetPolicy(url, () => this.withUrlService(url, () => this.auditSinglePage(url)));
   }
 
@@ -698,6 +699,7 @@ export class Auditor {
     maxPages = 10,
     concurrency = 3
   ): Promise<AuditResult> {
+    refuseCredentialedUrl(url);
     return this.underNetPolicy(url, () => this.withUrlService(url, () => this.auditCrawl(url, maxPages, concurrency)));
   }
 

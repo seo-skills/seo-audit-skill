@@ -1043,8 +1043,8 @@ export interface PageSnapshot {
  * `coverage.formChecks`, `coverage.formChecksEligible`,
  * `coverage.sitemapEligible`, `coverage.sitemapChecked`,
  * `coverage.sitemapCap`, `coverage.sitemapNotChecked`,
- * `runOptions.checkSitemapUrls` and `coverage.finalUrls`, the error codes `redirect-loop` and
- * `too-many-redirects`, and a start-URL redirect warning. URLs in
+ * `runOptions.checkSitemapUrls` and `coverage.finalUrls`, the error codes `redirect-loop`,
+ * `too-many-redirects` and `credentials-in-url`, and a start-URL redirect warning. URLs in
  * `details.pageUrl` and the coverage fields carry no `user:password@`.
  */
 export const AUDIT_SCHEMA_VERSION = 6;

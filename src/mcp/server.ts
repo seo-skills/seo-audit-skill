@@ -32,7 +32,7 @@ import { loadAllRules } from '../rules/loader.js';
 import { getCategoryIds } from '../categories/index.js';
 import { loadConfig } from '../config/index.js';
 import { assertRunnableConfig, externalLinksOptions } from '../commands/run-config.js';
-import { AuditError, classifyError } from '../errors.js';
+import { AuditError, classifyError, refuseCredentialedUrl } from '../errors.js';
 import { explainRule, formatExplanation, formatUnknownRule, listRuleIds } from '../explain.js';
 import { collectFindings } from '../reporters/findings.js';
 import { renderLlmReport } from '../reporters/llm-reporter.js';
@@ -304,6 +304,8 @@ export function createMcpServer(options: McpServerOptions): McpServer {
         if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
           return failure({ code: 'usage', message: `Cannot audit a ${parsed.protocol} URL: only http and https are supported` });
         }
+        // Before the crawl estimate, which requests robots.txt and the start URL
+        refuseCredentialedUrl(parsed.href);
 
         if (render && !options.allowPrivate) {
           return failure({

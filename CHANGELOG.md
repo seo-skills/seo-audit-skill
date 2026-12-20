@@ -126,7 +126,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   tracking parameters, a repeated parameter or a second `?`.
 - **No credentials in output.** `user:password@` is removed from every URL in
   `details.pageUrl`, messages, coverage fields, the JSON report, the console,
-  MCP replies and the database; query strings are kept.
+  MCP replies and the database; query strings are kept. A start URL that
+  carries them is refused before any request, with the error code
+  `credentials-in-url` and a fixed message (`audit`, `crawl`, the dashboard,
+  the desktop app and MCP).
 - **A crawl requests the form a page linked.** A link to `/about/` is fetched
   as `/about/`, its query in the order written, without the fragment and the
   parameters `drop_query_prefixes` or `allow_query_params` remove. Pages are

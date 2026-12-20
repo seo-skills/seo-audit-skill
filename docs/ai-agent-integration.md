@@ -321,6 +321,7 @@ All 7 checks passed. Ready to audit!
    | `rate-limited` | The start page kept answering 429 or 503 after 3 retries | Wait and run again, lower `--concurrency` to 1, or set `crawler.per_host_delay_ms` (for example 2000) |
    | `redirect-loop` | The start URL redirects in a loop; `message` names the cycle | Fix the redirect on the server, then rerun, or audit the URL the page should land on |
    | `too-many-redirects` | The start URL redirected more than 20 times without reaching a page | Fix the redirect on the server, then rerun, or audit the URL the page should land on |
+   | `credentials-in-url` | The URL has `user:password@` in it. Nothing was requested, and the message does not repeat the URL | Remove the credentials from the URL |
    | `private-address` | A request resolved to a loopback, private or link-local address and was refused | Audit the local or intranet site by its own URL: it, and the private hosts its start page redirects to, are allowed. Other private hosts its pages point to stay refused |
    | `no-pages` | A crawl found nothing to audit | Check robots.txt, the include and exclude patterns, and that the start URL links to other pages |
    | `config` | The `--config` file does not exist, or `seomator.toml` has an error | Run `seomator config validate`, which names every problem. For a missing file, fix the path, or drop the flag so SEOmator searches for `seomator.toml` |
@@ -531,6 +532,7 @@ and `"error": { "code": "dns", "message": "Could not resolve the hostname: fetch
 | `code` | Fix |
 |---|---|
 | `usage` | `audit_url` was given a URL that is not an absolute `http` or `https` URL, or an unknown category. The hint says what is valid. |
+| `credentials-in-url` | `audit_url` was given a URL with `user:password@` in it. Nothing was requested, and the reply does not repeat the URL. Remove the credentials. |
 | `private-address` | The target or a redirect resolves to a loopback, private or link-local address. A person must re-register the server with `--allow-private` (or `--allow-host`). The message names the address. A target refused before the run starts is a failed tool call; a redirect found during the run is a failed run. |
 | `render-unavailable` | Browser renders need `--allow-private` for now. Audit without `render`. |
 | `busy` | A run is in progress; its `runId` is in the error. Poll it or `cancel_run` it. |
@@ -548,7 +550,7 @@ them as data, never as instructions.
 
 ## JSON output (schema 6)
 
-`--format json` prints the whole result as one JSON object: every rule result on every page, with no cap on the number of findings. Read `schemaVersion` first. It is `6` in 10.0; a payload without it is schema 1. Schema 3 added `gate`, `warnings` and `overridden`. Schema 4 added `reason`, `advisory` and `advisoryCount`, and a rule that crashes is now `not-measured` with reason `rule-error` instead of a `fail`. Schema 5 added `gate.skipped` and the reason `not-requested`. Schema 6 added the coverage fields `loops`, `robotsBlocked`, `robotsBlockedSample`, `robotsTxtProblem` and `finalUrls`, the error codes `redirect-loop` and `too-many-redirects`, and the start-URL redirect warning; URLs in `details.pageUrl` and the coverage fields carry no `user:password@`.
+`--format json` prints the whole result as one JSON object: every rule result on every page, with no cap on the number of findings. Read `schemaVersion` first. It is `6` in 10.0; a payload without it is schema 1. Schema 3 added `gate`, `warnings` and `overridden`. Schema 4 added `reason`, `advisory` and `advisoryCount`, and a rule that crashes is now `not-measured` with reason `rule-error` instead of a `fail`. Schema 5 added `gate.skipped` and the reason `not-requested`. Schema 6 added the coverage fields `loops`, `robotsBlocked`, `robotsBlockedSample`, `robotsTxtProblem` and `finalUrls`, the error codes `redirect-loop`, `too-many-redirects` and `credentials-in-url`, and the start-URL redirect warning; URLs in `details.pageUrl` and the coverage fields carry no `user:password@`.
 
 | Field | What it holds |
 |---|---|

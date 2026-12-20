@@ -258,6 +258,16 @@ export function stripUserinfo(url: string): string {
   }
 }
 
+/** Whether `url` parses with a user name or a password in it */
+export function hasUserinfo(url: string): boolean {
+  try {
+    const parsed = new URL(url);
+    return parsed.username !== '' || parsed.password !== '';
+  } catch {
+    return false;
+  }
+}
+
 /** Schemes whose authority a backslash ends, as in the WHATWG URL parser */
 const SPECIAL_SCHEMES = new Set(['http:', 'https:', 'ws:', 'wss:', 'ftp:', 'file:']);
 

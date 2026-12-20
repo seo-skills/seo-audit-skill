@@ -13,19 +13,33 @@ import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { runAudit, type AuditOptions } from './audit.js';
+import { runCrawl } from './crawl.js';
 import { createMcpServer } from '../mcp/server.js';
+import { normalizeRunArgs, DEFAULT_CAPABILITIES } from '../dashboard/audit-session.js';
+import { Auditor } from '../auditor.js';
+import { AuditError } from '../errors.js';
 import '../rules/loader.js';
 
 const SECRET = 'hunter2secret';
 
+/**
+ * Passwords a text scan cannot see the end of: each breaks a URL in prose at
+ * its special character, so only the part before it would be removed. The
+ * tail, `Kx9w`, must never appear. A URL parser drops the tab.
+ */
+const AWKWARD_PASSWORDS = ['Zq Kx9w', 'Zq\tKx9w', 'Zq"Kx9w', 'Zq<Kx9w', 'Zq>Kx9w', `${SECRET}Kx9w`];
+
 let server: http.Server;
 let host: string;
 let home: string;
+/** Requests the fixture answered, robots.txt included */
+let requests = 0;
 
 beforeAll(async () => {
   home = mkdtempSync(join(tmpdir(), 'seomator-credentials-'));
   process.env['SEOMATOR_HOME'] = home;
   server = http.createServer((req, res) => {
+    requests++;
     if (req.url === '/robots.txt') return void res.writeHead(404).end();
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
     res.end(
@@ -93,14 +107,63 @@ function stored(): string {
 }
 
 describe('credentials in URLs', () => {
-  it('refuses an entry URL that carries them, without repeating them', async () => {
-    for (const crawl of [false, true]) {
-      const { output, exitCode } = await cli(`http://admin:${SECRET}@${host}/`, { crawl, config: config(['[output]', 'save = false']) });
-      expect(exitCode).toBe(2);
-      expect(JSON.parse(output.slice(output.indexOf('{')))).toMatchObject({ error: true });
-      expect(output).not.toContain(SECRET);
+  it('refuses an entry URL that carries them before any request, without repeating them', async () => {
+    const saveOff = config(['[output]', 'save = false']);
+    for (const password of AWKWARD_PASSWORDS) {
+      for (const crawl of [false, true]) {
+        for (const format of ['json', 'console', 'llm'] as const) {
+          requests = 0;
+          const { output, exitCode } = await cli(`http://admin:${password}@${host}/`, { crawl, format, config: saveOff });
+          const where = `${JSON.stringify(password)} crawl=${crawl} ${format}`;
+          expect(exitCode, where).toBe(2);
+          expect(requests, where).toBe(0);
+          expect(output, where).not.toContain('Kx9w');
+          expect(output, where).toContain(format === 'console' ? 'user name or password' : 'credentials-in-url');
+          if (format === 'json') {
+            expect(JSON.parse(output.slice(output.indexOf('{')))).toMatchObject({ error: true, code: 'credentials-in-url' });
+          }
+        }
+      }
     }
-  });
+  }, 60000);
+
+  it('refuses them in seomator crawl, the dashboard and the library too', async () => {
+    for (const password of AWKWARD_PASSWORDS) {
+      const url = `http://admin:${password}@${host}/`;
+      requests = 0;
+      const out: string[] = [];
+      vi.spyOn(console, 'log').mockImplementation((...args) => void out.push(args.join(' ')));
+      vi.spyOn(console, 'error').mockImplementation((...args) => void out.push(args.join(' ')));
+      vi.spyOn(process, 'exit').mockImplementation(((code: number) => {
+        throw new Error(`exit ${code}`);
+      }) as never);
+      await expect(runCrawl(url, { refresh: false, resume: false, verbose: false, output: home })).rejects.toThrow('exit 2');
+      vi.restoreAllMocks();
+      expect(out.join('\n')).not.toContain('Kx9w');
+      expect(requests).toBe(0);
+
+      let thrown: unknown;
+      try {
+        normalizeRunArgs({ url }, DEFAULT_CAPABILITIES);
+      } catch (error) {
+        thrown = error;
+      }
+      expect(thrown).toBeInstanceOf(AuditError);
+      expect(thrown).toMatchObject({ code: 'credentials-in-url' });
+      expect(String((thrown as Error).message)).not.toContain('Kx9w');
+
+      const auditor = new Auditor({ measureCwv: false, externalLinks: { enabled: false } });
+      for (const run of [() => auditor.audit(url), () => auditor.auditWithCrawl(url, 2, 1)]) {
+        const error = await run().then(
+          () => null,
+          (e: unknown) => e
+        );
+        expect(error).toMatchObject({ code: 'credentials-in-url' });
+        expect(String((error as Error).message)).not.toContain('Kx9w');
+      }
+      expect(requests).toBe(0);
+    }
+  }, 60000);
 
   it('keeps linked credentials out of the JSON, the console and the database', async () => {
     for (const format of ['json', 'console'] as const) {
@@ -124,8 +187,16 @@ describe('credentials in URLs', () => {
     const text = async (name: string, args: Record<string, unknown>) =>
       ((await client.callTool({ name, arguments: args })) as { content: Array<{ text: string }> }).content[0].text;
 
-    const refused = await text('audit_url', { url: `http://admin:${SECRET}@${host}/`, waitS: 25 });
-    expect(refused).not.toContain(SECRET);
+    for (const password of AWKWARD_PASSWORDS) {
+      for (const crawl of [false, true]) {
+        requests = 0;
+        const refused = await text('audit_url', { url: `http://admin:${password}@${host}/`, crawl, maxPages: 2, waitS: 25 });
+        expect(refused).not.toContain('Kx9w');
+        expect(JSON.parse(refused)).toMatchObject({ code: 'credentials-in-url' });
+        // Not even robots.txt is read for the crawl estimate
+        expect(requests).toBe(0);
+      }
+    }
 
     const done = await text('audit_url', { url: `http://${host}/`, crawl: true, maxPages: 5, waitS: 25 });
     expect(done).not.toContain(SECRET);

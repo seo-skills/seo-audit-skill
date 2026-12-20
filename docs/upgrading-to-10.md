@@ -43,6 +43,7 @@ reading. These can change:
 | `crawl-pagination-isolated`, `crawl-isolated-url` | A page reachable only through `rel="next"`/`"prev"` or hreflang was never crawled, so never judged | Same-host targets of those tags are crawled within `max_pages`, after the pages links found at the same depth; a crawled page no anchor reaches fails | **Can start failing** on series pages and locale pages that no anchor links |
 | `crawl-hreflang-to-noindex`, `crawl-hreflang-reciprocity`, `i18n-hreflang-to-broken`, `i18n-hreflang-to-redirect` | Judged only targets that a link had brought into the crawl | Also judge same-host hreflang targets the crawl now fetches | **Can start failing** on a noindex, missing return tag or broken locale page no anchor links |
 | A start URL that redirects in a loop, or more than 20 times | Exit 2, with a generic code such as `unknown` | Exit 2, code `redirect-loop` or `too-many-redirects`, with the cycle in the message | Same exit code; a script that matches on `code` sees the new one |
+| A start URL with `user:password@` in it | Exit 2, code `unknown`, with a message that quoted the URL | Exit 2, code `credentials-in-url`, before any request, with a fixed message | Same exit code; a script that matches on `code` sees the new one |
 
 `url-tracking-params` and `url-parameters` now also read the page's links
 (below), but on those they only warn, so they cannot change a gate. The new
@@ -157,7 +158,8 @@ reading. These can change:
 - **No credentials in output.** `user:password@` is removed from
   `details.pageUrl`, messages, the coverage fields, the JSON report, the
   console, MCP replies and the database. Query strings are kept. An entry URL
-  that carries credentials is refused without repeating them.
+  that carries credentials is refused before any request, with the code
+  `credentials-in-url` and a fixed message that does not repeat it.
 - **`respect_robots = false` still reads robots.txt.** The crawl stops
   obeying it; the checks still report what it says.
 - **The MCP crawl estimate follows the start URL.** It reads robots.txt once,

@@ -16,7 +16,7 @@ import type { StatusCheckProgress } from '../crawler/crawler.js';
 import { resolveBrowserRender } from '../browser-render.js';
 import type { AuditResult, CategoryResult, RuleResult } from '../types.js';
 import { categories as categoryDefinitions, getCategoryById } from '../categories/index.js';
-import { AuditAbortedError, classifyError, type AuditErrorCode } from '../errors.js';
+import { AuditAbortedError, classifyError, refuseCredentialedUrl, type AuditErrorCode } from '../errors.js';
 import { saveAuditToDatabase, stripUserinfo, type SavedAudit } from '../storage/save-audit.js';
 import { generateId } from '../storage/utils/hash.js';
 import type { AuditRunOptions, AuditSource } from '../storage/types.js';
@@ -261,6 +261,8 @@ export function normalizeRunArgs(args: AuditRunArgs, capabilities: Capabilities)
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
     throw new Error(`Cannot audit a ${parsed.protocol} URL: only http and https are supported`);
   }
+  // Before the URL becomes the run's state, which every client is sent
+  refuseCredentialedUrl(parsed.href);
 
   const known = new Set(categoryDefinitions.map((c) => c.id));
   const requested = (args.categories ?? []).filter((id) => known.has(id));

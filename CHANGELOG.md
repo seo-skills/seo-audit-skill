@@ -20,10 +20,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and category deltas, as does the audit page's "Since" line. The History
   Site menu says "scoring model changed" in place of ▲ or ▼. An audit stored
   before the model was recorded, before 7.0.0 (before 5.0.0 for `analyze`),
-  reads "not recorded", never a guessed number. The trend API (`/api/domains/:domain/trend`, `getTrend()`)
-  adds `scoringVersion` per point; the compare API and the domain summaries
-  (`/api/domains`, `listDomains()`) add `scoringVersions` and
-  `scoringModelChanged`.
+  reads "not recorded", never a guessed number. The trend API
+  (`/api/domains/:domain/trend`, `getTrend()`) adds `scoringVersion` per
+  point; the compare API and the domain summaries (`/api/domains`,
+  `listDomains()`) add `scoringVersions` and `scoringModelChanged`.
 
 ### Fixed
 

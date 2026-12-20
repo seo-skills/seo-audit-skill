@@ -86,7 +86,8 @@ describe('compare page notice', () => {
     const html = note(base);
     expect(html).toContain('role="note"');
     expect(html).toContain('Different scoring models');
-    expect(html).toContain('Model 4 → 5 · engine 8.0.1 → 9.0.0');
+    // In the label style, which is upper case: the docs quote it as drawn
+    expect(html).toContain('<span class="label">Model 4 → 5 · engine 8.0.1 → 9.0.0</span>');
     expect(html).toContain('scored by model 4, this one by model 5');
     // Drawn as a warning state: the half-filled shape beside its word
     expect(html).toContain('var(--color-warn)');

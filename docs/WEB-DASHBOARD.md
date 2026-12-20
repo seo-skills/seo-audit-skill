@@ -99,11 +99,11 @@ an arrow between them. With only one, it says "Nothing to compare yet".
 
 **Check that the two runs are comparable.** When the two audits were scored by
 different scoring models, the compare page says **Different scoring models**
-and names both, for example `Model 4 → 5 · engine 8.0.1 → 9.0.0`, and the score
+and names both, for example `MODEL 4 → 5 · ENGINE 8.0.1 → 9.0.0`, and the score
 and category deltas turn grey: a new model moves scores and verdicts without the
 site changing. An audit stored before 7.0.0 (before 5.0.0 for `analyze`) does
-not record its model and reads `not recorded`. Otherwise the page warns when the audits ran on different engine
-versions. It does not check the other ways two runs can be measured differently.
+not record its model, so the line reads `MODEL NOT RECORDED → 5`. Otherwise the
+page warns when the audits ran on different engine versions. It does not check the other ways two runs can be measured differently.
 `seomator compare <domain>` does: it lists each difference, and when one of them
 can move the score on its own (Core Web Vitals on for one audit and off for the
 other, for example) it says the diff is not like-for-like and

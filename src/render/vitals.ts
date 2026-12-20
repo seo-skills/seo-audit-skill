@@ -162,8 +162,9 @@ const INSTALL = `
 
 /**
  * The script to install before navigation. Throws when the `web-vitals`
- * build cannot be read; a caller treats that as "no collector" and keeps its
- * fallback.
+ * build cannot be read. The desktop app then renders without the collector
+ * (`installCollector`); the CLI's render fails, and the audit goes on
+ * without a render, as when no browser starts.
  */
 export function vitalsInitScript(): string {
   return `(() => {

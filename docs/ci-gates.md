@@ -131,11 +131,14 @@ Exit 1: core-canonical-present failed (fail_ci); score 89 passed fail-under 80
 What counts:
 
 - Only `fail` trips the gate. A `warn` from the same rule never does.
-- Newer advisory rules warn at most until they are scored, so a `fail_ci`
-  gate on them cannot trip yet: `social-tags-in-body`, `perf-lcp-subparts`
-  and `perf-cls-unsized-image`. The grouped axe rules (`a11y-axe-*`) fail on
-  their own serious violations as before; the violations they also show for
-  axe rules an HTML check covers only ever warn.
+- Newer advisory rules warn at most until they are scored, so their
+  verdict never trips a `fail_ci` gate: `social-tags-in-body`,
+  `perf-lcp-subparts` and `perf-cls-unsized-image`. The last two still trip
+  it when they cannot take a reading, like any gated rule (see below): on a
+  run without `--render`, or a render that did not report the LCP sub-parts
+  or what the largest shift moved. The grouped axe rules (`a11y-axe-*`) fail
+  on their own serious violations as before; the violations they also show
+  for axe rules an HTML check covers only ever warn.
 - Every page counts. In a crawl, a rule that fails on one page of fifty has
   failed, and the exit line says on how many pages.
 - A page where the rule had nothing to look at (for example, a page with no

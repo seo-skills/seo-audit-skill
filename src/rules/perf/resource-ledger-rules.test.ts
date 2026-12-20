@@ -134,9 +134,9 @@ describe('perf-http2 judges the protocols the files arrived over', () => {
     expect(result.status).toBe('pass');
   });
 
-  it('takes no reading when the render reported no protocol at all', async () => {
+  it('takes no reading when the render reported no protocol at all, and says why', async () => {
     const result = await http2Rule.run(context({ assets: [], ledger: ledger({ document: { url: 'https://example.com/' } }) }));
-    expect(result.status).toBe('not-measured');
+    expect(result).toMatchObject({ status: 'not-measured', reason: 'could-not-verify' });
   });
 });
 

@@ -40,7 +40,7 @@ function judgeProtocols(pageUrl: string, assets: AssetInfo[], ledger: ResourceLe
   }
 
   if (ownStatic.length === 0 && !documentProtocol) {
-    return notMeasured('perf-http2', 'The render reported no protocol for the page or its own static files', details);
+    return notMeasured('perf-http2', 'The render reported no protocol for the page or its own static files', details, 'could-not-verify');
   }
 
   const modern = ownStatic.filter((a) => !isHttp1(a.protocol)).length;

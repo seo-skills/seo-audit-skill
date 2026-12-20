@@ -695,7 +695,10 @@ export class Auditor {
     );
     if (this.externalLinksReport) result.extras = { ...result.extras, externalLinks: this.externalLinksReport };
     if (!this.custom.empty) result.extras = { ...result.extras, custom: this.custom.results() };
-    const resources = summarizeResources([{ url, ledger: context.resourceLedger, assets: context.assets }], { now: this.runStartedAt });
+    const resources = summarizeResources(
+      [{ url: stripUserinfo(url), ledger: context.resourceLedger, assets: context.assets }],
+      { now: this.runStartedAt }
+    );
     if (resources) result.extras = { ...result.extras, resources };
     return applyScoreCaps(result, pageCaps(readPageFacts(context), { staging: this.options.staging }));
   }
@@ -866,7 +869,7 @@ export class Auditor {
     // A metric, not a rule: shown in reports, changes no score
     const linkScores = computeLinkScores(site);
     const resources = summarizeResources(
-      crawledPages.map((page) => ({ url: page.url, ledger: page.context?.resourceLedger, assets: page.context?.assets })),
+      crawledPages.map((page) => ({ url: stripUserinfo(page.url), ledger: page.context?.resourceLedger, assets: page.context?.assets })),
       { now: this.runStartedAt }
     );
     built.extras = {

@@ -130,14 +130,18 @@ export const minifyJsRule = defineRule({
     const inlineResult = checkInlineJs(context);
 
     const { assets } = context;
-    // External files are read from the render's asset list; without a render
-    // the verdict is the inline one alone, and says so
+    // External files are read from the render's asset list; without one the
+    // verdict is the inline one alone, and says why: no render, or a
+    // renderer that reports no files (the desktop app's)
     if (!assets) {
       return {
         ...inlineResult,
         details: {
           ...inlineResult.details,
-          externalNotMeasured: 'External scripts were not measured: they are read from a browser render, and this page was not rendered',
+          externalNotMeasured:
+            context.renderedHtml === undefined
+              ? 'External scripts were not measured: they are read from a browser render, and this page was not rendered'
+              : 'External scripts were not measured: this renderer does not report the files a page loads (the desktop app cannot yet)',
         },
       };
     }

@@ -91,7 +91,7 @@ describe('comparisons', () => {
       timeout: 30000,
       ...over,
     });
-    // Before 3.4.0 no run options were stored; before 5.0.0 they were, without a model
+    // Before 3.4.0 no run options were stored; before 7.0.0 they were, without a model
     saveAuditToDatabase(makeAuditResult(url, simpleSpec(url), 70), { db });
     saveAuditToDatabase(makeAuditResult(url, simpleSpec(url), 72), { db, run: run() });
     saveAuditToDatabase(makeAuditResult(url, simpleSpec(url), 80), { db, run: run({ scoringVersion: 4 }) });

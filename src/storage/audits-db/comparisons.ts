@@ -264,7 +264,8 @@ export interface ScoreTrendPoint {
   engineVersion: string | null;
   /**
    * The scoring model that produced `score`; null when the audit does not
-   * record one (stored before 5.0.0). See `scoring-model.ts`.
+   * record one (stored before 7.0.0; before 5.0.0 for `analyze`). See
+   * `scoring-model.ts`.
    */
   scoringVersion: number | null;
 }

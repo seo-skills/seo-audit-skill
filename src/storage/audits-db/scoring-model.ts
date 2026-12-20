@@ -8,9 +8,9 @@
  * reads every jump as the site's doing. These helpers let the CLI trend, the
  * dashboard chart and the compare page mark the change instead.
  *
- * An audit that does not record its model (stored before 5.0.0, or before the
- * run options were kept at all) reads as `null` and is shown as "not
- * recorded". It is never assigned a number. Next to an audit that does record
+ * An audit that does not record its model (stored before 7.0.0, before 5.0.0
+ * for `analyze`, or before the run options were kept at all) reads as `null`
+ * and is shown as "not recorded". It is never assigned a number. Next to an audit that does record
  * one it counts as a change, as it does in `compareRunProfiles()`; two
  * unrecorded neighbours cannot be told apart and do not.
  *

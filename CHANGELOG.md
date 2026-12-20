@@ -172,7 +172,9 @@ Rule verdicts changed in this release, so scores use scoring model 6.
 - **`redirect-resource`** lists `http://` resources on an `https://` page and
   passes; `security-mixed-content` scores them.
 - **`htmlval-invalid-head`** allows only the eight elements that belong in
-  `<head>` and catches any other element or stray text. It fails when a
+  `<head>` and catches any other element or stray text, including a
+  character that shows nothing but is not HTML whitespace (a no-break space,
+  or a byte order mark left by an included file). It fails when a
   canonical or hreflang tag comes after the element that closed the head,
   since Google reads those only in the head, and warns otherwise. A robots
   meta tag after the break only warns: Google honours robots meta tags in

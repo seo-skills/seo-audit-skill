@@ -168,17 +168,26 @@ function attributesOf(tagSource: string): Record<string, string> {
   return attrs;
 }
 
-/** The first non-whitespace character in a run of text, ignoring doctypes */
+/**
+ * The first character in a run of text that is not HTML whitespace (tab, line
+ * feed, form feed, carriage return, space), ignoring doctypes. A no-break
+ * space, a byte order mark or a vertical tab is text to the parser and closes
+ * the head, though JavaScript's `\s` would skip it.
+ */
 function firstText(masked: string, from: number, to: number): number {
   const segment = masked.slice(from, to).replace(/<[!?][^>]*>/g, (m) => ' '.repeat(m.length));
-  const index = segment.search(/\S/);
+  const index = segment.search(/[^\t\n\f\r ]/);
   return index === -1 ? -1 : from + index;
 }
 
-/** How a text break is named: its first words, up to the next tag or line */
+/**
+ * How a text break is named: its first words, up to the next tag or line, or
+ * the code point of a character that shows nothing
+ */
 function textBreak(html: string, offset: number): string {
-  const words = html.slice(offset, offset + 24).split(/[<\n]/)[0].trim();
-  return `text "${words}"`;
+  const words = html.slice(offset, offset + 24).split(/[<\n]/)[0].replace(/[\t\f\r ]+$/, '');
+  if (/\S/.test(words)) return `text "${words}"`;
+  return `character U+${html.codePointAt(offset)!.toString(16).toUpperCase().padStart(4, '0')}`;
 }
 
 /** The og:* or twitter:* key a meta tag declares, lowercased, or null */

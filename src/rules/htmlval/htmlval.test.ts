@@ -4,6 +4,7 @@ import { baseUrlRule } from './base-url.js';
 import { sizeLimitRule } from './size-limit.js';
 import { invalidHeadRule } from './invalid-head.js';
 import { scanHead } from './head-source.js';
+import { metaInBodyRule } from '../content/meta-in-body.js';
 import { createTestContext } from '../test-context.js';
 
 /**
@@ -179,6 +180,25 @@ describe('htmlval-invalid-head: the eight allowed elements', () => {
     expect(result.status).toBe('warn');
     expect(result.details?.closedBy).toBe('text "}"');
     expect(result.details?.invalidElements).toEqual([]);
+  });
+
+  // HTML whitespace is tab, line feed, form feed, carriage return and space
+  // only; any other character, even one JavaScript calls whitespace, is text
+  // that closes the head (WHATWG HTML, "in head" insertion mode)
+  it.each([
+    ['a no-break space', ' ', 'character U+00A0'],
+    ['a byte order mark', '﻿', 'character U+FEFF'],
+    ['a vertical tab', '\u000B', 'character U+000B'],
+    ['an em space', ' ', 'character U+2003'],
+    ['a no-break space before words', ' Hi', 'text " Hi"'],
+  ])('treats %s as text that closes the head', async (_label, text, closedBy) => {
+    const context = page(`<title>T</title>${text}<meta name="description" content="d">`);
+    const result = await invalidHeadRule.run(context);
+    expect(result.status).toBe('warn');
+    expect(result.details?.closedBy).toBe(closedBy);
+    // The parser moved the description into <body>; the break is this rule's finding alone
+    expect(context.$('body meta[name="description"]')).toHaveLength(1);
+    expect((await metaInBodyRule.run(context)).status).toBe('pass');
   });
 
   it('fails when a canonical or hreflang tag comes after the break', async () => {

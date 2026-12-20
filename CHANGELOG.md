@@ -171,8 +171,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   With `--render`, the render's image-sizing probe now also counts images
   that finished loading but are hidden or have no size on screen (closed
   tabs, later carousel slides), leaving out tracking pixels. The listed ones
-  carry the bytes the render's network ledger counted for them. Without a
-  render it is not measured. Advisory: reported, never scored.
+  carry the bytes the render's network ledger counted for them; `data:`
+  images are counted but not listed. Without a render it is not measured.
+  Advisory: reported, never scored.
 - **Advisory: Twitter card text and image address.** `social-duplicate-og`
   now also compares `twitter:title` and `twitter:description` across the
   crawl, each only on pages that declare it, and `social-twitter-attribute`

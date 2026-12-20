@@ -56,6 +56,17 @@ describe('images-loaded-not-shown (advisory)', () => {
     expect((await loadedNotShownRule.run(context)).details?.sampleTransferBytes).toBeUndefined();
   });
 
+  it('matches a long image URL in full, and shortens it only in the report', async () => {
+    const long = `https://cdn.example.com/img/${'a'.repeat(400)}.jpg?sig=${'b'.repeat(100)}`;
+    const context = rendered({ images: [shown], loadedNotShown: 1, loadedNotShownSample: [long] });
+    context.assets = [
+      { url: long, resourceType: 'image', statusCode: 200, headers: {}, redirectChain: [], redirectLoop: false, transferBytes: 90_000 },
+    ];
+    const result = await loadedNotShownRule.run(context);
+    expect(result.details).toMatchObject({ sampleSized: 1, sampleTransferBytes: 90_000, sample: [long.slice(0, 300)] });
+    expect(result.message).toBe(`1 image(s) were downloaded but are not shown; first, ${long.slice(0, 300)}`);
+  });
+
   it('passes when every loaded image is shown', async () => {
     const result = await loadedNotShownRule.run(rendered({ images: [shown], loadedNotShown: 0, loadedNotShownSample: [] }));
     expect(result.status).toBe('pass');
@@ -119,18 +130,24 @@ describe('the image-sizing probe in a real browser', () => {
     if (!browser) return ctx.skip();
     try {
       const page = await browser.newPage();
+      // A signed CDN address longer than a report line, served by the test
+      const cdn = `https://cdn.example.test/slide.png?sig=${'x'.repeat(400)}`;
+      const bytes = Buffer.from(image.slice(image.indexOf(',') + 1), 'base64');
+      await page.route('https://cdn.example.test/**', (route) => route.fulfill({ contentType: 'image/png', body: bytes }));
       await page.setContent(
         `<img src="${image}" width="40" height="20" alt="shown">` +
           `<img src="${image}#hidden" style="display:none" alt="hidden">` +
           `<div style="display:none"><img src="${image}#in-hidden-parent" alt="tab"></div>` +
           `<img src="${image}#invisible" style="visibility:hidden" alt="invisible">` +
+          `<img src="${cdn}" style="display:none" alt="slide">` +
           `<img src="${pixel}" width="1" height="1" style="display:none" alt="">`,
         { waitUntil: 'load' }
       );
       const result = readImageSizing(await page.evaluate(IMAGE_SIZING_PROBE.script as string));
       expect(result?.images).toHaveLength(1);
-      expect(result?.loadedNotShown).toBe(3);
-      expect(result?.loadedNotShownSample).toHaveLength(3);
+      expect(result?.loadedNotShown).toBe(4);
+      // data: images are counted, not listed; a listed URL is whole, so it matches the network ledger
+      expect(result?.loadedNotShownSample).toEqual([cdn]);
     } finally {
       await browser.close();
     }

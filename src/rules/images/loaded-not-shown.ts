@@ -3,6 +3,8 @@ import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 import { readImageSizing } from '../../render/image-sizing.js';
 
 const ID = 'images-loaded-not-shown';
+/** Longest image URL a report repeats */
+const SHOWN_URL_CHARS = 300;
 
 /**
  * Rule: images the page downloads are images it shows
@@ -48,11 +50,13 @@ export const loadedNotShownRule = defineRule({
     const sized = sample
       .map((src) => context.assets?.find((asset) => asset.url === src)?.transferBytes)
       .filter((bytes): bytes is number => bytes !== undefined);
-    const first = sample[0] ? `; first, ${sample[0]}` : '';
+    // Matched above in full; a signed CDN address is shortened only for the report
+    const listed = sample.map((src) => src.slice(0, SHOWN_URL_CHARS));
+    const first = listed[0] ? `; first, ${listed[0]}` : '';
     return warn(ID, `${hidden} image(s) were downloaded but are not shown${first}`, {
       shown: sizing.images.length,
       loadedNotShown: hidden,
-      ...(sample.length > 0 && { sample }),
+      ...(listed.length > 0 && { sample: listed }),
       ...(sized.length > 0 && { sampleSized: sized.length, sampleTransferBytes: sized.reduce((sum, bytes) => sum + bytes, 0) }),
       recommendation: 'Give images that start hidden (tabs, carousel slides, menus) loading="lazy", or add them when they are shown.',
     });

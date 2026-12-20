@@ -22,7 +22,11 @@ export interface ImageSizingResult {
    * shape, a bare array of displayed images.
    */
   loadedNotShown?: number;
-  /** URLs of the first ten of those images */
+  /**
+   * Whole URLs of the first ten of those images, so each matches its row in
+   * the network ledger. `data:` images are counted but not listed: their URL
+   * is the image itself.
+   */
   loadedNotShownSample?: string[];
 }
 
@@ -53,7 +57,8 @@ export const IMAGE_SIZING_PROBE: RenderProbe = {
       if (box.width < 1 || box.height < 1 || style.display === 'none' || style.visibility === 'hidden') {
         if (img.naturalWidth > 2 && img.naturalHeight > 2) {
           loadedNotShown++;
-          if (notShown.length < 10) notShown.push((img.currentSrc || img.src).slice(0, 300));
+          const src = img.currentSrc || img.src;
+          if (notShown.length < 10 && !/^data:/i.test(src)) notShown.push(src);
         }
         continue;
       }

@@ -134,7 +134,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   | `a11y-axe-names` | 33 | 0 | 0 |
   | `perf-lcp-hints` | 8 | 29 | 0 |
   | `perf-lazy-above-fold` | 3 | 24 | 0 |
-  | `a11y-axe-frames` | 17 | 0 | 0 |
+  | `a11y-axe-frames` | 18 | 0 | 0 |
   | `a11y-axe-lists` | 13 | 0 | 0 |
   | `a11y-axe-aria` | 5 | 0 | 0 |
 
@@ -157,10 +157,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     did not move: crawls keep their source checks, and the phone-layout
     readings apply to single-page `--mobile` audits.
 
-  On one page the frames group warned in one of the two runs only: an ad
-  frame without a title loads in some renders and not others. One console
-  error from a third-party script also came and went between runs of either
-  build on one site. Both are left out of the table.
+  One of the 18 frames pages warns on an ad frame without a title that loads
+  in some renders and not others; it loaded in both runs of this release. One
+  console error from a third-party script came and went between the two runs
+  of the code before these changes on one site, and is left out of the table.
 
   **Gates.** The runs used `fail_under = 70` and `fail_ci` on the 17 rules
   this release changes that the previous code also has (`perf-lcp-hints`,
@@ -176,11 +176,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `fail_ci` on `perf-lcp-subparts` and `perf-cls-unsized-image` changed no
   gate: they warn at most.
 
-  **Scores.** The overall score fell by 1 on 1 site and was unchanged on 7.
-  `perf` rose on 4 sites (by 2 to 4) and fell by 1 on 2, through
-  `perf-lcp-hints` and `perf-lazy-above-fold`; on one site it also differed by
-  1 between the two runs of each build, through the timing rules. `a11y` did
-  not move.
+  **Scores.** The overall score fell by 1 on 1 site, rose by 1 on 1 and was
+  unchanged on 6. `perf` rose on 4 sites (by 2 to 4) and fell by 1 on 2,
+  through `perf-lcp-hints` and `perf-lazy-above-fold`; on one site it also
+  differed by 1 between the two runs of the code before these changes,
+  through the timing rules. `a11y` did not move.
 
 - **Render runs.** These verdicts can change only on runs with a render
   (`--render`); a run without one is scored as before. Scores use scoring model

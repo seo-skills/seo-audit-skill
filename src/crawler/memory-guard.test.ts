@@ -72,6 +72,23 @@ describe('the heap guard', () => {
     expect(crawlWarnings(report, pages.length).join('\n')).toMatch(/memory limit after 1 page; 12 pages still queued/);
   }, 20_000);
 
+  it('stops every worker on one reading over the line, though the next readings are under it', async () => {
+    // A collection between two readings: one over the line, then the rest under
+    const real = v8.getHeapStatistics();
+    let readings = 0;
+    vi.spyOn(v8, 'getHeapStatistics').mockImplementation(() => ({
+      ...real,
+      used_heap_size: Math.ceil(real.heap_size_limit * (++readings === 1 ? 0.9 : 0.1)),
+    }));
+    const crawler = new Crawler({ maxPages: 13, concurrency: 4, respectRobots: false });
+    const pages = await crawler.crawl(`${base}/`);
+    const report = crawler.getReport();
+    expect(readings).toBeGreaterThan(0);
+    expect(pages.map((page) => page.url)).toEqual([`${base}/`]);
+    expect(report.stoppedByMemory).toBe(true);
+    expect(report.notFetched).toHaveLength(12);
+  }, 20_000);
+
   it('does not stop a crawl below the limit, or when turned off', async () => {
     for (const heapStopRatio of [undefined, 1]) {
       const crawler = new Crawler({ maxPages: 13, concurrency: 2, respectRobots: false, ...(heapStopRatio && { heapStopRatio }) });

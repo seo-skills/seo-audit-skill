@@ -813,8 +813,11 @@ export class Crawler {
       }
 
       // Near the heap limit: stop starting pages; what was fetched is scored.
-      // The start page is always fetched, so there is something to score
-      if (this.results.length > 0 && this.nearHeapLimit()) {
+      // The start page is always fetched, so there is something to score.
+      // Once one worker has seen it, none starts another page: a collection
+      // can bring the next reading back under the line, and a crawl that went
+      // on to its page limit would report a stop that never happened
+      if (this.report.stoppedByMemory || (this.results.length > 0 && this.nearHeapLimit())) {
         this.report.stoppedByMemory = true;
         break;
       }

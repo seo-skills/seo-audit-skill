@@ -17,6 +17,7 @@ import { isNoindex, isNofollow, isPaginatedPage, readCanonical } from '../indexa
 import { shingleText } from '../site/near-duplicates.js';
 import { bodyText as visibleBodyText } from '../rules/content/utils/visible-text.js';
 import type { CodeCoverage } from '../render/coverage.js';
+import { parkPage } from './park.js';
 
 /**
  * Progress callback for reporting crawl status
@@ -445,6 +446,8 @@ export class Crawler {
   private hostname: string = '';
   private options: CrawlerOptions;
   private results: CrawledPage[] = [];
+  /** Each fetched page's record for the site graph, taken before it was parked */
+  private pageInfo = new WeakMap<CrawledPage, SitePageInfo>();
   /** Earliest time any next request may start (politeness scheduling) */
   private nextGlobalSlot = 0;
   /** Earliest time the next request to each host may start */
@@ -625,6 +628,7 @@ export class Crawler {
     this.depthByUrl.clear();
     this.discoverySourceByUrl.clear();
     this.results = [];
+    this.pageInfo = new WeakMap();
     this.activeCount = 0;
     this.progressWaiters = [];
     this.hosts.clear();
@@ -1105,7 +1109,8 @@ export class Crawler {
       // form of the same page be tried
       this.observeFetch(url, fetchResult, fetchResult.statusCode);
       const ok = fetchResult.statusCode >= 200 && fetchResult.statusCode < 300;
-      this.settle(key, { url, context }, ok, fetchResult.statusCode >= 400);
+      const page: CrawledPage = { url, context };
+      this.settle(key, page, ok, fetchResult.statusCode >= 400);
 
       // Discover new URLs from links
       this.discoverUrls(context);
@@ -1115,6 +1120,12 @@ export class Crawler {
 
       // hreflang and rel=next/prev targets wait their turn
       this.discoverAnnotated(context);
+
+      // The crawl has read what it needs from the document. Its record for
+      // the site graph is taken now, and the page is parked until scoring
+      // reads it again (see park.ts)
+      this.pageInfo.set(page, this.buildPageInfo(page));
+      parkPage(context);
     } finally {
       this.activeCount--;
       if (isNew) this.newInFlight--;
@@ -1440,8 +1451,14 @@ export class Crawler {
     };
   }
 
-  /** One crawled page's record, with this crawl's robots.txt answer */
+  /**
+   * One crawled page's record, with this crawl's robots.txt answer. Taken
+   * when the page was fetched, before it was parked; built here for a page
+   * that has none.
+   */
   private buildPageInfo(page: CrawledPage): SitePageInfo {
+    const taken = this.pageInfo.get(page);
+    if (taken) return taken;
     // Best-effort: the matcher exists only when respectRobots is on, so
     // "unknown" is reported as false.
     return buildSitePageInfo(page, this.robots ? !this.robots.isAllowed(page.url) : false);

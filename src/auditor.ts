@@ -26,7 +26,7 @@ import {
 } from './crawler/index.js';
 import { buildPageSnapshot } from './page-snapshot.js';
 import { SCORING_VERSION } from './scoring.js';
-import { applyScoreCaps, pageCaps, readPageFacts, siteCaps } from './score-caps.js';
+import { applyScoreCaps, pageCaps, readPageFacts, siteCaps, type PageFacts } from './score-caps.js';
 import { AuditError, refuseCredentialedUrl, rethrowIfAborted, throwIfAborted, waitUnlessAborted } from './errors.js';
 import { finalUrlOf, redactUserinfo, redactUserinfoDeep, stripUserinfo, type UrlFilterOptions } from './crawler/url-filter.js';
 import { loadRobotsSnapshot, type RobotsSnapshot } from './crawler/robots.js';
@@ -53,6 +53,7 @@ import {
 } from './site/external-links.js';
 import { MAX_RATE_LIMIT_RETRIES, applyRender, parseRetryAfter, rateLimitedMessage, type CrawlDelayNotice, type CrawlWaiting, type StatusCheckProgress } from './crawler/crawler.js';
 import { notMeasured, resolveRuleOptions, defaultRuleOptions, RENDER_NOT_REQUESTED } from './rules/define-rule.js';
+import { openPage, releasePage } from './crawler/park.js';
 import type { AuditCoverage, AuditRule, RuleOptionValues } from './types.js';
 
 /**
@@ -825,8 +826,15 @@ export class Auditor {
       }
     }
 
+    // The start page is found by its key. Its facts for the score cap are
+    // read while scoring has its document open, not parsed again after
+    const start = crawledPages.find((page) => site.normalize(page.url) === site.entryUrl && !page.error && !page.redirectLoop);
+    let startFacts: PageFacts | undefined;
+
     // Aggregate results from all pages
-    const allCategoryResults = await this.auditPages(crawledPages);
+    const allCategoryResults = await this.auditPages(crawledPages, (page) => {
+      if (page === start) startFacts = readPageFacts(page.context);
+    });
 
     // Build the final result, then cap it if search engines cannot index the
     // start page. A site-wide block always reaches it; averaged with the
@@ -905,13 +913,12 @@ export class Auditor {
       },
     };
 
-    // The start page is found by its key; the score cap judges where it was
-    // served from against the robots.txt of the origin the crawl settled on
-    const start = crawledPages.find((page) => site.normalize(page.url) === site.entryUrl && !page.error && !page.redirectLoop);
+    // The score cap judges where the start page was served from against the
+    // robots.txt of the origin the crawl settled on
     if (!start) return built;
     return applyScoreCaps(
       built,
-      siteCaps(readPageFacts(start.context), start.url, { staging: this.options.staging })
+      siteCaps(startFacts ?? readPageFacts(start.context), start.url, { staging: this.options.staging })
     );
   }
 
@@ -955,17 +962,22 @@ export class Auditor {
    * Used by both the live crawl path and `seomator analyze`, which replays
    * pages from a stored crawl.
    *
+   * A parked page (see `crawler/park.ts`) is parsed when its rules start and
+   * released when they end, so only the pages being scored hold a document.
+   *
    * @param pages - Pages to audit; entries with an `error` are skipped
+   * @param afterPage - Called after each scored page's rules, while its
+   *        document is still open: the one place to read more from it
    * @returns One CategoryResult per audited category
    */
-  async auditPages(pages: CrawledPage[]): Promise<CategoryResult[]> {
+  async auditPages(pages: CrawledPage[], afterPage?: (page: CrawledPage) => void): Promise<CategoryResult[]> {
     const audited = pages.filter((page) => !page.error && !page.redirectLoop && page.context).map((page) => page.context);
     // `seomator analyze` calls this outside a run: it gets a service of its
     // own, and the same network policy an audit of that site would have, so a
     // stored page linking to a private address cannot make this machine ask it
     if (!this.urls && audited.length > 0) {
       const siteUrl = audited[0].url;
-      return this.underNetPolicy(siteUrl, () => this.withUrlService(siteUrl, () => this.auditPages(pages)));
+      return this.underNetPolicy(siteUrl, () => this.withUrlService(siteUrl, () => this.auditPages(pages, afterPage)));
     }
     for (const context of audited) {
       context.urls ??= this.urls;
@@ -1001,8 +1013,14 @@ export class Auditor {
         if (crawledPage.redirectLoop) {
           perPage[index] = await this.runLoopRule(crawledPage.context);
         } else if (!crawledPage.error) {
-          perPage[index] = await this.runAllCategories(crawledPage.context);
-          this.custom.runPage(crawledPage.context);
+          openPage(crawledPage.context);
+          try {
+            perPage[index] = await this.runAllCategories(crawledPage.context);
+            this.custom.runPage(crawledPage.context);
+            afterPage?.(crawledPage);
+          } finally {
+            releasePage(crawledPage.context);
+          }
         }
         completed++;
         this.options.onPageComplete(stripUserinfo(crawledPage.url), completed, crawledPages.length);

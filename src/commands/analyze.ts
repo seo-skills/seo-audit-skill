@@ -23,6 +23,7 @@ import type { AuditContext } from '../types.js';
 import { emitCommandError } from './machine-error.js';
 import { SCORING_VERSION } from '../scoring.js';
 import { applyScoreCaps, readPageFacts, siteCaps } from '../score-caps.js';
+import { parkPage } from '../crawler/park.js';
 import { assertRunnableConfig, externalLinksOptions } from './run-config.js';
 import { applyRuleOverrides } from '../rules/overrides.js';
 import { describeSkippedGates, evaluateGate } from '../gate.js';
@@ -240,6 +241,9 @@ export async function runAnalyze(crawlId: string | undefined, options: AnalyzeOp
         const context = createContextFromStoredPage(page);
         const crawledAt = Date.parse(crawl.timestamp);
         if (Number.isFinite(crawledAt)) context.now = crawledAt;
+        // Kept gzipped until scoring reads it, so a large crawl does not
+        // hold every page's parsed document at once
+        parkPage(context);
         return { url: page.url, context };
       } catch (error) {
         return {
@@ -274,7 +278,8 @@ export async function runAnalyze(crawlId: string | undefined, options: AnalyzeOp
     // page. That is the first stored page: the crawler records the entry
     // before it queues a single link, and `crawl` stores depth 0 for every
     // page, so depth cannot say. robots.txt is not stored with a crawl, so a
-    // replay caps on noindex only.
+    // replay caps on noindex only. Reading it parses the parked start page
+    // once more.
     const start = pages[0];
     const result =
       start && !start.error

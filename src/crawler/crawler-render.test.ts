@@ -28,6 +28,7 @@ vi.mock('./fetcher.js', async (importOriginal) => {
 });
 
 const { Crawler } = await import('./crawler.js');
+const { isParked, holdsDocument, openPage, releasePage } = await import('./park.js');
 
 /** Crawl a single page with the given renderer and return its context. */
 async function crawlOnce(renderPage?: (url: string) => Promise<Record<string, unknown>>) {
@@ -60,6 +61,20 @@ describe('Crawler — rendered DOM reaches the audit context', () => {
     expect(context.html).toBe(RAW_HTML);
     expect(context.$('h1').text()).toBe('Raw');
     expect(context.renderedHtml).not.toBe(context.html);
+  });
+
+  it('parks both documents after the crawl reads them, and gives them back unchanged', async () => {
+    const context = await crawlOnce(async () => ({ cwv: {}, html: RENDERED_HTML }));
+
+    expect(isParked(context)).toBe(true);
+    expect(holdsDocument(context)).toBe(false);
+    openPage(context);
+    expect(context.renderedHtml).toBe(RENDERED_HTML);
+    expect(context.rendered$!.html()).toBe(cheerio.load(RENDERED_HTML).html());
+    expect(context.$.html()).toBe(cheerio.load(RAW_HTML).html());
+    releasePage(context);
+    expect(holdsDocument(context)).toBe(false);
+    expect(context.rendered$!('a').attr('href')).toBe('/x');
   });
 
   it('leaves the rendered DOM unset when the renderer omits html', async () => {

@@ -48,6 +48,8 @@ const PAGES: Record<string, string> = {
   '/lcp-slow': page(`<img src="/hero.svg?ms=2800" width="800" height="500" alt="Hero"><p>${TEXT.slice(0, 200)}</p>`),
   // An image without dimensions above a paragraph it pushes down when it loads
   '/shift-unsized': page(`<img src="/hero.svg?ms=700" alt="Photo"><p id="para">${TEXT}</p>`),
+  // The same, but what moves is text: the paragraph's text after a line break
+  '/shift-text': page(`<p><img src="/hero.svg?ms=700" alt="Photo"><br>${TEXT}</p>`),
   // The same image with width and height: its space is held from the start
   '/shift-sized': page(`<img src="/hero.svg?ms=700" width="800" height="500" alt="Photo"><p id="para">${TEXT}</p>`),
   // A banner pushes an unsized image, loaded early, and the text down
@@ -154,6 +156,15 @@ describe.skipIf(!available)('the collector in a real browser', () => {
       expect(rule.status).toBe('warn');
       expect(rule.message).toContain('/hero.svg');
       expect(rule.message).toContain('#para');
+    }, 60_000);
+
+    it('fires when what the image pushes down is text, naming the element that holds it', async () => {
+      const result = await audit('/shift-text');
+      expect(find(result, 'cwv-cls').details?.['value']).toBeGreaterThanOrEqual(0.1);
+      const rule = find(result, 'perf-cls-unsized-image');
+      expect(rule.status).toBe('warn');
+      expect(rule.message).toContain('/hero.svg');
+      expect(rule.message).toContain('pushing body>p');
     }, 60_000);
 
     it('clears when the image has width and height', async () => {

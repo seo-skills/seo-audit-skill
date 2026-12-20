@@ -23,8 +23,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   to work on the server, finding the image, downloading it or drawing it.
 - **`perf-cls-unsized-image`**, an advisory rule: when CLS is 0.1 or more, it
   warns if an image without width and height, placed before what the largest
-  shift moved, finished loading just before that shift. A banner pushing an
-  image down does not make it fire. Both new rules warn at most.
+  shift moved, finished loading just before that shift. Moved text counts,
+  named by the element that holds it. A banner pushing an image down does
+  not make it fire. Both new rules warn at most.
 - **Phone-layout measurements in the mobile render.** A single-page
   `--render --mobile` audit measures the displayed font size of a sample of
   text, the page's width against the phone's viewport, and the size and

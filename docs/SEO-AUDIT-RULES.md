@@ -314,7 +314,7 @@ Core Web Vitals measurements and static performance optimization hints.
 - **Fix:** Time to first byte: a faster server, caching or a CDN. Load delay: put the LCP image in the HTML or preload it. Load time: a smaller image, better compression, a CDN. Render delay: less render-blocking CSS and JavaScript.
 
 #### perf-cls-unsized-image
-- **What it checks:** Only when CLS is 0.1 or more. The Layout Instability API names the elements a shift moved, not the image that grew, so the rule looks at the images placed before the first moved element: it warns when one of them has no `width` and `height` (or CSS `aspect-ratio`) and finished loading within 500ms before (or 250ms after) the largest shift. A banner inserted above the content does not make it fire. Not measured without a render, or when the moved elements are no longer in the page. Advisory: `cwv-cls` scores the total.
+- **What it checks:** Only when CLS is 0.1 or more. The Layout Instability API names the nodes a shift moved, not the image that grew, so the rule looks at the images placed before the first moved node (moved text counts, named by the element that holds it): it warns when one of them has no `width` and `height` (or CSS `aspect-ratio`) and finished loading within 500ms before (or 250ms after) the largest shift. A banner inserted above the content does not make it fire. Not measured without a render, or when the moved elements are no longer in the page. Advisory: `cwv-cls` scores the total.
 - **Fix:** Add `width` and `height` attributes, or a CSS `aspect-ratio`, to the image named
 
 #### perf-text-compression / perf-brotli

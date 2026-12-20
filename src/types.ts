@@ -108,7 +108,10 @@ export interface LayoutShiftInfo {
   time: number;
   /** Its layout shift score */
   value: number;
-  /** Selectors of the elements that moved, in document order (up to 5) */
+  /**
+   * Selectors of the elements that moved, in document order (up to 5); moved
+   * text is given as the element that holds it
+   */
   sources: string[];
   /**
    * Displayed images placed before the first moved element in the document,

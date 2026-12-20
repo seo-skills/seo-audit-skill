@@ -197,7 +197,14 @@ export const VITALS_READ_SCRIPT = `(() => {
     if (a.largestShiftTarget) out.clsLargestShiftTarget = a.largestShiftTarget;
     const entry = a.largestShiftEntry;
     if (entry) {
-      const sources = (entry.sources || []).map((s) => s.node).filter((n) => n && n.nodeType === 1 && n.isConnected);
+      // The moved nodes still in the page, in document order. A moved node
+      // can be text (a paragraph's text after a line break, text straight in
+      // the body); it is described by the element that holds it.
+      const holder = (n) => (n.nodeType === 1 ? n : n.parentElement);
+      const sources = (entry.sources || [])
+        .map((s) => s.node)
+        .filter((n) => n && (n.nodeType === 1 || n.nodeType === 3) && n.isConnected && holder(n));
+      sources.sort((x, y) => (x.compareDocumentPosition(y) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
       const first = sources[0];
       const preceding = [];
       if (first) {
@@ -217,7 +224,7 @@ export const VITALS_READ_SCRIPT = `(() => {
       out.clsShift = {
         time: round(entry.startTime),
         value: Math.round(entry.value * 1000) / 1000,
-        sources: sources.slice(0, 5).map(describe),
+        sources: [...new Set(sources.map((n) => describe(holder(n))))].slice(0, 5),
         precedingImages: preceding.slice(0, ${MAX_PRECEDING_IMAGES}).map(({ img, at, box }) => ({
           element: describe(img),
           src: img.currentSrc || img.src,

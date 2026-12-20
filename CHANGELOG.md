@@ -389,11 +389,14 @@ inside existing rules' `details`:
   `-input-image-alt`, `-label-name-mismatch`, `-object-alt`,
   `-presentation-role-conflict`, `-svg-img-alt`, `-valid-lang-element`,
   `-xml-lang-mismatch`, `-zoom-disabled` and `-tabindex-positive`. Their axe
-  violations no longer also show in the `a11y-axe-*` groups. Rules whose HTML
-  check covers more than their axe rules, the images, title, h1, lang and
-  meta refresh rules, and `a11y-form-multiple-labels` and
-  `a11y-identical-links-purpose` (whose axe rules only ever ask for a manual
-  review) keep their own verdict.
+  violations no longer also show in the `a11y-axe-*` groups, so a group's
+  `disable_axe_rules` exception for one of them no longer applies: set it on
+  the rule instead (`[rule_options."a11y-heading-order"] disable_axe_rules =
+  ["heading-order"]`), which then answers from its HTML check if it owns no
+  other axe rule. Rules whose HTML check covers more than their axe rules,
+  the images, title, h1, lang and meta refresh rules, and
+  `a11y-form-multiple-labels` and `a11y-identical-links-purpose` (whose axe
+  rules only ever ask for a manual review) keep their own verdict.
 
 - **Measured on 8 recorded sites with renders, 80 pages, against 11.0.** The sites were
   WordPress, Shopify, Next.js and documentation sites, plus Arabic, Japanese

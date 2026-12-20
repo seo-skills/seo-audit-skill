@@ -15,6 +15,7 @@ import { Auditor } from '../../auditor.js';
 import { fetchPageWithPlaywright, closeBrowser, initBrowser } from '../../crawler/playwright-fetcher.js';
 import { AXE_PROBE, type AxeViolation } from '../../render/axe.js';
 import { getRuleById } from '../registry.js';
+import { resolveRuleOptions } from '../define-rule.js';
 import { evaluateGate } from '../../gate.js';
 import type { AuditResult, RuleResult } from '../../types.js';
 import '../loader.js';
@@ -225,6 +226,21 @@ describe('accessibility rules that score axe verdict on a rendered page', () => 
     const result = await ariaRequired.run(page, {});
     expect(result.status).toBe('fail');
     expect(result.details?.violations).toEqual([expect.objectContaining({ axeRule: 'aria-required-parent' })]);
+  });
+
+  it('leave out the axe rules their disable_axe_rules lists, answering from the HTML when none is left', async () => {
+    // Declared, so a seomator.toml entry reaches the rule as the Auditor resolves it
+    expect(resolveRuleOptions(registered(), { disable_axe_rules: ['heading-order'] })).toEqual({ disable_axe_rules: ['heading-order'] });
+    const clean = '<html><body><h1>Title</h1><h2>Part</h2></body></html>';
+    const excepted = await registered().run(renderedPage(clean, [violation('heading-order', 'serious')]), { disable_axe_rules: ['heading-order'] });
+    expect(excepted.status).toBe('pass');
+    expect(excepted.details?.engine).toBeUndefined();
+    // A rule owning two axe rules still judges the one not listed
+    const ariaRequired = getRuleById('a11y-aria-required')!;
+    const both = renderedPage('<html><body></body></html>', [violation('aria-required-parent'), violation('aria-required-children', 'minor')]);
+    const result = await ariaRequired.run(both, { disable_axe_rules: ['aria-required-parent'] });
+    expect(result.status).toBe('warn');
+    expect(result.details?.violations).toEqual([expect.objectContaining({ axeRule: 'aria-required-children' })]);
   });
 
   it('answer from the HTML without a render, or when axe did not run', async () => {

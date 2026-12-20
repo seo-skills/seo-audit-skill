@@ -250,16 +250,30 @@ export function axeVerdict(context: AuditContext, ruleId: string, axeId: string,
  * verdict on the axe ids it owns (any serious or critical violation fails,
  * others warn) and keeps its own HTML check in `details.staticCheck`, with
  * `details.staticAgrees`. Without axe it answers from the HTML, as before.
+ *
+ * Its `disable_axe_rules` option leaves known exceptions out of axe's
+ * verdict, as the grouped rules' option of the same name does there; with
+ * every axe id it owns left out, it answers from the HTML.
  */
 export function withAxeVerdict(rule: AuditRule): AuditRule {
   const area = AXE_VERDICT_AREAS[rule.id];
   const ids = axeIdsOf(rule.id);
   if (!area || ids.length === 0) throw new Error(`${rule.id} does not take axe's verdict`);
-  return {
+  const wrapped: AuditRule = {
     ...rule,
+    options: {
+      ...rule.options,
+      disable_axe_rules: {
+        type: 'string[]',
+        default: [],
+        description: `axe rule ids (${ids.join(', ')}) to leave out of axe's verdict, for known exceptions; with all of them left out, the HTML check decides`,
+      },
+    },
     run: async (context: AuditContext, options?: RuleOptionValues) => {
       const axe = axeResult(context);
-      if (!axe) return rule.run(context, options);
+      const disabled = new Set(readRuleOptions(wrapped, options).disable_axe_rules as string[]);
+      const judged = ids.filter((id) => !disabled.has(id));
+      if (!axe || judged.length === 0) return rule.run(context, options);
       let staticCheck: { status: RuleResult['status']; message: string };
       try {
         const own = await rule.run(context, options);
@@ -267,13 +281,14 @@ export function withAxeVerdict(rule: AuditRule): AuditRule {
       } catch (error) {
         staticCheck = { status: 'not-measured', message: `The HTML check failed to run: ${error instanceof Error ? error.message : 'Unknown error'}` };
       }
-      const measured = fromViolations(rule.id, axe.version, area, axe.violations.filter((v) => ids.includes(v.id)));
+      const measured = fromViolations(rule.id, axe.version, area, axe.violations.filter((v) => judged.includes(v.id)));
       return {
         ...measured,
         details: { ...measured.details, staticCheck, staticAgrees: staticCheck.status === measured.status },
       };
     },
   };
+  return wrapped;
 }
 
 function groupRule(group: (typeof GROUPS)[number]): AuditRule {

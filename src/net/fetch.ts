@@ -15,6 +15,7 @@
  *   page that redirects to 127.0.0.1 is refused at the hop.
  */
 
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { lookup as dnsLookup, type LookupAddress } from 'node:dns';
 import { isIP } from 'node:net';
 import { Agent, buildConnector } from 'undici';
@@ -211,6 +212,22 @@ export async function pinEntryRedirects(
   return pins.size === policy.pinnedHosts.size ? policy : { ...policy, pinnedHosts: pins };
 }
 
+/** Requests made by one part of a run; see {@link countRequests} */
+export interface RequestTally {
+  requests: number;
+}
+
+const tallies = new AsyncLocalStorage<RequestTally>();
+
+/**
+ * Run `fn` with every request it makes, however deep, counted in `tally`.
+ * A request is counted where it was started, so a status check one part
+ * started and another part awaited counts once, for the first.
+ */
+export function countRequests<T>(tally: RequestTally, fn: () => T): T {
+  return tallies.run(tally, fn);
+}
+
 /**
  * `fetch`, under the current run's network policy.
  *
@@ -219,6 +236,8 @@ export async function pinEntryRedirects(
  * {@link PrivateAddressError} as its cause.
  */
 export async function netFetch(input: string | URL, init?: RequestInit): Promise<Response> {
+  const tally = tallies.getStore();
+  if (tally) tally.requests++;
   const policy = currentNetPolicy();
   if (!policy.blockPrivate) return globalThis.fetch(input, init);
 

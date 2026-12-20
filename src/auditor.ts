@@ -36,7 +36,7 @@ import {
   buildCategoryResult,
   buildAuditResult,
 } from './scoring.js';
-import { pinEntryRedirects } from './net/fetch.js';
+import { countRequests, pinEntryRedirects, type RequestTally } from './net/fetch.js';
 import { policyForTarget, runWithNetPolicy, type NetMode } from './net/policy.js';
 import { UrlService, type StatusCache } from './net/url-service.js';
 import { computeLinkScores, linkScoreSummary } from './site/link-score.js';
@@ -54,6 +54,8 @@ import {
 import { MAX_RATE_LIMIT_RETRIES, applyRender, parseRetryAfter, rateLimitedMessage, type CrawlDelayNotice, type CrawlWaiting, type StatusCheckProgress } from './crawler/crawler.js';
 import { notMeasured, resolveRuleOptions, defaultRuleOptions, RENDER_NOT_REQUESTED } from './rules/define-rule.js';
 import { openPage, releasePage } from './crawler/park.js';
+import { internalLinkTargets } from './rules/links/link-targets.js';
+import { observedFinalStatus } from './site/first-hops.js';
 import type { AuditCoverage, AuditRule, RuleOptionValues } from './types.js';
 
 /**
@@ -293,6 +295,29 @@ type ResolvedAuditorOptions = Required<Omit<AuditorOptions, OptionalAuditorKeys>
 /** Pages of a crawl scored at the same time */
 const PAGE_SCORING_CONCURRENCY = 4;
 
+/** How long one part of a crawl took, and how many HTTP requests it started */
+export interface PhaseReading {
+  ms: number;
+  /** Requests the engine made; a browser render's own requests are not counted */
+  requests: number;
+}
+
+/**
+ * The parts of a crawl, in the order they start. `ownLinkChecks` and
+ * `externalChecks` run side by side, each in its own request pool, so their
+ * times overlap.
+ */
+export interface CrawlPhases {
+  /** Fetching pages, robots.txt and sitemaps, and the status checks of link forms and sitemap URLs */
+  crawl: PhaseReading;
+  /** The status of each internal link target the crawl did not already know */
+  ownLinkChecks: PhaseReading;
+  /** The status of external link targets (`links-external-valid`) */
+  externalChecks: PhaseReading;
+  /** The rules and custom checks, with the requests they make */
+  scoring: PhaseReading;
+}
+
 /**
  * Main Auditor class for running SEO audits
  */
@@ -308,6 +333,8 @@ export class Auditor {
   private runStartedAt = Date.now();
   /** The current run's custom checks */
   private custom = new CustomRunner({});
+  /** The current run's parts so far, for `extras.crawl.phases` */
+  private phases: Partial<CrawlPhases> = {};
 
   constructor(options: AuditorOptions = {}) {
     this.options = {
@@ -468,7 +495,7 @@ export class Auditor {
    * Give `fn` one URL service for the whole run, with the link cache open
    * when `externalLinks.cacheTtlDays` asks for one, and close it after.
    */
-  private async withUrlService<T>(siteUrl: string, fn: () => Promise<T>): Promise<T> {
+  private async withUrlService<T>(siteUrl: string, fn: () => Promise<T>, ownConcurrency?: number): Promise<T> {
     const previous = this.urls;
     const ext = this.options.externalLinks;
     // A cache the caller passed is theirs to close; one opened here is ours
@@ -481,9 +508,10 @@ export class Auditor {
         console.error(`Link cache unavailable, checking every link fresh: ${error instanceof Error ? error.message : error}`);
       }
     }
-    const service = this.createUrlService(siteUrl, ext.cache ?? opened ?? null);
+    const service = this.createUrlService(siteUrl, ext.cache ?? opened ?? null, ownConcurrency);
     this.urls = service;
     this.externalLinksReport = undefined;
+    this.phases = {};
     this.runStartedAt = Date.now();
     this.custom = new CustomRunner(this.options.custom ?? {});
     try {
@@ -495,13 +523,14 @@ export class Auditor {
     }
   }
 
-  private createUrlService(siteUrl: string, cache: StatusCache | null): UrlService {
+  private createUrlService(siteUrl: string, cache: StatusCache | null, ownConcurrency?: number): UrlService {
     const ext = this.options.externalLinks;
     return new UrlService({
       siteUrl,
       ...(ext.timeoutMs !== undefined && { timeoutMs: ext.timeoutMs }),
       ...(ext.concurrency !== undefined && { concurrency: ext.concurrency }),
       ...(this.options.perHostConcurrency !== undefined && { perHostConcurrency: this.options.perHostConcurrency }),
+      ...(ownConcurrency !== undefined && { ownConcurrency }),
       cache,
       refresh: ext.refresh ?? false,
       maxRetryAfterMs: this.options.maxRetryAfterMs,
@@ -546,6 +575,46 @@ export class Auditor {
       this.categoriesToAudit.some((category) => category.id === rule.category) &&
       isRuleEnabled(rule.id, this.options.enableRules, this.options.disableRules)
     );
+  }
+
+  /**
+   * Ask the status of every internal link target on `contexts` once, before
+   * scoring and in the site's own request pool: the answers
+   * `links-broken-internal` reads. A target the crawl already fetched or
+   * checked is read from what it answered then, as the rule does, so it is
+   * not asked. Skipped when the rule will not run.
+   */
+  private async checkOwnLinks(contexts: AuditContext[]): Promise<void> {
+    if (!this.willRun('links-broken-internal')) return;
+    const targets = new Set<string>();
+    for (const context of contexts) {
+      for (const href of internalLinkTargets(context.links, finalUrlOf(context))) {
+        if (observedFinalStatus(context.site, href) === undefined) targets.add(href);
+      }
+    }
+    const urls = this.urls!;
+    await Promise.all(
+      [...targets].map((href) =>
+        urls.status(href).catch((error) => {
+          // An unanswered check is the rule's to read; a cancelled run stops
+          rethrowIfAborted(error, this.options.signal);
+        })
+      )
+    );
+  }
+
+  /**
+   * Run one part of a crawl, recording how long it took and how many
+   * requests it started (see {@link CrawlPhases})
+   */
+  private async phase<T>(name: keyof CrawlPhases, fn: () => Promise<T>): Promise<T> {
+    const tally: RequestTally = { requests: 0 };
+    const started = Date.now();
+    try {
+      return await countRequests(tally, fn);
+    } finally {
+      this.phases[name] = { ms: Date.now() - started, requests: tally.requests };
+    }
   }
 
   /**
@@ -730,7 +799,11 @@ export class Auditor {
     concurrency = 3
   ): Promise<AuditResult> {
     refuseCredentialedUrl(url);
-    return this.underNetPolicy(url, () => this.withUrlService(url, () => this.auditCrawl(url, maxPages, concurrency)));
+    // The site's own requests get a pool sized like the crawl's per-host limit
+    const ownConcurrency = Math.max(1, Math.min(concurrency, this.options.perHostConcurrency ?? concurrency));
+    return this.underNetPolicy(url, () =>
+      this.withUrlService(url, () => this.auditCrawl(url, maxPages, concurrency), ownConcurrency)
+    );
   }
 
   private async auditCrawl(url: string, maxPages: number, concurrency: number): Promise<AuditResult> {
@@ -784,33 +857,36 @@ export class Auditor {
         : undefined,
     });
 
-    // Crawl the site. The browser is closed whatever happens, including a
-    // cancellation: a leaked Chromium outlives the process that started it.
-    let crawledPages: CrawledPage[];
-    try {
-      crawledPages = await crawler.crawl(url, maxPages, concurrency);
-    } finally {
-      if (this.options.measureCwv && !this.options.browserFetcher) {
-        await closeBrowser();
+    const { crawledPages, landing, robots, sitemapData, site } = await this.phase('crawl', async () => {
+      // Crawl the site. The browser is closed whatever happens, including a
+      // cancellation: a leaked Chromium outlives the process that started it.
+      let crawledPages: CrawledPage[];
+      try {
+        crawledPages = await crawler.crawl(url, maxPages, concurrency);
+      } finally {
+        if (this.options.measureCwv && !this.options.browserFetcher) {
+          await closeBrowser();
+        }
       }
-    }
 
-    if (crawledPages.length === 0) {
-      throw new AuditError('no-pages', `The crawl of ${url} found no pages to audit`);
-    }
+      if (crawledPages.length === 0) {
+        throw new AuditError('no-pages', `The crawl of ${url} found no pages to audit`);
+      }
 
-    // The crawl's origin, settled when its start page answered: where the
-    // start URL landed when that is the same site, else the start URL's own
-    const landing = crawler.getLanding();
-    const origin = landing?.origin ?? new URL(url).origin;
-    const robots = crawler.getRobotsSnapshot() ?? (await this.readRobots(origin, this.options.timeout));
-    const sitemapData = await this.fetchSitemap(origin, robots.outcome === 'ok' ? robots.content : undefined);
+      // The crawl's origin, settled when its start page answered: where the
+      // start URL landed when that is the same site, else the start URL's own
+      const landing = crawler.getLanding();
+      const origin = landing?.origin ?? new URL(url).origin;
+      const robots = crawler.getRobotsSnapshot() ?? (await this.readRobots(origin, this.options.timeout));
+      const sitemapData = await this.fetchSitemap(origin, robots.outcome === 'ok' ? robots.content : undefined);
 
-    // Build the site graph once, then share it by reference with every page so
-    // rules can answer cross-page questions (inbound links, click depth).
-    const site = crawler.buildSiteContext();
-    markSitemapDiscoverySources(site, sitemapData);
-    await this.checkSitemapOnlyUrls(crawler, site, sitemapData, sitemapCap);
+      // Build the site graph once, then share it by reference with every page so
+      // rules can answer cross-page questions (inbound links, click depth).
+      const site = crawler.buildSiteContext();
+      markSitemapDiscoverySources(site, sitemapData);
+      await this.checkSitemapOnlyUrls(crawler, site, sitemapData, sitemapCap);
+      return { crawledPages, landing, robots, sitemapData, site };
+    });
 
     // Enrich each crawled page context with shared data
     for (const crawledPage of crawledPages) {
@@ -911,6 +987,7 @@ export class Auditor {
         stoppedByMemory: report.stoppedByMemory === true,
         crawlDelayApplied: report.crawlDelay,
         ...(landing?.warning && { startUrlWarning: landing.warning }),
+        phases: crawlPhases(this.phases),
       },
     };
 
@@ -984,9 +1061,14 @@ export class Auditor {
       context.urls ??= this.urls;
       context.now ??= this.runStartedAt;
     }
-    if (audited.some((context) => !context.externalLinks)) {
-      await this.prepareExternalLinks(audited, true);
-    }
+    // The site's link checks and the external ones run side by side, each in
+    // its own request pool, before any page is scored
+    await Promise.all([
+      this.phase('ownLinkChecks', () => this.checkOwnLinks(audited)),
+      audited.some((context) => !context.externalLinks)
+        ? this.phase('externalChecks', () => this.prepareExternalLinks(audited, true))
+        : undefined,
+    ]);
     const crawledPages = pages;
     // Collect all rule results per category across all pages
     const categoryRuleResults = new Map<string, RuleResult[]>();
@@ -1027,7 +1109,9 @@ export class Auditor {
         this.options.onPageComplete(stripUserinfo(crawledPage.url), completed, crawledPages.length);
       }
     };
-    await Promise.all(Array.from({ length: Math.min(PAGE_SCORING_CONCURRENCY, crawledPages.length) }, worker));
+    await this.phase('scoring', () =>
+      Promise.all(Array.from({ length: Math.min(PAGE_SCORING_CONCURRENCY, crawledPages.length) }, worker))
+    );
 
     // Merge results into the aggregated map, in page order
     for (const pageResults of perPage) {
@@ -1272,6 +1356,17 @@ export class Auditor {
  */
 export function createAuditor(options?: AuditorOptions): Auditor {
   return new Auditor(options);
+}
+
+/** Every part of a crawl, a part that did not run read as taking nothing */
+function crawlPhases(phases: Partial<CrawlPhases>): CrawlPhases {
+  const none: PhaseReading = { ms: 0, requests: 0 };
+  return {
+    crawl: phases.crawl ?? none,
+    ownLinkChecks: phases.ownLinkChecks ?? none,
+    externalChecks: phases.externalChecks ?? none,
+    scoring: phases.scoring ?? none,
+  };
 }
 
 /**

@@ -251,6 +251,28 @@ export function formatDuration(ms: number): string {
   return `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
 }
 
+/**
+ * "Phases: crawl 12.3 s, 120 requests · own-link checks …", for `--verbose`.
+ * Null for a single page, or a stored audit from before phases were kept.
+ */
+export function phaseLine(result: AuditResult): string | null {
+  const phases = (result.extras?.['crawl'] as { phases?: Record<string, { ms?: unknown; requests?: unknown }> } | undefined)?.phases;
+  if (!phases) return null;
+  const names: Array<[string, string]> = [
+    ['crawl', 'crawl'],
+    ['ownLinkChecks', 'own-link checks'],
+    ['externalChecks', 'external checks'],
+    ['scoring', 'scoring'],
+  ];
+  const parts = names.map(([key, label]) => {
+    const reading = phases[key];
+    const ms = typeof reading?.ms === 'number' ? reading.ms : 0;
+    const requests = typeof reading?.requests === 'number' ? reading.requests : 0;
+    return `${label} ${(ms / 1000).toFixed(1)} s, ${requests} ${requests === 1 ? 'request' : 'requests'}`;
+  });
+  return `Phases: ${parts.join(' · ')} (link checks run side by side)`;
+}
+
 /** Said when a crawl stopped starting pages near the heap limit */
 export const MEMORY_STOP_NOTICE =
   'The crawl stopped near the memory limit and scored the pages it had; pages still queued were not fetched. ' +
@@ -547,6 +569,9 @@ export async function runAudit(url: string, options: AuditOptions): Promise<void
     const runWarnings = [...configWarnings, ...crawlWarnings(result, minCoverage)];
     for (const warning of runWarnings.slice(configWarnings.length)) console.error(chalk.yellow(warning));
     if (runWarnings.length > 0) result.warnings = [...(result.warnings ?? []), ...runWarnings];
+    // Where a crawl's time and requests went, on stderr
+    const phases = isVerbose ? phaseLine(result) : null;
+    if (phases) console.error(chalk.dim(phases));
 
     // Calculate elapsed time
     const elapsedMs = Date.now() - startTime;

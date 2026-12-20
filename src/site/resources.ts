@@ -355,8 +355,8 @@ export interface StoredResources {
   pageTotals: StoredPageResources[];
   flagged: StoredFlaggedResource[];
   /**
-   * Page rows left out, and flagged rows left out (a file left out counts
-   * once for each page that loaded it)
+   * Page rows left out, and flagged files left out (each file once, however
+   * many pages loaded it)
    */
   dropped: { pageTotals: number; flagged: number };
   budgetBytes: number;

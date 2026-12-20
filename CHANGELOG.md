@@ -12,8 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A render reads LCP and layout shifts inside the page.** One collector,
   installed before the page loads, describes the LCP element while it is in
   the page (tag, `loading`, `fetchpriority`, the image it loaded), splits LCP
-  into time to first byte, load delay, load time and render delay, and
-  records what the largest layout shift moved and when each image loaded.
+  into time to first byte, load delay, load time and render delay (not when
+  the browser gave no timing for the LCP image), and records what the
+  largest layout shift moved and when each image loaded.
   `cwv-lcp` details carry the element, its resource and the four parts;
   `cwv-cls` details name the element the largest shift moved, and both name
   the element in a warning or failure message. The desktop app installs the

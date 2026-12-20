@@ -35,6 +35,9 @@ export const MAX_PRECEDING_IMAGES = 10;
 /** LCP candidates kept; each is larger than the last, so a page has few */
 const MAX_LCP_CANDIDATES = 50;
 
+/** Resource timings kept for the LCP sub-parts, the first one per URL */
+export const MAX_RESOURCE_TIMINGS = 2000;
+
 let webVitalsSource: string | null = null;
 
 /**
@@ -59,7 +62,7 @@ function webVitalsBuild(): string {
  * that normally finalises LCP and CLS.
  */
 const INSTALL = `
-  const store = { metrics: {}, lcpCandidates: [], cls: null, longTasks: [], imageLoads: [] };
+  const store = { metrics: {}, lcpCandidates: [], cls: null, longTasks: [], imageLoads: [], resources: new Map() };
   Object.defineProperty(window, '${STORE}', { value: store });
   const options = { reportAllChanges: true };
   ${DESCRIBE_ELEMENT}
@@ -112,6 +115,21 @@ const INSTALL = `
     }).observe({ type: 'longtask', buffered: true });
   } catch (e) {
     // No longtask support; TBT goes unreported
+  }
+
+  // Each resource's timing, for the LCP sub-parts. The performance timeline
+  // keeps only the first 250 (the resource timing buffer), so on a page
+  // with many requests the LCP image's is often not there; an observer is
+  // given every entry.
+  try {
+    new PerformanceObserver((list) => {
+      for (const entry of list.getEntries()) {
+        if (store.resources.size >= ${MAX_RESOURCE_TIMINGS}) return;
+        if (!store.resources.has(entry.name)) store.resources.set(entry.name, entry);
+      }
+    }).observe({ type: 'resource', buffered: true });
+  } catch (e) {
+    // No resource timing; the timeline's own buffer is read instead
   }
 
   // When each image finished loading, so a layout shift can be matched to
@@ -168,11 +186,17 @@ export const VITALS_READ_SCRIPT = `(() => {
       // The four sub-parts web.dev's "Optimize LCP" splits LCP into: the
       // server's first byte; the wait until the LCP resource is requested;
       // its download; and the wait from download to paint. A text element
-      // has no resource, so its middle two are zero.
-      if (nav) {
-        const resource = lcp.entry.url
-          ? performance.getEntriesByType('resource').find((r) => r.name === lcp.entry.url)
-          : undefined;
+      // has no resource, and an inline image (data:, blob:) is not
+      // downloaded, so their middle two are zero. An image whose timing is
+      // missing gets no sub-parts: without it, its download would be
+      // counted as render delay.
+      const url = lcp.entry.url;
+      const fetched = !!url && !/^(data|blob):/i.test(url);
+      const resource = fetched
+        ? (store.resources && store.resources.get(url)) ||
+          performance.getEntriesByType('resource').find((r) => r.name === url)
+        : undefined;
+      if (nav && (!fetched || resource)) {
         const ttfb = Math.max(0, nav.responseStart - shift);
         const requested = Math.max(ttfb, resource ? (resource.requestStart || resource.startTime) - shift : 0);
         const loaded = Math.max(requested, resource ? resource.responseEnd - shift : 0);

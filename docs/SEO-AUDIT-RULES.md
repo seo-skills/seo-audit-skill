@@ -310,7 +310,7 @@ Core Web Vitals measurements and static performance optimization hints.
 - **Fix:** Put the LCP image in the HTML as an `<img>` (or preload it), never lazy-load it, and give it `fetchpriority="high"`
 
 #### perf-lcp-subparts
-- **What it checks:** When LCP is over 2.5s, the largest of its four sub-parts, if it is over 500ms (a fifth of the 2.5s budget). Passes a good LCP and a slow one spread evenly; not measured without a render, or when the render did not report the parts (the desktop app when its collector could not be installed). Advisory: `cwv-lcp` scores the total.
+- **What it checks:** When LCP is over 2.5s, the largest of its four sub-parts, if it is over 500ms (a fifth of the 2.5s budget). Passes a good LCP and a slow one spread evenly; not measured without a render, or when the render did not report the parts (the desktop app when its collector could not be installed, or a page whose LCP image the browser gave no timing for). Advisory: `cwv-lcp` scores the total.
 - **Fix:** Time to first byte: a faster server, caching or a CDN. Load delay: put the LCP image in the HTML or preload it. Load time: a smaller image, better compression, a CDN. Render delay: less render-blocking CSS and JavaScript.
 
 #### perf-cls-unsized-image

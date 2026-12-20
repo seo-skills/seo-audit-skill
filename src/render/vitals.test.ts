@@ -46,6 +46,14 @@ const PAGES: Record<string, string> = {
   ),
   // The hero in the HTML, served slowly: LCP is late and the download is most of it
   '/lcp-slow': page(`<img src="/hero.svg?ms=2800" width="800" height="500" alt="Hero"><p>${TEXT.slice(0, 200)}</p>`),
+  // 300 requests finish before the hero does (the server holds the hero until
+  // it has answered them, and a fetch is timed once its body is read): the
+  // performance timeline keeps the first 250 resource timings, so the hero's
+  // is not there
+  '/lcp-crowded': page(
+    `<script>for (let i = 0; i < 300; i++) fetch('/hold?crowd=' + i).then((r) => r.text());</script>
+     <img src="/hero.svg?after=300&ms=1200" width="800" height="500" alt="Hero">`
+  ),
   // An image without dimensions above a paragraph it pushes down when it loads
   '/shift-unsized': page(`<img src="/hero.svg?ms=700" alt="Photo"><p id="para">${TEXT}</p>`),
   // The same, but what moves is text: the paragraph's text after a line break
@@ -71,6 +79,8 @@ const PAGES: Record<string, string> = {
 let server: http.Server;
 let origin = '';
 let home = '';
+/** `/hold?crowd=` requests answered so far */
+let crowdAnswered = 0;
 
 beforeAll(async () => {
   home = mkdtempSync(join(tmpdir(), 'seomator-vitals-'));
@@ -83,8 +93,19 @@ beforeAll(async () => {
         if (res.destroyed) return;
         res.writeHead(200, { 'content-type': type, 'cache-control': 'no-store' });
         res.end(body);
+        if (url.searchParams.has('crowd')) crowdAnswered++;
       }, delay);
     };
+    // Held until that many /hold?crowd= requests have been answered
+    const after = Number(url.searchParams.get('after') ?? 0);
+    if (after > crowdAnswered) {
+      const wait = (): void => {
+        if (res.destroyed) return;
+        if (crowdAnswered >= after) send('image/svg+xml', image(800, 500));
+        else setTimeout(wait, 10);
+      };
+      return wait();
+    }
     if (url.pathname === '/hero.svg') return send('image/svg+xml', image(800, 500));
     if (url.pathname === '/logo.svg') return send('image/svg+xml', image(200, 60));
     if (url.pathname === '/hold') return send('text/plain', 'ok');
@@ -141,6 +162,13 @@ describe.skipIf(!available)('the collector in a real browser', () => {
     expect(subparts.status).toBe('warn');
     expect(subparts.details?.['largest']).toBe('loadTime');
     expect(subparts.message).toContain('load time');
+  }, 60_000);
+
+  it('times the LCP image after the resource timing buffer is full', async () => {
+    const render = await fetchPageWithPlaywright(`${origin}/lcp-crowded`, 30_000, { probes: [], coverage: false });
+    expect(render.cwv.lcpResourceUrl).toContain('/hero.svg');
+    // Served after 1.2s: the download is load time, not render delay
+    expect(render.cwv.lcpParts?.loadTime).toBeGreaterThan(1000);
   }, 60_000);
 
   describe('layout shift from an unsized image', () => {
@@ -216,6 +244,23 @@ describe('reading the collector', () => {
   it('gives a text element no load delay or load time', () => {
     const out = read(store(900, [heading]));
     expect(out['lcpParts']).toEqual({ ttfb: 100, loadDelay: 0, loadTime: 0, renderDelay: 800 });
+  });
+
+  it('gives an inline image no load delay or load time', () => {
+    const inline = { entry: { startTime: 900, url: 'data:image/png;base64,AAAA' }, element: 'main>img', node: { tag: 'img' } };
+    expect(read(store(900, [inline]))['lcpParts']).toEqual({ ttfb: 100, loadDelay: 0, loadTime: 0, renderDelay: 800 });
+  });
+
+  it('reads the LCP image\'s timing from the collector\'s own record when the timeline has none', () => {
+    const recorded = new Map([['https://x.test/hero.jpg', { name: 'https://x.test/hero.jpg', startTime: 150, requestStart: 300, responseEnd: 800 }]]);
+    const out = read({ ...store(900, [hero]), resources: recorded });
+    expect(out['lcpParts']).toEqual({ ttfb: 100, loadDelay: 200, loadTime: 500, renderDelay: 100 });
+  });
+
+  it('leaves the sub-parts out when the LCP image\'s timing is missing, rather than count its download as render delay', () => {
+    const out = read(store(900, [hero]));
+    expect(out['lcpResourceUrl']).toBe('https://x.test/hero.jpg');
+    expect(out['lcpParts']).toBeUndefined();
   });
 
   it('is null when the collector never ran', () => {

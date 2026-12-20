@@ -63,7 +63,8 @@ export interface CoreWebVitals {
   clsLargestShiftTarget?: string;
   /**
    * LCP split into its four sub-parts, in milliseconds, as web.dev's
-   * "Optimize LCP" names them. Present when the render reported them.
+   * "Optimize LCP" names them. Present when the render reported them; absent
+   * when the browser gave no timing for the LCP image.
    */
   lcpParts?: LcpParts;
   /** URL of the LCP image or video poster; absent when the LCP element is text */

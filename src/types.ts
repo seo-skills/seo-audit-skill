@@ -473,7 +473,10 @@ export interface ResourceLedger {
   totals: ResourceTypeTotals;
   /** The same totals by resource type ('document', 'script', 'stylesheet', 'image', 'font', …) */
   byType: Record<string, ResourceTypeTotals>;
-  /** Subresource requests that got no response or an error status (400+) */
+  /**
+   * Subresource requests that got no response or an error status (400+),
+   * leaving out the browser's own request for `/favicon.ico`
+   */
   failedRequests: number;
   /**
    * Every origin (`scheme://host[:port]`) the render started a request to,

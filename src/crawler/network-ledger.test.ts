@@ -117,6 +117,23 @@ describe('NetworkLedger', () => {
     expect(ledger.result(1).ledger.byType.preflight.requests).toBe(1);
   });
 
+  it('does not count the browser asking for a missing /favicon.ico as a failure', () => {
+    const ledger = new NetworkLedger();
+    load(ledger, 'doc', 'https://example.com/', 'Document');
+    load(ledger, '1', 'https://example.com/favicon.ico', 'Other', { status: 404, encoded: 300 });
+    // Redirected there from an icon the page named: also never reported
+    ledger.requestWillBeSent({ requestId: '2', type: 'Other', request: { url: 'https://example.com/icon' } });
+    ledger.requestWillBeSent({ requestId: '2', type: 'Other', request: { url: 'https://cdn.example.com/favicon.ico' }, redirectResponse: { encodedDataLength: 120 } });
+    ledger.loadingFailed({ requestId: '2' });
+    load(ledger, '3', 'https://example.com/missing.png', 'Image', { status: 404, encoded: 200 });
+
+    const { ledger: result } = ledger.result(1);
+    expect(result.failedRequests).toBe(1);
+    // Its bytes were still downloaded
+    expect(result.totals.requests).toBe(4);
+    expect(result.byType.other).toEqual({ requests: 2, transferBytes: 420, decodedBytes: 0 });
+  });
+
   it('does not count a failed CORS preflight as a failure of its own', () => {
     const ledger = new NetworkLedger();
     load(ledger, '1', 'https://api.example.net/data', 'Preflight', { fail: true });
@@ -180,13 +197,13 @@ describe.skipIf(!hasChromium)('the ledger on a real render', () => {
     }
     if (req.url === '/old.css') return void res.writeHead(302, { location: '/new.css' }).end();
     if (req.url === '/new.css') return void res.writeHead(200, { 'content-type': 'text/css' }).end('p { color: red; }');
-    if (req.url === '/missing.png') return void res.writeHead(404).end();
+    if (req.url === '/missing.png' || req.url === '/favicon.ico') return void res.writeHead(404).end();
     if (req.url?.startsWith('/i/')) return void res.writeHead(200, { 'content-type': 'image/gif' }).end(PIXEL);
     res.writeHead(200, { 'content-type': 'text/html' });
     const images = Array.from({ length: IMAGES }, (_, i) => `<img src="/i/${i}.gif" alt="">`).join('');
     res.end(
-      // A data: icon keeps the browser from asking for /favicon.ico
-      `<!doctype html><html lang="en"><head><title>Ledger</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/old.css">` +
+      // No icon declared: Chrome asks for /favicon.ico, which is missing
+      `<!doctype html><html lang="en"><head><title>Ledger</title><link rel="stylesheet" href="/old.css">` +
         `<script src="/app.js"></script></head><body><h1>Ledger fixture</h1><img src="/missing.png" alt="">${images}</body></html>`
     );
   });
@@ -214,9 +231,11 @@ describe.skipIf(!hasChromium)('the ledger on a real render', () => {
     expect(app.protocol).toBe('http/1.1');
     expect(ledger.document).toMatchObject({ url, protocol: 'http/1.1' });
 
-    // The document, the script, the redirected stylesheet, the 404 and every image
-    expect(ledger.totals.requests).toBe(4 + IMAGES);
+    // The document, the script, the redirected stylesheet, the 404, every
+    // image and, when the browser asked for it in time, the favicon
+    expect([4 + IMAGES, 5 + IMAGES]).toContain(ledger.totals.requests);
     expect(ledger.byType.image.requests).toBe(1 + IMAGES);
+    // The missing image; the missing favicon is the browser's, not the page's
     expect(ledger.failedRequests).toBe(1);
     // Rows stop at the cap; the totals do not. Rows are the collector's: the
     // stylesheet's redirect hop is a row of its own there

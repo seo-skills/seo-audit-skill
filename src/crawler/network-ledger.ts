@@ -39,6 +39,8 @@ interface Entry {
   status?: number;
   failed: boolean;
   finished: boolean;
+  /** Asked for, or redirected to, a `/favicon.ico` URL */
+  favicon: boolean;
 }
 
 /** The parts of the DevTools events this module reads */
@@ -74,6 +76,17 @@ export interface UrlFacts {
 
 function isHttp(url: string): boolean {
   return url.startsWith('http://') || url.startsWith('https://');
+}
+
+/**
+ * Chrome asks for `/favicon.ico` on its own when a page declares no icon,
+ * and Playwright reports no event for any request to a URL ending that way
+ * (nor for the requests it redirects to). Such a request is never a row
+ * and never a listed failure, so the failure count leaves it out too; its
+ * bytes still count in the totals.
+ */
+function isFaviconUrl(url: string): boolean {
+  return url.endsWith('/favicon.ico');
 }
 
 function originOf(url: string): string | null {
@@ -118,10 +131,19 @@ export class NetworkLedger {
       // request moves on to the new URL
       existing.redirectBytes += event.redirectResponse?.encodedDataLength ?? 0;
       existing.url = url;
+      existing.favicon ||= isFaviconUrl(url);
       return;
     }
     if (type === 'document' && this.documentId === undefined) this.documentId = event.requestId;
-    this.entries.set(event.requestId, { url, type, redirectBytes: 0, decodedBytes: 0, failed: false, finished: false });
+    this.entries.set(event.requestId, {
+      url,
+      type,
+      redirectBytes: 0,
+      decodedBytes: 0,
+      failed: false,
+      finished: false,
+      favicon: isFaviconUrl(url),
+    });
   }
 
   responseReceived(event: ResponseReceived): void {
@@ -196,8 +218,10 @@ export class NetworkLedger {
       // Playwright never reports CORS preflights: a failed preflight fails the
       // request it guarded, which is counted, so it is not a failure of its own
       if (entry.type === 'preflight') continue;
-      // As the diagnostics count them: a frame's document reports its own status
-      if (entry.failed || (entry.status !== undefined && entry.status >= 400 && entry.type !== 'document')) failedRequests++;
+      // As the diagnostics count them: a frame's document reports its own
+      // status, and a favicon request is not reported at all
+      const failed = entry.failed || (entry.status !== undefined && entry.status >= 400 && entry.type !== 'document');
+      if (failed && !entry.favicon) failedRequests++;
       // One URL requested twice (a preload, then its use from the preload
       // cache) splits its bytes between the requests: keep the larger counts
       byUrl.set(entry.url, mergeFacts(byUrl.get(entry.url), facts));

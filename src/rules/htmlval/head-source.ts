@@ -82,8 +82,24 @@ export function withoutNoscript(source: string): string {
 // ---------------------------------------------------------------------------
 
 
-/** The elements allowed in <head> (WHATWG HTML, "in head" insertion mode) */
-const HEAD_CONTENT = new Set(['title', 'meta', 'script', 'style', 'link', 'base', 'noscript', 'template']);
+/**
+ * The elements the parser keeps in <head> (WHATWG HTML, "in head" insertion
+ * mode): the eight allowed there, plus three obsolete ones (noframes,
+ * basefont, bgsound) that are not allowed but do not close it either
+ */
+const HEAD_CONTENT = new Set([
+  'title',
+  'meta',
+  'script',
+  'style',
+  'link',
+  'base',
+  'noscript',
+  'template',
+  'noframes',
+  'basefont',
+  'bgsound',
+]);
 
 /** Tags that neither belong to the head's content nor close it */
 const STRUCTURE = new Set(['html', 'head']);

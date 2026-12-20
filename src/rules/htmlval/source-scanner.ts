@@ -10,7 +10,7 @@
  */
 
 /** Elements whose content is text, not markup, up to their end tag */
-const RAW_TEXT = new Set(['script', 'style', 'textarea', 'title', 'template']);
+const RAW_TEXT = new Set(['script', 'style', 'textarea', 'title', 'template', 'noframes']);
 
 export interface SourceTag {
   /** Lowercased element name */

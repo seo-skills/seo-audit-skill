@@ -175,6 +175,14 @@ describe('htmlval-invalid-head: the eight allowed elements', () => {
     }
   );
 
+  it('does not break on <noframes>, <basefont> or <bgsound>, which the parser keeps in <head>', async () => {
+    const context = page(
+      '<title>T</title><noframes><div>Frames</div> text</noframes><basefont size="3"><bgsound src="a.mid"><meta name="description" content="d">'
+    );
+    expect(context.$('head meta[name="description"]')).toHaveLength(1);
+    expect((await invalidHeadRule.run(context)).status).toBe('pass');
+  });
+
   it('treats stray text as a break', async () => {
     const result = await invalidHeadRule.run(page('<title>T</title> } <meta name="description" content="d">'));
     expect(result.status).toBe('warn');

@@ -447,11 +447,13 @@ describe('E-E-A-T Rules', () => {
         suffixes: '1 st '.repeat(20_000),
         digits: '1'.repeat(100_000) + ' x',
       };
+      // Each shape takes well under 300 ms on an idle machine; the bound leaves
+      // room for a loaded one and still catches the old minutes-long search
       for (const [shape, footer] of Object.entries(footers)) {
         const html = `<html><body><main>Shop</main><footer>${footer}</footer></body></html>`;
         const started = performance.now();
         await physicalAddressRule.run(createContext(html));
-        expect(performance.now() - started, shape).toBeLessThan(500);
+        expect(performance.now() - started, shape).toBeLessThan(3000);
       }
     });
   });

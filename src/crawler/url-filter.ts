@@ -301,8 +301,10 @@ export function redactUserinfo(text: string): string {
 
 /**
  * A copy of a JSON-like value with {@link redactUserinfo} applied to every
- * string in it, object keys included. Values that hold no `@` anywhere come
- * back as they were.
+ * string in it, object keys included: arrays, plain and null-prototype
+ * objects, Maps and Sets are walked, and a `URL` is copied without its user
+ * name and password. Other class instances are left as they are. Values
+ * that hold no credentials anywhere come back as they were.
  */
 export function redactUserinfoDeep<T>(value: T): T {
   if (typeof value === 'string') return redactUserinfo(value) as T;
@@ -315,9 +317,38 @@ export function redactUserinfoDeep<T>(value: T): T {
     });
     return (changed ? out : value) as T;
   }
-  if (value && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype) {
+  if (value instanceof URL) {
+    if (!value.username && !value.password) return value;
+    const copy = new URL(value.href);
+    copy.username = '';
+    copy.password = '';
+    return copy as T;
+  }
+  if (value instanceof Map) {
     let changed = false;
-    const out: Record<string, unknown> = {};
+    const out = new Map();
+    for (const [key, item] of value) {
+      const nextKey = redactUserinfoDeep(key);
+      const next = redactUserinfoDeep(item);
+      if (nextKey !== key || next !== item) changed = true;
+      out.set(nextKey, next);
+    }
+    return (changed ? out : value) as T;
+  }
+  if (value instanceof Set) {
+    let changed = false;
+    const out = new Set();
+    for (const item of value) {
+      const next = redactUserinfoDeep(item);
+      if (next !== item) changed = true;
+      out.add(next);
+    }
+    return (changed ? out : value) as T;
+  }
+  const proto = value && typeof value === 'object' ? Object.getPrototypeOf(value) : undefined;
+  if (proto === Object.prototype || proto === null) {
+    let changed = false;
+    const out: Record<string, unknown> = proto === null ? Object.create(null) : {};
     for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
       const nextKey = redactUserinfo(key);
       const next = redactUserinfoDeep(item);

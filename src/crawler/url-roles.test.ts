@@ -226,6 +226,27 @@ describe('credentials in URLs', () => {
       'https://example.com/': ['see https://example.com/x'],
     });
   });
+
+  it('walks null-prototype objects, Maps and Sets, and copies a URL without its credentials', () => {
+    const bare = Object.assign(Object.create(null), { u: 'https://u:p@h.example/' });
+    const out = redactUserinfoDeep({
+      bare,
+      map: new Map([['https://u:p@h.example/k', 'https://u:p@h.example/v']]),
+      set: new Set(['https://u:p@h.example/s']),
+      url: new URL('https://u:p@h.example/x?q=1'),
+    });
+    expect(JSON.stringify({ ...out, map: [...out.map], set: [...out.set] })).not.toMatch(/u:p@/);
+    expect(Object.getPrototypeOf(out.bare)).toBeNull();
+    expect(out.url).toBeInstanceOf(URL);
+    expect(out.url.href).toBe('https://h.example/x?q=1');
+    expect(out.map.get('https://h.example/k')).toBe('https://h.example/v');
+
+    // Untouched ones come back as they were
+    const url = new URL('https://h.example/');
+    const map = new Map([['k', 'v']]);
+    expect(redactUserinfoDeep(url)).toBe(url);
+    expect(redactUserinfoDeep(map)).toBe(map);
+  });
 });
 
 describe('the coverage line', () => {

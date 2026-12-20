@@ -71,6 +71,32 @@ describe('perf-lcp-hints with the measured LCP element', () => {
     expect((await lcpHintsRule.run(page(preload, hero({ tag: 'div' }, 'https://www.example.com/bg.jpg')))).status).toBe('pass');
   });
 
+  it('resolves the HTML against the URL that served the page, after a redirect', async () => {
+    // Requested on the apex without a slash; served from www. with one
+    const html = '<html><body><img src="hero.jpg" fetchpriority="high" alt="Hero"></body></html>';
+    const served = 'https://www.example.com/blog/hero.jpg';
+    const redirected = createTestContext(html, {
+      url: 'https://example.com/blog',
+      finalUrl: 'https://www.example.com/blog/',
+      cwv: hero({ tag: 'img', fetchPriority: 'high', currentSrc: served }, served),
+    });
+    const result = await lcpHintsRule.run(redirected);
+    expect(result.status).toBe('pass');
+    expect(result.details).toMatchObject({ inInitialHtml: true });
+
+    // And against the document's <base href>, as the page context records it
+    const based = createTestContext(
+      '<html><head><base href="/media/"></head><body><img src="hero.jpg" fetchpriority="high" alt=""></body></html>',
+      {
+        url: 'https://example.com/blog',
+        finalUrl: 'https://www.example.com/blog/',
+        baseUrl: 'https://www.example.com/media/',
+        cwv: hero({ tag: 'img', fetchPriority: 'high' }, 'https://www.example.com/media/hero.jpg'),
+      }
+    );
+    expect((await lcpHintsRule.run(based)).status).toBe('pass');
+  });
+
   it('passes a text LCP element: there is no image to prioritise', async () => {
     const result = await lcpHintsRule.run(
       page('<html><body><img src="/a.jpg" loading="lazy"><h1>Big headline</h1></body></html>', {

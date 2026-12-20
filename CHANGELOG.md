@@ -187,7 +187,9 @@ regression:
   guessing it from the markup. A lazy LCP image fails even when a script
   inserted it; an LCP image the initial HTML neither shows nor preloads
   warns; one in the HTML with `fetchpriority="high"` passes without a
-  preload.
+  preload. The HTML's image URLs resolve against the URL that served the
+  page and its `<base href>`, so a page reached through a redirect (apex to
+  `www.`, `/blog` to `/blog/`) is not told its LCP image is missing.
 - **`perf-lazy-above-fold`** takes the LCP element as the hero: a lazy LCP
   image fails wherever it sits in the source, and a lazy first image that is
   not the LCP element warns instead of failing.

@@ -1,5 +1,6 @@
 import type { AuditContext, RuleResult } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
+import { baseUrlOf } from '../../crawler/url-filter.js';
 
 interface LcpCandidate {
   type: 'image' | 'background' | 'video-poster';
@@ -153,7 +154,10 @@ function srcsetUrls(srcset: string | undefined): string[] {
  */
 function findInHtml(context: AuditContext, resourceUrl: string): { inMarkup: boolean; preloadHigh: boolean | null } {
   const { $ } = context;
-  const base = absolute($('base[href]').first().attr('href') ?? '', context.url) ?? context.url;
+  // The URL that served the page, with its <base href>: after a redirect
+  // (apex to www., /blog to /blog/) the requested URL resolves the HTML's
+  // relative references to the wrong place
+  const base = baseUrlOf(context);
   const target = absolute(resourceUrl, base);
   const matches = (urls: Array<string | undefined>): boolean =>
     urls.some((url) => url !== undefined && url !== '' && absolute(url, base) === target);

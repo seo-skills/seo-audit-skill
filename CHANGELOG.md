@@ -24,7 +24,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   crawl took: `crawl` (pages, robots.txt, sitemaps, link-form and sitemap URL
   checks), `ownLinkChecks`, `externalChecks` and `scoring`. `--verbose`
   prints them on one line. The two link checks run side by side, so their
-  times overlap. A browser render's own requests are not counted.
+  times overlap. `crawl` includes the start URL's redirect trace. A request
+  that followed redirects counts once, and a browser render's own requests
+  are not counted.
 - **`coverage.offHost` and `coverage.offHostSample`**: linked URLs of the site
   that redirect to another host, with the first 50 in crawl order, in the
   JSON, the coverage line (`Off-site redirects: 2 linked URLs not scored`),

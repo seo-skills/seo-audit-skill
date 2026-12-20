@@ -4,6 +4,8 @@
  * its parts took and how many requests each started.
  */
 import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from 'vitest';
+import * as http from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -115,5 +117,27 @@ describe('a crawl reports its parts', () => {
     const line = phaseLine(result);
     expect(line).toMatch(/^Phases: crawl \d+\.\d s, \d+ requests · own-link checks \d+\.\d s, 2 requests · external checks \d+\.\d s, 1 request · scoring/);
     expect(phaseLine({ ...result, extras: {} })).toBeNull();
+  }, 30_000);
+
+  it('counts the start URL redirect trace of a local site in the crawl', async () => {
+    // No redirects: a request that follows one is one request, two exchanges
+    let answered = 0;
+    const server = http.createServer((req, res) => {
+      answered++;
+      if (req.url !== '/' && req.url !== '/about') return void res.writeHead(404).end();
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+      res.end(`<!doctype html><html lang="en"><head><title>Local ${req.url}</title></head><body><h1>Local</h1><a href="/about">About</a> <a href="/">Home</a></body></html>`);
+    });
+    await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+    try {
+      const site = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
+      const result = await new Auditor({ measureCwv: false, externalLinks: { enabled: false } }).auditWithCrawl(site, 2, 2);
+      const phases = (result.extras?.['crawl'] as { phases: CrawlPhases }).phases;
+      // The trace asked `/` once before the crawl began; every request the site answered is counted
+      expect(phases.crawl.requests).toBeGreaterThanOrEqual(4);
+      expect(Object.values(phases).reduce((n, reading) => n + reading.requests, 0)).toBe(answered);
+    } finally {
+      server.close();
+    }
   }, 30_000);
 });

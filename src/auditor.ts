@@ -298,7 +298,10 @@ const PAGE_SCORING_CONCURRENCY = 4;
 /** How long one part of a crawl took, and how many HTTP requests it started */
 export interface PhaseReading {
   ms: number;
-  /** Requests the engine made; a browser render's own requests are not counted */
+  /**
+   * Requests the engine started; a request that followed redirects counts
+   * once, and a browser render's own requests are not counted
+   */
   requests: number;
 }
 
@@ -308,7 +311,11 @@ export interface PhaseReading {
  * times overlap.
  */
 export interface CrawlPhases {
-  /** Fetching pages, robots.txt and sitemaps, and the status checks of link forms and sitemap URLs */
+  /**
+   * Fetching pages, robots.txt and sitemaps, and the status checks of link
+   * forms and sitemap URLs; for a local site, the start URL's redirect trace
+   * made before them
+   */
   crawl: PhaseReading;
   /** The status of each internal link target the crawl did not already know */
   ownLinkChecks: PhaseReading;
@@ -605,11 +612,12 @@ export class Auditor {
 
   /**
    * Run one part of a crawl, recording how long it took and how many
-   * requests it started (see {@link CrawlPhases})
+   * requests it started (see {@link CrawlPhases}), counting from `before`:
+   * what the part did before the run's service existed
    */
-  private async phase<T>(name: keyof CrawlPhases, fn: () => Promise<T>): Promise<T> {
-    const tally: RequestTally = { requests: 0 };
-    const started = Date.now();
+  private async phase<T>(name: keyof CrawlPhases, fn: () => Promise<T>, before?: PhaseReading): Promise<T> {
+    const tally: RequestTally = { requests: before?.requests ?? 0 };
+    const started = Date.now() - (before?.ms ?? 0);
     try {
       return await countRequests(tally, fn);
     } finally {
@@ -621,14 +629,19 @@ export class Auditor {
    * Run `fn` with every request it makes under this run's network policy.
    * See `net/policy.ts`.
    */
-  private async underNetPolicy<T>(url: string, fn: () => Promise<T>): Promise<T> {
+  private async underNetPolicy<T>(url: string, fn: () => Promise<T>, trace?: PhaseReading): Promise<T> {
     const { mode, allowHosts } = this.options.network;
     throwIfAborted(this.options.signal);
+    const started = Date.now();
     const base = await policyForTarget(url, mode ?? 'auto', allowHosts ?? []);
+    // The start URL's redirects are followed here for a local target, before
+    // the run begins: `trace` receives the requests and the time
+    const tally: RequestTally = { requests: 0 };
     const policy =
       (mode ?? 'auto') === 'auto'
-        ? await pinEntryRedirects(url, base, { timeoutMs: this.options.timeout, signal: this.options.signal })
+        ? await countRequests(tally, () => pinEntryRedirects(url, base, { timeoutMs: this.options.timeout, signal: this.options.signal }))
         : base;
+    if (trace) Object.assign(trace, { ms: Date.now() - started, requests: tally.requests });
     return runWithNetPolicy(policy, fn);
   }
 
@@ -801,12 +814,16 @@ export class Auditor {
     refuseCredentialedUrl(url);
     // The site's own requests get a pool sized like the crawl's per-host limit
     const ownConcurrency = Math.max(1, Math.min(concurrency, this.options.perHostConcurrency ?? concurrency));
-    return this.underNetPolicy(url, () =>
-      this.withUrlService(url, () => this.auditCrawl(url, maxPages, concurrency), ownConcurrency)
+    // The start URL's redirect trace counts in the crawl's first part
+    const trace: PhaseReading = { ms: 0, requests: 0 };
+    return this.underNetPolicy(
+      url,
+      () => this.withUrlService(url, () => this.auditCrawl(url, maxPages, concurrency, trace), ownConcurrency),
+      trace
     );
   }
 
-  private async auditCrawl(url: string, maxPages: number, concurrency: number): Promise<AuditResult> {
+  private async auditCrawl(url: string, maxPages: number, concurrency: number, trace?: PhaseReading): Promise<AuditResult> {
     throwIfAborted(this.options.signal);
     await this.ensureRulesLoaded();
 
@@ -886,7 +903,7 @@ export class Auditor {
       markSitemapDiscoverySources(site, sitemapData);
       await this.checkSitemapOnlyUrls(crawler, site, sitemapData, sitemapCap);
       return { crawledPages, landing, robots, sitemapData, site };
-    });
+    }, trace);
 
     // A URL that redirected off the crawl's host landed on another site's
     // page: counted in the coverage, never scored

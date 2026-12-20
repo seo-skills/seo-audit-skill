@@ -872,7 +872,9 @@ and a JSON report past V8's longest string. What is left:
   now parked once the crawl has read it (gzipped HTML, about 0.2 MB) and
   parsed again in the scoring worker; parse5 stays. On a local site of
   392 KB pages, 200 pages hold 38 MiB after the crawl instead of 1,481 MiB,
-  and 1,000 pages finish where the code before ran out of memory.
+  and 1,000 pages finish where the code before ran out of memory. Peak RSS
+  varies with garbage collection: 531 to 1,362 MiB at 200 pages (typically
+  550 to 750), against 1,963 to 3,234 MiB before.
 - **A crawl stops starting pages near the heap limit** and scores what it
   fetched: `stoppedByMemory`, carried like `stoppedByDeadline`. The guard
   reads V8's old generation against its own limit, keeps 0.3 MB per page
@@ -895,12 +897,34 @@ and a JSON report past V8's longest string. What is left:
   writing results per page to SQLite, would let a crawl go further, but
   would change what the JSON report carries.
 - **The heap guard reads the old generation's current use, garbage
-  included.** Parked pages leave each parsed document as garbage: on a crawl
-  of 3,000 such pages the old generation read up to 840 MiB with 218 MiB
-  live after the last major collection. With 0.3 MB reserved per page, a
-  crawl of more than about 6,000 heavy pages could stop before it had to.
+  included.** Parked pages leave each parsed document as garbage: in one
+  crawl of 1,000 such pages the heap read up to 1,704 MiB (450 MiB in
+  another) with 86 MiB held after a collection, and on a crawl of 3,000 the
+  old generation read up to 840 MiB with 218 MiB live after the last major
+  collection. With 0.3 MB reserved per page and that much garbage, a crawl
+  of more than about 5,000 heavy pages could stop before it had to.
   Reading the old generation after each major collection (a `gc`
   PerformanceObserver) would fix it.
+- **The site's own requests after the crawl do not wait a turn.** The
+  status checks of internal link targets, and what rules ask the crawled
+  host while scoring (first-hop checks of linked URLs, the redirect walk,
+  the agent-file and `.well-known` probes), go out as fast as the site's
+  pool allows (`per_host_concurrency`, 2 by default), Crawl-delay or not.
+  Spacing the link checks like page requests was tried and measured on 27
+  recorded sites crawled to 10 pages: each check waited the default
+  `per_host_delay_ms` of 200 ms, so a wiki with 4,405 link targets took 15
+  minutes instead of 9 s, and a site with a 10 s Crawl-delay 58 minutes
+  instead of 203 s. Spacing needs a bound first (a time budget for the
+  checks, or a cap on how many are asked, the rest reported as not
+  measured), and the crawl's time estimate would have to count them. A
+  turn hook on the run's `UrlService` for the site's own host would then
+  cover every such request.
+- **The redirect rules ask many link targets a second time.** The pre-check
+  asks `status()`, while `links-redirect-chains` and
+  `links-avoidable-redirect` ask `firstHop()`, which has its own cache, so
+  the same HEAD goes out again while scoring: 1,409 repeats on the 27
+  sites above. Filling the first-hop cache from a followed check's first
+  hop (as `recordFirstHop` does for the crawl) would save them.
 
 **P3: found by QA, not fixed (pre-existing in 8.0.1)**
 

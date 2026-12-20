@@ -293,11 +293,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (30,696 distinct against 30,705), all asked by rules on the login page.
 
   **Memory**, on a local site of 392 KB pages written in four languages:
-  at 200 pages the heap held after the crawl fell from 1,481 MiB to 38 MiB
-  and peak RSS from 1,993 MiB to 550 MiB, with the same score and wall time;
-  at 1,000 pages 13.0 ran out of Node's default 4 GiB heap after about 540
-  pages, and this release finished with 86 MiB held after the crawl and
-  409 MiB at most while scoring.
+  at 200 pages the heap held after the crawl fell from 1,481 MiB to 38 MiB in
+  every run. Peak RSS depends on when V8 collects garbage and varied from run
+  to run: 1,963 to 3,234 MiB for 13.0, and 531 to 1,362 MiB for this release
+  (typically 550 to 750 MiB). Scores were the same, and wall time 30 to 34 s
+  on both. At 1,000 pages 13.0 ran out of Node's default 4 GiB heap after
+  about 540 pages in each run; this release finished with 86 MiB held after
+  the crawl, about 410 MiB of heap at most while scoring, and a peak RSS of
+  892 to 2,011 MiB.
 
 **Large crawls.** A crawl of thousands of heavy pages fits Node's default
 heap, one that still nears the limit stops and scores what it fetched, and a

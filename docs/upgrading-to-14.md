@@ -62,8 +62,10 @@ login page. No result changed on the 269 pages both versions scored.
   parsed pages while scoring. Rules read the same HTML through the same
   parser, so no verdict changes. On a local site of 392 KB pages, 200 pages
   held 38 MiB after the crawl instead of 1,481 MiB, and 1,000 pages finished
-  where 13.0 ran out of memory after about 540. `seomator analyze` reads a
-  stored crawl one page at a time the same way.
+  where 13.0 ran out of memory after about 540. Peak memory varies from run to
+  run with garbage collection: at 200 pages the process peaked at 531 to
+  1,362 MiB, typically 550 to 750 MiB, against 1,963 to 3,234 MiB on 13.0.
+  `seomator analyze` reads a stored crawl one page at a time the same way.
 - **The stop near the heap limit** reads V8's old generation, the part that
   runs out, and keeps about 0.3 MB for each page fetched, which scoring holds
   for its results until the report is written. It stops at 85% of the old

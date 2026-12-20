@@ -91,11 +91,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   No other rule moved. `social-tags-in-body` passed on 253 pages and was not
   measured on the other 17, which have no share tags.
 
-  **Gates.** The runs used `fail_under = 70` and `fail_ci` on 37 of the
-  changed rules that the previous code also has (all but
-  `eeat-physical-address`). One site's exit code changed, from 1 to 0: its 10
-  `a11y-aria-valid` failures were all `graphics-symbol` roles. No other exit
-  code changed. Four `fail_ci` rules failed on fewer pages:
+  **Gates.** The runs used `fail_under = 70` and `fail_ci` on the 39
+  changed rules that the previous code also has. One site's exit code
+  changed, from 1 to 0: its 10 `a11y-aria-valid` failures were all
+  `graphics-symbol` roles. No other exit code changed. Four `fail_ci` rules
+  failed on fewer pages:
   - `a11y-aria-valid`: 27 pages on three sites, now 17 on two;
   - `redirect-broken`: 8 pages on one site, now 3;
   - `crawl-canonical-redirect`: 1 page, now 0;
@@ -105,8 +105,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `gate.skipped`. No score crossed `fail_under`. `fail_ci` on
   `social-tags-in-body` changed no gate.
 
-  **Scores.** The overall score rose by 1 on 5 sites and was unchanged on
-  22. Category scores moved both ways:
+  **Scores.** The overall score rose by 1 on 4 sites and was unchanged on
+  23. Category scores moved both ways:
   - `security` rose on 16 sites;
   - `core` fell by 1 or 2 on 12 sites, with no core verdict getting worse,
     because the two canonical notes passed on most pages and no longer count;

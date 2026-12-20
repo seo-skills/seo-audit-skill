@@ -67,6 +67,11 @@ export function crawlWarnings(report: CrawlReport, fetched: number): string[] {
   const pages = (n: number) => `${n} page${n === 1 ? '' : 's'}`;
   if (report.stoppedByDeadline) {
     warnings.push(`The crawl reached its time limit (crawler.max_duration_s) after ${pages(fetched)}; ${pages(left)} still queued were not fetched.`);
+  } else if (report.stoppedByMemory) {
+    warnings.push(
+      `The crawl stopped near the memory limit after ${pages(fetched)}; ${pages(left)} still queued were not fetched. ` +
+        'Lower max_pages, or give Node more memory: NODE_OPTIONS=--max-old-space-size=8192.'
+    );
   } else if (report.abandonedHosts.length > 0) {
     warnings.push(`Gave up on ${report.abandonedHosts.join(', ')} after repeated failures; ${pages(left)} still queued were not fetched.`);
   }

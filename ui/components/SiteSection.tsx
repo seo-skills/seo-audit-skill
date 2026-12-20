@@ -14,6 +14,7 @@ interface CrawlExtras {
   notFetched?: number;
   abandonedHosts?: string[];
   stoppedByDeadline?: boolean;
+  stoppedByMemory?: boolean;
   crawlDelayApplied?: { host: string; delayMs: number } | null;
   startUrlWarning?: string;
 }
@@ -68,6 +69,7 @@ export function SiteSection({ result }: { result: AuditResult }) {
     ...(crawl?.rateLimitedHosts ?? []).map((h) => `${h.host} rate-limited ${h.pages} page${h.pages === 1 ? '' : 's'}; they were not scored.`),
     ...(crawl?.abandonedHosts ?? []).map((host) => `${host} kept failing; the crawl stopped asking it.`),
     crawl?.stoppedByDeadline && 'The crawl reached its time limit and scored the pages it had.',
+    crawl?.stoppedByMemory && 'The crawl stopped near the memory limit and scored the pages it had.',
     crawl?.notFetched ? `${crawl.notFetched} queued page${crawl.notFetched === 1 ? ' was' : 's were'} not fetched.` : null,
   ].filter(Boolean) as string[];
 

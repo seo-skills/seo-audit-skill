@@ -885,7 +885,7 @@ export class Auditor {
       this.runOptions(true, maxPages, concurrency),
       coverage
     );
-    const gaps = coverage.rateLimited + coverage.failed + coverage.notFetched > 0 || report.stoppedByDeadline;
+    const gaps = coverage.rateLimited + coverage.failed + coverage.notFetched > 0 || report.stoppedByDeadline || report.stoppedByMemory === true;
     built.completionState = gaps ? 'completed-with-gaps' : 'completed';
     // A metric, not a rule: shown in reports, changes no score
     const linkScores = computeLinkScores(site);
@@ -908,6 +908,7 @@ export class Auditor {
         notFetched: coverage.notFetched,
         abandonedHosts: report.abandonedHosts,
         stoppedByDeadline: report.stoppedByDeadline,
+        stoppedByMemory: report.stoppedByMemory === true,
         crawlDelayApplied: report.crawlDelay,
         ...(landing?.warning && { startUrlWarning: landing.warning }),
       },

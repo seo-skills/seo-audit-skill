@@ -48,6 +48,7 @@ import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
 import { SCORING_VERSION } from '../scoring.js';
 import { isNotMeasured } from '../rules/define-rule.js';
+import type { AuditResult } from '../types.js';
 import { setUserAgent } from '../crawler/user-agent.js';
 import { getVersion } from '../version.js';
 import { getRuleById } from '../rules/registry.js';
@@ -132,6 +133,12 @@ function stateName(state: RunState): string {
   }
 }
 
+/** Whether a crawl was cut short this way, from `extras.crawl` */
+function crawlStop(result: AuditResult, flag: 'stoppedByDeadline' | 'stoppedByMemory'): boolean {
+  const crawl = result.extras?.['crawl'] as Record<string, unknown> | undefined;
+  return crawl?.[flag] === true;
+}
+
 /** What an agent needs from a finished run, bounded */
 function summarize(outcome: RunOutcome) {
   const result = outcome.result;
@@ -161,6 +168,9 @@ function summarize(outcome: RunOutcome) {
         rateLimited: result.coverage.rateLimited ?? 0,
         failed: result.coverage.failed ?? 0,
         notFetched: result.coverage.notFetched ?? 0,
+        // Why queued pages were not fetched, when the crawl was cut short
+        ...(crawlStop(result, 'stoppedByDeadline') && { stoppedByDeadline: true }),
+        ...(crawlStop(result, 'stoppedByMemory') && { stoppedByMemory: true }),
         ...(result.coverage.loops && { loops: result.coverage.loops }),
         ...(result.coverage.robotsBlocked && {
           robotsBlocked: result.coverage.robotsBlocked,

@@ -251,6 +251,11 @@ export function formatDuration(ms: number): string {
   return `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
 }
 
+/** Said when a crawl stopped starting pages near the heap limit */
+export const MEMORY_STOP_NOTICE =
+  'The crawl stopped near the memory limit and scored the pages it had; pages still queued were not fetched. ' +
+  'Lower max_pages, or give Node more memory: NODE_OPTIONS=--max-old-space-size=8192.';
+
 /**
  * What a crawl could not measure, said once after the run, on stderr.
  *
@@ -265,6 +270,7 @@ export function crawlWarnings(result: AuditResult, minCoverage: number): string[
         rateLimitedHosts?: Array<{ host: string; pages: number; lastRetryAfterS: number | null }>;
         abandonedHosts?: string[];
         stoppedByDeadline?: boolean;
+        stoppedByMemory?: boolean;
         startUrlWarning?: string;
       }
     | undefined;
@@ -282,6 +288,9 @@ export function crawlWarnings(result: AuditResult, minCoverage: number): string[
   }
   if (crawl?.stoppedByDeadline) {
     warnings.push('The crawl reached its time limit; pages still queued were not fetched.');
+  }
+  if (crawl?.stoppedByMemory) {
+    warnings.push(MEMORY_STOP_NOTICE);
   }
   const coverage = result.coverage;
   if (coverage?.sitemapNotChecked) {

@@ -13,6 +13,7 @@ import { netFetch } from '../net/fetch.js';
 import type { UrlFailure, UrlInfo, UrlService } from '../net/url-service.js';
 import { KeyOutcomes } from './key-outcomes.js';
 import { createHash } from 'node:crypto';
+import v8 from 'node:v8';
 import { isNoindex, isNofollow, isPaginatedPage, readCanonical } from '../indexability.js';
 import { shingleText } from '../site/near-duplicates.js';
 import { bodyText as visibleBodyText } from '../rules/content/utils/visible-text.js';
@@ -160,6 +161,12 @@ export interface CrawlerOptions {
    * stop early enough to leave it.
    */
   reservedChecks?: number;
+  /**
+   * Stop starting pages once the used heap passes this share of Node's heap
+   * limit, and return what was fetched, rather than die mid-crawl with
+   * nothing to show. Default {@link HEAP_STOP_RATIO}; 1 or more turns it off.
+   */
+  heapStopRatio?: number;
   /** Told when the crawl waits on a host: a rate limit or a Crawl-delay */
   onWaiting?: (waiting: CrawlWaiting) => void;
   /** Told once, before the first page, when a Crawl-delay applies */
@@ -312,6 +319,8 @@ const ASSUMED_CHECK_MS = 300;
 const MAX_ADAPTIVE_DELAY_MS = 60_000;
 /** Consecutive failed pages (rate-limited or 5xx) before a host is given up */
 export const HOST_FAILURE_LIMIT = 10;
+/** Share of the heap limit past which a crawl stops starting pages */
+export const HEAP_STOP_RATIO = 0.85;
 
 /** What a crawl could not do, for the run summary and the coverage line */
 export interface CrawlReport {
@@ -327,6 +336,8 @@ export interface CrawlReport {
   crawlDelay: CrawlDelayNotice | null;
   /** The crawl stopped at its time limit */
   stoppedByDeadline: boolean;
+  /** The crawl stopped starting pages near the heap limit */
+  stoppedByMemory?: boolean;
   /** URLs that redirect in a loop: fetched, no page to audit */
   loops?: number;
   /** Internal URLs found as links that robots.txt kept the crawl from */
@@ -481,6 +492,7 @@ export class Crawler {
       abandonedHosts: [],
       crawlDelay: null,
       stoppedByDeadline: false,
+      stoppedByMemory: false,
       loops: 0,
       robotsBlocked: 0,
       robotsBlockedSample: [],
@@ -555,6 +567,7 @@ export class Crawler {
       loadRobots: options.loadRobots,
       urlService: options.urlService,
       reservedChecks: options.reservedChecks,
+      heapStopRatio: options.heapStopRatio ?? HEAP_STOP_RATIO,
     };
 
     // Initialize URL filter with provided options
@@ -721,7 +734,7 @@ export class Crawler {
    * Close the report: what was queued and never requested, per-host counts.
    *
    * A link left in the queue is a gap only when something cut the crawl
-   * short: the time limit, or its host given up. A crawl that stopped at its
+   * short: the time limit, the heap limit, or its host given up. A crawl that stopped at its
    * page limit found more links than it had pages to spend, and is complete.
    */
   private finishReport(): void {
@@ -729,7 +742,9 @@ export class Crawler {
     // page replaced no longer stands
     this.report.loops = this.results.filter((page) => page.redirectLoop).length;
     for (const url of [...this.queue, ...this.annotated.filter((entry) => !this.visited.has(entry.key)).map((entry) => entry.form)]) {
-      if (this.report.stoppedByDeadline || this.hosts.get(this.hostOf(url))?.abandoned) this.report.notFetched.push(url);
+      if (this.report.stoppedByDeadline || this.report.stoppedByMemory || this.hosts.get(this.hostOf(url))?.abandoned) {
+        this.report.notFetched.push(url);
+      }
     }
     this.queue = [];
     this.annotated = [];
@@ -777,6 +792,13 @@ export class Crawler {
       // status checks after the page crawl keep their share of the limit
       if (this.options.deadline !== undefined && Date.now() >= this.options.deadline - this.checksReserveMs()) {
         this.report.stoppedByDeadline = true;
+        break;
+      }
+
+      // Near the heap limit: stop starting pages; what was fetched is scored.
+      // The start page is always fetched, so there is something to score
+      if (this.results.length > 0 && this.nearHeapLimit()) {
+        this.report.stoppedByMemory = true;
         break;
       }
 
@@ -834,6 +856,14 @@ export class Crawler {
     this.hostState(this.hostOf(next.url)).inFlight--;
     (next.isNew ? this.queue : this.retryQueue).unshift(next.url);
     this.notifyProgress();
+  }
+
+  /** Whether the used heap has passed the share of the heap limit set by `heapStopRatio` */
+  private nearHeapLimit(): boolean {
+    const ratio = this.options.heapStopRatio ?? HEAP_STOP_RATIO;
+    if (ratio >= 1) return false;
+    const { used_heap_size, heap_size_limit } = v8.getHeapStatistics();
+    return used_heap_size >= heap_size_limit * ratio;
   }
 
   /** Resolve when a page finishes (and may have queued links) or the run is cancelled */

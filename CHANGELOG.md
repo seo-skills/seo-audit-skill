@@ -210,7 +210,11 @@ a model-8 audit as measured differently, not as a regression:
   counted, so files sent without `content-length` (most files over HTTP/2)
   are judged instead of leaving the rule not measured.
 - **`perf-asset-cache-policy`** reads `Expires` (minus `Date`) when there is
-  no `max-age`, so a file with a far-future `Expires` passes.
+  no `max-age`, so a file with a far-future `Expires` passes. A file sent
+  `no-cache` or `no-store` now warns even beside a `max-age` (it passed on
+  the `max-age` before): the browser must ask the server before reusing it,
+  or may not keep it at all. An `Expires` that is not an HTTP-date, such as
+  `0` or `3600`, counts as already expired.
 - **`js-failed-requests`** and the three `redirect-resource-*` rules keep
   their verdicts; details give the render's full count of failed requests,
   and a pass says when resources past the 500-row cap were not inspected.

@@ -36,7 +36,7 @@ reading. Only render runs can change, and the rules below warn at most, so a
 | `perf-http2` | Warned when the page had no `alt-svc` header | Warns only when one origin serves 6 or more of the site's own static files over HTTP/1.1 | Most render runs pass it where they used to warn. Without a render it is still not measured and listed in `gate.skipped` |
 | `perf-minify-css`, `perf-minify-js` | Flagged external files over 2 KB without `.min.` in the URL | Judge external files from their own text: removable comments and whitespace over 10% (scripts) or 5% (stylesheets) of the file, and over 2 KiB of the bytes it took to download | The warning moves to the files that are really unminified |
 | `perf-asset-compression` | Not measured for files sent without `content-length` (most files over HTTP/2) | Sizes files by what the browser decoded | Files that were left unjudged are judged |
-| `perf-asset-cache-policy` | Read `max-age` only | Also reads `Expires` (minus `Date`) when there is no `max-age` | A file with a far-future `Expires` passes |
+| `perf-asset-cache-policy` | Read `max-age` only, also beside `no-cache` or `no-store` | Also reads `Expires` (minus `Date`) when there is no `max-age`; `no-cache` or `no-store` count as no lifetime even beside a `max-age`, and an `Expires` that is not an HTTP-date as already expired | A file with a far-future `Expires` passes; a file sent `no-cache, max-age=86400` now warns |
 
 `js-failed-requests` and the three `redirect-resource-*` rules keep their
 verdicts. Their details now give the render's full count of failed

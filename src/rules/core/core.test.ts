@@ -109,6 +109,32 @@ describe('Core SEO Rules', () => {
       expect((await canonicalConflictingRule.run(relative('/page2'))).status).toBe('fail');
     });
 
+    it('resolves the HTML canonical against the base URL and the header against the URL that served the page', async () => {
+      const cases = [
+        // Requested as /old, served from /new/
+        { url: 'https://example.com/old', finalUrl: 'https://example.com/new/', base: '', link: 'https://example.com/new/page' },
+        // A <base href> moves the element's base, not the header's
+        { url: 'https://example.com/a/b', baseUrl: 'https://example.com/en/', base: '<base href="/en/">', link: 'https://example.com/en/page' },
+      ];
+      for (const { base, link, ...urls } of cases) {
+        const context = createTestContext(`<html><head>${base}<link rel="canonical" href="page"></head></html>`, {
+          ...urls,
+          headers: { link: `<${link}>; rel="canonical"` },
+        });
+        expect((await canonicalConflictingRule.run(context)).status, urls.url).toBe('pass');
+        expect((await canonicalHeaderRule.run(context)).status, urls.url).toBe('pass');
+      }
+
+      // A relative header target resolves against the final URL, not <base href>
+      const header = createTestContext('<html><head><base href="/en/"><link rel="canonical" href="https://example.com/x/page"></head></html>', {
+        url: 'https://example.com/old',
+        finalUrl: 'https://example.com/x/',
+        baseUrl: 'https://example.com/en/',
+        headers: { link: '<page>; rel="canonical"' },
+      });
+      expect((await canonicalConflictingRule.run(header)).status).toBe('pass');
+    });
+
     it('core-canonical-header only notes it, as an advisory warning', async () => {
       expect(canonicalHeaderRule.advisory).toBe(true);
       const result = await canonicalHeaderRule.run(conflict());

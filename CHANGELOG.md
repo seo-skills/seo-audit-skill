@@ -107,8 +107,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   crawl reached through a redirect to another host. Relative
   links, images, canonicals, hreflang and pagination URLs resolve against the
   final URL and the page's `<base href>`; links a `<base href>` on another
-  origin resolves are external. Rules about the URL itself (`url-*`) still
-  read the URL that was requested.
+  origin resolves are external. `core-canonical-conflicting` and
+  `core-canonical-header` resolve the canonical element that way and the
+  `Link` header against the final URL, so a relative canonical on a
+  redirected page no longer conflicts with a header naming the same URL.
+  Rules about the URL itself (`url-*`) still read the URL that was requested.
 - **robots.txt is read once per run**, from the origin the crawl settles on,
   and every reader shares that answer. A 429 is retried honouring
   `Retry-After`; a 4xx other than 429 means no robots.txt. The checks that

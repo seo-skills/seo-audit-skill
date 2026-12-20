@@ -1,4 +1,4 @@
-import type { ChildProcess } from 'node:child_process';
+import { spawnSync, type ChildProcess } from 'node:child_process';
 import { subscribe, unsubscribe } from 'node:diagnostics_channel';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -161,13 +161,12 @@ export async function closeBrowser(timeoutMs = BROWSER_CLOSE_TIMEOUT_MS): Promis
 /**
  * End a browser whose close() did not return in time.
  *
- * Kills the browser if it is still running. Playwright starts it as the leader
- * of its own process group on POSIX, so the group kill takes its renderers
- * with it, as Playwright's own forced close does. Then destroys this process's
- * ends of the browser's pipes: a helper outside the group can hold the other
- * ends for minutes, and while ours are open Playwright's close keeps waiting
- * and the Node process cannot exit. Once they are closed Playwright's close
- * finishes on its own, temporary profile clean-up included.
+ * Kills the browser and the processes it started, if it is still running (see
+ * `killBrowserTree`). Then destroys this process's ends of the browser's
+ * pipes: a helper outside the browser's process tree can hold the other ends
+ * for minutes, and while ours are open Playwright's close keeps waiting and the
+ * Node process cannot exit. Once they are closed Playwright's close finishes
+ * on its own, temporary profile clean-up included.
  *
  * Without the process (the diagnostics channel did not report it, or reported
  * two; see `tryLaunch`), the run still finishes; only the exit can be held up
@@ -177,14 +176,36 @@ function endBrowserProcess(child: ChildProcess | undefined): void {
   if (!child) return;
   // Not reaped yet, so the pid still belongs to this browser
   if (child.pid !== undefined && child.exitCode === null && child.signalCode === null) {
-    try {
-      if (process.platform === 'win32') child.kill('SIGKILL');
-      else process.kill(-child.pid, 'SIGKILL');
-    } catch {
-      // Exited in the meantime
-    }
+    killBrowserTree(child, child.pid);
   }
   for (const stream of child.stdio) stream?.destroy();
+}
+
+/**
+ * Kill a browser together with its renderers and other child processes, as
+ * Playwright's own forced close does.
+ *
+ * On POSIX Playwright starts the browser as the leader of its own process
+ * group, so one signal to the group ends them all. Windows has no process
+ * groups and a kill() ends the browser alone, leaving its children running
+ * with the pipes they inherited, so `taskkill /T /F` ends the whole tree
+ * there. If taskkill cannot be run, the browser is killed alone.
+ */
+function killBrowserTree(child: ChildProcess, pid: number): void {
+  try {
+    if (process.platform !== 'win32') {
+      process.kill(-pid, 'SIGKILL');
+      return;
+    }
+    const taskkill = spawnSync('taskkill', ['/pid', String(pid), '/T', '/F'], {
+      stdio: 'ignore',
+      windowsHide: true,
+      timeout: 5_000,
+    });
+    if (taskkill.error) child.kill('SIGKILL');
+  } catch {
+    // Exited in the meantime
+  }
 }
 
 /**

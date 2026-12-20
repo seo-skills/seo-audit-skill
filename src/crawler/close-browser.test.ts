@@ -9,6 +9,16 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 const launch = vi.hoisted(() => vi.fn());
 vi.mock('playwright', () => ({ chromium: { launch } }));
 
+// Only `taskkill`, which ends a process tree on Windows, is faked; every other
+// child, the fake browsers included, is real
+const taskkill = vi.hoisted(() => vi.fn());
+vi.mock('node:child_process', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:child_process')>();
+  const spawnSync = (command: string, ...rest: unknown[]): unknown =>
+    command === 'taskkill' ? taskkill(command, ...rest) : (actual.spawnSync as (...args: unknown[]) => unknown)(command, ...rest);
+  return { ...actual, spawnSync };
+});
+
 import { closeBrowser, initBrowser } from './playwright-fetcher.js';
 
 /** Runs until killed */
@@ -179,5 +189,65 @@ describe.skipIf(process.platform === 'win32')('closeBrowser', () => {
     await closeFinished;
     // No pipe left to keep the event loop, so the process can exit
     expect(pipeHandles()).toBe(pipesBefore);
+  });
+});
+
+// Windows has no process groups. The platform is pretended, the fake browser
+// is still a POSIX process, so these run where the tests above do.
+describe.skipIf(process.platform === 'win32')('closeBrowser on Windows', () => {
+  /** Run `fn` with `process.platform` reading win32 */
+  async function onWindows<T>(fn: () => Promise<T>): Promise<T> {
+    const platform = Object.getOwnPropertyDescriptor(process, 'platform')!;
+    Object.defineProperty(process, 'platform', { ...platform, value: 'win32' });
+    try {
+      return await fn();
+    } finally {
+      Object.defineProperty(process, 'platform', platform);
+    }
+  }
+
+  /** A browser whose close() never settles */
+  async function stalledBrowser(): Promise<{ child: ChildProcess; closed: Promise<unknown> }> {
+    let child!: ChildProcess;
+    let closed!: Promise<unknown>;
+    launch.mockImplementation(async () => {
+      child = startFakeBrowser(KEEP_RUNNING);
+      closed = once(child, 'close');
+      await once(child, 'spawn');
+      return { close: () => new Promise(() => {}) };
+    });
+    await initBrowser();
+    return { child, closed };
+  }
+
+  afterEach(() => {
+    taskkill.mockReset();
+  });
+
+  it('ends the browser and every process it started with taskkill /T, then releases its pipes', async () => {
+    taskkill.mockReturnValue({ status: 0, signal: null, output: [], pid: 1, stdout: null, stderr: null });
+    const { child, closed } = await stalledBrowser();
+    try {
+      await onWindows(() => closeBrowser(200));
+
+      expect(taskkill).toHaveBeenCalledTimes(1);
+      expect(taskkill.mock.calls[0]!.slice(0, 2)).toEqual(['taskkill', ['/pid', String(child.pid), '/T', '/F']]);
+      // taskkill was the only kill: no process group signal, no kill() of the browser alone
+      expect(isRunning(child.pid!)).toBe(true);
+      expect(child.stdio.every((stream) => !stream || stream.destroyed)).toBe(true);
+    } finally {
+      child.kill('SIGKILL');
+      await closed;
+    }
+  });
+
+  it('ends the browser alone when taskkill cannot be run', async () => {
+    taskkill.mockReturnValue({ error: Object.assign(new Error('spawnSync taskkill ENOENT'), { code: 'ENOENT' }) });
+    const { child, closed } = await stalledBrowser();
+    await onWindows(() => closeBrowser(200));
+
+    expect(taskkill).toHaveBeenCalledTimes(1);
+    expect(await exitSignal(child)).toBe('SIGKILL');
+    await closed;
   });
 });

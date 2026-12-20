@@ -118,6 +118,37 @@ describe.skipIf(process.platform === 'win32')('closeBrowser', () => {
     expect(child.stdio.every((stream) => !stream || stream.destroyed)).toBe(true);
   });
 
+  it('ends no process when another browser was started during the launch, since either could be ours', async () => {
+    // A program using this library could launch its own Playwright browser at
+    // the same moment: two children with `--remote-debugging-pipe`
+    let ours!: ChildProcess;
+    let theirs!: ChildProcess;
+    let bothClosed!: Promise<unknown>;
+    launch.mockImplementation(async () => {
+      theirs = startFakeBrowser(KEEP_RUNNING);
+      ours = startFakeBrowser(KEEP_RUNNING);
+      bothClosed = Promise.all([once(theirs, 'close'), once(ours, 'close')]);
+      await Promise.all([once(theirs, 'spawn'), once(ours, 'spawn')]);
+      return { close: () => new Promise(() => {}) };
+    });
+
+    await initBrowser();
+    try {
+      const start = Date.now();
+      await closeBrowser(200);
+
+      expect(Date.now() - start).toBeLessThan(2_000);
+      expect(isRunning(theirs.pid!)).toBe(true);
+      expect(isRunning(ours.pid!)).toBe(true);
+      expect(theirs.stdio.some((stream) => stream && !stream.destroyed)).toBe(true);
+    } finally {
+      // Gone, pipes included, before the next test counts pipe handles
+      theirs.kill('SIGKILL');
+      ours.kill('SIGKILL');
+      await bothClosed;
+    }
+  });
+
   it('finishes when a helper outside the process group keeps the pipes open', async () => {
     const pipesBefore = pipeHandles();
     let child!: ChildProcess;

@@ -51,6 +51,12 @@ const browserProcesses = new WeakMap<Browser, ChildProcess>();
  * is taken from Node's `child_process` diagnostics channel, which reports each
  * child as it is created. The browser is the child started with
  * `--remote-debugging-pipe`, the transport Playwright uses for every launch.
+ *
+ * The channel reports every child of this process, so a program using this
+ * library that launches its own browser at the same moment adds a second
+ * match. Then neither is kept, since ending the wrong one would kill that
+ * program's browser; a close that stalls is still bounded (see
+ * `endBrowserProcess`).
  */
 async function tryLaunch(options: Parameters<typeof chromium.launch>[0]): Promise<Browser> {
   const spawned: ChildProcess[] = [];
@@ -60,8 +66,8 @@ async function tryLaunch(options: Parameters<typeof chromium.launch>[0]): Promis
   subscribe('child_process', onSpawn);
   try {
     const browser = await chromium.launch(options);
-    const child = spawned.find((spawn) => spawn.spawnargs.includes('--remote-debugging-pipe'));
-    if (child) browserProcesses.set(browser, child);
+    const browsers = spawned.filter((spawn) => spawn.spawnargs.includes('--remote-debugging-pipe'));
+    if (browsers.length === 1) browserProcesses.set(browser, browsers[0]!);
     return browser;
   } finally {
     unsubscribe('child_process', onSpawn);
@@ -163,8 +169,9 @@ export async function closeBrowser(timeoutMs = BROWSER_CLOSE_TIMEOUT_MS): Promis
  * and the Node process cannot exit. Once they are closed Playwright's close
  * finishes on its own, temporary profile clean-up included.
  *
- * Without the process (the diagnostics channel did not report it), the run
- * still finishes; only the exit can be held up until the helpers let go.
+ * Without the process (the diagnostics channel did not report it, or reported
+ * two; see `tryLaunch`), the run still finishes; only the exit can be held up
+ * until the helpers let go.
  */
 function endBrowserProcess(child: ChildProcess | undefined): void {
   if (!child) return;

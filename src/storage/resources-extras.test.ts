@@ -29,14 +29,21 @@ function ledger(): ResourceLedger {
   };
 }
 
-/** A file every resource rule would report: redirected, 404, uncompressed, uncached, private, HTTP/1.1 */
+/**
+ * A file every resource rule would report: redirected twice, over 2 MB,
+ * uncompressed, uncached, private, and HTTP/1.1 (when its origin serves the
+ * page six such files)
+ */
 function flaggedFile(url: string): AssetInfo {
   return {
     url,
     resourceType: 'script',
     statusCode: 200,
     headers: { 'cache-control': 'private' },
-    redirectChain: [{ url: url.replace('https:', 'http:'), statusCode: 301 }],
+    redirectChain: [
+      { url: url.replace('https:', 'http:'), statusCode: 301 },
+      { url: url.replace('https://', 'https://www.'), statusCode: 301 },
+    ],
     redirectLoop: false,
     transferBytes: 3_000_000,
     decodedBytes: 3_000_000,
@@ -86,7 +93,8 @@ describe('the stored resource summary', () => {
 
   it('saves and reads back a single page summary, and the LLM report shows it', () => {
     const file = flaggedFile('https://example.com/app.js');
-    const summary = summarizeResources([{ url: 'https://example.com/', ledger: ledger(), assets: [file] }])!;
+    const others = Array.from({ length: 5 }, (_, i) => flaggedFile(`https://example.com/chunk-${i}.js`));
+    const summary = summarizeResources([{ url: 'https://example.com/', ledger: ledger(), assets: [file, ...others] }])!;
     const { db } = open();
     const saved = saveAuditToDatabase(auditWith(summary), { db });
     const detail = getAuditDetail(db, saved.auditId)!;
@@ -95,7 +103,7 @@ describe('the stored resource summary', () => {
     const report = renderLlmReport(detail.result);
     expect(report).toContain('<resources pages="1" requests="40" transfer-kib="1953" decoded-kib="4883" failed="2">');
     expect(report).toContain('<by-type>script 977 KiB in 20</by-type>');
-    expect(report).toMatch(/<flagged-files count="1">.*https:\/\/example\.com\/app\.js \[redirected, over-2mb, uncompressed, short-cache, private-cache, http1\]/s);
+    expect(report).toMatch(/<flagged-files count="6">.*https:\/\/example\.com\/app\.js \[redirected, over-2mb, uncompressed, short-cache, private-cache, http1\]/s);
   });
 
   it('an audit without a render stores no summary', () => {

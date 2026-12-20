@@ -1,24 +1,9 @@
 import type { AssetInfo, AuditContext, ResourceLedger } from '../../types.js';
 import { defineRule, pass, warn, notMeasured, RENDER_NOT_REQUESTED } from '../define-rule.js';
-import { sameSite, STATIC_TYPES } from '../../site/resources.js';
-
-/**
- * An origin serving this many of the page's own static files over HTTP/1.x
- * is worth moving to HTTP/2 or HTTP/3, which carry them all on one
- * connection. The count, and leaving out localhost and other sites' files,
- * follow Chrome DevTools' "Modern HTTP" performance insight
- * (devtools-frontend, front_end/models/trace/insights/ModernHTTP.ts).
- */
-const MIN_FILES_PER_ORIGIN = 6;
+import { isHttp1, MIN_HTTP1_FILES_PER_ORIGIN as MIN_FILES_PER_ORIGIN, ownStaticFiles, slowHttp1Origins } from '../../site/resources.js';
 
 /** How many origins to name in the message */
 const MAX_LISTED = 3;
-
-const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
-
-function isHttp1(protocol: string | undefined): boolean {
-  return protocol === 'http/1.1' || protocol === 'http/1.0';
-}
 
 /**
  * Judge the protocols the render's files arrived over.
@@ -28,22 +13,13 @@ function isHttp1(protocol: string | undefined): boolean {
  * @param ledger - The ledger, for the document's own protocol
  */
 function judgeProtocols(pageUrl: string, assets: AssetInfo[], ledger: ResourceLedger) {
-  const ownStatic = assets.filter(
-    (a) => STATIC_TYPES.has(a.resourceType) && a.protocol !== undefined && sameSite(a.url, pageUrl)
-  );
+  // The threshold, and leaving out localhost and other sites' files, are
+  // explained with `MIN_HTTP1_FILES_PER_ORIGIN` in site/resources.ts
+  const ownStatic = ownStaticFiles(pageUrl, assets);
   const protocols: Record<string, number> = {};
   for (const asset of ownStatic) protocols[asset.protocol!] = (protocols[asset.protocol!] ?? 0) + 1;
 
-  const http1ByOrigin = new Map<string, number>();
-  for (const asset of ownStatic) {
-    if (!isHttp1(asset.protocol)) continue;
-    const url = new URL(asset.url);
-    if (LOCAL_HOSTS.has(url.hostname)) continue;
-    http1ByOrigin.set(url.origin, (http1ByOrigin.get(url.origin) ?? 0) + 1);
-  }
-  const slow = [...http1ByOrigin.entries()]
-    .filter(([, count]) => count >= MIN_FILES_PER_ORIGIN)
-    .sort((a, b) => b[1] - a[1]);
+  const slow = [...slowHttp1Origins(pageUrl, assets).entries()].sort((a, b) => b[1] - a[1]);
 
   const documentProtocol = ledger.document?.protocol;
   const details: Record<string, unknown> = {

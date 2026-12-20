@@ -5,6 +5,7 @@ import {
   isPrivateCache,
   resourceFlags,
   sameSite,
+  slowHttp1Origins,
   summarizeResources,
   STORED_URL_CHARS,
   type ResourcePage,
@@ -93,12 +94,47 @@ describe('resourceFlags', () => {
       asset({
         url: 'https://example.com/huge.js',
         decodedBytes: 3 * 1024 * 1024,
+        transferBytes: 3 * 1024 * 1024 + 300,
         protocol: 'http/1.1',
         headers: { 'cache-control': 'private' },
-        redirectChain: [{ url: 'http://example.com/huge.js', statusCode: 301 }],
-      })
+        redirectChain: [
+          { url: 'http://example.com/huge.js', statusCode: 301 },
+          { url: 'https://www.example.com/huge.js', statusCode: 301 },
+        ],
+      }),
+      new Set(['https://example.com'])
     );
     expect(flags.sort()).toEqual(['http1', 'over-2mb', 'private-cache', 'redirected', 'short-cache', 'uncompressed']);
+  });
+
+  it('flags HTTP/1.1 only on an origin perf-http2 reports', () => {
+    const served = (url: string) => asset({ url, protocol: 'http/1.1', headers: { 'cache-control': 'max-age=86400', 'content-encoding': 'br' } });
+    const six = Array.from({ length: 6 }, (_, i) => served(`https://static.example.com/${i}.js`));
+    const pageUrl = 'https://www.example.com/';
+    expect([...slowHttp1Origins(pageUrl, six).entries()]).toEqual([['https://static.example.com', 6]]);
+    // Five files, another site's files, and localhost: perf-http2 passes them
+    expect(slowHttp1Origins(pageUrl, six.slice(1)).size).toBe(0);
+    expect(slowHttp1Origins('https://www.other.net/', six).size).toBe(0);
+    const local = Array.from({ length: 7 }, (_, i) => served(`http://localhost:8080/${i}.js`));
+    expect(slowHttp1Origins('http://localhost:8080/', local).size).toBe(0);
+
+    expect(resourceFlags(six[0], new Set(slowHttp1Origins(pageUrl, six).keys()))).toEqual(['http1']);
+    expect(resourceFlags(six[0], new Set(slowHttp1Origins(pageUrl, six.slice(1)).keys()))).toEqual([]);
+  });
+
+  it('flags a redirect chain of two hops or a loop, not a single hop', () => {
+    const cached = { 'cache-control': 'max-age=86400' };
+    const hop = { url: 'http://example.com/a.js', statusCode: 301 };
+    expect(resourceFlags(asset({ headers: cached, redirectChain: [hop] }))).toEqual([]);
+    expect(resourceFlags(asset({ headers: cached, redirectChain: [hop, hop] }))).toEqual(['redirected']);
+    expect(resourceFlags(asset({ statusCode: 302, redirectChain: [hop], redirectLoop: true }))).toEqual(['redirected']);
+  });
+
+  it('holds only delivered files the network count saw to the 2 MB limit, as perf-download-weight does', () => {
+    const big = { decodedBytes: 3 * 1024 * 1024, headers: { 'cache-control': 'max-age=86400', 'content-encoding': 'br' } };
+    expect(resourceFlags(asset({ ...big, transferBytes: 900_000 }))).toEqual(['over-2mb']);
+    // A row from a worker or a frame on another site has no transfer size or protocol
+    expect(resourceFlags(asset(big))).toEqual([]);
   });
 
   it('flags nothing on a well-served file', () => {

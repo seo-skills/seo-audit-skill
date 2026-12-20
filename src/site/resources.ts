@@ -123,6 +123,48 @@ export function sameSite(a: string, b: string): boolean {
 }
 
 /**
+ * An origin serving this many of the page's own static files over HTTP/1.x
+ * is worth moving to HTTP/2 or HTTP/3, which carry them all on one
+ * connection. The count, and leaving out localhost and other sites' files,
+ * follow Chrome DevTools' "Modern HTTP" performance insight
+ * (devtools-frontend, front_end/models/trace/insights/ModernHTTP.ts).
+ */
+export const MIN_HTTP1_FILES_PER_ORIGIN = 6;
+
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+
+export function isHttp1(protocol: string | undefined): boolean {
+  return protocol === 'http/1.1' || protocol === 'http/1.0';
+}
+
+/** The page's own static files whose protocol the render reported */
+export function ownStaticFiles(pageUrl: string, assets: AssetInfo[]): AssetInfo[] {
+  return assets.filter((a) => STATIC_TYPES.has(a.resourceType) && a.protocol !== undefined && sameSite(a.url, pageUrl));
+}
+
+/**
+ * The origins `perf-http2` reports: each serves the page
+ * `MIN_HTTP1_FILES_PER_ORIGIN` or more of its own static files over HTTP/1.x
+ * and is not a local host. Mapped to how many files each served.
+ *
+ * @param pageUrl - The audited page, to tell its own files from other sites'
+ * @param assets - The page's rows
+ */
+export function slowHttp1Origins(pageUrl: string, assets: AssetInfo[]): Map<string, number> {
+  const byOrigin = new Map<string, number>();
+  for (const asset of ownStaticFiles(pageUrl, assets)) {
+    if (!isHttp1(asset.protocol)) continue;
+    const url = new URL(asset.url);
+    if (LOCAL_HOSTS.has(url.hostname)) continue;
+    byOrigin.set(url.origin, (byOrigin.get(url.origin) ?? 0) + 1);
+  }
+  for (const [origin, count] of byOrigin) {
+    if (count < MIN_HTTP1_FILES_PER_ORIGIN) byOrigin.delete(origin);
+  }
+  return byOrigin;
+}
+
+/**
  * What a rule reading the ledger's rows says about the rows past the cap:
  * they were counted, not inspected, so a pass covers only the rest.
  *
@@ -167,27 +209,39 @@ export type ResourceFlag =
  * What the resource rules would report about one file.
  *
  * @param asset - One row of the page's ledger
+ * @param slowOrigins - The page's origins `perf-http2` reports (`slowHttp1Origins`)
  * @param now - When the render ran
  */
-export function resourceFlags(asset: AssetInfo, now?: number): ResourceFlag[] {
+export function resourceFlags(asset: AssetInfo, slowOrigins: ReadonlySet<string> = new Set(), now?: number): ResourceFlag[] {
   const flags: ResourceFlag[] = [];
   if (asset.statusCode >= 400) flags.push('error-status');
-  if (asset.redirectChain.length > 0) flags.push('redirected');
+  // As the redirect rules report: a chain of two hops or more, or a loop
+  if (asset.redirectLoop || asset.redirectChain.length >= 2) flags.push('redirected');
   const size = decodedSize(asset);
-  if (GOOGLEBOT_LIMITED_TYPES.has(asset.resourceType) && size !== null && size > GOOGLEBOT_FILE_LIMIT_BYTES) {
-    flags.push('over-2mb');
-  }
   if (isSuccess(asset)) {
+    // As perf-download-weight judges: delivered files the network count saw
+    if (GOOGLEBOT_LIMITED_TYPES.has(asset.resourceType) && seenByLedger(asset) && size !== null && size > GOOGLEBOT_FILE_LIMIT_BYTES) {
+      flags.push('over-2mb');
+    }
     if (isTextAsset(asset) && !isCompressed(asset) && size !== null && size > MIN_COMPRESSIBLE_BYTES) {
       flags.push('uncompressed');
     }
     if (STATIC_TYPES.has(asset.resourceType)) {
       if (cacheLifetimeSeconds(asset, now) < MIN_CACHE_LIFETIME_SECONDS) flags.push('short-cache');
       if (isPrivateCache(asset)) flags.push('private-cache');
-      if (asset.protocol === 'http/1.1' || asset.protocol === 'http/1.0') flags.push('http1');
     }
   }
+  // One of the files perf-http2 counted against an origin it reports
+  if (STATIC_TYPES.has(asset.resourceType) && isHttp1(asset.protocol) && slowOrigins.has(originOf(asset.url))) flags.push('http1');
   return flags;
+}
+
+function originOf(url: string): string {
+  try {
+    return new URL(url).origin;
+  } catch {
+    return '';
+  }
 }
 
 /** One page's render, as the summary reads it */
@@ -318,6 +372,9 @@ export function summarizeResources(
   // or did not fit, so a file many pages load is counted once either way
   const byUrl = new Map<string, StoredFlaggedResource | null>();
   for (const page of measured) {
+    // Judged per page, as perf-http2 judges it; a file many pages load takes
+    // the verdict of the first page that loaded it
+    const slowOrigins = new Set(slowHttp1Origins(page.url, page.assets ?? []).keys());
     // A page can list one file twice (a preload, then its use): count the page once
     const onThisPage = new Set<string>();
     for (const asset of page.assets ?? []) {
@@ -326,7 +383,7 @@ export function summarizeResources(
       const known = byUrl.get(asset.url);
       if (known) known.pages++;
       if (known !== undefined) continue;
-      const flags = resourceFlags(asset, options.now);
+      const flags = resourceFlags(asset, slowOrigins, options.now);
       if (flags.length === 0) {
         byUrl.set(asset.url, null);
         continue;

@@ -39,6 +39,7 @@ export const externalLinksSecurityRule = defineRule({
   category: 'security',
   weight: 3,
   advisory: true,
+  informational: true,
   run: (context: AuditContext) => {
     const { $ } = context;
     // The page's own host is the one that served it; hrefs resolve against its base

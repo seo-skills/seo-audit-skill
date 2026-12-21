@@ -34,6 +34,7 @@ export const inlineCssSizeRule = defineRule({
   category: 'perf',
   weight: 5,
   advisory: true,
+  informational: true,
   run: (context: AuditContext) => {
     const { $ } = context;
     let totalBytes = 0;

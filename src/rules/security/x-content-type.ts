@@ -19,6 +19,7 @@ export const xContentTypeRule = defineRule({
   category: 'security',
   weight: 4,
   advisory: true,
+  informational: true,
   run: (context: AuditContext) => {
     const { headers, url } = context;
 

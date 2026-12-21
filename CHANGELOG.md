@@ -421,6 +421,13 @@ inside existing rules' `details`:
   the images, title, h1, lang and meta refresh rules, and
   `a11y-form-multiple-labels` and `a11y-identical-links-purpose` (whose axe
   rules only ever ask for a manual review) keep their own verdict.
+- **The rules this release makes advisory are notes for good:**
+  `core-title-length`, `core-description-length`, `perf-js-file-size`,
+  `perf-inline-css-size`, `security-x-content-type-options`,
+  `security-x-frame-options` and `security-external-links`. `explain`, the
+  dashboard and the desktop app say they are never counted in the score,
+  not that they are "not counted yet", which is the wording of a new check
+  waiting to be promoted.
 
 - **Measured on 8 recorded sites with renders, 80 pages, against 11.0.** The sites were
   WordPress, Shopify, Next.js and documentation sites, plus Arabic, Japanese

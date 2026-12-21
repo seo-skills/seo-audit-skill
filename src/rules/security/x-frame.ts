@@ -64,6 +64,7 @@ export const xFrameRule = defineRule({
   category: 'security',
   weight: 5,
   advisory: true,
+  informational: true,
   run: (context: AuditContext) => {
     const { headers, url } = context;
 

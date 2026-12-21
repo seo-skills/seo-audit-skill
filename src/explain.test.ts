@@ -74,7 +74,21 @@ describe('advisory rules that stay notes', () => {
     return out.join('\n');
   };
 
-  it.each(['core-canonical-loop', 'core-canonical-header'])('%s is explained as a note, never as waiting for promotion', async (ruleId) => {
+  // Advisory by design: a hint whose threshold no search engine sets, or a
+  // header browsers already default, never waits to be promoted
+  const NOTES = [
+    'core-canonical-header',
+    'core-canonical-loop',
+    'core-description-length',
+    'core-title-length',
+    'perf-inline-css-size',
+    'perf-js-file-size',
+    'security-external-links',
+    'security-x-content-type-options',
+    'security-x-frame-options',
+  ];
+
+  it.each(NOTES)('%s is explained as a note, never as waiting for promotion', async (ruleId) => {
     const text = await printed(ruleId);
     expect(text).toContain('Advisory: a note, reported and never counted in the score');
     expect(text).not.toMatch(/once promoted|score yet/);
@@ -88,11 +102,8 @@ describe('advisory rules that stay notes', () => {
     expect(text).toContain('once promoted. Advisory: reported, not counted in the score yet');
   });
 
-  it('only those two rules are notes for good', () => {
-    expect(getAllRules().filter((rule) => rule.informational).map((rule) => rule.id).sort()).toEqual([
-      'core-canonical-header',
-      'core-canonical-loop',
-    ]);
+  it('only those rules are notes for good', () => {
+    expect(getAllRules().filter((rule) => rule.informational).map((rule) => rule.id).sort()).toEqual(NOTES);
   });
 
   it('reaches the dashboard and desktop chips through the rule metadata', () => {

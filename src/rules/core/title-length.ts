@@ -57,6 +57,7 @@ export const titleLengthRule = defineRule({
   category: 'core',
   weight: 1,
   advisory: true,
+  informational: true,
   run: async (context: AuditContext) => {
     const { $ } = context;
     const titleElement = $(DOCUMENT_TITLE);

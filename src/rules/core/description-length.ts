@@ -36,6 +36,7 @@ export const descriptionLengthRule = defineRule({
   category: 'core',
   weight: 1,
   advisory: true,
+  informational: true,
   options: {
     min_length: { type: 'number', default: MIN_LENGTH, min: 0, max: 1000, description: 'Shortest description that passes, in characters (0: no minimum)' },
     max_length: { type: 'number', default: MAX_LENGTH, min: 1, max: 1000, description: 'Longest description that passes, in characters' },

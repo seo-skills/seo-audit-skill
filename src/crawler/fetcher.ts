@@ -376,10 +376,10 @@ interface LinkExtractionResult {
  * Extract links from parsed HTML
  * @param $ - Cheerio instance
  * @param baseUrl - What relative links resolve against: the final URL with `<base href>` applied
- * @param originHost - The hostname a link must have to count as internal: the crawl's, or the page's own
+ * @param internalHosts - The hostnames a link must have to count as internal (see `createAuditContext`)
  * @returns Object with valid links and invalid links
  */
-function extractLinks($: CheerioAPI, baseUrl: string, originHost: string): LinkExtractionResult {
+function extractLinks($: CheerioAPI, baseUrl: string, internalHosts: ReadonlySet<string>): LinkExtractionResult {
   const links: LinkInfo[] = [];
   const invalidLinks: InvalidLinkInfo[] = [];
 
@@ -419,7 +419,7 @@ function extractLinks($: CheerioAPI, baseUrl: string, originHost: string): LinkE
       const normalizedHref = resolvedUrl.href;
 
       // Determine if internal: against the site, not wherever <base> points
-      const isInternal = resolvedUrl.hostname === originHost;
+      const isInternal = internalHosts.has(resolvedUrl.hostname);
 
       // Check for nofollow
       const rel = $el.attr('rel') || '';
@@ -758,6 +758,21 @@ export interface AuditContextOptions {
   originHost?: string;
 }
 
+/** A URL's hostname, or '' when it does not parse */
+function hostnameOf(url: string): string {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return '';
+  }
+}
+
+/** Whether two hostnames are one name and its `www.` form (a trailing dot ignored) */
+function wwwTwins(a: string, b: string): boolean {
+  const bare = (host: string) => host.toLowerCase().replace(/\.$/, '').replace(/^www\./, '');
+  return a !== '' && b !== '' && bare(a) === bare(b);
+}
+
 /**
  * Build full AuditContext from fetch result
  * @param url - The URL that was fetched (the requested URL)
@@ -784,7 +799,14 @@ export function createAuditContext(
       originHost = '';
     }
   }
-  const { links, invalidLinks } = extractLinks($, baseUrl, originHost);
+  // Internal links are on the crawl's host, or the page's own. A page that
+  // redirected to that host's `www.` form or bare name is still the site's,
+  // so links to its own host count too, as when they resolved against the
+  // requested URL
+  const internalHosts = new Set([originHost]);
+  const servedHost = hostnameOf(finalUrl);
+  if (servedHost && servedHost !== originHost && wwwTwins(servedHost, originHost)) internalHosts.add(servedHost);
+  const { links, invalidLinks } = extractLinks($, baseUrl, internalHosts);
   const specialLinks = extractSpecialLinks($);
 
   return {

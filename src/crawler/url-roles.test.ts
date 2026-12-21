@@ -61,6 +61,24 @@ describe('a page context keeps each URL in its role', () => {
     ]);
   });
 
+  it("counts links to the page's own host as internal when it redirected to the crawl's www. twin", () => {
+    // A crawl of example.com; this linked page redirected to www.example.com
+    const html = '<a href="/">home</a><a href="https://www.example.com/x">x</a><a href="https://example.com/y">y</a><a href="https://other.example/z">z</a>';
+    const context = createAuditContext('https://example.com/to-www', fetched(html, 'https://www.example.com/c'), {}, { originHost: 'example.com' });
+    expect(context.links.map((l) => [l.href, l.isInternal])).toEqual([
+      ['https://www.example.com/', true],
+      ['https://www.example.com/x', true],
+      ['https://example.com/y', true],
+      ['https://other.example/z', false],
+    ]);
+    // A page served on the crawl's own host still treats the twin as another host, as before
+    const plain = createAuditContext('https://example.com/a', fetched('<a href="https://www.example.com/x">x</a>'), {}, { originHost: 'example.com' });
+    expect(plain.links.map((l) => l.isInternal)).toEqual([false]);
+    // A redirect to another site keeps its links external
+    const away = createAuditContext('https://example.com/out', fetched('<a href="/">home</a>', 'https://example.org/'), {}, { originHost: 'example.com' });
+    expect(away.links.map((l) => l.isInternal)).toEqual([false]);
+  });
+
   it('ignores a <base href> that is not http(s)', () => {
     expect(documentBaseUrl(cheerio.load('<base href="javascript:void(0)">'), 'https://example.com/a')).toBe('https://example.com/a');
     expect(documentBaseUrl(cheerio.load('<base href="https://cdn.example.com/">'), 'https://example.com/a')).toBe('https://cdn.example.com/');

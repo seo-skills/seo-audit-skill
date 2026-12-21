@@ -106,7 +106,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   crawl reached through a redirect to another host. Relative
   links, images, canonicals, hreflang and pagination URLs resolve against the
   final URL and the page's `<base href>`; links a `<base href>` on another
-  origin resolves are external. `core-canonical-conflicting` and
+  origin resolves are external. A page that redirected to the `www.` form or
+  bare name of the crawl's host counts its links to its own host as
+  internal; the crawl still requests only its own host. `core-canonical-conflicting` and
   `core-canonical-header` resolve the canonical element that way and the
   `Link` header against the final URL, so a relative canonical on a
   redirected page no longer conflicts with a header naming the same URL.

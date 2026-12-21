@@ -268,8 +268,10 @@ hides a finding from reports and still gates CI on it.
 ## Gate a crawl on coverage
 
 A crawl reports how many of the pages it attempted it could measure. Pages
-that stayed rate-limited, failed to load, or were left unfetched by
-`--max-duration` count against it. Without a gate, a crawl that measured less
+that stayed rate-limited, failed to load, redirected in a loop, or were left
+unfetched by `--max-duration` count against it: a loop is in `coverage.loops`
+and is never measured, so a site with redirect loops can fail
+`--min-coverage` until they are fixed. Without a gate, a crawl that measured less
 than 90% says so on stderr and exits 0:
 
 ```

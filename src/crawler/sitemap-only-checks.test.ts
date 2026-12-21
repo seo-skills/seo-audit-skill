@@ -220,6 +220,32 @@ describe('sitemap URLs the crawl did not reach', () => {
     );
   }, 30000);
 
+  it('keeps the checks their share of the time limit when a Crawl-delay spaces the pages', async () => {
+    robots = { status: 200, body: `User-agent: *\nCrawl-delay: 1\nSitemap: ${base}/sitemap.xml\n` };
+    routes['/'] = { links: ['/p0', '/p1', '/p2', '/p3', '/p4'] };
+    for (const i of [0, 1, 2, 3, 4]) routes[`/p${i}`] = {};
+    for (const i of [0, 1, 2]) routes[`/s${i}`] = {};
+    sitemaps['/sitemap.xml'] = urlset(['/s0', '/s1', '/s2']);
+    const limitMs = 3000;
+    const startedAt = Date.now();
+    const result = await new Auditor({ measureCwv: false, externalLinks: { enabled: false }, maxDurationMs: limitMs })
+      .auditWithCrawl(`${base}/`, 10, 2);
+
+    // No page starts after the limit, and the pages leave the checks room: a page
+    // whose turn falls inside their share goes back unfetched. A page's first GET
+    // is the crawl's (rules ask some again while scoring)
+    const firstGet = new Map<string, number>();
+    log.forEach((line, i) => {
+      if (/^GET \/(p\d)?$/.test(line) && !firstGet.has(line)) firstGet.set(line, stamps[i]);
+    });
+    expect(firstGet.size).toBeGreaterThan(0);
+    for (const at of firstGet.values()) expect(at).toBeLessThan(startedAt + limitMs);
+    // The estimate said which checks it counted
+    expect(result.extras?.['crawl']).toMatchObject({ stoppedByDeadline: true, crawlDelayApplied: { formChecks: 10, sitemapChecks: 10 } });
+    expect(result.coverage?.notFetched).toBeGreaterThan(0);
+    expect(result.coverage?.sitemapChecked).toBeGreaterThanOrEqual(1);
+  }, 30000);
+
   it('stops a check waiting out a 429 at the time limit, and counts it as not checked', async () => {
     for (const i of [0, 1]) routes[`/busy/${i}`] = { status: 429, headers: { 'retry-after': '10' } };
     sitemaps['/sitemap.xml'] = urlset(['/busy/0', '/busy/1']);

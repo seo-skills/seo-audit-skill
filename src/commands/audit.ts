@@ -25,6 +25,7 @@ import type { AuditResult } from '../types.js';
 import { AuditAbortedError, classifyError } from '../errors.js';
 import { setUserAgent } from '../crawler/user-agent.js';
 import { stripUserinfo } from '../crawler/url-filter.js';
+import { countedChecks } from '../crawler/crawler.js';
 import { saveReport, createReport, saveAuditToDatabase, getAuditsDbPath } from '../storage/index.js';
 import { resolvePersistence, SAVE_DEPRECATION_NOTICE } from './persistence.js';
 import { assertRunnableConfig, externalLinksOptions } from './run-config.js';
@@ -482,8 +483,10 @@ export async function runAudit(url: string, options: AuditOptions): Promise<void
       // projection is information, not a question an unattended run can answer.
       onCrawlDelay: (notice) => {
         const capped = notice.capped ? ` (capped from ${Math.round(notice.requestedMs / 1000)} s)` : '';
-        const sitemap = notice.sitemapChecks
-          ? ` It counts up to ${notice.sitemapChecks} sitemap URL checks; --no-check-sitemap-urls skips them.`
+        const checks = countedChecks(notice);
+        const sitemap = checks
+          ? ` It counts up to ${checks} after the pages` +
+            (notice.sitemapChecks ? '; --no-check-sitemap-urls skips the sitemap ones.' : '.')
           : '';
         console.error(
           chalk.yellow(

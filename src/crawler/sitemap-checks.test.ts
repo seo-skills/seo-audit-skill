@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { MAX_SITEMAP_CHECKS, planSitemapChecks, sitemapCheckCap, summarizeSitemapChecks } from './sitemap-checks.js';
-import { crawlDelayNotice } from './crawler.js';
+import { countedChecks, crawlDelayNotice } from './crawler.js';
 import type { RobotsSnapshot } from './robots.js';
 import type { SitemapFetchResult } from '../types.js';
 
@@ -96,5 +96,12 @@ describe('the Crawl-delay estimate', () => {
     expect(crawlDelayNotice(robots, 10, 0)?.projectedMs).toBe(9 * 2000);
     // 10 pages, up to 10 other linked forms and up to 10 sitemap URLs
     expect(crawlDelayNotice(robots, 10, 0, 20)?.projectedMs).toBe(29 * 2000);
+  });
+
+  it('names each kind of check it counts', () => {
+    expect(countedChecks({ formChecks: 10, sitemapChecks: 10 })).toBe('10 link-form checks and 10 sitemap URL checks');
+    expect(countedChecks({ formChecks: 10 })).toBe('10 link-form checks');
+    expect(countedChecks({ sitemapChecks: 4 })).toBe('4 sitemap URL checks');
+    expect(countedChecks({})).toBe('');
   });
 });

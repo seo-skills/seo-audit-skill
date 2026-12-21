@@ -264,8 +264,23 @@ export interface CrawlDelayNotice {
   capped: boolean;
   /** How long the crawl may take at this delay, in milliseconds */
   projectedMs: number;
+  /** Link-form checks counted in `projectedMs`, when the run makes them */
+  formChecks?: number;
   /** Sitemap URL checks counted in `projectedMs`, when the run makes them */
   sitemapChecks?: number;
+}
+
+/**
+ * The status checks a Crawl-delay estimate counts, in words: "31 link-form
+ * checks and 120 sitemap URL checks", or '' when it counts none.
+ */
+export function countedChecks(notice: Pick<CrawlDelayNotice, 'formChecks' | 'sitemapChecks'>): string {
+  return [
+    notice.formChecks ? `${notice.formChecks} link-form checks` : '',
+    notice.sitemapChecks ? `${notice.sitemapChecks} sitemap URL checks` : '',
+  ]
+    .filter(Boolean)
+    .join(' and ');
 }
 
 /**
@@ -687,6 +702,7 @@ export class Crawler {
       requestedMs,
       capped: requestedMs > delayMs,
       projectedMs: spacing * Math.max(0, this.options.maxPages - 1 + this.statusCheckAllowance()),
+      ...(this.options.urlService && this.options.maxPages > 0 && { formChecks: this.options.maxPages }),
       ...(this.options.reservedChecks && { sitemapChecks: this.options.reservedChecks }),
     };
     this.report.crawlDelay = notice;
@@ -760,7 +776,13 @@ export class Crawler {
       // that may queue links (or another form of a page that failed)
       const next = this.getNextUrl();
       if (next) {
-        await this.waitForTurn(next.url);
+        // A Crawl-delay or per-host delay can carry the wait into the share
+        // kept for the status checks: the page goes back and the crawl stops
+        if (!(await this.pageTurn(next.url))) {
+          this.putBack(next);
+          this.report.stoppedByDeadline = true;
+          break;
+        }
         await this.processUrl(next.url, next.isNew);
         continue;
       }
@@ -768,6 +790,40 @@ export class Crawler {
       if (this.activeCount === 0) break;
       await this.waitForProgress();
     }
+  }
+
+  /**
+   * Wait for a page's turn. False when it would start inside the share of
+   * the time limit kept for the status checks: a turn that late is not
+   * taken, so its slot stays theirs, and a pause that runs into the share
+   * ends the wait there.
+   */
+  private async pageTurn(url: string): Promise<boolean> {
+    const deadline = this.options.deadline;
+    if (deadline === undefined) {
+      await this.waitForTurn(url);
+      return true;
+    }
+    const stopAt = deadline - this.checksReserveMs();
+    if (this.earliestStart(url) >= stopAt) return false;
+    await this.waitForTurn(url, AbortSignal.timeout(Math.max(0, stopAt - Date.now())));
+    return Date.now() < stopAt;
+  }
+
+  /** The soonest a request to this URL's host could start: the delays' slots and any pause */
+  private earliestStart(url: string): number {
+    const host = this.hostOf(url);
+    return Math.max(Date.now(), this.nextGlobalSlot, this.nextHostSlot.get(host) ?? 0, this.hostState(host).pausedUntil);
+  }
+
+  /** Return a page taken from the queue unfetched, as `processUrl` releases one it fetched */
+  private putBack(next: { url: string; isNew: boolean }): void {
+    this.activeCount--;
+    if (next.isNew) this.newInFlight--;
+    this.linkInFlight.delete(next.url);
+    this.hostState(this.hostOf(next.url)).inFlight--;
+    (next.isNew ? this.queue : this.retryQueue).unshift(next.url);
+    this.notifyProgress();
   }
 
   /** Resolve when a page finishes (and may have queued links) or the run is cancelled */

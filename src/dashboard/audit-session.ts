@@ -12,7 +12,7 @@
  */
 
 import { Auditor, type AuditorOptions } from '../auditor.js';
-import type { StatusCheckProgress } from '../crawler/crawler.js';
+import { countedChecks, type StatusCheckProgress } from '../crawler/crawler.js';
 import { resolveBrowserRender } from '../browser-render.js';
 import type { AuditResult, CategoryResult, RuleResult } from '../types.js';
 import { categories as categoryDefinitions, getCategoryById } from '../categories/index.js';
@@ -612,7 +612,7 @@ export class AuditSession {
         this.patch({
           activity:
             `${notice.host} asks for ${notice.delayMs / 1000} s between requests; this crawl may take up to ${Math.ceil(notice.projectedMs / 60000)} min` +
-            (notice.sitemapChecks ? `, with up to ${notice.sitemapChecks} sitemap URL checks` : ''),
+            (countedChecks(notice) ? `, with up to ${countedChecks(notice)}` : ''),
         });
       },
       onPageComplete: (pageUrl, pageNumber, totalPages) => {

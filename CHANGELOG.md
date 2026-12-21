@@ -179,9 +179,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Link` header. The checked URLs are not pages: they are not scored and
   stay orphans. A crawl with a time limit keeps part of it, at most half,
   for these and the link-form checks, and stops a check still under way at
-  the limit (one waiting out a 429, say), which counts as not checked. The
+  the limit (one waiting out a 429, say), which counts as not checked. Under
+  a `Crawl-delay` or per-host delay, a page whose turn would start inside
+  that share is left unfetched, so the delay cannot spend it. The
   `Crawl-delay` estimate (CLI notice, dashboard, MCP `crawl-too-slow`) counts
-  both. A single-page audit checks none.
+  both, and the CLI notice and dashboard name each: `It counts up to 10
+  link-form checks and 10 sitemap URL checks after the pages`. A single-page
+  audit checks none.
 - **`crawl-noindex-in-sitemap` reads the sitemap URLs a crawl checked.** A
   sitemap URL the crawl did not reach, whose checked first answer was a 2xx
   with `X-Robots-Tag: noindex` or `none` for every crawler or for

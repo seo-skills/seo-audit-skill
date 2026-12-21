@@ -253,6 +253,12 @@ describe('crawl-store: one page per line', () => {
     }).toThrow('c-mid.jsonl is damaged at line 3');
     expect(read).toEqual(['https://example.com/p1']);
 
+    // Without an id, the newest crawl that reads through is the one opened
+    saveCrawl(dir, { id: 'c-older', ...header, timestamp: '2026-11-30T10:00:00Z', pages: [page(1)], stats: { totalPages: 1, duration: 1, errorCount: 0 } });
+    const skipped: string[] = [];
+    expect(openLatestCrawl(dir, ({ file, reason }) => skipped.push(`${file}: ${reason}`))?.id).toBe('c-older');
+    expect(skipped).toEqual(['c-mid.jsonl: c-mid.jsonl is damaged at line 3']);
+
     lines[0] = lines[0].replace('"version":2', '"version":3');
     fs.writeFileSync(file, lines.join('\n'));
     expect(() => openCrawl(dir, 'c-mid')).toThrow('c-mid.jsonl is stored in format 3; this version of seomator reads format 2');

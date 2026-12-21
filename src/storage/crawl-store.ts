@@ -361,15 +361,26 @@ export function listCrawls(baseDir: string, onUnreadable?: (crawl: UnreadableCra
 }
 
 /**
- * Open the most recent crawl for reading page by page; see
- * {@link listCrawls} for `onUnreadable`
+ * Open the most recent crawl that can be read, page by page; see
+ * {@link listCrawls} for `onUnreadable`. A damaged page line shows only when
+ * it is read, so the crawl chosen is read through once first, a line at a
+ * time: one damaged part way is passed over like one cut short.
  */
 export function openLatestCrawl(baseDir: string, onUnreadable?: (crawl: UnreadableCrawl) => void): OpenedCrawl | null {
-  const list = listCrawls(baseDir, onUnreadable);
-  if (list.length === 0) {
-    return null;
+  for (const summary of listCrawls(baseDir, onUnreadable)) {
+    try {
+      const crawl = openCrawl(baseDir, summary.id);
+      if (!crawl) continue;
+      for (const _page of crawl.pages()) {
+        // Read through: each line is parsed and dropped
+      }
+      return crawl;
+    } catch (error) {
+      const file = crawlFile(baseDir, summary.id);
+      onUnreadable?.({ file: file ? path.basename(file) : summary.id, reason: error instanceof Error ? error.message : String(error) });
+    }
   }
-  return openCrawl(baseDir, list[0].id);
+  return null;
 }
 
 /**

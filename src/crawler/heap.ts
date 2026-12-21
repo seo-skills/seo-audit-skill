@@ -60,6 +60,49 @@ export function oldGenerationUsed(): number {
   return used;
 }
 
+/**
+ * The old generation as a crawl's memory guard reads it: what the last full
+ * collection kept, not what it holds now. The current use counts garbage
+ * not yet collected, and a crawl makes a lot of it: each parked page leaves
+ * its parsed document behind, so a crawl of 1,000 heavy pages read up to
+ * 1,704 MiB with 86 MiB live. V8 reports the heap after each collection to
+ * a `GCProfiler`, and the watch keeps the last full one's reading.
+ */
+export class OldGenerationWatch {
+  private readonly profiler = new v8.GCProfiler();
+  private afterFullCollection: number | undefined;
+
+  constructor() {
+    this.profiler.start();
+  }
+
+  /**
+   * Bytes the last full collection since the watch began left in the old
+   * generation; the current use until there has been one, or when that is
+   * lower
+   */
+  read(): number {
+    const now = oldGenerationUsed();
+    // Each round of the profiler returns the collections since the last
+    const round = this.profiler.stop();
+    this.profiler.start();
+    for (const collection of round?.statistics ?? []) {
+      if (collection.gcType !== 'MarkSweepCompact') continue;
+      let kept = 0;
+      for (const space of collection.afterGC.heapSpaceStatistics) {
+        if (!space.spaceName.startsWith('new_')) kept += space.spaceUsedSize;
+      }
+      this.afterFullCollection = kept;
+    }
+    return this.afterFullCollection === undefined ? now : Math.min(now, this.afterFullCollection);
+  }
+
+  /** Stop recording collections */
+  close(): void {
+    this.profiler.stop();
+  }
+}
+
 /** The old generation's limit for this process; see {@link oldGenerationLimit} */
 export function processOldGenerationLimit(): number {
   return oldGenerationLimit(v8.getHeapStatistics().heap_size_limit);

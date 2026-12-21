@@ -7,13 +7,14 @@ import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from 'vitest
 import * as http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import v8 from 'node:v8';
+import { runInNewContext } from 'node:vm';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { Crawler, HEAP_STOP_RATIO, SCORING_BYTES_PER_PAGE } from './crawler.js';
-import { oldGenerationLimit, oldGenerationUsed, processOldGenerationLimit } from './heap.js';
+import { OldGenerationWatch, oldGenerationLimit, oldGenerationUsed, processOldGenerationLimit } from './heap.js';
 import { Auditor } from '../auditor.js';
 import { crawlWarnings as auditWarnings, MEMORY_STOP_NOTICE } from '../commands/audit.js';
 import { crawlWarnings } from '../commands/crawl.js';
@@ -53,7 +54,9 @@ afterEach(() => vi.restoreAllMocks());
 
 /**
  * Make the old generation read these shares of its limit, one per reading,
- * the last one from then on. Returns how many readings were taken.
+ * the last one from then on, with no full collection seen in between (a
+ * real one would bring the guard's reading down). Returns how many readings
+ * were taken.
  */
 function fakeOldGeneration(...shares: number[]): () => number {
   const limit = processOldGenerationLimit();
@@ -63,7 +66,34 @@ function fakeOldGeneration(...shares: number[]): () => number {
     const share = shares[Math.min(readings++, shares.length - 1)];
     return real.map((space) => ({ ...space, space_used_size: space.space_name === 'old_space' ? Math.ceil(limit * share) : 0 }));
   });
+  const stop = v8.GCProfiler.prototype.stop;
+  vi.spyOn(v8.GCProfiler.prototype, 'stop').mockImplementation(function (this: v8.GCProfiler) {
+    return { ...stop.call(this), statistics: [] };
+  });
   return () => readings;
+}
+
+const MiB = 1024 * 1024;
+
+/** V8's collector, as `--expose-gc` gives it: a full collection, or a scavenge with `{ type: 'minor' }` */
+function exposedGc(): (options?: { type: 'major' | 'minor' }) => void {
+  v8.setFlagsFromString('--expose-gc');
+  return runInNewContext('gc');
+}
+
+/**
+ * Leave garbage in the old generation, as a crawl does: arrays of 8 MiB
+ * that a scavenge promotes, each dropped before the next is made, so a full
+ * collection never finds one alive
+ */
+function makeOldGarbage(gc: ReturnType<typeof exposedGc>, mib: number): void {
+  for (let made = 0; made < mib; made += 8) {
+    let array: number[] | undefined = new Array<number>(MiB).fill(1.5);
+    gc({ type: 'minor' });
+    gc({ type: 'minor' });
+    array = undefined;
+    void array;
+  }
 }
 
 /** Make every heap reading say the old generation is 90% full */
@@ -78,7 +108,6 @@ describe('the heap guard', () => {
   });
 
   it('reads the old generation against its own limit, not the whole heap', () => {
-    const MiB = 1024 * 1024;
     // V8's default split: the young generation is 3/67 of the heap, at most 192 MiB
     expect(oldGenerationLimit(4288 * MiB, '')).toBe(4096 * MiB);
     expect(oldGenerationLimit(8384 * MiB, '')).toBe(8192 * MiB);
@@ -97,6 +126,53 @@ describe('the heap guard', () => {
     const all = spaces.reduce((n, space) => n + space.space_used_size, 0);
     expect(Math.abs(oldGenerationUsed() - (all - young))).toBeLessThan(16 * MiB);
   });
+
+  it('reads what the last full collection kept, not the garbage made since', () => {
+    const gc = exposedGc();
+    const watch = new OldGenerationWatch();
+    try {
+      gc();
+      const kept = oldGenerationUsed();
+      expect(Math.abs(watch.read() - kept)).toBeLessThan(MiB);
+      makeOldGarbage(gc, 64);
+      // The current use counts garbage until the next full collection; the watch does not
+      expect(oldGenerationUsed() - kept).toBeGreaterThanOrEqual(8 * MiB);
+      expect(watch.read()).toBeLessThan(kept + 4 * MiB);
+      // The next full collection is the new reading
+      gc();
+      expect(Math.abs(watch.read() - oldGenerationUsed())).toBeLessThan(MiB);
+    } finally {
+      watch.close();
+    }
+  });
+
+  it('does not stop a crawl for garbage: only what a full collection keeps counts', async () => {
+    const gc = exposedGc();
+    // A site whose start page runs a full collection and whose every other
+    // page leaves 32 MiB of garbage in the old generation, in this process
+    const garbageServer = http.createServer((req, res) => {
+      if (req.url === '/robots.txt') return void res.writeHead(404).end();
+      if (req.url === '/') gc();
+      else makeOldGarbage(gc, 32);
+      const links = Array.from({ length: 12 }, (_, i) => `<a href="/p${i}">Page ${i}</a>`).join(' ');
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+      res.end(`<!doctype html><html lang="en"><head><title>Garbage ${req.url}</title></head><body><h1>Garbage</h1>${req.url === '/' ? links : '<a href="/">Home</a>'}</body></html>`);
+    });
+    await new Promise<void>((resolve) => garbageServer.listen(0, '127.0.0.1', resolve));
+    try {
+      const site = `http://127.0.0.1:${(garbageServer.address() as AddressInfo).port}/`;
+      // The line 48 MiB above what is live now, with scoring's share for 13 pages:
+      // two pages' garbage passes it, a full collection's reading never does
+      gc();
+      const line = oldGenerationUsed() + 13 * SCORING_BYTES_PER_PAGE + 48 * MiB;
+      const crawler = new Crawler({ maxPages: 13, concurrency: 2, respectRobots: false, heapStopRatio: line / processOldGenerationLimit() });
+      const pages = await crawler.crawl(site);
+      expect(crawler.getReport().stoppedByMemory).toBe(false);
+      expect(pages).toHaveLength(13);
+    } finally {
+      garbageServer.close();
+    }
+  }, 30_000);
 
   it('stops starting pages past a lowered limit, after the start page, and counts what was left', async () => {
     const crawler = new Crawler({ maxPages: 13, concurrency: 2, respectRobots: false, heapStopRatio: 1e-9 });

@@ -18,7 +18,7 @@ import { shingleText } from '../site/near-duplicates.js';
 import { bodyText as visibleBodyText } from '../rules/content/utils/visible-text.js';
 import type { CodeCoverage } from '../render/coverage.js';
 import { parkPage } from './park.js';
-import { oldGenerationUsed, processOldGenerationLimit } from './heap.js';
+import { OldGenerationWatch, processOldGenerationLimit } from './heap.js';
 
 /**
  * Progress callback for reporting crawl status
@@ -497,6 +497,8 @@ export class Crawler {
   private activeCount = 0;
   /** Idle workers waiting for a running page to finish */
   private progressWaiters: Array<() => void> = [];
+  /** The memory guard's reading of the heap, while the queue runs */
+  private heapWatch: OldGenerationWatch | undefined;
   private urlFilter: UrlFilter;
   /** Built once per crawl from the site's robots.txt; null when not applied. */
   private robots: RobotsMatcher | null = null;
@@ -801,14 +803,21 @@ export class Crawler {
    */
   private async processQueue(): Promise<void> {
     const workers: Promise<void>[] = [];
+    // The memory guard reads the heap after each full collection, from here on
+    this.heapWatch = new OldGenerationWatch();
 
-    // Create worker promises
-    for (let i = 0; i < this.options.concurrency; i++) {
-      workers.push(this.worker());
+    try {
+      // Create worker promises
+      for (let i = 0; i < this.options.concurrency; i++) {
+        workers.push(this.worker());
+      }
+
+      // Wait for all workers to complete
+      await Promise.all(workers);
+    } finally {
+      this.heapWatch.close();
+      this.heapWatch = undefined;
     }
-
-    // Wait for all workers to complete
-    await Promise.all(workers);
   }
 
   /**
@@ -898,16 +907,18 @@ export class Crawler {
   }
 
   /**
-   * Whether the old generation, with what scoring will keep for every page
-   * fetched or in flight, has passed `heapStopRatio` of its limit (see
-   * `heap.ts`). Scoring holds each page's rule results until the run ends,
-   * so the room it needs grows with the pages, not with the time left.
+   * Whether the old generation, as the last full collection left it, with
+   * what scoring will keep for every page fetched or in flight, has passed
+   * `heapStopRatio` of its limit (see `heap.ts`). Scoring holds each page's
+   * rule results until the run ends, so the room it needs grows with the
+   * pages, not with the time left. Garbage does not count: V8 collects it
+   * before the heap runs out.
    */
   private nearHeapLimit(): boolean {
     const ratio = this.options.heapStopRatio ?? HEAP_STOP_RATIO;
-    if (ratio >= 1) return false;
+    if (ratio >= 1 || !this.heapWatch) return false;
     const pages = this.results.length + this.activeCount;
-    return oldGenerationUsed() + pages * SCORING_BYTES_PER_PAGE >= processOldGenerationLimit() * ratio;
+    return this.heapWatch.read() + pages * SCORING_BYTES_PER_PAGE >= processOldGenerationLimit() * ratio;
   }
 
   /** Resolve when a page finishes (and may have queued links) or the run is cancelled */

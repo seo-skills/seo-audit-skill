@@ -67,8 +67,9 @@ login page. No result changed on the 269 pages both versions scored.
   1,362 MiB, typically 550 to 750 MiB, against 1,963 to 3,234 MiB on 13.0.
   `seomator analyze` reads a stored crawl one page at a time the same way.
 - **The stop near the heap limit** reads V8's old generation, the part that
-  runs out, and keeps about 0.3 MB for each page fetched, which scoring holds
-  for its results until the report is written. It stops at 85% of the old
+  runs out, as its last full collection left it, so the garbage parsed pages
+  leave behind does not count. It keeps about 0.3 MB for each page fetched,
+  which scoring holds for its results until the report is written. It stops at 85% of the old
   generation's limit, so with `--max-old-space-size=128` a crawl of small
   pages stops after a couple of hundred and writes its report. To crawl
   further, give Node more memory

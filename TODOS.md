@@ -877,9 +877,10 @@ and a JSON report past V8's longest string. What is left:
   550 to 750), against 1,963 to 3,234 MiB before.
 - **A crawl stops starting pages near the heap limit** and scores what it
   fetched: `stoppedByMemory`, carried like `stoppedByDeadline`. The guard
-  reads V8's old generation against its own limit, keeps 0.3 MB per page
-  fetched for scoring's results, stops at 85%, and once one worker sees it
-  none starts another page. A process run with `--max-old-space-size=128`
+  reads V8's old generation as its last full collection left it (a
+  `GCProfiler`), so garbage does not count, against the old generation's
+  own limit, keeps 0.3 MB per page fetched for scoring's results, stops at
+  85%, and once one worker sees it none starts another page. A process run with `--max-old-space-size=128`
   stops, scores and writes its report (`small-heap.test.ts`).
 - **The site's own link checks have their own pool**, sized like the crawl's
   per-host limit, and run before scoring beside the external checks;
@@ -896,15 +897,6 @@ and a JSON report past V8's longest string. What is left:
   guard reserves 0.3 MB a page for them. Compacting passing results, or
   writing results per page to SQLite, would let a crawl go further, but
   would change what the JSON report carries.
-- **The heap guard reads the old generation's current use, garbage
-  included.** Parked pages leave each parsed document as garbage: in one
-  crawl of 1,000 such pages the heap read up to 1,704 MiB (450 MiB in
-  another) with 86 MiB held after a collection, and on a crawl of 3,000 the
-  old generation read up to 840 MiB with 218 MiB live after the last major
-  collection. With 0.3 MB reserved per page and that much garbage, a crawl
-  of more than about 5,000 heavy pages could stop before it had to.
-  Reading the old generation after each major collection (a `gc`
-  PerformanceObserver) would fix it.
 - **The site's own requests after the crawl do not wait a turn.** The
   status checks of internal link targets, and what rules ask the crawled
   host while scoring (first-hop checks of linked URLs, the redirect walk,

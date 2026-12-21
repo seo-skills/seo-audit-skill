@@ -237,6 +237,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   |---|---:|---:|---:|
   | `core-title-length` | 0 | 110 | 160 |
   | `core-description-length` | 0 | 68 | 202 |
+  | `content-duplicate-description` | 0 | 13 | 0 |
   | `perf-response-time` | 0 | 60 | 0 |
   | `perf-css-file-size` | 0 | 2 | 0 |
   | `perf-js-file-size` | 0 | 0 | 270 |
@@ -255,6 +256,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     now pass; 4 missing titles are not measured.
   - `core-description-length`: descriptions of 7 to 118 characters now pass;
     88 missing descriptions are not measured.
+  - `content-duplicate-description`: 13 unique descriptions of 7 to 47
+    characters now pass, as the rule no longer judges length.
   - `perf-response-time`: 47 pages between 500 and 800 ms now pass, and 13
     between 1000 and 1800 ms warn instead of failing.
   - `perf-css-file-size`: 2 pages failed or warned only on their inline CSS.
@@ -268,14 +271,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `og:url` (57), a canonical (16) or both (11).
 
   Not exercised by these pages: `security-hsts` (no page was served over HTTP),
-  `links-onclick`, `redirect-meta-refresh`, and the changes that need a render
-  (`cwv-ttfb`, `perf-asset-cache-policy`, the accessibility rules that take
-  axe-core's verdict). Those were checked on local test pages with a render,
-  and every other rule moved nowhere.
+  `links-onclick`, `redirect-meta-refresh` and `redirect-http-refresh` (no
+  page has a meta refresh or a `Refresh` header), a wildcard host in
+  `frame-ancestors`, and the changes that need a render (`cwv-ttfb`,
+  `perf-asset-cache-policy`, the accessibility rules that take axe-core's
+  verdict). The render changes were checked on local test pages, and every
+  other rule moved nowhere.
 
-  **Gates.** The runs used `fail_under = 70` and `fail_ci` on the 46 rules this
-  release changes that the previous code also has. No exit code changed: every
-  site exited 1 on both builds, and no score crossed `fail_under`.
+  **Gates.** The runs used `fail_under = 70` and `fail_ci` on 46 rules, 44 of
+  them rules this release changes that the previous code also has. No exit
+  code changed: every site exited 1 on both builds, and no score crossed
+  `fail_under`.
   - Newly failing: `security-x-frame-options`, 87 pages, now 97 (the shop with
     `frame-ancestors *`).
   - Fewer failures:
@@ -287,13 +293,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     - `perf-css-file-size`: 99 pages, now 98.
   - `security-x-content-type-options` and `perf-js-file-size` fail on the same
     pages as before: advisory rules still trip a gate when they fail.
+  - The other two changed rules fail on the same pages on both builds:
+    `content-duplicate-description` on 88 (each without a description), and
+    `redirect-http-refresh` on none.
   - `fail_ci` on `perf-inline-css-size` changed no exit code.
 
-  **Scores.** The overall score rose by 1 on 11 sites, fell by 1 on one (the
+  **Scores.** The overall score rose by 1 on 15 sites, fell by 1 on one (the
   shop with `frame-ancestors *`, whose framing pass no longer counts), and was
-  unchanged on 15. `social` rose on 16 sites, by 1 to 13. `security` rose on
+  unchanged on 11. `social` rose on 16 sites, by 1 to 13. `security` rose on
   14 sites and fell by 1 or 2 on 11, as two header checks left the average.
-  `perf` rose on 11 sites and fell by 1 on 7, and `core` rose by 1 on 4.
+  `perf` rose on 11 sites and fell by 1 on 7, `core` rose by 1 on 4, and
+  `content` by 1 on 3.
 
 **Thresholds and severities checked against public sources.** These verdicts
 change on every run, with or without a render. Each rule's code comment cites

@@ -292,6 +292,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
   **Requests.** This release made no request 13.0 did not. It made 9 fewer
   (30,696 distinct against 30,705), all asked by rules on the login page.
+  The four parts of `extras.crawl.phases` add up to every request started,
+  32,270 in one run of each site; 1,574 of them repeat an earlier request,
+  most often an internal link target that the redirect rules ask again
+  while scoring.
 
   **Memory**, on a local site of 392 KB pages written in four languages:
   at 200 pages the heap held after the crawl fell from 1,481 MiB to 38 MiB in
@@ -301,7 +305,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   on both. At 1,000 pages 13.0 ran out of Node's default 4 GiB heap after
   about 540 pages in each run; this release finished with 86 MiB held after
   the crawl, about 410 MiB of heap at most while scoring, and a peak RSS of
-  892 to 2,011 MiB.
+  892 to 2,011 MiB. It also finished 6,000 pages without a stop: 378 MiB
+  held after the crawl, 1,558 MiB of heap at most while scoring, and a peak
+  RSS of 3,992 MiB.
 
 **Large crawls.** A crawl of thousands of heavy pages fits Node's default
 heap, one that still nears the limit stops and scores what it fetched, and a

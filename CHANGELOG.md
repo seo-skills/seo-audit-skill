@@ -234,7 +234,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   | `crawl-canonical-chain` | 0 | 0 | 5 |
   | `crawl-canonical-loop` | 0 | 0 | 5 |
   | `crawl-canonical-to-noindex` | 0 | 0 | 5 |
-  | `crawl-hreflang-disallowed-target` | 0 | 0 | 2 |
   | `geo-markdown-page` | 1 | 0 | 1 |
   | `security-hsts` | 2 | 0 | 0 |
   | `security-https` | 0 | 2 | 0 |
@@ -258,9 +257,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `crawl-blocked-images`);
   - a page served after a redirect is compared with the URL that served it,
     so its canonical chain is measured (`crawl-canonical-chain`, `-loop`,
-    `-to-noindex`);
-  - an `http://` page is on another origin than the run's robots.txt, so it is
-    not applicable (`crawl-hreflang-disallowed-target`).
+    `-to-noindex`).
 
   Notes on the rows:
   - `crawl-sitemap-non-200` and `crawl-sitemap-disallowed` now read sitemap

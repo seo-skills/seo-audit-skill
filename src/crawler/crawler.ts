@@ -807,7 +807,9 @@ export class Crawler {
     }
     const stopAt = deadline - this.checksReserveMs();
     if (this.earliestStart(url) >= stopAt) return false;
-    await this.waitForTurn(url, AbortSignal.timeout(Math.max(0, stopAt - Date.now())));
+    // A timer takes whole milliseconds, and the checks' share (half of the
+    // limit, or a part of a check's time) need not be a whole number of them
+    await this.waitForTurn(url, AbortSignal.timeout(Math.max(0, Math.ceil(stopAt - Date.now()))));
     return Date.now() < stopAt;
   }
 

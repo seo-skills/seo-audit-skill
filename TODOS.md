@@ -3,6 +3,68 @@
 Deferred work, with the context needed to pick it up later. Items are added by review
 passes; nothing here is lost scope, it is scope that was consciously not taken.
 
+## From the QA of the unreleased branches (/qa, 2026-12-22)
+
+The branches that are not on main yet were merged into one build and probed
+end to end beside 8.1.1: crawls, renders, record and playback, stored crawls,
+the MCP server, the dashboard and the desktop app. Five defects were fixed on
+the branches that own the code (ISSUE-001 to ISSUE-005 in their commit
+subjects). These were seen and left.
+
+### P2
+
+- **Rule requests after the pages are not spaced by `Crawl-delay`.** Under
+  `Crawl-delay: 1` a 9-page crawl keeps its page requests, link-form checks
+  and sitemap URL checks a second apart, then sends the rules' own requests
+  (HEAD checks of linked pages, `.md` and agent-file probes) together: 46 in
+  about 0.1 s. 8.1.1 does the same. `docs/configuration.md` says a crawl
+  waits at least the delay "between requests to its host". Either give those
+  requests a turn in the per-host queue, or say in the guide which requests
+  are spaced. It needs a decision first: spacing them all makes a large audit
+  under a long delay take hours.
+- **`links-external-redirect` reads the link cache as "not checked".** A
+  target answered from the link cache carries a status but no final URL, so a
+  second run inside the cache lifetime says "not measured" where the first
+  run warned. It is documented and the rule is never scored; keeping the
+  final URL in the cache would make both runs say the same.
+- **A crawl prints nothing while its checks run when the report goes to a
+  file.** Twenty-five pages of a live site took about seven minutes on this
+  build and on 8.1.1, nearly all of it in link checks and rule requests, with
+  no line on stderr in between. A progress line per phase would do.
+
+### P3
+
+- **`db stats` counts an imported crawl file as still to migrate**, because
+  `db migrate` leaves the original in place on purpose (8.1.1 too). And
+  `db migrate` exits 0 when it lists files it could not read.
+- **`--max-duration` and `--min-coverage` are accepted on a single-page
+  audit**, where they do nothing (8.1.1 too). A notice would do.
+- **MCP `crawl-too-slow` rounds both durations to minutes.** With a limit of
+  6 s and an estimate of 59 s the message reads "may take up to 1 min, past
+  the 1 min limit". `projectedS` in the same error is exact.
+- **The LLM report lists a failing advisory rule as `severity="critical"`**,
+  with nothing to say it is not scored. The guide says these are unmarked, and
+  "Advisory and override marks on every surface" covers the terminal, HTML and
+  Markdown reports. The LLM report belongs in it too: 49 rules are advisory on
+  these branches, 25 in 8.1.1, and an agent told to fix from the top meets
+  them among the scored failures.
+- **The dashboard and the desktop app group history by hostname**, so two
+  ports of one host are one site. Real sites rarely differ by port only.
+- **The audit page offers "Compare with previous" on the first audit of a
+  site.** It now leads to "Nothing to compare yet"; hiding or disabling the
+  action there would save the click.
+- **`scripts/verdict-diff.mjs`: the "Scores" block still counts the rules the
+  diff leaves out by name.** Two playbacks of one rendered recording show
+  "no verdict moved" and a category score that differs.
+- **A page known only through a redirect between two pages of the site** is
+  still keyed by the URL that was linked in the checks between pages. The
+  start page's case was fixed; the general case needs the redirect map in
+  every lookup.
+- **The "Nothing to compare yet" state is drawn with the shared error card**,
+  so it carries `role="alert"` and its title is a paragraph. A first audit is
+  not an error: a quieter role and a heading would read better with a screen
+  reader. The same card has no heading in its other uses either.
+
 ## From the rule verdict fixes (2026-12-05)
 
 - **P2 — Import Search Console data from a CSV.** Let `audit` and `crawl` read

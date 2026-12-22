@@ -80,6 +80,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   characters. Real addresses match as before, including ones split across
   lines, and a street word may now end in a period ("Blvd.", "St."), which
   stopped the US and generic patterns before.
+- **The HTML report says how much of the site its score covers.** It carried
+  no word on coverage, so a crawl that fetched 10 of 81 pages before its time
+  limit read like a finished crawl of ten pages. Under the score's counts it
+  now has the sentence the console, markdown and LLM reports have, for example
+  `Measured 10 of 81 pages · 71 not fetched`, and nothing when every page was
+  measured and nothing was left out.
 
 ### Changed
 

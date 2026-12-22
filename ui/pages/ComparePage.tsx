@@ -7,41 +7,49 @@
 
 import { Link, useParams } from 'react-router-dom';
 import { getReads } from '../lib/api-client.js';
-import { useAsync } from '../lib/hooks.js';
+import { useAsync, type AsyncState } from '../lib/hooks.js';
 import { PageError } from '../components/PageError.js';
 import { ScoringModelNote } from '../components/ScoringModelNote.js';
 import { formatDate, getScoreColor } from '../lib/format.js';
-import type { RuleChange } from '../../electron/shared/ipc-types.js';
+import type { RuleChange, StoredComparison } from '../../electron/shared/ipc-types.js';
 
 export function ComparePage() {
   const { id = '', against } = useParams();
   const reads = getReads();
   const comparison = useAsync(() => reads.compare(id, against), [id, against]);
+  return <ComparisonView comparison={comparison} against={against} />;
+}
 
+/**
+ * What the page draws for each state of the read. `against` is the audit the
+ * address names to compare with, when it names one.
+ */
+export function ComparisonView({
+  comparison,
+  against,
+}: {
+  comparison: AsyncState<StoredComparison | null>;
+  against?: string;
+}) {
   if (comparison.serverGone) return <PageError kind="server-gone" onRetry={comparison.reload} />;
   if (comparison.stale) return <PageError kind="stale-session" />;
   if (comparison.error) {
-    // The first audit of a site has nothing to compare against. That is not a
-    // failure, so it does not get a failure's heading.
-    const nothingYet = comparison.error.includes('previous');
-    return (
-      <PageError
-        kind="not-found"
-        title={nothingYet ? 'Nothing to compare yet' : undefined}
-        message={
-          nothingYet
-            ? 'This is the only audit of this site so far. Run it again after a change and the difference will show up here.'
-            : comparison.error
-        }
-      />
-    );
+    if (comparison.error.includes('previous')) return <NothingToCompare />;
+    return <PageError kind="not-found" message={comparison.error} />;
   }
   if (!comparison.data) {
-    return (
-      <div className="max-w-[var(--content-max-width)] mx-auto p-6 text-sm" style={{ color: 'var(--color-text-muted)' }}>
-        Comparing…
-      </div>
-    );
+    if (comparison.loading) {
+      return (
+        <div className="max-w-[var(--content-max-width)] mx-auto p-6 text-sm" style={{ color: 'var(--color-text-muted)' }}>
+          Comparing…
+        </div>
+      );
+    }
+    // The read answered, and with no comparison: that is an answer, not a
+    // read still on its way. With no audit named to compare against, the site
+    // has no earlier audit.
+    if (against === undefined) return <NothingToCompare />;
+    return <PageError kind="not-found" message="Choose a stored audit of the same domain to compare against." />;
   }
 
   const { current, previous, scoreDelta, categoryDeltas, engineChanged, scoringModelChanged, rules } = comparison.data;
@@ -131,6 +139,20 @@ export function ComparePage() {
           </p>
         )}
     </div>
+  );
+}
+
+/**
+ * The first audit of a site has nothing to compare against. That is not a
+ * failure, so it does not get a failure's heading.
+ */
+function NothingToCompare() {
+  return (
+    <PageError
+      kind="not-found"
+      title="Nothing to compare yet"
+      message="This is the only audit of this site so far. Run it again after a change and the difference will show up here."
+    />
   );
 }
 

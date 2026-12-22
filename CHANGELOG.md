@@ -102,7 +102,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `security-https`, `security-hsts`, `security-mixed-content`,
   `security-form-https`, `security-password-http`, `security-cookie-flags`,
   `security-ssl-expiry` and `security-ssl-protocol`, and `geo-markdown-page`,
-  which asks for the page's own Markdown version. `crawl-hreflang-disallowed-target`
+  which asks for the page's own Markdown version. `technical-www-redirect`
+  reads it too: a site that redirects its bare name to `www.` and names
+  `www.` as canonical passes when the audit starts at the bare name, where
+  it warned "Current page is non-www but canonical points to www".
+  `crawl-hreflang-disallowed-target`
   asks robots.txt about the URL requested and the final URL, each where the
   site's robots.txt governs it, and counts hreflang annotations that name
   either. The files that belong to

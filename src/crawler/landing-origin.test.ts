@@ -176,6 +176,43 @@ describe('audit --crawl of an apex that redirects to www.', () => {
     expect(process.exitCode ?? 0).toBe(0);
   }, 30000);
 
+  it('knows the start page by the URL that served it in the checks between pages', async () => {
+    const stdout: string[] = [];
+    vi.spyOn(console, 'log').mockImplementation((...args) => void stdout.push(args.join(' ')));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await runAudit(`http://apex.test:${port}/`, {
+      json: false,
+      crawl: true,
+      maxPages: 4,
+      concurrency: 1,
+      timeout: 5000,
+      verbose: false,
+      refresh: false,
+      resume: false,
+      save: false,
+      format: 'json',
+      config: config([]),
+    });
+    vi.restoreAllMocks();
+    const result = JSON.parse(stdout.join('\n'));
+    const start = `http://apex.test:${port}/`;
+    const www = `http://www.apex.test:${port}`;
+    type Verdict = { ruleId: string; status: string; message: string; details?: { pageUrl?: string } };
+    const verdict = (ruleId: string, pageUrl: string): Verdict =>
+      result.categoryResults
+        .flatMap((c: { results: Verdict[] }) => c.results)
+        .find((r: Verdict) => r.ruleId === ruleId && r.details?.pageUrl === pageUrl);
+
+    // The start page's canonical names www./, the URL that served it: the
+    // page itself. So the only link to /b, on the start page, counts
+    expect(verdict('links-inbound-low-quality', `${www}/b`)).toMatchObject({ status: 'pass' });
+    // /b and /c link to www./, and those are links to the start page
+    expect(verdict('links-inbound-anchor-text', start).message).not.toContain('No inbound internal links');
+    // and the start page is compared with /b and /c, whose title it shares
+    expect(verdict('core-title-unique', start).status).not.toBe('not-measured');
+    expect(verdict('core-title-unique', `${www}/b`).message).toContain('3 pages');
+  }, 30000);
+
   it('keeps the crawl on the start host for any other redirect, and says so on stderr and in the JSON', async () => {
     const stdout: string[] = [];
     const stderr: string[] = [];

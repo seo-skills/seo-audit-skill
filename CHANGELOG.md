@@ -85,7 +85,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **A crawl starts where its start URL lands.** A start URL that redirects to
   the `www.` form of its name, or from `http` to `https`, moves the crawl
-  there: its links, robots.txt, `Crawl-delay` and sitemap. Any other entry
+  there: its links, robots.txt, `Crawl-delay` and sitemap. The page it lands
+  on is the start page in the checks between pages too, under the URL that
+  served it: a canonical naming that URL is its own, links and hreflang
+  alternates that name it reach it, its links pass link equity, and it takes
+  part in the duplicate and sitemap comparisons. Reports still list it under
+  the URL that was requested. Any other entry
   redirect keeps the crawl on the start host and warns on stderr, in the JSON
   `warnings` and in MCP `warnings`: `start URL redirected to <X>; the crawl
   stays on <Y>; audit <X> instead`. The MCP crawl estimate reads the landing

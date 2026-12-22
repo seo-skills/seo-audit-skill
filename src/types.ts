@@ -413,7 +413,10 @@ export interface InboundEdge {
 }
 
 export interface SiteContext {
-  /** The URL the crawl started from, normalised */
+  /**
+   * The start page's key: the URL the crawl started from, normalised, or the
+   * URL that served it when the crawl moved to where its start URL landed.
+   */
   entryUrl: string;
   /** Number of pages successfully crawled */
   pageCount: number;
@@ -423,7 +426,10 @@ export interface SiteContext {
   inboundLinksByUrl: Map<string, Set<string>>;
   /** Internal normalised URLs each normalised URL links OUT to */
   outboundLinksByUrl: Map<string, Set<string>>;
-  /** Normalise a URL into the key form used by the maps above */
+  /**
+   * Normalise a URL into the key form used by the maps above. The requested
+   * start URL of a crawl that moved to its landing gives the start page's key.
+   */
   normalize: (url: string) => string;
   /**
    * Per-URL crawl state, one record per fetched page, keyed by normalised URL.

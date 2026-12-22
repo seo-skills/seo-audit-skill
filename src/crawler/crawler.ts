@@ -570,13 +570,14 @@ export class Crawler {
     const { origin, adopted } = this.landing;
     this.hostname = new URL(origin).hostname;
     // The page the start URL landed on is the start page: a link to it is
-    // not a new page to fetch
+    // not a new page to fetch, and it is where the crawl entered the site
     if (adopted) {
       const landedKey = this.normalizeUrl(landed);
       if (!this.visited.has(landedKey)) {
         this.visited.add(landedKey);
         this.depthByUrl.set(landedKey, 0);
       }
+      this.recordDiscoverySource(landedKey, 'entry');
     }
 
     // A crawler that ignores robots.txt and was handed no reader has no use
@@ -1358,12 +1359,23 @@ export class Crawler {
     const redirectTargetByUrl = new Map<string, string>();
     let pageCount = 0;
 
+    // A crawl that moved to where its start URL landed has one start page
+    // with two URLs: the one requested, and the one that served it, which is
+    // the one its own canonical, the other pages' links and hreflang
+    // alternates, and the sitemap name. The serving URL is its key here and
+    // the requested one folds into it, so every record and lookup agrees.
+    const startKey = this.landing?.adopted ? this.normalizeUrl(this.landing.landed) : this.entryUrl;
+    const keyOf = (url: string): string => {
+      const key = this.normalizeUrl(url);
+      return key === this.entryUrl ? startKey : key;
+    };
+
     for (const page of this.results) {
-      const from = this.normalizeUrl(page.url);
+      const from = keyOf(page.url);
       // Where this URL's redirects ended, so an alias can be folded into it
       const chain = page.context?.redirectChain;
       if (chain && chain.length > 1) {
-        const final = this.normalizeUrl(chain[chain.length - 1].url);
+        const final = keyOf(chain[chain.length - 1].url);
         if (final !== from) redirectTargetByUrl.set(from, final);
       }
       // Recorded for every result, including failed fetches (statusCode 0):
@@ -1379,7 +1391,7 @@ export class Crawler {
       for (const link of page.context.links) {
         if (!link.isInternal) continue;
 
-        const to = this.normalizeUrl(link.href);
+        const to = keyOf(link.href);
         if (to === from) continue;
         if (!this.isSameDomain(to)) continue;
 
@@ -1408,7 +1420,7 @@ export class Crawler {
     }
 
     return {
-      entryUrl: this.entryUrl,
+      entryUrl: startKey,
       ...(this.landing && { origin: this.landing.origin }),
       pageCount,
       depthByUrl: this.depthByUrl,
@@ -1419,7 +1431,7 @@ export class Crawler {
       inboundEdgesByUrl,
       redirectTargetByUrl,
       formStatus: this.formStatus,
-      normalize: (url: string) => this.normalizeUrl(url),
+      normalize: keyOf,
     };
   }
 

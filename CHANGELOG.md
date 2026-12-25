@@ -74,6 +74,23 @@ steps during development; only the last step ships.
 
 ### Added
 
+#### Proxies and CI gates
+
+- **Audits go through the proxy your environment names.** `HTTPS_PROXY`,
+  `HTTP_PROXY` and `NO_PROXY` were read by the update check alone, so behind a
+  corporate proxy an audit failed on its first request. Pages, robots.txt,
+  sitemaps, link and image checks, the certificate reading and browser renders
+  now follow them, in the CLI, the dashboard, the MCP server and the desktop app.
+  This machine is always asked directly. The proxy resolves names, so the
+  private-address check refuses only addresses written as numbers there. A proxy
+  that is down or refuses is named in the error. Without the variables nothing
+  changes. [What follows the proxy and what does not](docs/configuration.md#proxy).
+- **`[ci] unmeasured = "ignore"`** lets a `fail_ci` rule that took no reading
+  pass, named on stderr and in `gate.skipped`. The default, `"fail"`, exits 1 as
+  before. The `Exit 1:` line now says how to choose, and names `--render` for
+  every rule that needs one.
+- **`SEOMATOR_DEBUG=1`** prints the stack trace of an unexpected error.
+
 #### Comparing audits
 
 - **`compare` goes page by page, for any two audits.** `seomator compare
@@ -1101,6 +1118,23 @@ and so did the page snapshot and the duplicate checks.
 
 ### Fixed
 
+- **A syntax error in `seomator.toml` names its line and column** in every
+  command, with exit 2 and the code `config-syntax`. `crawl` and `config` printed
+  a stack trace and exited 1; `audit` exited 2 with the code `unknown`.
+- **`seomator config <key> <value>` refuses a key that does not exist** and
+  names the nearest one. It wrote the typo and said it was set. An unknown key
+  already in a config file still loads, and now brings a warning on stderr, in
+  `config validate` and in the JSON's `warnings`.
+- **`config validate` says that `project.domains` has no effect.** No version
+  read it. The key is still accepted.
+- **`seomator crawl` names an expired certificate as `audit` does**, with its
+  date and issuer, instead of `CERT_HAS_EXPIRED`. A failed dashboard, desktop or
+  MCP run carries the same `details.certificate` as the JSON of `audit`.
+- **Ordinary mistakes no longer end in a stack trace.** A file or folder that
+  cannot be written (`config`, `init`, `db html -o`), a data directory that is
+  damaged or not a folder, and `report --since` with something that is no date
+  print one line and exit 2. `audit -o` to such a path has the code
+  `write-failed` instead of `unknown`.
 - **A large crawl's JSON report is written in pieces.** `--format json`, to a
   file with `-o` or to stdout, built the whole report as one string. A crawl
   of about 2,700 heavy pages makes a report past the longest string Node can

@@ -380,7 +380,7 @@ View or modify configuration.
 
 ```bash
 seomator config --list                     # Show all config
-seomator config crawler.max_pages 50       # Set value
+seomator config crawler.max_pages 50       # Set value (a key that does not exist is refused)
 seomator config validate                   # Validate config (exit 2 on an error)
 seomator config validate --config ci.toml --json
 ```
@@ -481,7 +481,7 @@ The dashboard UI ships in the package as `dist/web`. In an installed package, re
 | Code | Meaning |
 |------|---------|
 | 0 | Audit passed: the score reached `--fail-under` (default 70) and no `fail_ci` rule failed |
-| 1 | A gate failed: the score is below `--fail-under`, a `fail_ci` rule failed, a `fail_ci` rule could not be measured, or a crawl measured less than `--min-coverage`. The last line on stderr says which |
+| 1 | A gate failed: the score is below `--fail-under`, a `fail_ci` rule failed, a `fail_ci` rule could not be measured (unless `[ci] unmeasured = "ignore"`), or a crawl measured less than `--min-coverage`. The last line on stderr says which |
 | 2 | The command could not do its job: bad flag, invalid config, unreachable URL, an expired certificate, a start page that stays rate-limited, a missing database module |
 | 130 | The run was cancelled (Ctrl-C or SIGTERM) |
 
@@ -1041,7 +1041,6 @@ Create a `seomator.toml` config file with `seomator init`:
 ```toml
 [project]
 name = "marketing-site"
-domains = ["example.com", "www.example.com"]
 
 [crawler]
 max_pages = 100
@@ -1067,6 +1066,10 @@ Config priority (highest to lowest):
 3. The first `seomator.toml` found walking up from the current directory (only one is read)
 4. Global settings, `~/.seomator/settings.json`
 5. Built-in defaults
+
+Behind a corporate proxy, set `HTTPS_PROXY`, `HTTP_PROXY` and `NO_PROXY`: page
+requests, link checks, certificate readings and browser renders follow them.
+[What does not, and what the proxy changes](docs/configuration.md#proxy).
 
 Every key, which command reads it, and the CI, override, rule-option and
 custom-check sections: [docs/configuration.md](docs/configuration.md).

@@ -262,7 +262,8 @@ export async function runConfig(key: string | undefined, value: string | undefin
     const currentValue = getNestedValue(config as unknown as Record<string, unknown>, key);
 
     if (currentValue === undefined) {
-      console.error(chalk.red(`Key not found: ${key}`) + didYouMeanKey(key));
+      const suggestion = didYouMeanKey(key);
+      console.error(chalk.red(`Key not found: ${key}${suggestion && '.'}`) + suggestion);
       process.exitCode = 1;
       return;
     }

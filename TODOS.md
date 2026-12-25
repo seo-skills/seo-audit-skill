@@ -21,22 +21,15 @@ in their text.
   soon as a fixed version exists.
 - **P2: The packaged desktop app is untested on Windows and Linux.**
   `electron-builder.yml` has targets for both; only macOS was run.
-- **P2: Audits do not go through a proxy.** Only the update check and
-  `skill install` read `HTTPS_PROXY`, `HTTP_PROXY` and `NO_PROXY`. Page requests
-  do not (read), and neither does the TLS handshake that reads the certificate
-  and the TLS version, so where a proxy is the only way out,
-  `security-ssl-expiry` and `security-ssl-protocol` have nothing to read.
 - **P2: A site with an expired certificate gets an error, not a score.** The
   audit stops with exit 2 and says so. A report whose first finding is the
-  certificate would say more. `seomator crawl` gives a more general message than
-  `audit` for the same site.
-- **P2: Four rules that need a render fail a `fail_ci` gate without one.**
-  `perf-lcp-hints`, `a11y-touch-targets`, `mobile-font-size` and
-  `mobile-horizontal-scroll` answered from the HTML in 8.x. Without `--render`
-  they are now `not-measured` with reason `needs-render`, which a gate treats as
-  unevaluated: exit 1 on a site that did not change. `perf-http2` uses
-  `not-requested` in the same position, which passes. Decide which reason these
-  four should carry. The two mobile rules also need the phone render.
+  certificate would say more.
+- **P3: `NO_PROXY` ranges, and a proxy password in the desktop render.** An entry
+  such as `10.0.0.0/8` matches nothing, and the desktop app's browser window has
+  no answer for a proxy that asks for a password. `ALL_PROXY` is not read, and
+  the certificate is not read through a SOCKS proxy.
+- **P3: A damaged `.seomator/settings.json` is ignored without a word**, and the
+  next `seomator config <key> <value>` overwrites it (run).
 - **P3: Node.js 20 compiles the SQLite module.** `better-sqlite3` has no
   prebuilt binary for it, so an install needs Python and a C++ compiler. Raising
   `engines` to 22 would end that and drop Node.js 20 users.
@@ -195,15 +188,12 @@ in their text.
 
 ## Command line and configuration
 
-- **P2: A TOML syntax error is not reported as a config error.** `audit` exits 2
-  with the code `unknown` instead of `config`; `crawl` and `config` print a stack
-  trace (run).
 - **P2: Config surface gaps.**
   - The presets ship `*.pdf` exclude patterns that match nothing, because patterns
     match the whole path.
   - `config <key> <value>` writes the JSON settings file, never `seomator.toml`,
-    and accepts a key that does not exist (run).
-  - `project.domains` is read by no command (read).
+    and does not check the value (run).
+  - `project.domains` is read by no command; `config validate` says so.
   - The `ci` preset's `delay_ms = 0` still leaves 200 ms between requests, because
     the gap is the larger of `delay_ms` and `per_host_delay_ms`.
 - **P2: Ctrl-C during a browser render exits 130 before the `aborted` error

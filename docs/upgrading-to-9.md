@@ -57,6 +57,11 @@ used during development only and were never on npm.
 | A start URL that redirects in a loop, or more than 20 times | Exit 2 as before, now with code `redirect-loop` or `too-many-redirects` and the cycle in the message | Nothing, unless you match on `code` |
 | A start URL with `user:password@` in it | Exit 2 before any request, now with code `credentials-in-url` and a fixed message | Nothing, unless you match on `code` |
 | `report`, `compare` and the other history commands without a working SQLite module | Exit 2 with code `database-module` and the reinstall command, where a stack trace ended with exit 1 | Run the command it prints. `self doctor` checks the module too |
+| A `seomator.toml` that is not valid TOML | Exit 2 with code `config-syntax` and the line and column. `crawl` and `config` exited 1 with a stack trace, `audit` had code `unknown` | Nothing, unless you match on `code` or on exit 1 |
+| `seomator config <key> <value>` with a key that does not exist | Exit 2, nothing written, the nearest key named. It wrote the key and exited 0 | Correct the key |
+| A key in `seomator.toml` that does not exist | The run goes on as before, with a warning on stderr and in the JSON's `warnings` | Correct or remove the key |
+| A file or data directory that cannot be read or written | Exit 2 with code `write-failed` or `storage`, where `config`, `init`, `db html` and `report` ended with a stack trace and exit 1 | Nothing, unless you match on exit 1 |
+| `HTTPS_PROXY`, `HTTP_PROXY` and `NO_PROXY` are followed | An audit on a machine that sets them goes through the proxy; it connected directly before | Name hosts the proxy does not serve, such as intranet sites, in `NO_PROXY`. `NO_PROXY='*'` connects directly, as 8.1 did. See [Proxy](./configuration.md#proxy) |
 | A not-measured reason `not-requested` | A script that lists every reason meets a new one | Treat it like `not-applicable`: there was nothing to find in this run |
 
 ## What can change a CI gate
@@ -134,8 +139,13 @@ that only a browser can tell, and a `fail_ci` gate on a rule that could not look
 exits 1, on a site that did not change:
 
 ```
-Exit 1: fail_ci rule mobile-font-size was not measured (...); fix what stopped it or drop fail_ci
+Exit 1: fail_ci rule mobile-font-size was not measured (...); fix what stopped it or drop fail_ci; a gate that was not measured fails unless [ci] unmeasured = "ignore"
 ```
+
+To keep the build passing as it did in 8.1, set `unmeasured = "ignore"` under
+`[ci]`. The gate then applies only on runs that can measure the rule, and the
+others name it on stderr and in `gate.skipped`. It covers every gated rule that
+took no reading, whatever stopped it. To keep the gate strict:
 
 - `perf-lcp-hints` and `a11y-touch-targets` are measured with `--render`, also in a
   crawl.

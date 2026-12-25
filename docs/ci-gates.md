@@ -165,7 +165,7 @@ What counts:
   ```
   $ seomator audit http://127.0.0.1:8080/ --no-save --format json -o r.json
   Report saved to: r.json
-  Exit 1: fail_ci rule cwv-lcp was not measured (Needs a browser render: rerun with --render); fix what stopped it or drop fail_ci; score 89 passed fail-under 70
+  Exit 1: fail_ci rule cwv-lcp was not measured (Needs a browser render: rerun with --render); fix what stopped it or drop fail_ci; a gate that was not measured fails unless [ci] unmeasured = "ignore"; score 89 passed fail-under 70
   ```
 
   Add `--render` (and install the browser, see [the example job](#example-github-actions)),
@@ -174,8 +174,27 @@ What counts:
   gated on a single-page run, it exits 1:
 
   ```
-  Exit 1: fail_ci rule content-duplicate-exact was not measured (Duplicate content detection needs other pages to compare against - run with --crawl); fix what stopped it or drop fail_ci; score 88 passed fail-under 70
+  Exit 1: fail_ci rule content-duplicate-exact was not measured (Duplicate content detection needs other pages to compare against - run with --crawl); fix what stopped it or drop fail_ci; a gate that was not measured fails unless [ci] unmeasured = "ignore"; score 88 passed fail-under 70
   ```
+
+  To let such a gate pass instead, choose it in `seomator.toml`:
+
+  ```toml
+  [ci]
+  unmeasured = "ignore"   # "fail" is the default
+  ```
+
+  The rule still fails the build on every run that can measure it, for example
+  a nightly one with `--render`. A run that cannot names it on stderr and in
+  `gate.skipped`:
+
+  ```
+  fail_ci rule perf-lcp-hints not evaluated: only a browser render can name the LCP element, and none measured it on this page: rerun with --render
+  ```
+
+  The cost is that a reading that failed for another reason, such as a browser
+  that crashed or a robots.txt that answered 503, passes too. The setting
+  covers rules: a `fail_ci` custom search that could not run still exits 1.
 
 - A reading the run did not ask for is not a failure to look. `perf-http2`
   is judged only on a run with `--render`, where it reads the protocol the
@@ -396,19 +415,18 @@ $ echo $?
   entry for an unknown rule id is an error there, and only a warning when a
   run starts.
 - A misspelt key inside a `[rules.override]` entry is an error
-  (`unknown override key "failci". Did you mean "fail_ci"?`). A misspelt key
-  anywhere else is kept and ignored without a word: `fail-under = 95` under
-  `[ci]` passes `config validate` and leaves the gate at 70.
-  `seomator config ci` prints the values in force:
+  (`unknown override key "failci". Did you mean "fail_ci"?`), and so is one
+  under `[ci]`:
 
   ```
-  $ seomator config ci
-  {
-    "fail_under": 70,
-    "min_coverage": 0,
-    "fail-under": 95
-  }
+  ✗ ci.fail-under: unknown key "fail-under". Did you mean "fail_under"? Valid keys: fail_under, min_coverage, unmeasured
   ```
+
+  Anywhere else it has no effect and does not stop the run: `config validate`
+  and every run warn about it on stderr, and the JSON report lists it in
+  `warnings`.
+- A file that is not valid TOML exits 2 with code `config-syntax` and the line
+  and column of the mistake.
 
 ## Read the verdict from JSON
 
@@ -440,7 +458,7 @@ $ jq .gate reports/seo.json
 | `failUnder`, `score` | Always | The threshold in force and the overall score. |
 | `failedCiRules` | Always | `fail_ci` rules that failed, each with the pages it failed on. |
 | `unevaluated` | Always | `fail_ci` rules that could not be measured, each with the reason. |
-| `skipped` | Always | `fail_ci` rules that passed only because the run did not ask for their reading (reason `not-requested`), each with the result's message. Empty on most runs. |
+| `skipped` | Always | `fail_ci` rules that passed only because the run did not ask for their reading (reason `not-requested`), or that took no reading under `[ci] unmeasured = "ignore"`, each with the result's message. Empty on most runs. |
 | `coverage` | With a coverage gate on a crawl | `minCoverage`, `measured`, `attempted`, `percent`, `passed`. |
 | `failedCustomSearches` | When a `fail_ci` custom search failed | `name`, `failing`, `checked`, `stopped` for each. See [Custom checks](./custom-checks.md). |
 | `exitCode` | Always | `0` or `1`. |
@@ -548,9 +566,10 @@ seo:
 | Symptom | Fix |
 |---|---|
 | Exit 1 while the score passed | Read the `Exit 1:` line, or `gate.reason` in JSON. It names the rule, custom search or coverage gate that failed. |
-| `fail_ci rule <id> was not measured (Needs a browser render: rerun with --render)` | Add `--render` and install Chromium on the runner, or drop `fail_ci` for that rule. |
+| `fail_ci rule <id> was not measured (Needs a browser render: rerun with --render)` | Add `--render` and install Chromium on the runner, drop `fail_ci` for that rule, or set `[ci] unmeasured = "ignore"` to let every gate that took no reading pass. |
 | `fail_ci rule <id> was not measured (... run with --crawl)` | The rule compares pages. Add `--crawl`, or drop `fail_ci` for that rule. |
 | `fail_ci rule <id> was not measured (https://…/robots.txt returned HTTP 503 …)` | robots.txt failed on the site's side. Run again; if it keeps failing, fix robots.txt on the server, which also stops Google crawling the site while it lasts. |
+| Exit 2, `Could not connect to the proxy ...` | The runner sets `HTTPS_PROXY` or `HTTP_PROXY`, which audits follow since 9.0. Correct it, or name the site in `NO_PROXY`. See [Proxy](./configuration.md#proxy). |
 | Exit 2, `redirect-loop` or `too-many-redirects` | The start URL never reaches a page. Fix the redirect on the server, or audit the URL the page should land on. |
 | Exit 2, `credentials-in-url` | The URL has `user:password@` in it, which SEOmator does not send, so nothing was requested. Remove the credentials from the URL. |
 | Exit 2, `Invalid configuration ... so its gate can never run` | A `fail_ci` rule is removed by `[rules] enable`/`disable` or by `--categories`. Keep its category in the run, or drop the gate. |

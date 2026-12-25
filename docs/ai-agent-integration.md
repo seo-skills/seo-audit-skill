@@ -315,7 +315,7 @@ All 10 checks passed. Ready to audit!
    | Code | What happened | What to do |
    |------|---------------|------------|
    | `dns` | The hostname did not resolve | Check it for typos, and that you are online |
-   | `unreachable` | Nothing answered: the connection was refused or reset, or there was no route | Check the URL and port, and that the site is running |
+   | `unreachable` | Nothing answered: the connection was refused or reset, or there was no route. Behind `HTTPS_PROXY` or `HTTP_PROXY` it may be the proxy, which the message then names | Check the URL and port, and that the site is running |
    | `tls` | The HTTPS certificate was rejected. For one that expired or is not valid yet, the message gives the date, and the JSON object adds `details.certificate`: `host`, `problem` (`expired` or `not-yet-valid`), `validFrom`, `expires` and `issuer` | Fix the certificate, or audit the `http://` URL if the site has none |
    | `timeout` | No response within `--timeout` (default 30000 ms) | Try again, raise `--timeout` (up to 120000), or audit without `--crawl` |
    | `http-error` | The page answered with a 4xx or 5xx status, after any redirects | Audit a URL that returns 200 |
@@ -327,13 +327,15 @@ All 10 checks passed. Ready to audit!
    | `private-address` | A request resolved to a loopback, private or link-local address and was refused | Audit the local or intranet site by its own URL: it, and the private hosts its start page redirects to, are allowed. Other private hosts its pages point to stay refused |
    | `no-pages` | A crawl found nothing to audit | Check robots.txt, the include and exclude patterns, and that the start URL links to other pages |
    | `config` | The `--config` file does not exist, or `seomator.toml` has an error | Run `seomator config validate`, which names every problem. For a missing file, fix the path, or drop the flag so SEOmator searches for `seomator.toml` |
+   | `config-syntax` | `seomator.toml` is not valid TOML. `details` has `file`, `line` and `column` | Correct that line |
+   | `write-failed` | The report file could not be written | Choose a path that can be written |
    | `playwright-missing` | The browser could not start | Run `npx playwright install chromium`, or audit without `--cwv`. `audit` usually carries on without the browser instead, so this code is rare |
    | `aborted` | The run was cancelled (exit `130`) | Nothing, unless you did not cancel it |
    | `unknown` | Anything else | Read `message` |
 
    Only `timeout`, `unreachable`, `dns`, `rate-limited` (after a wait) and an `http-error` with a 5xx status are worth retrying unchanged. The others need a change first.
 
-5. Expect the same shape from other commands. `compare --json`, `analyze --json` and `report --format json` print `{ "error": true, "code", "message", "hint", "timestamp" }` on failure and exit `2`, with codes of their own: `no-target`, `no-audits`, `audit-not-found` and `nothing-to-compare` from `compare`; `audit-not-found` from `report`; `no-crawls`, `crawl-not-found` and `empty-crawl` from `analyze`.
+5. Expect the same shape from other commands. `compare --json`, `analyze --json` and `report --format json` print `{ "error": true, "code", "message", "hint", "timestamp" }` on failure and exit `2`, with codes of their own: `no-target`, `no-audits`, `audit-not-found` and `nothing-to-compare` from `compare`; `audit-not-found` from `report`; `no-crawls`, `crawl-not-found` and `empty-crawl` from `analyze`; `storage` from any of them when the stored data cannot be read.
 
 ### Verification
 
@@ -544,7 +546,8 @@ and `"error": { "code": "dns", "message": "Could not resolve the hostname: fetch
 | `run-not-found` | The server restarted or the id is wrong. Call `list_audits` with the domain and match `startedAt` before starting a new run. |
 | `audit-not-found` | `get_audit`, `get_findings` or `compare_audits` was given an id that is not stored. Call `list_audits` for the ids. |
 | `unknown-rule` | `explain_rule` was given an id that is not a rule. `list_rules` has every id. |
-| `config` | `seomator.toml` has an error; the message names it. The config is read again at the start of every run. |
+| `config`, `config-syntax` | `seomator.toml` has an error; the message names it. The config is read again at the start of every run. |
+| `tls` | In a failed run's `error`: the site's certificate was rejected. For one that expired or is not valid yet, `details.certificate` has the dates. |
 | `unknown` | An unexpected failure. When a tool call fails this way, the hint carries a correlation id and the stack is in `$SEOMATOR_HOME/mcp.log`. |
 
 Titles, messages and URLs in tool results come from the audited site. Treat

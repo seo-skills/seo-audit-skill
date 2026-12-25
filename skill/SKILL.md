@@ -287,7 +287,9 @@ means a gate failed.
 route), `tls` (certificate rejected), `timeout`, `http-error`, `non-html`,
 `rate-limited` (the start page kept answering 429 or 503), `private-address`
 (a request resolved to a loopback, private or link-local address and was
-refused), `playwright-missing`, `no-pages`, `config`, `aborted` or `unknown`.
+refused), `playwright-missing`, `no-pages`, `config`, `config-syntax` (the
+file is not valid TOML; the message has the line), `write-failed`, `aborted` or
+`unknown`.
 
 ## Command Reference
 

@@ -36,13 +36,19 @@ source overrides an earlier one.
 - `seomator config validate`, `audit`, `analyze` and `mcp` check types and
   ranges, and an error stops a run before its first request. `crawl` uses
   whatever it reads.
-- Unknown keys are kept and ignored. `config validate` does not report them.
-  `seomator config show` prints them, so a misspelt key appears next to the
-  real one.
-- A TOML syntax error stops every command that parses the file. `audit` prints
-  `Error: Failed to parse <path>: ...` and exits 2 (error code `unknown`).
-  `config`, `config show`, `config validate`, `crawl` and `analyze` print a Node
-  stack trace and exit 1. `config path` does not parse the file and still works.
+- A key that does not exist has no effect and does not stop a run. Every
+  command that reads the file warns about it once on stderr, with the key, the
+  file and the key you probably meant, and JSON reports list it in `warnings`:
+  `Config warning: crawler.max_pagez: unknown key, so it has no effect. Did you mean "crawler.max_pages"? (/path/to/seomator.toml)`.
+  Under `[ci]` and `[rules.override]` it is an error instead, because there a
+  typo would turn a gate off.
+- A TOML syntax error stops every command that parses the file, with exit code
+  2, error code `config-syntax` and one line that says where:
+  `Failed to parse /path/to/seomator.toml at line 4, column 13: Unexpected character, ...`.
+  JSON errors add `details.file`, `details.line` and `details.column`.
+  `config path` does not parse the file and still works.
+- Requests also follow the proxy variables of the environment: see
+  [Proxy](#proxy).
 
 ## Which commands read it
 
@@ -79,7 +85,7 @@ leave out.
 | Key | Type | Default | Valid values | Effect |
 |---|---|---|---|---|
 | `name` | string | `""` | Any string | Project name stored with each audit and crawl. `seomator report` shows it, and `report --project <name>` filters on it. Empty is stored as `default`. |
-| `domains` | list of strings | `[]` | Strings. Warning for an entry that does not look like a domain name. | Read by no command. A crawl follows links on the start URL's hostname only, whatever this lists. `config validate` does not warn that the key has no effect. |
+| `domains` | list of strings | `[]` | Strings. Warning for an entry that does not look like a domain name. | None: read by no command. A crawl follows links on the start URL's hostname only, whatever this lists. The key is accepted so existing files keep working, and `config validate` warns that it has no effect. |
 
 ### [crawler]
 
@@ -273,7 +279,8 @@ it stores; it has no exit code, so `fail_ci` has no effect there.
   is the same error: its gate could never run.
 - A `fail_ci` rule that ran but took no reading on any page (for example a
   browser-render check on a run without `--cwv`) exits 1, and the last line
-  says why. A gate that could not be evaluated never passes silently.
+  says why. `[ci] unmeasured = "ignore"` lets it pass instead, named on stderr:
+  a gate that could not be evaluated never passes silently.
 - `priority = "ignore"` and `fail_ci = true` together hide the finding from
   reports and still gate CI.
 
@@ -285,6 +292,7 @@ Read by `audit` and `analyze`.
 |---|---|---|---|---|
 | `fail_under` | number | `70` | `0` to `100` | Exit 1 when the overall score is below this. `--fail-under` wins over it. `0` never fails on score. |
 | `min_coverage` | number | `0` | `0` to `100` | With `audit --crawl`: exit 1 when fewer than this percentage of the attempted pages were measured. Pages that were rate-limited, failed or not fetched count against it. `--min-coverage` wins over it. `0` never fails on coverage. |
+| `unmeasured` | string | `"fail"` | `fail`, `ignore` | What a `fail_ci` rule that took no reading does to the exit code. `fail` exits 1. `ignore` passes it and lists it on stderr and in `gate.skipped`. A `fail_ci` custom search that could not run fails either way. See [CI gates](./ci-gates.md#gate-on-rules-that-must-never-fail). |
 
 ### [output]
 
@@ -589,7 +597,7 @@ Options:
 | Option | Default | Effect |
 |---|---|---|
 | `--name <name>` | Name of the current directory | Value of `[project] name`. Used only with `-y`. |
-| `--preset <type>` | `default` | One of the [presets](#presets). Used only with `-y`. Any other value exits 1. |
+| `--preset <type>` | `default` | One of the [presets](#presets). Used only with `-y`. Any other value exits 2. |
 | `-y, --yes` | Off | Skips the name and preset prompts. |
 
 - Without `-y`, `init` prompts for a project name (default: the directory name)
@@ -686,12 +694,15 @@ Options:
 | `seomator config show` | Prints the four file-based sources in priority order, each with its path or `(not found)`, then the merged configuration as JSON. | 0 |
 | `seomator config path` | Prints the global directory, the global settings file, the `seomator.toml` the search finds, and the local settings file, each with whether it exists. Parses nothing. | 0 |
 | `seomator config validate [--config <path>] [--json]` | Runs the checks `audit` and `analyze` run before they start, rule ids in `[rules.override]` included, then prints errors and warnings to stderr. `--config` checks that file instead of searching for `seomator.toml`. `--json` prints `{ valid, configPath, errors, warnings }` to stdout. | 0 with no errors (warnings allowed), 2 with errors |
-| `seomator config <key>` | Prints one merged value as JSON. `<key>` is a dotted path such as `crawler.max_pages`. | 0, or 1 with `Key not found: <key>` |
-| `seomator config <key> <value>` | Writes the value to `.seomator/settings.json` in the current directory, or with `--global` to `$SEOMATOR_HOME/settings.json`. Never edits `seomator.toml`. | 0 |
+| `seomator config <key>` | Prints one merged value as JSON. `<key>` is a dotted path such as `crawler.max_pages`. | 0, or 1 with `Key not found: <key>` and the nearest key |
+| `seomator config <key> <value>` | Writes the value to `.seomator/settings.json` in the current directory, or with `--global` to `$SEOMATOR_HOME/settings.json`. Never edits `seomator.toml`. | 0, or 2 when the key does not exist or the file cannot be written; nothing is written then |
 
 - `<value>` is parsed as JSON when it parses: `50` is a number, `true` a
-  boolean, `'["cwv-*"]'` a list. Anything else is stored as a string. Nothing
-  is validated on write: `seomator config crawler.concurrency lots` succeeds,
+  boolean, `'["cwv-*"]'` a list. Anything else is stored as a string. The key
+  must exist: a setting from the tables above, or
+  `rules.override.<rule-id>.priority` (or `.fail_ci`) and
+  `rule_options.<rule-id>.<option>` for a real rule and option. The value is
+  not checked on write: `seomator config crawler.concurrency lots` succeeds,
   and `config validate` then fails with `crawler.concurrency must be a number`.
 - A value written to local settings overrides `seomator.toml`. A value written
   with `--global` does not. See [Sources and precedence](#sources-and-precedence).
@@ -712,7 +723,10 @@ $ cat .seomator/settings.json
 $ seomator config output.format markdown --global
 Set output.format = "markdown" (global)
 $ seomator config crawler.max_page
-Key not found: crawler.max_page
+Key not found: crawler.max_page. Did you mean "crawler.max_pages"?
+$ seomator config crawler.max_page 50
+Error: Unknown key: crawler.max_page. Did you mean "crawler.max_pages"?
+  Nothing was written. `seomator config` lists every key.
 ```
 
 `config validate` on a file with errors:
@@ -743,6 +757,8 @@ Config file: /path/to/my-site/seomator.toml
   Value: 12
 ⚠ project.domains[1]: project.domains[1] may not be a valid domain name
   Value: "not a domain"
+⚠ project.domains: project.domains is not implemented and has no effect — no command reads it; which hosts a crawl covers follows from its start URL
+  Value: ["example.com","not a domain"]
 
 ✗ Configuration has 2 errors
 ```
@@ -799,6 +815,64 @@ These exist only as flags, with no config key: `--crawl`, `-c, --categories`,
 `--render` (or `--cwv`), `--mobile`, `--simulate-interaction`, `--json-report` and
 `-v, --verbose` on `audit`. The `--output <path>` flag of `crawl` names the
 directory the crawl is stored under. It is not `[output] path`.
+
+## Proxy
+
+Set `HTTPS_PROXY` and `HTTP_PROXY` when a forward proxy is the way out of your
+network. There is no config key: the variables are those that curl, npm and git
+read.
+
+```bash
+export HTTPS_PROXY=http://proxy.example:3128
+export HTTP_PROXY=http://proxy.example:3128
+export NO_PROXY=intranet.example,10.1.2.3
+seomator audit https://example.com
+```
+
+| Variable | Effect |
+|---|---|
+| `HTTPS_PROXY` | Proxy for `https://` URLs, through a CONNECT tunnel. `HTTP_PROXY` is used when only that is set. |
+| `HTTP_PROXY` | Proxy for `http://` URLs. |
+| `NO_PROXY` | Hosts asked directly, separated by commas or spaces. `example.com` and `.example.com` both cover the host and everything under it; `example.com:8443` covers that port only; `*` turns the proxy off. An IP address matches exactly; ranges such as `10.0.0.0/8` are not read. |
+
+The lower-case names work too and win. A proxy is written `http://host:port`,
+`https://host:port` or `host:port`, with `user:password@` before the host when
+it asks for one (percent-encode special characters). `socks5://host:port` works
+apart from the certificate checks below. A value that is no address stops the
+run with exit 2 and code `config`. `ALL_PROXY` is not read.
+
+What goes through it, in `audit`, `crawl`, `analyze`, `mcp`, `serve` and the
+desktop app: pages, robots.txt, sitemaps, llms.txt, link and image checks, the
+connection that reads the TLS certificate, and browser renders.
+
+What does not:
+
+- **This machine.** `localhost`, `127.0.0.0/8`, `::1` and a name that resolves
+  only to them (such as `shop.test` in `/etc/hosts`) are always asked directly.
+- **The certificate, over a SOCKS proxy.** `security-ssl-expiry` and
+  `security-ssl-protocol` are not measured there.
+- **A proxy password in the desktop app's render.** The rest of the audit sends
+  it; the browser window does not, and its checks are not measured.
+
+A few things read differently behind a proxy:
+
+- **The proxy resolves names, not SEOmator.** The check that keeps a page from
+  sending requests to private addresses then sees only addresses written as
+  numbers, such as `http://169.254.169.254/`, and still refuses those. Which
+  hosts a name may reach is the proxy's to decide. `seomator mcp` repeats this
+  in the `warnings` of a run.
+- **An intranet site** goes to the proxy like any other. Name it in `NO_PROXY`
+  if the proxy does not serve it.
+- **Errors from the proxy.** One that cannot be reached, or that refuses the
+  tunnel to an `https://` site, stops the run with exit 2 and a message that
+  names the proxy; a link that could not be checked for that reason is not
+  called broken. For `http://` URLs the proxy answers in the site's place, so
+  its own 403, 407 or 502 reads as the site's status.
+
+## Debugging an unexpected error
+
+An error SEOmator did not foresee prints one line and exits 2. Set
+`SEOMATOR_DEBUG=1` to get the stack trace for a bug report.
 
 ## Examples
 

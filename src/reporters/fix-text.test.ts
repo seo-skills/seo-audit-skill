@@ -123,7 +123,7 @@ const CASES: FixCase[] = [
   {
     ruleId: 'links-anchor-text',
     offending: () =>
-      page('<html><body><a href="/pricing"><img src="/p.png"></a></body></html>', {
+      page('<html><body><a href="/pricing"><img src="/p.png" alt="Website"></a></body></html>', {
         links: [{ href: 'https://example.com/pricing', text: '', isInternal: true, isNoFollow: false }],
       }),
     corrected: () =>

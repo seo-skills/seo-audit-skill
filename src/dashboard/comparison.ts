@@ -1,0 +1,179 @@
+/**
+ * Two stored audits compared, for every surface: `seomator compare`, the
+ * dashboard's routes, the desktop app's IPC handlers and MCP call these and
+ * nothing else, so they cannot answer differently.
+ *
+ * Reads only. The queries are in `storage/audits-db/crawl-diff.ts`; this file
+ * picks the two audits, says how far they can be compared, and shapes the
+ * answers for transport.
+ */
+import type { AuditsDatabase } from '../storage/audits-db/index.js';
+import type { CrawlDiff } from '../storage/audits-db/crawl-diff.js';
+import type { PageChange, PageChangeQuery, PageComparison } from '../storage/audits-db/crawl-diff-model.js';
+import type { HydratedAudit } from '../storage/types.js';
+import { diffRuleSummaries, type RuleChange, type RuleDiff } from '../storage/audits-db/rule-diff.js';
+import { compareRunProfiles, hasMaterialDifference } from '../storage/audits-db/run-profile.js';
+import { scoringModelDiffers, scoringVersionOf } from '../storage/audits-db/scoring-model.js';
+import { getSiteChanges } from '../storage/audits-db/site-diff.js';
+import { hasRuleCounts } from '../storage/audits-db/page-store.js';
+import { summaryOf } from './queries.js';
+import type { ComparisonNotice, CrawlChanges, StoredComparison } from './contract.js';
+
+/** The audit asked for, and the one named or the one before it */
+function pairOf(db: AuditsDatabase, auditId: string, against?: string): { current: HydratedAudit; previous: HydratedAudit } | null {
+  const current = db.getAudit(auditId);
+  if (!current) return null;
+  const previous = against ? db.getAudit(against) : db.getPreviousAudit(current.domain, current.auditId);
+  return previous ? { current, previous } : null;
+}
+
+const pagesOf = (audit: HydratedAudit) => `${audit.pagesAudited.toLocaleString('en-US')} ${audit.pagesAudited === 1 ? 'page' : 'pages'}`;
+
+/** URLs a crawl knew of and did not fetch: a limit or a deadline stopped it */
+function notFetched(audit: HydratedAudit): number {
+  const count = (audit.extras?.['completion'] as { notFetched?: unknown } | undefined)?.notFetched;
+  return typeof count === 'number' ? count : 0;
+}
+
+/** Everything a reader has to know before believing a difference, beside the run settings */
+function noticesOf(db: AuditsDatabase, current: HydratedAudit, previous: HydratedAudit): ComparisonNotice[] {
+  const notices: ComparisonNotice[] = [];
+  const add = (code: ComparisonNotice['code'], material: boolean, message: string) => notices.push({ code, material, message });
+
+  if (current.id === previous.id) add('same-audit', false, 'Both sides are the same audit, so nothing can differ.');
+  if (current.domain !== previous.domain) {
+    add('different-site', true, `These are audits of two sites, ${previous.domain} and ${current.domain}. Pages are matched by their full URL, so few or none will match.`);
+  }
+  for (const [side, audit] of [['earlier', previous], ['later', current]] as const) {
+    if (audit.status === 'completed') continue;
+    const how = audit.status === 'running' ? 'is still running, with' : audit.status === 'interrupted' ? 'was interrupted after' : 'failed after';
+    const meaning =
+      side === 'earlier'
+        ? 'A page or issue may look new only because that crawl did not reach it.'
+        : 'Pages it did not reach are listed as not crawled this time, and nothing on them counts as resolved.';
+    add('partial', true, `The ${side} audit (${audit.auditId}) ${how} ${pagesOf(audit)}. It covers part of the site, without the checks that need all of it. ${meaning}`);
+  }
+  if (current.startedAt < previous.startedAt) {
+    add('reversed', false, 'The audit compared from is the newer of the two, so "appeared" and "resolved" run backwards in time.');
+  }
+  for (const [side, audit] of [['earlier', previous], ['later', current]] as const) {
+    const left = notFetched(audit);
+    if (left === 0) continue;
+    const limit = audit.run?.maxPages ? ` (page limit ${audit.run.maxPages.toLocaleString('en-US')})` : '';
+    add(
+      'not-all-fetched',
+      false,
+      `The ${side} crawl left ${left.toLocaleString('en-US')} known ${left === 1 ? 'URL' : 'URLs'} unfetched${limit}. ` +
+        (side === 'earlier' ? 'A new URL may only be newly reached.' : 'A page not crawled this time may still be there.')
+    );
+  }
+  const without = [previous, current].filter((audit) => !hasRuleCounts(db.getDb(), audit.id));
+  if (without.length > 0) {
+    const which = without.length === 2 ? 'Neither audit has' : `The ${without[0] === previous ? 'earlier' : 'later'} audit does not have`;
+    const versions = [...new Set(without.map((audit) => audit.engineVersion).filter(Boolean))].join(' and ');
+    add(
+      'no-page-data',
+      false,
+      `${which} page data stored${versions ? ` (SEOmator ${versions} did not keep it)` : ''}. Status codes, titles, descriptions, H1s, canonicals, indexability, word counts, measured numbers, robots.txt and sitemaps cannot be compared. Issues are, page by page.`
+    );
+  }
+  return notices;
+}
+
+/**
+ * The rule-level changes, with what happened page by page behind each: a rule
+ * whose failing page was not crawled this time has a better worst status and
+ * nothing fixed.
+ */
+function withPages(rules: RuleDiff, diff: CrawlDiff, unmeasured: Map<string, string>): RuleDiff {
+  const byRule = new Map(diff.issues().map((rule) => [rule.ruleId, rule]));
+  const add = (change: RuleChange): RuleChange => {
+    const pages = byRule.get(change.ruleId);
+    return pages ? { ...change, pages } : change;
+  };
+  return {
+    regressed: rules.regressed.map(add),
+    improved: rules.improved.map((change) => {
+      const rule = byRule.get(change.ruleId);
+      return { ...add(change), fixed: !rule || rule.resolved + rule.lighter > 0 };
+    }),
+    added: rules.added.map(add),
+    removed: rules.removed.map((change) => ({
+      ...add(change),
+      whyNotMeasured: unmeasured.get(change.ruleId) || 'The later audit did not run this check',
+    })),
+  };
+}
+
+/**
+ * Compare a stored audit with the one before it, or with a named one: scores,
+ * categories, rules, and how far the two can be compared.
+ */
+export function compareStored(db: AuditsDatabase, auditId: string, againstAuditId?: string): StoredComparison | null {
+  const pair = pairOf(db, auditId, againstAuditId);
+  if (!pair) return null;
+  const { current, previous } = pair;
+  const comparison = db.buildComparison(current.id, previous.id);
+  if (!comparison) return null;
+
+  const scoringVersions = { previous: scoringVersionOf(previous.run), current: scoringVersionOf(current.run) };
+  const runDifferences = compareRunProfiles(previous.run, current.run);
+  const notices = noticesOf(db, current, previous);
+  const summaries = db.getRuleSummaries(current.id);
+  const unmeasured = new Map(summaries.filter((rule) => rule.notMeasured).map((rule) => [rule.ruleId, rule.message]));
+
+  return {
+    current: summaryOf(current),
+    previous: summaryOf(previous),
+    scoreDelta: comparison.scoreDelta,
+    categoryDeltas: comparison.categoryDeltas,
+    engineChanged: comparison.engineChanged,
+    scoringVersions,
+    scoringModelChanged: scoringModelDiffers(scoringVersions.previous, scoringVersions.current),
+    comparable: !hasMaterialDifference(runDifferences) && !notices.some((notice) => notice.material),
+    runDifferences,
+    notices,
+    rules: withPages(diffRuleSummaries(db.getRuleSummaries(previous.id), summaries), db.crawlDiff(current.id, previous.id), unmeasured),
+  };
+}
+
+/**
+ * What changed on the site between the two: pages by kind of change, every
+ * rule's issues page by page, robots.txt and the sitemaps.
+ */
+export function compareChanges(
+  db: AuditsDatabase,
+  auditId: string,
+  againstAuditId?: string,
+  options: { sitemapUrls?: number } = {}
+): CrawlChanges | null {
+  const pair = pairOf(db, auditId, againstAuditId);
+  if (!pair) return null;
+  const { current, previous } = pair;
+  const diff = db.crawlDiff(current.id, previous.id);
+  return {
+    currentAuditId: current.auditId,
+    previousAuditId: previous.auditId,
+    pageFacts: diff.hasFacts,
+    pages: diff.counts(),
+    issues: diff.issues(),
+    site: getSiteChanges(db.getDb(), current.id, previous.id, options.sitemapUrls),
+  };
+}
+
+/** The pages that changed, filtered and paged */
+export function compareChangedPages(
+  db: AuditsDatabase,
+  auditId: string,
+  againstAuditId?: string,
+  query: PageChangeQuery = {}
+): { total: number; pages: PageChange[] } | null {
+  const pair = pairOf(db, auditId, againstAuditId);
+  return pair && db.crawlDiff(pair.current.id, pair.previous.id).pages(query);
+}
+
+/** Every difference on one page; null when neither audit, or neither crawl, has it */
+export function comparePage(db: AuditsDatabase, auditId: string, againstAuditId: string | undefined, url: string): PageComparison | null {
+  const pair = pairOf(db, auditId, againstAuditId);
+  return pair && db.crawlDiff(pair.current.id, pair.previous.id).page(url);
+}

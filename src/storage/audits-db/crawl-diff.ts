@@ -1,0 +1,739 @@
+/**
+ * What changed between two audits: every page's facts and numbers, and what
+ * became of every issue on every page. The one query layer behind `seomator
+ * compare`, the dashboard and the desktop app.
+ *
+ * Worked out in SQL, once per pair, into temporary tables of the connection:
+ * neither audit is loaded into memory, and a list can then be filtered and
+ * paged without reading either audit again. `audits.db` itself is not written.
+ *
+ * Two rules everything here keeps:
+ * - a page that is gone, was not requested or gave no answer is never a fix;
+ * - a value that was not measured or not stored is never a change, and never
+ *   "unchanged" either.
+ *
+ * Pages are matched by URL. An audit from before schema 10 has a row per rule
+ * per page and no page facts: its issues are compared page by page, and its
+ * facts are not.
+ */
+import type Database from 'better-sqlite3';
+import { hashUrl } from '../utils/hash.js';
+import {
+  CHANGE_KINDS,
+  COUNTED_METRICS,
+  metricChanged,
+  whyUncounted,
+  type ChangeKind,
+  type FactChange,
+  type FactName,
+  type FactRow,
+  type IssueChange,
+  type MetricChange,
+  type MetricRow,
+  type PageChange,
+  type PageChangeCounts,
+  type PageChangeQuery,
+  type PageComparison,
+  type PageIssueChange,
+  type PageIssueRow,
+  type PageSide,
+  type RuleIssueChange,
+} from './crawl-diff-model.js';
+import { hasRuleCounts } from './page-store.js';
+import { METRICS, getPageFindings, getPageMetrics, getPagesById, type StoredPageRow } from './pages.js';
+
+const BIT = Object.fromEntries(CHANGE_KINDS.map(({ kind }, index) => [kind, 1 << index])) as Record<ChangeKind, number>;
+const maskOf = (kinds: readonly ChangeKind[]): number => kinds.reduce((mask, kind) => mask | BIT[kind], 0);
+const tierMask = (tier: number): number => maskOf(CHANGE_KINDS.filter((k) => k.tier === tier).map(({ kind }) => kind));
+const TIER_SQL = `CASE WHEN p.kinds & ${tierMask(1)} THEN 1 WHEN p.kinds & ${tierMask(2)} THEN 2 WHEN p.kinds THEN 3 ELSE 4 END`;
+const kindsOf = (mask: number): ChangeKind[] => CHANGE_KINDS.filter(({ kind }) => mask & BIT[kind]).map(({ kind }) => kind);
+
+/** What a finding's status is worth when one rule reports a page twice */
+const RANKED: Array<PageIssueChange['before']> = ['not-measured', 'warn', 'fail'];
+const statusOfRank = (rank: number | null): PageIssueChange['before'] => (rank === null ? null : (RANKED[rank] ?? null));
+
+/** Pairs whose tables a connection keeps; the oldest is dropped */
+const KEPT_PAIRS = 3;
+/** Pages whose facts are compared at a time */
+const BATCH = 500;
+
+interface AuditRef {
+  id: number;
+  /** Stored since schema 10: has pages, counts and findings */
+  counted: boolean;
+}
+
+const labels = new Map(METRICS.map((metric) => [metric.name, metric]));
+const COUNTED = Object.keys(COUNTED_METRICS);
+
+// ─── Facts ──────────────────────────────────────────────────────────────────
+
+const LABELS: Record<FactName, string> = {
+  answer: 'Answer',
+  status: 'Status code',
+  finalStatus: 'Status after redirects',
+  redirect: 'Redirects to',
+  indexability: 'Indexability',
+  canonical: 'Canonical',
+  title: 'Title',
+  description: 'Meta description',
+  h1: 'H1',
+  words: 'Words of main content',
+  sitemap: 'In sitemap',
+};
+
+const KIND_OF: Record<FactName, ChangeKind> = {
+  answer: 'status',
+  status: 'status',
+  finalStatus: 'status',
+  redirect: 'redirect',
+  indexability: 'indexability',
+  canonical: 'canonical',
+  title: 'title',
+  description: 'description',
+  h1: 'h1',
+  words: 'words',
+  sitemap: 'sitemap',
+};
+
+const ANSWERS: Record<StoredPageRow['state'], string> = {
+  audited: 'answered',
+  error: 'no answer',
+  'rate-limited': 'rate-limited',
+  'redirect-loop': 'redirect loop',
+  'off-host': 'redirects to another site',
+};
+
+const answered = (page: StoredPageRow): boolean => page.state !== 'error' && page.state !== 'rate-limited';
+const endOf = (page: StoredPageRow): string => page.finalUrl ?? page.url;
+/** Served as a page. An unknown status is not held against it: the audit was stored without page facts */
+const served = (page: StoredPageRow): boolean =>
+  page.state === 'audited' && (page.statusCode === null || (page.statusCode >= 200 && page.statusCode <= 299));
+/** The document was read: a page stored by its URL alone has nothing to compare */
+const wasRead = (page: StoredPageRow): boolean => page.state === 'audited' && page.wordCount !== null;
+/** Served from its own address, or from the same one as in the other crawl. Otherwise what it holds is another page's */
+const isItself = (page: StoredPageRow, other: StoredPageRow): boolean =>
+  served(page) && !(page.redirects > 0 && endOf(page) !== endOf(other));
+
+/** Whether each crawl's sitemap list is known to be all of it */
+interface SitemapsRead {
+  before: boolean;
+  after: boolean;
+}
+
+/** Every fact of a page that both crawls asked for. The kinds of change are read off these rows. */
+function compareFacts(was: StoredPageRow, now: StoredPageRow, sitemaps: SitemapsRead): FactRow[] {
+  const rows: FactRow[] = [];
+  const add = (fact: FactName, before: string | number | null, after: string | number | null, reasons: Partial<FactChange> = {}) =>
+    rows.push({ fact, label: LABELS[fact], before, after, ...reasons, state: before === after ? 'same' : 'changed' });
+  const skip = (fact: FactName, why: string) => rows.push({ fact, label: LABELS[fact], before: null, after: null, state: 'not-compared', why });
+
+  if (was.state !== now.state && !(answered(was) && !answered(now))) {
+    add('answer', ANSWERS[was.state], ANSWERS[now.state], {
+      ...(was.error && { beforeReason: was.error }),
+      ...(now.error && { afterReason: now.error }),
+    });
+  }
+  if (was.firstStatus === null || now.firstStatus === null) {
+    const side = now.firstStatus === null ? now : was;
+    skip('status', answered(side) ? 'not stored' : `no answer in the ${side === now ? 'later' : 'earlier'} crawl${side.error ? `: ${side.error}` : ''}`);
+  } else {
+    add('status', was.firstStatus, now.firstStatus);
+    if ((was.redirects > 0 || now.redirects > 0) && was.statusCode !== null && now.statusCode !== null) add('finalStatus', was.statusCode, now.statusCode);
+    if (was.redirectTarget !== null || now.redirectTarget !== null) add('redirect', was.redirectTarget, now.redirectTarget);
+  }
+
+  const content: FactName[] = ['indexability', 'canonical', 'title', 'description', 'h1', 'words'];
+  const whyNot = !answered(was) || !answered(now)
+    ? 'one of the crawls got no answer'
+    : !isItself(was, now) || !isItself(now, was)
+      ? 'the URL was not a page of its own in both crawls'
+      : !wasRead(was) || !wasRead(now)
+        ? 'not stored'
+        : null;
+  if (whyNot) {
+    for (const fact of content) skip(fact, whyNot);
+  } else {
+    add('indexability', was.indexability, now.indexability, {
+      ...(was.indexabilityReason && { beforeReason: was.indexabilityReason }),
+      ...(now.indexabilityReason && { afterReason: now.indexabilityReason }),
+    });
+    add('canonical', was.canonical, now.canonical);
+    add('title', was.title, now.title);
+    add('description', was.description, now.description);
+    add('h1', was.h1, now.h1);
+    // The count moves with a "3 minutes ago" that the hash leaves out
+    if (was.wordCount !== now.wordCount && was.mainHash !== null && was.mainHash === now.mainHash) {
+      skip('words', `${was.wordCount} and ${now.wordCount}, with the same text: only dates or counters differ`);
+    } else add('words', was.wordCount, now.wordCount);
+  }
+
+  if (was.inSitemap === null || now.inSitemap === null) skip('sitemap', 'a crawl read no sitemap, or did not store it');
+  else if (was.inSitemap !== now.inSitemap && !(was.inSitemap ? sitemaps.after : sitemaps.before)) {
+    skip('sitemap', `the ${was.inSitemap ? 'later' : 'earlier'} crawl did not read every sitemap`);
+  } else add('sitemap', was.inSitemap ? 'yes' : 'no', now.inSitemap ? 'yes' : 'no');
+  return rows;
+}
+
+/** Whether the main text was edited; null when either crawl has no hash of it to compare */
+function contentEdited(was: StoredPageRow, now: StoredPageRow): boolean | null {
+  if (!isItself(was, now) || !isItself(now, was) || was.mainHash === null || now.mainHash === null) return null;
+  return was.mainHash !== now.mainHash;
+}
+
+function changesOf(facts: readonly FactRow[]): FactChange[] {
+  return facts.filter((row) => row.state === 'changed').map(({ state: _state, why: _why, ...change }) => change);
+}
+
+/** Numbers describe the page itself: not compared when the address served another page */
+const numbersCompare = (was: StoredPageRow, now: StoredPageRow): boolean =>
+  isItself(was, now) && isItself(now, was) && wasRead(was) && wasRead(now);
+
+const COLUMN_OF = {
+  lcp_ms: 'lcpMs', cls: 'cls', inp_ms: 'inpMs', fcp_ms: 'fcpMs', ttfb_ms: 'ttfbMs', tbt_ms: 'tbtMs',
+  dom_nodes: 'domNodes', size_bytes: 'sizeBytes', images: 'images', external_links: 'externalLinks',
+} as const satisfies Record<string, keyof StoredPageRow>;
+
+const metricChange = (metric: string, before: number, after: number): MetricChange => ({
+  metric,
+  label: labels.get(metric)?.label ?? metric,
+  unit: labels.get(metric)?.unit ?? 'count',
+  before,
+  after,
+});
+
+// ─── The tables of a pair ───────────────────────────────────────────────────
+
+/** An audit's URLs in crawl order, whichever way it is stored */
+function pagesSql({ counted }: AuditRef): string {
+  return counted
+    ? `SELECT url, id, MIN(position) AS position, state, first_status, status_code, redirects, COALESCE(final_url, url) AS ends
+       FROM audit_pages WHERE audit_id = ? GROUP BY url`
+    : `SELECT page_url AS url, NULL AS id, MIN(id) AS position, 'audited' AS state, NULL AS first_status, NULL AS status_code, 0 AS redirects, page_url AS ends
+       FROM audit_results WHERE audit_id = ? GROUP BY page_url`;
+}
+
+const SCORED = (p: string) => `${p}.state IN ('audited', 'redirect-loop')`;
+/** Answered, and stored as the crawl saw it rather than by its URL alone */
+const KNOWN = (p: string) => `(${p}.state = 'audited' AND ${p}.status_code IS NOT NULL)`;
+const ANSWERED = (p: string) => `${p}.state NOT IN ('error', 'rate-limited')`;
+/** `isItself()` above, for a page that may be missing from the other crawl */
+const ITSELF = (p: string, other: string) =>
+  `(${p}.state = 'audited' AND (${p}.status_code IS NULL OR ${p}.status_code BETWEEN 200 AND 299)
+    AND NOT (${p}.redirects > 0 AND ${other}.url IS NOT NULL AND ${p}.ends <> ${other}.ends))`;
+
+function build(db: Database.Database, t: string, now: AuditRef, was: AuditRef): void {
+  const run = (sql: string, ...params: unknown[]) => db.prepare(sql).run(...params);
+
+  // Every URL of either crawl, the later one's first
+  run(`CREATE TEMP TABLE ${t}_pages (
+    pid INTEGER PRIMARY KEY, url TEXT NOT NULL, now_id INTEGER, was_id INTEGER,
+    now_status INTEGER, was_status INTEGER,
+    now_there INTEGER NOT NULL, now_answered INTEGER NOT NULL, now_scored INTEGER NOT NULL, now_self INTEGER NOT NULL,
+    was_there INTEGER NOT NULL, was_scored INTEGER NOT NULL, was_self INTEGER NOT NULL,
+    now_audited INTEGER NOT NULL, was_audited INTEGER NOT NULL,
+    kinds INTEGER NOT NULL DEFAULT 0
+  )`);
+  const columns = `url, now_id, was_id, now_status, was_status, now_there, now_answered, now_scored, now_self, was_there, was_scored, was_self, now_audited, was_audited`;
+  run(
+    `INSERT INTO ${t}_pages (${columns})
+     WITH n AS MATERIALIZED (${pagesSql(now)}), w AS MATERIALIZED (${pagesSql(was)})
+     SELECT * FROM (
+       SELECT n.url, n.id, w.id, n.first_status, w.first_status, 1, ${ANSWERED('n')}, ${SCORED('n')}, ${ITSELF('n', 'w')},
+         w.url IS NOT NULL, COALESCE(${SCORED('w')}, 0), COALESCE(${ITSELF('w', 'n')}, 0),
+         ${KNOWN('n')}, COALESCE(${KNOWN('w')}, 0)
+       FROM n LEFT JOIN w ON w.url = n.url ORDER BY n.position
+     )
+     UNION ALL
+     SELECT * FROM (
+       SELECT w.url, NULL, w.id, NULL, w.first_status, 0, 0, 0, 0, 1, ${SCORED('w')}, ${ITSELF('w', 'n')}, 0, ${KNOWN('w')}
+       FROM w LEFT JOIN n ON n.url = w.url WHERE n.url IS NULL ORDER BY w.position
+     )`,
+    now.id,
+    was.id
+  );
+  run(`CREATE UNIQUE INDEX temp.${t}_pages_url ON ${t}_pages (url)`);
+
+  // Every rule of either. "quiet" says that no finding on a page means it passed
+  // there: the passes and the findings add up to the pages scored. Without
+  // that, silence is "not measured", never a pass.
+  run(`CREATE TEMP TABLE ${t}_rules (
+    n INTEGER PRIMARY KEY, rule_id TEXT NOT NULL UNIQUE, name TEXT NOT NULL, category TEXT NOT NULL, advisory INTEGER NOT NULL,
+    now_ref INTEGER, was_ref INTEGER, now_quiet INTEGER NOT NULL DEFAULT 0, was_quiet INTEGER NOT NULL DEFAULT 0
+  )`);
+  const rulesSql = ({ counted }: AuditRef) =>
+    counted
+      ? 'SELECT rule_id, rule_name, category_id, advisory, position FROM audit_rules WHERE audit_id = ?'
+      : `SELECT rule_id, MAX(rule_name), MAX(category_id), MAX(COALESCE(advisory, 0)), MIN(id) FROM audit_results WHERE audit_id = ? GROUP BY rule_id`;
+  for (const audit of [now, was]) {
+    run(
+      `INSERT OR IGNORE INTO ${t}_rules (rule_id, name, category, advisory)
+       SELECT rule_id, rule_name, category_id, advisory FROM (${audit.counted ? rulesSql(audit) : `SELECT 0 AS rule_id, 0 AS rule_name, 0 AS category_id, 0 AS advisory, 0 AS position WHERE 0 UNION ALL ${rulesSql(audit)}`}) ORDER BY position`,
+      audit.id
+    );
+  }
+
+  // A page's result for each rule that did not pass it: 0 not measured, 1 warned, 2 failed
+  for (const [side, audit] of [['now', now], ['was', was]] as const) {
+    run(`CREATE TEMP TABLE ${t}_${side} (n INTEGER NOT NULL, pid INTEGER NOT NULL, rank INTEGER NOT NULL, PRIMARY KEY (n, pid)) WITHOUT ROWID`);
+    if (audit.counted) {
+      run(`UPDATE ${t}_rules SET ${side}_ref = (SELECT id FROM audit_rules r WHERE r.audit_id = ? AND r.rule_id = ${t}_rules.rule_id)`, audit.id);
+      // `position` is the page's, and in the index: the findings themselves, with their details, are not read
+      run(`CREATE TEMP TABLE ${t}_at (position INTEGER PRIMARY KEY, pid INTEGER NOT NULL)`);
+      run(`INSERT INTO ${t}_at SELECT p.position, t.pid FROM audit_pages p JOIN ${t}_pages t ON t.url = p.url WHERE p.audit_id = ?`, audit.id);
+      run(
+        `INSERT INTO ${t}_${side}
+         SELECT r.n, a.pid, MAX(CASE f.status WHEN 'fail' THEN 2 WHEN 'warn' THEN 1 ELSE 0 END)
+         FROM ${t}_rules r CROSS JOIN audit_findings f ON f.rule_ref = r.${side}_ref CROSS JOIN ${t}_at a ON a.position = f.position
+         GROUP BY r.n, a.pid`
+      );
+      run(`DROP TABLE ${t}_at`);
+      run(
+        `UPDATE ${t}_rules SET ${side}_quiet = 1 WHERE EXISTS (
+           SELECT 1 FROM audit_rules r WHERE r.id = ${side}_ref AND r.pass_pages + (
+               SELECT COUNT(*) FROM ${t}_${side} o JOIN ${t}_pages p ON p.pid = o.pid WHERE o.n = ${t}_rules.n AND p.${side}_audited
+             ) >= (SELECT COUNT(*) FROM ${t}_pages WHERE ${side}_audited)
+         )`
+      );
+    } else {
+      run(
+        `INSERT INTO ${t}_${side}
+         SELECT r.n, p.pid, MAX(CASE WHEN COALESCE(a.weight, 1) = 0 OR a.status = 'not-measured' THEN 0 WHEN a.status = 'fail' THEN 2 ELSE 1 END)
+         FROM audit_results a JOIN ${t}_rules r ON r.rule_id = a.rule_id JOIN ${t}_pages p ON p.url = a.page_url
+         WHERE a.audit_id = ? AND (a.status <> 'pass' OR a.weight = 0)
+         GROUP BY r.n, p.pid`,
+        audit.id
+      );
+      run(
+        `UPDATE ${t}_rules SET ${side}_quiet = 1 WHERE rule_id IN (
+           SELECT rule_id FROM audit_results WHERE audit_id = ? GROUP BY rule_id
+           HAVING COUNT(DISTINCT page_url) >= (SELECT COUNT(*) FROM ${t}_pages WHERE ${side}_audited)
+         )`,
+        audit.id
+      );
+    }
+  }
+
+  // What became of each issue. The order of the cases is the meaning: whether
+  // the page can be compared at all is settled before the rule is asked.
+  run(`CREATE TEMP TABLE ${t}_issues (n INTEGER NOT NULL, pid INTEGER NOT NULL, change TEXT NOT NULL, was INTEGER, now INTEGER, PRIMARY KEY (n, pid)) WITHOUT ROWID`);
+  run(
+    `INSERT INTO ${t}_issues
+     SELECT i.n, i.pid,
+       CASE
+         WHEN i.now > 0 AND i.was > 0 THEN CASE WHEN i.now > i.was THEN 'worse' WHEN i.now < i.was THEN 'lighter' ELSE 'stayed' END
+         WHEN i.now > 0 THEN CASE
+           WHEN NOT p.was_there THEN 'new-page'
+           WHEN NOT p.was_scored THEN 'measured-now'
+           WHEN p.now_self AND NOT p.was_self THEN 'new-page'
+           WHEN i.was = 0 OR NOT r.was_quiet THEN 'measured-now'
+           WHEN p.was_self AND NOT p.now_self THEN 'broken-page'
+           ELSE 'appeared' END
+         ELSE CASE
+           WHEN NOT p.now_there OR NOT p.now_answered THEN 'not-seen'
+           WHEN NOT p.now_scored OR (p.was_self AND NOT p.now_self) THEN 'gone'
+           WHEN i.now = 0 OR NOT r.now_quiet THEN 'not-measured-now'
+           ELSE 'resolved' END
+       END,
+       i.was, i.now
+     FROM (
+       SELECT o.n, o.pid, b.rank AS was, o.rank AS now FROM ${t}_now o LEFT JOIN ${t}_was b ON b.n = o.n AND b.pid = o.pid
+       UNION ALL
+       SELECT b.n, b.pid, b.rank, NULL FROM ${t}_was b LEFT JOIN ${t}_now o ON o.n = b.n AND o.pid = b.pid WHERE o.n IS NULL
+     ) i
+     CROSS JOIN ${t}_rules r ON r.n = i.n
+     CROSS JOIN ${t}_pages p ON p.pid = i.pid
+     WHERE i.now > 0 OR i.was > 0`
+  );
+  run(`DROP TABLE ${t}_now`);
+  run(`DROP TABLE ${t}_was`);
+  run(`CREATE INDEX temp.${t}_issues_page ON ${t}_issues (pid)`);
+
+  run(`UPDATE ${t}_pages SET kinds = CASE
+      WHEN NOT was_there THEN ${BIT.new}
+      WHEN was_scored AND (NOT now_there OR NOT now_answered) THEN ${BIT['not-seen']}
+      WHEN was_self AND NOT now_self THEN ${BIT.gone}
+      ELSE 0 END`);
+  for (const [changes, kind] of [["'appeared'", 'issues-appeared'], ["'resolved'", 'issues-resolved'], ["'worse', 'lighter'", 'issues-severity']] as const) {
+    run(`UPDATE ${t}_pages SET kinds = kinds | ${BIT[kind]} WHERE pid IN (SELECT pid FROM ${t}_issues WHERE change IN (${changes}))`);
+  }
+  if (now.counted && was.counted) markFacts(db, t, sitemapsRead(db, now.id, was.id));
+  run(`CREATE INDEX temp.${t}_pages_kinds ON ${t}_pages (kinds)`);
+}
+
+/** Compare the facts and numbers of the pages in both crawls, a batch at a time, and note the kinds */
+function markFacts(db: Database.Database, t: string, sitemaps: SitemapsRead): void {
+  const next = db.prepare(`SELECT pid, now_id, was_id FROM ${t}_pages WHERE pid > ? AND now_id IS NOT NULL AND was_id IS NOT NULL ORDER BY pid LIMIT ${BATCH}`);
+  const mark = db.prepare(`UPDATE ${t}_pages SET kinds = kinds | ? WHERE pid = ?`);
+  for (let after = 0; ; ) {
+    const batch = next.all(after) as PairRow[];
+    if (batch.length === 0) return;
+    after = batch[batch.length - 1]!.pid;
+    for (const [pid, { facts, metrics, edited }] of compareBatch(db, batch, sitemaps)) {
+      let mask = 0;
+      for (const { fact } of facts) mask |= BIT[KIND_OF[fact]];
+      for (const { metric } of metrics) mask |= BIT[COUNTED_METRICS[metric]!.kind];
+      if (edited) mask |= BIT.content;
+      if (mask) mark.run(mask, pid);
+    }
+  }
+}
+
+interface PairRow {
+  pid: number;
+  now_id: number | null;
+  was_id: number | null;
+}
+
+/** The changed facts and numbers of some pages that are in both crawls */
+function compareBatch(db: Database.Database, batch: readonly PairRow[], sitemaps: SitemapsRead) {
+  const both = batch.filter((row): row is { pid: number; now_id: number; was_id: number } => row.now_id !== null && row.was_id !== null);
+  const pages = getPagesById(db, both.flatMap((row) => [row.now_id, row.was_id]));
+  const result = new Map<number, { facts: FactChange[]; metrics: MetricChange[]; edited: boolean }>();
+  const comparable = new Map<number, number>();
+  for (const row of both) {
+    const was = pages.get(row.was_id)!;
+    const now = pages.get(row.now_id)!;
+    const metrics: MetricChange[] = [];
+    if (numbersCompare(was, now)) {
+      comparable.set(row.now_id, row.pid);
+      for (const [name, field] of Object.entries(COLUMN_OF)) {
+        const [before, after] = [was[field], now[field]];
+        if (before !== null && after !== null && metricChanged(name, before, after)) metrics.push(metricChange(name, before, after));
+      }
+    }
+    result.set(row.pid, { facts: changesOf(compareFacts(was, now, sitemaps)), metrics, edited: contentEdited(was, now) === true });
+  }
+  const differing = db
+    .prepare(
+      `SELECT nv.page_id AS id, m.name, wv.value AS before, nv.value AS after
+       FROM json_each(@pairs) pair
+       JOIN audit_page_metrics nv ON nv.page_id = pair.value ->> 0
+       JOIN audit_page_metrics wv ON wv.page_id = pair.value ->> 1 AND wv.metric_ref = nv.metric_ref
+       JOIN metrics m ON m.id = nv.metric_ref
+       WHERE nv.value <> wv.value AND m.name IN (SELECT value FROM json_each(@names))
+       ORDER BY m.id`
+    )
+    .all({
+      pairs: JSON.stringify(both.filter((row) => comparable.has(row.now_id)).map((row) => [row.now_id, row.was_id])),
+      names: JSON.stringify(COUNTED),
+    }) as Array<{ id: number; name: string; before: number; after: number }>;
+  for (const { id, name, before, after } of differing) {
+    if (metricChanged(name, before, after)) result.get(comparable.get(id)!)!.metrics.push(metricChange(name, before, after));
+  }
+  return result;
+}
+
+function sitemapsRead(db: Database.Database, nowId: number, wasId: number): SitemapsRead {
+  const whole = (id: number) => {
+    const row = db.prepare('SELECT sitemap_complete, sitemap_truncated FROM audit_site WHERE audit_id = ?').get(id) as
+      | { sitemap_complete: number; sitemap_truncated: number }
+      | undefined;
+    return row === undefined || (row.sitemap_complete === 1 && row.sitemap_truncated === 0);
+  };
+  return { before: whole(wasId), after: whole(nowId) };
+}
+
+// ─── Reading a pair ─────────────────────────────────────────────────────────
+
+export class CrawlDiff {
+  /** Whether both audits store page facts; without them only issues are compared */
+  readonly hasFacts: boolean;
+  private rules: RuleIssueChange[] | null = null;
+
+  constructor(
+    private readonly db: Database.Database,
+    /** Prefix of this pair's temporary tables */
+    readonly tables: string,
+    private readonly now: AuditRef,
+    private readonly was: AuditRef
+  ) {
+    this.hasFacts = now.counted && was.counted;
+  }
+
+  /** How many pages have each kind of change */
+  counts(): PageChangeCounts {
+    const kinds = CHANGE_KINDS.map(({ kind }, i) => `COALESCE(SUM(kinds & ${BIT[kind]} <> 0), 0) AS k${i}`).join(', ');
+    const row = this.db
+      .prepare(
+        `SELECT COALESCE(SUM(was_there), 0) AS before, COALESCE(SUM(now_there), 0) AS after, COALESCE(SUM(was_there AND now_there), 0) AS both,
+           COALESCE(SUM(kinds <> 0), 0) AS changed, ${kinds} FROM ${this.tables}_pages`
+      )
+      .get() as Record<string, number>;
+    return {
+      before: row['before']!,
+      after: row['after']!,
+      both: row['both']!,
+      changed: row['changed']!,
+      kinds: Object.fromEntries(CHANGE_KINDS.map(({ kind }, i) => [kind, row[`k${i}`]!])) as Record<ChangeKind, number>,
+    };
+  }
+
+  /** What became of every rule's issue, the most appeared first; rules with none in either crawl are left out */
+  issues(): RuleIssueChange[] {
+    if (this.rules) return this.rules;
+    const sum = (change: IssueChange, name: string) => `SUM(i.change = '${change}') AS ${name}`;
+    const rows = this.db
+      .prepare(
+        `SELECT r.rule_id AS ruleId, r.name AS ruleName, r.category AS categoryId, r.advisory, r.now_ref, r.n,
+           SUM(i.was > 0) AS before, SUM(i.now > 0) AS after,
+           ${sum('appeared', 'appeared')}, ${sum('new-page', 'onNewPages')}, ${sum('broken-page', 'onBrokenPages')}, ${sum('resolved', 'resolved')}, ${sum('gone', 'onGonePages')},
+           ${sum('not-seen', 'onUnseenPages')}, ${sum('not-measured-now', 'notMeasuredNow')}, ${sum('measured-now', 'newlyMeasured')},
+           SUM(i.change IN ('stayed', 'worse', 'lighter')) AS stayed, ${sum('worse', 'worse')}, ${sum('lighter', 'lighter')}
+         FROM ${this.tables}_issues i JOIN ${this.tables}_rules r ON r.n = i.n
+         GROUP BY i.n
+         ORDER BY appeared DESC, resolved DESC, onNewPages + onBrokenPages DESC, before + after DESC, r.rule_id`
+      )
+      .all() as Array<Record<keyof RuleIssueChange, never> & { before: number; after: number; advisory: number; now_ref: number | null; n: number; notMeasuredNow: number; ruleId: string }>;
+    this.rules = rows.map(({ now_ref, n, ...row }) => {
+      const before = row.before ?? 0;
+      const after = row.after ?? 0;
+      return {
+        ...(row as unknown as RuleIssueChange),
+        advisory: row.advisory === 1,
+        before,
+        after,
+        change: after - before,
+        whyNotMeasured: row.notMeasuredNow > 0 ? this.whyNotMeasured(n, row.ruleId, now_ref) : null,
+      };
+    });
+    return this.rules;
+  }
+
+  /** What the rule itself said on the first page it could not read this time */
+  private whyNotMeasured(n: number, ruleId: string, ref: number | null): string {
+    const page = this.db
+      .prepare(`SELECT p.now_id, p.url FROM ${this.tables}_issues i JOIN ${this.tables}_pages p ON p.pid = i.pid WHERE i.n = ? AND i.change = 'not-measured-now' ORDER BY i.pid LIMIT 1`)
+      .get(n) as { now_id: number | null; url: string } | undefined;
+    const said = this.now.counted
+      ? this.db.prepare('SELECT message FROM audit_findings WHERE rule_ref = ? AND page_id = ? LIMIT 1').pluck().get(ref, page?.now_id)
+      : this.db.prepare('SELECT message FROM audit_results WHERE audit_id = ? AND rule_id = ? AND page_url_hash = ? LIMIT 1').pluck().get(this.now.id, ruleId, hashUrl(page?.url ?? ''));
+    return typeof said === 'string' ? said : 'The later audit did not run this check';
+  }
+
+  /** The pages that changed, filtered and cut to a slice, with how many match */
+  pages(query: PageChangeQuery = {}): { total: number; pages: PageChange[] } {
+    const where = query.kinds?.length ? [`p.kinds & ${maskOf(query.kinds)} <> 0`] : query.unchanged || query.ruleId ? [] : ['p.kinds <> 0'];
+    const params: unknown[] = [];
+    if (query.ruleId) {
+      where.push(
+        `EXISTS (SELECT 1 FROM ${this.tables}_issues i JOIN ${this.tables}_rules r ON r.n = i.n
+          WHERE i.pid = p.pid AND r.rule_id = ?${query.issue ? ' AND i.change = ?' : ''})`
+      );
+      params.push(query.ruleId, ...(query.issue ? [query.issue] : []));
+    }
+    if (query.search) {
+      where.push("p.url LIKE ? ESCAPE '\\'");
+      params.push(`%${query.search.replace(/[\\%_]/g, (c) => `\\${c}`)}%`);
+    }
+    const from = `FROM ${this.tables}_pages p${where.length ? ` WHERE ${where.join(' AND ')}` : ''}`;
+    const total = this.db.prepare(`SELECT COUNT(*) ${from}`).pluck().get(...params) as number;
+    const rows = this.db
+      .prepare(`SELECT p.* ${from} ORDER BY ${TIER_SQL}, p.pid LIMIT ? OFFSET ?`)
+      .all(...params, query.limit ?? 100, query.offset ?? 0) as DiffPageRow[];
+    return { total, pages: this.describe(rows) };
+  }
+
+  private describe(rows: readonly DiffPageRow[]): PageChange[] {
+    const compared = this.hasFacts ? compareBatch(this.db, rows, sitemapsRead(this.db, this.now.id, this.was.id)) : new Map<number, never>();
+    const issues = new Map<number, PageIssueChange[]>();
+    const found = this.db
+      .prepare(
+        `SELECT i.pid, r.rule_id, i.change, i.was, i.now FROM ${this.tables}_issues i JOIN ${this.tables}_rules r ON r.n = i.n
+         WHERE i.pid IN (SELECT value FROM json_each(?)) AND i.change <> 'stayed' ORDER BY i.pid, i.n`
+      )
+      .all(JSON.stringify(rows.map((row) => row.pid))) as Array<{ pid: number; rule_id: string; change: IssueChange; was: number | null; now: number | null }>;
+    for (const row of found) {
+      const list = issues.get(row.pid) ?? [];
+      list.push({ ruleId: row.rule_id, change: row.change, before: statusOfRank(row.was), after: statusOfRank(row.now) });
+      issues.set(row.pid, list);
+    }
+    return rows.map((row) => ({
+      url: row.url,
+      presence: presenceOf(row),
+      kinds: kindsOf(row.kinds),
+      pageId: row.now_id,
+      previousPageId: row.was_id,
+      statusBefore: row.was_status,
+      statusAfter: row.now_status,
+      facts: compared.get(row.pid)?.facts ?? [],
+      metrics: compared.get(row.pid)?.metrics ?? [],
+      issues: issues.get(row.pid) ?? [],
+    }));
+  }
+
+  /** Everything about one page in the two crawls; null when neither asked for it */
+  page(url: string): PageComparison | null {
+    const row = this.db.prepare(`SELECT * FROM ${this.tables}_pages WHERE url = ?`).get(url) as DiffPageRow | undefined;
+    if (!row) return null;
+    const pages = getPagesById(this.db, [row.now_id, row.was_id].filter((id): id is number => id !== null));
+    const now = pages.get(row.now_id ?? -1) ?? null;
+    const was = pages.get(row.was_id ?? -1) ?? null;
+    return {
+      url: row.url,
+      presence: presenceOf(row),
+      kinds: kindsOf(row.kinds),
+      before: row.was_there ? sideOf(was) : null,
+      after: row.now_there ? sideOf(now) : null,
+      contentEdited: now && was ? contentEdited(was, now) : null,
+      facts: now && was ? compareFacts(was, now, sitemapsRead(this.db, this.now.id, this.was.id)) : [],
+      metrics: now && was ? this.metricRows(was, now) : [],
+      issues: this.issueRows(row),
+    };
+  }
+
+  private metricRows(was: StoredPageRow, now: StoredPageRow): MetricRow[] {
+    if (!numbersCompare(was, now)) return [];
+    const before = getPageMetrics(this.db, was.id);
+    const after = getPageMetrics(this.db, now.id);
+    return METRICS.filter(({ name }) => name !== 'word_count' && name !== 'redirects' && (name in before || name in after)).map(({ name, unit, label }) => {
+      const row = { metric: name, unit, label, before: before[name] ?? null, after: after[name] ?? null };
+      if (row.before === null || row.after === null) {
+        const [side, page] = row.before === null ? (['earlier', was] as const) : (['later', now] as const);
+        const rendered = page.render === 'done' || page.render === null;
+        return { ...row, state: 'not-measured', why: `not measured in the ${side} crawl${rendered ? '' : ` (${RENDER_WORDS[page.render!]})`}` };
+      }
+      if (row.before === row.after) return { ...row, state: 'same' };
+      return metricChanged(name, row.before, row.after) ? { ...row, state: 'changed' } : { ...row, state: 'moved', why: whyUncounted(name) };
+    });
+  }
+
+  private issueRows(row: DiffPageRow): PageIssueRow[] {
+    const changes = this.db
+      .prepare(
+        `SELECT r.rule_id, r.name, r.category, r.advisory, i.change, i.was, i.now FROM ${this.tables}_issues i JOIN ${this.tables}_rules r ON r.n = i.n
+         WHERE i.pid = ? ORDER BY i.change = 'stayed', i.n`
+      )
+      .all(row.pid) as Array<{ rule_id: string; name: string; category: string; advisory: number; change: IssueChange; was: number | null; now: number | null }>;
+    const said = (audit: AuditRef, id: number | null) => messagesOf(this.db, audit, id, row.url);
+    const after = said(this.now, row.now_id);
+    const before = said(this.was, row.was_id);
+    return changes.map((issue) => ({
+      ruleId: issue.rule_id,
+      ruleName: issue.name,
+      categoryId: issue.category,
+      advisory: issue.advisory === 1,
+      change: issue.change,
+      before: statusOfRank(issue.was),
+      after: statusOfRank(issue.now),
+      beforeMessage: before.get(issue.rule_id) ?? null,
+      afterMessage: after.get(issue.rule_id) ?? null,
+    }));
+  }
+}
+
+interface DiffPageRow extends PairRow {
+  url: string;
+  now_status: number | null;
+  was_status: number | null;
+  now_there: number;
+  was_there: number;
+  kinds: number;
+}
+
+const presenceOf = (row: DiffPageRow): PageChange['presence'] => (!row.now_there ? 'not-requested' : row.was_there ? 'both' : 'new');
+
+const RENDER_WORDS: Record<NonNullable<StoredPageRow['render']>, string> = {
+  off: 'it did not render pages',
+  done: 'rendered',
+  'time-limit': 'the render ran out of time',
+  'load-timeout': 'the page did not finish loading',
+  failed: 'the render failed',
+  skipped: 'nothing to render',
+};
+
+function sideOf(page: StoredPageRow | null): PageSide {
+  return {
+    pageId: page?.id ?? null,
+    state: page?.state ?? null,
+    statusCode: page?.firstStatus ?? null,
+    redirectedTo: page && page.redirects > 0 ? page.finalUrl : null,
+    render: page?.render ?? null,
+    error: page?.error ?? null,
+  };
+}
+
+/** What each rule that did not pass said on one page */
+function messagesOf(db: Database.Database, audit: AuditRef, pageId: number | null, url: string): Map<string, string> {
+  if (audit.counted) return new Map(pageId === null ? [] : getPageFindings(db, pageId).map((finding) => [finding.ruleId, finding.message]));
+  const rows = db
+    .prepare("SELECT rule_id, message FROM audit_results WHERE audit_id = ? AND page_url_hash = ? AND page_url = ? AND (status <> 'pass' OR weight = 0)")
+    .all(audit.id, hashUrl(url), url) as Array<{ rule_id: string; message: string }>;
+  return new Map(rows.map((row) => [row.rule_id, row.message]));
+}
+
+// ─── One set of tables per pair ─────────────────────────────────────────────
+
+const open = new WeakMap<Database.Database, { next: number; pairs: Map<string, CrawlDiff> }>();
+
+/**
+ * The comparison of two audits, by their `audits.id`. Its tables are made on
+ * the first call and kept: a completed audit does not change. One that is
+ * resumed or finished meanwhile has another `completed_at`, so is read again.
+ */
+export function crawlDiff(db: Database.Database, currentAuditId: number, previousAuditId: number): CrawlDiff {
+  const state = open.get(db) ?? { next: 1, pairs: new Map<string, CrawlDiff>() };
+  open.set(db, state);
+  const stamp = db.prepare("SELECT audit_id || ' ' || status || ' ' || COALESCE(completed_at, '') || ' ' || total_rules FROM audits WHERE id = ?").pluck();
+  const key = [currentAuditId, previousAuditId].map((id) => `${id} ${String(stamp.get(id))}`).join(' | ');
+  const known = state.pairs.get(key);
+  if (known) return known;
+
+  for (const [old, diff] of [...state.pairs].slice(0, Math.max(0, state.pairs.size - KEPT_PAIRS + 1))) {
+    state.pairs.delete(old);
+    for (const table of ['issues', 'rules', 'pages']) db.prepare(`DROP TABLE IF EXISTS temp.${diff.tables}_${table}`).run();
+  }
+  const ref = (id: number): AuditRef => ({ id, counted: hasRuleCounts(db, id) });
+  const [now, was] = [ref(currentAuditId), ref(previousAuditId)];
+  const tables = `crawl_diff_${state.next++}`;
+  // One transaction: both audits are read as they are at one moment, and a
+  // failure leaves no half-made tables behind
+  db.transaction(() => build(db, tables, now, was))();
+  const diff = new CrawlDiff(db, tables, now, was);
+  state.pairs.set(key, diff);
+  return diff;
+}
+
+/**
+ * How one rule's affected pages (failed or warned) moved between two audits,
+ * in fewer words than {@link RuleIssueChange}.
+ */
+export interface RulePageChange {
+  ruleId: string;
+  affected: number;
+  previouslyAffected: number;
+  /** In both audits, affected only now */
+  appeared: number;
+  /** A page in both audits, affected only before */
+  fixed: number;
+  /** Affected in both */
+  stayed: number;
+  /** Affected now, on a page the previous audit did not have */
+  onNewPages: number;
+  /**
+   * Affected before, on a URL that is no page in the current audit: not
+   * requested, no answer, or an answer other than a 2xx. Not fixed.
+   */
+  onGonePages: number;
+  /** Affected in one audit and not measured in the other: neither new nor fixed */
+  unclear: number;
+}
+
+/** Per rule, how its affected pages changed; rules with none in either audit are left out */
+export function getRulePageChanges(db: Database.Database, currentAuditId: number, previousAuditId: number): RulePageChange[] {
+  return crawlDiff(db, currentAuditId, previousAuditId)
+    .issues()
+    .map((rule) => ({
+      ruleId: rule.ruleId,
+      affected: rule.after,
+      previouslyAffected: rule.before,
+      appeared: rule.appeared + rule.onBrokenPages,
+      fixed: rule.resolved,
+      stayed: rule.stayed,
+      onNewPages: rule.onNewPages,
+      onGonePages: rule.onGonePages + rule.onUnseenPages,
+      unclear: rule.notMeasuredNow + rule.newlyMeasured,
+    }))
+    .sort((a, b) => a.ruleId.localeCompare(b.ruleId));
+}
+

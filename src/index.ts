@@ -99,10 +99,15 @@ export {
   listAudits,
   listDomains,
 } from './dashboard/queries.js';
+export { compareChangedPages, compareChanges, comparePage } from './dashboard/comparison.js';
+export { CHANGE_KINDS, COUNTED_METRICS, ISSUE_CHANGES } from './storage/audits-db/crawl-diff-model.js';
+export type * from './storage/audits-db/crawl-diff-model.js';
 export type {
   AuditDetail,
   AuditMetaDto,
   AuditSummaryDto,
+  ComparisonNotice,
+  CrawlChanges,
   DomainSummary,
   RuleMetadata,
   RuleSummary,

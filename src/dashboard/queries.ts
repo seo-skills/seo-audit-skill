@@ -9,8 +9,7 @@ import type { AuditsDatabase } from '../storage/audits-db/index.js';
 import type { AuditQueryOptions, AuditStatus, DbAudit, HydratedAudit } from '../storage/types.js';
 import { toAuditSummary } from '../storage/audits-db/audits.js';
 import { otherPasses, type DbAuditRule } from '../storage/audits-db/page-store.js';
-import { diffRuleSummaries } from '../storage/audits-db/rule-diff.js';
-import { scoringModelDiffers, scoringVersionOf, scoringVersionOfStoredRun } from '../storage/audits-db/scoring-model.js';
+import { scoringModelDiffers, scoringVersionOfStoredRun } from '../storage/audits-db/scoring-model.js';
 import { categories as categoryDefinitions } from '../categories/index.js';
 import { getRuleById } from '../rules/registry.js';
 import { PASSED_MESSAGE } from '../rule-tally.js';
@@ -27,8 +26,9 @@ import {
   type RuleMetadata,
   type RuleSummary,
   type ScoreTrendPointDto,
-  type StoredComparison,
 } from './contract.js';
+
+export { compareStored } from './comparison.js';
 
 /** Scores kept per domain for the overview sparkline */
 export const SPARKLINE_POINTS = 10;
@@ -55,7 +55,7 @@ function toMeta(audit: HydratedAudit): AuditMetaDto {
   };
 }
 
-function summaryOf(audit: HydratedAudit): AuditSummaryDto {
+export function summaryOf(audit: HydratedAudit): AuditSummaryDto {
   const meta = toMeta(audit);
   const { totalRules: _totalRules, run: _run, ...summary } = meta;
   return summary;
@@ -415,40 +415,6 @@ export function listDomains(db: AuditsDatabase): DomainSummary[] {
       sparkline: sparklines.get(row.domain) ?? [],
     };
   });
-}
-
-/**
- * Compare a stored audit with the one before it, or with a named one.
- * Computed on demand; nothing is written.
- */
-export function compareStored(
-  db: AuditsDatabase,
-  auditId: string,
-  againstAuditId?: string
-): StoredComparison | null {
-  const current = db.getAudit(auditId);
-  if (!current) return null;
-
-  const previous = againstAuditId
-    ? db.getAudit(againstAuditId)
-    : db.getPreviousAudit(current.domain, current.auditId);
-  if (!previous) return null;
-
-  const comparison = db.buildComparison(current.id, previous.id);
-  if (!comparison) return null;
-
-  const scoringVersions = { previous: scoringVersionOf(previous.run), current: scoringVersionOf(current.run) };
-
-  return {
-    current: summaryOf(current),
-    previous: summaryOf(previous),
-    scoreDelta: comparison.scoreDelta,
-    categoryDeltas: comparison.categoryDeltas,
-    engineChanged: comparison.engineChanged,
-    scoringVersions,
-    scoringModelChanged: scoringModelDiffers(scoringVersions.previous, scoringVersions.current),
-    rules: diffRuleSummaries(db.getRuleSummaries(previous.id), db.getRuleSummaries(current.id)),
-  };
 }
 
 /** A stored score cap that has the shape the reporters render */

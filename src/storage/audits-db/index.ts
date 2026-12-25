@@ -8,6 +8,7 @@ import * as results from './results.js';
 import * as issues from './issues.js';
 import * as pages from './pages.js';
 import type { PageMetricValues } from '../../page-metrics.js';
+import { crawlDiff, getRulePageChanges, type CrawlDiff, type RulePageChange } from './crawl-diff.js';
 import { sweepInterrupted } from './runs.js';
 import { getSiteFiles, type StoredSiteFiles } from './site-files.js';
 import * as comparisons from './comparisons.js';
@@ -459,8 +460,16 @@ export class AuditsDatabase {
   }
 
   /** Per rule, how many pages came to have the issue and how many lost it */
-  getRulePageChanges(currentAuditId: number, previousAuditId: number): pages.RulePageChange[] {
-    return pages.getRulePageChanges(this.db, currentAuditId, previousAuditId);
+  getRulePageChanges(currentAuditId: number, previousAuditId: number): RulePageChange[] {
+    return getRulePageChanges(this.db, currentAuditId, previousAuditId);
+  }
+
+  /**
+   * What changed between two audits, page by page and rule by rule, as every
+   * surface shows it. Worked out once per pair and kept for this connection.
+   */
+  crawlDiff(currentAuditId: number, previousAuditId: number): CrawlDiff {
+    return crawlDiff(this.db, currentAuditId, previousAuditId);
   }
 
   /** Pages whose stored facts differ between two audits, with both values */
@@ -547,9 +556,10 @@ export type {
   PageFactChange,
   PageFinding,
   PageListOptions,
-  RulePageChange,
   StoredPageRow,
 } from './pages.js';
+export type { CrawlDiff, RulePageChange } from './crawl-diff.js';
+export type * from './crawl-diff-model.js';
 export type { RuleChange, RuleDiff } from './rule-diff.js';
 
 // Re-export types

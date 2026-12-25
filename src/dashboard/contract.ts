@@ -15,6 +15,8 @@ import type {
   RuleResultStatus,
 } from '../storage/types.js';
 import type { RuleDiff } from '../storage/audits-db/rule-diff.js';
+import type { ProfileDifference } from '../storage/audits-db/run-profile.js';
+import type { PageChangeCounts, RuleIssueChange, SiteChanges } from '../storage/audits-db/crawl-diff-model.js';
 
 /** One row of the audit list */
 export interface AuditSummaryDto {
@@ -129,6 +131,14 @@ export interface DomainSummary {
   sparkline: number[];
 }
 
+/** Something to know before believing a difference between two audits */
+export interface ComparisonNotice {
+  code: 'same-audit' | 'different-site' | 'partial' | 'reversed' | 'not-all-fetched' | 'no-page-data';
+  /** The two are then not like-for-like, whatever their settings */
+  material: boolean;
+  message: string;
+}
+
 /** Two stored audits compared on demand */
 export interface StoredComparison {
   current: AuditSummaryDto;
@@ -145,7 +155,24 @@ export interface StoredComparison {
    * one counts; two unrecorded ones do not.
    */
   scoringModelChanged: boolean;
+  /** False when the two were measured differently, one is partial, or they are of two sites */
+  comparable: boolean;
+  /** Settings that differ, the page limit and crawl mode included */
+  runDifferences: ProfileDifference[];
+  notices: ComparisonNotice[];
   rules: RuleDiff;
+}
+
+/** What changed on a site between two audits, page by page */
+export interface CrawlChanges {
+  currentAuditId: string;
+  previousAuditId: string;
+  /** False when either audit has no page data: then only issues are compared */
+  pageFacts: boolean;
+  pages: PageChangeCounts;
+  /** Every rule with an issue in either crawl */
+  issues: RuleIssueChange[];
+  site: SiteChanges;
 }
 
 /** Serialize a storage summary for transport */

@@ -1,0 +1,381 @@
+/**
+ * What a comparison of two crawls is made of: the kinds of change, which
+ * numbers are compared and how, and the shapes every surface gets.
+ *
+ * Pure, no database: imported by `ui/` as well as the CLI. The work is in
+ * `crawl-diff.ts`.
+ */
+import type { MetricUnit } from '../../page-metrics.js';
+import type { PageState, RenderState } from '../../site/page-record.js';
+
+/**
+ * How a page can differ between two crawls, in the order they are listed.
+ * `tier` is the order pages are listed in: a page whose own facts changed comes
+ * first, then one that only has issues that changed (one broken link can put an
+ * issue on every page), then one whose text or numbers moved.
+ */
+export const CHANGE_KINDS = [
+  { kind: 'gone', label: 'No longer a page', tier: 1, hint: 'Was a page; now answers with an error or redirects to another URL' },
+  { kind: 'not-seen', label: 'Not crawled this time', tier: 1, hint: 'In the earlier crawl; not requested, or gave no answer, in the later one. Says nothing about whether it still exists' },
+  { kind: 'new', label: 'New URLs', tier: 1, hint: 'Not requested by the earlier crawl' },
+  { kind: 'status', label: 'Status code', tier: 1, hint: 'The HTTP status the URL answers with' },
+  { kind: 'redirect', label: 'Redirect target', tier: 1, hint: 'Where the URL redirects to' },
+  { kind: 'indexability', label: 'Indexability', tier: 1, hint: 'Whether a search engine may index the page, and why not' },
+  { kind: 'canonical', label: 'Canonical', tier: 1, hint: 'The URL the canonical tag names' },
+  { kind: 'title', label: 'Title', tier: 1, hint: 'The title tag' },
+  { kind: 'description', label: 'Meta description', tier: 1, hint: 'The meta description' },
+  { kind: 'h1', label: 'H1', tier: 1, hint: 'The first H1' },
+  { kind: 'sitemap', label: 'In sitemap', tier: 1, hint: 'Listed in a sitemap or not, for pages in both crawls' },
+  { kind: 'words', label: 'Word count', tier: 3, hint: 'Words of main content' },
+  { kind: 'content', label: 'Main content', tier: 3, hint: 'The main text was edited; dates, counters and build ids do not count' },
+  { kind: 'vitals', label: 'Core Web Vitals', tier: 3, hint: 'Moved by more than runs usually differ by' },
+  { kind: 'numbers', label: 'Page numbers', tier: 3, hint: 'Images, links, scripts, headings, DOM nodes and sizes read from the page' },
+  { kind: 'issues-appeared', label: 'Issues appeared', tier: 2, hint: 'A check that passed on this page now warns or fails' },
+  { kind: 'issues-resolved', label: 'Issues resolved', tier: 2, hint: 'A check that warned or failed on this page now passes' },
+  { kind: 'issues-severity', label: 'Issue severity', tier: 2, hint: 'A warning became a failure, or a failure a warning' },
+] as const satisfies ReadonlyArray<{ kind: string; label: string; tier: 1 | 2 | 3; hint: string }>;
+export type ChangeKind = (typeof CHANGE_KINDS)[number]['kind'];
+
+export function isChangeKind(value: string): value is ChangeKind {
+  return CHANGE_KINDS.some(({ kind }) => kind === value);
+}
+
+/** What became of one rule's issue on one page. The words are exact: only `resolved` is a fix. */
+export const ISSUE_CHANGES = [
+  { change: 'appeared', label: 'Appeared' },
+  { change: 'new-page', label: 'On a new page' },
+  { change: 'broken-page', label: 'On a page that broke' },
+  { change: 'resolved', label: 'Resolved' },
+  { change: 'gone', label: 'Page is gone' },
+  { change: 'not-seen', label: 'Page not crawled this time' },
+  { change: 'not-measured-now', label: 'Not measured this time' },
+  { change: 'measured-now', label: 'Not measured before' },
+  { change: 'worse', label: 'Now fails' },
+  { change: 'lighter', label: 'Now warns' },
+  { change: 'stayed', label: 'Still there' },
+] as const;
+export type IssueChange = (typeof ISSUE_CHANGES)[number]['change'];
+
+/**
+ * One rule's affected pages (failed or warned) in two crawls.
+ *
+ * Two sums always hold, so no page is unaccounted for:
+ * `after = stayed + appeared + onNewPages + onBrokenPages + newlyMeasured` and
+ * `before = stayed + resolved + onGonePages + onUnseenPages + notMeasuredNow`.
+ */
+export interface RuleIssueChange {
+  ruleId: string;
+  ruleName: string;
+  categoryId: string;
+  /** Reported, never scored */
+  advisory: boolean;
+  /** Pages affected in each crawl */
+  before: number;
+  after: number;
+  /** `after - before`. Not progress by itself: a page that disappeared lowers it too */
+  change: number;
+  /** On a page of both crawls, only now */
+  appeared: number;
+  /** On a page the earlier crawl did not have */
+  onNewPages: number;
+  /**
+   * On a URL that was a page and now answers with an error or redirects
+   * elsewhere: the check read the error page, or the other one
+   */
+  onBrokenPages: number;
+  /** A page of both crawls that had it and now passes: the only number that is a fix */
+  resolved: number;
+  /** Had it, and now answers with an error or redirects elsewhere */
+  onGonePages: number;
+  /** Had it, and was not requested or did not answer this time */
+  onUnseenPages: number;
+  /** Had it, on a page of both crawls where the check took no reading this time */
+  notMeasuredNow: number;
+  /** Has it, on a page of both crawls where the check took no reading before */
+  newlyMeasured: number;
+  /** Has it in both, whatever its severity */
+  stayed: number;
+  /** Of `stayed`: a warning that is now a failure */
+  worse: number;
+  /** Of `stayed`: a failure that is now a warning */
+  lighter: number;
+  /** Why the later crawl took no reading, when `notMeasuredNow` is not 0 */
+  whyNotMeasured: string | null;
+}
+
+export type FactName =
+  | 'answer'
+  | 'status'
+  | 'finalStatus'
+  | 'redirect'
+  | 'indexability'
+  | 'canonical'
+  | 'title'
+  | 'description'
+  | 'h1'
+  | 'words'
+  | 'sitemap';
+
+/** One fact of a page, before and after. A null value means the page has none, never "not stored". */
+export interface FactChange {
+  fact: FactName;
+  label: string;
+  before: string | number | null;
+  after: string | number | null;
+  /** Why, for a value that has a reason ("noindex in a robots meta tag") */
+  beforeReason?: string;
+  afterReason?: string;
+}
+
+/** A fact on the view of one page, which lists the ones that did not change too */
+export interface FactRow extends FactChange {
+  state: 'changed' | 'same' | 'not-compared';
+  /** Why it is not compared; the values are then not given */
+  why?: string;
+}
+
+/** A measured number that changed by more than its tolerance */
+export interface MetricChange {
+  metric: string;
+  label: string;
+  unit: MetricUnit;
+  before: number;
+  after: number;
+}
+
+export interface MetricRow extends Omit<MetricChange, 'before' | 'after'> {
+  /** null: not measured in that crawl */
+  before: number | null;
+  after: number | null;
+  /**
+   * `moved`: different, and not counted as a change; `why` says why.
+   * `not-measured`: one of the crawls has no reading, so nothing is said to have changed.
+   */
+  state: 'changed' | 'same' | 'moved' | 'not-measured';
+  why?: string;
+}
+
+/** One issue on one page */
+export interface PageIssueChange {
+  ruleId: string;
+  change: IssueChange;
+  /** What the rule said in each crawl; null when it passed, did not run, or had no page */
+  before: 'fail' | 'warn' | 'not-measured' | null;
+  after: 'fail' | 'warn' | 'not-measured' | null;
+}
+
+export interface PageIssueRow extends PageIssueChange {
+  ruleName: string;
+  categoryId: string;
+  advisory: boolean;
+  beforeMessage: string | null;
+  afterMessage: string | null;
+}
+
+/** A page's place in the two crawls */
+export type Presence = 'both' | 'new' | 'not-requested';
+
+/** One page in the list of what changed */
+export interface PageChange {
+  url: string;
+  presence: Presence;
+  kinds: ChangeKind[];
+  /** `audit_pages.id` in each crawl; null when it has no row there */
+  pageId: number | null;
+  previousPageId: number | null;
+  /** What the URL itself answered in each crawl; null when it did not, was not asked, or was not stored */
+  statusBefore: number | null;
+  statusAfter: number | null;
+  facts: FactChange[];
+  metrics: MetricChange[];
+  /** Every issue that is not simply still there */
+  issues: PageIssueChange[];
+}
+
+export interface PageSide {
+  pageId: number | null;
+  state: PageState | null;
+  /** What the URL itself answered */
+  statusCode: number | null;
+  /** Where its redirects ended, when it redirected */
+  redirectedTo: string | null;
+  render: RenderState | null;
+  error: string | null;
+}
+
+/** Everything known about one page in the two crawls */
+export interface PageComparison {
+  url: string;
+  presence: Presence;
+  kinds: ChangeKind[];
+  /** null when that crawl did not request it */
+  before: PageSide | null;
+  after: PageSide | null;
+  /** Whether the main text was edited; null when it cannot be told */
+  contentEdited: boolean | null;
+  /** Empty when either audit has no page data stored */
+  facts: FactRow[];
+  metrics: MetricRow[];
+  issues: PageIssueRow[];
+}
+
+export interface PageChangeQuery {
+  /** Only pages with one of these changes; omitted: with any change */
+  kinds?: readonly ChangeKind[];
+  /** Pages without a change too */
+  unchanged?: boolean;
+  /** Pages this rule has an issue on, in either crawl */
+  ruleId?: string;
+  /** With `ruleId`: only where the issue went this way */
+  issue?: IssueChange;
+  /** Text anywhere in the URL */
+  search?: string;
+  /** Default 100; -1 for all */
+  limit?: number;
+  offset?: number;
+}
+
+/** How many URLs each crawl requested and how many pages have each kind of change */
+export interface PageChangeCounts {
+  before: number;
+  after: number;
+  both: number;
+  changed: number;
+  kinds: Record<ChangeKind, number>;
+}
+
+// ─── Numbers ────────────────────────────────────────────────────────────────
+
+/** How far a number has to move before it is called a change */
+interface Tolerance {
+  kind: 'vitals' | 'numbers';
+  /** Least absolute difference */
+  min: number;
+  /** Least difference as a share of the larger value */
+  share: number;
+}
+
+/**
+ * The numbers whose movement counts as a change to a page. Counts read from
+ * the HTML are exact; sizes and DOM nodes need 5% or 10%, because nonces and
+ * counters move them on every load; vitals need 20% and a floor, because two
+ * loads of the same page differ by that much.
+ *
+ * Every other stored number is shown on the page's own view and never makes a
+ * page "changed": see {@link UNCOUNTED}.
+ */
+export const COUNTED_METRICS: Readonly<Record<string, Tolerance>> = {
+  lcp_ms: { kind: 'vitals', min: 500, share: 0.2 },
+  cls: { kind: 'vitals', min: 0.05, share: 0.2 },
+  inp_ms: { kind: 'vitals', min: 50, share: 0.2 },
+  fcp_ms: { kind: 'vitals', min: 300, share: 0.2 },
+  ttfb_ms: { kind: 'vitals', min: 300, share: 0.2 },
+  tbt_ms: { kind: 'vitals', min: 100, share: 0.2 },
+  dom_nodes: { kind: 'numbers', min: 10, share: 0.05 },
+  size_bytes: { kind: 'numbers', min: 1024, share: 0.1 },
+  inline_js_bytes: { kind: 'numbers', min: 1024, share: 0.1 },
+  inline_css_bytes: { kind: 'numbers', min: 1024, share: 0.1 },
+  images: { kind: 'numbers', min: 1, share: 0 },
+  headings: { kind: 'numbers', min: 1, share: 0 },
+  h1_count: { kind: 'numbers', min: 1, share: 0 },
+  internal_links: { kind: 'numbers', min: 1, share: 0 },
+  external_links: { kind: 'numbers', min: 1, share: 0 },
+  external_scripts: { kind: 'numbers', min: 1, share: 0 },
+  external_stylesheets: { kind: 'numbers', min: 1, share: 0 },
+  json_ld_blocks: { kind: 'numbers', min: 1, share: 0 },
+};
+
+const TIMED = 'differs on every run';
+const LOADED = 'depends on what the browser happened to load';
+const ELSEWHERE = 'depends on other pages of the crawl';
+
+/** Why a number that moved is not counted. One not named here restates another. */
+export const UNCOUNTED: Readonly<Record<string, string>> = {
+  response_ms: TIMED,
+  lcp_load_delay_ms: TIMED,
+  lcp_load_ms: TIMED,
+  lcp_render_delay_ms: TIMED,
+  requests: LOADED,
+  transfer_bytes: LOADED,
+  decoded_bytes: LOADED,
+  js_requests: LOADED,
+  js_transfer_bytes: LOADED,
+  css_requests: LOADED,
+  css_transfer_bytes: LOADED,
+  image_requests: LOADED,
+  image_transfer_bytes: LOADED,
+  font_requests: LOADED,
+  font_transfer_bytes: LOADED,
+  unused_js_bytes: LOADED,
+  unused_css_bytes: LOADED,
+  failed_requests: LOADED,
+  console_errors: LOADED,
+  js_errors: LOADED,
+  inlinks: ELSEWHERE,
+  followed_inbound_links: ELSEWHERE,
+  depth: ELSEWHERE,
+  similar_pages: ELSEWHERE,
+  highest_similarity: ELSEWHERE,
+};
+
+/** Whether a number moved far enough to be called a change */
+export function metricChanged(name: string, before: number, after: number): boolean {
+  const tolerance = COUNTED_METRICS[name];
+  if (!tolerance) return false;
+  const moved = Math.abs(after - before);
+  return moved > 0 && moved >= tolerance.min && moved >= tolerance.share * Math.max(Math.abs(before), Math.abs(after));
+}
+
+/** Why a number that differs is not called a change */
+export function whyUncounted(name: string): string {
+  const tolerance = COUNTED_METRICS[name];
+  if (!tolerance) return UNCOUNTED[name] ?? 'shown for reference';
+  return tolerance.kind === 'vitals' ? 'within what two loads of one page differ by' : 'too small a difference to count';
+}
+
+// ─── The site ───────────────────────────────────────────────────────────────
+
+export interface DiffLine {
+  kind: 'same' | 'added' | 'removed' | 'skipped';
+  /** On `skipped`, how many unchanged lines are left out */
+  text: string;
+  /** Line number in each file, from 1 */
+  before: number | null;
+  after: number | null;
+}
+
+export interface RobotsChange {
+  /**
+   * `absent`: neither crawl found one. `not-compared`: a crawl could not read
+   * it or did not store it, which is not the same as the file being removed.
+   */
+  state: 'same' | 'changed' | 'added' | 'removed' | 'absent' | 'not-compared';
+  why?: string;
+  /** Changed lines with three lines around them; empty unless the file changed */
+  lines: DiffLine[];
+  linesAdded: number;
+  linesRemoved: number;
+}
+
+export interface SitemapUrls {
+  total: number;
+  /** The first of them, as many as were asked for */
+  urls: string[];
+  /** Why some of them may not be real, when a crawl did not read every sitemap */
+  uncertain?: string;
+}
+
+export interface SitemapChange {
+  state: 'compared' | 'not-compared';
+  why?: string;
+  /** URLs the sitemaps listed in each crawl; null when not stored */
+  before: number | null;
+  after: number | null;
+  added: SitemapUrls;
+  removed: SitemapUrls;
+}
+
+export interface SiteChanges {
+  robots: RobotsChange;
+  sitemap: SitemapChange;
+}

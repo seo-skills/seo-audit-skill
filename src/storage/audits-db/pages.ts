@@ -1,16 +1,15 @@
 /**
  * Reading an audit's pages: a filtered list, one page with its findings, and
- * what changed between two audits, page by page.
+ * the raw differences between two audits' facts and numbers.
  *
- * `audit_pages` exists for audits stored since schema 10. The functions that
- * need it answer with nothing for an older audit; `getRulePageChanges` reads
- * either kind, so an old audit can still be the "before".
+ * `audit_pages` exists for audits stored since schema 10, so these answer with
+ * nothing for an older audit. What a comparison shows (which differences count,
+ * what became of each issue) is worked out in `crawl-diff.ts`.
  */
 import type Database from 'better-sqlite3';
 import { COLUMN_METRICS, PAGE_METRICS, type MetricUnit, type PageMetricValues } from '../../page-metrics.js';
 import type { Indexability, PageState, RenderState } from '../../site/page-record.js';
 import type { RuleResultStatus } from '../types.js';
-import { hasRuleCounts } from './page-store.js';
 
 /** A stored page. `id` is stable: refer to it to store more about the page. */
 export interface StoredPageRow {
@@ -212,6 +211,14 @@ export function getPageByUrl(db: Database.Database, auditId: number, url: string
   return row ? hydrate(row) : null;
 }
 
+/** Pages by id, for a caller that already knows which it wants */
+export function getPagesById(db: Database.Database, ids: readonly number[]): Map<number, StoredPageRow> {
+  const rows = db
+    .prepare(`SELECT ${SELECT} FROM audit_pages p WHERE p.id IN (SELECT value FROM json_each(?))`)
+    .all(JSON.stringify(ids)) as Array<Record<string, unknown>>;
+  return new Map(rows.map((row) => [row['id'] as number, hydrate(row)]));
+}
+
 /** One result listed for a page */
 export interface PageFinding {
   categoryId: string;
@@ -257,90 +264,6 @@ export function getPageFindings(db: Database.Database, pageId: number): PageFind
     reason: row.reason,
     details: row.details_json ? (JSON.parse(row.details_json) as Record<string, unknown>) : null,
   }));
-}
-
-/**
- * How one rule's affected pages (failed or warned) moved between two audits.
- * Pages are matched by URL.
- */
-export interface RulePageChange {
-  ruleId: string;
-  affected: number;
-  previouslyAffected: number;
-  /** In both audits, affected only now */
-  appeared: number;
-  /** A page in both audits, affected only before */
-  fixed: number;
-  /** Affected in both */
-  stayed: number;
-  /** Affected now, on a page the previous audit did not have */
-  onNewPages: number;
-  /**
-   * Affected before, on a URL that is no page in the current audit: not
-   * requested, no answer, or an answer other than a 2xx. Not fixed.
-   */
-  onGonePages: number;
-  /** Affected in one audit and not measured in the other: neither new nor fixed */
-  unclear: number;
-}
-
-/** A page's result for each rule that did not pass it, whichever way the audit is stored */
-function outcomesSql(db: Database.Database, auditId: number): string {
-  return hasRuleCounts(db, auditId)
-    ? `SELECT r.rule_id, p.url, MAX(f.status <> 'not-measured') AS affected
-       FROM audit_rules r JOIN audit_findings f ON f.rule_ref = r.id JOIN audit_pages p ON p.id = f.page_id
-       WHERE r.audit_id = ? GROUP BY r.rule_id, p.url`
-    : `SELECT rule_id, page_url AS url, MAX(NOT (COALESCE(weight, 1) = 0 OR status = 'not-measured')) AS affected
-       FROM audit_results
-       WHERE audit_id = ? AND (status <> 'pass' OR weight = 0) GROUP BY rule_id, page_url`;
-}
-
-/** The URLs an audit has results for; with `served`, only those that answered with a page */
-function urlsSql(db: Database.Database, auditId: number, served = false): string {
-  return hasRuleCounts(db, auditId)
-    ? served
-      ? "SELECT DISTINCT url FROM audit_pages WHERE audit_id = ? AND state = 'audited' AND (status_code IS NULL OR status_code BETWEEN 200 AND 299)"
-      : "SELECT DISTINCT url FROM audit_pages WHERE audit_id = ? AND state IN ('audited', 'redirect-loop')"
-    : 'SELECT DISTINCT page_url AS url FROM audit_results WHERE audit_id = ?';
-}
-
-/** Per rule, how its affected pages changed; rules with none in either audit are left out */
-export function getRulePageChanges(db: Database.Database, currentAuditId: number, previousAuditId: number): RulePageChange[] {
-  const rows = db
-    .prepare(
-      `WITH
-        now AS MATERIALIZED (${outcomesSql(db, currentAuditId)}),
-        was AS MATERIALIZED (${outcomesSql(db, previousAuditId)}),
-        now_urls AS MATERIALIZED (${urlsSql(db, currentAuditId, true)}),
-        was_urls AS MATERIALIZED (${urlsSql(db, previousAuditId)}),
-        moved AS (
-          SELECT n.rule_id, n.affected AS now, w.affected AS was, wu.url IS NOT NULL AS in_was, 1 AS in_now
-          FROM now n
-          LEFT JOIN was w ON w.rule_id = n.rule_id AND w.url = n.url
-          LEFT JOIN was_urls wu ON wu.url = n.url
-          UNION ALL
-          SELECT w.rule_id, NULL, w.affected, 1, nu.url IS NOT NULL
-          FROM was w
-          LEFT JOIN now n ON n.rule_id = w.rule_id AND n.url = w.url
-          LEFT JOIN now_urls nu ON nu.url = w.url
-          WHERE n.url IS NULL
-        )
-      SELECT rule_id AS ruleId,
-        SUM(now IS 1) AS affected,
-        SUM(was IS 1) AS previouslyAffected,
-        SUM(now IS 1 AND was IS NULL AND in_was) AS appeared,
-        SUM(was IS 1 AND now IS NULL AND in_now) AS fixed,
-        SUM(now IS 1 AND was IS 1) AS stayed,
-        SUM(now IS 1 AND NOT in_was) AS onNewPages,
-        SUM(was IS 1 AND NOT in_now) AS onGonePages,
-        SUM((now IS 1 AND was IS 0) OR (was IS 1 AND now IS 0)) AS unclear
-      FROM moved
-      GROUP BY rule_id
-      HAVING affected + previouslyAffected > 0
-      ORDER BY rule_id`
-    )
-    .all(currentAuditId, previousAuditId, currentAuditId, previousAuditId) as RulePageChange[];
-  return rows;
 }
 
 /** Page facts two audits can be compared on */

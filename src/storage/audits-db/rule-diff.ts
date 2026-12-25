@@ -1,3 +1,4 @@
+import type { RuleIssueChange } from './crawl-diff-model.js';
 import type { HydratedAuditResult, RuleResultStatus, StoredRuleSummary } from '../types.js';
 
 /**
@@ -22,6 +23,16 @@ export interface RuleChange {
   affectedPages: number;
   /** Pages the rule ran on in the current audit */
   totalPages: number;
+  /** What happened page by page, on a comparison of two stored audits */
+  pages?: RuleIssueChange;
+  /**
+   * On an improved rule: whether a page that had the issue was fixed. False
+   * when its worst status is better only because those pages are gone, were
+   * not crawled, or were not measured this time.
+   */
+  fixed?: boolean;
+  /** On a rule no longer measured: why, in the rule's own words when it ran */
+  whyNotMeasured?: string;
 }
 
 export interface RuleDiff {

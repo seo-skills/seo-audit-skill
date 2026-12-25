@@ -164,7 +164,9 @@ const EXPECTED_CATEGORIES: Record<string, [number, number, number, number, numbe
   social: [75, 4, 1, 1, 4],
   // 90 -> 100, two warnings to not measured: the fixture is not an article, so
   // eeat-author-byline and eeat-content-dates ask nothing of it.
-  eeat: [100, 12, 0, 0, 4],
+  // Passes 12 -> 10: eeat-trust-signals and eeat-ymyl-detection became advisory
+  // (neither can warn).
+  eeat: [100, 10, 0, 0, 4],
   // Passes 14 -> 13: url-http-https-duplicate became advisory (it repeats
   // security-https-redirect). No score moves.
   url: [100, 13, 0, 0, 0],
@@ -173,12 +175,15 @@ const EXPECTED_CATEGORIES: Record<string, [number, number, number, number, numbe
   // fixes nothing wider than a phone. No score moves.
   mobile: [100, 5, 0, 0, 8],
   // Not measured 1 -> 2: i18n-hreflang-region (advisory) has no hreflang to read.
-  i18n: [100, 12, 0, 0, 2],
+  // Passes 12 -> 11: i18n-hreflang-x-default became advisory.
+  i18n: [100, 11, 0, 0, 2],
   legal: [100, 1, 0, 0, 0],
   js: [100, 3, 0, 0, 14],
-  redirect: [100, 8, 0, 0, 3],
+  // Passes 8 -> 7: redirect-resource became advisory (security-mixed-content scores it).
+  redirect: [100, 7, 0, 0, 3],
   htmlval: [100, 11, 0, 0, 0],
-  geo: [81, 8, 5, 0, 0],
+  // Passes 8 -> 7: geo-noai-signals became advisory.
+  geo: [81, 7, 5, 0, 0],
 };
 const EXPECTED_OVERALL = 93;
 

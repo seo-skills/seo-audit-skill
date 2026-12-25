@@ -1,3 +1,5 @@
+import { spawnSync, type ChildProcess } from 'node:child_process';
+import { subscribe, unsubscribe } from 'node:diagnostics_channel';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
@@ -28,10 +30,48 @@ interface WebVitalsMetric {
 let browserPromise: Promise<Browser> | null = null;
 
 /**
- * Try to launch browser with given options
+ * How long `closeBrowser` waits for `browser.close()` before ending the
+ * browser itself. A normal close takes well under a second.
+ *
+ * The limit exists because Playwright's close waits until every pipe to the
+ * browser has closed, and a system Chrome can start helpers (its crash
+ * handler, its updater while an update is pending) that keep the stdout and
+ * stderr pipes open after the browser has exited. Unbounded, the run never
+ * finishes.
+ */
+const BROWSER_CLOSE_TIMEOUT_MS = 5_000;
+
+/** The process behind each launched browser, for ending it if close() stalls */
+const browserProcesses = new WeakMap<Browser, ChildProcess>();
+
+/**
+ * Launch a browser and keep hold of the process Playwright spawns for it.
+ *
+ * Playwright's API does not expose that process for a launched browser, so it
+ * is taken from Node's `child_process` diagnostics channel, which reports each
+ * child as it is created. The browser is the child started with
+ * `--remote-debugging-pipe`, the transport Playwright uses for every launch.
+ *
+ * The channel reports every child of this process, so a program using this
+ * library that launches its own browser at the same moment adds a second
+ * match. Then neither is kept, since ending the wrong one would kill that
+ * program's browser; a close that stalls is still bounded (see
+ * `endBrowserProcess`).
  */
 async function tryLaunch(options: Parameters<typeof chromium.launch>[0]): Promise<Browser> {
-  return chromium.launch(options);
+  const spawned: ChildProcess[] = [];
+  const onSpawn = (message: unknown): void => {
+    spawned.push((message as { process: ChildProcess }).process);
+  };
+  subscribe('child_process', onSpawn);
+  try {
+    const browser = await chromium.launch(options);
+    const browsers = spawned.filter((spawn) => spawn.spawnargs.includes('--remote-debugging-pipe'));
+    if (browsers.length === 1) browserProcesses.set(browser, browsers[0]!);
+    return browser;
+  } finally {
+    unsubscribe('child_process', onSpawn);
+  }
 }
 
 /**
@@ -90,16 +130,81 @@ async function launchBrowser(): Promise<Browser> {
  *
  * Tolerant by design: it runs from `finally` blocks, so a browser that never
  * launched or already died must not turn a cancellation into a second error.
+ *
+ * Bounded: when `browser.close()` has not returned within `timeoutMs`, the
+ * browser is ended (see `endBrowserProcess`) and this returns.
  */
-export async function closeBrowser(): Promise<void> {
+export async function closeBrowser(timeoutMs = BROWSER_CLOSE_TIMEOUT_MS): Promise<void> {
   const pending = browserPromise;
   browserPromise = null;
   if (!pending) return;
+  let browser: Browser;
   try {
-    const browser = await pending;
-    await browser.close();
+    browser = await pending;
   } catch {
-    // Never launched, or already gone
+    return; // Never launched
+  }
+  // A close that fails has nothing left to wait for: the browser is gone
+  const closed = browser.close().then(
+    () => true,
+    () => true
+  );
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const expired = new Promise<false>((resolve) => {
+    timer = setTimeout(() => resolve(false), timeoutMs);
+  });
+  const inTime = await Promise.race([closed, expired]);
+  clearTimeout(timer);
+  if (!inTime) endBrowserProcess(browserProcesses.get(browser));
+}
+
+/**
+ * End a browser whose close() did not return in time.
+ *
+ * Kills the browser and the processes it started, if it is still running (see
+ * `killBrowserTree`). Then destroys this process's ends of the browser's
+ * pipes: a helper outside the browser's process tree can hold the other ends
+ * for minutes, and while ours are open Playwright's close keeps waiting and the
+ * Node process cannot exit. Once they are closed Playwright's close finishes
+ * on its own, temporary profile clean-up included.
+ *
+ * Without the process (the diagnostics channel did not report it, or reported
+ * two; see `tryLaunch`), the run still finishes; only the exit can be held up
+ * until the helpers let go.
+ */
+function endBrowserProcess(child: ChildProcess | undefined): void {
+  if (!child) return;
+  // Not reaped yet, so the pid still belongs to this browser
+  if (child.pid !== undefined && child.exitCode === null && child.signalCode === null) {
+    killBrowserTree(child, child.pid);
+  }
+  for (const stream of child.stdio) stream?.destroy();
+}
+
+/**
+ * Kill a browser together with its renderers and other child processes, as
+ * Playwright's own forced close does.
+ *
+ * On POSIX Playwright starts the browser as the leader of its own process
+ * group, so one signal to the group ends them all. Windows has no process
+ * groups and a kill() ends the browser alone, leaving its children running
+ * with the pipes they inherited, so `taskkill /T /F` ends the whole tree
+ * there. If taskkill cannot be run, the browser is killed alone.
+ */
+function killBrowserTree(child: ChildProcess, pid: number): void {
+  try {
+    if (process.platform !== 'win32') {
+      process.kill(-pid, 'SIGKILL');
+      return;
+    }
+    const taskkill = spawnSync('taskkill', ['/pid', String(pid), '/T', '/F'], {
+      stdio: 'ignore',
+      windowsHide: true,
+      timeout: 5_000,
+    });
+    if (taskkill.error) child.kill('SIGKILL');
+  } catch {
+    // Exited in the meantime
   }
 }
 

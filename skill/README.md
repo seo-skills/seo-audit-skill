@@ -7,7 +7,7 @@ A Claude Code skill for running comprehensive SEO audits and providing actionabl
 When you ask Claude to audit a website, this skill:
 
 1. **Runs the SEOmator CLI** with appropriate options
-2. **Parses the JSON results** to identify issues
+2. **Reads the report** (`--format llm`, or JSON when it needs every page) to identify issues
 3. **Evaluates findings** by severity and category
 4. **Provides recommendations** with specific fixes
 5. **Prioritizes actions** based on SEO impact
@@ -55,12 +55,16 @@ When you ask Claude to audit a website, this skill:
 
 ## Installation
 
-The skill will guide Claude to install the CLI if needed:
+Install the CLI, then the skill that matches it:
 
 ```bash
 npm install -g @seomator/seo-audit
-npx playwright install chromium
+seomator skill install             # every project: ~/.claude/skills/seo-audit
+seomator skill install --project   # or only this one: ./.claude/skills/seo-audit
 ```
+
+Then start a new agent session. Browser checks (`--cwv`) use an installed Chrome,
+Chromium or Edge; without one, run `npx playwright install chromium`.
 
 ## Output
 

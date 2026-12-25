@@ -47,7 +47,9 @@ function createWindow(): void {
       preload: join(__dirname, '../preload/index.mjs'),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false, // Required for better-sqlite3 in preload chain
+      // The preload is an ES module (index.mjs, from the package's
+      // "type": "module"), and Electron runs those only outside the sandbox
+      sandbox: false,
     },
   });
 
@@ -76,7 +78,9 @@ app.whenReady().then(() => {
   createWindow();
 
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) {
+    // Not getAllWindows(): a running audit's hidden render windows count there,
+    // and the Dock icon would open nothing until the audit ended
+    if (mainWindow === null) {
       createWindow();
     }
   });

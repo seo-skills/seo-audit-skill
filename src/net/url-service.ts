@@ -13,6 +13,7 @@ import { requestSignal } from '../crawler/fetcher.js';
 import { getUserAgent } from '../crawler/user-agent.js';
 import { MAX_RATE_LIMIT_RETRIES, parseRetryAfter } from '../crawler/crawler.js';
 import { throwIfAborted, waitUnlessAborted } from '../errors.js';
+import { currentReplay, findReplayMiss, markReplayMiss } from './replay.js';
 
 /**
  * What a status means for a link to another site.
@@ -23,8 +24,11 @@ import { throwIfAborted, waitUnlessAborted } from '../errors.js';
  */
 export type UrlVerdict = 'ok' | 'broken' | 'blocked' | 'unknown';
 
-/** Why a request got no HTTP status */
-export type UrlFailure = 'timeout' | 'dns' | 'refused' | 'network' | 'private-address' | 'too-large';
+/**
+ * Why a request got no HTTP status. `replay-miss`: a run replaying
+ * recordings had none for this request (developer tooling; `replay.ts`).
+ */
+export type UrlFailure = 'timeout' | 'dns' | 'refused' | 'network' | 'private-address' | 'too-large' | 'replay-miss';
 
 export interface UrlRequest {
   /** Omit for a status check: HEAD, confirmed with GET when HEAD fails */
@@ -110,6 +114,7 @@ export function verdictFor(status: number, failure?: UrlFailure): UrlVerdict {
 
 /** A request's failure reason, from the error fetch threw */
 function failureOf(error: unknown, timedOut: boolean): UrlFailure {
+  if (findReplayMiss(error)) return 'replay-miss';
   if (timedOut) return 'timeout';
   if (findPrivateAddressError(error)) return 'private-address';
   const code = (error as { cause?: { code?: string } })?.cause?.code;
@@ -166,8 +171,11 @@ export class UrlService {
   private readonly backoffBaseMs: number;
   /** Network requests sent, HEAD and GET counted separately */
   requestCount = 0;
-  /** Random per run: lets a probe for a page that cannot exist be asked once per run */
-  readonly runToken = Math.random().toString(36).slice(2, 12);
+  /**
+   * Random per run: lets a probe for a page that cannot exist be asked once
+   * per run. A replayed run reuses the recorded one, so its probes match.
+   */
+  readonly runToken = currentReplay()?.runToken ?? Math.random().toString(36).slice(2, 12);
   private closed = false;
 
   constructor(private readonly options: UrlServiceOptions = {}) {
@@ -207,11 +215,18 @@ export class UrlService {
   get(url: string, request: UrlRequest = {}, signal?: AbortSignal): Promise<UrlInfo> {
     const key = memoKey(url, request);
     const known = this.memo.get(key);
-    if (known) return known;
-    const pending = this.load(url, request, signal);
-    this.memo.set(key, pending);
-    pending.catch(() => this.memo.delete(key));
-    return pending;
+    const pending = known ?? this.load(url, request, signal);
+    if (!known) {
+      this.memo.set(key, pending);
+      pending.catch(() => this.memo.delete(key));
+    }
+    if (!currentReplay()) return pending;
+    // Every rule that reads an answer the recordings did not have is told,
+    // not only the first one to ask
+    return pending.then((info) => {
+      if (info.failure === 'replay-miss') markReplayMiss(info.url);
+      return info;
+    });
   }
 
   /** Whether the persisted cache may answer for, and store, this request */

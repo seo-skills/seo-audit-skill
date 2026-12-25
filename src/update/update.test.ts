@@ -241,7 +241,7 @@ describe('the background refresh', () => {
 
   it('never runs under CI or an opt-out', () => {
     const { calls, spawnFn } = fakeSpawn();
-    for (const extra of [{ CI: 'true' }, { SEOMATOR_NO_UPDATE_CHECK: '1' }, { NO_UPDATE_NOTIFIER: 'yes' }, { DO_NOT_TRACK: '1' }]) {
+    for (const extra of [{ CI: 'true' }, { SEOMATOR_NO_UPDATE_CHECK: '1' }, { NO_UPDATE_NOTIFIER: 'yes' }, { DO_NOT_TRACK: '1' }, { SEOMATOR_REPLAY: 'playback' }]) {
       expect(startBackgroundRefresh(runEnv(extra), Date.now(), spawnFn, '/x/cli.js')).toBe(false);
     }
     expect(calls).toHaveLength(0);

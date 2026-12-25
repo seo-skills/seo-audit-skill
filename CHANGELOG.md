@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Recorded runs and a verdict diff** (contributors) for checking that a
+  change moves only the verdicts it means to: record a site's responses once,
+  replay them through two builds with no network, and compare the two
+  reports with `scripts/verdict-diff.mjs`. Its header has the steps;
+  `src/net/replay.ts` explains the recordings. Rendered runs replay too; the
+  diff then leaves out the rules a played-back render cannot judge (timing,
+  protocol, transfer and `content-length` sizes, file redirects) and says
+  which.
+
+### Fixed
+
+- **`seomator analyze` judges a stored crawl's copyright year and cookie
+  lifetimes against the time it was crawled.** `content-stale-copyright` and
+  `security-cookie-lifetime` read today's date, unlike the other date checks,
+  so analysing an old crawl warned about a footer year that was current when
+  the page was fetched, and measured a cookie's `Expires` date from today.
+  They read the run's clock now; an audit judges every page against the time
+  it started.
+
 ## [8.1.1] - 2026-12-20
 
 ### Changed

@@ -174,7 +174,7 @@ export const cookieLifetimeRule = defineRule({
     let sessionCookies = 0;
 
     for (const cookie of cookies) {
-      const days = cookieLifetimeDays(cookie);
+      const days = cookieLifetimeDays(cookie, context.now ?? Date.now());
       if (days === null) {
         sessionCookies++;
         continue;

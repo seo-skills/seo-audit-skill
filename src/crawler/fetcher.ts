@@ -17,6 +17,7 @@ import type {
   RedirectChainEntry,
 } from '../types.js';
 import { netFetch, readTextCapped, MAX_PAGE_BYTES } from '../net/fetch.js';
+import { replayedResponseTime, replayScope } from '../net/replay.js';
 
 /**
  * Result of fetching a page
@@ -198,6 +199,12 @@ export async function fetchPage(
   timeout = 30000,
   options: FetchPageOptions = {}
 ): Promise<FetchResult> {
+  // Under replay, a request this fetch had no recording for is the page's
+  const scope = replayScope('page');
+  return scope ? scope.run(() => fetchPageOnce(url, timeout, options)) : fetchPageOnce(url, timeout, options);
+}
+
+async function fetchPageOnce(url: string, timeout: number, options: FetchPageOptions): Promise<FetchResult> {
   throwIfAborted(options.signal);
   const request = requestSignal(timeout, options.signal);
 
@@ -236,7 +243,7 @@ export async function fetchPage(
       $,
       headers,
       statusCode: response.status,
-      responseTime: Math.round(responseTime),
+      responseTime: replayedResponseTime(url, Math.round(responseTime)),
       cookies: parseSetCookieHeaders(response.headers),
       ...(redirectChain && { redirectChain }),
     };

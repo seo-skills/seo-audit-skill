@@ -17,11 +17,12 @@
 
 import { lookup as dnsLookup, type LookupAddress } from 'node:dns';
 import { isIP } from 'node:net';
-import { Agent, buildConnector } from 'undici';
+import { Agent, buildConnector, type Dispatcher } from 'undici';
 import { isBlockedAddress, isMetadataAddress } from './address.js';
 import { rethrowIfAborted, throwIfAborted } from '../errors.js';
 import { currentNetPolicy, pinKey, privateAddressesOf, runWithNetPolicy, type NetPolicy } from './policy.js';
 import { getUserAgent } from '../crawler/user-agent.js';
+import { ReplayMissError } from './replay.js';
 
 /** A request refused because its destination resolves to a private address */
 export class PrivateAddressError extends Error {
@@ -146,6 +147,20 @@ function agentFor(policy: NetPolicy): Agent {
   return agent;
 }
 
+/** The agent for requests under a policy that blocks nothing */
+let openAgent: Agent | undefined;
+
+/**
+ * The dispatcher a request under `policy` leaves the machine through: the
+ * guarded agent, or a plain one when nothing is blocked. For callers that
+ * dispatch themselves (the replay layer's recorder) rather than through
+ * {@link netFetch}.
+ */
+export function networkDispatcher(policy: NetPolicy): Dispatcher {
+  if (policy.blockPrivate) return agentFor(policy);
+  return (openAgent ??= new Agent());
+}
+
 /** Most redirects followed from a private entry page when pinning its hops */
 const MAX_ENTRY_HOPS = 5;
 
@@ -215,10 +230,18 @@ export async function pinEntryRedirects(
  *
  * With no blocking policy this is the platform `fetch`, unchanged. Under one,
  * a refused destination rejects like a network error, with a
- * {@link PrivateAddressError} as its cause.
+ * {@link PrivateAddressError} as its cause. A run that replays recordings
+ * (`replay.ts`) is answered from them instead.
  */
 export async function netFetch(input: string | URL, init?: RequestInit): Promise<Response> {
   const policy = currentNetPolicy();
+  if (policy.replay) return policy.replay.fetch(input, init);
+  // Playback promises no request at all: one made outside a replayed run
+  // (a command that does not replay) fails as a miss instead of going out
+  if (process.env['SEOMATOR_REPLAY']?.trim() === 'playback') {
+    const method = (init?.method ?? 'GET').toUpperCase();
+    throw new ReplayMissError(method, String(input), process.env['SEOMATOR_REPLAY_DIR'] ?? '(no SEOMATOR_REPLAY_DIR)');
+  }
   if (!policy.blockPrivate) return globalThis.fetch(input, init);
 
   // The platform fetch with a guarded dispatcher, rather than undici's own

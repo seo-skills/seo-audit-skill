@@ -29,6 +29,7 @@ import { resolvePersistence, SAVE_DEPRECATION_NOTICE } from './persistence.js';
 import { assertRunnableConfig, externalLinksOptions } from './run-config.js';
 import { applyRuleOverrides } from '../rules/overrides.js';
 import { evaluateGate } from '../gate.js';
+import { replayManifestPath } from '../net/replay.js';
 
 /**
  * Output formats the audit command can render.
@@ -607,6 +608,15 @@ export async function runAudit(url: string, options: AuditOptions): Promise<void
       default:
         renderTerminalReport(result);
         break;
+    }
+
+    // Developer tooling (SEOMATOR_REPLAY): what the recordings could not
+    // answer, beside the report so scripts/verdict-diff.mjs finds it
+    const replayManifest = auditor.getReplayManifest();
+    if (replayManifest && outputPath) {
+      fs.writeFileSync(replayManifestPath(outputPath), `${JSON.stringify(replayManifest, null, 2)}\n`);
+    } else if (replayManifest) {
+      console.error(chalk.yellow(`Replay: ${replayManifest.misses.length} request(s) had no recording. Pass -o <file>.json to keep the manifest.`));
     }
 
     // Set the code rather than calling process.exit(), which would discard

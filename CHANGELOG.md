@@ -9,6 +9,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **A render reads LCP and layout shifts inside the page.** One collector,
+  installed before the page loads, describes the LCP element while it is in
+  the page (tag, `loading`, `fetchpriority`, the image it loaded), splits LCP
+  into time to first byte, load delay, load time and render delay (not when
+  the browser gave no timing for the LCP image), and records what the
+  largest layout shift moved and when each image loaded.
+  `cwv-lcp` details carry the element, its resource and the four parts;
+  `cwv-cls` details name the element the largest shift moved, and both name
+  the element in a warning or failure message. The desktop app installs the
+  same collector in its hidden window. The JSON schema version is 7.
+- **`perf-lcp-subparts`**, an advisory rule: when LCP is 2.5s or more and one
+  of its four sub-parts is over 500ms, it names the largest, so you know
+  whether to work on the server, finding the image, downloading it or
+  drawing it.
+- **`perf-cls-unsized-image`**, an advisory rule: when CLS is 0.1 or more, it
+  warns if an image without width and height (or a CSS `aspect-ratio` or
+  `height`), placed before what the largest shift moved, finished loading
+  just before that shift. Moved text counts, named by the element that
+  holds it. A banner pushing an image down does not make it fire. Both new
+  rules warn at most.
+- **Phone-layout measurements in the mobile render.** A single-page
+  `--render --mobile` audit measures the displayed font size of a sample of
+  text, the page's width against the phone's viewport, and the size and
+  spacing of tap targets; `mobile-font-size`, `mobile-horizontal-scroll` and
+  `a11y-touch-targets` read them instead of guessing from the source.
+- **The grouped axe rules show rendered violations an HTML check also
+  covers.** With a render, the 47 axe rules a SEOmator rule also answers from
+  the HTML used to be dropped; their violations now show in the `a11y-axe-*`
+  group for their area, with the elements and the HTML rule's id, as a
+  warning at most.
 - **`url-parameter-order`**, an advisory rule: it names URLs the page and its
   links write with the same query parameters in more than one order, which
   search engines read as separate URLs. Reported, never scored.
@@ -43,6 +73,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   that never reaches a page, with the cycle in the message and the hint "Fix
   the redirect on the server, then rerun, or audit the URL the page should
   land on." Exit 2 on the CLI, `state: "failed"` over MCP.
+- **[Upgrading to 11.0](docs/upgrading-to-11.md)**: which gates change
+  verdict on render runs, and when to take a new baseline.
 - **[Upgrading to 10.0](docs/upgrading-to-10.md)**: which gates change
   verdict, why scores move, and how to take a new baseline.
 - **`social-tags-in-body`**, an advisory rule: it names `og:*` and
@@ -89,6 +121,98 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Measured on 8 recorded sites with renders, 80 pages, against 10.0.** The sites were
+  WordPress, Shopify, Next.js and documentation sites, plus Arabic, Japanese
+  and Russian sites. Each was crawled to 10 pages with `--render` once, then
+  replayed with no network, twice through the code before these changes and
+  twice through this release. A replayed render has no real timing, so the
+  timing rules (`cwv-*`, `perf-response-time` and the two new rules) are not
+  in the table. These verdicts moved:
+
+  | Rule | Pages worse | Pages better | Other change |
+  |---|---:|---:|---:|
+  | `a11y-axe-names` | 33 | 0 | 0 |
+  | `perf-lcp-hints` | 8 | 29 | 0 |
+  | `perf-lazy-above-fold` | 3 | 24 | 0 |
+  | `a11y-axe-frames` | 18 | 0 | 0 |
+  | `a11y-axe-lists` | 13 | 0 | 0 |
+  | `a11y-axe-aria` | 5 | 0 | 0 |
+
+  Notes on the rows:
+  - `perf-lcp-hints` moved better on 25 pages whose LCP element is text, where
+    the old check had guessed an image from the markup, and on 4 pages whose
+    LCP image is in the HTML with `fetchpriority="high"`. It moved worse on 5
+    pages whose LCP image is lazy (fail) and on 3 pages whose LCP image has no
+    `fetchpriority` where the old check found no candidate (warn).
+  - `perf-lazy-above-fold` moved better on 24 pages where the lazy first
+    images are not the LCP element: they warn instead of failing. It moved
+    worse on 3 pages whose LCP element is a lazy image.
+  - The `a11y-axe-*` rows are pages where a violation an HTML check also
+    covers now shows, as a warning: missing or redundant image alt text,
+    link names, accessible names that differ from the visible label, frames
+    without a title, list markup, and ARIA required children. These
+    rules are advisory, so no score moved with them, and no group failed where
+    it did not before.
+  - `mobile-font-size`, `mobile-horizontal-scroll` and `a11y-touch-targets`
+    did not move: crawls keep their source checks, and the phone-layout
+    readings apply to single-page `--mobile` audits.
+
+  One of the 18 frames pages warns on an ad frame without a title that loads
+  in some renders and not others; it loaded in both runs of this release. One
+  console error from a third-party script came and went between the two runs
+  of the code before these changes on one site, and is left out of the table.
+
+  **Gates.** The runs used `fail_under = 70` and `fail_ci` on the 17 rules
+  this release changes that the previous code also has (`perf-lcp-hints`,
+  `perf-lazy-above-fold`, `cwv-lcp`, `cwv-cls`, the three phone-layout rules
+  and the ten `a11y-axe-*` groups). One site's exit code changed from 0 to 1:
+  two of its pages have a lazy LCP image, so `perf-lazy-above-fold` and
+  `perf-lcp-hints` fail there. Across the sites:
+  - `perf-lazy-above-fold` failed on 27 pages of 4 sites, now on 6 pages of 4
+    sites;
+  - `perf-lcp-hints` failed on 8 pages of 1 site, now on 6 pages of 4 sites;
+  - the other gated rules failed on the same pages as before.
+
+  `fail_ci` on `perf-lcp-subparts` and `perf-cls-unsized-image` changed no
+  gate: they warn at most.
+
+  **Scores.** The overall score fell by 1 on 1 site, rose by 1 on 1 and was
+  unchanged on 6. `perf` rose on 4 sites (by 2 to 4) and fell by 1 on 2,
+  through `perf-lcp-hints` and `perf-lazy-above-fold`; on one site it also
+  differed by 1 between the two runs of the code before these changes,
+  through the timing rules. `a11y` did not move.
+
+- **Render runs.** These verdicts can change only on runs with a render
+  (`--render`); a run without one is scored as before. Scores use scoring model
+  8; `compare` reads a model-7 audit as measured differently, not as a
+  regression:
+  - **`perf-lcp-hints`** judges the LCP element the browser reported instead of
+    guessing it from the markup. A lazy LCP image fails even when a script
+    inserted it; an LCP image the initial HTML neither shows nor preloads warns;
+    one in the HTML with `fetchpriority="high"` passes without a preload. The
+    HTML's image URLs resolve against the URL that served the page and its
+    `<base href>`, so a page reached through a redirect (apex to `www.`, `/blog`
+    to `/blog/`) is not told its LCP image is missing, and a `srcset` is read as
+    browsers read it, so an image CDN URL with commas in it (`w_800,c_fill`)
+    matches. An image preload in the HTTP `Link` header counts as one in the
+    HTML.
+  - **`perf-lazy-above-fold`** takes the LCP element as the hero: a lazy LCP
+    image fails wherever it sits in the source, and a lazy first image that is
+    not the LCP element warns instead of failing.
+  - **`mobile-font-size`, `mobile-horizontal-scroll` and `a11y-touch-targets`**
+    (with `--mobile`, single page) judge the page as a phone displays it. A page
+    the phone shows zoomed out has its text and tap targets measured at the size
+    they appear, and the message names the cause: no device-width viewport, or
+    content wider than the screen on a `width=device-width` viewport without
+    `initial-scale=1`, which the phone shrinks to fit. Horizontal scroll fails
+    content wider than a device-width layout, whether the phone scrolls it or
+    zooms out to fit it. A page without a device-width viewport passes it
+    however wide its content is; the viewport rules report that page.
+  - **`a11y-axe-*`** can rise from pass to warn on violations an HTML check also
+    covers. Advisory, so no score moves, and no group fails where it did not
+    before.
+  - **`cwv-lcp` and `cwv-cls`** keep their verdicts; the messages name the
+    element.
 - **A crawl starts where its start URL lands.** A start URL that redirects to
   the `www.` form of its name, or from `http` to `https`, moves the crawl
   there: its links, robots.txt, `Crawl-delay` and sitemap. The page it lands
@@ -1470,7 +1594,6 @@ readable — by a person looking at a number, and by an agent reading an exit co
   cancelled. `compare` keeps `1` for `--fail-on-regression`. The exit codes are
   documented in `SKILL.md`.
 
-
 ## [4.1.0] - 2026-09-05
 
 ### Added
@@ -1595,7 +1718,6 @@ readable — by a person looking at a number, and by an agent reading an exit co
   exist, so they matched zero rules even in principle. Applying the filter is
   tracked in `TODOS.md`: it changes the score, so it has to reach the run
   profile before `compare` can be trusted across it.
-
 
 ## [4.0.0] - 2026-09-04
 

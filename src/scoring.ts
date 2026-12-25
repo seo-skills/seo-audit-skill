@@ -106,8 +106,13 @@ export function calculateCategoryScore(results: RuleResult[]): number {
  *     checks the sitemap URLs it did not reach (crawl-sitemap-non-200,
  *     crawl-noindex-in-sitemap read them), and crawls hreflang and
  *     rel=next/prev targets.
+ * 8 — with a render, perf-lcp-hints and perf-lazy-above-fold judge the LCP
+ *     element the page reported instead of guessing it from the markup; with
+ *     a phone render (--mobile, single page), mobile-font-size,
+ *     mobile-horizontal-scroll and a11y-touch-targets measure the page as a
+ *     phone displays it. Runs without a render score as in 7.
  */
-export const SCORING_VERSION = 7;
+export const SCORING_VERSION = 8;
 
 /**
  * Calculate the overall audit score from category results

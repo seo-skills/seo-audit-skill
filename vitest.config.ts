@@ -16,8 +16,10 @@ export default defineConfig({
   test: {
     // `ui/` is included so the renderer's own checks run with the suite; it
     // holds source-level assertions (no raw HTML injection), not DOM tests,
-    // so the node environment is still the right one.
-    include: ['src/**/*.test.ts', 'ui/**/*.test.ts'],
+    // so the node environment is still the right one. `electron/` tests cover
+    // main-process helpers that take their Electron objects as arguments and
+    // never import Electron itself.
+    include: ['src/**/*.test.ts', 'ui/**/*.test.ts', 'electron/**/*.test.ts'],
     environment: 'node',
     globals: false,
     testTimeout: 10000,

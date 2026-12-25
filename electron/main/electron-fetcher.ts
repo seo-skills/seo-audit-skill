@@ -9,7 +9,9 @@
 import { BrowserWindow, session } from 'electron';
 import type { PlaywrightFetchResult } from '@core/crawler/index.js';
 import { runProbes } from '@core/render/probes.js';
+import { vitalsInitScript, VITALS_READ_SCRIPT } from '@core/render/vitals.js';
 import type { CoreWebVitals } from '@core/types.js';
+import { installCollector } from './install-collector.js';
 
 /**
  * Fetch a page using a hidden Electron BrowserWindow.
@@ -51,9 +53,10 @@ export async function fetchPageWithBrowserWindow(
   });
 
   try {
-    // A new window has no renderer until its first navigation, and setting
+    // A new window has no renderer until its first navigation. Setting
     // emulation on a window with no renderer crashes Electron 40's main
-    // process. A blank page gives it one before the viewport is set.
+    // process, and the collector's Page.enable is never answered. A blank
+    // page gives the window one before either.
     await win.loadURL('about:blank');
     // The layout Playwright renders: 1280x720 at a pixel ratio of 1, whatever
     // the display, so axe and the image-size probe see the same boxes
@@ -65,6 +68,10 @@ export async function fetchPageWithBrowserWindow(
       deviceScaleFactor: 1,
       scale: 1,
     });
+
+    // The shared collector, before the page's own scripts: LCP, layout
+    // shifts and image loads happen during the load
+    const collector = await installCollector(win.webContents.debugger, vitalsInitScript);
 
     const startTime = performance.now();
 
@@ -81,8 +88,9 @@ export async function fetchPageWithBrowserWindow(
       'document.documentElement.outerHTML',
     );
 
-    // Measure Core Web Vitals
-    const cwv = await measureCwvInWindow(win);
+    // Measure Core Web Vitals: from the collector, or as before without it
+    const collected = collector ? await readCollector(win) : null;
+    const cwv = collected ?? (await measureCwvInWindow(win));
 
     // The same probe scripts the CLI runs through Playwright
     const probes = await runProbes((script) => win.webContents.executeJavaScript(script));
@@ -99,9 +107,19 @@ export async function fetchPageWithBrowserWindow(
   }
 }
 
+/** What the collector saw, or null when it is not in the page */
+async function readCollector(win: BrowserWindow): Promise<CoreWebVitals | null> {
+  try {
+    return ((await win.webContents.executeJavaScript(VITALS_READ_SCRIPT)) as CoreWebVitals | null) ?? null;
+  } catch {
+    return null;
+  }
+}
+
 /**
- * Measure Core Web Vitals via executeJavaScript.
- * Uses the same PerformanceObserver approach as playwright-fetcher.ts.
+ * Measure Core Web Vitals via executeJavaScript, without the collector:
+ * LCP, CLS, FCP and TTFB from buffered performance entries. The fallback
+ * when the collector could not be installed.
  */
 async function measureCwvInWindow(win: BrowserWindow): Promise<CoreWebVitals> {
   return win.webContents.executeJavaScript(`

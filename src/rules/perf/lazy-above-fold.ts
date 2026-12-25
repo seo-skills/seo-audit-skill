@@ -58,10 +58,15 @@ function analyzeLazyAboveFold($: AuditContext['$']): LazyAboveFoldAnalysis {
 /**
  * Rule: Detect lazy loading on above-fold images
  *
- * Lazy loading above-fold images delays their loading and hurts LCP.
+ * Lazy loading above-fold images delays their loading and hurts LCP
+ * (web.dev, "Optimize LCP": never lazy-load the LCP image).
  * The first 3 images (assumed above-fold) should:
  * - NOT have loading="lazy"
  * - Optionally have fetchpriority="high" for the hero image
+ *
+ * With a render, the hero is the LCP element the browser reported: it fails
+ * when lazy wherever it is in the source, and a lazy first image that is not
+ * the LCP element warns instead of failing.
  */
 export const lazyAboveFoldRule = defineRule({
   id: 'perf-lazy-above-fold',
@@ -72,8 +77,12 @@ export const lazyAboveFoldRule = defineRule({
   run: (context: AuditContext) => {
     const { images } = context;
 
-    // No images on page
-    if (images.length === 0) {
+    // The LCP element the render reported, as it was in the page
+    const lcpNode = context.cwv.lcp !== undefined ? context.cwv.lcpNode : undefined;
+
+    // No images on page (with a render, a script may still have inserted a
+    // lazy LCP image, so the measured check below runs)
+    if (images.length === 0 && !lcpNode) {
       return pass('perf-lazy-above-fold', 'No images found on page', {
         aboveFoldImages: [],
         totalImages: 0,
@@ -95,6 +104,29 @@ export const lazyAboveFoldRule = defineRule({
       totalImages: images.length,
       aboveFoldThreshold: ABOVE_FOLD_COUNT,
     };
+
+    // With a render, the hero is the LCP element the browser reported, not
+    // the first image in the source: a lazy LCP image fails wherever it sits,
+    // and a lazy first image that is not the LCP only warns
+    if (lcpNode) {
+      const lcpLabel = context.cwv.lcpElement ?? `<${lcpNode.tag}>`;
+      const measured = { ...details, lcpElement: lcpLabel, lcpLoading: lcpNode.loading ?? null, measured: true };
+      if ((lcpNode.loading ?? '').toLowerCase() === 'lazy') {
+        return fail(
+          'perf-lazy-above-fold',
+          `The LCP element (${lcpLabel}) has loading="lazy" - this delays LCP`,
+          measured
+        );
+      }
+      if (lazyAboveFold.length > 0) {
+        return warn(
+          'perf-lazy-above-fold',
+          `${lazyAboveFold.length} of the first ${ABOVE_FOLD_COUNT} images have loading="lazy" (the LCP element, ${lcpLabel}, does not)`,
+          measured
+        );
+      }
+      return pass('perf-lazy-above-fold', `The LCP element (${lcpLabel}) and the first images load without lazy loading`, measured);
+    }
 
     // First/hero image is lazy loaded - fail
     if (firstImageLazy) {

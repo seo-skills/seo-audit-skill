@@ -235,7 +235,7 @@ These parts of an `AuditResult` (`src/types.ts`) have no column:
 | `mobile` | boolean | A second render at a mobile viewport ran (`--cwv --mobile`). | mobile parity | Yes |
 | `simulateInteraction` | boolean | A synthetic interaction ran so INP could be measured (`--cwv --simulate-interaction`). | simulated interaction | Yes |
 | `categories` | string[] | The `-c` category filter. `[]` means every category. | categories | Yes |
-| `scoringVersion` | number, optional | The scoring model that produced the score, `SCORING_VERSION` in `src/scoring.ts`. Currently `7`. | scoring model | Yes |
+| `scoringVersion` | number, optional | The scoring model that produced the score, `SCORING_VERSION` in `src/scoring.ts`. Currently `8`. | scoring model | Yes |
 | `enableRules` | string[], optional | `[rules] enable` patterns in force. The CLI default is `["*"]`. | enabled rules | Yes |
 | `disableRules` | string[], optional | `[rules] disable` patterns in force. | disabled rules | Yes |
 | `staging` | boolean, optional | The audit ran with `--staging`. Written only when true. | staging mode | Yes |

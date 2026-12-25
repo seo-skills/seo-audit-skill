@@ -18,6 +18,10 @@ import { notMeasured, warn } from '../rules/define-rule.js';
 import { AuditSession } from '../dashboard/audit-session.js';
 import type { Auditor, AuditorOptions } from '../auditor.js';
 import type { AuditResult } from '../types.js';
+import { createTestContext } from '../rules/test-context.js';
+import { lcpRule } from '../rules/perf/lcp.js';
+import { clsUnsizedImageRule } from '../rules/perf/cls-unsized-image.js';
+import { lcpSubpartsRule } from '../rules/perf/lcp-subparts.js';
 
 const PAGE = `<!doctype html><html lang="en"><head><title>MCP fixture page title</title>
 <meta name="viewport" content="width=device-width"></head>
@@ -446,6 +450,50 @@ describe('seomator-audit MCP server', () => {
       const http2 = (await rows({ allowPrivate: true })).find((f) => f.ruleId === 'perf-http2')!;
       expect(http2.hint).toContain('render: true');
       expect(http2.hint).not.toContain('--allow-private');
+    });
+  });
+
+  describe('get_findings names the element a render measured', () => {
+    const PAGE_URL = 'https://example.com/measured';
+    let auditId: string;
+
+    beforeAll(async () => {
+      const context = createTestContext('<html></html>', {
+        url: PAGE_URL,
+        cwv: {
+          lcp: 3400,
+          lcpElement: 'main>img.hero',
+          lcpParts: { ttfb: 300, loadDelay: 2100, loadTime: 600, renderDelay: 400 },
+          cls: 0.3,
+          clsShift: {
+            time: 812,
+            value: 0.3,
+            sources: ['p#para'],
+            precedingImages: [{ element: 'article>img', src: 'https://example.com/photo.jpg', sized: false, loadedAt: 805, height: 400 }],
+          },
+        },
+      });
+      const row = async (rule: typeof lcpRule, advisory = false) => {
+        const result = await rule.run(context);
+        return { ...result, details: { ...result.details, pageUrl: PAGE_URL }, weight: 5, ...(advisory && { advisory: true }) };
+      };
+      auditId = saveAuditToDatabase({
+        url: PAGE_URL,
+        overallScore: 60,
+        categoryResults: [buildCategoryResult('perf', [await row(lcpRule), await row(lcpSubpartsRule, true), await row(clsUnsizedImageRule, true)])],
+        timestamp: new Date().toISOString(),
+        crawledPages: 1,
+      }).auditId;
+    });
+
+    it('in the message, since details do not reach an agent', async () => {
+      const found = (await call(await connect(), 'get_findings', { id: auditId })).json!['findings'] as Array<{ ruleId: string; message: string }>;
+      const message = (id: string) => found.find((f) => f.ruleId === id)?.message ?? '';
+      expect(message('cwv-lcp')).toContain('main>img.hero');
+      expect(message('perf-lcp-subparts')).toContain('load delay');
+      expect(message('perf-lcp-subparts')).toContain('main>img.hero');
+      expect(message('perf-cls-unsized-image')).toContain('article>img');
+      expect(message('perf-cls-unsized-image')).toContain('p#para');
     });
   });
 });

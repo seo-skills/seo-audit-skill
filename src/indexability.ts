@@ -110,21 +110,41 @@ export function isNofollow(page: Pick<IndexabilityInput, '$' | 'headers'>): bool
   return tokens.includes('nofollow') || tokens.includes('none');
 }
 
+/** One link of an HTTP `Link` header */
+export interface HeaderLink {
+  /** The target between the angle brackets, as written */
+  target: string;
+  /** Its parameters by lower-cased name, unquoted; the first of a repeated name */
+  params: Record<string, string>;
+}
+
 /**
- * The canonical URL from an HTTP `Link` header, resolved, or undefined.
- *
- * `Link: <https://example.com/a>; rel="canonical"`. Several links may share
- * one header, separated by commas outside the angle brackets.
+ * The links of an HTTP `Link` header (RFC 8288):
+ * `<https://example.com/a>; rel="canonical"`. Several links may share one
+ * header, separated by commas outside the angle brackets.
  */
-export function canonicalFromLinkHeader(header: string | undefined, base: string): string | undefined {
-  if (!header) return undefined;
+export function linkHeaderLinks(header: string | undefined): HeaderLink[] {
+  if (!header) return [];
+  const links: HeaderLink[] = [];
   for (const part of header.split(/,(?=\s*<)/)) {
     const match = /^\s*<([^>]*)>\s*(.*)$/.exec(part);
     if (!match) continue;
-    const rel = /(?:^|;)\s*rel\s*=\s*"?([^";]+)"?/i.exec(match[2])?.[1] ?? '';
-    if (!rel.toLowerCase().split(/\s+/).includes('canonical')) continue;
+    const params: Record<string, string> = {};
+    for (const param of match[2].matchAll(/(?:^|;)\s*([^\s=;]+)\s*(?:=\s*(?:"([^"]*)"?|([^;]*)))?/g)) {
+      const name = param[1].toLowerCase();
+      if (!(name in params)) params[name] = (param[2] ?? param[3] ?? '').trim();
+    }
+    links.push({ target: match[1], params });
+  }
+  return links;
+}
+
+/** The canonical URL from an HTTP `Link` header, resolved, or undefined */
+export function canonicalFromLinkHeader(header: string | undefined, base: string): string | undefined {
+  for (const link of linkHeaderLinks(header)) {
+    if (!(link.params['rel'] ?? '').toLowerCase().split(/\s+/).includes('canonical')) continue;
     try {
-      return new URL(match[1], base).href;
+      return new URL(link.target, base).href;
     } catch {
       return undefined;
     }

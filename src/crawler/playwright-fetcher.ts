@@ -1,29 +1,10 @@
-import { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
-import { dirname, join } from 'node:path';
 import { chromium, type Browser, type Page, type Request, type Response } from 'playwright';
 import type { AssetInfo, CoreWebVitals, FailedRequestInfo, RenderDiagnostics } from '../types.js';
 import { getUserAgent, MOBILE_USER_AGENT } from './user-agent.js';
 import { rethrowIfAborted, throwIfAborted } from '../errors.js';
-import { runProbes, type RenderProbe } from '../render/probes.js';
+import { runProbes, MOBILE_RENDER_PROBES, RENDER_PROBES, type RenderProbe } from '../render/probes.js';
+import { vitalsInitScript, VITALS_READ_SCRIPT } from '../render/vitals.js';
 import { unusedFromBlockCoverage, unusedFromCssRanges, type CodeCoverage } from '../render/coverage.js';
-
-/**
- * Shape of a `web-vitals` report, narrowed to the fields we read.
- *
- * Declared here rather than imported: the library runs inside the page, so its
- * types are not otherwise in scope for the `page.evaluate` callbacks.
- */
-interface WebVitalsMetric {
-  name: string;
-  value: number;
-  attribution?: {
-    /** LCP: selector of the element that produced the largest paint */
-    element?: string;
-    /** CLS: selector of the element behind the single largest shift */
-    largestShiftTarget?: string;
-  };
-}
 
 let browserPromise: Promise<Browser> | null = null;
 
@@ -355,7 +336,10 @@ export interface RenderOptions {
   simulateInteraction?: boolean;
   /** Cancels the render: the page is closed and the call rejects */
   signal?: AbortSignal;
-  /** Probes to run after the metrics are read; default every registered probe */
+  /**
+   * Probes to run after the metrics are read. Default: every desktop probe,
+   * or for the mobile render those plus the phone-layout probes.
+   */
   probes?: RenderProbe[];
   /** Collect JavaScript and CSS coverage (default true; never for the mobile render) */
   coverage?: boolean;
@@ -377,79 +361,6 @@ const MOBILE_CONTEXT = {
   isMobile: true,
   hasTouch: true,
 } as const;
-
-/**
- * Source of the `web-vitals` IIFE build, read once per process.
- *
- * The package's `exports` map blocks deep subpath resolution, so the file is
- * located relative to the resolved main entry (both live in `dist/`) rather
- * than by requiring the path directly.
- */
-let webVitalsSource: string | null = null;
-
-function getWebVitalsSource(): string {
-  if (webVitalsSource === null) {
-    const require = createRequire(import.meta.url);
-    const distDir = dirname(require.resolve('web-vitals'));
-    webVitalsSource = readFileSync(join(distDir, 'web-vitals.attribution.iife.js'), 'utf8');
-  }
-  return webVitalsSource;
-}
-
-/**
- * Install the `web-vitals` collectors before any page script runs.
- *
- * Must be called before `page.goto`: LCP, FCP and layout-shift entries are
- * emitted during the initial load, and a subscriber attached afterwards sees
- * only what the buffer still holds.
- *
- * `reportAllChanges` makes every candidate value arrive as it happens, so the
- * latest reading is always available without waiting for the page-hide that
- * normally finalises LCP, CLS and INP.
- *
- * @param page - The page about to be navigated
- */
-async function injectWebVitals(page: Page): Promise<void> {
-  // The IIFE declares `webVitals` with `var`; re-exporting it explicitly keeps
-  // it reachable regardless of how the runner scopes an init script.
-  await page.addInitScript({
-    content: `${getWebVitalsSource()}\n;globalThis.__webVitals = webVitals;`,
-  });
-
-  await page.addInitScript(() => {
-    const wv = (globalThis as unknown as { __webVitals?: Record<string, unknown> }).__webVitals;
-    if (!wv) return;
-
-    const collected: Record<string, WebVitalsMetric> = {};
-    (window as unknown as { __cwv: Record<string, WebVitalsMetric> }).__cwv = collected;
-
-    const record = (metric: WebVitalsMetric): void => {
-      collected[metric.name.toLowerCase()] = metric;
-    };
-    const options = { reportAllChanges: true };
-    const subscribe = wv as Record<string, (cb: (m: WebVitalsMetric) => void, o: unknown) => void>;
-    for (const name of ['onLCP', 'onCLS', 'onINP', 'onFCP', 'onTTFB']) {
-      try {
-        subscribe[name]?.(record, options);
-      } catch {
-        // A metric unsupported by this browser simply goes unreported.
-      }
-    }
-
-    // Long tasks feed TBT, which web-vitals does not cover.
-    const longTasks: { start: number; duration: number }[] = [];
-    (window as unknown as { __longTasks: typeof longTasks }).__longTasks = longTasks;
-    try {
-      new PerformanceObserver((list) => {
-        for (const entry of list.getEntries()) {
-          longTasks.push({ start: entry.startTime, duration: entry.duration });
-        }
-      }).observe({ type: 'longtask', buffered: true });
-    } catch {
-      // No longtask support; TBT goes unreported.
-    }
-  });
-}
 
 /**
  * Drive one synthetic interaction so INP has something to measure.
@@ -523,8 +434,9 @@ export async function fetchPageWithPlaywright(
   const diagnostics = collectDiagnostics(page);
   // Same timing constraint: subresource responses fire during load.
   const assets = collectAssets(page);
-  // Likewise the metric collectors: LCP and layout shifts happen during load.
-  await injectWebVitals(page);
+  // Likewise the metric collector: LCP, layout shifts and image loads happen
+  // during load.
+  await page.addInitScript({ content: vitalsInitScript() });
   // And coverage, which counts what the load runs. Not for the mobile render,
   // which only compares content.
   const coverageOn = options.coverage !== false && !options.mobile;
@@ -567,7 +479,10 @@ export async function fetchPageWithPlaywright(
     }
 
     // Probes run last, so their work cannot show up in the metrics
-    const probes = await runProbes((script) => page.evaluate(script), options.probes);
+    const probes = await runProbes(
+      (script) => page.evaluate(script),
+      options.probes ?? (options.mobile ? MOBILE_RENDER_PROBES : RENDER_PROBES)
+    );
     const coverage = coverageOn ? await collectCoverage(page).catch(() => undefined) : undefined;
 
     return {
@@ -609,55 +524,19 @@ async function collectCoverage(page: Page): Promise<CodeCoverage> {
 }
 
 /**
- * Read the metrics collected by the injected `web-vitals` subscribers.
+ * Read what the collector installed before navigation saw (see
+ * `render/vitals.ts`).
  *
- * Requires {@link injectWebVitals} to have run before navigation; without it
- * there is nothing to read and this returns an empty result, which rules report
- * as unmeasured rather than as a clean score.
+ * Without the collector there is nothing to read and this returns an empty
+ * result, which rules report as unmeasured rather than as a clean score.
  *
  * @param page - Playwright Page instance, already navigated and settled
  * @returns CoreWebVitals metrics
  */
 export async function measureCoreWebVitals(page: Page): Promise<CoreWebVitals> {
-  return page.evaluate(() => {
-    const collected = (window as unknown as { __cwv?: Record<string, WebVitalsMetric> }).__cwv;
-    if (!collected) return {};
-
-    const metrics: CoreWebVitals = {};
-    const round = (value: number): number => Math.round(value);
-
-    if (collected.lcp) {
-      metrics.lcp = round(collected.lcp.value);
-      const element = collected.lcp.attribution?.element;
-      if (element) metrics.lcpElement = element;
-    }
-    if (collected.fcp) metrics.fcp = round(collected.fcp.value);
-    if (collected.ttfb) metrics.ttfb = round(collected.ttfb.value);
-    if (collected.cls) {
-      // A CLS of 0 is a real, good result — do not treat it as missing.
-      metrics.cls = Math.round(collected.cls.value * 1000) / 1000;
-      const target = collected.cls.attribution?.largestShiftTarget;
-      if (target) metrics.clsLargestShiftTarget = target;
-    }
-    if (collected.inp) metrics.inp = round(collected.inp.value);
-
-    // TBT: long-task time beyond the 50ms budget, counted after FCP. Lighthouse
-    // bounds the window at TTI; we have no TTI, so this is the FCP-onward sum —
-    // close on typical pages, an overestimate on ones busy long after load.
-    const longTasks =
-      (window as unknown as { __longTasks?: { start: number; duration: number }[] }).__longTasks;
-    if (longTasks && metrics.fcp !== undefined) {
-      const fcp = metrics.fcp;
-      const blocking = longTasks
-        .filter((task) => task.start + task.duration > fcp)
-        .reduce((total, task) => total + Math.max(0, task.duration - 50), 0);
-      metrics.tbt = round(blocking);
-    }
-
-    return metrics;
-  });
+  const metrics = (await page.evaluate(VITALS_READ_SCRIPT)) as CoreWebVitals | null;
+  return metrics ?? {};
 }
-
 
 /**
  * Get the current browser instance (for advanced usage)

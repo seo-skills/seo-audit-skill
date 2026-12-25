@@ -2,7 +2,7 @@
 
 > **Type:** Reference
 
-This is the catalog of every check SEOmator runs: **400 rules** across **20 categories**. For each rule it lists the ID, the name reports print, the rule's weight, the result it gives when it finds a problem, and what it checks. Rules that need more than one line also have a details entry below their category table. The rule IDs are the values that `[rules] enable` and `[rules] disable` in `seomator.toml` match.
+This is the catalog of every check SEOmator runs: **402 rules** across **20 categories**. For each rule it lists the ID, the name reports print, the rule's weight, the result it gives when it finds a problem, and what it checks. Rules that need more than one line also have a details entry below their category table. The rule IDs are the values that `[rules] enable` and `[rules] disable` in `seomator.toml` match.
 
 ## How to read this reference
 
@@ -228,14 +228,14 @@ Essential SEO checks for meta tags, canonical URLs, H1 headings, and indexing di
 
 <a id="perf"></a>
 
-### Performance (30 rules)
+### Performance (32 rules)
 
 Core Web Vitals measurements and static performance optimization hints.
 
 | Rule ID | Name | Weight | Severity | Description |
 |---------|------|-------:|----------|-------------|
-| `cwv-lcp` | Largest Contentful Paint (LCP) | 25 | warn/fail | Largest Contentful Paint: under 2.5s passes, over 4.0s fails (requires render; not measured without --cwv) |
-| `cwv-cls` | Cumulative Layout Shift (CLS) | 25 | warn/fail | Cumulative Layout Shift: under 0.1 passes, over 0.25 fails (requires render; not measured without --cwv) |
+| `cwv-lcp` | Largest Contentful Paint (LCP) | 25 | warn/fail | Largest Contentful Paint: under 2.5s passes, over 4.0s fails. Details name the LCP element, its resource and the four sub-parts (requires render; not measured without --cwv) |
+| `cwv-cls` | Cumulative Layout Shift (CLS) | 25 | warn/fail | Cumulative Layout Shift: under 0.1 passes, over 0.25 fails. Details name the element the largest shift moved (requires render; not measured without --cwv) |
 | `cwv-inp` | Interaction to Next Paint (INP) | 20 | not measured | Interaction to Next Paint. Not scored: an audit has no real user input, and `--cwv --simulate-interaction` gives an indicative value only |
 | `cwv-ttfb` | Time to First Byte (TTFB) | 15 | warn/fail | Time to First Byte: under 800ms passes, over 1800ms fails (requires render; not measured without --cwv) |
 | `cwv-fcp` | First Contentful Paint (FCP) | 15 | warn/fail | First Contentful Paint: under 1.8s passes, over 3.0s fails (requires render; not measured without --cwv) |
@@ -244,8 +244,8 @@ Core Web Vitals measurements and static performance optimization hints.
 | `perf-font-loading` | Font Loading | 15 | warn/fail | Checks font-display, preload, display=swap |
 | `perf-preconnect` | Preconnect Hints | 15 | warn | Checks preconnect to critical third-party origins |
 | `perf-render-blocking` | Render-Blocking Resources | 20 | warn/fail | Checks scripts in head without async/defer |
-| `perf-lazy-above-fold` | Lazy Loading Above Fold | 15 | warn/fail | Detects lazy loading on above-fold images |
-| `perf-lcp-hints` | LCP Optimization Hints | 10 | warn/fail | Checks LCP candidate for preload and fetchpriority |
+| `perf-lazy-above-fold` | Lazy Loading Above Fold | 15 | warn/fail | Detects lazy loading on above-fold images. With a render, a lazy LCP element fails wherever it sits, and a lazy first image that is not the LCP element warns |
+| `perf-lcp-hints` | LCP Optimization Hints | 10 | warn/fail | Checks that the LCP image is in the initial HTML, not lazy-loaded, and fetched with `fetchpriority="high"`. With a render it judges the element the browser reported; without one it guesses from the markup |
 | `perf-text-compression` | Text Compression | 8 | warn | Checks the page response is compressed (gzip, br, deflate or zstd) |
 | `perf-brotli` | Brotli Compression | 5 | warn | Checks for Brotli over gzip for better ratios |
 | `perf-cache-policy` | Cache Policy | 7 | warn | Checks the page response for caching headers (Cache-Control, ETag, Last-Modified, Expires); none at all warns |
@@ -253,6 +253,8 @@ Core Web Vitals measurements and static performance optimization hints.
 | `perf-minify-js` | Minify Inline JS | 5 | warn | Checks inline JavaScript is minified; with render data, also flags large external scripts lacking a `.min.` URL marker (heuristic); without a render, details say external files were not measured |
 | `perf-unused-js` | Unused JavaScript | 5 (advisory) | warn/fail | Needs `--cwv` (CLI and web; not the desktop app). JavaScript each file loads but does not run during load: a file wasting 20 KiB warns, 250 KiB in total fails; top ten listed, first- or third-party |
 | `perf-unused-css` | Unused CSS | 5 (advisory) | warn/fail | Needs `--cwv`. CSS no element on the page uses, by stylesheet, with the same thresholds |
+| `perf-lcp-subparts` | Slowest Part of LCP | 3 (advisory) | warn | Needs `--cwv`. When LCP is 2.5s or more and one sub-part (time to first byte, load delay, load time, render delay) is over 500ms, names the largest |
+| `perf-cls-unsized-image` | Layout Shift From an Unsized Image | 3 (advisory) | warn | Needs `--cwv`. When CLS is 0.1 or more, warns if an image without width and height, placed before the elements the largest shift moved, finished loading just before it |
 | `perf-asset-cache-policy` | Static Asset Cache Policy | 6 | warn | Per-asset check: static CSS/JS/image/font responses carry a cache-control max-age of at least 1 hour (requires render; not measured without --cwv) |
 | `perf-asset-compression` | Text Asset Compression | 6 | warn | Per-asset check: text-based assets over 2KB are served with gzip/Brotli (requires render; not measured without --cwv) |
 | `perf-image-encoding` | Efficient Image Encoding | 6 | warn/fail | Per-asset check: images transferred over 100KB (warn) or served in legacy BMP/TIFF formats (fail) (requires render; not measured without --cwv) |
@@ -277,6 +279,7 @@ Core Web Vitals measurements and static performance optimization hints.
 
 #### cwv-lcp / cwv-cls / cwv-inp / cwv-ttfb / cwv-fcp
 - **Measured in a headless Chromium-based browser** through Playwright. Without `--cwv` all five report not measured, and so does any metric the render did not capture.
+- **What the render saw.** A collector installed before the page loads describes the LCP element while it is in the page and splits LCP into the four sub-parts web.dev's "Optimize LCP" uses: time to first byte, load delay (until the LCP resource is requested), load time and render delay. A text element has no resource, so its middle two are 0. `cwv-lcp` details carry the element, the resource URL and the parts; `cwv-cls` details name the element the largest shift moved, its score and its time. A warning or failure names the element in the message too.
 - **INP is not scored.** An automated audit has no real user input, so `cwv-inp` reports not measured. With `--cwv`, `--simulate-interaction` clicks and scrolls to get an indicative value, which is shown but still not scored. Use field data (CrUX or RUM) for INP.
 - **Fix LCP:** Optimize largest image, use CDN, preload LCP element
 - **Fix CLS:** Set image dimensions, avoid inserting content above existing
@@ -299,10 +302,20 @@ Core Web Vitals measurements and static performance optimization hints.
 - **Fix:** Add `async` for independent scripts, `defer` for scripts needing DOM
 
 #### perf-lazy-above-fold
+- **What it checks:** Without a render, the first three images in the source, taking the first as the hero: a lazy hero fails, another lazy one of the three warns. With a render, the hero is the LCP element the browser reported, so a lazy LCP image fails even when a script inserted it or it sits further down the source, and a lazy first image that is not the LCP element warns.
 - **Fix:** Remove `loading="lazy"` from above-fold images; add `fetchpriority="high"` to hero image
 
 #### perf-lcp-hints
-- **Fix:** Add `<link rel="preload" as="image">` and `fetchpriority="high"` to LCP image
+- **What it checks:** With a render, the LCP element as the browser reported it (tag, `loading`, `fetchpriority`, the image it loaded): a lazy LCP image fails; an LCP image that the initial HTML neither shows nor preloads warns, because the browser finds it only after a script or stylesheet runs; one without `fetchpriority="high"` (on the image or its preload) warns. A preload counts in the HTML (`<link rel="preload" as="image">`, `href` or `imagesrcset`) or in the HTTP `Link` header. The HTML's URLs resolve against the URL that served the page and its `<base href>`, a header's against the URL that served the page. A text LCP element or an inline `data:` image passes. Without a render it guesses the LCP image from hero and banner markup or the first image, and asks for a preload and `fetchpriority="high"`.
+- **Fix:** Put the LCP image in the HTML as an `<img>` (or preload it), never lazy-load it, and give it `fetchpriority="high"`
+
+#### perf-lcp-subparts
+- **What it checks:** When LCP is 2.5s or more (not good, as `cwv-lcp` draws the line), the largest of its four sub-parts, if it is over 500ms (a fifth of the 2.5s budget). Passes a good LCP and a slow one spread evenly; not measured without a render, or when the render did not report the parts (the desktop app when its collector could not be installed, or a page whose LCP image the browser gave no timing for). Advisory: `cwv-lcp` scores the total.
+- **Fix:** Time to first byte: a faster server, caching or a CDN. Load delay: put the LCP image in the HTML or preload it. Load time: a smaller image, better compression, a CDN. Render delay: less render-blocking CSS and JavaScript.
+
+#### perf-cls-unsized-image
+- **What it checks:** Only when CLS is 0.1 or more. The Layout Instability API names the nodes a shift moved, not the image that grew, so the rule looks at the images placed before the first moved node (moved text counts, named by the element that holds it): it warns when one of them has no `width` and `height` (or CSS `aspect-ratio`, or a CSS `height` in length units) and finished loading within 500ms before (or 250ms after) the largest shift. A banner inserted above the content does not make it fire. Not measured without a render, or when the moved elements are no longer in the page. Advisory: `cwv-cls` scores the total.
+- **Fix:** Add `width` and `height` attributes, or a CSS `aspect-ratio`, to the image named
 
 #### perf-text-compression / perf-brotli
 - **Fix:** Enable gzip or Brotli compression on the server for text resources (HTML, CSS, JS)
@@ -1082,7 +1095,7 @@ Checks for WCAG compliance, screen reader support, and keyboard navigation.
 | `a11y-link-text` | Link Text | 8 | warn/fail | Descriptive link text |
 | `a11y-skip-link` | Skip Link | 6 | warn | Skip-to-content link present |
 | `a11y-table-headers` | Table Headers | 6 | warn/fail | Data tables have proper headers |
-| `a11y-touch-targets` | Touch Targets | 6 | warn/fail | With `--cwv`, axe-core's `target-size` on the laid-out page. Without, minimum 44x44px sizing hints in the source |
+| `a11y-touch-targets` | Touch Targets | 6 | warn/fail | With `--cwv --mobile` (single page), tap targets measured at a phone's width. With `--cwv` alone, axe-core's `target-size` on the laid-out page. Without, minimum 44x44px sizing hints in the source |
 | `a11y-video-captions` | Video Captions | 8 | warn/fail | Videos have captions or transcripts |
 | `a11y-zoom-disabled` | Zoom Disabled | 10 | fail | Viewport doesn't disable user zoom |
 | `a11y-axe-names` | Accessible Names (axe) | 3 (advisory) | warn/fail | Needs `--cwv`. axe-core violations for names and labels: area alt, role="img", summary, dialog, meter, progressbar, tooltip, treeitem and tab names. Serious or critical fails |
@@ -1121,7 +1134,7 @@ Checks for WCAG compliance, screen reader support, and keyboard navigation.
 | `a11y-valid-lang-element` | Valid Element Language Tags | 2 | warn | Element lang attributes are well-formed BCP 47 |
 
 #### a11y-axe-* (ten rules)
-- **What they check:** With `--cwv`, axe-core (the accessibility engine browsers' dev tools use) runs in the rendered page with every rule except experimental and deprecated ones, and reports violations only; its "needs review" results are left out. An axe rule that an existing SEOmator rule already answers is reported there (`image-alt` under `images-alt-present`, `color-contrast` under `a11y-color-contrast`, and so on); the rest are grouped by area, each finding naming the axe rule, its impact, its WCAG tags and example elements. Serious or critical violations fail, others warn. Without a render they are not measured. Advisory
+- **What they check:** With `--cwv`, axe-core (the accessibility engine browsers' dev tools use) runs in the rendered page with every rule except experimental and deprecated ones, and reports violations only; its "needs review" results are left out. The axe rules are grouped by area, each finding naming the axe rule, its impact, its WCAG tags and example elements. Serious or critical violations fail, others warn. 49 axe rules are also answered by a SEOmator rule that reads the HTML (`image-alt` by `images-alt-present`, `button-name` by `a11y-button-name`, and so on). Two of those rules take axe's verdict themselves (`color-contrast` in `a11y-color-contrast`, `target-size` in `a11y-touch-targets`); the other 47 keep their own verdict, and their axe violations show in the group for their area (`details.staticRuleViolations`, with the static rule's id), because a problem a script added to the page never reaches the HTML check. Those raise a group to a warning at most: a group fails only on its own serious violations, so a `fail_ci` gate on it fails exactly where it would without them. Without a render they are not measured. Advisory
 - **Configure:** leave known exceptions out with `[rule_options."a11y-axe-landmarks"] disable_axe_rules = ["region"]`
 - **Fix:** Follow the help link in each finding
 
@@ -1155,7 +1168,7 @@ Checks for WCAG compliance, screen reader support, and keyboard navigation.
 - **Fix:** Use `<th scope="col">` for column headers, `<th scope="row">` for row headers.
 
 #### a11y-touch-targets
-- **What it checks:** With `--cwv`, axe-core's `target-size` result on the laid-out page, judged as for `a11y-color-contrast`. Without a render, a heuristic, not a rendered measurement: inline `width` or `height` on links, buttons and other focusable controls; `<style>` rules that size `a`, `button`, `.btn` or `role=button` under 44px; images inside links or buttons with `width` or `height` under 44; and icon-only controls with inline padding under 10px.
+- **What it checks:** With `--cwv --mobile` on a single page, the mobile render measures up to 400 visible links, buttons and controls as the phone displays them: one smaller than 24x24 CSS pixels whose 24-pixel circle touches another target fails (WCAG 2.2 SC 2.5.8, Level AA; a link inside a sentence is exempt). A page the phone shows zoomed out (no device-width viewport, or content wider than the screen on a viewport without `initial-scale=1`) has its targets measured at the size they appear, and the message says which cause. With `--cwv` alone (and in a crawl, which renders each page once), axe-core's `target-size` result on the laid-out page, judged as for `a11y-color-contrast`. Without a render, a heuristic, not a rendered measurement: inline `width` or `height` on links, buttons and other focusable controls; `<style>` rules that size `a`, `button`, `.btn` or `role=button` under 44px; images inside links or buttons with `width` or `height` under 44; and icon-only controls with inline padding under 10px.
 - **Fix:** Ensure interactive elements are at least 44x44 CSS pixels (WCAG 2.5.5 Target Size, Level AAA). The Level AA minimum in WCAG 2.5.8 is 24x24.
 
 #### a11y-video-captions
@@ -1504,8 +1517,8 @@ Mobile-friendliness checks for font size, viewport, and responsive layout.
 
 | Rule ID | Name | Weight | Severity | Description |
 |---------|------|-------:|----------|-------------|
-| `mobile-font-size` | Mobile Font Size | 15 | warn/fail | Checks for readable font sizes on mobile |
-| `mobile-horizontal-scroll` | Horizontal Scroll | 15 | warn/fail | Detects elements causing horizontal scrolling |
+| `mobile-font-size` | Mobile Font Size | 15 | warn/fail | Checks for readable font sizes on mobile. With `--cwv --mobile` (single page), measures the text as a phone displays it |
+| `mobile-horizontal-scroll` | Horizontal Scroll | 15 | warn/fail | Detects elements causing horizontal scrolling. With `--cwv --mobile` (single page), measures the page's width at a phone's |
 | `mobile-interstitials` | Intrusive Interstitials | 10 | warn/fail | Detects popups and overlays covering content |
 | `mobile-viewport-width` | Viewport Fixed Width | 10 | fail | Fails when the viewport meta tag sets a fixed pixel width instead of `device-width` |
 | `mobile-multiple-viewports` | Multiple Viewport Tags | 8 | fail | Detects multiple viewport meta tags |
@@ -1519,10 +1532,12 @@ Mobile-friendliness checks for font size, viewport, and responsive layout.
 | `mobile-viewport-content` | Viewport Meta Content | 10 | warn | Validates viewport directives: width present, initial-scale=1, no minimum-scale |
 
 #### mobile-font-size
+- **With a phone render** (`--cwv --mobile` on a single page): the displayed font size of up to 400 visible text nodes at 393 CSS pixels wide. Under 60% of the text at 12px or more fails, the line Lighthouse's legible-font-size audit drew; any smaller text warns and names an example. A page the phone shows zoomed out has its text measured at the size it appears, and the message says why: the page has no device-width viewport, or its viewport is `width=device-width` without `initial-scale=1` and its content is wider than the screen, so the phone shrinks the page to fit. In a crawl, or when that render did not run, the static check below applies.
 - **What it checks:** Font sizes in inline `style` attributes and `<style>` blocks; external stylesheets are not read. `em`, `rem` and `%` convert at 16px, so relative units are judged too. **Fail:** any size below 12px. **Warn:** an inline size from 12px up to 16px, a line-height below 1.2, or an inline `<body>` or `<html>` font size below 14px.
 - **Fix:** Use minimum 16px for body text, 12px absolute minimum. Prefer rem/em units.
 
 #### mobile-horizontal-scroll
+- **With a phone render** (`--cwv --mobile` on a single page): the page's content width against its layout viewport at 393 CSS pixels wide. Content more than one pixel wider, on a page that can scroll sideways, fails and names the outermost elements past the edge; on a `width=device-width` viewport without `initial-scale=1` the phone zooms out to fit that content instead of scrolling, which fails too and the message says so. A root or body with `overflow-x: hidden` or `clip` cannot scroll sideways and passes. A page without a device-width viewport is laid out 980px wide and shown zoomed out; it passes whatever its content's width, the message gives that width, and the viewport rules report the missing viewport. Otherwise the rule reads the source for fixed widths and iframes.
 - **Fix:** Add `max-width: 100%` to images, `overflow-x: auto` to tables, use responsive iframes.
 
 #### mobile-interstitials

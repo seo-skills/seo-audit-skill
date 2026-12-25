@@ -26,8 +26,8 @@ const run = (over: Partial<AuditRunOptions> = {}): AuditRunOptions => ({
 });
 
 describe('the scoring model is recorded on the run', () => {
-  it('is 7, the model with the 10.0 crawl fixes', () => {
-    expect(SCORING_VERSION).toBe(7);
+  it('is 8, the model with the measured render verdicts', () => {
+    expect(SCORING_VERSION).toBe(8);
   });
 
   it('reports a model change as a difference', () => {
@@ -48,7 +48,7 @@ describe('the scoring model is recorded on the run', () => {
   it('renders the versions, so the report names what changed', () => {
     const [difference] = compareRunProfiles(run({ scoringVersion: 1 }), run());
     expect(difference.previous).toBe('1');
-    expect(difference.current).toBe('7');
+    expect(difference.current).toBe('8');
   });
 });
 

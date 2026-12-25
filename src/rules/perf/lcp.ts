@@ -7,7 +7,7 @@ import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
  * Needs Improvement: 2500ms - 4000ms
  * Poor: > 4000ms
  */
-const LCP_GOOD = 2500;
+export const LCP_GOOD = 2500;
 const LCP_POOR = 4000;
 
 /**
@@ -35,47 +35,31 @@ export const lcpRule = defineRule({
     }
 
     const lcpSeconds = (lcp / 1000).toFixed(2);
+    // What the render saw: the element, its resource and the four sub-parts
+    // (web.dev, "Optimize LCP"); perf-lcp-subparts says which one to work on
+    const details = {
+      metric: 'LCP',
+      value: lcp,
+      valueFormatted: `${lcpSeconds}s`,
+      threshold: {
+        good: LCP_GOOD,
+        poor: LCP_POOR,
+      },
+      ...(cwv.lcpElement && { element: cwv.lcpElement }),
+      ...(cwv.lcpResourceUrl && { resourceUrl: cwv.lcpResourceUrl }),
+      ...(cwv.lcpParts && { parts: cwv.lcpParts }),
+    };
+    // Named in the message too: an agent reading findings never sees details
+    const element = cwv.lcpElement ? `; LCP element: ${cwv.lcpElement}` : '';
 
     if (lcp < LCP_GOOD) {
-      return pass('cwv-lcp', `LCP is ${lcpSeconds}s (good, under 2.5s)`, {
-        metric: 'LCP',
-        value: lcp,
-        valueFormatted: `${lcpSeconds}s`,
-        threshold: {
-          good: LCP_GOOD,
-          poor: LCP_POOR,
-        },
-      });
+      return pass('cwv-lcp', `LCP is ${lcpSeconds}s (good, under 2.5s)`, details);
     }
 
     if (lcp <= LCP_POOR) {
-      return warn(
-        'cwv-lcp',
-        `LCP is ${lcpSeconds}s (needs improvement, should be under 2.5s)`,
-        {
-          metric: 'LCP',
-          value: lcp,
-          valueFormatted: `${lcpSeconds}s`,
-          threshold: {
-            good: LCP_GOOD,
-            poor: LCP_POOR,
-          },
-        }
-      );
+      return warn('cwv-lcp', `LCP is ${lcpSeconds}s (needs improvement, should be under 2.5s)${element}`, details);
     }
 
-    return fail(
-      'cwv-lcp',
-      `LCP is ${lcpSeconds}s (poor, should be under 2.5s)`,
-      {
-        metric: 'LCP',
-        value: lcp,
-        valueFormatted: `${lcpSeconds}s`,
-        threshold: {
-          good: LCP_GOOD,
-          poor: LCP_POOR,
-        },
-      }
-    );
+    return fail('cwv-lcp', `LCP is ${lcpSeconds}s (poor, should be under 2.5s)${element}`, details);
   },
 });

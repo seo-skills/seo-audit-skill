@@ -1,0 +1,261 @@
+/**
+ * Phone-layout probes: what a page looks like at a phone's width.
+ *
+ * They run only in the mobile render (393 CSS pixels wide, a mobile
+ * User-Agent and touch), where the page lays out as a phone shows it. Each one
+ * is bounded: a sample of text, a cap on the elements it measures, and the
+ * probe timeout.
+ *
+ * Sizes are as the phone displays them. The font-size and tap-target probes
+ * multiply by the phone's zoom (`visualViewport.scale`), which is under 1 for
+ * one of two causes:
+ * - the page has no device-width viewport: it is laid out 980 pixels wide
+ *   and shown zoomed out to fit the screen, so its 16-pixel text appears
+ *   about 6 pixels tall;
+ * - its viewport is `width=device-width` without `initial-scale=1`, and its
+ *   content is wider than the screen: the phone zooms out until the content
+ *   fits (Chrome's shrink-to-fit), and every size shrinks with it.
+ * The zoom is 1 on a page with `width=device-width, initial-scale=1`, and on
+ * a device-width page whose content fits. `whyZoomedOut` tells the causes
+ * apart from the page width reading.
+ */
+
+import type { RenderProbe } from './probes.js';
+import { DESCRIBE_ELEMENT } from './describe.js';
+
+/**
+ * Lighthouse's legible-font-size audit (removed in Lighthouse 13; its page
+ * keeps the criterion): text under 12 CSS pixels is too small to read on a
+ * phone, and a page is flagged when 40% or more of its text is smaller, so at
+ * least 60% should be 12 pixels or larger.
+ * https://developer.chrome.com/docs/lighthouse/seo/font-size
+ */
+export const LEGIBLE_FONT_PX = 12;
+export const LEGIBLE_TEXT_SHARE = 0.6;
+
+/**
+ * WCAG 2.2 success criterion 2.5.8, Target Size (Minimum), Level AA: a
+ * target is at least 24 by 24 CSS pixels, or a 24-pixel circle centred on it
+ * touches no other target. https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum
+ */
+export const MIN_TARGET_PX = 24;
+
+/** Visible text nodes sampled, in document order */
+const TEXT_SAMPLE = 400;
+/** Interactive elements measured */
+const TARGET_LIMIT = 400;
+/** Elements looked at for one wider than the viewport */
+const ELEMENT_LIMIT = 3000;
+
+/** Text set below the legible size, and how much of the sampled text that is */
+export interface FontSizeSample {
+  /** Visible text nodes read */
+  sampledNodes: number;
+  /** Characters of visible text read */
+  sampledChars: number;
+  /** Characters displayed below 12 pixels */
+  smallChars: number;
+  /** The first few small pieces of text, with their displayed size */
+  small: Array<{ element: string; fontSize: number; text: string }>;
+  /** The phone's zoom when the page loaded; under 1 when it is shown zoomed out */
+  zoom: number;
+}
+
+/**
+ * Whether the page is wider than the phone's viewport. web.dev, "Responsive
+ * web design basics": forcing the user to scroll horizontally to see the
+ * whole page is a poor experience; content should fit the viewport.
+ * https://web.dev/articles/responsive-web-design-basics
+ */
+export interface ContentWidth {
+  /** Layout viewport width, CSS pixels */
+  viewportWidth: number;
+  /**
+   * The phone screen's width, CSS pixels. A layout viewport wider than this
+   * means the page sets no device-width viewport and is shown zoomed out.
+   */
+  screenWidth: number;
+  /** Width of the page's content, CSS pixels */
+  contentWidth: number;
+  /** The root or body hides horizontal overflow, so the page cannot scroll sideways */
+  clipped: boolean;
+  /** The outermost elements that reach past the viewport's right edge */
+  widest: Array<{ element: string; right: number }>;
+  /** The phone's zoom when the page loaded; under 1 when it is shown zoomed out */
+  zoom?: number;
+}
+
+/**
+ * Whether the page is laid out wider than the phone's screen: it has no
+ * device-width viewport (980 pixels without a viewport tag, or a fixed
+ * `width=`). One pixel over is rounding.
+ */
+export function laidOutWiderThanScreen(width: ContentWidth): boolean {
+  return typeof width.screenWidth === 'number' && width.screenWidth > 0 && width.viewportWidth > width.screenWidth + 1;
+}
+
+/**
+ * Why the phone shows the page below its full size, as a clause for a
+ * message; empty when it does not. The page width reading from the same
+ * render tells the two causes apart (see the top of this file); without it
+ * the clause gives the zoom alone.
+ */
+export function whyZoomedOut(zoom: number | undefined, width: ContentWidth | undefined): string {
+  if (typeof zoom !== 'number' || zoom >= 1) return '';
+  const size = `${Math.round(zoom * 100)}% size`;
+  if (width && typeof width.viewportWidth === 'number' && typeof width.contentWidth === 'number') {
+    if (laidOutWiderThanScreen(width)) {
+      return `the page has no device-width viewport, so the phone shows it at ${size}`;
+    }
+    if (width.contentWidth > width.viewportWidth + 1) {
+      return `content ${width.contentWidth}px wide does not fit the ${width.viewportWidth}px screen, so the phone zooms out and shows the page at ${size}`;
+    }
+  }
+  return `the phone shows the page at ${size}`;
+}
+
+/** Tap targets displayed smaller than 24x24 pixels with another target too close */
+export interface TapTargets {
+  /** Visible interactive elements measured */
+  checked: number;
+  /** Of those, smaller than 24x24 */
+  undersized: number;
+  /** Undersized and crowded: the ones that fail 2.5.8 */
+  crowded: number;
+  /** Displayed sizes, in pixels */
+  examples: Array<{ element: string; width: number; height: number }>;
+  /** The phone's zoom when the page loaded; under 1 when it is shown zoomed out */
+  zoom: number;
+}
+
+/** The phone's zoom, as page JavaScript */
+const ZOOM = `const zoom = (window.visualViewport && window.visualViewport.scale) || 1;`;
+
+export const FONT_SIZE_PROBE: RenderProbe = {
+  id: 'fontSizes',
+  family: 'phoneLayout',
+  timeoutMs: 5000,
+  script: `(() => {
+  ${DESCRIBE_ELEMENT}
+  ${ZOOM}
+  const root = document.body || document.documentElement;
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const out = { sampledNodes: 0, sampledChars: 0, smallChars: 0, small: [], zoom: Math.round(zoom * 1000) / 1000 };
+  for (let node = walker.nextNode(); node && out.sampledNodes < ${TEXT_SAMPLE}; node = walker.nextNode()) {
+    const text = node.nodeValue.replace(/\\s+/g, ' ').trim();
+    if (!text) continue;
+    const el = node.parentElement;
+    if (!el || el.closest('script, style, noscript, template, title')) continue;
+    if (typeof el.checkVisibility === 'function' && !el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) continue;
+    const box = el.getBoundingClientRect();
+    if (box.width < 1 || box.height < 1) continue;
+    const size = parseFloat(getComputedStyle(el).fontSize) * zoom;
+    if (!isFinite(size)) continue;
+    out.sampledNodes++;
+    out.sampledChars += text.length;
+    if (size < ${LEGIBLE_FONT_PX}) {
+      out.smallChars += text.length;
+      if (out.small.length < 5) out.small.push({ element: describe(el), fontSize: Math.round(size * 10) / 10, text: text.slice(0, 40) });
+    }
+  }
+  return out;
+})()`,
+};
+
+export const CONTENT_WIDTH_PROBE: RenderProbe = {
+  id: 'contentWidth',
+  family: 'phoneLayout',
+  timeoutMs: 5000,
+  script: `(() => {
+  ${DESCRIBE_ELEMENT}
+  ${ZOOM}
+  const root = document.documentElement;
+  const viewportWidth = root.clientWidth;
+  const screenWidth = window.outerWidth || screen.width;
+  const contentWidth = root.scrollWidth;
+  // The viewport takes the root's overflow, or the body's when the root's is visible
+  const rootOverflow = getComputedStyle(root).overflowX;
+  const overflow = rootOverflow !== 'visible' || !document.body ? rootOverflow : getComputedStyle(document.body).overflowX;
+  const clipped = overflow === 'hidden' || overflow === 'clip';
+  const widest = [];
+  if (contentWidth > viewportWidth && !clipped && document.body) {
+    const scrolls = (el) => {
+      for (let up = el.parentElement; up && up !== document.body; up = up.parentElement) {
+        if (getComputedStyle(up).overflowX !== 'visible') return true;
+      }
+      return false;
+    };
+    const all = document.body.getElementsByTagName('*');
+    for (let i = 0; i < all.length && i < ${ELEMENT_LIMIT} && widest.length < 5; i++) {
+      const el = all[i];
+      const box = el.getBoundingClientRect();
+      if (box.width < 1 || box.right <= viewportWidth + 1) continue;
+      if (widest.some((w) => w.node.contains(el)) || scrolls(el)) continue;
+      widest.push({ node: el, right: Math.round(box.right + window.scrollX) });
+    }
+  }
+  return {
+    viewportWidth,
+    screenWidth,
+    contentWidth,
+    clipped,
+    widest: widest.map((w) => ({ element: describe(w.node), right: w.right })),
+    zoom: Math.round(zoom * 1000) / 1000,
+  };
+})()`,
+};
+
+export const TAP_TARGET_PROBE: RenderProbe = {
+  id: 'tapTargets',
+  family: 'phoneLayout',
+  timeoutMs: 5000,
+  script: `(() => {
+  ${DESCRIBE_ELEMENT}
+  ${ZOOM}
+  const MIN = ${MIN_TARGET_PX};
+  const selector = 'a[href], button, input:not([type="hidden"]), select, textarea, summary, [role="button"], [role="link"], [role="checkbox"], [role="radio"], [role="switch"], [role="tab"], [role="menuitem"]';
+  // 2.5.8's inline exception: a link inside a sentence is sized by the text
+  const inSentence = (el) => {
+    const parent = el.parentElement;
+    if (!parent) return false;
+    for (const child of parent.childNodes) {
+      if (child.nodeType === 3 && child.nodeValue.trim()) return true;
+    }
+    return false;
+  };
+  const targets = [];
+  for (const el of document.querySelectorAll(selector)) {
+    if (targets.length >= ${TARGET_LIMIT}) break;
+    if (el.disabled || el.closest('[inert]')) continue;
+    const style = getComputedStyle(el);
+    if (style.display === 'none' || style.visibility !== 'visible' || style.pointerEvents === 'none') continue;
+    const rect = el.getBoundingClientRect();
+    if (rect.width < 1 || rect.height < 1) continue;
+    if (style.display === 'inline' && inSentence(el)) continue;
+    // As displayed: a zoomed-out page shows every target smaller
+    const box = { left: rect.left * zoom, top: rect.top * zoom, right: rect.right * zoom, bottom: rect.bottom * zoom, width: rect.width * zoom, height: rect.height * zoom };
+    targets.push({ el, box, small: box.width < MIN || box.height < MIN });
+  }
+  const distanceToBox = (x, y, box) => Math.hypot(Math.max(box.left - x, 0, x - box.right), Math.max(box.top - y, 0, y - box.bottom));
+  const out = { checked: targets.length, undersized: 0, crowded: 0, examples: [], zoom: Math.round(zoom * 1000) / 1000 };
+  for (const t of targets) {
+    if (!t.small) continue;
+    out.undersized++;
+    const x = t.box.left + t.box.width / 2;
+    const y = t.box.top + t.box.height / 2;
+    const crowded = targets.some((o) => {
+      if (o === t || o.el.contains(t.el) || t.el.contains(o.el)) return false;
+      // Its circle touches the other target, or the other's circle
+      if (distanceToBox(x, y, o.box) < MIN / 2) return true;
+      return o.small && Math.hypot(x - (o.box.left + o.box.width / 2), y - (o.box.top + o.box.height / 2)) < MIN;
+    });
+    if (!crowded) continue;
+    out.crowded++;
+    if (out.examples.length < 10) out.examples.push({ element: describe(t.el), width: Math.round(t.box.width), height: Math.round(t.box.height) });
+  }
+  return out;
+})()`,
+};
+
+/** The phone-layout probes, run only in the mobile render */
+export const PHONE_LAYOUT_PROBES: RenderProbe[] = [FONT_SIZE_PROBE, CONTENT_WIDTH_PROBE, TAP_TARGET_PROBE];

@@ -277,11 +277,19 @@ program
 // Compare command
 program
   .command('compare [domain]')
-  .description('Compare the latest audit of a site against a previous one')
+  .description('What changed between two audits of a site: scores, issues page by page, titles, status codes, robots.txt, sitemap')
   .option('--against <auditId>', 'Compare against a specific audit id instead of the previous run')
+  .option('--from <auditId>', 'The earlier audit (the same as --against)')
+  .option('--to <auditId>', 'The later audit, instead of the latest one of the site')
+  .option('--changed <kinds>', 'List only pages with these changes, comma-separated: title, status, indexability, issues-appeared, gone, new, …')
+  .option('--rule <ruleId>', 'List only pages this rule has an issue on, in either audit')
+  .option('--page <url>', 'Everything that changed on one page')
+  .option('--limit <n>', 'Most pages listed (default: 20; all with --json)')
+  .option('--allow-partial', 'Compare an audit that was interrupted, with a warning', false)
   .option('--trend', 'Show the score history for the domain instead of a two-run diff', false)
   .option('-j, --json', 'Output as JSON', false)
   .option('--fail-on-regression', 'Exit 1 when the score dropped or new failures appeared', false)
+  .option('--fail-on-new-issues', 'Exit 1 when an issue appeared on any page, or came with a new one', false)
   .action(runCompare);
 
 // Page diff command

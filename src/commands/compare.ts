@@ -1,25 +1,44 @@
 import chalk from 'chalk';
 import { emitCommandError } from './machine-error.js';
 import Table from 'cli-table3';
-import { getAuditsDatabase, closeAuditsDatabase, domainOf, diffRuleSummaries } from '../storage/index.js';
-import {
-  compareRunProfiles,
-  hasMaterialDifference,
-} from '../storage/audits-db/run-profile.js';
+import { getAuditsDatabase, closeAuditsDatabase, domainOf } from '../storage/index.js';
+import { hasMaterialDifference } from '../storage/audits-db/run-profile.js';
 import { describeScoringModelChange, scoringModelChanges } from '../storage/audits-db/scoring-model.js';
+import { CHANGE_KINDS, isChangeKind, type ChangeKind } from '../storage/audits-db/crawl-diff-model.js';
+import { compareChangedPages, compareChanges, comparePage, compareStored } from '../dashboard/comparison.js';
 import type { HydratedAudit } from '../storage/types.js';
 import type { RuleChange } from '../storage/index.js';
+import { printIssues, printPage, printPages, printSite } from './compare-pages.js';
 
 export interface CompareOptions {
   /** Compare against this audit id instead of the previous run */
   against?: string;
+  /** The earlier audit: the same as `against` */
+  from?: string;
+  /** The later audit, instead of the site's latest */
+  to?: string;
+  /** Compare an audit that was interrupted, and say so */
+  allowPartial?: boolean;
+  /** Only pages with one of these kinds of change, comma-separated */
+  changed?: string;
+  /** Only pages this rule has an issue on, in either audit */
+  rule?: string;
+  /** Everything that changed on this one page */
+  page?: string;
+  /** Most pages listed; with `json`, all unless given */
+  limit?: string;
   /** Show the score history for the domain instead of a two-run diff */
   trend: boolean;
   /** Emit JSON rather than a table */
   json: boolean;
   /** Exit non-zero when the score dropped or new failures appeared */
   failOnRegression: boolean;
+  /** Exit non-zero when an issue appeared on any page */
+  failOnNewIssues?: boolean;
 }
+
+/** Pages listed in the terminal unless `--limit` says otherwise */
+const LISTED_PAGES = 20;
 
 /** Colour a delta by direction, with an explicit sign */
 function formatDelta(delta: number): string {
@@ -130,92 +149,141 @@ function renderTrend(domain: string, json: boolean): number {
   return 0;
 }
 
+/** What is wrong with the request itself, or the two audits it means */
+type Failure = { code: string; message: string; hint?: string };
+
+/** The filters `--changed`, `--rule` and `--limit` ask for */
+function pageFilters(options: CompareOptions): { kinds?: ChangeKind[]; ruleId?: string; limit?: number } | Failure {
+  const kinds = (options.changed ?? '').split(',').map((kind) => kind.trim()).filter(Boolean);
+  const unknown = kinds.find((kind) => !isChangeKind(kind));
+  if (unknown !== undefined) {
+    return { code: 'invalid-option', message: `"${unknown}" is not a kind of change.`, hint: `One or more of: ${CHANGE_KINDS.map(({ kind }) => kind).join(', ')}` };
+  }
+  const limit = options.limit === undefined ? undefined : Number(options.limit);
+  if (limit !== undefined && !(Number.isInteger(limit) && limit >= 0)) {
+    return { code: 'invalid-option', message: `--limit must be a whole number, not "${options.limit}".` };
+  }
+  return {
+    ...(kinds.length > 0 && { kinds: kinds as ChangeKind[] }),
+    ...(options.rule && { ruleId: options.rule }),
+    ...(limit !== undefined && { limit }),
+  };
+}
+
+/** The two audits to compare: the ones named, else the site's latest and the one before */
+function chooseAudits(target: string | undefined, options: CompareOptions): { current: HydratedAudit; previous: HydratedAudit } | Failure {
+  const db = getAuditsDatabase();
+  const notFound = (id: string): Failure => ({ code: 'audit-not-found', message: `Audit not found: ${id}`, hint: 'List what is stored with: seomator report --list' });
+  const from = options.from ?? options.against;
+  if (options.from && options.against && options.from !== options.against) {
+    return { code: 'invalid-option', message: '--from and --against name the same thing, the earlier audit. Give one of them.' };
+  }
+
+  let current: HydratedAudit | null;
+  let domain: string;
+  if (options.to) {
+    current = db.getAudit(options.to);
+    if (!current) return notFound(options.to);
+    domain = current.domain;
+    const asked = target && domainOf(target.includes('://') ? target : `https://${target}`);
+    if (asked && asked !== domain) {
+      return { code: 'other-site', message: `Audit ${options.to} is of ${domain}, not ${asked}.`, hint: `seomator report --list shows the audits of each site` };
+    }
+  } else {
+    domain = domainOf(target!.includes('://') ? target! : `https://${target}`);
+    current = db.getLatestAudit(domain);
+    if (!current) {
+      return { code: 'no-audits', message: `No stored audits for ${domain}.`, hint: `Run: seomator audit https://${domain}` };
+    }
+  }
+
+  const previous = from ? db.getAudit(from) : db.getPreviousAudit(domain, current.auditId);
+  if (!previous) {
+    if (from) return notFound(from);
+    return options.to
+      ? { code: 'nothing-to-compare', message: `${current.auditId} is the first stored audit of ${domain}.`, hint: 'Name the audit to compare it with: --from <auditId>' }
+      : {
+          code: 'nothing-to-compare',
+          message: `Only one stored audit for ${domain}, so there is nothing to compare against.`,
+          hint: `Run another: seomator audit https://${domain}`,
+        };
+  }
+  // Half a crawl next to a whole one reads as a site that lost half its pages
+  const partial = [previous, current].find((audit) => audit.status !== 'completed');
+  if (partial && !options.allowPartial) {
+    const state = partial.status === 'running' ? 'is still running' : partial.status === 'interrupted' ? 'was interrupted' : 'failed';
+    return {
+      code: 'audit-not-complete',
+      message: `Audit ${partial.auditId} ${state} after ${partial.pagesAudited} page(s), so it covers part of the site only.`,
+      hint: 'Compare a completed audit, or pass --allow-partial to compare what it has',
+    };
+  }
+  return { current, previous };
+}
+
 /**
  * Compare two audits of the same site.
  *
- * With no `--against`, compares the latest audit against the one before it,
- * which is the question people actually ask: did this deploy make things worse?
+ * With no ids, compares the latest audit against the one before it, which is
+ * the question people actually ask: did this deploy make things worse?
  */
 export async function runCompare(
   target: string | undefined,
   options: CompareOptions
 ): Promise<void> {
-  if (!target) {
-    emitCommandError({
-      json: options.json === true,
-      code: 'no-target',
-      message: 'Specify a domain or URL to compare.',
-      hint: 'seomator compare example.com',
-      exitCode: 2,
-    });
+  const refuse = (failure: Failure) => emitCommandError({ json: options.json === true, exitCode: 2, ...failure });
+  if (!target && !options.to) {
+    refuse({ code: 'no-target', message: 'Specify a domain or URL to compare.', hint: 'seomator compare example.com' });
     return;
   }
 
-  const domain = domainOf(target.includes('://') ? target : `https://${target}`);
-
   try {
     if (options.trend) {
+      if (!target) {
+        refuse({ code: 'no-target', message: 'Specify a domain to show the score history of.', hint: 'seomator compare example.com --trend' });
+        return;
+      }
       // Returning rather than exiting lets stdout drain and lets the finally
       // below actually close the database — process.exit() skips finally.
-      process.exitCode = renderTrend(domain, options.json);
+      process.exitCode = renderTrend(domainOf(target.includes('://') ? target : `https://${target}`), options.json);
       return;
     }
 
-    const db = getAuditsDatabase();
-    const current = db.getLatestAudit(domain);
-
-    if (!current) {
-      emitCommandError({
-        json: options.json === true,
-        code: 'no-audits',
-        message: `No stored audits for ${domain}.`,
-        hint: `Run: seomator audit https://${domain}`,
-        exitCode: 2,
-      });
-      return;
-    }
-
-    let previous: HydratedAudit | null;
-    if (options.against) {
-      previous = db.getAudit(options.against);
-      if (!previous) {
-        emitCommandError({
-          json: options.json === true,
-          code: 'audit-not-found',
-          message: `Audit not found: ${options.against}`,
-          hint: 'List what is stored with: seomator report --list',
-          exitCode: 2,
-        });
-        return;
-      }
-    } else {
-      previous = db.getPreviousAudit(domain, current.auditId);
-      if (!previous) {
-        emitCommandError({
-          json: options.json === true,
-          code: 'nothing-to-compare',
-          message: `Only one stored audit for ${domain}, so there is nothing to compare against.`,
-          hint: `Run another: seomator audit https://${domain}`,
-          exitCode: 2,
-        });
-        return;
-      }
-    }
+    const filters = pageFilters(options);
+    if ('code' in filters) return refuse(filters);
+    const chosen = chooseAudits(target, options);
+    if ('code' in chosen) return refuse(chosen);
+    const { current, previous } = chosen;
+    const domain = current.domain;
 
     // Reads only: a comparison is computed on demand here and stored once,
     // by the save path, when the audit is written.
-    const comparison = db.buildComparison(current.id, previous.id);
-    const { regressed, improved, added, removed } = diffRuleSummaries(
-      db.getRuleSummaries(previous.id),
-      db.getRuleSummaries(current.id)
-    );
-    const scoreDelta = current.overallScore - previous.overallScore;
-    const engineChanged = comparison?.engineChanged ?? false;
-    // Two scores are only comparable if both were measured the same way. Until
-    // now this warned about the engine version and said nothing about the run
-    // options, so a baseline from the desktop app (Core Web Vitals off) versus
-    // a CLI run (on) looked like the site had regressed.
-    const profileDifferences = compareRunProfiles(previous.run, current.run);
+    const db = getAuditsDatabase();
+    const comparison = compareStored(db, current.auditId, previous.auditId)!;
+    const { regressed, improved, added, removed } = comparison.rules;
+    const { scoreDelta, engineChanged, notices, runDifferences: profileDifferences } = comparison;
+
+    if (options.page !== undefined) {
+      const page = comparePage(db, current.auditId, previous.auditId, options.page);
+      if (!page) {
+        return refuse({
+          code: 'page-not-found',
+          message: `Neither audit has the page ${options.page}.`,
+          hint: 'Give the full URL as crawled. seomator compare lists the pages that changed',
+        });
+      }
+      if (options.json) {
+        console.log(JSON.stringify({ domain, current: { auditId: current.auditId }, previous: { auditId: previous.auditId }, notices, page }, null, 2));
+      } else {
+        for (const notice of notices) console.log(chalk.yellow(`  ${notice.message}`));
+        printPage(page, comparison);
+      }
+      process.exitCode = 0;
+      return;
+    }
+
+    const changes = compareChanges(db, current.auditId, previous.auditId, { sitemapUrls: options.json ? Infinity : 5 })!;
+    const listed = compareChangedPages(db, current.auditId, previous.auditId, { ...filters, limit: filters.limit ?? (options.json ? -1 : LISTED_PAGES) })!;
 
     if (options.json) {
       console.log(
@@ -226,17 +294,22 @@ export async function runCompare(
             previous: { auditId: previous.auditId, score: previous.overallScore, date: previous.startedAt },
             scoreDelta,
             engineChanged,
-            comparable: !hasMaterialDifference(profileDifferences),
+            comparable: comparison.comparable,
             runDifferences: profileDifferences,
             engineVersions: {
               current: current.engineVersion,
               previous: previous.engineVersion,
             },
-            categoryDeltas: comparison?.categoryDeltas ?? [],
+            categoryDeltas: comparison.categoryDeltas,
             regressed,
             improved,
             added,
             removed,
+            notices,
+            // The same objects the dashboard's compare routes and the desktop
+            // app's handlers answer with
+            changes,
+            pages: listed,
           },
           null,
           2
@@ -280,9 +353,10 @@ export async function runCompare(
           );
         }
       }
+      for (const notice of notices) console.log((notice.material ? chalk.yellow : chalk.dim)(`  ${notice.message}`));
       console.log();
 
-      const moved = (comparison?.categoryDeltas ?? []).filter((d) => d.delta !== 0);
+      const moved = comparison.categoryDeltas.filter((d) => d.delta !== 0);
       if (moved.length > 0) {
         const table = new Table({
           head: ['Category', 'Before', 'After', 'Change'],
@@ -318,15 +392,30 @@ export async function runCompare(
         console.log();
       }
 
-      if (improved.length > 0) {
-        console.log(chalk.green.bold(`  Improved (${improved.length})`));
-        for (const change of improved.slice(0, 10)) {
+      const fixed = improved.filter((change) => change.fixed !== false);
+      if (fixed.length > 0) {
+        console.log(chalk.green.bold(`  Improved (${fixed.length})`));
+        for (const change of fixed.slice(0, 10)) {
           console.log(
             `    ${chalk.green('✓')} ${chalk.bold(change.ruleId)} ${chalk.dim(`${change.from} → ${change.to}`)}`
           );
         }
-        if (improved.length > 10) {
-          console.log(chalk.dim(`    …and ${improved.length - 10} more`));
+        if (fixed.length > 10) {
+          console.log(chalk.dim(`    …and ${fixed.length - 10} more`));
+        }
+        console.log();
+      }
+
+      // The worst status is better because the pages that had it are gone, were
+      // not crawled or were not measured: nothing was fixed, so nothing is green
+      const unseen = improved.filter((change) => change.fixed === false);
+      if (unseen.length > 0) {
+        console.log(chalk.bold(`  Not seen this time, not fixed (${unseen.length})`));
+        for (const change of unseen.slice(0, 10)) {
+          console.log(`    ${chalk.dim('·')} ${chalk.bold(change.ruleId)} ${chalk.dim(`was ${change.from}, on pages that are gone, not crawled or not measured now`)}`);
+        }
+        if (unseen.length > 10) {
+          console.log(chalk.dim(`    …and ${unseen.length - 10} more`));
         }
         console.log();
       }
@@ -343,9 +432,9 @@ export async function runCompare(
       }
 
       if (removed.length > 0) {
-        console.log(chalk.bold(`  No longer measured (${removed.length})`));
+        console.log(`${chalk.bold(`  No longer measured (${removed.length})`)} ${chalk.dim('neither fixed nor worse')}`);
         for (const change of removed.slice(0, 10)) {
-          console.log(`    ${chalk.dim('·')} ${chalk.bold(change.ruleId)} ${chalk.dim(`was ${change.from}`)}`);
+          console.log(`    ${chalk.dim('·')} ${chalk.bold(change.ruleId)} ${chalk.dim(`was ${change.from}. ${(change.whyNotMeasured ?? '').slice(0, 100)}`)}`);
         }
         if (removed.length > 10) {
           console.log(chalk.dim(`    …and ${removed.length - 10} more`));
@@ -357,14 +446,19 @@ export async function runCompare(
         console.log(chalk.dim('  No rules changed status.'));
         console.log();
       }
+
+      printIssues(changes);
+      printSite(changes);
+      printPages(changes, listed, filters);
     }
 
     // A run measured differently is not a regression. Failing CI because the
     // baseline came from a surface with different defaults is the bug this
     // check exists to avoid, not a signal worth acting on.
-    const notComparable = hasMaterialDifference(profileDifferences);
+    const notComparable = !comparison.comparable;
     const regressionFound = !notComparable && (scoreDelta < 0 || regressed.length > 0);
-    if (options.failOnRegression && notComparable) {
+    const newIssues = !notComparable && changes.issues.some((rule) => !rule.advisory && rule.appeared + rule.onNewPages + rule.onBrokenPages > 0);
+    if ((options.failOnRegression || options.failOnNewIssues) && notComparable) {
       // With --json, stdout is the JSON document alone (it already says
       // comparable: false); the note goes to stderr for whoever reads the log.
       (options.json ? console.error : console.log)(
@@ -373,7 +467,7 @@ export async function runCompare(
         )
       );
     }
-    process.exitCode = options.failOnRegression && regressionFound ? 1 : 0;
+    process.exitCode = (options.failOnRegression && regressionFound) || (options.failOnNewIssues && newIssues) ? 1 : 0;
   } finally {
     closeAuditsDatabase();
   }

@@ -20,12 +20,17 @@ const HTML = `<!doctype html><html lang="en"><head><title>Cancel fixture page</t
 /**
  * A fetcher that never settles until it is aborted, tracking how many
  * requests are in flight. No timers, no network: the count is the assertion.
+ * `firstRequest` resolves when a request is in flight: how long a run takes
+ * to get there (its DNS lookup, a loaded machine) is not what is tested.
  */
 function makeHangingFetcher() {
   const state = { started: 0, inFlight: 0, aborted: 0 };
+  let requested: () => void;
+  const firstRequest = new Promise<void>((resolve) => (requested = resolve));
   const fetcher = (_url: string, _timeout: number, options?: { signal?: AbortSignal }): Promise<FetchResult> => {
     state.started++;
     state.inFlight++;
+    requested();
     return new Promise<FetchResult>((_resolve, reject) => {
       const onAbort = (): void => {
         state.inFlight--;
@@ -36,7 +41,7 @@ function makeHangingFetcher() {
       options?.signal?.addEventListener('abort', onAbort, { once: true });
     });
   };
-  return { state, fetcher };
+  return { state, fetcher, firstRequest };
 }
 
 describe('error classification', () => {
@@ -156,7 +161,7 @@ describe('fetch helpers honour the signal', () => {
 
 describe('Crawler cancellation', () => {
   it('aborts in-flight fetches and starts no new ones', async () => {
-    const { state, fetcher } = makeHangingFetcher();
+    const { state, fetcher, firstRequest } = makeHangingFetcher();
     const controller = new AbortController();
     const crawler = new Crawler({
       maxPages: 20,
@@ -168,8 +173,8 @@ describe('Crawler cancellation', () => {
     });
 
     const run = crawler.crawl('https://hang.test/');
-    // Let the three workers pick up their first URLs
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    // A run that ends without a request fails here instead of hanging
+    await Promise.race([firstRequest, run]);
     expect(state.inFlight).toBeGreaterThan(0);
 
     controller.abort();
@@ -246,7 +251,7 @@ describe('Auditor cancellation', () => {
   });
 
   it('auditWithCrawl() stops mid-crawl instead of scoring the pages it has', async () => {
-    const { state, fetcher } = makeHangingFetcher();
+    const { state, fetcher, firstRequest } = makeHangingFetcher();
     const controller = new AbortController();
     const auditor = new Auditor({
       measureCwv: false,
@@ -268,7 +273,7 @@ describe('Auditor cancellation', () => {
 
     try {
       const run = auditor.auditWithCrawl('https://hang.test/', 10, 2);
-      await new Promise((resolve) => setTimeout(resolve, 20));
+      await Promise.race([firstRequest, run]);
       expect(state.inFlight).toBeGreaterThan(0);
       controller.abort();
       await expect(run).rejects.toBeInstanceOf(AuditAbortedError);

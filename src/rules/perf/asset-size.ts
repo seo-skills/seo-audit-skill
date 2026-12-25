@@ -3,10 +3,13 @@ import type { AssetInfo } from '../../types.js';
 /**
  * Reading an asset's encoded size, and telling "small" apart from "unknown".
  *
- * Asset bodies are never captured, so every size-based perf rule reads the
- * `content-length` response header. That header is optional: a response sent
- * with `Transfer-Encoding: chunked` carries none, and HTTP/2 and HTTP/3 frame
- * the body themselves so origins frequently omit it. It is a majority case on
+ * Asset bodies are never captured. A Chromium render counts each file's
+ * decoded size as it streams in (`decodedSize()` in site/resources.ts reads
+ * it); without that count, a size-based rule has only the `content-length`
+ * response header, which is what these helpers read. That header is
+ * optional: a response sent with `Transfer-Encoding: chunked` carries none,
+ * and HTTP/2 and HTTP/3 frame the body themselves so origins frequently omit
+ * it. It is a majority case on
  * real sites, not an edge case — 29 of 30 stylesheets and scripts on
  * seomator.com and 89 of 92 on vercel.com arrive without one.
  *

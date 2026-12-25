@@ -111,8 +111,13 @@ export function calculateCategoryScore(results: RuleResult[]): number {
  *     a phone render (--mobile, single page), mobile-font-size,
  *     mobile-horizontal-scroll and a11y-touch-targets measure the page as a
  *     phone displays it. Runs without a render score as in 7.
+ * 9 — with a render, perf-http2 judges the protocol the site's own static
+ *     files arrived over; perf-minify-css and perf-minify-js judge external
+ *     files from their text; perf-asset-compression sizes files by what the
+ *     browser decoded; perf-asset-cache-policy reads Expires. Runs without a
+ *     render score as in 8.
  */
-export const SCORING_VERSION = 8;
+export const SCORING_VERSION = 9;
 
 /**
  * Calculate the overall audit score from category results

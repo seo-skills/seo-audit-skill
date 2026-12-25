@@ -1,10 +1,12 @@
 import { chromium, type Browser, type Page, type Request, type Response } from 'playwright';
-import type { AssetInfo, CoreWebVitals, FailedRequestInfo, RenderDiagnostics } from '../types.js';
+import type { AssetInfo, CoreWebVitals, FailedRequestInfo, RenderDiagnostics, ResourceLedger } from '../types.js';
 import { getUserAgent, MOBILE_USER_AGENT } from './user-agent.js';
 import { rethrowIfAborted, throwIfAborted } from '../errors.js';
 import { runProbes, MOBILE_RENDER_PROBES, RENDER_PROBES, type RenderProbe } from '../render/probes.js';
 import { vitalsInitScript, VITALS_READ_SCRIPT } from '../render/vitals.js';
 import { unusedFromBlockCoverage, unusedFromCssRanges, type CodeCoverage } from '../render/coverage.js';
+import { minifiableChars } from '../render/minify-estimate.js';
+import { annotateAssets, attachNetworkLedger } from './network-ledger.js';
 
 let browserPromise: Promise<Browser> | null = null;
 
@@ -112,6 +114,12 @@ export interface PlaywrightFetchResult {
    * means "not captured", which rules report as unmeasured.
    */
   assets?: AssetInfo[];
+  /**
+   * Totals of every request the render made and the origins it reached.
+   * Optional like `assets`: only a Chromium render with a DevTools session
+   * reports them.
+   */
+  resourceLedger?: ResourceLedger;
   /** Render probe results by id; see `render/probes.ts` */
   probes?: Record<string, unknown>;
   /** How much of each script and stylesheet the load used */
@@ -146,6 +154,8 @@ const KEPT_ASSET_HEADERS = new Set([
   'content-length',
   'content-type',
   'expires',
+  // Expires is a date: its lifetime is Expires minus the response's Date
+  'date',
   'age',
   'etag',
 ]);
@@ -301,9 +311,10 @@ function buildAssetInfo(
  * Must run before `page.goto`, like the diagnostics collector.
  *
  * @param page - The page about to be navigated
+ * @param onDropped - Called for each row past the cap, so a reader can say how many were left out
  * @returns The array that fills as responses arrive
  */
-export function collectAssets(page: Page): AssetInfo[] {
+export function collectAssets(page: Page, onDropped?: () => void): AssetInfo[] {
   const assets: AssetInfo[] = [];
   const statusByRequest = new Map<Request, number>();
 
@@ -313,7 +324,10 @@ export function collectAssets(page: Page): AssetInfo[] {
 
     if (request.resourceType() === 'document') return;
     if (request.redirectedTo()) return;
-    if (assets.length >= MAX_ASSETS) return;
+    if (assets.length >= MAX_ASSETS) {
+      onDropped?.();
+      return;
+    }
 
     assets.push(buildAssetInfo(response, statusByRequest));
   });
@@ -433,7 +447,11 @@ export async function fetchPageWithPlaywright(
   // Listeners must be attached before goto to see load-time errors.
   const diagnostics = collectDiagnostics(page);
   // Same timing constraint: subresource responses fire during load.
-  const assets = collectAssets(page);
+  let droppedRows = 0;
+  const assets = collectAssets(page, () => droppedRows++);
+  // And the byte counts and protocol of every request, from the browser's
+  // network layer. Not for the mobile render, which only compares content.
+  const networkLedger = options.mobile ? null : await attachNetworkLedger(page);
   // Likewise the metric collector: LCP, layout shifts and image loads happen
   // during load.
   await page.addInitScript({ content: vitalsInitScript() });
@@ -484,6 +502,11 @@ export async function fetchPageWithPlaywright(
       options.probes ?? (options.mobile ? MOBILE_RENDER_PROBES : RENDER_PROBES)
     );
     const coverage = coverageOn ? await collectCoverage(page).catch(() => undefined) : undefined;
+    // Responses still arrive until the page closes: the rows, the count of
+    // rows past the cap and the ledger are read at the same moment
+    const rows = assets.slice();
+    const ledger = networkLedger?.result(rows.length, droppedRows);
+    if (ledger) annotateAssets(rows, ledger.byUrl);
 
     return {
       html,
@@ -491,7 +514,8 @@ export async function fetchPageWithPlaywright(
       responseTime: Math.round(loadTime),
       cwv,
       diagnostics,
-      assets,
+      assets: rows,
+      ...(ledger && { resourceLedger: ledger.ledger }),
       probes,
       ...(coverage && { coverage }),
     };
@@ -509,6 +533,9 @@ export async function fetchPageWithPlaywright(
  * Per-resource usage from the coverage started before navigation. Inline
  * scripts and styles (reported under the page's own URL) are left out: the
  * rules are about files the browser downloads.
+ *
+ * Minification is judged here, while each file's text is in memory, and only
+ * the count travels on: a crawl keeps every page until its rules have run.
  */
 async function collectCoverage(page: Page): Promise<CodeCoverage> {
   const pageUrl = page.url();
@@ -516,11 +543,27 @@ async function collectCoverage(page: Page): Promise<CodeCoverage> {
   return {
     js: js
       .filter((entry) => entry.url && entry.url !== pageUrl && entry.source !== undefined)
-      .map((entry) => ({ url: entry.url, totalBytes: entry.source!.length, unusedBytes: unusedFromBlockCoverage(entry.functions) })),
+      .map((entry) => ({
+        url: entry.url,
+        totalBytes: entry.source!.length,
+        unusedBytes: unusedFromBlockCoverage(entry.functions),
+        ...minifiable(entry.source!, 'js'),
+      })),
     css: css
       .filter((entry) => entry.url && entry.url !== pageUrl && entry.text !== undefined)
-      .map((entry) => ({ url: entry.url, totalBytes: entry.text!.length, unusedBytes: unusedFromCssRanges(entry.text!, entry.ranges) })),
+      .map((entry) => ({
+        url: entry.url,
+        totalBytes: entry.text!.length,
+        unusedBytes: unusedFromCssRanges(entry.text!, entry.ranges),
+        ...minifiable(entry.text!, 'css'),
+      })),
   };
+}
+
+/** The minification estimate for one file, left out when the file is too large to read */
+function minifiable(text: string, kind: 'js' | 'css'): { minifiableBytes?: number } {
+  const chars = minifiableChars(text, kind);
+  return chars === null ? {} : { minifiableBytes: chars };
 }
 
 /**

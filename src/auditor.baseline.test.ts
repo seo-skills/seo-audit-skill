@@ -105,7 +105,9 @@ const EXPECTED_CATEGORIES: Record<string, [number, number, number, number, numbe
   // with a render, and the fixture is not rendered (reason not-requested).
   // Not measured 11 -> 13: perf-lcp-subparts and perf-cls-unsized-image
   // (advisory) need a render. No score moves.
-  perf: [91, 15, 4, 0, 13],
+  // Not measured 13 -> 16: perf-download-weight, perf-private-static-cache and
+  // perf-preconnect-unused (advisory) read the render's network facts. No score moves.
+  perf: [91, 15, 4, 0, 16],
   links: [97, 17, 1, 1, 8],
   // Not measured 0 -> 1: images-oversized-delivery needs a render. No score moves.
   images: [59, 8, 4, 2, 1],

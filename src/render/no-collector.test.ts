@@ -117,6 +117,29 @@ describe('a render without the collector', () => {
   });
 });
 
+describe('a render that reports no network facts', () => {
+  // The desktop window returns no asset rows and no resource ledger
+  it('perf-http2 falls back to the alt-svc header', () => {
+    expect(find('perf-http2')).toMatchObject({ status: 'warn', details: { altSvc: 'not set' } });
+  });
+
+  it('the asset rules stay not measured, as before', () => {
+    for (const id of ['perf-asset-cache-policy', 'perf-asset-compression']) {
+      expect(find(id).status, id).toBe('not-measured');
+    }
+  });
+
+  it('the ledger rules say the renderer cannot report it', () => {
+    for (const id of ['perf-download-weight', 'perf-private-static-cache', 'perf-preconnect-unused']) {
+      expect(find(id), id).toMatchObject({ status: 'not-measured', reason: 'unsupported' });
+    }
+  });
+
+  it('stores no resource summary', () => {
+    expect(result.extras?.['resources']).toBeUndefined();
+  });
+});
+
 describe('a stored crawl scored again by analyze', () => {
   // analyze rebuilds each page from its stored HTML and the values the crawl
   // measured, with no render of its own (src/commands/analyze.ts)

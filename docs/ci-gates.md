@@ -133,12 +133,13 @@ What counts:
 - Only `fail` trips the gate. A `warn` from the same rule never does.
 - Newer advisory rules warn at most until they are scored, so their
   verdict never trips a `fail_ci` gate: `social-tags-in-body`,
-  `perf-lcp-subparts` and `perf-cls-unsized-image`. The last two still trip
-  it when they cannot take a reading, like any gated rule (see below): on a
-  run without `--render`, or a render that did not report the LCP sub-parts
-  or what the largest shift moved. The grouped axe rules (`a11y-axe-*`) fail
-  on their own serious violations as before; the violations they also show
-  for axe rules an HTML check covers only ever warn.
+  `perf-lcp-subparts`, `perf-cls-unsized-image`, `perf-download-weight`,
+  `perf-private-static-cache` and `perf-preconnect-unused`. The render-only
+  ones still trip it when they cannot take a reading, like any gated rule
+  (see below): on a run without `--render`, or a render that did not report
+  what the rule reads. The grouped axe rules (`a11y-axe-*`) fail on their
+  own serious violations as before; the violations they also show for axe
+  rules an HTML check covers only ever warn.
 - Every page counts. In a crawl, a rule that fails on one page of fifty has
   failed, and the exit line says on how many pages.
 - A page where the rule had nothing to look at (for example, a page with no
@@ -549,6 +550,8 @@ seo:
 - [Configuration](./configuration.md): `[ci]`, `[rules.override]` and every
   other key
 - [Custom checks](./custom-checks.md): your own searches, and gating CI on them
+- [Upgrading to 12.0](./upgrading-to-12.md): what a render downloaded, and
+  the rules that read it on render runs
 - [Upgrading to 11.0](./upgrading-to-11.md): the render measurements, and
   which gates change verdict on render runs
 - [Upgrading to 10.0](./upgrading-to-10.md): the crawl fixes, which gates

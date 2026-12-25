@@ -68,7 +68,7 @@ describe('perf-asset-cache-policy', () => {
       createContext([createAsset({ headers: {} })])
     );
     expect(result.status).toBe('warn');
-    expect(result.message).toContain('no cache-control');
+    expect(result.message).toContain('no cache lifetime');
     expect(result.details?.uncachedCount).toBe(1);
   });
 
@@ -319,5 +319,14 @@ describe('without a render', () => {
     expect(result.status).toBe('pass');
     // Neutral on why: the run may not have asked for a render, or the render failed
     expect(result.details?.externalNotMeasured).toMatch(/not measured: they are read from a browser render, and this page was not rendered$/);
+  });
+
+  it.each([
+    ['perf-minify-css', minifyCssRule],
+    ['perf-minify-js', minifyJsRule],
+  ])('%s does not ask a render that reports no files (the desktop app) to render', async (_id, rule) => {
+    const result = await rule.run({ ...createContext(), renderedHtml: HTML });
+    expect(result.status).toBe('pass');
+    expect(result.details?.externalNotMeasured).toMatch(/this renderer does not report the files a page loads \(the desktop app cannot yet\)$/);
   });
 });

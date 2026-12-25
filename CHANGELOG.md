@@ -29,6 +29,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   just before that shift. Moved text counts, named by the element that
   holds it. A banner pushing an image down does not make it fire. Both new
   rules warn at most.
+- **A render counts the requests it makes.** The browser's own network
+  layer reports each request's transfer size (headers included), its size
+  once decoded and the protocol it arrived over, counted as the bytes stream
+  in, so no file is held in memory. The totals by resource type cover every
+  request of the page and the frames on its site, also past the 500 rows
+  kept per page, and each kept row carries its sizes and protocol. Requests
+  made inside a frame from another site or by a web worker are not counted,
+  and their rows carry no sizes. CLI and web dashboard; the desktop app's
+  renderer does not report them, and its rules keep their header-based
+  readings. The JSON schema version is 8.
+- **`extras.resources`** in the JSON and the stored audit: the run's
+  totals by resource type, each page's totals, and the files a resource rule
+  would report (listed once with the number of pages that load them), within
+  900 KB. What did not fit is counted in `dropped`. The LLM report and MCP
+  `get_audit` show it as a `<resources>` block, and the MCP run summary
+  gives the totals.
+- **`perf-download-weight`**, an advisory rule: it warns when a page
+  downloads over 4,000 KiB in all, or when the page or one of its scripts or
+  stylesheets is over 2 MB decoded, where Googlebot stops reading a file.
+- **`perf-private-static-cache`**, an advisory rule: it warns when the
+  site's own stylesheets, scripts, images or fonts are sent with
+  `Cache-Control: private`, which keeps them out of CDN and proxy caches.
+  Other sites' files and responses that also say `no-store` are left out.
+- **`perf-preconnect-unused`**, an advisory rule: it warns when a
+  preconnect hint names an origin the page never requests. The three new
+  rules warn at most.
 - **Phone-layout measurements in the mobile render.** A single-page
   `--render --mobile` audit measures the displayed font size of a sample of
   text, the page's width against the phone's viewport, and the size and
@@ -73,6 +99,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   that never reaches a page, with the cycle in the message and the hint "Fix
   the redirect on the server, then rerun, or audit the URL the page should
   land on." Exit 2 on the CLI, `state: "failed"` over MCP.
+- **[Upgrading to 12.0](docs/upgrading-to-12.md)**: which rules read what a
+  render downloaded, and when to take a new baseline.
 - **[Upgrading to 11.0](docs/upgrading-to-11.md)**: which gates change
   verdict on render runs, and when to take a new baseline.
 - **[Upgrading to 10.0](docs/upgrading-to-10.md)**: which gates change
@@ -120,6 +148,87 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   measured and nothing was left out.
 
 ### Changed
+
+- **Measured on 8 recorded sites with renders, 80 pages, against 11.0.** The sites were
+  WordPress, Shopify, Next.js and documentation sites, plus Arabic, Japanese
+  and Russian sites. Each was crawled to 10 pages with `--render` once, then
+  replayed with no network, twice through the previous code and twice through
+  this release. A replayed render cannot judge the protocol, transfer sizes,
+  `content-length`, file redirects or failed requests (the recording answers
+  every request itself), so those rules were compared on live runs instead:
+  2 of the 8 sites and a local test site, one run per build, minutes apart.
+
+  On the recorded pages, no verdict of a rule both builds have moved. The two
+  new rules that playback can judge:
+
+  | Rule | Pages that warn | Pages that pass |
+  |---|---:|---:|
+  | `perf-private-static-cache` | 0 | 80 |
+  | `perf-preconnect-unused` | 31 (4 sites) | 49 |
+
+  Every file these pages load with `Cache-Control: private` comes from
+  another site (tag managers, ad and analytics services), which
+  `perf-private-static-cache` leaves out, so it passes on all 80. On the live
+  runs it warns on the 2 test pages whose own files are sent `private`.
+
+  On the live runs (31 pages):
+
+  | Rule | Pages that moved | How |
+  |---|---:|---|
+  | `perf-http2` | 21 | warn to pass: the files arrived over HTTP/2 (10 pages), or over HTTP/1.1 from a local host (11); the old check warned for want of an `alt-svc` header |
+  | `perf-minify-css` | 20 | not measured to pass: the old check could not size files sent without `content-length`; the one stylesheet with removable text arrives compressed, so minifying it would save under 2 KiB of the bytes downloaded |
+  | `perf-minify-js` | 6 | not measured to pass, the same way |
+  | `perf-asset-compression` | 1 | not measured to pass: files sent without `content-length` are sized now |
+  | `perf-download-weight` (new) | | warns on 2 pages: one downloads 4,447 KiB, the test page 5,633 KiB with a 3 MB script |
+
+  `perf-asset-cache-policy`, `perf-image-encoding`,
+  `images-oversized-delivery` and the three `redirect-resource-*` rules did
+  not move on either set of runs. `js-failed-requests` did not move on the
+  recorded pages; on one live site it failed on one page more with this
+  release, for a prefetch request the page aborted, which comes and goes
+  between runs.
+
+  **Gates.** The runs used `fail_under = 70` and `fail_ci` on the 9 rules this
+  release changes that the previous code also has. No exit code changed, on
+  the recorded sites or the live ones. On the recorded sites no rule failed
+  on a different page; on one live site `js-failed-requests` failed on 10
+  pages instead of 9, the aborted request above. On both live sites
+  `perf-minify-css` left the gate's "not evaluated" list: the old code could
+  not measure it there. `fail_ci` on the three new rules changed no gate:
+  they warn at most.
+
+  **Scores.** The overall score was unchanged on all 8 recorded sites. On the
+  live runs `perf` rose by 2 on one site and by 1 on the other, as
+  `perf-http2` passes and files the old code could not size are measured; the
+  overall score rose by 1 on the second, and was unchanged on the first and
+  on the test site.
+
+**Render runs.** These verdicts can change only on runs with a render; a run
+without one is scored as before. Scores use scoring model 9; `compare` reads
+a model-8 audit as measured differently, not as a regression:
+
+- **`perf-http2`** judges the protocol the site's own static files arrived
+  over: it warns when one origin serves 6 or more of them over HTTP/1.1, and
+  passes otherwise, where it used to warn on any page without an `alt-svc`
+  header. The desktop app still reads `alt-svc`.
+- **`perf-minify-css` and `perf-minify-js`** judge external files from
+  their own text: a file warns when comments and whitespace are over 10% of
+  a script or 5% of a stylesheet, and that share of the bytes it took to
+  download is over 2 KiB (so a compressed file must waste more text). A
+  large file without `.min.` in its URL no longer warns for that alone, and
+  a file the URL heuristic passed can now warn.
+- **`perf-asset-compression`** sizes files by the decoded size the browser
+  counted, so files sent without `content-length` (most files over HTTP/2)
+  are judged instead of leaving the rule not measured.
+- **`perf-asset-cache-policy`** reads `Expires` (minus `Date`) when there is
+  no `max-age`, so a file with a far-future `Expires` passes. A file sent
+  `no-cache` or `no-store` now warns even beside a `max-age` (it passed on
+  the `max-age` before): the browser must ask the server before reusing it,
+  or may not keep it at all. An `Expires` that is not an HTTP-date, such as
+  `0` or `3600`, counts as already expired.
+- **`js-failed-requests`** and the three `redirect-resource-*` rules keep
+  their verdicts; details give the render's full count of failed requests,
+  and a pass says when resources past the 500-row cap were not inspected.
 
 - **Measured on 8 recorded sites with renders, 80 pages, against 10.0.** The sites were
   WordPress, Shopify, Next.js and documentation sites, plus Arabic, Japanese

@@ -11,6 +11,12 @@ export interface ResourceCoverage {
   /** Characters in the resource, a close stand-in for its uncompressed bytes */
   totalBytes: number;
   unusedBytes: number;
+  /**
+   * Characters minifying the file would remove (comments and unneeded
+   * whitespace; see `minify-estimate.ts`). Absent when the file was too
+   * large to read.
+   */
+  minifiableBytes?: number;
 }
 
 export interface CodeCoverage {

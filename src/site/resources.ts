@@ -1,0 +1,483 @@
+import type { AssetInfo, ResourceLedger, ResourceTypeTotals } from '../types.js';
+
+/**
+ * Facts about the files a render downloaded, shared by the rules that judge
+ * them and by the summary stored with an audit, so a file the summary flags
+ * is the file a rule reported.
+ */
+
+/** Files a site serves that rarely change between deploys */
+export const STATIC_TYPES = new Set(['stylesheet', 'script', 'image', 'font']);
+
+/** A static file should be reusable from cache for at least an hour */
+export const MIN_CACHE_LIFETIME_SECONDS = 3600;
+
+/** Text files smaller than this gain little from compression */
+export const MIN_COMPRESSIBLE_BYTES = 2048;
+
+/**
+ * Googlebot crawls the first 2 MB of a supported file type, and each CSS and
+ * JavaScript file the HTML references is fetched separately under the same
+ * limit, applied to the uncompressed data (Google Search Central, "Googlebot",
+ * https://developers.google.com/search/docs/crawling-indexing/googlebot,
+ * re-checked 2026-12-08; image and video crawlers may have other limits).
+ * Read as 2 × 1024 × 1024 bytes.
+ */
+export const GOOGLEBOT_FILE_LIMIT_BYTES = 2 * 1024 * 1024;
+
+/** File types the 2 MB limit applies to: the ones Googlebot itself fetches to render */
+export const GOOGLEBOT_LIMITED_TYPES = new Set(['document', 'stylesheet', 'script']);
+
+/**
+ * Whether a file is text and so worth compressing: stylesheets and scripts by
+ * type, and anything served with a text-like content type (JSON, XML, SVG).
+ */
+export function isTextAsset(asset: AssetInfo): boolean {
+  if (asset.resourceType === 'stylesheet' || asset.resourceType === 'script') return true;
+  const contentType = asset.headers['content-type'] || '';
+  return contentType.startsWith('text/') || /javascript|json|xml|svg/.test(contentType);
+}
+
+/**
+ * Whether the render's network count saw the file. Chrome runs a frame from
+ * another site, and a web worker, as targets of their own, which the
+ * page's DevTools session does not see: their files reach the asset list,
+ * which Playwright fills, with headers but no transfer size and no
+ * protocol, and they are not in the ledger's totals.
+ */
+export function seenByLedger(asset: AssetInfo): boolean {
+  return asset.transferBytes !== undefined || asset.protocol !== undefined;
+}
+
+/** Whether the response was sent with a content encoding */
+export function isCompressed(asset: AssetInfo): boolean {
+  return /gzip|br|deflate|zstd/i.test(asset.headers['content-encoding'] || '');
+}
+
+/**
+ * The file's size after decoding: the browser's count when it reported one,
+ * else `content-length` of a response sent without content encoding (where
+ * the two are the same). Null when neither is known.
+ */
+export function decodedSize(asset: AssetInfo): number | null {
+  if (asset.decodedBytes !== undefined) return asset.decodedBytes;
+  if (isCompressed(asset)) return null;
+  const raw = asset.headers['content-length'];
+  if (!raw) return null;
+  const parsed = parseInt(raw, 10);
+  return Number.isNaN(parsed) ? null : parsed;
+}
+
+function hasDirective(cacheControl: string, name: string): boolean {
+  return new RegExp(`(?:^|,)\\s*${name}\\s*(?:[=,]|$)`, 'i').test(cacheControl);
+}
+
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+
+/**
+ * Read an HTTP-date (RFC 9110 §5.6.7): `Sun, 06 Nov 1994 08:49:37 GMT`, or
+ * one of the two older forms a recipient must still accept,
+ * `Sunday, 06-Nov-94 08:49:37 GMT` and `Sun Nov  6 08:49:37 1994`. Names may
+ * be in any case and the day may have one digit, as some servers send them.
+ * Anything else, such as `0`, `-1` or `3600`, is not a date.
+ *
+ * @param value - The header value
+ * @param now - For the older form's two-digit year: one more than 50 years
+ *   ahead is read as the last century (RFC 9110 §5.6.7)
+ * @returns Milliseconds since the epoch, or null when the value is not an HTTP-date
+ */
+export function parseHttpDate(value: string, now: number = Date.now()): number | null {
+  const text = value.trim();
+  let day: string, month: string, year: number, time: string;
+  let m: RegExpMatchArray | null;
+  if ((m = text.match(/^[a-z]{3}, (\d{1,2}) ([a-z]{3}) (\d{4}) (\d{2}:\d{2}:\d{2}) GMT$/i))) {
+    [, day, month, , time] = m;
+    year = parseInt(m[3], 10);
+  } else if ((m = text.match(/^[a-z]{6,9}, (\d{1,2})-([a-z]{3})-(\d{2}) (\d{2}:\d{2}:\d{2}) GMT$/i))) {
+    [, day, month, , time] = m;
+    const thisYear = new Date(now).getUTCFullYear();
+    year = Math.floor(thisYear / 100) * 100 + parseInt(m[3], 10);
+    if (year > thisYear + 50) year -= 100;
+  } else if ((m = text.match(/^[a-z]{3} ([a-z]{3}) {1,2}(\d{1,2}) (\d{2}:\d{2}:\d{2}) (\d{4})$/i))) {
+    [, month, day, time] = m;
+    year = parseInt(m[4], 10);
+  } else {
+    return null;
+  }
+
+  const monthIndex = MONTHS.indexOf(month.toLowerCase());
+  const dayOfMonth = parseInt(day, 10);
+  const [hour, minute, second] = time.split(':').map((n) => parseInt(n, 10));
+  if (monthIndex < 0 || hour > 23 || minute > 59 || second > 60) return null;
+  // A leap second is read as the second before it
+  const at = Date.UTC(year, monthIndex, dayOfMonth, hour, minute, Math.min(second, 59));
+  // No 31 February: the day must survive the round trip
+  return new Date(at).getUTCDate() === dayOfMonth ? at : null;
+}
+
+/**
+ * How long, in seconds, a browser may reuse the response from its cache
+ * without asking the server again (RFC 9111 §4.2.1): `max-age` when present
+ * (it overrides `Expires`, §5.3), else `Expires` minus `Date` (or minus `now`
+ * when the response carried no valid `Date`). `no-store` and `no-cache` give
+ * 0, an `Expires` that is not an HTTP-date gives 0 (§5.3: already expired),
+ * and -1 means no lifetime was stated at all.
+ *
+ * @param asset - The response's kept headers
+ * @param now - When the render ran, for an `Expires` without a `Date`
+ */
+export function cacheLifetimeSeconds(asset: AssetInfo, now: number = Date.now()): number {
+  const cacheControl = asset.headers['cache-control'] ?? '';
+  if (hasDirective(cacheControl, 'no-store') || hasDirective(cacheControl, 'no-cache')) return 0;
+  const maxAge = cacheControl.match(/(?:^|,)\s*max-age\s*=\s*"?(\d+)"?/i);
+  if (maxAge) return parseInt(maxAge[1], 10);
+  const expires = asset.headers['expires'];
+  if (expires === undefined) return -1;
+  const expiresAt = parseHttpDate(expires, now);
+  if (expiresAt === null) return 0;
+  const dateAt = asset.headers['date'] ? parseHttpDate(asset.headers['date'], now) : null;
+  return Math.max(0, Math.floor((expiresAt - (dateAt ?? now)) / 1000));
+}
+
+/**
+ * Whether a CDN or proxy is told not to keep the response although the
+ * browser may: `Cache-Control: private` in its plain form (RFC 9111
+ * §5.2.2.7). The qualified form (`private="Set-Cookie"`) keeps only the
+ * named fields out of shared caches, and with `no-store` nobody may keep
+ * the response at all, which perf-asset-cache-policy reports instead.
+ */
+export function isPrivateCache(asset: AssetInfo): boolean {
+  const cacheControl = asset.headers['cache-control'] ?? '';
+  return /(?:^|,)\s*private\s*(?:,|$)/i.test(cacheControl) && !hasDirective(cacheControl, 'no-store');
+}
+
+/**
+ * The page's own static files a shared cache may not keep, as
+ * perf-private-static-cache reports them. Other sites' files (a tracking
+ * pixel, an embed) are left out: the site cannot change their headers.
+ *
+ * @param pageUrl - The audited page
+ * @param asset - One of its rows
+ */
+export function isOwnPrivateStaticFile(pageUrl: string, asset: AssetInfo): boolean {
+  return STATIC_TYPES.has(asset.resourceType) && isSuccess(asset) && sameSite(asset.url, pageUrl) && isPrivateCache(asset);
+}
+
+/**
+ * The registrable part of a hostname, approximately: the last two labels, or
+ * the last three under a country code second level such as `co.uk`.
+ */
+function siteOfHost(hostname: string): string {
+  const labels = hostname.toLowerCase().split('.');
+  const n = labels.length;
+  const underCountry = n > 2 && labels[n - 1].length === 2 && /^(co|com|ac|gov|org|net|edu)$/.test(labels[n - 2]);
+  return labels.slice(underCountry ? -3 : -2).join('.');
+}
+
+/** Whether two URLs belong to the same site (scheme ignored), approximately */
+export function sameSite(a: string, b: string): boolean {
+  try {
+    return siteOfHost(new URL(a).hostname) === siteOfHost(new URL(b).hostname);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * An origin serving this many of the page's own static files over HTTP/1.x
+ * is worth moving to HTTP/2 or HTTP/3, which carry them all on one
+ * connection. The count, and leaving out localhost and other sites' files,
+ * follow Chrome DevTools' "Modern HTTP" performance insight
+ * (devtools-frontend, front_end/models/trace/insights/ModernHTTP.ts).
+ */
+export const MIN_HTTP1_FILES_PER_ORIGIN = 6;
+
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+
+export function isHttp1(protocol: string | undefined): boolean {
+  return protocol === 'http/1.1' || protocol === 'http/1.0';
+}
+
+/** The page's own static files whose protocol the render reported */
+export function ownStaticFiles(pageUrl: string, assets: AssetInfo[]): AssetInfo[] {
+  return assets.filter((a) => STATIC_TYPES.has(a.resourceType) && a.protocol !== undefined && sameSite(a.url, pageUrl));
+}
+
+/**
+ * The origins `perf-http2` reports: each serves the page
+ * `MIN_HTTP1_FILES_PER_ORIGIN` or more of its own static files over HTTP/1.x
+ * and is not a local host. Mapped to how many files each served.
+ *
+ * @param pageUrl - The audited page, to tell its own files from other sites'
+ * @param assets - The page's rows
+ */
+export function slowHttp1Origins(pageUrl: string, assets: AssetInfo[]): Map<string, number> {
+  const byOrigin = new Map<string, number>();
+  for (const asset of ownStaticFiles(pageUrl, assets)) {
+    if (!isHttp1(asset.protocol)) continue;
+    const url = new URL(asset.url);
+    if (LOCAL_HOSTS.has(url.hostname)) continue;
+    byOrigin.set(url.origin, (byOrigin.get(url.origin) ?? 0) + 1);
+  }
+  for (const [origin, count] of byOrigin) {
+    if (count < MIN_HTTP1_FILES_PER_ORIGIN) byOrigin.delete(origin);
+  }
+  return byOrigin;
+}
+
+/**
+ * What a rule reading the ledger's rows says about the rows past the cap:
+ * they were counted, not inspected, so a pass covers only the rest.
+ *
+ * @param ledger - The page's ledger, when the render reported one
+ * @returns A message suffix and a details field, both empty when nothing was left out
+ */
+export function uninspectedRows(ledger: ResourceLedger | undefined): {
+  suffix: string;
+  details: { rowsNotInspected?: number };
+} {
+  if (!ledger || ledger.droppedRows === 0) return { suffix: '', details: {} };
+  return {
+    suffix: ` among the first ${ledger.rows} resources (${ledger.droppedRows} more were counted, not inspected)`,
+    details: { rowsNotInspected: ledger.droppedRows },
+  };
+}
+
+// --- The stored summary -------------------------------------------------
+
+/** URLs in the stored summary are cut to this many characters */
+export const STORED_URL_CHARS = 512;
+
+/** The stored summary stays under this many bytes of JSON, inside the 1 MiB extras section cap */
+export const RESOURCE_SUMMARY_BUDGET_BYTES = 900_000;
+
+/** A 2xx response: a file was delivered, not a redirect hop or an error page */
+export function isSuccess(asset: AssetInfo): boolean {
+  return asset.statusCode >= 200 && asset.statusCode < 300;
+}
+
+/** Why a file is listed in the stored summary */
+export type ResourceFlag =
+  | 'error-status'
+  | 'redirected'
+  | 'over-2mb'
+  | 'uncompressed'
+  | 'short-cache'
+  | 'private-cache'
+  | 'http1';
+
+/** The page a file was loaded by, for the flags that depend on it */
+export interface FlagPage {
+  url: string;
+  /** The page's origins `perf-http2` reports (`slowHttp1Origins`) */
+  slowOrigins?: ReadonlySet<string>;
+}
+
+/**
+ * What the resource rules would report about one file.
+ *
+ * @param asset - One row of the page's ledger
+ * @param page - The page that loaded it
+ * @param now - When the render ran
+ */
+export function resourceFlags(asset: AssetInfo, page: FlagPage, now?: number): ResourceFlag[] {
+  const flags: ResourceFlag[] = [];
+  if (asset.statusCode >= 400) flags.push('error-status');
+  // As the redirect rules report: a chain of two hops or more, or a loop
+  if (asset.redirectLoop || asset.redirectChain.length >= 2) flags.push('redirected');
+  const size = decodedSize(asset);
+  if (isSuccess(asset)) {
+    // As perf-download-weight judges: delivered files the network count saw
+    if (GOOGLEBOT_LIMITED_TYPES.has(asset.resourceType) && seenByLedger(asset) && size !== null && size > GOOGLEBOT_FILE_LIMIT_BYTES) {
+      flags.push('over-2mb');
+    }
+    if (isTextAsset(asset) && !isCompressed(asset) && size !== null && size > MIN_COMPRESSIBLE_BYTES) {
+      flags.push('uncompressed');
+    }
+    if (STATIC_TYPES.has(asset.resourceType)) {
+      if (cacheLifetimeSeconds(asset, now) < MIN_CACHE_LIFETIME_SECONDS) flags.push('short-cache');
+    }
+  }
+  if (isOwnPrivateStaticFile(page.url, asset)) flags.push('private-cache');
+  // One of the files perf-http2 counted against an origin it reports
+  if (STATIC_TYPES.has(asset.resourceType) && isHttp1(asset.protocol) && page.slowOrigins?.has(originOf(asset.url))) flags.push('http1');
+  return flags;
+}
+
+function originOf(url: string): string {
+  try {
+    return new URL(url).origin;
+  } catch {
+    return '';
+  }
+}
+
+/** One page's render, as the summary reads it */
+export interface ResourcePage {
+  url: string;
+  ledger?: ResourceLedger;
+  assets?: AssetInfo[];
+}
+
+/** One page's totals in the stored summary */
+export interface StoredPageResources extends ResourceTypeTotals {
+  url: string;
+  failedRequests: number;
+  /** Rows past the per-page cap, counted in the totals but not flagged */
+  droppedRows: number;
+}
+
+/** One flagged file in the stored summary, listed once however many pages load it */
+export interface StoredFlaggedResource {
+  url: string;
+  type: string;
+  status: number;
+  transferBytes?: number;
+  decodedBytes?: number;
+  protocol?: string;
+  flags: ResourceFlag[];
+  /** Pages that loaded it, and the first of them */
+  pages: number;
+  firstPage: string;
+}
+
+/**
+ * The audit's resource summary, as stored in `extras.resources`: audit-wide
+ * totals first, then each page's totals, then flagged files, until the byte
+ * budget is spent. What did not fit is counted, never silently lost.
+ */
+export interface StoredResources {
+  /** Pages whose render reported a ledger */
+  pages: number;
+  totals: ResourceTypeTotals;
+  byType: Record<string, ResourceTypeTotals>;
+  failedRequests: number;
+  pageTotals: StoredPageResources[];
+  flagged: StoredFlaggedResource[];
+  /**
+   * Page rows left out, and flagged files left out (each file once, however
+   * many pages loaded it)
+   */
+  dropped: { pageTotals: number; flagged: number };
+  budgetBytes: number;
+}
+
+function cut(url: string): string {
+  return url.length > STORED_URL_CHARS ? url.slice(0, STORED_URL_CHARS) : url;
+}
+
+function jsonBytes(value: unknown): number {
+  return Buffer.byteLength(JSON.stringify(value), 'utf8');
+}
+
+function addTotals(into: ResourceTypeTotals, from: ResourceTypeTotals): void {
+  into.requests += from.requests;
+  into.transferBytes += from.transferBytes;
+  into.decodedBytes += from.decodedBytes;
+}
+
+/**
+ * Build the stored summary of every page's ledger, within a byte budget.
+ *
+ * Flagged files are collected by URL so a stylesheet every page loads is one
+ * entry; once the budget is spent, files not yet listed are only counted, so
+ * memory stays bounded however many pages the crawl had.
+ *
+ * @param pages - Each audited page with its render's ledger and rows
+ * @param options.budgetBytes - Serialized size the summary must stay under
+ * @param options.now - When the run started, for cache lifetimes
+ * @returns The summary, or undefined when no page reported a ledger
+ */
+export function summarizeResources(
+  pages: Iterable<ResourcePage>,
+  options: { budgetBytes?: number; now?: number } = {}
+): StoredResources | undefined {
+  const budgetBytes = options.budgetBytes ?? RESOURCE_SUMMARY_BUDGET_BYTES;
+  const measured = [...pages].filter((page): page is ResourcePage & { ledger: ResourceLedger } => page.ledger !== undefined);
+  if (measured.length === 0) return undefined;
+
+  const summary: StoredResources = {
+    pages: measured.length,
+    totals: { requests: 0, transferBytes: 0, decodedBytes: 0 },
+    byType: {},
+    failedRequests: 0,
+    pageTotals: [],
+    flagged: [],
+    dropped: { pageTotals: 0, flagged: 0 },
+    budgetBytes,
+  };
+  for (const { ledger } of measured) {
+    addTotals(summary.totals, ledger.totals);
+    summary.failedRequests += ledger.failedRequests;
+    for (const [type, totals] of Object.entries(ledger.byType)) {
+      addTotals((summary.byType[type] ??= { requests: 0, transferBytes: 0, decodedBytes: 0 }), totals);
+    }
+  }
+
+  // Room left once the fixed part is written; the drop counts are written as
+  // the largest numbers they could be, so filling in the real ones never
+  // pushes the summary over
+  const reserve = jsonBytes({ pageTotals: measured.length, flagged: Number.MAX_SAFE_INTEGER });
+  let used = jsonBytes(summary) + reserve;
+
+  for (const page of measured) {
+    const row: StoredPageResources = {
+      url: cut(page.url),
+      ...page.ledger.totals,
+      failedRequests: page.ledger.failedRequests,
+      droppedRows: page.ledger.droppedRows,
+    };
+    const size = jsonBytes(row) + 1;
+    if (used + size > budgetBytes) {
+      summary.dropped.pageTotals++;
+      continue;
+    }
+    summary.pageTotals.push(row);
+    used += size;
+  }
+
+  // Each file is judged once: its stored entry, or null when it has no flag
+  // or did not fit, so a file many pages load is counted once either way
+  const byUrl = new Map<string, StoredFlaggedResource | null>();
+  for (const page of measured) {
+    // Judged per page, as perf-http2 judges it; a file many pages load takes
+    // the verdict of the first page that loaded it
+    const slowOrigins = new Set(slowHttp1Origins(page.url, page.assets ?? []).keys());
+    // A page can list one file twice (a preload, then its use): count the page once
+    const onThisPage = new Set<string>();
+    for (const asset of page.assets ?? []) {
+      if (onThisPage.has(asset.url)) continue;
+      onThisPage.add(asset.url);
+      const known = byUrl.get(asset.url);
+      if (known) known.pages++;
+      if (known !== undefined) continue;
+      const flags = resourceFlags(asset, { url: page.url, slowOrigins }, options.now);
+      if (flags.length === 0) {
+        byUrl.set(asset.url, null);
+        continue;
+      }
+      const entry: StoredFlaggedResource = {
+        url: cut(asset.url),
+        type: asset.resourceType,
+        status: asset.statusCode,
+        ...(asset.transferBytes !== undefined && { transferBytes: asset.transferBytes }),
+        ...(asset.decodedBytes !== undefined && { decodedBytes: asset.decodedBytes }),
+        ...(asset.protocol && { protocol: asset.protocol }),
+        flags,
+        pages: 1,
+        firstPage: cut(page.url),
+      };
+      // Page counts can grow after an entry is written: leave room for them
+      const size = jsonBytes(entry) + 1 + String(measured.length).length;
+      if (used + size > budgetBytes) {
+        summary.dropped.flagged++;
+        byUrl.set(asset.url, null);
+        continue;
+      }
+      byUrl.set(asset.url, entry);
+      summary.flagged.push(entry);
+      used += size;
+    }
+  }
+  return summary;
+}

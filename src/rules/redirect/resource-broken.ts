@@ -1,4 +1,5 @@
 import type { AuditContext } from '../../types.js';
+import { uninspectedRows } from '../../site/resources.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
 
 const MAX_LISTED = 20;
@@ -24,8 +25,10 @@ export const resourceBrokenRedirectRule = defineRule({
     const broken = redirected.filter((asset) => asset.statusCode >= 400);
 
     if (broken.length === 0) {
-      return pass('redirect-resource-broken', 'No redirected resources resolve to a broken (4xx/5xx) response', {
+      const uninspected = uninspectedRows(context.resourceLedger);
+      return pass('redirect-resource-broken', `No redirected resources resolve to a broken (4xx/5xx) response${uninspected.suffix}`, {
         assetsChecked: assets.length,
+        ...uninspected.details,
         redirectedCount: redirected.length,
       });
     }

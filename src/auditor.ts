@@ -40,6 +40,7 @@ import { pinEntryRedirects } from './net/fetch.js';
 import { policyForTarget, runWithNetPolicy, type NetMode } from './net/policy.js';
 import { UrlService, type StatusCache } from './net/url-service.js';
 import { computeLinkScores, linkScoreSummary } from './site/link-score.js';
+import { summarizeResources } from './site/resources.js';
 import { CustomRunner, type CustomResults } from './custom/custom-checks.js';
 import type { CustomConfig } from './config/schema.js';
 import { LinkCache } from './storage/link-cache.js';
@@ -694,6 +695,11 @@ export class Auditor {
     );
     if (this.externalLinksReport) result.extras = { ...result.extras, externalLinks: this.externalLinksReport };
     if (!this.custom.empty) result.extras = { ...result.extras, custom: this.custom.results() };
+    const resources = summarizeResources(
+      [{ url: stripUserinfo(url), ledger: context.resourceLedger, assets: context.assets }],
+      { now: this.runStartedAt }
+    );
+    if (resources) result.extras = { ...result.extras, resources };
     return applyScoreCaps(result, pageCaps(readPageFacts(context), { staging: this.options.staging }));
   }
 
@@ -862,6 +868,10 @@ export class Auditor {
     built.completionState = gaps ? 'completed-with-gaps' : 'completed';
     // A metric, not a rule: shown in reports, changes no score
     const linkScores = computeLinkScores(site);
+    const resources = summarizeResources(
+      crawledPages.map((page) => ({ url: stripUserinfo(page.url), ledger: page.context?.resourceLedger, assets: page.context?.assets })),
+      { now: this.runStartedAt }
+    );
     built.extras = {
       ...built.extras,
       ...(linkScores.size > 0 && {
@@ -870,6 +880,7 @@ export class Auditor {
       }),
       ...(this.externalLinksReport && { externalLinks: this.externalLinksReport }),
       ...(!this.custom.empty && { custom: this.custom.results() }),
+      ...(resources && { resources }),
       crawl: {
         rateLimitedPages: coverage.rateLimited,
         rateLimitedHosts: report.rateLimitedHosts,

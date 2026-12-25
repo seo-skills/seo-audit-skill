@@ -180,6 +180,15 @@ function summarize(outcome: RunOutcome) {
       },
     }),
     ...(result.scoreCap && { scoreCap: result.scoreCap }),
+    ...(result.extras?.resources && {
+      resources: {
+        requests: result.extras.resources.totals.requests,
+        transferBytes: result.extras.resources.totals.transferBytes,
+        failedRequests: result.extras.resources.failedRequests,
+        flaggedFiles: result.extras.resources.flagged.length,
+        ...(result.extras.resources.dropped.flagged > 0 && { flaggedNotListed: result.extras.resources.dropped.flagged }),
+      },
+    }),
     topFindings: scored.slice(0, 10).map((f) => ({
       ruleId: f.ruleId,
       status: f.status,

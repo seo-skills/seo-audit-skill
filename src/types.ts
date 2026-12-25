@@ -3,6 +3,7 @@ import type { RobotsSnapshot, RobotsTxtOutcome } from './crawler/robots.js';
 import type { UrlService } from './net/url-service.js';
 import type { ExternalLinkCheck, ExternalLinksExtras } from './site/external-links.js';
 import type { CodeCoverage } from './render/coverage.js';
+import type { StoredResources } from './site/resources.js';
 import type { LinkScoreSummary } from './site/link-score.js';
 import type { CustomResults } from './custom/custom-checks.js';
 
@@ -414,11 +415,13 @@ export interface RenderDiagnostics {
 }
 
 /**
- * Per-subresource response data captured during a Playwright render.
+ * One subresource a render requested: a row of the page's resource ledger.
  *
  * Rules otherwise see only the page's own response (`context.headers`); this
  * carries the same kind of facts for each CSS/JS/image/font the render loaded.
- * The page's main document is not included — it is not an asset.
+ * The page's main document is not included — it is not an asset. Requests
+ * that got no response at all are counted in `ResourceLedger.failedRequests`
+ * and listed in `RenderDiagnostics.failedRequests`.
  */
 export interface AssetInfo {
   /** Final URL after redirects */
@@ -428,9 +431,9 @@ export interface AssetInfo {
   /** Final HTTP status */
   statusCode: number;
   /**
-   * Response headers, lowercased keys. Only cache/encoding/length/type-relevant
-   * ones are kept (cache-control, content-encoding, content-length,
-   * content-type, expires, age, etag) to bound memory on asset-heavy pages.
+   * Response headers, lowercased keys. Only the cache, encoding, length and
+   * type facts rules read are kept (cache-control, content-encoding,
+   * content-length, content-type, expires, date, age, etag).
    */
   headers: Record<string, string>;
   /** Redirect chain statuses if the request was redirected (empty array otherwise) */
@@ -438,14 +441,57 @@ export interface AssetInfo {
   /** True when the request looped back to a URL already in its own chain */
   redirectLoop: boolean;
   /**
-   * Transfer size in bytes when known (encoded body size).
-   *
-   * Currently never populated: Playwright exposes no transfer-size metric on a
-   * completed response without fetching the body again (`response.body()`), and
-   * double-fetching every subresource would distort the very page load being
-   * measured. Rules should fall back to the `content-length` header when present.
+   * Bytes received for the response, headers included, as the browser's
+   * network layer counted them. 0 when the browser answered from its own
+   * cache. Absent when the render engine does not report it.
    */
   transferBytes?: number;
+  /**
+   * Size of the body after content decoding (gzip, br), in bytes, as the
+   * browser's network layer counted it. Absent when unknown.
+   */
+  decodedBytes?: number;
+  /** Protocol the response arrived over: 'http/1.1', 'h2', 'h3' */
+  protocol?: string;
+}
+
+/** Requests and bytes of one kind of resource in a render */
+export interface ResourceTypeTotals {
+  requests: number;
+  /** Bytes received, headers included */
+  transferBytes: number;
+  /** Bytes after decoding, for the requests whose decoded size was reported */
+  decodedBytes: number;
+}
+
+/**
+ * The whole render's requests, counted before the per-page row cap: every
+ * request the page made adds to these totals even when its row was not kept.
+ * Requests made inside a frame from another site or by a web worker are not
+ * seen, and their rows carry no sizes or protocol.
+ */
+export interface ResourceLedger {
+  /** Every request of the render, the page's own document included */
+  totals: ResourceTypeTotals;
+  /** The same totals by resource type ('document', 'script', 'stylesheet', 'image', 'font', …) */
+  byType: Record<string, ResourceTypeTotals>;
+  /**
+   * Subresource requests that got no response or an error status (400+),
+   * leaving out the browser's own request for `/favicon.ico`
+   */
+  failedRequests: number;
+  /**
+   * Every origin (`scheme://host[:port]`) the render started a request to,
+   * redirect hops included, up to a cap
+   */
+  origins: string[];
+  /** More origins were reached than `origins` holds */
+  originsTruncated?: boolean;
+  /** The page's own document as the render received it */
+  document?: { url: string; transferBytes?: number; decodedBytes?: number; protocol?: string };
+  /** Subresource rows kept in `assets` and rows left out past the cap */
+  rows: number;
+  droppedRows: number;
 }
 
 /**
@@ -815,6 +861,12 @@ export interface AuditContext {
    * (status, cache headers, redirect chains). Present only when a render ran.
    */
   assets?: AssetInfo[];
+  /**
+   * Totals of every request the render made, counted before the row cap on
+   * `assets`, and the origins it reached. Present only when a render ran and
+   * its engine reports network facts (not the desktop app's renderer).
+   */
+  resourceLedger?: ResourceLedger;
 
   // --- Mobile parity (optional, requires a second render at a mobile viewport) ---
 
@@ -1148,8 +1200,11 @@ export interface PageSnapshot {
  * shift, and the measured readings of the LCP, phone-layout and axe group
  * rules. (`CoreWebVitals.lcpParts`, `lcpResourceUrl`, `lcpNode` and
  * `clsShift` carry them on the audit context; `AuditResult` has no `cwv`.)
+ * 8 added what a render downloaded: `AssetInfo.transferBytes`, `decodedBytes`
+ * and `protocol`, `extras.resources`, and the details of the rules that read
+ * them.
  */
-export const AUDIT_SCHEMA_VERSION = 7;
+export const AUDIT_SCHEMA_VERSION = 8;
 
 /**
  * The options an audit actually ran with.
@@ -1373,6 +1428,8 @@ export interface AuditExtras {
   linkScoreSummary?: LinkScoreSummary;
   /** Results of `[[custom.search]]` and `[[custom.extract]]` */
   custom?: CustomResults;
+  /** What the render downloaded: totals, per-page totals and flagged files (render runs only) */
+  resources?: StoredResources;
   /** A section that exceeded its size cap, replaced by this marker */
   [section: string]: unknown;
 }

@@ -51,6 +51,12 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
     'Put the LCP image in the HTML as an <img> (or preload it with <link rel="preload" as="image">), never lazy-load it, and give it fetchpriority="high"',
   'perf-lcp-subparts':
     'Work on the part named: a slow server for time to first byte; an image found late (put it in the HTML or preload it) for load delay; a large file (resize, compress, serve from a CDN) for load time; render-blocking CSS or scripts for render delay',
+  'perf-download-weight':
+    'Cut what the page downloads: compress and resize images, split or drop unused JavaScript, and keep the HTML and each script or stylesheet under 2 MB decoded so Googlebot reads all of it',
+  'perf-private-static-cache':
+    'Drop "private" from the Cache-Control of files that are the same for every visitor, and send them with "public, max-age=..." so a CDN can serve them',
+  'perf-preconnect-unused':
+    'Remove the preconnect hint for each origin named, or point it at an origin the page loads from early; check the crossorigin attribute matches how the files are fetched',
   'perf-cls-unsized-image':
     'Add width and height attributes, or a CSS aspect-ratio, to the image named, so its space is held before it loads',
   'perf-text-compression': 'Enable gzip or Brotli compression on the server for text-based responses (HTML, CSS, JS)',
@@ -63,7 +69,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'perf-page-weight': 'Reduce total page weight below 3MB; compress images, minify code, lazy-load resources',
   'perf-js-file-size': 'Split large JavaScript bundles; use code splitting and tree shaking to reduce individual file sizes',
   'perf-video-for-animations': 'Replace large animated GIFs with MP4/WebM video for 80-90% smaller file sizes',
-  'perf-asset-cache-policy': 'Set Cache-Control max-age of at least 1 hour on static assets (CSS, JS, images, fonts)',
+  'perf-asset-cache-policy': 'Set Cache-Control max-age (or an Expires date) of at least 1 hour on static assets (CSS, JS, images, fonts)',
   'perf-asset-compression': 'Serve text assets over 2KB (CSS, JS, JSON, SVG) with gzip or Brotli compression',
   'perf-image-encoding': 'Replace BMP/TIFF images with WebP or AVIF; compress images transferred at over 100KB',
   'perf-legacy-javascript': 'Drop legacy polyfills and ES5 transpiler runtimes modern browsers do not need; ship modern syntax',

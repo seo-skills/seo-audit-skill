@@ -34,6 +34,9 @@ function describe(request: FailedRequestInfo): string {
  *
  * A 404 on a script is invisible to a static HTML audit: the tag is present
  * and well-formed, and only a real fetch reveals that nothing came back.
+ *
+ * The listed failures stop at a cap; when the render reported a resource
+ * ledger, its count of every failed request is given beside them.
  */
 export const failedRequestsRule = defineRule({
   id: 'js-failed-requests',
@@ -58,8 +61,12 @@ export const failedRequestsRule = defineRule({
       INDEXING_CRITICAL_TYPES.has(request.resourceType)
     );
 
+    // The list is capped; the ledger counts every request
+    const total = context.resourceLedger?.failedRequests;
+    const beyondList = total !== undefined && total > failures.length ? total : undefined;
     const details = {
       failedCount: failures.length,
+      ...(beyondList !== undefined && { totalFailedRequests: beyondList }),
       indexingCriticalCount: critical.length,
       byResourceType: countByType(failures),
       failures: failures.slice(0, 10).map(describe),
@@ -83,7 +90,7 @@ export const failedRequestsRule = defineRule({
 
     return warn(
       'js-failed-requests',
-      `${failures.length} non-critical resource request(s) failed while rendering: ${describe(failures[0])}`,
+      `${beyondList ?? failures.length} non-critical resource request(s) failed while rendering: ${describe(failures[0])}`,
       details
     );
   },

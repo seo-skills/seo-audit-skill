@@ -386,7 +386,13 @@ drive a synthetic interaction, so the desktop build reports `mobileParity` and
 `simulateInteraction` as unavailable and the form hides both, rather than
 offering settings that would do nothing. It does not collect script and
 stylesheet coverage yet (`codeCoverage: false`), so `perf-unused-js` and
-`perf-unused-css` are not measured in the desktop app. With no mobile render,
+`perf-unused-css` are not measured in the desktop app. Nor does its window
+report the files a page loaded, or what each request transferred, decoded or
+arrived over, so the desktop app stores no `extras.resources`, `perf-http2`
+reads the `alt-svc` header, `perf-minify-js` and `perf-minify-css` judge
+inline code only (external files are not checked), and
+`perf-download-weight`, `perf-private-static-cache` and
+`perf-preconnect-unused` are not measured (`unsupported`). With no mobile render,
 the phone-layout probes never run either, so `mobile-font-size`,
 `mobile-horizontal-scroll` and `a11y-touch-targets` keep their source checks
 (touch targets use axe's `target-size` on the desktop render).
@@ -441,7 +447,7 @@ without failing the rebuild, since only Electron needs the signature.
 |---|---|---|
 | Shared `AuditSession` and queries | One run model and one history for every surface | One audit at a time; the desktop app has no retry save or unsaved export yet |
 | `ui/` shared with the web dashboard | One UI to build and fix | Every UI change has to be checked in two hosts |
-| Hidden `BrowserWindow` instead of Playwright | No Chromium binary for Gatekeeper to block | No mobile parity, no simulated interaction, no unused-code coverage yet |
+| Hidden `BrowserWindow` instead of Playwright | No Chromium binary for Gatekeeper to block | No mobile parity, no simulated interaction, no unused-code coverage or request sizes yet |
 | One `better-sqlite3` build in the checkout | A plain `npm install` works for the CLI | A rebuild on every switch between the CLI and the app |
 | Re-sign after every rebuild | No guessing which artifact is bad | A macOS-only step, and a dependency on `codesign` |
 | Preload emitted as an ES module, following the package's `"type": "module"` | No separate CommonJS build for one file | The app window runs with `sandbox: false` |

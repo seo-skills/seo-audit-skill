@@ -90,7 +90,7 @@ export const markdownPageRule = defineRule({
       if (sample.size >= maxPages && !sample.has(site.normalize(context.url))) {
         return notMeasured(
           'geo-markdown-page',
-          `Not asked: this crawl asks its ${maxPages} pages nearest the start page for Markdown (max_pages)`,
+          `Not asked: this crawl asks its ${maxPages} pages nearest the start page for Markdown. Raise this rule's max_pages option in seomator.toml to ask more`,
           { maxPages },
           'could-not-verify'
         );

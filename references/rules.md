@@ -2,7 +2,7 @@
 
 <!-- Updated: 2026-09-01 -->
 
-SEOmator ships **398 rules across 20 weighted categories**. Category weights
+SEOmator ships **415 rules across 20 weighted categories**. Category weights
 sum to exactly 100. Each rule returns `pass` (100), `warn` (50), or `fail` (0);
 the category score is the average of its rule results weighted by each rule's
 declared `weight`, and the overall score is the weighted average of category
@@ -16,23 +16,23 @@ neither side of the average.
 
 | Category ID | Name | Weight | Rules | Covers |
 |-------------|------|--------|-------|--------|
-| `core` | Core | 11% | 27 | Title, meta description, canonical, viewport, favicon, H1, lang |
-| `perf` | Performance | 10% | 30 | LCP, INP, CLS, TTFB, FCP, render-blocking resources, compression |
-| `links` | Links | 8% | 27 | Broken links, anchor text, internal linking, nofollow; click depth and inbound links need `--crawl` |
-| `images` | Images | 8% | 15 | Alt text, dimensions, lazy loading, WebP/AVIF, srcset, file size |
+| `core` | Core | 11% | 28 | Title, meta description, canonical, viewport, favicon, H1, lang |
+| `perf` | Performance | 10% | 36 | LCP, INP, CLS, TTFB, FCP, render-blocking resources, compression |
+| `links` | Links | 8% | 30 | Broken links, anchor text, internal linking, nofollow; click depth and inbound links need `--crawl` |
+| `images` | Images | 8% | 16 | Alt text, dimensions, lazy loading, WebP/AVIF, srcset, file size |
 | `security` | Security | 8% | 26 | HTTPS, HSTS, CSP, X-Frame-Options, mixed content, SSL, leaked secrets, cookie flags |
 | `technical` | Technical SEO | 7% | 19 | robots.txt, sitemap, URL hygiene, www redirect, custom 404 |
-| `crawl` | Crawlability | 5% | 39 | noindex, robots directives, sitemap coverage, lastmod quality, redirect chains |
-| `schema` | Structured Data | 5% | 19 | JSON-LD presence/validity, required fields, deprecated types |
+| `crawl` | Crawlability | 5% | 41 | noindex, robots directives, sitemap coverage, lastmod quality, redirect chains |
+| `schema` | Structured Data | 5% | 20 | JSON-LD presence/validity, required fields, deprecated types |
 | `content` | Content | 5% | 27 | Word count, thin content, readability, duplicate content |
 | `js` | JavaScript Rendering | 5% | 17 | CSR vs SSR, rendered-DOM diff, JS-dependent content, console errors, failed requests |
 | `a11y` | Accessibility | 7% | 46 | ARIA, contrast, form labels, skip links, focus management |
-| `social` | Social | 3% | 13 | Open Graph, Twitter Card, og:image validity |
+| `social` | Social | 3% | 14 | Open Graph, Twitter Card, og:image validity |
 | `eeat` | E-E-A-T | 3% | 16 | Author bylines, dates, about/contact pages, external citations |
-| `url` | URL Structure | 3% | 14 | Lowercase, hyphens, length, parameters, trailing slash |
+| `url` | URL Structure | 3% | 15 | Lowercase, hyphens, length, parameters, trailing slash |
 | `redirect` | Redirects | 3% | 11 | Chains, loops, 302-vs-301, meta refresh |
 | `mobile` | Mobile | 2% | 13 | Viewport, font sizes, tap spacing, mobile-first parity (content, title, canonical, structured data, links) |
-| `i18n` | Internationalization | 2% | 13 | hreflang validity, x-default, lang attributes |
+| `i18n` | Internationalization | 2% | 14 | hreflang validity, x-default, lang attributes |
 | `htmlval` | HTML Validation | 2% | 12 | Duplicate IDs, deprecated tags, DOCTYPE, encoding |
 | `geo` | AI/GEO Readiness | 2% | 13 | AI crawler access, llms.txt, citability structure |
 | `legal` | Legal Compliance | 1% | 1 | Privacy policy presence |

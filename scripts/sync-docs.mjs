@@ -55,6 +55,9 @@ const rewrites = [
   // "**316 rules** across **20 categories**", "**316 rules** in **20 categories**"
   [/\*\*\d+ rules\*\* (across|in) \*\*\d+ categories\*\*/g,
     `**${ruleCount} rules** $1 **${categoryCount} categories**`],
+  // "**398 rules across 20 weighted categories**" in references/rules.md
+  [/\*\*\d+ rules across \d+ weighted categories\*\*/g,
+    `**${ruleCount} rules across ${categoryCount} weighted categories**`],
   // "for all 316 rules", and "All 148 rules" at the start of a cell or
   // sentence — the case-sensitive version of this pattern walked straight past
   // three docs that capitalise it.
@@ -118,6 +121,11 @@ const targets = [
   { file: 'docs/WEB-DASHBOARD.md', rules: rewrites },
   { file: 'docs/ELECTRON-APP.md', rules: rewrites },
   { file: 'docs/STORAGE-ARCHITECTURE.md', rules: rewrites },
+  // Shipped with the skill, and both copies said 398 while the registry held 415
+  { file: 'references/rules.md', rules: rewrites },
+  { file: 'skill/references/rules.md', rules: rewrites },
+  // The one-line description npm shows
+  { file: 'package.json', rules: rewrites },
 ];
 
 const changed = [];
@@ -173,6 +181,29 @@ for (const file of ['SKILL.md', 'skill/SKILL.md', 'README.md', 'docs/SEO-AUDIT-R
     // Legal Compliance holds a single rule and reads "(1 rule)".
     const noun = live === 1 ? 'rule' : 'rules';
     return `${open}${label}${close ?? ''} (${live} ${noun})`;
+  });
+
+  if (after !== before) {
+    if (!changed.includes(file)) changed.push(file);
+    if (!checkOnly) writeFileSync(path, after, 'utf8');
+  }
+}
+
+/** "| `core` | Core | 11% | 28 | …" in the skill's rules reference */
+const CATEGORY_ROW = /^\| `([a-z0-9]+)` \| [^|]+ \| \d+% \| \d+ \|/gm;
+
+for (const file of ['references/rules.md', 'skill/references/rules.md']) {
+  const path = join(root, file);
+  if (!existsSync(path)) continue;
+
+  const before = readFileSync(path, 'utf8');
+  const after = before.replace(CATEGORY_ROW, (whole, id) => {
+    const category = categories.find((c) => c.id === id);
+    if (!category) {
+      unresolvedLabels.push({ file, label: id });
+      return whole;
+    }
+    return `| \`${id}\` | ${category.name} | ${category.weight}% | ${liveByCategoryId.get(id)} |`;
   });
 
   if (after !== before) {

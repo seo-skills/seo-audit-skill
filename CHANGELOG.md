@@ -244,6 +244,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A page that never lets its render finish no longer holds the audit.** A
+  render had a time limit for opening the page and none after it, so one page
+  whose script never yields, or whose tab crashed while it was being read,
+  stopped a whole crawl for good. Each page's render now has one limit for
+  all of its steps, `[crawler] render_timeout_ms` (default 60 s, and never
+  less than `timeout_ms` plus 10 s). A page over it has its tab closed and
+  is scored from its HTML; its render checks are not measured
+  (`could-not-verify`) and say which step was cut off. The crawl goes on. A
+  browser whose tab will not close is replaced once the other pages in it are
+  done. The coverage line names the pages whose render did not finish, for
+  this or any other reason (`Render: 2 pages not measured, 1 stopped at the
+  time limit (...)`), and the JSON, the stored audit and MCP carry them as
+  `coverage.notRendered`, `renderTimeLimited` and `notRenderedSample`.
 - **A large crawl no longer runs out of memory holding every page.** A crawl
   kept each page's parsed document until scoring ended, about 7 MB for a
   400 KB page, so 1,800 such pages needed 14 GB. Once the crawl has read a

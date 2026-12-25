@@ -210,7 +210,7 @@ export const MAX_EXTRAS_SECTION_BYTES = 1024 * 1024;
 /**
  * The coverage notes a crawl adds to its counts: redirect loops, redirects
  * off the host, URLs robots.txt kept out, link forms checked, a robots.txt
- * that could not be read, and final URLs.
+ * that could not be read, pages whose render did not finish, and final URLs.
  * Every URL is stored without credentials.
  */
 function storedCoverageDetail(coverage: AuditResult['coverage']): Record<string, unknown> | undefined {
@@ -234,6 +234,11 @@ function storedCoverageDetail(coverage: AuditResult['coverage']): Record<string,
     detail['sitemapChecked'] = coverage.sitemapChecked ?? 0;
     detail['sitemapCap'] = coverage.sitemapCap ?? coverage.sitemapEligible;
     detail['sitemapNotChecked'] = coverage.sitemapNotChecked ?? 0;
+  }
+  if (coverage.notRendered) {
+    detail['notRendered'] = coverage.notRendered;
+    detail['renderTimeLimited'] = coverage.renderTimeLimited ?? 0;
+    detail['notRenderedSample'] = (coverage.notRenderedSample ?? []).map(({ url, problem }) => ({ url: stripUserinfo(url), problem }));
   }
   if (coverage.robotsTxtProblem) {
     detail['robotsTxtProblem'] = { url: stripUserinfo(coverage.robotsTxtProblem.url), problem: coverage.robotsTxtProblem.problem };

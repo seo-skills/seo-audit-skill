@@ -17,6 +17,7 @@ import { isNoindex, isNofollow, isPaginatedPage, readCanonical } from '../indexa
 import { shingleText } from '../site/near-duplicates.js';
 import { bodyText as visibleBodyText } from '../rules/content/utils/visible-text.js';
 import type { CodeCoverage } from '../render/coverage.js';
+import type { RenderProblem } from '../render/time-limit.js';
 import { parkPage } from './park.js';
 import { OldGenerationWatch, processOldGenerationLimit } from './heap.js';
 
@@ -70,6 +71,8 @@ export interface PageRenderResult {
   probes?: Record<string, unknown>;
   /** How much of each script and stylesheet the load used */
   coverage?: CodeCoverage;
+  /** Why there is no render, when it did not finish; the rest is then empty */
+  problem?: RenderProblem;
 }
 
 /**
@@ -87,6 +90,7 @@ export function applyRender(context: AuditContext, render: PageRenderResult): vo
   if (render.resourceLedger) context.resourceLedger = render.resourceLedger;
   if (render.probes) context.probes = render.probes;
   if (render.coverage) context.coverage = render.coverage;
+  if (render.problem) context.renderProblem = render.problem;
 }
 
 /**

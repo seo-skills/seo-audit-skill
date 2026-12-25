@@ -3,16 +3,17 @@ import { subscribe, unsubscribe } from 'node:diagnostics_channel';
 import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
-import { chromium, type Browser, type Page, type Request, type Response } from 'playwright';
+import { chromium, type Browser, type BrowserContext, type Page, type Request, type Response } from 'playwright';
 import type { AssetInfo, CoreWebVitals, FailedRequestInfo, RenderDiagnostics, ResourceLedger } from '../types.js';
 import { getUserAgent, MOBILE_USER_AGENT } from './user-agent.js';
-import { rethrowIfAborted, throwIfAborted } from '../errors.js';
+import { AuditAbortedError, rethrowIfAborted, throwIfAborted } from '../errors.js';
 import { runProbes, MOBILE_RENDER_PROBES, RENDER_PROBES, type RenderProbe } from '../render/probes.js';
 import { vitalsInitScript, VITALS_READ_SCRIPT } from '../render/vitals.js';
 import { unusedFromBlockCoverage, unusedFromCssRanges, type CodeCoverage } from '../render/coverage.js';
 import { minifiableChars } from '../render/minify-estimate.js';
 import { annotateAssets, attachNetworkLedger } from './network-ledger.js';
 import { ReplayMissError, currentReplay } from '../net/replay.js';
+import { RenderCrashError, RenderTimeLimitError, renderLimitMs, settlesWithin } from '../render/time-limit.js';
 
 let browserPromise: Promise<Browser> | null = null;
 
@@ -28,8 +29,30 @@ let browserPromise: Promise<Browser> | null = null;
  */
 const BROWSER_CLOSE_TIMEOUT_MS = 5_000;
 
+/**
+ * How long a render's tab gets to close. Chrome ends a tab whose script never
+ * yields after about half a second; one still open after this will not close,
+ * and its browser is retired (see `retireBrowser`).
+ */
+const TAB_CLOSE_TIMEOUT_MS = 5_000;
+
+/** The same while recording a HAR, which the context writes as it closes */
+const RECORDING_CLOSE_TIMEOUT_MS = 30_000;
+
 /** The process behind each launched browser, for ending it if close() stalls */
 const browserProcesses = new WeakMap<Browser, ChildProcess>();
+
+/**
+ * How long a retired browser gets to close: a tab in it already would not, so
+ * a normal close is not expected.
+ */
+const RETIRED_CLOSE_TIMEOUT_MS = 1_000;
+
+/** Renders running in each browser */
+const activeRenders = new WeakMap<Browser, number>();
+
+/** Browsers no new render uses, still open for the renders they have */
+const retiredBrowsers = new Set<Browser>();
 
 /**
  * Launch a browser and keep hold of the process Playwright spawns for it.
@@ -124,25 +147,48 @@ async function launchBrowser(): Promise<Browser> {
 export async function closeBrowser(timeoutMs = BROWSER_CLOSE_TIMEOUT_MS): Promise<void> {
   const pending = browserPromise;
   browserPromise = null;
-  if (!pending) return;
-  let browser: Browser;
-  try {
-    browser = await pending;
-  } catch {
-    return; // Never launched
-  }
+  // Never launched: nothing to close
+  const current = await pending?.catch(() => null);
+  const open = [...retiredBrowsers, ...(current ? [current] : [])];
+  retiredBrowsers.clear();
+  await Promise.all(open.map((browser) => endBrowser(browser, timeoutMs)));
+}
+
+/** Close one browser, ending its processes when close() has not returned within `timeoutMs` */
+async function endBrowser(browser: Browser, timeoutMs: number): Promise<void> {
   // A close that fails has nothing left to wait for: the browser is gone
-  const closed = browser.close().then(
-    () => true,
-    () => true
-  );
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const expired = new Promise<false>((resolve) => {
-    timer = setTimeout(() => resolve(false), timeoutMs);
-  });
-  const inTime = await Promise.race([closed, expired]);
-  clearTimeout(timer);
-  if (!inTime) endBrowserProcess(browserProcesses.get(browser));
+  if (!(await settlesWithin(browser.close(), timeoutMs))) endBrowserProcess(browserProcesses.get(browser));
+}
+
+/**
+ * Stop giving a browser new renders: the next one launches another. The
+ * renders it still has finish undisturbed, and the last of them ends it, with
+ * whatever tab would not close (see `releaseBrowser`).
+ */
+async function retireBrowser(browser: Browser): Promise<void> {
+  const pending = browserPromise;
+  if (pending && (await pending.catch(() => null)) === browser) {
+    retiredBrowsers.add(browser);
+    if (browserPromise === pending) browserPromise = null;
+  }
+}
+
+/** The browser for one render, counted until `releaseBrowser` */
+async function acquireBrowser(): Promise<Browser> {
+  let browser = await initBrowser();
+  // A browser that died takes its own renders with it, not the ones after
+  if (!browser.isConnected()) {
+    await retireBrowser(browser);
+    browser = await initBrowser();
+  }
+  activeRenders.set(browser, (activeRenders.get(browser) ?? 0) + 1);
+  return browser;
+}
+
+async function releaseBrowser(browser: Browser): Promise<void> {
+  const left = (activeRenders.get(browser) ?? 1) - 1;
+  activeRenders.set(browser, left);
+  if (left === 0 && retiredBrowsers.delete(browser)) await endBrowser(browser, RETIRED_CLOSE_TIMEOUT_MS);
 }
 
 /**
@@ -466,6 +512,13 @@ export interface RenderOptions {
   probes?: RenderProbe[];
   /** Collect JavaScript and CSS coverage (default true; never for the mobile render) */
   coverage?: boolean;
+  /**
+   * Longest the whole render may take, from opening the tab to the last
+   * reading (`crawler.render_timeout_ms`, default 60 s; see `renderLimitMs`).
+   * Over it the tab is closed and the call rejects with a
+   * `RenderTimeLimitError`. Launching the browser is not counted.
+   */
+  timeLimitMs?: number;
 }
 
 /**
@@ -524,8 +577,23 @@ async function performSyntheticInteraction(page: Page): Promise<void> {
   await page.waitForTimeout(500);
 }
 
+/** One render's tab, filled in as it opens, and what the render is doing */
+interface RenderTab {
+  /** Reads after "while": what a stopped render was doing */
+  step: string;
+  /** Set once the render has asked for a context, which may not have opened yet */
+  context?: Promise<BrowserContext>;
+  page?: Page;
+  onCrash?: () => void;
+}
+
 /**
- * Fetch a page with full browser rendering and JavaScript execution
+ * Fetch a page with full browser rendering and JavaScript execution.
+ *
+ * The render has one time limit for all of its steps, and its tab is closed
+ * whether it finished or was stopped, so this settles within the limit plus
+ * the few seconds a tab gets to close.
+ *
  * @param url - URL to fetch
  * @param timeout - Navigation timeout in milliseconds (default: 30000)
  * @param options - Render options (e.g. mobile viewport)
@@ -545,30 +613,79 @@ export async function fetchPageWithPlaywright(
     replay.noteRenderMiss('GET', url);
     throw new ReplayMissError('GET', url, har.path);
   }
-  const browser = await initBrowser();
-  throwIfAborted(options.signal);
+  const browser = await acquireBrowser();
+
+  const tab: RenderTab = { step: 'opening a tab' };
+  const limitMs = renderLimitMs(options.timeLimitMs, timeout);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let onAbort: (() => void) | undefined;
+  // Leaving the render behind is the only way out of a page whose main thread
+  // never yields: no call into it returns until its tab is closed
+  const stopped = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new RenderTimeLimitError(limitMs, tab.step)), limitMs);
+    tab.onCrash = () => reject(new RenderCrashError(tab.step));
+    onAbort = () => reject(new AuditAbortedError());
+    options.signal?.addEventListener('abort', onAbort, { once: true });
+  });
+  try {
+    throwIfAborted(options.signal);
+    return await Promise.race([renderInTab(browser, tab, url, timeout, options), stopped]);
+  } catch (error) {
+    rethrowIfAborted(error, options.signal);
+    throw error;
+  } finally {
+    clearTimeout(timer);
+    if (onAbort) options.signal?.removeEventListener('abort', onAbort);
+    const recording = har?.mode === 'record';
+    const closed = await closeTab(tab, recording ? RECORDING_CLOSE_TIMEOUT_MS : TAB_CLOSE_TIMEOUT_MS);
+    if (!closed) await retireBrowser(browser);
+    await releaseBrowser(browser);
+    // The context writes the HAR as it closes
+    if (recording) replay?.settleRecordedHar(har.path);
+  }
+}
+
+/** Close a render's tab; false when it did not close in time */
+async function closeTab(tab: RenderTab, timeoutMs: number): Promise<boolean> {
+  return settlesWithin(
+    (async () => {
+      await tab.page?.close().catch(() => {});
+      await (await tab.context)?.close();
+    })(),
+    timeoutMs
+  );
+}
+
+/** Open a tab, load the page and take every reading; `fetchPageWithPlaywright` bounds and closes it */
+async function renderInTab(
+  browser: Browser,
+  tab: RenderTab,
+  url: string,
+  timeout: number,
+  options: RenderOptions
+): Promise<PlaywrightFetchResult> {
+  const replay = currentReplay();
+  const har = replay?.harFor(url, options.mobile === true);
   // A context, not a bare page, so the render identifies itself with the same
   // User-Agent as the HTTP crawler instead of the default headless Chrome one.
-  const context = await browser.newContext({
+  tab.context = browser.newContext({
     ...(options.mobile ? { userAgent: MOBILE_USER_AGENT, ...MOBILE_CONTEXT } : { userAgent: getUserAgent() }),
     // A service worker could answer a request the HAR should have
     ...(har && { serviceWorkers: 'block' as const }),
     ...(har?.mode === 'record' && { recordHar: { path: har.path, content: 'embed' as const, mode: 'full' as const } }),
   });
+  const context = await tab.context;
   if (har?.mode === 'playback') await context.routeFromHAR(har.path, { notFound: 'abort' });
   const page = await context.newPage();
+  tab.page = page;
+  page.on('crash', () => tab.onCrash?.());
   // A request the HAR has no answer for is aborted with ERR_FAILED; requests
   // cut off by closing the page end with ERR_ABORTED and are not misses
-  const onRequestFailed = (request: Request): void => {
-    if (request.failure()?.errorText === 'net::ERR_FAILED') replay?.noteRenderMiss(request.method(), request.url());
-  };
-  if (har?.mode === 'playback') page.on('requestfailed', onRequestFailed);
-  // Closing the page is what makes a pending goto/evaluate reject, so a
-  // cancelled run stops mid-render instead of after the timeout.
-  const onAbort = (): void => {
-    page.close().catch(() => {});
-  };
-  options.signal?.addEventListener('abort', onAbort, { once: true });
+  if (har?.mode === 'playback') {
+    page.on('requestfailed', (request) => {
+      if (request.failure()?.errorText === 'net::ERR_FAILED') replay?.noteRenderMiss(request.method(), request.url());
+    });
+  }
   // Listeners must be attached before goto to see load-time errors.
   const diagnostics = collectDiagnostics(page);
   // Same timing constraint: subresource responses fire during load.
@@ -590,71 +707,65 @@ export async function fetchPageWithPlaywright(
     ]).catch(() => {});
   }
 
-  try {
-    const startTime = performance.now();
+  tab.step = 'loading the page';
+  const startTime = performance.now();
 
-    // Navigate and wait for load
-    const response = await page.goto(url, {
-      waitUntil: 'load',
-      timeout,
-    });
+  // Navigate and wait for load
+  const response = await page.goto(url, {
+    waitUntil: 'load',
+    timeout,
+  });
 
-    const loadTime = performance.now() - startTime;
+  const loadTime = performance.now() - startTime;
 
-    // Settle for late-arriving content before capturing the rendered DOM.
-    // Racing network quiet against a fixed ceiling means a page that finishes
-    // early is captured early, while one that never goes quiet (polling,
-    // beacons, websockets) costs the same flat wait it always did.
-    await page.waitForLoadState('networkidle', { timeout: SETTLE_TIMEOUT_MS }).catch(() => {});
+  // Settle for late-arriving content before capturing the rendered DOM.
+  // Racing network quiet against a fixed ceiling means a page that finishes
+  // early is captured early, while one that never goes quiet (polling,
+  // beacons, websockets) costs the same flat wait it always did.
+  await page.waitForLoadState('networkidle', { timeout: SETTLE_TIMEOUT_MS }).catch(() => {});
 
-    // Get HTML content after JS execution
-    const html = await page.content();
+  // Get HTML content after JS execution
+  tab.step = 'reading the rendered HTML';
+  const html = await page.content();
 
-    // INP has no value without an interaction, so produce one on request.
-    if (options.simulateInteraction) {
-      await performSyntheticInteraction(page);
-    }
-
-    // Measure Core Web Vitals
-    const cwv = await measureCoreWebVitals(page);
-    if (options.simulateInteraction && cwv.inp !== undefined) {
-      cwv.inpSynthetic = true;
-    }
-
-    // Probes run last, so their work cannot show up in the metrics
-    const probes = await runProbes(
-      (script) => page.evaluate(script),
-      options.probes ?? (options.mobile ? MOBILE_RENDER_PROBES : RENDER_PROBES)
-    );
-    const coverage = coverageOn ? await collectCoverage(page).catch(() => undefined) : undefined;
-    // Responses still arrive until the page closes: the rows, the count of
-    // rows past the cap and the ledger are read at the same moment
-    const rows = assets.slice();
-    const ledger = networkLedger?.result(rows.length, droppedRows);
-    if (ledger) annotateAssets(rows, ledger.byUrl);
-
-    return {
-      html,
-      statusCode: response?.status() ?? 0,
-      responseTime: Math.round(loadTime),
-      cwv,
-      diagnostics,
-      assets: rows,
-      ...(ledger && { resourceLedger: ledger.ledger }),
-      probes,
-      ...(coverage && { coverage }),
-    };
-  } catch (error) {
-    rethrowIfAborted(error, options.signal);
-    throw error;
-  } finally {
-    options.signal?.removeEventListener('abort', onAbort);
-    page.off('requestfailed', onRequestFailed);
-    await page.close().catch(() => {});
-    await context.close().catch(() => {});
-    // The context writes the HAR as it closes
-    if (har?.mode === 'record') replay?.settleRecordedHar(har.path);
+  // INP has no value without an interaction, so produce one on request.
+  if (options.simulateInteraction) {
+    tab.step = 'interacting with the page';
+    await performSyntheticInteraction(page);
   }
+
+  // Measure Core Web Vitals
+  tab.step = 'reading Core Web Vitals';
+  const cwv = await measureCoreWebVitals(page);
+  if (options.simulateInteraction && cwv.inp !== undefined) {
+    cwv.inpSynthetic = true;
+  }
+
+  // Probes run last, so their work cannot show up in the metrics
+  tab.step = 'running the in-page checks';
+  const probes = await runProbes(
+    (script) => page.evaluate(script),
+    options.probes ?? (options.mobile ? MOBILE_RENDER_PROBES : RENDER_PROBES)
+  );
+  tab.step = 'reading JavaScript and CSS coverage';
+  const coverage = coverageOn ? await collectCoverage(page).catch(() => undefined) : undefined;
+  // Responses still arrive until the page closes: the rows, the count of
+  // rows past the cap and the ledger are read at the same moment
+  const rows = assets.slice();
+  const ledger = networkLedger?.result(rows.length, droppedRows);
+  if (ledger) annotateAssets(rows, ledger.byUrl);
+
+  return {
+    html,
+    statusCode: response?.status() ?? 0,
+    responseTime: Math.round(loadTime),
+    cwv,
+    diagnostics,
+    assets: rows,
+    ...(ledger && { resourceLedger: ledger.ledger }),
+    probes,
+    ...(coverage && { coverage }),
+  };
 }
 
 /**

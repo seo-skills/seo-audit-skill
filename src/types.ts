@@ -3,6 +3,7 @@ import type { RobotsSnapshot, RobotsTxtOutcome } from './crawler/robots.js';
 import type { UrlService } from './net/url-service.js';
 import type { ExternalLinkCheck, ExternalLinksExtras } from './site/external-links.js';
 import type { CodeCoverage } from './render/coverage.js';
+import type { RenderProblem } from './render/time-limit.js';
 import type { StoredResources } from './site/resources.js';
 import type { LinkScoreSummary } from './site/link-score.js';
 import type { CustomResults } from './custom/custom-checks.js';
@@ -874,6 +875,10 @@ export interface AuditContext {
 
   /** HTML after JavaScript rendering */
   renderedHtml?: string;
+  /** Why the page has no render, when one was asked for and did not finish */
+  renderProblem?: RenderProblem;
+  /** The same for the mobile render */
+  mobileRenderProblem?: RenderProblem;
   /** Cheerio instance of rendered DOM */
   rendered$?: CheerioAPI;
   /** Errors and failed requests observed while rendering the page */
@@ -1228,7 +1233,9 @@ export interface PageSnapshot {
  * 9 added `extras.crawl.stoppedByMemory` and `extras.crawl.phases`, and
  * `coverage.offHost` with `coverage.offHostSample`; a URL that redirected
  * off the crawled host is no longer counted in `coverage.pages`,
- * `attempted`, `measured` or `crawledPages`.
+ * `attempted`, `measured` or `crawledPages`. It also added
+ * `coverage.notRendered`, `coverage.renderTimeLimited` and
+ * `coverage.notRenderedSample`.
  */
 export const AUDIT_SCHEMA_VERSION = 9;
 
@@ -1346,6 +1353,16 @@ export interface AuditCoverage {
    * or a 4xx: the crawl then went ahead as if there were none.
    */
   robotsTxtProblem?: { url: string; problem: string };
+  /**
+   * Pages whose browser render did not finish: scored from their HTML, with
+   * every check that needs the render not measured. A single page whose
+   * mobile render alone did not finish counts too.
+   */
+  notRendered?: number;
+  /** How many of them were stopped at the render time limit */
+  renderTimeLimited?: number;
+  /** The first 50 of them, in crawl order, with what went wrong */
+  notRenderedSample?: Array<{ url: string; problem: string }>;
   /** Requested URL to the URL that served it, for pages that were redirected */
   finalUrls?: Record<string, string>;
 }

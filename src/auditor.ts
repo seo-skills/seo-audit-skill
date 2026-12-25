@@ -55,6 +55,7 @@ import {
 import { MAX_RATE_LIMIT_RETRIES, applyRender, parseRetryAfter, rateLimitedMessage, type CrawlDelayNotice, type CrawlWaiting, type StatusCheckProgress } from './crawler/crawler.js';
 import { notMeasured, resolveRuleOptions, defaultRuleOptions, RENDER_NOT_REQUESTED } from './rules/define-rule.js';
 import { openPage, releasePage } from './crawler/park.js';
+import { renderCoverage, renderProblem } from './render/time-limit.js';
 import { internalLinkTargets } from './rules/links/link-targets.js';
 import { observedFinalStatus } from './site/first-hops.js';
 import type { AuditCoverage, AuditRule, RuleOptionValues } from './types.js';
@@ -136,6 +137,13 @@ export interface AuditorOptions {
   categories?: string[];
   /** Request timeout in milliseconds */
   timeout?: number;
+  /**
+   * Longest one page's browser render may take, in ms
+   * (`crawler.render_timeout_ms`). Default 60000, and never less than
+   * `timeout` plus 10 s. A page over it is scored from its HTML and its
+   * render checks are not measured.
+   */
+  renderTimeoutMs?: number;
   /** Whether to measure Core Web Vitals with Playwright */
   measureCwv?: boolean;
   /**
@@ -290,6 +298,7 @@ type OptionalAuditorKeys =
   | 'signal'
   | 'perHostConcurrency'
   | 'maxDurationMs'
+  | 'renderTimeoutMs'
   | 'onCrawlDelay'
   | 'onWaiting'
   | 'onStatusChecks'
@@ -387,6 +396,7 @@ export class Auditor {
       checkSitemapUrls: options.checkSitemapUrls ?? true,
       maxRetryAfterMs: options.maxRetryAfterMs ?? 120_000,
       maxDurationMs: options.maxDurationMs,
+      renderTimeoutMs: options.renderTimeoutMs,
       onCrawlDelay: options.onCrawlDelay,
       onWaiting: options.onWaiting,
       onStatusChecks: options.onStatusChecks,
@@ -743,11 +753,13 @@ export class Auditor {
     let mobileHtml: string | undefined;
     let mobile$: import('cheerio').CheerioAPI | undefined;
     let mobileProbes: Record<string, unknown> | undefined;
+    const problems: Pick<AuditContext, 'renderProblem' | 'mobileRenderProblem'> = {};
     if (this.options.measureCwv) {
       const fetcher = this.options.browserFetcher ?? fetchPageWithPlaywright;
       try {
         render = await fetcher(url, this.options.timeout, {
           simulateInteraction: this.options.simulateInteraction,
+          ...this.renderLimit(),
           ...(this.options.signal && { signal: this.options.signal }),
         });
 
@@ -758,6 +770,7 @@ export class Auditor {
           try {
             const mobileResult = await fetchPageWithPlaywright(url, this.options.timeout, {
               mobile: true,
+              ...this.renderLimit(),
               ...(this.options.signal && { signal: this.options.signal }),
             });
             if (mobileResult.html) {
@@ -771,11 +784,13 @@ export class Auditor {
           } catch (error) {
             rethrowIfAborted(error, this.options.signal);
             // Mobile render failed; parity rules report unmeasured
+            problems.mobileRenderProblem = renderProblem(error, this.options.timeout);
           }
         }
       } catch (error) {
         rethrowIfAborted(error, this.options.signal);
-        // CWV measurement failed, continue without it
+        // The render failed: the page is scored from its HTML
+        problems.renderProblem = renderProblem(error, this.options.timeout);
       } finally {
         // Clean up Playwright browser (only when not using an injected fetcher)
         if (!this.options.browserFetcher) {
@@ -795,6 +810,7 @@ export class Auditor {
     // Enrich with robots.txt, sitemap, and rendered DOM
     await this.enrichContext(context);
     if (render) applyRender(context, render);
+    Object.assign(context, problems);
     if (mobileHtml) {
       context.mobileHtml = mobileHtml;
       context.mobile$ = mobile$;
@@ -822,6 +838,7 @@ export class Auditor {
         detail: 'per-page',
         ...(context.finalUrl !== undefined && { finalUrls: { [stripUserinfo(url)]: stripUserinfo(context.finalUrl) } }),
         ...robotsCoverage(context.robotsTxt),
+        ...renderCoverage([context]),
       }
     );
     if (this.externalLinksReport) result.extras = { ...result.extras, externalLinks: this.externalLinksReport };
@@ -899,11 +916,12 @@ export class Auditor {
               // dropped, and every JS-rendering rule reported "rendered DOM not
               // available" on every page of every crawl
               return await fetcher(pageUrl, this.options.timeout, {
+                ...this.renderLimit(),
                 ...(this.options.signal && { signal: this.options.signal }),
               });
             } catch (error) {
               rethrowIfAborted(error, this.options.signal);
-              return { cwv: {} };
+              return { cwv: {}, problem: renderProblem(error, this.options.timeout) };
             }
           }
         : undefined,
@@ -995,6 +1013,7 @@ export class Auditor {
         robotsBlockedSample: report.robotsBlockedSample ?? [],
       }),
       ...robotsCoverage(robots),
+      ...renderCoverage(onSite.map((page) => page.context)),
       ...(Object.keys(finalUrls).length > 0 && { finalUrls }),
       ...((report.formChecksEligible ?? 0) > 0 && {
         formChecks: report.formChecks ?? 0,
@@ -1261,6 +1280,11 @@ export class Auditor {
     return results;
   }
 
+  /** `renderTimeoutMs` as a render takes it; left out, the render's own default applies */
+  private renderLimit(): Pick<RenderOptions, 'timeLimitMs'> {
+    return this.options.renderTimeoutMs !== undefined ? { timeLimitMs: this.options.renderTimeoutMs } : {};
+  }
+
   /** Run one rule on one page; a crash is a not-measured result, a cancel is thrown */
   private async runRule(rule: AuditRule, context: AuditContext): Promise<RuleResult> {
     // A render-only rule on a page with no render: not measured, without
@@ -1273,7 +1297,7 @@ export class Auditor {
         ...notMeasured(
           rule.id,
           requested
-            ? 'The browser render failed for this page'
+            ? (context.renderProblem?.message ?? 'The browser render failed for this page')
             : rule.requiresRender
               ? 'Needs a browser render: rerun with --render'
               : RENDER_NOT_REQUESTED,

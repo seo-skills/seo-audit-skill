@@ -27,11 +27,16 @@ export type ParityInputs =
  */
 export function parityInputs(ruleId: string, context: AuditContext): ParityInputs {
   if (!context.rendered$ || !context.mobile$) {
+    const failed = (context.renderProblem ?? context.mobileRenderProblem)?.message;
     return {
       available: false,
       result: notMeasured(
         ruleId,
-        'Mobile parity not measured - run with --cwv --mobile to render desktop and mobile and compare them'
+        failed
+          ? `Mobile parity not measured: ${failed}`
+          : 'Mobile parity not measured - run with --cwv --mobile to render desktop and mobile and compare them',
+        undefined,
+        failed ? 'could-not-verify' : undefined
       ),
     };
   }

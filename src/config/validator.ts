@@ -72,6 +72,7 @@ const VALIDATION_RULES = {
   'crawler.per_host_concurrency': { min: 1, max: 5 },
   'crawler.per_host_delay_ms': { min: 0, max: 60000 },
   'crawler.timeout_ms': { min: 1000, max: 300000 },
+  'crawler.render_timeout_ms': { min: 1000, max: 600000 },
   'crawler.delay_ms': { min: 0, max: 60000 },
   'crawler.max_prefix_budget': { min: 0, max: 1 },
   'external_links.cache_ttl_days': { min: 0, max: 365 },

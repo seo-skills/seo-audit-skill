@@ -7,7 +7,8 @@ import { MAX_SITEMAP_CHECKS } from '../crawler/sitemap-checks.js';
  * markdown and the agent report never disagree about coverage.
  *
  * Loops, redirects off the host, URLs robots.txt kept out, other linked forms of a page checked,
- * sitemap URLs checked and a robots.txt that could not be read are said even
+ * sitemap URLs checked, pages whose browser render did not finish and a
+ * robots.txt that could not be read are said even
  * when every page was measured: each changes what the score covers.
  */
 export function coverageLine(result: AuditResult): string | null {
@@ -29,6 +30,7 @@ export function coverageLine(result: AuditResult): string | null {
   }
   if (coverage.formChecksEligible) parts.push(`Link forms: checked ${coverage.formChecks ?? 0} of ${coverage.formChecksEligible}`);
   if (coverage.sitemapEligible) parts.push(sitemapClause(coverage));
+  if (coverage.notRendered) parts.push(renderClause(coverage));
   if (coverage.robotsTxtProblem) parts.push(robotsProblemClause(coverage.robotsTxtProblem, Boolean(coverage.attempted)));
   return parts.length > 0 ? parts.join(' · ') : null;
 }
@@ -50,6 +52,19 @@ function sitemapClause(coverage: AuditCoverage): string {
   if (givenUp > 0) notes.push(`${count(givenUp)} on a host the crawl gave up on`);
   const tail = notes.length > 0 ? ` (${notes.join('; ')})` : '';
   return `Sitemap: checked ${count(coverage.sitemapChecked ?? 0)} of ${count(eligible)} ${eligible === 1 ? 'URL' : 'URLs'} the crawl did not reach${tail}`;
+}
+
+/** URLs the line names before it says "and N more" */
+const NAMED_PAGES = 3;
+
+/** "Render: 2 pages not measured, 1 stopped at the time limit (https://a.test/x, https://a.test/y)" */
+function renderClause(coverage: AuditCoverage): string {
+  const total = coverage.notRendered ?? 0;
+  const limited = coverage.renderTimeLimited ?? 0;
+  const urls = (coverage.notRenderedSample ?? []).slice(0, NAMED_PAGES).map((row) => row.url);
+  const more = total > urls.length ? ` and ${count(total - urls.length)} more` : '';
+  const why = limited === 0 ? '' : limited === total ? ', stopped at the time limit' : `, ${count(limited)} stopped at the time limit`;
+  return `Render: ${count(total)} ${total === 1 ? 'page' : 'pages'} not measured${why}${urls.length > 0 ? ` (${urls.join(', ')}${more})` : ''}`;
 }
 
 function count(n: number): string {

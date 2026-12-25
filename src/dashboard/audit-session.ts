@@ -220,6 +220,7 @@ export interface AuditSessionOptions {
     | 'checkSitemapUrls'
     | 'maxRetryAfterMs'
     | 'maxDurationMs'
+    | 'renderTimeoutMs'
     | 'externalLinks'
     | 'custom'
     | 'urlFilter'

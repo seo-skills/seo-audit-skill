@@ -452,6 +452,16 @@ function storedCoverageDetail(value: unknown): Partial<AuditCoverage> {
     detail.sitemapCap = number('sitemapCap', stored['sitemapEligible']);
     detail.sitemapNotChecked = number('sitemapNotChecked', 0);
   }
+  if (typeof stored['notRendered'] === 'number') {
+    detail.notRendered = stored['notRendered'];
+    detail.renderTimeLimited = typeof stored['renderTimeLimited'] === 'number' ? stored['renderTimeLimited'] : 0;
+    const sample = stored['notRenderedSample'];
+    detail.notRenderedSample = Array.isArray(sample)
+      ? sample.filter(
+          (row): row is { url: string; problem: string } => typeof row?.url === 'string' && typeof row?.problem === 'string'
+        )
+      : [];
+  }
   const problem = stored['robotsTxtProblem'] as { url?: unknown; problem?: unknown } | undefined;
   if (problem && typeof problem.url === 'string' && typeof problem.problem === 'string') {
     detail.robotsTxtProblem = { url: problem.url, problem: problem.problem };

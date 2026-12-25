@@ -13,6 +13,8 @@ export interface CrawlerConfig {
   max_pages: number;
   delay_ms: number;
   timeout_ms: number;
+  /** Longest one page's browser render may take, in milliseconds; never under `timeout_ms` plus 10 s */
+  render_timeout_ms: number;
   concurrency: number;
   per_host_concurrency: number;
   per_host_delay_ms: number;

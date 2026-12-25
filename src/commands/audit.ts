@@ -486,6 +486,7 @@ export async function runAudit(url: string, options: AuditOptions): Promise<void
     const auditor = new Auditor({
       categories: selectedCategories,
       timeout: config.crawler.timeout_ms,
+      renderTimeoutMs: config.crawler.render_timeout_ms,
       measureCwv,
       mobileParity,
       simulateInteraction,

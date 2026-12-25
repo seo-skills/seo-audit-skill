@@ -1,4 +1,5 @@
 import type { SeomatorConfig } from './schema.js';
+import { DEFAULT_RENDER_TIMEOUT_MS } from '../render/time-limit.js';
 
 /**
  * Get default configuration values
@@ -15,6 +16,7 @@ export function getDefaultConfig(): SeomatorConfig {
       max_pages: 10,
       delay_ms: 100,
       timeout_ms: 30000,
+      render_timeout_ms: DEFAULT_RENDER_TIMEOUT_MS,
       concurrency: 3,
       per_host_concurrency: 2,
       per_host_delay_ms: 200,

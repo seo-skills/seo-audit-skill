@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { beforeEach, describe, it, expect } from 'vitest';
 import {
   getGlobalDir,
   getGlobalSettingsPath,
@@ -13,6 +13,11 @@ import * as os from 'os';
 import * as path from 'path';
 
 describe('paths', () => {
+  // The suite gives every test file a data directory (scripts/vitest-home.ts)
+  beforeEach(() => {
+    delete process.env['SEOMATOR_HOME'];
+  });
+
   describe('getGlobalDir', () => {
     it('honours SEOMATOR_HOME when set', () => {
       const previous = process.env['SEOMATOR_HOME'];

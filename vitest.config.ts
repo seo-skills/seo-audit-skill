@@ -23,5 +23,7 @@ export default defineConfig({
     environment: 'node',
     globals: false,
     testTimeout: 10000,
+    // A data directory per test file, so no test writes to ~/.seomator
+    setupFiles: ['scripts/vitest-home.ts'],
   },
 });

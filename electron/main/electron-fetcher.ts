@@ -7,35 +7,58 @@
  */
 
 import { BrowserWindow, session } from 'electron';
-import type { PlaywrightFetchResult } from '@core/crawler/index.js';
+import type { PlaywrightFetchResult, RenderOptions } from '@core/crawler/playwright-fetcher.js';
+import { getUserAgent } from '@core/crawler/user-agent.js';
 import { runProbes } from '@core/render/probes.js';
+import { renderLimitMs } from '@core/render/time-limit.js';
 import { vitalsInitScript, VITALS_READ_SCRIPT } from '@core/render/vitals.js';
 import type { CoreWebVitals } from '@core/types.js';
+import { boundedRender, loadWithin, type RenderProgress } from './bounded-render.js';
 import { installCollector } from './install-collector.js';
+
+/** Numbers the render sessions: two renders can start in the same millisecond */
+let renders = 0;
 
 /**
  * Fetch a page using a hidden Electron BrowserWindow.
  * Captures rendered HTML, HTTP status code, response time, and Core Web Vitals.
+ *
+ * The render has the CLI's time limit over all of its steps
+ * (`render/time-limit.ts`), and its window is closed whether it finished, was
+ * stopped at the limit or was cancelled.
+ *
+ * @param url - URL to fetch
+ * @param timeout - Navigation timeout in milliseconds
+ * @param options - `timeLimitMs` and `signal`; this engine has no mobile render
+ *   and drives no interaction (`DESKTOP_CAPABILITIES`)
  */
 export async function fetchPageWithBrowserWindow(
   url: string,
   timeout = 30000,
+  options: RenderOptions = {},
 ): Promise<PlaywrightFetchResult> {
-  // Dedicated session so interceptors don't affect the main window
-  const ses = session.fromPartition(`cwv-fetch-${Date.now()}`);
-
-  // Capture the status code from the main-frame navigation response
-  let statusCode = 0;
-  ses.webRequest.onHeadersReceived(
-    { urls: ['*://*/*'] },
-    (details, callback) => {
-      // Only capture the top-level navigation, not sub-resources
-      if (details.resourceType === 'mainFrame') {
-        statusCode = details.statusCode;
-      }
-      callback({});
+  let win: BrowserWindow | undefined;
+  return boundedRender(
+    (progress) => {
+      win = openRenderWindow();
+      return renderInWindow(win, progress, url, timeout);
+    },
+    {
+      limitMs: renderLimitMs(options.timeLimitMs, timeout),
+      ...(options.signal && { signal: options.signal }),
+      close: (finished) => closeRenderWindow(win, finished),
     },
   );
+}
+
+/** A hidden window with a session of its own, which can show the user nothing */
+function openRenderWindow(): BrowserWindow {
+  // Dedicated session so interceptors don't affect the main window
+  const ses = session.fromPartition(`cwv-fetch-${Date.now()}-${renders++}`);
+  // A page being audited must not reach the person running the audit: no save
+  // dialog for a download, no permission it did not have in a browser
+  ses.on('will-download', (event) => event.preventDefault());
+  ses.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
 
   const win = new BrowserWindow({
     show: false,
@@ -46,65 +69,104 @@ export async function fetchPageWithBrowserWindow(
       nodeIntegration: false,
       contextIsolation: true,
       session: ses,
+      // alert() and confirm() would open over the app and wait for an answer
+      disableDialogs: true,
       // A hidden window is throttled like a background tab; probes and
       // timers would run slower than in Playwright
       backgroundThrottling: false,
     },
   });
+  // The crawler's identity, as in the CLI's render: a site that answers by
+  // User-Agent must give the render the page the HTTP fetch got
+  win.webContents.setUserAgent(getUserAgent());
+  win.webContents.setAudioMuted(true);
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  return win;
+}
 
-  try {
-    // A new window has no renderer until its first navigation. Setting
-    // emulation on a window with no renderer crashes Electron 40's main
-    // process, and the collector's Page.enable is never answered. A blank
-    // page gives the window one before either.
-    await win.loadURL('about:blank');
-    // The layout Playwright renders: 1280x720 at a pixel ratio of 1, whatever
-    // the display, so axe and the image-size probe see the same boxes
-    win.webContents.enableDeviceEmulation({
-      screenPosition: 'desktop',
-      screenSize: { width: 1280, height: 720 },
-      viewPosition: { x: 0, y: 0 },
-      viewSize: { width: 1280, height: 720 },
-      deviceScaleFactor: 1,
-      scale: 1,
-    });
+/** Close a render's window, ending its process first when the page may be stuck in a script */
+function closeRenderWindow(win: BrowserWindow | undefined, finished: boolean): void {
+  if (!win || win.isDestroyed()) return;
+  // The session, and so the process, belongs to this window alone
+  if (!finished && !win.webContents.isCrashed()) win.webContents.forcefullyCrashRenderer();
+  win.destroy();
+}
 
-    // The shared collector, before the page's own scripts: LCP, layout
-    // shifts and image loads happen during the load
-    const collector = await installCollector(win.webContents.debugger, vitalsInitScript);
+/** Load the page and take every reading; `fetchPageWithBrowserWindow` bounds and closes it */
+async function renderInWindow(
+  win: BrowserWindow,
+  progress: RenderProgress,
+  url: string,
+  timeout: number,
+): Promise<PlaywrightFetchResult> {
+  win.webContents.on('render-process-gone', () => progress.crashed());
 
-    const startTime = performance.now();
+  // Capture the status code from the main-frame navigation response
+  let statusCode = 0;
+  win.webContents.session.webRequest.onHeadersReceived(
+    { urls: ['*://*/*'] },
+    (details, callback) => {
+      // Only capture the top-level navigation, not sub-resources
+      if (details.resourceType === 'mainFrame') {
+        statusCode = details.statusCode;
+      }
+      callback({});
+    },
+  );
 
-    // Navigate to the URL
-    await win.loadURL(url);
+  // A new window has no renderer until its first navigation. Setting
+  // emulation on a window with no renderer crashes Electron 40's main
+  // process, and the collector's Page.enable is never answered. A blank
+  // page gives the window one before either.
+  await win.loadURL('about:blank');
+  // The layout Playwright renders: 1280x720 at a pixel ratio of 1, whatever
+  // the display, so axe and the image-size probe see the same boxes
+  win.webContents.enableDeviceEmulation({
+    screenPosition: 'desktop',
+    screenSize: { width: 1280, height: 720 },
+    viewPosition: { x: 0, y: 0 },
+    viewSize: { width: 1280, height: 720 },
+    deviceScaleFactor: 1,
+    scale: 1,
+  });
 
-    const loadTime = performance.now() - startTime;
+  // The shared collector, before the page's own scripts: LCP, layout
+  // shifts and image loads happen during the load
+  const collector = await installCollector(win.webContents.debugger, vitalsInitScript);
 
-    // Wait for dynamic content (mirrors Playwright fetcher's 1s wait)
-    await new Promise((resolve) => setTimeout(resolve, 1000));
+  progress.step = 'loading the page';
+  const startTime = performance.now();
 
-    // Get rendered HTML
-    const html = await win.webContents.executeJavaScript(
-      'document.documentElement.outerHTML',
-    );
+  // Navigate to the URL
+  await loadWithin(win.loadURL(url), timeout);
 
-    // Measure Core Web Vitals: from the collector, or as before without it
-    const collected = collector ? await readCollector(win) : null;
-    const cwv = collected ?? (await measureCwvInWindow(win));
+  const loadTime = performance.now() - startTime;
 
-    // The same probe scripts the CLI runs through Playwright
-    const probes = await runProbes((script) => win.webContents.executeJavaScript(script));
+  // Wait for dynamic content (mirrors Playwright fetcher's 1s wait)
+  await new Promise((resolve) => setTimeout(resolve, 1000));
 
-    return {
-      html,
-      statusCode,
-      responseTime: Math.round(loadTime),
-      cwv,
-      probes,
-    };
-  } finally {
-    win.destroy();
-  }
+  // Get rendered HTML
+  progress.step = 'reading the rendered HTML';
+  const html = await win.webContents.executeJavaScript(
+    'document.documentElement.outerHTML',
+  );
+
+  // Measure Core Web Vitals: from the collector, or as before without it
+  progress.step = 'reading Core Web Vitals';
+  const collected = collector ? await readCollector(win) : null;
+  const cwv = collected ?? (await measureCwvInWindow(win));
+
+  // The same probe scripts the CLI runs through Playwright
+  progress.step = 'running the in-page checks';
+  const probes = await runProbes((script) => win.webContents.executeJavaScript(script));
+
+  return {
+    html,
+    statusCode,
+    responseTime: Math.round(loadTime),
+    cwv,
+    probes,
+  };
 }
 
 /** What the collector saw, or null when it is not in the page */

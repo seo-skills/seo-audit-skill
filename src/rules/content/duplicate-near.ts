@@ -86,14 +86,14 @@ export const duplicateNearRule = defineRule({
       );
     }
 
-    const similar = (analysis.similar.get(site.normalize(url)) ?? []).filter((p) => p.similarity > warnAbove);
-    const highest = similar[0];
+    const similar = analysis.similar.get(site.normalize(url)) ?? { nearest: [], count: 0 };
+    const highest = similar.nearest[0];
     const details = {
       url,
       highestSimilarity: highest ? Math.round(highest.similarity * 100) / 100 : 0,
       mostSimilarUrl: highest?.url ?? null,
-      similarUrls: listedUrls(similar.map((p) => p.url)).urls,
-      similarCount: similar.length,
+      similarUrls: listedUrls(similar.nearest.map((p) => p.url)).urls,
+      similarCount: similar.count,
       thresholds: { duplicate: failAbove, similar: warnAbove },
     };
 

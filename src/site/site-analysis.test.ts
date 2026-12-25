@@ -10,7 +10,7 @@ import { duplicateH1Rule } from '../rules/content/duplicate-h1.js';
 import { sitemapOrphanUrlsRule } from '../rules/crawl/sitemap-orphan-urls.js';
 import { sitemapNon200Rule } from '../rules/crawl/sitemap-non-200.js';
 import { hreflangToBrokenRule } from '../rules/i18n/hreflang-to-broken.js';
-import { findNearDuplicates, jaccardSorted, shingleText } from './near-duplicates.js';
+import { findNearDuplicates, jaccardSorted, NEAREST_KEPT, shingleText } from './near-duplicates.js';
 import { canonicalFromLinkHeader, isNoindex, isPaginatedPage, readCanonical } from '../indexability.js';
 
 /** A deterministic pseudo-random generator, so the corpora are reproducible */
@@ -180,7 +180,7 @@ describe('near-duplicate detection', () => {
     let found = 0;
     for (const pair of exhaustive) {
       const [a, b] = pair.split('|');
-      if (analysis.similar.get(a)?.some((p) => p.url === b)) found++;
+      if (analysis.similar.get(a)?.nearest.some((p) => p.url === b)) found++;
     }
     expect(found / exhaustive.size).toBeGreaterThanOrEqual(0.99);
   });
@@ -192,10 +192,30 @@ describe('near-duplicate detection', () => {
       0.6
     );
     if (result.kind !== 'compared') throw new Error('expected a comparison');
-    expect(result.similar.get('https://example.com/a')?.map((p) => [p.url, p.similarity])).toEqual([
+    expect(result.similar.get('https://example.com/a')?.nearest.map((p) => [p.url, p.similarity])).toEqual([
       ['https://example.com/b', 1],
       ['https://example.com/c', 1],
     ]);
+  });
+
+  it('keeps the closest pages of each page and counts the rest, whatever their number', () => {
+    const random = seeded(5);
+    const base = words(random, 200);
+    // 30 identical pages and 60 that differ from them by a few words each
+    const pages = Array.from({ length: 90 }, (_, i) => ({
+      url: `https://example.com/${String(i).padStart(2, '0')}`,
+      shingles: shingleText([...base, ...(i < 30 ? [] : words(random, 1 + (i % 20)))].join(' ')),
+    }));
+    const result = findNearDuplicates(pages, 0.6);
+    if (result.kind !== 'compared') throw new Error('expected a comparison');
+    for (const page of pages) {
+      const all = pages
+        .filter((other) => other.url !== page.url)
+        .map((other) => ({ url: other.url, similarity: jaccardSorted(page.shingles, other.shingles) }))
+        .filter((other) => other.similarity > 0.6)
+        .sort((p, q) => q.similarity - p.similarity || (p.url < q.url ? -1 : 1));
+      expect(result.similar.get(page.url)).toEqual({ nearest: all.slice(0, NEAREST_KEPT), count: all.length });
+    }
   });
 
   it('stops and says so when a crawl produces too many candidates', () => {

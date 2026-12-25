@@ -162,11 +162,11 @@ const nearCache = new WeakMap<SiteContext, Map<string, NearDuplicateAnalysis>>()
 export function nearDuplicateAnalysis(
   site: SiteContext,
   options: EligibilityOptions,
-  minSimilarity: number
+  above: number
 ): NearDuplicateAnalysis {
   let perSite = nearCache.get(site);
   if (!perSite) nearCache.set(site, (perSite = new Map()));
-  const cacheKey = `${eligibilityKey(options)}:${minSimilarity}`;
+  const cacheKey = `${eligibilityKey(options)}:${above}`;
   const cached = perSite.get(cacheKey);
   if (cached) return cached;
 
@@ -176,7 +176,7 @@ export function nearDuplicateAnalysis(
     if (!pageEligibility(site, url, options).eligible) continue;
     pages.push({ url, shingles: info.shingles });
   }
-  const analysis = findNearDuplicates(pages, minSimilarity);
+  const analysis = findNearDuplicates(pages, above);
   perSite.set(cacheKey, analysis);
   return analysis;
 }

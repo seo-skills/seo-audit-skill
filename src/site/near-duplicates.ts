@@ -13,7 +13,12 @@
  * 4. Every remaining candidate is confirmed with the exact Jaccard similarity
  *    of the two sorted trigram arrays. No verdict rests on an estimate.
  *
- * A template-heavy site can still put most pages in one bucket. Past
+ * Pairs are counted and confirmed as they come, never collected: on a
+ * template-heavy site nearly every pair of pages is similar, and 1,200 such
+ * pages made 600,000 records. A page keeps its {@link NEAREST_KEPT} closest
+ * pages and the number of all of them.
+ *
+ * Such a site can still put most pages in one bucket. Past
  * {@link MAX_CANDIDATE_PAIRS} candidates the analysis stops and reports that
  * it could not compare, rather than run without bound.
  */
@@ -28,6 +33,8 @@ const SIGNATURE_SIZE = BANDS * ROWS;
 const ESTIMATE_FLOOR = 0.4;
 /** Past this, the analysis reports it could not compare */
 export const MAX_CANDIDATE_PAIRS = 5_000_000;
+/** Similar pages kept for each page; the rest are only counted */
+export const NEAREST_KEPT = 20;
 
 /** FNV-1a, 32 bits: stable across runs and machines */
 function fnv1a(text: string): number {
@@ -116,109 +123,139 @@ export interface ShingledPage {
   shingles: Uint32Array;
 }
 
-/** A page's similar pages, most similar first */
 export interface SimilarPage {
   url: string;
   similarity: number;
 }
 
+/** The pages similar to one page */
+export interface SimilarPages {
+  /** The closest, most similar first, then by URL; at most {@link NEAREST_KEPT} */
+  nearest: SimilarPage[];
+  /** All of them */
+  count: number;
+}
+
 export type NearDuplicateAnalysis =
-  | { kind: 'compared'; similar: Map<string, SimilarPage[]>; candidatePairs: number }
+  | { kind: 'compared'; similar: Map<string, SimilarPages>; candidatePairs: number }
   | { kind: 'too-many-candidates'; candidatePairs: number };
 
+/** Pages with the same shingles, and the pages outside the group similar to all of them */
+interface Representative {
+  page: ShingledPage;
+  /** In URL order */
+  members: string[];
+  outside: SimilarPages;
+}
+
+const closerFirst = (p: SimilarPage, q: SimilarPage) =>
+  q.similarity - p.similarity || (p.url < q.url ? -1 : p.url > q.url ? 1 : 0);
+
+/** Count a group of pages as similar, and keep those that are among the closest */
+function addGroup(to: SimilarPages, members: string[], similarity: number): void {
+  to.count += members.length;
+  const last = to.nearest[NEAREST_KEPT - 1];
+  if (last && closerFirst(last, { url: members[0], similarity }) < 0) return;
+  for (const url of members.slice(0, NEAREST_KEPT)) to.nearest.push({ url, similarity });
+  to.nearest.sort(closerFirst);
+  to.nearest.length = Math.min(to.nearest.length, NEAREST_KEPT);
+}
+
 /**
- * Every pair of pages at or above `minSimilarity`, per page.
+ * For each page, the pages more similar to it than `above`.
  *
  * The result does not depend on the order pages are given in: pages are
- * sorted by URL first, and every confirmed pair is recorded on both pages.
+ * sorted by URL first, and every confirmed pair counts for both pages.
  */
 export function findNearDuplicates(
   input: ShingledPage[],
-  minSimilarity: number,
+  above: number,
   maxCandidatePairs = MAX_CANDIDATE_PAIRS
 ): NearDuplicateAnalysis {
   const pages = [...input].sort((a, b) => (a.url < b.url ? -1 : a.url > b.url ? 1 : 0));
-  const similar = new Map<string, SimilarPage[]>();
-  const add = (a: string, b: string, similarity: number) => {
-    let list = similar.get(a);
-    if (!list) similar.set(a, (list = []));
-    list.push({ url: b, similarity });
-  };
 
-  // 1. Identical shingle sets: one representative each, members paired at 1.0
-  const representatives: Array<{ page: ShingledPage; members: string[] }> = [];
-  const byExact = new Map<string, Array<{ page: ShingledPage; members: string[] }>>();
+  // 1. Identical shingle sets: one representative each
+  const representatives: Representative[] = [];
+  const byExact = new Map<string, Representative[]>();
   for (const page of pages) {
     if (page.shingles.length === 0) continue;
     const key = `${page.shingles.length}:${page.shingles[0]}:${page.shingles[page.shingles.length - 1]}`;
     const bucket = byExact.get(key) ?? [];
     const existing = bucket.find((r) => sameArray(r.page.shingles, page.shingles));
     if (existing) {
-      for (const member of existing.members) {
-        add(member, page.url, 1);
-        add(page.url, member, 1);
-      }
       existing.members.push(page.url);
     } else {
-      const representative = { page, members: [page.url] };
+      const representative = { page, members: [page.url], outside: { nearest: [], count: 0 } };
       bucket.push(representative);
       byExact.set(key, bucket);
       representatives.push(representative);
     }
   }
 
-  // 2. Signatures and LSH buckets over the representatives
+  // 2. Signatures and LSH buckets over the representatives, band by band
   const signatures = representatives.map((r) => minhashSignature(r.page.shingles));
-  const buckets = new Map<string, number[]>();
-  for (let index = 0; index < representatives.length; index++) {
-    const signature = signatures[index];
-    for (let band = 0; band < BANDS; band++) {
-      const offset = band * ROWS;
-      const key = `${band}:${signature[offset]}:${signature[offset + 1]}:${signature[offset + 2]}:${signature[offset + 3]}`;
+  const bands: number[][][] = [];
+  for (let band = 0; band < BANDS; band++) {
+    const buckets = new Map<string, number[]>();
+    for (let index = 0; index < representatives.length; index++) {
+      const key = signatures[index].subarray(band * ROWS, (band + 1) * ROWS).join(':');
       const bucket = buckets.get(key);
       if (bucket) bucket.push(index);
       else buckets.set(key, [index]);
     }
+    bands.push([...buckets.values()].filter((bucket) => bucket.length > 1));
   }
 
-  // 3. Candidate pairs, once each across bands
-  const seen = new Set<number>();
-  const n = representatives.length;
-  let candidatePairs = 0;
-  for (const bucket of buckets.values()) {
-    if (bucket.length < 2) continue;
-    for (let x = 0; x < bucket.length; x++) {
-      for (let y = x + 1; y < bucket.length; y++) {
-        const a = bucket[x];
-        const b = bucket[y];
-        const id = a < b ? a * n + b : b * n + a;
-        if (seen.has(id)) continue;
-        seen.add(id);
-        candidatePairs++;
-        if (candidatePairs > maxCandidatePairs) {
-          return { kind: 'too-many-candidates', candidatePairs };
+  // 3. Candidate pairs: a pair is taken in the first band it shares, so each
+  // comes once without a record of the ones seen
+  const sharedBefore = (a: Uint32Array, b: Uint32Array, band: number): boolean => {
+    for (let offset = 0; offset < band * ROWS; offset += ROWS) {
+      let row = 0;
+      while (row < ROWS && a[offset + row] === b[offset + row]) row++;
+      if (row === ROWS) return true;
+    }
+    return false;
+  };
+  /** Visit every pair once; false when `visit` stopped it */
+  const eachPair = (visit: (a: number, b: number) => boolean): boolean => {
+    for (let band = 0; band < BANDS; band++) {
+      for (const bucket of bands[band]) {
+        for (let x = 0; x < bucket.length; x++) {
+          for (let y = x + 1; y < bucket.length; y++) {
+            if (sharedBefore(signatures[bucket[x]], signatures[bucket[y]], band)) continue;
+            if (!visit(bucket[x], bucket[y])) return false;
+          }
         }
       }
     }
-  }
+    return true;
+  };
+  let candidatePairs = 0;
+  if (!eachPair(() => ++candidatePairs <= maxCandidatePairs)) return { kind: 'too-many-candidates', candidatePairs };
 
   // 4. Confirm each candidate exactly
-  for (const id of seen) {
-    const a = Math.floor(id / n);
-    const b = id % n;
-    if (estimate(signatures[a], signatures[b]) < ESTIMATE_FLOOR) continue;
-    const similarity = jaccardSorted(representatives[a].page.shingles, representatives[b].page.shingles);
-    if (similarity < minSimilarity) continue;
-    for (const left of representatives[a].members) {
-      for (const right of representatives[b].members) {
-        add(left, right, similarity);
-        add(right, left, similarity);
-      }
+  eachPair((a, b) => {
+    if (estimate(signatures[a], signatures[b]) < ESTIMATE_FLOOR) return true;
+    const left = representatives[a];
+    const right = representatives[b];
+    const similarity = jaccardSorted(left.page.shingles, right.page.shingles);
+    if (similarity > above) {
+      addGroup(left.outside, right.members, similarity);
+      addGroup(right.outside, left.members, similarity);
     }
-  }
+    return true;
+  });
 
-  for (const list of similar.values()) {
-    list.sort((p, q) => q.similarity - p.similarity || (p.url < q.url ? -1 : p.url > q.url ? 1 : 0));
+  // A page's own group comes first, at 1.0: no other page is that similar
+  const similar = new Map<string, SimilarPages>();
+  for (const { members, outside } of representatives) {
+    const twins = above < 1 ? members.slice(0, NEAREST_KEPT + 1) : [];
+    for (const url of members) {
+      const count = outside.count + (above < 1 ? members.length - 1 : 0);
+      if (count === 0) continue;
+      const nearest = twins.filter((twin) => twin !== url).map((twin) => ({ url: twin, similarity: 1 }));
+      similar.set(url, { nearest: [...nearest, ...outside.nearest].slice(0, NEAREST_KEPT), count });
+    }
   }
   return { kind: 'compared', similar, candidatePairs };
 }

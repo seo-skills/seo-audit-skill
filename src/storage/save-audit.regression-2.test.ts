@@ -12,6 +12,7 @@ import '../rules/loader.js';
 import { tempDatabase } from './audits-db/test-fixtures.js';
 import { saveAuditToDatabase } from './save-audit.js';
 import { getAuditDetail } from '../dashboard/queries.js';
+import { pageRecord } from '../site/page-record.js';
 import { coverageLine } from '../reporters/coverage-line.js';
 import { renderLlmReport } from '../reporters/llm-reporter.js';
 import type { AuditCoverage, AuditResult, CompletionState } from '../types.js';
@@ -89,6 +90,32 @@ describe('a stored crawl that reached its page limit', () => {
       'Of 5,000 URLs: 4,500 pages, 250 redirected to a page, 250 answered 4xx or 5xx · ' +
         'Page limit: stopped at 5,000 URLs (max_pages); 512 more found and not crawled'
     );
+  });
+});
+
+describe('a stored crawl of a site whose links all redirect', () => {
+  it('keeps every coverage note, and its final URLs, past the size of one section', () => {
+    const long = 'x'.repeat(200);
+    const pages = Array.from({ length: 3000 }, (_, i) => `https://site.test/old-${i}-${long}`);
+    const finalUrls = Object.fromEntries(pages.map((url, i) => [url, `https://site.test/new-${i}-${long}`]));
+    const live = crawl('completed', {
+      attempted: 3000, measured: 3000, rateLimited: 0, failed: 0, notFetched: 0,
+      redirected: 3000, robotsBlocked: 4, robotsBlockedSample: [], pageLimit: { limit: 3000, notCrawled: 7 }, finalUrls,
+    });
+    live.coverage!.pages = pages;
+    const temp = tempDatabase();
+    cleanups.push(temp.cleanup);
+    const records = pages.map((url, position) =>
+      pageRecord(
+        { url, context: { url, finalUrl: finalUrls[url], statusCode: 200, headers: {}, links: [], images: [], redirectChain: [] } as never },
+        position,
+        { info: { statusCode: 200, noindex: false, nofollow: false, disallowed: false, hreflangOut: {} } }
+      )
+    );
+    const saved = saveAuditToDatabase(live, { db: temp.db, pages: records });
+    const stored = getAuditDetail(temp.db, saved.auditId)!.result;
+    expect(coverageLine(stored)).toBe(coverageLine(live));
+    expect(stored.coverage!.finalUrls).toEqual(finalUrls);
   });
 });
 

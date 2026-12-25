@@ -333,7 +333,16 @@ export function buildStoredExtras(result: AuditResult): Record<string, unknown> 
   // kept out, a robots.txt that could not be read, and where pages were served
   // from. Every URL is stored without credentials.
   const coverageDetail = storedCoverageDetail(result.coverage);
-  if (coverageDetail) sections['coverageDetail'] = coverageDetail;
+  if (coverageDetail) {
+    // Final URLs alone can pass the section limit on a site whose links all
+    // redirect, and took every other note with them. Each page's row has its
+    // own, and the reader puts them back from there (`dashboard/queries.ts`)
+    if (Buffer.byteLength(JSON.stringify(coverageDetail), 'utf8') > MAX_EXTRAS_SECTION_BYTES) {
+      delete coverageDetail['finalUrls'];
+      coverageDetail['finalUrlsInPages'] = true;
+    }
+    sections['coverageDetail'] = coverageDetail;
+  }
 
   const overrides: Record<string, unknown> = {};
   for (const category of result.categoryResults) {

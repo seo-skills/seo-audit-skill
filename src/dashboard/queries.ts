@@ -220,6 +220,17 @@ export function getAuditDetail(db: AuditsDatabase, auditId: string): AuditDetail
   // A crawl's gaps come back too, so it never reads as complete when it was not
   const completion = storedCompletion(extras?.['completion']);
   const coverageDetail = storedCoverageDetail(extras?.['coverageDetail']);
+  if ((extras?.['coverageDetail'] as Record<string, unknown> | undefined)?.['finalUrlsInPages'] === true) {
+    const rows = db
+      .getDb()
+      .prepare(
+        `SELECT url, final_url FROM audit_pages
+         WHERE audit_id = ? AND final_url IS NOT NULL AND final_url <> url AND state <> 'redirect-loop' ORDER BY position`
+      )
+      .raw()
+      .all(audit.id) as Array<[string, string]>;
+    if (rows.length > 0) coverageDetail.finalUrls = Object.fromEntries(rows);
+  }
 
   const notice = unfinishedNotice(audit);
 

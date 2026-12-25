@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { chromium } from 'playwright';
+import type { Dispatcher } from 'undici';
 import { Auditor } from '../auditor.js';
 import type { AuditResult } from '../types.js';
 import { netFetch } from './fetch.js';
@@ -231,6 +232,46 @@ describe('replay', () => {
       expect((await netFetch(`${origin}/cookies`)).headers.getSetCookie()).toEqual(['first=1; Path=/', 'second=2; Path=/']);
       expect((await (await netFetch(`${origin}/slow`)).text()).length).toBe(128 * 1024);
     });
+    expect(requests).toBe(before);
+  });
+
+  // Node hands a dispatcher one kind of fetch handler or the other, by its
+  // version; both are tested on each, so no version's fetch is left waiting
+  it.each(['onHeaders', 'onResponseStart'] as const)('records and plays back through a handler with %s', async (kind) => {
+    const ask = (session: ReplaySession) =>
+      new Promise<{ status: number; cookies: string[]; body: string }>((resolve, reject) => {
+        const answer = { status: 0, cookies: [] as string[], body: '' };
+        const start = (status: number, raw: unknown) => {
+          const headers = (raw as Buffer[]).map((value) => value.toString('latin1'));
+          answer.status = status;
+          answer.cookies = headers.filter((_, i) => i % 2 === 1 && headers[i - 1].toLowerCase() === 'set-cookie');
+        };
+        const handler: Dispatcher.DispatchHandler =
+          kind === 'onHeaders'
+            ? {
+                onConnect() {},
+                onHeaders: (status, headers) => (start(status, headers), true),
+                onData: (chunk) => ((answer.body += chunk), true),
+                onComplete: () => resolve(answer),
+                onError: reject,
+              }
+            : {
+                onRequestStart() {},
+                onResponseStart: (controller, status) => start(status, controller.rawHeaders),
+                onResponseData: (_controller, chunk) => void (answer.body += chunk),
+                onResponseEnd: () => resolve(answer),
+                onResponseError: (_controller, error) => reject(error),
+              };
+        session.dispatch({ origin, path: '/cookies', method: 'GET' }, handler);
+      });
+    const expected = { status: 200, cookies: ['first=1; Path=/', 'second=2; Path=/'], body: 'two cookies' };
+
+    const record = await ReplaySession.open({ mode: 'record', dir }, { blockPrivate: false, allowHosts: new Set() });
+    expect(await ask(record)).toEqual(expected);
+    await record.finish();
+    const before = requests;
+    const playback = await ReplaySession.open({ mode: 'playback', dir }, { blockPrivate: false, allowHosts: new Set() });
+    expect(await ask(playback)).toEqual(expected);
     expect(requests).toBe(before);
   });
 

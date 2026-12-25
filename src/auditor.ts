@@ -63,6 +63,7 @@ import { MAX_RATE_LIMIT_RETRIES, applyRender, buildSitePageInfo, parseRetryAfter
 import { notMeasured, resolveRuleOptions, defaultRuleOptions, RENDER_NOT_REQUESTED } from './rules/define-rule.js';
 import { openPage, releasePage } from './crawler/park.js';
 import { renderCoverage, renderProblem } from './render/time-limit.js';
+import { SINGLE_PAGE_IMAGE_BUDGET_MS, checkImages } from './site/image-checks.js';
 import { internalLinkTargets } from './rules/links/link-targets.js';
 import { observedFinalStatus } from './site/first-hops.js';
 import type { AuditCoverage, AuditRule, RuleOptionValues } from './types.js';
@@ -368,9 +369,9 @@ export interface PhaseReading {
 }
 
 /**
- * The parts of a crawl, in the order they start. `ownLinkChecks` and
- * `externalChecks` run side by side, each in its own request pool, so their
- * times overlap.
+ * The parts of a crawl, in the order they start. `ownLinkChecks`,
+ * `externalChecks` and `imageChecks` run side by side, in the site's request
+ * pool and the external one, so their times overlap.
  */
 export interface CrawlPhases {
   /**
@@ -383,6 +384,8 @@ export interface CrawlPhases {
   ownLinkChecks: PhaseReading;
   /** The status of external link targets (`links-external-valid`) */
   externalChecks: PhaseReading;
+  /** The status and stated size of each unique image (`images-broken`, `images-size`, `images-responsive`) */
+  imageChecks: PhaseReading;
   /**
    * What is left once the crawl is over: the rules that read the whole site
    * or make requests, with those requests
@@ -419,6 +422,8 @@ export class Auditor {
   private siteFiles: { robots: RobotsSnapshot; sitemap: SitemapFetchResult } | undefined;
   /** The current run's custom checks */
   private custom = new CustomRunner({});
+  /** What the images past each page's first 20 may take; see `prepareImages` */
+  private crawlLimits: { deadline?: number; hostDelayMs?: number } = {};
   /** The current run's parts so far, for `extras.crawl.phases` */
   private phases: Partial<CrawlPhases> = {};
   /** Rules left to run at the end, for each page scored during the crawl */
@@ -659,6 +664,7 @@ export class Auditor {
     this.urls = service;
     this.externalLinksReport = undefined;
     this.phases = {};
+    this.crawlLimits = {};
     this.pageRecords = [];
     this.siteFiles = undefined;
     this.runStartedAt = currentReplay()?.startedAt ?? this.options.startedAt ?? Date.now();
@@ -714,6 +720,31 @@ export class Auditor {
     for (const context of contexts) context.externalLinks = check;
     // The run's list of broken targets is `links-external-valid`'s finding
     if (listsBroken) this.externalLinksReport = externalLinksExtras(check);
+  }
+
+  /**
+   * Ask every image on `contexts` once, and hand each context the answers
+   * before its rules run. Skipped when none of the rules that read them will
+   * run. The budget is `images-broken`'s options; a single page gives the
+   * images past its first 20 half a minute, and a crawl with a time limit
+   * what is left of it.
+   */
+  private async prepareImages(contexts: AuditContext[], crawl: boolean): Promise<void> {
+    const rule = getRuleById('images-broken');
+    if (!rule || contexts.length === 0) return;
+    if (!['images-broken', 'images-size', 'images-responsive'].some((id) => this.willRun(id))) return;
+    const options = this.optionsFor(rule);
+    const { deadline, hostDelayMs = this.options.perHostDelayMs } = crawl ? this.crawlLimits : {};
+    const longest = crawl ? Number(options['max_seconds']) * 1000 : SINGLE_PAGE_IMAGE_BUDGET_MS;
+    const check = await checkImages(this.urls!, contexts, {
+      maxPerPage: Number(options['max_per_page']),
+      maxUrls: Number(options['max_urls']),
+      budgetMs: longest,
+      ...(deadline !== undefined && { deadline }),
+      hostDelayMs,
+      ...(this.options.signal && { signal: this.options.signal }),
+    });
+    for (const context of contexts) context.imageCheck = check;
   }
 
   /** Whether the rule's category is audited and `rules.enable` / `rules.disable` keep it */
@@ -938,7 +969,7 @@ export class Auditor {
     if (mobileProbes) context.mobileProbes = mobileProbes;
 
     // Run all categories
-    await this.prepareExternalLinks([context], false);
+    await Promise.all([this.prepareExternalLinks([context], false), this.prepareImages([context], false)]);
     const everyResult = await this.runAllCategories(context);
     const metrics = collectMetrics(everyResult.flatMap((category) => category.results));
     const categoryResults = everyResult.map((category) => withTallies(category, this.options.includePassed));
@@ -1024,6 +1055,7 @@ export class Auditor {
     const fetcher = this.options.browserFetcher ?? fetchPageWithPlaywright;
     const answers = this.options.answers;
     const sitemapCap = sitemapCheckCap(maxPages);
+    const deadline = this.options.maxDurationMs !== undefined ? Date.now() + this.options.maxDurationMs : undefined;
     const ledger = this.newLedger();
     const startFacts = new WeakMap<CrawledPage, PageFacts>();
     const early = this.scoreDuringCrawl((page, index) => this.scorePageAlone(crawler, ledger, page, index, startFacts));
@@ -1060,7 +1092,7 @@ export class Auditor {
       // A staging crawl ignores robots.txt, its Crawl-delay included.
       respectCrawlDelay: this.options.respectCrawlDelay && !this.options.staging,
       maxRetryAfterMs: this.options.maxRetryAfterMs,
-      ...(this.options.maxDurationMs !== undefined && { deadline: Date.now() + this.options.maxDurationMs }),
+      ...(deadline !== undefined && { deadline }),
       // The sitemap checks after the pages get their share of the time limit
       ...(this.options.checkSitemapUrls && { reservedChecks: sitemapCap }),
       ...(this.options.onCrawlDelay && { onCrawlDelay: this.options.onCrawlDelay }),
@@ -1134,6 +1166,12 @@ export class Auditor {
     // The start page is found by its key. Its facts for the score cap are
     // read while scoring has its document open, not parsed again after
     const start = onSite.find((page) => site.normalize(page.url) === site.entryUrl && !page.error && !page.redirectLoop);
+
+    // The images are spaced like the pages were, a Crawl-delay included
+    this.crawlLimits = {
+      ...(deadline !== undefined && { deadline }),
+      hostDelayMs: Math.max(this.options.perHostDelayMs, crawler.getReport().crawlDelay?.delayMs ?? 0),
+    };
 
     // The rest of the rules, now that the whole site is known
     const position = new Map(crawledPages.map((page, index) => [page, index]));
@@ -1484,13 +1522,15 @@ export class Auditor {
       context.urls ??= this.urls;
       context.now ??= this.runStartedAt;
     }
-    // The site's link checks and the external ones run side by side, each in
-    // its own request pool, before any rule that reads their answers
+    // The site's link checks, the external ones and the images run side by
+    // side, in the site's request pool and the external one, before any rule
+    // that reads their answers
     await Promise.all([
       this.phase('ownLinkChecks', () => this.checkOwnLinks(audited)),
       audited.some((context) => !context.externalLinks)
         ? this.phase('externalChecks', () => this.prepareExternalLinks(audited, true))
         : undefined,
+      audited.some((context) => !context.imageCheck) ? this.phase('imageChecks', () => this.prepareImages(audited, true)) : undefined,
     ]);
 
     // Pages are scored a few at a time, so one page's slow requests do not
@@ -1840,6 +1880,7 @@ function crawlPhases(phases: Partial<CrawlPhases>): CrawlPhases {
     crawl: phases.crawl ?? none,
     ownLinkChecks: phases.ownLinkChecks ?? none,
     externalChecks: phases.externalChecks ?? none,
+    imageChecks: phases.imageChecks ?? none,
     scoring: phases.scoring ?? none,
     pageRules: phases.pageRules ? { ...phases.pageRules, ms: Math.round(phases.pageRules.ms) } : none,
   };

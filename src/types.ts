@@ -3,6 +3,7 @@ import type { RobotsSnapshot, RobotsTxtOutcome } from './crawler/robots.js';
 import type { TlsReading } from './net/tls.js';
 import type { UrlService } from './net/url-service.js';
 import type { ExternalLinkCheck, ExternalLinksExtras } from './site/external-links.js';
+import type { ImageCheck } from './site/image-checks.js';
 import type { CodeCoverage } from './render/coverage.js';
 import type { RenderProblem } from './render/time-limit.js';
 import type { StoredResources } from './site/resources.js';
@@ -949,6 +950,9 @@ export interface AuditContext {
   /** Every external link of the run, checked once each before rules run */
   externalLinks?: ExternalLinkCheck;
 
+  /** Every image of the run, asked once each before rules run */
+  imageCheck?: ImageCheck;
+
   /**
    * Results of the render probes, by probe id (see `render/probes.ts`).
    * Absent without a render; a probe that failed is absent from the record.
@@ -1295,9 +1299,10 @@ export interface PageSnapshot {
  * what it said on the first pages it passed on. `pageMetrics` is new: the
  * numbers measured on each page, passing or not. `--include-passed` lists the
  * passing checks again. `extras.crawl.phases` gained
- * `pageRules`, the time the per-page rules took while the crawl ran.
- * `coverage.redirected`, `coverage.errorResponses` and `coverage.pageLimit`
- * say what a crawl spent its `max_pages` on and what it left out.
+ * `pageRules`, the time the per-page rules took while the crawl ran, and
+ * `imageChecks`. `coverage.redirected`, `coverage.errorResponses` and
+ * `coverage.pageLimit` say what a crawl spent its `max_pages` on and what it
+ * left out.
  */
 export const AUDIT_SCHEMA_VERSION = 10;
 

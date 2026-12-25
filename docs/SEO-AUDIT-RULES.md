@@ -498,9 +498,9 @@ Checks alt attributes, dimensions, lazy loading, optimization, and accessibility
 | `images-dimensions` | Image Dimensions | 15 | warn | Images have width and height attributes, or a style that holds their place |
 | `images-lazy-loading` | Image Lazy Loading | 10 | warn | Checks below-fold images use lazy loading |
 | `images-modern-format` | Modern Image Formats | 10 | warn | Suggests WebP/AVIF for images |
-| `images-size` | Image File Size | 10 | warn | Image files over 200 KB, by the size the server states for the first 20 images. Not measured when no server states one |
+| `images-size` | Image File Size | 10 | warn | Image files over 200 KB, by the size each image's server states. Not measured when no server states one, or when the request budget left images unread and none read was over |
 | `images-responsive` | Responsive Images | 10 | warn | A large image, not a vector one, has a `srcset` or a `<picture>`: 300px or more in either written dimension, or 100 KB or more when it writes none |
-| `images-broken` | No Broken Images | 15 | fail | Checks images don't return 404 |
+| `images-broken` | No Broken Images | 15 | fail | Every image loads: no 404, 410, 400, 5xx or dead domain. Not measured when the request budget left images unread and none read was broken |
 | `images-oversized-delivery` | Images Sized For Display | 5 (advisory) | warn/fail | Needs `--cwv`. Each image against the largest box it is shown in, at a 2x pixel ratio: waste over 4 KiB warns, over 200 KiB in total fails |
 | `images-loaded-not-shown` | Images Downloaded but Not Shown | 3 (advisory) | warn | Loaded images that are hidden or have no box once the page settled (requires render; not measured without --render) |
 | `images-figure-captions` | Figure Captions | 5 | warn | Checks figure elements have figcaption |
@@ -531,7 +531,9 @@ Checks alt attributes, dimensions, lazy loading, optimization, and accessibility
 - **Fix:** Add `srcset` and `sizes` attributes for different screen sizes.
 
 #### images-broken
-- **Fix:** Fix or remove image references returning 404 errors.
+- **What it checks:** Every image on the page. The run asks each image URL once, before rules run (HEAD, then GET when HEAD fails), so a logo on every page is one request; `images-size` and `images-responsive` read the same answers. An image that is gone (404, 410, 5xx, a domain that does not resolve) or whose address its server rejects (400) fails. A refusal (401, 403, 429) or no answer in time is counted as could not verify and changes nothing. The first 20 images of a page are always asked. The rest follow at the crawl's own pace (`per_host_delay_ms` and Crawl-delay, one host at a time), and stop when the crawl's time limit ends or a host keeps rate-limiting. A page with images left unread is not measured unless one that was read is broken, and the result says how many were not checked.
+- **Configure:** `[rule_options."images-broken"]` `max_per_page` (200 images of one page), `max_urls` (5000 unique images past the first 20 of each page, per crawl) and `max_seconds` (300, for those). A single page gives them 30 seconds.
+- **Fix:** Fix or remove image references that do not load.
 
 #### images-figure-captions
 - **Fix:** Add `<figcaption>` inside `<figure>` elements to describe the content.

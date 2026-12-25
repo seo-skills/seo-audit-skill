@@ -100,7 +100,7 @@ describe('a crawl reports its parts', () => {
     const result = await new Auditor({ measureCwv: false }).auditWithCrawl(SITE, 2, 2);
     const phases = (result.extras?.['crawl'] as { phases: CrawlPhases }).phases;
 
-    expect(Object.keys(phases)).toEqual(['crawl', 'ownLinkChecks', 'externalChecks', 'scoring', 'pageRules']);
+    expect(Object.keys(phases)).toEqual(['crawl', 'ownLinkChecks', 'externalChecks', 'imageChecks', 'scoring', 'pageRules']);
     for (const reading of Object.values(phases)) expect(reading.ms).toBeGreaterThanOrEqual(0);
     // Two pages, robots.txt and the sitemap at least
     expect(phases.crawl.requests).toBeGreaterThanOrEqual(4);
@@ -116,7 +116,7 @@ describe('a crawl reports its parts', () => {
 
     // Page rules are named only when the crawl left time to run some
     const line = phaseLine(result);
-    expect(line).toMatch(/^Phases: crawl \d+\.\d s, \d+ requests(?: · page rules \d+\.\d s, during the crawl)? · own-link checks \d+\.\d s, 2 requests · external checks \d+\.\d s, 1 request · scoring/);
+    expect(line).toMatch(/^Phases: crawl \d+\.\d s, \d+ requests(?: · page rules \d+\.\d s, during the crawl)? · own-link checks \d+\.\d s, 2 requests · external checks \d+\.\d s, 1 request · image checks \d+\.\d s, 0 requests · scoring/);
     expect(phaseLine({ ...result, extras: {} })).toBeNull();
   }, 30_000);
 

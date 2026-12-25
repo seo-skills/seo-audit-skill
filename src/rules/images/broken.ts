@@ -1,74 +1,96 @@
-import type { AuditContext } from '../../types.js';
-import { defineRule, pass, fail } from '../define-rule.js';
+import type { AuditContext, RuleOptionValues } from '../../types.js';
+import { defineRule, pass, fail, notMeasured, readRuleOptions } from '../define-rule.js';
 import { urlServiceFor } from '../../net/url-service.js';
-import { rethrowIfAborted } from '../../errors.js';
+import { SINGLE_PAGE_IMAGE_BUDGET_MS, checkImages, pageImages, type ImageCheck } from '../../site/image-checks.js';
+
+const ID = 'images-broken';
+
+/** The run's image check, or this page's own when the rule is called alone */
+export async function imageCheckFor(context: AuditContext, options?: RuleOptionValues): Promise<ImageCheck> {
+  if (context.imageCheck) return context.imageCheck;
+  const opts = readRuleOptions(brokenRule, options);
+  return checkImages(urlServiceFor(context), [context], {
+    maxPerPage: opts.max_per_page as number,
+    maxUrls: opts.max_urls as number,
+    budgetMs: SINGLE_PAGE_IMAGE_BUDGET_MS,
+    ...(context.signal && { signal: context.signal }),
+  });
+}
 
 /**
- * Maximum images to check for performance
- */
-const MAX_IMAGES_TO_CHECK = 20;
-
-/**
- * Rule: Check for broken images (404/410 errors)
+ * Rule: every image on the page loads
+ *
+ * The run asks each image URL once, before rules run (see
+ * `site/image-checks.ts`); this rule reads its page's answers. An image that
+ * is gone (404, 410, 5xx, a domain that does not resolve) or whose address
+ * its server rejects (400) is broken. A refusal (401, 403, 429) or no answer
+ * in time says nothing about visitors: it is counted and changes nothing. A
+ * page with images past the budget does not pass.
  */
 export const brokenRule = defineRule({
-  id: 'images-broken',
+  id: ID,
   name: 'No Broken Images',
   description: 'Checks that all images are accessible (no 404 errors)',
   category: 'images',
   weight: 15,
-  run: async (context: AuditContext) => {
-    const { images } = context;
+  options: {
+    max_per_page: {
+      type: 'number',
+      default: 200,
+      min: 1,
+      max: 10000,
+      description: 'Images of one page to check, the first in the document first; the rest are reported as not checked',
+    },
+    max_urls: {
+      type: 'number',
+      default: 5000,
+      min: 0,
+      max: 100000,
+      description: 'Most unique images one crawl checks beyond the first 20 of each page',
+    },
+    max_seconds: {
+      type: 'number',
+      default: 300,
+      min: 0,
+      max: 3600,
+      description: 'Longest one crawl spends on the images beyond the first 20 of each page, in seconds',
+    },
+  },
+  run: async (context: AuditContext, options?: RuleOptionValues) => {
+    if (context.images.length === 0) return pass(ID, 'No images found on page', { imageCount: 0 });
 
-    if (images.length === 0) {
-      return pass('images-broken', 'No images found on page', { imageCount: 0 });
+    const page = pageImages(await imageCheckFor(context, options), context.images);
+    const details = {
+      brokenCount: page.broken.length,
+      checkedCount: page.checked,
+      notCheckedCount: page.notChecked,
+      unverifiedCount: page.unverified,
+      totalImages: context.images.length,
+    };
+    const unread = page.notChecked > 0 ? `; ${page.notChecked} more were not checked (request budget)` : '';
+
+    if (page.broken.length > 0) {
+      return fail(ID, `Found ${page.broken.length} broken image(s) of ${page.checked} checked${unread}`, {
+        ...details,
+        brokenImages: page.broken.slice(0, 10).map((info) => ({ src: info.url, status: info.status, ...(info.failure && { reason: info.failure }) })),
+        suggestion: 'Fix or remove broken image references',
+      });
     }
-
-    // Limit check to first N images for performance
-    const imagesToCheck = images.slice(0, MAX_IMAGES_TO_CHECK);
-    // Kept by place on the page: answers arrive in any order, and a report must not
-    const answers: Array<{ src: string; status: number } | undefined> = [];
-
-    await Promise.all(
-      imagesToCheck.map(async (img, index) => {
-        try {
-          const status = (await urlServiceFor(context).status(img.src)).status;
-          if (status === 404 || status === 410) {
-            answers[index] = { src: img.src, status };
-          }
-        } catch (error) {
-          rethrowIfAborted(error, context.signal);
-          // Skip on network errors
-        }
-      })
-    );
-
-    const brokenImages = answers.filter((answer) => answer !== undefined);
-    if (brokenImages.length > 0) {
-      return fail(
-        'images-broken',
-        `Found ${brokenImages.length} broken image(s) (404/410 errors)`,
-        {
-          brokenCount: brokenImages.length,
-          checkedCount: imagesToCheck.length,
-          totalImages: images.length,
-          brokenImages: brokenImages.slice(0, 10),
-          suggestion: 'Fix or remove broken image references',
-        }
+    if (page.notChecked > 0) {
+      return notMeasured(
+        ID,
+        `${page.notChecked} of ${page.total} image(s) were not checked (request budget); the ${page.checked} checked load`,
+        { ...details, suggestion: 'Raise max_per_page, max_urls or max_seconds under [rule_options."images-broken"]' },
+        'could-not-verify'
       );
     }
-
+    if (page.checked === 0 && page.unverified > 0) {
+      return notMeasured(ID, `No image server answered for the ${page.unverified} image(s) on the page`, details, 'could-not-verify');
+    }
     return pass(
-      'images-broken',
-      `All ${imagesToCheck.length} checked image(s) are accessible`,
-      {
-        checkedCount: imagesToCheck.length,
-        totalImages: images.length,
-        note:
-          images.length > MAX_IMAGES_TO_CHECK
-            ? `Only first ${MAX_IMAGES_TO_CHECK} images were checked`
-            : undefined,
-      }
+      ID,
+      `All ${page.checked} checked image(s) are accessible${page.unverified > 0 ? `; ${page.unverified} could not be verified` : ''}`,
+      details
     );
   },
 });

@@ -272,6 +272,7 @@ export function phaseLine(result: AuditResult): string | null {
     ['pageRules', 'page rules'],
     ['ownLinkChecks', 'own-link checks'],
     ['externalChecks', 'external checks'],
+    ['imageChecks', 'image checks'],
     ['scoring', 'scoring'],
   ];
   const parts = names.flatMap(([key, label]) => {
@@ -283,7 +284,7 @@ export function phaseLine(result: AuditResult): string | null {
     const requests = typeof reading?.requests === 'number' ? reading.requests : 0;
     return `${label} ${(ms / 1000).toFixed(1)} s, ${requests} ${requests === 1 ? 'request' : 'requests'}`;
   });
-  return `Phases: ${parts.join(' · ')} (link checks run side by side)`;
+  return `Phases: ${parts.join(' · ')} (link and image checks run side by side)`;
 }
 
 /** Said when a crawl stopped starting pages near the heap limit */

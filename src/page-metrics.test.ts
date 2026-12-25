@@ -30,7 +30,7 @@ beforeAll(async () => {
     const send = (type: string, body: string | Buffer) => res.writeHead(200, { 'content-type': type, 'cache-control': 'max-age=60' }).end(body);
     if (req.url === '/a.css') return void send('text/css', "@font-face{font-family:F;src:url(/f.woff2)}body{font-family:F}.unused{color:red}");
     if (req.url === '/a.js') return void send('text/javascript', 'function never(){return 1}');
-    if (req.url === '/i.png') return void send('image/png', PNG);
+    if (req.url === '/i.png') return void res.writeHead(200, { 'content-type': 'image/png', 'cache-control': 'max-age=60', 'content-length': PNG.length }).end(PNG);
     if (req.url === '/f.woff2') return void send('font/woff2', font);
     if (/^\/(p\/[12])?$/.test(req.url ?? '')) {
       return void res.writeHead(200, { 'content-type': 'text/html', 'cache-control': 'max-age=60', 'content-encoding': 'gzip' }).end(gzipSync(page(Number(req.url!.slice(3) || 0))));

@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { imageMarkup } from './markup.js';
-import { statedImageSizes } from './size.js';
+import { imageTarget, pageImages } from '../../site/image-checks.js';
+import { imageCheckFor } from './broken.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 
 /** Written size, in CSS pixels, from which one file no longer suits every screen */
@@ -78,9 +79,9 @@ export const responsiveRule = defineRule({
     }
     let unknown = 0;
     if (unsized.length > 0) {
-      const sizes = await statedImageSizes(context);
+      const { sizes } = pageImages(await imageCheckFor(context), context.images);
       for (const src of unsized) {
-        const bytes = sizes.get(src);
+        const bytes = sizes.get(imageTarget(src) ?? src);
         if (bytes === undefined) unknown++;
         else if (bytes >= LARGE_FILE_BYTES) nonResponsiveImages.push({ src, sizeKB: Math.round(bytes / 1024) });
       }

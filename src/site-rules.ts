@@ -23,6 +23,7 @@ export const SITE_FIELDS = [
   'site',
   'urls',
   'externalLinks',
+  'imageCheck',
   'sitemapContent',
   'sitemapUrls',
   'sitemapUrlSources',

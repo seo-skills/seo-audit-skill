@@ -94,9 +94,16 @@ login page. No result changed on the 269 pages both versions scored.
   The requests are the same.
 - **Fewer requests while scoring.** What belongs to the site is asked once per
   crawl, and a link's status check also answers what its redirect rules ask.
+- **More image requests.** Every image of a page is checked, not the first 20,
+  so a crawl asks for each unique image once. The images past a page's first 20
+  are spaced like page requests: on 100-page crawls of four recorded sites that
+  added 238 to 1,121 requests and about 45 to 135 seconds, part of it beside the external link
+  checks. To check fewer, set `max_per_page`, `max_urls` or `max_seconds` under
+  `[rule_options."images-broken"]`; with `max_per_page = 20` the requests are
+  as before, and a page with more images is not measured.
 - **Phases.** `extras.crawl.phases` gives `{ ms, requests }` for `crawl`,
-  `ownLinkChecks`, `externalChecks` and `scoring`, and `--verbose` prints
-  them on one line. The two link checks overlap in time.
+  `ownLinkChecks`, `externalChecks`, `imageChecks` and `scoring`, and `--verbose`
+  prints them on one line. The link and image checks overlap in time.
 - **Pages are scored while the crawl runs.** Rules that read one page run as
   soon as it is fetched; the 73 that read the whole site run at the end. The
   results are the same. `extras.crawl.phases.pageRules` gives the time spent

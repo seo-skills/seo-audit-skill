@@ -433,6 +433,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Turkish names whole; `links-anchor-text`, `a11y-link-text` and
   `a11y-button-name` find a name made only of invisible characters.
 - **`images-alt-quality` finds an alt that is only a number.**
+- **Every image of a page is checked, not the first 20.** `images-broken`,
+  `images-size` and `images-responsive` read one check of the run's images:
+  each unique URL is asked once per crawl, HEAD first. The first 20 of a page
+  are asked as before; the rest follow, spaced like page requests
+  (`per_host_delay_ms`, Crawl-delay) and within `[rule_options."images-broken"]`
+  `max_per_page` (200), `max_urls` (5000) and `max_seconds` (300). A page with
+  images the budget left out is not measured and says how many, never passed.
+  An image that answers 400 or 5xx, or whose domain does not resolve, is
+  broken too, as it is for links. The size of an image the link cache already
+  knew is asked again, so a second crawl within 7 days still reports heavy
+  files. `extras.crawl.phases` gains `imageChecks`, and three page metrics are
+  new: `broken_images`, `largest_image_bytes` and `image_file_bytes`.
 - **One missing element is charged once.** `core-title-unique`,
   `content-duplicate-description`, `core-h1-single`, `core-canonical-valid`,
   `crawl-pagination-canonical`, `perf-brotli`,

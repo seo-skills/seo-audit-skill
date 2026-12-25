@@ -85,6 +85,8 @@ const rewrites = [
   [/(`seomator --version` prints `)\d+\.\d+\.\d+(`)/g, `$1${version}$2`],
   [/\b(SEOmator )\d+\.\d+\.\d+( on Node\.js)/g, `$1${version}$2`],
   [/("engineVersion":")\d+\.\d+\.\d+(")/g, `$1${version}$2`],
+  // The update check's request header, quoted in the README's privacy note.
+  [/\b(seomator-cli\/)\d+\.\d+\.\d+\b/g, `$1${version}`],
   // The quickstart's ASCII banner: "v2.2.0  •  148 rules  •  16 categories".
   [/v\d+\.\d+\.\d+(\s*•\s*)\d+ rules(\s*•\s*)\d+ categories/g,
     `v${version}$1${ruleCount} rules$2${categoryCount} categories`],

@@ -60,8 +60,10 @@ export class AuditError extends Error {
   readonly code: AuditErrorCode;
   /** What the user can do about it, when there is something */
   readonly hint: string | undefined;
+  /** What a program can read instead of the message, such as a bad certificate's dates */
+  readonly details: Record<string, unknown> | undefined;
 
-  constructor(code: AuditErrorCode, message: string, options: { cause?: unknown; hint?: string } = {}) {
+  constructor(code: AuditErrorCode, message: string, options: { cause?: unknown; hint?: string; details?: Record<string, unknown> } = {}) {
     // Every surface prints this message (stderr, JSON, MCP, the dashboard),
     // and the URL it names may carry `user:password@`: never echo it
     super(redactUserinfo(message), options.cause !== undefined ? { cause: options.cause } : undefined);
@@ -69,6 +71,7 @@ export class AuditError extends Error {
     this.code = code;
     const hint = options.hint ?? HINTS[code];
     this.hint = hint === undefined ? undefined : redactUserinfo(hint);
+    this.details = options.details;
   }
 }
 

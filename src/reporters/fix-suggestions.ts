@@ -143,6 +143,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'security-protocol-relative': 'Replace protocol-relative URLs (//example.com) with explicit https:// URLs',
   'security-ssl-expiry': 'Renew the TLS certificate now, load the new one on every server or CDN that answers for this host, and turn on automatic renewal',
   'security-ssl-protocol': 'Turn on TLS 1.2 and 1.3 on the server or CDN, and turn off TLS 1.0 and 1.1',
+  'security-hsts-directives': 'Add includeSubDomains and preload to Strict-Transport-Security once every subdomain works over HTTPS',
   'security-cookie-flags': 'Set Secure and SameSite on all cookies, and HttpOnly on session cookies',
   'security-cookie-lifetime': 'Reduce cookie expiry below the 400-day browser cap; long-lived identifiers raise privacy obligations',
   'security-coop': 'Add Cross-Origin-Opener-Policy: same-origin (or same-origin-allow-popups) header',

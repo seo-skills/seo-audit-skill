@@ -144,6 +144,7 @@ function reportAuditError(
           code: audited.code,
           message: audited.message,
           ...(audited.hint && { hint: audited.hint }),
+          ...(audited.details && { details: audited.details }),
           timestamp: new Date().toISOString(),
         },
         null,

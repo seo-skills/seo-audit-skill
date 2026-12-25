@@ -28,7 +28,7 @@ import {
 import { buildPageSnapshot } from './page-snapshot.js';
 import { SCORING_VERSION } from './scoring.js';
 import { applyScoreCaps, pageCaps, readPageFacts, siteCaps, type PageFacts } from './score-caps.js';
-import { AuditError, refuseCredentialedUrl, rethrowIfAborted, throwIfAborted, waitUnlessAborted } from './errors.js';
+import { AuditError, classifyError, refuseCredentialedUrl, rethrowIfAborted, throwIfAborted, waitUnlessAborted } from './errors.js';
 import { finalUrlOf, redactUserinfo, redactUserinfoDeep, stripUserinfo, type UrlFilterOptions } from './crawler/url-filter.js';
 import { loadRobotsSnapshot, type RobotsSnapshot } from './crawler/robots.js';
 import { fetchSitemap } from './crawler/sitemap.js';
@@ -40,6 +40,8 @@ import { isListed } from './rule-tally.js';
 import { pageRecord, type PageRecord } from './site/page-record.js';
 import type { AuditRecorder, PageHtml } from './audit-recorder.js';
 import { collectMetrics, pageMetricsOf } from './page-metrics.js';
+import { failedUrlOf } from './crawler/fetcher.js';
+import { isTlsUnreadable, outsideItsDates } from './net/tls.js';
 import type { PageAnswers } from './page-answers.js';
 import { countRequests, pinEntryRedirects, type RequestTally } from './net/fetch.js';
 import { policyForTarget, runWithNetPolicy, type NetMode, type NetPolicy } from './net/policy.js';
@@ -566,6 +568,40 @@ export class Auditor {
   }
 
   /**
+   * Run an audit; when its start page is refused because a certificate has
+   * expired or is not valid yet, say which certificate and the date. Only the
+   * certificate is read, by one handshake: a page is never fetched over a
+   * connection that did not verify.
+   */
+  private async datingBadCertificate<T>(url: string, run: () => Promise<T>): Promise<T> {
+    try {
+      return await run();
+    } catch (error) {
+      const failedUrl = failedUrlOf(error) ?? url;
+      if (classifyError(error).code !== 'tls' || !failedUrl.startsWith('https:')) throw error;
+      const reading = await this.urls!.certificate(failedUrl);
+      const outside = isTlsUnreadable(reading) ? null : outsideItsDates(reading);
+      if (isTlsUnreadable(reading) || !outside) throw error;
+      throw new AuditError('tls', `${outside.message}. The site was not audited: browsers and crawlers refuse it too`, {
+        cause: error,
+        hint:
+          outside.kind === 'expired'
+            ? 'Renew the certificate, load the new one on every server or CDN that answers for this host, then rerun.'
+            : 'Serve a certificate that is already valid, or check the clock of this machine, then rerun.',
+        details: {
+          certificate: {
+            host: reading.host,
+            problem: outside.kind,
+            validFrom: new Date(reading.validFrom).toISOString(),
+            expires: new Date(reading.validTo).toISOString(),
+            issuer: [reading.issuer.organization, reading.issuer.name].filter(Boolean).join(', ') || null,
+          },
+        },
+      });
+    }
+  }
+
+  /**
    * Put the certificate and TLS version of the host that served the page on
    * its context. One handshake per host and run (`UrlService.certificate`):
    * the first page of a host waits for it, the others read the answer.
@@ -598,7 +634,7 @@ export class Auditor {
    */
   async audit(url: string): Promise<AuditResult> {
     refuseCredentialedUrl(url);
-    return this.underNetPolicy(url, () => this.withUrlService(url, () => this.auditSinglePage(url)));
+    return this.underNetPolicy(url, () => this.withUrlService(url, () => this.datingBadCertificate(url, () => this.auditSinglePage(url))));
   }
 
   /**
@@ -973,7 +1009,7 @@ export class Auditor {
     const trace: PhaseReading = { ms: 0, requests: 0 };
     return this.underNetPolicy(
       url,
-      () => this.withUrlService(url, () => this.auditCrawl(url, maxPages, concurrency, trace), ownConcurrency),
+      () => this.withUrlService(url, () => this.datingBadCertificate(url, () => this.auditCrawl(url, maxPages, concurrency, trace)), ownConcurrency),
       trace
     );
   }

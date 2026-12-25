@@ -1,10 +1,10 @@
 import type { AuditContext, RuleOptionValues } from '../../types.js';
 import { defineRule, pass, warn, fail, readRuleOptions } from '../define-rule.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
+import { certificateName, dateOf, daysOrHours, outsideItsDates } from '../../net/tls.js';
 import { certificateFor } from './tls-reading.js';
 
-const HOUR = 3_600_000;
-const DAY = 24 * HOUR;
+const DAY = 86_400_000;
 
 /**
  * When a certificate counts as about to expire: the time left is under a share
@@ -39,14 +39,6 @@ const FAIL_DAYS = 2;
 /** Alternative names kept in the details; a CDN's certificate can list hundreds */
 const MAX_NAMES = 10;
 
-/** A length of time in whole days, or in hours when it is under two days */
-function duration(ms: number): string {
-  const [count, unit] = ms >= 2 * DAY ? [Math.floor(ms / DAY), 'day'] : [Math.floor(ms / HOUR), 'hour'];
-  if (count === 0) return 'less than an hour';
-  return `${count} ${unit}${count === 1 ? '' : 's'}`;
-}
-
-const day = (time: number) => new Date(time).toISOString().slice(0, 10);
 const oneDecimal = (value: number) => Math.round(value * 10) / 10;
 
 /**
@@ -100,7 +92,6 @@ export const sslExpiryRule = defineRule({
     const failUnder = Math.min(lifetime * FAIL_SHARE, (opts.fail_days as number) * DAY);
 
     const { organization, name } = certificate.issuer;
-    const issuer = organization ?? name ?? 'an unnamed authority';
     const details = {
       isHttps: true,
       host,
@@ -116,18 +107,16 @@ export const sslExpiryRule = defineRule({
       failUnderDays: oneDecimal(failUnder / DAY),
       ...(untrusted && { untrusted }),
     };
-    const which = `The certificate of ${host} (issued by ${issuer})`;
+    const which = certificateName(certificate);
 
-    if (left <= 0) {
-      return fail(id, `${which} expired on ${day(validTo)}, ${duration(-left)} ago; browsers refuse the site`, {
+    const outside = outsideItsDates(certificate);
+    if (outside) {
+      return fail(id, `${outside.message}; browsers refuse the site`, {
         ...details,
-        recommendation: 'Renew the certificate now and load the new one on every server that answers for this host',
-      });
-    }
-    if (checkedAt < validFrom) {
-      return fail(id, `${which} is not valid until ${day(validFrom)}; browsers refuse the site`, {
-        ...details,
-        recommendation: 'Serve a certificate that is already valid, or check the clock of the server that issued it',
+        recommendation:
+          outside.kind === 'expired'
+            ? 'Renew the certificate now and load the new one on every server that answers for this host'
+            : 'Serve a certificate that is already valid, or check the clock of the server that issued it',
       });
     }
     // Only a run that was told not to verify, or a stored crawl, gets here
@@ -139,7 +128,7 @@ export const sslExpiryRule = defineRule({
       });
     }
 
-    const remaining = `expires in ${duration(left)}, on ${day(validTo)}`;
+    const remaining = `expires in ${daysOrHours(left)}, on ${dateOf(validTo)}`;
     if (left < failUnder) {
       return fail(id, `${which} ${remaining}`, { ...details, recommendation: 'Renew the certificate now' });
     }

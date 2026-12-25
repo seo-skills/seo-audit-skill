@@ -510,8 +510,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   for every page as `cert_days_left`.
 - **What the two rules said about HSTS is still reported.** A missing header, an
   invalid `max-age` and one under a year are `security-hsts`'s findings. A header
-  without `includeSubDomains` or `preload` is named in `security-ssl-protocol`'s
-  message and details, without a warning.
+  without `includeSubDomains` or `preload` is listed by
+  **`security-hsts-directives`**, a new advisory rule.
+- **An audit refused because of an expired certificate says so, with the
+  date.** The error named only `CERT_HAS_EXPIRED`. It now gives the host, the
+  issuer and the day the certificate expired, or the day it becomes valid, and
+  the JSON error adds them as `details.certificate`. The page is still never
+  fetched over a connection that does not verify.
 - **Five rules became advisory**: reported, not scored. Two repeat another
   scored rule (`url-http-https-duplicate`, `content-heading-hierarchy`), and three judge a choice no search engine asks for
   (`content-text-html-ratio`, `content-title-same-as-h1`, `schema-entity-id`).

@@ -27,6 +27,7 @@ import { protocolRelativeRule } from './protocol-relative.js';
 import { sslExpiryRule } from './ssl-expiry.js';
 import { cookieFlagsRule, cookieLifetimeRule } from './cookie-flags.js';
 import { sslProtocolRule } from './ssl-protocol.js';
+import { hstsDirectivesRule } from './hsts-directives.js';
 
 // Best-practices-class header and form checks
 import { coopRule } from './coop.js';
@@ -56,6 +57,7 @@ export {
   protocolRelativeRule,
   sslExpiryRule,
   sslProtocolRule,
+  hstsDirectivesRule,
   cookieFlagsRule,
   cookieLifetimeRule,
   coopRule,
@@ -85,6 +87,7 @@ registerRule(passwordHttpRule);
 registerRule(protocolRelativeRule);
 registerRule(sslExpiryRule);
 registerRule(sslProtocolRule);
+registerRule(hstsDirectivesRule);
 registerRule(cookieFlagsRule);
 registerRule(cookieLifetimeRule);
 registerRule(coopRule);

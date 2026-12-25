@@ -2,7 +2,7 @@
 
 > **Type:** Reference
 
-This is the catalog of every check SEOmator runs: **415 rules** across **20 categories**. For each rule it lists the ID, the name reports print, the rule's weight, the result it gives when it finds a problem, and what it checks. Rules that need more than one line also have a details entry below their category table. The rule IDs are the values that `[rules] enable` and `[rules] disable` in `seomator.toml` match.
+This is the catalog of every check SEOmator runs: **416 rules** across **20 categories**. For each rule it lists the ID, the name reports print, the rule's weight, the result it gives when it finds a problem, and what it checks. Rules that need more than one line also have a details entry below their category table. The rule IDs are the values that `[rules] enable` and `[rules] disable` in `seomator.toml` match.
 
 ## How to read this reference
 
@@ -557,7 +557,7 @@ Checks alt attributes, dimensions, lazy loading, optimization, and accessibility
 
 <a id="security"></a>
 
-### Security (26 rules)
+### Security (27 rules)
 
 Validates HTTPS, security headers, mixed content, SSL, and leaked secrets.
 
@@ -586,6 +586,7 @@ Validates HTTPS, security headers, mixed content, SSL, and leaked secrets.
 | `security-cookie-lifetime` | Cookie Lifetime | 4 | warn | Flags cookies beyond the 400-day browser cap |
 | `security-ssl-expiry` | SSL Certificate Health | 8 | warn/fail | Reads the certificate of the host that served the page: expired, not yet valid or untrusted fails, about to expire warns, then fails; an HTTP page fails |
 | `security-ssl-protocol` | TLS Protocol Configuration | 6 | fail | Reads the TLS version the host negotiates: TLS 1.2 and 1.3 pass, older fails |
+| `security-hsts-directives` | HSTS Directives | 2 (advisory) | warn | HSTS header has `includeSubDomains` and `preload` |
 | `security-sri` | Subresource Integrity | 3 | warn | Scripts and stylesheets served by a public CDN at an exact version have an integrity hash; other cross-origin files, and the files jsDelivr builds on request (`/combine/`, `/+esm`, a package's default file), are not judged |
 | `security-obfuscated-script` | Obfuscated Inline Script | 4 | warn | No long high-entropy inline script calls eval, Function, or atob |
 | `security-brand-impersonation` | Brand Sign-In Destination | 6 | warn | Brand sign-in links point at the brand or this host |
@@ -666,7 +667,7 @@ Validates HTTPS, security headers, mixed content, SSL, and leaked secrets.
 
   The share of the lifetime keeps a certificate that renews on schedule from ever warning: Let's Encrypt [asks for renewal](https://letsencrypt.org/docs/integration-guide/) with a third of the lifetime left (half, under 10 days), and Cloudflare's shorter certificates [renew](https://developers.cloudflare.com/ssl/reference/certificate-validity-periods/) with about a fifth. Under a sixth, a renewal was missed.
 - **Not measured:** the certificate could not be read (`could-not-verify`): no answer in time, a refused connection, or an address the network guard refuses. The score does not move.
-- **Note:** A site whose certificate has already expired, or is not trusted, normally cannot be audited: the page request is refused and the run ends with the `tls` error. The rule reports it when Node was told not to verify (`NODE_TLS_REJECT_UNAUTHORIZED=0`) and when `analyze` reads a stored crawl of the site.
+- **Note:** A site whose certificate has already expired, or is not trusted, normally cannot be audited: the page request is refused and the run ends with the `tls` error, which names the expiry date and the issuer of an expired certificate. The rule reports it when Node was told not to verify (`NODE_TLS_REJECT_UNAUTHORIZED=0`) and when `analyze` reads a stored crawl of the site.
 - **Configure:** `[rule_options."security-ssl-expiry"]` `warn_days` (14) and `fail_days` (2). They replace the number of days; the share of the lifetime still applies, so `warn_days = 30` warns a month ahead on a yearly certificate and 15 days ahead on a 90-day one.
 - **Fix:** Renew the certificate and load the new one on every server or CDN that answers for the host. If it renews automatically, find out why the last renewal did not happen.
 - **HSTS:** up to 13.x this rule judged the `Strict-Transport-Security` header. `security-hsts` reports a missing header, a missing or invalid `max-age` and one under a year.
@@ -674,8 +675,11 @@ Validates HTTPS, security headers, mixed content, SSL, and leaked secrets.
 #### security-ssl-protocol
 - **What it checks:** The TLS version negotiated on the connection `security-ssl-expiry` reads, which is the newest both sides know. TLS 1.2 and 1.3 pass; TLS 1.0 and 1.1 fail. It does not test whether a server that offers TLS 1.3 also still accepts an old version. Node refuses to connect below TLS 1.2 unless started with `--tls-min-v1.0`, so a site that offers nothing newer usually ends the run with an error instead.
 - **Not measured:** a page served over HTTP (`not-applicable`; `security-https` reports it), and a host whose certificate could not be read.
-- **HSTS advice:** when the `Strict-Transport-Security` header has no `includeSubDomains` or `preload`, the message says so and the details list what is missing. It is never scored: both are a choice, and `preload` is hard to undo.
 - **Fix:** Turn on TLS 1.2 and 1.3 on the server or CDN, and turn off 1.0 and 1.1.
+
+#### security-hsts-directives
+- **What it checks:** Whether the `Strict-Transport-Security` header has `includeSubDomains` and `preload`; either one missing warns. Advisory: both are a choice, and `preload` is hard to undo. `security-ssl-protocol` gave this advice up to 13.x. Not measured without the header, which `security-hsts` fails.
+- **Fix:** Once every subdomain works over HTTPS, send `Strict-Transport-Security: max-age=31536000; includeSubDomains; preload`.
 
 ---
 

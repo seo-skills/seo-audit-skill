@@ -11,7 +11,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import '../rules/loader.js';
 import { Auditor, type AuditorOptions } from '../auditor.js';
-import { AuditAbortedError } from '../errors.js';
+import { AuditAbortedError, type AuditError } from '../errors.js';
+import * as http from 'node:http';
 import { createTestContext } from '../rules/test-context.js';
 import { sslExpiryRule } from '../rules/security/ssl-expiry.js';
 import { sslProtocolRule } from '../rules/security/ssl-protocol.js';
@@ -66,6 +67,8 @@ async function serve(age: number, left: number, options: https.ServerOptions = {
     port,
     seen,
     certificate,
+    /** As the certificate has it, to the second */
+    validTo: `${new Date(now + left * DAY).toISOString().slice(0, 19)}.000Z`,
     /** Handshakes that asked for nothing after */
     probes: () => seen.handshakes - seen.withRequest.size,
   };
@@ -211,19 +214,6 @@ describe('security-ssl-protocol', () => {
     expect(result.message).toMatch(/served over TLS 1\.2$/);
   });
 
-  it('still names the HSTS directives a site leaves out, without judging them', async () => {
-    const reading = await dated(1, 80);
-    const judged = (hsts: string, tls: TlsReading | undefined = reading) =>
-      sslProtocolRule.run(createTestContext(html, { url: 'https://127.0.0.1/', headers: { 'strict-transport-security': hsts }, tls }));
-    const partial = await judged('max-age=31536000; IncludeSubDomains');
-    expect(partial).toMatchObject({ status: 'pass', details: { hasIncludeSubDomains: true, hasPreload: false, missingDirectives: ['preload'] } });
-    expect(partial.message).toMatch(/ is served over TLS 1\.3\. Not scored: the HSTS header has no preload$/);
-    expect((await judged('max-age=31536000')).message).toContain('no includeSubDomains or preload');
-    expect((await judged('max-age=31536000; includeSubDomains; preload')).message).toMatch(/TLS 1\.3$/);
-    const unread = await judged('max-age=31536000', { host: 'a.test', checkedAt: 0, failure: 'timeout', message: 'slow' });
-    expect(unread).toMatchObject({ status: 'not-measured', details: { missingDirectives: ['includeSubDomains', 'preload'] } });
-  });
-
   it('fails TLS 1.0 and 1.1', async () => {
     const reading = await dated(1, 80);
     for (const [protocol, words] of [['TLSv1', 'TLS 1.0'], ['TLSv1.1', 'TLS 1.1']] as const) {
@@ -263,6 +253,37 @@ describe('an audit', () => {
     const verdicts = resultsOf(result, 'security-ssl-expiry');
     expect(verdicts).toHaveLength(PAGES);
     expect(verdicts.every((one) => one.status === 'fail' && one.details!['untrusted'] === 'DEPTH_ZERO_SELF_SIGNED_CERT')).toBe(true);
+  });
+
+  it.skipIf(!tls.setDefaultCACertificates)('ends with the date when the start page\'s certificate is outside it, and fetches nothing', async () => {
+    const trusted = tls.getCACertificates('default');
+    cleanups.push(() => tls.setDefaultCACertificates(trusted));
+    const errorOf = async ({ certificate }: Awaited<ReturnType<typeof serve>>, run: () => Promise<unknown>) => {
+      tls.setDefaultCACertificates([...trusted, certificate.cert]);
+      return (await run().then(() => null, (error: unknown) => error)) as AuditError;
+    };
+    const expired = await serve(95, -5.5);
+    const expires = expired.validTo.slice(0, 10);
+    for (const run of [() => auditor().audit(expired.url), () => auditor().auditWithCrawl(expired.url, 3, 2)]) {
+      const error = await errorOf(expired, run);
+      expect(error).toMatchObject({ code: 'tls', details: { certificate: { host: new URL(expired.url).host, problem: 'expired', expires: expired.validTo } } });
+      expect(error.message).toContain(`(issued by Test Authority) expired on ${expires}, 5 days ago.`);
+      expect(error.hint).toContain('Renew');
+    }
+    expect(expired.seen.pages).toBe(0);
+
+    // The certificate that failed is the redirect target's, not the start URL's
+    const start = http.createServer((_req, res) => void res.writeHead(301, { location: expired.url }).end());
+    const port = await listen(start);
+    expect((await errorOf(expired, () => auditor().audit(`http://127.0.0.1:${port}/`))).message).toContain(`expired on ${expires}`);
+
+    const early = await serve(-2, 88);
+    expect(await errorOf(early, () => auditor().audit(early.url))).toMatchObject({ code: 'tls', details: { certificate: { problem: 'not-yet-valid' } } });
+  });
+
+  it('keeps the plain error for a certificate inside its dates', async () => {
+    const { url } = await serve(30, 60);
+    await expect(auditor().audit(url)).rejects.toMatchObject({ message: 'fetch failed', cause: { code: 'DEPTH_ZERO_SELF_SIGNED_CERT' } });
   });
 
   it('reads none when neither rule runs', async () => {

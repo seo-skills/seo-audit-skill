@@ -7,37 +7,6 @@ import { certificateFor } from './tls-reading.js';
 const CURRENT = new Set(['TLSv1.2', 'TLSv1.3']);
 
 /**
- * What the HSTS header leaves out of `includeSubDomains` and `preload`.
- *
- * Advice, never a verdict: both are a choice a site makes, not a fault.
- * `security-hsts` scores the header and its max-age, and reports a missing one.
- */
-function hstsAdvice(headers: AuditContext['headers']): { note: string; details: Record<string, unknown> } {
-  const hstsHeader = headers['strict-transport-security'];
-  if (!hstsHeader) return { note: '', details: { hasHsts: false } };
-  const directives = new Set(hstsHeader.toLowerCase().split(';').map((directive) => directive.trim()));
-  const hasIncludeSubDomains = directives.has('includesubdomains');
-  const hasPreload = directives.has('preload');
-  const missing = [...(hasIncludeSubDomains ? [] : ['includeSubDomains']), ...(hasPreload ? [] : ['preload'])];
-  const details = {
-    hasHsts: true,
-    hstsHeader,
-    hasIncludeSubDomains,
-    hasPreload,
-    hasUpgradeInsecureRequests: (headers['content-security-policy'] ?? '').toLowerCase().includes('upgrade-insecure-requests'),
-  };
-  if (missing.length === 0) return { note: '', details };
-  return {
-    note: `. Not scored: the HSTS header has no ${missing.join(' or ')}`,
-    details: {
-      ...details,
-      missingDirectives: missing,
-      hstsRecommendation: `Add ${missing.join(' and ')} to the Strict-Transport-Security header once every subdomain works over HTTPS`,
-    },
-  };
-}
-
-/**
  * Rule: the connection to the host that served the page uses TLS 1.2 or later.
  *
  * It reads the version negotiated by the run's one handshake with the host
@@ -65,20 +34,17 @@ export const sslProtocolRule = defineRule({
       );
     }
 
-    const hsts = hstsAdvice(context.headers);
     const certificate = certificateFor(id, context);
-    if ('ruleId' in certificate) {
-      return { ...certificate, message: certificate.message + hsts.note, details: { ...certificate.details, ...hsts.details } };
-    }
+    if ('ruleId' in certificate) return certificate;
 
     const { host, protocol } = certificate;
-    const details = { isHttps: true, host, protocol, ...hsts.details };
+    const details = { isHttps: true, host, protocol };
     if (!protocol) {
-      return notMeasured(id, `The TLS version of ${host} could not be read${hsts.note}`, details, 'could-not-verify');
+      return notMeasured(id, `The TLS version of ${host} could not be read`, details, 'could-not-verify');
     }
     const version = protocol.replace(/^TLSv1$/, 'TLSv1.0').replace('TLSv', 'TLS ');
-    if (CURRENT.has(protocol)) return pass(id, `${host} is served over ${version}${hsts.note}`, details);
-    return fail(id, `${host} is served over ${version}, which browsers no longer accept${hsts.note}`, {
+    if (CURRENT.has(protocol)) return pass(id, `${host} is served over ${version}`, details);
+    return fail(id, `${host} is served over ${version}, which browsers no longer accept`, {
       ...details,
       recommendation: 'Turn on TLS 1.2 and 1.3 on the server or CDN',
     });

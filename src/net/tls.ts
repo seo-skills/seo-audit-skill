@@ -60,6 +60,34 @@ export function tlsHostOf(url: string): string {
   return new URL(url).host;
 }
 
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+
+/** A length of time in whole days, or in hours when it is under two days */
+export function daysOrHours(ms: number): string {
+  const [count, unit] = ms >= 2 * DAY ? [Math.floor(ms / DAY), 'day'] : [Math.floor(ms / HOUR), 'hour'];
+  if (count === 0) return 'less than an hour';
+  return `${count} ${unit}${count === 1 ? '' : 's'}`;
+}
+
+/** The UTC date of a time, `2027-03-12` */
+export const dateOf = (time: number): string => new Date(time).toISOString().slice(0, 10);
+
+/** A certificate as a sentence starts with it: its host and who issued it */
+export function certificateName({ host, issuer }: TlsCertificate): string {
+  return `The certificate of ${host} (issued by ${issuer.organization ?? issuer.name ?? 'an unnamed authority'})`;
+}
+
+/** Whether a certificate is outside its dates, in words; null when it is inside them */
+export function outsideItsDates(certificate: TlsCertificate): { kind: 'expired' | 'not-yet-valid'; message: string } | null {
+  const { checkedAt, validFrom, validTo } = certificate;
+  const name = certificateName(certificate);
+  if (validTo <= checkedAt) {
+    return { kind: 'expired', message: `${name} expired on ${dateOf(validTo)}, ${daysOrHours(checkedAt - validTo)} ago` };
+  }
+  return checkedAt < validFrom ? { kind: 'not-yet-valid', message: `${name} is not valid until ${dateOf(validFrom)}` } : null;
+}
+
 const FAILURES: Record<string, TlsUnreadable['failure']> = { ENOTFOUND: 'dns', EAI_AGAIN: 'dns', ECONNREFUSED: 'refused' };
 
 /** A certificate name field: a string, or a list when the field repeats */

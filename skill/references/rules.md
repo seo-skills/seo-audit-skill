@@ -20,7 +20,7 @@ neither side of the average.
 | `perf` | Performance | 10% | 36 | LCP, INP, CLS, TTFB, FCP, render-blocking resources, compression |
 | `links` | Links | 8% | 30 | Broken links, anchor text, internal linking, nofollow; click depth and inbound links need `--crawl` |
 | `images` | Images | 8% | 16 | Alt text, dimensions, lazy loading, WebP/AVIF, srcset, file size |
-| `security` | Security | 8% | 26 | HTTPS, HSTS, CSP, X-Frame-Options, mixed content, SSL, leaked secrets, cookie flags |
+| `security` | Security | 8% | 27 | HTTPS, HSTS, CSP, X-Frame-Options, mixed content, SSL, leaked secrets, cookie flags |
 | `technical` | Technical SEO | 7% | 19 | robots.txt, sitemap, URL hygiene, www redirect, custom 404 |
 | `crawl` | Crawlability | 5% | 41 | noindex, robots directives, sitemap coverage, lastmod quality, redirect chains |
 | `schema` | Structured Data | 5% | 19 | JSON-LD presence/validity, required fields, deprecated types |

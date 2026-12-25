@@ -178,6 +178,14 @@ export function requestSignal(
   };
 }
 
+/** The hop a page fetch failed at, by the error it threw */
+const failedUrls = new WeakMap<Error, string>();
+
+/** The URL whose request threw `error`: a redirect's target, when the page had one */
+export function failedUrlOf(error: unknown): string | undefined {
+  return error instanceof Error ? failedUrls.get(error) : undefined;
+}
+
 /**
  * Walk a redirect chain by hand, returning the first non-redirect response.
  *
@@ -201,6 +209,9 @@ async function fetchFollowingRedirects(
       signal,
       headers: pageRequestHeaders(),
       redirect: 'manual',
+    }).catch((error: unknown) => {
+      if (error instanceof Error) failedUrls.set(error, currentUrl);
+      throw error;
     });
 
     chain.push({ url: currentUrl, statusCode: response.status });

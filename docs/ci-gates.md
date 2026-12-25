@@ -138,7 +138,8 @@ What counts:
   `i18n-hreflang-region`, `crawl-hreflang-target-canonicalized`,
   `crawl-sitemap-hreflang`, `core-preview-directives`,
   `links-avoidable-redirect`, `links-malformed-href`,
-  `links-external-redirect` and `images-loaded-not-shown`. So do the rules
+  `links-external-redirect`, `images-loaded-not-shown` and
+  `security-hsts-directives`. So do the rules
   13.0 made advisory that only warn: `core-title-length`,
   `core-description-length` and `security-external-links`. The advisory
   rules that can fail (`perf-js-file-size`, `perf-inline-css-size`,

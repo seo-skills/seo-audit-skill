@@ -3,6 +3,7 @@ import { createTestContext } from '../test-context.js';
 import { evaluateGate } from '../../gate.js';
 import type { RuleResult } from '../../types.js';
 import { hstsRule } from './hsts.js';
+import { hstsDirectivesRule } from './hsts-directives.js';
 import { xContentTypeRule } from './x-content-type.js';
 import { xFrameRule } from './x-frame.js';
 import { externalLinksSecurityRule } from './external-links.js';
@@ -53,6 +54,23 @@ describe('security-hsts', () => {
     expect(short.status).toBe('warn');
     const year = await hstsRule.run(page('https://example.com/', { 'strict-transport-security': 'max-age=31536000' }));
     expect(year.status).toBe('pass');
+  });
+});
+
+describe('security-hsts-directives (advisory)', () => {
+  const judge = (hsts?: string, url = 'https://example.com/') =>
+    hstsDirectivesRule.run(createTestContext('<p>x</p>', { url, headers: hsts ? { 'strict-transport-security': hsts } : {} }));
+
+  it('names the directives that are missing, and never scores them', async () => {
+    expect(hstsDirectivesRule.advisory).toBe(true);
+    expect(await judge('max-age=31536000; includeSubDomains; preload')).toMatchObject({ status: 'pass' });
+    expect(await judge('max-age=31536000; IncludeSubDomains')).toMatchObject({ status: 'warn', details: { missingDirectives: ['preload'] } });
+    expect(await judge('max-age=31536000')).toMatchObject({ status: 'warn', details: { missingDirectives: ['includeSubDomains', 'preload'] } });
+  });
+
+  it('leaves a missing header to security-hsts, and an HTTP page to security-https', async () => {
+    expect(await judge()).toMatchObject({ status: 'not-measured', reason: 'not-applicable' });
+    expect(await judge('max-age=1', 'http://example.com/')).toMatchObject({ status: 'not-measured', reason: 'not-applicable' });
   });
 });
 

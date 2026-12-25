@@ -107,6 +107,9 @@ function groupIssuesByCategory(result: AuditResult): CategoryIssues[] {
   // `${categoryId}:${ruleId}:${normalizedMessage}` -> the group, so a group is
   // found in constant time instead of by re-normalising every candidate.
   const groupsByKey = new Map<string, GroupedIssue>();
+  // What each group already lists, for the same reason: a finding on every
+  // page of a 5,000-page crawl searched its own growing list 5,000 times.
+  const listed = new Map<GroupedIssue, { pages: Set<string>; details: Set<string> }>();
 
   for (const categoryResult of result.categoryResults) {
     const category = getCategoryById(categoryResult.categoryId);
@@ -163,10 +166,15 @@ function groupIssuesByCategory(result: AuditResult): CategoryIssues[] {
         };
         categoryIssues.issues.push(existingIssue);
         groupsByKey.set(groupKey, existingIssue);
+        listed.set(existingIssue, { pages: new Set(), details: new Set() });
       }
+      const known = listed.get(existingIssue)!;
 
       for (const url of seenOn.urls) {
-        if (!existingIssue.pages.includes(url)) existingIssue.pages.push(url);
+        if (!known.pages.has(url)) {
+          known.pages.add(url);
+          existingIssue.pages.push(url);
+        }
       }
       existingIssue.pageCount += seenOn.count;
 
@@ -182,7 +190,9 @@ function groupIssuesByCategory(result: AuditResult): CategoryIssues[] {
             ? JSON.stringify(value)
             : String(value);
           // Only add if not already present
-          if (!existingIssue.details.some(d => d.key === key && d.value === strValue)) {
+          const entry = `${key}\0${strValue}`;
+          if (!known.details.has(entry)) {
+            known.details.add(entry);
             existingIssue.details.push({ key, value: strValue });
           }
         }

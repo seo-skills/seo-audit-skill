@@ -14,11 +14,12 @@
  * above where the reporters now land, so they catch a regression in kind
  * (per-page growth reappearing) rather than bickering over kilobytes.
  */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import '../rules/loader.js';
 import { renderHtmlReport } from './html-reporter.js';
 import { renderLlmReport } from './llm-reporter.js';
 import { renderMarkdownReport } from './markdown-reporter.js';
+import { renderTerminalReport } from './terminal.js';
 import type { AuditResult, CategoryResult, RuleResult } from '../types.js';
 
 const CATS = [
@@ -137,4 +138,29 @@ describe('a 1,000-page crawl stays within budget', () => {
     // away — that is the whole difference between a budget and a blowup.
     expect(large).toBeLessThan(small * 3);
   }, 240_000);
+});
+
+describe('the console report on a large crawl', () => {
+  const printed = (result: AuditResult): string => {
+    const lines: string[] = [];
+    const log = vi.spyOn(console, 'log').mockImplementation((...parts: unknown[]) => void lines.push(parts.join(' ')));
+    try {
+      renderTerminalReport(result);
+    } finally {
+      log.mockRestore();
+    }
+    return lines.join('\n');
+  };
+
+  it('lists each page and each detail of a finding once, however often it is reported', () => {
+    const base = buildCrawl(3, 1);
+    const [core] = base.categoryResults;
+    const row = core!.results[0]!;
+    core!.results = ['a', 'b', 'a', 'c', 'b'].map((page) => ({
+      ...row,
+      details: { pageUrl: `https://example.com/${page}`, found: page === 'a' ? 'one' : 'two' },
+    }));
+    const text = printed({ ...base, categoryResults: [core!] });
+    for (const page of ['a', 'b', 'c']) expect(text.match(new RegExp(`→ /${page}$`, 'gm'))).toHaveLength(1);
+  });
 });

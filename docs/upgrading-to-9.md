@@ -348,13 +348,13 @@ pages, set `crawl_sitemap_urls = false` under `[crawler]` or pass
 `--no-crawl-sitemap-urls`. `compare` reads two crawls that differ in it as measured
 differently.
 
-Those left over are checked, not audited. After the pages, `audit --crawl` asks each sitemap URL on its origin that it did
-not request (allowed by `include`, `exclude` and robots.txt) for its first
-response: up to 500, or `max_pages` when smaller, one from each child sitemap in
-turn. `crawl-sitemap-non-200` reads their status, and `crawl-noindex-in-sitemap` a
-noindex in their `X-Robots-Tag`; the URLs are not scored as pages and stay
-orphans. `check_sitemap_urls = false` or `--no-check-sitemap-urls` turns both off.
-See [Sitemap URLs the crawl did not
+Those left over are checked, not audited. After the pages, `audit --crawl` asks each
+sitemap URL on its origin that it did not request (allowed by `include`, `exclude` and
+robots.txt) for its first response: up to 500, or `max_pages` when smaller, one from
+each child sitemap in turn. `crawl-sitemap-non-200` reads their status, and
+`crawl-noindex-in-sitemap` a noindex in their `X-Robots-Tag`; the URLs are not scored
+as pages and stay orphans. `check_sitemap_urls = false` or `--no-check-sitemap-urls`
+turns both off. See [Sitemap URLs the crawl did not
 reach](configuration.md#sitemap-urls-the-crawl-did-not-reach).
 
 ### Image checks

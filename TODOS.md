@@ -42,15 +42,6 @@ in their text.
 
 ## Crawling and requests
 
-- **P3: Only the start host's robots.txt and sitemap URLs are stored.** A crawl of
-  several hosts (`include_subdomains`) reads each host's own, but `audit_site` has
-  one row per audit, so `compare` shows robots.txt and sitemap changes of the
-  start host only, and the page view of another host says `not-stored`.
-- **P3: The registrable domain comes from a short suffix table**
-  (`src/crawler/scope.ts`), not the Public Suffix List. A rare suffix is read one
-  label too short; naming the hosts in `crawler.hosts` avoids it.
-- **P3: The desktop app has no phone layout.** `--phone-layout` works in the CLI,
-  the web dashboard and MCP only.
 - **P2: The site's own requests after the crawl do not wait a turn.** The status
   checks of internal link targets, and what rules ask the crawled host while
   scoring (first-hop checks, the redirect walk, `.md`, agent-file and
@@ -124,6 +115,15 @@ in their text.
   the flag that says it was simulated (read).
 - **P3: Fetch everything first, then score**, so a crash during scoring never
   repeats requests.
+- **P3: Only the start host's robots.txt and sitemap URLs are stored.** A crawl of
+  several hosts (`include_subdomains`) reads each host's own, but `audit_site` has
+  one row per audit, so `compare` shows robots.txt and sitemap changes of the
+  start host only, and the page view of another host says `not-stored`.
+- **P3: The registrable domain comes from a short suffix table**
+  (`src/crawler/scope.ts`), not the Public Suffix List. A rare suffix is read one
+  label too short; naming the hosts in `crawler.hosts` avoids it.
+- **P3: The desktop app has no phone layout.** `--phone-layout` works in the CLI,
+  the web dashboard and MCP only.
 
 ## Rules
 

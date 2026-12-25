@@ -17,6 +17,8 @@ export type {
   AuditSummaryDto,
   AuditMetaDto,
   AuditDetail,
+  ComparisonNotice,
+  CrawlChanges,
   DomainSummary,
   RuleMetadata,
   RuleSummary,
@@ -38,6 +40,12 @@ export type {
   StoredPageDiff,
   StoredPageDiffOptions,
 } from '../../src/diff/index.js';
+export type {
+  ChangeKind,
+  PageChange,
+  PageChangeQuery,
+  PageComparison,
+} from '../../src/storage/audits-db/crawl-diff-model.js';
 
 export type { RuleChange, RuleDiff } from '../../src/storage/audits-db/rule-diff.js';
 
@@ -137,6 +145,9 @@ export const IPC_CHANNELS = {
   DB_GET_AUDIT_DETAIL: 'db:get-audit-detail',
   DB_LIST_DOMAINS: 'db:list-domains',
   DB_COMPARE: 'db:compare',
+  DB_COMPARE_CHANGES: 'db:compare-changes',
+  DB_COMPARE_PAGES: 'db:compare-pages',
+  DB_COMPARE_PAGE: 'db:compare-page',
   DB_DELETE_AUDIT: 'db:delete-audit',
   DB_EXPORT_AUDIT: 'db:export-audit',
   DB_HTML_STATUS: 'db:html-status',

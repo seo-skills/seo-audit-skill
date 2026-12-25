@@ -16,9 +16,13 @@ import type {
   AppInfoIpc,
   AuditDetail,
   AuditSummaryDto,
+  CrawlChanges,
   DbListAuditsArgs,
   DbScoreTrendArgs,
   DomainSummary,
+  PageChange,
+  PageChangeQuery,
+  PageComparison,
   ScoreTrendPointDto,
   StoredComparison,
 } from '../../electron/shared/ipc-types.js';
@@ -136,6 +140,35 @@ export const httpApi = {
 
   compare: (auditId: string, against?: string): Promise<StoredComparison | null> =>
     request(`/api/audits/${encodeURIComponent(auditId)}/compare${queryString({ against })}`),
+
+  compareChanges: (auditId: string, against?: string, sitemapUrls?: number): Promise<CrawlChanges | null> =>
+    request(`/api/audits/${encodeURIComponent(auditId)}/compare/changes${queryString({ against, urls: sitemapUrls })}`),
+
+  comparePages: (
+    auditId: string,
+    against?: string,
+    query: PageChangeQuery = {}
+  ): Promise<{ total: number; pages: PageChange[] } | null> =>
+    request(
+      `/api/audits/${encodeURIComponent(auditId)}/compare/pages${queryString({
+        against,
+        kind: query.kinds?.join(','),
+        rule: query.ruleId,
+        issue: query.issue,
+        search: query.search,
+        unchanged: query.unchanged ? 1 : undefined,
+        limit: query.limit,
+        offset: query.offset,
+      })}`
+    ),
+
+  comparePage: (auditId: string, against: string | undefined, url: string): Promise<PageComparison | null> =>
+    request<PageComparison>(`/api/audits/${encodeURIComponent(auditId)}/compare/page${queryString({ against, url })}`).catch(
+      (error: unknown) => {
+        if (error instanceof HttpApiError && error.status === 404) return null;
+        throw error;
+      }
+    ),
 
   deleteAudit: (auditId: string): Promise<void> =>
     request(`/api/audits/${encodeURIComponent(auditId)}`, { method: 'DELETE' }),

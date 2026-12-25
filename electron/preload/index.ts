@@ -15,11 +15,15 @@ import type {
   AuditDetail,
   AuditSummaryDto,
   AppInfoIpc,
+  CrawlChanges,
   DbListAuditsArgs,
   DbPageHtmlArgs,
   DbScoreTrendArgs,
   DomainSummary,
   PageHtmlDto,
+  PageChange,
+  PageChangeQuery,
+  PageComparison,
   RunError,
   RunState,
   ScoreTrendPointDto,
@@ -48,6 +52,12 @@ export interface ElectronAPI {
   listDomains: () => Promise<DomainSummary[]>;
   getAuditDetail: (auditId: string) => Promise<AuditDetail | null>;
   compare: (auditId: string, against?: string) => Promise<StoredComparison | null>;
+  /** Pages by kind of change, issues per rule, robots.txt and the sitemaps */
+  compareChanges: (auditId: string, against?: string, sitemapUrls?: number) => Promise<CrawlChanges | null>;
+  /** The pages that changed, filtered and paged */
+  comparePages: (auditId: string, against?: string, query?: PageChangeQuery) => Promise<{ total: number; pages: PageChange[] } | null>;
+  /** Every change on one page; null when neither audit has it */
+  comparePage: (auditId: string, against: string | undefined, url: string) => Promise<PageComparison | null>;
   deleteAudit: (auditId: string) => Promise<void>;
   /** Opens a save dialog; resolves with the written path, or null if cancelled */
   exportAudit: (auditId: string, format: 'html' | 'markdown' | 'json' | 'llm') => Promise<string | null>;
@@ -91,6 +101,10 @@ const electronAPI: ElectronAPI = {
   listDomains: () => ipcRenderer.invoke(IPC_CHANNELS.DB_LIST_DOMAINS),
   getAuditDetail: (auditId) => ipcRenderer.invoke(IPC_CHANNELS.DB_GET_AUDIT_DETAIL, auditId),
   compare: (auditId, against) => ipcRenderer.invoke(IPC_CHANNELS.DB_COMPARE, auditId, against),
+  compareChanges: (auditId, against, sitemapUrls) =>
+    ipcRenderer.invoke(IPC_CHANNELS.DB_COMPARE_CHANGES, auditId, against, sitemapUrls),
+  comparePages: (auditId, against, query) => ipcRenderer.invoke(IPC_CHANNELS.DB_COMPARE_PAGES, auditId, against, query),
+  comparePage: (auditId, against, url) => ipcRenderer.invoke(IPC_CHANNELS.DB_COMPARE_PAGE, auditId, against, url),
   deleteAudit: (auditId) => ipcRenderer.invoke(IPC_CHANNELS.DB_DELETE_AUDIT, auditId),
   exportAudit: (auditId, format) => ipcRenderer.invoke(IPC_CHANNELS.DB_EXPORT_AUDIT, auditId, format),
 

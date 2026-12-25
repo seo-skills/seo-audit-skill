@@ -8,7 +8,7 @@
 
 import { getAPI as getElectronAPI } from './ipc-client.js';
 import { httpApi, httpRuns, subscribeToRun } from './http-api.js';
-import type { AppInfoIpc, AuditDetail, AuditRunArgs, AuditSummaryDto, DbListAuditsArgs, DbScoreTrendArgs, DomainSummary, RunState, ScoreTrendPointDto, StoredComparison } from '../../electron/shared/ipc-types.js';
+import type { AppInfoIpc, AuditDetail, AuditRunArgs, AuditSummaryDto, CrawlChanges, DbListAuditsArgs, DbScoreTrendArgs, DomainSummary, PageChange, PageChangeQuery, PageComparison, RunState, ScoreTrendPointDto, StoredComparison } from '../../electron/shared/ipc-types.js';
 
 export type Host = 'electron' | 'web';
 
@@ -19,10 +19,6 @@ export function getHost(): Host {
 
 /**
  * The reads every screen needs, in whichever transport this host provides.
- *
- * Compare and delete are HTTP-only for now: the Electron app reaches them
- * through its own bridge in a later task, and the pages that use them are
- * guarded on `getHost()`.
  */
 export interface DashboardReads {
   listAudits(args?: DbListAuditsArgs): Promise<AuditSummaryDto[]>;
@@ -31,6 +27,12 @@ export interface DashboardReads {
   listDomains(): Promise<DomainSummary[]>;
   getAppInfo(): Promise<AppInfoIpc>;
   compare(auditId: string, against?: string): Promise<StoredComparison | null>;
+  /** Pages by kind of change, issues per rule, robots.txt and the sitemaps */
+  compareChanges(auditId: string, against?: string, sitemapUrls?: number): Promise<CrawlChanges | null>;
+  /** The pages that changed, filtered and paged */
+  comparePages(auditId: string, against?: string, query?: PageChangeQuery): Promise<{ total: number; pages: PageChange[] } | null>;
+  /** Every change on one page; null when neither audit has it */
+  comparePage(auditId: string, against: string | undefined, url: string): Promise<PageComparison | null>;
   deleteAudit(auditId: string): Promise<void>;
   exportUrl(auditId: string, format: 'html' | 'markdown' | 'json' | 'llm'): string;
 }
@@ -91,6 +93,9 @@ export function getReads(): DashboardReads {
     listDomains: () => electron.listDomains(),
     getAppInfo: () => electron.getAppInfo(),
     compare: (auditId, against) => electron.compare(auditId, against),
+    compareChanges: (auditId, against, sitemapUrls) => electron.compareChanges(auditId, against, sitemapUrls),
+    comparePages: (auditId, against, query) => electron.comparePages(auditId, against, query),
+    comparePage: (auditId, against, url) => electron.comparePage(auditId, against, url),
     deleteAudit: (auditId) => electron.deleteAudit(auditId),
     exportUrl: (auditId, format) => `/api/audits/${auditId}/export?format=${format}`,
   };

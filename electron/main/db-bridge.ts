@@ -10,7 +10,12 @@ import { ipcMain } from 'electron';
 import { AuditsDatabase } from '@core/storage/audits-db/index.js';
 import { getAuditsDbPath } from '@core/storage/paths.js';
 import {
+  compareChangedPages,
+  compareChanges,
+  comparePage,
   compareStored,
+} from '@core/dashboard/comparison.js';
+import {
   getAuditDetail,
   getTrend,
   listAudits,
@@ -26,6 +31,7 @@ import * as fs from 'fs';
 import type {
   AuditDetail,
   AuditSummaryDto,
+  CrawlChanges,
   DomainSummary,
   ScoreTrendPointDto,
   StoredComparison,
@@ -35,6 +41,9 @@ import {
   type DbListAuditsArgs,
   type DbScoreTrendArgs,
   type AppInfoIpc,
+  type PageChange,
+  type PageChangeQuery,
+  type PageComparison,
 } from '../shared/ipc-types.js';
 import { getRuleCount } from '@core/rules/registry.js';
 import { categories } from '@core/categories/index.js';
@@ -90,6 +99,24 @@ export function registerDbHandlers(): void {
     IPC_CHANNELS.DB_COMPARE,
     (_event, auditId: string, against?: string): StoredComparison | null =>
       compareStored(AuditsDatabase.getInstance(), auditId, against)
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.DB_COMPARE_CHANGES,
+    (_event, auditId: string, against?: string, sitemapUrls?: number): CrawlChanges | null =>
+      compareChanges(AuditsDatabase.getInstance(), auditId, against, { sitemapUrls })
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.DB_COMPARE_PAGES,
+    (_event, auditId: string, against?: string, query?: PageChangeQuery): { total: number; pages: PageChange[] } | null =>
+      compareChangedPages(AuditsDatabase.getInstance(), auditId, against, query)
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.DB_COMPARE_PAGE,
+    (_event, auditId: string, against: string | undefined, url: string): PageComparison | null =>
+      comparePage(AuditsDatabase.getInstance(), auditId, against, url)
   );
 
   ipcMain.handle(IPC_CHANNELS.DB_DELETE_AUDIT, (_event, auditId: string): boolean =>

@@ -56,6 +56,21 @@ describe('security-hsts', () => {
   });
 });
 
+describe('the HSTS verdicts security-ssl-expiry used to give', () => {
+  // It read the header as a stand-in for the certificate until it read the certificate
+  it.each([
+    ['no header', undefined, 'fail'],
+    ['no max-age', 'includeSubDomains', 'fail'],
+    ['a max-age that is not a number', 'max-age=soon', 'fail'],
+    ['a max-age under a day', 'max-age=3600', 'warn'],
+    ['a max-age under a year', 'max-age=2592000', 'warn'],
+    ['a year', 'max-age=31536000', 'pass'],
+  ])('%s: security-hsts reports it', async (_name, hsts, verdict) => {
+    const headers: Record<string, string> = hsts ? { 'strict-transport-security': hsts } : {};
+    expect((await hstsRule.run(createTestContext('<p>x</p>', { headers }))).status).toBe(verdict);
+  });
+});
+
 describe('security-x-content-type-options (advisory)', () => {
   it('reports a missing nosniff without moving the score', async () => {
     const result = await xContentTypeRule.run(createTestContext('<html></html>'));

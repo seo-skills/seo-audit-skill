@@ -134,6 +134,9 @@ export function markSitemapDiscoverySources(
   }
 }
 
+/** The rules that read `context.tls`: with none of them on, no certificate is read */
+const CERTIFICATE_RULES = ['security-ssl-expiry', 'security-ssl-protocol'];
+
 /**
  * Options for configuring the Auditor
  */
@@ -563,6 +566,17 @@ export class Auditor {
   }
 
   /**
+   * Put the certificate and TLS version of the host that served the page on
+   * its context. One handshake per host and run (`UrlService.certificate`):
+   * the first page of a host waits for it, the others read the answer.
+   */
+  private async applyCertificate(context: AuditContext): Promise<void> {
+    const url = finalUrlOf(context);
+    if (!url.startsWith('https:') || !CERTIFICATE_RULES.some((ruleId) => this.willRun(ruleId))) return;
+    context.tls = await this.urls!.certificate(url);
+  }
+
+  /**
    * Copy shared sitemap data onto a page context
    */
   private applySitemapData(context: AuditContext, sitemap: SitemapFetchResult): void {
@@ -878,7 +892,7 @@ export class Auditor {
     context.now = this.runStartedAt;
 
     // Enrich with robots.txt, sitemap, and rendered DOM
-    await this.enrichContext(context);
+    await Promise.all([this.enrichContext(context), this.applyCertificate(context)]);
     if (render) applyRender(context, render);
     Object.assign(context, problems);
     if (mobileHtml) {
@@ -1305,6 +1319,7 @@ export class Auditor {
     this.applyRobots(context, robots);
     context.now = this.runStartedAt;
     if (this.options.signal) context.signal = this.options.signal;
+    await this.applyCertificate(context);
 
     const left = new Set<string>();
     openPage(context);
@@ -1457,6 +1472,7 @@ export class Auditor {
           this.keepResults(run.ledger, run.position(page), await this.runLoopRule(page.context), () => run.describe(page));
         } else if (!page.error && !page.offHost) {
           const left = this.scoredEarly.get(page.context);
+          if (!left) await this.applyCertificate(page.context);
           openPage(page.context);
           try {
             const results = await this.runCategories(page.context, left ? { kind: 'site', left } : { kind: 'all' });

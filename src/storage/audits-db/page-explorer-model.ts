@@ -77,6 +77,7 @@ const SHORT: Record<string, string> = {
   external_links: 'External links',
   title_px: 'Title width',
   description_px: 'Description width',
+  cert_days_left: 'Certificate days left',
 };
 
 const GROUP_OF: Record<string, PageFieldGroup> = {
@@ -91,6 +92,7 @@ const GROUP_OF: Record<string, PageFieldGroup> = {
   outlinks: 'Links and URL',
   external_links: 'Links and URL',
   inline_svgs: 'Size and structure',
+  cert_days_left: 'Page',
 };
 
 function metricGroup(name: string, ruleId: string | undefined, render: boolean): PageFieldGroup {

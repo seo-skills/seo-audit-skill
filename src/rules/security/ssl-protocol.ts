@@ -1,101 +1,86 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn, fail } from '../define-rule.js';
+import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
+import { certificateFor } from './tls-reading.js';
+
+/** Browsers dropped TLS 1.0 and 1.1 in 2020, and RFC 8996 deprecates both */
+const CURRENT = new Set(['TLSv1.2', 'TLSv1.3']);
 
 /**
- * Rule: TLS/SSL Protocol Configuration
+ * What the HSTS header leaves out of `includeSubDomains` and `preload`.
  *
- * Evaluates the TLS configuration quality through HTTP response header
- * indicators. Checks for HSTS with recommended directives (includeSubDomains,
- * preload) and CSP upgrade-insecure-requests, which together indicate a
- * well-configured TLS deployment.
+ * Advice, never a verdict: both are a choice a site makes, not a fault.
+ * `security-hsts` scores the header and its max-age, and reports a missing one.
+ */
+function hstsAdvice(headers: AuditContext['headers']): { note: string; details: Record<string, unknown> } {
+  const hstsHeader = headers['strict-transport-security'];
+  if (!hstsHeader) return { note: '', details: { hasHsts: false } };
+  const directives = new Set(hstsHeader.toLowerCase().split(';').map((directive) => directive.trim()));
+  const hasIncludeSubDomains = directives.has('includesubdomains');
+  const hasPreload = directives.has('preload');
+  const missing = [...(hasIncludeSubDomains ? [] : ['includeSubDomains']), ...(hasPreload ? [] : ['preload'])];
+  const details = {
+    hasHsts: true,
+    hstsHeader,
+    hasIncludeSubDomains,
+    hasPreload,
+    hasUpgradeInsecureRequests: (headers['content-security-policy'] ?? '').toLowerCase().includes('upgrade-insecure-requests'),
+  };
+  if (missing.length === 0) return { note: '', details };
+  return {
+    note: `. Not scored: the HSTS header has no ${missing.join(' or ')}`,
+    details: {
+      ...details,
+      missingDirectives: missing,
+      hstsRecommendation: `Add ${missing.join(' and ')} to the Strict-Transport-Security header once every subdomain works over HTTPS`,
+    },
+  };
+}
+
+/**
+ * Rule: the connection to the host that served the page uses TLS 1.2 or later.
  *
- * A complete HSTS configuration with includeSubDomains and preload provides
- * the strongest protection against protocol downgrade attacks.
+ * It reads the version negotiated by the run's one handshake with the host
+ * (`context.tls`), which is the newest both sides know. A server that offers
+ * TLS 1.3 and still accepts 1.0 from an old client therefore passes. Node
+ * itself refuses anything older than 1.2 unless started with
+ * `--tls-min-v1.0`, so a site stuck on an old version usually cannot be
+ * fetched at all.
  */
 export const sslProtocolRule = defineRule({
   id: 'security-ssl-protocol',
   name: 'TLS Protocol Configuration',
-  description: 'Checks TLS configuration quality through HSTS directives and security header indicators',
+  description: 'Checks that the site is served over TLS 1.2 or later',
   category: 'security',
   weight: 6,
-  // It reads the HSTS header, which security-hsts scores, not the TLS
-  // connection; preload is a choice a site makes, not a fault
-  advisory: true,
   run: (context: AuditContext) => {
-    const { headers } = context;
+    const id = 'security-ssl-protocol';
     // The connection is the one that served the page, after redirects
-    const url = finalUrlOf(context);
-
-    // Only relevant for HTTPS sites
-    if (!url.startsWith('https://')) {
-      return fail(
-        'security-ssl-protocol',
-        'Page is served over HTTP; TLS configuration check not applicable',
-        {
-          isHttps: false,
-          recommendation: 'Migrate to HTTPS to enable TLS protection',
-        }
+    if (!finalUrlOf(context).startsWith('https://')) {
+      return notMeasured(
+        id,
+        'Page is served over HTTP, so there is no TLS version to check; security-https reports it',
+        { isHttps: false, recommendation: 'Migrate to HTTPS to enable TLS protection' },
+        'not-applicable'
       );
     }
 
-    const hstsHeader = headers['strict-transport-security'] || '';
-    const cspHeader = headers['content-security-policy'] || '';
-
-    // No HSTS at all on an HTTPS site
-    if (!hstsHeader) {
-      return fail(
-        'security-ssl-protocol',
-        'No Strict-Transport-Security header on HTTPS site; browsers cannot enforce secure connections',
-        {
-          isHttps: true,
-          hasHsts: false,
-          recommendation: 'Add Strict-Transport-Security: max-age=31536000; includeSubDomains; preload',
-        }
-      );
+    const hsts = hstsAdvice(context.headers);
+    const certificate = certificateFor(id, context);
+    if ('ruleId' in certificate) {
+      return { ...certificate, message: certificate.message + hsts.note, details: { ...certificate.details, ...hsts.details } };
     }
 
-    // Parse HSTS directives
-    const hstsLower = hstsHeader.toLowerCase();
-    const hasIncludeSubDomains = hstsLower.includes('includesubdomains');
-    const hasPreload = hstsLower.includes('preload');
-    const hasUpgradeInsecureRequests = cspHeader.toLowerCase().includes('upgrade-insecure-requests');
-
-    const details = {
-      isHttps: true,
-      hasHsts: true,
-      hstsHeader,
-      hasIncludeSubDomains,
-      hasPreload,
-      hasUpgradeInsecureRequests,
-    };
-
-    // Full configuration: HSTS + includeSubDomains + preload
-    if (hasIncludeSubDomains && hasPreload) {
-      return pass(
-        'security-ssl-protocol',
-        'TLS configuration is robust: HSTS with includeSubDomains and preload enabled',
-        details
-      );
+    const { host, protocol } = certificate;
+    const details = { isHttps: true, host, protocol, ...hsts.details };
+    if (!protocol) {
+      return notMeasured(id, `The TLS version of ${host} could not be read${hsts.note}`, details, 'could-not-verify');
     }
-
-    // Partial configuration
-    const missing: string[] = [];
-    if (!hasIncludeSubDomains) {
-      missing.push('includeSubDomains');
-    }
-    if (!hasPreload) {
-      missing.push('preload');
-    }
-
-    return warn(
-      'security-ssl-protocol',
-      `HSTS is present but missing ${missing.join(' and ')}; full protection requires both directives`,
-      {
-        ...details,
-        missingDirectives: missing,
-        recommendation: `Add ${missing.join(' and ')} to the Strict-Transport-Security header for complete TLS enforcement`,
-      }
-    );
+    const version = protocol.replace(/^TLSv1$/, 'TLSv1.0').replace('TLSv', 'TLS ');
+    if (CURRENT.has(protocol)) return pass(id, `${host} is served over ${version}${hsts.note}`, details);
+    return fail(id, `${host} is served over ${version}, which browsers no longer accept${hsts.note}`, {
+      ...details,
+      recommendation: 'Turn on TLS 1.2 and 1.3 on the server or CDN',
+    });
   },
 });

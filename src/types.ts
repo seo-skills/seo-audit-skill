@@ -1,5 +1,6 @@
 import type { CheerioAPI } from 'cheerio';
 import type { RobotsSnapshot, RobotsTxtOutcome } from './crawler/robots.js';
+import type { TlsReading } from './net/tls.js';
 import type { UrlService } from './net/url-service.js';
 import type { ExternalLinkCheck, ExternalLinksExtras } from './site/external-links.js';
 import type { CodeCoverage } from './render/coverage.js';
@@ -874,6 +875,12 @@ export interface AuditContext {
   /** `false` when the sitemap inventory is partial; see `SitemapFetchResult.gaps` */
   sitemapComplete?: boolean;
   sitemapGaps?: SitemapGap[];
+  /**
+   * The certificate and TLS version of the host that served the page, read
+   * once per host and shared by its pages; or why it could not be read.
+   * Absent on an HTTP page, and when no rule that reads it runs.
+   */
+  tls?: TlsReading;
   /** Redirect chain followed to reach this page */
   redirectChain?: RedirectChainEntry[];
 

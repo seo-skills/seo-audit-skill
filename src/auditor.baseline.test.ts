@@ -134,7 +134,9 @@ const EXPECTED_CATEGORIES: Record<string, [number, number, number, number, numbe
   // 79 -> 85, a warning and a failure fewer: security-ssl-expiry and
   // security-ssl-protocol became advisory (both read the HSTS header, which
   // security-hsts scores).
-  security: [85, 13, 5, 1, 2],
+  // Not measured 2 -> 4: both are scored again and read the certificate, which
+  // the stubbed network does not have. The score does not move.
+  security: [85, 13, 5, 1, 4],
   // Not measured 18 -> 20: crawl-hreflang-target-canonicalized needs a crawl and
   // crawl-sitemap-hreflang finds no sitemap alternates (both advisory). No score moves.
   crawl: [99, 20, 1, 0, 20],

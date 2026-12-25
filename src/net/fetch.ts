@@ -96,6 +96,42 @@ function pinnedLookup(addresses: readonly string[]) {
   };
 }
 
+type Lookup = ReturnType<typeof guardedLookupFor>;
+
+/** Every address the policy's pinned hosts resolved to */
+const pinnedAddressesOf = (policy: NetPolicy): ReadonlySet<string> => new Set([...(policy.pinnedHosts?.values() ?? [])].flat());
+
+/**
+ * How a connection to `hostname:port` finds its address under a blocking
+ * policy: plain DNS for an allowed host, the pinned addresses for a pinned
+ * one, else `guarded`.
+ *
+ * @throws PrivateAddressError for an IP literal the policy refuses, which no
+ *         resolver would ever see
+ */
+function guardedRoute(policy: NetPolicy, guarded: Lookup, pinnedAddresses: ReadonlySet<string>, hostname: string, port: string): Lookup {
+  // Plain DNS, through the same resolver as every other connection
+  if (policy.allowHosts.has(`${hostname}:${port}`)) return dnsLookup as never;
+  const bare = pinKey(hostname);
+  const pinned = policy.pinnedHosts?.get(bare);
+  if (pinned) return pinnedLookup(pinned);
+  if (isIP(bare) && isBlockedAddress(bare) && !pinnedAddresses.has(bare)) throw new PrivateAddressError(hostname, bare);
+  return guarded;
+}
+
+/**
+ * The resolver for a connection the engine opens itself rather than through
+ * {@link netFetch} (the certificate reading in `tls.ts`), so it reaches what a
+ * request to the same host would and nothing else.
+ *
+ * @throws PrivateAddressError for an IP literal the policy refuses
+ */
+export function lookupUnder(policy: NetPolicy, hostname: string, port: string): Lookup {
+  if (!policy.blockPrivate) return dnsLookup as never;
+  const pinnedAddresses = pinnedAddressesOf(policy);
+  return guardedRoute(policy, guardedLookupFor(pinnedAddresses), pinnedAddresses, hostname, port);
+}
+
 /**
  * Agents kept for reuse, least recently used first. Each pinned local or
  * intranet target has its own, so a long-lived dashboard or desktop process
@@ -119,23 +155,20 @@ function agentFor(policy: NetPolicy): Agent {
     return existing;
   }
 
-  const pinnedAddresses = new Set([...(policy.pinnedHosts?.values() ?? [])].flat());
-  const base = buildConnector({ lookup: guardedLookupFor(pinnedAddresses) as never });
+  const pinnedAddresses = pinnedAddressesOf(policy);
+  const guarded = guardedLookupFor(pinnedAddresses);
+  const base = buildConnector({ lookup: guarded as never });
   const agent = new Agent({
     connect: (options, callback) => {
       const port = options.port || (options.protocol === 'https:' ? '443' : '80');
-      if (policy.allowHosts.has(`${options.hostname}:${port}`)) {
-        // Plain DNS, through the same resolver as every other connection
-        return buildConnector({ lookup: dnsLookup as never })(options, callback);
-      }
-      const bare = pinKey(options.hostname);
-      const pinned = policy.pinnedHosts?.get(bare);
-      if (pinned) return buildConnector({ lookup: pinnedLookup(pinned) as never })(options, callback);
-      if (isIP(bare) && isBlockedAddress(bare) && !pinnedAddresses.has(bare)) {
-        callback(new PrivateAddressError(options.hostname, bare), null);
+      let lookup: Lookup;
+      try {
+        lookup = guardedRoute(policy, guarded, pinnedAddresses, options.hostname, port);
+      } catch (error) {
+        callback(error as Error, null);
         return;
       }
-      return base(options, callback);
+      return (lookup === guarded ? base : buildConnector({ lookup: lookup as never }))(options, callback);
     },
   });
   agents.set(key, agent);

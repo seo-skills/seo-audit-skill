@@ -133,8 +133,10 @@ export function calculateCategoryScore(results: RuleResult[]): number {
  *     score axe-core's verdict.
  * 11 — a crawl no longer scores a linked page that redirects off the
  *     crawled host: it is recorded as a redirect, and the site graph keeps
- *     its first hop's 3xx instead of the other site's page. Single pages
- *     score as in 10.
+ *     its first hop's 3xx instead of the other site's page.
+ *     security-ssl-expiry and security-ssl-protocol score the host's real
+ *     certificate and TLS version instead of its HSTS header. Otherwise
+ *     single pages score as in 10.
  */
 export const SCORING_VERSION = 11;
 

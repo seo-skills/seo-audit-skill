@@ -13,7 +13,7 @@ export const kindLabel = (kind: ChangeKind): string => CHANGE_KINDS.find((k) => 
 
 export const count = (value: number): string => value.toLocaleString('en-US');
 
-const UNITS: Partial<Record<MetricUnit, string>> = { ms: ' ms', seconds: ' s', px: ' px', percent: '%' };
+const UNITS: Partial<Record<MetricUnit, string>> = { ms: ' ms', seconds: ' s', days: ' days', px: ' px', percent: '%' };
 
 export function metricValue(value: number | null, unit: MetricUnit): string {
   if (value === null) return 'not measured';

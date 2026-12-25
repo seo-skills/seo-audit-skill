@@ -12,6 +12,7 @@
  *   http.json      responses, in undici's SnapshotAgent format
  *   failures.json  requests that got no response (DNS, refused, reset,
  *                  refused by the network guard), replayed as the same error
+ *   tls.json       the certificate and TLS version each host showed
  *   run.json       the run token, the run clock and each page's response time
  *   render/        one HAR per browser render, without the requests that
  *                  got no response (see `dropUnansweredHarEntries`)
@@ -64,6 +65,7 @@ import * as path from 'node:path';
 import { Dispatcher, SnapshotAgent } from 'undici';
 import { currentNetPolicy, type NetPolicy } from './policy.js';
 import { PrivateAddressError, findPrivateAddressError, networkDispatcher } from './fetch.js';
+import { isTlsUnreadable, type TlsReading } from './tls.js';
 
 export type ReplayMode = 'record' | 'playback';
 
@@ -212,6 +214,7 @@ interface Captured {
 
 const HTTP_FILE = 'http.json';
 const FAILURES_FILE = 'failures.json';
+const TLS_FILE = 'tls.json';
 const RUN_FILE = 'run.json';
 
 function readJson<T>(file: string): T | undefined {
@@ -546,6 +549,7 @@ export class ReplaySession {
     private readonly snapshots: SnapshotAgent,
     private readonly runRecord: RunRecord,
     private readonly failures: Record<string, RecordedFailure>,
+    private readonly certificates: Record<string, TlsReading>,
     private readonly network: Dispatcher | undefined
   ) {
     this.dispatcher = new ReplayDispatcher(this);
@@ -591,7 +595,8 @@ export class ReplaySession {
     runRecord.partial ??= [];
     runRecord.responseTimes ??= {};
     const failures = readJson<Record<string, RecordedFailure>>(path.join(dir, FAILURES_FILE)) ?? {};
-    return new ReplaySession(options.mode, dir, snapshots, runRecord, failures, options.mode === 'record' ? networkDispatcher(policy) : undefined);
+    const certificates = readJson<Record<string, TlsReading>>(path.join(dir, TLS_FILE)) ?? {};
+    return new ReplaySession(options.mode, dir, snapshots, runRecord, failures, certificates, options.mode === 'record' ? networkDispatcher(policy) : undefined);
   }
 
   /** The probe token the recorded run used */
@@ -615,6 +620,19 @@ export class ReplaySession {
     if (this.mode === 'playback') return 0;
     this.runRecord.responseTimes[url] = measured;
     return measured;
+  }
+
+  /**
+   * A host's certificate from the recordings; recording reads what is not
+   * there, and tries again what could not be read. Recordings made before
+   * certificates were read have none: a miss, like any request without one.
+   */
+  async certificate(host: string, read: () => Promise<TlsReading>): Promise<TlsReading> {
+    const recorded = this.certificates[host];
+    if (recorded && (this.mode === 'playback' || !isTlsUnreadable(recorded))) return recorded;
+    if (this.mode === 'record') return (this.certificates[host] = await read());
+    this.addMiss('TLS', `https://${host}`, 'rule');
+    return { host, checkedAt: this.startedAt, failure: 'replay-miss', message: `no recording of the certificate of ${host} in ${this.dir}` };
   }
 
   /** `fetch` through the recordings */
@@ -742,5 +760,6 @@ export class ReplaySession {
     this.runRecord.partial = [...this.kept].filter(([, kept]) => !kept.complete).map(([key]) => key).sort();
     writeJson(path.join(this.dir, RUN_FILE), this.runRecord);
     writeJson(path.join(this.dir, FAILURES_FILE), this.failures);
+    writeJson(path.join(this.dir, TLS_FILE), this.certificates);
   }
 }

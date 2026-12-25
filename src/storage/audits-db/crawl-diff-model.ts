@@ -323,6 +323,7 @@ export const UNCOUNTED: Readonly<Record<string, string>> = {
   depth: ELSEWHERE,
   similar_pages: ELSEWHERE,
   highest_similarity: ELSEWHERE,
+  cert_days_left: 'counts down every day; the same for every page of a host',
 };
 
 /** Whether a number moved far enough to be called a change */

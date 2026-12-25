@@ -21,7 +21,7 @@
 import type { PageMetrics, RuleResult } from './types.js';
 import type { PageRecord } from './site/page-record.js';
 
-export type MetricUnit = 'count' | 'bytes' | 'ms' | 'seconds' | 'px' | 'characters' | 'percent' | 'ratio' | 'score';
+export type MetricUnit = 'count' | 'bytes' | 'ms' | 'seconds' | 'days' | 'px' | 'characters' | 'percent' | 'ratio' | 'score';
 
 export interface PageMetric {
   /** Stable name, as stored */
@@ -77,6 +77,7 @@ export const PAGE_METRICS: readonly PageMetric[] = [
   { name: 'json_ld_blocks', unit: 'count', label: 'JSON-LD blocks', ruleId: 'schema-present', field: 'jsonLdCount' },
   { name: 'cache_max_age_s', unit: 'seconds', label: 'Cache lifetime of the HTML', ruleId: 'perf-cache-policy', field: 'maxAgeSeconds' },
   { name: 'cookies', unit: 'count', label: 'Cookies the response set', ruleId: 'security-cookie-flags', field: 'cookieCount' },
+  { name: 'cert_days_left', unit: 'days', label: 'Days left on the TLS certificate', ruleId: 'security-ssl-expiry', field: 'daysLeft' },
 
   // Title, description and content
   { name: 'title_length', unit: 'characters', label: 'Title length', ruleId: 'core-title-length', field: 'length' },

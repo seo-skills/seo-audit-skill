@@ -68,7 +68,8 @@ describe('page metrics', () => {
     const auditor = new Auditor({ perHostDelayMs: 0, delayMs: 0, externalLinks: { enabled: false } });
     const result = await auditor.auditWithCrawl(base, 3, 1);
     const page = auditor.getPageRecords().find((record) => record.url === `${base}p/1`)!;
-    expect(missing(page.metrics, false)).toEqual([]);
+    // An HTTP server has no certificate; `net/tls.test.ts` reads this one over HTTPS
+    expect(missing(page.metrics, false)).toEqual(['cert_days_left']);
     expect(page.metrics).toMatchObject({ title_length: 18, h1_count: 1, external_scripts: 1, json_ld_blocks: 1, cache_max_age_s: 60, similar_pages: 2 });
     const reported = result.pageMetrics!.find((entry) => entry.url === page.url)!;
     expect(result.pageMetrics).toHaveLength(3);

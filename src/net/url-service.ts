@@ -14,6 +14,7 @@ import { getUserAgent } from '../crawler/user-agent.js';
 import { MAX_RATE_LIMIT_RETRIES, parseRetryAfter } from '../crawler/crawler.js';
 import { throwIfAborted, waitUnlessAborted } from '../errors.js';
 import { currentReplay, findReplayMiss, markReplayMiss } from './replay.js';
+import { readCertificate, tlsHostOf, type TlsReading } from './tls.js';
 
 /**
  * What a status means for a link to another site.
@@ -173,6 +174,8 @@ function throwIfAbandoned(signal?: AbortSignal): void {
 
 export class UrlService {
   private readonly memo = new Map<string, Promise<UrlInfo>>();
+  /** By `host:port` */
+  private readonly certificates = new Map<string, Promise<TlsReading>>();
   /** Every host but the audited site's */
   private readonly global: Slots;
   /** The audited site's own host, apart from the rest */
@@ -304,6 +307,29 @@ export class UrlService {
       if (info.failure === 'replay-miss') markReplayMiss(info.url);
       return info;
     });
+  }
+
+  /**
+   * The certificate and TLS version of an `https:` URL's host, read once per
+   * run whatever page asks: one handshake inside the host's request limits,
+   * no HTTP request (so not in {@link requestCount}). A reading that failed is
+   * remembered like any other: a crawl does not try again on every page.
+   */
+  certificate(url: string): Promise<TlsReading> {
+    const host = tlsHostOf(url);
+    const known = this.certificates.get(host);
+    if (known) return known;
+    const { signal } = this.options;
+    const read = () =>
+      this.limited(new URL(url).host, this.isOwn(url), async () => {
+        const reading = await readCertificate(url, { timeoutMs: this.timeoutMs, ...(signal && { signal }) });
+        throwIfAborted(signal);
+        return reading;
+      });
+    const pending = currentReplay()?.certificate(host, read) ?? read();
+    this.certificates.set(host, pending);
+    pending.catch(() => this.certificates.delete(host));
+    return pending;
   }
 
   /** Whether the persisted cache may answer for, and store, this request */

@@ -144,7 +144,8 @@ describe.skipIf(!available)('the collector in a real browser', () => {
     expect(Object.keys(lcp.details?.['parts'] as object).sort()).toEqual(['loadDelay', 'loadTime', 'renderDelay', 'ttfb']);
 
     const hints = find(result, 'perf-lcp-hints');
-    expect(hints.status).toBe('fail');
+    // Lazy loading is charged once, by perf-lazy-above-fold; what is left is an image the HTML never names
+    expect(hints.status).toBe('warn');
     expect(hints.details).toMatchObject({ measured: true, tag: 'img', loading: 'lazy' });
     expect(find(result, 'perf-lazy-above-fold').status).toBe('fail');
 

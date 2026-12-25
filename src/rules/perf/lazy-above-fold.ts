@@ -1,5 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
+import { preloadedLazyImage } from './lcp-hints.js';
+import { lazyHeroInHtml } from './lazy-hero.js';
 
 /**
  * Number of images considered "above the fold"
@@ -18,9 +20,13 @@ const ABOVE_FOLD_COUNT = 3;
  *
  * With a render, the hero is the LCP element the browser reported: it fails
  * when lazy wherever it is in the source, and a lazy first image that is not
- * the LCP element warns instead of failing. Without one, only an image that is
- * both lazy and fetchpriority="high" fails; other lazy images among the first
- * three are not measured, because the source does not say where they are drawn.
+ * the LCP element warns instead of failing. Without one, an image that is both
+ * lazy and fetchpriority="high" fails, and a lazy image the HTML itself places
+ * on the first screen (the first large one after the H1, or a full-width one
+ * at the very top) warns; other lazy images among the first three are not
+ * measured, because the source does not say where they are drawn.
+ *
+ * perf-lcp-hints leaves a lazy LCP image to this rule, so it is charged once.
  */
 export const lazyAboveFoldRule = defineRule({
   id: 'perf-lazy-above-fold',
@@ -92,6 +98,16 @@ export const lazyAboveFoldRule = defineRule({
         'perf-lazy-above-fold',
         `${contradiction.length} image(s) have both fetchpriority="high" and loading="lazy"; the lazy loading delays an image the page marks as important`,
         { ...details, contradiction: contradiction.slice(0, 5) }
+      );
+    }
+
+    // An image preloaded and lazy at once is perf-lcp-hints' finding
+    const hero = preloadedLazyImage(context) === null ? lazyHeroInHtml(context) : null;
+    if (hero) {
+      return warn(
+        'perf-lazy-above-fold',
+        `The image ${hero.src} ${hero.where} and has loading="lazy", so the browser waits for layout before fetching it`,
+        { ...details, lazyHero: hero.src }
       );
     }
 

@@ -30,13 +30,17 @@ describe('perf-lcp-hints with the measured LCP element', () => {
     lcpNode: node,
   });
 
-  it('fails a lazy LCP image a script inserted, which the HTML never shows', async () => {
-    const result = await lcpHintsRule.run(
-      page('<html><body><h1>Shop</h1></body></html>', hero({ tag: 'img', loading: 'lazy', currentSrc: 'https://www.example.com/hero.jpg' }))
-    );
-    expect(result.status).toBe('fail');
-    expect(result.message).toContain('main>img.hero');
-    expect(result.details).toMatchObject({ measured: true, tag: 'img', loading: 'lazy' });
+  it('judges a lazy LCP image a script inserted by its missing markup, and leaves the lazy loading to perf-lazy-above-fold', async () => {
+    const node = hero({ tag: 'img', loading: 'lazy', currentSrc: 'https://www.example.com/hero.jpg' });
+    const inserted = await lcpHintsRule.run(page('<html><body><h1>Shop</h1></body></html>', node));
+    expect(inserted.status).toBe('warn');
+    expect(inserted.message).toContain('not in the initial HTML');
+
+    const html = '<html><body><img src="/hero.jpg" loading="lazy"></body></html>';
+    const inMarkup = await lcpHintsRule.run(page(html, node));
+    expect(inMarkup).toMatchObject({ status: 'not-measured', reason: 'not-applicable' });
+    expect(inMarkup.message).toContain('perf-lazy-above-fold');
+    expect((await lazyAboveFoldRule.run(page(html, node))).status).toBe('fail');
   });
 
   it('warns when the LCP image is not in the initial HTML and not preloaded', async () => {

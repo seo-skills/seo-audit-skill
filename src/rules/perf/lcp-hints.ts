@@ -3,6 +3,7 @@ import type { AuditContext, RuleResult } from '../../types.js';
 import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
 import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
 import { linkHeaderLinks } from '../../indexability.js';
+import { lazyHeroInHtml } from './lazy-hero.js';
 
 /** A URL as an absolute address without its fragment, or null when it does not parse */
 function absolute(url: string, base: string): string | null {
@@ -126,13 +127,17 @@ function judgeMeasured(context: AuditContext): RuleResult | null {
     resourceUrl: resourceUrl ?? null,
   };
 
-  if ((node.loading ?? '').toLowerCase() === 'lazy') {
-    return fail(
+  // perf-lazy-above-fold fails a lazy LCP image; what is left to judge here is
+  // whether the browser can find the image at all
+  const lazy = (node.loading ?? '').toLowerCase() === 'lazy';
+  const leftToLazyRule = (): RuleResult =>
+    notMeasured(
       'perf-lcp-hints',
-      `The LCP element (${label}) has loading="lazy", so the browser waits for layout before fetching it`,
-      measured
+      `The LCP image (${label}) has loading="lazy", which perf-lazy-above-fold reports; priority hints matter once that is removed`,
+      measured,
+      'not-applicable'
     );
-  }
+  if (lazy && (!resourceUrl || resourceUrl.startsWith('data:'))) return leftToLazyRule();
   if (!resourceUrl) {
     return pass('perf-lcp-hints', `The LCP element is text (${label}); there is no image to prioritise`, measured);
   }
@@ -150,6 +155,7 @@ function judgeMeasured(context: AuditContext): RuleResult | null {
       details
     );
   }
+  if (lazy) return leftToLazyRule();
   const high = (node.fetchPriority ?? '').toLowerCase() === 'high' || found.preloadHigh === true;
   if (!high) {
     return warn('perf-lcp-hints', `The LCP image ${resourceUrl} (${label}) has no fetchpriority="high"`, details);
@@ -159,6 +165,29 @@ function judgeMeasured(context: AuditContext): RuleResult | null {
     `The LCP image ${resourceUrl} (${label}) is in the initial HTML with fetchpriority="high"`,
     details
   );
+}
+
+/**
+ * An image the page preloads at high priority and draws only lazily, or null.
+ * An image that carries both hints itself is perf-lazy-above-fold's finding.
+ */
+export function preloadedLazyImage(context: AuditContext): string | null {
+  const { $ } = context;
+  const base = baseUrlOf(context);
+  const preloads = new Set(
+    $('link[rel~="preload" i][as="image" i][fetchpriority="high" i]')
+      .toArray()
+      .flatMap((el) => [el.attribs['href'], ...srcsetUrls(el.attribs['imagesrcset'])])
+      .map((url) => (url ? absolute(url, base) : null))
+  );
+  const shown = (selector: string) =>
+    ($(selector).toArray() as Element[])
+      .flatMap((el) => [el.attribs['src'], ...srcsetUrls(el.attribs['srcset'])])
+      .map((url) => (url ? absolute(url, base) : null))
+      .filter((url) => url !== null && preloads.has(url));
+  // The same file may be drawn twice, once at the top and once lazily below
+  const eager = new Set(shown('img:not([loading="lazy" i]), img[fetchpriority="high" i], picture source'));
+  return shown('img[loading="lazy" i]').find((url) => !eager.has(url)) ?? null;
 }
 
 /**
@@ -175,6 +204,9 @@ function judgeMeasured(context: AuditContext): RuleResult | null {
  * page that contradicts itself fails: it preloads an image at high priority
  * and also marks it loading="lazy". Otherwise the rule is not measured: the first image or a
  * "hero" class is often a logo or an icon, and the LCP element is often text.
+ *
+ * A lazy LCP image is charged once, by perf-lazy-above-fold; this rule points
+ * to it.
  */
 export const lcpHintsRule = defineRule({
   id: 'perf-lcp-hints',
@@ -192,22 +224,7 @@ export const lcpHintsRule = defineRule({
     if ($('img, video[poster], input[type="image"], [style*="url("]').length === 0) {
       return pass('perf-lcp-hints', 'The page has no image that could be the LCP element', { measured: false });
     }
-    // fetchpriority="high" with loading="lazy" is perf-lazy-above-fold's finding
-    const base = baseUrlOf(context);
-    const preloads = new Set(
-      $('link[rel~="preload" i][as="image" i][fetchpriority="high" i]')
-        .toArray()
-        .flatMap((el) => [el.attribs['href'], ...srcsetUrls(el.attribs['imagesrcset'])])
-        .map((url) => (url ? absolute(url, base) : null))
-    );
-    const shown = (selector: string) =>
-      ($(selector).toArray() as Element[])
-        .flatMap((el) => [el.attribs['src'], ...srcsetUrls(el.attribs['srcset'])])
-        .map((url) => (url ? absolute(url, base) : null))
-        .filter((url) => url !== null && preloads.has(url));
-    // The same file may be drawn twice, once at the top and once lazily below
-    const eager = new Set(shown('img:not([loading="lazy" i]), img[fetchpriority="high" i], picture source'));
-    const lazy = shown('img[loading="lazy" i]').find((url) => !eager.has(url));
+    const lazy = preloadedLazyImage(context);
     if (lazy) {
       return fail(
         'perf-lcp-hints',
@@ -215,9 +232,12 @@ export const lcpHintsRule = defineRule({
         { measured: false, resourceUrl: lazy }
       );
     }
+    const hero = lazyHeroInHtml(context);
     return notMeasured(
       'perf-lcp-hints',
-      'Only a browser render can name the LCP element, and none measured it on this page',
+      hero
+        ? `The image ${hero.src} ${hero.where} and has loading="lazy", which perf-lazy-above-fold reports. Only a browser render can name the LCP element`
+        : 'Only a browser render can name the LCP element, and none measured it on this page',
       { measured: false },
       context.cwv.lcp === undefined ? 'needs-render' : 'probe-failed'
     );

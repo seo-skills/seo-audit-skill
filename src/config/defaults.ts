@@ -60,6 +60,7 @@ export function getDefaultConfig(): SeomatorConfig {
     ci: {
       fail_under: 70,
       min_coverage: 0,
+      unmeasured: 'fail',
     },
     rule_options: {},
     custom: {

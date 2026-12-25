@@ -13,12 +13,15 @@
  *   (`not-requested`, such as `perf-http2` without a render). Those are
  *   named in `gate.skipped` instead, so the pass is never silent.
  *
+ * `[ci] unmeasured = "ignore"` passes the rules that could not look as well,
+ * and names them in `gate.skipped` the same way.
+ *
  * Exit 2 (usage, config, runtime) is decided before an audit result exists
  * and is not this module's business.
  */
 
 import type { AuditGate, AuditResult, RuleResult } from './types.js';
-import type { RuleOverride } from './config/schema.js';
+import type { CiConfig, RuleOverride } from './config/schema.js';
 import { couldNotLook, isNotMeasured } from './rules/define-rule.js';
 import { isRuleEnabled } from './rules/pattern-matcher.js';
 import { getRuleById } from './rules/registry.js';
@@ -30,6 +33,8 @@ export interface GateOptions {
   overrides?: Record<string, RuleOverride>;
   /** Exit 1 when a crawl measured less than this percent of what it attempted; 0 is off */
   minCoverage?: number;
+  /** A `fail_ci` rule that took no reading: `fail` (the default) exits 1, `ignore` passes and names it */
+  unmeasured?: CiConfig['unmeasured'];
 }
 
 /** Measured and attempted pages, when the run was a crawl that recorded them */
@@ -54,6 +59,12 @@ function pageOf(result: RuleResult): string | null {
   return typeof page === 'string' ? page : null;
 }
 
+/** Why a rule took no reading, with the flag that gets one when the message does not name it */
+function whyBlind(result: RuleResult): string {
+  const { message, reason } = result;
+  return reason === 'needs-render' && !/--(render|mobile|cwv)\b/.test(message) ? `${message}: rerun with --render` : message;
+}
+
 /**
  * Decide the exit code for a finished audit.
  *
@@ -64,8 +75,9 @@ export function evaluateGate(result: AuditResult, options: GateOptions): AuditGa
   const score = result.overallScore;
   const failUnder = options.failUnder;
   const failedCiRules: AuditGate['failedCiRules'] = [];
-  const unevaluated: AuditGate['unevaluated'] = [];
   const skipped: AuditGate['skipped'] = [];
+  const blindRules: AuditGate['unevaluated'] = [];
+  const unevaluated = options.unmeasured === 'ignore' ? skipped : blindRules;
 
   for (const ruleId of gatedRuleIds(options.overrides)) {
     const results = result.categoryResults.flatMap((category) =>
@@ -96,7 +108,7 @@ export function evaluateGate(result: AuditResult, options: GateOptions): AuditGa
     // fail every run.
     const blind = results.find((r) => isNotMeasured(r) && couldNotLook(r));
     if (blind) {
-      unevaluated.push({ ruleId, reason: blind.message });
+      unevaluated.push({ ruleId, reason: whyBlind(blind) });
       continue;
     }
 
@@ -128,7 +140,7 @@ export function evaluateGate(result: AuditResult, options: GateOptions): AuditGa
   const exitCode: 0 | 1 =
     scoreFailed ||
     failedCiRules.length > 0 ||
-    unevaluated.length > 0 ||
+    blindRules.length > 0 ||
     coverageGate?.passed === false ||
     failedCustomSearches.length > 0
       ? 1
@@ -138,7 +150,7 @@ export function evaluateGate(result: AuditResult, options: GateOptions): AuditGa
     failUnder,
     score,
     failedCiRules,
-    unevaluated,
+    unevaluated: blindRules,
     skipped,
     ...(coverageGate && { coverage: coverageGate }),
     ...(failedCustomSearches.length > 0 && { failedCustomSearches }),
@@ -149,8 +161,9 @@ export function evaluateGate(result: AuditResult, options: GateOptions): AuditGa
 }
 
 /**
- * One stderr line per `fail_ci` rule the run did not evaluate because it did
- * not ask for its reading: the pass it gives is named, never silent.
+ * One stderr line per `fail_ci` rule that passed without a reading, because
+ * the run did not ask for it or `[ci] unmeasured` ignores that: the pass it
+ * gives is named, never silent.
  *
  * "fail_ci rule perf-http2 not evaluated: this run did not render; add --render"
  */
@@ -175,6 +188,7 @@ export function describeGateFailure(gate: Omit<AuditGate, 'reason'>): string {
   for (const { ruleId, reason } of gate.unevaluated) {
     parts.push(`fail_ci rule ${ruleId} was not measured (${reason}); fix what stopped it or drop fail_ci`);
   }
+  if (gate.unevaluated.length > 0) parts.push('a gate that was not measured fails unless [ci] unmeasured = "ignore"');
   for (const search of gate.failedCustomSearches ?? []) {
     if (search.failing > 0) parts.push(`custom search "${search.name}" failed on ${search.failing} page${search.failing === 1 ? '' : 's'} (fail_ci)`);
     else if (search.stopped > 0) parts.push(`custom search "${search.name}" was stopped by the regex time limit on ${search.stopped} page${search.stopped === 1 ? '' : 's'} (fail_ci)`);

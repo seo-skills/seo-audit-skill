@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import './rules/loader.js';
-import { evaluateGate, describeGateFailure, findFilteredGates, gatedRuleIds } from './gate.js';
+import { evaluateGate, describeGateFailure, describeSkippedGates, findFilteredGates, gatedRuleIds } from './gate.js';
 import type { AuditResult, RuleResult } from './types.js';
 
 function result(score: number, results: RuleResult[]): AuditResult {
@@ -143,5 +143,36 @@ describe('gated rules a filter removes', () => {
 
   it('is quiet when the gated rule runs', () => {
     expect(findFilteredGates(gated, { categories: ['core'], enableRules: ['*'], disableRules: [] })).toEqual([]);
+  });
+});
+
+describe('a gated rule that could not be measured', () => {
+  const blind = (reason: RuleResult['reason'], message: string): RuleResult => ({ ...canonical('not-measured', 'https://example.com/', 0), reason, message });
+
+  it('fails by default, saying why, the flag that measures it and the setting that lets it pass', () => {
+    const gate = evaluateGate(result(90, [blind('needs-render', 'Only a browser can tell')]), { failUnder: 70, overrides: gated });
+    expect(gate.exitCode).toBe(1);
+    expect(gate.reason).toBe(
+      'fail_ci rule core-canonical-present was not measured (Only a browser can tell: rerun with --render); fix what stopped it or drop fail_ci; ' +
+        'a gate that was not measured fails unless [ci] unmeasured = "ignore"; score 90 passed fail-under 70'
+    );
+    const named = evaluateGate(result(90, [blind('needs-render', 'Audit the page by itself with --mobile')]), { failUnder: 70, overrides: gated });
+    expect(named.unevaluated[0]!.reason).toBe('Audit the page by itself with --mobile');
+  });
+
+  it('passes with unmeasured = "ignore", and is named', () => {
+    const gate = evaluateGate(result(90, [blind('could-not-verify', 'No image server stated a file size')]), { failUnder: 70, overrides: gated, unmeasured: 'ignore' });
+    expect(gate).toMatchObject({
+      exitCode: 0,
+      unevaluated: [],
+      skipped: [{ ruleId: 'core-canonical-present', reason: 'No image server stated a file size' }],
+    });
+    expect(describeSkippedGates(gate)).toEqual(['fail_ci rule core-canonical-present not evaluated: no image server stated a file size']);
+  });
+
+  it('still fails on a page it did measure, and on the score', () => {
+    const results = [canonical('fail', 'https://example.com/a'), blind('needs-render', 'x')];
+    expect(evaluateGate(result(90, results), { failUnder: 70, overrides: gated, unmeasured: 'ignore' }).exitCode).toBe(1);
+    expect(evaluateGate(result(50, [blind('needs-render', 'x')]), { failUnder: 70, overrides: gated, unmeasured: 'ignore' }).exitCode).toBe(1);
   });
 });

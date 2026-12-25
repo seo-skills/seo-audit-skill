@@ -304,7 +304,7 @@ export async function runAnalyze(crawlId: string | undefined, options: AnalyzeOp
     progress.stop();
 
     applyRuleOverrides(result, config.rules.override);
-    result.gate = evaluateGate(result, { failUnder, overrides: config.rules.override });
+    result.gate = evaluateGate(result, { failUnder, overrides: config.rules.override, unmeasured: config.ci.unmeasured });
 
     if (configWarnings.length > 0) result.warnings = [...(result.warnings ?? []), ...configWarnings];
 

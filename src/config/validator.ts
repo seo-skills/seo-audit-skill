@@ -2,6 +2,7 @@ import {
   OVERRIDE_PRIORITIES,
   RULE_OVERRIDE_KEYS,
   CI_KEYS,
+  UNMEASURED_GATES,
   type PartialSeomatorConfig,
   type SeomatorConfig,
 } from './schema.js';
@@ -425,6 +426,11 @@ export function validateConfig(
         message: `unknown key "${key}".${didYouMean(key, CI_KEYS)} Valid keys: ${CI_KEYS.join(', ')}`,
       });
     }
+  }
+
+  const unmeasured = getNestedValue(configObj, 'ci.unmeasured');
+  if (unmeasured !== undefined && !(UNMEASURED_GATES as readonly unknown[]).includes(unmeasured)) {
+    errors.push({ path: 'ci.unmeasured', message: `ci.unmeasured must be one of: ${UNMEASURED_GATES.join(', ')}`, value: unmeasured });
   }
 
   if (context.ruleOptionSpecs && ruleOptions && typeof ruleOptions === 'object' && !Array.isArray(ruleOptions)) {

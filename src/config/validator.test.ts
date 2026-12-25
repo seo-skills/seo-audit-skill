@@ -273,6 +273,13 @@ describe('validateConfig', () => {
     });
   });
 
+  it('takes fail or ignore for ci.unmeasured', () => {
+    for (const unmeasured of ['fail', 'ignore'] as const) expect(validateConfig({ ci: { unmeasured } }).errors).toEqual([]);
+    expect(validateConfig({ ci: { unmeasured: 'pass' as never } }).errors).toEqual([
+      { path: 'ci.unmeasured', message: 'ci.unmeasured must be one of: fail, ignore', value: 'pass' },
+    ]);
+  });
+
   describe('project.domains validation', () => {
     it('should pass for valid domains', () => {
       const result = validateConfig({

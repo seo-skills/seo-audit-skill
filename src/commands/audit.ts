@@ -664,7 +664,7 @@ export async function runAudit(url: string, options: AuditOptions): Promise<void
     // Overrides re-rank findings and mark gated rules; they never touch the
     // score. The gate is decided here so every format carries it.
     applyRuleOverrides(result, config.rules.override);
-    result.gate = evaluateGate(result, { failUnder, overrides: config.rules.override, minCoverage });
+    result.gate = evaluateGate(result, { failUnder, overrides: config.rules.override, minCoverage, unmeasured: config.ci.unmeasured });
     const runWarnings = [...configWarnings, ...crawlWarnings(result, minCoverage)];
     for (const warning of runWarnings.slice(configWarnings.length)) console.error(chalk.yellow(warning));
     if (runWarnings.length > 0) result.warnings = [...(result.warnings ?? []), ...runWarnings];

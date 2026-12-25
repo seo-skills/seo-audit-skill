@@ -73,7 +73,10 @@ export interface RulesConfig {
  * CI gate configuration section
  */
 /** The keys `[ci]` may set: each is a gate, so a misspelled one is refused */
-export const CI_KEYS = ['fail_under', 'min_coverage'] as const;
+export const CI_KEYS = ['fail_under', 'min_coverage', 'unmeasured'] as const;
+
+/** What a `fail_ci` rule that took no reading does to the run */
+export const UNMEASURED_GATES = ['fail', 'ignore'] as const;
 
 export interface CiConfig {
   /** Exit 1 when the overall score is below this. `--fail-under` wins. */
@@ -83,6 +86,11 @@ export interface CiConfig {
    * attempted. 0 (the default) turns the gate off. `--min-coverage` wins.
    */
   min_coverage: number;
+  /**
+   * A `fail_ci` rule that could not be measured: `fail` (the default) exits 1,
+   * `ignore` passes it and names it. A rule that fails exits 1 either way.
+   */
+  unmeasured: (typeof UNMEASURED_GATES)[number];
 }
 
 /**

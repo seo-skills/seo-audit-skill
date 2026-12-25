@@ -1029,9 +1029,10 @@ export interface AuditGate {
   /** `fail_ci` rules that never produced a reading, so their gate could not pass */
   unevaluated: Array<{ ruleId: string; reason: string }>;
   /**
-   * `fail_ci` rules that passed only because this run did not ask for their
-   * reading (reason `not-requested`), with that result's message. The run is
-   * not failed for them, but they are named here and on stderr.
+   * `fail_ci` rules that passed without a reading, with why: this run did not
+   * ask for it (reason `not-requested`), or it could not be taken and
+   * `[ci] unmeasured = "ignore"` says to pass. The run is not failed for
+   * them, but they are named here and on stderr.
    */
   skipped: Array<{ ruleId: string; reason: string }>;
   /** The coverage gate, when one is set: percent of attempted pages measured */

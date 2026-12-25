@@ -655,8 +655,8 @@ the launch checklist.
 | `security-leaked-secrets` | No exposed API keys or credentials |
 | `security-password-http` | Login forms served over HTTPS only |
 | `security-protocol-relative` | No protocol-relative URLs (//example.com) |
-| `security-ssl-expiry` | SSL certificate not near expiration |
-| `security-ssl-protocol` | TLS 1.2+ required; no TLS 1.0/1.1 |
+| `security-ssl-expiry` | SSL certificate is valid, trusted and not about to expire |
+| `security-ssl-protocol` | Served over TLS 1.2 or later |
 | `security-cookie-flags` | Session cookies set Secure, HttpOnly and SameSite |
 | `security-cookie-lifetime` | Cookies stay within the 400-day browser cap |
 | `security-coop` | Cross-Origin-Opener-Policy header isolates the page |

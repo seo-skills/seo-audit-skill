@@ -18,8 +18,9 @@ notice, and how to move a pipeline across.
 2. **Take a new baseline if you gate a crawl.** Run the crawl you gate on
    once with 14.0 and store it (the default; `--no-save` skips it), and
    compare later runs against that audit, not against one from 13.x. A
-   single-page audit is scored as in 13.0 and can keep its baseline, unless
-   its page has no canonical and `www.` and the bare name redirect to one host.
+   single-page audit is scored as in 13.0 except for the two certificate rules
+   below, and for a page with no canonical whose `www.` and bare name redirect
+   to one host.
 3. **Expect one quiet comparison.** Scores from 14.0 use scoring model 11.
    `compare` reads a 13.x audit (model 10) as measured differently, not as a
    regression, so `compare --fail-on-regression` exits 0 on the first pair
@@ -31,14 +32,16 @@ notice, and how to move a pipeline across.
 
 ## What can change a CI gate
 
-With one exception in the table (`technical-www-redirect` on a page without a
-canonical), only crawls change: `audit --crawl`, the dashboard's and the desktop app's
+With the exceptions named in the table (the certificate rules, and
+`technical-www-redirect` on a page without a canonical), only crawls change: `audit --crawl`, the dashboard's and the desktop app's
 site audits, MCP `audit_url` with `crawl`, and `analyze` of a crawl stored
 by 14.0, which no longer keeps such a page.
 
 | What | 13.x | 14.0 | Gate effect |
 |---|---|---|---|
 | A linked URL that redirects to another host (the host's `www.` form or bare name is the same site) | Scored as the site's page, with the other site's content | Recorded as a redirect in `coverage.offHost`; not scored, not read for links, and left out of `pages`, `attempted` and `measured`, though it still used one of the crawl's `max_pages` | A `fail_ci` rule that failed only on such a page stops tripping. Cross-page rules (duplicates, hreflang and canonical targets) no longer compare that page, and read the URL as the redirect it is |
+| `security-ssl-expiry` (weight 8) | Judged the HSTS header; warned when it was missing or its `max-age` was under a year | Judges the certificate: expired, not yet valid, untrusted or under 2 days left fails, under 14 days warns (less for short-lived certificates) | A gate can now trip on a certificate about to expire. A page with a good certificate and no HSTS header no longer warns here; `security-hsts` still fails it. A certificate that cannot be read is not measured, which exits 1 under `fail_ci` |
+| `security-ssl-protocol` (weight 6) | Judged the HSTS header; failed when it was missing, warned without `includeSubDomains` and `preload` | Judges the negotiated TLS version: below 1.2 fails. Not measured on an HTTP page. The two directives are named in its message and details, not judged | A `fail_ci` gate on it stops tripping on a missing HSTS header or an HTTP page: gate `security-hsts` or `security-https` instead |
 | A crawl near the heap limit | Died with no report | Stops starting pages and scores what it fetched; `completionState` is `completed-with-gaps` | `min_coverage` (`--min-coverage`) can trip where the run used to crash |
 | `security-https-redirect` and `technical-www-redirect` in a crawl | Each page asked at its own path, so a missing page read its own 404 | The site asked once, at the start URL; every page reads that answer | A 404 page that warned now gets the site's own result, `fail` when http does not redirect |
 | `technical-www-redirect` on a page without a canonical, when `www.` and the bare name redirect to one host (single pages too) | `fail`: both names answered 200 once redirects were followed | `pass` | A `fail_ci` gate on it stops tripping |
@@ -51,8 +54,12 @@ audited with the warning it had.
 ## Why scores move
 
 A crawl moves when it reaches a link redirecting to another site, because
-that page's results leave the averages, and when one of the three rules above
-reads differently. Before those three changed, on 27 recorded sites crawled
+that page's results leave the averages, and when one of the crawl rules above
+reads differently. Any page, crawled or not, can move by the two certificate
+rules: up where a good certificate passes and a missing or short HSTS header
+used to lose points in three rules, down where the certificate is about to
+expire. In builds of 14.0 before its release these two were advisory; they
+count toward the score again. Before any of these changed, on 27 recorded sites crawled
 to 10 pages and replayed with no network, one URL changed: a shop's
 customer-login link, which redirects to its account subdomain. 13.0 scored
 the login page (no title, no description); 14.0 records the redirect. The

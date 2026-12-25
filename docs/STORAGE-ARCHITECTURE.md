@@ -228,6 +228,7 @@ A page with no row for a metric was not measured on it: the check did not apply,
 | `json_ld_blocks` | count | JSON-LD blocks | `schema-present` |
 | `cache_max_age_s` | seconds | Cache lifetime of the HTML | `perf-cache-policy` |
 | `cookies` | count | Cookies the response set | `security-cookie-flags` |
+| `cert_days_left` | days | Days left on the TLS certificate, negative once it expired; the same for every page of a host | `security-ssl-expiry` |
 | `title_length` | characters | Title length | `core-title-length` |
 | `title_words` | count | Words in the title | `core-title-length` |
 | `title_px` | px | Title width in search results (estimated) | `content-title-pixel-width` |

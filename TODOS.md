@@ -348,9 +348,10 @@ and `qa-report-developer-mozilla-org-2026-10-15.md`.
 - `cwv-cls` is one unthrottled lab sample: 0 in 4 of 7 reruns, 0.159-0.194 in
   the other 3, because of a late `font-display: swap`. Throttle, or take N
   samples.
-- `security-ssl-expiry` never reads the certificate. `security-ssl-protocol`
-  never reads the TLS version, and demands HSTS preload on a subdomain, which
-  cannot be preloaded. `security-csp-xss` ignores host allowlists without
+- ~~`security-ssl-expiry` never reads the certificate. `security-ssl-protocol`
+  never reads the TLS version~~ **Fixed:** both read one handshake per host.
+  `security-ssl-protocol` still names HSTS preload as missing on a subdomain,
+  which cannot be preloaded, but no longer judges it. `security-csp-xss` ignores host allowlists without
   `'strict-dynamic'`.
 - Declarative shadow DOM: names projected through `<slot>` read as empty
   (`a11y-aria-labels`, `a11y-form-labels`, `a11y-link-text`), and Playwright's

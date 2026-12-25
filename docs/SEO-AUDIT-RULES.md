@@ -584,8 +584,8 @@ Validates HTTPS, security headers, mixed content, SSL, and leaked secrets.
 | `security-protocol-relative` | Protocol-Relative URLs | 6 | warn | Detects `//example.com` URLs |
 | `security-cookie-flags` | Cookie Security Flags | 10 | warn/fail | Checks Set-Cookie for Secure, HttpOnly and SameSite |
 | `security-cookie-lifetime` | Cookie Lifetime | 4 | warn | Flags cookies beyond the 400-day browser cap |
-| `security-ssl-expiry` | SSL Certificate Health | 8 (advisory) | warn/fail | Does not read the certificate: an HTTP page fails; HTTPS without HSTS, or an HSTS max-age under one year, warns |
-| `security-ssl-protocol` | TLS Protocol Configuration | 6 (advisory) | warn/fail | Does not test the TLS version: an HTTP page or a missing HSTS header fails; HSTS without includeSubDomains and preload warns |
+| `security-ssl-expiry` | SSL Certificate Health | 8 | warn/fail | Reads the certificate of the host that served the page: expired, not yet valid or untrusted fails, about to expire warns, then fails; an HTTP page fails |
+| `security-ssl-protocol` | TLS Protocol Configuration | 6 | fail | Reads the TLS version the host negotiates: TLS 1.2 and 1.3 pass, older fails |
 | `security-sri` | Subresource Integrity | 3 | warn | Scripts and stylesheets served by a public CDN at an exact version have an integrity hash; other cross-origin files, and the files jsDelivr builds on request (`/combine/`, `/+esm`, a package's default file), are not judged |
 | `security-obfuscated-script` | Obfuscated Inline Script | 4 | warn | No long high-entropy inline script calls eval, Function, or atob |
 | `security-brand-impersonation` | Brand Sign-In Destination | 6 | warn | Brand sign-in links point at the brand or this host |
@@ -651,12 +651,31 @@ Validates HTTPS, security headers, mixed content, SSL, and leaked secrets.
 - **Fix:** Replace `//example.com/file.js` with `https://example.com/file.js`.
 
 #### security-ssl-expiry
-- **What it checks:** HSTS as a proxy for certificate upkeep. The certificate and its expiry date are not read. An HTTP page fails. On HTTPS, a missing `Strict-Transport-Security` header, a missing or invalid `max-age`, or a `max-age` under one year (31536000 seconds) warns.
-- **Fix:** Serve the site over HTTPS and send `Strict-Transport-Security` with a `max-age` of 31536000 or more.
+- **What it checks:** The certificate itself. The run opens one TLS connection to each host that served a page, reads what the host presents, and shares the reading with every page of that host; it sends no HTTP request. The message gives the time left, the expiry date and the issuer; the details add the lifetime, the names it covers and the two limits below. `cert_days_left` keeps the number for [comparisons](./STORAGE-ARCHITECTURE.md#page-metrics).
+- **Fails:** an expired certificate, one that is not valid yet, one that is not trusted for the host, less than 2 days left (or a thirtieth of the certificate's lifetime, if that is less), and a page served over HTTP.
+- **Warns:** less than 14 days left, or a sixth of the lifetime if that is less.
+
+  | Certificate lifetime | Renews automatically with | Warns under | Fails under |
+  |---|---|---|---|
+  | 398 days | (often renewed by hand) | 14 days | 2 days |
+  | 90 days | 30 days left | 14 days | 2 days |
+  | 45 days | 15 days left | 7.5 days | 1.5 days |
+  | 30 days | 7 days left | 5 days | 1 day |
+  | 14 days | 3 days left | 2.3 days | 11 hours |
+  | 6 days | 3 days left | 1 day | 5 hours |
+
+  The share of the lifetime keeps a certificate that renews on schedule from ever warning: Let's Encrypt [asks for renewal](https://letsencrypt.org/docs/integration-guide/) with a third of the lifetime left (half, under 10 days), and Cloudflare's shorter certificates [renew](https://developers.cloudflare.com/ssl/reference/certificate-validity-periods/) with about a fifth. Under a sixth, a renewal was missed.
+- **Not measured:** the certificate could not be read (`could-not-verify`): no answer in time, a refused connection, or an address the network guard refuses. The score does not move.
+- **Note:** A site whose certificate has already expired, or is not trusted, normally cannot be audited: the page request is refused and the run ends with the `tls` error. The rule reports it when Node was told not to verify (`NODE_TLS_REJECT_UNAUTHORIZED=0`) and when `analyze` reads a stored crawl of the site.
+- **Configure:** `[rule_options."security-ssl-expiry"]` `warn_days` (14) and `fail_days` (2). They replace the number of days; the share of the lifetime still applies, so `warn_days = 30` warns a month ahead on a yearly certificate and 15 days ahead on a 90-day one.
+- **Fix:** Renew the certificate and load the new one on every server or CDN that answers for the host. If it renews automatically, find out why the last renewal did not happen.
+- **HSTS:** up to 13.x this rule judged the `Strict-Transport-Security` header. `security-hsts` reports a missing header, a missing or invalid `max-age` and one under a year.
 
 #### security-ssl-protocol
-- **What it checks:** HSTS directives. The negotiated TLS version is not tested. An HTTP page fails, an HTTPS page without `Strict-Transport-Security` fails, and HSTS without both `includeSubDomains` and `preload` warns.
-- **Fix:** Send `Strict-Transport-Security: max-age=31536000; includeSubDomains; preload`.
+- **What it checks:** The TLS version negotiated on the connection `security-ssl-expiry` reads, which is the newest both sides know. TLS 1.2 and 1.3 pass; TLS 1.0 and 1.1 fail. It does not test whether a server that offers TLS 1.3 also still accepts an old version. Node refuses to connect below TLS 1.2 unless started with `--tls-min-v1.0`, so a site that offers nothing newer usually ends the run with an error instead.
+- **Not measured:** a page served over HTTP (`not-applicable`; `security-https` reports it), and a host whose certificate could not be read.
+- **HSTS advice:** when the `Strict-Transport-Security` header has no `includeSubDomains` or `preload`, the message says so and the details list what is missing. It is never scored: both are a choice, and `preload` is hard to undo.
+- **Fix:** Turn on TLS 1.2 and 1.3 on the server or CDN, and turn off 1.0 and 1.1.
 
 ---
 

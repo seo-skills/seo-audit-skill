@@ -495,10 +495,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **Seven rules became advisory**: reported, not scored. Two repeat another
-  scored rule (`url-http-https-duplicate`, `content-heading-hierarchy`), two
-  read the HSTS header and not the certificate (`security-ssl-expiry`,
-  `security-ssl-protocol`), and three judge a choice no search engine asks for
+- **`security-ssl-expiry` and `security-ssl-protocol` read the real certificate
+  and TLS version.** Both judged the HSTS header instead, and never saw a
+  certificate that was about to expire. An audit now makes one TLS
+  connection to each host, not each page, and reads what the host presents. An
+  expired, not yet valid or untrusted certificate fails. Under 14 days left
+  warns and under 2 days fails, or under a sixth and a thirtieth of the
+  certificate's lifetime when that is less, so one that renews automatically
+  does not warn while its renewal is on schedule. The options `warn_days` and `fail_days` change the days. TLS 1.2 and 1.3 pass,
+  older fails. A certificate that cannot be read is not measured. Both rules
+  count toward the score, including against builds of this release that had
+  them advisory. `security-ssl-protocol` no longer fails an HTTP page, which
+  `security-https` and `security-ssl-expiry` do. The number of days is stored
+  for every page as `cert_days_left`.
+- **What the two rules said about HSTS is still reported.** A missing header, an
+  invalid `max-age` and one under a year are `security-hsts`'s findings. A header
+  without `includeSubDomains` or `preload` is named in `security-ssl-protocol`'s
+  message and details, without a warning.
+- **Five rules became advisory**: reported, not scored. Two repeat another
+  scored rule (`url-http-https-duplicate`, `content-heading-hierarchy`), and three judge a choice no search engine asks for
   (`content-text-html-ratio`, `content-title-same-as-h1`, `schema-entity-id`).
 - **Measured on 27 recorded sites against 13.0.** The sites were WordPress,
   Shopify, Next.js and documentation sites, plus Arabic, Japanese and Russian

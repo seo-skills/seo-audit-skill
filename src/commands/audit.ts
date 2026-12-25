@@ -252,6 +252,33 @@ export function formatDuration(ms: number): string {
 }
 
 /**
+ * "Phases: crawl 12.3 s, 120 requests · own-link checks …", for `--verbose`.
+ * Null for a single page, or a stored audit from before phases were kept.
+ */
+export function phaseLine(result: AuditResult): string | null {
+  const phases = (result.extras?.['crawl'] as { phases?: Record<string, { ms?: unknown; requests?: unknown }> } | undefined)?.phases;
+  if (!phases) return null;
+  const names: Array<[string, string]> = [
+    ['crawl', 'crawl'],
+    ['ownLinkChecks', 'own-link checks'],
+    ['externalChecks', 'external checks'],
+    ['scoring', 'scoring'],
+  ];
+  const parts = names.map(([key, label]) => {
+    const reading = phases[key];
+    const ms = typeof reading?.ms === 'number' ? reading.ms : 0;
+    const requests = typeof reading?.requests === 'number' ? reading.requests : 0;
+    return `${label} ${(ms / 1000).toFixed(1)} s, ${requests} ${requests === 1 ? 'request' : 'requests'}`;
+  });
+  return `Phases: ${parts.join(' · ')} (link checks run side by side)`;
+}
+
+/** Said when a crawl stopped starting pages near the heap limit */
+export const MEMORY_STOP_NOTICE =
+  'The crawl stopped near the memory limit and scored the pages it had; pages still queued were not fetched. ' +
+  'Lower max_pages, or give Node more memory: NODE_OPTIONS=--max-old-space-size=8192.';
+
+/**
  * What a crawl could not measure, said once after the run, on stderr.
  *
  * Each host that rate-limited the crawl is named with a setting that would
@@ -265,6 +292,7 @@ export function crawlWarnings(result: AuditResult, minCoverage: number): string[
         rateLimitedHosts?: Array<{ host: string; pages: number; lastRetryAfterS: number | null }>;
         abandonedHosts?: string[];
         stoppedByDeadline?: boolean;
+        stoppedByMemory?: boolean;
         startUrlWarning?: string;
       }
     | undefined;
@@ -282,6 +310,9 @@ export function crawlWarnings(result: AuditResult, minCoverage: number): string[
   }
   if (crawl?.stoppedByDeadline) {
     warnings.push('The crawl reached its time limit; pages still queued were not fetched.');
+  }
+  if (crawl?.stoppedByMemory) {
+    warnings.push(MEMORY_STOP_NOTICE);
   }
   const coverage = result.coverage;
   if (coverage?.sitemapNotChecked) {
@@ -538,6 +569,9 @@ export async function runAudit(url: string, options: AuditOptions): Promise<void
     const runWarnings = [...configWarnings, ...crawlWarnings(result, minCoverage)];
     for (const warning of runWarnings.slice(configWarnings.length)) console.error(chalk.yellow(warning));
     if (runWarnings.length > 0) result.warnings = [...(result.warnings ?? []), ...runWarnings];
+    // Where a crawl's time and requests went, on stderr
+    const phases = isVerbose ? phaseLine(result) : null;
+    if (phases) console.error(chalk.dim(phases));
 
     // Calculate elapsed time
     const elapsedMs = Date.now() - startTime;

@@ -14,6 +14,7 @@ interface CrawlExtras {
   notFetched?: number;
   abandonedHosts?: string[];
   stoppedByDeadline?: boolean;
+  stoppedByMemory?: boolean;
   crawlDelayApplied?: { host: string; delayMs: number } | null;
   startUrlWarning?: string;
 }
@@ -55,6 +56,9 @@ export function SiteSection({ result }: { result: AuditResult }) {
   const crawlNotes = [
     crawl?.startUrlWarning && `The ${crawl.startUrlWarning}.`,
     coverage?.loops ? `${coverage.loops} URL${coverage.loops === 1 ? ' redirects' : 's redirect'} in a loop; only the loop was scored.` : null,
+    coverage?.offHost
+      ? `${coverage.offHost} linked URL${coverage.offHost === 1 ? ' redirects' : 's redirect'} to another site; ${coverage.offHost === 1 ? 'that page was' : 'those pages were'} not scored.`
+      : null,
     coverage?.robotsBlocked
       ? `robots.txt kept the crawl from ${coverage.robotsBlocked} linked URL${coverage.robotsBlocked === 1 ? '' : 's'}.`
       : null,
@@ -68,6 +72,7 @@ export function SiteSection({ result }: { result: AuditResult }) {
     ...(crawl?.rateLimitedHosts ?? []).map((h) => `${h.host} rate-limited ${h.pages} page${h.pages === 1 ? '' : 's'}; they were not scored.`),
     ...(crawl?.abandonedHosts ?? []).map((host) => `${host} kept failing; the crawl stopped asking it.`),
     crawl?.stoppedByDeadline && 'The crawl reached its time limit and scored the pages it had.',
+    crawl?.stoppedByMemory && 'The crawl stopped near the memory limit and scored the pages it had.',
     crawl?.notFetched ? `${crawl.notFetched} queued page${crawl.notFetched === 1 ? ' was' : 's were'} not fetched.` : null,
   ].filter(Boolean) as string[];
 

@@ -401,9 +401,9 @@ function storedCompletion(value: unknown): { state: CompletionState; counts: Par
 }
 
 /**
- * The coverage notes saved beside the counts: redirect loops, URLs robots.txt
- * kept out, link forms checked, a robots.txt that could not be read, and
- * final URLs. Each field
+ * The coverage notes saved beside the counts: redirect loops, redirects off
+ * the host, URLs robots.txt kept out, link forms checked, a robots.txt that
+ * could not be read, and final URLs. Each field
  * is read back only when it has the shape it was saved with.
  */
 function storedCoverageDetail(value: unknown): Partial<AuditCoverage> {
@@ -411,6 +411,11 @@ function storedCoverageDetail(value: unknown): Partial<AuditCoverage> {
   const stored = value as Record<string, unknown>;
   const detail: Partial<AuditCoverage> = {};
   if (typeof stored['loops'] === 'number') detail.loops = stored['loops'];
+  if (typeof stored['offHost'] === 'number') {
+    detail.offHost = stored['offHost'];
+    const sample = stored['offHostSample'];
+    detail.offHostSample = Array.isArray(sample) ? sample.filter((url): url is string => typeof url === 'string') : [];
+  }
   if (typeof stored['robotsBlocked'] === 'number') {
     detail.robotsBlocked = stored['robotsBlocked'];
     const sample = stored['robotsBlockedSample'];

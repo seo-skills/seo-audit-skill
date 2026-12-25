@@ -9,6 +9,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **A crawl stops starting pages near the heap limit.** Once V8's old
+  generation, as its last full collection left it (garbage does not count),
+  with about 0.3 MB kept for each page fetched (what scoring will hold for
+  its results), passes 85% of the old generation's limit
+  (`--max-old-space-size`), the crawl requests no new page, scores what it
+  fetched and ends completed with gaps; the queued pages count as not
+  fetched. `extras.crawl.stoppedByMemory` records it beside
+  `stoppedByDeadline`, `audit` and `crawl` print a notice (lower `max_pages`,
+  or give Node more memory with `NODE_OPTIONS=--max-old-space-size=8192`),
+  the dashboard and desktop app say it under Site, and the MCP run summary
+  gives `coverage.stoppedByMemory` (and `stoppedByDeadline`). The JSON schema
+  version is 9.
+- **`extras.crawl.phases`**: the time and the HTTP requests each part of a
+  crawl took: `crawl` (pages, robots.txt, sitemaps, link-form and sitemap URL
+  checks), `ownLinkChecks`, `externalChecks` and `scoring`. `--verbose`
+  prints them on one line. The two link checks run side by side, so their
+  times overlap. `crawl` includes the start URL's redirect trace. A request
+  that followed redirects counts once, and a browser render's own requests
+  are not counted.
+- **`coverage.offHost` and `coverage.offHostSample`**: linked URLs of the site
+  that redirect to another host, with the first 50 in crawl order, in the
+  JSON, the coverage line (`Off-site redirects: 2 linked URLs not scored`),
+  the stored audit, the dashboard and MCP.
 - **`perf-inline-css-size`**, an advisory rule: the CSS in `<style>`
   elements, counted in bytes, warns over 50 KB and fails over 100 KB. It
   takes over the inline half of `perf-css-file-size`, which now counts
@@ -103,6 +126,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   that never reaches a page, with the cycle in the message and the hint "Fix
   the redirect on the server, then rerun, or audit the URL the page should
   land on." Exit 2 on the CLI, `state: "failed"` over MCP.
+- **[Upgrading to 14.0](docs/upgrading-to-14.md)**: which gates and scores
+  large-crawl changes move, what the JSON and stored crawls add, and when
+  to take a new baseline.
 - **[Upgrading to 13.0](docs/upgrading-to-13.md)**: which gates change
   with the calibrated thresholds, with and without a render, why scores move,
   and when to take a new baseline.
@@ -195,6 +221,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A large crawl no longer runs out of memory holding every page.** A crawl
+  kept each page's parsed document until scoring ended, about 7 MB for a
+  400 KB page, so 1,800 such pages needed 14 GB. Once the crawl has read a
+  page's links, the page is kept as gzipped HTML (about 0.2 MB) and parsed
+  again while its rules run, a few pages at a time; `analyze` does the same
+  as it reads a stored crawl. The parser is the same, so no verdict changes.
+- **The site's own link checks no longer wait behind external ones.** They
+  shared the external-link pool and its two slots per host. Requests to the
+  audited host now have a pool of their own, sized like the crawl's
+  per-host limit, and the status of every internal link target the crawl
+  did not already know is asked once before scoring, beside the external
+  checks. The requests are the same.
+- **`db migrate` imports a stored crawl whole or not at all.** A crawl file
+  with a damaged line left the pages before it in the project database,
+  marked running, and the next run skipped it as migrated. Each crawl now
+  goes in as one transaction, and only a completed import counts as
+  migrated; one left part-way is imported again.
 - **`[external_links] enabled = false` stops every external request.** It
   used to apply only when `links-external-valid` ran: with that rule
   disabled, or the links category left out, the share image and mobile or
@@ -225,6 +268,76 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   measured and nothing was left out.
 
 ### Changed
+
+- **Measured on 27 recorded sites against 13.0.** The sites were WordPress,
+  Shopify, Next.js and documentation sites, plus Arabic, Japanese and Russian
+  sites. Each was crawled to 10 pages and replayed with no network, twice
+  through 13.0 and twice through this release, without a render. No result
+  differed between the two runs of one build, and parking pages moved
+  nothing: no result changed on the 269 pages both builds scored.
+
+  One URL changed. On a shop, a link to the customer login redirects to the
+  shop's account subdomain. 13.0 scored the login page as the shop's (no
+  title, no description); this release records it in `coverage.offHost` and
+  scores the other 9 pages. That shop's overall score stayed 88. Its
+  category scores moved as the login page's results left the averages:
+  `core` +5, `geo` +4, `social` +3, `js` +2, `technical`, `schema` and `eeat`
+  +1; `perf` and `images` -2, `links`, `security`, `a11y` and `mobile` -1.
+
+  **Gates.** The runs used `fail_under = 70` and `fail_ci` on the 56 rules
+  that read the crawl's site graph or its link checks. That shop now exits
+  0 instead of 1: its only failures were `core-title-unique` and
+  `content-duplicate-description` on the login page. The other 26 sites exit
+  as before, and no score crossed `fail_under`.
+
+  **Requests.** This release made no request 13.0 did not. It made 9 fewer
+  (30,696 distinct against 30,705), all asked by rules on the login page.
+  The four parts of `extras.crawl.phases` add up to every request started,
+  32,270 in one run of each site; 1,574 of them repeat an earlier request,
+  most often an internal link target that the redirect rules ask again
+  while scoring.
+
+  **Memory**, on a local site of 392 KB pages written in four languages:
+  at 200 pages the heap held after the crawl fell from 1,481 MiB to 38 MiB in
+  every run. Peak RSS depends on when V8 collects garbage and varied from run
+  to run: 1,963 to 3,234 MiB for 13.0, and 531 to 1,362 MiB for this release
+  (typically 550 to 750 MiB). Scores were the same, and wall time 30 to 34 s
+  on both. At 1,000 pages 13.0 ran out of Node's default 4 GiB heap after
+  about 540 pages in each run; this release finished with 86 MiB held after
+  the crawl, about 410 MiB of heap at most while scoring, and a peak RSS of
+  892 to 2,011 MiB. It also finished 6,000 pages without a stop: 378 MiB
+  held after the crawl, 1,558 MiB of heap at most while scoring, and a peak
+  RSS of 3,992 MiB.
+
+**Large crawls.** A crawl of thousands of heavy pages fits Node's default
+heap, one that still nears the limit stops and scores what it fetched, and a
+page of another site is no longer scored as the crawled site's. Scores of
+crawls use scoring model 11; `compare` reads a model-10 audit as measured
+differently, not as a regression. Single pages score as before. The JSON
+schema version is 9. See [Upgrading to 14.0](docs/upgrading-to-14.md).
+
+- **A linked page that redirects to another host is not scored.** It was
+  audited with the other site's content, and its links back to the crawled
+  host were followed. It is now recorded as a redirect
+  (`coverage.offHost`), not rendered, scored or read for links, and left
+  out of `coverage.pages`, `attempted`, `measured` and `crawledPages`;
+  `coverage.finalUrls` says where it landed. Cross-page rules read the URL
+  as the redirect it is. It still uses one of the crawl's `max_pages`: the
+  redirect shows where it lands only once it is requested. A redirect
+  between the host's `www.` form and its bare name stays the site's page,
+  as for the start URL. A start URL that moves to its `www.` form or to
+  `https` still moves the crawl, and any other start redirect is audited
+  with the warning it had.
+- **`seomator crawl` stores one page per line.** It wrote every page's HTML
+  into one JSON document, which `analyze` could not read past about 1,300
+  heavy pages (V8's longest string). A crawl is now
+  `.seomator/crawls/<id>.jsonl`, read one page at a time. Crawls stored as
+  `.json` are still read by `analyze` and `db migrate`; 13.x cannot read the
+  new files. A file cut short or damaged is reported by name, and `analyze`
+  with no id passes over it to the newest crawl it can read, saying so: it
+  reads that crawl through once first, a line at a time, to find a damaged
+  line before any output. The
+  command no longer keeps a page that redirected to another host.
 
 - **Measured on 27 recorded sites, 270 pages, against 12.0.** The sites were
   WordPress, Shopify, Next.js and documentation sites, plus Arabic, Japanese

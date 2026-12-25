@@ -53,7 +53,7 @@ export async function runDbMigrate(options: DbMigrateOptions): Promise<void> {
     console.log(chalk.yellow('No JSON files found to migrate.'));
     console.log();
     console.log('Migration looks for:');
-    console.log('  - .seomator/crawls/*.json');
+    console.log('  - .seomator/crawls/*.jsonl and *.json');
     console.log('  - .seomator/reports/*.json');
     console.log();
     return;
@@ -81,7 +81,7 @@ export async function runDbMigrate(options: DbMigrateOptions): Promise<void> {
   const stats = migrateJsonToSqlite(baseDir, {
     dryRun: false,
     // `--archive` moves the JSON aside; the default leaves it. `analyze` reads
-    // `.seomator/crawls/*.json` and `report` still reads
+    // `.seomator/crawls/*.jsonl` (and `*.json`) and `report` still reads
     // `.seomator/reports/*.json`, and nothing reads a crawl back out of
     // project.db — so archiving by default made a recommended migration break
     // the workflow it was recommended from.

@@ -52,7 +52,7 @@ and Search Console data is not part of the audit yet.
 - [CI/CD Integration](#cicd-integration)
 - [Programmatic Usage](#programmatic-usage)
 - [Claude Code Skill](#claude-code-skill)
-- [FAQ](#faq), [upgrading to 13.0](./docs/upgrading-to-13.md), [to 12.0](./docs/upgrading-to-12.md), [to 11.0](./docs/upgrading-to-11.md), [to 10.0](./docs/upgrading-to-10.md), [to 9.0](./docs/upgrading-to-9.md) and [to 8.0](./docs/upgrading-to-8.md)
+- [FAQ](#faq), [upgrading to 14.0](./docs/upgrading-to-14.md), [to 13.0](./docs/upgrading-to-13.md), [to 12.0](./docs/upgrading-to-12.md), [to 11.0](./docs/upgrading-to-11.md), [to 10.0](./docs/upgrading-to-10.md), [to 9.0](./docs/upgrading-to-9.md) and [to 8.0](./docs/upgrading-to-8.md)
 - [Requirements](#requirements)
 - [Full documentation](./docs/README.md): guides, references and every config key
 

@@ -1,0 +1,111 @@
+# Upgrading to 14.0
+
+14.0 is about large crawls. A crawl keeps each page gzipped once it has read
+the page's links, and parses it again only while its rules run, so a crawl
+of thousands of heavy pages fits Node's default memory. A crawl that still
+nears the heap limit stops starting pages and scores what it fetched. The
+site's own link checks have a request pool of their own, and a linked URL
+that redirects to another site is no longer scored as the site's page.
+`seomator crawl` stores one page per line. This page says which gates and
+scores can change, what a script reading the JSON or a stored crawl may
+notice, and how to move a pipeline across.
+
+## Before you upgrade
+
+1. **Pin the exact version in CI.** Use `npx -y @seomator/seo-audit@14.0.0`
+   (or `"@seomator/seo-audit": "14.0.0"` in `package.json`), not a range. A
+   range lets the scoring model change under a pipeline between two runs.
+2. **Take a new baseline if you gate a crawl.** Run the crawl you gate on
+   once with 14.0 and store it (the default; `--no-save` skips it), and
+   compare later runs against that audit, not against one from 13.x. A
+   single-page audit is scored as in 13.0 and can keep its baseline.
+3. **Expect one quiet comparison.** Scores from 14.0 use scoring model 11.
+   `compare` reads a 13.x audit (model 10) as measured differently, not as a
+   regression, so `compare --fail-on-regression` exits 0 on the first pair
+   that crosses the change, whatever moved. The next comparison, 14.0 against
+   14.0, gates normally.
+4. **Analyze stored crawls before you roll back.** 14.0 reads crawls stored
+   by earlier versions (`.seomator/crawls/<id>.json`) and stores new ones as
+   `<id>.jsonl`, which 13.x does not read.
+
+## What can change a CI gate
+
+Only crawls change: `audit --crawl`, the dashboard's and the desktop app's
+site audits, MCP `audit_url` with `crawl`, and `analyze` of a crawl stored
+by 14.0, which no longer keeps such a page.
+
+| What | 13.x | 14.0 | Gate effect |
+|---|---|---|---|
+| A linked URL that redirects to another host (the host's `www.` form or bare name is the same site) | Scored as the site's page, with the other site's content | Recorded as a redirect in `coverage.offHost`; not scored, not read for links, and left out of `pages`, `attempted` and `measured`, though it still used one of the crawl's `max_pages` | A `fail_ci` rule that failed only on such a page stops tripping. Cross-page rules (duplicates, hreflang and canonical targets) no longer compare that page, and read the URL as the redirect it is |
+| A crawl near the heap limit | Died with no report | Stops starting pages and scores what it fetched; `completionState` is `completed-with-gaps` | `min_coverage` (`--min-coverage`) can trip where the run used to crash |
+
+The start URL is not affected: a start URL that moves to its `www.` form or
+to `https` still moves the crawl, and one that redirects to another site is
+audited with the warning it had.
+
+## Why scores move
+
+Only crawls that reach a link redirecting to another site move, and only
+because that page's results leave the averages. On 27 recorded sites crawled
+to 10 pages and replayed with no network, one URL changed: a shop's
+customer-login link, which redirects to its account subdomain. 13.0 scored
+the login page (no title, no description); 14.0 records the redirect. The
+shop's overall score stayed 88 and its category scores moved by 1 to 5
+points; its CI run went from exit 1 to exit 0, because its only `fail_ci`
+failures (`core-title-unique`, `content-duplicate-description`) were on the
+login page. No result changed on the 269 pages both versions scored.
+
+## Behaviour that changed without breaking anything
+
+- **Memory.** A crawl holds each page as gzipped HTML (about 0.2 MB for a
+  400 KB page) instead of its parsed document (7 to 10 MB), and at most four
+  parsed pages while scoring. Rules read the same HTML through the same
+  parser, so no verdict changes. On a local site of 392 KB pages, 200 pages
+  held 38 MiB after the crawl instead of 1,481 MiB, and 1,000 pages finished
+  where 13.0 ran out of memory after about 540. Peak memory varies from run to
+  run with garbage collection: at 200 pages the process peaked at 531 to
+  1,362 MiB, typically 550 to 750 MiB, against 1,963 to 3,234 MiB on 13.0.
+  `seomator analyze` reads a stored crawl one page at a time the same way.
+- **The stop near the heap limit** reads V8's old generation, the part that
+  runs out, as its last full collection left it, so the garbage parsed pages
+  leave behind does not count. It keeps about 0.3 MB for each page fetched,
+  which scoring holds for its results until the report is written. It stops at 85% of the old
+  generation's limit, so with `--max-old-space-size=128` a crawl of small
+  pages stops after a couple of hundred and writes its report. To crawl
+  further, give Node more memory
+  (`NODE_OPTIONS=--max-old-space-size=8192`).
+- **The site's own link checks** (the status of every internal link target)
+  run before scoring in a request pool of their own, sized like the crawl's
+  per-host limit (`per_host_concurrency`), beside the external link checks.
+  They used to queue behind external hosts for the external pool's slots.
+  The requests are the same.
+- **Phases.** `extras.crawl.phases` gives `{ ms, requests }` for `crawl`,
+  `ownLinkChecks`, `externalChecks` and `scoring`, and `--verbose` prints
+  them on one line. The two link checks overlap in time.
+- **The JSON schema version is 9.** It adds `extras.crawl.stoppedByMemory`
+  (always present on a crawl), `extras.crawl.phases`, and
+  `coverage.offHost` with `coverage.offHostSample` (present when above
+  zero). `coverage.pages`, `attempted`, `measured` and `crawledPages` no
+  longer count a URL that redirected off the host; `coverage.finalUrls`
+  still says where it landed.
+- **Stored crawls.** `seomator crawl` writes `.seomator/crawls/<id>.jsonl`:
+  a header line, one line per page and a closing line with the totals,
+  renamed from `<id>.jsonl.partial` once complete, so a crawl of any size
+  can be stored and read. `analyze`, the crawl list and `db migrate` read
+  both formats. The command no longer keeps a page that redirected to
+  another host, and says how many there were.
+- **MCP** `audit_url` summaries add `coverage.stoppedByMemory`,
+  `coverage.stoppedByDeadline`, `coverage.offHost` and
+  `coverage.offHostSample` when they apply.
+
+## Rolling back
+
+Pin `@seomator/seo-audit@13.0.0` again and compare against the 13.x baseline
+you kept. Audits stored by 14.0 stay in the database and open in 13.0; their
+scores used model 11, so `compare` reads them against a 13.x audit as
+measured differently. Crawls stored by 14.0 (`.jsonl`) cannot be analysed by
+13.x, which does not see them at all: it lists only `.json` crawls. So
+`analyze` with no id (or `--latest`) in 13.x opens the newest `.json`
+crawl, one stored before the upgrade, and analyses it without a word about
+the newer ones. Crawl again with 13.x, or pass the id of the crawl you
+mean.

@@ -6,7 +6,7 @@ import { MAX_SITEMAP_CHECKS } from '../crawler/sitemap-checks.js';
  * say about its coverage. One wording for every report, so the console, the
  * markdown and the agent report never disagree about coverage.
  *
- * Loops, URLs robots.txt kept out, other linked forms of a page checked,
+ * Loops, redirects off the host, URLs robots.txt kept out, other linked forms of a page checked,
  * sitemap URLs checked and a robots.txt that could not be read are said even
  * when every page was measured: each changes what the score covers.
  */
@@ -21,6 +21,9 @@ export function coverageLine(result: AuditResult): string | null {
     if (coverage.notFetched) parts.push(`${coverage.notFetched} not fetched`);
   }
   if (coverage.loops) parts.push(`Redirect loops: ${coverage.loops}`);
+  if (coverage.offHost) {
+    parts.push(`Off-site redirects: ${coverage.offHost} linked ${coverage.offHost === 1 ? 'URL' : 'URLs'} not scored`);
+  }
   if (coverage.robotsBlocked) {
     parts.push(`Robots.txt: ${coverage.robotsBlocked} linked ${coverage.robotsBlocked === 1 ? 'URL' : 'URLs'} not crawled`);
   }

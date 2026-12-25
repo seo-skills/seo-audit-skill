@@ -3,7 +3,7 @@ import * as path from 'path';
 import { getCrawlsDir, getReportsDir, extractDomain } from '../paths.js';
 import { ProjectDatabase } from '../project-db/index.js';
 import { getAuditsDatabase } from '../audits-db/index.js';
-import type { StoredCrawl, StoredPage } from '../crawl-store.js';
+import { isCrawlFile, openCrawlFile, type StoredPage } from '../crawl-store.js';
 import type { StoredReport } from '../report-store.js';
 import type { InsertPageInput, InsertCategoryInput, InsertResultInput } from '../types.js';
 import type { AuditsDatabase } from '../audits-db/index.js';
@@ -37,7 +37,7 @@ export function detectJsonFiles(baseDir: string): {
   let reportCount = 0;
 
   if (fs.existsSync(crawlsDir)) {
-    crawlCount = fs.readdirSync(crawlsDir).filter(f => f.endsWith('.json')).length;
+    crawlCount = fs.readdirSync(crawlsDir).filter(isCrawlFile).length;
   }
 
   if (fs.existsSync(reportsDir)) {
@@ -71,6 +71,9 @@ function backupDirectory(dir: string): boolean {
   return true;
 }
 
+/** Pages inserted per statement batch while migrating a crawl */
+const PAGE_BATCH = 100;
+
 /**
  * Convert stored page to insert input
  */
@@ -100,8 +103,8 @@ function migrateCrawl(
   projectDbs: Map<string, ProjectDatabase>
 ): { success: boolean; skipped?: boolean; error?: string } {
   try {
-    const content = fs.readFileSync(filePath, 'utf-8');
-    const crawl: StoredCrawl = JSON.parse(content);
+    // Either format; a line-per-page crawl is read and inserted page by page
+    const crawl = openCrawlFile(filePath);
 
     // Extract domain from URL
     const domain = extractDomain(crawl.url);
@@ -119,29 +122,40 @@ function migrateCrawl(
     // Already migrated. Re-running the migration reported this as
     // "UNIQUE constraint failed: crawls.crawl_id" under a green "Migration
     // complete!", which reads like a broken database rather than a no-op.
-    if (projectDb.getCrawl(crawl.id)) {
+    // Only a completed import counts: one left part-way is imported again.
+    const existing = projectDb.getCrawl(crawl.id);
+    if (existing?.status === 'completed') {
       return { success: true, skipped: true };
     }
 
-    // Create crawl record
-    const dbCrawl = projectDb.createCrawl({
-      crawlId: crawl.id,
-      startUrl: crawl.url,
-      config: crawl.config,
-    });
+    // One transaction: a file that cannot be read to its end (a damaged
+    // line) leaves nothing behind, never a part of the crawl that a later
+    // run would take for migrated
+    projectDb.getDb().transaction(() => {
+      if (existing) projectDb.deleteCrawl(crawl.id);
+      const dbCrawl = projectDb.createCrawl({
+        crawlId: crawl.id,
+        startUrl: crawl.url,
+        config: crawl.config,
+      });
 
-    // Insert pages
-    if (crawl.pages && crawl.pages.length > 0) {
-      const pageInputs = crawl.pages.map(pageToInsertInput);
-      projectDb.insertPages(dbCrawl.id, pageInputs);
-    }
+      // Insert pages, a batch at a time
+      let batch: InsertPageInput[] = [];
+      for (const page of crawl.pages()) {
+        batch.push(pageToInsertInput(page));
+        if (batch.length === PAGE_BATCH) {
+          projectDb.insertPages(dbCrawl.id, batch);
+          batch = [];
+        }
+      }
+      if (batch.length > 0) projectDb.insertPages(dbCrawl.id, batch);
 
-    // Complete the crawl
-    projectDb.completeCrawl(crawl.id, {
-      totalPages: crawl.stats?.totalPages ?? crawl.pages?.length ?? 0,
-      duration: crawl.stats?.duration ?? 0,
-      errorCount: crawl.stats?.errorCount ?? 0,
-    });
+      projectDb.completeCrawl(crawl.id, {
+        totalPages: crawl.stats?.totalPages ?? crawl.pageCount,
+        duration: crawl.stats?.duration ?? 0,
+        errorCount: crawl.stats?.errorCount ?? 0,
+      });
+    })();
 
     return { success: true };
   } catch (error) {
@@ -278,7 +292,7 @@ export function migrateJsonToSqlite(
     // Migrate crawls
     if (fs.existsSync(crawlsDir)) {
       const crawlFiles = fs.readdirSync(crawlsDir)
-        .filter(f => f.endsWith('.json'))
+        .filter(isCrawlFile)
         .map(f => path.join(crawlsDir, f));
 
       for (const filePath of crawlFiles) {

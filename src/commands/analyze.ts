@@ -4,13 +4,15 @@ import { Auditor } from '../auditor.js';
 import { loadConfig } from '../config/index.js';
 import * as fs from 'fs';
 import {
-  loadCrawl,
-  getLatestCrawl,
+  openCrawl,
+  openLatestCrawl,
+  isCrawlFile,
   getCrawlsDir,
   saveReport,
   createReport,
   saveAuditToDatabase,
   getAuditsDbPath,
+  type OpenedCrawl,
   type StoredCrawl,
   type StoredPage,
 } from '../storage/index.js';
@@ -18,11 +20,12 @@ import { resolvePersistence, SAVE_DEPRECATION_NOTICE } from './persistence.js';
 import { ProgressReporter, renderTerminalReport, outputJsonReport } from '../reporters/index.js';
 import { buildAuditResult } from '../scoring.js';
 import { loadAllRules } from '../rules/loader.js';
-import { createAuditContext } from '../crawler/index.js';
+import { createAuditContext, type CrawledPage } from '../crawler/index.js';
 import type { AuditContext } from '../types.js';
 import { emitCommandError } from './machine-error.js';
 import { SCORING_VERSION } from '../scoring.js';
 import { applyScoreCaps, readPageFacts, siteCaps } from '../score-caps.js';
+import { parkPage } from '../crawler/park.js';
 import { assertRunnableConfig, externalLinksOptions } from './run-config.js';
 import { applyRuleOverrides } from '../rules/overrides.js';
 import { describeSkippedGates, evaluateGate } from '../gate.js';
@@ -88,7 +91,7 @@ function reportArchivedCrawls(baseDir: string): void {
   const archived = `${getCrawlsDir(baseDir)}.bak`;
   if (!fs.existsSync(archived)) return;
 
-  const count = fs.readdirSync(archived).filter((f) => f.endsWith('.json')).length;
+  const count = fs.readdirSync(archived).filter(isCrawlFile).length;
   if (count === 0) return;
 
   console.error();
@@ -113,7 +116,7 @@ function reportArchivedCrawls(baseDir: string): void {
  * Writing status to stderr removes the guard instead of adding a fourth one
  * next to the three that were already there and still missed these.
  */
-export function announceAnalysis(crawl: Pick<StoredCrawl, 'id' | 'url' | 'pages'>): void {
+export function announceAnalysis(crawl: Pick<StoredCrawl, 'id' | 'url'> & { pages: { length: number } }): void {
   console.error(chalk.blue('Analyzing crawl...'));
   console.error(`  Crawl ID: ${crawl.id}`);
   console.error(`  URL: ${crawl.url}`);
@@ -159,11 +162,15 @@ export async function runAnalyze(crawlId: string | undefined, options: AnalyzeOp
     console.error(chalk.yellow(`  ${SAVE_DEPRECATION_NOTICE}`));
   }
 
-  // Load crawl data
-  let crawl: StoredCrawl | null = null;
+  // Open the crawl. Its pages are read one at a time further down
+  let crawl: OpenedCrawl | null = null;
 
   if (options.latest || !crawlId) {
-    crawl = getLatestCrawl(baseDir);
+    // A stored crawl that cannot be read is passed over, and said on
+    // stderr, beside the id of the crawl analysed instead
+    crawl = openLatestCrawl(baseDir, ({ reason }) => {
+      console.error(chalk.yellow(`Skipped a stored crawl that cannot be read: ${reason}`));
+    });
     if (!crawl) {
       emitCommandError({
         json: options.json === true,
@@ -176,7 +183,7 @@ export async function runAnalyze(crawlId: string | undefined, options: AnalyzeOp
       return;
     }
   } else {
-    crawl = loadCrawl(baseDir, crawlId);
+    crawl = openCrawl(baseDir, crawlId);
     if (!crawl) {
       emitCommandError({
         json: options.json === true,
@@ -190,7 +197,7 @@ export async function runAnalyze(crawlId: string | undefined, options: AnalyzeOp
     }
   }
 
-  announceAnalysis(crawl);
+  announceAnalysis({ id: crawl.id, url: crawl.url, pages: { length: crawl.pageCount } });
 
   const progress = new ProgressReporter({
     json: options.json,
@@ -219,7 +226,7 @@ export async function runAnalyze(crawlId: string | undefined, options: AnalyzeOp
   try {
     progress.start(crawl.url);
 
-    if (crawl.pages.length === 0) {
+    if (crawl.pageCount === 0) {
       emitCommandError({
         json: options.json === true,
         code: 'empty-crawl',
@@ -232,23 +239,27 @@ export async function runAnalyze(crawlId: string | undefined, options: AnalyzeOp
 
     // analyze runs in crawl mode, so per-category lines are suppressed. Without
     // this the command sat silent through a multi-page analysis.
-    progress.startCrawlProgress(crawl.pages.length);
+    progress.startCrawlProgress(crawl.pageCount);
 
-    const pages = crawl.pages.map((page) => {
+    // Read page by page, each kept gzipped until scoring reads it, so a large
+    // crawl holds neither every page's HTML nor its parsed document at once
+    const crawledAt = Date.parse(crawl.timestamp);
+    const pages: CrawledPage[] = [];
+    for (const page of crawl.pages()) {
       try {
         // Dates are judged against the time of the crawl, not of the replay
         const context = createContextFromStoredPage(page);
-        const crawledAt = Date.parse(crawl.timestamp);
         if (Number.isFinite(crawledAt)) context.now = crawledAt;
-        return { url: page.url, context };
+        parkPage(context);
+        pages.push({ url: page.url, context });
       } catch (error) {
-        return {
+        pages.push({
           url: page.url,
           context: null as unknown as AuditContext,
           error: error instanceof Error ? error.message : 'Failed to rebuild page context',
-        };
+        });
       }
-    });
+    }
 
     // Score every stored page, not just the first
     const categoryResults = await auditor.auditPages(pages);
@@ -260,7 +271,7 @@ export async function runAnalyze(crawlId: string | undefined, options: AnalyzeOp
       categoryResults,
       auditor.getCategoriesToAudit(),
       timestamp,
-      crawl.pages.length,
+      pages.length,
       undefined,
       undefined,
       { pages: pages.map((p) => p.url), detail: 'per-page' }
@@ -274,7 +285,8 @@ export async function runAnalyze(crawlId: string | undefined, options: AnalyzeOp
     // page. That is the first stored page: the crawler records the entry
     // before it queues a single link, and `crawl` stores depth 0 for every
     // page, so depth cannot say. robots.txt is not stored with a crawl, so a
-    // replay caps on noindex only.
+    // replay caps on noindex only. Reading it parses the parked start page
+    // once more.
     const start = pages[0];
     const result =
       start && !start.error
@@ -307,7 +319,7 @@ export async function runAnalyze(crawlId: string | undefined, options: AnalyzeOp
           source: 'cli',
           run: {
             crawl: true,
-            maxPages: crawl.pages.length,
+            maxPages: pages.length,
             concurrency: config.crawler.concurrency,
             measureCwv: false,
             mobile: false,

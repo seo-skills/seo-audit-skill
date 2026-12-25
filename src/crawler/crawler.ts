@@ -17,6 +17,8 @@ import { isNoindex, isNofollow, isPaginatedPage, readCanonical } from '../indexa
 import { shingleText } from '../site/near-duplicates.js';
 import { bodyText as visibleBodyText } from '../rules/content/utils/visible-text.js';
 import type { CodeCoverage } from '../render/coverage.js';
+import { parkPage } from './park.js';
+import { OldGenerationWatch, processOldGenerationLimit } from './heap.js';
 
 /**
  * Progress callback for reporting crawl status
@@ -159,6 +161,13 @@ export interface CrawlerOptions {
    * stop early enough to leave it.
    */
   reservedChecks?: number;
+  /**
+   * Stop starting pages once the old generation, with room kept for scoring
+   * each page fetched, passes this share of its limit, and return what was
+   * fetched, rather than die with nothing to show. Default
+   * {@link HEAP_STOP_RATIO}; 1 or more turns it off.
+   */
+  heapStopRatio?: number;
   /** Told when the crawl waits on a host: a rate limit or a Crawl-delay */
   onWaiting?: (waiting: CrawlWaiting) => void;
   /** Told once, before the first page, when a Crawl-delay applies */
@@ -205,6 +214,14 @@ export interface CrawlLanding {
 }
 
 /**
+ * A host name without its `www.` and its trailing dot (`example.com.`, the
+ * fully qualified form): a name and its `www.` form are one site to a crawl
+ */
+function bareHost(hostname: string): string {
+  return hostname.toLowerCase().replace(/\.$/, '').replace(/^www\./, '');
+}
+
+/**
  * Whether a crawl that started at `requested` and landed on `landed` moves
  * to the landing origin: only between a name and its `www.` form, and from
  * http to https, never the other way and never to another port. A trailing
@@ -222,8 +239,7 @@ export function adoptsLanding(requested: string, landed: string): boolean {
   if (from.origin === to.origin) return true;
   const upgrade = from.protocol === to.protocol || (from.protocol === 'http:' && to.protocol === 'https:');
   if (!upgrade || from.port !== to.port) return false;
-  const bare = (host: string) => host.toLowerCase().replace(/\.$/, '').replace(/^www\./, '');
-  return bare(from.hostname) === bare(to.hostname);
+  return bareHost(from.hostname) === bareHost(to.hostname);
 }
 
 /**
@@ -311,6 +327,19 @@ const ASSUMED_CHECK_MS = 300;
 const MAX_ADAPTIVE_DELAY_MS = 60_000;
 /** Consecutive failed pages (rate-limited or 5xx) before a host is given up */
 export const HOST_FAILURE_LIMIT = 10;
+/**
+ * Share of the old generation's limit past which a crawl stops starting
+ * pages, counting what scoring will keep. The rest is left for scoring's
+ * working set (a few parsed pages at a time) and V8's own headroom.
+ */
+export const HEAP_STOP_RATIO = 0.85;
+/**
+ * Heap scoring keeps for each crawled page until the report is written: its
+ * rule results, some 400 of them, measured at 0.15 to 0.3 MB a page (the
+ * report itself is written in chunks). Reserved for every page fetched, so
+ * a crawl stops while scoring still has room for them all.
+ */
+export const SCORING_BYTES_PER_PAGE = 0.3 * 1024 * 1024;
 
 /** What a crawl could not do, for the run summary and the coverage line */
 export interface CrawlReport {
@@ -326,12 +355,18 @@ export interface CrawlReport {
   crawlDelay: CrawlDelayNotice | null;
   /** The crawl stopped at its time limit */
   stoppedByDeadline: boolean;
+  /** The crawl stopped starting pages near the heap limit */
+  stoppedByMemory?: boolean;
   /** URLs that redirect in a loop: fetched, no page to audit */
   loops?: number;
   /** Internal URLs found as links that robots.txt kept the crawl from */
   robotsBlocked?: number;
   /** The first {@link ROBOTS_BLOCKED_SAMPLE} of them, in the order found, credentials removed */
   robotsBlockedSample?: string[];
+  /** Linked URLs whose redirects left the crawl's host: fetched, not scored */
+  offHost?: number;
+  /** The first {@link OFF_HOST_SAMPLE} of them, in crawl order, credentials removed */
+  offHostSample?: string[];
   /** Other linked forms of audited pages whose first response was checked */
   formChecks?: number;
   /** How many such forms there were */
@@ -340,6 +375,8 @@ export interface CrawlReport {
 
 /** How many robots-blocked URLs a report lists */
 export const ROBOTS_BLOCKED_SAMPLE = 50;
+/** How many off-host redirects a report lists */
+export const OFF_HOST_SAMPLE = 50;
 
 /** Per-host scheduling state */
 interface HostState {
@@ -403,6 +440,12 @@ export interface CrawledPage {
    * `redirect-loop` is run for it; it counts as attempted, not measured.
    */
   redirectLoop?: boolean;
+  /**
+   * The URL redirects off the crawl's host: the page it lands on is another
+   * site's. It is not rendered, scored or read for links; the context holds
+   * the redirect only.
+   */
+  offHost?: boolean;
 }
 
 /**
@@ -445,6 +488,8 @@ export class Crawler {
   private hostname: string = '';
   private options: CrawlerOptions;
   private results: CrawledPage[] = [];
+  /** Each fetched page's record for the site graph, taken before it was parked */
+  private pageInfo = new WeakMap<CrawledPage, SitePageInfo>();
   /** Earliest time any next request may start (politeness scheduling) */
   private nextGlobalSlot = 0;
   /** Earliest time the next request to each host may start */
@@ -452,6 +497,8 @@ export class Crawler {
   private activeCount = 0;
   /** Idle workers waiting for a running page to finish */
   private progressWaiters: Array<() => void> = [];
+  /** The memory guard's reading of the heap, while the queue runs */
+  private heapWatch: OldGenerationWatch | undefined;
   private urlFilter: UrlFilter;
   /** Built once per crawl from the site's robots.txt; null when not applied. */
   private robots: RobotsMatcher | null = null;
@@ -478,9 +525,12 @@ export class Crawler {
       abandonedHosts: [],
       crawlDelay: null,
       stoppedByDeadline: false,
+      stoppedByMemory: false,
       loops: 0,
       robotsBlocked: 0,
       robotsBlockedSample: [],
+      offHost: 0,
+      offHostSample: [],
     };
   }
 
@@ -552,6 +602,7 @@ export class Crawler {
       loadRobots: options.loadRobots,
       urlService: options.urlService,
       reservedChecks: options.reservedChecks,
+      heapStopRatio: options.heapStopRatio ?? HEAP_STOP_RATIO,
     };
 
     // Initialize URL filter with provided options
@@ -625,6 +676,7 @@ export class Crawler {
     this.depthByUrl.clear();
     this.discoverySourceByUrl.clear();
     this.results = [];
+    this.pageInfo = new WeakMap();
     this.activeCount = 0;
     this.progressWaiters = [];
     this.hosts.clear();
@@ -717,15 +769,20 @@ export class Crawler {
    * Close the report: what was queued and never requested, per-host counts.
    *
    * A link left in the queue is a gap only when something cut the crawl
-   * short: the time limit, or its host given up. A crawl that stopped at its
+   * short: the time limit, the heap limit, or its host given up. A crawl that stopped at its
    * page limit found more links than it had pages to spend, and is complete.
    */
   private finishReport(): void {
     // Counted from the results, where a loop that a working form of the same
     // page replaced no longer stands
     this.report.loops = this.results.filter((page) => page.redirectLoop).length;
+    const offHost = this.results.filter((page) => page.offHost);
+    this.report.offHost = offHost.length;
+    this.report.offHostSample = offHost.slice(0, OFF_HOST_SAMPLE).map((page) => stripUserinfo(page.url));
     for (const url of [...this.queue, ...this.annotated.filter((entry) => !this.visited.has(entry.key)).map((entry) => entry.form)]) {
-      if (this.report.stoppedByDeadline || this.hosts.get(this.hostOf(url))?.abandoned) this.report.notFetched.push(url);
+      if (this.report.stoppedByDeadline || this.report.stoppedByMemory || this.hosts.get(this.hostOf(url))?.abandoned) {
+        this.report.notFetched.push(url);
+      }
     }
     this.queue = [];
     this.annotated = [];
@@ -746,14 +803,21 @@ export class Crawler {
    */
   private async processQueue(): Promise<void> {
     const workers: Promise<void>[] = [];
+    // The memory guard reads the heap after each full collection, from here on
+    this.heapWatch = new OldGenerationWatch();
 
-    // Create worker promises
-    for (let i = 0; i < this.options.concurrency; i++) {
-      workers.push(this.worker());
+    try {
+      // Create worker promises
+      for (let i = 0; i < this.options.concurrency; i++) {
+        workers.push(this.worker());
+      }
+
+      // Wait for all workers to complete
+      await Promise.all(workers);
+    } finally {
+      this.heapWatch.close();
+      this.heapWatch = undefined;
     }
-
-    // Wait for all workers to complete
-    await Promise.all(workers);
   }
 
   /**
@@ -773,6 +837,16 @@ export class Crawler {
       // status checks after the page crawl keep their share of the limit
       if (this.options.deadline !== undefined && Date.now() >= this.options.deadline - this.checksReserveMs()) {
         this.report.stoppedByDeadline = true;
+        break;
+      }
+
+      // Near the heap limit: stop starting pages; what was fetched is scored.
+      // The start page is always fetched, so there is something to score.
+      // Once one worker has seen it, none starts another page: a collection
+      // can bring the next reading back under the line, and a crawl that went
+      // on to its page limit would report a stop that never happened
+      if (this.report.stoppedByMemory || (this.results.length > 0 && this.nearHeapLimit())) {
+        this.report.stoppedByMemory = true;
         break;
       }
 
@@ -830,6 +904,21 @@ export class Crawler {
     this.hostState(this.hostOf(next.url)).inFlight--;
     (next.isNew ? this.queue : this.retryQueue).unshift(next.url);
     this.notifyProgress();
+  }
+
+  /**
+   * Whether the old generation, as the last full collection left it, with
+   * what scoring will keep for every page fetched or in flight, has passed
+   * `heapStopRatio` of its limit (see `heap.ts`). Scoring holds each page's
+   * rule results until the run ends, so the room it needs grows with the
+   * pages, not with the time left. Garbage does not count: V8 collects it
+   * before the heap runs out.
+   */
+  private nearHeapLimit(): boolean {
+    const ratio = this.options.heapStopRatio ?? HEAP_STOP_RATIO;
+    if (ratio >= 1 || !this.heapWatch) return false;
+    const pages = this.results.length + this.activeCount;
+    return this.heapWatch.read() + pages * SCORING_BYTES_PER_PAGE >= processOldGenerationLimit() * ratio;
   }
 
   /** Resolve when a page finishes (and may have queued links) or the run is cancelled */
@@ -1077,8 +1166,27 @@ export class Crawler {
 
       // The start page answered: settle the crawl's origin, robots.txt and
       // Crawl-delay before any of its links is queued
+      const landed = fetchResult.finalUrl ?? fetchResult.redirectChain?.at(-1)?.url ?? url;
       if (isEntry && !this.landing) {
-        await this.settleOrigin(url, fetchResult.finalUrl ?? fetchResult.redirectChain?.at(-1)?.url ?? url);
+        await this.settleOrigin(url, landed);
+      }
+
+      // A URL whose redirects left the crawl's site lands on another site's
+      // page: the redirect is recorded, the page is not rendered, scored or
+      // read for links. The host's `www.` form and bare name are the same
+      // site, as for the start URL. The start page decides the crawl's host
+      // instead (see crawlLanding), so it is never one.
+      if (!isEntry && !this.isSameSite(landed)) {
+        this.observeFetch(url, fetchResult, fetchResult.statusCode);
+        const context = this.createEmptyContext(url);
+        context.statusCode = fetchResult.statusCode;
+        context.headers = fetchResult.headers;
+        context.finalUrl = landed;
+        if (fetchResult.redirectChain) context.redirectChain = fetchResult.redirectChain;
+        const ok = fetchResult.statusCode >= 200 && fetchResult.statusCode < 300;
+        this.settle(key, { url, context, offHost: true }, ok, fetchResult.statusCode >= 400);
+        this.recordRedirectDiscovery(context);
+        return;
       }
 
       // Render in a browser if a renderer was provided: the form fetched,
@@ -1105,7 +1213,8 @@ export class Crawler {
       // form of the same page be tried
       this.observeFetch(url, fetchResult, fetchResult.statusCode);
       const ok = fetchResult.statusCode >= 200 && fetchResult.statusCode < 300;
-      this.settle(key, { url, context }, ok, fetchResult.statusCode >= 400);
+      const page: CrawledPage = { url, context };
+      this.settle(key, page, ok, fetchResult.statusCode >= 400);
 
       // Discover new URLs from links
       this.discoverUrls(context);
@@ -1115,6 +1224,12 @@ export class Crawler {
 
       // hreflang and rel=next/prev targets wait their turn
       this.discoverAnnotated(context);
+
+      // The crawl has read what it needs from the document. Its record for
+      // the site graph is taken now, and the page is parked until scoring
+      // reads it again (see park.ts)
+      this.pageInfo.set(page, this.buildPageInfo(page));
+      parkPage(context);
     } finally {
       this.activeCount--;
       if (isNew) this.newInFlight--;
@@ -1388,7 +1503,8 @@ export class Crawler {
       // only — no HTML is retained.
       pages.set(from, this.buildPageInfo(page));
 
-      if (page.error) continue;
+      // A page that redirected off the host is not the site's: no page, no links
+      if (page.error || page.offHost) continue;
       pageCount++;
 
       const targets = new Set<string>();
@@ -1440,8 +1556,14 @@ export class Crawler {
     };
   }
 
-  /** One crawled page's record, with this crawl's robots.txt answer */
+  /**
+   * One crawled page's record, with this crawl's robots.txt answer. Taken
+   * when the page was fetched, before it was parked; built here for a page
+   * that has none.
+   */
   private buildPageInfo(page: CrawledPage): SitePageInfo {
+    const taken = this.pageInfo.get(page);
+    if (taken) return taken;
     // Best-effort: the matcher exists only when respectRobots is on, so
     // "unknown" is reported as false.
     return buildSitePageInfo(page, this.robots ? !this.robots.isAllowed(page.url) : false);
@@ -1572,16 +1694,21 @@ export class Crawler {
       }
     }
 
-    // Now that the fetch records the chain, every URL a redirect pointed AT was
-    // discovered by that redirect. The first entry is the URL originally
-    // requested — it was reached some other way (entry, link, sitemap), so
-    // skipping it keeps a page fetched without any redirect from claiming to
-    // have discovered itself.
-    if (context.redirectChain) {
-      for (const hop of context.redirectChain.slice(1)) {
-        if (!this.isHttpSameDomain(hop.url)) continue;
-        this.recordDiscoverySource(this.normalizeUrl(hop.url), 'redirect');
-      }
+    this.recordRedirectDiscovery(context);
+  }
+
+  /**
+   * Now that the fetch records the chain, every URL a redirect pointed AT was
+   * discovered by that redirect. The first entry is the URL originally
+   * requested — it was reached some other way (entry, link, sitemap), so
+   * skipping it keeps a page fetched without any redirect from claiming to
+   * have discovered itself.
+   */
+  private recordRedirectDiscovery(context: AuditContext): void {
+    if (!context.redirectChain) return;
+    for (const hop of context.redirectChain.slice(1)) {
+      if (!this.isHttpSameDomain(hop.url)) continue;
+      this.recordDiscoverySource(this.normalizeUrl(hop.url), 'redirect');
     }
   }
 
@@ -1656,6 +1783,15 @@ export class Crawler {
     try {
       const urlObj = new URL(url);
       return urlObj.hostname === this.hostname;
+    } catch {
+      return false;
+    }
+  }
+
+  /** Whether a URL is on the crawled host, its `www.` form or its bare name */
+  private isSameSite(url: string): boolean {
+    try {
+      return bareHost(new URL(url).hostname) === bareHost(this.hostname);
     } catch {
       return false;
     }
@@ -1815,15 +1951,26 @@ function observationOf(info: UrlInfo): UrlObservation {
  * fetches. Errored pages carry an empty context, so parsing them yields the
  * defaults with `statusCode: 0`.
  */
-export function buildSitePageInfo(page: Pick<CrawledPage, 'url' | 'context' | 'rateLimited' | 'redirectLoop'>, disallowed: boolean): SitePageInfo {
-  const { $, headers, statusCode } = page.context;
-
+export function buildSitePageInfo(
+  page: Pick<CrawledPage, 'url' | 'context' | 'rateLimited' | 'redirectLoop' | 'offHost'>,
+  disallowed: boolean
+): SitePageInfo {
   // A loop has no page. It keeps the status its first hop answered (a 3xx),
-  // never 0, which the sitemap rules read as a fetch that timed out
-  if (page.redirectLoop) {
+  // never 0, which the sitemap rules read as a fetch that timed out. A
+  // redirect off the host is kept the same way: the page is another site's
+  if (page.redirectLoop || page.offHost) {
     const statusCode = page.context.redirectChain?.[0]?.statusCode ?? 0;
-    return { statusCode, noindex: false, nofollow: false, disallowed, hreflangOut: {}, redirectLoop: true };
+    return {
+      statusCode,
+      noindex: false,
+      nofollow: false,
+      disallowed,
+      hreflangOut: {},
+      ...(page.redirectLoop ? { redirectLoop: true } : { offHost: true }),
+    };
   }
+
+  const { $, headers, statusCode } = page.context;
 
   const info: SitePageInfo = {
     statusCode,

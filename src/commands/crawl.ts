@@ -8,7 +8,8 @@ import type { SeomatorConfig } from '../config/schema.js';
 import { policyForTarget, runWithNetPolicy } from '../net/policy.js';
 import { pinEntryRedirects } from '../net/fetch.js';
 import { setUserAgent } from '../crawler/user-agent.js';
-import { saveCrawl, createCrawl, type StoredPage } from '../storage/index.js';
+import { openCrawlWriter, createCrawl, type StoredPage } from '../storage/index.js';
+import { releasePage } from '../crawler/park.js';
 import { warnUnimplementedFlags } from './unimplemented-flags.js';
 import { toUrlFilterOptions } from '../config/url-filter-options.js';
 
@@ -67,11 +68,20 @@ export function crawlWarnings(report: CrawlReport, fetched: number): string[] {
   const pages = (n: number) => `${n} page${n === 1 ? '' : 's'}`;
   if (report.stoppedByDeadline) {
     warnings.push(`The crawl reached its time limit (crawler.max_duration_s) after ${pages(fetched)}; ${pages(left)} still queued were not fetched.`);
+  } else if (report.stoppedByMemory) {
+    warnings.push(
+      `The crawl stopped near the memory limit after ${pages(fetched)}; ${pages(left)} still queued were not fetched. ` +
+        'Lower max_pages, or give Node more memory: NODE_OPTIONS=--max-old-space-size=8192.'
+    );
   } else if (report.abandonedHosts.length > 0) {
     warnings.push(`Gave up on ${report.abandonedHosts.join(', ')} after repeated failures; ${pages(left)} still queued were not fetched.`);
   }
   if (report.rateLimitedPages.length > 0) {
     warnings.push(`${pages(report.rateLimitedPages.length)} stayed rate-limited after their retries.`);
+  }
+  if (report.offHost) {
+    const linked = report.offHost === 1 ? '1 linked URL redirects' : `${report.offHost} linked URLs redirect`;
+    warnings.push(`${linked} to another host; ${report.offHost === 1 ? 'that page was' : 'those pages were'} not kept.`);
   }
   return warnings;
 }
@@ -131,43 +141,51 @@ export async function runCrawl(url: string, options: CrawlOptions): Promise<void
       process.stderr.write('\n');
     }
 
-    // Convert to stored pages
-    for (const page of crawledPages) {
-      if (page.error) {
-        errorCount++;
-        continue;
+    // Store the pages one at a time: each is decompressed from where the
+    // crawl parked it, written as one line, and released. A URL that
+    // redirected off the host landed on another site's page, which is not kept
+    const writer = openCrawlWriter(baseDir, crawl);
+    let stored = 0;
+    try {
+      for (const page of crawledPages) {
+        if (page.error) {
+          errorCount++;
+          continue;
+        }
+        if (page.offHost) continue;
+
+        const storedPage: StoredPage = {
+          url: page.url,
+          status: page.context.statusCode,
+          html: page.context.html,
+          headers: page.context.headers,
+          depth: 0, // TODO: Track depth in crawler
+          loadTime: page.context.responseTime,
+          cwv: page.context.cwv,
+        };
+        writer.writePage(storedPage);
+        releasePage(page.context);
+        stored++;
       }
 
-      const storedPage: StoredPage = {
-        url: page.url,
-        status: page.context.statusCode,
-        html: page.context.html,
-        headers: page.context.headers,
-        depth: 0, // TODO: Track depth in crawler
-        loadTime: page.context.responseTime,
-        cwv: page.context.cwv,
+      crawl.stats = {
+        totalPages: stored,
+        duration: Date.now() - startTime,
+        errorCount,
       };
-
-      crawl.pages.push(storedPage);
+    } catch (error) {
+      writer.abort();
+      throw error;
     }
-
-    // Update stats
-    crawl.stats = {
-      totalPages: crawl.pages.length,
-      duration: Date.now() - startTime,
-      errorCount,
-    };
-
-    // Save crawl
-    const crawlId = saveCrawl(baseDir, crawl);
+    const crawlId = writer.finish(crawl.stats);
 
     console.log();
     console.log(chalk.green('Crawl complete!'));
-    console.log(`  Pages crawled: ${crawl.pages.length}`);
+    console.log(`  Pages crawled: ${stored}`);
     console.log(`  Errors: ${errorCount}`);
     console.log(`  Duration: ${(crawl.stats.duration / 1000).toFixed(1)}s`);
     console.log(`  Crawl ID: ${crawlId}`);
-    for (const warning of crawlWarnings(report, crawl.pages.length)) console.error(chalk.yellow(`  ${warning}`));
+    for (const warning of crawlWarnings(report, stored)) console.error(chalk.yellow(`  ${warning}`));
     console.log();
     console.log('Run analysis with:');
     console.log(`  seomator analyze ${crawlId}`);

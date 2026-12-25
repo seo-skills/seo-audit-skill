@@ -3,6 +3,68 @@
 Deferred work, with the context needed to pick it up later. Items are added by review
 passes; nothing here is lost scope, it is scope that was consciously not taken.
 
+## From the QA of the unreleased branches (/qa, 2026-12-22)
+
+The branches that are not on main yet were merged into one build and probed
+end to end beside 8.1.1: crawls, renders, record and playback, stored crawls,
+the MCP server, the dashboard and the desktop app. Five defects were fixed on
+the branches that own the code (ISSUE-001 to ISSUE-005 in their commit
+subjects). These were seen and left.
+
+### P2
+
+- **Rule requests after the pages are not spaced by `Crawl-delay`.** Under
+  `Crawl-delay: 1` a 9-page crawl keeps its page requests, link-form checks
+  and sitemap URL checks a second apart, then sends the rules' own requests
+  (HEAD checks of linked pages, `.md` and agent-file probes) together: 46 in
+  about 0.1 s. 8.1.1 does the same. `docs/configuration.md` says a crawl
+  waits at least the delay "between requests to its host". Either give those
+  requests a turn in the per-host queue, or say in the guide which requests
+  are spaced. It needs a decision first: spacing them all makes a large audit
+  under a long delay take hours.
+- **`links-external-redirect` reads the link cache as "not checked".** A
+  target answered from the link cache carries a status but no final URL, so a
+  second run inside the cache lifetime says "not measured" where the first
+  run warned. It is documented and the rule is never scored; keeping the
+  final URL in the cache would make both runs say the same.
+- **A crawl prints nothing while its checks run when the report goes to a
+  file.** Twenty-five pages of a live site took about seven minutes on this
+  build and on 8.1.1, nearly all of it in link checks and rule requests, with
+  no line on stderr in between. A progress line per phase would do.
+
+### P3
+
+- **`db stats` counts an imported crawl file as still to migrate**, because
+  `db migrate` leaves the original in place on purpose (8.1.1 too). And
+  `db migrate` exits 0 when it lists files it could not read.
+- **`--max-duration` and `--min-coverage` are accepted on a single-page
+  audit**, where they do nothing (8.1.1 too). A notice would do.
+- **MCP `crawl-too-slow` rounds both durations to minutes.** With a limit of
+  6 s and an estimate of 59 s the message reads "may take up to 1 min, past
+  the 1 min limit". `projectedS` in the same error is exact.
+- **The LLM report lists a failing advisory rule as `severity="critical"`**,
+  with nothing to say it is not scored. The guide says these are unmarked, and
+  "Advisory and override marks on every surface" covers the terminal, HTML and
+  Markdown reports. The LLM report belongs in it too: 49 rules are advisory on
+  these branches, 25 in 8.1.1, and an agent told to fix from the top meets
+  them among the scored failures.
+- **The dashboard and the desktop app group history by hostname**, so two
+  ports of one host are one site. Real sites rarely differ by port only.
+- **The audit page offers "Compare with previous" on the first audit of a
+  site.** It now leads to "Nothing to compare yet"; hiding or disabling the
+  action there would save the click.
+- **`scripts/verdict-diff.mjs`: the "Scores" block still counts the rules the
+  diff leaves out by name.** Two playbacks of one rendered recording show
+  "no verdict moved" and a category score that differs.
+- **A page known only through a redirect between two pages of the site** is
+  still keyed by the URL that was linked in the checks between pages. The
+  start page's case was fixed; the general case needs the redirect map in
+  every lookup.
+- **The "Nothing to compare yet" state is drawn with the shared error card**,
+  so it carries `role="alert"` and its title is a paragraph. A first audit is
+  not an error: a quieter role and a heading would read better with a screen
+  reader. The same card has no heading in its other uses either.
+
 ## From the rule verdict fixes (2026-12-05)
 
 - **P2 — Import Search Console data from a CSV.** Let `audit` and `crawl` read
@@ -866,21 +928,57 @@ top-level array, privacy and terms links with accents or in Portuguese and
 Turkish, `mobile-horizontal-scroll` on images with `srcset`, `-m` up to 10,000,
 and a JSON report past V8's longest string. What is left:
 
-**P1: needs the release stack rebased onto main first**
+**Done (2026-12-20)**
 
-- **Every page's parsed DOM is kept until scoring ends**, about 9 MB per
-  400 KB page; 1,772 pages needed 14 GB. Park each page after crawl discovery
-  (gzipped HTML, about 0.2 MB) and parse it again in the scoring worker. Keep
-  parse5: the head-source rules rely on its browser-like tree repair.
-- **Stop starting pages near the heap limit** and score what was fetched, the
-  way `stoppedByDeadline` already does.
-- **The site's own link checks share the external-link pool** (5 slots) and
-  per-host slots (2), so they queue behind each other; see the crawl QA note
-  above. Give them their own pool and report time and requests per phase.
-- **A page that redirects off the crawled host is still audited.**
-- `seomator crawl` keeps every page's HTML in one JSON file that `analyze`
-  reads with one `JSON.parse`, so it hits the same string limit past about
-  1,300 heavy pages. Store one page per line or in SQLite.
+- **Every page's parsed DOM was kept until scoring ended.** A crawled page is
+  now parked once the crawl has read it (gzipped HTML, about 0.2 MB) and
+  parsed again in the scoring worker; parse5 stays. On a local site of
+  392 KB pages, 200 pages hold 38 MiB after the crawl instead of 1,481 MiB,
+  and 1,000 pages finish where the code before ran out of memory. Peak RSS
+  varies with garbage collection: 531 to 1,362 MiB at 200 pages (typically
+  550 to 750), against 1,963 to 3,234 MiB before.
+- **A crawl stops starting pages near the heap limit** and scores what it
+  fetched: `stoppedByMemory`, carried like `stoppedByDeadline`. The guard
+  reads V8's old generation as its last full collection left it (a
+  `GCProfiler`), so garbage does not count, against the old generation's
+  own limit, keeps 0.3 MB per page fetched for scoring's results, stops at
+  85%, and once one worker sees it none starts another page. A process run with `--max-old-space-size=128`
+  stops, scores and writes its report (`small-heap.test.ts`).
+- **The site's own link checks have their own pool**, sized like the crawl's
+  per-host limit, and run before scoring beside the external checks;
+  `extras.crawl.phases` and `--verbose` give time and requests per phase.
+- **A page that redirects off the crawled host is not scored** (`coverage.offHost`).
+- **`seomator crawl` stores one page per line** (`.jsonl`), and `analyze`
+  reads it page by page; `.json` crawls are still read.
+
+**Left from that work**
+
+- **Rule results are now the larger share of what a crawl keeps per page**:
+  about 0.29 MB for a 400 KB page, against some 0.07 MB of V8 heap for the
+  parked page (its gzipped HTML, 0.1 MB, is a buffer outside the heap). The
+  guard reserves 0.3 MB a page for them. Compacting passing results, or
+  writing results per page to SQLite, would let a crawl go further, but
+  would change what the JSON report carries.
+- **The site's own requests after the crawl do not wait a turn.** The
+  status checks of internal link targets, and what rules ask the crawled
+  host while scoring (first-hop checks of linked URLs, the redirect walk,
+  the agent-file and `.well-known` probes), go out as fast as the site's
+  pool allows (`per_host_concurrency`, 2 by default), Crawl-delay or not.
+  Spacing the link checks like page requests was tried and measured on 27
+  recorded sites crawled to 10 pages: each check waited the default
+  `per_host_delay_ms` of 200 ms, so a wiki with 4,405 link targets took 15
+  minutes instead of 9 s, and a site with a 10 s Crawl-delay 58 minutes
+  instead of 203 s. Spacing needs a bound first (a time budget for the
+  checks, or a cap on how many are asked, the rest reported as not
+  measured), and the crawl's time estimate would have to count them. A
+  turn hook on the run's `UrlService` for the site's own host would then
+  cover every such request.
+- **The redirect rules ask many link targets a second time.** The pre-check
+  asks `status()`, while `links-redirect-chains` and
+  `links-avoidable-redirect` ask `firstHop()`, which has its own cache, so
+  the same HEAD goes out again while scoring: 1,409 repeats on the 27
+  sites above. Filling the first-hop cache from a followed check's first
+  hop (as `recordFirstHop` does for the crawl) would save them.
 
 **P3: found by QA, not fixed (pre-existing in 8.0.1)**
 

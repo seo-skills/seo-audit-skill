@@ -560,6 +560,8 @@ seo:
 - [Configuration](./configuration.md): `[ci]`, `[rules.override]` and every
   other key
 - [Custom checks](./custom-checks.md): your own searches, and gating CI on them
+- [Upgrading to 14.0](./upgrading-to-14.md): large crawls, a stop near the
+  heap limit, and the redirects to another site that are no longer scored
 - [Upgrading to 13.0](./upgrading-to-13.md): the calibrated thresholds and
   severities, and which gates they move with and without a render
 - [Upgrading to 12.0](./upgrading-to-12.md): what a render downloaded, and

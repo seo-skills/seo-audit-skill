@@ -744,6 +744,12 @@ export interface SitePageInfo {
    * `statusCode` is the 3xx its first hop answered.
    */
   redirectLoop?: boolean;
+  /**
+   * The URL redirects off the crawl's host, so the page it lands on is not
+   * the site's and was not read. Its `statusCode` is the 3xx its first hop
+   * answered.
+   */
+  offHost?: boolean;
 }
 
 /**
@@ -1219,8 +1225,12 @@ export interface PageSnapshot {
  * 8 added what a render downloaded: `AssetInfo.transferBytes`, `decodedBytes`
  * and `protocol`, `extras.resources`, and the details of the rules that read
  * them.
+ * 9 added `extras.crawl.stoppedByMemory` and `extras.crawl.phases`, and
+ * `coverage.offHost` with `coverage.offHostSample`; a URL that redirected
+ * off the crawled host is no longer counted in `coverage.pages`,
+ * `attempted`, `measured` or `crawledPages`.
  */
-export const AUDIT_SCHEMA_VERSION = 8;
+export const AUDIT_SCHEMA_VERSION = 9;
 
 /**
  * The options an audit actually ran with.
@@ -1300,6 +1310,15 @@ export interface AuditCoverage {
    * `attempted` and not in `measured`, as a page that failed to load is.
    */
   loops?: number;
+  /**
+   * Linked URLs of the site whose redirects left the crawl's host. The page
+   * each lands on is another site's: it is not scored and its links are not
+   * followed, and it is not counted in `pages`, `attempted` or `measured`.
+   * Where each landed is in `finalUrls`.
+   */
+  offHost?: number;
+  /** The first 50 of those, in crawl order */
+  offHostSample?: string[];
   /** Internal URLs found as links and not crawled because robots.txt disallows them */
   robotsBlocked?: number;
   /** The first 50 of those, in the order the crawl found them */

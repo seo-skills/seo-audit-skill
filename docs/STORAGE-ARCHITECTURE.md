@@ -25,7 +25,7 @@ These paths are relative to the current working directory.
 
 | Path | Written by | Read by |
 |---|---|---|
-| `.seomator/crawls/<crawl-id>.json` | `seomator crawl` (relative to `--output <path>` when given) | `seomator analyze`, `db migrate` |
+| `.seomator/crawls/<crawl-id>.jsonl` | `seomator crawl` (relative to `--output <path>` when given): a header line, one line per page, and a closing line with the totals; written as `<crawl-id>.jsonl.partial` and renamed once complete. Crawls stored before 14.0 are one `<crawl-id>.json` document, still read. A file cut short, damaged, or in a format this version does not read fails with its name and what is wrong; `analyze` with no id passes it over, says so on stderr, and opens the newest crawl it can read | `seomator analyze` (one page at a time), `db migrate` |
 | `.seomator/reports/<report-id>.json` | `audit` or `analyze` with `--json-report` (also the deprecated `--save`) | `seomator report` when the audits database has no match, `db migrate` |
 | `.seomator/settings.json` | `seomator config <key> <value>` without `--global` | Every command that loads config |
 | `.seomator/crawls.bak/`, `.seomator/reports.bak/` | `db migrate --archive` | `db restore` |
@@ -299,7 +299,7 @@ The exit code is 0. Against an audit stored without a scoring version, the JSON 
 
 ## Project databases (`projects/<domain>/project.db`)
 
-One SQLite file per domain, written only by `db migrate` from `.seomator/crawls/*.json`. No command reads crawls back out of these files: `analyze` reads the JSON. Every connection sets `journal_mode = WAL` and `foreign_keys = ON` (`initializeProjectSchema()` in `src/storage/project-db/schema.ts`).
+One SQLite file per domain, written only by `db migrate` from `.seomator/crawls/*.jsonl` and `*.json`. No command reads crawls back out of these files: `analyze` reads the crawl files. Every connection sets `journal_mode = WAL` and `foreign_keys = ON` (`initializeProjectSchema()` in `src/storage/project-db/schema.ts`).
 
 ### Table `projects`
 
@@ -391,7 +391,7 @@ Moves JSON crawls and legacy reports from `.seomator/` in the current directory 
 
 What it writes:
 
-- **Each crawl file** becomes a `projects` row (if the domain has none yet), a `crawls` row with `status = 'completed'`, and one `pages` row per stored page. A crawl id already present in the project database is skipped and counted under `Crawls skipped`.
+- **Each crawl file** becomes a `projects` row (if the domain has none yet), a `crawls` row with `status = 'completed'`, and one `pages` row per stored page, all in one transaction: a file that cannot be read to its end (a damaged line) leaves no row behind and is listed under `Errors`. A crawl id already present with `status = 'completed'` is skipped and counted under `Crawls skipped`; one present with any other status (an import an earlier version left part-way) is deleted and imported again.
 - **Each report file** becomes an `audits` row with the report's id, then `audit_categories` and `audit_results` rows (every result filed under the report URL, with weight 1), then `issues` rows. `source`, `engine_version` and `run_json` stay NULL. A report already migrated fails with `UNIQUE constraint failed: audits.audit_id`, is listed under `Errors`, and the other files still migrate. `Reports skipped` is always 0.
 - **`audits.db`** is opened, and created if missing, even when there are no report files.
 
@@ -414,7 +414,7 @@ With nothing to migrate, it prints `No JSON files found to migrate.` and the two
 
 ### `seomator db stats`
 
-Prints the project databases with their file sizes, the size of `audits.db`, the size of `link-cache.db` (or `Not created yet`), and a `Pending Migration` block when `.seomator/crawls/` or `.seomator/reports/` in the current directory hold JSON files. The pending check counts files, so it still appears after a migration that left the files in place. When the data directory does not exist, it prints `No SEOmator data found.` and the expected location.
+Prints the project databases with their file sizes, the size of `audits.db`, the size of `link-cache.db` (or `Not created yet`), and a `Pending Migration` block when `.seomator/crawls/` or `.seomator/reports/` in the current directory hold crawl or report files. The pending check counts files, so it still appears after a migration that left the files in place. When the data directory does not exist, it prints `No SEOmator data found.` and the expected location.
 
 | Option | Default | Effect |
 |---|---|---|

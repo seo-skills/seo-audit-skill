@@ -82,6 +82,12 @@ export interface UrlServiceOptions {
   concurrency?: number;
   /** Requests in flight to one host (default 2) */
   perHostConcurrency?: number;
+  /**
+   * Requests in flight to the audited site's own host, which has a pool of
+   * its own (default: `perHostConcurrency`). Its `www.` form and bare name
+   * count as one site, as a crawl's landing does.
+   */
+  ownConcurrency?: number;
   /** Where settled external statuses persist between runs */
   cache?: StatusCache | null;
   /** Ignore what the cache holds; still write fresh answers to it */
@@ -162,7 +168,10 @@ function throwIfAbandoned(signal?: AbortSignal): void {
 
 export class UrlService {
   private readonly memo = new Map<string, Promise<UrlInfo>>();
+  /** Every host but the audited site's */
   private readonly global: Slots;
+  /** The audited site's own host, apart from the rest */
+  private readonly own: Slots;
   private readonly hosts = new Map<string, Slots>();
   private readonly pausedUntil = new Map<string, number>();
   private readonly siteHost: string | null;
@@ -181,6 +190,7 @@ export class UrlService {
     this.timeoutMs = options.timeoutMs ?? 10000;
     this.global = new Slots(options.concurrency ?? 5);
     this.perHost = options.perHostConcurrency ?? 2;
+    this.own = new Slots(Math.max(1, options.ownConcurrency ?? this.perHost));
     this.maxRetryAfterMs = options.maxRetryAfterMs ?? 120000;
     this.backoffBaseMs = options.backoffBaseMs ?? 5000;
   }
@@ -196,6 +206,13 @@ export class UrlService {
   /** Whether a URL is on a different host from the audited site */
   isExternal(url: string): boolean {
     return this.siteHost !== null && new URL(url).hostname !== this.siteHost;
+  }
+
+  /** Whether a URL is on the audited site's host, or its `www.` form or bare name */
+  private isOwn(url: string): boolean {
+    if (this.siteHost === null) return false;
+    const bare = (hostname: string) => hostname.toLowerCase().replace(/^www\./, '');
+    return bare(new URL(url).hostname) === bare(this.siteHost);
   }
 
   /** A status check: HEAD, confirmed with GET when HEAD fails */
@@ -318,8 +335,9 @@ export class UrlService {
   /** Ask again while the host answers 429 or 503, as a crawl does */
   private async withRateLimitRetries(url: string, request: UrlRequest, signal?: AbortSignal): Promise<UrlInfo> {
     const host = new URL(url).host;
+    const own = this.isOwn(url);
     for (let attempt = 1; ; attempt++) {
-      const info = await this.limited(host, () => this.attempt(url, request, signal), signal);
+      const info = await this.limited(host, own, () => this.attempt(url, request, signal), signal);
       if (info.status !== 429 && info.status !== 503) return info;
       if (attempt > MAX_RATE_LIMIT_RETRIES) return { ...info, rateLimited: true, verdict: 'blocked' };
       const requested = parseRetryAfter(info.headers['retry-after']);
@@ -328,9 +346,13 @@ export class UrlService {
     }
   }
 
-  /** Run one request inside the global and per-host limits */
-  private async limited<T>(host: string, run: () => Promise<T>, signal?: AbortSignal): Promise<T> {
-    let slots = this.hosts.get(host);
+  /**
+   * Run one request inside its limits: the global and per-host ones, or,
+   * for the audited site's own host, its own pool. The site's link checks
+   * then never queue behind slow external hosts, nor theirs behind the site.
+   */
+  private async limited<T>(host: string, own: boolean, run: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+    let slots = own ? this.own : this.hosts.get(host);
     if (!slots) {
       slots = new Slots(this.perHost);
       this.hosts.set(host, slots);
@@ -345,14 +367,14 @@ export class UrlService {
         if (paused > 0) await waitUnlessAborted(paused, this.options.signal, signal);
         throwIfAborted(this.options.signal);
         throwIfAbandoned(signal);
-        await this.global.take();
+        if (!own) await this.global.take();
         if ((this.pausedUntil.get(host) ?? 0) <= Date.now()) break;
-        this.global.give();
+        if (!own) this.global.give();
       }
       try {
         return await run();
       } finally {
-        this.global.give();
+        if (!own) this.global.give();
       }
     } finally {
       slots.give();

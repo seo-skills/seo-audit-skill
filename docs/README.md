@@ -34,6 +34,7 @@ to run your first audit and compare two of them.
 | Find out what a rule checks and how to fix it | [SEO audit rules](./SEO-AUDIT-RULES.md) |
 | Work on the desktop app | [Run and package the desktop app](./ELECTRON-APP.md) |
 | Understand where audits are stored and how `compare` reads them | [Storage](./STORAGE-ARCHITECTURE.md) |
+| Upgrade from 13.x, and see which CI gates and scores change | [Upgrading to 14.0](./upgrading-to-14.md) |
 | Upgrade from 12.x, and see which CI gates and scores change | [Upgrading to 13.0](./upgrading-to-13.md) |
 | Upgrade from 11.x, and see which CI gates and scores change | [Upgrading to 12.0](./upgrading-to-12.md) |
 | Upgrade from 10.x, and see which CI gates and scores change | [Upgrading to 11.0](./upgrading-to-11.md) |
@@ -56,6 +57,7 @@ configuration reference with a short how-to section.
 | [Use SEOmator from an AI agent](./ai-agent-integration.md) | The agent skill, `--format llm`, failed runs, deploy diffs, and the MCP server. |
 | [Use the local dashboard](./WEB-DASHBOARD.md) | `seomator serve`: browse, run and compare audits in a browser, and its HTTP API. |
 | [Run and package the desktop app](./ELECTRON-APP.md) | The Electron app from a source checkout: running, rebuilding the native module, packaging. |
+| [Upgrading to 14.0](./upgrading-to-14.md) | The large-crawl changes in 14.0 (pages kept gzipped until scoring, a stop near the heap limit, the site's own link-check pool, redirects to another site left unscored, crawls stored one page per line), which CI gates they move, and how to take a new baseline. |
 | [Upgrading to 13.0](./upgrading-to-13.md) | The thresholds and severities 13.0 checked against public sources (title, description and inline-size checks made advisory, time to first byte scored once, meta refresh and Open Graph findings), which CI gates they move with and without a render, and how to take a new baseline. |
 | [Upgrading to 12.0](./upgrading-to-12.md) | What a render downloaded in 12.0 (transfer and decoded sizes, protocol, minification judged from each file's text), which rules read it on render runs, and the three new advisory rules. |
 | [Upgrading to 11.0](./upgrading-to-11.md) | The render measurements in 11.0 (the LCP element, its sub-parts, the layout-shift cause, phone-width checks), which CI gates they move on render runs, and how to take a new baseline. |

@@ -1,4 +1,6 @@
 import type { CheerioAPI } from 'cheerio';
+import type { AnyNode } from 'domhandler';
+import { oncePerDocument } from '../../../page-document.js';
 
 /** Elements that are not the page's main content: code, chrome, hidden copy */
 export const NON_CONTENT_SELECTOR =
@@ -7,18 +9,30 @@ export const NON_CONTENT_SELECTOR =
   '[aria-hidden="true"], .nav, .navigation, .footer, .header, .sidebar';
 
 /**
- * Extract readable text content from page body
- * Excludes: scripts, styles, navigation, headers, footers
+ * The body's text as `$('body').text()` gives it, without the elements
+ * `selector` matches. The page is read in place: copying a body to cut
+ * elements out of the copy cost more than the whole walk.
  */
-export function extractMainContent($: CheerioAPI): string {
-  // Clone to avoid modifying original
-  const body = $('body').clone();
-
-  // Remove non-content elements
-  body.find(NON_CONTENT_SELECTOR).remove();
-
-  return body.text().trim();
+export function bodyTextWithout($: CheerioAPI, selector: string): string {
+  const dropped = new Set<AnyNode>($(selector).get());
+  const parts: string[] = [];
+  const walk = (nodes: AnyNode[]): void => {
+    for (const node of nodes) {
+      if (dropped.has(node)) continue;
+      if (node.type === 'text') parts.push(node.data);
+      else if ('children' in node) walk(node.children);
+    }
+  };
+  for (const body of $('body').get()) walk(body.children);
+  return parts.join('');
 }
+
+/**
+ * Extract readable text content from page body
+ * Excludes: scripts, styles, navigation, headers, footers.
+ * Read once per document: six rules and the score caps ask for it.
+ */
+export const extractMainContent = oncePerDocument(($: CheerioAPI): string => bodyTextWithout($, NON_CONTENT_SELECTOR).trim());
 
 /**
  * Matches URLs, bare domains and email addresses.

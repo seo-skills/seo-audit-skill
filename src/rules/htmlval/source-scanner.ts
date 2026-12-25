@@ -33,7 +33,16 @@ const blank = (chars: string[], from: number, to: number) => {
   for (let i = from; i < to; i++) if (chars[i] !== '\n') chars[i] = ' ';
 };
 
+/** The last source scanned: the rules that read a page's source run one after the other */
+let last: { html: string; scanned: ScannedSource } | undefined;
+
+/** Scan a source; the result is shared between callers and must not be modified */
 export function scanSource(html: string): ScannedSource {
+  if (last?.html !== html) last = { html, scanned: scan(html) };
+  return last.scanned;
+}
+
+function scan(html: string): ScannedSource {
   const chars = html.split('');
   const tags: SourceTag[] = [];
   const lower = html.toLowerCase();

@@ -15,12 +15,14 @@
  * parse, and is counted (see {@link parkCounters}).
  *
  * parse5 stays the parser: rules that read `<head>` as a browser builds it
- * depend on its tree repair.
+ * depend on its tree repair. The document parsed for scoring remembers what each
+ * selector found (see `page-document.ts`).
  */
 import * as cheerio from 'cheerio';
 import type { CheerioAPI } from 'cheerio';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import type { AuditContext } from '../types.js';
+import { indexSelections } from '../page-document.js';
 
 /** One document kept compressed, with what was decoded from it while open */
 interface ParkedDocument {
@@ -57,7 +59,7 @@ function textOf(document: ParkedDocument): string {
 
 function domOf(document: ParkedDocument, state: ParkState): CheerioAPI {
   if (!document.dom) {
-    document.dom = cheerio.load(textOf(document));
+    document.dom = indexSelections(cheerio.load(textOf(document)));
     counters.parses++;
     if (!state.open) counters.outsideWindow++;
   }

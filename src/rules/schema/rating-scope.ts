@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { bodyTextWithout } from '../content/utils/text-extractor.js';
 import { findItemsByType } from './utils.js';
 
 /** Pages a star rating does not belong on. */
@@ -37,9 +38,7 @@ export const ratingScopeRule = defineRule({
       issues.push(`AggregateRating on ${path}`);
     }
 
-    const body = context.$('body').clone();
-    body.find('script, style, noscript').remove();
-    const pageText = body.text();
+    const pageText = bodyTextWithout(context.$, 'script, style, noscript');
     const invisible = ratings
       .map((rating) => rating.data.ratingValue)
       .filter((value) => value !== undefined && value !== null)

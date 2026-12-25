@@ -1,15 +1,13 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
+import { bodyTextWithout } from '../content/utils/text-extractor.js';
 
 /**
  * Extracts the visible text content from the page, stripping scripts,
  * styles, and excess whitespace for comparison purposes.
  */
 function getVisibleText($: AuditContext['$']): string {
-  // Clone body to avoid mutating the original
-  const body = $('body').clone();
-  body.find('script, style, noscript').remove();
-  return body.text().replace(/\s+/g, ' ').trim().toLowerCase();
+  return bodyTextWithout($, 'script, style, noscript').replace(/\s+/g, ' ').trim().toLowerCase();
 }
 
 /**

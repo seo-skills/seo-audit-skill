@@ -1,3 +1,4 @@
+import { isTag, type Element } from 'domhandler';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
 
@@ -10,7 +11,7 @@ const THRESHOLDS = {
   children: { good: 60 },
 };
 
-interface DomStats {
+export interface DomStats {
   totalNodes: number;
   maxDepth: number;
   maxChildren: number;
@@ -21,41 +22,36 @@ interface DomStats {
 /**
  * Calculate DOM statistics
  */
-function calculateDomStats($: AuditContext['$']): DomStats {
+export function calculateDomStats($: AuditContext['$']): DomStats {
   let totalNodes = 0;
   let maxDepth = 0;
   let maxChildren = 0;
   let deepestSelector = '';
   let widestSelector = '';
 
-  // Count all elements and analyze structure
+  const describe = (el: Element): string => {
+    const tagName = el.name.toLowerCase();
+    const className = el.attribs['class']?.split(' ')[0];
+    return el.attribs['id'] ? `${tagName}#${el.attribs['id']}` : className ? `${tagName}.${className}` : tagName;
+  };
+
+  // A parent comes before its children, so its depth is known by then. An
+  // element whose parent is not in the map is a child of <body>: depth 1
+  const depths = new Map<unknown, number>();
   $('body *').each((_, el) => {
     totalNodes++;
 
-    // Calculate depth by counting ancestors
-    let depth = 0;
-    let parent = $(el).parent();
-    while (parent.length && parent[0] && parent[0].tagName !== 'html') {
-      depth++;
-      parent = parent.parent();
-    }
-
+    const depth = (depths.get(el.parent) ?? 0) + 1;
+    depths.set(el, depth);
     if (depth > maxDepth) {
       maxDepth = depth;
-      const tagName = (el as unknown as { tagName?: string }).tagName?.toLowerCase() || 'unknown';
-      const id = $(el).attr('id');
-      const className = $(el).attr('class')?.split(' ')[0];
-      deepestSelector = id ? `${tagName}#${id}` : className ? `${tagName}.${className}` : tagName;
+      deepestSelector = describe(el);
     }
 
-    // Count direct children
-    const childCount = $(el).children().length;
+    const childCount = el.children.filter(isTag).length;
     if (childCount > maxChildren) {
       maxChildren = childCount;
-      const tagName = (el as unknown as { tagName?: string }).tagName?.toLowerCase() || 'unknown';
-      const id = $(el).attr('id');
-      const className = $(el).attr('class')?.split(' ')[0];
-      widestSelector = id ? `${tagName}#${id}` : className ? `${tagName}.${className}` : tagName;
+      widestSelector = describe(el);
     }
   });
 

@@ -4,7 +4,7 @@
  */
 import chalk from 'chalk';
 import Table from 'cli-table3';
-import { CHANGE_KINDS, ISSUE_CHANGES, type ChangeKind, type FactChange, type PageChange, type PageComparison, type RuleIssueChange } from '../storage/audits-db/crawl-diff-model.js';
+import { CHANGE_KINDS, ISSUE_CHANGES, issueCarried, issueMoved, type ChangeKind, type FactChange, type PageChange, type PageComparison } from '../storage/audits-db/crawl-diff-model.js';
 import type { CrawlChanges, StoredComparison } from '../dashboard/contract.js';
 
 const LISTED_ISSUES = 15;
@@ -14,15 +14,11 @@ const plural = (n: number, one: string, many = `${one}s`) => `${count(n)} ${n ==
 const cell = (n: number, paint: (text: string) => string = String) => (n === 0 ? chalk.dim('–') : paint(count(n)));
 const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
 
-/** Whether the issue itself came, went or changed on some page, beyond pages coming and going with it */
-const issueMoved = (rule: RuleIssueChange): boolean =>
-  rule.appeared + rule.onBrokenPages + rule.resolved + rule.notMeasuredNow + rule.newlyMeasured + rule.worse + rule.lighter > 0;
-
 export function printIssues(changes: CrawlChanges): void {
   // A single page says all of this in the lists above
   if (changes.pages.before <= 1 && changes.pages.after <= 1) return;
   const moved = changes.issues.filter(issueMoved);
-  const carried = changes.issues.filter((rule) => !issueMoved(rule) && rule.before + rule.after > 2 * rule.stayed).length;
+  const carried = changes.issues.filter(issueCarried).length;
   if (moved.length + carried === 0) return;
   console.log(chalk.bold(`  Issues, page by page (${moved.length})`));
   const table = new Table({

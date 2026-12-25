@@ -20,8 +20,9 @@ import {
 } from '../reporters/index.js';
 import { ApiError, invalidId, notFound } from './errors.js';
 import { HANDLED, Responded, type RequestContext, type Route } from './server.js';
+import { compareChangedPages, compareChanges, comparePage, compareStored } from './comparison.js';
+import { CHANGE_KINDS, ISSUE_CHANGES, isChangeKind, type IssueChange, type PageChangeQuery } from '../storage/audits-db/crawl-diff-model.js';
 import {
-  compareStored,
   getAuditDetail,
   getRulePages,
   getTrend,
@@ -54,6 +55,51 @@ export function checkAuditId(id: string): string {
 
 export function auditIdParam(context: RequestContext): string {
   return checkAuditId(context.params.id ?? '');
+}
+
+/** The most sitemap URLs a comparison lists: what one sitemap file may hold */
+const MAX_SITEMAP_URLS = 50_000;
+
+/** The `against` parameter: a stored audit's id, or undefined for the audit before */
+function againstParam({ query }: RequestContext): string | undefined {
+  const against = query.get('against');
+  if (against !== null && !AUDIT_ID.test(against)) throw invalidId(against);
+  return against ?? undefined;
+}
+
+/**
+ * What a comparison route answers when there is nothing to compare: null for a
+ * site's first audit, which is an answer; 404 for an audit that is not stored.
+ */
+function noComparison(db: AuditsDatabase, id: string, against: string | undefined): null {
+  if (!db.getAudit(id)) throw notFound(`Audit ${id}`);
+  if (against === undefined) return null;
+  throw notFound(`Audit ${against}`, 'Choose a stored audit of the same domain to compare against.');
+}
+
+/** Which changed pages to list, off the query string */
+function pageChangeQuery(query: URLSearchParams): PageChangeQuery {
+  const kinds = (query.get('kind') ?? '').split(',').filter(Boolean);
+  if (!kinds.every(isChangeKind)) {
+    throw new ApiError(400, 'invalid-option', '"kind" names a kind of change that does not exist.', {
+      details: { option: 'kind', allowed: CHANGE_KINDS.map(({ kind }) => kind), received: query.get('kind') },
+    });
+  }
+  const issue = query.get('issue') || undefined;
+  if (issue && !ISSUE_CHANGES.some(({ change }) => change === issue)) {
+    throw new ApiError(400, 'invalid-option', `"${issue}" is not something that happens to an issue.`, {
+      details: { option: 'issue', allowed: ISSUE_CHANGES.map(({ change }) => change), received: issue },
+    });
+  }
+  return {
+    ...(kinds.length > 0 && { kinds }),
+    ...(query.get('rule') && { ruleId: query.get('rule')! }),
+    ...(issue && { issue: issue as IssueChange }),
+    ...(query.get('search') && { search: query.get('search')! }),
+    unchanged: ['1', 'true'].includes(query.get('unchanged') ?? ''),
+    limit: intParam(query, 'limit', { min: 1, max: MAX_LIMIT, fallback: 100 }),
+    offset: intParam(query, 'offset', { min: 0, max: 1_000_000, fallback: 0 }),
+  };
 }
 
 /** Parse a bounded integer query parameter */
@@ -223,19 +269,44 @@ export function createReadRoutes(deps: ApiDependencies): Route[] {
       purpose: 'Compare an audit with the one before it, or with ?against=<id>',
       handler: (context) => {
         const id = auditIdParam(context);
-        const against = context.query.get('against');
-        if (against !== null && !AUDIT_ID.test(against)) throw invalidId(against);
-
-        const comparison = compareStored(deps.db(), id, against ?? undefined);
-        if (!comparison) {
-          if (!deps.db().getAudit(id)) throw notFound(`Audit ${id}`);
-          if (against === null) return null;
-          throw notFound(
-            `Audit ${against}`,
-            'Choose a stored audit of the same domain to compare against.'
-          );
-        }
-        return comparison;
+        const against = againstParam(context);
+        return compareStored(deps.db(), id, against) ?? noComparison(deps.db(), id, against);
+      },
+    },
+    {
+      method: 'GET',
+      path: '/api/audits/:id/compare/changes',
+      purpose: 'What changed since: pages by kind of change, issues per rule page by page, robots.txt, sitemaps; ?against=, ?urls=<n> sitemap URLs listed',
+      handler: (context) => {
+        const id = auditIdParam(context);
+        const against = againstParam(context);
+        const sitemapUrls = intParam(context.query, 'urls', { min: 0, max: MAX_SITEMAP_URLS, fallback: 100 });
+        return compareChanges(deps.db(), id, against, { sitemapUrls }) ?? noComparison(deps.db(), id, against);
+      },
+    },
+    {
+      method: 'GET',
+      path: '/api/audits/:id/compare/pages',
+      purpose: 'The pages that changed; ?against=, ?kind=title,status, ?rule=, ?issue=, ?search=, ?unchanged=1, ?limit=, ?offset=',
+      handler: (context) => {
+        const id = auditIdParam(context);
+        const against = againstParam(context);
+        return compareChangedPages(deps.db(), id, against, pageChangeQuery(context.query)) ?? noComparison(deps.db(), id, against);
+      },
+    },
+    {
+      method: 'GET',
+      path: '/api/audits/:id/compare/page',
+      purpose: 'Every change on one page, ?url=<the page>; ?against=',
+      handler: (context) => {
+        const id = auditIdParam(context);
+        const against = againstParam(context);
+        const url = context.query.get('url');
+        if (!url) throw new ApiError(400, 'invalid-option', '"url" must name a page.', { details: { option: 'url' } });
+        const page = comparePage(deps.db(), id, against, url);
+        if (page) return page;
+        if (compareChangedPages(deps.db(), id, against, { limit: 1 }) === null) return noComparison(deps.db(), id, against);
+        throw notFound(`The page ${url} in these audits`, 'GET /api/audits/:id/compare/pages lists the pages that changed.');
       },
     },
     {

@@ -208,9 +208,10 @@ function chooseAudits(target: string | undefined, options: CompareOptions): { cu
           hint: `Run another: seomator audit https://${domain}`,
         };
   }
-  // Half a crawl next to a whole one reads as a site that lost half its pages
+  // Half a crawl next to a whole one reads as a site that lost half its pages.
+  // `--against` always took any audit, so it still does, under a notice.
   const partial = [previous, current].find((audit) => audit.status !== 'completed');
-  if (partial && !options.allowPartial) {
+  if (partial && !options.allowPartial && !(options.against && partial === previous)) {
     const state = partial.status === 'running' ? 'is still running' : partial.status === 'interrupted' ? 'was interrupted' : 'failed';
     return {
       code: 'audit-not-complete',

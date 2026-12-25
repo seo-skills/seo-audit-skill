@@ -133,7 +133,7 @@ export interface DomainSummary {
 
 /** Something to know before believing a difference between two audits */
 export interface ComparisonNotice {
-  code: 'same-audit' | 'different-site' | 'partial' | 'reversed' | 'not-all-fetched' | 'no-page-data';
+  code: 'same-audit' | 'different-site' | 'partial' | 'reversed' | 'page-limit' | 'not-all-fetched' | 'no-page-data';
   /** The two are then not like-for-like, whatever their settings */
   material: boolean;
   message: string;
@@ -155,7 +155,7 @@ export interface StoredComparison {
    * one counts; two unrecorded ones do not.
    */
   scoringModelChanged: boolean;
-  /** False when the two were measured differently, one is partial, or they are of two sites */
+  /** False when the two were measured differently, or one is partial */
   comparable: boolean;
   /** Settings that differ, the page limit and crawl mode included */
   runDifferences: ProfileDifference[];

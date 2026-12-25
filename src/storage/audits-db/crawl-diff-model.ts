@@ -103,6 +103,13 @@ export interface RuleIssueChange {
   whyNotMeasured: string | null;
 }
 
+/** Whether the issue itself came, went or changed on some page, beyond pages coming and going with it */
+export const issueMoved = (rule: RuleIssueChange): boolean =>
+  rule.appeared + rule.onBrokenPages + rule.resolved + rule.notMeasuredNow + rule.newlyMeasured + rule.worse + rule.lighter > 0;
+
+/** Whether its count moved only because pages that have it are new, gone or not crawled this time */
+export const issueCarried = (rule: RuleIssueChange): boolean => !issueMoved(rule) && rule.before + rule.after > 2 * rule.stayed;
+
 export type FactName =
   | 'answer'
   | 'status'

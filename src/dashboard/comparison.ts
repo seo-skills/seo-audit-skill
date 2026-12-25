@@ -29,10 +29,13 @@ function pairOf(db: AuditsDatabase, auditId: string, against?: string): { curren
 
 const pagesOf = (audit: HydratedAudit) => `${audit.pagesAudited.toLocaleString('en-US')} ${audit.pagesAudited === 1 ? 'page' : 'pages'}`;
 
-/** URLs a crawl knew of and did not fetch: a limit or a deadline stopped it */
-function notFetched(audit: HydratedAudit): number {
-  const count = (audit.extras?.['completion'] as { notFetched?: unknown } | undefined)?.notFetched;
-  return typeof count === 'number' ? count : 0;
+/** How a crawl ended: URLs it knew of and did not fetch, and whether it used up its page limit */
+function endOf(audit: HydratedAudit): { notFetched: number; atLimit: number | null } {
+  const { notFetched, attempted } = (audit.extras?.['completion'] ?? {}) as { notFetched?: unknown; attempted?: unknown };
+  const left = typeof notFetched === 'number' ? notFetched : 0;
+  const requested = typeof attempted === 'number' ? attempted - left : audit.pagesAudited;
+  const limit = audit.run?.crawl ? audit.run.maxPages : undefined;
+  return { notFetched: left, atLimit: limit && requested >= limit ? limit : null };
 }
 
 /** Everything a reader has to know before believing a difference, beside the run settings */
@@ -42,7 +45,7 @@ function noticesOf(db: AuditsDatabase, current: HydratedAudit, previous: Hydrate
 
   if (current.id === previous.id) add('same-audit', false, 'Both sides are the same audit, so nothing can differ.');
   if (current.domain !== previous.domain) {
-    add('different-site', true, `These are audits of two sites, ${previous.domain} and ${current.domain}. Pages are matched by their full URL, so few or none will match.`);
+    add('different-site', false, `These are audits of two sites, ${previous.domain} and ${current.domain}. Pages are matched by their full URL, so few or none will match.`);
   }
   for (const [side, audit] of [['earlier', previous], ['later', current]] as const) {
     if (audit.status === 'completed') continue;
@@ -53,19 +56,16 @@ function noticesOf(db: AuditsDatabase, current: HydratedAudit, previous: Hydrate
         : 'Pages it did not reach are listed as not crawled this time, and nothing on them counts as resolved.';
     add('partial', true, `The ${side} audit (${audit.auditId}) ${how} ${pagesOf(audit)}. It covers part of the site, without the checks that need all of it. ${meaning}`);
   }
-  if (current.startedAt < previous.startedAt) {
+  if (current.startedAt < previous.startedAt || (current.startedAt === previous.startedAt && current.id < previous.id)) {
     add('reversed', false, 'The audit compared from is the newer of the two, so "appeared" and "resolved" run backwards in time.');
   }
   for (const [side, audit] of [['earlier', previous], ['later', current]] as const) {
-    const left = notFetched(audit);
-    if (left === 0) continue;
-    const limit = audit.run?.maxPages ? ` (page limit ${audit.run.maxPages.toLocaleString('en-US')})` : '';
-    add(
-      'not-all-fetched',
-      false,
-      `The ${side} crawl left ${left.toLocaleString('en-US')} known ${left === 1 ? 'URL' : 'URLs'} unfetched${limit}. ` +
-        (side === 'earlier' ? 'A new URL may only be newly reached.' : 'A page not crawled this time may still be there.')
-    );
+    const { notFetched, atLimit } = endOf(audit);
+    const so = side === 'earlier' ? 'A new URL may only be newly reached.' : 'A page not crawled this time may still be there.';
+    if (atLimit !== null) add('page-limit', false, `The ${side} crawl stopped at its limit of ${atLimit.toLocaleString('en-US')} pages. ${so}`);
+    if (notFetched > 0) {
+      add('not-all-fetched', false, `The ${side} crawl was cut short and left ${notFetched.toLocaleString('en-US')} known ${notFetched === 1 ? 'URL' : 'URLs'} unfetched. ${so}`);
+    }
   }
   const without = [previous, current].filter((audit) => !hasRuleCounts(db.getDb(), audit.id));
   if (without.length > 0) {

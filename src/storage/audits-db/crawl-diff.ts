@@ -40,6 +40,7 @@ import {
   type RuleIssueChange,
 } from './crawl-diff-model.js';
 import { hasRuleCounts } from './page-store.js';
+import { PAGE_METRICS } from '../../page-metrics.js';
 import { METRICS, getPageFindings, getPageMetrics, getPagesById, type StoredPageRow } from './pages.js';
 
 const BIT = Object.fromEntries(CHANGE_KINDS.map(({ kind }, index) => [kind, 1 << index])) as Record<ChangeKind, number>;
@@ -590,8 +591,8 @@ export class CrawlDiff {
       const row = { metric: name, unit, label, before: before[name] ?? null, after: after[name] ?? null };
       if (row.before === null || row.after === null) {
         const [side, page] = row.before === null ? (['earlier', was] as const) : (['later', now] as const);
-        const rendered = page.render === 'done' || page.render === null;
-        return { ...row, state: 'not-measured', why: `not measured in the ${side} crawl${rendered ? '' : ` (${RENDER_WORDS[page.render!]})`}` };
+        const why = FROM_RENDER.has(name) && page.render !== null && page.render !== 'done' ? ` (${RENDER_WORDS[page.render]})` : '';
+        return { ...row, state: 'not-measured', why: `not measured in the ${side} crawl${why}` };
       }
       if (row.before === row.after) return { ...row, state: 'same' };
       return metricChanged(name, row.before, row.after) ? { ...row, state: 'changed' } : { ...row, state: 'moved', why: whyUncounted(name) };
@@ -632,6 +633,9 @@ interface DiffPageRow extends PairRow {
 }
 
 const presenceOf = (row: DiffPageRow): PageChange['presence'] => (!row.now_there ? 'not-requested' : row.was_there ? 'both' : 'new');
+
+/** The numbers only a browser gives: without one of these, whether the page rendered explains nothing */
+const FROM_RENDER = new Set(['lcp_ms', 'cls', 'inp_ms', 'fcp_ms', 'ttfb_ms', 'tbt_ms', ...PAGE_METRICS.filter((metric) => metric.render).map(({ name }) => name)]);
 
 const RENDER_WORDS: Record<NonNullable<StoredPageRow['render']>, string> = {
   off: 'it did not render pages',

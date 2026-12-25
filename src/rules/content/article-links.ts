@@ -46,10 +46,6 @@ export const articleLinksRule = defineRule({
   run: async (context: AuditContext) => {
     const { $ } = context;
 
-    if (!isArticlePage($, finalUrlOf(context))) {
-      return pass('content-article-links', 'Not an article, so its link density is not judged', { isArticle: false });
-    }
-
     // Extract main content and count words
     const mainContent = extractMainContent($);
     const wordCount = countWords(mainContent);
@@ -90,6 +86,11 @@ export const articleLinksRule = defineRule({
         max: MAX_LINKS_PER_100_WORDS,
       },
     };
+
+    // Every page's density is recorded; only an article's is judged
+    if (!isArticlePage($, finalUrlOf(context))) {
+      return pass('content-article-links', 'Not an article, so its link density is not judged', { ...details, isArticle: false });
+    }
 
     // Too few links
     if (linksPer100Words < MIN_LINKS_PER_100_WORDS) {

@@ -1,6 +1,7 @@
+import type { CheerioAPI } from 'cheerio';
 import type { AuditContext } from '../../types.js';
 import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
-import { extractMainContent, tokenize, countSentences, readsAsEnglish, declaredLanguage } from './utils/text-extractor.js';
+import { extractMainContent, NON_CONTENT_SELECTOR, tokenize, countSentences, readsAsEnglish, declaredLanguage } from './utils/text-extractor.js';
 import {
   calculateFleschKincaid,
   getReadingLevelDescription,
@@ -15,6 +16,17 @@ const ACCEPTABLE_MIN = 50; // Fairly difficult
 const ACCEPTABLE_MAX = 80; // Easy
 const MIN_WORDS_FOR_CHECK = 50; // Need enough text for meaningful analysis
 const MAX_PROSE_SENTENCE = 35; // Words per sentence; edited prose averages 15 to 25
+const SHORT_PAGE_WORDS = 150; // Few enough for a handful of cards to decide the score
+
+/** The paragraphs that end as sentences do, in the page's main content */
+function proseOf($: CheerioAPI): string {
+  return $('p, blockquote, dd')
+    .toArray()
+    .filter((el) => $(el).closest(NON_CONTENT_SELECTOR).length === 0)
+    .map((el) => $(el).text().replace(/\s+/g, ' ').trim())
+    .filter((text) => /[.!?]["'”’)]*$/.test(text))
+    .join('\n');
+}
 
 /**
  * Rule: Analyze content readability using Flesch-Kincaid
@@ -39,29 +51,29 @@ export const readingLevelRule = defineRule({
 
     // Extract main content
     const mainContent = extractMainContent($);
-    const words = tokenize(mainContent);
-    const sentenceCount = countSentences(mainContent);
+    const allWords = tokenize(mainContent);
+    const allSentences = countSentences(mainContent);
 
     // The Flesch formula and its syllable counter are English: on any other
     // language they report every page as very easy reading (issue #17)
-    if (!readsAsEnglish($, words)) {
+    if (!readsAsEnglish($, allWords)) {
       const lang = declaredLanguage($);
       return notMeasured(
         'content-reading-level',
         `Readability not measured: the Flesch reading-ease formula is calibrated for English, and this page is not in English${lang ? ` (lang="${lang}")` : ''}`,
-        { wordCount: words.length, language: lang },
+        { wordCount: allWords.length, language: lang },
         'unsupported'
       );
     }
 
     // Skip check for very short content
-    if (words.length < MIN_WORDS_FOR_CHECK) {
+    if (allWords.length < MIN_WORDS_FOR_CHECK) {
       return pass(
         'content-reading-level',
-        `Content too short for readability analysis (${words.length} words)`,
+        `Content too short for readability analysis (${allWords.length} words)`,
         {
-          wordCount: words.length,
-          sentenceCount,
+          wordCount: allWords.length,
+          sentenceCount: allSentences,
           skipped: true,
           reason: `Minimum ${MIN_WORDS_FOR_CHECK} words required for meaningful readability analysis`,
         }
@@ -69,14 +81,32 @@ export const readingLevelRule = defineRule({
     }
 
     // Sentence length drives the formula. Menus, tables and card grids have few
-    // full stops, so their text runs on for hundreds of words and scores near 0
-    if (words.length / sentenceCount > MAX_PROSE_SENTENCE) {
-      return notMeasured(
-        'content-reading-level',
-        `Readability not measured: the text is mostly lists, labels or tables (${Math.round(words.length / sentenceCount)} words between full stops), not sentences`,
-        { wordCount: words.length, sentenceCount },
-        'not-applicable'
-      );
+    // full stops, so their text runs on for hundreds of words and scores near
+    // 0. Where that is so, or a page is short enough for its cards to decide
+    // the score, only the paragraphs written as sentences are read
+    let words = allWords;
+    let sentenceCount = allSentences;
+    const runsOn = words.length / sentenceCount > MAX_PROSE_SENTENCE;
+    // Text written without paragraph tags cannot be told apart, and is read whole
+    if (runsOn || (words.length < SHORT_PAGE_WORDS && $('p, li').length > 0)) {
+      const prose = proseOf($);
+      words = tokenize(prose);
+      // A few teasers on a listing do not speak for a page of labels
+      if (words.length < Math.max(MIN_WORDS_FOR_CHECK, runsOn ? allWords.length / 2 : 0)) {
+        return notMeasured(
+          'content-reading-level',
+          `Readability not measured: the text is mostly lists, labels or tables (${Math.round(allWords.length / allSentences)} words between full stops), not sentences`,
+          {
+            // Of the whole text: recorded as a page metric, not a verdict
+            score: parseFloat(calculateFleschKincaid(allWords, allSentences).toFixed(1)),
+            avgWordsPerSentence: parseFloat((allWords.length / allSentences).toFixed(1)),
+            wordCount: allWords.length,
+            sentenceCount: allSentences,
+          },
+          'not-applicable'
+        );
+      }
+      sentenceCount = countSentences(prose);
     }
 
     // Calculate Flesch-Kincaid score

@@ -222,6 +222,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'schema-type': 'Use appropriate schema type (Article, Product, LocalBusiness, etc.)',
   'schema-required-fields': 'Add required schema fields for the chosen type',
   'schema-article': 'Add Article schema with headline, author (Person/Organization), datePublished, and image',
+  'schema-article-missing': 'Add Article, NewsArticle or BlogPosting JSON-LD with headline, author, datePublished and image to the page',
   'schema-breadcrumb': 'Add BreadcrumbList schema with itemListElement array for navigation hierarchy',
   'schema-faq': 'Add FAQPage schema with mainEntity array of Question items with acceptedAnswer',
   'schema-local-business': 'Add LocalBusiness schema with name, address (PostalAddress), telephone, and geo coordinates',

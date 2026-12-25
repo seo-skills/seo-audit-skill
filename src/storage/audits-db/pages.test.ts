@@ -21,7 +21,8 @@ function record(position: number, path: string, facts: Partial<PageRecord> = {})
     position, url: `${SITE}${path}`, finalUrl: null, state: 'audited', statusCode: 200, firstStatus: 200, redirects: 0, redirectTarget: null, error: null,
     contentType: 'text/html; charset=utf-8', depth: 1, indexability: 'indexable', indexabilityReason: null, nofollow: false,
     title: `Title ${path}`, description: 'd', h1: 'h', canonical: `${SITE}${path}`, lang: 'en', pageKind: 'article', wordCount: 100 + position,
-    responseMs: 10, sizeBytes: 1000, images: 1, inlinks: 2, outlinks: 3, externalLinks: 0, inSitemap: true, contentHash: 'c', mainHash: `m${path}`, ...facts,
+    responseMs: 10, sizeBytes: 1000, images: 1, inlinks: 2, outlinks: 3, externalLinks: 0, inSitemap: true, contentHash: 'c', mainHash: `m${path}`,
+    render: 'off', lcpMs: null, cls: null, inpMs: null, fcpMs: null, ttfbMs: null, tbtMs: null, domNodes: 900, metrics: {}, ...facts,
   };
 }
 
@@ -203,6 +204,38 @@ describe('what changed between two audits', () => {
     expect(db.getRulePageChanges(second.id, first.id)).toMatchObject([{ affected: 0, previouslyAffected: 6, fixed: 2, onGonePages: 4 }]);
     expect(db.getPageByUrl(second.id, `${SITE}notasked`)).toBeNull();
     expect(db.getPageByUrl(second.id, `${SITE}nowdead`)).toMatchObject({ state: 'error', statusCode: null });
+  });
+
+  it('gives the measured numbers that differ, and only those both audits measured', () => {
+    const db = open();
+    const before = save(db, [
+      record(0, '', { render: 'done', lcpMs: 1200.5, cls: 0, metrics: { title_length: 30, text_html_percent: 12.5 } }),
+      record(1, 'a', { render: 'done', lcpMs: 900, metrics: { title_length: 40 } }),
+      record(2, 'gone', { metrics: { title_length: 5 } }),
+    ], {});
+    const after = save(db, [
+      record(0, '', { render: 'done', lcpMs: 2400, cls: 0, metrics: { title_length: 30, text_html_percent: 10 } }),
+      record(1, 'a', { render: 'time-limit', domNodes: 950, metrics: { title_length: 44, h1_count: 1 } }),
+      record(3, 'new', { metrics: { title_length: 6 } }),
+    ], {});
+    const short = (changes: ReturnType<typeof db.getPageMetricChanges>) => changes.map((c) => [c.url.slice(SITE.length), c.metric, c.before, c.after]);
+    expect(short(db.getPageMetricChanges(after.id, before.id))).toEqual([
+      ['', 'lcp_ms', 1200.5, 2400],
+      ['', 'text_html_percent', 12.5, 10],
+      ['a', 'dom_nodes', 900, 950],
+      ['a', 'title_length', 40, 44],
+    ]);
+    expect(short(db.getPageMetricChanges(after.id, before.id, { metrics: ['title_length', 'cls'] }))).toEqual([['a', 'title_length', 40, 44]]);
+    expect(db.getPageMetricChanges(after.id, before.id, { metrics: [] })).toEqual([]);
+
+    const page = db.getPageByUrl(after.id, `${SITE}a`)!;
+    expect(page).toMatchObject({ render: 'time-limit', lcpMs: null, cls: null, domNodes: 950 });
+    expect(db.getPageMetrics(page.id)).toMatchObject({ dom_nodes: 950, title_length: 44, h1_count: 1, word_count: 101 });
+    expect(db.getPageMetrics(page.id)).not.toHaveProperty('lcp_ms');
+
+    db.deleteAudit(after.auditId);
+    db.deleteAudit(before.auditId);
+    expect(db.getDb().prepare('SELECT COUNT(*) FROM audit_page_metrics').pluck().get()).toBe(0);
   });
 
   it('deletes an audit with its pages, counts and findings', () => {

@@ -114,8 +114,9 @@ describe('a crawl reports its parts', () => {
     const counted = Object.values(phases).reduce((n, reading) => n + reading.requests, 0);
     expect(counted).toBe(asked.length);
 
+    // Page rules are named only when the crawl left time to run some
     const line = phaseLine(result);
-    expect(line).toMatch(/^Phases: crawl \d+\.\d s, \d+ requests · page rules \d+\.\d s, during the crawl · own-link checks \d+\.\d s, 2 requests · external checks \d+\.\d s, 1 request · scoring/);
+    expect(line).toMatch(/^Phases: crawl \d+\.\d s, \d+ requests(?: · page rules \d+\.\d s, during the crawl)? · own-link checks \d+\.\d s, 2 requests · external checks \d+\.\d s, 1 request · scoring/);
     expect(phaseLine({ ...result, extras: {} })).toBeNull();
   }, 30_000);
 

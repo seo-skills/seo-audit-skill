@@ -13,6 +13,8 @@ import Database from 'better-sqlite3';
 import { load } from 'cheerio';
 import '../rules/loader.js';
 import { countLiveResult } from '../dashboard/counts.js';
+import { RenderTimeLimitError } from '../render/time-limit.js';
+import type { PlaywrightFetchResult } from '../crawler/playwright-fetcher.js';
 import { Auditor } from '../auditor.js';
 import { getAuditDetail, listAudits } from '../dashboard/queries.js';
 import { bundleCli } from '../test-bundle.js';
@@ -72,7 +74,11 @@ function readable(db: AuditsDatabase, auditId: string) {
   const { audit, result, ruleMetadata } = getAuditDetail(db, auditId)!;
   const { id: _i, auditId: _a, startedAt: _s, completedAt: _c, ...row } = audit;
   const { timestamp: _t, extras: _e, ...rest } = result;
-  const pages = db.listPages(audit.id, { limit: -1 }).pages.map(({ id, auditId: _, ...page }) => ({ page, findings: db.getPageFindings(id) }));
+  const pages = db.listPages(audit.id, { limit: -1 }).pages.map(({ id, auditId: _, ...page }) => ({
+    page,
+    findings: db.getPageFindings(id),
+    metrics: { ...db.getPageMetrics(id), response_ms: 0 },
+  }));
   return { row, rest, ruleMetadata, pages };
 }
 
@@ -125,6 +131,37 @@ describe('storing a crawl while it runs', () => {
     expect(countLiveResult(full.result)).toEqual(countLiveResult(lean.result));
     expect(db.getResultCounts(full.saved.id)).toEqual(db.getResultCounts(lean.saved.id));
     expect(db.getAllResults(full.saved.id).length).toBe(db.getAllResults(lean.saved.id).length);
+  }, 60_000);
+
+  it('keeps a measured number whether its check passed or not, and why one is missing', async () => {
+    const { db } = open();
+    const run = async (render?: () => Promise<PlaywrightFetchResult>) => {
+      const writer = AuditWriter.begin(base, { db });
+      const auditor = new Auditor({ ...options, categories: ['core', 'perf'], recorder: writer, measureCwv: render !== undefined, ...(render && { browserFetcher: render }) });
+      const result = await auditor.auditWithCrawl(base, 4, 2);
+      const saved = writer.complete(result);
+      // The other way to store the same run gives the same numbers
+      const whole = saveAuditToDatabase(result, { db, pages: auditor.getPageRecords() });
+      const [one, other] = [db.getPageByUrl(saved.id, `${base}p/1`)!, db.getPageByUrl(whole.id, `${base}p/1`)!];
+      expect(db.getPageMetrics(other.id)).toEqual(db.getPageMetrics(one.id));
+      expect(other.render).toBe(one.render);
+      return { result, id: saved.id, page: one, metrics: db.getPageMetrics(one.id) };
+    };
+    const vitals = (lcp: number) => async () => ({ html: '<!doctype html><title>x</title><h1>x</h1>', cwv: { lcp, cls: 0, fcp: 800.25, tbt: 0 } }) as unknown as PlaywrightFetchResult;
+
+    const fast = await run(vitals(1200));
+    const slower = await run(vitals(2400));
+    const lcp = fast.result.categoryResults.flatMap((c) => c.rules!).find((r) => r.ruleId === 'cwv-lcp')!;
+    expect(lcp).toMatchObject({ passed: 4, warned: 0, failed: 0 });
+    expect(fast.page).toMatchObject({ render: 'done', lcpMs: 1200, cls: 0, fcpMs: 800.25, tbtMs: 0, inpMs: null, ttfbMs: null });
+    expect(fast.metrics).toMatchObject({ title_length: 6, h1_count: 1, external_scripts: 0, lcp_ms: 1200 });
+    expect(fast.page.domNodes).toBeGreaterThan(20);
+    expect(db.getPageMetricChanges(slower.id, fast.id, { metrics: ['lcp_ms'] }).map((c) => [c.before, c.after])).toEqual(Array(4).fill([1200, 2400]));
+
+    const none = { lcpMs: null, cls: null, inpMs: null, fcpMs: null, ttfbMs: null, tbtMs: null };
+    const stopped = await run(async () => { throw new RenderTimeLimitError(60_000, 'reading the page'); });
+    expect(stopped.page).toMatchObject({ render: 'time-limit', ...none });
+    expect((await run()).page).toMatchObject({ render: 'off', ...none, domNodes: fast.page.domNodes });
   }, 60_000);
 
   it('keeps what a cancelled run scored, as an interrupted audit no list or comparison picks up', async () => {

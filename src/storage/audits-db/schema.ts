@@ -115,6 +115,12 @@ export function initializeAuditsSchema(db: Database.Database): void {
   // one pointed. `in_sitemap` is 1 or 0 for the sitemaps the run read
   // (`audit_site` says whether that was all of them), NULL when it read none
   // or was interrupted before it did.
+  //
+  // The vitals are what the browser measured on this page, pass or not, and
+  // NULL where it measured nothing. `render_state` says why: `off` (the run
+  // did not render), `done` (rendered; the browser gave no reading),
+  // `time-limit`, `load-timeout`, `failed`, or `skipped` (no page to visit).
+  // NULL: stored without it.
   db.prepare(`
     CREATE TABLE IF NOT EXISTS audit_pages (
       id INTEGER PRIMARY KEY,
@@ -149,11 +155,38 @@ export function initializeAuditsSchema(db: Database.Database): void {
       in_sitemap INTEGER,
       content_hash TEXT,
       main_hash TEXT,
+      render_state TEXT,
+      lcp_ms REAL,
+      cls REAL,
+      inp_ms REAL,
+      fcp_ms REAL,
+      ttfb_ms REAL,
+      tbt_ms REAL,
+      dom_nodes INTEGER,
       fail_count INTEGER NOT NULL DEFAULT 0,
       warn_count INTEGER NOT NULL DEFAULT 0,
       not_measured_count INTEGER NOT NULL DEFAULT 0,
       UNIQUE(audit_id, position)
     )
+  `).run();
+
+  // The numbers rules read on a page, whether the check passed or not (see
+  // `page-metrics.ts` for the names). A number no rule read has no row. The
+  // names are kept once, in `metrics`: 2,000 pages hold some 60,000 values.
+  db.prepare(`
+    CREATE TABLE IF NOT EXISTS metrics (
+      id INTEGER PRIMARY KEY,
+      name TEXT NOT NULL UNIQUE,
+      unit TEXT NOT NULL
+    )
+  `).run();
+  db.prepare(`
+    CREATE TABLE IF NOT EXISTS audit_page_metrics (
+      page_id INTEGER NOT NULL REFERENCES audit_pages(id) ON DELETE CASCADE,
+      metric_ref INTEGER NOT NULL REFERENCES metrics(id),
+      value REAL NOT NULL,
+      PRIMARY KEY (page_id, metric_ref)
+    ) WITHOUT ROWID
   `).run();
 
   // What a run read about the whole site, one row per audit: robots.txt as
@@ -292,6 +325,14 @@ export function initializeAuditsSchema(db: Database.Database): void {
   // NULL on a page stored before the column: not stored, not "none" or "no"
   ensureColumn(db, 'audit_pages', 'redirect_target', 'TEXT');
   ensureColumn(db, 'audit_pages', 'in_sitemap', 'INTEGER');
+  ensureColumn(db, 'audit_pages', 'render_state', 'TEXT');
+  ensureColumn(db, 'audit_pages', 'lcp_ms', 'REAL');
+  ensureColumn(db, 'audit_pages', 'cls', 'REAL');
+  ensureColumn(db, 'audit_pages', 'inp_ms', 'REAL');
+  ensureColumn(db, 'audit_pages', 'fcp_ms', 'REAL');
+  ensureColumn(db, 'audit_pages', 'ttfb_ms', 'REAL');
+  ensureColumn(db, 'audit_pages', 'tbt_ms', 'REAL');
+  ensureColumn(db, 'audit_pages', 'dom_nodes', 'INTEGER');
 }
 
 /**

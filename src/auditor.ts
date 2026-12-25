@@ -1,6 +1,7 @@
 import type {
   AuditContext,
   AuditResult,
+  PageMetrics,
   CategoryResult,
   RuleResult,
   CategoryDefinition,
@@ -38,6 +39,7 @@ import { SITE_RULES, pageOnlyViews } from './site-rules.js';
 import { isListed } from './rule-tally.js';
 import { pageRecord, type PageRecord } from './site/page-record.js';
 import type { AuditRecorder } from './audit-recorder.js';
+import { collectMetrics, pageMetricsOf } from './page-metrics.js';
 import type { PageAnswers } from './page-answers.js';
 import { countRequests, pinEntryRedirects, type RequestTally } from './net/fetch.js';
 import { policyForTarget, runWithNetPolicy, type NetMode, type NetPolicy } from './net/policy.js';
@@ -878,15 +880,24 @@ export class Auditor {
 
     // Run all categories
     await this.prepareExternalLinks([context], false);
-    const categoryResults = (await this.runAllCategories(context)).map((category) => withTallies(category, this.options.includePassed));
+    const everyResult = await this.runAllCategories(context);
+    const metrics = collectMetrics(everyResult.flatMap((category) => category.results));
+    const categoryResults = everyResult.map((category) => withTallies(category, this.options.includePassed));
     this.custom.runPage(context);
     const facts = readPageFacts(context);
     const crawled: CrawledPage = { url, context };
-    this.pageRecords = [pageRecord(crawled, 0, {
-        info: buildSitePageInfo(crawled, facts.robotsDisallowed),
-        depth: 0,
-        ...(context.sitemapUrls && { inSitemap: context.sitemapUrls.some((listed) => listed === url || listed === context.finalUrl) }),
-      })];
+    this.pageRecords = [
+      {
+        ...pageRecord(crawled, 0, {
+          info: buildSitePageInfo(crawled, facts.robotsDisallowed),
+          depth: 0,
+          render: this.options.measureCwv,
+          ...(context.sitemapUrls && { inSitemap: context.sitemapUrls.some((listed) => listed === url || listed === context.finalUrl) }),
+        }),
+        domNodes: metrics['dom_nodes'] ?? null,
+        metrics,
+      },
+    ];
 
     // Build the final result, then hold the score down for any condition the
     // category average cannot express (see score-caps.ts)
@@ -907,6 +918,7 @@ export class Auditor {
         ...renderCoverage([context]),
       }
     );
+    result.pageMetrics = this.getPageMetrics();
     if (this.externalLinksReport) result.extras = { ...result.extras, externalLinks: this.externalLinksReport };
     if (!this.custom.empty) result.extras = { ...result.extras, custom: this.custom.results() };
     const resources = summarizeResources(
@@ -1067,6 +1079,7 @@ export class Auditor {
     const describe = (page: CrawledPage) => 
       pageRecord(page, position.get(page)!, {
         info: crawler.infoOf(page),
+        render: this.options.measureCwv,
         site,
         inSitemap: site.discoverySourceByUrl?.get(site.normalize(page.url))?.has('sitemap') === true,
       });
@@ -1143,6 +1156,7 @@ export class Auditor {
       onSite.map((page) => ({ url: stripUserinfo(page.url), ledger: page.context?.resourceLedger, assets: page.context?.assets })),
       { now: this.runStartedAt }
     );
+    built.pageMetrics = this.getPageMetrics();
     built.extras = {
       ...built.extras,
       ...(linkScores.size > 0 && {
@@ -1289,7 +1303,7 @@ export class Auditor {
       // The start page is the first result; its cap reads the open document
       if (index === 0) facts.set(page, readPageFacts(context));
       this.keepResults(ledger, index, results, () =>
-        pageRecord(page, index, { info: crawler.infoOf(page), depth: crawler.depthOf(page.url) })
+        pageRecord(page, index, { info: crawler.infoOf(page), depth: crawler.depthOf(page.url), render: this.options.measureCwv })
       );
       this.scoredEarly.set(context, left);
     } finally {
@@ -1305,7 +1319,7 @@ export class Auditor {
   private keepResults(ledger: ResultLedger, position: number, results: CategoryResult[], describe: () => PageRecord): void {
     for (const category of results) ledger.add(position, category.categoryId, category.results);
     this.recordPage(
-      describe(),
+      { ...describe(), metrics: collectMetrics(results.flatMap((category) => category.results)) },
       results.map(({ categoryId, results: ran }) => ({
         categoryId,
         results: ran.filter(isListed),
@@ -1315,13 +1329,21 @@ export class Auditor {
   }
 
   private recordPage(page: PageRecord, categories: Parameters<AuditRecorder['page']>[1]): void {
-    this.pageRecords[page.position] = page;
-    this.options.recorder?.page(page, categories);
+    // A page scored during the crawl comes twice; its second visit adds readings
+    const metrics = { ...this.pageRecords[page.position]?.metrics, ...page.metrics };
+    const described = { ...page, domNodes: metrics['dom_nodes'] ?? null };
+    this.pageRecords[page.position] = { ...described, metrics };
+    this.options.recorder?.page(described, categories);
   }
 
   /** The robots.txt and sitemaps the last run read; undefined when it did not get that far */
   getSiteFiles(): { robots: RobotsSnapshot; sitemap: SitemapFetchResult } | undefined {
     return this.siteFiles;
+  }
+
+  /** The numbers the last run measured on each page it checked, in crawl order */
+  getPageMetrics(): PageMetrics[] {
+    return this.getPageRecords().filter((record) => record.state === 'audited').map(pageMetricsOf);
   }
 
   /** What the last run recorded about each page, in crawl order */

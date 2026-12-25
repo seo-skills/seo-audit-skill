@@ -139,6 +139,15 @@ function bareRecord(url: string, position: number): PageRecord {
     inSitemap: null,
     contentHash: null,
     mainHash: null,
+    render: null,
+    lcpMs: null,
+    cls: null,
+    inpMs: null,
+    fcpMs: null,
+    ttfbMs: null,
+    tbtMs: null,
+    domNodes: null,
+    metrics: {},
   };
 }
 

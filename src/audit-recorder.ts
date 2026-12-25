@@ -23,7 +23,8 @@ export interface AuditRecorder {
    * A page's results, right after its rules ran. Called once for a page
    * scored when the crawl is over, twice for a page scored during it: first
    * with the rules that read the page alone, then with the rest. The second
-   * call's `page` replaces the first's; its results are added to them.
+   * call's `page` replaces the first's; its results and `page.metrics` are
+   * added to them.
    */
   page(page: PageRecord, categories: PageCategory[]): void;
 }

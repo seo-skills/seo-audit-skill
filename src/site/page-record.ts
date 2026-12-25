@@ -11,6 +11,7 @@ import type { AuditContext, SiteContext, SitePageInfo } from '../types.js';
 import type { CrawledPage } from '../crawler/crawler.js';
 import { redactUserinfo, stripUserinfo } from '../crawler/url-filter.js';
 import { buildSitePageInfo } from '../crawler/crawler.js';
+import type { PageMetricValues } from '../page-metrics.js';
 
 /** How the page's fetch ended */
 export type PageState =
@@ -27,6 +28,15 @@ export type PageState =
 
 /** Whether a search engine would index the page, and what stops it */
 export type Indexability = 'indexable' | 'noindex' | 'blocked' | 'canonicalised' | 'error' | 'not-a-page';
+
+/**
+ * What became of the page's browser render, so that a missing vital can be
+ * told apart: `off` was never asked for, `done` is a page measured in the
+ * browser (a vital it lacks was not reported by it), `time-limit`,
+ * `load-timeout` and `failed` ended without a reading, `skipped` is an address
+ * the browser never visited (no answer, a redirect loop, another site).
+ */
+export type RenderState = 'off' | 'done' | 'time-limit' | 'load-timeout' | 'failed' | 'skipped';
 
 export interface PageRecord {
   /** Place in the crawl, from 0: the order every report lists pages in */
@@ -81,6 +91,19 @@ export interface PageRecord {
    * edited, where a new build id or a "3 minutes ago" changes the HTML
    */
   mainHash: string | null;
+  /** null only when the record was not made by a run */
+  render: RenderState | null;
+  /** Core Web Vitals as measured in the browser; null where it gave no reading, never 0 for that */
+  lcpMs: number | null;
+  cls: number | null;
+  /** From a simulated interaction, the only kind a crawl can make */
+  inpMs: number | null;
+  fcpMs: number | null;
+  ttfbMs: number | null;
+  tbtMs: number | null;
+  domNodes: number | null;
+  /** The other numbers its rules read, by name (see `page-metrics.ts`) */
+  metrics: PageMetricValues;
 }
 
 function stateOf(page: CrawledPage): PageState {
@@ -115,11 +138,20 @@ function text(value: string | null | undefined): string | null {
   return value ? redactUserinfo(value) : (value ?? null);
 }
 
+function renderOf(context: AuditContext | undefined, state: PageState, asked: boolean): RenderState {
+  if (context?.renderProblem) return context.renderProblem.kind;
+  // `in`, not a read: a parked page would unpack its document
+  const visited = context && ('renderedHtml' in context || context.renderDiagnostics || Object.keys(context.cwv ?? {}).length > 0);
+  if (visited) return 'done';
+  if (!asked) return 'off';
+  return state === 'audited' ? 'failed' : 'skipped';
+}
+
 /** What is known of a page; `site` adds what the finished crawl knows */
 export function pageRecord(
   page: CrawledPage,
   position: number,
-  options: { info?: SitePageInfo; depth?: number; site?: SiteContext; inSitemap?: boolean } = {}
+  options: { info?: SitePageInfo; depth?: number; site?: SiteContext; inSitemap?: boolean; render?: boolean } = {}
 ): PageRecord {
   const { site } = options;
   const context: AuditContext | undefined = page.context ?? undefined;
@@ -162,6 +194,15 @@ export function pageRecord(
     inSitemap: options.inSitemap ?? null,
     contentHash: info.contentHash ?? null,
     mainHash: info.mainHash ?? null,
+    render: renderOf(context, state, options.render === true),
+    lcpMs: context?.cwv?.lcp ?? null,
+    cls: context?.cwv?.cls ?? null,
+    inpMs: context?.cwv?.inp ?? null,
+    fcpMs: context?.cwv?.fcp ?? null,
+    ttfbMs: context?.cwv?.ttfb ?? null,
+    tbtMs: context?.cwv?.tbt ?? null,
+    domNodes: null,
+    metrics: {},
   };
 }
 

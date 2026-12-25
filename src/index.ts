@@ -118,6 +118,8 @@ export type {
   AuditContext,
   AuditRule,
   CategoryResult,
+  RuleTally,
+  PageMetrics,
   CategoryDefinition,
   RuleResult,
   RuleStatus,

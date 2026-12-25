@@ -1,9 +1,9 @@
 /**
  * Writing an audit's pages, and what its rules found on them.
  *
- * Three tables: `audit_pages` (one row per URL), `audit_rules` (one row per
- * rule, with the counts) and `audit_findings` (one row per page a rule did not
- * pass on). A crawl adds pages while it runs, a few per transaction, so the
+ * Four tables: `audit_pages` (one row per URL), `audit_rules` (one row per
+ * rule, with the counts), `audit_findings` (one row per page a rule did not
+ * pass on) and `audit_page_metrics` (the numbers rules read, pass or not). A crawl adds pages while it runs, a few per transaction, so the
  * rows on disk agree with each other whenever the process stops.
  */
 import type Database from 'better-sqlite3';
@@ -12,6 +12,7 @@ import type { PageCategory } from '../../audit-recorder.js';
 import type { PageRecord } from '../../site/page-record.js';
 import { getRuleById, getRulesByCategory } from '../../rules/registry.js';
 import { categories as categoryDefinitions } from '../../categories/index.js';
+import { PAGE_METRICS } from '../../page-metrics.js';
 import { isNotMeasured } from '../../rules/define-rule.js';
 
 /** A scored page waiting to be written */
@@ -51,6 +52,14 @@ const PAGE_COLUMNS: Array<[column: string, read: (page: PageRecord) => string | 
   ['in_sitemap', (p) => (p.inSitemap === null ? null : p.inSitemap ? 1 : 0)],
   ['content_hash', (p) => p.contentHash],
   ['main_hash', (p) => p.mainHash],
+  ['render_state', (p) => p.render],
+  ['lcp_ms', (p) => p.lcpMs],
+  ['cls', (p) => p.cls],
+  ['inp_ms', (p) => p.inpMs],
+  ['fcp_ms', (p) => p.fcpMs],
+  ['ttfb_ms', (p) => p.ttfbMs],
+  ['tbt_ms', (p) => p.tbtMs],
+  ['dom_nodes', (p) => p.domNodes],
 ];
 
 /** A rule's place in every listing: category order, then registration order */
@@ -71,6 +80,8 @@ function detailsJson(result: RuleResult, pageUrl: string): string | null {
 export class PageStore {
   /** Row ids of the rules seen so far, and the pass sample each row holds */
   private rules = new Map<string, { id: number; sample: RuleTally['passSample'] }>();
+  /** Row ids of the metric names seen so far */
+  private metrics = new Map<string, number>();
   private readonly statements;
 
   constructor(
@@ -107,6 +118,12 @@ export class PageStore {
         INSERT INTO audit_findings (rule_ref, page_id, position, status, score, reason, message, details_json)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
       `),
+      metricName: db.prepare(`
+        INSERT INTO metrics (name, unit) VALUES (?, ?)
+        ON CONFLICT(name) DO UPDATE SET unit = excluded.unit
+        RETURNING id
+      `),
+      metric: db.prepare('INSERT OR REPLACE INTO audit_page_metrics (page_id, metric_ref, value) VALUES (?, ?, ?)'),
     };
   }
 
@@ -130,6 +147,10 @@ export class PageStore {
         count('not-measured')
       ) as { id: number };
 
+      for (const [name, value] of Object.entries(page.metrics)) {
+        // Its column above holds it
+        if (name !== 'dom_nodes') this.statements.metric.run(pageId, this.metric(name), value);
+      }
       for (const { categoryId, results, tallies } of categories) {
         for (const tally of tallies) touched.set(tally.ruleId, { categoryId, tally });
         for (const result of results) {
@@ -152,6 +173,7 @@ export class PageStore {
   /** Drop the row ids remembered from a transaction that was rolled back */
   forget(): void {
     this.rules.clear();
+    this.metrics.clear();
   }
 
   /** Store a rule's counts, replacing what the row held */
@@ -175,6 +197,16 @@ export class PageStore {
       row.id
     );
     row.sample = sample;
+  }
+
+  private metric(name: string): number {
+    let id = this.metrics.get(name);
+    if (id === undefined) {
+      const unit = PAGE_METRICS.find((metric) => metric.name === name)?.unit ?? 'count';
+      ({ id } = this.statements.metricName.get(name, unit) as { id: number });
+      this.metrics.set(name, id);
+    }
+    return id;
   }
 
   private rule(categoryId: string, ruleId: string): { id: number; sample: RuleTally['passSample'] } {

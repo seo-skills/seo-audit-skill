@@ -7,6 +7,7 @@ import * as audits from './audits.js';
 import * as results from './results.js';
 import * as issues from './issues.js';
 import * as pages from './pages.js';
+import type { PageMetricValues } from '../../page-metrics.js';
 import { sweepInterrupted } from './runs.js';
 import { getSiteFiles, type StoredSiteFiles } from './site-files.js';
 import * as comparisons from './comparisons.js';
@@ -454,6 +455,16 @@ export class AuditsDatabase {
     return pages.getPageFactChanges(this.db, currentAuditId, previousAuditId, options);
   }
 
+  /** Every number measured on a page, by metric name (`METRICS` describes them) */
+  getPageMetrics(pageId: number): PageMetricValues {
+    return pages.getPageMetrics(this.db, pageId);
+  }
+
+  /** Numbers measured on a page in both audits that differ, with both values */
+  getPageMetricChanges(currentAuditId: number, previousAuditId: number, options?: pages.MetricChangeOptions): pages.PageMetricChange[] {
+    return pages.getPageMetricChanges(this.db, currentAuditId, previousAuditId, options);
+  }
+
   /** Mark runs whose process is gone as interrupted; done on open as well */
   sweepInterrupted(): number {
     return sweepInterrupted(this.db);
@@ -514,8 +525,12 @@ export function closeAuditsDatabase(): void {
 }
 
 export { diffRules, diffRuleSummaries, rollupByRule } from './rule-diff.js';
+export { METRICS } from './pages.js';
 export type {
   FactChangeOptions,
+  MetricChangeOptions,
+  MetricInfo,
+  PageMetricChange,
   PageFactChange,
   PageFinding,
   PageListOptions,

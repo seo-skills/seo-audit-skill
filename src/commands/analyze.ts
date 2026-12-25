@@ -279,6 +279,7 @@ export async function runAnalyze(crawlId: string | undefined, options: AnalyzeOp
       undefined,
       { pages: pages.map((p) => p.url), detail: 'per-page' }
     );
+    built.pageMetrics = auditor.getPageMetrics();
     const externalLinks = auditor.getExternalLinksReport();
     if (externalLinks) built.extras = { ...built.extras, externalLinks };
     const custom = auditor.getCustomResults();

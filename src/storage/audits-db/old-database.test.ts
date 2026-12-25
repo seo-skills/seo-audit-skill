@@ -113,6 +113,7 @@ describe('an audits.db from 8.1.0', () => {
     const changes = Object.fromEntries(db.getRulePageChanges(saved.id, old.id).map((c) => [c.ruleId, c]));
     expect(changes['core-title-present']).toMatchObject({ affected: 2, previouslyAffected: 0, appeared: 1, onNewPages: 1, fixed: 0 });
     expect(db.getPageFactChanges(saved.id, old.id)).toEqual([]);
+    expect(db.getPageMetricChanges(saved.id, old.id)).toEqual([]);
     expect(db.listPages(old.id)).toEqual({ total: 0, pages: [] });
     expect(oldRows()).toEqual(before);
   });

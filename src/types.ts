@@ -1172,6 +1172,15 @@ export interface CategoryResult {
   results: RuleResult[];
 }
 
+/** The numbers measured on one page, whether the checks that read them passed or not */
+export interface PageMetrics {
+  url: string;
+  /** What became of the browser render, which says why a vital is missing: `off`, `done`, `time-limit`, `load-timeout`, `failed` or `skipped` */
+  render: string | null;
+  /** By metric name (`src/page-metrics.ts`); a number that was not measured is not there */
+  metrics: Record<string, number>;
+}
+
 /** One rule's outcome over every page it ran on */
 export interface RuleTally {
   ruleId: string;
@@ -1274,7 +1283,9 @@ export interface PageSnapshot {
  * 10 stopped listing passing checks: `categoryResults[].results` holds only
  * fail, warn and not-measured results. `categoryResults[].rules` is new: per
  * rule, the pages it passed, warned, failed and was not measured on, with
- * what it said on the first page it passed on. `extras.crawl.phases` gained
+ * what it said on the first page it passed on. `pageMetrics` is new: the
+ * numbers measured on each page, passing or not. `--include-passed` lists the
+ * passing checks again. `extras.crawl.phases` gained
  * `pageRules`, the time the per-page rules took while the crawl ran.
  */
 export const AUDIT_SCHEMA_VERSION = 10;
@@ -1441,6 +1452,8 @@ export interface AuditResult {
    * Optional because audits stored before 3.6.0 do not carry it.
    */
   run?: AuditRunOptions;
+  /** The numbers measured on each audited page, in crawl order. Absent on a stored audit and before schema 10. */
+  pageMetrics?: PageMetrics[];
   /** URL that was audited */
   url: string;
   /** Overall score (0-100), after any {@link AuditResult.scoreCap} */

@@ -7,7 +7,8 @@
  * either kind, so an old audit can still be the "before".
  */
 import type Database from 'better-sqlite3';
-import type { Indexability, PageState } from '../../site/page-record.js';
+import { COLUMN_METRICS, PAGE_METRICS, type MetricUnit, type PageMetricValues } from '../../page-metrics.js';
+import type { Indexability, PageState, RenderState } from '../../site/page-record.js';
 import type { RuleResultStatus } from '../types.js';
 import { hasRuleCounts } from './page-store.js';
 
@@ -47,6 +48,16 @@ export interface StoredPageRow {
   inSitemap: boolean | null;
   contentHash: string | null;
   mainHash: string | null;
+  /** What became of the browser render; null when it was not stored */
+  render: RenderState | null;
+  /** Core Web Vitals; null where nothing was measured */
+  lcpMs: number | null;
+  cls: number | null;
+  inpMs: number | null;
+  fcpMs: number | null;
+  ttfbMs: number | null;
+  tbtMs: number | null;
+  domNodes: number | null;
   failCount: number;
   warnCount: number;
   notMeasuredCount: number;
@@ -86,6 +97,14 @@ const COLUMNS: Record<keyof StoredPageRow, string> = {
   inSitemap: 'in_sitemap',
   contentHash: 'content_hash',
   mainHash: 'main_hash',
+  render: 'render_state',
+  lcpMs: 'lcp_ms',
+  cls: 'cls',
+  inpMs: 'inp_ms',
+  fcpMs: 'fcp_ms',
+  ttfbMs: 'ttfb_ms',
+  tbtMs: 'tbt_ms',
+  domNodes: 'dom_nodes',
   failCount: 'fail_count',
   warnCount: 'warn_count',
   notMeasuredCount: 'not_measured_count',
@@ -385,4 +404,83 @@ export function getPageFactChanges(
       .map((fact) => ({ fact, before: row[`before_${fact}`] ?? null, after: row[`after_${fact}`] ?? null }))
       .filter((change) => change.before !== change.after),
   }));
+}
+
+/** A measured number as it is described to a reader */
+export interface MetricInfo {
+  name: string;
+  unit: MetricUnit;
+  label: string;
+}
+
+/** Every number a page can have, those with a column first: the names {@link getPageMetrics} uses */
+export const METRICS: readonly MetricInfo[] = [
+  ...COLUMN_METRICS,
+  ...PAGE_METRICS.filter(({ name }) => !COLUMN_METRICS.some((column) => column.name === name)).map(({ name, unit, label }) => ({ name, unit, label })),
+];
+
+const COLUMN_NAMES = COLUMN_METRICS.map(({ name }) => name);
+
+/** Every number measured on a page, by metric name. A name that is missing was not measured. */
+export function getPageMetrics(db: Database.Database, pageId: number): PageMetricValues {
+  const values: PageMetricValues = {};
+  const columns = db.prepare(`SELECT ${COLUMN_NAMES.join(', ')} FROM audit_pages WHERE id = ?`).get(pageId) as Record<string, number | null> | undefined;
+  for (const [name, value] of Object.entries(columns ?? {})) if (value !== null) values[name] = value;
+  const rows = db
+    .prepare('SELECT m.name, v.value FROM audit_page_metrics v JOIN metrics m ON m.id = v.metric_ref WHERE v.page_id = ? ORDER BY m.id')
+    .all(pageId) as Array<{ name: string; value: number }>;
+  for (const { name, value } of rows) values[name] = value;
+  return values;
+}
+
+/** One number that differs between two audits of a page */
+export interface PageMetricChange {
+  url: string;
+  pageId: number;
+  previousPageId: number;
+  metric: string;
+  before: number;
+  after: number;
+}
+
+export interface MetricChangeOptions {
+  /** Metric names; default: all. Response times differ on every run, so name what you compare. */
+  metrics?: readonly string[];
+}
+
+/**
+ * Numbers measured in both audits that differ, page by page, in the current
+ * audit's crawl order. A number only one of them measured is no change:
+ * read `render` and the rule filters to say why it is missing.
+ */
+export function getPageMetricChanges(
+  db: Database.Database,
+  currentAuditId: number,
+  previousAuditId: number,
+  options: MetricChangeOptions = {}
+): PageMetricChange[] {
+  const wanted = options.metrics && new Set(options.metrics);
+  const columns = COLUMN_NAMES.filter((name) => !wanted || wanted.has(name));
+  const names = METRICS.map(({ name }) => name).filter((name) => !(COLUMN_NAMES as string[]).includes(name) && (!wanted || wanted.has(name)));
+  const both = 'FROM audit_pages n JOIN audit_pages w ON w.audit_id = @previous AND w.url = n.url';
+  const parts = columns.map(
+    (name) =>
+      `SELECT n.position, n.url, n.id AS pageId, w.id AS previousPageId, '${name}' AS metric, w.${name} AS before, n.${name} AS after
+       ${both} WHERE n.audit_id = @current AND n.${name} <> w.${name}`
+  );
+  if (names.length > 0) {
+    parts.push(
+      `SELECT n.position, n.url, n.id, w.id, m.name, wv.value, nv.value
+       ${both}
+       JOIN audit_page_metrics nv ON nv.page_id = n.id
+       JOIN audit_page_metrics wv ON wv.page_id = w.id AND wv.metric_ref = nv.metric_ref
+       JOIN metrics m ON m.id = nv.metric_ref
+       WHERE n.audit_id = @current AND nv.value <> wv.value AND m.name IN (SELECT value FROM json_each(@names))`
+    );
+  }
+  if (parts.length === 0) return [];
+  const rows = db
+    .prepare(`SELECT * FROM (${parts.join(' UNION ALL ')}) ORDER BY position`)
+    .all({ current: currentAuditId, previous: previousAuditId, ...(names.length > 0 && { names: JSON.stringify(names) }) }) as Array<PageMetricChange & { position: number }>;
+  return rows.map(({ position: _, ...change }) => change);
 }

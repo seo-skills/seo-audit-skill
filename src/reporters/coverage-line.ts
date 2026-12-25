@@ -8,7 +8,8 @@ import { MAX_SITEMAP_CHECKS } from '../crawler/sitemap-checks.js';
  *
  * What the crawl spent its page limit on (redirects and error pages count) and
  * what the limit left out, loops, redirects off the host, URLs robots.txt kept out, other linked forms of a page checked,
- * sitemap URLs checked, pages whose browser render did not finish and a
+ * sitemap URLs crawled and checked, the hosts of a crawl of several, the other
+ * hosts of the domain a crawl left out, pages whose browser render did not finish and a
  * robots.txt that could not be read are said even
  * when every page was measured: each changes what the score covers.
  */
@@ -35,7 +36,9 @@ export function coverageLine(result: AuditResult): string | null {
     parts.push(`Robots.txt: ${coverage.robotsBlocked} linked ${coverage.robotsBlocked === 1 ? 'URL' : 'URLs'} not crawled`);
   }
   if (coverage.formChecksEligible) parts.push(`Link forms: checked ${coverage.formChecks ?? 0} of ${coverage.formChecksEligible}`);
-  if (coverage.sitemapEligible) parts.push(sitemapClause(coverage));
+  if (coverage.sitemapEligible || coverage.sitemapPages) parts.push(sitemapClause(coverage));
+  if (coverage.hosts?.length) parts.push(hostsClause(coverage.hosts));
+  if (coverage.outOfScope?.length) parts.push(outOfScopeClause(coverage));
   if (coverage.notRendered) parts.push(renderClause(coverage));
   if (coverage.robotsTxtProblem) parts.push(robotsProblemClause(coverage.robotsTxtProblem, Boolean(coverage.attempted)));
   return parts.length > 0 ? parts.join(' · ') : null;
@@ -60,6 +63,9 @@ function answersClause(coverage: AuditCoverage): string {
  */
 function sitemapClause(coverage: AuditCoverage): string {
   const eligible = coverage.sitemapEligible ?? 0;
+  const crawled = coverage.sitemapPages ?? 0;
+  const crawledNote = `crawled ${count(crawled)} ${crawled === 1 ? 'page' : 'pages'} no link leads to`;
+  if (!eligible) return `Sitemap: ${crawledNote}`;
   const cap = coverage.sitemapCap ?? eligible;
   const notChecked = coverage.sitemapNotChecked ?? 0;
   const givenUp = Math.min(eligible, cap) - (coverage.sitemapChecked ?? 0) - notChecked;
@@ -68,11 +74,43 @@ function sitemapClause(coverage: AuditCoverage): string {
   if (notChecked) notes.push(`${count(notChecked)} not checked before the time limit`);
   if (givenUp > 0) notes.push(`${count(givenUp)} on a host the crawl gave up on`);
   const tail = notes.length > 0 ? ` (${notes.join('; ')})` : '';
-  return `Sitemap: checked ${count(coverage.sitemapChecked ?? 0)} of ${count(eligible)} ${eligible === 1 ? 'URL' : 'URLs'} the crawl did not reach${tail}`;
+  return `Sitemap: ${crawled ? `${crawledNote}, ` : ''}checked ${count(coverage.sitemapChecked ?? 0)} of ${count(eligible)} ${eligible === 1 ? 'URL' : 'URLs'} the crawl did not reach${tail}`;
 }
 
 /** URLs the line names before it says "and N more" */
 const NAMED_PAGES = 3;
+
+/** Hosts the line names before it says "and N more" */
+const NAMED_HOSTS = 5;
+
+/** "Hosts: www.example.com 400 pages, support.example.com 962 pages and 3 more" */
+export function hostsClause(hosts: NonNullable<AuditCoverage['hosts']>): string {
+  const named = hosts.slice(0, NAMED_HOSTS).map(({ host, pages, robotsTxtProblem, notCrawled }) => {
+    const notes = [
+      notCrawled ? `${count(notCrawled)} more found, over its limit` : '',
+      robotsTxtProblem ? 'robots.txt could not be read' : '',
+    ].filter(Boolean);
+    return `${host} ${count(pages)} ${pages === 1 ? 'page' : 'pages'}${notes.length > 0 ? ` (${notes.join('; ')})` : ''}`;
+  });
+  const more = hosts.length - named.length;
+  return `Hosts: ${named.join(', ')}${more > 0 ? ` and ${count(more)} more` : ''}`;
+}
+
+/**
+ * "Not crawled (other hosts of this domain): support.example.com (962 pages
+ * link to it) and 4 more; include them with --include-subdomains". Hosts the
+ * run was told to leave out say so, and the flag is not offered for them.
+ */
+export function outOfScopeClause(coverage: AuditCoverage): string {
+  const hosts = coverage.outOfScope ?? [];
+  const named = hosts.slice(0, NAMED_HOSTS).map(
+    ({ host, pages, excluded }) =>
+      `${host} (${count(pages)} ${pages === 1 ? 'page links' : 'pages link'} to it${excluded ? '; in exclude_hosts' : ''})`
+  );
+  const more = (coverage.outOfScopeHosts ?? hosts.length) - named.length;
+  const hint = hosts.some((host) => !host.excluded) ? '; include them with --include-subdomains' : '';
+  return `Not crawled (other hosts of this domain): ${named.join(', ')}${more > 0 ? ` and ${count(more)} more` : ''}${hint}`;
+}
 
 /** "Render: 2 pages not measured, 1 stopped at the time limit (https://a.test/x, https://a.test/y)" */
 function renderClause(coverage: AuditCoverage): string {

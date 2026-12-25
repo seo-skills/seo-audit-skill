@@ -22,6 +22,9 @@ import { FilterBuilder } from '../components/pages/FilterBuilder.js';
 import { PageTable } from '../components/pages/PageTable.js';
 import type { CsvDelimiterName, PagesOverviewDto } from '../../electron/shared/ipc-types.js';
 
+const HOST_FILTER = 'host=';
+const isHostFilter = (filter: string) => filter.startsWith(HOST_FILTER);
+
 export function PagesPage() {
   const { id = '' } = useParams();
   const overview = useAsync(() => getReads().getPagesOverview(id), [id]);
@@ -101,6 +104,23 @@ function PageList({ auditId, overview }: { auditId: string; overview: PagesOverv
 
       <div className="flex flex-wrap items-center gap-2 mb-3">
         <SearchField value={query.search ?? ''} onChange={(q) => set({ q })} placeholder="Find in URL or title" label="Find pages by URL or title" />
+        {overview.hosts.length > 1 && (
+          <select
+            className="field max-w-[260px]"
+            aria-label="Host"
+            value={query.filters.find(isHostFilter)?.slice(HOST_FILTER.length) ?? ''}
+            onChange={(event) =>
+              set({ f: [...query.filters.filter((one) => !isHostFilter(one)), ...(event.target.value ? [HOST_FILTER + event.target.value] : [])] })
+            }
+          >
+            <option value="">All {count(overview.hosts.length)} hosts</option>
+            {overview.hosts.map(({ host, count: pages }) => (
+              <option key={host} value={host}>
+                {host} ({count(pages)})
+              </option>
+            ))}
+          </select>
+        )}
         <FilterBuilder rules={overview.rules} fields={fields} onAdd={(filter) => set({ f: [...query.filters.filter((one) => one !== filter), filter] })} />
         <ColumnChooser columns={query.columns} fields={fields} isDefault={ownColumns} onChange={(columns) => setParams({ cols: columns?.join(',') })} />
         <div className="md:ml-auto">

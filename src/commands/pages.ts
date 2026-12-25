@@ -68,7 +68,9 @@ export async function runPages(target: string | undefined, options: PagesOptions
     };
     if (options.format === 'table' && !options.columns) {
       const extra = viewColumns(PAGE_VIEWS.find(({ id }) => id === options.view)).slice(viewColumns(undefined).length);
-      query.columns = [...new Set([...TABLE_COLUMNS, ...extra])];
+      // A long URL is shown by its end, which does not say what host it is on
+      const hosts = getPagesOverview(db, audit.auditId)!.hosts.length > 1 ? ['host'] : [];
+      query.columns = [...new Set([...hosts, ...TABLE_COLUMNS, ...extra])];
     }
 
     if (options.format === 'csv') {

@@ -6,6 +6,7 @@
 import type { AuditResult } from '../../src/types.js';
 import type { ExternalLinksExtras } from '../../src/site/external-links.js';
 import type { LinkScoreSummary } from '../../src/site/link-score.js';
+import { HostsCovered } from './HostsCovered.js';
 import { safeHref } from '../lib/format.js';
 
 interface CrawlExtras {
@@ -71,6 +72,9 @@ export function SiteSection({ result }: { result: AuditResult }) {
     coverage?.formChecksEligible
       ? `Pages were linked in ${coverage.formChecksEligible} other form${coverage.formChecksEligible === 1 ? '' : 's'} (such as /a beside /a/); ${coverage.formChecks ?? 0} ${coverage.formChecks === 1 ? 'was' : 'were'} checked.`
       : null,
+    coverage?.sitemapPages
+      ? `The sitemap lists ${coverage.sitemapPages.toLocaleString('en-US')} page${coverage.sitemapPages === 1 ? '' : 's'} no link leads to; ${coverage.sitemapPages === 1 ? 'it was' : 'they were'} crawled and scored.`
+      : null,
     coverage?.sitemapEligible
       ? `The sitemap lists ${coverage.sitemapEligible.toLocaleString('en-US')} URL${coverage.sitemapEligible === 1 ? '' : 's'} the crawl did not reach; ${(coverage.sitemapChecked ?? 0).toLocaleString('en-US')} ${coverage.sitemapChecked === 1 ? 'was' : 'were'} checked for their status${coverage.sitemapNotChecked ? `, ${coverage.sitemapNotChecked} left for the time limit` : ''}.`
       : null,
@@ -95,6 +99,8 @@ export function SiteSection({ result }: { result: AuditResult }) {
           ))}
         </ul>
       )}
+
+      <HostsCovered hosts={coverage?.hosts} outOfScope={coverage?.outOfScope} outOfScopeHosts={coverage?.outOfScopeHosts} />
 
       {external && (
         <>

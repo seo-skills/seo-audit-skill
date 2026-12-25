@@ -7,7 +7,7 @@
  */
 import type { AuditsDatabase } from '../storage/audits-db/index.js';
 import type { HydratedAudit } from '../storage/types.js';
-import { countPages, explorePages, findPages, hasPageRows, measuredFields, readPages } from '../storage/audits-db/page-explorer.js';
+import { countPages, explorePages, findPages, hasPageRows, hostCounts, urlHost, measuredFields, readPages } from '../storage/audits-db/page-explorer.js';
 import { PAGE_VIEWS, resolvePageQuery, type PageField, type PageQuery, type PageRows } from '../storage/audits-db/page-explorer-model.js';
 import { getPageByUrl, getPageFindings, getPageMetrics, METRICS, type MetricInfo, type PageFinding, type StoredPageRow } from '../storage/audits-db/pages.js';
 import { hasRuleCounts, otherPasses, type DbAuditRule } from '../storage/audits-db/page-store.js';
@@ -59,6 +59,8 @@ export interface PagesOverviewDto {
   total: number;
   /** Ready-made views and how many pages each holds, in the order they are listed */
   views: Array<{ id: string; count: number }>;
+  /** The hosts its URLs are on, most first: one, unless the crawl covered several */
+  hosts: Array<{ host: string; count: number }>;
   /** Checks that did not pass somewhere, most pages first */
   rules: Array<{ ruleId: string; ruleName: string; fail: number; warn: number; notMeasured: number }>;
   /** Fields at least one page has a value for */
@@ -77,6 +79,7 @@ export function getPagesOverview(db: AuditsDatabase, auditId: string): PagesOver
     notice: pagesNotice(audit, stored),
     total: views[0]!.count,
     views,
+    hosts: stored ? hostCounts(raw, audit.id) : [],
     rules: raw
       .prepare(
         `SELECT rule_id AS ruleId, rule_name AS ruleName, fail_pages AS fail, warn_pages AS warn, not_measured_pages AS notMeasured
@@ -159,7 +162,7 @@ export interface PageDetailDto {
    * without saying which.
    */
   passed: { count: number; unknown: number } | null;
-  /** What the site's robots.txt, as the audit read it, says of this URL to Googlebot */
+  /** What the site's robots.txt, as the audit read it, says of this URL to Googlebot. An audit stores its start host's; a page on another is `not-stored` */
   robots: { state: 'allowed' | 'disallowed' | 'no-file' | 'unreadable' | 'not-stored'; pattern: string | null };
   /** `complete` is false when a sitemap could not be read in full, so "not listed" is not certain */
   sitemap: { listed: boolean | null; complete: boolean | null; found: boolean | null };
@@ -197,7 +200,10 @@ export function getPageDetail(db: AuditsDatabase, auditId: string, asked: string
     passed = { count: old.length - issues.length, unknown: 0 };
   }
 
-  const site = db.getSiteFiles(audit.id);
+  // A crawl of several hosts stores the files of the one it started on
+  const files = db.getSiteFiles(audit.id);
+  const wide = audit.run?.includeSubdomains === true || (audit.run?.hosts?.length ?? 0) > 0;
+  const site = files && (!wide || urlHost(files.robots.url) === urlHost(page?.finalUrl ?? url)) ? files : null;
   const versions = listPageVersions(db, url);
   const own = versions.some((version) => version.auditId === auditId);
   const scores = raw.prepare('SELECT MAX(score) FROM audit_link_scores WHERE audit_id = ? AND url = ?').pluck();

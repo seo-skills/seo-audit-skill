@@ -17,6 +17,7 @@ const COLUMN_NAMES = new Set<string>(COLUMN_METRICS.map(({ name }) => name));
 
 /** Fields that are not a column of `audit_pages` under their own name */
 const EXPRESSIONS: Record<string, string> = {
+  host: 'url_host(p.url)',
   // Kept as 0 when nothing answered, which is no status
   status: 'COALESCE(NULLIF(p.first_status, 0), NULLIF(p.status_code, 0))',
   final_status: 'NULLIF(p.status_code, 0)',
@@ -39,7 +40,25 @@ const DUPLICATES: Record<string, string> = {
 };
 const INDEXABLE = (page: string) => `${page}.indexability = 'indexable' AND ${page}.redirects = 0`;
 
-const folding = new WeakSet<Database.Database>();
+const extended = new WeakSet<Database.Database>();
+
+/** The host in a URL, with its port when that is not the scheme's own; null for what is no URL */
+export function urlHost(url: string): string | null {
+  try {
+    return new URL(url).host || null;
+  } catch {
+    return null;
+  }
+}
+
+/** The functions the queries below use that SQLite does not have */
+function extend(db: Database.Database): void {
+  if (extended.has(db)) return;
+  // SQLite's own LIKE ignores the case of ASCII letters only
+  db.function('fold_text', { deterministic: true }, (value) => (value === null ? null : foldText(String(value))));
+  db.function('url_host', { deterministic: true }, (value) => urlHost(String(value)));
+  extended.add(db);
+}
 
 /** Text as a search compares it: `İSTANBUL`, `istanbul` and `ıstanbul` are one word, and so are `Ürün` and `urun` */
 export function foldText(text: string): string {
@@ -59,11 +78,7 @@ class Query {
   ) {
     this.params = { audit: auditId };
     this.metricIds = new Map(db.prepare('SELECT name, id FROM metrics').raw().all() as Array<[string, number]>);
-    // SQLite's own LIKE ignores the case of ASCII letters only
-    if (!folding.has(db)) {
-      db.function('fold_text', { deterministic: true }, (value) => (value === null ? null : foldText(String(value))));
-      folding.add(db);
-    }
+    extend(db);
   }
 
   param(value: unknown): string {
@@ -199,6 +214,14 @@ export function countPages(db: Database.Database, auditId: number, request: Page
   for (const filter of filters) query.filter(filter);
   if (search) query.search(search);
   return query.pluck<number>(`SELECT COUNT(*) ${query.from}`)[0]!;
+}
+
+/** The hosts of an audit's pages, most pages first */
+export function hostCounts(db: Database.Database, auditId: number): Array<{ host: string; count: number }> {
+  extend(db);
+  return db
+    .prepare('SELECT url_host(url) AS host, COUNT(*) AS count FROM audit_pages WHERE audit_id = ? GROUP BY 1 HAVING host IS NOT NULL ORDER BY 2 DESC, 1')
+    .all(auditId) as Array<{ host: string; count: number }>;
 }
 
 /** Fields at least one page of the audit has a value for: a column that is empty throughout is said to be */

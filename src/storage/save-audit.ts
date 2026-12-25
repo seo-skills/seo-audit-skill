@@ -266,7 +266,7 @@ export const MAX_EXTRAS_SECTION_BYTES = 1024 * 1024;
  * The coverage notes a crawl adds to its counts: redirected URLs and error
  * pages, URLs past the page limit, redirect loops, redirects
  * off the host, URLs robots.txt kept out, link forms checked, a robots.txt
- * that could not be read, pages whose render did not finish, and final URLs.
+ * that could not be read, sitemap pages, the hosts crawled and those left out, pages whose render did not finish, and final URLs.
  * Every URL is stored without credentials.
  */
 function storedCoverageDetail(coverage: AuditResult['coverage']): Record<string, unknown> | undefined {
@@ -293,6 +293,12 @@ function storedCoverageDetail(coverage: AuditResult['coverage']): Record<string,
     detail['sitemapChecked'] = coverage.sitemapChecked ?? 0;
     detail['sitemapCap'] = coverage.sitemapCap ?? coverage.sitemapEligible;
     detail['sitemapNotChecked'] = coverage.sitemapNotChecked ?? 0;
+  }
+  if (coverage.sitemapPages) detail['sitemapPages'] = coverage.sitemapPages;
+  if (coverage.hosts) detail['hosts'] = coverage.hosts;
+  if (coverage.outOfScope) {
+    detail['outOfScope'] = coverage.outOfScope;
+    detail['outOfScopeHosts'] = coverage.outOfScopeHosts ?? coverage.outOfScope.length;
   }
   if (coverage.notRendered) {
     detail['notRendered'] = coverage.notRendered;

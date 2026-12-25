@@ -486,6 +486,14 @@ function storedCoverageDetail(value: unknown): Partial<AuditCoverage> {
     detail.sitemapCap = number('sitemapCap', stored['sitemapEligible']);
     detail.sitemapNotChecked = number('sitemapNotChecked', 0);
   }
+  if (typeof stored['sitemapPages'] === 'number') detail.sitemapPages = stored['sitemapPages'];
+  const hosts = hostRows<NonNullable<AuditCoverage['hosts']>[number]>(stored['hosts']);
+  if (hosts) detail.hosts = hosts;
+  const outOfScope = hostRows<NonNullable<AuditCoverage['outOfScope']>[number]>(stored['outOfScope']);
+  if (outOfScope) {
+    detail.outOfScope = outOfScope;
+    detail.outOfScopeHosts = typeof stored['outOfScopeHosts'] === 'number' ? stored['outOfScopeHosts'] : outOfScope.length;
+  }
   if (typeof stored['notRendered'] === 'number') {
     detail.notRendered = stored['notRendered'];
     detail.renderTimeLimited = typeof stored['renderTimeLimited'] === 'number' ? stored['renderTimeLimited'] : 0;
@@ -507,6 +515,13 @@ function storedCoverageDetail(value: unknown): Partial<AuditCoverage> {
     );
   }
   return detail;
+}
+
+/** Stored per-host rows that name a host and count its pages */
+function hostRows<T extends { host: string; pages: number }>(value: unknown): T[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const rows = value.filter((row): row is T => typeof row?.host === 'string' && typeof row?.pages === 'number');
+  return rows.length > 0 ? rows : undefined;
 }
 
 function isCap(value: unknown): boolean {

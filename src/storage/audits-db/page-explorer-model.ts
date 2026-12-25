@@ -118,6 +118,7 @@ const metricFields: PageField[] = [
 
 const FIELDS: PageField[] = [
   { name: 'url', type: 'text', label: 'URL', group: 'Page' },
+  { name: 'host', type: 'text', label: 'Host', hint: 'The host in the URL, for a crawl of several', group: 'Page' },
   { name: 'status', type: 'number', label: 'Status', hint: 'The HTTP status the URL itself answered with', group: 'Page' },
   { name: 'final_status', type: 'number', label: 'Final status', hint: 'The HTTP status after redirects', group: 'Page' },
   { name: 'indexability', type: 'choice', label: 'Indexability', hint: 'Whether a search engine may index the page', group: 'Page', choices: choices(INDEXABILITY) },

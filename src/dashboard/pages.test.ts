@@ -51,7 +51,7 @@ const PAGES: PageRecord[] = [
   record(5, 'twin-3', { contentHash: 'same', title: 'Twin', indexability: 'canonicalised', indexabilityReason: 'canonical names twin-1' }),
   record(6, 'gone', { statusCode: 404, firstStatus: 404, indexability: 'error', indexabilityReason: 'HTTP 404', title: null, h1: null, wordCount: null, inSitemap: null }),
   record(7, 'old', { firstStatus: 301, redirects: 1, redirectTarget: `${SITE}new`, finalUrl: `${SITE}new` }),
-  record(8, 'dead', { state: 'error', statusCode: null, firstStatus: null, error: 'timed out', indexability: 'error', indexabilityReason: 'timed out', title: null, h1: null, description: null, wordCount: null, responseMs: null, inlinks: null }),
+  record(8, 'dead', { state: 'error', statusCode: 0, firstStatus: 0, error: 'timed out', indexability: 'error', indexabilityReason: 'timed out', title: null, h1: null, description: null, wordCount: null, responseMs: null, inlinks: null }),
   record(9, 'slow', { responseMs: 2400, lcpMs: 3120.4567, cls: 0.05, title: '', metrics: { title_length: 0 } }),
 ];
 const on = (url: string, status: PageOutcome['status'], message?: string): PageOutcome => ({ pageUrl: `${SITE}${url}`, status, ...(message && { message }), ...(status === 'not-measured' && { weight: 0 }) });

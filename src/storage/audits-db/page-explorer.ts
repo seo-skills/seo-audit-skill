@@ -17,8 +17,9 @@ const COLUMN_NAMES = new Set<string>(COLUMN_METRICS.map(({ name }) => name));
 
 /** Fields that are not a column of `audit_pages` under their own name */
 const EXPRESSIONS: Record<string, string> = {
-  status: 'COALESCE(p.first_status, p.status_code)',
-  final_status: 'p.status_code',
+  // Kept as 0 when nothing answered, which is no status
+  status: 'COALESCE(NULLIF(p.first_status, 0), NULLIF(p.status_code, 0))',
+  final_status: 'NULLIF(p.status_code, 0)',
   // For a URL that redirects the record describes the page it leads to
   indexability: "CASE WHEN p.redirects > 0 AND p.state = 'audited' THEN 'redirect' ELSE p.indexability END",
   indexability_reason:

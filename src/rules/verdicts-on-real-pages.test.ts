@@ -276,6 +276,15 @@ describe('verdict by the crawl', () => {
     for (const path of ['help/stub', 'blog/stub']) expect([path, await verdict(path)]).toEqual([path, 'warn']);
   });
 
+  it('links-inbound-anchor-text reads an image alt, and not one that names nothing or everything', async () => {
+    const paths = ['shop', 'more', 'x', 'y', 'z'];
+    const { site, contexts } = await createTestSite([{ url: HOME, html: '' }, ...paths.map((p) => ({ url: HOME + p, html: '' }))]);
+    const anchors = ['Visit the shop', 'arrow', 'testimonial', 'testimonial', 'testimonial'];
+    site.inboundEdgesByUrl = new Map(paths.map((p, i) => [HOME + p, [{ from: HOME, anchor: anchors[i], nofollow: false }]]));
+    const statuses = await Promise.all(paths.map(async (p) => (await judge('links-inbound-anchor-text', contexts, HOME + p)).status));
+    expect(statuses).toEqual(['pass', 'warn', 'warn', 'warn', 'warn']);
+  });
+
   it('content-duplicate-near says which version was not translated', async () => {
     const text = Array.from({ length: 300 }, (_, i) => `kelime${i}`).join(' ');
     const page = (lang: string) => `<html lang="${lang}"><head><title>${lang}</title></head><body><main>${text}</main></body></html>`;

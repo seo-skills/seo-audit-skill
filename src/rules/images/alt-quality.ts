@@ -4,7 +4,7 @@ import { defineRule, pass, warn } from '../define-rule.js';
 /**
  * Generic or non-descriptive alt text patterns
  */
-const GENERIC_ALT_PATTERNS = [
+export const GENERIC_ALT_PATTERNS = [
   'image',
   'picture',
   'photo',

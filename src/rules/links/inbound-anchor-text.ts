@@ -1,15 +1,39 @@
-import type { AuditContext } from '../../types.js';
+import type { AuditContext, SiteContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 import { getInboundEdges, NEEDS_SITE_GRAPH_MESSAGE } from './inbound.js';
 import { NON_DESCRIPTIVE_PATTERNS } from './anchor-text.js';
+import { GENERIC_ALT_PATTERNS } from '../images/alt-quality.js';
+
+/** One page giving this many addresses the same anchor tells none of them apart */
+const MIN_SHARED = 3;
+
+/** Per crawl: `page + anchor` → how many addresses that page links with it */
+const targetsCache = new WeakMap<SiteContext, Map<string, number>>();
+
+const anchorKey = (from: string, anchor: string): string => `${from}\n${anchor.trim().toLowerCase()}`;
+
+function targetsByAnchor(site: SiteContext): Map<string, number> {
+  const cached = targetsCache.get(site);
+  if (cached) return cached;
+  const counts = new Map<string, number>();
+  for (const edges of site.inboundEdgesByUrl?.values() ?? []) {
+    for (const key of new Set(edges.map((edge) => anchorKey(edge.from, edge.anchor)))) {
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+  }
+  targetsCache.set(site, counts);
+  return counts;
+}
 
 function isGenericAnchor(anchor: string): boolean {
   const text = anchor.trim().toLowerCase();
 
   if (!text || text.length < 2) return true;
 
-  return NON_DESCRIPTIVE_PATTERNS.some(
-    (pattern) => text === pattern || text === pattern + '...'
+  // An image link's anchor is its alt, where "arrow" and "logo" say as little
+  return (
+    GENERIC_ALT_PATTERNS.includes(text) ||
+    NON_DESCRIPTIVE_PATTERNS.some((pattern) => text === pattern || text === pattern + '...')
   );
 }
 
@@ -43,7 +67,11 @@ export const inboundAnchorTextRule = defineRule({
       );
     }
 
-    const generic = followed.filter((edge) => isGenericAnchor(edge.anchor));
+    const generic = followed.filter(
+      (edge) =>
+        isGenericAnchor(edge.anchor) ||
+        (targetsByAnchor(context.site!).get(anchorKey(edge.from, edge.anchor)) ?? 0) >= MIN_SHARED
+    );
     const details = {
       followedInboundCount: followed.length,
       genericAnchorCount: generic.length,

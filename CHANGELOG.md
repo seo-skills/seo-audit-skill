@@ -465,7 +465,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     ("52 min") is not a word of the text.
   - `eeat-editorial-policy`: integration, help, documentation, feature and
     product pages are not asked for a policy, even when marked up as articles.
-  - `links-inbound-anchor-text`: a linked image's `alt` is its anchor.
+  - `links-inbound-anchor-text`: a linked image's `alt` is its anchor, unless it
+    names nothing ("arrow", "logo") or one page gives it to three or more
+    addresses, which now counts as generic for text links too.
 - **More real problems are found.** `schema-required-fields` reads a node nested
   in another (`about`, `mainEntity`) when it describes its thing: an application
   without `offers` there used to pass. `a11y-aria-labels` finds a link that holds

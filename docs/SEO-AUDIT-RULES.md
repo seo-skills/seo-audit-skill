@@ -480,7 +480,7 @@ Analyzes internal and external links, anchor text, broken links, and link qualit
 - **Fix:** Earn followed links from indexable, self-canonical pages so the URL receives internal link equity
 
 #### links-inbound-anchor-text
-- **What it checks:** Anchor text of followed inbound internal links. An anchor is generic when it is empty (a linked image without `alt`; with one, the alt is the anchor), shorter than 2 characters, or exactly a phrase from the list links-anchor-text uses ("click here", "read more", …). Warns only when every followed inbound link is generic. Crawl mode only
+- **What it checks:** Anchor text of followed inbound internal links. An anchor is generic when it is empty (a linked image without `alt`; with one, the alt is the anchor), a generic image name ("arrow", "logo"), the anchor the same page gives to three or more addresses, shorter than 2 characters, or exactly a phrase from the list links-anchor-text uses ("click here", "read more", …). Warns only when every followed inbound link is generic. Crawl mode only
 - **Fix:** Use descriptive anchor text on internal links pointing to this page
 
 ---

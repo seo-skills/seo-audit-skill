@@ -68,7 +68,8 @@ entry on one of them needs a look; the full list of corrected rules is in the
 | `perf-lazy-above-fold` | Warned on any lazy full-width image at the top | Only when the HTML shows it is tall; otherwise not measured without a render |
 | `content-thin-vs-site` | Every page against the median of its kind | Against its own section when that median is lower. Index, contact, demo, sign-in and legal pages pass |
 | `schema-required-fields` | Top-level and `@graph` nodes | Nested nodes that describe their thing as well: one without its required fields fails |
-| `content-placeholder-text`, `content-keyword-stuffing`, `eeat-editorial-policy`, `links-inbound-anchor-text` | | Fewer false alarms; no new finding |
+| `content-placeholder-text`, `content-keyword-stuffing`, `eeat-editorial-policy` | | Fewer false alarms; no new finding |
+| `links-inbound-anchor-text` | A linked image had no anchor | Its `alt` is the anchor. An anchor one page gives to three or more addresses is generic, for text links too |
 | `a11y-aria-labels` | Passed a link holding only an invisible character | Warns |
 | `links-anchor-text`, `a11y-link-text`, `schema-type`, `content-mime-type`, `social-og-url-canonical`, `a11y-landmark-regions`, `links-https-downgrade`, `links-external-valid`, `content-heading-unique` | Charged a defect another rule had charged | Not measured, "counted under" the rule that scores it. Turning that rule off leaves the defect unscored |
 

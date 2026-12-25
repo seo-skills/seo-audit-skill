@@ -8,6 +8,7 @@ import {
   ProgressReporter,
   renderTerminalReport,
   outputJsonReport,
+  streamNdjson,
   streamJson,
   renderHtmlReport,
   renderMarkdownReport,
@@ -41,7 +42,7 @@ import { replayManifestPath } from '../net/replay.js';
  * The array is the source of truth so the CLI validates `--format` against the
  * same list this type is derived from.
  */
-export const OUTPUT_FORMATS = ['console', 'json', 'html', 'markdown', 'llm'] as const;
+export const OUTPUT_FORMATS = ['console', 'json', 'html', 'markdown', 'llm', 'ndjson'] as const;
 
 export type OutputFormat = (typeof OUTPUT_FORMATS)[number];
 
@@ -72,6 +73,8 @@ export interface AuditOptions {
   jsonReport?: boolean;
   /** List passing checks page by page in the JSON report; otherwise `output.include_passed` */
   includePassed?: boolean;
+  /** The JSON report without indentation; otherwise `output.json_compact` */
+  jsonCompact?: boolean;
   /** The LLM report on one line, its only layout before 9.0 */
   compact?: boolean;
   format?: OutputFormat;
@@ -132,7 +135,8 @@ function reportAuditError(
   error: unknown,
   url: string,
   isMachineMode: boolean,
-  isJsonMode: boolean
+  isJsonMode: boolean,
+  indent = 2
 ): void {
   const audited = classifyError(error);
 
@@ -164,7 +168,7 @@ function reportAuditError(
           timestamp: new Date().toISOString(),
         },
         null,
-        2
+        indent
       )
     );
   }
@@ -379,6 +383,7 @@ export function crawlWarnings(result: AuditResult, minCoverage: number): string[
 export function isDocumentFormat(outputFormat: string): boolean {
   return (
     outputFormat === 'json' ||
+    outputFormat === 'ndjson' ||
     outputFormat === 'llm' ||
     outputFormat === 'html' ||
     outputFormat === 'markdown'
@@ -427,7 +432,7 @@ export async function runAudit(url: string, options: AuditOptions): Promise<void
       ...configFileWarnings(loaded),
     ];
   } catch (error) {
-    reportAuditError(error, shownUrl, isDocumentFormat(cliFormat), cliFormat === 'json');
+    reportAuditError(error, shownUrl, isDocumentFormat(cliFormat), cliFormat === 'json' || cliFormat === 'ndjson', cliFormat === 'ndjson' || options.jsonCompact ? 0 : 2);
     return;
   }
   const { configPath } = loaded;
@@ -496,7 +501,13 @@ export async function runAudit(url: string, options: AuditOptions): Promise<void
     console.error(chalk.yellow('Note: --compact has no effect without --format llm.'));
   }
 
-  const isJsonMode = outputFormat === 'json';
+  if (options.jsonCompact && outputFormat !== 'json') {
+    console.error(chalk.yellow('Note: --json-compact has no effect without --format json.'));
+  }
+
+  const isJsonMode = outputFormat === 'json' || outputFormat === 'ndjson';
+  // Spaces a level of JSON is indented by: none on NDJSON's lines
+  const jsonIndent = outputFormat === 'ndjson' || options.jsonCompact || config.output.json_compact === true ? 0 : 2;
   // `--format llm` exists so an agent can read stdout. A failure that prints
   // only to stderr leaves that agent with an empty string, which reads exactly
   // like a clean audit.
@@ -744,9 +755,17 @@ export async function runAudit(url: string, options: AuditOptions): Promise<void
     switch (outputFormat) {
       case 'json':
         if (outputPath) {
-          writeReport(outputPath, (write) => streamJson(result, write), 'Report');
+          writeReport(outputPath, (write) => streamJson(result, write, jsonIndent), 'Report');
         } else {
-          outputJsonReport(result);
+          outputJsonReport(result, jsonIndent);
+        }
+        break;
+
+      case 'ndjson':
+        if (outputPath) {
+          writeReport(outputPath, (write) => streamNdjson(result, write), 'NDJSON report');
+        } else {
+          streamNdjson(result, (chunk) => process.stdout.write(chunk));
         }
         break;
 
@@ -824,7 +843,7 @@ export async function runAudit(url: string, options: AuditOptions): Promise<void
       if (!isMachineMode) {
         console.error(chalk.yellow('Audit cancelled.'));
       } else if (isJsonMode) {
-        console.log(JSON.stringify({ error: true, code: 'aborted', message: 'Audit cancelled' }, null, 2));
+        console.log(JSON.stringify({ error: true, code: 'aborted', message: 'Audit cancelled' }, null, jsonIndent));
       } else {
         console.log(renderLlmError({ url: shownUrl, code: 'aborted', message: 'Audit cancelled' }));
       }
@@ -832,7 +851,7 @@ export async function runAudit(url: string, options: AuditOptions): Promise<void
       return;
     }
 
-    reportAuditError(error, shownUrl, isMachineMode, isJsonMode);
+    reportAuditError(error, shownUrl, isMachineMode, isJsonMode, jsonIndent);
   } finally {
     process.off('SIGINT', onInterrupt);
     process.off('SIGTERM', onInterrupt);

@@ -1,3 +1,5 @@
+import { readJsonFile } from './utils/json-file.js';
+import { readLines } from './utils/lines.js';
 import * as fs from 'fs';
 import * as path from 'path';
 import type { PartialSeomatorConfig } from '../config/schema.js';
@@ -160,41 +162,6 @@ export function saveCrawl(baseDir: string, crawl: StoredCrawl): string {
   }
 }
 
-/**
- * The lines of a file, decoded one at a time. Split on the newline byte, so
- * no string ever holds more than one line (a UTF-8 sequence never contains
- * that byte).
- */
-function* readLines(file: string): Generator<string> {
-  const fd = fs.openSync(file, 'r');
-  const chunk = Buffer.alloc(1 << 20);
-  let parts: Buffer[] = [];
-  try {
-    for (;;) {
-      const read = fs.readSync(fd, chunk, 0, chunk.length, null);
-      if (read === 0) break;
-      let start = 0;
-      for (;;) {
-        const newline = chunk.indexOf(0x0a, start);
-        if (newline === -1 || newline >= read) {
-          // The chunk is reused for the next read: keep a copy of the rest
-          if (start < read) parts.push(Buffer.from(chunk.subarray(start, read)));
-          break;
-        }
-        parts.push(chunk.subarray(start, newline));
-        const text = Buffer.concat(parts).toString('utf-8');
-        parts = [];
-        start = newline + 1;
-        if (text.length > 0) yield text;
-      }
-    }
-    const last = Buffer.concat(parts).toString('utf-8');
-    if (last.length > 0) yield last;
-  } finally {
-    fs.closeSync(fd);
-  }
-}
-
 /** The last line of a file, read from its tail; the end record is small */
 function lastLine(file: string): string | null {
   const size = fs.statSync(file).size;
@@ -259,9 +226,19 @@ function openLines(file: string): OpenedCrawl {
   };
 }
 
+/** The whole of an old crawl file; undefined when it is not JSON */
+function legacyDocument(file: string): StoredCrawl | undefined {
+  try {
+    return readJsonFile(file) as StoredCrawl;
+  } catch (error) {
+    if (error instanceof SyntaxError) return undefined;
+    throw error;
+  }
+}
+
 /** Open a crawl stored as one JSON document, before the line format */
 function openLegacy(file: string): OpenedCrawl {
-  const crawl = parseRecord<StoredCrawl>(fs.readFileSync(file, 'utf-8'));
+  const crawl = legacyDocument(file);
   if (!crawl || !Array.isArray(crawl.pages)) throw new Error(`${path.basename(file)} is damaged: it is not one whole stored crawl`);
   const { pages, ...header } = crawl;
   return {

@@ -113,7 +113,7 @@ export const horizontalScrollRule = defineRule({
     if (issues.length === 0) {
       return notMeasured(
         'mobile-horizontal-scroll',
-        'No element in the HTML is fixed wider than a phone screen, but whether the page scrolls sideways is known only once a phone lays it out: audit the page by itself with --mobile',
+        'No element in the HTML is fixed wider than a phone screen, but whether the page scrolls sideways is known only once a phone lays it out: audit the page by itself with --mobile, or crawl with --render --phone-layout',
         { totalIssues: 0 },
         'needs-render'
       );

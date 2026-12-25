@@ -8,7 +8,7 @@ export const DEBUG_ENV = 'SEOMATOR_DEBUG';
 
 /** Whether a command line asks for JSON, read from its words: the options may never have been parsed */
 export function wantsJson(args: readonly string[]): boolean {
-  return /(^| )(-j|--json|(-f|--format)[ =]json)( |$)/.test(args.join(' '));
+  return /(^| )(-j|--json|(-f|--format)[ =](nd)?json)( |$)/.test(args.join(' '));
 }
 
 /** Whether an error came from opening or using the data directory */

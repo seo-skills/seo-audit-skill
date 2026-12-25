@@ -123,7 +123,7 @@ export const fontSizeRule = defineRule({
     }
     return notMeasured(
       'mobile-font-size',
-      'The size text is drawn at is known only once a phone lays the page out: audit the page by itself with --mobile',
+      'The size text is drawn at is known only once a phone lays the page out: audit the page by itself with --mobile, or crawl with --render --phone-layout',
       { inlineSmallText: 0 },
       'needs-render'
     );

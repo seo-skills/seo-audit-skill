@@ -63,7 +63,7 @@ export interface ValidationResult {
 /**
  * Valid output formats
  */
-const VALID_OUTPUT_FORMATS = ['console', 'text', 'json', 'html', 'markdown', 'llm'] as const;
+const VALID_OUTPUT_FORMATS = ['console', 'text', 'json', 'html', 'markdown', 'llm', 'ndjson'] as const;
 
 /**
  * Validation rules with ranges
@@ -374,6 +374,11 @@ export function validateConfig(
       message: 'output.include_passed must be true or false',
       value: includePassed,
     });
+  }
+
+  const jsonCompact = getNestedValue(configObj, 'output.json_compact');
+  if (jsonCompact !== undefined && typeof jsonCompact !== 'boolean') {
+    errors.push({ path: 'output.json_compact', message: 'output.json_compact must be true or false', value: jsonCompact });
   }
 
   // Validate output path

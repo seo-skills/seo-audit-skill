@@ -19,6 +19,7 @@ import type { EventHub } from './events.js';
 import {
   renderHtmlReport,
   renderMarkdownReport,
+  jsonBytes,
   renderLlmReport,
 } from '../reporters/index.js';
 
@@ -301,7 +302,7 @@ export function createRunRoutes(deps: RunApiDependencies): Route[] {
               ? renderMarkdownReport(outcome.result)
               : format === 'llm'
                 ? renderLlmReport(outcome.result)
-                : JSON.stringify(outcome.result, null, 2);
+                : jsonBytes(outcome.result);
 
         const extension = format === 'markdown' ? 'md' : format === 'llm' ? 'txt' : format;
         context.res.writeHead(200, {

@@ -119,7 +119,7 @@ export interface ExternalLinksConfig {
  * Output configuration section
  */
 export interface OutputConfig {
-  format: 'console' | 'text' | 'json' | 'html' | 'markdown' | 'llm';
+  format: 'console' | 'text' | 'json' | 'html' | 'markdown' | 'llm' | 'ndjson';
   path: string;
   /** Store every audit in the audits database. Default true; `--no-save` overrides per run. */
   save: boolean;
@@ -128,6 +128,8 @@ export interface OutputConfig {
    * before schema 10. Default false; `--include-passed` turns it on per run.
    */
   include_passed?: boolean;
+  /** Write the JSON report without indentation: the same document, about a third smaller. Default false. */
+  json_compact?: boolean;
 }
 
 /**

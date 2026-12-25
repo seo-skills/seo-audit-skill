@@ -1,6 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { getCrawlsDir, getReportsDir, extractDomain } from '../paths.js';
+import { readJsonFile } from '../utils/json-file.js';
 import { ProjectDatabase } from '../project-db/index.js';
 import { getAuditsDatabase } from '../audits-db/index.js';
 import { isCrawlFile, openCrawlFile, type StoredPage } from '../crawl-store.js';
@@ -174,8 +175,7 @@ function migrateReport(
   auditsDb: AuditsDatabase
 ): { success: boolean; skipped?: boolean; error?: string } {
   try {
-    const content = fs.readFileSync(filePath, 'utf-8');
-    const report: StoredReport = JSON.parse(content);
+    const report = readJsonFile(filePath) as StoredReport;
     // Already moved by an earlier run, which leaves the file in place
     if (auditsDb.getAudit(report.id)) return { success: true, skipped: true };
 

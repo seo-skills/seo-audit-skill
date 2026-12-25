@@ -234,6 +234,9 @@ function readJson(file) {
   try {
     text = readFileSync(file, 'utf8');
   } catch (error) {
+    if (error.code === 'ERR_STRING_TOO_LONG') {
+      throw new UsageError(`${file} is longer than one string can be (512 MB): write it with --json-compact, or compare fewer pages (-m) or categories (-c)`);
+    }
     throw new UsageError(`cannot read ${file}: ${error.code ?? error.message}`);
   }
   try {

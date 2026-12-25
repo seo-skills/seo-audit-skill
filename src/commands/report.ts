@@ -133,7 +133,7 @@ export async function runReport(query: string | undefined, options: ReportOption
     const detail = getAuditDetail(db, query);
     if (detail) {
       if (options.format === 'json') {
-        console.log(JSON.stringify(detail, null, 2));
+        outputJsonReport(detail);
       } else {
         renderTerminalReport(detail.result);
         for (const warning of detail.result.warnings ?? []) console.error(chalk.yellow(warning));

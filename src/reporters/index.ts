@@ -13,7 +13,8 @@ export {
   getScoreColor,
   renderSeparator,
 } from './banner.js';
-export { renderJsonReport, outputJsonReport, streamJson } from './json.js';
+export { renderJsonReport, outputJsonReport, streamJson, jsonBytes } from './json.js';
+export { streamNdjson, readNdjson } from './ndjson.js';
 export { renderHtmlReport, writeHtmlReport } from './html-reporter.js';
 export { renderMarkdownReport, writeMarkdownReport } from './markdown-reporter.js';
 export { renderLlmReport, renderLlmError, outputLlmReport } from './llm-reporter.js';

@@ -138,7 +138,7 @@ program
     `Output format: ${OUTPUT_FORMATS.join(', ')}`,
     (v) => parseEnum(v, 'format', OUTPUT_FORMATS)
   )
-  .option('-o, --output <path>', 'Output file path (for html/markdown/json)')
+  .option('-o, --output <path>', 'Output file path (for html/markdown/json/ndjson/llm)')
   .option('--crawl', 'Enable multi-page crawl', false)
   .option('-m, --max-pages <n>', 'Max pages to crawl', (v) => parseIntValue(v, 'max-pages', MAX_PAGES_RANGE.min, MAX_PAGES_RANGE.max), 10)
   .option('--concurrency <n>', 'Concurrent requests', (v) => parseIntValue(v, 'concurrency', 1, 20), 3)
@@ -162,6 +162,7 @@ program
   .option('--no-save-html', "Store the audit without its pages' HTML (seomator db html and seomator diff read it)")
   .option('--json-report', 'Also write the legacy JSON report to .seomator/reports/', false)
   .option('--include-passed', 'List every passing check page by page in the JSON report (large: about 170 KB a page)', false)
+  .option('--json-compact', 'With --format json: no indentation, about a third smaller', false)
   .option('--compact', 'With --format llm: the whole report on one line, as before 9.0', false)
   .option('--fail-under <n>', 'Exit 1 when the score is below n (default 70, or [ci] fail_under)', (v) => parseIntValue(v, 'fail-under', 0, 100))
   .option('--min-coverage <pct>', 'With --crawl: exit 1 when fewer than pct% of the attempted pages were measured', (v) => parseIntValue(v, 'min-coverage', 0, 100))

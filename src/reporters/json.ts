@@ -28,6 +28,11 @@ export function renderJsonReport(result: AuditResult, prettyPrint = true): strin
   return JSON.stringify(result, jsonReplacer);
 }
 
+/** One value on one line, as every JSON report writes it */
+export function stringifyValue(value: unknown): string {
+  return JSON.stringify(value, jsonReplacer);
+}
+
 /** Text is handed to the writer in pieces of about this many characters */
 const CHUNK_CHARS = 1 << 20;
 
@@ -131,19 +136,27 @@ function isContainer(value: unknown): value is object {
   );
 }
 
+/** `value` as the bytes of a JSON document, which may be longer than one string can be */
+export function jsonBytes(value: unknown, indent = 2): Buffer {
+  const chunks: Buffer[] = [];
+  streamJson(value, (chunk) => chunks.push(Buffer.from(chunk, 'utf-8')), indent);
+  return Buffer.concat(chunks);
+}
+
 /**
- * Output the JSON report to console
+ * Print a value as JSON.
  *
  * A report past V8's longest string makes building it throw a RangeError;
  * that one is streamed to stdout instead, with the same text.
- * @param result - The audit result to output
+ * @param value - The audit result, or another document made of one
+ * @param indent - Spaces a level; 0 puts it all on one line
  */
-export function outputJsonReport(result: AuditResult): void {
+export function outputJsonReport(value: unknown, indent = 2): void {
   try {
-    console.log(renderJsonReport(result));
+    console.log(JSON.stringify(value, jsonReplacer, indent));
   } catch (error) {
     if (!(error instanceof RangeError)) throw error;
-    streamJson(result, (chunk) => process.stdout.write(chunk));
+    streamJson(value, (chunk) => process.stdout.write(chunk), indent);
     process.stdout.write('\n');
   }
 }

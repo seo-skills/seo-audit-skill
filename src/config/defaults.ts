@@ -56,6 +56,7 @@ export function getDefaultConfig(): SeomatorConfig {
       path: '',
       save: true,
       include_passed: false,
+      json_compact: false,
     },
     storage: {
       save_html: true,

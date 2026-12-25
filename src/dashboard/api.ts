@@ -16,6 +16,7 @@ import { getRuleCount } from '../rules/registry.js';
 import {
   renderHtmlReport,
   renderMarkdownReport,
+  jsonBytes,
   renderLlmReport,
 } from '../reporters/index.js';
 import { ApiError, invalidId, notFound } from './errors.js';
@@ -248,7 +249,7 @@ export function createReadRoutes(deps: ApiDependencies): Route[] {
               ? renderMarkdownReport(detail.result)
               : format === 'llm'
                 ? renderLlmReport(detail.result)
-                : JSON.stringify(detail, null, 2);
+                : jsonBytes(detail);
 
         // The filename is built from the validated id alone, so nothing a
         // caller sends can shape the Content-Disposition header.

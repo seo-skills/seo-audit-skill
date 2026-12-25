@@ -167,7 +167,7 @@ export const sitemapDomainRule = defineRule({
 
     for (const url of sitemapUrls) {
       const hostname = getHostname(url);
-      if (hostname && !acceptableHostnames.has(hostname)) {
+      if (hostname && !acceptableHostnames.has(hostname) && !context.isInternalHost?.(hostname)) {
         invalidDomainUrls.push({ url, hostname });
       }
     }

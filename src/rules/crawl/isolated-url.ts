@@ -62,6 +62,8 @@ export const crawlIsolatedUrlRule = defineRule({
         isolatedPropagated.add(u);
       }
     }
+    // However long the chain from a sitemap page nothing links to
+    for (const u of site.unreached ?? []) isolatedPropagated.add(u);
 
     if (sources.has('entry') || url === site.entryUrl) {
       return pass('crawl-isolated-url', 'Crawl entry point', {

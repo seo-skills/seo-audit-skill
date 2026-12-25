@@ -41,8 +41,8 @@ export interface ImageBudget {
   budgetMs: number;
   /** When the run's own time limit ends (epoch ms); those requests stop there */
   deadline?: number;
-  /** Gap between two of those requests to one host, in ms */
-  hostDelayMs?: number;
+  /** Gap between two of those requests to one host, in ms; a function gives each host (with its port) its own */
+  hostDelayMs?: number | ((host: string) => number);
   signal?: AbortSignal;
 }
 
@@ -78,6 +78,9 @@ function split(images: ReadonlyArray<Pick<ImageInfo, 'src'>>, maxPerPage: number
   return { first: targets.slice(0, always), rest: targets.slice(always, maxPerPage), past: targets.slice(maxPerPage) };
 }
 
+const delayFor = ({ hostDelayMs = 0 }: Pick<ImageBudget, 'hostDelayMs'>, host: string): number =>
+  typeof hostDelayMs === 'function' ? hostDelayMs(host) : hostDelayMs;
+
 /** Requests one host gets at a time from {@link EarlyImageChecks}: the service's own per-host default */
 const EARLY_PER_HOST = 2;
 
@@ -85,6 +88,7 @@ const EARLY_PER_HOST = 2;
 const EARLY_GRACE_MS = 1000;
 
 interface EarlyHost {
+  name: string;
   /** Among the first of some page: asked first, and not spaced, as after a crawl */
   first: Set<string>;
   /** The others, to the number of pages showing them so far */
@@ -118,7 +122,7 @@ export class EarlyImageChecks {
     private readonly budget: Pick<ImageBudget, 'maxPerPage' | 'maxUrls' | 'hostDelayMs' | 'signal'>
   ) {}
 
-  /** Queue a page's images that are not on the site's own host */
+  /** Queue a page's images that are not on a host the crawl fetches pages from */
   add(images: ReadonlyArray<Pick<ImageInfo, 'src'>>): void {
     if (this.over.signal.aborted) return;
     const { first, rest } = split(images, this.budget.maxPerPage);
@@ -146,13 +150,13 @@ export class EarlyImageChecks {
     return this.results;
   }
 
-  /** The queue of a target's host; null for one already asked, or on the site's own host */
+  /** The queue of a target's host; null for one already asked, or on a host the crawl fetches pages from */
   private hostFor(target: string): EarlyHost | null {
-    if (this.seen.has(target) || this.service.isOwn(target)) return null;
+    if (this.seen.has(target) || this.service.isSite(target)) return null;
     const name = new URL(target).host;
     let host = this.hosts.get(name);
     if (!host) {
-      host = { first: new Set(), rest: new Map(), running: 0, slot: 0, rateLimited: false };
+      host = { name, first: new Set(), rest: new Map(), running: 0, slot: 0, rateLimited: false };
       this.hosts.set(name, host);
     }
     return host;
@@ -176,7 +180,7 @@ export class EarlyImageChecks {
     const stop = this.stop.signal;
     const turn = async (until: AbortSignal) => {
       const wait = host.slot - Date.now();
-      host.slot = Math.max(host.slot, Date.now()) + (this.budget.hostDelayMs ?? 0);
+      host.slot = Math.max(host.slot, Date.now()) + delayFor(this.budget, host.name);
       if (wait > 0) await waitUnlessAborted(wait, this.budget.signal, until);
     };
     while (!over.aborted && !this.budget.signal?.aborted && !host.rateLimited) {
@@ -349,7 +353,7 @@ async function askWithin(
       let slot = Date.now();
       const turn = async () => {
         const wait = slot - Date.now();
-        slot = Math.max(slot, Date.now()) + (budget.hostDelayMs ?? 0);
+        slot = Math.max(slot, Date.now()) + delayFor(budget, host);
         if (wait > 0) await waitUnlessAborted(wait, budget.signal, stop);
       };
       const asked: Array<Promise<void>> = [];

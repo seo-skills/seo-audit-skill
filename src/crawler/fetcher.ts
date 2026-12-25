@@ -415,13 +415,30 @@ function imageAltOf($: CheerioAPI, $el: Cheerio<Element>): string {
 }
 
 /**
+ * Whether a scheme is `http:` or `https:` with one letter missing, added or
+ * wrong: `ttps://`, `htps://`, `httpss://`. Other schemes (`sms:`, `ftp:`,
+ * `whatsapp:`) are two letters away or more.
+ */
+function isMistypedHttp(protocol: string): boolean {
+  const scheme = protocol.slice(0, -1);
+  if (scheme === 'http' || scheme === 'https') return false;
+  return ['http', 'https'].some((right) => {
+    if (Math.abs(right.length - scheme.length) > 1) return false;
+    let at = 0;
+    while (at < right.length && right[at] === scheme[at]) at++;
+    const [a, b] = [right.slice(at), scheme.slice(at)];
+    return a.slice(1) === b.slice(1) || a.slice(1) === b || a === b.slice(1);
+  });
+}
+
+/**
  * Extract links from parsed HTML
  * @param $ - Cheerio instance
  * @param baseUrl - What relative links resolve against: the final URL with `<base href>` applied
  * @param internalHosts - The hostnames a link must have to count as internal (see `createAuditContext`)
  * @returns Object with valid links and invalid links
  */
-function extractLinks($: CheerioAPI, baseUrl: string, internalHosts: ReadonlySet<string>): LinkExtractionResult {
+function extractLinks($: CheerioAPI, baseUrl: string, internalHosts: { has(hostname: string): boolean }): LinkExtractionResult {
   const links: LinkInfo[] = [];
   const invalidLinks: InvalidLinkInfo[] = [];
 
@@ -461,6 +478,12 @@ function extractLinks($: CheerioAPI, baseUrl: string, internalHosts: ReadonlySet
       // Resolve relative URLs
       const resolvedUrl = new URL(href, baseUrl);
       const normalizedHref = resolvedUrl.href;
+
+      // A browser cannot open it either, whatever host it names
+      if (isMistypedHttp(resolvedUrl.protocol)) {
+        invalidLinks.push({ href, reason: 'malformed', text });
+        return;
+      }
 
       // Determine if internal: against the site, not wherever <base> points
       const isInternal = internalHosts.has(resolvedUrl.hostname);
@@ -801,6 +824,8 @@ export interface AuditContextOptions {
    * URL that redirected elsewhere. Defaults to the final URL's hostname.
    */
   originHost?: string;
+  /** In a crawl that covers more hosts than that one: whether links to this hostname are internal */
+  isInternalHost?: (hostname: string) => boolean;
 }
 
 /** A URL's hostname, or '' when it does not parse */
@@ -851,7 +876,12 @@ export function createAuditContext(
   const internalHosts = new Set([originHost]);
   const servedHost = hostnameOf(finalUrl);
   if (servedHost && servedHost !== originHost && wwwTwins(servedHost, originHost)) internalHosts.add(servedHost);
-  const { links, invalidLinks } = extractLinks($, baseUrl, internalHosts);
+  const { isInternalHost } = options;
+  const { links, invalidLinks } = extractLinks(
+    $,
+    baseUrl,
+    isInternalHost ? { has: (host) => internalHosts.has(host) || isInternalHost(host) } : internalHosts
+  );
   const specialLinks = extractSpecialLinks($);
 
   return {
@@ -876,5 +906,6 @@ export function createAuditContext(
     // Only present when the caller asked fetchPage to track redirects; the
     // redirect rules treat its absence as unmeasured rather than "no hops".
     ...(redirectChain !== undefined && { redirectChain }),
+    ...(isInternalHost && { isInternalHost }),
   };
 }

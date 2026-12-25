@@ -104,16 +104,25 @@ function keyOf(field: GroupField, info: SitePageInfo): string | undefined {
   }
 }
 
+/**
+ * What stands for a crawl in a per-crawl memo. A crawl of several hosts gives
+ * each host its own view of one link graph; the graph's maps are shared, so
+ * work over the whole graph is done once and not once a host.
+ */
+export function crawlOf(site: SiteContext): object {
+  return site.pages ?? site;
+}
+
 /** Per-crawl memo: key → URLs, for each field and eligibility setting */
-const groupCache = new WeakMap<SiteContext, Map<string, Map<string, string[]>>>();
+const groupCache = new WeakMap<object, Map<string, Map<string, string[]>>>();
 
 function eligibilityKey(options: EligibilityOptions): string {
   return `${options.includePaginated ? 'p' : '-'}${options.includeNonIndexable ? 'n' : '-'}`;
 }
 
 function groupsFor(site: SiteContext, field: GroupField, options: EligibilityOptions): Map<string, string[]> {
-  let perSite = groupCache.get(site);
-  if (!perSite) groupCache.set(site, (perSite = new Map()));
+  let perSite = groupCache.get(crawlOf(site));
+  if (!perSite) groupCache.set(crawlOf(site), (perSite = new Map()));
   const cacheKey = `${field}:${eligibilityKey(options)}`;
   const cached = perSite.get(cacheKey);
   if (cached) return cached;
@@ -153,7 +162,7 @@ export function duplicatesOf(
   return group.filter((other) => other !== key);
 }
 
-const nearCache = new WeakMap<SiteContext, Map<string, NearDuplicateAnalysis>>();
+const nearCache = new WeakMap<object, Map<string, NearDuplicateAnalysis>>();
 
 /**
  * Near-duplicate pairs among eligible pages, computed once per crawl and
@@ -164,8 +173,8 @@ export function nearDuplicateAnalysis(
   options: EligibilityOptions,
   above: number
 ): NearDuplicateAnalysis {
-  let perSite = nearCache.get(site);
-  if (!perSite) nearCache.set(site, (perSite = new Map()));
+  let perSite = nearCache.get(crawlOf(site));
+  if (!perSite) nearCache.set(crawlOf(site), (perSite = new Map()));
   const cacheKey = `${eligibilityKey(options)}:${above}`;
   const cached = perSite.get(cacheKey);
   if (cached) return cached;

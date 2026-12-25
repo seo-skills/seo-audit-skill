@@ -111,7 +111,7 @@ afterEach(() => {
 });
 
 function crawl(maxPages = 10, options: AuditorOptions = {}): Promise<AuditResult> {
-  return new Auditor({ measureCwv: false, externalLinks: { enabled: false }, ...options }).auditWithCrawl(`${base}/`, maxPages, 2);
+  return new Auditor({ measureCwv: false, crawlSitemapUrls: false, externalLinks: { enabled: false }, ...options }).auditWithCrawl(`${base}/`, maxPages, 2);
 }
 
 const all = (result: AuditResult): RuleResult[] => allResults(result);
@@ -179,7 +179,7 @@ describe('sitemap URLs the crawl did not reach', () => {
   it('asks nothing in a single-page audit, or in a crawl with the checks turned off', async () => {
     sitemaps['/sitemap.xml'] = urlset(['/gone', '/elsewhere']);
 
-    const single = await new Auditor({ measureCwv: false, externalLinks: { enabled: false } }).audit(`${base}/`);
+    const single = await new Auditor({ measureCwv: false, crawlSitemapUrls: false, externalLinks: { enabled: false } }).audit(`${base}/`);
     expect(requestsFor('/gone')).toEqual([]);
     expect(single.run?.checkSitemapUrls).toBeUndefined();
 
@@ -204,7 +204,7 @@ describe('sitemap URLs the crawl did not reach', () => {
     // The first check is answered only once the limit has passed: it is
     // stopped there, and counts as not checked
     holdUntil = { path: '/slow/0', at: startedAt + limitMs + 200 };
-    const result = await new Auditor({ measureCwv: false, externalLinks: { enabled: false }, maxDurationMs: limitMs })
+    const result = await new Auditor({ measureCwv: false, crawlSitemapUrls: false, externalLinks: { enabled: false }, maxDurationMs: limitMs })
       .auditWithCrawl(`${base}/`, 10, 1);
 
     expect(result.crawledPages).toBe(2);
@@ -229,7 +229,7 @@ describe('sitemap URLs the crawl did not reach', () => {
     sitemaps['/sitemap.xml'] = urlset(['/s0', '/s1', '/s2']);
     const limitMs = 3000;
     const startedAt = Date.now();
-    const result = await new Auditor({ measureCwv: false, externalLinks: { enabled: false }, maxDurationMs: limitMs })
+    const result = await new Auditor({ measureCwv: false, crawlSitemapUrls: false, externalLinks: { enabled: false }, maxDurationMs: limitMs })
       .auditWithCrawl(`${base}/`, 10, 2);
 
     // No page starts after the limit, and the pages leave the checks room: a page
@@ -254,7 +254,7 @@ describe('sitemap URLs the crawl did not reach', () => {
     const startedAt = Date.now();
     let checksEndedAt = 0;
     const result = await new Auditor({
-      measureCwv: false,
+      measureCwv: false, crawlSitemapUrls: false,
       externalLinks: { enabled: false },
       maxDurationMs: limitMs,
       onStatusChecks: (progress) => {
@@ -471,7 +471,7 @@ describe('sitemap URLs the crawl did not reach', () => {
 
   it('runs through createAuditor().auditWithCrawl() with the checks on by default', async () => {
     sitemaps['/sitemap.xml'] = urlset(['/', '/gone']);
-    const result = await createAuditor({ measureCwv: false, externalLinks: { enabled: false } }).auditWithCrawl(`${base}/`, 5, 1);
+    const result = await createAuditor({ measureCwv: false, crawlSitemapUrls: false, externalLinks: { enabled: false } }).auditWithCrawl(`${base}/`, 5, 1);
     expect(requestsFor('/gone').length).toBeGreaterThan(0);
     expect(result.run?.checkSitemapUrls).toBe(true);
   }, 30000);

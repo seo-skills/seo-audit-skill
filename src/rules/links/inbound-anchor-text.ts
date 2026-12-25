@@ -1,3 +1,4 @@
+import { crawlOf } from '../../site/groups.js';
 import type { AuditContext, SiteContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 import { getInboundEdges, NEEDS_SITE_GRAPH_MESSAGE } from './inbound.js';
@@ -8,12 +9,12 @@ import { GENERIC_ALT_PATTERNS } from '../images/alt-quality.js';
 const MIN_SHARED = 3;
 
 /** Per crawl: `page + anchor` → how many addresses that page links with it */
-const targetsCache = new WeakMap<SiteContext, Map<string, number>>();
+const targetsCache = new WeakMap<object, Map<string, number>>();
 
 const anchorKey = (from: string, anchor: string): string => `${from}\n${anchor.trim().toLowerCase()}`;
 
 function targetsByAnchor(site: SiteContext): Map<string, number> {
-  const cached = targetsCache.get(site);
+  const cached = targetsCache.get(crawlOf(site));
   if (cached) return cached;
   const counts = new Map<string, number>();
   for (const edges of site.inboundEdgesByUrl?.values() ?? []) {
@@ -21,7 +22,7 @@ function targetsByAnchor(site: SiteContext): Map<string, number> {
       counts.set(key, (counts.get(key) ?? 0) + 1);
     }
   }
-  targetsCache.set(site, counts);
+  targetsCache.set(crawlOf(site), counts);
   return counts;
 }
 

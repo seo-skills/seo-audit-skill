@@ -58,7 +58,8 @@ import {
   externalLinksExtras,
   type ExternalLinksExtras,
 } from './site/external-links.js';
-import { MAX_RATE_LIMIT_RETRIES, applyRender, buildSitePageInfo, parseRetryAfter, rateLimitedMessage, type CrawlDelayNotice, type CrawlWaiting, type StatusCheckProgress, type PageRenderResult } from './crawler/crawler.js';
+import { MAX_RATE_LIMIT_RETRIES, applyRender, buildSitePageInfo, parseRetryAfter, rateLimitedMessage, type CrawlDelayNotice, type CrawlWaiting, type StatusCheckProgress, type PageRenderResult, type CrawledHost } from './crawler/crawler.js';
+import { CrawlScope } from './crawler/scope.js';
 import { notMeasured, resolveRuleOptions, defaultRuleOptions, RENDER_NOT_REQUESTED } from './rules/define-rule.js';
 import { openPage, releasePage } from './crawler/park.js';
 import { renderCoverage, renderProblem } from './render/time-limit.js';
@@ -245,6 +246,27 @@ export interface AuditorOptions {
    * Default true. A single-page audit never checks them.
    */
   checkSitemapUrls?: boolean;
+  /**
+   * In a crawl, fetch sitemap URLs no link led to as pages, with the page
+   * slots the linked pages left (`crawler.crawl_sitemap_urls`). The rest get
+   * the status check above, and with that off none is requested at all.
+   * Default true.
+   */
+  crawlSitemapUrls?: boolean;
+  /** Crawl every host under the start host's registrable domain (`crawler.include_subdomains`). Default false. */
+  includeSubdomains?: boolean;
+  /** Hosts to crawl besides (`crawler.hosts`); see `crawler/scope.ts` */
+  hosts?: string[];
+  /** Hosts to leave out (`crawler.exclude_hosts`); wins over the other two */
+  excludeHosts?: string[];
+  /** Most pages one host may take in a crawl of several (`crawler.max_pages_per_host`); 0, the default: `max_pages` alone limits it */
+  maxPagesPerHost?: number;
+  /**
+   * In a crawl that renders pages, also lay each one out at a phone's width
+   * and take the readings the phone layout rules need (`crawler.phone_layout`).
+   * Default false: it adds to every page's render.
+   */
+  phoneLayout?: boolean;
   /** Longest Retry-After honoured, in ms (`crawler.max_retry_after_ms`) */
   maxRetryAfterMs?: number;
   /**
@@ -354,6 +376,16 @@ const OPEN_PAGES_WAITING = 3;
  */
 type RulePhase = { kind: 'all' } | { kind: 'page'; left: Set<string> } | { kind: 'site'; left: ReadonlySet<string> };
 
+/** How many hosts of the domain left out of a crawl its coverage lists */
+const OUT_OF_SCOPE_SAMPLE = 20;
+
+/** What a crawl of several hosts knows about one: its own files, and the shared link graph seen from it */
+interface HostSite {
+  robots: RobotsSnapshot;
+  sitemap: SitemapFetchResult;
+  site: SiteContext;
+}
+
 /** Let the event loop answer what is waiting before more computing */
 const nextTurn = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
 
@@ -427,7 +459,7 @@ export class Auditor {
   /** The current run's custom checks */
   private custom = new CustomRunner({});
   /** What the images past each page's first 20 may take; see `prepareImages` */
-  private crawlLimits: { deadline?: number; hostDelayMs?: number } = {};
+  private crawlLimits: { deadline?: number; hostDelayMs?: number | ((host: string) => number) } = {};
   /** A crawl's image checks beside its page fetches, and the requests they made */
   private earlyImages?: EarlyImageChecks;
   private earlyImageRequests: RequestTally = { requests: 0 };
@@ -474,6 +506,12 @@ export class Auditor {
       perHostConcurrency: options.perHostConcurrency,
       respectCrawlDelay: options.respectCrawlDelay ?? true,
       checkSitemapUrls: options.checkSitemapUrls ?? true,
+      crawlSitemapUrls: options.crawlSitemapUrls ?? true,
+      includeSubdomains: options.includeSubdomains ?? false,
+      hosts: options.hosts ?? [],
+      excludeHosts: options.excludeHosts ?? [],
+      maxPagesPerHost: options.maxPagesPerHost ?? 0,
+      phoneLayout: options.phoneLayout ?? false,
       includePassed: options.includePassed ?? false,
       maxRetryAfterMs: options.maxRetryAfterMs ?? 120_000,
       maxDurationMs: options.maxDurationMs,
@@ -1090,6 +1128,7 @@ export class Auditor {
             // available" on every page of every crawl
             return await fetcher(pageUrl, this.options.timeout, {
               ...this.renderLimit(),
+              ...(this.options.phoneLayout && { phoneLayout: true }),
               ...(this.options.signal && { signal: this.options.signal }),
             });
           } catch (error) {
@@ -1098,6 +1137,20 @@ export class Auditor {
           }
         }
       : undefined;
+    const { includeSubdomains, hosts, excludeHosts } = this.options;
+    const scope = new CrawlScope({ includeSubdomains, hosts, excludeHosts });
+    if (scope.wide && this.urls) this.urls.internalHost = (hostname) => scope.includes(hostname);
+    // Each host's sitemaps, read once: before the crawl's last pages when it
+    // has slots left for them, else after it
+    const sitemaps = new Map<string, Promise<SitemapFetchResult>>();
+    const sitemapOf = ({ origin, robots }: Pick<CrawledHost, 'origin' | 'robots'>): Promise<SitemapFetchResult> => {
+      let reading = sitemaps.get(origin);
+      if (!reading) {
+        reading = this.fetchSitemap(origin, robots?.outcome === 'ok' ? robots.content : undefined);
+        sitemaps.set(origin, reading);
+      }
+      return reading;
+    };
     const crawler: Crawler = new Crawler({
       maxPages,
       concurrency,
@@ -1127,14 +1180,33 @@ export class Auditor {
         askImages(page);
         return early.ready(page, index);
       },
+      scope,
+      maxPagesPerHost: this.options.maxPagesPerHost,
+      ...(this.options.crawlSitemapUrls &&
+        this.options.checkSitemapUrls && {
+          sitemapPages: async (hosts: CrawledHost[]) => {
+            const urls: string[] = [];
+            for (const host of hosts) {
+              const plan = planSitemapChecks(
+                await sitemapOf(host),
+                Infinity,
+                (url) => crawler.mayRequest(url),
+                (url) => crawler.hasObserved(url)
+              );
+              urls.push(...plan.selected);
+            }
+            return urls;
+          },
+        }),
       ...(answers && {
         isAnswered: (pageUrl) => answers.has(pageUrl),
+        ...(answers.nextPage && { nextAnswered: () => answers.nextPage!() }),
         fetchPage: (pageUrl, timeout, options) => answers.page(pageUrl, () => fetchPage(pageUrl, timeout, options)),
       }),
       renderPage: render && (answers ? (pageUrl) => answers.render(pageUrl, () => render(pageUrl)) : render),
     });
 
-    const { crawledPages, landing, robots, sitemapData, site } = await this.phase('crawl', async () => {
+    const { crawledPages, landing, robots, sitemapData, site, hostSites } = await this.phase('crawl', async () => {
       // Crawl the site. The browser is closed whatever happens, including a
       // cancellation: a leaked Chromium outlives the process that started it.
       let crawledPages: CrawledPage[];
@@ -1155,15 +1227,34 @@ export class Auditor {
       const landing = crawler.getLanding();
       const origin = landing?.origin ?? new URL(url).origin;
       const robots = crawler.getRobotsSnapshot() ?? (await this.readRobots(origin, this.options.timeout));
-      const sitemapData = await this.fetchSitemap(origin, robots.outcome === 'ok' ? robots.content : undefined);
+      const sitemapData = await sitemapOf({ origin, robots });
 
       // Build the site graph once, then share it by reference with every page so
       // rules can answer cross-page questions (inbound links, click depth).
       const site = crawler.buildSiteContext();
       this.siteFiles = { robots, sitemap: sitemapData };
-      markSitemapDiscoverySources(site, sitemapData);
-      await this.checkSitemapOnlyUrls(crawler, site, sitemapData, sitemapCap);
-      return { crawledPages, landing, robots, sitemapData, site };
+      if (!scope.wide) {
+        markSitemapDiscoverySources(site, sitemapData);
+        await this.checkSitemapOnlyUrls(crawler, site, sitemapData, sitemapCap);
+        return { crawledPages, landing, robots, sitemapData, site, hostSites: undefined };
+      }
+      // Every host with its own robots.txt, sitemap and sitemap checks. The
+      // link graph is one: a host's view of the crawl shares all of it
+      const hostSites = new Map<string, HostSite>();
+      for (const host of crawler.crawledHosts()) {
+        const own = host.origin === origin;
+        const read = own ? robots : (host.robots ?? (await this.readRobots(host.origin, this.options.timeout)));
+        const sitemap = await sitemapOf({ origin: host.origin, robots: read });
+        markSitemapDiscoverySources(site, sitemap);
+        hostSites.set(host.host, { robots: read, sitemap, site: own ? site : { ...site, origin: host.origin } });
+      }
+      let left = sitemapCap;
+      let waiting = hostSites.size;
+      for (const { site: view, sitemap } of hostSites.values()) {
+        await this.checkSitemapOnlyUrls(crawler, view, sitemap, Math.ceil(left / waiting--));
+        left -= view.sitemapChecks?.checked ?? 0;
+      }
+      return { crawledPages, landing, robots, sitemapData, site, hostSites };
     }, trace).catch(stopEarly);
 
     // A URL that redirected off the crawl's host landed on another site's
@@ -1173,14 +1264,15 @@ export class Auditor {
     // Enrich each crawled page context with shared data
     for (const crawledPage of onSite) {
       if (crawledPage.context) {
-        this.applyRobots(crawledPage.context, robots);
-        crawledPage.context.site = site;
+        const own = hostSites?.get(crawler.siteOf(crawledPage)?.host ?? '');
+        this.applyRobots(crawledPage.context, own?.robots ?? robots);
+        crawledPage.context.site = own?.site ?? site;
         crawledPage.context.urls = this.urls;
         crawledPage.context.now = this.runStartedAt;
         if (this.options.signal) {
           crawledPage.context.signal = this.options.signal;
         }
-        this.applySitemapData(crawledPage.context, sitemapData);
+        this.applySitemapData(crawledPage.context, own?.sitemap ?? sitemapData);
       }
     }
 
@@ -1189,9 +1281,12 @@ export class Auditor {
     const start = onSite.find((page) => site.normalize(page.url) === site.entryUrl && !page.error && !page.redirectLoop);
 
     // The images are spaced like the pages were, a Crawl-delay included
+    const { hosts: crawledHosts, crawlDelay } = crawler.getReport();
+    const startDelayMs = Math.max(this.options.perHostDelayMs, crawlDelay?.delayMs ?? 0);
+    const hostDelays = new Map(crawledHosts?.map(({ host, crawlDelayMs = 0 }) => [host, Math.max(this.options.perHostDelayMs, crawlDelayMs)]));
     this.crawlLimits = {
       ...(deadline !== undefined && { deadline }),
-      hostDelayMs: Math.max(this.options.perHostDelayMs, crawler.getReport().crawlDelay?.delayMs ?? 0),
+      hostDelayMs: crawledHosts ? (host) => hostDelays.get(host) ?? startDelayMs : startDelayMs,
     };
 
     // The rest of the rules, now that the whole site is known
@@ -1252,13 +1347,13 @@ export class Auditor {
         formChecks: report.formChecks ?? 0,
         formChecksEligible: report.formChecksEligible,
       }),
-      ...(site.sitemapChecks?.enabled &&
-        site.sitemapChecks.eligible > 0 && {
-          sitemapEligible: site.sitemapChecks.eligible,
-          sitemapChecked: site.sitemapChecks.checked,
-          sitemapCap: site.sitemapChecks.cap,
-          sitemapNotChecked: site.sitemapChecks.notChecked,
-        }),
+      ...sitemapCoverage(hostSites ? [...hostSites.values()].map((host) => host.site) : [site], sitemapCap),
+      ...((report.sitemapPages ?? 0) > 0 && { sitemapPages: report.sitemapPages }),
+      ...(report.hosts && { hosts: report.hosts }),
+      ...((report.outOfScope?.length ?? 0) > 0 && {
+        outOfScopeHosts: report.outOfScope!.length,
+        outOfScope: report.outOfScope!.slice(0, OUT_OF_SCOPE_SAMPLE),
+      }),
     };
     const built = buildAuditResult(
       stripUserinfo(url),
@@ -1407,7 +1502,7 @@ export class Auditor {
   ): Promise<void> {
     throwIfAborted(this.options.signal);
     const { context } = page;
-    const robots = crawler.getRobotsSnapshot();
+    const robots = crawler.siteOf(page)?.robots ?? crawler.getRobotsSnapshot();
     // Every robots rule reads the run's one reading: without it the page waits
     if (!robots) {
       releasePage(context);
@@ -1874,7 +1969,18 @@ export class Auditor {
       ...(this.changedRuleOptions() && { ruleOptions: this.changedRuleOptions() }),
       timeout: this.options.timeout,
       // A crawl's only: a single page never checks sitemap URLs
-      ...(crawl && { checkSitemapUrls: this.options.checkSitemapUrls }),
+      ...(crawl && {
+        checkSitemapUrls: this.options.checkSitemapUrls,
+        crawlSitemapUrls: this.options.crawlSitemapUrls && this.options.checkSitemapUrls,
+        // Recorded when set: absent is a crawl of the start host alone
+        ...(this.options.includeSubdomains && { includeSubdomains: true }),
+        ...(this.options.hosts.length > 0 && { hosts: this.options.hosts }),
+        ...((this.options.includeSubdomains || this.options.hosts.length > 0) && {
+          ...(this.options.excludeHosts.length > 0 && { excludeHosts: this.options.excludeHosts }),
+          ...(this.options.maxPagesPerHost > 0 && { maxPagesPerHost: this.options.maxPagesPerHost }),
+        }),
+        ...(this.options.phoneLayout && this.options.measureCwv && { phoneLayout: true }),
+      }),
     };
   }
 
@@ -1906,6 +2012,17 @@ function crawlPhases(phases: Partial<CrawlPhases>): CrawlPhases {
     scoring: phases.scoring ?? none,
     pageRules: phases.pageRules ? { ...phases.pageRules, ms: Math.round(phases.pageRules.ms) } : none,
   };
+}
+
+/** The sitemap status checks of a crawl, over every host it covered */
+function sitemapCoverage(
+  sites: SiteContext[],
+  cap: number
+): Pick<AuditCoverage, 'sitemapEligible' | 'sitemapChecked' | 'sitemapCap' | 'sitemapNotChecked'> {
+  const checks = sites.flatMap(({ sitemapChecks }) => (sitemapChecks?.enabled ? [sitemapChecks] : []));
+  const sum = (field: 'eligible' | 'checked' | 'notChecked') => checks.reduce((total, check) => total + check[field], 0);
+  if (sum('eligible') === 0) return {};
+  return { sitemapEligible: sum('eligible'), sitemapChecked: sum('checked'), sitemapCap: cap, sitemapNotChecked: sum('notChecked') };
 }
 
 /**

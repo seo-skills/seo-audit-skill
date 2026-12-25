@@ -190,6 +190,11 @@ export class UrlService {
   private readonly perHost: number;
   private readonly maxRetryAfterMs: number;
   private readonly backoffBaseMs: number;
+  /**
+   * Hosts a crawl covers besides the audited one. Their answers are the
+   * site's own: never kept for another run, and never called external.
+   */
+  internalHost: ((hostname: string) => boolean) | undefined;
   /** Network requests sent, HEAD and GET counted separately */
   requestCount = 0;
   /**
@@ -217,9 +222,16 @@ export class UrlService {
     this.closed = true;
   }
 
-  /** Whether a URL is on a different host from the audited site */
+  /** Whether a URL is on a different host from the audited site, and on none the crawl covers */
   isExternal(url: string): boolean {
-    return this.siteHost !== null && new URL(url).hostname !== this.siteHost;
+    if (this.siteHost === null) return false;
+    const { hostname } = new URL(url);
+    return hostname !== this.siteHost && this.internalHost?.(hostname) !== true;
+  }
+
+  /** Whether a URL is the site's: {@link isOwn}, or on another host the crawl covers */
+  isSite(url: string): boolean {
+    return this.isOwn(url) || this.internalHost?.(new URL(url).hostname) === true;
   }
 
   /** Whether a URL is on the audited site's host, or its `www.` form or bare name */
@@ -278,11 +290,13 @@ export class UrlService {
    * page: does http lead to https, do www. and the bare name lead to one
    * host. On the audited site it is the audited URL's own path under the
    * scheme and host of `url`, so every page of a crawl asks one question and
-   * reads one answer, and a single-page audit asks about its page. A URL of
-   * another site is returned as it is.
+   * reads one answer, and a single-page audit asks about its page. Another
+   * host the crawl covers is asked at its root. A URL of another site is
+   * returned as it is.
    */
   originUrl(url: string): string {
-    if (!this.options.siteUrl || !this.isOwn(url)) return url;
+    if (!this.options.siteUrl) return url;
+    if (!this.isOwn(url)) return this.isSite(url) ? `${new URL(url).origin}/` : url;
     const site = new URL(this.options.siteUrl);
     const asked = new URL(url);
     return `${asked.origin}${site.pathname}${site.search}`;

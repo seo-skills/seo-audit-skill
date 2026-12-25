@@ -622,6 +622,13 @@ export interface SiteContext {
   sitemapStatusByUrl?: Map<string, UrlObservation>;
   /** How the sitemap-only checks went; absent when the run did not plan any */
   sitemapChecks?: SitemapCheckSummary;
+  /**
+   * Pages of the crawl no link leads to from the start page, by key: crawled
+   * because the sitemap lists them, or because such a page links to them.
+   * Absent when there are none. A rule that asks whether a page is linked
+   * must not take its place in `pages`, or a link from one of these, for a yes.
+   */
+  unreached?: ReadonlySet<string>;
 }
 
 /**
@@ -854,6 +861,11 @@ export interface AuditContext {
   /** The run's one robots.txt reading, shared by every page (see `RobotsSnapshot`) */
   robotsTxt?: RobotsSnapshot;
   /**
+   * In a crawl that covers several hosts: whether links to a hostname are
+   * internal. Absent otherwise, when internal means the page's own host.
+   */
+  isInternalHost?: (hostname: string) => boolean;
+  /**
    * Audited as a staging site: a blocking robots.txt and noindex are
    * intended there. Absent on production runs.
    */
@@ -920,8 +932,8 @@ export interface AuditContext {
   /**
    * Probe results from the mobile render, by probe id: the desktop render's
    * probes plus the phone-layout ones (`fontSizes`, `contentWidth`,
-   * `tapTargets`; see `render/phone-layout.ts`). Absent when no mobile render
-   * ran, which is every crawl page and every desktop-app run.
+   * `tapTargets`; see `render/phone-layout.ts`). On a crawl page rendered
+   * with `phone_layout`, the phone-layout ones alone. Absent otherwise.
    */
   mobileProbes?: Record<string, unknown>;
 
@@ -1350,6 +1362,18 @@ export interface AuditRunOptions {
    * which is what every crawl stored before the option existed did.
    */
   checkSitemapUrls?: boolean;
+  /** A crawl fetched sitemap URLs no link led to as pages (`crawl_sitemap_urls`); absent reads as false */
+  crawlSitemapUrls?: boolean;
+  /** A crawl covered every host under the start host's domain; absent reads as false, like the four below */
+  includeSubdomains?: boolean;
+  /** Other hosts a crawl was told to cover (`crawler.hosts`) */
+  hosts?: string[];
+  /** Hosts a crawl of several was told to leave out */
+  excludeHosts?: string[];
+  /** Most pages one host of a crawl of several could take */
+  maxPagesPerHost?: number;
+  /** Rendered pages were also laid out at a phone's width (`phone_layout`) */
+  phoneLayout?: boolean;
 }
 
 /**
@@ -1449,6 +1473,41 @@ export interface AuditCoverage {
   renderTimeLimited?: number;
   /** The first 50 of them, in crawl order, with what went wrong */
   notRenderedSample?: Array<{ url: string; problem: string }>;
+  /**
+   * Pages of `pages` no link leads to, crawled because the sitemap lists
+   * them (or because such a page links to them); `sitemapEligible` counts
+   * the listed URLs that were left. Absent when there are none.
+   */
+  sitemapPages?: number;
+  /**
+   * The hosts a crawl of more than one covered, most pages first: every host
+   * requested, and those named in `crawler.hosts` that no page led to (0
+   * pages). Absent when the crawl kept to its start host.
+   */
+  hosts?: Array<{
+    /** With its port when that is not the scheme's own */
+    host: string;
+    /** URLs of `pages` that belong to it: served by it, or asked of it when nothing answered */
+    pages: number;
+    /** The Crawl-delay its robots.txt asked for, as applied */
+    crawlDelayMs?: number;
+    /** Its robots.txt could not be read: it was crawled as if there were none */
+    robotsTxtProblem?: string;
+    /** URLs found on it and not requested: it had used its `max_pages_per_host` */
+    notCrawled?: number;
+  }>;
+  /** Hosts of the start host's domain that pages link to and the crawl did not cover, the first 20 by linking pages */
+  outOfScope?: Array<{
+    host: string;
+    /** Crawled pages that link to it */
+    pages: number;
+    /** Links to it on those pages */
+    links: number;
+    /** Left out by `crawler.exclude_hosts` */
+    excluded?: boolean;
+  }>;
+  /** How many such hosts there were */
+  outOfScopeHosts?: number;
   /** Requested URL to the URL that served it, for pages that were redirected */
   finalUrls?: Record<string, string>;
 }

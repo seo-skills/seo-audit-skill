@@ -1,3 +1,4 @@
+import { crawlOf } from '../../site/groups.js';
 import type { AuditContext, SiteContext, SitePageInfo } from '../../types.js';
 import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
 
@@ -69,7 +70,7 @@ export function lookupPage(site: SiteContext, url: string): SitePageInfo | undef
 }
 
 /** Per crawl and source: how many annotation targets were found and crawled */
-const annotationCounts = new WeakMap<SiteContext, Map<string, { found: number; crawled: number }>>();
+const annotationCounts = new WeakMap<object, Map<string, { found: number; crawled: number }>>();
 
 /**
  * How many URLs the crawl found as targets of `source` annotations
@@ -82,10 +83,10 @@ export function annotationTargets(
 ): { found: number; crawled: number } | undefined {
   const discovery = site.discoverySourceByUrl;
   if (!discovery) return undefined;
-  let counts = annotationCounts.get(site);
+  let counts = annotationCounts.get(crawlOf(site));
   if (!counts) {
     counts = new Map();
-    annotationCounts.set(site, counts);
+    annotationCounts.set(crawlOf(site), counts);
   }
   let entry = counts.get(source);
   if (!entry) {

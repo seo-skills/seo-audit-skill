@@ -8,16 +8,16 @@ const SAMPLE_LIMIT = 8;
  * Whether an href points at the same host as the page.
  * Relative URLs are internal. Fragments, mailto, tel, and javascript are not links.
  */
-function isInternalHref(href: string, baseUrl: string, pageUrl: string): boolean {
+function isInternalHref(href: string, context: AuditContext): boolean {
   const trimmed = href.trim();
   if (!trimmed || trimmed.startsWith('#') || trimmed.startsWith('?')) return false;
   if (/^(?:mailto|tel|javascript|data):/i.test(trimmed)) return false;
 
   try {
-    const page = new URL(pageUrl);
-    const target = new URL(trimmed, baseUrl);
+    const page = new URL(finalUrlOf(context));
+    const target = new URL(trimmed, baseUrlOf(context));
     if (target.protocol !== 'http:' && target.protocol !== 'https:') return false;
-    return target.hostname === page.hostname;
+    return target.hostname === page.hostname || context.isInternalHost?.(target.hostname) === true;
   } catch {
     return false;
   }
@@ -43,7 +43,7 @@ export const nofollowInternalRule = defineRule({
       const rel = (node.attr('rel') || '').toLowerCase().split(/\s+/);
       if (!rel.includes('nofollow')) return;
       const href = node.attr('href') || '';
-      if (!isInternalHref(href, baseUrlOf(context), finalUrlOf(context))) return;
+      if (!isInternalHref(href, context)) return;
       if (found.length >= SAMPLE_LIMIT) return;
       found.push({ href, text: node.text().replace(/\s+/g, ' ').trim().slice(0, 80) });
     });

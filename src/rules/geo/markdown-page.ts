@@ -1,3 +1,4 @@
+import { crawlOf } from '../../site/groups.js';
 import type { AuditContext, RuleOptionValues, SiteContext } from '../../types.js';
 import { defineRule, notMeasured, pass, readRuleOptions, warn } from '../define-rule.js';
 import { looksLikeHtml, probeOnce } from './probe.js';
@@ -26,7 +27,7 @@ function isRoot(url: string): boolean {
 }
 
 /** Per crawl: the page keys one `max_pages` asks about */
-const samples = new WeakMap<SiteContext, Map<number, Set<string>>>();
+const samples = new WeakMap<object, Map<number, Set<string>>>();
 
 /**
  * The pages of a crawl this check asks: at most `maxPages`, fewest clicks
@@ -34,8 +35,8 @@ const samples = new WeakMap<SiteContext, Map<number, Set<string>>>();
  * pages whatever order they were fetched or scored in.
  */
 function sampleOf(site: SiteContext, maxPages: number): Set<string> {
-  let perSite = samples.get(site);
-  if (!perSite) samples.set(site, (perSite = new Map()));
+  let perSite = samples.get(crawlOf(site));
+  if (!perSite) samples.set(crawlOf(site), (perSite = new Map()));
   let sample = perSite.get(maxPages);
   if (!sample) {
     const depth = (key: string) => site.depthByUrl.get(key) ?? Infinity;

@@ -1,7 +1,6 @@
 import { isArticlePage } from './page-kind.js';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
-import type { CheerioAPI } from 'cheerio';
 import { extractMainContent, countWords, NON_CONTENT_SELECTOR } from './utils/text-extractor.js';
 import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
 
@@ -20,7 +19,7 @@ const MIN_WORDS_FOR_CHECK = 100; // Skip check for very short content
  * Too many links = potential link spam or poor user experience.
  */
 /** http(s) links outside the elements extractMainContent drops */
-function contentLinks($: CheerioAPI, pageUrl: string, baseUrl: string): Array<{ isInternal: boolean }> {
+function contentLinks({ $, isInternalHost }: AuditContext, pageUrl: string, baseUrl: string): Array<{ isInternal: boolean }> {
   const host = new URL(pageUrl).hostname;
   const found: Array<{ isInternal: boolean }> = [];
   $('body a[href]').each((_, el) => {
@@ -28,7 +27,7 @@ function contentLinks($: CheerioAPI, pageUrl: string, baseUrl: string): Array<{ 
     try {
       const target = new URL($(el).attr('href') ?? '', baseUrl);
       if (target.protocol !== 'http:' && target.protocol !== 'https:') return;
-      found.push({ isInternal: target.hostname === host });
+      found.push({ isInternal: target.hostname === host || isInternalHost?.(target.hostname) === true });
     } catch {
       // Malformed href: not a link a reader can follow
     }
@@ -57,7 +56,7 @@ export const articleLinksRule = defineRule({
         `Content too short for link density check (${wordCount} words)`,
         {
           wordCount,
-          linkCount: contentLinks($, finalUrlOf(context), baseUrlOf(context)).length,
+          linkCount: contentLinks(context, finalUrlOf(context), baseUrlOf(context)).length,
           skipped: true,
           reason: `Minimum ${MIN_WORDS_FOR_CHECK} words required for meaningful link density analysis`,
         }
@@ -67,7 +66,7 @@ export const articleLinksRule = defineRule({
     // Count links in the same scope as the words: dividing every link on the
     // page (navigation, sidebar, footer) by main-content words reported 41.64
     // per 100 on developer.mozilla.org, where the content has 5.99.
-    const links = contentLinks($, finalUrlOf(context), baseUrlOf(context));
+    const links = contentLinks(context, finalUrlOf(context), baseUrlOf(context));
     const totalLinks = links.length;
     const internalLinks = links.filter((l) => l.isInternal).length;
     const externalLinks = totalLinks - internalLinks;

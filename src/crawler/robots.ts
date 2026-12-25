@@ -260,6 +260,11 @@ export interface RobotsSnapshot {
   problem?: string;
 }
 
+/** Where an origin keeps its robots.txt */
+export function robotsUrl(origin: string): string {
+  return `${origin}/robots.txt`;
+}
+
 /** Options for {@link loadRobotsSnapshot} */
 export interface RobotsLoadOptions {
   /** Per request, in ms, body included (default 10 s) */

@@ -107,6 +107,8 @@ function crawl(maxPages = 10, concurrency = 2, rendered?: string[]): Promise<Aud
   return new Auditor({
     measureCwv: rendered !== undefined,
     externalLinks: { enabled: false },
+    // The sitemap is then read after these checks, which is where `crawlLog` cuts
+    crawlSitemapUrls: false,
     ...(rendered && {
       browserFetcher: async (url: string) => {
         rendered.push(url);

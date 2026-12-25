@@ -6,7 +6,7 @@ import { summarizeSchemaNodes } from '../rules/schema/utils.js';
 import { pageKindFrom } from '../rules/content/page-kind.js';
 import { countWords, extractMainContent } from '../rules/content/utils/text-extractor.js';
 import { UrlFilter, baseUrlOf, stripUserinfo, type UrlFilterOptions } from './url-filter.js';
-import { RobotsMatcher, loadRobotsSnapshot, robotsMatcherFor, type RobotsSnapshot } from './robots.js';
+import { RobotsMatcher, loadRobotsSnapshot, robotsMatcherFor, robotsUrl, type RobotsSnapshot } from './robots.js';
 import { getUserAgent } from './user-agent.js';
 import { DOCUMENT_TITLE } from '../rules/document-title.js';
 import { netFetch } from '../net/fetch.js';
@@ -21,6 +21,8 @@ import type { RenderProblem } from '../render/time-limit.js';
 import { mainContentHash } from '../site/stable-text.js';
 import { parkPage } from './park.js';
 import { OldGenerationWatch, processOldGenerationLimit } from './heap.js';
+import { Frontier } from './frontier.js';
+import { CrawlScope, bareHost } from './scope.js';
 
 /**
  * Progress callback for reporting crawl status
@@ -70,6 +72,8 @@ export interface PageRenderResult {
   resourceLedger?: ResourceLedger;
   /** Render probe results by id */
   probes?: Record<string, unknown>;
+  /** The phone-layout probes' results, when the render was asked for them */
+  mobileProbes?: Record<string, unknown>;
   /** How much of each script and stylesheet the load used */
   coverage?: CodeCoverage;
   /** Why there is no render, when it did not finish; the rest is then empty */
@@ -90,6 +94,7 @@ export function applyRender(context: AuditContext, render: PageRenderResult): vo
   if (render.assets) context.assets = render.assets;
   if (render.resourceLedger) context.resourceLedger = render.resourceLedger;
   if (render.probes) context.probes = render.probes;
+  if (render.mobileProbes) context.mobileProbes = render.mobileProbes;
   if (render.coverage) context.coverage = render.coverage;
   if (render.problem) context.renderProblem = render.problem;
 }
@@ -203,6 +208,56 @@ export interface CrawlerOptions {
    * checks.
    */
   urlService?: UrlService;
+  /**
+   * Which hosts the crawl covers. Default: the one it settles on. A wider
+   * scope gives each host its own robots.txt, Crawl-delay and request
+   * spacing, and shares `maxPages` between them.
+   */
+  scope?: CrawlScope;
+  /** With a wider scope, the most pages one host may take (`crawler.max_pages_per_host`); 0 or absent: no limit of its own */
+  maxPagesPerHost?: number;
+  /**
+   * Asked once the pages found by links are done and page slots are left:
+   * sitemap URLs to fetch as pages, best first. `hosts` are the hosts crawled
+   * so far; it is asked again when their pages led to new ones. URLs the
+   * crawl knows already, or may not request, are skipped here.
+   */
+  sitemapPages?: (hosts: CrawledHost[]) => Promise<string[]>;
+  /** The page a continued run got next the first time, when it has one left; see `isAnswered` */
+  nextAnswered?: () => string | undefined;
+}
+
+/** One host of a crawl, with the robots.txt that governs it */
+export interface CrawledHost {
+  /** As in a URL: with its port when that is not the scheme's own */
+  host: string;
+  origin: string;
+  /** Null when robots.txt was not read (a crawl that ignores it) */
+  robots: RobotsSnapshot | null;
+}
+
+/** A host's part in a crawl that covers several, for its coverage */
+export interface CrawlHostReport {
+  host: string;
+  /** Results on this host: pages it served, and URLs of it that failed */
+  pages: number;
+  /** The Crawl-delay applied to it, in milliseconds */
+  crawlDelayMs?: number;
+  /** Its robots.txt could not be read, so it was crawled as if there were none */
+  robotsTxtProblem?: string;
+  /** URLs found on it and not requested because it had used its `max_pages_per_host` */
+  notCrawled?: number;
+}
+
+/** A host under the start host's registrable domain that pages link to and the crawl did not cover */
+export interface OutOfScopeHost {
+  host: string;
+  /** Crawled pages with a link to it */
+  pages: number;
+  /** Links to it on those pages */
+  links: number;
+  /** Left out by `exclude_hosts`, so including subdomains would not add it */
+  excluded?: boolean;
 }
 
 /**
@@ -226,14 +281,6 @@ export interface CrawlLanding {
   adopted: boolean;
   /** Said when the start URL redirected off the origin and the crawl did not follow */
   warning?: string;
-}
-
-/**
- * A host name without its `www.` and its trailing dot (`example.com.`, the
- * fully qualified form): a name and its `www.` form are one site to a crawl
- */
-function bareHost(hostname: string): string {
-  return hostname.toLowerCase().replace(/\.$/, '').replace(/^www\./, '');
 }
 
 /**
@@ -404,7 +451,25 @@ export interface CrawlReport {
   formChecks?: number;
   /** How many such forms there were */
   formChecksEligible?: number;
+  /** Every host covered, most pages first; only with a scope wider than one host */
+  hosts?: CrawlHostReport[];
+  /** Hosts of the same registrable domain that were linked and not covered, most linking pages first */
+  outOfScope?: OutOfScopeHost[];
+  /** Pages found only through the sitemap, or through a page that was */
+  sitemapPages?: number;
 }
+
+/** What the crawl knows about one host of a wider scope */
+interface HostSite {
+  origin: string;
+  robots: RobotsSnapshot | null;
+  matcher: RobotsMatcher | null;
+  /** Settles once robots.txt was read */
+  ready: Promise<void>;
+}
+
+/** A wait longer than this is not reserved in advance: the worker looks again, as another host may be ready sooner. A turn reserved far off holds up every host, since requests start in the order they were reserved */
+const LOOK_AGAIN_AFTER_MS = 50;
 
 /** How many robots-blocked URLs a report lists */
 export const ROBOTS_BLOCKED_SAMPLE = 50;
@@ -423,6 +488,10 @@ interface HostState {
   consecutiveFailures: number;
   /** Given up: no further requests */
   abandoned: boolean;
+  /** Page slots this host has taken */
+  pages: number;
+  /** Its robots.txt Crawl-delay, in a crawl of several hosts; the start host's is `Crawler.crawlDelayMs` */
+  crawlDelayMs: number;
   inFlight: number;
   rateLimitedPages: number;
   lastRetryAfterS: number | null;
@@ -488,7 +557,7 @@ export class Crawler {
   /** Page keys known to the crawl: queued, fetched, or the start page's landing */
   private visited: Set<string> = new Set();
   /** Forms to fetch for content, one per new page key, in the order found */
-  private queue: string[] = [];
+  private queue: Frontier;
   /**
    * Another linked form of a key whose result was an error page or no page.
    * Taken before the queue, and without a page slot: the key already has one.
@@ -518,7 +587,6 @@ export class Crawler {
   private discoverySourceByUrl: Map<string, Set<DiscoverySource>> = new Map();
   /** Normalised entry URL, the root of the depth measurement */
   private entryUrl = '';
-  private hostname: string = '';
   private options: CrawlerOptions;
   private results: CrawledPage[] = [];
   /** Each fetched page's record for the site graph, taken before it was parked */
@@ -543,6 +611,15 @@ export class Crawler {
   private landing: CrawlLanding | null = null;
   /** Robots-blocked link targets already counted */
   private robotsBlockedSeen = new Set<string>();
+  private readonly scope: CrawlScope;
+  /** The hosts of a wider scope requested so far, by host */
+  private sites = new Map<string, HostSite>();
+  /** Page keys no link from the start page leads to: found in the sitemap, or on such a page */
+  private unreached = new Set<string>();
+  /** Forms queued from the sitemap: left unfetched, they are its status checks' again */
+  private fromSitemap = new Set<string>();
+  /** Hosts of the same domain the crawl does not cover, with the pages and links that name them */
+  private outOfScope = new Map<string, { pages: number; links: number }>();
   private hosts = new Map<string, HostState>();
   /** Requests made per URL, for the rate-limit retry budget */
   private attempts = new Map<string, number>();
@@ -602,6 +679,8 @@ export class Crawler {
         extraDelayMs: 0,
         consecutiveFailures: 0,
         abandoned: false,
+        pages: 0,
+        crawlDelayMs: 0,
         inFlight: 0,
         rateLimitedPages: 0,
         lastRetryAfterS: null,
@@ -641,10 +720,28 @@ export class Crawler {
       urlService: options.urlService,
       reservedChecks: options.reservedChecks,
       heapStopRatio: options.heapStopRatio ?? HEAP_STOP_RATIO,
+      maxPagesPerHost: options.maxPagesPerHost,
+      sitemapPages: options.sitemapPages,
+      nextAnswered: options.nextAnswered,
     };
+    this.scope = options.scope ?? new CrawlScope();
+    this.queue = this.newQueue();
 
     // Initialize URL filter with provided options
     this.urlFilter = new UrlFilter(options.urlFilter);
+  }
+
+  /** The crawl's own hostname, which its scope starts from */
+  private get hostname(): string {
+    return this.scope.start;
+  }
+
+  private set hostname(hostname: string) {
+    this.scope.settle(hostname);
+  }
+
+  private newQueue(): Frontier {
+    return this.scope.wide ? new Frontier((url) => this.hostOf(url)) : new Frontier();
   }
 
   /**
@@ -672,28 +769,112 @@ export class Crawler {
       this.recordDiscoverySource(landedKey, 'entry');
     }
 
-    // A crawler that ignores robots.txt and was handed no reader has no use
-    // for the file; an audit always hands one, since its rules read it
-    if (!this.options.loadRobots && !this.options.respectRobots) return;
-    const load =
-      this.options.loadRobots ??
-      ((siteUrl: string) =>
-        loadRobotsSnapshot(siteUrl, {
-          timeoutMs: this.options.timeout,
-          ...(this.options.signal && { signal: this.options.signal }),
-          ...(this.options.maxRetryAfterMs !== undefined && { maxRetryAfterMs: this.options.maxRetryAfterMs }),
-          ...(this.options.backoffBaseMs !== undefined && { backoffBaseMs: this.options.backoffBaseMs }),
-          onWait: (waitMs, status) =>
-            this.options.onWaiting?.({ host: new URL(siteUrl).host, waitMs, reason: 'rate-limited', status }),
-        }));
-    this.robotsSnapshot = await load(origin);
+    if (!this.readsRobots()) {
+      this.sites.set(this.hostOf(origin), { origin, robots: null, matcher: null, ready: Promise.resolve() });
+      return;
+    }
+    this.robotsSnapshot = await this.readRobots(origin);
     this.robots = this.options.respectRobots ? robotsMatcherFor(this.robotsSnapshot, getUserAgent()) : null;
+    this.sites.set(this.hostOf(origin), { origin, robots: this.robotsSnapshot, matcher: this.robots, ready: Promise.resolve() });
     this.applyCrawlDelay(origin);
     // The start page was requested before the delay was known: the next
     // request to this host still waits the delay out after it
     const host = new URL(origin).host;
     const hostDelay = Math.max(this.options.perHostDelayMs ?? 0, this.crawlDelayMs);
     if (hostDelay > 0) this.nextHostSlot.set(host, Math.max(this.nextHostSlot.get(host) ?? 0, Date.now() + hostDelay));
+  }
+
+  /**
+   * A crawler that ignores robots.txt and was handed no reader has no use
+   * for the file; an audit always hands one, since its rules read it
+   */
+  private readsRobots(): boolean {
+    return this.options.loadRobots !== undefined || this.options.respectRobots === true;
+  }
+
+  private readRobots(origin: string): Promise<RobotsSnapshot> {
+    if (this.options.loadRobots) return this.options.loadRobots(origin);
+    return loadRobotsSnapshot(origin, {
+      timeoutMs: this.options.timeout,
+      ...(this.options.signal && { signal: this.options.signal }),
+      ...(this.options.maxRetryAfterMs !== undefined && { maxRetryAfterMs: this.options.maxRetryAfterMs }),
+      ...(this.options.backoffBaseMs !== undefined && { backoffBaseMs: this.options.backoffBaseMs }),
+      onWait: (waitMs, status) => this.options.onWaiting?.({ host: new URL(origin).host, waitMs, reason: 'rate-limited', status }),
+    });
+  }
+
+  /**
+   * Get ready to request `url`'s host for the first time: read its own
+   * robots.txt, in that host's turn, and note its Crawl-delay. Asked once a
+   * host; later callers wait for the same reading.
+   */
+  private prepareHost(url: string): Promise<void> {
+    const host = this.hostOf(url);
+    let site = this.sites.get(host);
+    if (!site) {
+      const { origin } = new URL(url);
+      const added: HostSite = { origin, robots: null, matcher: null, ready: Promise.resolve() };
+      this.sites.set(host, added);
+      if (this.readsRobots()) {
+        added.ready = (async () => {
+          await this.waitForTurn(robotsUrl(origin));
+          added.robots = await this.readRobots(origin);
+          if (this.options.respectRobots) added.matcher = robotsMatcherFor(added.robots, getUserAgent());
+          const delay = added.matcher?.crawlDelaySeconds;
+          const state = this.hostState(host);
+          if (this.options.respectCrawlDelay && delay !== undefined && delay > 0) {
+            state.crawlDelayMs = Math.min(Math.round(delay * 1000), MAX_CRAWL_DELAY_MS);
+          }
+          // The host's next request keeps its distance from this one
+          const gap = Math.max(this.options.perHostDelayMs ?? 0, state.crawlDelayMs);
+          if (gap > 0) this.nextHostSlot.set(host, Math.max(this.nextHostSlot.get(host) ?? 0, Date.now() + gap));
+        })();
+        // Whoever waits for it hears of a failure; nobody else has to
+        added.ready.catch(() => {});
+      }
+      site = added;
+    }
+    return site.ready;
+  }
+
+  /**
+   * A host first linked as `http:` answers on `https:`: its robots.txt was
+   * read through that same redirect, so it is the https origin's from here on
+   */
+  private settleHostOrigin(landed: string): void {
+    const site = this.sites.get(this.hostOf(landed));
+    const { origin } = new URL(landed);
+    if (!site || site.origin === origin || !origin.startsWith('https:')) return;
+    site.origin = origin;
+    if (site.robots) site.robots = { ...site.robots, origin, url: robotsUrl(origin) };
+  }
+
+  /** The robots.txt rules for a URL: its own host's; null when there are none to obey */
+  private matcherFor(url: string): RobotsMatcher | null {
+    if (!this.scope.wide) return this.robots;
+    return this.sites.get(this.hostOf(url))?.matcher ?? null;
+  }
+
+  /** The host of a wider scope a page belongs to: the one that served it, or, for a page nothing served, the one asked */
+  private hostOfPage(page: Pick<CrawledPage, 'url' | 'context'>): string {
+    const served = this.hostOf(page.context?.finalUrl ?? page.url);
+    return this.sites.has(served) ? served : this.hostOf(page.url);
+  }
+
+  /**
+   * The host a page belongs to, with the robots.txt that governs it. Null
+   * for a crawl of one host, whose pages all read {@link getRobotsSnapshot}.
+   */
+  siteOf(page: Pick<CrawledPage, 'url' | 'context'>): CrawledHost | null {
+    if (!this.scope.wide) return null;
+    const host = this.hostOfPage(page);
+    const site = this.sites.get(host);
+    return site ? { host, origin: site.origin, robots: site.robots } : null;
+  }
+
+  /** The hosts requested so far, the start host first */
+  crawledHosts(): CrawledHost[] {
+    return [...this.sites].map(([host, { origin, robots }]) => ({ host, origin, robots }));
   }
 
   /**
@@ -710,7 +891,11 @@ export class Crawler {
   ): Promise<CrawledPage[]> {
     // Reset state
     this.visited.clear();
-    this.queue = [];
+    this.queue = this.newQueue();
+    this.sites.clear();
+    this.unreached.clear();
+    this.fromSitemap.clear();
+    this.outOfScope.clear();
     this.depthByUrl.clear();
     this.discoverySourceByUrl.clear();
     this.results = [];
@@ -769,6 +954,7 @@ export class Crawler {
 
     // Process queue with concurrency control
     await this.processQueue();
+    await this.crawlSitemapPages();
 
     // The other forms audited pages were linked in, asked what they answer
     await this.checkOtherForms();
@@ -776,6 +962,33 @@ export class Crawler {
     this.finishReport();
     this.reportProgress('', true);
     return this.results;
+  }
+
+  /**
+   * Spend the page slots the links left on sitemap URLs nothing links to.
+   *
+   * Such a page keeps no depth, and is noted as unreached: the rules that ask
+   * whether links lead to a page still answer that none does. A URL that gets
+   * no slot, or whose turn the time limit takes, is left for the status check
+   * the sitemap's URLs get anyway.
+   */
+  private async crawlSitemapPages(): Promise<void> {
+    const list = this.options.sitemapPages;
+    if (!list) return;
+    while (this.results.length < this.options.maxPages && !this.report.stoppedByDeadline && !this.report.stoppedByMemory) {
+      let queued = 0;
+      for (const url of await list(this.crawledHosts())) {
+        if (this.hasObserved(url) || !this.mayRequest(url) || this.isNonHtmlResource(url)) continue;
+        const form = this.urlFilter.requestForm(url);
+        const key = this.normalizeUrl(form);
+        if (this.visited.has(key)) continue;
+        this.fromSitemap.add(form);
+        this.queueForm(form, key, undefined);
+        queued++;
+      }
+      if (queued === 0) return;
+      await this.processQueue();
+    }
   }
 
   /**
@@ -818,14 +1031,27 @@ export class Crawler {
     const offHost = this.results.filter((page) => page.offHost);
     this.report.offHost = offHost.length;
     this.report.offHostSample = offHost.slice(0, OFF_HOST_SAMPLE).map((page) => stripUserinfo(page.url));
-    const left = [...this.queue, ...this.annotated.filter((entry) => !this.visited.has(entry.key)).map((entry) => entry.form)];
+    // A sitemap URL without a page slot is still status-checked: no gap
+    const waiting = [...this.queue].filter((form) => !this.fromSitemap.has(form));
+    const heldBack = new Map<string, number>();
+    const left = [...waiting, ...this.annotated.filter((entry) => !this.visited.has(entry.key)).map((entry) => entry.form)].filter((form) => {
+      if (!this.atHostLimit(form)) return true;
+      const host = this.hostOf(form);
+      heldBack.set(host, (heldBack.get(host) ?? 0) + 1);
+      return false;
+    });
     for (const url of left) {
       if (this.report.stoppedByDeadline || this.report.stoppedByMemory || this.hosts.get(this.hostOf(url))?.abandoned) {
         this.report.notFetched.push(url);
       }
     }
     if (this.results.length >= this.options.maxPages) this.report.pastLimit = left.length;
-    this.queue = [];
+    if (this.scope.wide) this.report.hosts = this.hostReports(heldBack);
+    this.report.outOfScope = [...this.outOfScope]
+      .map(([host, seen]) => ({ host, ...seen, ...(this.scope.isExcluded(host) && { excluded: true }) }))
+      .sort((a, b) => b.pages - a.pages || b.links - a.links || a.host.localeCompare(b.host));
+    this.report.sitemapPages = this.results.filter((page) => this.unreached.has(this.normalizeUrl(page.url))).length;
+    this.queue = this.newQueue();
     this.annotated = [];
     // Coverage is measured against what the crawl would have fetched: no more
     // than the pages its budget had left, however many links were queued
@@ -837,6 +1063,37 @@ export class Crawler {
       }
       if (state.abandoned) this.report.abandonedHosts.push(host);
     }
+  }
+
+  /** What each covered host gave, the hosts named in `hosts` that no page led to included */
+  private hostReports(heldBack: ReadonlyMap<string, number>): CrawlHostReport[] {
+    const pages = new Map<string, number>([...this.sites.keys()].map((host) => [host, 0]));
+    for (const page of this.results) {
+      if (page.offHost) continue;
+      const host = this.hostOfPage(page);
+      pages.set(host, (pages.get(host) ?? 0) + 1);
+    }
+    const seen = new Set([...pages.keys()].map((host) => new URL(`http://${host}`).hostname));
+    for (const name of this.scope.named) if (!seen.has(name) && this.scope.includes(name)) pages.set(name, 0);
+    return [...pages]
+      .map(([host, count]) => {
+        const delay = host === this.hostOf(this.landing?.origin ?? '') ? this.crawlDelayMs : (this.hosts.get(host)?.crawlDelayMs ?? 0);
+        const robots = this.sites.get(host)?.robots;
+        return {
+          host,
+          pages: count,
+          ...(delay > 0 && { crawlDelayMs: delay }),
+          ...(robots?.outcome === 'error' && { robotsTxtProblem: robots.problem ?? `HTTP ${robots.status}` }),
+          ...(heldBack.has(host) && { notCrawled: heldBack.get(host)! }),
+        };
+      })
+      .sort((a, b) => b.pages - a.pages);
+  }
+
+  /** Whether a URL's host has used the pages one host may take */
+  private atHostLimit(url: string): boolean {
+    const limit = this.options.maxPagesPerHost;
+    return this.scope.wide && !!limit && this.hostState(this.hostOf(url)).pages >= limit;
   }
 
   /**
@@ -895,6 +1152,7 @@ export class Crawler {
       // that may queue links (or another form of a page that failed)
       const next = this.getNextUrl();
       if (next) {
+        if (this.scope.wide && this.landing && !(await this.admit(next))) continue;
         // A Crawl-delay or per-host delay can carry the wait into the share
         // kept for the status checks: the page goes back and the crawl stops
         // A page answered without a request takes no turn
@@ -907,9 +1165,48 @@ export class Crawler {
         continue;
       }
 
+      // Every host with a page left is waiting out a delay
+      const waitMs = this.soonestPageMs();
+      if (waitMs !== null) {
+        const deadline = this.options.deadline;
+        if (this.activeCount === 0 && deadline !== undefined && Date.now() + waitMs >= deadline - this.checksReserveMs()) {
+          this.report.stoppedByDeadline = true;
+          break;
+        }
+        await this.waitForProgress(waitMs);
+        continue;
+      }
+
       if (this.activeCount === 0) break;
       await this.waitForProgress();
     }
+  }
+
+  /**
+   * Whether a page taken from the queue may be requested, once its host's
+   * robots.txt is known. A link found before that file was read is judged
+   * here, and gives its page slot back when the file keeps it out, or puts
+   * the host's next request too far off to reserve.
+   */
+  private async admit(next: { url: string; isNew: boolean }): Promise<boolean> {
+    await this.prepareHost(next.url);
+    const matcher = this.matcherFor(next.url);
+    if (!next.isNew) return true;
+    if (!matcher || matcher.isAllowed(next.url)) {
+      // The robots.txt just read may ask for a long delay: reserving that turn
+      // now would hold every other host behind it (see `takePage`)
+      if (this.options.isAnswered?.(next.url) || this.earliestStart(next.url) - Date.now() <= LOOK_AGAIN_AFTER_MS) return true;
+      this.release(next);
+      this.queue.unshift(next.url);
+      return false;
+    }
+    this.noteRobotsBlocked(next.url);
+    this.release(next);
+    const key = this.normalizeUrl(next.url);
+    this.depthByUrl.delete(key);
+    this.unreached.delete(key);
+    this.notifyProgress();
+    return false;
   }
 
   /**
@@ -940,12 +1237,21 @@ export class Crawler {
 
   /** Return a page taken from the queue unfetched, as `processUrl` releases one it fetched */
   private putBack(next: { url: string; isNew: boolean }): void {
-    this.activeCount--;
-    if (next.isNew) this.newInFlight--;
-    this.linkInFlight.delete(next.url);
-    this.hostState(this.hostOf(next.url)).inFlight--;
+    this.release(next);
     (next.isNew ? this.queue : this.retryQueue).unshift(next.url);
     this.notifyProgress();
+  }
+
+  /** Give back what taking a page from the queue took */
+  private release(next: { url: string; isNew: boolean }): void {
+    const state = this.hostState(this.hostOf(next.url));
+    this.activeCount--;
+    if (next.isNew) {
+      this.newInFlight--;
+      state.pages--;
+    }
+    this.linkInFlight.delete(next.url);
+    state.inFlight--;
   }
 
   /**
@@ -964,16 +1270,20 @@ export class Crawler {
     return this.heapWatch.read() >= room && this.heapWatch.live() >= room;
   }
 
-  /** Resolve when a page finishes (and may have queued links) or the run is cancelled */
-  private waitForProgress(): Promise<void> {
+  /** Resolve when a page finishes (and may have queued links), the run is cancelled, or after `ms` */
+  private waitForProgress(ms?: number): Promise<void> {
     return new Promise((resolve) => {
       const signal = this.options.signal;
-      const onAbort = () => resolve();
-      this.progressWaiters.push(() => {
-        signal?.removeEventListener('abort', onAbort);
+      let timer: NodeJS.Timeout | undefined;
+      const wake = () => {
+        clearTimeout(timer);
+        signal?.removeEventListener('abort', wake);
+        this.progressWaiters = this.progressWaiters.filter((waiter) => waiter !== wake);
         resolve();
-      });
-      signal?.addEventListener('abort', onAbort, { once: true });
+      };
+      this.progressWaiters.push(wake);
+      signal?.addEventListener('abort', wake, { once: true });
+      if (ms !== undefined) timer = setTimeout(wake, ms);
     });
   }
 
@@ -989,7 +1299,7 @@ export class Crawler {
    * page slot) or another form of a key that already has a result.
    */
   private getNextUrl(): { url: string; isNew: boolean } | null {
-    const retry = this.takeFrom(this.retryQueue, false);
+    const retry = this.takeRetry();
     if (retry) return { url: retry, isNew: false };
 
     // Check max pages
@@ -998,12 +1308,79 @@ export class Crawler {
     }
 
     this.releaseAnnotated();
-    const url = this.takeFrom(this.queue, true);
+    const url = this.takePage();
     if (!url) return null;
     this.newInFlight++;
+    this.hostState(this.hostOf(url)).pages++;
     const depth = this.linkDepth.get(url);
     if (depth !== undefined) this.linkInFlight.set(url, depth);
     return { url, isNew: true };
+  }
+
+  /**
+   * Take the next page off the queue: the first in line whose host has room,
+   * or, with a wider scope, the front of the host that is next (see
+   * {@link nextHost}).
+   */
+  private takePage(): string | null {
+    if (!this.scope.wide) {
+      const limit = this.options.perHostConcurrency ?? Infinity;
+      for (;;) {
+        const url = this.queue.takeFirst((candidate) => {
+          const state = this.hostState(this.hostOf(candidate));
+          return state.abandoned || state.inFlight < limit;
+        });
+        if (url === undefined) return null;
+        if (!this.hostState(this.hostOf(url)).abandoned) return this.claim(url);
+        if (!this.fromSitemap.has(url)) this.report.notFetched.push(url);
+      }
+    }
+    const next = this.nextHost();
+    if (!next || next.startsAt - Date.now() > LOOK_AGAIN_AFTER_MS) return null;
+    return this.claim(this.queue.take(next.host)!);
+  }
+
+  private claim(url: string): string {
+    this.hostState(this.hostOf(url)).inFlight++;
+    this.activeCount++;
+    return url;
+  }
+
+  /**
+   * Which host of a wider scope the next page comes from: the one whose
+   * delays let it start soonest, so no host waits behind another's; then the
+   * page fewest clicks from the start, then the host with fewest pages so
+   * far, then the page found first. Null when none has a page to start.
+   */
+  private nextHost(): { host: string; startsAt: number } | null {
+    const limit = this.options.perHostConcurrency ?? Infinity;
+    const expected = this.options.nextAnswered?.();
+    let best: { host: string; rank: number[] } | null = null;
+    for (const { lane: host, next } of this.queue.fronts()) {
+      const state = this.hostState(host);
+      if (state.abandoned) {
+        this.report.notFetched.push(...this.queue.drop(host).filter((url) => !this.fromSitemap.has(url)));
+        continue;
+      }
+      if (state.inFlight >= limit || this.atHostLimit(next.url)) continue;
+      if (next.url === expected) return { host, startsAt: 0 };
+      const rank = [
+        this.options.isAnswered?.(next.url) ? 0 : this.earliestStart(next.url),
+        this.linkDepth.get(next.url) ?? Infinity,
+        state.pages,
+        next.order,
+      ];
+      const at = best ? rank.findIndex((value, index) => value !== best!.rank[index]) : 0;
+      if (!best || (at !== -1 && rank[at]! < best.rank[at]!)) best = { host, rank };
+    }
+    return best && { host: best.host, startsAt: best.rank[0]! };
+  }
+
+  /** How long until some host of a wider scope can start a page; null when nothing waits on a delay alone */
+  private soonestPageMs(): number | null {
+    if (!this.scope.wide || this.results.length + this.newInFlight >= this.options.maxPages) return null;
+    const next = this.nextHost();
+    return next && Math.max(1, next.startsAt - Date.now());
   }
 
   /**
@@ -1020,6 +1397,7 @@ export class Crawler {
     let floor = Infinity;
     for (const depth of this.linkInFlight.values()) floor = Math.min(floor, depth);
     for (const form of this.queue) {
+      if (this.options.maxPagesPerHost && this.atHostLimit(form)) continue;
       if (floor <= shallowest) return;
       const depth = this.linkDepth.get(form);
       if (depth !== undefined && depth < floor) floor = depth;
@@ -1042,33 +1420,24 @@ export class Crawler {
       this.depthByUrl.set(entry.key, entry.depth);
       this.outcomes.addForm(entry.key, entry.form);
       this.outcomes.queue(entry.key, entry.form);
-      const at = this.queue.findIndex((form) => (this.depthByUrl.get(this.normalizeUrl(form)) ?? 0) > entry.depth);
-      this.queue.splice(at === -1 ? this.queue.length : at, 0, entry.form);
+      this.queue.insertBefore(entry.form, (form) => (this.depthByUrl.get(this.normalizeUrl(form)) ?? 0) > entry.depth);
     }
     this.annotated = waiting;
   }
 
   /**
-   * The first URL of `list` whose host is not given up and has room under the
-   * per-host limit, taken off the list. URLs of a given-up host are dropped;
-   * from the page queue they are set aside as not fetched.
+   * The first URL of the retry queue whose host is not given up and has room
+   * under the per-host limit, taken off it. URLs of a given-up host are dropped.
    */
-  private takeFrom(list: string[], reportGivenUp: boolean): string | null {
+  private takeRetry(): string | null {
     const limit = this.options.perHostConcurrency ?? Infinity;
-    for (let index = 0; index < list.length; index++) {
-      const candidate = list[index];
+    for (let index = 0; index < this.retryQueue.length; index++) {
+      const candidate = this.retryQueue[index]!;
       const state = this.hostState(this.hostOf(candidate));
-      if (state.abandoned) {
-        list.splice(index, 1);
-        if (reportGivenUp) this.report.notFetched.push(candidate);
-        index--;
-        continue;
-      }
-      if (state.inFlight >= limit) continue;
-      list.splice(index, 1);
-      state.inFlight++;
-      this.activeCount++;
-      return candidate;
+      if (!state.abandoned && state.inFlight >= limit) continue;
+      this.retryQueue.splice(index, 1);
+      if (!state.abandoned) return this.claim(candidate);
+      index--;
     }
     return null;
   }
@@ -1178,6 +1547,8 @@ export class Crawler {
         if (attempt <= MAX_RATE_LIMIT_RETRIES) {
           this.backOff(host, fetchResult.statusCode, fetchResult.headers['retry-after'], attempt);
           (isNew ? this.queue : this.retryQueue).unshift(url);
+          // Its slot is taken again with it
+          if (isNew) this.hostState(host).pages--;
           this.outcomes.requeue(key);
           return;
         }
@@ -1219,7 +1590,7 @@ export class Crawler {
       // read for links. The host's `www.` form and bare name are the same
       // site, as for the start URL. The start page decides the crawl's host
       // instead (see crawlLanding), so it is never one.
-      if (!isEntry && !this.isSameSite(landed)) {
+      if (!isEntry && !this.isSameSite(landed) && !(this.scope.wide && this.covers(landed))) {
         this.observeFetch(url, fetchResult, fetchResult.statusCode);
         const context = this.createEmptyContext(url);
         context.statusCode = fetchResult.statusCode;
@@ -1230,6 +1601,13 @@ export class Crawler {
         this.settle(key, { url, context, offHost: true }, ok, fetchResult.statusCode >= 400);
         this.recordRedirectDiscovery(context);
         return;
+      }
+
+      // The page is the host's that served it, which a redirect may have
+      // reached first: that host's robots.txt is read before anything uses it
+      if (this.scope.wide && this.covers(landed)) {
+        await this.prepareHost(landed);
+        this.settleHostOrigin(landed);
       }
 
       // Render in a browser if a renderer was provided: the form fetched,
@@ -1246,7 +1624,10 @@ export class Crawler {
 
       // Create audit context. Internal means the crawl's host, which is not
       // the page's own when the start URL redirected off the site.
-      const context = createAuditContext(url, fetchResult, render?.cwv ?? {}, { originHost: this.hostname });
+      const context = createAuditContext(url, fetchResult, render?.cwv ?? {}, {
+        originHost: this.hostname,
+        ...(this.scope.wide && { isInternalHost: this.isInternalHost }),
+      });
       if (this.options.signal) {
         context.signal = this.options.signal;
       }
@@ -1400,11 +1781,14 @@ export class Crawler {
       return false;
     }
     const origin = this.landing?.origin ?? (this.entryUrl ? new URL(this.entryUrl).origin : null);
-    if (parsed.origin !== origin) return false;
+    if (this.scope.wide) {
+      // The same test, against the host's own origin
+      if (this.sites.get(parsed.host)?.origin !== parsed.origin || !this.scope.includes(parsed.hostname)) return false;
+    } else if (parsed.origin !== origin) return false;
     // A listed URL carrying credentials is not sent them
     if (parsed.username || parsed.password) return false;
     if (!this.urlFilter.shouldCrawl(this.normalizeUrl(url))) return false;
-    return !this.robots || this.robots.isAllowed(url);
+    return this.matcherFor(url)?.isAllowed(url) ?? true;
   }
 
   /** Whether the crawl already knows what this exact URL answered first */
@@ -1440,7 +1824,25 @@ export class Crawler {
     if (!service) return { observed, notChecked: urls.length, givenUp: 0 };
     const deadline = options.deadline ?? this.options.deadline;
     const stop = deadline === undefined ? undefined : AbortSignal.timeout(Math.max(0, deadline - Date.now()));
+    // With several hosts, whichever may be asked soonest goes next: one with a
+    // long Crawl-delay does not hold up the others' checks
+    const byHost = this.scope.wide ? new Frontier((url) => this.hostOf(url)) : null;
+    if (byHost) for (const url of urls) byHost.push(url);
     let next = 0;
+    const takeNext = async (): Promise<string> => {
+      if (!byHost) return urls[next - 1]!;
+      for (;;) {
+        const [soonest] = byHost
+          .fronts()
+          .map(({ lane, next: { url } }) => ({ lane, startsAt: this.hostState(lane).abandoned ? 0 : this.earliestStart(url) }))
+          .sort((a, b) => a.startsAt - b.startsAt);
+        const waitMs = soonest!.startsAt - Date.now();
+        if (waitMs <= LOOK_AGAIN_AFTER_MS || stop?.aborted) return byHost.take(soonest!.lane)!;
+        // Each worker has one URL to its name, so a front is always left
+        await this.sleep(waitMs - LOOK_AGAIN_AFTER_MS / 2, stop);
+        throwIfAborted(this.options.signal);
+      }
+    };
     let notChecked = 0;
     let givenUp = 0;
     const outOfTime = () => deadline !== undefined && Date.now() >= deadline;
@@ -1459,7 +1861,8 @@ export class Crawler {
           next = urls.length;
           return;
         }
-        const url = urls[next++];
+        next++;
+        const url = await takeNext();
         if (this.hostState(this.hostOf(url)).abandoned) {
           givenUp++;
           continue;
@@ -1560,7 +1963,7 @@ export class Crawler {
 
         const to = keyOf(link.href);
         if (to === from) continue;
-        if (!this.isSameDomain(to)) continue;
+        if (!this.covers(to)) continue;
 
         targets.add(to);
         let inbound = inboundLinksByUrl.get(to);
@@ -1586,6 +1989,9 @@ export class Crawler {
       outboundLinksByUrl.set(from, targets);
     }
 
+    if (this.scope.wide) this.shortenDepths(inboundEdgesByUrl);
+    const unreached = this.unreachedKeys(inboundLinksByUrl);
+
     return {
       entryUrl: startKey,
       ...(this.landing && { origin: this.landing.origin }),
@@ -1599,7 +2005,59 @@ export class Crawler {
       redirectTargetByUrl,
       formStatus: this.formStatus,
       normalize: keyOf,
+      ...(unreached.size > 0 && { unreached }),
     };
+  }
+
+  /**
+   * The page keys no crawled page the links lead to links to. A sitemap page
+   * that such a page does link to (with a nofollow link, which the crawl does
+   * not follow) is reached, and so is what it links to.
+   */
+  private unreachedKeys(inbound: ReadonlyMap<string, ReadonlySet<string>>): Set<string> {
+    const unreached = new Set(this.unreached);
+    for (let changed = unreached.size > 0; changed; ) {
+      changed = false;
+      for (const key of unreached) {
+        for (const from of inbound.get(key) ?? []) {
+          if (unreached.has(from)) continue;
+          unreached.delete(key);
+          changed = true;
+          break;
+        }
+      }
+    }
+    return unreached;
+  }
+
+  /**
+   * Hosts take turns by their delays, not by depth, so a page may be found
+   * first over a longer way. Once every link is known, each page's depth is
+   * the shortest one along followed links.
+   */
+  private shortenDepths(edges: ReadonlyMap<string, readonly InboundEdge[]>): void {
+    const outbound = new Map<string, string[]>();
+    for (const [to, inbound] of edges) {
+      if (!this.depthByUrl.has(to)) continue;
+      for (const { from, nofollow } of inbound) {
+        if (nofollow || !this.depthByUrl.has(from)) continue;
+        const targets = outbound.get(from);
+        if (targets) targets.push(to);
+        else outbound.set(from, [to]);
+      }
+    }
+    const levels: string[][] = [];
+    for (const [key, depth] of this.depthByUrl) (levels[depth] ??= []).push(key);
+    for (let depth = 0; depth < levels.length; depth++) {
+      for (const from of levels[depth] ?? []) {
+        if (this.depthByUrl.get(from) !== depth) continue;
+        for (const to of outbound.get(from) ?? []) {
+          if (this.depthByUrl.get(to)! <= depth + 1) continue;
+          this.depthByUrl.set(to, depth + 1);
+          (levels[depth + 1] ??= []).push(to);
+        }
+      }
+    }
   }
 
   /**
@@ -1612,7 +2070,8 @@ export class Crawler {
     if (taken) return taken;
     // Best-effort: the matcher exists only when respectRobots is on, so
     // "unknown" is reported as false.
-    return buildSitePageInfo(page, this.robots ? !this.robots.isAllowed(page.url) : false);
+    const matcher = this.matcherFor(page.url);
+    return buildSitePageInfo(page, matcher ? !matcher.isAllowed(page.url) : false);
   }
 
   /** What the crawl recorded about a page it returned (`SiteContext.pages` holds the same) */
@@ -1641,7 +2100,9 @@ export class Crawler {
    */
   private mayFetch(form: string, key: string): boolean {
     if (!this.urlFilter.shouldCrawl(key)) return false;
-    if (this.robots && !this.robots.isAllowed(form)) {
+    // On a host whose robots.txt is not read yet, `admit` judges it later
+    const matcher = this.matcherFor(form);
+    if (matcher && !matcher.isAllowed(form)) {
       this.noteRobotsBlocked(form);
       return false;
     }
@@ -1651,17 +2112,22 @@ export class Crawler {
   /**
    * Note a linked form the crawl may fetch. A new page key is queued with
    * this form; a key already known keeps the form for its status check, and
-   * a key whose result was an error page fetches it next.
+   * a key whose result was an error page fetches it next. No `depth` means
+   * no link leads there from the start page.
    */
-  private queueForm(form: string, key: string, depth: number): void {
+  private queueForm(form: string, key: string, depth: number | undefined): void {
     const isNewForm = this.outcomes.addForm(key, form);
     if (!this.visited.has(key)) {
       this.visited.add(key);
       // Depth is recorded on first discovery only: the queue is FIFO and a
       // key is queued at most once, so this is its shortest path
-      this.depthByUrl.set(key, depth);
+      if (depth !== undefined) {
+        this.depthByUrl.set(key, depth);
+        this.linkDepth.set(form, depth);
+      } else {
+        this.unreached.add(key);
+      }
       this.queue.push(form);
-      this.linkDepth.set(form, depth);
       this.outcomes.queue(key, form);
       return;
     }
@@ -1675,11 +2141,13 @@ export class Crawler {
    * Discover and queue new URLs from page links
    */
   private discoverUrls(context: AuditContext): void {
-    const parentDepth = this.depthByUrl.get(this.normalizeUrl(context.url)) ?? 0;
+    const parentDepth = this.depthOfPage(context);
+    const elsewhere = new Set<string>();
 
     for (const link of context.links) {
       // Only follow internal links
       if (!link.isInternal) {
+        this.noteOutOfScope(link.href, elsewhere);
         continue;
       }
 
@@ -1687,8 +2155,9 @@ export class Crawler {
       const form = this.urlFilter.requestForm(link.href);
       const normalizedUrl = this.normalizeUrl(form);
 
-      // Verify same hostname (double-check)
-      if (!this.isSameDomain(normalizedUrl)) {
+      // A page of a covered host: `ttps://example.com/` names the host and
+      // is still no page to fetch
+      if (!this.covers(normalizedUrl)) {
         continue;
       }
 
@@ -1712,8 +2181,38 @@ export class Crawler {
         continue;
       }
 
-      this.queueForm(form, normalizedUrl, parentDepth + 1);
+      this.queueForm(form, normalizedUrl, parentDepth === undefined ? undefined : parentDepth + 1);
     }
+  }
+
+  /** The depth links on this page count from; undefined on a page no link leads to */
+  private depthOfPage(context: AuditContext): number | undefined {
+    const key = this.normalizeUrl(context.url);
+    return this.unreached.has(key) ? undefined : (this.depthByUrl.get(key) ?? 0);
+  }
+
+  /**
+   * Count a link to another host of the start host's domain, which the crawl
+   * does not cover. `onPage` holds the hosts this page has named already.
+   */
+  private noteOutOfScope(href: string, onPage: Set<string>): void {
+    const domain = this.scope.domain;
+    // Most external links do not hold the name at all, and need no parsing
+    if (domain === null || !href.includes(domain)) return;
+    let target: URL;
+    try {
+      target = new URL(href);
+    } catch {
+      return;
+    }
+    if (target.protocol !== 'http:' && target.protocol !== 'https:') return;
+    const host = target.hostname;
+    if (!this.scope.underDomain(host) || this.scope.includes(host) || bareHost(host) === bareHost(this.hostname)) return;
+    let seen = this.outOfScope.get(host);
+    if (!seen) this.outOfScope.set(host, (seen = { pages: 0, links: 0 }));
+    seen.links++;
+    if (!onPage.has(host)) seen.pages++;
+    onPage.add(host);
   }
 
   /**
@@ -1734,7 +2233,7 @@ export class Crawler {
     if (canonicalHref !== undefined) {
       try {
         const canonicalUrl = new URL(canonicalHref, baseUrlOf(context)).href;
-        if (this.isHttpSameDomain(canonicalUrl) && !this.isNonHtmlResource(canonicalUrl)) {
+        if (this.covers(canonicalUrl) && !this.isNonHtmlResource(canonicalUrl)) {
           const form = this.urlFilter.requestForm(canonicalUrl);
           const normalizedCanonical = this.normalizeUrl(form);
           this.recordDiscoverySource(normalizedCanonical, 'canonical');
@@ -1742,7 +2241,7 @@ export class Crawler {
           if (this.mayFetch(form, normalizedCanonical)) {
             // A canonical declares page equivalence, so the target sits at the
             // same click distance as the page that points at it.
-            this.queueForm(form, normalizedCanonical, this.depthByUrl.get(this.normalizeUrl(context.url)) ?? 0);
+            this.queueForm(form, normalizedCanonical, this.depthOfPage(context));
           }
         }
       } catch {
@@ -1763,7 +2262,7 @@ export class Crawler {
   private recordRedirectDiscovery(context: AuditContext): void {
     if (!context.redirectChain) return;
     for (const hop of context.redirectChain.slice(1)) {
-      if (!this.isHttpSameDomain(hop.url)) continue;
+      if (!this.covers(hop.url)) continue;
       this.recordDiscoverySource(this.normalizeUrl(hop.url), 'redirect');
     }
   }
@@ -1776,7 +2275,7 @@ export class Crawler {
    * robots.txt apply as to a link.
    */
   private discoverAnnotated(context: AuditContext): void {
-    const parentDepth = this.depthByUrl.get(this.normalizeUrl(context.url)) ?? 0;
+    const parentDepth = this.depthOfPage(context);
     const base = baseUrlOf(context);
     context.$('link[rel][href]').each((_, el) => {
       const element = context.$(el);
@@ -1794,27 +2293,29 @@ export class Crawler {
       } catch {
         return;
       }
-      if (!this.isHttpSameDomain(url) || this.isNonHtmlResource(url)) return;
+      if (!this.covers(url) || this.isNonHtmlResource(url)) return;
       const form = this.urlFilter.requestForm(url);
       const key = this.normalizeUrl(form);
       this.recordDiscoverySource(key, source);
       if (this.visited.has(key) || this.annotatedKeys.has(key)) return;
       if (!this.mayFetch(form, key)) return;
+      // From a page no link leads to: by now every link's page has had its turn
+      if (parentDepth === undefined) return this.queueForm(form, key, undefined);
       this.annotatedKeys.add(key);
       this.annotated.push({ form, key, depth: parentDepth + 1 });
     });
   }
 
+  /** Links to this hostname are internal: the scope as a page's context carries it */
+  private readonly isInternalHost = (hostname: string): boolean => this.scope.includes(hostname);
+
   /**
-   * Check if a URL is http(s) and on the crawled domain
+   * Check if a URL is http(s) and on a host the crawl covers
    */
-  private isHttpSameDomain(url: string): boolean {
+  private covers(url: string): boolean {
     try {
       const urlObj = new URL(url);
-      return (
-        (urlObj.protocol === 'http:' || urlObj.protocol === 'https:') &&
-        urlObj.hostname === this.hostname
-      );
+      return (urlObj.protocol === 'http:' || urlObj.protocol === 'https:') && this.scope.includes(urlObj.hostname);
     } catch {
       return false;
     }
@@ -1830,18 +2331,6 @@ export class Crawler {
       this.discoverySourceByUrl.set(normalizedUrl, sources);
     }
     sources.add(source);
-  }
-
-  /**
-   * Check if URL is on the same domain
-   */
-  private isSameDomain(url: string): boolean {
-    try {
-      const urlObj = new URL(url);
-      return urlObj.hostname === this.hostname;
-    } catch {
-      return false;
-    }
   }
 
   /** Whether a URL is on the crawled host, its `www.` form or its bare name */
@@ -1947,7 +2436,7 @@ export class Crawler {
     const host = this.hostOf(url);
     const state = this.hostState(host);
     const delay = this.options.delayMs ?? 0;
-    const crawlDelay = this.landing && host === new URL(this.landing.origin).host ? this.crawlDelayMs : 0;
+    const crawlDelay = this.landing && host === new URL(this.landing.origin).host ? this.crawlDelayMs : state.crawlDelayMs;
     const hostDelay = Math.max(this.options.perHostDelayMs ?? 0, crawlDelay) + state.extraDelayMs;
 
     if (delay > 0 || hostDelay > 0) await this.reserveSlot(host, delay, hostDelay, stop);

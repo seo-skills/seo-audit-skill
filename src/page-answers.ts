@@ -14,6 +14,8 @@ import type { PageRenderResult } from './crawler/crawler.js';
 export interface PageAnswers {
   /** Whether the page's answer is here, so asking for it makes no request */
   has(url: string): boolean;
+  /** The page kept next in the first run's order; for a crawl whose order depends on timing */
+  nextPage?(): string | undefined;
   /** The page's answer: the one kept, else `load`'s, which is kept when it is a page */
   page(url: string, load: () => Promise<FetchResult>): Promise<FetchResult>;
   /** The page's browser render, the same way */

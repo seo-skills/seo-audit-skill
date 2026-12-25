@@ -56,6 +56,9 @@ export class RunJournal implements PageAnswers {
   /** The last of them; later ones are this run's own */
   private readonly last: number;
   private position = 0;
+  /** Where {@link nextPage} looks from: everything before was given out, or is a render */
+  private ahead = 0;
+  private readonly nameOf;
   private readonly waiting = new Map<number, () => void>();
   private timer: NodeJS.Timeout | undefined;
   private readonly given = new Set<number>();
@@ -71,6 +74,7 @@ export class RunJournal implements PageAnswers {
   ) {
     this.find = db.prepare('SELECT seq FROM answers WHERE kind = ? AND url = ?').pluck();
     this.read = db.prepare('SELECT body FROM answers WHERE seq = ?').pluck();
+    this.nameOf = db.prepare('SELECT kind, url FROM answers WHERE seq = ?');
     this.add = db.prepare('INSERT OR IGNORE INTO answers (kind, url, body) VALUES (?, ?, ?)');
     this.order = db.prepare('SELECT seq FROM answers ORDER BY seq').pluck().all() as number[];
     this.last = this.order.at(-1) ?? 0;
@@ -127,6 +131,16 @@ export class RunJournal implements PageAnswers {
 
   has(url: string): boolean {
     return this.seqOf('page', url) !== undefined;
+  }
+
+  nextPage(): string | undefined {
+    for (; this.ahead < this.order.length; this.ahead++) {
+      const seq = this.order[this.ahead]!;
+      if (this.given.has(seq)) continue;
+      const kept = this.nameOf.get(seq) as { kind: Kind; url: string };
+      if (kept.kind === 'page') return kept.url;
+    }
+    return undefined;
   }
 
   async page(url: string, load: () => Promise<FetchResult>): Promise<FetchResult> {

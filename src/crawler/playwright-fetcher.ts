@@ -8,6 +8,7 @@ import type { AssetInfo, CoreWebVitals, FailedRequestInfo, RenderDiagnostics, Re
 import { getUserAgent, MOBILE_USER_AGENT } from './user-agent.js';
 import { AuditAbortedError, rethrowIfAborted, throwIfAborted } from '../errors.js';
 import { runProbes, MOBILE_RENDER_PROBES, RENDER_PROBES, type RenderProbe } from '../render/probes.js';
+import { PHONE_LAYOUT_PROBES } from '../render/phone-layout.js';
 import { vitalsInitScript, VITALS_READ_SCRIPT } from '../render/vitals.js';
 import { unusedFromBlockCoverage, unusedFromCssRanges, type CodeCoverage } from '../render/coverage.js';
 import { minifiableChars } from '../render/minify-estimate.js';
@@ -277,6 +278,8 @@ export interface PlaywrightFetchResult {
    * reports them.
    */
   resourceLedger?: ResourceLedger;
+  /** The phone-layout probes' results, on a render asked for `phoneLayout` */
+  mobileProbes?: Record<string, unknown>;
   /** Render probe results by id; see `render/probes.ts` */
   probes?: Record<string, unknown>;
   /** How much of each script and stylesheet the load used */
@@ -512,6 +515,14 @@ export interface RenderOptions {
    * or for the mobile render those plus the phone-layout probes.
    */
   probes?: RenderProbe[];
+  /**
+   * After every other reading, lay the open page out again at a phone's width
+   * and run the phone-layout probes on it (default false). Far cheaper than a
+   * mobile render, and less than one: the page was loaded as a desktop, so a
+   * site that serves phones other HTML, or measures the screen once as it
+   * loads, is seen in its desktop version.
+   */
+  phoneLayout?: boolean;
   /** Collect JavaScript and CSS coverage (default true; never for the mobile render) */
   coverage?: boolean;
   /**
@@ -691,7 +702,7 @@ async function renderInTab(
     });
   }
   // Listeners must be attached before goto to see load-time errors.
-  const diagnostics = collectDiagnostics(page);
+  let diagnostics = collectDiagnostics(page);
   // Same timing constraint: subresource responses fire during load.
   let droppedRows = 0;
   const assets = collectAssets(page, () => droppedRows++);
@@ -759,6 +770,14 @@ async function renderInTab(
   const ledger = networkLedger?.result(rows.length, droppedRows);
   if (ledger) annotateAssets(rows, ledger.byUrl);
 
+  let mobileProbes: Record<string, unknown> | undefined;
+  if (options.phoneLayout && !options.mobile) {
+    // What the narrower layout loads or logs is not part of the render
+    diagnostics = structuredClone(diagnostics);
+    tab.step = "reading the page at a phone's width";
+    mobileProbes = await readPhoneLayout(page).catch(() => undefined);
+  }
+
   return {
     html,
     statusCode: response?.status() ?? 0,
@@ -768,8 +787,22 @@ async function renderInTab(
     assets: rows,
     ...(ledger && { resourceLedger: ledger.ledger }),
     probes,
+    ...(mobileProbes && { mobileProbes }),
     ...(coverage && { coverage }),
   };
+}
+
+/** Give an open desktop tab the phone's screen, as DevTools' device toolbar does, and measure the layout */
+async function readPhoneLayout(page: Page): Promise<Record<string, unknown>> {
+  const { viewport, deviceScaleFactor } = MOBILE_CONTEXT;
+  const session = await page.context().newCDPSession(page);
+  await session.send('Emulation.setDeviceMetricsOverride', { ...viewport, deviceScaleFactor, mobile: true });
+  await session.send('Emulation.setTouchEmulationEnabled', { enabled: true });
+  // The top of the page, laid out and painted at its new width
+  await page.evaluate(
+    'new Promise((done) => { scrollTo(0, 0); requestAnimationFrame(() => requestAnimationFrame(() => done())); setTimeout(done, 500); })'
+  );
+  return runProbes((script) => page.evaluate(script), PHONE_LAYOUT_PROBES);
 }
 
 /**

@@ -1,6 +1,6 @@
 import type { AuditContext, SiteContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
-import { judgeAgainstRobots, robotsSnapshotOf } from '../../crawler/robots.js';
+import { judgeAgainstRobots, onOrigin, robotsSnapshotOf } from '../../crawler/robots.js';
 import { getUserAgent } from '../../crawler/user-agent.js';
 import { describeSitemapGaps } from '../../crawler/sitemap.js';
 
@@ -17,8 +17,8 @@ interface OrphanAnalysis {
 const analyses = new WeakMap<SiteContext, { sitemapUrls: string[]; analysis: OrphanAnalysis }>();
 
 /**
- * Sitemap URLs that no crawled page links to, and that the crawl never
- * fetched. Computed over the whole crawl, so every page reports the same
+ * Sitemap URLs that no page the links lead to links to, whether or not the
+ * crawl fetched them because the sitemap lists them. Computed over the whole crawl, so every page reports the same
  * answer: it used to grow page by page, and the first page of a crawl saw
  * almost every sitemap URL as an orphan.
  */
@@ -26,8 +26,12 @@ function analyse(site: SiteContext, sitemapUrls: string[]): OrphanAnalysis {
   const cached = analyses.get(site);
   if (cached && cached.sitemapUrls === sitemapUrls) return cached.analysis;
 
-  const reached = new Set<string>([site.entryUrl, ...site.inboundLinksByUrl.keys()]);
-  for (const key of site.pages?.keys() ?? []) reached.add(key);
+  // Pages the crawl fetched because the sitemap lists them are not reached by
+  // that, and neither is what only they link to
+  const { unreached } = site;
+  const reached = new Set<string>([site.entryUrl]);
+  for (const [key, linkers] of site.inboundLinksByUrl) if (!unreached || [...linkers].some((from) => !unreached.has(from))) reached.add(key);
+  for (const key of site.pages?.keys() ?? []) if (!unreached?.has(key)) reached.add(key);
 
   const listed = new Set<string>();
   for (const url of sitemapUrls) {
@@ -53,9 +57,13 @@ const FILE_PATH = /\.(?:pdf|docx?|xlsx?|pptx?|zip|rar|gz|dmg|exe|jpe?g|png|gif|s
 function unreadPages(context: AuditContext, site: SiteContext): number {
   if (!site.pages) return 0;
   const robots = robotsSnapshotOf(context);
-  const blocked = (url: string) => robots !== undefined && !judgeAgainstRobots(robots, url, getUserAgent()).allowed;
+  // With several hosts in the crawl, this robots.txt speaks for one of them
+  const governs = (url: string) => !context.isInternalHost || robots === undefined || onOrigin(url, robots.origin);
+  const blocked = (url: string) => robots !== undefined && governs(url) && !judgeAgainstRobots(robots, url, getUserAgent()).allowed;
   let unread = 0;
-  for (const key of site.inboundLinksByUrl.keys()) {
+  for (const [key, linkers] of site.inboundLinksByUrl) {
+    // Found on a sitemap page alone: no link of the crawl proper was left unread
+    if (site.unreached && [...linkers].every((from) => site.unreached!.has(from))) continue;
     if (site.pages.has(key) || site.redirectTargetByUrl?.has(key)) continue;
     // A file holds no links to follow, and a page robots.txt keeps the crawl
     // from is never read, however large the crawl

@@ -5,6 +5,7 @@ import type { PageCategory } from '../audit-recorder.js';
 import type { PageRecord } from '../site/page-record.js';
 import { getAuditsDatabase, type AuditsDatabase } from './audits-db/index.js';
 import { PageStore, type PageBatchEntry } from './audits-db/page-store.js';
+import { writeSiteFiles, type SiteFiles } from './audits-db/site-files.js';
 import { getCategoryById } from '../categories/index.js';
 import { isListed, pageUrlOf, pagesRun, ruleTallies } from '../rule-tally.js';
 import { generateId } from './utils/hash.js';
@@ -60,6 +61,8 @@ export interface SaveAuditOptions {
    * Without it the stored pages have their URLs and results only.
    */
   pages?: readonly PageRecord[];
+  /** The robots.txt and sitemaps the run read (`Auditor.getSiteFiles()`) */
+  site?: SiteFiles | undefined;
 }
 
 export interface BusyRetryOptions {
@@ -113,6 +116,7 @@ function bareRecord(url: string, position: number): PageRecord {
     statusCode: 0,
     firstStatus: 0,
     redirects: 0,
+    redirectTarget: null,
     error: null,
     contentType: null,
     depth: null,
@@ -132,6 +136,7 @@ function bareRecord(url: string, position: number): PageRecord {
     inlinks: null,
     outlinks: null,
     externalLinks: 0,
+    inSitemap: null,
     contentHash: null,
     mainHash: null,
   };
@@ -206,6 +211,7 @@ export function finishAudit(db: AuditsDatabase, id: number, auditId: string, res
       };
     })
   );
+  if (options.site) writeSiteFiles(raw, id, options.site);
   if (result.extras?.linkScores) db.insertLinkScores(id, result.extras.linkScores);
   if (result.extras?.custom) db.insertCustomValues(id, result.extras.custom.extractions);
 

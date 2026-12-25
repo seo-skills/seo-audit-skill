@@ -7,6 +7,7 @@ import * as audits from './audits.js';
 import * as results from './results.js';
 import * as pages from './pages.js';
 import { sweepInterrupted } from './runs.js';
+import { getSiteFiles, type StoredSiteFiles } from './site-files.js';
 import * as comparisons from './comparisons.js';
 import type { AuditComparison, ScoreTrendPoint } from './comparisons.js';
 import type {
@@ -362,6 +363,11 @@ export class AuditsDatabase {
   /** A filtered, sorted slice of an audit's pages, with how many match */
   listPages(auditId: number, options?: pages.PageListOptions): { total: number; pages: pages.StoredPageRow[] } {
     return pages.listPages(this.db, auditId, options);
+  }
+
+  /** An audit's robots.txt and sitemap URLs; null when they were not stored */
+  getSiteFiles(auditId: number): StoredSiteFiles | null {
+    return getSiteFiles(this.db, auditId);
   }
 
   /** One page by its id (`audit_pages.id`) */

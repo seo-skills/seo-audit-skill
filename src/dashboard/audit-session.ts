@@ -346,6 +346,7 @@ export class AuditSession {
   private retainedArgs: NormalizedRunArgs | null = null;
   /** The retained run's page records, stored with it by a save retry */
   private retainedPages: PageRecord[] = [];
+  private retainedSite: ReturnType<Auditor['getSiteFiles']>;
   /** What stored the retained run's pages; a save retry finishes its audit */
   private retainedWriter: AuditWriter | undefined;
 
@@ -409,9 +410,10 @@ export class AuditSession {
 
     const save = this.options.saveAudit ?? saveAuditToDatabase;
     const pages = this.retainedPages;
+    const site = this.retainedSite;
     const saved = this.retainedWriter
-      ? this.retainedWriter.complete(outcome.result, { pages })
-      : save(outcome.result, { ...this.saveOptions(this.retainedArgs), pages });
+      ? this.retainedWriter.complete(outcome.result, { pages, site })
+      : save(outcome.result, { ...this.saveOptions(this.retainedArgs), pages, site });
 
     outcome.saved = saved;
     delete outcome.saveError;
@@ -426,6 +428,7 @@ export class AuditSession {
     this.retainedWriter?.interrupt();
     this.retainedWriter = undefined;
     this.retainedPages = [];
+    this.retainedSite = undefined;
   }
 
   /** What is stored about how a run was asked for */
@@ -684,10 +687,11 @@ export class AuditSession {
       };
 
       const pages = auditor.getPageRecords?.() ?? [];
+      const site = auditor.getSiteFiles?.();
       if (args.save) {
         this.patch({ phase: 'saving' });
         try {
-          outcome.saved = writer ? writer.complete(result, { pages }) : save(result, { ...this.saveOptions(args), pages });
+          outcome.saved = writer ? writer.complete(result, { pages, site }) : save(result, { ...this.saveOptions(args), pages, site });
         } catch (error) {
           // A finished audit is worth showing even when it could not be
           // stored; the client is told so it can offer to export instead.
@@ -698,6 +702,7 @@ export class AuditSession {
       this.lastOutcome = outcome;
       this.retainedArgs = args;
       this.retainedPages = pages;
+      this.retainedSite = site;
       this.retainedWriter = writer;
       this.retainedUntil = this.now().getTime() + RUN_RETENTION_MS;
       this.patch({

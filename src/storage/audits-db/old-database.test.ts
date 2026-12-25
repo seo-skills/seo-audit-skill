@@ -62,6 +62,13 @@ describe('an audits.db from 8.1.0', () => {
     expect(rules).toEqual(audit.rules);
   });
 
+  it('has no page facts, robots.txt or sitemap for them, and says so with null', () => {
+    const { id } = db.getAudit('2026-12-25-43351b')!;
+    expect(db.getSiteFiles(id)).toBeNull();
+    expect(db.listPages(id)).toEqual({ total: 0, pages: [] });
+    expect(db.getPageByUrl(id, SITE)).toBeNull();
+  });
+
   it('gives every page of a rule, passes with their own message', () => {
     const answer = getRulePages(db, '2026-12-25-43351b', 'core-title-present')!;
     expect(answer.total).toBe(4);

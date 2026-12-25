@@ -38,6 +38,7 @@ import { SITE_RULES, pageOnlyViews } from './site-rules.js';
 import { isListed } from './rule-tally.js';
 import { pageRecord, type PageRecord } from './site/page-record.js';
 import type { AuditRecorder } from './audit-recorder.js';
+import type { PageAnswers } from './page-answers.js';
 import { countRequests, pinEntryRedirects, type RequestTally } from './net/fetch.js';
 import { policyForTarget, runWithNetPolicy, type NetMode, type NetPolicy } from './net/policy.js';
 import { ReplaySession, currentReplay, replayOptionsFromEnv, replayScope, type ReplayManifest, type ReplayOptions } from './net/replay.js';
@@ -54,7 +55,7 @@ import {
   externalLinksExtras,
   type ExternalLinksExtras,
 } from './site/external-links.js';
-import { MAX_RATE_LIMIT_RETRIES, applyRender, buildSitePageInfo, parseRetryAfter, rateLimitedMessage, type CrawlDelayNotice, type CrawlWaiting, type StatusCheckProgress } from './crawler/crawler.js';
+import { MAX_RATE_LIMIT_RETRIES, applyRender, buildSitePageInfo, parseRetryAfter, rateLimitedMessage, type CrawlDelayNotice, type CrawlWaiting, type StatusCheckProgress, type PageRenderResult } from './crawler/crawler.js';
 import { notMeasured, resolveRuleOptions, defaultRuleOptions, RENDER_NOT_REQUESTED } from './rules/define-rule.js';
 import { openPage, releasePage } from './crawler/park.js';
 import { renderCoverage, renderProblem } from './render/time-limit.js';
@@ -279,6 +280,10 @@ export interface AuditorOptions {
    * before the run ends. A single-page audit does not call it.
    */
   recorder?: AuditRecorder;
+  /** Where a crawl keeps the pages it gets, and finds those an earlier run got */
+  answers?: PageAnswers;
+  /** The time the run counts as started at; a continued run gives the first one's */
+  startedAt?: number;
 }
 
 export interface ExternalLinksOptions {
@@ -313,6 +318,8 @@ type OptionalAuditorKeys =
   | 'custom'
   | 'robotsSnapshot'
   | 'recorder'
+  | 'answers'
+  | 'startedAt'
   | 'replay';
 type ResolvedAuditorOptions = Required<Omit<AuditorOptions, OptionalAuditorKeys>> &
   Pick<AuditorOptions, OptionalAuditorKeys>;
@@ -388,6 +395,7 @@ export class Auditor {
   private externalLinksReport: ExternalLinksExtras | undefined;
   /** When the current run started: every page's `context.now` */
   private runStartedAt = Date.now();
+  private siteFiles: { robots: RobotsSnapshot; sitemap: SitemapFetchResult } | undefined;
   /** The current run's custom checks */
   private custom = new CustomRunner({});
   /** The current run's parts so far, for `extras.crawl.phases` */
@@ -442,6 +450,8 @@ export class Auditor {
       custom: options.custom,
       robotsSnapshot: options.robotsSnapshot,
       recorder: options.recorder,
+      answers: options.answers,
+      startedAt: options.startedAt,
       replay: options.replay ?? replayOptionsFromEnv(),
     };
 
@@ -529,6 +539,7 @@ export class Auditor {
     const robots = await this.readRobots(origin, this.options.timeout);
     this.applyRobots(context, robots);
     const sitemapData = await this.fetchSitemap(origin, context.robotsTxtContent);
+    this.siteFiles = { robots, sitemap: sitemapData };
     this.applySitemapData(context, sitemapData);
   }
 
@@ -580,7 +591,8 @@ export class Auditor {
     this.externalLinksReport = undefined;
     this.phases = {};
     this.pageRecords = [];
-    this.runStartedAt = currentReplay()?.startedAt ?? Date.now();
+    this.siteFiles = undefined;
+    this.runStartedAt = currentReplay()?.startedAt ?? this.options.startedAt ?? Date.now();
     this.custom = new CustomRunner(this.options.custom ?? {});
     try {
       return await fn();
@@ -862,7 +874,11 @@ export class Auditor {
     this.custom.runPage(context);
     const facts = readPageFacts(context);
     const crawled: CrawledPage = { url, context };
-    this.pageRecords = [pageRecord(crawled, 0, { info: buildSitePageInfo(crawled, facts.robotsDisallowed), depth: 0 })];
+    this.pageRecords = [pageRecord(crawled, 0, {
+        info: buildSitePageInfo(crawled, facts.robotsDisallowed),
+        depth: 0,
+        ...(context.sitemapUrls && { inSitemap: context.sitemapUrls.some((listed) => listed === url || listed === context.finalUrl) }),
+      })];
 
     // Build the final result, then hold the score down for any condition the
     // category average cannot express (see score-caps.ts)
@@ -925,6 +941,7 @@ export class Auditor {
     // once its start page has answered, from the origin it settles on; the
     // pages, the sitemap and the score caps read that same reading.
     const fetcher = this.options.browserFetcher ?? fetchPageWithPlaywright;
+    const answers = this.options.answers;
     const sitemapCap = sitemapCheckCap(maxPages);
     const ledger = new ResultLedger(this.categoriesToAudit.map((category) => category.id));
     const startFacts = new WeakMap<CrawledPage, PageFacts>();
@@ -934,6 +951,22 @@ export class Auditor {
       await early.stop();
       throw error;
     };
+    const render = this.options.measureCwv
+      ? async (pageUrl: string): Promise<PageRenderResult> => {
+          try {
+            // Passed through whole: picking fields here is how `html` was once
+            // dropped, and every JS-rendering rule reported "rendered DOM not
+            // available" on every page of every crawl
+            return await fetcher(pageUrl, this.options.timeout, {
+              ...this.renderLimit(),
+              ...(this.options.signal && { signal: this.options.signal }),
+            });
+          } catch (error) {
+            rethrowIfAborted(error, this.options.signal);
+            return { cwv: {}, problem: renderProblem(error, this.options.timeout) };
+          }
+        }
+      : undefined;
     const crawler: Crawler = new Crawler({
       maxPages,
       concurrency,
@@ -960,22 +993,11 @@ export class Auditor {
         this.options.onCrawlProgress(progress.currentUrl ? { ...progress, currentUrl: stripUserinfo(progress.currentUrl) } : progress),
       onPageStart: (pageUrl) => this.options.onPageStart(stripUserinfo(pageUrl)),
       onPageReady: early.ready,
-      renderPage: this.options.measureCwv
-        ? async (pageUrl: string) => {
-            try {
-              // Passed through whole: picking fields here is how `html` was once
-              // dropped, and every JS-rendering rule reported "rendered DOM not
-              // available" on every page of every crawl
-              return await fetcher(pageUrl, this.options.timeout, {
-                ...this.renderLimit(),
-                ...(this.options.signal && { signal: this.options.signal }),
-              });
-            } catch (error) {
-              rethrowIfAborted(error, this.options.signal);
-              return { cwv: {}, problem: renderProblem(error, this.options.timeout) };
-            }
-          }
-        : undefined,
+      ...(answers && {
+        isAnswered: (pageUrl) => answers.has(pageUrl),
+        fetchPage: (pageUrl, timeout, options) => answers.page(pageUrl, () => fetchPage(pageUrl, timeout, options)),
+      }),
+      renderPage: render && (answers ? (pageUrl) => answers.render(pageUrl, () => render(pageUrl)) : render),
     });
 
     const { crawledPages, landing, robots, sitemapData, site } = await this.phase('crawl', async () => {
@@ -1004,6 +1026,7 @@ export class Auditor {
       // Build the site graph once, then share it by reference with every page so
       // rules can answer cross-page questions (inbound links, click depth).
       const site = crawler.buildSiteContext();
+      this.siteFiles = { robots, sitemap: sitemapData };
       markSitemapDiscoverySources(site, sitemapData);
       await this.checkSitemapOnlyUrls(crawler, site, sitemapData, sitemapCap);
       return { crawledPages, landing, robots, sitemapData, site };
@@ -1033,7 +1056,12 @@ export class Auditor {
 
     // The rest of the rules, now that the whole site is known
     const position = new Map(crawledPages.map((page, index) => [page, index]));
-    const describe = (page: CrawledPage) => pageRecord(page, position.get(page)!, { info: crawler.infoOf(page), site });
+    const describe = (page: CrawledPage) => 
+      pageRecord(page, position.get(page)!, {
+        info: crawler.infoOf(page),
+        site,
+        inSitemap: site.discoverySourceByUrl?.get(site.normalize(page.url))?.has('sitemap') === true,
+      });
     const allCategoryResults = await this.finishPages(
       onSite,
       {
@@ -1270,6 +1298,11 @@ export class Auditor {
   private recordPage(page: PageRecord, categories: Parameters<AuditRecorder['page']>[1]): void {
     this.pageRecords[page.position] = page;
     this.options.recorder?.page(page, categories);
+  }
+
+  /** The robots.txt and sitemaps the last run read; undefined when it did not get that far */
+  getSiteFiles(): { robots: RobotsSnapshot; sitemap: SitemapFetchResult } | undefined {
+    return this.siteFiles;
   }
 
   /** What the last run recorded about each page, in crawl order */

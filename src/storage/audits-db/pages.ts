@@ -22,6 +22,8 @@ export interface StoredPageRow {
   statusCode: number | null;
   firstStatus: number | null;
   redirects: number;
+  /** Where the first redirect pointed; null when there was none */
+  redirectTarget: string | null;
   error: string | null;
   contentType: string | null;
   depth: number | null;
@@ -41,6 +43,8 @@ export interface StoredPageRow {
   inlinks: number | null;
   outlinks: number | null;
   externalLinks: number | null;
+  /** Listed in a sitemap the run read; null when it read none */
+  inSitemap: boolean | null;
   contentHash: string | null;
   mainHash: string | null;
   failCount: number;
@@ -59,6 +63,7 @@ const COLUMNS: Record<keyof StoredPageRow, string> = {
   statusCode: 'status_code',
   firstStatus: 'first_status',
   redirects: 'redirects',
+  redirectTarget: 'redirect_target',
   error: 'error',
   contentType: 'content_type',
   depth: 'depth',
@@ -78,6 +83,7 @@ const COLUMNS: Record<keyof StoredPageRow, string> = {
   inlinks: 'inlinks',
   outlinks: 'outlinks',
   externalLinks: 'external_links',
+  inSitemap: 'in_sitemap',
   contentHash: 'content_hash',
   mainHash: 'main_hash',
   failCount: 'fail_count',
@@ -90,7 +96,8 @@ const SELECT = Object.entries(COLUMNS)
   .join(', ');
 
 function hydrate(row: Record<string, unknown>): StoredPageRow {
-  return { ...row, nofollow: row['nofollow'] === 1 } as StoredPageRow;
+  const listed = row['inSitemap'];
+  return { ...row, nofollow: row['nofollow'] === 1, inSitemap: listed === null ? null : listed === 1 } as StoredPageRow;
 }
 
 export interface PageListOptions {
@@ -243,13 +250,16 @@ export interface RulePageChange {
   previouslyAffected: number;
   /** In both audits, affected only now */
   appeared: number;
-  /** In both audits, affected only before */
+  /** A page in both audits, affected only before */
   fixed: number;
   /** Affected in both */
   stayed: number;
   /** Affected now, on a page the previous audit did not have */
   onNewPages: number;
-  /** Affected before, on a page the current audit does not have */
+  /**
+   * Affected before, on a URL that is no page in the current audit: not
+   * requested, no answer, or an answer other than a 2xx. Not fixed.
+   */
   onGonePages: number;
   /** Affected in one audit and not measured in the other: neither new nor fixed */
   unclear: number;
@@ -266,9 +276,12 @@ function outcomesSql(db: Database.Database, auditId: number): string {
        WHERE audit_id = ? AND (status <> 'pass' OR weight = 0) GROUP BY rule_id, page_url`;
 }
 
-function urlsSql(db: Database.Database, auditId: number): string {
+/** The URLs an audit has results for; with `served`, only those that answered with a page */
+function urlsSql(db: Database.Database, auditId: number, served = false): string {
   return hasRuleCounts(db, auditId)
-    ? "SELECT DISTINCT url FROM audit_pages WHERE audit_id = ? AND state IN ('audited', 'redirect-loop')"
+    ? served
+      ? "SELECT DISTINCT url FROM audit_pages WHERE audit_id = ? AND state = 'audited' AND (status_code IS NULL OR status_code BETWEEN 200 AND 299)"
+      : "SELECT DISTINCT url FROM audit_pages WHERE audit_id = ? AND state IN ('audited', 'redirect-loop')"
     : 'SELECT DISTINCT page_url AS url FROM audit_results WHERE audit_id = ?';
 }
 
@@ -279,7 +292,7 @@ export function getRulePageChanges(db: Database.Database, currentAuditId: number
       `WITH
         now AS MATERIALIZED (${outcomesSql(db, currentAuditId)}),
         was AS MATERIALIZED (${outcomesSql(db, previousAuditId)}),
-        now_urls AS MATERIALIZED (${urlsSql(db, currentAuditId)}),
+        now_urls AS MATERIALIZED (${urlsSql(db, currentAuditId, true)}),
         was_urls AS MATERIALIZED (${urlsSql(db, previousAuditId)}),
         moved AS (
           SELECT n.rule_id, n.affected AS now, w.affected AS was, wu.url IS NOT NULL AS in_was, 1 AS in_now
@@ -315,6 +328,7 @@ export function getRulePageChanges(db: Database.Database, currentAuditId: number
 export const COMPARABLE_FACTS = [
   'statusCode',
   'finalUrl',
+  'redirectTarget',
   'indexability',
   'title',
   'description',
@@ -323,6 +337,7 @@ export const COMPARABLE_FACTS = [
   'lang',
   'wordCount',
   'inlinks',
+  'inSitemap',
   'mainHash',
 ] as const satisfies ReadonlyArray<keyof StoredPageRow>;
 export type ComparableFact = (typeof COMPARABLE_FACTS)[number];
@@ -332,7 +347,7 @@ export interface FactChangeOptions {
   facts?: readonly ComparableFact[];
 }
 
-/** One page whose facts changed; `mainHash` says its main content did */
+/** One page whose facts changed; `mainHash` says its main content did. `inSitemap` reads 1 or 0. */
 export interface PageFactChange {
   url: string;
   pageId: number;

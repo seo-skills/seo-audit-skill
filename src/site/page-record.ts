@@ -33,7 +33,7 @@ export interface PageRecord {
   position: number;
   /** As requested */
   url: string;
-  /** Where its redirects ended, when that is another URL */
+  /** Where its redirects ended: the URL itself without any; null when there was no answer */
   finalUrl: string | null;
   state: PageState;
   /** Status of the last response; 0 when there was none */
@@ -42,6 +42,8 @@ export interface PageRecord {
   firstStatus: number;
   /** Redirects followed */
   redirects: number;
+  /** Where the first redirect pointed; null when there was none */
+  redirectTarget: string | null;
   error: string | null;
   contentType: string | null;
   /** Clicks from the start page */
@@ -69,6 +71,8 @@ export interface PageRecord {
   outlinks: number | null;
   /** Links to other sites */
   externalLinks: number;
+  /** Listed in a sitemap the run read; null when it has read none yet, or never does */
+  inSitemap: boolean | null;
   /** Hash of the visible text of the whole body */
   contentHash: string | null;
   /**
@@ -115,7 +119,7 @@ function text(value: string | null | undefined): string | null {
 export function pageRecord(
   page: CrawledPage,
   position: number,
-  options: { info?: SitePageInfo; depth?: number; site?: SiteContext } = {}
+  options: { info?: SitePageInfo; depth?: number; site?: SiteContext; inSitemap?: boolean } = {}
 ): PageRecord {
   const { site } = options;
   const context: AuditContext | undefined = page.context ?? undefined;
@@ -136,6 +140,7 @@ export function pageRecord(
     statusCode: context?.statusCode ?? 0,
     firstStatus: chain[0]?.statusCode ?? context?.statusCode ?? 0,
     redirects: Math.max(0, chain.length - 1),
+    redirectTarget: chain[1] ? stripUserinfo(chain[1].url) : null,
     error: text(page.error),
     contentType: context?.headers?.['content-type'] ?? null,
     depth: (key !== undefined ? site?.depthByUrl.get(key) : undefined) ?? options.depth ?? null,
@@ -154,6 +159,7 @@ export function pageRecord(
     inlinks: key !== undefined ? (site!.inboundLinksByUrl.get(key)?.size ?? 0) : null,
     outlinks: key !== undefined ? (site!.outboundLinksByUrl?.get(key)?.size ?? 0) : null,
     externalLinks: context?.links?.filter((link) => !link.isInternal).length ?? 0,
+    inSitemap: options.inSitemap ?? null,
     contentHash: info.contentHash ?? null,
     mainHash: info.mainHash ?? null,
   };

@@ -99,8 +99,22 @@ export function initializeAuditsSchema(db: Database.Database): void {
     )
   `).run();
 
-  // One row per URL of an audit, in crawl order. `id` is what anything stored
-  // per page refers to: findings do, and stored HTML can.
+  // One row per URL a run requested, in crawl order. `id` is what anything
+  // stored per page refers to: findings do, and stored HTML can.
+  //
+  // A URL without a row was not requested, which says nothing about it: not
+  // that it is clean, nor that it is gone. `state` says how a request ended:
+  //   audited        an answer, any status, checked by the rules
+  //   error          no answer (network, timeout, too many redirects)
+  //   rate-limited   still refused after the retries
+  //   redirect-loop  redirects that lead back to themselves
+  //   off-host       redirected to another site; not checked
+  //
+  // `final_url` is where the redirects ended (the URL itself when there were
+  // none, NULL when there was no answer); `redirect_target` is where the first
+  // one pointed. `in_sitemap` is 1 or 0 for the sitemaps the run read
+  // (`audit_site` says whether that was all of them), NULL when it read none
+  // or was interrupted before it did.
   db.prepare(`
     CREATE TABLE IF NOT EXISTS audit_pages (
       id INTEGER PRIMARY KEY,
@@ -112,6 +126,7 @@ export function initializeAuditsSchema(db: Database.Database): void {
       status_code INTEGER,
       first_status INTEGER,
       redirects INTEGER NOT NULL DEFAULT 0,
+      redirect_target TEXT,
       error TEXT,
       content_type TEXT,
       depth INTEGER,
@@ -131,12 +146,36 @@ export function initializeAuditsSchema(db: Database.Database): void {
       inlinks INTEGER,
       outlinks INTEGER,
       external_links INTEGER,
+      in_sitemap INTEGER,
       content_hash TEXT,
       main_hash TEXT,
       fail_count INTEGER NOT NULL DEFAULT 0,
       warn_count INTEGER NOT NULL DEFAULT 0,
       not_measured_count INTEGER NOT NULL DEFAULT 0,
       UNIQUE(audit_id, position)
+    )
+  `).run();
+
+  // What a run read about the whole site, one row per audit: robots.txt as
+  // served (gzip) with its hash and how the request ended, and every URL the
+  // sitemaps list (a gzipped JSON array: 13,000 URLs take about 100 KB, where
+  // a row each takes over 1 MB). No row: not stored. See `site-files.ts`.
+  db.prepare(`
+    CREATE TABLE IF NOT EXISTS audit_site (
+      audit_id INTEGER PRIMARY KEY REFERENCES audits(id) ON DELETE CASCADE,
+      robots_url TEXT NOT NULL,
+      robots_outcome TEXT NOT NULL,
+      robots_status INTEGER,
+      robots_problem TEXT,
+      robots_gzip BLOB,
+      robots_hash TEXT,
+      robots_truncated INTEGER NOT NULL DEFAULT 0,
+      sitemap_urls_gzip BLOB NOT NULL,
+      sitemap_total INTEGER NOT NULL,
+      sitemap_truncated INTEGER NOT NULL DEFAULT 0,
+      sitemap_complete INTEGER NOT NULL,
+      sitemap_gaps_json TEXT NOT NULL,
+      sitemap_sources_json TEXT NOT NULL
     )
   `).run();
 
@@ -233,6 +272,9 @@ export function initializeAuditsSchema(db: Database.Database): void {
   ensureColumn(db, 'audits', 'writer_pid', 'INTEGER');
   ensureColumn(db, 'audits', 'writer_host', 'TEXT');
   ensureColumn(db, 'audits', 'heartbeat_at', 'TEXT');
+  // NULL on a page stored before the column: not stored, not "none" or "no"
+  ensureColumn(db, 'audit_pages', 'redirect_target', 'TEXT');
+  ensureColumn(db, 'audit_pages', 'in_sitemap', 'INTEGER');
 }
 
 /**

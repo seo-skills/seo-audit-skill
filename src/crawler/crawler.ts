@@ -128,6 +128,8 @@ export interface CrawlerOptions {
    * Optional: when absent, pages are audited from their HTTP response alone.
    */
   renderPage?: (url: string) => Promise<PageRenderResult>;
+  /** Whether `fetchPage` answers this URL without a request (a continued run): it then waits for no delay */
+  isAnswered?: (url: string) => boolean;
   /** URL filter options for include/exclude patterns and query param handling */
   urlFilter?: Partial<UrlFilterOptions>;
   /**
@@ -601,6 +603,7 @@ export class Crawler {
       signal: options.signal,
       fetchPage: options.fetchPage ?? defaultFetchPage,
       renderPage: options.renderPage,
+      isAnswered: options.isAnswered,
       urlFilter: options.urlFilter,
       respectRobots: options.respectRobots ?? true,
       // 0, not the config's 100/200: only the CLI passes the configured value,
@@ -872,7 +875,8 @@ export class Crawler {
       if (next) {
         // A Crawl-delay or per-host delay can carry the wait into the share
         // kept for the status checks: the page goes back and the crawl stops
-        if (!(await this.pageTurn(next.url))) {
+        // A page answered without a request takes no turn
+        if (!this.options.isAnswered?.(next.url) && !(await this.pageTurn(next.url))) {
           this.putBack(next);
           this.report.stoppedByDeadline = true;
           break;

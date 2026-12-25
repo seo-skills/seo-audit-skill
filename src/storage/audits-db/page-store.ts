@@ -28,6 +28,7 @@ const PAGE_COLUMNS: Array<[column: string, read: (page: PageRecord) => string | 
   ['status_code', (p) => p.statusCode || null],
   ['first_status', (p) => p.firstStatus || null],
   ['redirects', (p) => p.redirects],
+  ['redirect_target', (p) => p.redirectTarget],
   ['error', (p) => p.error],
   ['content_type', (p) => p.contentType],
   ['depth', (p) => p.depth],
@@ -47,6 +48,7 @@ const PAGE_COLUMNS: Array<[column: string, read: (page: PageRecord) => string | 
   ['inlinks', (p) => p.inlinks],
   ['outlinks', (p) => p.outlinks],
   ['external_links', (p) => p.externalLinks],
+  ['in_sitemap', (p) => (p.inSitemap === null ? null : p.inSitemap ? 1 : 0)],
   ['content_hash', (p) => p.contentHash],
   ['main_hash', (p) => p.mainHash],
 ];

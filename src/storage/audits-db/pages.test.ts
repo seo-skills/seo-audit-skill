@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import '../../rules/loader.js';
 import { saveAuditToDatabase } from '../save-audit.js';
 import { getAuditDetail, getRulePages, listAudits } from '../../dashboard/queries.js';
+import { MAX_ROBOTS_STORED, MAX_SITEMAP_URLS_STORED, writeSiteFiles, type SiteFiles } from './site-files.js';
 import type { PageRecord } from '../../site/page-record.js';
 import { makeAuditResult, tempDatabase, type PageOutcome } from './test-fixtures.js';
 
@@ -17,10 +18,10 @@ function open() {
 
 function record(position: number, path: string, facts: Partial<PageRecord> = {}): PageRecord {
   return {
-    position, url: `${SITE}${path}`, finalUrl: null, state: 'audited', statusCode: 200, firstStatus: 200, redirects: 0, error: null,
+    position, url: `${SITE}${path}`, finalUrl: null, state: 'audited', statusCode: 200, firstStatus: 200, redirects: 0, redirectTarget: null, error: null,
     contentType: 'text/html; charset=utf-8', depth: 1, indexability: 'indexable', indexabilityReason: null, nofollow: false,
     title: `Title ${path}`, description: 'd', h1: 'h', canonical: `${SITE}${path}`, lang: 'en', pageKind: 'article', wordCount: 100 + position,
-    responseMs: 10, sizeBytes: 1000, images: 1, inlinks: 2, outlinks: 3, externalLinks: 0, contentHash: 'c', mainHash: `m${path}`, ...facts,
+    responseMs: 10, sizeBytes: 1000, images: 1, inlinks: 2, outlinks: 3, externalLinks: 0, inSitemap: true, contentHash: 'c', mainHash: `m${path}`, ...facts,
   };
 }
 
@@ -29,6 +30,53 @@ const outcome = (path: string, status: PageOutcome['status']): PageOutcome => ({
 function save(db: ReturnType<typeof open>, pages: PageRecord[], rules: Record<string, PageOutcome[]>) {
   return saveAuditToDatabase(makeAuditResult(SITE, { core: rules }), { db, pages });
 }
+
+function siteFiles(robots: Partial<SiteFiles['robots']> = {}, sitemap: Partial<SiteFiles['sitemap']> = {}): SiteFiles {
+  return {
+    robots: { url: `${SITE}robots.txt`, origin: SITE, outcome: 'ok', status: 200, content: 'User-agent: *\nDisallow: /x\n', ...robots },
+    sitemap: { urls: [], entries: [], sources: [], documents: [], isIndex: false, skippedSitemaps: 0, complete: true, gaps: [], ...sitemap },
+  };
+}
+
+describe("an audit's robots.txt and sitemap", () => {
+  const store = (files?: SiteFiles) => {
+    const db = open();
+    const { id } = saveAuditToDatabase(makeAuditResult(SITE, { core: {} }), { db, site: files });
+    return db.getSiteFiles(id);
+  };
+
+  it('are kept whole, crawled URLs or not', () => {
+    const urls = Array.from({ length: 13_000 }, (_, i) => `${SITE}products/${i}`);
+    const kept = store(siteFiles({}, { urls, sources: [`${SITE}sitemap.xml`] }))!;
+    expect(kept.robots).toMatchObject({ outcome: 'ok', status: 200, content: 'User-agent: *\nDisallow: /x\n', truncated: false });
+    expect(kept.robots.hash).toMatch(/^[0-9a-f]{64}$/);
+    expect(kept.sitemap).toEqual({ urls, total: 13_000, truncated: false, complete: true, gaps: [], sources: [`${SITE}sitemap.xml`] });
+  });
+
+  it('tells none, unreadable and not stored apart', () => {
+    expect(store()).toBeNull();
+    expect(store(siteFiles({ outcome: 'absent', status: 404, content: undefined }))).toMatchObject({
+      robots: { outcome: 'absent', status: 404, content: null, hash: null }, sitemap: { urls: [], total: 0, complete: true },
+    });
+    expect(store(siteFiles({ outcome: 'error', status: null, content: undefined, problem: 'timed out' }))!.robots).toMatchObject({
+      outcome: 'error', status: null, problem: 'timed out', content: null,
+    });
+    // An empty file is a file
+    expect(store(siteFiles({ content: '' }))!.robots).toMatchObject({ outcome: 'ok', content: '' });
+  });
+
+  it('are cut at a limit, which is said, and hold no credentials', () => {
+    const long = `# ${'x'.repeat(MAX_ROBOTS_STORED)}`;
+    const urls = Array.from({ length: MAX_SITEMAP_URLS_STORED + 1 }, (_, i) => `https://user:pw@pages.test/${i}`);
+    const kept = store(siteFiles({ content: long }, { urls }))!;
+    expect(kept.robots).toMatchObject({ truncated: true });
+    expect(kept.robots.content).toHaveLength(MAX_ROBOTS_STORED);
+    expect(kept.sitemap).toMatchObject({ truncated: true, total: MAX_SITEMAP_URLS_STORED + 1 });
+    expect(kept.sitemap.urls).toHaveLength(MAX_SITEMAP_URLS_STORED);
+    expect(kept.sitemap.urls[0]).toBe('https://pages.test/0');
+    expect(store(siteFiles({}, { urls: [SITE], gaps: [{ kind: 'truncated', limit: 50_000 }], complete: false }))!.sitemap).toMatchObject({ truncated: true, complete: false });
+  });
+});
 
 describe('listing pages', () => {
   function site() {
@@ -134,12 +182,36 @@ describe('what changed between two audits', () => {
     ]);
   });
 
+  it('does not call an issue fixed because its page stopped being one', () => {
+    const db = open();
+    const paths = ['fixed', 'now404', 'nowloops', 'nowdead', 'notasked', 'was404'];
+    const first = save(db, paths.map((p, i) => record(i, p, p === 'was404' ? { statusCode: 404 } : {})), {
+      'core-title-present': paths.map((p) => outcome(p, 'fail')),
+    });
+    const second = save(
+      db,
+      [
+        record(0, 'fixed'),
+        record(1, 'now404', { statusCode: 404 }),
+        record(2, 'nowloops', { state: 'redirect-loop', statusCode: 301 }),
+        record(3, 'nowdead', { state: 'error', statusCode: 0 }),
+        record(4, 'was404'),
+      ],
+      // The site's 404 page has a title, so the rule passes there
+      { 'core-title-present': ['fixed', 'now404', 'was404'].map((p) => outcome(p, 'pass')) }
+    );
+    expect(db.getRulePageChanges(second.id, first.id)).toMatchObject([{ affected: 0, previouslyAffected: 6, fixed: 2, onGonePages: 4 }]);
+    expect(db.getPageByUrl(second.id, `${SITE}notasked`)).toBeNull();
+    expect(db.getPageByUrl(second.id, `${SITE}nowdead`)).toMatchObject({ state: 'error', statusCode: null });
+  });
+
   it('deletes an audit with its pages, counts and findings', () => {
     const db = open();
-    const { auditId } = save(db, [record(0, '')], { 'core-title-present': [outcome('', 'fail')] });
+    const { id, auditId } = save(db, [record(0, '')], { 'core-title-present': [outcome('', 'fail')] });
+    writeSiteFiles(db.getDb(), id, siteFiles());
     expect(listAudits(db)).toHaveLength(1);
     db.deleteAudit(auditId);
-    for (const table of ['audit_pages', 'audit_rules', 'audit_findings']) {
+    for (const table of ['audit_pages', 'audit_rules', 'audit_findings', 'audit_site']) {
       expect(db.getDb().prepare(`SELECT COUNT(*) FROM ${table}`).pluck().get(), table).toBe(0);
     }
   });

@@ -315,13 +315,19 @@ function quietCommand(argv: string[]): boolean {
  * `serve` prints its notice itself, after its address, because it runs for
  * hours; `mcp` refreshes but never prints, since stderr is its log.
  */
-export function installUpdateCheck(argv: string[] = process.argv, env: NodeJS.ProcessEnv = process.env): void {
+export function installUpdateCheck(
+  argv: string[] = process.argv,
+  env: NodeJS.ProcessEnv = process.env,
+  start: (env: NodeJS.ProcessEnv) => unknown = startBackgroundRefresh
+): void {
   const command = argv[2];
   // Help and --version stay instant; the hidden refresh must not recurse
   if (!command || command.startsWith('-') || command === 'help') return;
   if (command === 'self' && argv[3] === '__refresh-update-cache') return;
+  // Turning the check off must not be what sends the request
+  if (command === 'config' && argv[3] === 'update.check') return;
 
-  startBackgroundRefresh(env);
+  start(env);
   if (quietCommand(argv) || !process.stderr.isTTY) return;
 
   process.on('exit', (code) => {

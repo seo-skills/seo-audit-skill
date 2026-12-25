@@ -301,6 +301,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`seomator config update.check false --global` sends no update request**, not
+  even when it is the first command run. `self update` says when it rejected the
+  update server's answer (a bad signature, say) instead of "Couldn't reach".
 - **`--render` without a browser says so.** Every render check read "The browser
   render failed for this page", with nothing about why. It now names what to
   install, and the run warns once (on stderr and in the JSON's `warnings`).

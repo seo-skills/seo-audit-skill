@@ -380,6 +380,7 @@ seomator serve [options]
 | `-c, --categories <list>` | comma-separated category ids | every category | With `--audit`: categories to run. An unknown id is an error that lists the valid ids. |
 | `--mobile` | | off | With `--audit`: also render at a mobile viewport. Implies `--cwv`. |
 | `--simulate-interaction` | | off | With `--audit`: click and scroll so INP can be measured. Implies `--cwv`. |
+| `--no-check-sitemap-urls` | | they are checked | With `--audit` and `--crawl`: do not check the status of sitemap URLs the crawl did not reach. |
 | `-h, --help` | | | Print help. |
 
 The `--audit` options are ignored without `--audit`. An audit started this way
@@ -398,7 +399,8 @@ time when crawling, a 30000 ms timeout, and the result is stored.
 | Code | When |
 |---|---|
 | `0` | Stopped with Ctrl-C or `SIGTERM`. |
-| `1` | Did not start: an invalid option value, a data directory that cannot be written, web assets missing from an installed package, a port in use, or another listen error. |
+| `1` | Did not start: a data directory that cannot be written, web assets missing from an installed package, a port in use, or another listen error. |
+| `2` | Did not start: an unknown option or an invalid option value. |
 | `130` | A second Ctrl-C or `SIGTERM` arrived while the server was stopping. |
 
 ### Files
@@ -511,8 +513,9 @@ Route details:
 
 - `GET /api/audits`: `domain` must equal the stored domain exactly, which is the
   hostname of the start URL (`www.example.com` and `example.com` are different
-  domains). `status` is `completed`, `running` or `failed`; any other value
-  returns `[]`.
+  domains). `status` is `completed` (the default), `interrupted` (a crawl that was
+  cancelled, failed or was killed, with the pages it had), `running`, `failed` or
+  `all`; any other value returns `[]`.
 - `GET /api/audits/:id` and the routes under it: `400 invalid-id` for a
   malformed id, `404 not-found` when the audit does not exist.
 - `GET /api/audits/:id/rules/:ruleId/pages`: a rule the audit does not have
@@ -541,8 +544,9 @@ Route details:
   for 15 minutes after it ends, or until the next run starts. A cancelled or
   failed run has no result. Both include `scoreCap` when a cap applied.
 - `GET /api/runs/:runId/export`: `Content-Type: application/octet-stream`,
-  saved as `seo-report-<runId>.<ext>`. `json` is the raw audit result, one
-  entry per rule per page, not the aggregated detail.
+  saved as `seo-report-<runId>.<ext>`. `json` is the raw audit result, as
+  [`--format json`](./ai-agent-integration.md#json-output-schema-10) prints it,
+  not the aggregated detail.
 - `POST /api/runs/:runId/save`: stores a retained run that is not stored yet,
   because it was started with `"save": false` or its save failed. `404` when it
   is already stored or no longer retained; `500 internal` when the save fails

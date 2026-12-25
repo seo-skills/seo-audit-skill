@@ -10,7 +10,7 @@ lists facts or explains a design:
 | Type | Use it when you want to | Pages |
 |------|-------------------------|-------|
 | **Tutorial** | learn by doing, from nothing to a working result | [Quickstart](./quickstart.md) |
-| **How-to** | get a specific job done | [Gate CI on an audit](./ci-gates.md) · [Add your own checks](./custom-checks.md) · [Use SEOmator from an AI agent](./ai-agent-integration.md) · [Use the local dashboard](./WEB-DASHBOARD.md) · [Run and package the desktop app](./ELECTRON-APP.md) · [Upgrade to 8.0](./upgrading-to-8.md) · [Upgrade to 9.0](./upgrading-to-9.md) · [Upgrade to 10.0](./upgrading-to-10.md) |
+| **How-to** | get a specific job done | [Gate CI on an audit](./ci-gates.md) · [Add your own checks](./custom-checks.md) · [Use SEOmator from an AI agent](./ai-agent-integration.md) · [Use the local dashboard](./WEB-DASHBOARD.md) · [Run and package the desktop app](./ELECTRON-APP.md) · [Upgrade from 8.1 to 9.0](./upgrading-to-9.md) · [Upgrade to 8.0](./upgrading-to-8.md) |
 | **Reference** | look up an exact fact: a rule, a flag, a key, a column | [SEO audit rules](./SEO-AUDIT-RULES.md) · [Configuration](./configuration.md) · [Storage](./STORAGE-ARCHITECTURE.md) |
 | **Explanation** | understand why it works the way it does | [Introduction](./introduction.md) · [Technical architecture](./technical-architecture.md) |
 
@@ -34,12 +34,7 @@ to run your first audit and compare two of them.
 | Find out what a rule checks and how to fix it | [SEO audit rules](./SEO-AUDIT-RULES.md) |
 | Work on the desktop app | [Run and package the desktop app](./ELECTRON-APP.md) |
 | Understand where audits are stored and how `compare` reads them | [Storage](./STORAGE-ARCHITECTURE.md) |
-| Upgrade from 13.x, and see which CI gates and scores change | [Upgrading to 14.0](./upgrading-to-14.md) |
-| Upgrade from 12.x, and see which CI gates and scores change | [Upgrading to 13.0](./upgrading-to-13.md) |
-| Upgrade from 11.x, and see which CI gates and scores change | [Upgrading to 12.0](./upgrading-to-12.md) |
-| Upgrade from 10.x, and see which CI gates and scores change | [Upgrading to 11.0](./upgrading-to-11.md) |
-| Upgrade from 9.x, and see which CI gates and scores change | [Upgrading to 10.0](./upgrading-to-10.md) |
-| Upgrade from 8.x, and see which CI gates and scores change | [Upgrading to 9.0](./upgrading-to-9.md) |
+| Upgrade from 8.x, and see which scripts, CI gates and scores change | [Upgrading from 8.1 to 9.0](./upgrading-to-9.md) |
 | Upgrade from 7.x, and see what can break a script or CI job | [Upgrading to 8.0](./upgrading-to-8.md) |
 
 Some pages hold two types in clearly separated parts: the dashboard guide ends
@@ -57,12 +52,7 @@ configuration reference with a short how-to section.
 | [Use SEOmator from an AI agent](./ai-agent-integration.md) | The agent skill, `--format llm`, failed runs, deploy diffs, and the MCP server. |
 | [Use the local dashboard](./WEB-DASHBOARD.md) | `seomator serve`: browse, run and compare audits in a browser, and its HTTP API. |
 | [Run and package the desktop app](./ELECTRON-APP.md) | The Electron app from a source checkout: running, rebuilding the native module, packaging. |
-| [Upgrading to 14.0](./upgrading-to-14.md) | The large-crawl changes in 14.0 (pages kept gzipped until scoring, a stop near the heap limit, the site's own link-check pool, redirects to another site left unscored, crawls stored one page per line), which CI gates they move, and how to take a new baseline. |
-| [Upgrading to 13.0](./upgrading-to-13.md) | The thresholds and severities 13.0 checked against public sources (title, description and inline-size checks made advisory, time to first byte scored once, meta refresh and Open Graph findings), which CI gates they move with and without a render, and how to take a new baseline. |
-| [Upgrading to 12.0](./upgrading-to-12.md) | What a render downloaded in 12.0 (transfer and decoded sizes, protocol, minification judged from each file's text), which rules read it on render runs, and the three new advisory rules. |
-| [Upgrading to 11.0](./upgrading-to-11.md) | The render measurements in 11.0 (the LCP element, its sub-parts, the layout-shift cause, phone-width checks), which CI gates they move on render runs, and how to take a new baseline. |
-| [Upgrading to 10.0](./upgrading-to-10.md) | The crawl fixes in 10.0 (landing origin, one robots.txt reading, redirect loops, URLs as written), which CI gates they move, and how to take a new baseline. |
-| [Upgrading to 9.0](./upgrading-to-9.md) | Which rule verdicts 9.0 changed, which CI gates that moves, and how to take a new baseline. |
+| [Upgrading from 8.1 to 9.0](./upgrading-to-9.md) | Everything in 9.0 that can surprise you: report layouts, CI gates, scores, new defaults and their disk use, the library, stored audits, and going back to 8.1. |
 | [Upgrading to 8.0](./upgrading-to-8.md) | What 8.0 changed that can break a script or CI job, and why scores move. |
 | [SEO audit rules](./SEO-AUDIT-RULES.md) | Every rule: its ID, weight, result and what it checks. |
 | [Configuration](./configuration.md) | Every `seomator.toml` key, the `init` and `config` commands, and the flags that override keys. |

@@ -1,124 +1,556 @@
-# Upgrading to 9.0
+# Upgrading from 8.1 to 9.0
 
-9.0 fixes rules that flagged correct pages, stops charging one problem to two
-rules, and reads `<head>` the way a browser builds it. Scores move on sites
-that did not change, and a few CI gates change their verdict. This page says
-which, why, and how to move a pipeline across without a false alarm.
+9.0 corrects many rules, reads a crawl the way a search engine does, finishes
+crawls of thousands of pages, and stores enough about each page to compare two
+audits page by page. No command, flag, config key, rule or library export was
+removed. Scores and some CI gates move on sites that did not change, and two
+report formats have a new layout. This page lists what can surprise you, and
+what to do about each.
+
+8.1.0 is the last version npm had before this one. 8.1.1 was tagged in the
+repository but never published to npm; its changes are part of 9.0.
+
+- [Before you upgrade](#before-you-upgrade)
+- [What can break a script](#what-can-break-a-script)
+- [What can change a CI gate](#what-can-change-a-ci-gate)
+- [Why scores move](#why-scores-move)
+- [New defaults, and how to turn them off](#new-defaults-and-how-to-turn-them-off)
+- [Reading the JSON report](#reading-the-json-report)
+- [Reading the LLM report](#reading-the-llm-report)
+- [The library](#the-library)
+- [Stored audits and crawls](#stored-audits-and-crawls)
+- [Behaviour that changed without breaking anything](#behaviour-that-changed-without-breaking-anything)
+- [Rolling back](#rolling-back)
 
 ## Before you upgrade
 
-1. **Pin the exact version in CI.** Use `npx -y @seomator/seo-audit@9.0.0`
+1. **Check Node.js.** The minimum is still 20.18.1. On Node.js 20,
+   better-sqlite3 has no ready-made build, so npm compiles it, which needs
+   Python and a C++ compiler. 8.1.0 already had this dependency. Node.js 22 to
+   26 install a ready-made one.
+2. **Pin the exact version in CI.** Use `npx -y @seomator/seo-audit@9.0.0`
    (or `"@seomator/seo-audit": "9.0.0"` in `package.json`), not a range. A
    range lets the scoring model change under a pipeline between two runs.
-2. **Take a new baseline.** Run the audit you gate on once with 9.0 and store
+3. **Take a new baseline.** Run the audit you gate on once with 9.0 and store
    it (the default; `--no-save` skips it). Compare later runs against that
    audit, not against one from 8.x.
-3. **Expect one quiet comparison.** Scores from 9.0 use scoring model 6.
-   `compare` reads an 8.x audit (model 5) as measured differently, not as a
-   regression, so `compare --fail-on-regression` exits 0 on the first pair
-   that crosses the change, whatever moved. The next comparison, 9.0 against
-   9.0, gates normally.
+4. **Expect one quiet comparison.** `compare` reads an 8.x audit as measured
+   differently, not as a regression, so `compare --fail-on-regression` exits 0 on
+   the first pair that crosses the change, whatever moved. The next comparison,
+   9.0 against 9.0, gates normally.
+5. **Copy `~/.seomator` if you may go back.** 9.0 does not change old audits, but
+   8.1.0 cannot show the findings of new ones: see [Rolling back](#rolling-back).
+
+The **scoring model** is a number stored with each audit, so that `compare` can
+tell a change in the rules from a change on the site. It is not the package
+version: 8.x used model 5, and 9.0 uses model 11. The numbers between them were
+used during development only and were never on npm.
+
+## What can break a script
+
+| Change | What you see | What to do |
+|---|---|---|
+| The JSON report counts passes instead of listing them | No `"status": "pass"` in `categoryResults[].results` | Read `categoryResults[].rules`, or pass `--include-passed`. See [Reading the JSON report](#reading-the-json-report) |
+| The LLM report puts each element on its own line | A pattern that cuts issues out of one long line finds nothing | Pass `--compact`, or read it as XML |
+| New audits write no rows to the `audit_results` table | Your own SQL on `audits.db` finds nothing for new audits | Read `audit_rules` for counts and `audit_findings` for what did not pass |
+| `seomator crawl` writes `.seomator/crawls/<id>.jsonl` | No new `.json` file | Read it line by line: a header, one line per page, a closing line. `analyze` and `db migrate` read both formats |
+| A start URL that redirects in a loop, or more than 20 times | Exit 2 as before, now with code `redirect-loop` or `too-many-redirects` and the cycle in the message | Nothing, unless you match on `code` |
+| A start URL with `user:password@` in it | Exit 2 before any request, now with code `credentials-in-url` and a fixed message | Nothing, unless you match on `code` |
+| `report`, `compare` and the other history commands without a working SQLite module | Exit 2 with code `database-module` and the reinstall command, where a stack trace ended with exit 1 | Run the command it prints. `self doctor` checks the module too |
+| A not-measured reason `not-requested` | A script that lists every reason meets a new one | Treat it like `not-applicable`: there was nothing to find in this run |
 
 ## What can change a CI gate
 
-`fail_ci` trips only on a `fail`, so a rule that only ever warns cannot change
-a gate. These can:
+`fail_ci` trips on a `fail`, or on a gated rule that could not take a reading. A
+rule that is not measured because there is nothing to judge (`not-applicable`) or
+because the run did not ask for it (`not-requested`) satisfies the gate; the
+second kind is listed in `gate.skipped` and on stderr. An advisory rule still
+trips a `fail_ci` gate when it fails, though it moves no score.
 
-| Rule | 8.x | 9.0 | Gate effect |
+A `fail_under` gate can move either way; on most sites the score rises. If you
+raised the threshold to sit just under your 8.x score, look at the new score
+first.
+
+A gate, a `rule_options` entry or a `disable` on a rule below needs a look. The
+[changelog](../CHANGELOG.md) describes every corrected rule.
+
+### On every run
+
+| Rule | 8.1 | 9.0 | Gate effect |
 |---|---|---|---|
-| `redirect-broken` | Failed every 404 or 5xx page, redirected or not | Fails only a chain with at least one redirect that ends in 4xx or 5xx | A gate on it stops failing on error pages reached directly |
-| `links-local-file` | Failed any `href` or `src` starting with `/home/` or `/Users/` | Fails `file:` URLs, Windows drive paths and Windows network paths only | Stops failing sites with such routes |
-| `links-localhost` | Failed "localhost" or "127.0.0.1" anywhere in a URL | Matches the host and port only | Stops failing on words in a path |
-| `a11y-aria-valid` | Failed every `doc-*` and `graphics-*` role | Accepts the DPUB-ARIA and Graphics ARIA roles; `doc-biblioentry` and `doc-endnote` still fail as deprecated | Stops failing publishing markup and SVG icons |
-| `crawl-canonical-redirect` | Failed a canonical on a server that refuses HEAD; warned on a page with no canonical | Asks again with GET; a page with no canonical is not measured (not applicable) | Stops failing HEAD-refusing servers |
-| `social-og-url-canonical` | Failed a relative canonical; read `og:url` anywhere in the document | Resolves the canonical against the page first; counts `og:url` only where `social-og-url` does | Stops failing relative canonicals. **Can start failing**: an `og:url` written in `<body>` is now missing |
+| `security-ssl-expiry` | Judged the HSTS header; warned when it was missing or its `max-age` was under a year | Judges the certificate: expired, not yet valid, untrusted or under 2 days left fails, under 14 days warns (less for short-lived certificates; `warn_days` and `fail_days` change them) | **Can start failing** on a certificate about to expire. A page with a good certificate and no HSTS header no longer warns here; `security-hsts` still fails it. A certificate that cannot be read is not measured, which exits 1 under `fail_ci` |
+| `security-ssl-protocol` | Judged the HSTS header; failed when it was missing, warned without `includeSubDomains` and `preload` | Judges the negotiated TLS version: below 1.2 fails. Not measured on an HTTP page. The advice on the two directives moved to `security-hsts-directives`, which is not scored | Stops failing on a missing HSTS header or an HTTP page: gate `security-hsts` or `security-https` instead |
+| `security-hsts` | Warned on a page served over HTTP | Not measured there (`not-applicable`); HTTPS pages as before | None |
+| `security-x-frame-options` | Scored; passed any CSP that mentioned `frame-ancestors` | Advisory; `frame-ancestors *`, a wildcard host such as `https://*`, or a bare scheme fails, even next to `X-Frame-Options`; a restrictive `frame-ancestors` passes whatever `X-Frame-Options` says | **Can start failing** on a page that allows any site to frame it |
+| `security-x-content-type-options` | Scored; failed without `nosniff` | Advisory, same verdict | None: a gate still trips without `nosniff` |
+| `security-external-links` | Scored warning | Advisory warning | None |
+| `core-title-length` | Failed a missing or empty title; warned outside 30-60 characters | Advisory. Warns on a title of two words or fewer; not measured when the title is missing | Stops failing on a missing title: gate `core-title-present`, which fails it |
+| `core-description-length` | Warned outside 120-160 characters and on a missing description | Advisory. Warns over 160 characters, or under a `min_length` you set; not measured when missing | None: it warns at most |
+| `core-canonical-external` | Always passed | Fails on a canonical to `localhost`, a private address or a reserved name; warns on a hosting platform's own address; not measured without a canonical | **Can start failing** |
 | `core-canonical-conflicting` | Failed a relative HTML canonical against an absolute Link header for the same URL | Resolves both against the page first | Stops failing that pair |
 | `core-canonical-outside-head` | Failed a canonical written in `<head>` after an element that closes it | Fails only a canonical written in `<body>`; the other is `htmlval-invalid-head`'s | Stops failing for a head break alone |
-| `content-meta-in-body` | Failed tags moved by a head break, a canonical in `<body>`, and `og:*`/`twitter:*` tags in `<body>` | Fails `<meta>`, `<title>` and icon links written in `<body>`, other than share tags | Stops failing for those three; a description or robots meta in `<body>` still fails |
-| `social-og-title`, `social-og-description`, `social-og-image`, `social-og-url`, `social-twitter-card` | A tag anywhere in the document counted | Only a tag written in `<head>`, or between `</head>` and `<body>`, counts. One written after something closed the head early still counts, with a note | **Can start failing**: a tag written in `<body>` is now missing |
+| `content-meta-in-body` | Failed tags moved by a head break, a canonical in `<body>`, and `og:*`/`twitter:*` tags in `<body>` | Fails a description or other `<meta>` and an icon link written in `<body>`, other than share, RDFa and robots tags. A `<title>` there is `htmlval-title-outside-head`'s | Stops failing for those; a description in `<body>` still fails |
 | `htmlval-invalid-head` | Warned on a short list of body elements | Allows only the eight head elements; fails when a canonical or hreflang tag comes after the break (a robots meta tag there only warns: Google reads robots meta tags in `<body>` too) | **Can start failing** |
-| `perf-http2` | Read the `alt-svc` header on every run: passed with it, warned without it | Not measured without `--render`, reason `not-requested`; with `--render` it reads `alt-svc` as before | Still exits 0, and now lists the rule in `gate.skipped` and on stderr: `fail_ci rule perf-http2 not evaluated: this run did not render; add --render`. With `--render`, unchanged. A render that was asked for and failed exits 1 |
+| `htmlval-size-limit` | Warned from 250 KB and failed from 500 KB | Warns from 1.5 MB, fails from 2 MB | Trips on fewer pages |
+| `social-og-title`, `social-twitter-card` | A tag anywhere in the document counted | Only a tag written in `<head>`, or between `</head>` and `<body>`, counts. One written after something closed the head early still counts, with a note | **Can start failing**: a tag written in `<body>` is now missing |
+| `social-og-description` | Failed when missing | The same reading of `<head>`; warns when missing on a page with Open Graph tags, not measured on a page without | Stops failing on a missing description |
+| `social-og-image`, `social-og-url` | Failed when missing | The same reading of `<head>`; not measured on a page with no Open Graph tags, fail as before on a page with some | Stops failing on pages with no Open Graph tags. **Can start failing** on a tag written in `<body>` beside others in `<head>` |
+| `social-og-url-canonical` | Failed a relative canonical, or a canonical with no `og:url`; warned on `og:url` alone or neither; read `og:url` anywhere in the document | Resolves the canonical against the page first. Not measured unless both are present; a mismatch fails | Stops failing relative canonicals and pages without `og:url` |
+| `perf-page-weight` | 100 KB warns and 300 KB fails, on the uncompressed HTML | The same limits on the compressed size. The uncompressed size is still reported, and `htmlval-size-limit` judges it | Trips on fewer pages |
+| `perf-response-time` | Warned over 500 ms, failed over 1000 ms | Warns over 800 ms, fails over 1800 ms (web.dev). Not measured on a render run that measured TTFB | Trips only past 1800 ms. On render runs it passes; gate `cwv-ttfb` there |
+| `perf-css-file-size` | Failed on more than 6 stylesheets or over 100 KB of inline CSS | Counts external stylesheets only; named "External Stylesheet Count" | Inline CSS no longer trips it. The new advisory `perf-inline-css-size` fails over 100 KB, and a gate on it trips there |
+| `perf-js-file-size` | Scored; failed over 150 KB of inline JavaScript | Advisory, same bands | A gate still trips over 150 KB |
+| `perf-http2` | Read the `alt-svc` header on every run: passed with it, warned without it | Not measured without `--render`, reason `not-requested` | Still exits 0, and now lists the rule in `gate.skipped` and on stderr: `fail_ci rule perf-http2 not evaluated: this run did not render; add --render`. A render that was asked for and failed exits 1 |
+| `perf-lcp-hints`, `mobile-font-size`, `mobile-horizontal-scroll`, `a11y-touch-targets`, without the render that measures them | Guessed from the source, and passed when they found nothing | Judge what the HTML and CSS prove, and are otherwise not measured, reason `needs-render` | **A gate on one of them exits 1 on most pages**: see [below](#gates-that-now-need-a-render) |
+| `perf-lazy-above-fold`, without a render | Failed a lazy first image | Fails a lazy image right after the H1, or a tall one across the top; not measured when only a render could tell | A gate on it **can exit 1** on a page it could not judge: gate it on render runs |
+| `images-broken`, `images-size`, `images-responsive` | The first 20 images; only 404 and 410 were broken | Every image, up to 200 a page. A 400, a 5xx and a domain that does not resolve are broken. A page with images left unchecked is not measured, and neither is `images-size` when no server states a file size | **Can start failing** on an image after the 20th. A gate on them **exits 1** on a crawl whose time budget for images ran out: raise `max_seconds` ([below](#image-checks)) |
+| `links-onclick` | Failed an `<a>` whose onclick navigates, whatever its href | An `<a>` with an href a crawler can follow passes | Trips on fewer pages |
+| `links-local-file` | Failed any `href` or `src` starting with `/home/` or `/Users/` | Fails `file:` URLs, Windows drive paths and Windows network paths only | Stops failing sites with such routes |
+| `links-localhost` | Failed "localhost" or "127.0.0.1" anywhere in a URL | Matches the host and port only | Stops failing on words in a path |
+| `links-excessive` | Warned above 100 links, failed above 300 | Warns above 1,000, fails above 3,000 | Trips on fewer pages |
+| `a11y-aria-valid` | Failed every `doc-*` and `graphics-*` role | Accepts the DPUB-ARIA and Graphics ARIA roles; `doc-biblioentry` and `doc-endnote` still fail as deprecated | Stops failing publishing markup and SVG icons |
+| `schema-required-fields` | Top-level and `@graph` nodes | Also a top-level array, and nested nodes that describe their thing | **Can start failing** on a nested node without its required fields |
+| `redirect-broken` | Failed every 404 or 5xx page, redirected or not | Fails only a chain with at least one redirect that ends in 4xx or 5xx | Stops failing on error pages reached directly |
+| `redirect-meta-refresh` | Failed an instant redirect (delay 0); warned on a delayed one | Warns on an instant redirect; fails a delayed redirect or a reload, up to 20 hours (72,000 s); matches `http-equiv` in any case | Stops failing on instant redirects; **can start failing** on delayed redirects, reloading refreshes, and `Refresh` written with a capital |
+| `redirect-http-refresh` | Failed every `Refresh` header | Judged as `redirect-meta-refresh` is | Stops failing on instant redirects and on refreshes due after more than 20 hours |
+| `technical-www-redirect` on a page without a canonical, when `www.` and the bare name redirect to one host | Failed: both names answered 200 once redirects were followed | Passes | Stops failing |
+| `geo-noai-signals`, `eeat-ymyl-detection`, `eeat-trust-signals`, `redirect-resource`, `i18n-hreflang-x-default` | Scored, and could never warn or fail | Advisory | None |
+| `core-canonical-header`, `core-canonical-loop`, `url-http-https-duplicate`, `content-heading-hierarchy`, `content-text-html-ratio`, `content-title-same-as-h1`, `schema-entity-id` | Scored | Advisory | None at the gate |
+| `links-anchor-text`, `a11y-link-text`, `schema-type`, `content-mime-type`, `social-og-url-canonical`, `a11y-landmark-regions`, `links-https-downgrade`, `links-external-valid`, `content-heading-unique` | Charged a defect another rule had charged | Not measured, "counted under" the rule that scores it | Gate the rule that scores it. Turning that rule off leaves the defect unscored |
 
-Three rows can start failing. The share-tag rules and
-`social-og-url-canonical` fail when a tag is written in `<body>`: move it into
-`<head>`. `social-tags-in-body` names each one and its line.
+Two fixes cover most new failures. The share-tag rules fail when a tag is written
+in `<body>`: move it into `<head>`; `social-tags-in-body` names each one and its
+line. `htmlval-invalid-head` fails when something in `<head>` that only belongs in
+`<body>` (an `<img>`, an `<iframe>`, a `<div>`, stray text) closes the head early
+before a canonical or hreflang tag. Every tag after it is read as body, by
+browsers and by search engines. Move it below `</head>`, or move the tags above
+it. The rule names the element and its line.
 
-`htmlval-invalid-head` fails when something in `<head>` that only belongs in
-`<body>` (an `<img>`, an `<iframe>`, a `<div>`, stray text) closes the head
-early before a canonical or hreflang tag. Every tag after it is read as body,
-by browsers and by search engines. Move it below `</head>`, or move the tags
-above it. `htmlval-invalid-head` names the element and its line.
+#### Gates that now need a render
+
+`perf-lcp-hints`, `mobile-font-size`, `mobile-horizontal-scroll` and
+`a11y-touch-targets` used to pass when the source showed no problem. They now say
+that only a browser can tell, and a `fail_ci` gate on a rule that could not look
+exits 1, on a site that did not change:
+
+```
+Exit 1: fail_ci rule mobile-font-size was not measured (...); fix what stopped it or drop fail_ci
+```
+
+- `perf-lcp-hints` and `a11y-touch-targets` are measured with `--render`, also in a
+  crawl.
+- `mobile-font-size` and `mobile-horizontal-scroll` are measured with `--render
+  --mobile` on a single page. In a crawl they can only fail on what the HTML proves,
+  so gate them in a separate single-page run, or drop `fail_ci` for them there.
+
+These rules changed what they warn on, which cannot trip a `fail_ci` gate but can
+move a score: `content-thin-vs-site` holds a page to its own section when that
+median is lower, and passes index, contact, demo, sign-in and legal pages;
+`content-placeholder-text`, `content-keyword-stuffing` and `eeat-editorial-policy`
+give fewer false alarms; `links-inbound-anchor-text` reads a linked image's `alt`
+as its anchor and calls an anchor one page gives to three or more addresses
+generic; `a11y-aria-labels` warns on a link holding only an invisible character;
+`url-tracking-params` and `url-parameters` also read the page's links as written.
+
+### In a crawl
+
+`audit --crawl`, the dashboard's and the desktop app's site audits, MCP
+`audit_url` with `crawl`, and `analyze`.
+
+| Rule or case | 8.1 | 9.0 | Gate effect |
+|---|---|---|---|
+| `redirect-loop` | A linked URL that redirects in a loop failed to load, and the crawl ended `completed-with-gaps` | The looping URL is scored by `redirect-loop` alone, and counted in `coverage.loops` | **Can start failing** a crawl that links to a loop |
+| `crawl-sitemap-disallowed`, `crawl-canonical-to-disallowed`, `crawl-hreflang-to-disallowed`, `crawl-hreflang-disallowed-target` | Looked a target up among the crawled pages, so a target robots.txt kept the crawl from was unknown | Judge every target on the site's origin against robots.txt as Googlebot reads it, crawled or not; a target on another host is skipped | **Can start failing** on targets the crawl never fetched |
+| The same four, when robots.txt could not be read | Read as allowed | Not measured, reason `could-not-verify`, naming the robots.txt URL and its status | A gate on one of them **exits 1** until robots.txt answers again |
+| The same four, on `--staging` | Judged | Not applicable | Stops failing staging sites that block crawlers on purpose |
+| `links-broken-internal` | A page linked as both `/b` and `/b/` was fetched once, in its sorted, slash-less form, so a broken `/b` beside a working `/b/` could pass | Each form a page linked is judged by what that exact URL answers | **Can start failing** on a broken form of a page that also has a working one |
+| `redirect-type`, `redirect-broken` | A page linked only as `/about/` was requested as `/about`; a redirect to `/about/` was judged as the page's own | The form a page linked is requested, and a redirect between two forms of one page is skipped, except the start URL's own | Stops failing on trailing-slash redirects the crawl itself caused |
+| `crawl-sitemap-non-200` | Read only sitemap URLs the crawl had fetched as pages; the others carried no reading | Also reads the first response of sitemap URLs the crawl did not reach (up to 500 or `max_pages`), and reads each listed URL exactly as written, so a listed `/a` that redirects to the crawled `/a/` warns | **Can start failing** on a 4xx or 5xx listed only in the sitemap |
+| `crawl-sitemap-non-200`, when the time limit stops the checks | - | Not measured, reason `could-not-verify`, unless a check found an error | A gate on it **exits 1** on a crawl that ran out of time; raise `--max-duration` or pass `--no-check-sitemap-urls` |
+| `crawl-sitemap-non-200`, with the checks off and no listed URL crawled | Passed on nothing | Not measured, reason `not-requested`, named in `gate.skipped` | Still passes the gate |
+| `crawl-sitemap-non-200`, when no listed URL is one the crawl would request (another origin, such as `http://` URLs for an `https` crawl, or an excluded or disallowed path) | Passed on nothing | Not measured, reason `not-applicable` | Still passes the gate |
+| `crawl-sitemap-non-canonical` | Read only crawled pages | Also reports a checked sitemap URL whose 2xx answer names another URL as canonical in its `Link` header | **Can start failing** on such a URL |
+| `crawl-noindex-in-sitemap` | Judged only whether the audited page was noindex and listed | Also fails on every page when a sitemap URL the crawl only checked answered 2xx with `X-Robots-Tag: noindex` or `none` for every crawler or for `googlebot`; not measured, reason `could-not-verify`, when the time limit stopped the checks and nothing failed | **Can start failing** on a crawl whose sitemap lists such a URL; a gate on it **exits 1** on a crawl that ran out of time |
+| `crawl-pagination-isolated`, `crawl-isolated-url` | A page reachable only through `rel="next"`/`"prev"` or hreflang was never crawled, so never judged | Same-host targets of those tags are crawled within `max_pages`, after the pages links found at the same depth; a crawled page no anchor reaches fails | **Can start failing** on series pages and locale pages that no anchor links |
+| `crawl-hreflang-to-noindex`, `crawl-hreflang-reciprocity`, `i18n-hreflang-to-broken`, `i18n-hreflang-to-redirect` | Judged only targets that a link had brought into the crawl | Also judge same-host hreflang targets the crawl now fetches | **Can start failing** on a noindex, missing return tag or broken locale page no anchor links |
+| `crawl-canonical-redirect` | Failed a canonical on a server that refuses HEAD; warned on a page with no canonical | Asks again with GET; a page with no canonical is not measured (`not-applicable`) | Stops failing HEAD-refusing servers |
+| `content-duplicate-description` (its missing-description failure applied to single pages too) | Failed a missing description; also warned on a unique one under 50 characters | Judges uniqueness only; not measured on a page without a description | It warns at most now: gate `core-description-present` for a missing one |
+| `crawl-blocked-images`, `crawl-sitemap-disallowed`, when robots.txt answers 404 | Not measured, so a gate exited 1 | Measured: no robots.txt allows everything | Stops tripping on a site without a robots.txt |
+| A linked URL that redirects to another host (the host's `www.` form or bare name is the same site) | Scored as the site's page, with the other site's content | Recorded as a redirect in `coverage.offHost`; not scored, not read for links, and left out of `pages`, `attempted` and `measured`, though it still used one of the crawl's `max_pages` | A rule that failed only on such a page stops tripping. Cross-page rules (duplicates, hreflang and canonical targets) no longer compare that page, and read the URL as the redirect it is |
+| `security-https-redirect`, `technical-www-redirect` | Each page asked at its own path, so a missing page read its own 404 | The site asked once, at the start URL; every page reads that answer | A 404 page that warned now gets the site's own result, `fail` when http does not redirect |
+| `geo-markdown-page` in a crawl of more than 50 pages | Every page asked | The 50 pages nearest the start page asked; the rest are not measured. `max_pages` under `[rule_options."geo-markdown-page"]` raises it | A `fail_ci` gate on it cannot read the unasked pages |
+| A crawl near the heap limit | Died with no report | Stops starting pages and scores what it fetched; `completionState` is `completed-with-gaps` | `min_coverage` (`--min-coverage`) can trip where the run used to crash |
+
+The start URL is not affected by the off-host row: one that moves to its `www.`
+form or to `https` moves the crawl, and one that redirects to another site is
+audited, with a warning.
+
+### On runs with `--render`
+
+| Rule | 8.1 | 9.0 | Gate effect |
+|---|---|---|---|
+| `perf-lcp-hints` | Guessed the LCP image from hero markup or the first image | Judges the LCP element the browser reported; the HTML only answers whether its resource is in the markup or preloaded | **Can start failing** on a lazy LCP image a script inserted or the guess missed; stops failing where the guessed image was not the LCP |
+| `perf-lazy-above-fold` | Failed a lazy first image | Fails a lazy LCP element wherever it sits; a lazy first image that is not the LCP warns | Either way |
+| 16 accessibility rules (`a11y-heading-order`, `a11y-iframe-title`, `a11y-aria-valid` and others; see [the rules page](./SEO-AUDIT-RULES.md#accessibility-rules-that-take-axes-verdict)) | Judged the HTML source | Score axe-core's verdict when it ran in the render: a serious or critical violation fails, any other warns | **Can start failing** where axe found a serious problem the HTML check missed; stops where only the HTML check flagged one |
+| `mobile-font-size`, `mobile-horizontal-scroll`, `a11y-touch-targets`, with `--mobile` on one page | Read the source (touch targets: axe's `target-size`) | Measure the page as a phone displays it | Either way; a page the phone shows zoomed out **can start failing** font size and touch targets: one without a device-width viewport, or one whose content is wider than the screen and whose viewport has no `initial-scale=1`, which the phone shrinks to fit |
+| `cwv-ttfb` | Warned at exactly 800 ms; weight 15 | 800 ms passes; weight 7 | None at the gate |
+| `perf-http2` | Warned when the page had no `alt-svc` header | Warns only when one origin serves 6 or more of the site's own static files over HTTP/1.1 | None: it warns at most. Most render runs pass it |
+| `perf-minify-css`, `perf-minify-js` | Flagged external files over 2 KB without `.min.` in the URL | Judge external files from their own text: removable comments and whitespace over 10% (scripts) or 5% (stylesheets) of the file, and over 2 KiB of the bytes it took to download | None: the warning moves to the files that are really unminified |
+| `perf-asset-compression` | Not measured for files sent without `content-length` (most files over HTTP/2) | Sizes files by what the browser decoded | None: files that were left unjudged are judged |
+| `perf-asset-cache-policy` | Passed files cacheable for an hour; read `max-age` only | Asks for 30 days; also reads `Expires` (minus `Date`) when there is no `max-age`, and counts an `Expires` that is not an HTTP-date as already expired. Files sent with `no-cache`, `no-store`, `must-revalidate` or `private` are not judged; audio and video files are | None: it warns at most |
+
+A crawl renders each page once, at the desktop width, so the three phone checks
+keep reading the source in a crawl.
+
+A known exception set on an `a11y-axe-*` group for one of the 16 rules' axe rules,
+such as `[rule_options."a11y-axe-other"] disable_axe_rules = ["heading-order"]`, no
+longer applies: the group no longer shows that axe rule. Set it on the rule that
+now scores it, `[rule_options."a11y-heading-order"] disable_axe_rules =
+["heading-order"]`. With every axe rule it owns left out, the rule answers from its
+HTML check, as in 8.1.
 
 ## Why scores move
 
-Most moves are up, because rules stop flagging correct pages:
+**Up, on most sites.** On crawls of 100 pages of four real sites, the score of the
+same pages rose by 4 to 5 points, from about 91 to about 96. Most of it is false
+alarms that are gone.
 
-- **`security-sri`** asks for an integrity hash only on files a public CDN
-  serves at an exact version. Tag managers, analytics and other files that
-  change by design are no longer flagged.
-- **`core-canonical-loop`** is an advisory note, "page is canonicalized to
-  another URL", and never moves the score. The id is unchanged, so config
-  that names it still applies. Real loops are `crawl-canonical-loop`.
-- **`core-nosnippet`** passes `max-snippet:-1`, which means no limit.
-- **`links-nofollow-appropriate`** accepts `rel="sponsored"` and
-  `rel="ugc"` as well as `nofollow`.
-- **`links-anchor-text`** reads an image link's alt text as its text.
-- **`a11y-button-name`** names a submit, button or reset input by its
-  `value`, and accepts a submit or reset input without one, which the
-  browser labels itself.
-- **One problem, one score.** A canonical header that disagrees with the
-  HTML canonical is scored by `core-canonical-conflicting` only;
-  `core-canonical-header` became an advisory note. A page linked from a
-  single page is warned by `links-weak-inbound` only, which now counts
-  distinct linking pages; `links-orphan-pages` fails at zero and passes at
-  one. An `http://` resource on an `https://` page is scored by
-  `security-mixed-content`; `redirect-resource` lists it and passes.
-- **`perf-http2`** takes no reading without a render, so a static run no
-  longer carries its warning. With a render it warns only on an origin
-  serving many of the site's files over HTTP/1.1, so most render runs pass
-  it where they used to warn on a missing `alt-svc` header.
-- **On render runs**, `perf-asset-compression` sizes files by what the
-  browser decoded, so files sent without `content-length` are judged instead
-  of leaving it not measured, and `perf-asset-cache-policy` accepts a
-  far-future `Expires`.
+- **Correct pages are no longer flagged.** `security-sri` asks for an integrity
+  hash only on files a public CDN serves at an exact version. `core-nosnippet`
+  passes `max-snippet:-1`, which means no limit. `links-nofollow-appropriate`
+  accepts `sponsored` and `ugc`. `a11y-button-name` accepts an input's `value`.
+  `geo-llms-txt` finds a published `/llms.txt`. Author, date and citation checks
+  are asked of articles, not of every page.
+- **18 rules moved out of the score**: the [length, header and style
+  hints](../CHANGELOG.md#rule-changes) no source sets a limit for, and rules that
+  repeated another or could never fail.
+- **One problem, one score.** A canonical header that disagrees with the HTML
+  canonical is scored by `core-canonical-conflicting` only. A page linked from a
+  single page is warned by `links-weak-inbound` only, which counts distinct linking
+  pages; `links-orphan-pages` fails at zero and passes at one. An `http://`
+  resource on an `https://` page is scored by `security-mixed-content`. A page
+  without Open Graph tags gets one finding, and so does an HTTP page without HSTS.
+- **Servers between 500 and 800 ms** stop warning on time to first byte, and a
+  render run counts a slow server once.
 
-Some move down: share tags written in `<body>` no longer count, and
-`htmlval-invalid-head` catches every element that does not belong in the
-head, not only a few.
+**Down, on some pages.** Share tags written in `<body>` no longer count,
+`htmlval-invalid-head` catches every element that does not belong in the head, a
+delayed meta refresh fails a weight-15 rule, `frame-ancestors *` fails, a
+certificate about to expire warns or fails, sitemap URLs that answer 404 fail even
+when no page links to them, and with a render static files cached for under 30 days
+warn and axe-core's serious findings fail rules that passed the HTML check.
 
-A category score can also fall by a point or two with no verdict getting
-worse. A category score is the weighted average of the rules that count in it.
-`core-canonical-header` and `core-canonical-loop` passed on most pages and are
-now notes, so they leave the `core` average; where the other core rules
-average below 100, `core` drops a little. `perf` drops the same way on a run
-without `--render`, where `perf-http2` used to pass and is now not measured.
-The overall score is not hurt by this on its own: on a test set of 27 sites
-it rose by 1 on 5 and stayed the same on 22.
+**A category can fall with no verdict getting worse.** A category score is the
+weighted average of the rules that count in it. Rules such as
+`core-canonical-loop` and `core-canonical-header` passed on most pages and are now
+notes, so they leave the `core` average; where the other core rules average below
+100, `core` drops a little. The same goes for `perf` without `--render`, where
+`perf-http2` used to pass and is now not measured.
+
+**A crawl audits a slightly different set of pages:**
+
+- **It lands where the start URL lands.** A crawl of `example.com` that redirects
+  to `www.example.com`, or of `http://` that redirects to `https://`, now crawls
+  the landing origin: its links count as internal, and its robots.txt,
+  `Crawl-delay` and sitemap are the ones read. Any other redirect (another name,
+  another subdomain, another site) keeps the crawl on the start host and prints
+  `start URL redirected to <X>; the crawl stays on <Y>; audit <X> instead` on
+  stderr, in the JSON `warnings` and in MCP `warnings`.
+- **A page is judged under the URL that served it.** Self-canonical, hreflang
+  self-reference and `og:url` checks compare against the final URL after redirects,
+  and relative references resolve against it and the page's `<base href>`. The
+  protocol, host and origin checks read the final URL too: an `http://` start URL
+  that lands on `https://` passes `security-https`, `security-hsts`,
+  `security-mixed-content`, `security-form-https`, `security-password-http`,
+  `security-cookie-flags` and the certificate checks on the host that served it.
+  The checks for files the whole site has (sitemap, 404 page, well-known files,
+  `AGENTS.md`, Markdown at the root, the robots.txt license) look on the run's
+  site, the origin its robots.txt was read from, and never on the host of a page
+  the crawl reached through a redirect to another host. Whether the `http://` URL
+  redirects at all is still `security-https-redirect`'s question. The `url-*`
+  rules keep reading the URL that was requested.
+- **It requests the form a page linked.** A link to `/about/` is fetched as
+  `/about/`, with its query in the order written; only the fragment and the
+  parameters `drop_query_prefixes` or `allow_query_params` remove are cut. Pages
+  are still told apart by a page key, which sorts the parameters and drops a
+  trailing slash, and each is audited once. When pages link one page in more than
+  one form, the first form found is audited, or the next one when the first ends on
+  an error and the next answers 2xx; the other forms are each checked once, at most
+  `max_pages` checks a crawl. See [Query
+  parameters](configuration.md#query-parameters).
+- **It follows hreflang and rel=next/prev targets.** Same-host targets of `<link
+  rel="alternate" hreflang>` and `<link rel="next">` / `rel="prev"` are fetched
+  within `max_pages`, once no page found by a link at their depth or above is
+  waiting, so a home page's 30 alternates do not take a 10-page crawl from its
+  navigation. Which pages fill a small `max_pages` can change; `exclude` keeps a
+  locale path out. The hreflang target rules say how many of a page's targets were
+  crawled (`targetsCrawled`), and `crawl-pagination-isolated` how many rel=next/prev
+  targets the crawl found and fetched (`paginationTargets`). `seomator crawl`
+  follows them too.
+- **One robots.txt reading per run.** The crawl, the robots and sitemap checks, the
+  target checks and the score caps read the same answer, fetched once. A 429 is
+  retried as the start page is, honouring `Retry-After`; a 4xx other than 429 means
+  no robots.txt, which allows everything. `respect_robots = false` still reads the
+  file: the crawl stops obeying it, and the checks still report what it says.
+- **A redirect loop no longer ends the crawl.** `links-redirect-chains` names links
+  into a loop on the pages that carry them.
+
+## New defaults, and how to turn them off
+
+### Page HTML is stored
+
+Each audited page's HTML is kept, compressed, in a new file beside `audits.db`:
+`$SEOMATOR_HOME/html.db`. `seomator diff <url>` shows what changed on a page
+between two audits, and `seomator db html` prints one.
+
+- **Disk use.** It keeps the last 5 crawls of a site and at most 1 GB in all, and
+  stores a page that did not change only once. Real pages of about 350 KB took 30
+  to 45 KB each; a 100-page crawl of small pages took 0.8 MB, beside 2.7 MB in
+  `audits.db`; 5,000 pages of 200 KB took 192 MB, beside 128 MB.
+- **Past a limit** the oldest crawl's HTML goes; no audit is ever removed. Set the
+  limits with `html_crawls_per_site` and `html_max_mb` under
+  [`[storage]`](./configuration.md#storage).
+- **To store none**, pass `--no-save-html` or set `save_html = false` under
+  `[storage]`, and delete `html.db` if it is there. `--no-save` stores neither the
+  audit nor the HTML, as before.
+
+### A crawl checks sitemap URLs it did not reach
+
+After the pages, `audit --crawl` asks each sitemap URL on its origin that it did
+not request (allowed by `include`, `exclude` and robots.txt) for its first
+response: up to 500, or `max_pages` when smaller, one from each child sitemap in
+turn. `crawl-sitemap-non-200` reads their status, and `crawl-noindex-in-sitemap` a
+noindex in their `X-Robots-Tag`; the URLs are not scored as pages and stay
+orphans. `check_sitemap_urls = false` or `--no-check-sitemap-urls` turns this off.
+See [Sitemap URLs the crawl did not
+reach](configuration.md#sitemap-urls-the-crawl-did-not-reach).
+
+### Image checks
+
+Every image of a page is checked, not the first 20, so a crawl asks for each unique
+image once. Images on another host are asked while the pages are fetched. The
+images past a page's first 20 are spaced like page requests, and a crawl goes on
+asking for them at most 10 seconds after the first 20 of each page are done. A
+100-page crawl of a local test site with 1,115 images took 47 s instead of 37 s
+with the images on the site's own host, and 36 s instead of 34 s with them on a
+second host.
+
+A page with an image nobody reached says how many, and its image checks are not
+measured. To check every image of a large site, raise `max_seconds` under
+`[rule_options."images-broken"]` (at 300, the same crawl took 177 s: five requests a
+second is what `per_host_delay_ms = 200` allows one host). With `max_per_page = 20`
+the images asked for are as before.
+
+### Other limits
+
+- **`-m, --max-pages` accepts up to 10,000** on `audit` and `crawl`; it stopped at
+  1,000. The default is still 10. `serve --audit` and the MCP server keep 1,000.
+  The number counts URLs requested, not pages scored: redirects and error pages use
+  it too, as before, and the coverage line now says how many did, and how many URLs
+  were found and left.
+- **Each page's render stops after 60 s** (`[crawler] render_timeout_ms`), where it
+  could hold a run for good. The page is scored from its HTML, and its render checks
+  are not measured.
+- **`seomator init --preset blog`** no longer writes `min_length = 120` and
+  `max_length = 160` for `core-description-length`. A `seomator.toml` that sets them
+  keeps them, and they still decide the rule's verdict.
+
+## Reading the JSON report
+
+`schemaVersion` is 10; 8.1 wrote 4. What a script has to change:
+
+- `categoryResults[].results` lists `fail`, `warn` and `not-measured` results only.
+  A pass is no longer an entry, on a crawl or on a single page.
+- `categoryResults[].rules` is new: one entry for each rule that ran, with
+  `ruleId`, `weight`, the number of pages it `passed`, `warned`, `failed` and was
+  `notMeasured` on, `advisory` and `overridden` when they apply, and `passSample`,
+  what it said on the first page it passed on, with up to four more in
+  `otherPasses`.
+- `coverage.pages`, `attempted`, `measured` and `crawledPages` do not count a URL
+  that redirected off the host; `coverage.finalUrls` says where it landed.
+
+To get every pass listed as before, run with `--include-passed` or set
+`include_passed = true` under `[output]`: `results` then holds the same entries in
+the same order as 8.1, next to the new fields. The report grows by about 170 KB a
+page. Without it, the report of a 460-page crawl went from 81 MB to 25 MB.
+
+A script that looked for a pass in `results` reads `rules` instead:
+
+```bash
+# 8.1
+jq '[.categoryResults[].results[] | select(.ruleId == "core-title-present" and .status == "pass")] | length'
+# 9.0
+jq '.categoryResults[].rules[] | select(.ruleId == "core-title-present") | .passed'
+```
+
+Scores, `passCount`, `warnCount`, `failCount` and every other field of 8.1 are
+there, with the same meaning. New fields:
+
+| Field | What it holds |
+|---|---|
+| `pageMetrics` | For each audited page its `url`, what became of its browser `render`, and `metrics`: every number measured on it by name, pass or not. [The names](./STORAGE-ARCHITECTURE.md#page-metrics) do not change |
+| `gate.skipped` | `fail_ci` rules that passed only because the run did not ask for their reading. Always present, usually empty |
+| `coverage.loops`, `robotsBlocked` (first 50 URLs in `robotsBlockedSample`), `robotsTxtProblem` (`{ url, problem }`), `finalUrls` | Redirect loops, internal links robots.txt kept the crawl from, a robots.txt that could not be read, and the URL that served each requested URL. Present only when set |
+| `coverage.formChecks`, `formChecksEligible` | The other forms pages linked an audited page in, and how many were checked |
+| `coverage.sitemapEligible`, `sitemapChecked`, `sitemapCap`, `sitemapNotChecked`; `run.checkSitemapUrls` | The sitemap URLs the crawl did not reach, and whether it checked them. `compare` reads two crawls that differ in it as measured differently |
+| `coverage.offHost`, `offHostSample` | Linked URLs that redirect to another host. Present when above zero |
+| `coverage.redirected`, `errorResponses`, `pageLimit` | What the page limit was spent on |
+| `coverage.notRendered`, `renderTimeLimited`, `notRenderedSample` | Pages whose render did not finish |
+| `extras.crawl.stoppedByMemory` | Whether the crawl stopped near the heap limit. Always present on a crawl |
+| `extras.crawl.phases` | `{ ms, requests }` for each part of the crawl; `pageRules` is time inside `crawl`'s |
+| `extras.resources` | What render runs downloaded, by resource type and by page, with the files a resource rule would report, kept under 900 KB. When it would be larger, it keeps the totals and says how many rows it left out. Each asset row has `transferBytes`, `decodedBytes` and `protocol` |
+
+A render also adds details to its rules' results. `cwv-lcp` details carry
+`element`, `resourceUrl` and `parts` (time to first byte, load delay, load time and
+render delay); `cwv-cls` details carry `largestShift` (the element, the shift's
+score and time, and what it moved); `perf-lcp-hints` and `perf-lazy-above-fold`
+carry the measured LCP element with `measured: true`; the three phone checks carry
+their readings with `measured: "phone-width render"`; the `a11y-axe-*` groups carry
+`staticRuleViolations`; the accessibility rules that took axe-core's verdict carry
+`staticCheck` and `staticAgrees`; and `perf-asset-cache-policy` carries
+`optedOutCount`.
+
+## Reading the LLM report
+
+`--format llm` starts each element on its own line instead of printing the whole
+report on one. An XML parser sees no difference. A script that cuts issues out
+with a regular expression over a single line needs `--compact`, which prints the
+old layout. Findings from advisory rules carry `advisory="true"`, and a render adds
+a `<resources>` block.
+
+## The library
+
+Every export of 8.1.0 is still there. What behaves differently:
+
+- **`AuditResult` has the shape of the JSON report.** `new Auditor({ includePassed:
+  true })` lists the passes.
+- **`AuditsDatabase.getAllResults()` returns no passes for a new audit**, because
+  none are stored: it returns what failed, warned or was not measured. For counts,
+  use `getRuleSummaries()`. An audit stored by 8.x still returns every row.
+- **`listAudits()` returns completed audits only.** A crawl is now stored while it
+  runs, so the history also holds running and interrupted ones: ask for them with
+  `status`, or `status: 'all'`. The method `AuditsDatabase.listAudits()` returns
+  every audit unless you give it a `status`.
+- **`CoreWebVitals` has more fields**: `context.cwv` adds `lcpParts`,
+  `lcpResourceUrl`, `lcpNode` and `clsShift`.
+- **Types** still need `@types/better-sqlite3` when `skipLibCheck` is `false`.
+
+## Stored audits and crawls
+
+Opening an 8.1 `audits.db` with 9.0 adds tables, and three columns to `audits`. Old
+rows are not touched: audits stored by 8.x are listed, opened and compared as
+before.
+
+- **What 8.x audits do not have.** They kept no list of pages and no HTML, so
+  `seomator pages` says so and exits 2, `diff` and `db html` say no HTML was
+  stored, and `compare` compares their issues only.
+- **New audits** keep each page's facts and numbers in `audit_pages`, counts per
+  rule in `audit_rules`, and only what did not pass in `audit_findings` ([Storage
+  Architecture](./STORAGE-ARCHITECTURE.md#table-audit_rules)). The database of a
+  460-page crawl went from 77 MB to 12 MB.
+- **An audit that is cut short is kept.** A crawl is stored page by page. A
+  cancelled or killed one stays as an audit marked `interrupted`, which `seomator
+  report <id>` opens. `seomator audit <url> --crawl --resume` continues it without
+  fetching its pages again; the flag used to be accepted and ignored. See
+  [Interrupted crawls](./STORAGE-ARCHITECTURE.md#interrupted-crawls-and---resume).
+- **`seomator crawl`** writes `.seomator/crawls/<id>.jsonl`: a header line, one line
+  per page and a closing line with the totals, renamed from `<id>.jsonl.partial`
+  once complete, so a crawl of any size can be stored and read. `analyze`, the crawl
+  list and `db migrate` read both formats. The command no longer keeps a page that
+  redirected to another host, and says how many there were.
 
 ## Behaviour that changed without breaking anything
 
-- **New advisory rule `social-tags-in-body`** names `og:*` and `twitter:*`
-  tags written in `<body>`. It is reported and never moves the score.
-- **The rule count is one higher.** `seomator explain --list` and every
-  report include `social-tags-in-body`.
-- **The JSON schema version is 5.** New: `gate.skipped` (always present,
-  usually empty) and the not-measured reason `not-requested`. A script that
-  lists every reason should treat `not-requested` like `not-applicable`:
-  there was nothing to find in this run.
-- **MCP `get_findings`** adds `advisory` to every finding, and a `hint` to a
-  finding that needs a render, saying how to get one from that server.
-- **The minify rules** keep their inline verdict without a render and say in
-  `details.externalNotMeasured` that external files were not measured.
+- **18 new rules**, all advisory: they are in every report and never move the score.
+  There are 416 rules in all. [The list](../CHANGELOG.md#new-rules). Those that
+  read a render are not measured without one, reason `needs-render`.
+- **The grouped axe rules** (`a11y-axe-*`, advisory) also show rendered violations
+  of axe rules an HTML check covers, with the elements and the HTML check's id, as a
+  warning at most. No group fails where it did not before.
+- **Memory.** A crawl holds each page as gzipped HTML (about 0.2 MB for a 400 KB
+  page) instead of its parsed document (7 to 10 MB), and at most four parsed pages
+  while scoring. Rules read the same HTML through the same parser, so no verdict
+  changes. On a local site of 392 KB pages, 200 pages held 38 MiB after the crawl
+  instead of 1,481 MiB, and 1,000 pages finished where the old engine ran out of
+  memory after about 540. Peak memory varies from run to run with garbage
+  collection. `seomator analyze` reads a stored crawl one page at a time the same
+  way.
+- **The stop near the heap limit** reads V8's old generation, the part that runs
+  out, as its last full collection left it, so the garbage parsed pages leave behind
+  does not count. It keeps 0.1 MB for each page fetched, for what the end of a run
+  adds. It stops at 85% of the old generation's limit, so with
+  `--max-old-space-size=128` a crawl of small pages stops after several hundred and
+  writes its report. To crawl further, give Node more memory
+  (`NODE_OPTIONS=--max-old-space-size=8192`).
+- **Pages are scored while the crawl runs.** Rules that read one page run as soon as
+  it is fetched; those that read the whole site run at the end. The results are the
+  same.
+- **The site's own link checks** (the status of every internal link target) run
+  before scoring in a request pool of their own, sized like the crawl's per-host
+  limit (`per_host_concurrency`), beside the external link checks. The requests are
+  the same.
+- **Fewer requests while scoring, a few more after the pages.** What belongs to the
+  site is asked once per crawl, and a link's status check also answers what its
+  redirect rules ask. The other linked forms of a page are checked with one HEAD
+  each (GET when HEAD fails), and sitemap URLs the same way, each request spaced like
+  page requests. With a time limit, the crawl keeps part of it (never more than
+  half) for these checks. The `Crawl-delay` estimate counts both, so it can be up to
+  three times the page-only estimate of 8.1; the MCP server's `crawl-too-slow`
+  refusal reads the same estimate and names `checkSitemapUrls: false` as a way out.
+- **A redirect walk asks again with GET when HEAD fails.** A server that refuses
+  HEAD no longer ends a link's redirect chain early, so `links-redirect-chains` can
+  report more or longer chains on such servers.
+- **Those checks show progress.** `audit`'s progress bar reads `checking link forms:
+  3 of 31` or `checking sitemap URLs: 12 of 120` (with `--verbose` and no bar, a line
+  when each starts and ends), the dashboard and desktop app say the same, and MCP
+  `audit_status` carries `progress.checks` with `kind` (`link-forms` or
+  `sitemap-urls`), `checked` and `total`.
+- **The coverage line speaks up at full coverage** when there is something to say:
+  `Redirect loops: 1`, `Robots.txt: 3 linked URLs not crawled`, `Link forms: checked
+  23 of 31`, `Sitemap: checked 10 of 2,340 URLs the crawl did not reach (limit:
+  max_pages)`, or `robots.txt returned 503: crawled as if absent; robots checks not
+  measured`.
+- **No credentials in output.** `user:password@` is removed from `details.pageUrl`,
+  messages, the coverage fields, the JSON report, the console, MCP replies and the
+  database. Query strings are kept.
+- **MCP.** `get_findings` adds `advisory` to every finding, and a `hint` to a finding
+  that needs a render, saying how to get one from that server. `audit_url` summaries
+  add `coverage.stoppedByMemory`, `coverage.stoppedByDeadline`, `coverage.offHost`
+  and `coverage.offHostSample` when they apply. The crawl estimate reads robots.txt
+  once and, when the start URL lands on its `www.` or `https` form, uses that
+  origin's `Crawl-delay`; a `Crawl-delay` on the start origin that already rules the
+  crawl out is refused before any page is requested. It takes at most 5 seconds: it
+  does not wait out a 429, and stops following a slow start URL. What it could not
+  read, the run reads with its own retries.
+- **The desktop app** runs the same rules and installs the same in-page collector
+  (see [How to run and package the desktop app](./ELECTRON-APP.md)), with four
+  differences. It has no phone render, so its phone checks read the source. It does
+  not report what a page downloaded: `perf-http2` keeps reading the `alt-svc` header,
+  the minify rules judge inline code only, and `perf-download-weight`,
+  `perf-private-static-cache` and `perf-preconnect-unused` show as not measured,
+  reason `unsupported`. Its renderer reports a shorter time to first byte (server
+  time only), which `cwv-ttfb` scores on its runs.
 
 ## Rolling back
 
-Pin `@seomator/seo-audit@8.1.1` again and compare against the 8.x baseline you
-kept. Audits stored by 9.0 stay in the database, and the 8.1.1 CLI reads them.
+Pin `@seomator/seo-audit@8.1.0` again and compare against the 8.x baseline you
+kept. 8.1.0 opens a database 9.0 wrote to, and audits 8.x stored are as they were.
+Of the audits 9.0 stored:
 
-The audit page in 8.1.1's dashboard (`seomator serve`) and desktop app looks up
-each not-measured reason in a fixed list and stops with an error on one it does
-not know. A 9.0 audit run without `--render` records `not-requested` for
-`perf-http2`, so 8.1.1 cannot open that audit's page. Open those audits with 9.0,
-or run the audit again after rolling back. From 9.0 on, the dashboard and
-desktop app show a reason they do not know with a generic label, so a later
-release's new reason does not stop them.
+- **8.1.0 lists them** with the right score and counts, but `report <id>` shows no
+  findings for them, because it looks in a table 9.0 does not write to.
+- **Do not gate on 8.1.0's `compare` of them.** Two audits stored by 9.0 always read
+  "No rules changed status"; only the scores in it are right. One stored by 9.0
+  against one from 8.x lists every rule as new, and does not fail: the two used
+  different scoring models.
+- **An interrupted crawl** is listed as an audit, with the score of the pages it had,
+  or 0.
+- **8.1.0's dashboard and desktop app** can stop with an error on such an audit's
+  page, because they do not know the reason `not-requested`, and show the error codes
+  `redirect-loop`, `too-many-redirects` and `credentials-in-url` as an unknown error.
+  From 9.0 on, they show a reason they do not know with a generic label.
+- **Crawls stored as `.jsonl`** cannot be analysed by 8.1.0, which lists only `.json`
+  crawls. So `analyze` with no id (or `--latest`) opens the newest `.json` crawl, one
+  stored before the upgrade, and analyses it without a word about the newer ones.
+  Crawl again with 8.1.0, or pass the id of the crawl you mean.
+- **`html.db`** is not read by 8.1.0. Delete it to free the space.

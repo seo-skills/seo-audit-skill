@@ -135,15 +135,18 @@ What counts:
   verdict never trips a `fail_ci` gate: `social-tags-in-body`,
   `perf-lcp-subparts`, `perf-cls-unsized-image`, `perf-download-weight`,
   `perf-private-static-cache`, `perf-preconnect-unused`,
+  `schema-article-missing`, `url-parameter-order`,
   `i18n-hreflang-region`, `crawl-hreflang-target-canonicalized`,
   `crawl-sitemap-hreflang`, `core-preview-directives`,
   `links-avoidable-redirect`, `links-malformed-href`,
   `links-external-redirect`, `images-loaded-not-shown` and
-  `security-hsts-directives`. So do the rules
-  13.0 made advisory that only warn: `core-title-length`,
-  `core-description-length` and `security-external-links`. The advisory
+  `security-hsts-directives`. So do most of the rules that became advisory in
+  9.0, such as `core-title-length`, `core-description-length` and
+  `security-external-links`. The advisory
   rules that can fail (`perf-js-file-size`, `perf-inline-css-size`,
-  `security-x-content-type-options`, `security-x-frame-options`) still trip
+  `perf-unused-js`, `perf-unused-css`, `security-x-content-type-options`,
+  `security-x-frame-options`, `content-heading-hierarchy`,
+  `content-text-html-ratio`) still trip
   a gate when they fail, though they move no score. Listed under
   `fail_ci`, one still trips it when it could not take a reading, like any
   gated rule (see below): the render-only ones on a run without `--render`,
@@ -175,8 +178,8 @@ What counts:
   ```
 
 - A reading the run did not ask for is not a failure to look. `perf-http2`
-  is judged only on a run with `--render`, where it reads the page's
-  `alt-svc` response header; on a run without `--render` it is not measured
+  is judged only on a run with `--render`, where it reads the protocol the
+  site's own files arrived over; on a run without `--render` it is not measured
   with reason `not-requested`. A gate on it passes, but never silently: the
   rule is listed in `gate.skipped` and on stderr, before any `Exit 1:` line.
 
@@ -561,18 +564,8 @@ seo:
 - [Configuration](./configuration.md): `[ci]`, `[rules.override]` and every
   other key
 - [Custom checks](./custom-checks.md): your own searches, and gating CI on them
-- [Upgrading to 14.0](./upgrading-to-14.md): large crawls, a stop near the
-  heap limit, and the redirects to another site that are no longer scored
-- [Upgrading to 13.0](./upgrading-to-13.md): the calibrated thresholds and
-  severities, and which gates they move with and without a render
-- [Upgrading to 12.0](./upgrading-to-12.md): what a render downloaded, and
-  the rules that read it on render runs
-- [Upgrading to 11.0](./upgrading-to-11.md): the render measurements, and
-  which gates change verdict on render runs
-- [Upgrading to 10.0](./upgrading-to-10.md): the crawl fixes, which gates
-  change verdict, and the new error codes
-- [Upgrading to 9.0](./upgrading-to-9.md): which gates change verdict, and
-  taking a new baseline
+- [Upgrading from 8.1 to 9.0](./upgrading-to-9.md): which gates change verdict, what
+  now needs `--render`, and taking a new baseline
 - [Upgrading to 8.0](./upgrading-to-8.md): what changed in exit codes and
   config checks
 - [Use SEOmator from an AI agent](./ai-agent-integration.md): `seomator compare

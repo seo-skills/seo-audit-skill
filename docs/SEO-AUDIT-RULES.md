@@ -672,7 +672,7 @@ Validates HTTPS, security headers, mixed content, SSL, and leaked secrets.
 - **Note:** A site whose certificate has already expired, or is not trusted, normally cannot be audited: the page request is refused and the run ends with the `tls` error, which names the expiry date and the issuer of an expired certificate. The rule reports it when Node was told not to verify (`NODE_TLS_REJECT_UNAUTHORIZED=0`) and when `analyze` reads a stored crawl of the site.
 - **Configure:** `[rule_options."security-ssl-expiry"]` `warn_days` (14) and `fail_days` (2). They replace the number of days; the share of the lifetime still applies, so `warn_days = 30` warns a month ahead on a yearly certificate and 15 days ahead on a 90-day one.
 - **Fix:** Renew the certificate and load the new one on every server or CDN that answers for the host. If it renews automatically, find out why the last renewal did not happen.
-- **HSTS:** up to 13.x this rule judged the `Strict-Transport-Security` header. `security-hsts` reports a missing header, a missing or invalid `max-age` and one under a year.
+- **HSTS:** up to 8.1 this rule judged the `Strict-Transport-Security` header. `security-hsts` reports a missing header, a missing or invalid `max-age` and one under a year.
 
 #### security-ssl-protocol
 - **What it checks:** The TLS version negotiated on the connection `security-ssl-expiry` reads, which is the newest both sides know. TLS 1.2 and 1.3 pass; TLS 1.0 and 1.1 fail. It does not test whether a server that offers TLS 1.3 also still accepts an old version. Node refuses to connect below TLS 1.2 unless started with `--tls-min-v1.0`, so a site that offers nothing newer usually ends the run with an error instead.
@@ -680,7 +680,7 @@ Validates HTTPS, security headers, mixed content, SSL, and leaked secrets.
 - **Fix:** Turn on TLS 1.2 and 1.3 on the server or CDN, and turn off 1.0 and 1.1.
 
 #### security-hsts-directives
-- **What it checks:** Whether the `Strict-Transport-Security` header has `includeSubDomains` and `preload`; either one missing warns. Advisory: both are a choice, and `preload` is hard to undo. `security-ssl-protocol` gave this advice up to 13.x. Not measured without the header, which `security-hsts` fails.
+- **What it checks:** Whether the `Strict-Transport-Security` header has `includeSubDomains` and `preload`; either one missing warns. Advisory: both are a choice, and `preload` is hard to undo. `security-ssl-protocol` gave this advice up to 8.1. Not measured without the header, which `security-hsts` fails.
 - **Fix:** Once every subdomain works over HTTPS, send `Strict-Transport-Security: max-age=31536000; includeSubDomains; preload`.
 
 ---

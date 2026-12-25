@@ -295,7 +295,7 @@ Read by `audit`. `analyze` reads `save` and `include_passed`, `seomator mcp` rea
 | `format` | string | `"console"` | `console`, `text`, `json`, `html`, `markdown`, `llm` | Report format when you pass neither `--format` nor `--json`. `text` means `console`. |
 | `path` | string | `""` | Any string | File the report is written to, for every format except `console`. Missing directories are created, and a `... saved to: <path>` line goes to stderr. Empty means stdout. Ignored when you pass `--format` or `--json`: the report then goes to stdout unless you also pass `-o`. |
 | `save` | boolean | `true` | `true`, `false` | Store each result in `$SEOMATOR_HOME/audits.db`, which `compare`, `report` and the dashboard read. `--no-save` always skips storing. The deprecated `--save` flag stores even when this is `false`. |
-| `include_passed` | boolean | `false` | `true`, `false` | List every passing check page by page in the JSON report, as reports did before 14.0. The report grows by about 170 KB a page. Without it, passes are counted per rule. |
+| `include_passed` | boolean | `false` | `true`, `false` | List every passing check page by page in the JSON report, as reports did before 9.0. The report grows by about 170 KB a page. Without it, passes are counted per rule. |
 
 ### [storage]
 
@@ -555,7 +555,7 @@ writes `[project]` with `name` (the `--name` value or the directory name) and
 | Preset | Keys written besides `[project]` |
 |---|---|
 | `default` | None |
-| `blog` | `[crawler]`: `max_pages = 500`, `exclude = ["/wp-admin/**", "/wp-content/uploads/**", "*.pdf"]`. Before 13.0 it also wrote `[rule_options."core-description-length"]` `min_length = 120`, `max_length = 160`; a file that has them keeps them. |
+| `blog` | `[crawler]`: `max_pages = 500`, `exclude = ["/wp-admin/**", "/wp-content/uploads/**", "*.pdf"]`. Before 9.0 it also wrote `[rule_options."core-description-length"]` `min_length = 120`, `max_length = 160`; a file that has them keeps them. |
 | `ecommerce` | `[crawler]`: `max_pages = 1000`, `include = ["/products/**", "/categories/**", "/collections/**"]`, `exclude = ["/cart/**", "/checkout/**", "/account/**", "*.pdf"]`, `allow_query_params = ["category", "sort", "filter", "page"]`. |
 | `ci` | `[crawler]`: `max_pages = 100`, `delay_ms = 0`, `respect_robots = false`. `[external_links]`: `enabled = false`, `cache_ttl_days = 7`, `timeout_ms = 10000`, `concurrency = 5`. `[output]`: `format = "json"`, `path = "reports/audit.json"`. |
 

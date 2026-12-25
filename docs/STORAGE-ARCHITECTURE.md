@@ -27,7 +27,7 @@ These paths are relative to the current working directory.
 
 | Path | Written by | Read by |
 |---|---|---|
-| `.seomator/crawls/<crawl-id>.jsonl` | `seomator crawl` (relative to `--output <path>` when given): a header line, one line per page, and a closing line with the totals; written as `<crawl-id>.jsonl.partial` and renamed once complete. Crawls stored before 14.0 are one `<crawl-id>.json` document, still read. A file cut short, damaged, or in a format this version does not read fails with its name and what is wrong; `analyze` with no id passes it over, says so on stderr, and opens the newest crawl it can read | `seomator analyze` (one page at a time), `db migrate` |
+| `.seomator/crawls/<crawl-id>.jsonl` | `seomator crawl` (relative to `--output <path>` when given): a header line, one line per page, and a closing line with the totals; written as `<crawl-id>.jsonl.partial` and renamed once complete. Crawls stored before 9.0 are one `<crawl-id>.json` document, still read. A file cut short, damaged, or in a format this version does not read fails with its name and what is wrong; `analyze` with no id passes it over, says so on stderr, and opens the newest crawl it can read | `seomator analyze` (one page at a time), `db migrate` |
 | `.seomator/reports/<report-id>.json` | `audit` or `analyze` with `--json-report` (also the deprecated `--save`) | `seomator report` when the audits database has no match, `db migrate` |
 | `.seomator/settings.json` | `seomator config <key> <value>` without `--global` | Every command that loads config |
 | `.seomator/crawls.bak/`, `.seomator/reports.bak/` | `db migrate --archive` | `db restore` |
@@ -578,7 +578,7 @@ The HTML of audited pages, for reading it later and for showing what changed on 
 What is stored:
 
 - For every page of a crawl run by `audit`, `seomator serve`, `seomator mcp` or the desktop app, and for a single-page audit: the HTML as served, decoded to text, before any script ran. With a browser render, the rendered DOM too. A URL that redirected within the site has the document it led to, stored once with that page's. A URL that did not answer has none.
-- Not for `analyze`: the crawl file it reads holds the HTML already. Not for audits stored before 14.0.
+- Not for `analyze`: the crawl file it reads holds the HTML already. Not for audits stored before 9.0.
 - Exactly as served, so an address with credentials or a token in the page's own markup stays in it. The file is readable by its owner only.
 
 Each distinct document is stored once, compressed with brotli (quality 5), under the SHA-256 of its text. A page that did not change between two crawls costs one short row the second time. Pages are written while the crawl runs, with the same rules as the audit: a locked database never stops the crawl, the pages wait and go with a later write.

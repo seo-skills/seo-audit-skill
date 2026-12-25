@@ -19,10 +19,10 @@ Every rule returns one result for each audited page.
 
 A rule reports `not-measured` when its input is missing: the audit skipped the browser render (it runs only with `--cwv`), the check compares pages and the audit was not a crawl, or the page has nothing for the rule to grade. In JSON output such a result still carries `"score": 50`, next to `"weight": 0`, and the weight keeps it out of the score. A rule that throws an error is recorded as `not-measured`, with reason `rule-error`.
 
-To read individual results, filter the JSON report by rule ID:
+To read individual results, filter the JSON report by rule ID. Without `--include-passed` the report lists only what did not pass, and counts passes per rule in `categoryResults[].rules`:
 
 ```bash
-seomator audit https://example.com --no-save --format json \
+seomator audit https://example.com --no-save --format json --include-passed \
   | jq '.categoryResults[].results[]
         | select(.ruleId == "core-title-present" or .ruleId == "core-title-unique")
         | {ruleId, status, score, weight, message}'
@@ -59,6 +59,10 @@ Page-level score caps can hold the overall score lower still. See [Score Calcula
 - **Weight**: the rule weight.
 - **Severity**: the result the rule gives when its check finds a problem: `warn`, `fail`, or `warn/fail` when it depends on how far the page is off. `pass only` marks a rule that reports a finding without ever lowering the score. `not measured` marks a rule that never scores in an audit.
 - **Description**: what the rule checks. A suffix marks a rule that reports `not-measured` unless the audit runs a certain way: `(requires --crawl)`; `(requires render; not measured without --cwv)` for rules that read the browser render, which runs only with `--cwv`; `(requires --cwv --mobile)` for the mobile parity rules, which need that render and a second one at a mobile viewport.
+
+### Rule options
+
+Some rules read thresholds and lists from `seomator.toml`: `warn_threshold` and `fail_threshold` (how alike two pages must be) on `content-duplicate-near`, `include_paginated` and `include_non_indexable` on the duplicate checks, and others. `seomator explain <rule-id>` lists a rule's options with their defaults and prints a block to paste under [`[rule_options]`](./configuration.md#rule_options).
 
 ## Categories and weights
 

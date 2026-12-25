@@ -35,7 +35,7 @@ SEOmator is an SEO audit you can automate and trust the answer of.
 
 What it is not: a tool for exploring every URL of a very large site in a
 spreadsheet view, or a source of search-traffic data. A crawl here is sized
-for an audit (10 pages by default, up to 1,000 per run on the command line),
+for an audit (10 pages by default, up to 10,000 per run on the command line),
 and Search Console data is not part of the audit yet.
 
 ## Contents
@@ -45,7 +45,9 @@ and Search Console data is not part of the audit yet.
 - [Installation](#installation)
 - [Desktop App](#desktop-app)
 - [Quick Start (CLI)](#quick-start-cli)
-- [Commands](#commands)
+- [Commands](#commands): audit, serve, compare, pages, diff, report and the rest
+- [Dashboard troubleshooting](#dashboard-troubleshooting)
+- [Exit Codes](#exit-codes)
 - [Categories & Rules](#categories--rules-416-total)
 - [Configuration](#configuration)
 - [Output Formats](#output-formats)
@@ -73,6 +75,10 @@ and Search Console data is not part of the audit yet.
 - **Cross-Page Analysis** - Sitemap URLs cross-checked against status/canonical/robots.txt, canonical chains & loops, hreflang target validation and reciprocity, duplicate content & H1s, orphan & isolated pages, inbound link quality
 - **Concurrent Crawling** - Fast multi-page audits with configurable concurrency
 - **SQLite Storage** - Persistent crawl data with compression and audit history
+- **Compare Audits** - What changed between any two runs, rule by rule and page by page, in the CLI, the dashboard and the desktop app
+- **Page Lists and CSV** - Filter, sort and export every page of an audit with its status, title, canonical, word count and measured numbers
+- **Page HTML History** - Each audit keeps the HTML it saw (compressed, on your machine, [easy to turn off](./docs/configuration.md#storage)), so `seomator diff` can show what changed on a page
+- **Resumable Crawls** - `--resume` continues a crawl that was stopped, without fetching its pages again
 - **CI/CD Ready** - Exit codes, JSON output, GitHub Actions & GitLab CI examples
 - **TOML Configuration** - Project-level settings with presets and inheritance
 
@@ -302,6 +308,7 @@ JSON reports under `.seomator/reports/`.
 ```bash
 seomator report --list                     # List stored audits
 seomator report --project mysite           # Filter by project
+seomator report --list --since 2026-09-01  # Stored on or after a date
 seomator report 2026-09-02-a1b2c3          # Show one audit
 ```
 
@@ -388,6 +395,7 @@ seomator diff https://example.com/pricing                 # what a visitor reads
 seomator diff https://example.com/pricing --html          # the HTML source
 seomator diff https://example.com/pricing 2026-08-31-a1b2c3 2026-09-07-d4e5f6
 seomator diff https://example.com/pricing --html --raw    # also hashes, nonces, build ids
+seomator diff https://example.com/pricing --context 10    # more unchanged lines around each change (default 3)
 seomator diff https://example.com/pricing --json          # side by side, as JSON
 ```
 
@@ -406,6 +414,7 @@ seomator pages example.com                                  # the latest audit's
 seomator pages example.com --view non-indexable             # a ready-made filter
 seomator pages example.com --filter "word_count<300" --filter status=200 --sort=-inlinks
 seomator pages example.com --filter issue=core-title-present   # pages a check fails or warns on
+seomator pages example.com --search pricing --limit 50 --offset 50   # text in the URL or title, second fifty
 seomator pages example.com --columns url,status,title,lcp_ms --format csv -o pages.csv
 seomator pages example.com --format csv --delimiter semicolon -o sayfalar.csv   # Excel in Turkish
 seomator pages --list-fields                                # every column, filter and view
@@ -473,7 +482,7 @@ The dashboard UI ships in the package as `dist/web`. In an installed package, re
 |------|---------|
 | 0 | Audit passed: the score reached `--fail-under` (default 70) and no `fail_ci` rule failed |
 | 1 | A gate failed: the score is below `--fail-under`, a `fail_ci` rule failed, a `fail_ci` rule could not be measured, or a crawl measured less than `--min-coverage`. The last line on stderr says which |
-| 2 | The command could not do its job: bad flag, invalid config, unreachable URL, a start page that stays rate-limited |
+| 2 | The command could not do its job: bad flag, invalid config, unreachable URL, an expired certificate, a start page that stays rate-limited, a missing database module |
 | 130 | The run was cancelled (Ctrl-C or SIGTERM) |
 
 `seomator self update --check` uses `1` for "an update is available".
@@ -492,7 +501,7 @@ fail_under = 80
 ```
 
 Overrides change ranking and CI exit codes, never the score. JSON output carries
-the verdict in `gate`: `{ failUnder, score, failedCiRules, unevaluated, exitCode }`.
+the verdict in `gate`: `{ failUnder, score, failedCiRules, unevaluated, skipped, exitCode }`.
 Every gate, what a failing one prints, and a complete CI job:
 [docs/ci-gates.md](docs/ci-gates.md).
 
@@ -523,14 +532,14 @@ the launch checklist.
 | `core-favicon-present` | Favicon link exists |
 | `core-h1-present` | At least one H1 exists |
 | `core-h1-single` | Only one H1 exists |
-| `core-canonical-header` | HTML canonical and Link header match |
+| `core-canonical-header` | HTML canonical and Link header match; the mismatch is scored by `core-canonical-conflicting` (advisory) |
 | `core-nosnippet` | Detects nosnippet/max-snippet:0 directives |
 | `core-robots-meta` | Checks noindex/nofollow directives |
 | `core-title-unique` | Titles should be unique site-wide |
 | `core-canonical-conflicting` | HTML and header canonicals should not conflict |
 | `core-canonical-to-homepage` | Canonical should not always point to homepage |
 | `core-canonical-http-mismatch` | Canonical protocol should match page protocol |
-| `core-canonical-loop` | Detects circular canonical chains |
+| `core-canonical-loop` | Page is canonicalized to another URL (advisory) |
 | `core-canonical-to-noindex` | A noindexed page should not also canonicalize to a different URL |
 | `core-canonical-outside-head` | No canonical element outside the `<head>` |
 | `core-canonical-attributes` | Canonical elements carry only rel and href attributes |
@@ -552,7 +561,7 @@ the launch checklist.
 | `cwv-ttfb` | Time to First Byte (≤800ms pass, >1800ms fail) |
 | `cwv-fcp` | First Contentful Paint (<1.8s pass, >3s fail) |
 | `perf-dom-size` | DOM under 800 nodes passes; over 1500 nodes fails |
-| `perf-css-file-size` | No more than 3 external stylesheets (advisory) |
+| `perf-css-file-size` | No more than 3 external stylesheets |
 | `perf-font-loading` | Font-display: swap should be used |
 | `perf-preconnect` | Preconnect hints for third-party origins |
 | `perf-render-blocking` | Scripts should use async/defer |
@@ -750,6 +759,7 @@ the launch checklist.
 | `schema-type` | @type field should be present |
 | `schema-required-fields` | Required fields of Recipe, Event, JobPosting, software and course markup |
 | `schema-article` | Validates Article schema properties |
+| `schema-article-missing` | A post, news article or guide has Article markup (advisory) |
 | `schema-breadcrumb` | Checks BreadcrumbList on non-homepage |
 | `schema-faq` | Validates FAQPage schema structure |
 | `schema-local-business` | Validates LocalBusiness for local SEO |
@@ -758,7 +768,7 @@ the launch checklist.
 | `schema-review` | Validates Review/AggregateRating schema |
 | `schema-video` | Validates VideoObject schema |
 | `schema-website-search` | Homepage WebSite markup names the site |
-| `schema-entity-id` | Organization, WebSite, Person, and Business entities use an absolute @id |
+| `schema-entity-id` | Organization, WebSite, Person, and Business entities use an absolute @id (advisory) |
 | `schema-rating-scope` | AggregateRating stays on the page it describes, and ratingValue is visible |
 | `schema-entity-conflict` | One absolute @id does not carry two logos or two phone numbers (requires `--crawl`) |
 | `schema-entity-dangling` | publisher, author, and isPartOf @ids are declared in the crawl (requires `--crawl`) |
@@ -850,11 +860,11 @@ the launch checklist.
 | `content-meta-in-body` | Meta tags should be in head |
 | `content-mime-type` | Validates Content-Type header |
 | `content-duplicate-description` | Descriptions should be unique site-wide |
-| `content-heading-hierarchy` | Proper heading hierarchy (H1>H2>H3) |
+| `content-heading-hierarchy` | Proper heading hierarchy (H1>H2>H3) (advisory) |
 | `content-heading-length` | Headings should be 70 characters or fewer |
 | `content-heading-unique` | Headings should be unique |
 | `content-text-html-ratio` | Text-to-HTML ratio (advisory) |
-| `content-title-same-as-h1` | Title and H1 should differ |
+| `content-title-same-as-h1` | Title and H1 should differ (advisory) |
 | `content-title-same-as-description` | Title and meta description should differ |
 | `content-title-pixel-width` | Title pixel width for SERP display (<580px) |
 | `content-description-pixel-width` | Description pixel width for SERP (<920px) |
@@ -882,6 +892,7 @@ the launch checklist.
 | `social-meta-multiple` | Each og:*/twitter:* property declared once (advisory) |
 | `social-twitter-attribute` | twitter:* uses name=, not property=, and twitter:image is a full URL (advisory) |
 | `social-duplicate-og` | og:title, og:description, twitter:title and twitter:description unique across the crawl (advisory) |
+| `social-tags-in-body` | Share tags are written in `<head>`, not `<body>` (advisory) |
 | `social-twitter-card` | twitter:card meta tag |
 | `social-og-url` | og:url meta tag |
 | `social-og-url-canonical` | og:url matches canonical |
@@ -923,10 +934,11 @@ the launch checklist.
 | `url-length` | URL should be under 2048 characters |
 | `url-repetitive-path` | No repetitive path segments |
 | `url-parameters` | Excessive query parameters |
+| `url-parameter-order` | One order for the same query parameters (advisory) |
 | `url-session-ids` | No session IDs in URL |
 | `url-tracking-params` | Tracking parameters should use canonical |
 | `url-internal-search` | Internal search URLs should be noindexed |
-| `url-http-https-duplicate` | HTTP/HTTPS versions should canonicalize |
+| `url-http-https-duplicate` | HTTP/HTTPS versions should canonicalize (advisory) |
 
 ### Redirects (11 rules) - 3% weight
 
@@ -1084,7 +1096,7 @@ A crawl (`audit --crawl`) also computes an internal **Link Score** for each page
 ╚══════════════════════════════════════════════════════════════╝
 
 URL:       https://example.com
-Score:     88/100  [A]
+Score:     88/100  [B]
 
 ┌──────────────────────────┬───────┬────────┬──────────┬────────┐
 │ Category                 │ Score │ Passed │ Warnings │ Failed │
@@ -1109,6 +1121,7 @@ Score:     88/100  [A]
       "passCount": 18,
       "warnCount": 1,
       "failCount": 0,
+      "rules": [...],
       "results": [...]
     }
   ],
@@ -1116,6 +1129,10 @@ Score:     88/100  [A]
   "crawledPages": 1
 }
 ```
+
+`results` lists what failed, warned or could not be measured. A check that passed
+is counted in `rules`; `--include-passed` lists it too. Every field:
+[JSON output](docs/ai-agent-integration.md#json-output-schema-10).
 
 ## CI/CD Integration
 
@@ -1200,9 +1217,7 @@ Yes. The `--format llm` flag outputs token-efficient, injection-hardened XML des
 ## Requirements
 
 - **Node.js 20.18.1+** (required by better-sqlite3, `AbortSignal.any()` and the undici 7 HTTP client). Node.js 22 or later is easier: better-sqlite3 has ready-made builds for 22 to 26, and on Node.js 20 npm compiles it, which needs Python and a C++ compiler
-- **Playwright** (for Core Web Vitals and JS rendering analysis)
-
-After installing, run `npx playwright install chromium` to install the browser for CWV measurement.
+- **A browser**, only for `--render`: an installed Chrome, Chromium or Edge is used first. Without one, run `npx playwright install chromium`
 
 For the desktop app, `better-sqlite3` must be compiled for Electron's Node version:
 ```bash

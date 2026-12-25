@@ -140,6 +140,7 @@ One row per rule of an audit: on how many pages it passed, warned, failed and to
 | `advisory` | INTEGER | `1` for an advisory rule, which never counts in a score. |
 | `pass_pages`, `warn_pages`, `fail_pages`, `not_measured_pages` | INTEGER | The counts. Their sum is the number of pages the rule ran on. |
 | `pass_page_url`, `pass_message`, `pass_details_json` | TEXT | What the rule said on the first page it passed on. NULL when it passed on none. |
+| `pass_more_json` | TEXT | What it said on the next four: `[{ pageUrl, message }]`. |
 
 ### Table `audit_pages`
 

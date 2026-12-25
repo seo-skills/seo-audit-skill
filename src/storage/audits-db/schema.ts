@@ -95,6 +95,7 @@ export function initializeAuditsSchema(db: Database.Database): void {
       pass_page_url TEXT,
       pass_message TEXT,
       pass_details_json TEXT,
+      pass_more_json TEXT,
       UNIQUE(audit_id, rule_id)
     )
   `).run();
@@ -323,6 +324,7 @@ export function initializeAuditsSchema(db: Database.Database): void {
   ensureColumn(db, 'audits', 'writer_host', 'TEXT');
   ensureColumn(db, 'audits', 'heartbeat_at', 'TEXT');
   // NULL on a page stored before the column: not stored, not "none" or "no"
+  ensureColumn(db, 'audit_rules', 'pass_more_json', 'TEXT');
   ensureColumn(db, 'audit_pages', 'redirect_target', 'TEXT');
   ensureColumn(db, 'audit_pages', 'in_sitemap', 'INTEGER');
   ensureColumn(db, 'audit_pages', 'render_state', 'TEXT');

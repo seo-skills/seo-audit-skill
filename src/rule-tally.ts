@@ -15,8 +15,11 @@ export function pageUrlOf(result: Pick<RuleResult, 'details'>, fallback = ''): s
   return typeof result.details?.['pageUrl'] === 'string' ? result.details['pageUrl'] : fallback;
 }
 
-/** Said of a page known to pass from the counts; the rule's own words are kept for one page */
+/** Said of a page known to pass from the counts; the rule's own words are kept for {@link PASS_SAMPLES} pages */
 export const PASSED_MESSAGE = 'Passed';
+
+/** Passing pages whose own message is kept per rule: as many as a rule's summary shows */
+export const PASS_SAMPLES = 5;
 
 /** An empty count for one rule */
 export function emptyTally(ruleId: string): RuleTally {
@@ -46,15 +49,26 @@ export function passSampleOf(result: RuleResult): NonNullable<RuleTally['passSam
   };
 }
 
+/** Put the first pages a rule passed on, in page order, on its counts */
+export function setPassSamples(tally: RuleTally, samples: ReadonlyArray<NonNullable<RuleTally['passSample']>>): void {
+  const [first, ...others] = samples;
+  if (first) tally.passSample = first;
+  if (others.length > 0) tally.otherPasses = others.map(({ pageUrl, message }) => ({ pageUrl, message }));
+}
+
 /** Count results rule by rule, in the order the rules first appear */
 export function tallyResults(results: Iterable<RuleResult>): RuleTally[] {
   const byRule = new Map<string, RuleTally>();
+  const passes = new Map<string, Array<NonNullable<RuleTally['passSample']>>>();
   for (const result of results) {
     let tally = byRule.get(result.ruleId);
     if (!tally) byRule.set(result.ruleId, (tally = emptyTally(result.ruleId)));
     countResult(tally, result);
-    if (!isNotMeasured(result) && result.status === 'pass') tally.passSample ??= passSampleOf(result);
+    if (isListed(result)) continue;
+    const kept = passes.get(result.ruleId) ?? [];
+    if (kept.length < PASS_SAMPLES) passes.set(result.ruleId, [...kept, passSampleOf(result)]);
   }
+  for (const [ruleId, samples] of passes) setPassSamples(byRule.get(ruleId)!, samples);
   return [...byRule.values()];
 }
 

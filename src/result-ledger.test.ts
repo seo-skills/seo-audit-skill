@@ -55,6 +55,13 @@ describe('the result ledger', () => {
     expect(category!.rules).toEqual(tallyResults(all));
   });
 
+  it('keeps what a rule said on the first five pages it passed on', () => {
+    const { ledger, all } = filled(200);
+    const passes = all.filter((row) => row.ruleId === rules[0]!.id && row.status === 'pass').slice(0, 5);
+    const { passSample, otherPasses } = ledger.tally('core', rules[0]!.id)!;
+    expect([passSample!, ...otherPasses!].map((page) => page.message)).toEqual(passes.map((row) => row.message));
+  });
+
   it('puts an override set on the counts onto packed results too', () => {
     const [category] = filled(200).ledger.categoryResults();
     const rule = category!.rules![1]!;

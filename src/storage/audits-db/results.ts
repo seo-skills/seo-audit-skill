@@ -12,8 +12,8 @@ import type {
 } from '../types.js';
 import { hashUrl } from '../utils/hash.js';
 import { parseSqliteUtc } from '../sqlite-time.js';
-import { PASSED_MESSAGE } from '../../rule-tally.js';
-import { hasRuleCounts, readTallies, type DbAuditRule } from './page-store.js';
+import { PASS_SAMPLES } from '../../rule-tally.js';
+import { hasRuleCounts, otherPasses, readTallies, type DbAuditRule } from './page-store.js';
 
 /**
  * Hydrate a category result record
@@ -373,7 +373,7 @@ const SEVERITY_SQL = `CASE
 END`;
 
 /** Sample pages kept per rule in a summary */
-export const RULE_SUMMARY_SAMPLE_PAGES = 5;
+export const RULE_SUMMARY_SAMPLE_PAGES = PASS_SAMPLES;
 
 /**
  * Aggregate an audit's results per rule, in SQL.
@@ -404,17 +404,6 @@ function summariesFromCounts(db: Database.Database, auditId: number): StoredRule
   `);
   const largestReason = db.prepare("SELECT MAX(reason) AS reason FROM audit_findings WHERE rule_ref = ? AND status = 'not-measured'");
 
-  // A scored page the rule has no finding on passed it, as long as the rule
-  // ran on every scored page
-  const scored = db.prepare("SELECT COUNT(*) FROM audit_pages WHERE audit_id = ? AND state = 'audited'").pluck().get(auditId) as number;
-  const passingPages = db
-    .prepare(
-      `SELECT p.url FROM audit_pages p WHERE p.audit_id = ? AND p.state = 'audited' AND p.url <> ?
-         AND NOT EXISTS (SELECT 1 FROM audit_findings f WHERE f.page_id = p.id AND f.rule_ref = ?)
-       ORDER BY p.position LIMIT ?`
-    )
-    .pluck();
-
   return rules.map((rule) => {
     type Sample = { url: string; message: string; score: number; details_json: string | null; status: RuleResultStatus };
     const samples: Sample[] = [];
@@ -423,7 +412,7 @@ function summariesFromCounts(db: Database.Database, auditId: number): StoredRule
       if (pages === 0 || room <= 0) return;
       for (const row of firstPages.all(rule.id, status, room) as Array<Omit<Sample, 'status'>>) samples.push({ ...row, status });
     };
-    // Worst first; of the passes, the page whose message was kept leads
+    // Worst first
     add('fail', rule.fail_pages);
     add('warn', rule.warn_pages);
     if (rule.pass_message !== null && samples.length < RULE_SUMMARY_SAMPLE_PAGES) {
@@ -434,12 +423,8 @@ function summariesFromCounts(db: Database.Database, auditId: number): StoredRule
         details_json: rule.pass_details_json,
         status: 'pass',
       });
-      const room = RULE_SUMMARY_SAMPLE_PAGES - samples.length;
-      const ranOn = rule.pass_pages + rule.warn_pages + rule.fail_pages + rule.not_measured_pages;
-      if (room > 0 && rule.pass_pages > 1 && ranOn === scored) {
-        for (const url of passingPages.all(auditId, rule.pass_page_url, rule.id, room) as string[]) {
-          samples.push({ url, message: PASSED_MESSAGE, score: 100, details_json: null, status: 'pass' });
-        }
+      for (const { pageUrl, message } of otherPasses(rule).slice(0, RULE_SUMMARY_SAMPLE_PAGES - samples.length)) {
+        samples.push({ url: pageUrl, message, score: 100, details_json: null, status: 'pass' });
       }
     }
     add('not-measured', rule.not_measured_pages);

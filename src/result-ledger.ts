@@ -15,7 +15,7 @@ import { gunzipSync, gzipSync } from 'node:zlib';
 import type { CategoryResult, RuleResult, RuleTally } from './types.js';
 import { getRulesByCategory } from './rules/registry.js';
 import { isNotMeasured } from './rules/define-rule.js';
-import { countResult, emptyTally, isListed, passSampleOf } from './rule-tally.js';
+import { countResult, emptyTally, isListed, PASS_SAMPLES, passSampleOf, setPassSamples } from './rule-tally.js';
 import { categoryFromTallies } from './scoring.js';
 
 /** Results a category keeps as objects before they are packed away */
@@ -26,8 +26,8 @@ type Row = [page: number, rule: number, result: RuleResult];
 
 interface Entry {
   tally: RuleTally;
-  /** The page `tally.passSample` comes from: the lowest position wins */
-  samplePage: number;
+  /** What the counts' pass samples are made of: the passing pages of lowest position, in order */
+  samples: Array<{ page: number; sample: NonNullable<RuleTally['passSample']> }>;
 }
 
 interface Book {
@@ -61,13 +61,14 @@ export class ResultLedger {
     if (!book) return;
     for (const result of results) {
       let entry = book.entries.get(result.ruleId);
-      if (!entry) book.entries.set(result.ruleId, (entry = { tally: emptyTally(result.ruleId), samplePage: Infinity }));
+      if (!entry) book.entries.set(result.ruleId, (entry = { tally: emptyTally(result.ruleId), samples: [] }));
       countResult(entry.tally, result);
       const listed = isListed(result);
       if (listed || this.includePassed) book.loose.push([page, this.positionOf(book, result.ruleId), result]);
-      if (!listed && page < entry.samplePage) {
-        entry.samplePage = page;
-        entry.tally.passSample = passSampleOf(result);
+      if (!listed && (entry.samples.length < PASS_SAMPLES || page < entry.samples.at(-1)!.page)) {
+        entry.samples.push({ page, sample: passSampleOf(result) });
+        entry.samples.sort((a, b) => a.page - b.page).splice(PASS_SAMPLES);
+        setPassSamples(entry.tally, entry.samples.map(({ sample }) => sample));
       }
     }
     if (book.loose.length >= PACK_AFTER) {

@@ -1197,6 +1197,8 @@ export interface RuleTally {
   overridden?: RuleOverrideMark;
   /** What the rule said on the first page it passed on */
   passSample?: { pageUrl: string; message: string; details?: Record<string, unknown> };
+  /** What it said on the next pages it passed on, up to four: what a rule's sample pages show */
+  otherPasses?: Array<{ pageUrl: string; message: string }>;
 }
 
 /**
@@ -1283,7 +1285,7 @@ export interface PageSnapshot {
  * 10 stopped listing passing checks: `categoryResults[].results` holds only
  * fail, warn and not-measured results. `categoryResults[].rules` is new: per
  * rule, the pages it passed, warned, failed and was not measured on, with
- * what it said on the first page it passed on. `pageMetrics` is new: the
+ * what it said on the first pages it passed on. `pageMetrics` is new: the
  * numbers measured on each page, passing or not. `--include-passed` lists the
  * passing checks again. `extras.crawl.phases` gained
  * `pageRules`, the time the per-page rules took while the crawl ran.

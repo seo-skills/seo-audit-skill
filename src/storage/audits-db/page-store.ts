@@ -77,9 +77,15 @@ function detailsJson(result: RuleResult, pageUrl: string): string | null {
   return Object.keys(rest).length > 0 ? JSON.stringify(rest) : null;
 }
 
+interface RuleRow {
+  id: number;
+  sample: RuleTally['passSample'];
+  others: RuleTally['otherPasses'];
+}
+
 export class PageStore {
-  /** Row ids of the rules seen so far, and the pass sample each row holds */
-  private rules = new Map<string, { id: number; sample: RuleTally['passSample'] }>();
+  /** Row ids of the rules seen so far, and the pass samples each row holds */
+  private rules = new Map<string, RuleRow>();
   /** Row ids of the metric names seen so far */
   private metrics = new Map<string, number>();
   private readonly statements;
@@ -113,7 +119,7 @@ export class PageStore {
         SET weight = ?, advisory = ?, pass_pages = ?, warn_pages = ?, fail_pages = ?, not_measured_pages = ?
         WHERE id = ?
       `),
-      sample: db.prepare('UPDATE audit_rules SET pass_page_url = ?, pass_message = ?, pass_details_json = ? WHERE id = ?'),
+      sample: db.prepare('UPDATE audit_rules SET pass_page_url = ?, pass_message = ?, pass_details_json = ?, pass_more_json = ? WHERE id = ?'),
       finding: db.prepare(`
         INSERT INTO audit_findings (rule_ref, page_id, position, status, score, reason, message, details_json)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
@@ -189,14 +195,16 @@ export class PageStore {
       row.id
     );
     const sample = tally.passSample;
-    if (!sample || sample === row.sample) return;
+    if (!sample || (sample === row.sample && tally.otherPasses === row.others)) return;
     this.statements.sample.run(
       sample.pageUrl,
       sample.message,
       sample.details ? JSON.stringify(sample.details) : null,
+      tally.otherPasses ? JSON.stringify(tally.otherPasses) : null,
       row.id
     );
     row.sample = sample;
+    row.others = tally.otherPasses;
   }
 
   private metric(name: string): number {
@@ -209,7 +217,7 @@ export class PageStore {
     return id;
   }
 
-  private rule(categoryId: string, ruleId: string): { id: number; sample: RuleTally['passSample'] } {
+  private rule(categoryId: string, ruleId: string): RuleRow {
     let row = this.rules.get(ruleId);
     if (!row) {
       const { id } = this.statements.rule.get(
@@ -219,7 +227,7 @@ export class PageStore {
         getRuleById(ruleId)?.name ?? ruleId,
         rulePosition(categoryId, ruleId)
       ) as { id: number };
-      this.rules.set(ruleId, (row = { id, sample: undefined }));
+      this.rules.set(ruleId, (row = { id, sample: undefined, others: undefined }));
     }
     return row;
   }
@@ -261,6 +269,13 @@ export interface DbAuditRule {
   pass_page_url: string | null;
   pass_message: string | null;
   pass_details_json: string | null;
+  /** The next pages it passed on: `[{ pageUrl, message }]` */
+  pass_more_json: string | null;
+}
+
+/** The passing pages after the first whose own message a rule's row keeps */
+export function otherPasses(rule: Pick<DbAuditRule, 'pass_more_json'>): NonNullable<RuleTally['otherPasses']> {
+  return rule.pass_more_json ? (JSON.parse(rule.pass_more_json) as NonNullable<RuleTally['otherPasses']>) : [];
 }
 
 /**

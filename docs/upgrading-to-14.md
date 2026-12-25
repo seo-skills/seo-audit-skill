@@ -133,7 +133,8 @@ Schema 10 changes four things in `--format json`:
 - `categoryResults[].rules` is new: one entry for each rule that ran, with
   `ruleId`, `weight`, the number of pages it `passed`, `warned`, `failed` and
   was `notMeasured` on, `advisory` and `overridden` when they apply, and
-  `passSample`, what it said on the first page it passed on.
+  `passSample`, what it said on the first page it passed on, with up to four
+  more in `otherPasses`.
 - `pageMetrics` is new: for each audited page its `url`, what became of its
   browser `render`, and `metrics`, every number measured on it by name, pass
   or not. [The names](./STORAGE-ARCHITECTURE.md#page-metrics) do not change.

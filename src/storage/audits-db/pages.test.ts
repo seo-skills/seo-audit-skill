@@ -142,7 +142,7 @@ describe('listing pages', () => {
     expect(answer.total).toBe(4);
     expect(answer.pages.map((p) => [p.pageUrl.slice(SITE.length), p.status, p.message])).toEqual([
       ['', 'pass', `core-title-present pass on ${SITE}`],
-      ['a_b', 'pass', 'Passed'],
+      ['a_b', 'pass', `core-title-present pass on ${SITE}a_b`],
       ['aXb', 'warn', `core-title-present warn on ${SITE}aXb`],
       ['gone', 'fail', `core-title-present fail on ${SITE}gone`],
     ]);

@@ -187,7 +187,10 @@ old layout. Findings from advisory rules carry `advisory="true"`.
 Pin `@seomator/seo-audit@13.0.0` again and compare against the 13.x baseline
 you kept. Audits stored by 14.0 stay in the database; 13.0 lists them with their
 score and counts but shows no findings for them, because it looks for them in
-a table 14.0 does not write to. Their scores used model 11, so `compare` reads them against a 13.x audit as
+a table 14.0 does not write to. For the same reason its
+`compare` of two such audits says "No rules changed status" whatever changed:
+only the scores in it are right, so do not gate on it. An interrupted crawl is
+listed there with the score of the pages it had, or 0. Their scores used model 11, so `compare` reads them against a 13.x audit as
 measured differently. Crawls stored by 14.0 (`.jsonl`) cannot be analysed by
 13.x, which does not see them at all: it lists only `.json` crawls. So
 `analyze` with no id (or `--latest`) in 13.x opens the newest `.json`

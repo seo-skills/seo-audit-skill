@@ -421,7 +421,8 @@ a spreadsheet would run as a formula (it starts with `=`, `+`, `-` or `@`) gets 
 `'` in front.
 
 An audit stored by 8.1.0 or earlier has no list of pages: the command says so
-and exits 2.
+and exits 2. With `--format json` it exits 0 with `"stored": false` and the reason
+in `notice`.
 
 ### `seomator db`
 

@@ -177,7 +177,8 @@ describe('inline script and style size: advisory hints, apart from the styleshee
   it('inline JavaScript and inline CSS move no score', () => {
     expect(jsFileSizeRule.advisory).toBe(true);
     expect(inlineCssSizeRule.advisory).toBe(true);
-    expect(cssFileSizeRule.advisory).toBe(true);
+    // How many stylesheets hold back the page is scored; how large the inline CSS is, is not
+    expect(cssFileSizeRule.advisory).toBeFalsy();
   });
 
   it('the stylesheet count ignores inline CSS: 120KB of it no longer fails perf-css-file-size', async () => {

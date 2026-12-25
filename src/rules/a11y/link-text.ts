@@ -1,7 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
-import type { Cheerio, CheerioAPI } from 'cheerio';
-import type { Element } from 'domhandler';
+import { isInvisibleOnly, linkName } from './visible-text.js';
 
 interface GenericLink {
   /** Link text */
@@ -50,9 +49,10 @@ const MIN_LINK_LENGTH = 2;
  * Problematic patterns:
  * - "Click here", "Read more", "Learn more" without context
  * - URLs as link text
+ * - Text made only of invisible characters, such as a zero-width space
  *
  * The same text on links to different pages is a11y-identical-links-purpose's
- * finding, and a link without any name is a11y-aria-labels'.
+ * finding, and an empty link is a11y-aria-labels'.
  */
 export const linkTextRule = defineRule({
   id: 'a11y-link-text',
@@ -60,8 +60,6 @@ export const linkTextRule = defineRule({
   description: 'Checks that link wording tells the reader where the link goes',
   category: 'a11y',
   weight: 8,
-  // links-anchor-text scores the same generic words
-  advisory: true,
   run: (context: AuditContext) => {
     const { $ } = context;
 
@@ -71,7 +69,7 @@ export const linkTextRule = defineRule({
     $('a[href]').each((_, el) => {
       const $el = $(el);
       const href = $el.attr('href') || '';
-      const text = getAccessibleText($, $el).toLowerCase().trim();
+      const text = linkName($, el).toLowerCase();
 
       // Skip anchor links and javascript
       if (href.startsWith('#') || href.startsWith('javascript:')) {
@@ -83,6 +81,10 @@ export const linkTextRule = defineRule({
       // A link with no name at all is a11y-aria-labels' finding, and a page
       // number ("2") or "X" for the network is as short as it should be
       if (text.length < MIN_LINK_LENGTH) {
+        // Text that draws nothing looks like a name in the source and is none
+        if (!text && isInvisibleOnly($el.text()) && $el.closest('[aria-hidden="true"], [hidden]').length === 0) {
+          genericLinks.push({ text: '', href: href.slice(0, 50), issue: 'Link holds only invisible characters' });
+        }
         return;
       }
 
@@ -150,47 +152,3 @@ export const linkTextRule = defineRule({
     );
   },
 });
-
-/**
- * Get accessible text for a link, including aria-label and image alts
- */
-function getAccessibleText(
-  $: CheerioAPI,
-  $el: Cheerio<Element>
-): string {
-  // aria-label takes precedence
-  const ariaLabel = $el.attr('aria-label');
-  if (ariaLabel) {
-    return ariaLabel;
-  }
-
-  // aria-labelledby
-  const labelledBy = $el.attr('aria-labelledby');
-  if (labelledBy) {
-    const labelText = $(`#${labelledBy}`).text();
-    if (labelText) {
-      return labelText;
-    }
-  }
-
-  // Text content
-  let text = $el.text().trim();
-
-  // If no text, check for image alt
-  if (!text) {
-    const imgAlt = $el.find('img').first().attr('alt');
-    if (imgAlt) {
-      text = imgAlt;
-    }
-  }
-
-  // Check for SVG title
-  if (!text) {
-    const svgTitle = $el.find('svg title').first().text();
-    if (svgTitle) {
-      text = svgTitle;
-    }
-  }
-
-  return text;
-}

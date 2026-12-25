@@ -26,8 +26,12 @@ describe('estimatePixelWidth', () => {
 });
 
 describe('the pixel-width rules', () => {
-  it('pass a 150-character description and flag one of 200', async () => {
-    expect((await descriptionPixelWidthRule.run(page('T', text(150)))).status).toBe('pass');
+  it('pass a 140-character description, warn past 920px and fail past 990px', async () => {
+    expect((await descriptionPixelWidthRule.run(page('T', text(140)))).status).toBe('pass');
+    const wide = (letters: number) => 'n'.repeat(letters);
+    expect((await descriptionPixelWidthRule.run(page('T', wide(118)))).status).toBe('pass');
+    expect((await descriptionPixelWidthRule.run(page('T', wide(122)))).status).toBe('warn');
+    expect((await descriptionPixelWidthRule.run(page('T', wide(130)))).status).toBe('fail');
     expect((await descriptionPixelWidthRule.run(page('T', text(200)))).status).toBe('fail');
   });
 

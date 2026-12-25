@@ -4,17 +4,17 @@ import { estimatePixelWidth, DESCRIPTION_FONT_PX } from './utils/pixel-width.js'
 
 /**
  * Google SERP meta description pixel width thresholds
- * Google cuts a description after two lines, about 990px of 14px Arial
- * (roughly 160 characters).
+ * Google publishes no limit; tools cut a description at about 920px of 14px
+ * Arial (roughly 155 characters) and count anything over 990px as too long.
  */
-const MAX_GOOD_WIDTH = 990;
-const MAX_WARN_WIDTH = 1060;
+const MAX_GOOD_WIDTH = 920;
+const MAX_WARN_WIDTH = 990;
 
 /**
  * Rule: Estimate meta description pixel width for SERP display
  *
  * Google truncates meta descriptions in search results based on pixel width.
- * Descriptions wider than ~990px will be cut off, potentially losing the
+ * Descriptions wider than ~920px will be cut off, potentially losing the
  * call-to-action or important information at the end.
  */
 export const descriptionPixelWidthRule = defineRule({
@@ -63,7 +63,7 @@ export const descriptionPixelWidthRule = defineRule({
           impact:
             'Truncated descriptions lose the call-to-action and may reduce click-through rates',
           recommendation:
-            'Shorten the description to fit within 990px (about 160 characters). Place the most compelling information first.',
+            'Shorten the description to fit within 920px (about 155 characters). Place the most compelling information first.',
         }
       );
     }

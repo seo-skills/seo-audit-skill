@@ -22,9 +22,6 @@ export const cssFileSizeRule = defineRule({
   description: 'Checks how many external stylesheets the page loads: more than 3 warns, more than 6 fails',
   category: 'perf',
   weight: 10,
-  // perf-render-blocking scores stylesheets that hold back the page; their
-  // number alone costs little over HTTP/2
-  advisory: true,
   run: (context: AuditContext) => {
     const { $ } = context;
     const externalUrls: string[] = [];

@@ -128,6 +128,24 @@ describe('whole-crawl rules answer on a crawl that read the site', () => {
   });
 });
 
+describe('links-redirect-chains reads every link', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('finds a redirect after the first 20 links', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (input: unknown, init?: RequestInit) => {
+      const url = String(input instanceof Request ? input.url : input);
+      if (!url.endsWith('/old')) return new Response('ok', { status: 200 });
+      // A request that follows redirects sees only where it ended
+      if (init?.redirect !== 'manual') return Object.defineProperty(new Response('ok', { status: 200 }), 'url', { value: 'https://example.com/new' });
+      return new Response(null, { status: 301, headers: { location: 'https://example.com/new' } });
+    }));
+    const links = Array.from({ length: 25 }, (_, i) => `<a href="/p${i}">Page ${i}</a>`).join('') + '<a href="/old">Old</a>';
+    const result = await run('links-redirect-chains', doc(links));
+    expect({ status: result.status, message: result.message }).toMatchObject({ status: 'warn' });
+    expect(JSON.stringify(result.details)).toContain('https://example.com/old');
+  });
+});
+
 describe('images-size reads what the server states', () => {
   afterEach(() => vi.unstubAllGlobals());
 

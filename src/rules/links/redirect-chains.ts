@@ -1,7 +1,7 @@
 import { observedRedirectEnd } from '../../site/first-hops.js';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
-import { redirectChain } from '../../net/url-service.js';
+import { redirectChain, urlServiceFor } from '../../net/url-service.js';
 import { rethrowIfAborted } from '../../errors.js';
 import { internalLinkTargets } from './link-targets.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
@@ -9,14 +9,24 @@ import { finalUrlOf } from '../../crawler/url-filter.js';
 /** Links asked about when the crawl has no record of them */
 const SAMPLE = 20;
 
+const withoutHash = (url: string): string => {
+  try {
+    const parsed = new URL(url);
+    parsed.hash = '';
+    return parsed.href;
+  } catch {
+    return url;
+  }
+};
+
 /**
  * Rule: Check for redirect chains in internal links
  *
  * Links that go through multiple redirects waste crawl budget, slow down
  * user navigation, and dilute PageRank. Direct links are preferred.
  *
- * In a crawl every link is judged, from the answer the crawl recorded for that
- * exact URL.
+ * Every link is judged: from the answer the crawl recorded for that exact URL,
+ * or from the status check that links-broken-internal makes of it.
  */
 export const redirectChainsRule = defineRule({
   id: 'links-redirect-chains',
@@ -39,8 +49,8 @@ export const redirectChainsRule = defineRule({
       );
     }
 
-    // The crawl recorded what each linked URL answered; only a link it did not
-    // ask is requested here, up to 20
+    // The crawl recorded what each linked URL answered. Of the links it did not
+    // ask, the first 20 are followed hop by hop
     const asked = new Set(uniqueUrls.slice(0, SAMPLE));
     let sampleSize = 0;
 
@@ -56,7 +66,22 @@ export const redirectChainsRule = defineRule({
 
     for (const url of uniqueUrls) {
       const observed = observedRedirectEnd(context.site, url);
-      if (observed === null || (observed === undefined && !asked.has(url))) continue;
+      if (observed === null) continue;
+      if (observed === undefined && !asked.has(url)) {
+        // links-broken-internal asks for every link's status once per run; where
+        // that request ended says whether the link redirects, but not how often
+        try {
+          const info = await urlServiceFor(context).status(url);
+          if (info.status === 0 || info.cached || info.rateLimited) continue;
+          sampleSize++;
+          if (withoutHash(info.finalUrl) !== withoutHash(url)) {
+            redirectingLinks.push({ url, finalUrl: info.finalUrl, redirectCount: 1, chain: [url, info.finalUrl] });
+          }
+        } catch (error) {
+          rethrowIfAborted(error, context.signal);
+        }
+        continue;
+      }
       sampleSize++;
       if (observed) {
         if (observed.loop) loopingLinks.push({ url, chain: [url] });

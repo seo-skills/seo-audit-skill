@@ -1317,7 +1317,9 @@ export interface PageSnapshot {
  * `pageRules`, the time the per-page rules took while the crawl ran, and
  * `imageChecks`. `coverage.redirected`, `coverage.errorResponses` and
  * `coverage.pageLimit` say what a crawl spent its `max_pages` on and what it
- * left out.
+ * left out. `coverage.sitemapPages`, `coverage.hosts`, `coverage.outOfScope`
+ * and `coverage.outOfScopeHosts` say how many pages came from the sitemap
+ * alone, which hosts were crawled and which linked ones were not.
  */
 export const AUDIT_SCHEMA_VERSION = 10;
 

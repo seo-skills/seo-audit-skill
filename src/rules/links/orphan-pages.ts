@@ -9,13 +9,10 @@ import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
  * here; a page hanging off a single followed link is `links-weak-inbound`'s
  * warning, so it is not counted twice.
  *
- * A note on true orphans: a crawl can only reach a page by following a link to
- * it, so every page it finds necessarily has at least one inbound link. A page
- * with genuinely zero inbound links is never discovered and so cannot appear
- * here. Detecting those requires a URL inventory from outside the link graph,
- * which is what `crawl-sitemap-orphan-urls` does by diffing the sitemap against
- * what the crawl reached. The zero case below is kept for correctness if the
- * graph is ever seeded from such an inventory.
+ * A page followed from a link always has one inbound link, so the pages with
+ * none are those a crawl read from the sitemap (`crawler.crawl_sitemap_urls`,
+ * on by default). `crawl-sitemap-orphan-urls` names every unlinked sitemap URL
+ * once for the site, whether the crawl read it or not.
  *
  * Requires the site-wide link graph, so it runs in crawl mode only.
  */
@@ -23,7 +20,7 @@ export const orphanPagesRule = defineRule({
   id: 'links-orphan-pages',
   name: 'Inbound Internal Links',
   description:
-    'Measures how many internal pages link to this one; true zero-inbound orphans are covered by crawl-sitemap-orphan-urls',
+    'Measures how many internal pages link to this one; crawl-sitemap-orphan-urls lists the sitemap URLs no page links to',
   category: 'links',
   weight: 6,
   run: (context: AuditContext) => {

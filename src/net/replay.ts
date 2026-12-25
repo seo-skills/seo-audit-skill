@@ -47,11 +47,14 @@
  * Matching is on method, URL and the Range header only: the User-Agent and
  * the other headers fetch adds do not change which recording answers.
  *
- * Two SnapshotAgent behaviours are worked around here. Its own record mode
- * crashes the process when a caller cancels a response body mid-stream (every
- * status check does), so recording goes through {@link RecordingHandler}. Its
- * recorder joins a repeated response header into one value, which breaks
- * `Set-Cookie`, so the stored headers keep every value.
+ * SnapshotAgent only loads, matches and saves here; three of its behaviours
+ * are worked around. Its own record mode crashes the process when a caller
+ * cancels a response body mid-stream (every status check does), so recording
+ * goes through {@link recordingHandler}. Its recorder joins a repeated
+ * response header into one value, which breaks `Set-Cookie`, so the stored
+ * headers keep every value. Its playback hands Node 20 and 22's fetch such a
+ * header as an array, which they join again, so {@link deliverResponse}
+ * answers instead.
  */
 
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -294,65 +297,154 @@ function deliverError(handler: Dispatcher.DispatchHandler, error: Error): boolea
 }
 
 /**
- * Passes a live response through to fetch while keeping a copy of it.
+ * A copy of one live response, filled in as it passes through to fetch.
  *
  * A response whose body the caller cancelled is kept as far as it arrived:
  * the caller read no further, so a replay needs no more. A request that
  * failed before any response is kept as its error; one the caller abandoned
  * before a response (a time limit) is not kept at all.
  */
-class RecordingHandler implements Dispatcher.DispatchHandler {
+class ResponseCopy {
   private statusCode: number | undefined;
-  private rawHeaders: Array<Buffer | string> = [];
+  private headers: Headers = {};
   private readonly chunks: Buffer[] = [];
 
-  constructor(
-    private readonly inner: Dispatcher.DispatchHandler,
-    private readonly done: (captured: Captured | null, error?: Error) => void
-  ) {}
+  constructor(private readonly done: (captured: Captured | null, error?: Error) => void) {}
 
-  onConnect(abort: (err?: Error) => void, context?: unknown): void {
-    (this.inner.onConnect as ((abort: (err?: Error) => void, context?: unknown) => void) | undefined)?.call(this.inner, abort, context);
+  start(statusCode: number, headers: Headers): void {
+    // An informational response (103 Early Hints) comes before the real one
+    if (statusCode < 200) return;
+    this.statusCode = statusCode;
+    this.headers = headers;
   }
 
-  onResponseStarted(): void {
-    this.inner.onResponseStarted?.();
-  }
-
-  onUpgrade(statusCode: number, headers: Buffer[] | string[] | null, socket: Parameters<NonNullable<Dispatcher.DispatchHandler['onUpgrade']>>[2]): void {
-    this.inner.onUpgrade?.(statusCode, headers, socket);
-  }
-
-  onBodySent(chunkSize: number, totalBytesSent: number): void {
-    this.inner.onBodySent?.(chunkSize, totalBytesSent);
-  }
-
-  onHeaders(statusCode: number, headers: Buffer[], resume: () => void, statusText: string): boolean {
-    if (statusCode >= 200) {
-      this.statusCode = statusCode;
-      this.rawHeaders = headers;
-    }
-    return this.inner.onHeaders?.(statusCode, headers, resume, statusText) ?? true;
-  }
-
-  onData(chunk: Buffer): boolean {
+  data(chunk: Buffer): void {
     this.chunks.push(Buffer.from(chunk));
-    return this.inner.onData?.(chunk) ?? true;
   }
 
-  onComplete(trailers: string[] | null): void {
+  end(): void {
     this.done(this.captured(true));
-    this.inner.onComplete?.(trailers);
   }
 
-  onError(error: Error): void {
+  fail(error: Error): void {
     this.done(this.statusCode === undefined ? null : this.captured(false), error);
-    this.inner.onError?.(error);
   }
 
   private captured(complete: boolean): Captured {
-    return { statusCode: this.statusCode ?? 0, headers: headersOf(this.rawHeaders), body: Buffer.concat(this.chunks), complete };
+    return { statusCode: this.statusCode ?? 0, headers: this.headers, body: Buffer.concat(this.chunks), complete };
   }
+}
+
+/**
+ * The platform fetch hands a dispatcher one of two kinds of handler, by the
+ * undici inside Node: `onConnect`, `onHeaders`, ... up to Node 24, and
+ * `onRequestStart`, `onResponseStart`, ... alone in Node 26, which never
+ * calls or has the older ones. A handler of the wrong kind is not an error:
+ * its callbacks are missing, and the fetch waits for ever.
+ */
+function takesController(handler: Dispatcher.DispatchHandler): boolean {
+  return typeof handler.onRequestStart === 'function';
+}
+
+/** Passes a live response through to fetch, in the calls fetch's own handler takes, with a copy to `copy` */
+function recordingHandler(inner: Dispatcher.DispatchHandler, copy: ResponseCopy): Dispatcher.DispatchHandler {
+  if (takesController(inner)) {
+    return {
+      onRequestStart: (controller, context) => inner.onRequestStart?.(controller, context),
+      onRequestUpgrade: (controller, statusCode, headers, socket) => inner.onRequestUpgrade?.(controller, statusCode, headers, socket),
+      onResponseStarted: () => inner.onResponseStarted?.(),
+      onResponseStart(controller, statusCode, headers, statusText) {
+        copy.start(statusCode, { ...headers } as Headers);
+        inner.onResponseStart?.(controller, statusCode, headers, statusText);
+      },
+      onResponseData(controller, chunk) {
+        copy.data(chunk);
+        inner.onResponseData?.(controller, chunk);
+      },
+      onResponseEnd(controller, trailers) {
+        copy.end();
+        inner.onResponseEnd?.(controller, trailers);
+      },
+      onResponseError(controller, error) {
+        copy.fail(error);
+        inner.onResponseError?.(controller, error);
+      },
+    };
+  }
+  return {
+    // undici passes a context its types leave out
+    onConnect: (...args) => inner.onConnect?.(...args),
+    onUpgrade: (statusCode, headers, socket) => inner.onUpgrade?.(statusCode, headers, socket),
+    onResponseStarted: () => inner.onResponseStarted?.(),
+    onBodySent: (chunkSize, totalBytesSent) => inner.onBodySent?.(chunkSize, totalBytesSent),
+    onHeaders(statusCode, headers, resume, statusText) {
+      copy.start(statusCode, headersOf(headers));
+      return inner.onHeaders?.(statusCode, headers, resume, statusText) ?? true;
+    },
+    onData(chunk) {
+      copy.data(chunk);
+      return inner.onData?.(chunk) ?? true;
+    },
+    onComplete(trailers) {
+      copy.end();
+      inner.onComplete?.(trailers);
+    },
+    onError(error) {
+      copy.fail(error);
+      inner.onError?.(error);
+    },
+  };
+}
+
+/**
+ * Answer a request with a recorded response, as the network would: every
+ * value of a repeated header on its own, in the calls the handler takes.
+ */
+function deliverResponse(handler: Dispatcher.DispatchHandler, response: SnapshotRecord['responses'][number]): boolean {
+  const rawHeaders = Object.entries(response.headers).flatMap(([name, value]) =>
+    [value].flat().flatMap((one) => [Buffer.from(name, 'latin1'), Buffer.from(one, 'latin1')])
+  );
+  const body = Buffer.from(response.body, 'base64');
+  let aborted: Error | undefined;
+  const abort = (reason?: Error): void => {
+    aborted ??= reason ?? Object.assign(new Error('Request aborted'), { name: 'AbortError', code: 'UND_ERR_ABORTED' });
+  };
+  // Everything is delivered at once, so there is nothing to pause; the
+  // caller can still abort from inside any of the calls
+  let steps: Array<() => unknown>;
+  if (takesController(handler)) {
+    const controller: Dispatcher.DispatchController = {
+      get aborted() {
+        return aborted !== undefined;
+      },
+      get reason() {
+        return aborted ?? null;
+      },
+      paused: false,
+      rawHeaders,
+      abort,
+      pause() {},
+      resume() {},
+    };
+    steps = [
+      () => handler.onRequestStart?.(controller, {}),
+      () => handler.onResponseStart?.(controller, response.statusCode, response.headers, ''),
+      () => handler.onResponseData?.(controller, body),
+      () => handler.onResponseEnd?.(controller, {}),
+    ];
+  } else {
+    steps = [
+      () => handler.onConnect?.(abort),
+      () => handler.onHeaders?.(response.statusCode, rawHeaders, () => {}, ''),
+      () => handler.onData?.(body),
+      () => handler.onComplete?.([]),
+    ];
+  }
+  for (const step of steps) {
+    step();
+    if (aborted && step !== steps[steps.length - 1]) return deliverError(handler, aborted);
+  }
+  return true;
 }
 
 /** Statuses a live run asks again for, after a wait */
@@ -485,8 +577,8 @@ export class ReplaySession {
       // The agent loads the file as it is built; it must exist for that
       if (!fs.existsSync(httpFile)) fs.writeFileSync(httpFile, '[]\n');
     }
-    // Playback mode either way: SnapshotAgent answers what is recorded, and
-    // this session decides what happens to everything else
+    // Playback mode either way: SnapshotAgent holds what is recorded, and
+    // this session answers from it and decides about everything else
     const snapshots = new SnapshotAgent({ mode: 'playback', snapshotPath: httpFile, matchHeaders: ['range'] });
     await snapshots.loadSnapshots();
     const runRecord = readJson<RunRecord>(path.join(dir, RUN_FILE)) ?? {
@@ -544,13 +636,13 @@ export class ReplaySession {
     const method = String(options.method ?? 'GET').toUpperCase();
     const url = new URL(String(options.path), String(options.origin)).href;
     const key = requestKey(method, url, options.headers);
-    const recorded = this.snapshots.getSnapshotInfo(options) !== null;
+    const recorded = this.snapshots.getRecorder().findSnapshot(options) as (SnapshotRecord & { response: SnapshotRecord['responses'][number] }) | undefined;
     // Recording asks again for a response cut short (this caller may read
     // further) or rate limited (a retry may get through), as a live run
     // would; playback has nothing better to give
     const kept = this.kept.get(key);
     const weak = kept !== undefined && (!kept.complete || kept.rateLimited);
-    if (recorded && (this.mode === 'playback' || !weak)) return this.snapshots.dispatch(options, handler);
+    if (recorded && (this.mode === 'playback' || !weak)) return deliverResponse(handler, recorded.response);
     if (this.mode === 'playback' || !this.network) {
       const failure = this.failures[key];
       return deliverError(handler, failure ? rebuildFailure(failure) : new ReplayMissError(method, url, this.dir));
@@ -560,16 +652,19 @@ export class ReplaySession {
     const scope = scopes.getStore();
     return this.network.dispatch(
       options,
-      new RecordingHandler(handler, (captured, error) => {
-        if (captured) {
-          delete this.failures[key];
-          this.store(options, key, captured);
-        } else if (error && !isAbort(error)) {
-          this.failures[key] = describeFailure(error);
-        } else {
-          this.addMiss(method, url, scope?.label() ?? 'run');
-        }
-      })
+      recordingHandler(
+        handler,
+        new ResponseCopy((captured, error) => {
+          if (captured) {
+            delete this.failures[key];
+            this.store(options, key, captured);
+          } else if (error && !isAbort(error)) {
+            this.failures[key] = describeFailure(error);
+          } else {
+            this.addMiss(method, url, scope?.label() ?? 'run');
+          }
+        })
+      )
     );
   }
 

@@ -357,6 +357,20 @@ export const HEAP_STOP_RATIO = 0.85;
  * where every link was crawled. Twice the most is reserved.
  */
 export const SCORING_BYTES_PER_PAGE = 0.1 * 1024 * 1024;
+/**
+ * The same for a site whose pages carry many links. The site graph holds an
+ * edge for each one: 0.2 KB measured on 3,000 pages of 310 links. At 1,200
+ * links a page it is past {@link SCORING_BYTES_PER_PAGE}, and a crawl of
+ * 2,000 such pages in a 512 MB heap ran out of memory once its pages were in.
+ * The larger of the two is reserved.
+ */
+export const GRAPH_BYTES_PER_LINK = 256;
+const SCORING_BYTES_PER_PAGE_WITHOUT_LINKS = 0.04 * 1024 * 1024;
+
+/** Heap to keep free for the end of a run over `pages` pages that hold `links` links */
+export function scoringReserve(pages: number, links: number): number {
+  return Math.max(pages * SCORING_BYTES_PER_PAGE, pages * SCORING_BYTES_PER_PAGE_WITHOUT_LINKS + links * GRAPH_BYTES_PER_LINK);
+}
 
 /** What a crawl could not do, for the run summary and the coverage line */
 export interface CrawlReport {
@@ -514,6 +528,8 @@ export class Crawler {
   /** Earliest time the next request to each host may start */
   private nextHostSlot = new Map<string, number>();
   private activeCount = 0;
+  /** Links on the pages fetched so far; the site graph will hold them all */
+  private linksSeen = 0;
   /** Idle workers waiting for a running page to finish */
   private progressWaiters: Array<() => void> = [];
   /** The memory guard's reading of the heap, while the queue runs */
@@ -700,6 +716,7 @@ export class Crawler {
     this.results = [];
     this.pageInfo = new WeakMap();
     this.activeCount = 0;
+    this.linksSeen = 0;
     this.progressWaiters = [];
     this.hosts.clear();
     this.attempts.clear();
@@ -943,7 +960,7 @@ export class Crawler {
     const ratio = this.options.heapStopRatio ?? HEAP_STOP_RATIO;
     if (ratio >= 1 || !this.heapWatch) return false;
     const pages = this.results.length + this.activeCount;
-    const room = processOldGenerationLimit() * ratio - pages * SCORING_BYTES_PER_PAGE;
+    const room = processOldGenerationLimit() * ratio - scoringReserve(pages, this.linksSeen);
     return this.heapWatch.read() >= room && this.heapWatch.live() >= room;
   }
 
@@ -1240,6 +1257,7 @@ export class Crawler {
       this.observeFetch(url, fetchResult, fetchResult.statusCode);
       const ok = fetchResult.statusCode >= 200 && fetchResult.statusCode < 300;
       const page: CrawledPage = { url, context };
+      this.linksSeen += context.links.length;
       this.settle(key, page, ok, fetchResult.statusCode >= 400);
 
       // Discover new URLs from links

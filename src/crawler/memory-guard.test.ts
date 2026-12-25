@@ -13,7 +13,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import { Crawler, HEAP_STOP_RATIO, SCORING_BYTES_PER_PAGE } from './crawler.js';
+import { Crawler, GRAPH_BYTES_PER_LINK, HEAP_STOP_RATIO, SCORING_BYTES_PER_PAGE, scoringReserve } from './crawler.js';
 import { OldGenerationWatch, oldGenerationLimit, oldGenerationUsed, processOldGenerationLimit } from './heap.js';
 import { Auditor } from '../auditor.js';
 import { crawlWarnings as auditWarnings, MEMORY_STOP_NOTICE } from '../commands/audit.js';
@@ -214,6 +214,19 @@ describe('the heap guard', () => {
       garbageServer.close();
     }
   }, 30_000);
+
+  it('keeps more room free for pages with many links, and never less than before', () => {
+    // 1,200 links a page: 2,000 pages were let in on 512 MB, and their graph did not fit
+    expect(scoringReserve(2000, 2000 * 1200)).toBeGreaterThan(2000 * 1200 * GRAPH_BYTES_PER_LINK);
+    expect(scoringReserve(2000, 2000 * 1200)).toBeGreaterThan(512 * MiB);
+    for (const links of [0, 10, 100, 240]) expect(scoringReserve(500, 500 * links)).toBe(500 * SCORING_BYTES_PER_PAGE);
+  });
+
+  it('counts the links of the pages it fetched', async () => {
+    const crawler = new Crawler({ maxPages: 13, concurrency: 2, respectRobots: false });
+    await crawler.crawl(`${base}/`);
+    expect((crawler as unknown as { linksSeen: number }).linksSeen).toBeGreaterThanOrEqual(12);
+  }, 20_000);
 
   it('stops starting pages past a lowered limit, after the start page, and counts what was left', async () => {
     const crawler = new Crawler({ maxPages: 13, concurrency: 2, respectRobots: false, heapStopRatio: 1e-9 });

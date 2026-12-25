@@ -80,17 +80,18 @@ function originOf(base: UpdateBase): string {
  * Turn a failure to read the release into the code and sentence an agent acts on.
  *
  * A missing release folder is normal for a few minutes after `npm publish`,
- * and permanent for dev builds and prereleases; the advice differs.
+ * and permanent for dev builds and prereleases; the advice differs. With
+ * `installed` false there is no copy to fall back on, and the message says so.
  */
-export function releaseFailure(error: unknown, version: string, base: UpdateBase): { code: string; message: string; hint?: string } {
+export function releaseFailure(error: unknown, version: string, base: UpdateBase, installed = true): { code: string; message: string; hint?: string } {
   if (error instanceof UpdateError && error.code === 'not-found') {
     const never = version.includes('-') || isSourceCheckout() || compareVersions(version, '8.0.1') < 0;
     return {
       code: 'skill-not-published',
-      message: `No skill is published for ${version} yet. Your installed skill keeps working.`,
+      message: `No skill is published for ${version} yet. ${installed ? 'Your installed skill keeps working.' : 'Nothing was installed.'}`,
       hint: never
         ? 'This version will never have a published skill. Run: seomator self update'
-        : 'Try again in 10 minutes, at most 3 times.',
+        : 'If it was just released, try again in 10 minutes, at most 3 times. A build that was never released has no skill to download: copy the skill/ folder of its source instead.',
     };
   }
   if (error instanceof UpdateError && (error.code === 'signature' || error.code === 'integrity' || error.code === 'manifest')) {
@@ -287,7 +288,7 @@ export async function runSkillInstall(options: SkillInstallOptions, where: Locat
       emitCommandError({ json, code: 'skill-update-failed', message: error instanceof Error ? error.message : String(error), exitCode: 2 });
       return;
     }
-    emitCommandError({ json, ...releaseFailure(error, version, channel), exitCode: 2 });
+    emitCommandError({ json, ...releaseFailure(error, version, channel, fs.existsSync(path.join(real, 'SKILL.md'))), exitCode: 2 });
     return;
   }
 

@@ -85,7 +85,8 @@ All 7 checks passed. Ready to audit!
 - **No browser found.** Install Chrome, or run `npx playwright install chromium`. Or audit without `--cwv` and accept that the browser checks report unmeasured.
 - **The agent does not use the skill.** Check that `seomator self doctor` lists it, then start a new session.
 - **`skill install` says a skill already exists elsewhere.** An older copy (often a git clone from `npx skills add`) is in another skills folder. Run the `seomator skill install --dir '<path>' --replace` command it prints: the old copy moves to `~/.seomator/skill-backups/` and the matching skill takes its place.
-- **The agent runs `seomator init` and no `seomator.toml` appears.** The skill tells the agent to create a config when the project has none. Plain `seomator init` asks questions, and with no terminal attached it exits 0 without writing a file. Use `seomator init -y`. An audit does not need a config file.
+- **`skill install` says no skill is published for this version.** Skills are published a few minutes after each release: try again in 10 minutes. A build that was never released (a source checkout or a local tarball) has none: copy the `skill/` folder of its source to `.claude/skills/seo-audit/`.
+- **The agent runs `seomator init` and no `seomator.toml` appears.** Plain `seomator init` asks questions, and with no terminal attached it exits 0 without writing a file. Use `seomator init -y`. An audit does not need a config file.
 
 ## Run an audit and read the report
 
@@ -264,7 +265,7 @@ All 7 checks passed. Ready to audit!
    | `manual-update-required` | This copy is not a global npm install (npx, pnpm, yarn, Volta, Bun, a project, a source checkout, or Windows); `hint` has the command |
    | `npm-install-failed` | npm failed; the install may be partial. `details` has npm's exit code and prefix |
    | `skill-not-installed` | No skill copy found; `details.searched` lists where it looked |
-   | `skill-not-published` | No skill is published for this version yet; the installed skill keeps working |
+   | `skill-not-published` | No skill is published for this version: it was released minutes ago, or never released. Nothing was written, and an installed skill keeps working |
    | `skill-exists-elsewhere` | Another copy exists; installing would load two |
    | `skill-migration-required` | A copy was installed by another tool, such as a git clone; `details.skills[].command` replaces it with a backup |
    | `skill-modified` | A copy has local edits; replacing it backs them up first |

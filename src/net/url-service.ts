@@ -268,6 +268,21 @@ export class UrlService {
   }
 
   /**
+   * The URL to ask when a question is about the origin and not about one
+   * page: does http lead to https, do www. and the bare name lead to one
+   * host. On the audited site it is the audited URL's own path under the
+   * scheme and host of `url`, so every page of a crawl asks one question and
+   * reads one answer, and a single-page audit asks about its page. A URL of
+   * another site is returned as it is.
+   */
+  originUrl(url: string): string {
+    if (!this.options.siteUrl || !this.isOwn(url)) return url;
+    const site = new URL(this.options.siteUrl);
+    const asked = new URL(url);
+    return `${asked.origin}${site.pathname}${site.search}`;
+  }
+
+  /**
    * Request a URL once per run, whoever asks.
    *
    * `signal` lets one caller stop waiting (a budget running out) without
@@ -343,6 +358,15 @@ export class UrlService {
     // only, so it does not read as broken for the cache's whole lifetime.
     if (persists && !this.closed && (info.verdict === 'ok' || GONE_STATUSES.has(info.status))) {
       this.writeCache(url, info.status);
+    }
+    // The URL a followed status check ended at answered without redirecting:
+    // that is its first hop, and a redirect walk need not ask it again. A URL
+    // that redirected on the way is not known this way: its `Location` was
+    // followed inside fetch.
+    if (request.method === undefined && request.followRedirects !== false && request.needBytes === undefined && !request.headers && info.status !== 0) {
+      const seen = { status: info.status, headers: info.headers, ...(info.rateLimited && { rateLimited: true }) };
+      this.recordFirstHop(info.finalUrl, seen);
+      if (sameRequest(info.finalUrl, url)) this.recordFirstHop(url, seen);
     }
     return info;
   }
@@ -455,6 +479,16 @@ export class UrlService {
       timer.dispose();
     }
   }
+}
+
+/** Whether two spellings ask a server for the same thing: they differ in the fragment or in what URL parsing normalises */
+function sameRequest(a: string, b: string): boolean {
+  const plain = (raw: string) => {
+    const url = new URL(raw);
+    url.hash = '';
+    return url.href;
+  };
+  return plain(a) === plain(b);
 }
 
 /** Content-Length, or the total after the slash of a Content-Range */

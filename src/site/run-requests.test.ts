@@ -70,9 +70,13 @@ describe('site-wide questions are asked once per run', () => {
     const count = (pattern: RegExp) => requests.filter((r) => pattern.test(r)).length;
     // The 404 test URL: one per run, where every page used to make its own
     expect(count(/seo-audit-test-nonexistent-page/)).toBe(1);
-    // The PDF every page links to: one status check (shared by the size and
-    // broken-link rules) and one redirect hop
-    expect(count(/^HEAD \/files\/guide\.pdf$/)).toBe(2);
+    // The PDF every page links to: one status check, shared by the size,
+    // broken-link and redirect rules
+    expect(count(/^HEAD \/files\/guide\.pdf$/)).toBe(1);
+    // http to https and www to the bare name: asked of the site, at its start
+    // URL, never of each page
+    expect(count(/^HEAD \/p\d+$/)).toBe(0);
+    expect(count(/^HEAD \/$/)).toBeLessThanOrEqual(3);
     // GEO probes: one request per file
     for (const file of ['/AGENTS.md', '/.well-known/agent.json', '/.well-known/mcp.json', '/index.md']) {
       expect(count(new RegExp(`^GET ${file.replace(/\./g, '\\.')}$`)), file).toBe(1);

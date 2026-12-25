@@ -1,6 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
-import { urlServiceFor } from '../../net/url-service.js';
+import { redirectChain, urlServiceFor } from '../../net/url-service.js';
 import { rethrowIfAborted } from '../../errors.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 
@@ -58,8 +58,24 @@ function getCanonicalHostname(context: AuditContext): string | null {
   return null;
 }
 
+/** Where one form of the host leads: the status, 0 for no answer, and the host that gave it */
+async function follow(context: AuditContext, url: string): Promise<{ status: number; host: string }> {
+  try {
+    const end = await redirectChain(context, url);
+    return { status: end.statusCode, host: new URL(end.finalUrl).hostname };
+  } catch (error) {
+    rethrowIfAborted(error, context.signal);
+    return { status: 0, host: '' };
+  }
+}
+
 /**
  * Rule: Check www and non-www redirect to one canonical version
+ *
+ * Whether the two names lead to one host belongs to the site, not to a page:
+ * a crawl asks both once, at the audited URL's path
+ * (`UrlService.originUrl`), and every page reads those answers beside its
+ * own canonical.
  */
 export const wwwRedirectRule = defineRule({
   id: 'technical-www-redirect',
@@ -72,7 +88,7 @@ export const wwwRedirectRule = defineRule({
     // The host that served the page. A bare name that redirects to www. is
     // the www. site, and a canonical naming www. agrees with it
     const url = finalUrlOf(context);
-    const variants = getWwwVariants(url);
+    const variants = getWwwVariants(urlServiceFor(context).originUrl(url));
 
     if (!variants) {
       return warn(
@@ -90,24 +106,9 @@ export const wwwRedirectRule = defineRule({
     const canonicalHostname = getCanonicalHostname(context);
 
     // Check if both www and non-www are accessible
-    const results = {
-      wwwStatus: 0,
-      nonWwwStatus: 0,
-    };
-
-    try {
-      results.wwwStatus = (await urlServiceFor(context).status(wwwUrl)).status;
-    } catch (error) {
-      rethrowIfAborted(error, context.signal);
-      results.wwwStatus = 0;
-    }
-
-    try {
-      results.nonWwwStatus = (await urlServiceFor(context).status(nonWwwUrl)).status;
-    } catch (error) {
-      rethrowIfAborted(error, context.signal);
-      results.nonWwwStatus = 0;
-    }
+    const www = await follow(context, wwwUrl);
+    const nonWww = await follow(context, nonWwwUrl);
+    const results = { wwwStatus: www.status, nonWwwStatus: nonWww.status };
 
     const details = {
       url,
@@ -120,7 +121,7 @@ export const wwwRedirectRule = defineRule({
     };
 
     // A status of 0 is no answer at all (no DNS, refused, timed out). It is
-    // not a redirect: a status check follows redirects, so a redirecting host
+    // not a redirect: the walk follows redirects, so a redirecting host
     // answers with its target's status. A host that does not respond cannot
     // serve a duplicate, so this passes, for that reason.
     if (results.wwwStatus === 0 || results.nonWwwStatus === 0) {
@@ -133,9 +134,6 @@ export const wwwRedirectRule = defineRule({
         details
       );
     }
-
-    // Both are accessible - check if they redirect to same location
-    // This is a simplified check; a full check would follow redirects
 
     // If canonical is set, use that to verify
     if (canonicalHostname) {
@@ -156,6 +154,12 @@ export const wwwRedirectRule = defineRule({
           { ...details, canonicalMatchesCurrent }
         );
       }
+    }
+
+    // No canonical, but one name redirects to the other: one version serves
+    // the site
+    if (www.host === nonWww.host) {
+      return pass('technical-www-redirect', `www and non-www both lead to ${www.host}`, details);
     }
 
     // Both accessible, no canonical - this is a problem

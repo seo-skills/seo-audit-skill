@@ -4,18 +4,23 @@ import { rethrowIfAborted } from '../../errors.js';
 import { urlServiceFor } from '../../net/url-service.js';
 
 /**
- * Ask for `url` without following redirects: the status and the raw Location
+ * What `url` answers first: the status and the Location. The run's first-hop
+ * check, so an http URL the crawl already asked is not asked again.
  */
 async function checkRedirect(
   context: AuditContext,
   url: string
 ): Promise<{ statusCode: number; location: string | null }> {
-  const info = await urlServiceFor(context).get(url, { method: 'HEAD', followRedirects: false });
-  return { statusCode: info.status, location: info.headers['location'] ?? null };
+  const info = await urlServiceFor(context).firstHop(url);
+  return { statusCode: info.status, location: info.headers['location'] ?? info.location ?? null };
 }
 
 /**
  * Rule: Check that HTTP redirects to HTTPS
+ *
+ * The redirect belongs to the origin, not to a page, so a crawl asks it once,
+ * at the audited URL's path (`UrlService.originUrl`), and every page reads
+ * that answer.
  */
 export const httpsRedirectRule = defineRule({
   id: 'security-https-redirect',
@@ -27,7 +32,7 @@ export const httpsRedirectRule = defineRule({
     const { url } = context;
 
     try {
-      const urlObj = new URL(url);
+      const urlObj = new URL(urlServiceFor(context).originUrl(url));
 
       // If current URL is already HTTP, that's a separate issue
       // This rule focuses on whether HTTP would redirect to HTTPS

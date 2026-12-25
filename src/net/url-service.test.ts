@@ -137,6 +137,71 @@ describe('first hops', () => {
   });
 });
 
+describe('a followed status check answers the first-hop question too', () => {
+  const A = 'https://site.test/a';
+  const B = 'https://site.test/b';
+
+  /** fetch as the platform does it: a followed redirect ends at the target's URL */
+  function stubFollowing(routes: Record<string, { status: number; location?: string }>) {
+    const sent: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string, init: RequestInit) => {
+        sent.push(`${init.method} ${input} ${init.redirect}`);
+        let url = input;
+        let answer = routes[url];
+        while (init.redirect === 'follow' && answer.location) answer = routes[(url = answer.location)];
+        const response = new Response(null, { status: answer.status, headers: answer.location ? { location: answer.location } : {} });
+        Object.defineProperty(response, 'url', { value: url });
+        return response;
+      })
+    );
+    return sent;
+  }
+
+  it('asks nothing more about a link that does not redirect, whatever its status', async () => {
+    const sent = stubFollowing({ [A]: { status: 200 }, [B]: { status: 404 } });
+    const service = new UrlService({ siteUrl: SITE });
+    await Promise.all([service.status(A), service.status(B)]);
+    const before = sent.length;
+    expect(await redirectChain({ url: SITE, urls: service }, A)).toMatchObject({ finalUrl: A, statusCode: 200, redirectCount: 0 });
+    expect(await service.firstHop(B)).toMatchObject({ status: 404, verdict: 'broken' });
+    expect(sent).toHaveLength(before);
+  });
+
+  it('still asks a link that redirects for its Location, and knows the target', async () => {
+    const sent = stubFollowing({ [A]: { status: 301, location: B }, [B]: { status: 200 } });
+    const service = new UrlService({ siteUrl: SITE });
+    expect((await service.status(A)).status).toBe(200);
+    expect(await redirectChain({ url: SITE, urls: service }, A)).toMatchObject({ finalUrl: B, statusCode: 200, redirectCount: 1 });
+    expect(sent).toEqual([`HEAD ${A} follow`, `HEAD ${A} manual`]);
+  });
+
+  it('learns nothing from a link that did not answer or came from the link cache', async () => {
+    const { calls } = stub({ [A]: 'network' });
+    const cache = { get: () => ({ statusCode: 200, isValid: true }), set: () => {} };
+    const service = new UrlService({ siteUrl: SITE, cache });
+    await service.status(A);
+    const before = calls.length;
+    await service.firstHop(A);
+    await service.status(EXT); // from the cache, which does not say whether it redirected
+    await service.firstHop(EXT);
+    expect(calls.slice(before).map((c) => c.url)).toContain(A);
+    expect(calls.slice(before).map((c) => c.url)).toContain(EXT);
+  });
+});
+
+describe('originUrl', () => {
+  it('gives every page of the site one URL per scheme and host, and leaves other sites alone', () => {
+    const service = new UrlService({ siteUrl: 'https://site.test/en/?a=1#top' });
+    expect(service.originUrl('https://site.test/p/2')).toBe('https://site.test/en/?a=1');
+    expect(service.originUrl('http://site.test/p/3')).toBe('http://site.test/en/?a=1');
+    expect(service.originUrl('https://www.site.test/p/4')).toBe('https://www.site.test/en/?a=1');
+    expect(service.originUrl('https://other.test/p')).toBe('https://other.test/p');
+    expect(new UrlService().originUrl('https://site.test/p')).toBe('https://site.test/p');
+  });
+});
+
 describe('request shapes', () => {
   it('returns the first response and its location when told not to follow', async () => {
     const { calls } = stub({ [EXT]: { status: 301, headers: { location: '/moved' } } });

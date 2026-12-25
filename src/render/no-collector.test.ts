@@ -87,12 +87,10 @@ const find = (ruleId: string): RuleResult => {
 };
 
 describe('a render without the collector', () => {
-  it('perf-lcp-hints and perf-lazy-above-fold guess the hero from the markup', () => {
-    const hints = find('perf-lcp-hints');
-    expect(hints.status).toBe('fail');
-    expect(hints.details?.['measured']).toBeUndefined();
-    const lazy = find('perf-lazy-above-fold');
-    expect(lazy).toMatchObject({ status: 'fail', message: 'Hero image has loading="lazy" - this delays LCP' });
+  it('perf-lcp-hints and perf-lazy-above-fold do not guess the hero from the markup', () => {
+    for (const id of ['perf-lcp-hints', 'perf-lazy-above-fold']) {
+      expect(find(id), id).toMatchObject({ status: 'not-measured', reason: 'probe-failed' });
+    }
   });
 
   it('cwv-lcp and cwv-cls score the values without naming an element', () => {
@@ -166,7 +164,7 @@ describe('a stored crawl scored again by analyze', () => {
     expect(row('perf-lcp-subparts')).toMatchObject({ status: 'not-measured', reason: 'needs-render' });
     expect(row('perf-cls-unsized-image')).toMatchObject({ status: 'not-measured', reason: 'needs-render' });
     expect(row('images-loaded-not-shown')).toMatchObject({ status: 'not-measured', reason: 'needs-render' });
-    expect(row('perf-lcp-hints')?.details?.['measured']).toBeUndefined();
+    expect(row('perf-lcp-hints')).toMatchObject({ status: 'not-measured', reason: 'probe-failed' });
     expect(row('mobile-font-size')?.details?.['measured']).toBeUndefined();
   });
 });

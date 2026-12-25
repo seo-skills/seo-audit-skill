@@ -161,12 +161,13 @@ describe('perf-lcp-hints with the measured LCP element', () => {
     expect(result.message).toContain('text');
   });
 
-  it('guesses from the markup, as before, when the render did not describe the element', async () => {
+  it('does not guess the LCP element from the markup when the render did not describe it', async () => {
     const html = '<html><body><img class="hero" src="/hero.jpg" loading="lazy"></body></html>';
     const guessed = await lcpHintsRule.run(page(html));
     const electron = await lcpHintsRule.run(page(html, { lcp: 1800, cls: 0 }));
-    expect(guessed.status).toBe('fail');
-    expect(electron).toEqual(guessed);
+    expect(guessed.status).toBe('not-measured');
+    expect(guessed.reason).toBe('needs-render');
+    expect(electron.status).toBe('not-measured');
   });
 });
 
@@ -194,7 +195,7 @@ describe('perf-lazy-above-fold with the measured LCP element', () => {
     );
     expect(measured.status).toBe('warn');
     const guessed = await lazyAboveFoldRule.run(page('<html><body></body></html>', {}, images));
-    expect(guessed.status).toBe('fail');
+    expect(guessed.status).toBe('not-measured');
   });
 });
 

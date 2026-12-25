@@ -1,5 +1,5 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn } from '../define-rule.js';
+import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 
 /**
  * Rule: Check if Brotli compression is used
@@ -22,15 +22,17 @@ export const brotliRule = defineRule({
     };
 
     if (!encoding) {
-      return warn(
+      return notMeasured(
         'perf-brotli',
-        'No compression detected — consider enabling Brotli for optimal transfer size',
-        details
+        'The page is not compressed at all; perf-text-compression reports that',
+        details,
+        'not-applicable'
       );
     }
 
     const encodingParts = encoding.split(',').map((e) => e.trim());
-    const usesBrotli = encodingParts.some((e) => e === 'br');
+    // Zstandard compresses text about as well as Brotli, and browsers accept both
+    const usesBrotli = encodingParts.some((e) => e === 'br' || e === 'zstd');
 
     if (usesBrotli) {
       return pass(

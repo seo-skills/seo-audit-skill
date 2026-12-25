@@ -96,8 +96,8 @@ export const mobileParityTitleRule = defineRule({
 
     const desktopTitle = firstText(inputs.desktop, DOCUMENT_TITLE);
     const mobileTitle = firstText(inputs.mobile, DOCUMENT_TITLE);
-    const desktopDesc = firstAttr(inputs.desktop, 'meta[name="description"]', 'content');
-    const mobileDesc = firstAttr(inputs.mobile, 'meta[name="description"]', 'content');
+    const desktopDesc = firstAttr(inputs.desktop, 'meta[name="description" i]', 'content');
+    const mobileDesc = firstAttr(inputs.mobile, 'meta[name="description" i]', 'content');
 
     const titleMatches = desktopTitle === mobileTitle;
     const descMatches = desktopDesc === mobileDesc;

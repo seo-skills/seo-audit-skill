@@ -128,19 +128,17 @@ describe('HTML Validation Rules', () => {
       expect(result.score).toBe(100);
     });
 
-    it('should warn above 250 KB', async () => {
-      const html = `<html><body>${'a'.repeat(260 * 1024)}</body></html>`;
+    it('should pass a page of 600 KB: perf-page-weight judges transfer size', async () => {
+      const html = `<html><body>${'a'.repeat(600 * 1024)}</body></html>`;
       const result = await sizeLimitRule.run(createContext(html));
-      expect(result.status).toBe('warn');
-      expect(result.message).toContain('250 KB');
+      expect(result.status).toBe('pass');
     });
 
-    it('should fail above 500 KB with the performance message', async () => {
-      const html = `<html><body>${'a'.repeat(520 * 1024)}</body></html>`;
+    it('should warn from 1.5 MB, close to the Googlebot cutoff', async () => {
+      const html = `<html><body>${'a'.repeat(1.6 * 1024 * 1024)}</body></html>`;
       const result = await sizeLimitRule.run(createContext(html));
-      expect(result.status).toBe('fail');
-      expect(result.message).toContain('500 KB');
-      expect(result.message).not.toContain('Googlebot');
+      expect(result.status).toBe('warn');
+      expect(result.message).toContain('close to the 2 MB');
     });
 
     it('should fail above ~2 MB with the Googlebot crawl-cutoff message', async () => {

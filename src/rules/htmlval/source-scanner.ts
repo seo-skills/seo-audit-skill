@@ -45,7 +45,9 @@ export function scanSource(html: string): ScannedSource {
 function scan(html: string): ScannedSource {
   const chars = html.split('');
   const tags: SourceTag[] = [];
-  const lower = html.toLowerCase();
+  // ASCII letters only: a full toLowerCase() can change the length of the text
+  // ("İ" becomes two characters), and every offset after it would be wrong
+  const lower = html.replace(/[A-Z]+/g, (letters) => letters.toLowerCase());
   let i = 0;
   while (i < html.length) {
     if (html[i] !== '<') {

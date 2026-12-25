@@ -19,6 +19,19 @@ interface RenderBlockingAnalysis {
   moduleScripts: number;
 }
 
+/** Script types the browser runs; any other type (JSON-LD, templates, consent placeholders) is a data block */
+const RUNNABLE_TYPE = /^(?:|module|(?:text|application)\/(?:x-)?(?:java|ecma)script|text\/jscript)$/;
+
+/**
+ * Whether a modern browser neither fetches nor runs this script: a data block,
+ * or one marked `nomodule` for browsers without module support (WHATWG HTML,
+ * "prepare the script element")
+ */
+function isInert(attribs: Record<string, string>): boolean {
+  const type = (attribs['type'] ?? '').split(';')[0].trim().toLowerCase();
+  return 'nomodule' in attribs || !RUNNABLE_TYPE.test(type);
+}
+
 /**
  * Analyze render-blocking resources
  */
@@ -33,6 +46,7 @@ function analyzeRenderBlocking($: AuditContext['$']): RenderBlockingAnalysis {
 
   // Analyze scripts in <head>
   $('head script').each((_, el) => {
+    if (isInert(el.attribs)) return;
     const src = $(el).attr('src');
     const isAsync = $(el).attr('async') !== undefined;
     const isDefer = $(el).attr('defer') !== undefined;
@@ -60,6 +74,7 @@ function analyzeRenderBlocking($: AuditContext['$']): RenderBlockingAnalysis {
 
   // Analyze scripts in <body> (less critical but can still block)
   $('body script[src]').each((_, el) => {
+    if (isInert(el.attribs)) return;
     const src = $(el).attr('src');
     const isAsync = $(el).attr('async') !== undefined;
     const isDefer = $(el).attr('defer') !== undefined;
@@ -105,6 +120,9 @@ function analyzeRenderBlocking($: AuditContext['$']): RenderBlockingAnalysis {
  * - Add async or defer to scripts
  * - Use type="module" for ES modules
  * - Inline critical CSS, defer non-critical
+ *
+ * A `nomodule` script and a data block such as JSON-LD are not counted: the
+ * browser skips the first and never runs the second.
  */
 export const renderBlockingRule = defineRule({
   id: 'perf-render-blocking',

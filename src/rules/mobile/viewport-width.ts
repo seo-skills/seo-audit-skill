@@ -21,7 +21,7 @@ export const viewportWidthRule = defineRule({
   run: (context: AuditContext) => {
     const { $ } = context;
 
-    const viewport = $('meta[name="viewport"]').attr('content');
+    const viewport = $('meta[name="viewport" i]').attr('content');
 
     // No viewport tag - handled by the viewport-present rule
     if (!viewport) {

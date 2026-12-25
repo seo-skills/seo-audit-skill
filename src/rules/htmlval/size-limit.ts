@@ -4,15 +4,12 @@ import { defineRule, pass, warn, fail } from '../define-rule.js';
 /**
  * Rule: Check HTML document size
  *
- * Extremely large HTML documents increase download time, parsing time, and
- * memory usage. Above roughly 2 MB, Googlebot may only crawl and index the
- * first part of the HTML, so content and links near the end of the document
- * can be missed entirely. Smaller documents still incur a performance
- * penalty, checked by the 250 KB / 500 KB thresholds below.
+ * Googlebot reads the first 2 MB of an HTML file, so content and links after
+ * that can be missed entirely. How much a large document costs a visitor is
+ * perf-page-weight's question, and it scores that.
  */
 
-const WARN_THRESHOLD_BYTES = 250 * 1024; // 250 KB
-const FAIL_THRESHOLD_BYTES = 500 * 1024; // 500 KB
+const WARN_THRESHOLD_BYTES = 1.5 * 1024 * 1024; // 1.5 MB
 const CRAWL_CUTOFF_BYTES = 2 * 1024 * 1024; // ~2 MB
 
 function formatBytes(bytes: number): string {
@@ -26,7 +23,7 @@ function formatBytes(bytes: number): string {
 export const sizeLimitRule = defineRule({
   id: 'htmlval-size-limit',
   name: 'HTML Document Size',
-  description: 'Checks that the HTML document size is within reasonable limits',
+  description: 'Checks that the HTML document ends before the size where Googlebot stops reading',
   category: 'htmlval',
   weight: 8,
   run: async (context: AuditContext) => {
@@ -41,19 +38,11 @@ export const sizeLimitRule = defineRule({
       );
     }
 
-    if (sizeBytes > FAIL_THRESHOLD_BYTES) {
-      return fail(
-        'htmlval-size-limit',
-        `HTML document is ${sizeFormatted}, which exceeds the 500 KB limit. Consider reducing inline styles, scripts, or splitting content`,
-        { sizeBytes, sizeFormatted, threshold: '500 KB' }
-      );
-    }
-
     if (sizeBytes > WARN_THRESHOLD_BYTES) {
       return warn(
         'htmlval-size-limit',
-        `HTML document is ${sizeFormatted}. Consider keeping it under 250 KB for optimal performance`,
-        { sizeBytes, sizeFormatted, threshold: '250 KB' }
+        `HTML document is ${sizeFormatted}, close to the 2 MB where Googlebot stops reading. Keep the main content and links early in the source`,
+        { sizeBytes, sizeFormatted, threshold: '1.5 MB' }
       );
     }
 

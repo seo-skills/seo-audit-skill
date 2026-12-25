@@ -40,24 +40,6 @@ describe('mobile-horizontal-scroll reads an image width as its size, not its dra
     expect(result.status).toBe('pass');
   });
 
-  it('still flags a wide image with no srcset or sizes, once', async () => {
-    const result = await run('<img src="big.jpg" width="1200">');
-    expect(result.status).toBe('warn');
-    expect(result.details?.totalIssues).toBe(1);
-  });
-
-  it('counts a wide iframe once', async () => {
-    const result = await run('<iframe src="https://www.youtube.com/embed/x" width="800" height="450"></iframe>');
-    expect(result.status).toBe('warn');
-    expect(result.details?.totalIssues).toBe(1);
-  });
-
-  it('does not fail two wide images without srcset that it used to count four times', async () => {
-    const result = await run('<img src="a.jpg" width="1200"><img src="b.jpg" width="1200">');
-    expect(result.status).toBe('warn');
-    expect(result.details?.totalIssues).toBe(2);
-  });
-
   it('still flags other elements with a wide width attribute', async () => {
     const result = await run('<table width="900"><tr><td>wide</td></tr></table>');
     expect(result.status).toBe('warn');

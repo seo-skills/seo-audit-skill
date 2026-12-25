@@ -5,25 +5,34 @@ import { laidOutWiderThanScreen, type ContentWidth } from '../../render/phone-la
 interface ScrollIssue {
   /** Element description */
   element: string;
-  /** Issue type */
-  issue: string;
-  /** CSS or attribute causing the issue */
+  /** The declaration or attribute that sets the width */
   cause: string;
 }
+
+/** Wider than any phone held upright, in CSS pixels */
+const PHONE_WIDTH = 480;
+
+/**
+ * Elements a stylesheet almost always caps at the width of their container
+ * (`img { max-width: 100% }`). Their width says how large the file is, or how
+ * much room to reserve, not how wide they are drawn.
+ */
+const MEDIA = new Set(['img', 'svg', 'image', 'picture', 'source', 'video', 'iframe', 'canvas', 'embed', 'object']);
+
+const property = (style: string, name: string): string | undefined =>
+  new RegExp(`(?:^|;)\\s*${name}\\s*:\\s*([^;]+)`, 'i').exec(style)?.[1].trim().toLowerCase();
 
 /**
  * Rule: Horizontal Scroll
  *
- * Finds elements likely to overflow a phone screen sideways.
- * Horizontal scrolling degrades UX and fails Google's mobile-friendly test.
+ * Horizontal scrolling makes a page hard to read on a phone.
  *
- * Detects:
- * - Fixed-width elements exceeding typical mobile viewport (360-414px)
- * - Images without responsive constraints (max-width: 100%)
- * - Tables without overflow handling
- * - Elements with explicit pixel widths > 400px
- * - Pre/code blocks without overflow handling
- * - Iframes with fixed dimensions
+ * Without a render the rule can only read what the HTML itself fixes: an
+ * inline `width` in pixels wider than a phone, or a wide `width` attribute on
+ * a table, with no `max-width` and no inline scrolling or clipping around it.
+ * It warns at most, because a stylesheet it cannot read may still hold the
+ * element in. Images, videos and iframes are left out: their width is the
+ * file's size, and the site's CSS decides how wide they are drawn.
  *
  * When the mobile render ran, the rule reads the laid-out page instead: the
  * content is wider than the phone's viewport and the page can scroll
@@ -50,217 +59,52 @@ export const horizontalScrollRule = defineRule({
     const { $ } = context;
 
     const issues: ScrollIssue[] = [];
-    const MOBILE_WIDTH = 400; // Conservative mobile viewport threshold
 
-    // Check elements with fixed width > mobile viewport
-    $('[style*="width"]').each((_, el) => {
+    $('[style*="width" i], table[width], td[width], th[width]').each((_, el) => {
+      const tag = el.tagName.toLowerCase();
+      if (MEDIA.has(tag)) return;
       const $el = $(el);
-      const style = $el.attr('style') || '';
+      const style = $el.attr('style') ?? '';
+      if (property(style, 'max-width') || property(style, 'display') === 'none') return;
 
-      const widthMatch = style.match(/(?:^|;)\s*width\s*:\s*(\d+)(px|vw)?/i);
-      if (widthMatch) {
-        const width = parseInt(widthMatch[1], 10);
-        const unit = widthMatch[2]?.toLowerCase() || 'px';
+      const inline = /^(\d+(?:\.\d+)?)px\b/.exec(property(style, 'width') ?? property(style, 'min-width') ?? '');
+      const attribute = /^\s*(\d+)\s*(?:px)?\s*$/i.exec(property(style, 'width') ? '' : ($el.attr('width') ?? ''));
+      const isCell = tag === 'table' || tag === 'td' || tag === 'th';
+      const width = inline ? parseFloat(inline[1]) : isCell && attribute ? parseInt(attribute[1], 10) : 0;
+      if (width <= PHONE_WIDTH) return;
 
-        if (unit === 'px' && width > MOBILE_WIDTH) {
-          const tag = el.tagName?.toLowerCase() || 'element';
-          const id = $el.attr('id');
-          const className = $el.attr('class')?.split(' ')[0];
+      // Something around it scrolls or clips, or it was counted already
+      const held = $el.parents().toArray().some((parent) => {
+        const around = $(parent).attr('style') ?? '';
+        return (
+          /auto|scroll|hidden|clip/.test(`${property(around, 'overflow') ?? ''} ${property(around, 'overflow-x') ?? ''}`) ||
+          property(around, 'display') === 'none' ||
+          $(parent).hasClass('table-responsive')
+        );
+      });
+      if (held) return;
 
-          issues.push({
-            element: id ? `${tag}#${id}` : className ? `${tag}.${className}` : tag,
-            issue: 'Fixed width exceeds mobile viewport',
-            cause: `width: ${width}px`,
-          });
-        }
-      }
+      const id = $el.attr('id');
+      const className = $el.attr('class')?.trim().split(/\s+/)[0];
+      issues.push({
+        element: id ? `${tag}#${id}` : className ? `${tag}.${className}` : tag,
+        cause: inline ? `width: ${width}px` : `width="${width}"`,
+      });
     });
 
-    // Check width attributes on elements. Images and iframes have checks of
-    // their own below; counting them here as well put each one in twice.
-    $('[width]').not('img, iframe').each((_, el) => {
-      const $el = $(el);
-      const width = $el.attr('width');
-
-      if (width && !width.includes('%')) {
-        const numWidth = parseInt(width, 10);
-        if (numWidth > MOBILE_WIDTH) {
-          const tag = el.tagName?.toLowerCase() || 'element';
-          const src = $el.attr('src');
-          const alt = $el.attr('alt');
-
-          issues.push({
-            element: alt ? `${tag}: ${alt}` : src ? `${tag}: ${src.split('/').pop()}` : tag,
-            issue: 'Width attribute exceeds mobile viewport',
-            cause: `width="${width}"`,
-          });
-        }
-      }
-    });
-
-    // Check images without max-width constraints
-    $('img').each((_, el) => {
-      const $el = $(el);
-      const style = $el.attr('style') || '';
-      const width = $el.attr('width');
-
-      // Check if image has responsive constraint. An image with a srcset or
-      // sizes is a responsive image: its width attribute is the file's size,
-      // given so the page can reserve the space (web.dev, "Optimize
-      // Cumulative Layout Shift"), and its drawn width comes from the
-      // stylesheet, which this rule cannot read.
-      const hasMaxWidth = style.includes('max-width');
-      const hasWidth100 = style.includes('width: 100%') || style.includes('width:100%');
-      const isResponsiveImage = $el.attr('srcset') !== undefined || $el.attr('sizes') !== undefined;
-
-      if (!hasMaxWidth && !hasWidth100 && !isResponsiveImage) {
-        // Check if image has fixed large width
-        if (width && !width.includes('%')) {
-          const numWidth = parseInt(width, 10);
-          if (numWidth > MOBILE_WIDTH) {
-            const src = $el.attr('src') || 'unknown';
-            const filename = src.split('/').pop()?.split('?')[0] || 'image';
-
-            issues.push({
-              element: `img: ${filename}`,
-              issue: 'Large image without max-width: 100%',
-              cause: `width="${width}" without responsive constraint`,
-            });
-          }
-        }
-      }
-    });
-
-    // Check tables without responsive handling
-    $('table').each((_, el) => {
-      const $el = $(el);
-      const style = $el.attr('style') || '';
-      const parentStyle = $el.parent().attr('style') || '';
-
-      // Check if table or parent has overflow handling
-      const hasOverflow =
-        style.includes('overflow') ||
-        parentStyle.includes('overflow') ||
-        $el.parent().hasClass('table-responsive') ||
-        $el.parent().css('overflow-x') === 'auto';
-
-      // Check if table has fixed width
-      const tableWidth = style.match(/width\s*:\s*(\d+)px/i);
-
-      if (tableWidth && parseInt(tableWidth[1], 10) > MOBILE_WIDTH && !hasOverflow) {
-        issues.push({
-          element: 'table',
-          issue: 'Wide table without overflow handling',
-          cause: `width: ${tableWidth[1]}px, no overflow-x: auto on container`,
-        });
-      }
-    });
-
-    // Check pre/code blocks without overflow
-    $('pre, code').each((_, el) => {
-      const $el = $(el);
-      const style = $el.attr('style') || '';
-      const parentStyle = $el.parent().attr('style') || '';
-
-      const hasOverflow =
-        style.includes('overflow') ||
-        style.includes('word-wrap') ||
-        style.includes('white-space: pre-wrap') ||
-        parentStyle.includes('overflow');
-
-      // Pre blocks often cause horizontal scroll
-      if (el.tagName?.toLowerCase() === 'pre' && !hasOverflow) {
-        const textLength = $el.text().length;
-        // Only flag if content is substantial
-        if (textLength > 100) {
-          issues.push({
-            element: 'pre',
-            issue: 'Pre-formatted block may cause horizontal scroll',
-            cause: 'No overflow-x: auto or white-space: pre-wrap',
-          });
-        }
-      }
-    });
-
-    // Check iframes with fixed dimensions
-    $('iframe').each((_, el) => {
-      const $el = $(el);
-      const width = $el.attr('width');
-      const style = $el.attr('style') || '';
-
-      const styleWidth = style.match(/width\s*:\s*(\d+)px/i);
-
-      if (width && !width.includes('%')) {
-        const numWidth = parseInt(width, 10);
-        if (numWidth > MOBILE_WIDTH) {
-          const src = $el.attr('src') || 'unknown';
-
-          issues.push({
-            element: `iframe: ${new URL(src, 'http://example.com').hostname}`,
-            issue: 'Iframe with fixed width exceeds mobile viewport',
-            cause: `width="${width}"`,
-          });
-        }
-      } else if (styleWidth && parseInt(styleWidth[1], 10) > MOBILE_WIDTH) {
-        issues.push({
-          element: 'iframe',
-          issue: 'Iframe with fixed width exceeds mobile viewport',
-          cause: styleWidth[0],
-        });
-      }
-    });
-
-    // Check for viewport units that might cause issues
-    $('[style*="100vw"]').each((_, el) => {
-      const $el = $(el);
-      const style = $el.attr('style') || '';
-
-      // 100vw can cause horizontal scroll due to scrollbar width
-      if (style.includes('width: 100vw') || style.includes('width:100vw')) {
-        const tag = el.tagName?.toLowerCase() || 'element';
-        issues.push({
-          element: tag,
-          issue: '100vw may cause horizontal scroll due to scrollbar',
-          cause: 'width: 100vw (use 100% instead)',
-        });
-      }
-    });
-
-    // Evaluate results
     if (issues.length === 0) {
-      return pass(
-        'mobile-horizontal-scroll',
-        'No elements likely to cause horizontal scrolling detected',
-        { note: 'Static analysis - test on actual mobile devices' }
-      );
-    }
-
-    // Critical issues: images and iframes are most impactful
-    const criticalCount = issues.filter(i =>
-      i.element.startsWith('img') || i.element.startsWith('iframe')
-    ).length;
-
-    if (criticalCount >= 3 || issues.length >= 5) {
-      return fail(
-        'mobile-horizontal-scroll',
-        `${issues.length} element(s) may overflow the screen sideways`,
-        {
-          issues: issues.slice(0, 10),
-          totalIssues: issues.length,
-          recommendation:
-            'Use max-width: 100% on images, overflow-x: auto on tables, responsive iframes',
-        }
-      );
+      return pass('mobile-horizontal-scroll', 'No element in the HTML is fixed wider than a phone screen', {
+        note: 'Read from the HTML only; the mobile render measures the laid-out page',
+      });
     }
 
     return warn(
       'mobile-horizontal-scroll',
-      `Found ${issues.length} potential horizontal scroll issue(s)`,
+      `${issues.length} element(s) are fixed wider than a phone screen and may scroll the page sideways`,
       {
         issues: issues.slice(0, 10),
         totalIssues: issues.length,
-        recommendation:
-          'Add max-width: 100% to images, wrap tables in overflow containers',
+        recommendation: 'Replace the fixed width with max-width: 100%, or wrap a wide table in a container with overflow-x: auto.',
       }
     );
   },

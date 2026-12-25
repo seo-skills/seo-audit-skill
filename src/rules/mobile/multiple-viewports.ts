@@ -21,7 +21,7 @@ export const multipleViewportsRule = defineRule({
   run: (context: AuditContext) => {
     const { $ } = context;
 
-    const viewportTags = $('meta[name="viewport"]');
+    const viewportTags = $('meta[name="viewport" i]');
     const count = viewportTags.length;
 
     if (count <= 1) {

@@ -21,6 +21,7 @@ async function judge(html: string): Promise<Record<string, RuleResult>> {
 }
 
 const CANONICAL = '<link rel="canonical" href="https://example.com/">';
+const DESCRIPTION = '<meta name="description" content="About the page">';
 const ROBOTS = '<meta name="robots" content="noindex">';
 
 describe('a canonical written in <head> after a head break', () => {
@@ -72,12 +73,12 @@ describe('a robots meta tag', () => {
 
   it('written in <body> fails content-meta-in-body only', async () => {
     const { invalidHead, metaInBody } = await judge(
-      `<html><head><title>T</title></head><body><p>Text</p>${ROBOTS}</body></html>`
+      `<html><head><title>T</title></head><body><p>Text</p>${DESCRIPTION}</body></html>`
     );
     expect(invalidHead.status).toBe('pass');
     expect(metaInBody.status).toBe('fail');
     expect((metaInBody.details?.issues as Array<{ tag: string }>).map((issue) => issue.tag)).toEqual([
-      '<meta name="robots">',
+      '<meta name="description">',
     ]);
   });
 });

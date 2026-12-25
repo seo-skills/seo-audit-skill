@@ -1,4 +1,5 @@
 import { describe, it, expect, afterEach } from 'vitest';
+import { getCategoryById } from '../../categories/index.js';
 import { saveAuditToDatabase } from '../save-audit.js';
 import { diffRules } from './rule-diff.js';
 import { makeAuditResult, simpleSpec, tempDatabase } from './test-fixtures.js';
@@ -33,6 +34,18 @@ describe('comparisons', () => {
 
     db.recordComparison(b.id, a.id);
     expect(db.getStats().comparisons).toBe(before + 1);
+  });
+
+  it("names a category as the reports do, whatever name the row was stored with", () => {
+    const db = open();
+    const url = 'https://names.test/';
+    const a = saveAuditToDatabase(makeAuditResult(url, simpleSpec(url, 'fail'), 40), { db });
+    const b = saveAuditToDatabase(makeAuditResult(url, simpleSpec(url, 'pass'), 90), { db });
+    // A row migrated from a JSON report holds the bare id
+    (db as unknown as { db: { exec(sql: string): void } }).db.exec('UPDATE audit_categories SET category_name = category_id');
+    for (const delta of db.buildComparison(b.id, a.id)!.categoryDeltas) {
+      expect(delta.categoryName).toBe(getCategoryById(delta.categoryId)!.name);
+    }
   });
 
   it('flags an engine change only when both versions are known and differ', () => {

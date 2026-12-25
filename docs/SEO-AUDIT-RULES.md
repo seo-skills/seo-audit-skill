@@ -1930,7 +1930,7 @@ seomator audit https://example.com -c core,perf,links
    caps and records them in `waivedCaps`.
 
 ### Example
-- Core SEO: 85/100 x 11% = 9.35
+- Core: 85/100 x 11% = 9.35
 - Performance: 70/100 x 10% = 7.0
 - Links: 90/100 x 8% = 7.2
 - ...

@@ -12,6 +12,7 @@ import type { AuditResult } from '../../src/types.js';
 import type { RuleMetadata, RuleSummary } from '../../src/dashboard/contract.js';
 import { formatRuleIdAsName } from './format.js';
 import { splitFix } from '../../src/reporters/fix-brief.js';
+import { categories } from '../../src/categories/index.js';
 import { overridePriorityFactor } from '../../src/rules/overrides.js';
 
 export {
@@ -25,15 +26,10 @@ export {
   tied,
 } from '../../src/reporters/fix-brief.js';
 
-export const CATEGORY_NAMES: Record<string, string> = {
-  core: 'Core SEO', technical: 'Technical SEO', perf: 'Performance',
-  links: 'Links', images: 'Images', security: 'Security',
-  crawl: 'Crawlability', schema: 'Structured Data', a11y: 'Accessibility',
-  content: 'Content', social: 'Social', eeat: 'E-E-A-T',
-  url: 'URL Structure', mobile: 'Mobile', i18n: 'Internationalization',
-  legal: 'Legal', js: 'JS Rendering', redirect: 'Redirects',
-  htmlval: 'HTML Validation', geo: 'AI/GEO',
-};
+/** The registry's names, so a category reads the same here as in every report */
+export const CATEGORY_NAMES: Record<string, string> = Object.fromEntries(
+  categories.map((category) => [category.id, category.name])
+);
 
 export interface Fix {
   ruleId: string;

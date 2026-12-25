@@ -3,8 +3,6 @@ import type { CategoryDefinition } from '../types.js';
 /**
  * All category definitions for the SEO audit
  * Weights must sum to 100%
- *
- * 20 categories, 256 rules total
  */
 export const categories: CategoryDefinition[] = [
   {

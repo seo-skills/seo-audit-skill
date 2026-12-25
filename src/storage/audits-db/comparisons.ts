@@ -5,6 +5,7 @@ import type {
   CategoryDelta,
   HydratedAuditCategory,
 } from '../types.js';
+import { getCategoryById } from '../../categories/index.js';
 import { getAuditById } from './audits.js';
 import { getCategories } from './results.js';
 import { hasRuleCounts } from './page-store.js';
@@ -49,7 +50,8 @@ function calculateCategoryDeltas(
 
     deltas.push({
       categoryId: current.categoryId,
-      categoryName: current.categoryName,
+      // The registry's name: a row migrated from a JSON report stored the bare id
+      categoryName: getCategoryById(current.categoryId)?.name ?? current.categoryName,
       previousScore,
       currentScore: current.score,
       delta: current.score - previousScore,

@@ -23,7 +23,7 @@ SEOmator is a command-line auditor. Point it at a URL and it fetches the page (o
 
 The CLI runs **416 rules** in **20 categories**:
 
-- **Core SEO** (28 rules): Canonical URLs, indexing directives, title uniqueness, canonical conflicts/loops
+- **Core** (28 rules): Canonical URLs, indexing directives, title uniqueness, canonical conflicts/loops
 - **Performance** (36 rules): LCP, CLS, FCP, TTFB, INP, compression, caching, minification, HTTP/2
 - **Links** (30 rules): Broken links, redirect chains, anchor text, localhost/fragment links, plus click depth and inbound internal links from the site graph (`--crawl`)
 - **Images** (16 rules): Alt text, dimensions, lazy loading, modern formats, alt length, background images

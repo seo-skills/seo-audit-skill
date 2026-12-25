@@ -125,8 +125,78 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **[Upgrading to 9.0](docs/upgrading-to-9.md)**: which gates change verdict,
   why scores move, and how to take a new baseline.
 
+- **Advisory: hreflang regions that are not countries**
+  (`i18n-hreflang-region`). `en-UK`, `en-EU` and `en-AA` are well-formed, so
+  `i18n-hreflang` accepts them, but none names a country and Google skips the
+  annotation. The message names the code meant (`en-GB` for `en-UK`) or says
+  to drop the region (`en-EU`). Advisory: reported, never scored.
+- **Advisory: hreflang that points at a canonicalized URL**
+  (`crawl-hreflang-target-canonicalized`). In a crawl, an hreflang target whose
+  page names a different URL as canonical is listed with that canonical.
+  Targets the crawl did not fetch are counted, not judged, and the details
+  say why from the run's robots.txt reading (disallowed, another site, or
+  not crawled). A target that redirects to another page is left to
+  `i18n-hreflang-to-redirect`, and one that answered 4xx or 5xx or looped
+  to the rules that report broken targets. Advisory: reported, never
+  scored.
+- **Advisory: hreflang in the XML sitemap** (`crawl-sitemap-hreflang`). The
+  sitemap reader now keeps each entry's `<xhtml:link rel="alternate">`
+  alternates. For the audited page's own entry, the rule checks that each
+  alternate has a valid code, a full URL, a `<url>` entry of its own, that
+  this entry lists the page back, and that robots.txt does not disallow it.
+  An alternate on another site is not expected in this site's sitemap. The
+  scored hreflang rules still read only the HTML. Advisory: reported, never
+  scored.
+- **Advisory: the directives that shape a search result**
+  (`core-preview-directives`). Lists `max-image-preview`, `max-video-preview`,
+  `notranslate`, `indexifembedded` and `data-nosnippet` as Google reads them
+  for the page, and warns only on `max-image-preview:none`, which turns off
+  image previews and keeps the page's images out of Discover's large cards.
+  Advisory: reported, never scored.
+- **Advisory: internal links that redirect only for spelling**
+  (`links-avoidable-redirect`). Names internal links whose redirect only adds
+  or drops a trailing slash, changes letter case, or moves from http to
+  https. In a crawl it reads every link from what the crawl already asked of
+  that exact URL, with no request of its own, and also names a redirect that
+  only reorders the query: the hops `redirect-type` and `redirect-broken`
+  leave out of a page's own chain are named on the pages that link that way.
+  Other links are judged among the ones `links-redirect-chains` samples,
+  sharing its requests. Advisory: reported, never scored.
+- **Advisory: mistyped link addresses** (`links-malformed-href`). Flags hrefs
+  that parse but lead somewhere else: `www.example.com` with no `https://`,
+  `http//`, `https:/` and other wrong slash counts, and backslashes before
+  the query or fragment. The message shows where the first one really
+  leads. Advisory: reported, never scored.
+- **Advisory: images downloaded but not shown** (`images-loaded-not-shown`).
+  With `--render`, the render's image-sizing probe now also counts images
+  that finished loading but are hidden or have no size on screen (closed
+  tabs, later carousel slides), leaving out tracking pixels. The listed ones
+  carry the bytes the render's network ledger counted for them; `data:`
+  images are counted but not listed. Without a render it is not measured.
+  Advisory: reported, never scored.
+- **Advisory: Twitter card text and image address.** `social-duplicate-og`
+  now also compares `twitter:title` and `twitter:description` across the
+  crawl, each only on pages that declare it (one that repeats the page's
+  shared `og:*` text is not counted twice), and `social-twitter-attribute`
+  (now "Twitter Card Markup") warns on a `twitter:image` that is a relative
+  path. Both stay advisory: reported, never scored.
+- **Advisory: external links that redirect** (`links-external-redirect`).
+  Reads the run's one check of each external target and lists the links
+  whose address redirects, with the URL each ends at; the message names the
+  first. Targets answered from the link cache carry no final URL and are
+  listed as not checked this run. Advisory: reported, never scored.
+
 ### Fixed
 
+- **`[external_links] enabled = false` stops every external request.** It
+  used to apply only when `links-external-valid` ran: with that rule
+  disabled, or the links category left out, the share image and mobile or
+  AMP page checks still fetched URLs on other sites, and
+  `links-external-redirect` checked each link itself. Those rules now report
+  not measured, as `links-external-valid` does. With checking on,
+  `links-external-redirect` reads the run's one check of each target even
+  when `links-external-valid` is disabled, within that rule's `max_urls` and
+  `max_seconds`.
 - **An audit with a not-measured reason the build does not know opens.** The
   dashboard and desktop app audit page threw on such a reason; it now shows
   it as "not measured (<reason>)". Audits a later release writes into the

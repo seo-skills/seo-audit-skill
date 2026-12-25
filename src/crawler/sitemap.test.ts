@@ -71,6 +71,40 @@ describe('parseSitemapEntries', () => {
   });
 });
 
+describe('parseSitemapEntries reads hreflang alternates', () => {
+  const HREFLANG = `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+  <url>
+    <loc>https://example.com/en/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://example.com/en/"/>
+    <xhtml:link rel="alternate" hreflang="de" href="https://example.com/de/?a=1&amp;b=2" />
+    <xhtml:link rel='alternate' hreflang='x-default' href='https://example.com/'/>
+    <xhtml:link rel="canonical" href="https://example.com/ignored/"/>
+  </url>
+  <url>
+    <loc>https://example.com/plain</loc>
+  </url>
+</urlset>`;
+
+  it('keeps each alternate as written, entities resolved, in either quote style', () => {
+    const [withAlternates] = parseSitemapEntries(HREFLANG);
+    expect(withAlternates.alternates).toEqual([
+      { hreflang: 'en', href: 'https://example.com/en/' },
+      { hreflang: 'de', href: 'https://example.com/de/?a=1&b=2' },
+      { hreflang: 'x-default', href: 'https://example.com/' },
+    ]);
+  });
+
+  it('adds nothing to an entry without alternates', () => {
+    expect(parseSitemapEntries(HREFLANG)[1]).toEqual({ loc: 'https://example.com/plain' });
+  });
+
+  it('reads a namespace prefix other than xhtml', () => {
+    const xml = `<urlset><url><loc>https://example.com/a</loc><h:link rel="alternate" hreflang="fr" href="https://example.com/fr/a"/></url></urlset>`;
+    expect(parseSitemapEntries(xml)[0].alternates).toEqual([{ hreflang: 'fr', href: 'https://example.com/fr/a' }]);
+  });
+});
+
 describe('parseSitemapIndex', () => {
   it('returns the child sitemap URLs', () => {
     expect(parseSitemapIndex(INDEX)).toEqual([

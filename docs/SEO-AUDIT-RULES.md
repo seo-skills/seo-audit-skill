@@ -2,7 +2,7 @@
 
 > **Type:** Reference
 
-This is the catalog of every check SEOmator runs: **405 rules** across **20 categories**. For each rule it lists the ID, the name reports print, the rule's weight, the result it gives when it finds a problem, and what it checks. Rules that need more than one line also have a details entry below their category table. The rule IDs are the values that `[rules] enable` and `[rules] disable` in `seomator.toml` match.
+This is the catalog of every check SEOmator runs: **413 rules** across **20 categories**. For each rule it lists the ID, the name reports print, the rule's weight, the result it gives when it finds a problem, and what it checks. Rules that need more than one line also have a details entry below their category table. The rule IDs are the values that `[rules] enable` and `[rules] disable` in `seomator.toml` match.
 
 ## How to read this reference
 
@@ -91,7 +91,7 @@ The ID is the value `-c` takes and the prefix of every rule ID in the category. 
 
 <a id="core"></a>
 
-### Core (27 rules)
+### Core (28 rules)
 
 Essential SEO checks for meta tags, canonical URLs, H1 headings, and indexing directives.
 
@@ -124,6 +124,7 @@ Essential SEO checks for meta tags, canonical URLs, H1 headings, and indexing di
 | `core-unavailable-after` | Unavailable-After Date | 10 (advisory) | warn/fail | Checks robots `unavailable_after` dates: a past date removes the page from search results |
 | `core-obsolete-robots-directives` | Obsolete Robots Directives | 2 (advisory) | warn | Flags robots directives no search engine reads any more (`noodp`, `noydir`) |
 | `core-canonical-fragment` | Canonical Without Fragment | 5 (advisory) | warn | Checks that the canonical URL has no `#fragment`, which search engines ignore |
+| `core-preview-directives` | Search Preview Directives | 2 (advisory) | warn | Lists `max-image-preview`, `max-video-preview`, `notranslate`, `indexifembedded` and `data-nosnippet`; warns only on `max-image-preview:none` |
 
 #### core-title-present
 - **What it checks:** A non-empty `<title>` element exists. A `<title>` inside inline SVG does not count. A missing or empty title fails.
@@ -223,6 +224,10 @@ Essential SEO checks for meta tags, canonical URLs, H1 headings, and indexing di
 #### core-canonical-fragment
 - **What it checks:** A canonical URL, in the element or the HTTP `Link` header, containing `#`. Search engines drop the fragment, so `/page#section` and a hash-bang `/#!/page` both point at the bare URL. Pages without a canonical are not measured. Advisory
 - **Fix:** Point the canonical at a URL without `#`
+
+#### core-preview-directives
+- **What it checks:** The robots directives Google reads for the page (the `robots` and `googlebot` meta tags, and X-Robots-Tag lines that are unprefixed or for `googlebot`) and the elements marked `data-nosnippet`. It lists `max-image-preview`, `max-video-preview`, `notranslate`, `indexifembedded` and `data-nosnippet` in the details and passes, except that `max-image-preview:none` warns: Google then shows no image preview, and Discover asks for large images. Pages with no robots directives for Google and no `data-nosnippet` are not measured. Advisory
+- **Fix:** Use `max-image-preview:large` unless the images must stay out of previews
 
 ---
 
@@ -374,7 +379,7 @@ Core Web Vitals measurements and static performance optimization hints.
 
 <a id="links"></a>
 
-### Links (27 rules)
+### Links (30 rules)
 
 Analyzes internal and external links, anchor text, broken links, and link quality.
 
@@ -382,6 +387,7 @@ Analyzes internal and external links, anchor text, broken links, and link qualit
 |---------|------|-------:|----------|-------------|
 | `links-broken-internal` | No Broken Internal Links | 1 | warn/fail | Fails on internal links that return 404, 410 or 5xx; warns when some links got no answer and could not be checked |
 | `links-external-valid` | External Links Valid | 1 | warn | Checks external links are accessible |
+| `links-external-redirect` | External Links That Redirect | 2 (advisory) | warn | External links whose address redirects, listed with the URL each ends at; link-cache answers are not checked this run |
 | `links-internal-present` | Internal Links Present | 1 | warn | Checks page has internal links |
 | `links-nofollow-appropriate` | Nofollow Used Appropriately | 1 | warn | Paid and user-content links carry `sponsored`, `ugc` or `nofollow` |
 | `links-anchor-text` | Descriptive Anchor Text | 1 | warn | Checks for descriptive anchor text; an image link's alt text is its text |
@@ -390,8 +396,10 @@ Analyzes internal and external links, anchor text, broken links, and link qualit
 | `links-https-downgrade` | No HTTPS Downgrade Links | 1 | warn | Checks HTTPS pages don't link to HTTP |
 | `links-external-count` | External Links Count | 1 | warn | Warns if >100 external links |
 | `links-invalid` | No Invalid Links | 1 | warn | Detects empty, javascript:, or malformed hrefs |
+| `links-malformed-href` | Malformed Link Addresses | 3 (advisory) | warn | Hrefs the URL parser accepts but that are mistyped: `www.` with no scheme, `http//`, `https:/`, backslashes in the path |
 | `links-tel-mailto` | Valid Tel & Mailto Links | 1 | warn | Validates tel: and mailto: link formats |
 | `links-redirect-chains` | No Redirect Chains | 1 | warn/fail | Samples up to 20 internal link targets: 1-2 redirect hops warn, 3 or more fail |
+| `links-avoidable-redirect` | Internal Links Redirected for URL Form | 2 (advisory) | warn | Internal links whose redirect only changes a trailing slash, letter case or http to https (in a crawl also the query's parameter order); read from the crawl's own checks, else the 20 links `links-redirect-chains` samples |
 | `links-orphan-pages` | Inbound Internal Links | 6 | fail | No internal page links here (requires --crawl); one linking page passes, judged by `links-weak-inbound`; true orphans via crawl-sitemap-orphan-urls |
 | `links-localhost` | No Localhost Links | 8 | fail | Detects links whose host is localhost, `*.localhost`, 127.0.0.0/8, 0.0.0.0 or ::1, or that use a common dev-server port (:3000, :8080, :5173 and others); the words in a path do not count |
 | `links-local-file` | No Local File References | 8 | fail | Detects `file:` URLs, Windows drive paths (`C:\`) and Windows network paths (`\\host\share`) in `href` or `src`; site routes such as `/home/` pass |
@@ -416,6 +424,10 @@ Analyzes internal and external links, anchor text, broken links, and link qualit
 - **What it checks:** Every external link on the page. The run checks each target once (HEAD, then GET when HEAD fails) before rules run, so a link on many pages is one request. A target that is gone (404, 410, another 5xx, a domain that does not resolve) warns. A refusal (401, 403, 429, 999) or no answer is listed as could not verify and never changes the status. Settled answers are cached for `[external_links] cache_ttl_days`; `audit --refresh` checks again. Options: `max_urls` (2000) and `max_seconds` (300) bound a crawl's checks; a single page gets 30 seconds.
 - **Fix:** Fix or remove dead external links.
 
+#### links-external-redirect
+- **What it checks:** The same run-wide check of each external target that `links-external-valid` reads, so it sends no request of its own. A target whose answer came from a different URL than the one linked (the request followed one or more redirects) warns, and the details list each link with the URL it ends at and that URL's status; the message names the first. An answer from the link cache has a status but no final URL, so those targets are counted and listed as not checked this run (`audit --refresh` checks again). No external links, checking turned off, or no live answer: not measured. Credentials in a link are left out of the report. Advisory
+- **Fix:** Point each link at the URL it ends at, after checking that page is still the one you meant
+
 #### links-anchor-text
 - **Bad:** "click here", "read more", "link". **Good:** Descriptive text explaining the destination. An image link's text is the image's `alt`, so a linked image with alt text is not empty.
 
@@ -427,6 +439,10 @@ Analyzes internal and external links, anchor text, broken links, and link qualit
 
 #### links-redirect-chains
 - **Warn:** 1-2 hops. **Fail:** 3+ hops. **Fix:** Update links to point to final destination URL.
+
+#### links-avoidable-redirect
+- **What it checks:** Where each internal link's redirects end. In a crawl, every link the crawl fetched or status-checked in that exact form is read from what it answered then, with no request of its own; the rest, and every link of a single-page audit, are judged only among the first 20 targets, the same ones `links-redirect-chains` follows (one first-hop check per hop, shared by both rules). A link whose redirects end at a URL that differs only in scheme (http to https), the letter case of the path, or a trailing slash warns; the message names the first link and what changed. In a crawl, a query that differs only in what the crawl's page key ignores (parameter order, dropped parameters) counts too: the redirect rules leave such a hop out of the page it reaches (`redirect-type`, `redirect-broken`), so this is where the link is named. A redirect to another host, path or query is a real move and is left to `links-redirect-chains`, and so is a loop. Pages without internal links are not measured, and so is a page where no link checked answered. Advisory
+- **Fix:** Write each link the way the server serves the page
 
 #### links-localhost / links-local-file
 - **What they check:** `links-localhost` parses each link and matches its host (localhost, `*.localhost`, 127.0.0.0/8, 0.0.0.0, ::1) and the common development ports; relative links stay on the page's own host and are skipped, and a word such as "localhost" in a path does not count. `links-local-file` flags only references that name a file on someone's own machine or network: `file:` URLs in any case, Windows drive paths (`C:\`, `D:/`) and Windows network paths (`\\host\share`, read from the raw attribute). Site routes such as `/home/` or `/Users/` pass.
@@ -440,6 +456,10 @@ Analyzes internal and external links, anchor text, broken links, and link qualit
 
 #### links-whitespace-href
 - **Fix:** Trim whitespace from href attribute values.
+
+#### links-malformed-href
+- **What it checks:** Every `<a href>` for mistakes a browser parses without complaint: `www.` with no `https://` and `http//` with no colon (both resolve as a path on the current site), anything but two slashes after `http:` or `https:` (on an https page `https:/example.com` becomes the path `/example.com`), and backslashes in an http(s) or relative href before its query or fragment (a browser reads those as slashes, and keeps one in the query or fragment as typed). The message names the first and the URL it really leads to. Hrefs with another scheme (`mailto:`, `tel:`) are not read. Pages without links are not measured. Advisory
+- **Fix:** Write each link as a full URL or a path, with forward slashes
 
 #### links-non-http-protocol
 - **What it checks:** Anchor hrefs whose scheme is not `http:`, `https:`, `tel:`, `mailto:` or `javascript:`, such as `ftp:`, `file:`, `intent:`, `chrome:` or `data:`. Browsers hand these to external handlers. links-tel-mailto validates `tel:` and `mailto:` links, and links-invalid covers `javascript:`
@@ -461,7 +481,7 @@ Analyzes internal and external links, anchor text, broken links, and link qualit
 
 <a id="images"></a>
 
-### Images (15 rules)
+### Images (16 rules)
 
 Checks alt attributes, dimensions, lazy loading, optimization, and accessibility.
 
@@ -476,6 +496,7 @@ Checks alt attributes, dimensions, lazy loading, optimization, and accessibility
 | `images-responsive` | Responsive Images | 10 | warn | Checks srcset for responsive images |
 | `images-broken` | No Broken Images | 15 | fail | Checks images don't return 404 |
 | `images-oversized-delivery` | Images Sized For Display | 5 (advisory) | warn/fail | Needs `--cwv`. Each image against the largest box it is shown in, at a 2x pixel ratio: waste over 4 KiB warns, over 200 KiB in total fails |
+| `images-loaded-not-shown` | Images Downloaded but Not Shown | 3 (advisory) | warn | Loaded images that are hidden or have no box once the page settled (requires render; not measured without --render) |
 | `images-figure-captions` | Figure Captions | 5 | warn | Checks figure elements have figcaption |
 | `images-filename-quality` | Image Filename Quality | 5 | warn | Checks for descriptive image filenames |
 | `images-inline-svg-size` | Inline SVG Size | 5 | warn | Checks inline SVGs aren't too large (>5KB) |
@@ -520,6 +541,10 @@ Checks alt attributes, dimensions, lazy loading, optimization, and accessibility
 #### images-background-seo
 - **What it checks:** Elements whose inline `style` sets `background-image: url(...)`, excluding data URLs and gradients. One passes, 2 to 5 warn, more than 5 fail. Backgrounds set in stylesheets are not seen.
 - **Fix:** Use `<img>` tags instead of CSS `background-image` for content-relevant images so search engines can index them.
+
+#### images-loaded-not-shown
+- **What it checks:** From the render's image-sizing probe, once the page settled: `<img>` elements that finished downloading but have no box on screen, `display: none` or `visibility: hidden`, such as closed tabs, later carousel slides and collapsed menus. Images of 2 px or less on a side (tracking pixels, spacers) are not counted, and images not loaded yet are neither shown nor counted. Any such image warns, and the message names the first. The details list up to ten of them (a `data:` image is counted but not listed, and a URL over 300 characters is shortened), with what they weighed (`sampleTransferBytes`, the bytes received) when the render's network ledger sized them; the desktop app's renderer has no ledger, so there they are listed unsized. Not measured without a render, or when no image had loaded. Advisory
+- **Fix:** Give images that start hidden `loading="lazy"`, or add them when they are shown
 
 ---
 
@@ -696,11 +721,11 @@ Validates robots.txt, sitemap, status codes, URL structure, and analytics tag se
 
 <a id="crawl"></a>
 
-### Crawlability (39 rules)
+### Crawlability (41 rules)
 
 Validates indexability signals, sitemap conflicts, canonical chains, and pagination.
 
-The cross-page rules (`crawl-sitemap-orphan-urls`, `crawl-pagination-isolated`, `crawl-sitemap-non-200`, `crawl-sitemap-non-canonical`, `crawl-sitemap-disallowed`, `crawl-sitemap-cross-duplicates`, `crawl-canonical-to-noindex`, `crawl-canonical-to-disallowed`, `crawl-canonical-chain`, `crawl-canonical-loop`, `crawl-hreflang-to-noindex`, `crawl-hreflang-to-disallowed`, `crawl-hreflang-disallowed-target`, `crawl-hreflang-incoming-conflict`, `crawl-hreflang-reciprocity`, `crawl-isolated-url`, `crawl-canonical-form-drift`) read data that only a multi-page crawl records, so they measure only with `--crawl`. In a single-page audit they report as not measured (weight 0, excluded from the score). `crawl-canonical-form-drift` also needs at least two crawled pages.
+The cross-page rules (`crawl-sitemap-orphan-urls`, `crawl-pagination-isolated`, `crawl-sitemap-non-200`, `crawl-sitemap-non-canonical`, `crawl-sitemap-disallowed`, `crawl-sitemap-cross-duplicates`, `crawl-canonical-to-noindex`, `crawl-canonical-to-disallowed`, `crawl-canonical-chain`, `crawl-canonical-loop`, `crawl-hreflang-to-noindex`, `crawl-hreflang-to-disallowed`, `crawl-hreflang-disallowed-target`, `crawl-hreflang-incoming-conflict`, `crawl-hreflang-reciprocity`, `crawl-hreflang-target-canonicalized`, `crawl-isolated-url`, `crawl-canonical-form-drift`) read data that only a multi-page crawl records, so they measure only with `--crawl`. In a single-page audit they report as not measured (weight 0, excluded from the score). `crawl-canonical-form-drift` also needs at least two crawled pages.
 
 | Rule ID | Name | Weight | Severity | Description |
 |---------|------|-------:|----------|-------------|
@@ -720,6 +745,7 @@ The cross-page rules (`crawl-sitemap-orphan-urls`, `crawl-pagination-isolated`, 
 | `crawl-crawl-delay` | Crawl Delay | 5 | warn | Crawl-delay above 10 seconds for `*`, Googlebot or Bingbot in robots.txt |
 | `crawl-sitemap-in-robotstxt` | Sitemap in robots.txt | 6 | warn | Sitemap not referenced in robots.txt |
 | `crawl-sitemap-lastmod` | Sitemap lastmod Quality | 5 | warn | No sitemap entry has a lastmod, or values are invalid, future-dated, or 90% on one day |
+| `crawl-sitemap-hreflang` | Sitemap Hreflang Alternates | 4 (advisory) | warn | The `xhtml:link` hreflang alternates in this page's sitemap entry: valid codes, full URLs, each listed in the sitemap and linking back, none disallowed by robots.txt |
 | `crawl-pagination-broken` | Pagination Broken Links | 6 | fail | A `rel="next"` or `rel="prev"` href does not parse as a URL; the targets are not fetched |
 | `crawl-pagination-loop` | Pagination Loop Detection | 6 | fail | `rel="next"` or `rel="prev"` points back to the page itself |
 | `crawl-pagination-sequence` | Pagination Sequence Validation | 5 | fail | `rel="next"` and `rel="prev"` point to the same URL |
@@ -739,6 +765,7 @@ The cross-page rules (`crawl-sitemap-orphan-urls`, `crawl-pagination-isolated`, 
 | `crawl-hreflang-disallowed-target` | Hreflang Points at a Robots-Blocked Page | 7 | fail | Other pages point hreflang at this robots.txt-disallowed page (requires --crawl) |
 | `crawl-hreflang-incoming-conflict` | Conflicting Incoming Hreflang Annotations | 7 | fail | Other crawled pages annotate this URL with different hreflang codes (requires --crawl) |
 | `crawl-hreflang-reciprocity` | Hreflang Reciprocity | 6 | warn | Crawled hreflang targets do not annotate this page in return (requires --crawl) |
+| `crawl-hreflang-target-canonicalized` | Hreflang Targets Are Canonical | 5 (advisory) | warn | A crawled hreflang target names a different URL as its canonical (requires --crawl) |
 | `crawl-isolated-url` | Isolated URL | 8 | fail | URL reachable only via canonicals, redirects, hreflang or rel=next/prev annotations, the sitemap, noindex,follow paths, or other isolated URLs (requires --crawl) |
 | `crawl-canonical-form-drift` | Canonical Form Drift | 6 | warn | Canonicals agree on www, scheme, and trailing slash (requires --crawl) |
 | `crawl-sitemap-date-drift` | Sitemap Date Drift | 4 | warn | Sitemap lastmod and schema dateModified fall on the same day |
@@ -785,6 +812,10 @@ The cross-page rules (`crawl-sitemap-orphan-urls`, `crawl-pagination-isolated`, 
 
 #### crawl-sitemap-in-robotstxt
 - **Fix:** Add `Sitemap: https://example.com/sitemap.xml` to robots.txt.
+
+#### crawl-sitemap-hreflang
+- **What it checks:** The `<xhtml:link rel="alternate" hreflang>` children of the audited page's own `<url>` entry (the entry of the URL that served the page, else of the one asked for), the sitemap form of hreflang. Each alternate warns when its code is not an hreflang code or its region is not a country code (as `i18n-hreflang-region` reads it), when its href is not a full URL, when it has no `<url>` entry of its own in the sitemap, when that entry does not list this page back, or when robots.txt disallows it as Googlebot reads the run's reading (not judged on a staging audit). A sitemap read only in part leaves missing entries uncounted rather than flagged, and so does an alternate on another origin, which that site's own sitemap lists (`otherOriginNotListed`). Not measured when the sitemap was not read, the page is not in it, or its entry has no alternates. Only this rule reads sitemap alternates; the scored hreflang rules read the HTML. Advisory
+- **Fix:** Give every alternate its own `<url>` entry listing the same set, itself included, with full URLs and valid codes
 
 #### crawl-pagination-broken / crawl-pagination-loop / crawl-pagination-sequence
 - **Fix:** Ensure pagination links are valid, non-circular, and sequential.
@@ -840,6 +871,10 @@ The cross-page rules (`crawl-sitemap-orphan-urls`, `crawl-pagination-isolated`, 
 #### crawl-hreflang-reciprocity
 - **What it checks:** Every crawled hreflang target of this page annotates this page in return (return tags), because annotations are only honoured when mutual. Warns rather than fails, since missing return tags are usually a template gap. Targets the crawl never visited are skipped, and details give `targetsCrawled` of `hreflangCount`; when none were crawled the rule is not measured
 - **Fix:** Add reciprocal hreflang annotations on the target pages pointing back at this URL
+
+#### crawl-hreflang-target-canonicalized
+- **What it checks:** Each hreflang target of this page, other than the page itself (under the URL it was asked for or the one that served it), against the canonical the crawl recorded for the target. A target whose page names a different URL as canonical warns, since the annotation then points at a URL Google folds into another one; the message names the first. Targets with no canonical, or a self-canonical, pass. A target the crawl saw redirect to another page is left to `i18n-hreflang-to-redirect` (`redirecting` in the details), and one that answered 4xx or 5xx or redirected in a loop to `i18n-hreflang-to-broken` and `i18n-hreflang-to-redirect` (`failed`). Targets the crawl could not read are counted by why, from the run's robots.txt reading as `crawl-hreflang-to-disallowed` judges them: `robotsBlocked`, `otherOrigin` (another site's), or `notCrawled` (not fetched, or no answer). When none could be read the rule is not measured: not applicable when every target redirects, failed or is disallowed, since other rules report those, otherwise could not verify. The page's own self-annotation is left to `i18n-hreflang-to-non-canonical`. Advisory, crawl mode only
+- **Fix:** Point each annotation at the URL its page names as canonical
 
 #### crawl-isolated-url
 - **What it checks:** How the crawl discovered this URL (internal link, canonical tag, redirect, hreflang annotation, rel=next/prev link, XML sitemap, or the crawl entry point). Fails when no anchor link points to it (found only via a canonical, a redirect, an hreflang annotation, a rel=next/prev link or the sitemap), when every linking page is noindex,follow, or when every linker is itself isolated (one propagation pass). The crawl entry point always passes. Crawl mode only
@@ -1270,8 +1305,8 @@ Validates Open Graph, Twitter Cards, and social sharing metadata.
 | `social-og-image-size` | Open Graph Image Size | 1 | warn | Declared `og:image:width` and `og:image:height` match the real size of the fetched image; a mismatch warns |
 | `social-og-image-reachable` | Share Image Loads | 5 (advisory) | warn/fail | Fetches `og:image` and `twitter:image`: unreachable, not an image, over 5 MB or under 600x315 fails; under 1200x630 or off 1.91:1 warns |
 | `social-meta-multiple` | Social Meta Declared Once | 2 (advisory) | warn | The same `og:*` or `twitter:*` property declared twice with different values (arrays such as `og:image` excepted) |
-| `social-twitter-attribute` | Twitter Card Attribute | 1 (advisory) | warn | `twitter:*` declared with `property=` instead of `name=` |
-| `social-duplicate-og` | Unique Share Title and Description | 3 (advisory) | warn | Crawl: `og:title` or `og:description` shared with other indexable pages |
+| `social-twitter-attribute` | Twitter Card Markup | 1 (advisory) | warn | `twitter:*` declared with `property=` instead of `name=`, or a `twitter:image` that is not a full http(s) URL |
+| `social-duplicate-og` | Unique Share Title and Description | 3 (advisory) | warn | Crawl: `og:title`, `og:description`, `twitter:title` or `twitter:description` shared with other indexable pages |
 | `social-og-url` | Open Graph URL | 1 | warn/fail | `og:url` tag in `<head>` with an absolute http(s) URL. Missing or empty fails; any other URL, or a `name=` declaration, warns |
 | `social-og-url-canonical` | Open Graph URL Matches Canonical | 1 | warn/fail | `og:url` in `<head>` matches the canonical URL, resolved against the page. A mismatch, or a canonical with no `og:url`, fails; `og:url` alone, or neither, warns |
 | `social-twitter-card` | Twitter Card | 1 | warn/fail | `twitter:card` tag in `<head>` with a known type (summary, summary_large_image, app, player). Missing or empty fails; an unknown type warns |
@@ -1292,8 +1327,8 @@ Validates Open Graph, Twitter Cards, and social sharing metadata.
 - **Fix:** Serve a JPEG or PNG of at least 1200x630 and under 5 MB.
 
 #### social-meta-multiple / social-twitter-attribute / social-duplicate-og
-- **What they check:** A property declared more than once with different values (platforms pick differently; `og:image` and its structured properties, `og:video*`, `og:audio*`, `og:locale:alternate`, `article:tag` and `article:author` are arrays and allowed). `twitter:*` written with `property=`, which X reads but the card markup does not specify. In a crawl, `og:title` or `og:description` shared with other pages a search engine would index. All advisory
-- **Fix:** One tag per property, `name=` for Twitter tags, and share text written for each page.
+- **What they check:** A property declared more than once with different values (platforms pick differently; `og:image` and its structured properties, `og:video*`, `og:audio*`, `og:locale:alternate`, `article:tag` and `article:author` are arrays and allowed). `twitter:*` written with `property=`, which X reads but the card markup does not specify, and a `twitter:image` that is a relative path or not http(s), which only a reader that resolves it against the page can fetch. In a crawl, `og:title`, `og:description`, `twitter:title` or `twitter:description` shared with other pages a search engine would index; each tag is compared only on pages that declare it, and the details list the other pages per tag. A `twitter:*` tag with the same text as the page's shared `og:*` tag is the same duplicate, listed only when it names a page the `og:*` list does not. All advisory
+- **Fix:** One tag per property, `name=` for Twitter tags with a full `https://` URL in `twitter:image`, and share text written for each page.
 
 #### social-og-url / social-og-url-canonical
 - **What it checks:** `social-og-url` applies the same presence, `name=` and absolute-URL checks as `og:image`. `social-og-url-canonical` reads `og:url` where `social-og-url` does, resolves a relative canonical against the page, then compares `og:url` with it after lowercasing the host and dropping a trailing slash: a mismatch, or a canonical with no `og:url`, fails; `og:url` with no canonical, or neither tag, warns.
@@ -1579,7 +1614,7 @@ Mobile-friendliness checks for font size, viewport, and responsive layout.
 
 <a id="i18n"></a>
 
-### Internationalization (13 rules)
+### Internationalization (14 rules)
 
 Checks language declarations and multi-language hreflang implementation.
 
@@ -1598,13 +1633,14 @@ Checks language declarations and multi-language hreflang implementation.
 | `i18n-hreflang-relative-url` | Hreflang Relative URLs | 6 | fail | Hreflang annotations must use absolute URLs, not relative ones |
 | `i18n-hreflang-x-default` | Language Alternate Same as x-default | 1 | pass only | Reports when a language annotation targets the same URL as x-default (insight) |
 | `i18n-hreflang-incoming-invalid` | Hreflang to This Page Uses Invalid Codes | 8 | fail | Hreflang annotations from other crawled pages targeting this URL use invalid language/region codes (requires --crawl) |
+| `i18n-hreflang-region` | Hreflang Region Is a Country | 5 (advisory) | warn | The region in an hreflang code is not an assigned ISO 3166-1 country code (`en-UK`, `en-EU`) |
 
 #### i18n-lang-attribute
 - **What it checks:** The `lang` attribute on `<html>`. A missing or empty one fails. A value that is not a well-formed BCP 47 tag warns. Tags are read in any case and may carry a script, a region of two letters or three digits, and variants (`en-US`, `EN-US`, `zh-Hant-TW`, `es-419`, `de-CH-1996`); a two-letter language must exist, so `es419`, `en_US`, `english` and `GB` warn.
 - **Fix:** Add `<html lang="en">` with a valid BCP 47 language code (e.g., "en", "en-US", "zh-Hans").
 
 #### i18n-hreflang
-- **What it checks:** Each `<link rel="alternate" hreflang>`. An empty value, a code that is not an ISO 639-1 language with an optional ISO 15924 script and ISO 3166-1 alpha-2 region (`en`, `en-GB`, `zh-Hant`, `zh-Hans-US`, in any case; numeric regions such as `es-419` are not hreflang codes), or a repeated code (`en-GB` and `en-gb` are one code) fails. A relative href, no self-reference, or no x-default among two or more annotations warns. A page with no hreflang link elements passes when the HTTP `Link` header declares hreflang. Otherwise it warns only when the page links to its own path under another locale prefix (`/en/docs/x` to `/fr/docs/x`) and its first path segment matches `<html lang>`. Hreflang in the XML sitemap is not read.
+- **What it checks:** Each `<link rel="alternate" hreflang>`. An empty value, a code that is not an ISO 639-1 language with an optional ISO 15924 script and ISO 3166-1 alpha-2 region (`en`, `en-GB`, `zh-Hant`, `zh-Hans-US`, in any case; numeric regions such as `es-419` are not hreflang codes), or a repeated code (`en-GB` and `en-gb` are one code) fails. A relative href, no self-reference, or no x-default among two or more annotations warns. A page with no hreflang link elements passes when the HTTP `Link` header declares hreflang. Otherwise it warns only when the page links to its own path under another locale prefix (`/en/docs/x` to `/fr/docs/x`) and its first path segment matches `<html lang>`. Hreflang in the XML sitemap is not read here; the advisory `crawl-sitemap-hreflang` checks it.
 - **Fix:** Add `<link rel="alternate" hreflang="xx" href="...">` for each language version. Include x-default.
 
 #### i18n-hreflang-return-links
@@ -1645,6 +1681,10 @@ Checks language declarations and multi-language hreflang implementation.
 #### i18n-hreflang-incoming-invalid
 - **What it checks:** The incoming counterpart to i18n-hreflang's outgoing validation: other crawled pages pointing hreflang annotations AT this URL must use valid codes, read as `i18n-hreflang` reads them: a language with an optional script and region, in any case (`en`, `en-GB`, `zh-Hant`; x-default is always valid). An invalid code makes the annotation unusable, so this page loses the cluster membership the source page tried to declare. Crawl mode only
 - **Fix:** Fix the annotations on the source pages to use valid ISO 639-1 language codes with an optional ISO 15924 script and ISO 3166-1 Alpha-2 region (e.g. "en", "en-GB", "zh-Hant")
+
+#### i18n-hreflang-region
+- **What it checks:** The region part of each hreflang code on the page, in any case, against the 249 assigned ISO 3166-1 alpha-2 country codes plus `XK` (Kosovo). `en-UK`, `en-uk`, `en-EU` and `en-AA` warn; `en-GB`, `en-gb`, `sq-XK`, `zh-Hant`, `zh-Hans-US` and `x-default` pass. The message names the code meant for a known mix-up (`UK` is `GB`, `EL` is `GR`) and says to drop the region for a group of countries (`EU`). Codes that are not hreflang codes at all are left to `i18n-hreflang`, whose verdicts this rule does not change. Pages without hreflang are not measured. Advisory
+- **Fix:** Write a country code after the language (`en-GB`), or the language alone when the page serves a group of countries
 
 ---
 

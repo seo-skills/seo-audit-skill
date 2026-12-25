@@ -11,6 +11,7 @@ import { canonicalAttributesRule } from './canonical-attributes.js';
 import { canonicalMultipleRule } from './canonical-multiple.js';
 import { canonicalExternalRule } from './canonical-external.js';
 import { robotsDirectiveMismatchRule } from './robots-directive-mismatch.js';
+import { previewDirectivesRule } from './preview-directives.js';
 import { createTestContext } from '../test-context.js';
 import { canonicalLoopRule } from './canonical-loop.js';
 import { canonicalConflictingRule } from './canonical-conflicting.js';
@@ -645,5 +646,62 @@ describe('Core SEO Rules', () => {
     it('passes a page with no canonical', async () => {
       expect((await canonicalLoopRule.run(createContext('<html><head></head></html>'))).status).toBe('pass');
     });
+  });
+});
+
+describe('core-preview-directives (advisory)', () => {
+  const page = (head: string, headers: Record<string, string> = {}, body = '') =>
+    createContext(`<html><head>${head}</head><body>${body}</body></html>`, headers);
+
+  it('passes and lists every preview directive Google reads, from meta, header and markup', async () => {
+    const result = await previewDirectivesRule.run(
+      page(
+        '<meta name="robots" content="max-image-preview:large, max-video-preview:-1, notranslate">',
+        { 'x-robots-tag': 'googlebot: indexifembedded' },
+        '<p><span data-nosnippet>price</span><div data-nosnippet>x</div></p>'
+      )
+    );
+    expect(result.status).toBe('pass');
+    expect(result.details?.directives).toEqual([
+      { directive: 'max-image-preview:large', source: 'meta' },
+      { directive: 'max-video-preview:-1', source: 'meta' },
+      { directive: 'notranslate', source: 'meta' },
+      { directive: 'indexifembedded', source: 'header' },
+    ]);
+    expect(result.details?.dataNosnippet).toEqual({ count: 2, elements: ['span', 'div'] });
+    expect(result.message).toContain('data-nosnippet on 2 element(s)');
+  });
+
+  it('warns only on max-image-preview:none, read with or without a space', async () => {
+    for (const content of ['max-image-preview:none', 'index, max-image-preview: none']) {
+      const result = await previewDirectivesRule.run(page(`<meta name="googlebot" content="${content}">`));
+      expect(result.status).toBe('warn');
+      expect(result.message).toContain('max-image-preview:none');
+    }
+    const standard = await previewDirectivesRule.run(page('<meta name="robots" content="max-image-preview:standard">'));
+    expect(standard.status).toBe('pass');
+  });
+
+  it("ignores another crawler's directives in the header", async () => {
+    const bingOnly = await previewDirectivesRule.run(page('', { 'x-robots-tag': 'bingbot: max-image-preview:none' }));
+    expect(bingOnly.status).toBe('not-measured');
+    const mixed = await previewDirectivesRule.run(
+      page('<meta name="robots" content="notranslate">', { 'x-robots-tag': 'bingbot: max-image-preview:none' })
+    );
+    expect(mixed.status).toBe('pass');
+    expect(mixed.details?.directives).toEqual([{ directive: 'notranslate', source: 'meta' }]);
+  });
+
+  it('passes a page whose directives set no preview limit', async () => {
+    const result = await previewDirectivesRule.run(page('<meta name="robots" content="index, follow">'));
+    expect(result.status).toBe('pass');
+    expect(result.message).toMatch(/^No preview limits/);
+  });
+
+  it('is not measured on a page with no robots directives', async () => {
+    const result = await previewDirectivesRule.run(page('<title>x</title>'));
+    expect(result.status).toBe('not-measured');
+    expect(result.reason).toBe('not-applicable');
+    expect(previewDirectivesRule.advisory).toBe(true);
   });
 });

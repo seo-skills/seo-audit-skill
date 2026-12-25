@@ -34,6 +34,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'core-unavailable-after': 'Remove the unavailable_after directive, or move its date, if the page should stay in search results',
   'core-obsolete-robots-directives': 'Remove noodp and noydir from the robots directives; no search engine reads them',
   'core-canonical-fragment': 'Point the canonical at a URL without #; give each piece of content its own path',
+  'core-preview-directives': 'Replace max-image-preview:none with max-image-preview:large unless the images must stay out of search previews',
 
   // ============ Performance (26 rules) ============
   'cwv-lcp': 'Optimize LCP: preload hero images, use CDN, reduce server response time',
@@ -79,6 +80,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   // ============ Links (25 rules) ============
   'links-broken-internal': 'Fix or remove broken internal links (404 errors)',
   'links-external-valid': 'Remove or update broken external links',
+  'links-external-redirect': 'Point each external link at the URL it now ends at, after checking that page is still the one you meant',
   'links-internal-present': 'Add internal links to relevant pages for better navigation',
   'links-nofollow-appropriate': 'Mark paid links rel="sponsored" and user-written links rel="ugc" (nofollow also works for both); keep nofollow off ordinary internal links',
   'links-anchor-text': 'Use descriptive anchor text instead of "click here" or "read more"; for an image link, describe the destination in the image\'s alt text',
@@ -87,8 +89,10 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'links-https-downgrade': 'Update HTTP links to HTTPS or remove insecure external links',
   'links-external-count': 'Reduce external links to essential, high-quality resources only',
   'links-invalid': 'Replace javascript: links with buttons, fix malformed URLs',
+  'links-malformed-href': 'Write each href as a full URL (https://example.com/page) or a path (/page), with forward slashes',
   'links-tel-mailto': 'Use E.164 format for phone (+1234567890), valid email for mailto',
   'links-redirect-chains': 'Update links to point directly to final destination URLs',
+  'links-avoidable-redirect': 'Write internal links with the scheme, letter case and trailing slash the server serves, so they do not redirect',
   'links-orphan-pages': 'Link to this page from other internal pages so crawlers can reach it (a page linked from just one page is links-weak-inbound\'s finding)',
   'links-localhost': 'Replace links whose host is localhost, a 127.x address or 0.0.0.0, or that use a development port, with production URLs; a path that only mentions localhost is fine',
   'links-local-file': 'Replace file: URLs and Windows drive or network (\\\\host\\share) paths with http(s) URLs; site routes such as /home/ are fine',
@@ -198,6 +202,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'crawl-hreflang-reciprocity': 'Add reciprocal hreflang annotations on the target pages pointing back at this URL',
   'crawl-hreflang-to-disallowed': 'Remove the robots.txt disallow for the hreflang targets, or drop the annotations pointing at them',
   'crawl-hreflang-to-noindex': 'Remove noindex from hreflang targets, or drop the annotations pointing at them',
+  'crawl-hreflang-target-canonicalized': 'Point each hreflang annotation at the URL the target page names as its canonical',
   'crawl-isolated-url': 'Link to this page from ordinary anchors on relevant, indexable pages; do not rely on canonicals or the sitemap',
   'crawl-canonical-form-drift': 'Use one canonical host, scheme, and trailing-slash form on every page',
   'crawl-sitemap-date-drift': 'Make sitemap lastmod and schema dateModified the same day',
@@ -206,6 +211,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'crawl-sitemap-cross-duplicates': 'Assign each URL to a single sitemap so coverage reporting stays meaningful',
   'crawl-sitemap-disallowed': 'Remove disallowed URLs from the sitemap or allow them in robots.txt, whichever reflects intent',
   'crawl-sitemap-lastmod': 'Use truthful, valid W3C Datetime <lastmod> values; avoid future dates and stamping every URL with the same date',
+  'crawl-sitemap-hreflang': 'Give each sitemap hreflang alternate its own <url> entry that lists the same set back, with full URLs and valid codes',
   'crawl-sitemap-non-200': 'Remove erroring URLs from the sitemap or fix their responses; list final destination URLs, not redirects',
   'crawl-sitemap-non-canonical': 'List canonical target URLs in the sitemap instead of URLs that canonicalize away',
 
@@ -323,8 +329,8 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'social-og-image-size': 'Set og:image:width and og:image:height to the real pixel size of the og:image',
   'social-og-image-reachable': 'Serve a JPEG or PNG of at least 1200x630 and under 5 MB at the og:image URL',
   'social-meta-multiple': 'Keep one tag per og:* and twitter:* property; platforms pick differently when there are several',
-  'social-twitter-attribute': 'Declare twitter:* tags with name= instead of property=',
-  'social-duplicate-og': 'Write a distinct og:title and og:description for each page',
+  'social-twitter-attribute': 'Declare twitter:* tags with name= instead of property=, and give twitter:image a full https:// URL',
+  'social-duplicate-og': 'Write a distinct og:title, og:description, twitter:title and twitter:description for each page',
   'social-tags-in-body': 'Move the og:* and twitter:* <meta> tags from <body> into <head>, where share previews read them',
   'htmlval-body-structure': 'Keep one <body> inside <html>, with nothing but whitespace or comments before <head>',
   'crawl-indexable-not-in-sitemap': 'Add the page to the XML sitemap, or noindex it if it should not be found',
@@ -332,6 +338,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'mobile-separate-urls': 'Make the mobile page name the desktop page as its canonical, and make sure it loads',
   'technical-amp-pairing': 'Make the AMP page load and name this page as its canonical',
   'images-oversized-delivery': 'Serve each image at most twice its displayed size, with srcset for the sizes the layout uses',
+  'images-loaded-not-shown': 'Give images that start hidden (tabs, carousel slides, menus) loading="lazy", or add them to the page when they are shown',
   'perf-unused-js': 'Split bundles by route and load code when it is needed; drop libraries the page does not use',
   'perf-unused-css': 'Remove unused selectors, split CSS by page, and inline only what the first screen needs',
   'a11y-axe-names': 'Give the flagged elements an accessible name: alt text, a label or aria-label',
@@ -426,6 +433,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'i18n-hreflang-incoming-invalid': 'Fix source pages to use valid hreflang codes (ISO 639-1 language, optional ISO 3166-1 region, e.g. "en-GB")',
   'i18n-hreflang-relative-url': 'Use absolute URLs in hreflang annotations; relative URLs are not valid',
   'i18n-hreflang-x-default': 'Confirm the overlap is intentional; x-default is a fallback, not a language claim',
+  'i18n-hreflang-region': 'Put a real country code after the language (en-GB, not en-UK), or write the language alone when the region is a group such as EU',
 
   // ============ HTML Validation (11 rules) ============
   'htmlval-missing-doctype': 'Add <!DOCTYPE html> as the first line of HTML documents for standards mode rendering',

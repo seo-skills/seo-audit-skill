@@ -20,6 +20,7 @@ import { hreflangXDefaultRule } from './hreflang-x-default.js';
 import { hreflangLangMismatchRule } from './hreflang-lang-mismatch.js';
 import { hreflangMultipleMethodsRule } from './hreflang-multiple-methods.js';
 import { hreflangIncomingInvalidRule } from './hreflang-incoming-invalid.js';
+import { hreflangRegionRule } from './hreflang-region.js';
 
 // Export all rules
 export {
@@ -36,6 +37,7 @@ export {
   hreflangLangMismatchRule,
   hreflangMultipleMethodsRule,
   hreflangIncomingInvalidRule,
+  hreflangRegionRule,
 };
 
 // Register all rules
@@ -52,3 +54,4 @@ registerRule(hreflangXDefaultRule);
 registerRule(hreflangLangMismatchRule);
 registerRule(hreflangMultipleMethodsRule);
 registerRule(hreflangIncomingInvalidRule);
+registerRule(hreflangRegionRule);

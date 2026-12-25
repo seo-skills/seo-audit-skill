@@ -5,7 +5,7 @@
 [![node](https://img.shields.io/node/v/@seomator/seo-audit.svg)](https://www.npmjs.com/package/@seomator/seo-audit)
 [![license: MIT](https://img.shields.io/npm/l/@seomator/seo-audit.svg)](./LICENSE)
 
-**SEOmator is a comprehensive SEO audit tool that scans any website against 405 rules across 20 categories** — technical SEO, Core Web Vitals, structured data, accessibility, security headers, and AI/GEO search readiness — and returns a prioritized, actionable report. It ships as a **command-line tool**, an **Electron desktop app**, and a **Claude Code skill**, so you can run an SEO audit from a terminal, a visual dashboard, or directly inside an AI coding agent.
+**SEOmator is a comprehensive SEO audit tool that scans any website against 413 rules across 20 categories** — technical SEO, Core Web Vitals, structured data, accessibility, security headers, and AI/GEO search readiness — and returns a prioritized, actionable report. It ships as a **command-line tool**, an **Electron desktop app**, and a **Claude Code skill**, so you can run an SEO audit from a terminal, a visual dashboard, or directly inside an AI coding agent.
 
 ![seomator audit https://books.toscrape.com in a terminal: the categories fill in as they run, then the report opens with an 85/100 score, a bar per category and the first issues](docs/assets/cli-demo.gif)
 
@@ -46,7 +46,7 @@ and Search Console data is not part of the audit yet.
 - [Desktop App](#desktop-app)
 - [Quick Start (CLI)](#quick-start-cli)
 - [Commands](#commands)
-- [Categories & Rules](#categories--rules-405-total)
+- [Categories & Rules](#categories--rules-413-total)
 - [Configuration](#configuration)
 - [Output Formats](#output-formats)
 - [CI/CD Integration](#cicd-integration)
@@ -58,7 +58,7 @@ and Search Console data is not part of the audit yet.
 
 ## Features
 
-- **405 SEO Audit Rules** across 20 categories
+- **413 SEO Audit Rules** across 20 categories
 - **Desktop App** - Visual audit dashboard with real-time progress, interactive results, score history, and light/dark theme
 - **CLI Tool** - Single page & crawl mode with 5 output formats
 - **Core Web Vitals** - LCP, CLS, FCP, TTFB, INP measurement via Playwright
@@ -431,9 +431,9 @@ A staging site is blocked on purpose: audit it with `--staging`. That waives the
 noindex and robots.txt caps, crawls past robots.txt, and lists what it waived as
 the launch checklist.
 
-## Categories & Rules (405 total)
+## Categories & Rules (413 total)
 
-### Core (27 rules) - 11% weight
+### Core (28 rules) - 11% weight
 
 | Rule | Description |
 |------|-------------|
@@ -464,6 +464,7 @@ the launch checklist.
 | `core-unavailable-after` | A past `unavailable_after` date removes the page from search (advisory) |
 | `core-obsolete-robots-directives` | `noodp` and `noydir` do nothing any more (advisory) |
 | `core-canonical-fragment` | The canonical URL should not contain `#` (advisory) |
+| `core-preview-directives` | Lists the robots directives that limit search previews; warns on `max-image-preview:none` (advisory) |
 
 ### Performance (35 rules) - 10% weight
 
@@ -505,12 +506,13 @@ the launch checklist.
 | `perf-source-maps` | No sourceMappingURL comment or SourceMap header |
 | `perf-image-encoding` | Images should be <100KB and not legacy BMP/TIFF (requires render) |
 
-### Links (27 rules) - 8% weight
+### Links (30 rules) - 8% weight
 
 | Rule | Description |
 |------|-------------|
 | `links-broken-internal` | Internal links should return 200 |
 | `links-external-valid` | External links should be reachable |
+| `links-external-redirect` | External links that redirect, with the URL each ends at (advisory) |
 | `links-internal-present` | Page should have internal links |
 | `links-nofollow-appropriate` | nofollow used appropriately |
 | `links-anchor-text` | Anchor text should be descriptive |
@@ -519,8 +521,10 @@ the launch checklist.
 | `links-https-downgrade` | HTTPS pages should not link to HTTP |
 | `links-external-count` | Warn if >100 external links |
 | `links-invalid` | No empty, javascript:, or malformed hrefs |
+| `links-malformed-href` | Hrefs that parse but are mistyped: `www.` without a scheme, `https:/`, backslashes in the path (advisory) |
 | `links-tel-mailto` | Valid tel: and mailto: link formats |
 | `links-redirect-chains` | Links should not go through redirects |
+| `links-avoidable-redirect` | Internal links that redirect only for a trailing slash, letter case or http to https (advisory) |
 | `links-orphan-pages` | Pages have enough inbound internal links (requires `--crawl`) |
 | `links-localhost` | No localhost/127.0.0.1 URLs in production |
 | `links-local-file` | No file:// protocol links |
@@ -537,7 +541,7 @@ the launch checklist.
 | `links-weak-inbound` | A non-entry page has more than one dofollow inbound link (requires `--crawl`) |
 | `links-chrome-inbound` | At least one inbound link sits outside the nav, header, and footer (requires `--crawl`) |
 
-### Images (15 rules) - 8% weight
+### Images (16 rules) - 8% weight
 
 | Rule | Description |
 |------|-------------|
@@ -550,6 +554,7 @@ the launch checklist.
 | `images-responsive` | Use srcset for responsive images |
 | `images-broken` | Images should not return 404 |
 | `images-oversized-delivery` | Images not served much larger than shown, needs `--cwv` (advisory) |
+| `images-loaded-not-shown` | Images downloaded but hidden or without a box on screen, needs `--cwv` (advisory) |
 | `images-figure-captions` | Figure elements should have figcaption |
 | `images-filename-quality` | Use descriptive filenames |
 | `images-inline-svg-size` | Inline SVGs should be <5KB |
@@ -612,7 +617,7 @@ the launch checklist.
 | `technical-duplicate-ga` | No multiple Google Analytics property IDs |
 | `technical-consent-mode` | A Google tag is paired with a consent update |
 
-### Crawlability (39 rules) - 5% weight
+### Crawlability (41 rules) - 5% weight
 
 | Rule | Description |
 |------|-------------|
@@ -636,6 +641,7 @@ the launch checklist.
 | `crawl-pagination-noindex` | Paginated pages should not be noindexed |
 | `crawl-pagination-orphaned` | Paginated pages should be linked from content |
 | `crawl-sitemap-lastmod` | Sitemap lastmod values are valid, not future-dated, and not bulk-identical |
+| `crawl-sitemap-hreflang` | Hreflang alternates in this page's sitemap entry: valid codes, full URLs, listed and linking back (advisory) |
 | `crawl-blocked-images` | Image URLs should not be disallowed by robots.txt |
 | `crawl-pagination-isolated` | Paginated URLs should have incoming internal links (requires `--crawl`) |
 | `crawl-sitemap-non-200` | Sitemap URLs should return 200 when crawled (requires `--crawl`) |
@@ -651,6 +657,7 @@ the launch checklist.
 | `crawl-hreflang-disallowed-target` | Disallowed pages should not receive hreflang annotations (requires `--crawl`) |
 | `crawl-hreflang-incoming-conflict` | Incoming hreflang annotations should not conflict (requires `--crawl`) |
 | `crawl-hreflang-reciprocity` | Hreflang targets should annotate this page in return (requires `--crawl`) |
+| `crawl-hreflang-target-canonicalized` | Hreflang targets should be canonical pages, not point elsewhere (requires `--crawl`, advisory) |
 | `crawl-isolated-url` | Page should be reachable via ordinary internal links (requires `--crawl`) |
 | `crawl-canonical-form-drift` | Canonicals agree on www, scheme, and trailing slash (requires `--crawl`) |
 | `crawl-sitemap-date-drift` | Sitemap lastmod and schema dateModified fall on the same day |
@@ -795,8 +802,8 @@ the launch checklist.
 | `social-og-image-size` | Declared og:image dimensions match the real image |
 | `social-og-image-reachable` | og:image loads, is an image, under 5 MB, at least 1200x630 (advisory) |
 | `social-meta-multiple` | Each og:*/twitter:* property declared once (advisory) |
-| `social-twitter-attribute` | twitter:* uses name=, not property= (advisory) |
-| `social-duplicate-og` | og:title and og:description unique across the crawl (advisory) |
+| `social-twitter-attribute` | twitter:* uses name=, not property=, and twitter:image is a full URL (advisory) |
+| `social-duplicate-og` | og:title, og:description, twitter:title and twitter:description unique across the crawl (advisory) |
 | `social-twitter-card` | twitter:card meta tag |
 | `social-og-url` | og:url meta tag |
 | `social-og-url-canonical` | og:url matches canonical |
@@ -877,12 +884,13 @@ the launch checklist.
 | `mobile-parity-structured-data` | JSON-LD present on mobile as on desktop (`--cwv --mobile`) |
 | `mobile-parity-links` | Comparable internal link count mobile vs desktop (`--cwv --mobile`) |
 
-### Internationalization (13 rules) - 2% weight
+### Internationalization (14 rules) - 2% weight
 
 | Rule | Description |
 |------|-------------|
 | `i18n-lang-attribute` | HTML lang attribute present |
 | `i18n-hreflang` | Hreflang tags for multilingual sites |
+| `i18n-hreflang-region` | The region in an hreflang code is a country code: `en-GB`, not `en-UK` (advisory) |
 | `i18n-hreflang-return-links` | Hreflang targets link back to source |
 | `i18n-hreflang-to-noindex` | Hreflang should not point to noindexed pages |
 | `i18n-hreflang-to-non-canonical` | Hreflang should point to canonical URLs |
@@ -1089,7 +1097,7 @@ This installs the skill that matches your CLI into `~/.claude/skills/seo-audit/`
 
 ### What is SEOmator?
 
-SEOmator is an SEO audit tool that checks a website against 405 rules across 20 categories — covering technical SEO, Core Web Vitals, structured data, accessibility, security headers, content quality, and AI/GEO search readiness — and returns a scored, prioritized report of what to fix first. It's available as an open-source CLI, an Electron desktop app, and a Claude Code skill.
+SEOmator is an SEO audit tool that checks a website against 413 rules across 20 categories — covering technical SEO, Core Web Vitals, structured data, accessibility, security headers, content quality, and AI/GEO search readiness — and returns a scored, prioritized report of what to fix first. It's available as an open-source CLI, an Electron desktop app, and a Claude Code skill.
 
 ### How is SEOmator different from Lighthouse or PageSpeed Insights?
 

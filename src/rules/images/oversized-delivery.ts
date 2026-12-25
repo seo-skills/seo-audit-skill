@@ -1,7 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
 import { urlServiceFor } from '../../net/url-service.js';
-import type { ImageSizingEntry } from '../../render/image-sizing.js';
+import { readImageSizing, type ImageSizingEntry } from '../../render/image-sizing.js';
 
 const ID = 'images-oversized-delivery';
 /** Judged at a 2x screen: an image sharp on a high-density display is not waste */
@@ -49,8 +49,8 @@ export const oversizedDeliveryRule = defineRule({
   advisory: true,
   requiresRender: true,
   run: async (context: AuditContext) => {
-    const entries = context.probes?.['imageSizing'] as ImageSizingEntry[] | undefined;
-    if (!Array.isArray(entries)) {
+    const entries = readImageSizing(context.probes?.['imageSizing'])?.images;
+    if (!entries) {
       return notMeasured(ID, 'The render did not report image sizes', undefined, 'probe-failed');
     }
     if (entries.length === 0) {

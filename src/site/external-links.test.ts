@@ -24,13 +24,15 @@ interface Site {
   answers?: Record<string, number | { status: number; headers?: Record<string, string> }>;
   /** Milliseconds before an external URL answers */
   externalDelayMs?: Record<string, number>;
+  /** Extra markup in every page's head */
+  head?: string;
 }
 
 function html(path: string, site: Site): string {
   const internal =
     path === '/' ? Array.from({ length: site.pages - 1 }, (_, i) => `<a href="/p${i + 1}">Page ${i + 1}</a>`).join(' ') : '<a href="/">Home</a>';
   const external = site.external.map((href, i) => `<a href="${href}">Partner ${i}</a>`).join(' ');
-  return `<!doctype html><html lang="en"><head><title>Page ${path}</title></head><body><main>${internal}</main><footer>${external}</footer></body></html>`;
+  return `<!doctype html><html lang="en"><head><title>Page ${path}</title>${site.head ?? ''}</head><body><main>${internal}</main><footer>${external}</footer></body></html>`;
 }
 
 /** A stubbed web: the site's pages, and external hosts that count their requests */
@@ -169,6 +171,40 @@ describe('[external_links] keys, end to end', () => {
     const result = await auditor({ externalLinks: externalLinksOptions(config) }).audit(`${ORIGIN}/`);
     expect(external).toHaveLength(0);
     expect(ruleResults(result)[0]).toMatchObject({ status: 'not-measured', reason: 'disabled' });
+  });
+
+  it('enabled = false requests nothing when links-external-valid is switched off', async () => {
+    const config = getDefaultConfig();
+    config.external_links.enabled = false;
+    const { external } = serve({ pages: 1, external: FIVE });
+    const result = await auditor({ externalLinks: externalLinksOptions(config), disableRules: ['links-external-valid'] }).audit(`${ORIGIN}/`);
+    expect(external).toHaveLength(0);
+    const redirect = result.categoryResults.flatMap((c) => c.results).find((r) => r.ruleId === 'links-external-redirect');
+    expect(redirect).toMatchObject({ status: 'not-measured', reason: 'disabled' });
+  });
+
+  it('enabled = false requests nothing when the links category is not audited', async () => {
+    const config = getDefaultConfig();
+    config.external_links.enabled = false;
+    const image = 'https://cdn.partner.test/share.png';
+    const { external } = serve({ pages: 1, external: FIVE, head: `<meta property="og:image" content="${image}">` });
+    const result = await auditor({ externalLinks: externalLinksOptions(config), categories: ['social'] }).audit(`${ORIGIN}/`);
+    expect(external).toHaveLength(0);
+    const reachable = result.categoryResults.flatMap((c) => c.results).find((r) => r.ruleId === 'social-og-image-reachable');
+    expect(reachable).toMatchObject({ status: 'not-measured', reason: 'disabled' });
+  });
+
+  it('links-external-redirect alone still checks each target once, within max_urls', async () => {
+    const { external } = serve({ pages: 1, external: FIVE });
+    const result = await auditor({
+      disableRules: ['links-external-valid'],
+      ruleOptions: { 'links-external-valid': { max_urls: 2 } },
+    }).audit(`${ORIGIN}/`);
+    expect(external).toHaveLength(2);
+    const redirect = result.categoryResults.flatMap((c) => c.results).find((r) => r.ruleId === 'links-external-redirect');
+    expect(redirect).toMatchObject({ status: 'pass', details: { totalExternal: 5, checked: 2, noAnswer: 3 } });
+    // The broken-link list belongs to links-external-valid, which did not run
+    expect(report(result)).toBeUndefined();
   });
 
   it('timeout_ms turns a slow target into could not verify, never broken', async () => {

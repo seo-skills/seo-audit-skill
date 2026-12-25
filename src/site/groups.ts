@@ -73,10 +73,11 @@ export function pageEligibility(site: SiteContext, url: string, options: Eligibi
 }
 
 /** The fields compared by exact value */
-export type GroupField = 'title' | 'description' | 'exactContent' | 'h1' | 'ogTitle' | 'ogDescription';
+export type GroupField = 'title' | 'description' | 'exactContent' | 'h1' | 'ogTitle' | 'ogDescription' | 'twitterTitle' | 'twitterDescription';
 
 /** Trim, collapse whitespace, ignore case */
-function textKey(value: string | undefined): string | undefined {
+/** How the duplicate checks compare text: case and runs of whitespace aside */
+export function textKey(value: string | undefined): string | undefined {
   const key = value?.toLowerCase().replace(/\s+/g, ' ').trim();
   return key ? key : undefined;
 }
@@ -91,6 +92,10 @@ function keyOf(field: GroupField, info: SitePageInfo): string | undefined {
       return textKey(info.ogTitle);
     case 'ogDescription':
       return textKey(info.ogDescription);
+    case 'twitterTitle':
+      return textKey(info.twitterTitle);
+    case 'twitterDescription':
+      return textKey(info.twitterDescription);
     case 'h1':
       // Exact text, as the H1 check has always compared it
       return info.h1?.trim() || undefined;

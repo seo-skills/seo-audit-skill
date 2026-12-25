@@ -3,8 +3,9 @@ import { sitemapNon200Rule } from './sitemap-non-200.js';
 import { sitemapNonCanonicalRule } from './sitemap-non-canonical.js';
 import { sitemapDisallowedRule } from './sitemap-disallowed.js';
 import { sitemapCrossDuplicatesRule } from './sitemap-cross-duplicates.js';
+import { sitemapHreflangRule } from './sitemap-hreflang.js';
 import { createTestContext } from '../test-context.js';
-import type { AuditContext, SiteContext, SitemapCheckSummary, SitePageInfo } from '../../types.js';
+import type { AuditContext, SiteContext, SitemapCheckSummary, SitemapEntry, SitePageInfo } from '../../types.js';
 
 /**
  * URL normalisation matching the crawler's contract: lowercase host, strip a
@@ -353,5 +354,100 @@ describe('sitemapCrossDuplicatesRule', () => {
       ctx({ site, sitemapUrls: [OK, GONE], sitemapUrlSources })
     );
     expect(result.status).toBe('pass');
+  });
+});
+
+describe('sitemapHreflangRule (advisory)', () => {
+  const EN = 'https://example.com/en/';
+  const DE = 'https://example.com/de/';
+  const FR = 'https://example.com/fr/';
+  const alt = (hreflang: string, href: string) => ({ hreflang, href });
+  /** A cluster where each entry lists all three, itself included */
+  const cluster = (): SitemapEntry[] =>
+    [EN, DE, FR].map((loc) => ({ loc, alternates: [alt('en', EN), alt('de', DE), alt('fr', FR)] }));
+
+  it('passes a cluster whose entries all list each other', async () => {
+    const result = await sitemapHreflangRule.run(ctx({ url: EN, sitemapEntries: cluster(), sitemapComplete: true }));
+    expect(result.status).toBe('pass');
+    expect(result.details?.alternates).toBe(3);
+  });
+
+  it('warns on a missing return link, naming it', async () => {
+    const entries = cluster();
+    entries[1].alternates = [alt('de', DE), alt('fr', FR)];
+    const result = await sitemapHreflangRule.run(ctx({ url: EN, sitemapEntries: entries, sitemapComplete: true }));
+    expect(result.status).toBe('warn');
+    expect(result.message).toContain(`the de alternate ${DE} does not list this page back`);
+  });
+
+  it('warns on a target with no entry of its own, a bad code and a relative href', async () => {
+    const entries: SitemapEntry[] = [
+      { loc: EN, alternates: [alt('en', EN), alt('en-UK', 'https://example.com/uk/'), alt('english', '/fr/')] },
+    ];
+    const result = await sitemapHreflangRule.run(ctx({ url: EN, sitemapEntries: entries, sitemapComplete: true }));
+    expect(result.status).toBe('warn');
+    const problems = (result.details?.problems as Array<{ problem: string }>).map((p) => p.problem);
+    expect(problems).toEqual(['region-not-a-country', 'not-in-sitemap', 'invalid-code', 'not-absolute']);
+  });
+
+  it('does not count a target missing from a sitemap read only in part', async () => {
+    const entries: SitemapEntry[] = [{ loc: EN, alternates: [alt('en', EN), alt('de', DE)] }];
+    const result = await sitemapHreflangRule.run(ctx({ url: EN, sitemapEntries: entries, sitemapComplete: false }));
+    expect(result.status).toBe('pass');
+    expect(result.details?.notCheckedSitemapPartial).toBe(1);
+  });
+
+  it('matches the page with the crawl\'s own URL key', async () => {
+    const site = makeSite({ [EN]: {} });
+    const result = await sitemapHreflangRule.run(
+      ctx({ url: 'https://example.com/en', site, sitemapEntries: cluster(), sitemapComplete: true })
+    );
+    expect(result.status).toBe('pass');
+  });
+
+  it('is not measured without a sitemap, or for a page with no alternates there', async () => {
+    const unread = await sitemapHreflangRule.run(ctx({ url: EN }));
+    expect(unread.status).toBe('not-measured');
+    expect(unread.reason).toBe('could-not-verify');
+
+    const unlisted = await sitemapHreflangRule.run(ctx({ url: EN, sitemapEntries: [{ loc: DE }] }));
+    expect(unlisted.reason).toBe('not-applicable');
+
+    const plain = await sitemapHreflangRule.run(ctx({ url: EN, sitemapEntries: [{ loc: EN }] }));
+    expect(plain.reason).toBe('not-applicable');
+  });
+
+  it("reads the entry of the URL that served the page", async () => {
+    const result = await sitemapHreflangRule.run(
+      ctx({ url: 'https://example.com/english', finalUrl: EN, sitemapEntries: cluster(), sitemapComplete: true })
+    );
+    expect(result.status).toBe('pass');
+  });
+
+  it("does not ask this site's sitemap for another site's alternate", async () => {
+    const entries: SitemapEntry[] = [{ loc: EN, alternates: [alt('en', EN), alt('fr', 'https://example.fr/')] }];
+    const result = await sitemapHreflangRule.run(ctx({ url: EN, sitemapEntries: entries, sitemapComplete: true }));
+    expect(result.status).toBe('pass');
+    expect(result.details?.otherOriginNotListed).toBe(1);
+  });
+
+  it('reports an alternate robots.txt disallows, as Googlebot reads it', async () => {
+    const robotsTxt = {
+      url: 'https://example.com/robots.txt',
+      origin: 'https://example.com',
+      outcome: 'ok' as const,
+      status: 200,
+      content: 'User-agent: Googlebot\nDisallow: /de/\n',
+    };
+    const result = await sitemapHreflangRule.run(ctx({ url: EN, robotsTxt, sitemapEntries: cluster(), sitemapComplete: true }));
+    expect(result.status).toBe('warn');
+    expect(result.message).toContain(`the de alternate ${DE} is disallowed by robots.txt`);
+
+    const staging = await sitemapHreflangRule.run(ctx({ url: EN, robotsTxt, staging: true, sitemapEntries: cluster(), sitemapComplete: true }));
+    expect(staging.status).toBe('pass');
+  });
+
+  it('is advisory', () => {
+    expect(sitemapHreflangRule.advisory).toBe(true);
   });
 });

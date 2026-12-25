@@ -117,11 +117,13 @@ export function printPages(changes: CrawlChanges, listed: { total: number; pages
   const { pages } = changes;
   const kinds = CHANGE_KINDS.filter(({ kind }) => pages.kinds[kind] > 0);
   if (kinds.length === 0 && !filters.kinds && !filters.ruleId) {
+    // A single page with nothing to report: "No rules changed status" said it
+    if (pages.before <= 1 && pages.after <= 1) return;
     console.log(chalk.dim(changes.pageFacts ? `  No page changed (${plural(pages.both, 'page')} in both audits).` : '  No page gained or lost an issue.'));
     console.log();
     return;
   }
-  console.log(chalk.bold(`  Pages that changed (${count(pages.changed)})`) + chalk.dim(` of ${count(pages.both)} in both audits, ${count(pages.before)} before and ${count(pages.after)} after`));
+  console.log(chalk.bold(`  Pages that changed (${count(pages.changed)})`) + chalk.dim(` ${count(pages.before)} URLs before, ${count(pages.after)} after, ${count(pages.both)} in both`));
   console.log(chalk.dim(`    ${kinds.map(({ kind }) => `${labelOf(kind)} ${count(pages.kinds[kind])}`).join(' · ')}`));
   console.log();
   for (const page of listed.pages) printChangedPage(page);

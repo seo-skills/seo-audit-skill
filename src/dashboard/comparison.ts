@@ -56,7 +56,8 @@ function noticesOf(db: AuditsDatabase, current: HydratedAudit, previous: Hydrate
         : 'Pages it did not reach are listed as not crawled this time, and nothing on them counts as resolved.';
     add('partial', true, `The ${side} audit (${audit.auditId}) ${how} ${pagesOf(audit)}. It covers part of the site, without the checks that need all of it. ${meaning}`);
   }
-  if (current.startedAt < previous.startedAt || (current.startedAt === previous.startedAt && current.id < previous.id)) {
+  const later = Number(current.startedAt) - Number(previous.startedAt);
+  if (later < 0 || (later === 0 && current.id < previous.id)) {
     add('reversed', false, 'The audit compared from is the newer of the two, so "appeared" and "resolved" run backwards in time.');
   }
   for (const [side, audit] of [['earlier', previous], ['later', current]] as const) {

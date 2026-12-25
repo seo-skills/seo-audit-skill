@@ -5,6 +5,8 @@ import { AuditError } from '../errors.js';
 import * as TOML from '@iarna/toml';
 import type { SeomatorConfig, PartialSeomatorConfig } from './schema.js';
 import { getDefaultConfig } from './defaults.js';
+import { findUnknownKeys } from './known-keys.js';
+import type { ValidationError } from './validator.js';
 import { getGlobalSettingsPath, getProjectSettingsPath } from '../storage/paths.js';
 
 /**
@@ -74,13 +76,30 @@ export function findConfigFile(startDir: string): string | null {
 
 /**
  * Parse TOML config file
+ *
+ * @throws AuditError `config-syntax` with the file, line and column when it is
+ *         not TOML, `config` when it cannot be read
  */
 export function parseConfigFile(filePath: string): PartialSeomatorConfig {
+  let content: string;
   try {
-    const content = fs.readFileSync(filePath, 'utf-8');
+    content = fs.readFileSync(filePath, 'utf-8');
+  } catch (error) {
+    const why = error instanceof Error ? error.message : 'unknown error';
+    throw new AuditError('config', `Could not read the config file ${filePath}: ${why}`, { cause: error });
+  }
+  try {
     return TOML.parse(content) as PartialSeomatorConfig;
   } catch (error) {
-    throw new Error(`Failed to parse ${filePath}: ${error instanceof Error ? error.message : 'Unknown error'}`);
+    // The parser counts from 0, and puts the position and an excerpt in its message
+    const { line, col } = error as { line?: number; col?: number };
+    const where = line === undefined || col === undefined ? undefined : { line: line + 1, column: col + 1 };
+    const why = (error instanceof Error ? error.message : 'unknown error').split('\n')[0]!.replace(/ at row \d+, col \d+, pos \d+:?\s*$/, '');
+    throw new AuditError(
+      'config-syntax',
+      `Failed to parse ${filePath}${where ? ` at line ${where.line}, column ${where.column}` : ''}: ${why}`,
+      { cause: error, details: { file: filePath, ...where } }
+    );
   }
 }
 
@@ -100,6 +119,19 @@ function loadJsonSettings(filePath: string): PartialSeomatorConfig {
   }
 }
 
+/** One warning per key in a config file that nothing reads, naming the file */
+function unknownKeyWarnings(config: PartialSeomatorConfig, filePath: string): ValidationError[] {
+  return findUnknownKeys(config).map(({ path: key, message }) => ({ path: key, message: `${message} (${filePath})` }));
+}
+
+/** What `loadConfig` read */
+export interface LoadedConfig {
+  config: SeomatorConfig;
+  configPath: string | null;
+  /** Keys the files set that nothing reads. The run goes on; it says so once. */
+  warnings: ValidationError[];
+}
+
 /**
  * Load complete config with priority:
  * 1. Built-in defaults
@@ -112,13 +144,17 @@ export function loadConfig(
   startDir: string = process.cwd(),
   cliOverrides: PartialSeomatorConfig = {},
   explicitConfigPath?: string
-): { config: SeomatorConfig; configPath: string | null } {
+): LoadedConfig {
   // Start with defaults
   let config = getDefaultConfig();
+  const warnings: ValidationError[] = [];
+  const merge = (file: string, settings: PartialSeomatorConfig) => {
+    warnings.push(...unknownKeyWarnings(settings, file));
+    config = mergeConfigs(config, settings);
+  };
 
   // Merge global settings
-  const globalSettings = loadJsonSettings(getGlobalSettingsPath());
-  config = mergeConfigs(config, globalSettings);
+  merge(getGlobalSettingsPath(), loadJsonSettings(getGlobalSettingsPath()));
 
   // `--config <path>` names a file instead of searching for one. A path that
   // does not exist is an error rather than a silent fall back to the search:
@@ -129,25 +165,23 @@ export function loadConfig(
     if (!fs.existsSync(resolved)) {
       throw new AuditError('config', `Config file not found: ${explicitConfigPath}`);
     }
-    config = mergeConfigs(config, parseConfigFile(resolved));
-    config = mergeConfigs(config, loadJsonSettings(getProjectSettingsPath(startDir)));
+    merge(resolved, parseConfigFile(resolved));
+    merge(getProjectSettingsPath(startDir), loadJsonSettings(getProjectSettingsPath(startDir)));
     config = mergeConfigs(config, cliOverrides);
-    return { config, configPath: resolved };
+    return { config, configPath: resolved, warnings };
   }
 
   // Find and merge TOML config
   const configPath = findConfigFile(startDir);
   if (configPath) {
-    const tomlConfig = parseConfigFile(configPath);
-    config = mergeConfigs(config, tomlConfig);
+    merge(configPath, parseConfigFile(configPath));
   }
 
   // Merge local project settings
-  const projectSettings = loadJsonSettings(getProjectSettingsPath(startDir));
-  config = mergeConfigs(config, projectSettings);
+  merge(getProjectSettingsPath(startDir), loadJsonSettings(getProjectSettingsPath(startDir)));
 
   // Merge CLI overrides
   config = mergeConfigs(config, cliOverrides);
 
-  return { config, configPath };
+  return { config, configPath, warnings };
 }

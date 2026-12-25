@@ -282,7 +282,10 @@ describe('validateConfig', () => {
       });
 
       expect(result.valid).toBe(true);
-      expect(result.warnings).toHaveLength(0);
+      // A valid list, and still nothing reads it
+      expect(result.warnings).toEqual([
+        expect.objectContaining({ path: 'project.domains', message: expect.stringContaining('has no effect') }),
+      ]);
     });
 
     it('should warn for suspicious domain format', () => {

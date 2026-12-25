@@ -26,7 +26,7 @@ import { emitCommandError } from './machine-error.js';
 import { SCORING_VERSION } from '../scoring.js';
 import { applyScoreCaps, readPageFacts, siteCaps } from '../score-caps.js';
 import { parkPage } from '../crawler/park.js';
-import { assertRunnableConfig, externalLinksOptions } from './run-config.js';
+import { assertRunnableConfig, configFileWarnings, externalLinksOptions } from './run-config.js';
 import { applyRuleOverrides } from '../rules/overrides.js';
 import { describeSkippedGates, evaluateGate } from '../gate.js';
 import { classifyError } from '../errors.js';
@@ -136,7 +136,10 @@ export async function runAnalyze(crawlId: string | undefined, options: AnalyzeOp
   try {
     await loadAllRules();
     const loaded = loadConfig(baseDir, {}, options.config);
-    configWarnings = assertRunnableConfig(loaded.config, loaded.configPath, { categories: options.categories ?? [] });
+    configWarnings = [
+      ...assertRunnableConfig(loaded.config, loaded.configPath, { categories: options.categories ?? [] }),
+      ...configFileWarnings(loaded),
+    ];
     config = loaded.config;
   } catch (error) {
     const audited = classifyError(error);
@@ -145,6 +148,7 @@ export async function runAnalyze(crawlId: string | undefined, options: AnalyzeOp
       code: audited.code,
       message: audited.message,
       ...(audited.hint && { hint: audited.hint }),
+      ...(audited.details && { details: audited.details }),
       exitCode: 2,
     });
     return;
@@ -301,6 +305,8 @@ export async function runAnalyze(crawlId: string | undefined, options: AnalyzeOp
 
     applyRuleOverrides(result, config.rules.override);
     result.gate = evaluateGate(result, { failUnder, overrides: config.rules.override });
+
+    if (configWarnings.length > 0) result.warnings = [...(result.warnings ?? []), ...configWarnings];
 
     if (persistence.legacyJson) {
       const report = createReport(

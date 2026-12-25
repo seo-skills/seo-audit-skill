@@ -22,6 +22,9 @@ export type AuditErrorCode =
   | 'playwright-missing'
   | 'no-pages'
   | 'config'
+  | 'config-syntax'
+  | 'write-failed'
+  | 'storage'
   | 'private-address'
   | 'rate-limited'
   | 'redirect-loop'
@@ -43,6 +46,7 @@ const HINTS: Partial<Record<AuditErrorCode, string>> = {
   timeout: 'Try again, raise --timeout, or audit without --crawl.',
   'non-html': 'Point the audit at an HTML page rather than a file, API or feed.',
   'http-error': 'Make sure the URL is publicly reachable and returns 200.',
+  'config-syntax': 'Fix that line, then run `seomator config validate`.',
   config: 'Check the --config path, or drop the flag to search for seomator.toml.',
   'rate-limited':
     'Try again later, lower --concurrency to 1, or set crawler.per_host_delay_ms (for example 2000) to space requests out.',
@@ -86,6 +90,11 @@ export function refuseCredentialedUrl(url: string): void {
   if (hasUserinfo(url)) {
     throw new AuditError('credentials-in-url', 'The URL has a user name or password in it. SEOmator does not send credentials from a URL, so nothing was requested.');
   }
+}
+
+/** A file the user named that could not be written, naming it */
+export function writeFailure(path: string, error: unknown): AuditError {
+  return new AuditError('write-failed', `Could not write ${path}: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
 }
 
 /** The run was cancelled on purpose; nothing is wrong. */
@@ -197,5 +206,7 @@ export function classifyError(error: unknown): AuditError {
   if (isBrowserLaunchError(text)) {
     return new AuditError('playwright-missing', `The browser could not be started: ${message}`, { cause: error });
   }
-  return new AuditError('unknown', message, { cause: error });
+  // fetch says only "fetch failed"; its cause has the reason
+  const known = message === 'fetch failed' && cause?.message ? `The request failed: ${cause.message}` : message;
+  return new AuditError('unknown', known, { cause: error });
 }

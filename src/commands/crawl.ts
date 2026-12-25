@@ -1,7 +1,7 @@
 import chalk from 'chalk';
 import { Crawler } from '../crawler/index.js';
 import type { CrawledPage, CrawlerOptions, CrawlReport } from '../crawler/crawler.js';
-import { assertRunnableConfig } from './run-config.js';
+import { assertRunnableConfig, configFileWarnings } from './run-config.js';
 import { classifyError, refuseCredentialedUrl } from '../errors.js';
 import { loadConfig } from '../config/index.js';
 import type { SeomatorConfig } from '../config/schema.js';
@@ -98,14 +98,17 @@ export async function runCrawl(url: string, options: CrawlOptions): Promise<void
   }
 
   // Load config, refusing one that does not mean what it says, as audit does
-  const loaded = loadConfig(process.cwd());
-  const { config } = loaded;
+  let config: SeomatorConfig;
   try {
-    for (const warning of assertRunnableConfig(config, loaded.configPath, { categories: [] })) {
-      console.error(chalk.yellow(warning));
+    const loaded = loadConfig(process.cwd());
+    ({ config } = loaded);
+    for (const warning of [...assertRunnableConfig(config, loaded.configPath, { categories: [] }), ...configFileWarnings(loaded)]) {
+      console.error(chalk.yellow(`Config warning: ${warning}`));
     }
   } catch (error) {
-    console.error(chalk.red('Crawl failed:'), error instanceof Error ? error.message : 'Unknown error');
+    const refused = classifyError(error);
+    console.error(chalk.red('Crawl failed:'), refused.message);
+    if (refused.hint) console.error(chalk.dim(`  ${refused.hint}`));
     process.exit(2);
   }
 

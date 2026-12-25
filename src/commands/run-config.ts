@@ -8,6 +8,7 @@
  */
 
 import type { SeomatorConfig } from '../config/schema.js';
+import type { LoadedConfig } from '../config/loader.js';
 import type { ExternalLinksOptions } from '../auditor.js';
 import { validateConfig } from '../config/validator.js';
 import { findFilteredGates } from '../gate.js';
@@ -52,6 +53,11 @@ export function checkRunConfig(config: SeomatorConfig, filters: RunFilters): Run
       .filter((warning) => warning.path.startsWith('rule_options'))
       .map((warning) => `${warning.path}: ${warning.message}`),
   };
+}
+
+/** The keys the config files set that nothing reads, one line each */
+export function configFileWarnings(loaded: Pick<LoadedConfig, 'warnings'>): string[] {
+  return loaded.warnings.map((warning) => `${warning.path}: ${warning.message}`);
 }
 
 /**

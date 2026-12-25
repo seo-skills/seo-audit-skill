@@ -32,7 +32,7 @@ import { loadAllRules } from '../rules/loader.js';
 import { getCategoryIds } from '../categories/index.js';
 import { loadConfig } from '../config/index.js';
 import { htmlPolicy } from '../storage/html-store.js';
-import { assertRunnableConfig, externalLinksOptions } from '../commands/run-config.js';
+import { assertRunnableConfig, configFileWarnings, externalLinksOptions } from '../commands/run-config.js';
 import { AuditError, classifyError, refuseCredentialedUrl } from '../errors.js';
 import { explainRule, formatExplanation, formatUnknownRule, listRuleIds } from '../explain.js';
 import { collectFindings } from '../reporters/findings.js';
@@ -364,7 +364,10 @@ export function createMcpServer(options: McpServerOptions): McpServer {
         // Config is read at the start of every run, so editing seomator.toml
         // between runs takes effect without restarting the server.
         const loaded = loadConfig(process.cwd(), {}, options.config);
-        warnings.push(...assertRunnableConfig(loaded.config, loaded.configPath, { categories: categories ?? [] }));
+        warnings.push(
+          ...assertRunnableConfig(loaded.config, loaded.configPath, { categories: categories ?? [] }),
+          ...configFileWarnings(loaded)
+        );
         setUserAgent(loaded.config.crawler.user_agent);
 
         if (!options.allowPrivate) {

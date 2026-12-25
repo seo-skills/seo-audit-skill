@@ -591,6 +591,7 @@ const UNHONOURED_KEYS: Array<{ path: string; effect: string }> = [
   { path: 'crawler.breadth_first', effect: 'the queue is always breadth-first' },
   { path: 'crawler.follow_redirects', effect: 'redirects are always followed, up to the hop limit' },
   { path: 'crawler.max_prefix_budget', effect: 'no prefix budget is applied' },
+  { path: 'project.domains', effect: 'no command reads it; which hosts a crawl covers follows from its start URL' },
 ];
 
 /**

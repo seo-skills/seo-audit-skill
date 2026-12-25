@@ -23,13 +23,13 @@ import { warnUnimplementedFlags } from './unimplemented-flags.js';
 import type { OutputConfig, SeomatorConfig } from '../config/schema.js';
 import type { AuditResult } from '../types.js';
 import { NO_BROWSER_MESSAGE } from '../render/time-limit.js';
-import { AuditAbortedError, classifyError } from '../errors.js';
+import { AuditAbortedError, classifyError, writeFailure } from '../errors.js';
 import { setUserAgent } from '../crawler/user-agent.js';
 import { stripUserinfo } from '../crawler/url-filter.js';
 import { countedChecks } from '../crawler/crawler.js';
 import { saveReport, createReport, saveAuditToDatabase, AuditWriter, getAuditsDbPath, getAuditsDatabase, RunJournal, findInterrupted, pruneJournals, htmlPolicy } from '../storage/index.js';
 import { resolvePersistence, SAVE_DEPRECATION_NOTICE } from './persistence.js';
-import { assertRunnableConfig, externalLinksOptions } from './run-config.js';
+import { assertRunnableConfig, configFileWarnings, externalLinksOptions } from './run-config.js';
 import { applyRuleOverrides } from '../rules/overrides.js';
 import { describeSkippedGates, evaluateGate } from '../gate.js';
 import { replayManifestPath } from '../net/replay.js';
@@ -212,6 +212,20 @@ export function writeReport(
   contents: string | ((write: (chunk: string) => void) => void),
   label: string
 ): void {
+  try {
+    writeReportFile(outputPath, contents);
+  } catch (error) {
+    // Only what the file system said is about the path; a report that could
+    // not be rendered is not
+    throw (error as NodeJS.ErrnoException | null)?.syscall ? writeFailure(outputPath, error) : error;
+  }
+  console.error(chalk.green(`${label} saved to: ${outputPath}`));
+}
+
+function writeReportFile(
+  outputPath: string,
+  contents: string | ((write: (chunk: string) => void) => void)
+): void {
   const dir = path.dirname(outputPath);
   if (dir && dir !== '.') fs.mkdirSync(dir, { recursive: true });
   let plainFile = true;
@@ -248,7 +262,6 @@ export function writeReport(
       throw error;
     }
   }
-  console.error(chalk.green(`${label} saved to: ${outputPath}`));
 }
 
 /** "17 min", "45 s", "2 h 5 min" */
@@ -396,7 +409,10 @@ export async function runAudit(url: string, options: AuditOptions): Promise<void
     // A config that does not mean what it says stops here, before any
     // request: a typo'd `fail_ci` rule id would otherwise be a gate that
     // never fires.
-    configWarnings = assertRunnableConfig(loaded.config, loaded.configPath, { categories: options.categories ?? [] });
+    configWarnings = [
+      ...assertRunnableConfig(loaded.config, loaded.configPath, { categories: options.categories ?? [] }),
+      ...configFileWarnings(loaded),
+    ];
   } catch (error) {
     reportAuditError(error, shownUrl, isDocumentFormat(cliFormat), cliFormat === 'json');
     return;

@@ -14,6 +14,7 @@ import {
 } from '../storage/index.js';
 import { missingHtml, readStoredPage } from '../diff/index.js';
 import { htmlStorePath } from '../storage/html-store.js';
+import { writeFailure } from '../errors.js';
 import { emitCommandError } from './machine-error.js';
 
 export interface DbMigrateOptions {
@@ -339,7 +340,11 @@ export async function runDbHtml(auditId: string, url: string | undefined, option
     }
     const body = json ? `${JSON.stringify({ auditId, ...page }, null, 2)}\n` : page.html;
     if (output) {
-      fs.writeFileSync(output, body);
+      try {
+        fs.writeFileSync(output, body);
+      } catch (error) {
+        throw writeFailure(output, error);
+      }
       console.error(chalk.dim(`Wrote ${formatBytes(Buffer.byteLength(body))} to ${output}`));
     } else process.stdout.write(body);
   } finally {

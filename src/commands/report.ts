@@ -36,6 +36,16 @@ export async function runReport(query: string | undefined, options: ReportOption
   try {
     if (options.list || !query) {
       const since = options.since ? new Date(options.since) : undefined;
+      if (since && Number.isNaN(since.getTime())) {
+        emitCommandError({
+          json: options.format === 'json',
+          code: 'invalid-option',
+          message: `--since must be a date, not "${options.since}".`,
+          hint: 'Write it as 2026-12-31.',
+          exitCode: 2,
+        });
+        return;
+      }
       const db = getAuditsDatabase();
       const audits = listAudits(db, {
         ...(options.project && { projectName: options.project }),

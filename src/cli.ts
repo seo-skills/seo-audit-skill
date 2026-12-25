@@ -3,7 +3,7 @@ import { Command, CommanderError, InvalidArgumentError, Option } from 'commander
 import { getCategoryIds } from './categories/index.js';
 import { getVersion } from './version.js';
 import { emitCommandError } from './commands/machine-error.js';
-import { DatabaseModuleError } from './storage/open-database.js';
+import { DEBUG_ENV, describeUncaught, wantsJson } from './commands/uncaught-error.js';
 import { OUTPUT_FORMATS, type AuditOptions } from './commands/audit.js';
 import type { AnalyzeOptions } from './commands/analyze.js';
 import type { ServeOptions } from './commands/serve.js';
@@ -456,10 +456,6 @@ program.parseAsync().catch((error: unknown) => {
   if (error instanceof CommanderError) {
     process.exit(error.exitCode === 0 ? 0 : 2);
   }
-  if (error instanceof DatabaseModuleError) {
-    const json = /(^| )(-j|--json|(-f|--format)[ =]json)( |$)/.test(process.argv.slice(2).join(' '));
-    emitCommandError({ json, code: error.code, message: error.message, hint: error.hint, exitCode: 2 });
-    return;
-  }
-  throw error;
+  if (process.env[DEBUG_ENV]) console.error(error);
+  emitCommandError({ json: wantsJson(process.argv.slice(2)), ...describeUncaught(error) });
 });

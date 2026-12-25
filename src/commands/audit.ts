@@ -70,6 +70,8 @@ export interface AuditOptions {
   jsonReport?: boolean;
   /** List passing checks page by page in the JSON report; otherwise `output.include_passed` */
   includePassed?: boolean;
+  /** The LLM report on one line, its only layout before 9.0 */
+  compact?: boolean;
   format?: OutputFormat;
   output?: string;
   /** Exit 1 below this score; overrides `[ci] fail_under` */
@@ -453,6 +455,9 @@ export async function runAudit(url: string, options: AuditOptions): Promise<void
   }
 
   const { format: outputFormat, path: outputPath } = resolveOutputTarget(options, config.output);
+  if (options.compact && outputFormat !== 'llm') {
+    console.error(chalk.yellow('Note: --compact has no effect without --format llm.'));
+  }
 
   const isJsonMode = outputFormat === 'json';
   // `--format llm` exists so an agent can read stdout. A failure that prints
@@ -729,13 +734,15 @@ export async function runAudit(url: string, options: AuditOptions): Promise<void
         }
         break;
 
-      case 'llm':
+      case 'llm': {
+        const llmLayout = options.compact ? 'compact' : 'lines';
         if (outputPath) {
-          writeReport(outputPath, renderLlmReport(result), 'LLM report');
+          writeReport(outputPath, renderLlmReport(result, llmLayout), 'LLM report');
         } else {
-          outputLlmReport(result);
+          outputLlmReport(result, llmLayout);
         }
         break;
+      }
 
       case 'console':
       default:

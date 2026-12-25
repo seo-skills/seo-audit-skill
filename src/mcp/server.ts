@@ -555,7 +555,7 @@ export function createMcpServer(options: McpServerOptions): McpServer {
         if (!detail) {
           return failure({ code: 'audit-not-found', message: `No stored audit with id ${id}.`, hint: 'Call list_audits for the ids.' });
         }
-        return { content: [{ type: 'text', text: renderLlmReport(detail.result, false, maxFindings ?? 50) }] };
+        return { content: [{ type: 'text', text: renderLlmReport(detail.result, 'lines', maxFindings ?? 50) }] };
       })
   );
 

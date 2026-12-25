@@ -6,7 +6,7 @@
  * - 40-70% smaller than JSON output
  * - Issues sorted by severity (critical first)
  * - Actionable fix suggestions included
- * - Compact inline attributes
+ * - One element per line, so grep, sed and a line-limited file reader work on it
  * - Clean stdout for piping to Claude/LLMs
  *
  * Security: site-derived text (rule messages and details) is wrapped in
@@ -129,6 +129,8 @@ interface IssueData {
   cat: string;
   msg: string;
   details?: Record<string, unknown>;
+  /** Reported, never counted in the score */
+  advisory: boolean;
   /** Pages this was seen on, capped when rendered */
   pages: string[];
   /** Pages affected, and how many the rule could be measured on */
@@ -166,17 +168,38 @@ function clipValue(value: string): string {
 }
 
 /**
+ * How the report is laid out. The elements and their text are the same.
+ *
+ * `lines` puts each element on a line of its own. `compact` is one line, the
+ * only layout until 9.0: a tool that reads by line got all of it or, past the
+ * tool's line limit, a cut-off start. `indented` is `lines` with indentation.
+ */
+export type LlmLayout = 'lines' | 'compact' | 'indented';
+
+/** Rule ids in order, with a line break wherever the category prefix changes */
+function idList(ids: string[], nl: string): string {
+  if (!nl) return ids.join(', ');
+  return ids
+    .map((id, i) => (i === 0 ? id : `,${id.split('-')[0] === ids[i - 1]!.split('-')[0] ? ' ' : nl}${id}`))
+    .join('');
+}
+
+/**
  * Render audit result in LLM-optimized XML format
  *
  * @param result - The audit result to render
- * @param prettyPrint - Whether to add indentation and newlines (default: false for minimal tokens)
+ * @param layout - See {@link LlmLayout} (default: one element per line)
  * @returns XML string
  */
-export function renderLlmReport(result: AuditResult, prettyPrint = false, maxIssues = MAX_ISSUES): string {
-  const nl = prettyPrint ? '\n' : '';
-  const t1 = prettyPrint ? '  ' : '';
-  const t2 = prettyPrint ? '    ' : '';
-  const t3 = prettyPrint ? '      ' : '';
+export function renderLlmReport(result: AuditResult, layout: LlmLayout = 'lines', maxIssues = MAX_ISSUES): string {
+  const nl = layout === 'compact' ? '' : '\n';
+  const indent = layout === 'indented' ? '  ' : '';
+  const t1 = indent;
+  const t2 = indent.repeat(2);
+  const t3 = indent.repeat(3);
+  // A page's own line breaks would split a message over lines that no longer
+  // carry the tags marking it as site text
+  const oneLine = (text: string): string => (nl ? text.replace(/\s*[\r\n\u2028\u2029]+\s*/g, ' ') : text);
 
   // Per-report nonce defends against forged closing tags in injected content.
   const nonce = randomBytes(16).toString('hex');
@@ -271,6 +294,7 @@ export function renderLlmReport(result: AuditResult, prettyPrint = false, maxIss
     cat: f.categoryId,
     msg: f.message,
     details: f.details,
+    advisory: f.advisory,
     pages: f.pages,
     pageCount: f.pageCount,
     measuredPages: f.measuredPages,
@@ -291,7 +315,7 @@ export function renderLlmReport(result: AuditResult, prettyPrint = false, maxIss
           ? ` pages="${issue.pageCount}" of="${issue.measuredPages}"`
           : '';
       lines.push(
-        `${t2}<issue severity="${issue.severity}" rule="${issue.rule}" cat="${issue.cat}"${scope}>${nl}`
+        `${t2}<issue severity="${issue.severity}" rule="${issue.rule}" cat="${issue.cat}"${scope}${issue.advisory ? ' advisory="true"' : ''}>${nl}`
       );
       if (issue.pages.length > 0) {
         // URLs are the audit's own, not site-authored text, so they are plain.
@@ -299,14 +323,14 @@ export function renderLlmReport(result: AuditResult, prettyPrint = false, maxIss
           `${t3}<on>${issue.pages.slice(0, 5).map(escapeXml).join(' ')}</on>${nl}`
         );
       }
-      lines.push(`${t3}<msg>${wrapUntrusted(issue.msg, nonce)}</msg>${nl}`);
+      lines.push(`${t3}<msg>${wrapUntrusted(oneLine(issue.msg), nonce)}</msg>${nl}`);
 
       const fix = getFixSuggestion(issue.rule);
       lines.push(`${t3}<fix>${escapeXml(fix)}</fix>${nl}`);
 
       if (issue.details && Object.keys(issue.details).length > 0) {
         const detailStr = formatDetails(issue.details);
-        lines.push(`${t3}<details>${wrapUntrusted(detailStr, nonce)}</details>${nl}`);
+        lines.push(`${t3}<details>${wrapUntrusted(oneLine(detailStr), nonce)}</details>${nl}`);
       }
       lines.push(`${t2}</issue>${nl}`);
     }
@@ -409,14 +433,14 @@ export function renderLlmReport(result: AuditResult, prettyPrint = false, maxIss
   // the team chose to hide for one the audit did not raise.
   const ignored = collectIgnoredFindings(result);
   if (ignored.length > 0) {
-    lines.push(`${t1}<ignored-by-config>${ignored.map((i) => i.ruleId).join(', ')}</ignored-by-config>${nl}`);
+    lines.push(`${t1}<ignored-by-config>${idList(ignored.map((i) => i.ruleId), nl)}</ignored-by-config>${nl}`);
   }
   if (notMeasured.length > 0) {
-    lines.push(`${t1}<not-measured>${notMeasured.join(', ')}</not-measured>${nl}`);
+    lines.push(`${t1}<not-measured>${idList(notMeasured, nl)}</not-measured>${nl}`);
   }
 
   if (passed.length > 0) {
-    lines.push(`${t1}<passed>${passed.join(', ')}</passed>${nl}`);
+    lines.push(`${t1}<passed>${idList(passed, nl)}</passed>${nl}`);
   }
 
   lines.push(`</seo-audit>`);
@@ -428,8 +452,8 @@ export function renderLlmReport(result: AuditResult, prettyPrint = false, maxIss
  * Output LLM report to console
  * Uses console.log for clean stdout (no stderr messages)
  */
-export function outputLlmReport(result: AuditResult): void {
-  console.log(renderLlmReport(result));
+export function outputLlmReport(result: AuditResult, layout?: LlmLayout): void {
+  console.log(renderLlmReport(result, layout));
 }
 
 /**

@@ -1,0 +1,232 @@
+/**
+ * Verdicts that were wrong on real pages. Each case is the smallest markup
+ * that shows one of the patterns found while the rules were checked by hand
+ * against four live sites; every "is" case was judged the other way before.
+ */
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import * as cheerio from 'cheerio';
+import type { AuditContext, RuleResult } from '../types.js';
+import { createAuditContext } from '../crawler/fetcher.js';
+import { createTestSite } from './test-context.js';
+import { getRuleById } from './registry.js';
+import './loader.js';
+import { hreflangXDefaultMissingRule } from './i18n/hreflang-x-default-missing.js';
+import { structuredDataArticleMissingRule } from './schema/article-missing.js';
+
+/** Written and checked, not registered yet: a registered rule needs its fix text in src/reporters */
+const UNREGISTERED = [hreflangXDefaultMissingRule, structuredDataArticleMissingRule];
+const ruleOf = (id: string) => getRuleById(id) ?? UNREGISTERED.find((rule) => rule.id === id)!;
+
+const HOME = 'https://example.com/';
+const POST = 'https://example.com/blog/post';
+
+function pageOf(html: string, url = HOME, headers: Record<string, string> = {}): AuditContext {
+  return createAuditContext(url, { html, $: cheerio.load(html), headers, statusCode: 200, responseTime: 100 }, {});
+}
+
+async function run(ruleId: string, html: string, url = HOME, headers: Record<string, string> = {}): Promise<RuleResult> {
+  return await ruleOf(ruleId).run(pageOf(html, url, headers));
+}
+
+const doc = (body: string, head = '') => `<!doctype html><html lang="en"><head><title>Example page</title>${head}</head><body>${body}</body></html>`;
+const ld = (data: unknown) => doc('<p>Text</p>', `<script type="application/ld+json">${JSON.stringify(data)}</script>`);
+
+type Case = [rule: string, what: string, html: string, status: RuleResult['status'], url?: string, headers?: Record<string, string>];
+
+const MARKUP: Case[] = [
+  // Names
+  ['a11y-aria-labels', 'a link named by the aria-label of its icon', doc('<a href="/"><svg role="img" aria-label="Example"></svg></a>'), 'pass'],
+  ['a11y-aria-labels', 'a decorative copy of a link hidden from assistive technology', doc('<a href="/a" aria-hidden="true" tabindex="-1"><img src="/a.png" alt=""></a>'), 'pass'],
+  ['a11y-aria-labels', 'a nameless button, which a11y-button-name scores', doc('<button><svg></svg></button>'), 'pass'],
+  ['a11y-aria-labels', 'a nameless link', doc('<a href="/"><svg></svg></a>'), 'warn'],
+  ['a11y-button-name', 'a button named by the aria-label of its icon', doc('<button><svg role="img" aria-label="Close"></svg></button>'), 'pass'],
+  ['a11y-label-name-mismatch', 'a <noscript> fallback and a hidden icon beside the visible text', doc('<a href="/p" aria-label="Pricing plans"><noscript>fallback</noscript><span aria-hidden="true">arrow</span>Pricing plans</a>'), 'pass'],
+  ['a11y-label-name-mismatch', 'a visible text the name leaves out', doc('<a href="/p" aria-label="Go">Pricing plans</a>'), 'warn'],
+  ['a11y-aria-required', 'a list role on a list element', doc('<ul role="list"><li>One</li></ul>'), 'pass'],
+  ['a11y-video-captions', 'a muted clip without controls', doc('<video src="/a.mp4" autoplay muted loop></video>'), 'pass'],
+  ['a11y-video-captions', 'an embed, whose captions the platform sets', doc('<iframe src="https://www.youtube.com/embed/x" title="Demo"></iframe>'), 'not-measured'],
+  ['a11y-video-captions', 'a video with sound and no captions', doc('<video src="/a.mp4" controls></video>'), 'fail'],
+  ['a11y-link-text', 'a page number and one text for two pages', doc('<a href="/a?p=2">2</a><a href="/a">Read the story</a><a href="/b">Read the story</a>'), 'pass'],
+  ['a11y-heading-order', 'a menu heading before the H1', doc('<nav><h2>Menu</h2></nav><h1>Page</h1><h2>Part</h2>'), 'pass'],
+  ['a11y-empty-heading', 'an empty H1, which core-h1-present scores', doc('<h1></h1><h2>Part</h2>'), 'pass'],
+  // Images
+  ['images-alt-quality', 'a short brand name', doc('<img src="/v.svg" alt="Visa">'), 'pass'],
+  ['images-alt-quality', 'a long description that repeats "the"', doc('<img src="/v.webp" alt="The editor with the title, the text and the button of the banner, open on the settings page of a demo workspace">'), 'pass'],
+  ['images-alt-quality', 'an alt that is the word "arrow"', doc('<img src="/v.svg" alt="arrow">'), 'warn'],
+  ['images-alt-quality', 'a stuffed alt', doc('<img src="/v.webp" alt="popup builder popup maker popup tool popup app">'), 'warn'],
+  ['images-filename-quality', 'a two-letter flag file', doc('<img src="/flags/de.svg" alt="German">'), 'pass'],
+  ['images-picture-element', 'a <picture> with no <source>', doc('<picture><img src="/a.webp" alt="A"></picture>'), 'pass'],
+  ['images-figure-captions', 'a figure around a quotation', doc('<figure><blockquote>Words</blockquote></figure>'), 'pass'],
+  ['images-dimensions', 'an image its own style takes out of the flow', doc('<img src="/a.webp" alt="A" style="position:absolute;height:100%;width:100%">'), 'pass'],
+  ['images-dimensions', 'an image nothing sizes', doc('<img src="/a.webp" alt="A">'), 'warn'],
+  ['images-responsive', 'a srcset on an image with a relative src', doc('<img src="/a.webp" srcset="/a-2.webp 2x" width="800" height="400" alt="A">'), 'pass'],
+  ['images-responsive', 'a large vector image', doc('<img src="/a.svg" width="800" height="400" alt="A">'), 'pass'],
+  ['images-responsive', 'one size of a large photo', doc('<img src="/a.webp" width="800" height="400" alt="A">'), 'warn'],
+  ['images-lazy-loading', 'a logo in the header after three lazy images', doc('<img src="/1.webp"><img src="/2.webp"><img src="/3.webp"><header><img src="/logo.svg"></header>'), 'pass'],
+  // Links
+  ['links-excessive', 'a menu and a footer of 250 links', doc(Array.from({ length: 250 }, (_, i) => `<a href="/p${i}">Page ${i}</a>`).join('')), 'pass'],
+  ['links-anchor-text', 'a link named by its icon', doc('<a href="/a"><svg role="img" aria-label="Example"></svg></a>'), 'pass'],
+  // One missing element, one charge
+  ['core-h1-single', 'no H1, which core-h1-present scores', doc('<p>Text</p>'), 'not-measured'],
+  ['core-canonical-valid', 'no canonical, which core-canonical-present scores', doc('<p>Text</p>'), 'not-measured'],
+  ['core-canonical-present', 'a noindex page without a canonical', doc('<p>Text</p>', '<meta name="robots" content="noindex">'), 'not-measured'],
+  ['core-description-present', 'a name attribute in capitals', doc('<p>Text</p>', '<meta name="Description" content="What the page is about">'), 'pass'],
+  ['perf-brotli', 'no compression, which perf-text-compression scores', doc('<p>Text</p>'), 'not-measured'],
+  ['perf-brotli', 'Zstandard', doc('<p>Text</p>'), 'pass', HOME, { 'content-encoding': 'zstd' }],
+  ['security-csp-xss', 'a policy that sets no script rules', doc(''), 'not-measured', HOME, { 'content-security-policy': "frame-ancestors 'self'" }],
+  ['security-trusted-types', 'a policy that sets no script rules', doc(''), 'not-measured', HOME, { 'content-security-policy': "frame-ancestors 'self'" }],
+  // Content
+  ['content-heading-length', 'a two-word heading', doc('<h1>FAQ</h1><h2>Our team</h2>'), 'pass'],
+  ['content-meta-in-body', 'an RDFa property in the body', doc('<div typeof="Offer"><meta property="price" content="5"></div>'), 'pass'],
+  ['content-date-agreement', 'a visible update date', doc('<time datetime="2026-03-01">Updated March 1, 2026</time>', `<script type="application/ld+json">{"@type":"Article","headline":"A","datePublished":"2023-02-01","dateModified":"2026-03-01"}</script>`), 'pass', POST],
+  ['content-reading-level', 'a card grid with no full stops', doc(`<main>${'<div>Popup builder for online stores and small teams</div>'.repeat(20)}</main>`), 'not-measured'],
+  // E-E-A-T, asked of articles only
+  ['eeat-editorial-policy', 'a landing page with a "blog" class', doc('<main class="blog-teaser">Plans</main>'), 'pass', 'https://example.com/pricing'],
+  ['eeat-editorial-policy', 'a page an SEO plugin marks og:type article', doc('<main>Plans</main>', '<meta property="og:type" content="article">'), 'pass', 'https://example.com/pricing'],
+  ['eeat-citations', 'a landing page that links to app stores', doc('<main><a href="https://store.example.net/">Store</a></main>'), 'pass', 'https://example.com/pricing'],
+  ['eeat-citations', 'an article with no authoritative source', doc('<main><a href="https://store.example.net/">Store</a></main>'), 'warn', POST],
+  ['social-share-buttons', 'a landing page', doc('<main>Plans</main>'), 'not-measured', 'https://example.com/pricing'],
+  // Structured data
+  ['schema-article', 'a headline, an author, dates and an image', ld({ '@type': 'Article', headline: 'A', author: { '@type': 'Person', name: 'B' }, datePublished: '2026-01-01', dateModified: '2026-01-02', image: 'https://example.com/a.png' }), 'pass', POST],
+  ['schema-article', 'no headline', ld({ '@type': 'Article', author: 'B' }), 'fail', POST],
+  ['schema-review', 'a review inside the product it reviews', ld({ '@type': 'Product', name: 'P', review: { '@type': 'Review', author: { '@type': 'Person', name: 'B' }, reviewRating: { '@type': 'Rating', ratingValue: 5 } } }), 'pass'],
+  ['schema-product', 'a price range', ld({ '@type': 'Product', name: 'P', image: 'https://example.com/a.png', offers: { '@type': 'AggregateOffer', lowPrice: 0, priceCurrency: 'USD' } }), 'pass'],
+  ['schema-product', 'an offer without a price', ld({ '@type': 'Product', name: 'P', image: 'https://example.com/a.png', offers: { '@type': 'Offer', priceCurrency: 'USD' } }), 'fail'],
+  ['schema-website-search', 'a homepage WebSite with a name and no search action', ld({ '@type': 'WebSite', name: 'Example', url: HOME }), 'pass'],
+  ['schema-website-search', 'a nameless WebSite reference on another page', ld({ '@type': 'WebPage', name: 'A', isPartOf: { '@type': 'WebSite', url: HOME } }), 'pass', 'https://example.com/features'],
+  ['schema-organization', 'a publisher that is only named', ld({ '@type': 'Article', headline: 'A', publisher: { '@type': 'Organization', name: 'Example' } }), 'pass', POST],
+  ['schema-organization', 'a parent company with a legal name', ld({ '@type': 'Organization', legalName: 'Example Holding' }), 'pass', 'https://example.com/about'],
+  ['schema-organization', 'a homepage Organization with no logo', ld({ '@type': 'Organization', name: 'Example', url: HOME }), 'warn'],
+  ['schema-breadcrumb', 'the front page of a language', doc('<p>Text</p>'), 'pass', 'https://example.com/de'],
+  ['schema-breadcrumb', 'a page right under the homepage', doc('<p>Text</p>'), 'pass', 'https://example.com/pricing'],
+  ['schema-breadcrumb', 'a page two levels down', doc('<p>Text</p>'), 'warn', 'https://example.com/help/billing'],
+  ['schema-required-fields', 'a type with no requirement', ld({ '@type': 'WebPage', name: 'A' }), 'not-measured'],
+  // New checks
+  ['schema-article-missing', 'a blog post without Article markup', ld({ '@type': 'BreadcrumbList' }), 'warn', POST],
+  ['schema-article-missing', 'a customer story without Article markup', doc('<p>Text</p>'), 'warn', 'https://example.com/customer-stories/acme'],
+  ['schema-article-missing', 'a post with BlogPosting', ld({ '@type': 'BlogPosting', headline: 'A' }), 'pass', POST],
+  ['schema-article-missing', 'a post with microdata', doc('<article itemscope itemtype="https://schema.org/NewsArticle">Text</article>'), 'pass', POST],
+  ['schema-article-missing', 'a landing page', doc('<p>Text</p>'), 'not-measured', 'https://example.com/pricing'],
+  ['schema-article-missing', 'the index of the blog', doc('<p>Text</p>'), 'not-measured', 'https://example.com/blog'],
+  ['i18n-hreflang-x-default-missing', 'two languages and no x-default', doc('', '<link rel="alternate" hreflang="en" href="/"><link rel="alternate" hreflang="de" href="/de">'), 'warn'],
+  ['i18n-hreflang-x-default-missing', 'an x-default beside them', doc('', '<link rel="alternate" hreflang="en" href="/"><link rel="alternate" hreflang="de" href="/de"><link rel="alternate" hreflang="X-Default" href="/">'), 'pass'],
+  ['i18n-hreflang-x-default-missing', 'no language alternates', doc(''), 'not-measured'],
+];
+
+describe('verdict by markup alone', () => {
+  it.each(MARKUP)('%s: %s', async (ruleId, _what, html, status, url, headers) => {
+    const result = await run(ruleId, html, url, headers);
+    expect(`${result.status}`, result.message).toBe(status);
+  });
+});
+
+describe('image weight is the size the server states', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const answer = (bytes: number | null) =>
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 200, headers: { 'content-type': 'image/webp', ...(bytes !== null && { 'content-length': String(bytes) }) } })));
+
+  it('passes a 30 KB file called hero-banner-2x', async () => {
+    answer(30 * 1024);
+    expect((await run('images-size', doc('<img src="/hero-banner-2x.webp" width="2400" height="1200" alt="A">'))).status).toBe('pass');
+  });
+
+  it('warns on a 300 KB file with an ordinary name', async () => {
+    answer(300 * 1024);
+    expect((await run('images-size', doc('<img src="/team.webp" alt="A">'))).status).toBe('warn');
+  });
+
+  it('is not measured when no size is stated', async () => {
+    answer(null);
+    expect((await run('images-size', doc('<img src="/hero.webp" alt="A">'))).status).toBe('not-measured');
+  });
+});
+
+describe('verdict by the crawl', () => {
+  const titled = (title: string, body = '') => `<html><head><title>${title}</title></head><body>${body}</body></html>`;
+  const judge = async (ruleId: string, contexts: Map<string, AuditContext>, url: string) => await ruleOf(ruleId).run(contexts.get(url)!);
+
+  it('content-title-pattern allows a homepage and a title that names the site elsewhere', async () => {
+    const { contexts } = await createTestSite([
+      { url: HOME, html: titled('Popups that convert') },
+      { url: 'https://example.com/blog', html: titled('Example Marketing Blog') },
+      { url: 'https://example.com/odd', html: titled('Something else') },
+      ...['a', 'b', 'c', 'd', 'e', 'f'].map((p) => ({ url: `https://example.com/${p}`, html: titled(`Page ${p} | Example`) })),
+    ]);
+    expect((await judge('content-title-pattern', contexts, HOME)).status).toBe('pass');
+    expect((await judge('content-title-pattern', contexts, 'https://example.com/blog')).status).toBe('pass');
+    expect((await judge('content-title-pattern', contexts, 'https://example.com/odd')).status).toBe('warn');
+  });
+
+  it('crawl-hreflang-to-noindex leaves a page\'s own noindex to i18n-hreflang-to-noindex', async () => {
+    const own = '<html><head><meta name="robots" content="noindex"><link rel="alternate" hreflang="en" href="https://example.com/"></head></html>';
+    const other = '<html><head><link rel="alternate" hreflang="en" href="https://example.com/"></head></html>';
+    const { contexts } = await createTestSite([{ url: HOME, html: own }, { url: 'https://example.com/de', html: other }]);
+    expect((await judge('crawl-hreflang-to-noindex', contexts, HOME)).status).toBe('not-measured');
+    expect((await judge('crawl-hreflang-to-noindex', contexts, 'https://example.com/de')).status).toBe('fail');
+  });
+
+  it('schema-entity-conflict is reported on the pages that take part', async () => {
+    const org = (logo: string) => `<html><head><script type="application/ld+json">${JSON.stringify({ '@type': 'Organization', '@id': 'https://example.com/#org', name: 'E', logo })}</script></head></html>`;
+    const { contexts } = await createTestSite([
+      { url: HOME, html: org('https://example.com/a.png') },
+      { url: 'https://example.com/b', html: org('https://example.com/b.png') },
+      { url: 'https://example.com/c', html: titled('Uninvolved') },
+    ]);
+    expect((await judge('schema-entity-conflict', contexts, HOME)).status).toBe('warn');
+    expect((await judge('schema-entity-conflict', contexts, 'https://example.com/c')).status).toBe('pass');
+  });
+
+  it('schema-entity-dangling does not call an @id missing when its page was not read', async () => {
+    const html = `<html><head><script type="application/ld+json">${JSON.stringify({ '@type': 'Article', headline: 'A', publisher: { '@id': 'https://example.com/company' } })}</script></head></html>`;
+    const { site, contexts } = await createTestSite([{ url: HOME, html }, { url: 'https://example.com/other', html: titled('Other') }]);
+    expect((await judge('schema-entity-dangling', contexts, HOME)).status).toBe('warn');
+    site.inboundLinksByUrl.set('https://example.com/company', new Set([HOME]));
+    expect((await judge('schema-entity-dangling', contexts, HOME)).status).toBe('not-measured');
+  });
+
+  it('crawl-sitemap-orphan-urls names no orphan while linked pages are unread', async () => {
+    const { site, contexts } = await createTestSite([{ url: HOME, html: titled('Home') }]);
+    const context = contexts.get(HOME)!;
+    context.sitemapUrls = [HOME, 'https://example.com/lonely'];
+    context.sitemapContent = '<urlset></urlset>';
+    expect((await judge('crawl-sitemap-orphan-urls', contexts, HOME)).status).toBe('warn');
+    site.inboundLinksByUrl.set('https://example.com/unread', new Set([HOME]));
+    expect((await judge('crawl-sitemap-orphan-urls', contexts, HOME)).status).toBe('not-measured');
+  });
+
+  it('links-redirect-chains judges the link after the twentieth from what the crawl recorded', async () => {
+    const urls = Array.from({ length: 30 }, (_, i) => `https://example.com/p${i}`);
+    const { site, contexts } = await createTestSite([{ url: HOME, html: titled('Home') }]);
+    const context = contexts.get(HOME)!;
+    context.links = urls.map((href) => ({ href, text: 'Page', isInternal: true, isNoFollow: false }));
+    site.formStatus = new Map(urls.map((url) => [url, { status: 200 }]));
+    site.formStatus.set(urls[25], { status: 301, location: 'https://example.com/p1' });
+    const result = await judge('links-redirect-chains', contexts, HOME);
+    expect(result.status).not.toBe('pass');
+    expect(JSON.stringify(result.details)).toContain(urls[25]);
+  });
+
+  it('content-thin-vs-site does not hold a homepage to the length of the other pages', async () => {
+    const body = (words: number) => `<main>${'word '.repeat(words)}</main>`;
+    const { contexts } = await createTestSite([
+      { url: HOME, html: titled('Home', body(50)) },
+      ...['a', 'b', 'c', 'd'].map((p) => ({ url: `https://example.com/${p}`, html: titled(p, body(800)) })),
+      { url: 'https://example.com/short', html: titled('Short', body(50)) },
+    ]);
+    expect((await judge('content-thin-vs-site', contexts, HOME)).status).toBe('pass');
+    expect((await judge('content-thin-vs-site', contexts, 'https://example.com/short')).status).toBe('warn');
+  });
+
+  it('links-chrome-inbound expects a homepage to be linked from the header', async () => {
+    const { site, contexts } = await createTestSite([{ url: HOME, html: '' }, { url: 'https://example.com/de', html: '' }, { url: 'https://example.com/a', html: '' }]);
+    const edge = { source: HOME, anchorText: 'Go', nofollow: false, chrome: true };
+    site.inboundEdgesByUrl = new Map(['https://example.com/de', 'https://example.com/a'].map((url) => [url, [edge]])) as never;
+    expect((await judge('links-chrome-inbound', contexts, 'https://example.com/de')).status).toBe('pass');
+    expect((await judge('links-chrome-inbound', contexts, 'https://example.com/a')).status).toBe('warn');
+  });
+
+  it('crawl-pdf-size leaves another site\'s file out', async () => {
+    const result = await run('crawl-pdf-size', doc('<a href="https://files.example.net/report.pdf">Report</a>'));
+    expect(result.status).toBe('pass');
+  });
+});

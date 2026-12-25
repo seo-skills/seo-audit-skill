@@ -105,7 +105,8 @@ const EXPECTED_CATEGORIES: Record<string, [number, number, number, number, numbe
   // Warnings 1 -> 0: core-description-length became advisory with no default
   // floor; the fixture's 108-character description warned under the old 120.
   core: [99, 18, 0, 1, 4],
-  technical: [99, 17, 0, 1, 1],
+  // Passes 17 -> 16: technical-consent-mode became advisory.
+  technical: [99, 16, 0, 1, 1],
   // Not measured 8 -> 10: perf-unused-js and perf-unused-css need a render. No score moves.
   // 90 -> 91, a warning to not measured: perf-http2 is judged only on a run
   // with a render, and the fixture is not rendered (reason not-requested).
@@ -115,34 +116,59 @@ const EXPECTED_CATEGORIES: Record<string, [number, number, number, number, numbe
   // perf-preconnect-unused (advisory) read the render's network facts. No score moves.
   // Passes 15 -> 14: perf-js-file-size became advisory, and the new
   // perf-inline-css-size is advisory too. No score moves.
-  perf: [91, 14, 4, 0, 16],
+  // 91 -> 95, two warnings to not measured: without a render nothing says which
+  // image is the LCP element (perf-lcp-hints), and a fixture sent without
+  // compression is perf-text-compression's finding alone (perf-brotli).
+  // 95 -> 94, passes 14 -> 13: perf-css-file-size became advisory.
+  perf: [94, 13, 2, 0, 18],
   links: [97, 17, 1, 1, 8],
   // Not measured 0 -> 1: images-oversized-delivery needs a render. No score moves.
   // 1 -> 2: images-loaded-not-shown (advisory) needs a render too.
-  images: [59, 8, 4, 2, 2],
+  // 59 -> 60, a warning to not measured: images-size reads real byte sizes, and
+  // the stub answers 404 for every image.
+  images: [60, 8, 3, 2, 3],
   // 78 -> 80, fails 3 -> 2: security-x-content-type-options became advisory
   // (the fixture sends no nosniff), so its failure no longer counts.
   // 80 -> 79, passes 15 -> 14: security-x-frame-options became advisory, and
   // its pass (the fixture sends DENY) no longer counts.
   // Passes 14 -> 13: security-external-links became advisory (the fixture's
   // external link has rel="noopener"). The score does not move.
-  security: [79, 13, 6, 2, 2],
+  // 79 -> 85, a warning and a failure fewer: security-ssl-expiry and
+  // security-ssl-protocol became advisory (both read the HSTS header, which
+  // security-hsts scores).
+  security: [85, 13, 5, 1, 2],
   // Not measured 18 -> 20: crawl-hreflang-target-canonicalized needs a crawl and
   // crawl-sitemap-hreflang finds no sitemap alternates (both advisory). No score moves.
   crawl: [99, 20, 1, 0, 20],
-  schema: [92, 13, 2, 0, 4],
+  // 92 -> 98, a warning to not measured: schema-required-fields has no
+  // requirement for a WebPage.
+  // Passes 13 -> 12: schema-entity-id became advisory.
+  schema: [98, 12, 1, 0, 5],
   // Not measured 1 -> 11: the ten a11y-axe-* rules need a render. No score moves.
-  a11y: [98, 34, 1, 0, 11],
-  content: [96, 20, 0, 1, 6],
+  // Pass to not measured: a11y-touch-targets needs a render. No score moves.
+  // Passes 33 -> 32: a11y-link-text became advisory (links-anchor-text scores
+  // the same words).
+  a11y: [98, 32, 1, 0, 12],
+  // Passes 20 -> 19: content-heading-hierarchy became advisory (it repeats
+  // a11y-heading-order). No score moves.
+  // 96 -> 95, passes 19 -> 17: content-text-html-ratio and
+  // content-title-same-as-h1 became advisory.
+  content: [95, 17, 0, 1, 6],
   // 61 -> 63: social-og-image-size now compares declared with real dimensions,
   // and the fixture declares none, so its "missing dimensions" warning became
   // not measured. social-duplicate-og (advisory) is not measured on one page.
   // 63 -> 71: social-og-url-canonical is not applicable without an og:url
   // (social-og-url fails that once), so fails 2 -> 1 and not measured 2 -> 3.
-  social: [71, 4, 2, 1, 3],
-  eeat: [90, 12, 2, 0, 2],
-  url: [100, 14, 0, 0, 0],
-  mobile: [90, 6, 1, 0, 6],
+  // 71 -> 75, a warning to not measured: only an article needs share buttons.
+  social: [75, 4, 1, 1, 4],
+  // 90 -> 100, two warnings to not measured: the fixture is not an article, so
+  // eeat-author-byline and eeat-content-dates ask nothing of it.
+  eeat: [100, 12, 0, 0, 4],
+  // Passes 14 -> 13: url-http-https-duplicate became advisory (it repeats
+  // security-https-redirect). No score moves.
+  url: [100, 13, 0, 0, 0],
+  // 90 -> 100, a warning to not measured: mobile-font-size needs a render.
+  mobile: [100, 6, 0, 0, 7],
   // Not measured 1 -> 2: i18n-hreflang-region (advisory) has no hreflang to read.
   i18n: [100, 12, 0, 0, 2],
   legal: [100, 1, 0, 0, 0],
@@ -151,7 +177,7 @@ const EXPECTED_CATEGORIES: Record<string, [number, number, number, number, numbe
   htmlval: [100, 11, 0, 0, 0],
   geo: [81, 8, 5, 0, 0],
 };
-const EXPECTED_OVERALL = 91;
+const EXPECTED_OVERALL = 93;
 
 describe('scoring baseline', () => {
   beforeEach(() => {

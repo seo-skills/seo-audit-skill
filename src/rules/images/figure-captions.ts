@@ -19,22 +19,19 @@ export const figureCaptionsRule = defineRule({
       });
     }
 
-    const withoutCaptions = figures.filter((f) => !f.hasFigcaption);
-    const emptyFigures = figures.filter((f) => f.imageCount === 0);
+    const withoutCaptions = figures.filter((f) => !f.hasFigcaption && f.imageCount > 0);
+    // A figure may hold a quote, code, a table or a video instead (WHATWG HTML)
+    const withoutImages = figures.filter((f) => f.imageCount === 0);
 
     const issues: string[] = [];
     if (withoutCaptions.length > 0) {
       issues.push(`${withoutCaptions.length} figure(s) missing figcaption`);
     }
-    if (emptyFigures.length > 0) {
-      issues.push(`${emptyFigures.length} figure(s) without images`);
-    }
-
     if (issues.length > 0) {
       return warn('images-figure-captions', issues.join('; '), {
         totalFigures: figures.length,
         withoutCaptions: withoutCaptions.length,
-        emptyFigures: emptyFigures.length,
+        withoutImages: withoutImages.length,
         suggestion:
           'Add figcaption elements to describe figure content for accessibility',
       });

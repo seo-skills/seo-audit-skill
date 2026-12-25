@@ -47,17 +47,13 @@ function hasDescriptiveFilename(
     }
   }
 
-  // Check if filename is too short (excluding extension)
-  const nameWithoutExt = filename.replace(/\.[^.]+$/, '');
-  if (nameWithoutExt.length < 3) {
-    return { isGood: false, issue: 'Filename too short' };
-  }
-
   return { isGood: true };
 }
 
 /**
  * Rule: Check for descriptive image filenames
+ *
+ * A short name is not a vague one: `de.svg` is a flag and `x.svg` a logo.
  */
 export const filenameQualityRule = defineRule({
   id: 'images-filename-quality',

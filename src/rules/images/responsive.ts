@@ -1,4 +1,5 @@
 import type { AuditContext } from '../../types.js';
+import { imageMarkup } from './markup.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 
 /**
@@ -42,28 +43,13 @@ export const responsiveRule = defineRule({
       height?: string;
     }> = [];
 
-    // Find images that could benefit from responsive treatment
+    // An image drawn 300px wide or more gains from a second size. A vector one
+    // needs none, and one with no width written may be an icon.
+    const markup = imageMarkup(context);
     for (const img of images) {
-      // Check if this image is inside a picture element
-      const imgSelector = `picture img[src="${img.src}"]`;
-      const isInPicture = $(imgSelector).length > 0;
-
-      // Check dimensions - larger images benefit more from responsive treatment
       const width = img.width ? parseInt(img.width, 10) : 0;
-      const height = img.height ? parseInt(img.height, 10) : 0;
-      const isLargeImage = (width >= 300 || height >= 300) || (!width && !height);
-
-      // If not responsive and potentially large, flag it
-      const imgElement = $(`img[src="${img.src}"]`);
-      const hasSrcset = imgElement.attr('srcset') !== undefined;
-
-      if (!isInPicture && !hasSrcset && isLargeImage) {
-        nonResponsiveImages.push({
-          src: img.src,
-          width: img.width,
-          height: img.height,
-        });
-      }
+      if (!(width >= 300) || /\.svg(?:$|[?#&])|^data:/i.test(img.src) || markup.get(img.src)?.responsive) continue;
+      nonResponsiveImages.push({ src: img.src, width: img.width, height: img.height });
     }
 
     // If all images are small or responsive, pass

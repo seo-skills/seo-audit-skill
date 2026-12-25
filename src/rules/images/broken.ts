@@ -26,14 +26,15 @@ export const brokenRule = defineRule({
 
     // Limit check to first N images for performance
     const imagesToCheck = images.slice(0, MAX_IMAGES_TO_CHECK);
-    const brokenImages: Array<{ src: string; status: number }> = [];
+    // Kept by place on the page: answers arrive in any order, and a report must not
+    const answers: Array<{ src: string; status: number } | undefined> = [];
 
     await Promise.all(
-      imagesToCheck.map(async (img) => {
+      imagesToCheck.map(async (img, index) => {
         try {
           const status = (await urlServiceFor(context).status(img.src)).status;
           if (status === 404 || status === 410) {
-            brokenImages.push({ src: img.src, status });
+            answers[index] = { src: img.src, status };
           }
         } catch (error) {
           rethrowIfAborted(error, context.signal);
@@ -42,6 +43,7 @@ export const brokenRule = defineRule({
       })
     );
 
+    const brokenImages = answers.filter((answer) => answer !== undefined);
     if (brokenImages.length > 0) {
       return fail(
         'images-broken',

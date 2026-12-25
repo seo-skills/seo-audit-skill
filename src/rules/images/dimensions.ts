@@ -1,9 +1,11 @@
 import type { AuditContext } from '../../types.js';
+import { imageMarkup } from './markup.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 
 /**
  * Rule: Check images have width and height attributes
- * Missing dimensions can cause Cumulative Layout Shift (CLS) issues
+ * Missing dimensions can cause Cumulative Layout Shift (CLS) issues. An image
+ * that its own style positions or sizes (next/image `fill`) moves nothing.
  */
 export const dimensionsRule = defineRule({
   id: 'images-dimensions',
@@ -28,7 +30,9 @@ export const dimensionsRule = defineRule({
       hasHeight: boolean;
     }> = [];
 
+    const markup = imageMarkup(context);
     for (const img of images) {
+      if (markup.get(img.src)?.held) continue;
       const hasWidth = !!img.width && img.width.trim() !== '';
       const hasHeight = !!img.height && img.height.trim() !== '';
 
@@ -66,7 +70,7 @@ export const dimensionsRule = defineRule({
 
     return pass(
       'images-dimensions',
-      `All ${images.length} image(s) have width and height attributes`,
+      `All ${images.length} image(s) have width and height attributes, or a style that holds their place`,
       { totalImages: images.length }
     );
   },

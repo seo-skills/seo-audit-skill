@@ -12,6 +12,8 @@ const GENERIC_ALT_PATTERNS = [
   'pic',
   'graphic',
   'icon',
+  'link',
+  'arrow',
   'logo',
   'banner',
   'untitled',
@@ -30,18 +32,17 @@ const GENERIC_ALT_PATTERNS = [
 ];
 
 /**
- * Minimum length for meaningful alt text
+ * One word this large a part of the alt is stuffing. A long description repeats
+ * "the" or a product name without being one.
  */
-const MIN_ALT_LENGTH = 5;
-
-/**
- * Maximum reasonable alt text length
- */
-const MAX_ALT_LENGTH = 125;
+const STUFFED_SHARE = 1 / 3;
 
 /**
  * Rule: Check alt text quality
- * Warns if alt text is too short, too generic, or has issues
+ * Warns if alt text is generic, a file name, or stuffed with keywords.
+ *
+ * A short alt is often the right one ("Visa", "SMS", a brand of two letters),
+ * and a long one is images-alt-length's finding.
  */
 export const altQualityRule = defineRule({
   id: 'images-alt-quality',
@@ -77,29 +78,9 @@ export const altQualityRule = defineRule({
         continue;
       }
 
-      // Check for very short alt text
-      if (alt.length < MIN_ALT_LENGTH && alt !== '') {
-        issues.push({
-          src: img.src,
-          alt: img.alt,
-          issue: `Alt text too short (${alt.length} chars, minimum ${MIN_ALT_LENGTH})`,
-        });
-        continue;
-      }
-
-      // Check for excessively long alt text
-      if (alt.length > MAX_ALT_LENGTH) {
-        issues.push({
-          src: img.src,
-          alt: img.alt.substring(0, 50) + '...',
-          issue: `Alt text too long (${alt.length} chars, recommended max ${MAX_ALT_LENGTH})`,
-        });
-        continue;
-      }
-
       // Check for generic patterns
       const isGeneric = GENERIC_ALT_PATTERNS.some(
-        (pattern) => alt === pattern || alt.startsWith(pattern + ' ')
+        (pattern) => alt === pattern || new RegExp(`^${pattern.replace(/[.]/g, '\\.')} ?\\d+$`).test(alt)
       );
 
       if (isGeneric) {
@@ -130,7 +111,7 @@ export const altQualityRule = defineRule({
         }
       }
       const maxRepeat = Math.max(...Array.from(wordCounts.values()), 0);
-      if (maxRepeat > 3 && words.length > 5) {
+      if (maxRepeat > 3 && words.length > 5 && maxRepeat / words.length >= STUFFED_SHARE) {
         issues.push({
           src: img.src,
           alt: img.alt,

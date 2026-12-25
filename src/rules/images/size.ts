@@ -1,156 +1,73 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn } from '../define-rule.js';
+import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
+import { urlServiceFor } from '../../net/url-service.js';
+import { rethrowIfAborted } from '../../errors.js';
 
 /**
  * Maximum recommended image size in bytes (200KB)
  */
 const MAX_RECOMMENDED_SIZE_BYTES = 200 * 1024;
 
-/**
- * Patterns that suggest an image might be large
- */
-const LARGE_IMAGE_INDICATORS = [
-  'hero',
-  'banner',
-  'background',
-  'full-width',
-  'fullwidth',
-  'cover',
-  'large',
-  'big',
-  'hd',
-  '4k',
-  '2x',
-  '3x',
-  'retina',
-];
-
-/**
- * Estimate if an image might be oversized based on URL patterns and attributes
- * This is a heuristic since we don't have actual file sizes without fetching
- */
-function estimatePotentiallyOversized(
-  src: string,
-  width?: string,
-  height?: string
-): { isLikelyLarge: boolean; reason: string } {
-  const srcLower = src.toLowerCase();
-
-  // Check for large image indicators in filename
-  for (const indicator of LARGE_IMAGE_INDICATORS) {
-    if (srcLower.includes(indicator)) {
-      return {
-        isLikelyLarge: true,
-        reason: `Filename suggests large image (contains "${indicator}")`,
-      };
-    }
-  }
-
-  // Check dimensions if provided
-  if (width && height) {
-    const w = parseInt(width, 10);
-    const h = parseInt(height, 10);
-
-    if (!isNaN(w) && !isNaN(h)) {
-      // Very large dimensions suggest potentially large file size
-      if (w >= 2000 || h >= 2000) {
-        return {
-          isLikelyLarge: true,
-          reason: `Large dimensions (${w}x${h}px)`,
-        };
-      }
-
-      // Calculate pixel count
-      const pixels = w * h;
-      if (pixels >= 2000000) {
-        // 2 megapixels
-        return {
-          isLikelyLarge: true,
-          reason: `High pixel count (${(pixels / 1000000).toFixed(1)} megapixels)`,
-        };
-      }
-    }
-  }
-
-  // Check for unoptimized patterns
-  if (srcLower.includes('original') || srcLower.includes('raw') || srcLower.includes('uncompressed')) {
-    return {
-      isLikelyLarge: true,
-      reason: 'Filename suggests unoptimized image',
-    };
-  }
-
-  return { isLikelyLarge: false, reason: '' };
-}
+/** The images `images-broken` asks about too, so no request is added */
+const MAX_IMAGES_TO_CHECK = 20;
 
 /**
  * Rule: Check image file sizes aren't excessive
- * Warns if images are estimated to be over 200KB
+ *
+ * Reads the size each image's server states (`Content-Length`) for the first
+ * 20 images of the page, from the same status check images-broken makes. A
+ * name or a width attribute says nothing about bytes: "hero-2x.webp" can be
+ * 30 KB. An image whose size is not stated is not counted either way.
  */
 export const sizeRule = defineRule({
   id: 'images-size',
   name: 'Image File Size',
-  description: 'Checks that images are not excessively large (warns if estimated >200KB)',
+  description: 'Checks that image files are at most 200 KB, by the size their server states',
   category: 'images',
   weight: 10,
-  run: (context: AuditContext) => {
-    const { images } = context;
-
-    if (images.length === 0) {
-      return pass(
-        'images-size',
-        'No images found on page',
-        { imageCount: 0 }
-      );
+  run: async (context: AuditContext) => {
+    const sources = [...new Set(context.images.map((img) => img.src).filter((src) => /^https?:/i.test(src)))];
+    if (sources.length === 0) {
+      return pass('images-size', 'No image files on the page', { imageCount: 0 });
     }
 
-    const potentiallyOversized: Array<{
-      src: string;
-      reason: string;
-      width?: string;
-      height?: string;
-    }> = [];
+    const known: Array<{ src: string; bytes: number }> = [];
+    await Promise.all(
+      context.images.slice(0, MAX_IMAGES_TO_CHECK).map(async ({ src }) => {
+        if (!/^https?:/i.test(src)) return;
+        try {
+          const info = await urlServiceFor(context).status(src);
+          if (info.status === 200 && info.contentLength !== null && !known.some((image) => image.src === src)) {
+            known.push({ src, bytes: info.contentLength });
+          }
+        } catch (error) {
+          rethrowIfAborted(error, context.signal);
+        }
+      })
+    );
 
-    for (const img of images) {
-      const { isLikelyLarge, reason } = estimatePotentiallyOversized(
-        img.src,
-        img.width,
-        img.height
-      );
-
-      if (isLikelyLarge) {
-        potentiallyOversized.push({
-          src: img.src,
-          reason,
-          width: img.width,
-          height: img.height,
-        });
-      }
-    }
-
-    if (potentiallyOversized.length > 0) {
+    const details = {
+      totalImages: sources.length,
+      measuredImages: known.length,
+      maxRecommendedSizeKB: MAX_RECOMMENDED_SIZE_BYTES / 1024,
+    };
+    const oversized = known.filter((image) => image.bytes > MAX_RECOMMENDED_SIZE_BYTES).sort((a, b) => b.bytes - a.bytes || a.src.localeCompare(b.src));
+    if (oversized.length > 0) {
+      const [largest] = oversized;
       return warn(
         'images-size',
-        `Found ${potentiallyOversized.length} potentially oversized image(s) (may exceed 200KB)`,
+        `${oversized.length} image file(s) are over 200 KB; the largest is ${Math.round(largest.bytes / 1024)} KB (${largest.src})`,
         {
-          potentiallyOversizedCount: potentiallyOversized.length,
-          totalImages: images.length,
-          maxRecommendedSizeKB: MAX_RECOMMENDED_SIZE_BYTES / 1024,
-          images: potentiallyOversized.slice(0, 10),
-          suggestion: 'Optimize large images using compression, resizing, or modern formats (WebP/AVIF)',
-          note: 'File sizes are estimated based on image attributes and filenames. Use browser DevTools for actual sizes.',
+          ...details,
+          oversizedCount: oversized.length,
+          images: oversized.slice(0, 10).map(({ src, bytes }) => ({ src, sizeKB: Math.round(bytes / 1024) })),
+          suggestion: 'Compress or resize large images, or serve them as WebP or AVIF',
         }
       );
     }
-
-    return pass(
-      'images-size',
-      `No obviously oversized images detected among ${images.length} image(s)`,
-      {
-        totalImages: images.length,
-        maxRecommendedSizeKB: MAX_RECOMMENDED_SIZE_BYTES / 1024,
-        note: 'This is a heuristic check. Use browser DevTools to verify actual file sizes.',
-      }
-    );
+    if (known.length === 0) {
+      return notMeasured('images-size', 'No image server stated a file size', details, 'could-not-verify');
+    }
+    return pass('images-size', `The ${known.length} image file(s) with a stated size are at most 200 KB`, details);
   },
 });

@@ -1,4 +1,5 @@
 import type { AuditContext } from '../../types.js';
+import { imageMarkup } from './markup.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 
 /**
@@ -42,7 +43,9 @@ export const lazyLoadingRule = defineRule({
       );
     }
 
-    const notLazyLoaded = belowFoldImages.filter((img) => !img.isLazyLoaded);
+    // The header is on the first screen however late it comes in the source
+    const markup = imageMarkup(context);
+    const notLazyLoaded = belowFoldImages.filter((img) => !img.isLazyLoaded && !markup.get(img.src)?.inChrome);
 
     if (notLazyLoaded.length > 0) {
       const percentage = ((notLazyLoaded.length / belowFoldImages.length) * 100).toFixed(1);

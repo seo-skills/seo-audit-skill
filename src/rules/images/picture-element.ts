@@ -28,12 +28,6 @@ export const pictureElementRule = defineRule({
         `${missingFallback.length} picture element(s) missing img fallback`
       );
     }
-    if (noSources.length > 0) {
-      issues.push(
-        `${noSources.length} picture element(s) without source elements`
-      );
-    }
-
     if (missingFallback.length > 0) {
       return fail('images-picture-element', issues.join('; '), {
         totalPictures: pictureElements.length,
@@ -41,15 +35,6 @@ export const pictureElementRule = defineRule({
         noSources: noSources.length,
         suggestion:
           'Every <picture> element must contain an <img> element as fallback for browsers that do not support picture',
-      });
-    }
-
-    if (noSources.length > 0) {
-      return fail('images-picture-element', issues.join('; '), {
-        totalPictures: pictureElements.length,
-        noSources: noSources.length,
-        suggestion:
-          'Add <source> elements inside <picture> to provide alternative image formats',
       });
     }
 
@@ -63,6 +48,8 @@ export const pictureElementRule = defineRule({
       `All ${pictureElements.length} picture element(s) are valid (${withModernFormats.length} use modern formats)`,
       {
         totalPictures: pictureElements.length,
+        // Valid HTML: a <picture> may hold no <source> (WHATWG HTML), and frameworks write it that way
+        noSources: noSources.length,
         withModernFormats: withModernFormats.length,
         avgSourcesPerPicture: (
           pictureElements.reduce((sum, p) => sum + p.sourceCount, 0) /

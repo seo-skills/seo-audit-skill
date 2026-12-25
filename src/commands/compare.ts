@@ -6,6 +6,7 @@ import {
   compareRunProfiles,
   hasMaterialDifference,
 } from '../storage/audits-db/run-profile.js';
+import { describeScoringModelChange, scoringModelChanges } from '../storage/audits-db/scoring-model.js';
 import type { HydratedAudit } from '../storage/types.js';
 import type { RuleChange } from '../storage/index.js';
 
@@ -85,8 +86,18 @@ function renderTrend(domain: string, json: boolean): number {
     return 2;
   }
 
+  // A score that moved because the scoring model changed is not a score that
+  // moved because the site changed, so each change of model is marked.
+  const changes = scoringModelChanges(trend);
+
   if (json) {
-    console.log(JSON.stringify({ domain, trend }, null, 2));
+    const scoringModelChangesJson = changes.map((change) => ({
+      auditId: trend[change.index]!.auditId,
+      date: trend[change.index]!.date,
+      previous: change.previous,
+      current: change.current,
+    }));
+    console.log(JSON.stringify({ domain, trend, scoringModelChanges: scoringModelChangesJson }, null, 2));
     return 0;
   }
 
@@ -94,9 +105,19 @@ function renderTrend(domain: string, json: boolean): number {
   console.log(chalk.bold(`Score history — ${domain}`));
   console.log();
 
+  const changeAt = new Map(changes.map((change) => [change.index, change]));
   let previousScore: number | null = null;
-  for (const point of trend) {
-    const delta = previousScore === null ? null : point.score - previousScore;
+  trend.forEach((point, index) => {
+    const change = changeAt.get(index);
+    if (change) {
+      console.log(
+        chalk.yellow(
+          `  ── scoring model ${describeScoringModelChange(change)}: scores above and below this line are not comparable`
+        )
+      );
+    }
+    // No delta across a change of model: that difference is the model's.
+    const delta = previousScore === null || change ? null : point.score - previousScore;
     const bar = '█'.repeat(Math.max(1, Math.round(point.score / 4)));
     const scoreColor = point.score >= 80 ? chalk.green : point.score >= 60 ? chalk.yellow : chalk.red;
     console.log(
@@ -104,7 +125,7 @@ function renderTrend(domain: string, json: boolean): number {
         `${scoreColor(bar)}${delta === null ? '' : `  ${trendGlyph(delta)} ${formatDelta(delta)}`}`
     );
     previousScore = point.score;
-  }
+  });
   console.log();
   return 0;
 }

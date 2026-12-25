@@ -263,7 +263,7 @@ Older rows written by `audit`, the dashboard or the desktop app can lack `scorin
 
 ## How `compare` reads run profiles
 
-`seomator compare` passes the two audits' `run_json` to `compareRunProfiles()` in `src/storage/audits-db/run-profile.ts`. The dashboard's compare view does not check run profiles.
+`seomator compare` passes the two audits' `run_json` to `compareRunProfiles()` in `src/storage/audits-db/run-profile.ts`. The dashboard's compare view does not check run profiles; it reads only each audit's `scoringVersion`, through `src/storage/audits-db/scoring-model.ts`, to say when the two were scored by different models.
 
 - **No profile.** If either audit has no `run_json`, there is no known difference and the audits count as comparable.
 - **Fields compared.** Every field in the table above except `concurrency` and `timeout`.
@@ -296,6 +296,20 @@ Comparing example.com
 ```
 
 The exit code is 0. Against an audit stored without a scoring version, the JSON output lists `{ "option": "scoring model", "previous": "not recorded", "current": "5", "material": true }`.
+
+**Score history across a model change.** `getScoreTrend()` returns each audit's `scoringVersion` from `run_json` beside `engineVersion`, or null when the row records none (no `run_json`; one written before 7.0.0, or before 5.0.0 by `analyze`; or one that does not parse). `seomator compare <domain> --trend` prints a line where the model changes and no delta across it, and the dashboard's trend chart breaks its line there. A null next to a recorded version counts as a change; two nulls in a row do not, since nothing tells them apart. `compareRunProfiles()` agrees only when both audits have a `run_json`: next to an audit with none (stored before 3.4.0) it finds no difference, since an unknown profile is not a known one, so `seomator compare` can call a pair like-for-like that the trend and the dashboard mark as a model change. With `--json`, `scoringModelChanges` lists each change as `{ auditId, date, previous, current }`, where `auditId` is the first audit scored by the new model:
+
+```text
+$ seomator compare example.com --trend
+
+Score history — example.com
+
+  2026-11-02 10:00   66  █████████████████
+  2026-11-03 10:00   70  ██████████████████  ▲ +4
+  ── scoring model 4 → 5: scores above and below this line are not comparable
+  2026-11-04 10:00   82  █████████████████████
+  2026-11-05 10:00   80  ████████████████████  ▼ -2
+```
 
 ## Project databases (`projects/<domain>/project.db`)
 

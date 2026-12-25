@@ -16,6 +16,7 @@ import { Menu } from '../components/Menu.js';
 import { TrendChart } from '../components/TrendChart.js';
 import { AuditList } from '../components/AuditList.js';
 import { PageError } from '../components/PageError.js';
+import type { DomainSummary } from '../../electron/shared/ipc-types.js';
 import emptyArtLight from '../assets/audit-history-empty-light.webp';
 import emptyArtDark from '../assets/audit-history-empty-dark.webp';
 
@@ -116,10 +117,7 @@ export function HomePage() {
                 { label: 'All sites', hint: `${sites.length}`, checked: domain === null, onSelect: () => selectDomain(null) },
                 ...sites.map((site) => ({
                   label: site.domain,
-                  // Latest score, and its movement when there is a previous audit
-                  hint: `${site.latest.overallScore}${
-                    site.scoreDelta ? ` ${site.scoreDelta > 0 ? '▲' : '▼'}${Math.abs(site.scoreDelta)}` : ''
-                  }`,
+                  hint: siteMenuHint(site),
                   checked: domain === site.domain,
                   onSelect: () => selectDomain(site.domain),
                 })),
@@ -142,6 +140,22 @@ export function HomePage() {
       </section>
     </div>
   );
+}
+
+/**
+ * A site's hint in the Site menu: its latest score and how it moved since the
+ * audit before. Across a change of scoring model the move is not the site's
+ * alone, and the menu has no colour to say so, so it says the model changed
+ * in place of ▲ or ▼. The versions are left to the trend the site opens:
+ * "scoring model not recorded → 4" left a domain three letters wide.
+ */
+export function siteMenuHint(
+  site: Pick<DomainSummary, 'latest' | 'scoreDelta' | 'scoringModelChanged'>
+): string {
+  const score = String(site.latest.overallScore);
+  if (site.scoringModelChanged) return `${score} · scoring model changed`;
+  if (!site.scoreDelta) return score;
+  return `${score} ${site.scoreDelta > 0 ? '▲' : '▼'}${Math.abs(site.scoreDelta)}`;
 }
 
 /**

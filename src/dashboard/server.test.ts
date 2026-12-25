@@ -294,6 +294,8 @@ describe('read endpoints', () => {
   it('returns a trend oldest first', async () => {
     const res = await api('/api/domains/served.test/trend');
     expect(res.json.map((p: { score: number }) => p.score)).toEqual([40, 85]);
+    // The fixtures record no run options, so neither records a scoring model
+    expect(res.json.map((p: { scoringVersion: unknown }) => p.scoringVersion)).toEqual([null, null]);
   });
 
   it('answers no comparison, not a 404, for a domain\'s first audit', async () => {
@@ -308,6 +310,8 @@ describe('read endpoints', () => {
     expect(res.json.scoreDelta).toBe(45);
     expect(res.json.rules.improved.map((c: { ruleId: string }) => c.ruleId)).toEqual(['core-title']);
     expect(res.json.engineChanged).toBe(false);
+    expect(res.json.scoringVersions).toEqual({ previous: null, current: null });
+    expect(res.json.scoringModelChanged).toBe(false);
   });
 
   it('exports in every format with a filename built from the id', async () => {

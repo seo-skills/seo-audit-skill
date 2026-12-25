@@ -9,6 +9,7 @@ import type { AuditsDatabase } from '../storage/audits-db/index.js';
 import type { AuditQueryOptions, DbAudit, HydratedAudit } from '../storage/types.js';
 import { toAuditSummary } from '../storage/audits-db/audits.js';
 import { diffRules } from '../storage/audits-db/rule-diff.js';
+import { scoringModelDiffers, scoringVersionOf, scoringVersionOfStoredRun } from '../storage/audits-db/scoring-model.js';
 import { categories as categoryDefinitions } from '../categories/index.js';
 import { getRuleById } from '../rules/registry.js';
 import { rulePriority } from '../rules/priority.js';
@@ -277,6 +278,7 @@ export function getTrend(db: AuditsDatabase, domain: string, limit = SPARKLINE_P
     score: p.score,
     date: p.date.toISOString(),
     engineVersion: p.engineVersion,
+    scoringVersion: p.scoringVersion,
   }));
 }
 
@@ -300,7 +302,9 @@ export function listDomains(db: AuditsDatabase): DomainSummary[] {
     SELECT r.*,
       (SELECT score_delta FROM audit_comparisons c WHERE c.current_audit_id = r.id ORDER BY c.id DESC LIMIT 1) AS score_delta,
       (SELECT new_issues_count FROM audit_comparisons c WHERE c.current_audit_id = r.id ORDER BY c.id DESC LIMIT 1) AS regressed_rules,
-      (SELECT fixed_issues_count FROM audit_comparisons c WHERE c.current_audit_id = r.id ORDER BY c.id DESC LIMIT 1) AS improved_rules
+      (SELECT fixed_issues_count FROM audit_comparisons c WHERE c.current_audit_id = r.id ORDER BY c.id DESC LIMIT 1) AS improved_rules,
+      (SELECT p.run_json FROM audit_comparisons c JOIN audits p ON p.id = c.previous_audit_id
+        WHERE c.current_audit_id = r.id ORDER BY c.id DESC LIMIT 1) AS previous_run_json
     FROM ranked r
     WHERE rn = 1
     ORDER BY started_at DESC, id DESC
@@ -312,6 +316,7 @@ export function listDomains(db: AuditsDatabase): DomainSummary[] {
       score_delta: number | null;
       regressed_rules: number | null;
       improved_rules: number | null;
+      previous_run_json: string | null;
     }
   >;
 
@@ -337,15 +342,26 @@ export function listDomains(db: AuditsDatabase): DomainSummary[] {
     else sparklines.set(row.domain, [row.overall_score]);
   }
 
-  return latestRows.map((row) => ({
-    domain: row.domain,
-    auditCount: row.audit_count,
-    latest: toAuditSummaryDto(toAuditSummary(row)),
-    scoreDelta: row.score_delta,
-    regressedRules: row.regressed_rules,
-    improvedRules: row.improved_rules,
-    sparkline: sparklines.get(row.domain) ?? [],
-  }));
+  return latestRows.map((row) => {
+    // The models behind the stored delta: a delta across a new model is not
+    // the site's alone, and the Site menu must not show it as a rise or fall
+    const scoringVersions =
+      row.score_delta === null
+        ? null
+        : { previous: scoringVersionOfStoredRun(row.previous_run_json), current: scoringVersionOfStoredRun(row.run_json) };
+    return {
+      domain: row.domain,
+      auditCount: row.audit_count,
+      latest: toAuditSummaryDto(toAuditSummary(row)),
+      scoreDelta: row.score_delta,
+      scoringVersions,
+      scoringModelChanged:
+        scoringVersions !== null && scoringModelDiffers(scoringVersions.previous, scoringVersions.current),
+      regressedRules: row.regressed_rules,
+      improvedRules: row.improved_rules,
+      sparkline: sparklines.get(row.domain) ?? [],
+    };
+  });
 }
 
 /**
@@ -368,12 +384,16 @@ export function compareStored(
   const comparison = db.buildComparison(current.id, previous.id);
   if (!comparison) return null;
 
+  const scoringVersions = { previous: scoringVersionOf(previous.run), current: scoringVersionOf(current.run) };
+
   return {
     current: summaryOf(current),
     previous: summaryOf(previous),
     scoreDelta: comparison.scoreDelta,
     categoryDeltas: comparison.categoryDeltas,
     engineChanged: comparison.engineChanged,
+    scoringVersions,
+    scoringModelChanged: scoringModelDiffers(scoringVersions.previous, scoringVersions.current),
     rules: diffRules(db.getAllResults(previous.id), db.getAllResults(current.id)),
   };
 }

@@ -7,6 +7,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Score histories and comparisons say when the scoring model changed.** A
+  new scoring model moves scores and verdicts without the site changing.
+  `seomator compare --trend` prints a line where the model changes, naming
+  both versions ("scoring model 4 → 5"), and shows no delta across it; with
+  `--json` each point carries `scoringVersion` and `scoringModelChanges` lists
+  where it changes. In the dashboard and the desktop app the trend line breaks
+  at each change, under a dashed rule naming both models; the compare page
+  says "Different scoring models" with both versions and greys out the score
+  and category deltas, as does the audit page's "Since" line. The History
+  Site menu says "scoring model changed" in place of ▲ or ▼. An audit stored
+  before the model was recorded, before 7.0.0 (before 5.0.0 for `analyze`),
+  reads "not recorded", never a guessed number. The trend API
+  (`/api/domains/:domain/trend`, `getTrend()`) adds `scoringVersion` per
+  point; the compare API and the domain summaries (`/api/domains`,
+  `listDomains()`) add `scoringVersions` and `scoringModelChanged`.
+
+### Fixed
+
+- **The History trend chart fills its panel and its labels stay readable on a
+  narrow window.** It drew in a fixed 600px space, so on a wide window it sat
+  in the middle of its panel, and at phone width its labels shrank to about
+  5px. It now draws at the width it is shown.
+- **The compare page says when there is nothing to compare.** For the only
+  audit of a site, "Compare with previous" opened a page that said
+  "Comparing…" for as long as it stayed open, in the dashboard and the
+  desktop app. It now says "Nothing to compare yet"; in the desktop app, an
+  audit to compare against that is no longer stored says to choose another.
+
 ## [8.1.1] - 2026-12-20
 
 ### Changed

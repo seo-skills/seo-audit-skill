@@ -101,7 +101,7 @@ export function NumbersNote({
         <li>
           <b className="font-medium text-[var(--color-text)]">Not measured and advisory.</b> Reported, never scored.
           Engine {engineVersion ?? 'unknown'}
-          {run?.scoringVersion !== undefined && `, scoring version ${run.scoringVersion}`}.
+          {run?.scoringVersion !== undefined && `, scoring model ${run.scoringVersion}`}.
         </li>
       </ul>
     </section>

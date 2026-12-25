@@ -263,7 +263,8 @@ export function saveAuditToDatabase(result: AuditResult, options: SaveAuditOptio
 export const MAX_EXTRAS_SECTION_BYTES = 1024 * 1024;
 
 /**
- * The coverage notes a crawl adds to its counts: redirect loops, redirects
+ * The coverage notes a crawl adds to its counts: redirected URLs and error
+ * pages, URLs past the page limit, redirect loops, redirects
  * off the host, URLs robots.txt kept out, link forms checked, a robots.txt
  * that could not be read, pages whose render did not finish, and final URLs.
  * Every URL is stored without credentials.
@@ -271,6 +272,9 @@ export const MAX_EXTRAS_SECTION_BYTES = 1024 * 1024;
 function storedCoverageDetail(coverage: AuditResult['coverage']): Record<string, unknown> | undefined {
   if (!coverage) return undefined;
   const detail: Record<string, unknown> = {};
+  if (coverage.redirected) detail['redirected'] = coverage.redirected;
+  if (coverage.errorResponses) detail['errorResponses'] = coverage.errorResponses;
+  if (coverage.pageLimit) detail['pageLimit'] = coverage.pageLimit;
   if (coverage.loops) detail['loops'] = coverage.loops;
   if (coverage.offHost) {
     detail['offHost'] = coverage.offHost;

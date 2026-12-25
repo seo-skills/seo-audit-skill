@@ -366,6 +366,8 @@ export interface CrawlReport {
   rateLimitedHosts: Array<{ host: string; pages: number; lastRetryAfterS: number | null }>;
   /** Queued pages never requested: their host was given up, or the time limit hit */
   notFetched: string[];
+  /** URLs found and never requested because the crawl had reached `maxPages`; 0 when it had not */
+  pastLimit?: number;
   /** Hosts given up after repeated failures */
   abandonedHosts: string[];
   /** The Crawl-delay honoured, when one applied */
@@ -539,6 +541,7 @@ export class Crawler {
       rateLimitedPages: [],
       rateLimitedHosts: [],
       notFetched: [],
+      pastLimit: 0,
       abandonedHosts: [],
       crawlDelay: null,
       stoppedByDeadline: false,
@@ -798,11 +801,13 @@ export class Crawler {
     const offHost = this.results.filter((page) => page.offHost);
     this.report.offHost = offHost.length;
     this.report.offHostSample = offHost.slice(0, OFF_HOST_SAMPLE).map((page) => stripUserinfo(page.url));
-    for (const url of [...this.queue, ...this.annotated.filter((entry) => !this.visited.has(entry.key)).map((entry) => entry.form)]) {
+    const left = [...this.queue, ...this.annotated.filter((entry) => !this.visited.has(entry.key)).map((entry) => entry.form)];
+    for (const url of left) {
       if (this.report.stoppedByDeadline || this.report.stoppedByMemory || this.hosts.get(this.hostOf(url))?.abandoned) {
         this.report.notFetched.push(url);
       }
     }
+    if (this.results.length >= this.options.maxPages) this.report.pastLimit = left.length;
     this.queue = [];
     this.annotated = [];
     // Coverage is measured against what the crawl would have fetched: no more

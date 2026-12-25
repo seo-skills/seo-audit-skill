@@ -6,7 +6,8 @@ import { MAX_SITEMAP_CHECKS } from '../crawler/sitemap-checks.js';
  * say about its coverage. One wording for every report, so the console, the
  * markdown and the agent report never disagree about coverage.
  *
- * Loops, redirects off the host, URLs robots.txt kept out, other linked forms of a page checked,
+ * What the crawl spent its page limit on (redirects and error pages count) and
+ * what the limit left out, loops, redirects off the host, URLs robots.txt kept out, other linked forms of a page checked,
  * sitemap URLs checked, pages whose browser render did not finish and a
  * robots.txt that could not be read are said even
  * when every page was measured: each changes what the score covers.
@@ -21,6 +22,11 @@ export function coverageLine(result: AuditResult): string | null {
     if (coverage.failed) parts.push(`${coverage.failed} failed to load`);
     if (coverage.notFetched) parts.push(`${coverage.notFetched} not fetched`);
   }
+  if (coverage.redirected || coverage.errorResponses) parts.push(answersClause(coverage));
+  if (coverage.pageLimit) {
+    const { limit, notCrawled } = coverage.pageLimit;
+    parts.push(`Page limit: stopped at ${count(limit)} URLs (max_pages); ${count(notCrawled)} more found and not crawled`);
+  }
   if (coverage.loops) parts.push(`Redirect loops: ${coverage.loops}`);
   if (coverage.offHost) {
     parts.push(`Off-site redirects: ${coverage.offHost} linked ${coverage.offHost === 1 ? 'URL' : 'URLs'} not scored`);
@@ -33,6 +39,17 @@ export function coverageLine(result: AuditResult): string | null {
   if (coverage.notRendered) parts.push(renderClause(coverage));
   if (coverage.robotsTxtProblem) parts.push(robotsProblemClause(coverage.robotsTxtProblem, Boolean(coverage.attempted)));
   return parts.length > 0 ? parts.join(' · ') : null;
+}
+
+/** "Of 5,000 URLs: 4,500 pages, 250 redirected to a page, 250 answered 4xx or 5xx" */
+function answersClause(coverage: AuditCoverage): string {
+  const measured = coverage.measured ?? 0;
+  const { redirected = 0, errorResponses = 0 } = coverage;
+  const pages = measured - redirected - errorResponses;
+  const what = [`${count(pages)} ${pages === 1 ? 'page' : 'pages'}`];
+  if (redirected) what.push(`${count(redirected)} redirected to a page`);
+  if (errorResponses) what.push(`${count(errorResponses)} answered 4xx or 5xx`);
+  return `Of ${count(measured)} ${measured === 1 ? 'URL' : 'URLs'}: ${what.join(', ')}`;
 }
 
 /**

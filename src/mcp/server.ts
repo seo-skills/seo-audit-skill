@@ -169,6 +169,9 @@ function summarize(outcome: RunOutcome) {
         rateLimited: result.coverage.rateLimited ?? 0,
         failed: result.coverage.failed ?? 0,
         notFetched: result.coverage.notFetched ?? 0,
+        ...(result.coverage.redirected && { redirected: result.coverage.redirected }),
+        ...(result.coverage.errorResponses && { errorResponses: result.coverage.errorResponses }),
+        ...(result.coverage.pageLimit && { pageLimit: result.coverage.pageLimit }),
         // Why queued pages were not fetched, when the crawl was cut short
         ...(crawlStop(result, 'stoppedByDeadline') && { stoppedByDeadline: true }),
         ...(crawlStop(result, 'stoppedByMemory') && { stoppedByMemory: true }),

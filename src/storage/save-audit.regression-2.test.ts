@@ -77,6 +77,21 @@ describe('a stored crawl', () => {
   });
 });
 
+describe('a stored crawl that reached its page limit', () => {
+  it('says so, and what the limit was spent on, as the live one does', () => {
+    const live = crawl('completed', {
+      attempted: 5000, measured: 5000, rateLimited: 0, failed: 0, notFetched: 0,
+      redirected: 250, errorResponses: 250, pageLimit: { limit: 5000, notCrawled: 512 },
+    });
+    const stored = storedCopy(live);
+    expect(coverageLine(stored)).toBe(coverageLine(live));
+    expect(coverageLine(stored)).toBe(
+      'Of 5,000 URLs: 4,500 pages, 250 redirected to a page, 250 answered 4xx or 5xx · ' +
+        'Page limit: stopped at 5,000 URLs (max_pages); 512 more found and not crawled'
+    );
+  });
+});
+
 describe('a stored single-page audit', () => {
   it('has no completion state, as the live one has none', () => {
     const { completionState: _state, ...single } = crawl('completed', {});

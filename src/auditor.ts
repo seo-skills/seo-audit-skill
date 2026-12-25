@@ -1178,6 +1178,8 @@ export class Auditor {
       rateLimited: report.rateLimitedPages.length,
       failed,
       notFetched: report.notFetched.length,
+      ...answerCounts(onSite),
+      ...((report.pastLimit ?? 0) > 0 && { pageLimit: { limit: maxPages, notCrawled: report.pastLimit! } }),
       ...((report.loops ?? 0) > 0 && { loops: report.loops }),
       ...((report.offHost ?? 0) > 0 && { offHost: report.offHost, offHostSample: report.offHostSample ?? [] }),
       ...((report.robotsBlocked ?? 0) > 0 && {
@@ -1847,6 +1849,18 @@ function crawlPhases(phases: Partial<CrawlPhases>): CrawlPhases {
  * The coverage clause for a robots.txt that could not be read: the crawl went
  * ahead as if there were none, and the robots checks are not measured
  */
+/** How many measured URLs were redirected to a page, and how many answered with an error; absent when none */
+function answerCounts(pages: CrawledPage[]): Pick<AuditCoverage, 'redirected' | 'errorResponses'> {
+  let redirected = 0;
+  let errorResponses = 0;
+  for (const { error, redirectLoop, context } of pages) {
+    if (error || redirectLoop) continue;
+    if (context.statusCode >= 400) errorResponses++;
+    else if ((context.redirectChain?.length ?? 0) > 1) redirected++;
+  }
+  return { ...(redirected > 0 && { redirected }), ...(errorResponses > 0 && { errorResponses }) };
+}
+
 function robotsCoverage(robots: RobotsSnapshot | undefined): Pick<AuditCoverage, 'robotsTxtProblem'> {
   if (robots?.outcome !== 'error') return {};
   return { robotsTxtProblem: { url: stripUserinfo(robots.url), problem: robots.problem ?? `HTTP ${robots.status}` } };

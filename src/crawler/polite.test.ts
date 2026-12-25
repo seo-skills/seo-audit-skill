@@ -240,7 +240,37 @@ describe('page limit', () => {
     const pages = await crawler.crawl(`${base}/`);
     expect(pages.length).toBe(3);
     expect(crawler.getReport().notFetched).toEqual([]);
+    expect(crawler.getReport().pastLimit).toBe(8);
   }, 15000);
+
+  it('says what the limit was spent on: pages, redirects and error pages, and what it left out', async () => {
+    const { Auditor } = await import('../auditor.js');
+    const { coverageLine } = await import('../reporters/coverage-line.js');
+    const base = await serve((req, res) => {
+      const n = Number(req.url?.match(/^\/p(\d+)/)?.[1] ?? 0);
+      if (req.url === '/' || req.url === '/landing' || n > 4) {
+        res.writeHead(200, { 'content-type': 'text/html' });
+        return void res.end(html(req.url === '/' ? links(10) : 'leaf'));
+      }
+      if (n === 1 || n === 2) return void res.writeHead(301, { location: '/landing' }).end();
+      res.writeHead(404, { 'content-type': 'text/html' });
+      res.end('gone');
+    });
+    const run = (max: number) => new Auditor({ measureCwv: false, categories: ['core'], checkSitemapUrls: false }).auditWithCrawl(`${base}/`, max, 1);
+    const limited = await run(7);
+    expect(limited.coverage).toMatchObject({ attempted: 7, measured: 7, notFetched: 0, redirected: 2, pageLimit: { limit: 7 } });
+    const { redirected = 0, errorResponses = 0, pageLimit } = limited.coverage!;
+    expect(limited.completionState).toBe('completed');
+    expect(coverageLine(limited)).toBe(
+      `Of 7 URLs: ${7 - redirected - errorResponses} pages, 2 redirected to a page, ${errorResponses} answered 4xx or 5xx · ` +
+        `Page limit: stopped at 7 URLs (max_pages); ${pageLimit!.notCrawled} more found and not crawled`
+    );
+    // Every URL found is either crawled or counted
+    expect(limited.crawledPages + pageLimit!.notCrawled).toBe(11);
+    const whole = await run(50);
+    expect(whole.crawledPages).toBe(11);
+    expect(whole.coverage!.pageLimit).toBeUndefined();
+  }, 30000);
 
   it('reports an audit that reached its page limit as complete, with full coverage', async () => {
     const { vi } = await import('vitest');

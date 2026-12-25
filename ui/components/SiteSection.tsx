@@ -55,6 +55,12 @@ export function SiteSection({ result }: { result: AuditResult }) {
   const coverage = result.coverage;
   const crawlNotes = [
     crawl?.startUrlWarning && `The ${crawl.startUrlWarning}.`,
+    coverage?.redirected || coverage?.errorResponses
+      ? `Of ${(coverage.measured ?? 0).toLocaleString('en-US')} URLs, ${(coverage.redirected ?? 0).toLocaleString('en-US')} redirected to a page and ${(coverage.errorResponses ?? 0).toLocaleString('en-US')} answered 4xx or 5xx.`
+      : null,
+    coverage?.pageLimit
+      ? `The crawl stopped at its limit of ${coverage.pageLimit.limit.toLocaleString('en-US')} URLs; ${coverage.pageLimit.notCrawled.toLocaleString('en-US')} more were found and not crawled.`
+      : null,
     coverage?.loops ? `${coverage.loops} URL${coverage.loops === 1 ? ' redirects' : 's redirect'} in a loop; only the loop was scored.` : null,
     coverage?.offHost
       ? `${coverage.offHost} linked URL${coverage.offHost === 1 ? ' redirects' : 's redirect'} to another site; ${coverage.offHost === 1 ? 'that page was' : 'those pages were'} not scored.`

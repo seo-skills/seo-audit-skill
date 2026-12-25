@@ -1296,6 +1296,8 @@ export interface PageSnapshot {
  * numbers measured on each page, passing or not. `--include-passed` lists the
  * passing checks again. `extras.crawl.phases` gained
  * `pageRules`, the time the per-page rules took while the crawl ran.
+ * `coverage.redirected`, `coverage.errorResponses` and `coverage.pageLimit`
+ * say what a crawl spent its `max_pages` on and what it left out.
  */
 export const AUDIT_SCHEMA_VERSION = 10;
 
@@ -1373,6 +1375,21 @@ export interface AuditCoverage {
   failed?: number;
   /** Queued pages never requested: a host was given up, or the time limit hit */
   notFetched?: number;
+  /**
+   * URLs of `measured` that were redirected to the page scored for them, and
+   * URLs of `measured` whose last answer was a 4xx or 5xx (redirected there or
+   * not). Each uses one of the crawl's `max_pages`, so a crawl limited to
+   * 5,000 reads fewer pages than that when some of its URLs are these.
+   */
+  redirected?: number;
+  errorResponses?: number;
+  /**
+   * Set when the crawl stopped because it had requested `max_pages` URLs:
+   * that limit, and how many URLs it had found by then and never requested.
+   * There may be more behind those. Not a gap: the crawl did what it was
+   * asked, so they are not in `attempted` or `notFetched`.
+   */
+  pageLimit?: { limit: number; notCrawled: number };
   /**
    * URLs that redirect in a loop: fetched, with no page to audit. Counted in
    * `attempted` and not in `measured`, as a page that failed to load is.

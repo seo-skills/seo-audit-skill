@@ -447,6 +447,12 @@ function storedCoverageDetail(value: unknown): Partial<AuditCoverage> {
   if (!value || typeof value !== 'object') return {};
   const stored = value as Record<string, unknown>;
   const detail: Partial<AuditCoverage> = {};
+  if (typeof stored['redirected'] === 'number') detail.redirected = stored['redirected'];
+  if (typeof stored['errorResponses'] === 'number') detail.errorResponses = stored['errorResponses'];
+  const pageLimit = stored['pageLimit'] as { limit?: unknown; notCrawled?: unknown } | undefined;
+  if (pageLimit && typeof pageLimit.limit === 'number' && typeof pageLimit.notCrawled === 'number') {
+    detail.pageLimit = { limit: pageLimit.limit, notCrawled: pageLimit.notCrawled };
+  }
   if (typeof stored['loops'] === 'number') detail.loops = stored['loops'];
   if (typeof stored['offHost'] === 'number') {
     detail.offHost = stored['offHost'];

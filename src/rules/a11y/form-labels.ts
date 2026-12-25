@@ -14,6 +14,10 @@ interface UnlabeledInput {
   placeholder?: string;
 }
 
+/** A field nobody is shown, such as a trap for spam bots, needs no name */
+const isHiddenField = ($el: ReturnType<AuditContext['$']>): boolean =>
+  $el.closest('[hidden], [inert], [aria-hidden="true"]').length > 0;
+
 /**
  * Rule: Form Labels
  *
@@ -45,7 +49,7 @@ export const formLabelsRule = defineRule({
       const $el = $(el);
       labeledCount.total++;
 
-      if (!hasLabel($, $el)) {
+      if (!isHiddenField($el) && !hasLabel($, $el)) {
         unlabeledInputs.push({
           type: $el.attr('type') || 'text',
           name: $el.attr('name'),
@@ -60,7 +64,7 @@ export const formLabelsRule = defineRule({
       const $el = $(el);
       labeledCount.total++;
 
-      if (!hasLabel($, $el)) {
+      if (!isHiddenField($el) && !hasLabel($, $el)) {
         unlabeledInputs.push({
           type: 'select',
           name: $el.attr('name'),
@@ -74,7 +78,7 @@ export const formLabelsRule = defineRule({
       const $el = $(el);
       labeledCount.total++;
 
-      if (!hasLabel($, $el)) {
+      if (!isHiddenField($el) && !hasLabel($, $el)) {
         unlabeledInputs.push({
           type: 'textarea',
           name: $el.attr('name'),

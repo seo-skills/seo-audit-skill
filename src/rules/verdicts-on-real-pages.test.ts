@@ -55,6 +55,9 @@ const MARKUP: Case[] = [
   ['eeat-about-page', 'no about page', doc('<a href="/tr/fiyatlar">Fiyatlar</a>'), 'warn'],
   ['eeat-affiliate-disclosure', 'a ref parameter that names the source site', doc('<a href="https://partner.example/?ref=example.com">Partner</a>'), 'pass'],
   ['eeat-affiliate-disclosure', 'a ref parameter that names a partner', doc('<a href="https://shop.example/?ref=jane42">Shop</a>'), 'warn'],
+  ['a11y-aria-hidden-focusable', 'a closed panel that is inert', doc('<div aria-hidden="true" inert><a href="/a">A</a></div>'), 'pass'],
+  ['a11y-aria-hidden-focusable', 'a closed panel that still takes focus', doc('<div aria-hidden="true"><a href="/a">A</a></div>'), 'fail'],
+  ['a11y-form-labels', 'a hidden trap for spam bots', doc('<form><input hidden aria-hidden="true" name="website"><label>Name <input name="n"></label></form>'), 'pass'],
   // Images
   ['images-alt-quality', 'a short brand name', doc('<img src="/v.svg" alt="Visa">'), 'pass'],
   ['images-alt-quality', 'a long description that repeats "the"', doc('<img src="/v.webp" alt="The editor with the title, the text and the button of the banner, open on the settings page of a demo workspace">'), 'pass'],

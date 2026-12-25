@@ -310,7 +310,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     a muted clip without controls, and does not measure an embedded player;
     `a11y-heading-order` lets a menu heading come before the H1;
     `a11y-table-headers` asks for `scope` only when rows and columns both have
-    headers, and leaves captions to `a11y-table-caption`.
+    headers, and leaves captions to `a11y-table-caption`;
+    `a11y-aria-hidden-focusable` and `a11y-form-labels` skip `inert` and
+    `hidden` content, which takes no focus.
   - *Images:* `images-size` reads the size the server states instead of
     guessing it from the file name; `images-responsive` missed the `srcset` of
     every image with a relative `src`; `images-dimensions` accepts an image its

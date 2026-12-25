@@ -37,6 +37,8 @@ export const ariaHiddenFocusableRule = defineRule({
       // so only count descendants that remain reachable.
       const focusable = $el.find(NATIVELY_FOCUSABLE).filter((__, child) => {
         const tabindex = $(child).attr('tabindex');
+        // Nothing inside an inert or hidden element, and no disabled control, takes focus
+        if ($(child).attr('disabled') !== undefined || $(child).closest('[inert], [hidden]').length > 0) return false;
         return tabindex === undefined || Number(tabindex) >= 0;
       });
 

@@ -16,6 +16,7 @@ import { join } from 'node:path';
 import { Crawler, type PageRenderResult } from './crawler.js';
 import { Auditor } from '../auditor.js';
 import type { RuleResult } from '../types.js';
+import { allResults } from '../test-results.js';
 import '../rules/loader.js';
 
 interface Route {
@@ -136,7 +137,7 @@ describe('hreflang and rel=next/prev targets', () => {
 
     const result = await new Auditor({ measureCwv: false, externalLinks: { enabled: false } }).auditWithCrawl(`${base}/`, 10, 2);
     expect(result.crawledPages).toBe(4);
-    const all: RuleResult[] = result.categoryResults.flatMap((c) => c.results);
+    const all: RuleResult[] = allResults(result);
     const isolated = all.find(
       (r) => r.ruleId === 'crawl-pagination-isolated' && r.details?.['pageUrl'] === `${base}/list?page=2`
     );
@@ -173,7 +174,7 @@ describe('hreflang and rel=next/prev targets', () => {
 
     // Home, /x and /de: /fr is found but there is no slot left for it
     const result = await new Auditor({ measureCwv: false, externalLinks: { enabled: false } }).auditWithCrawl(`${base}/`, 3, 1);
-    const all: RuleResult[] = result.categoryResults.flatMap((c) => c.results);
+    const all: RuleResult[] = allResults(result);
     const onHome = (ruleId: string) => all.find((r) => r.ruleId === ruleId && r.details?.['pageUrl'] === `${base}/`);
     expect(onHome('crawl-hreflang-to-noindex')?.details).toMatchObject({ hreflangCount: 3, targetsCrawled: 2, uncheckedTargets: 1 });
     expect(onHome('crawl-hreflang-reciprocity')?.details).toMatchObject({ hreflangCount: 3, targetsCrawled: 2 });

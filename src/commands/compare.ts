@@ -1,7 +1,7 @@
 import chalk from 'chalk';
 import { emitCommandError } from './machine-error.js';
 import Table from 'cli-table3';
-import { getAuditsDatabase, closeAuditsDatabase, domainOf, diffRules } from '../storage/index.js';
+import { getAuditsDatabase, closeAuditsDatabase, domainOf, diffRuleSummaries } from '../storage/index.js';
 import {
   compareRunProfiles,
   hasMaterialDifference,
@@ -205,9 +205,9 @@ export async function runCompare(
     // Reads only: a comparison is computed on demand here and stored once,
     // by the save path, when the audit is written.
     const comparison = db.buildComparison(current.id, previous.id);
-    const { regressed, improved, added, removed } = diffRules(
-      db.getAllResults(previous.id),
-      db.getAllResults(current.id)
+    const { regressed, improved, added, removed } = diffRuleSummaries(
+      db.getRuleSummaries(previous.id),
+      db.getRuleSummaries(current.id)
     );
     const scoreDelta = current.overallScore - previous.overallScore;
     const engineChanged = comparison?.engineChanged ?? false;

@@ -13,54 +13,19 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import * as http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
-import { createRequire } from 'node:module';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
-import { build } from 'tsup';
-import type { Plugin } from 'esbuild';
+import { join } from 'node:path';
+import { bundleCli } from '../test-bundle.js';
 
-const root = resolve(__dirname, '../..');
 let bundleDir: string;
 let work: string;
 let server: http.Server;
 let base: string;
 
-/** `import x from 'pkg/file.woff2?inline'` as a data URL, as the CLI build reads it */
-const inlineAssets: Plugin = {
-  name: 'inline-assets',
-  setup(esbuild) {
-    const require = createRequire(join(root, 'package.json'));
-    esbuild.onResolve({ filter: /\?inline$/ }, (args) => ({
-      path: require.resolve(args.path.replace(/\?inline$/, ''), { paths: [args.resolveDir] }),
-      namespace: 'inline-asset',
-    }));
-    esbuild.onLoad({ filter: /.*/, namespace: 'inline-asset' }, (args) => ({
-      contents: `export default ${JSON.stringify(`data:font/woff2;base64,${readFileSync(args.path).toString('base64')}`)};`,
-      loader: 'js',
-    }));
-  },
-};
-
 beforeAll(async () => {
-  const cache = join(root, 'node_modules', '.cache');
-  mkdirSync(cache, { recursive: true });
-  bundleDir = mkdtempSync(join(cache, 'seomator-small-heap-'));
-  // Read as ES modules, as the package's own folder is: nothing under
-  // node_modules inherits its "type", and Node before 22.7 does not guess
-  writeFileSync(join(bundleDir, 'package.json'), '{"type":"module"}');
+  bundleDir = await bundleCli('seomator-small-heap-');
   work = mkdtempSync(join(tmpdir(), 'seomator-small-heap-'));
-  await build({
-    config: false,
-    silent: true,
-    entry: { cli: join(root, 'src/cli.ts') },
-    format: ['esm'],
-    platform: 'node',
-    outDir: bundleDir,
-    dts: false,
-    clean: false,
-    esbuildPlugins: [inlineAssets],
-  });
 
   const words = 'Plain words on a small page of the test site, unique to it by its number. '.repeat(40);
   server = http.createServer((req, res) => {

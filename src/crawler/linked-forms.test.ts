@@ -16,6 +16,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Auditor } from '../auditor.js';
 import type { AuditResult, RuleResult } from '../types.js';
+import { allResults } from '../test-results.js';
 import '../rules/loader.js';
 
 /** One fixture route: a page with links, or a bare status with a Location */
@@ -115,7 +116,7 @@ function crawl(maxPages = 10, concurrency = 2, rendered?: string[]): Promise<Aud
   }).auditWithCrawl(`${base}/`, maxPages, concurrency);
 }
 
-const all = (result: AuditResult): RuleResult[] => result.categoryResults.flatMap((c) => c.results);
+const all = (result: AuditResult): RuleResult[] => allResults(result);
 const onPage = (result: AuditResult, ruleId: string, url: string) =>
   all(result).find((r) => r.ruleId === ruleId && r.details?.['pageUrl'] === url);
 /**

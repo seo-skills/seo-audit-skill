@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Auditor } from '../auditor.js';
 import type { AuditResult, RuleResult } from '../types.js';
 import { closeBrowser, initBrowser } from './playwright-fetcher.js';
+import { allResults } from '../test-results.js';
 
 /**
  * A real browser on pages that never let a render finish. Before the render
@@ -70,7 +71,7 @@ function browsersLeft(): string[] {
 
 /** One rule's result on each page, by path */
 function byPath(result: AuditResult, ruleId: string): Record<string, RuleResult> {
-  const results = result.categoryResults.flatMap((category) => category.results).filter((r) => r.ruleId === ruleId);
+  const results = allResults(result).filter((r) => r.ruleId === ruleId);
   return Object.fromEntries(results.map((r) => [new URL(r.details?.['pageUrl'] as string).pathname, r]));
 }
 

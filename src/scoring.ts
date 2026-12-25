@@ -4,9 +4,13 @@ import type {
   CategoryDefinition,
   AuditResult,
   PageSnapshot,
-  AuditRunOptions, AuditCoverage } from './types.js';
+  AuditRunOptions,
+  AuditCoverage,
+  RuleTally,
+} from './types.js';
 import { AUDIT_SCHEMA_VERSION } from './types.js';
 import { countsTowardScore, isNotMeasured } from './rules/define-rule.js';
+import { isListed, tallyResults } from './rule-tally.js';
 
 /**
  * Score values for each rule status
@@ -172,6 +176,53 @@ export function calculateOverallScore(
 
   // Return weighted average, rounded to nearest integer
   return Math.round(totalWeightedScore / totalWeight);
+}
+
+/**
+ * A category's result from its rules' counts, the arithmetic of
+ * {@link calculateCategoryScore} over counts instead of results: every page's
+ * result is worth its status times its rule's weight, an advisory rule's
+ * nothing, and a check that took no reading nothing.
+ *
+ * @param results - The results listed page by page (no passes)
+ */
+export function categoryFromTallies(
+  categoryId: string,
+  rules: RuleTally[],
+  results: RuleResult[] = []
+): CategoryResult & { rules: RuleTally[] } {
+  let total = 0;
+  let weight = 0;
+  const counts = { passCount: 0, warnCount: 0, failCount: 0, notMeasuredCount: 0, advisoryCount: 0 };
+  for (const rule of rules) {
+    const measured = rule.passed + rule.warned + rule.failed;
+    counts.notMeasuredCount += rule.notMeasured;
+    if (rule.advisory) {
+      counts.advisoryCount += measured;
+      continue;
+    }
+    counts.passCount += rule.passed;
+    counts.warnCount += rule.warned;
+    counts.failCount += rule.failed;
+    total += rule.weight * (STATUS_SCORES.pass * rule.passed + STATUS_SCORES.warn * rule.warned);
+    weight += rule.weight * measured;
+  }
+  const { advisoryCount, ...scored } = counts;
+  return {
+    categoryId,
+    score: weight === 0 ? 0 : Math.round(total / weight),
+    ...scored,
+    ...(advisoryCount > 0 && { advisoryCount }),
+    rules,
+    results,
+  };
+}
+
+/** A category as an audit reports it: passes counted per rule, the rest listed */
+export function withoutPasses(category: CategoryResult): CategoryResult {
+  if (category.rules) return category;
+  const { results, ...rest } = category;
+  return { ...rest, rules: tallyResults(results), results: results.filter(isListed) };
 }
 
 /**

@@ -40,6 +40,7 @@ export async function runReport(query: string | undefined, options: ReportOption
       const audits = listAudits(db, {
         ...(options.project && { projectName: options.project }),
         ...(since && { since }),
+        status: 'all',
         limit: 100,
       });
 
@@ -49,9 +50,10 @@ export async function runReport(query: string | undefined, options: ReportOption
           return;
         }
 
+        const unfinished = audits.some((audit) => audit.status !== 'completed');
         const table = new Table({
           head: ['ID', 'URL', 'Project', 'Score', 'Pages', 'Date'],
-          colWidths: [20, 40, 15, 8, 7, 22],
+          colWidths: [20, 40, 15, unfinished ? 13 : 8, 7, 22],
         });
         for (const audit of audits) {
           const scoreColor = audit.overallScore >= 70 ? chalk.green : chalk.red;
@@ -59,7 +61,8 @@ export async function runReport(query: string | undefined, options: ReportOption
             audit.auditId,
             audit.startUrl.slice(0, 38),
             audit.projectName || '-',
-            scoreColor(String(audit.overallScore)),
+            // Part of a site has no score to set beside a whole one's
+            audit.status === 'completed' ? scoreColor(String(audit.overallScore)) : chalk.yellow(audit.status),
             String(audit.pagesAudited),
             formatLocal(audit.startedAt),
           ]);
@@ -123,6 +126,7 @@ export async function runReport(query: string | undefined, options: ReportOption
         console.log(JSON.stringify(detail, null, 2));
       } else {
         renderTerminalReport(detail.result);
+        for (const warning of detail.result.warnings ?? []) console.error(chalk.yellow(warning));
       }
       return;
     }

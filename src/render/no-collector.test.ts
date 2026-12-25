@@ -17,6 +17,7 @@ import { createAuditContext } from '../crawler/fetcher.js';
 import type { AuditResult, RuleResult } from '../types.js';
 import type { PlaywrightFetchResult } from '../crawler/playwright-fetcher.js';
 import type { AxeViolation } from './axe.js';
+import { allResults } from '../test-results.js';
 import '../rules/loader.js';
 
 const PAGE = `<!doctype html><html lang="en"><head><title>Desktop render fixture</title>
@@ -80,7 +81,7 @@ afterAll(() => {
 });
 
 const find = (ruleId: string): RuleResult => {
-  const found = result.categoryResults.flatMap((c) => c.results).find((r) => r.ruleId === ruleId);
+  const found = allResults(result).find((r) => r.ruleId === ruleId);
   if (!found) throw new Error(`no result for ${ruleId}`);
   return found;
 };

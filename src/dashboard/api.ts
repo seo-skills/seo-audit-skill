@@ -8,6 +8,7 @@
 
 import * as os from 'os';
 import type { AuditsDatabase } from '../storage/audits-db/index.js';
+import type { AuditStatus } from '../storage/types.js';
 import { getAuditsDbPath } from '../storage/paths.js';
 import { getVersion } from '../version.js';
 import { categories } from '../categories/index.js';
@@ -138,11 +139,11 @@ export function createReadRoutes(deps: ApiDependencies): Route[] {
     {
       method: 'GET',
       path: '/api/audits',
-      purpose: 'List stored audits, newest first',
+      purpose: 'List completed audits, newest first; ?status=interrupted, running or all for the others',
       handler: ({ query }) =>
         listAudits(deps.db(), {
           ...(query.get('domain') && { domain: query.get('domain')! }),
-          ...(query.get('status') && { status: query.get('status')! as 'completed' }),
+          ...(query.get('status') && { status: query.get('status')! as AuditStatus | 'all' }),
           limit: intParam(query, 'limit', { min: 1, max: MAX_LIMIT, fallback: 50 }),
           offset: intParam(query, 'offset', { min: 0, max: 1_000_000, fallback: 0 }),
         }),

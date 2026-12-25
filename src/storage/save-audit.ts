@@ -1,15 +1,12 @@
 import type { AuditResult } from '../types.js';
 import type { SeomatorConfig } from '../config/schema.js';
-import type {
-  AuditRunOptions,
-  AuditSource,
-  InsertCategoryInput,
-  InsertResultInput,
-  RuleResultStatus,
-} from './types.js';
+import type { AuditRunOptions, AuditSource } from './types.js';
+import type { PageCategory } from '../audit-recorder.js';
+import type { PageRecord } from '../site/page-record.js';
 import { getAuditsDatabase, type AuditsDatabase } from './audits-db/index.js';
+import { PageStore, type PageBatchEntry } from './audits-db/page-store.js';
 import { getCategoryById } from '../categories/index.js';
-import { getRuleById } from '../rules/registry.js';
+import { isListed, pageUrlOf, pagesRun, ruleTallies } from '../rule-tally.js';
 import { generateId } from './utils/hash.js';
 import { getVersion } from '../version.js';
 import { stripUserinfo } from '../crawler/url-filter.js';
@@ -17,10 +14,11 @@ import { stripUserinfo } from '../crawler/url-filter.js';
 /**
  * Writes a completed audit into the audits database.
  *
- * One transaction per audit: the audit row, its categories, every per-page
- * rule row, the completion stats and the comparison against the previous run
- * either all land or none do. A crash halfway leaves no half-written audit for
- * the dashboard to trip over.
+ * `saveAuditToDatabase` writes a finished result in one transaction: the
+ * audit row, its pages and findings, the categories, the completion stats and
+ * the comparison against the previous run either all land or none do. A crawl
+ * that stored its pages while it ran (`audit-writer.ts`) ends in the same
+ * `finishAudit`.
  */
 
 /** The domain an audit is filed under, used to group runs for comparison */
@@ -57,6 +55,11 @@ export interface SaveAuditOptions {
   db?: AuditsDatabase;
   /** How long to keep retrying when another process holds the write lock */
   retry?: BusyRetryOptions;
+  /**
+   * What the crawl recorded about each page (`Auditor.getPageRecords()`).
+   * Without it the stored pages have their URLs and results only.
+   */
+  pages?: readonly PageRecord[];
 }
 
 export interface BusyRetryOptions {
@@ -68,7 +71,7 @@ export interface BusyRetryOptions {
   sleep?: (ms: number) => void;
 }
 
-function isBusy(error: unknown): boolean {
+export function isBusy(error: unknown): boolean {
   const code = (error as { code?: unknown } | null)?.code;
   return code === 'SQLITE_BUSY' || code === 'SQLITE_BUSY_SNAPSHOT' || code === 'SQLITE_LOCKED';
 }
@@ -100,8 +103,154 @@ export function withBusyRetry<T>(fn: () => T, options: BusyRetryOptions = {}): T
   }
 }
 
+/** A page known by its URL alone, for a result that came without records */
+function bareRecord(url: string, position: number): PageRecord {
+  return {
+    position,
+    url,
+    finalUrl: null,
+    state: 'audited',
+    statusCode: 0,
+    firstStatus: 0,
+    redirects: 0,
+    error: null,
+    contentType: null,
+    depth: null,
+    indexability: 'indexable',
+    indexabilityReason: null,
+    nofollow: false,
+    title: null,
+    description: null,
+    h1: null,
+    canonical: null,
+    lang: null,
+    pageKind: null,
+    wordCount: null,
+    responseMs: null,
+    sizeBytes: null,
+    images: 0,
+    inlinks: null,
+    outlinks: null,
+    externalLinks: 0,
+    contentHash: null,
+    mainHash: null,
+  };
+}
+
+/** A finished result as pages with their findings, the shape a crawl records */
+function pagesOf(result: AuditResult, records: readonly PageRecord[] | undefined): PageBatchEntry[] {
+  const entries = new Map<string, PageBatchEntry>();
+  const add = (page: PageRecord) => {
+    const entry: PageBatchEntry = { page, categories: [] };
+    if (!entries.has(page.url)) entries.set(page.url, entry);
+    return entry;
+  };
+  const all = (records ?? []).map(add);
+  let next = Math.max(-1, ...all.map((entry) => entry.page.position)) + 1;
+  const pageAt = (url: string): PageBatchEntry => {
+    const known = entries.get(url);
+    if (known) return known;
+    const entry = add(bareRecord(url, next++));
+    all.push(entry);
+    return entry;
+  };
+  if (!records) for (const url of result.coverage?.pages ?? []) pageAt(stripUserinfo(url));
+
+  for (const category of result.categoryResults) {
+    const tallies = ruleTallies(category);
+    const byPage = new Map<PageBatchEntry, PageCategory>();
+    for (const row of category.results) {
+      const page = pageAt(stripUserinfo(pageUrlOf(row, result.url)));
+      let part = byPage.get(page);
+      if (!part) {
+        byPage.set(page, (part = { categoryId: category.categoryId, results: [], tallies: [] }));
+        page.categories.push(part);
+      }
+      if (isListed(row)) part.results.push(row);
+    }
+    // Every count is written once, wherever its rule's findings are
+    if (tallies.length > 0) {
+      const first = pageAt(stripUserinfo(result.url));
+      first.categories.push({ categoryId: category.categoryId, results: [], tallies });
+    }
+  }
+  return all;
+}
+
 /**
- * Persist an audit result and its per-rule detail.
+ * Store what only the end of a run knows, and mark the audit completed. Call
+ * it inside a transaction, after the audit's pages are written.
+ */
+export function finishAudit(db: AuditsDatabase, id: number, auditId: string, result: AuditResult, options: SaveAuditOptions): SavedAudit {
+  const domain = domainOf(stripUserinfo(result.url));
+  const sums = { overallScore: result.overallScore, totalRules: 0, passedCount: 0, warningCount: 0, failedCount: 0, pagesAudited: result.crawledPages };
+  const raw = db.getDb();
+  // Rows of an earlier end: a run taken for dead that was only asleep
+  raw.prepare('DELETE FROM audit_categories WHERE audit_id = ?').run(id);
+  db.insertCategories(
+    id,
+    result.categoryResults.map((category) => {
+      const definition = getCategoryById(category.categoryId);
+      sums.passedCount += category.passCount;
+      sums.warningCount += category.warnCount;
+      sums.failedCount += category.failCount;
+      sums.totalRules += ruleTallies(category).reduce((n, rule) => n + pagesRun(rule), 0);
+      return {
+        categoryId: category.categoryId,
+        categoryName: definition?.name ?? category.categoryId,
+        score: category.score,
+        weight: definition?.weight ?? 0,
+        passCount: category.passCount,
+        warnCount: category.warnCount,
+        failCount: category.failCount,
+      };
+    })
+  );
+  if (result.extras?.linkScores) db.insertLinkScores(id, result.extras.linkScores);
+  if (result.extras?.custom) db.insertCustomValues(id, result.extras.custom.extractions);
+
+  const run = runOf(result, options);
+  const extras = buildStoredExtras(result);
+  raw
+    .prepare('UPDATE audits SET run_json = ?, extras_json = ? WHERE id = ?')
+    .run(run ? JSON.stringify(run) : null, extras ? JSON.stringify(extras) : null, id);
+  db.completeAudit(auditId, sums);
+
+  const previous = db.getPreviousAudit(domain, auditId);
+  if (previous) db.recordComparison(id, previous.id);
+  return { auditId, id, domain, previousAuditId: previous?.auditId ?? null };
+}
+
+/**
+ * The engine records how it measured (scoring version, rule filters) on the
+ * result; callers add what they know, such as the configured page limit.
+ * Storing only the caller's hand-built copy lost the scoring version on
+ * every surface but `analyze`, so compare read a model change as a site
+ * regression.
+ */
+function runOf(result: AuditResult, options: SaveAuditOptions): AuditRunOptions | undefined {
+  return options.run ? { ...result.run, ...options.run } : result.run;
+}
+
+/** The audit row as it is when the run starts, before anything is measured */
+export function createAuditRow(db: AuditsDatabase, startUrl: string, options: SaveAuditOptions): { id: number; auditId: string } {
+  const url = stripUserinfo(startUrl);
+  const auditId = generateId();
+  const { id } = db.createAudit({
+    auditId,
+    domain: domainOf(url),
+    startUrl: url,
+    source: options.source ?? 'cli',
+    engineVersion: getVersion(),
+    ...(options.run && { run: options.run }),
+    ...(options.projectName && { projectName: options.projectName }),
+    ...(options.config && { config: options.config }),
+  });
+  return { id, auditId };
+}
+
+/**
+ * Persist a finished audit result, with its pages and what was found on them.
  *
  * @param result - The completed audit
  * @param options - Provenance, project name, config and the database to use
@@ -109,98 +258,12 @@ export function withBusyRetry<T>(fn: () => T, options: BusyRetryOptions = {}): T
  */
 export function saveAuditToDatabase(result: AuditResult, options: SaveAuditOptions = {}): SavedAudit {
   const db = options.db ?? getAuditsDatabase();
-  const auditId = generateId();
-  const startUrl = stripUserinfo(result.url);
-  const domain = domainOf(startUrl);
-
-  const categoryInputs: InsertCategoryInput[] = [];
-  const resultInputs: InsertResultInput[] = [];
-  let passedCount = 0;
-  let warningCount = 0;
-  let failedCount = 0;
-
-  for (const category of result.categoryResults) {
-    const definition = getCategoryById(category.categoryId);
-
-    categoryInputs.push({
-      categoryId: category.categoryId,
-      categoryName: definition?.name ?? category.categoryId,
-      score: category.score,
-      weight: definition?.weight ?? 0,
-      passCount: category.passCount,
-      warnCount: category.warnCount,
-      failCount: category.failCount,
-    });
-
-    passedCount += category.passCount;
-    warningCount += category.warnCount;
-    failedCount += category.failCount;
-
-    for (const ruleResult of category.results) {
-      const rule = getRuleById(ruleResult.ruleId);
-      const pageUrl =
-        typeof ruleResult.details?.pageUrl === 'string' ? ruleResult.details.pageUrl : result.url;
-
-      resultInputs.push({
-        categoryId: category.categoryId,
-        ruleId: ruleResult.ruleId,
-        ruleName: rule?.name ?? ruleResult.ruleId,
-        pageUrl: stripUserinfo(pageUrl),
-        status: ruleResult.status,
-        score: ruleResult.score,
-        message: ruleResult.message,
-        weight: ruleResult.weight ?? 1,
-        ...(ruleResult.details && { details: ruleResult.details }),
-        ...(ruleResult.reason && { reason: ruleResult.reason }),
-        ...(ruleResult.advisory && { advisory: true }),
-      });
-    }
-  }
-
-  const extras = buildStoredExtras(result);
-
-  // The engine records how it measured (scoring version, rule filters) on the
-  // result; callers add what they know, such as the configured page limit.
-  // Storing only the caller's hand-built copy lost the scoring version on
-  // every surface but `analyze`, so compare read a model change as a site
-  // regression.
-  const run = options.run ? { ...result.run, ...options.run } : result.run;
-
+  const pages = pagesOf(result, options.pages);
   const write = db.getDb().transaction((): SavedAudit => {
-    const audit = db.createAudit({
-      auditId,
-      domain,
-      startUrl,
-      source: options.source ?? 'cli',
-      engineVersion: getVersion(),
-      ...(run && { run }),
-      ...(extras && { extras }),
-      ...(options.projectName && { projectName: options.projectName }),
-      ...(options.config && { config: options.config }),
-    });
-
-    db.insertCategories(audit.id, categoryInputs);
-    db.insertResults(audit.id, resultInputs);
-    if (result.extras?.linkScores) db.insertLinkScores(audit.id, result.extras.linkScores);
-    if (result.extras?.custom) db.insertCustomValues(audit.id, result.extras.custom.extractions);
-
-    db.completeAudit(auditId, {
-      overallScore: result.overallScore,
-      totalRules: resultInputs.length,
-      passedCount,
-      warningCount,
-      failedCount,
-      pagesAudited: result.crawledPages,
-    });
-
-    const previous = db.getPreviousAudit(domain, auditId);
-    if (previous) {
-      db.recordComparison(audit.id, previous.id);
-    }
-
-    return { auditId, id: audit.id, domain, previousAuditId: previous?.auditId ?? null };
+    const { id, auditId } = createAuditRow(db, result.url, options);
+    new PageStore(db.getDb(), id).write(pages);
+    return finishAudit(db, id, auditId, result, options);
   });
-
   return withBusyRetry(() => write(), options.retry);
 }
 
@@ -278,8 +341,8 @@ export function buildStoredExtras(result: AuditResult): Record<string, unknown> 
 
   const overrides: Record<string, unknown> = {};
   for (const category of result.categoryResults) {
-    for (const ruleResult of category.results) {
-      if (ruleResult.overridden) overrides[ruleResult.ruleId] = ruleResult.overridden;
+    for (const rule of ruleTallies(category)) {
+      if (rule.overridden) overrides[rule.ruleId] = rule.overridden;
     }
   }
   if (Object.keys(overrides).length > 0) sections['overrides'] = overrides;

@@ -12,6 +12,7 @@ import { join } from 'node:path';
 import { initBrowser, closeBrowser } from '../crawler/playwright-fetcher.js';
 import { Auditor } from '../auditor.js';
 import type { AuditResult, RuleResult } from '../types.js';
+import { allResults } from '../test-results.js';
 import '../rules/loader.js';
 
 const available = await initBrowser().then(
@@ -72,7 +73,7 @@ afterAll(async () => {
 });
 
 const find = (result: AuditResult, ruleId: string): RuleResult => {
-  const found = result.categoryResults.flatMap((c) => c.results).find((r) => r.ruleId === ruleId);
+  const found = allResults(result).find((r) => r.ruleId === ruleId);
   if (!found) throw new Error(`no result for ${ruleId}`);
   return found;
 };

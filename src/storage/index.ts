@@ -17,6 +17,7 @@ export {
   type SaveAuditOptions,
   type BusyRetryOptions,
 } from './save-audit.js';
+export { AuditWriter } from './audit-writer.js';
 // =============================================================================
 
 // Types for database records
@@ -25,33 +26,13 @@ export * from './types.js';
 // Utility functions
 export * from './utils/index.js';
 
-// Project database (per-domain crawl storage)
-export {
-  ProjectDatabase,
-  openProjectDatabase,
-  type HydratedProject,
-  type HydratedCrawl,
-  type HydratedPage,
-  type HydratedPageWithHtml,
-  type HydratedLink,
-  type HydratedImage,
-  type CrawlSummary,
-  type CrawlStats,
-  type CrawlStatus,
-  type CrawlQueryOptions,
-  type PageQueryOptions,
-  type CreateCrawlInput,
-  type InsertPageInput,
-  type InsertLinkInput,
-  type InsertImageInput,
-} from './project-db/index.js';
-
 // Audits database (centralized audit storage)
 export {
   AuditsDatabase,
   getAuditsDatabase,
   closeAuditsDatabase,
   diffRules,
+  diffRuleSummaries,
   rollupByRule,
   type RuleChange,
   type RuleDiff,
@@ -61,18 +42,14 @@ export {
   type HydratedAudit,
   type HydratedAuditCategory,
   type HydratedAuditResult,
-  type HydratedIssue,
   type HydratedAuditComparison,
   type AuditSummary,
   type AuditQueryOptions,
   type RuleResultQueryOptions,
-  type IssueQueryOptions,
   type CreateAuditInput,
   type InsertCategoryInput,
   type InsertResultInput,
-  type InsertIssueInput,
   type RuleResultStatus,
-  type IssueSeverity,
   type CategoryDelta,
 } from './audits-db/index.js';
 

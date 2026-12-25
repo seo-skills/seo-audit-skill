@@ -18,6 +18,7 @@ import { coverageLine } from '../reporters/coverage-line.js';
 import { crawlWarnings } from '../commands/audit.js';
 import type { AuditResult, RuleResult } from '../types.js';
 import type { StatusCheckProgress } from './crawler.js';
+import { allResults } from '../test-results.js';
 import '../rules/loader.js';
 
 interface Route {
@@ -113,7 +114,7 @@ function crawl(maxPages = 10, options: AuditorOptions = {}): Promise<AuditResult
   return new Auditor({ measureCwv: false, externalLinks: { enabled: false }, ...options }).auditWithCrawl(`${base}/`, maxPages, 2);
 }
 
-const all = (result: AuditResult): RuleResult[] => result.categoryResults.flatMap((c) => c.results);
+const all = (result: AuditResult): RuleResult[] => allResults(result);
 const rule = (result: AuditResult, ruleId: string) =>
   all(result).find((r) => r.ruleId === ruleId && r.details?.['pageUrl'] === `${base}/`);
 const requestsFor = (path: string) => log.filter((line) => line.endsWith(` ${path}`));

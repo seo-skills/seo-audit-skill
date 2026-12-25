@@ -22,6 +22,7 @@ import { getRuleById } from '../rules/registry.js';
 import { isNotMeasured } from '../rules/define-rule.js';
 import { rulePriority } from '../rules/priority.js';
 import { isIgnoredByConfig } from '../rules/overrides.js';
+import { measuredPages, ruleTallies } from '../rule-tally.js';
 import type { NotMeasuredReason, OverridePriority } from '../types.js';
 
 /** One problem, wherever it was found */
@@ -105,11 +106,7 @@ export function collectFindings(result: AuditResult): Finding[] {
     const categoryName = definition?.name ?? category.categoryId;
     // Pages each rule took a reading on, passes included: "3 of 4 pages" needs
     // the 4. Counted the way stored audits count it (dashboard/aggregate.ts).
-    const measuredByRule = new Map<string, number>();
-    for (const result of category.results) {
-      if (statusOf(result) === 'not-measured') continue;
-      measuredByRule.set(result.ruleId, (measuredByRule.get(result.ruleId) ?? 0) + 1);
-    }
+    const measuredByRule = new Map(ruleTallies(category).map((rule) => [rule.ruleId, measuredPages(rule)]));
 
     for (const ruleResult of category.results) {
       const status = statusOf(ruleResult);

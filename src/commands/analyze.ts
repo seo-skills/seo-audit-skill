@@ -314,6 +314,7 @@ export async function runAnalyze(crawlId: string | undefined, options: AnalyzeOp
     if (persistence.database) {
       try {
         const saved = saveAuditToDatabase(result, {
+          pages: auditor.getPageRecords(),
           projectName: crawl.project || config.project.name || 'default',
           config,
           source: 'cli',

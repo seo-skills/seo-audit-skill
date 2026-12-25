@@ -13,6 +13,7 @@ import type { AddressInfo } from 'node:net';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { allResults } from '../test-results.js';
 
 vi.mock('node:dns', async (importOriginal) => {
   const real = await importOriginal<typeof import('node:dns')>();
@@ -169,8 +170,7 @@ describe('audit --crawl of an apex that redirects to www.', () => {
     expect(robotsReads('apex.test')).toBe(0);
     // The delay is www.'s, and the start page's self-canonical names www.
     expect(stderr.join('\n')).toContain('www.apex.test');
-    const canonical = result.categoryResults
-      .flatMap((c: { results: Array<{ ruleId: string; status: string; details?: { pageUrl?: string } }> }) => c.results)
+    const canonical = allResults(result)
       .find((r: { ruleId: string; details?: { pageUrl?: string } }) => r.ruleId === 'core-canonical-loop' && r.details?.pageUrl === `http://apex.test:${port}/`);
     expect(canonical?.status).toBe('pass');
     expect(process.exitCode ?? 0).toBe(0);
@@ -199,9 +199,8 @@ describe('audit --crawl of an apex that redirects to www.', () => {
     const www = `http://www.apex.test:${port}`;
     type Verdict = { ruleId: string; status: string; message: string; details?: { pageUrl?: string } };
     const verdict = (ruleId: string, pageUrl: string): Verdict =>
-      result.categoryResults
-        .flatMap((c: { results: Verdict[] }) => c.results)
-        .find((r: Verdict) => r.ruleId === ruleId && r.details?.pageUrl === pageUrl);
+      (allResults(result) as Verdict[])
+        .find((r: Verdict) => r.ruleId === ruleId && r.details?.pageUrl === pageUrl)!;
 
     // The start page's canonical names www./, the URL that served it: the
     // page itself. So the only link to /b, on the start page, counts

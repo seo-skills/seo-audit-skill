@@ -12,6 +12,10 @@ export function initializeAuditsSchema(db: Database.Database): void {
   db.pragma('journal_mode = WAL');
   db.pragma('foreign_keys = ON');
   db.pragma('busy_timeout = 500');
+  // A crawl commits a small transaction every second or so. Under WAL, NORMAL
+  // skips the disk flush on each one: a killed process loses nothing, a power
+  // cut may lose the last commits, and neither can damage the file.
+  db.pragma('synchronous = NORMAL');
 
   // Audits table - main audit records
   db.prepare(`
@@ -51,7 +55,9 @@ export function initializeAuditsSchema(db: Database.Database): void {
     )
   `).run();
 
-  // Per-rule, per-page audit results
+  // One row per rule per page, passes included: how audits were stored through
+  // schema 9. Old audits are read from here; new ones use the three tables
+  // below and never write to it (`db migrate` of an old JSON report does).
   db.prepare(`
     CREATE TABLE IF NOT EXISTS audit_results (
       id INTEGER PRIMARY KEY,
@@ -66,6 +72,87 @@ export function initializeAuditsSchema(db: Database.Database): void {
       message TEXT NOT NULL,
       details_json TEXT,
       executed_at TEXT DEFAULT (datetime('now'))
+    )
+  `).run();
+
+  // One row per rule of an audit: on how many pages it passed, warned, failed
+  // and took no reading. Every score, total and summary is made of these, so
+  // a pass needs no row of its own.
+  db.prepare(`
+    CREATE TABLE IF NOT EXISTS audit_rules (
+      id INTEGER PRIMARY KEY,
+      audit_id INTEGER NOT NULL REFERENCES audits(id) ON DELETE CASCADE,
+      category_id TEXT NOT NULL,
+      rule_id TEXT NOT NULL,
+      rule_name TEXT NOT NULL,
+      position INTEGER NOT NULL,
+      weight REAL NOT NULL DEFAULT 0,
+      advisory INTEGER NOT NULL DEFAULT 0,
+      pass_pages INTEGER NOT NULL DEFAULT 0,
+      warn_pages INTEGER NOT NULL DEFAULT 0,
+      fail_pages INTEGER NOT NULL DEFAULT 0,
+      not_measured_pages INTEGER NOT NULL DEFAULT 0,
+      pass_page_url TEXT,
+      pass_message TEXT,
+      pass_details_json TEXT,
+      UNIQUE(audit_id, rule_id)
+    )
+  `).run();
+
+  // One row per URL of an audit, in crawl order. `id` is what anything stored
+  // per page refers to: findings do, and stored HTML can.
+  db.prepare(`
+    CREATE TABLE IF NOT EXISTS audit_pages (
+      id INTEGER PRIMARY KEY,
+      audit_id INTEGER NOT NULL REFERENCES audits(id) ON DELETE CASCADE,
+      position INTEGER NOT NULL,
+      url TEXT NOT NULL,
+      final_url TEXT,
+      state TEXT NOT NULL,
+      status_code INTEGER,
+      first_status INTEGER,
+      redirects INTEGER NOT NULL DEFAULT 0,
+      error TEXT,
+      content_type TEXT,
+      depth INTEGER,
+      indexability TEXT,
+      indexability_reason TEXT,
+      nofollow INTEGER NOT NULL DEFAULT 0,
+      title TEXT,
+      description TEXT,
+      h1 TEXT,
+      canonical TEXT,
+      lang TEXT,
+      page_kind TEXT,
+      word_count INTEGER,
+      response_ms INTEGER,
+      size_bytes INTEGER,
+      images INTEGER,
+      inlinks INTEGER,
+      outlinks INTEGER,
+      external_links INTEGER,
+      content_hash TEXT,
+      main_hash TEXT,
+      fail_count INTEGER NOT NULL DEFAULT 0,
+      warn_count INTEGER NOT NULL DEFAULT 0,
+      not_measured_count INTEGER NOT NULL DEFAULT 0,
+      UNIQUE(audit_id, position)
+    )
+  `).run();
+
+  // One row per page a rule did not pass on: fail, warn or not-measured.
+  // `position` repeats the page's, so a rule's first pages come off the index.
+  db.prepare(`
+    CREATE TABLE IF NOT EXISTS audit_findings (
+      id INTEGER PRIMARY KEY,
+      rule_ref INTEGER NOT NULL REFERENCES audit_rules(id) ON DELETE CASCADE,
+      page_id INTEGER NOT NULL REFERENCES audit_pages(id) ON DELETE CASCADE,
+      position INTEGER NOT NULL,
+      status TEXT NOT NULL,
+      score INTEGER NOT NULL,
+      reason TEXT,
+      message TEXT NOT NULL,
+      details_json TEXT
     )
   `).run();
 
@@ -91,22 +178,9 @@ export function initializeAuditsSchema(db: Database.Database): void {
   `).run();
   db.prepare('CREATE INDEX IF NOT EXISTS idx_audit_custom_values_audit ON audit_custom_values(audit_id)').run();
 
-  // Aggregated issues table
-  db.prepare(`
-    CREATE TABLE IF NOT EXISTS issues (
-      id INTEGER PRIMARY KEY,
-      audit_id INTEGER NOT NULL REFERENCES audits(id) ON DELETE CASCADE,
-      rule_id TEXT NOT NULL,
-      category_id TEXT NOT NULL,
-      severity TEXT NOT NULL,
-      title TEXT NOT NULL,
-      description TEXT,
-      affected_pages_count INTEGER DEFAULT 1,
-      affected_pages_json TEXT,
-      fix_suggestion TEXT,
-      priority_score INTEGER DEFAULT 0
-    )
-  `).run();
+  // The `issues` table older versions created is gone from new files: only
+  // `db migrate` ever filled it and nothing read it. `audit_rules` holds the
+  // same facts, exact and for every audit. Existing tables are left alone.
 
   // Audit comparisons table
   db.prepare(`
@@ -134,9 +208,9 @@ export function initializeAuditsSchema(db: Database.Database): void {
     'CREATE INDEX IF NOT EXISTS idx_results_rule ON audit_results(audit_id, rule_id)',
     'CREATE INDEX IF NOT EXISTS idx_results_status ON audit_results(audit_id, status)',
     'CREATE INDEX IF NOT EXISTS idx_results_page ON audit_results(audit_id, page_url_hash)',
-    'CREATE INDEX IF NOT EXISTS idx_issues_audit ON issues(audit_id)',
-    'CREATE INDEX IF NOT EXISTS idx_issues_severity ON issues(audit_id, severity)',
-    'CREATE INDEX IF NOT EXISTS idx_issues_priority ON issues(audit_id, priority_score DESC)',
+    'CREATE INDEX IF NOT EXISTS idx_pages_url ON audit_pages(audit_id, url)',
+    'CREATE INDEX IF NOT EXISTS idx_findings_rule ON audit_findings(rule_ref, status, position)',
+    'CREATE INDEX IF NOT EXISTS idx_findings_page ON audit_findings(page_id)',
     'CREATE INDEX IF NOT EXISTS idx_comparisons_current ON audit_comparisons(current_audit_id)',
     'CREATE INDEX IF NOT EXISTS idx_comparisons_domain ON audit_comparisons(domain)',
   ];
@@ -154,6 +228,11 @@ export function initializeAuditsSchema(db: Database.Database): void {
   ensureColumn(db, 'audits', 'extras_json', 'TEXT');
   ensureColumn(db, 'audit_results', 'reason', 'TEXT');
   ensureColumn(db, 'audit_results', 'advisory', 'INTEGER');
+  // Who is writing a running audit, and when it last said so: how a run that
+  // was killed is told from one still going (see `runs.ts`)
+  ensureColumn(db, 'audits', 'writer_pid', 'INTEGER');
+  ensureColumn(db, 'audits', 'writer_host', 'TEXT');
+  ensureColumn(db, 'audits', 'heartbeat_at', 'TEXT');
 }
 
 /**
@@ -198,7 +277,7 @@ export function getAuditsDbStats(db: Database.Database): {
   audits: number;
   categories: number;
   results: number;
-  issues: number;
+  pages: number;
   comparisons: number;
   dbSizeBytes: number;
 } {
@@ -208,8 +287,8 @@ export function getAuditsDbStats(db: Database.Database): {
     SELECT
       (SELECT COUNT(*) FROM audits) as audits,
       (SELECT COUNT(*) FROM audit_categories) as categories,
-      (SELECT COUNT(*) FROM audit_results) as results,
-      (SELECT COUNT(*) FROM issues) as issues,
+      (SELECT COUNT(*) FROM audit_results) + (SELECT COUNT(*) FROM audit_findings) as results,
+      (SELECT COUNT(*) FROM audit_pages) as pages,
       (SELECT COUNT(*) FROM audit_comparisons) as comparisons
   `
     )
@@ -217,7 +296,7 @@ export function getAuditsDbStats(db: Database.Database): {
     audits: number;
     categories: number;
     results: number;
-    issues: number;
+    pages: number;
     comparisons: number;
   };
 

@@ -6,9 +6,10 @@
  */
 
 import type { AuditsDatabase } from '../storage/audits-db/index.js';
-import type { AuditQueryOptions, DbAudit, HydratedAudit } from '../storage/types.js';
+import type { AuditQueryOptions, AuditStatus, DbAudit, HydratedAudit } from '../storage/types.js';
 import { toAuditSummary } from '../storage/audits-db/audits.js';
-import { diffRules } from '../storage/audits-db/rule-diff.js';
+import type { DbAuditRule } from '../storage/audits-db/page-store.js';
+import { diffRuleSummaries } from '../storage/audits-db/rule-diff.js';
 import { scoringModelDiffers, scoringVersionOf, scoringVersionOfStoredRun } from '../storage/audits-db/scoring-model.js';
 import { categories as categoryDefinitions } from '../categories/index.js';
 import { getRuleById } from '../rules/registry.js';
@@ -60,10 +61,27 @@ function summaryOf(audit: HydratedAudit): AuditSummaryDto {
 }
 
 /**
- * List stored audits, newest first.
+ * List stored audits, newest first: the completed ones, unless `status` names
+ * another state or 'all'. A running or interrupted audit has the scores of
+ * part of a site, so a surface has to ask for it.
  */
-export function listAudits(db: AuditsDatabase, options: AuditQueryOptions = {}): AuditSummaryDto[] {
-  return db.listAudits(options).map(toAuditSummaryDto);
+export function listAudits(
+  db: AuditsDatabase,
+  options: Omit<AuditQueryOptions, 'status'> & { status?: AuditStatus | 'all' } = {}
+): AuditSummaryDto[] {
+  const { status = 'completed', ...rest } = options;
+  if (status !== 'completed') db.sweepInterrupted();
+  return db.listAudits({ ...rest, ...(status !== 'all' && { status }) }).map(toAuditSummaryDto);
+}
+
+/** What to say about an audit that did not finish; null for one that did */
+function unfinishedNotice(audit: HydratedAudit): string | null {
+  const pages = `${audit.pagesAudited} ${audit.pagesAudited === 1 ? 'page' : 'pages'}`;
+  if (audit.status === 'interrupted') {
+    return `This audit was interrupted after ${pages}. Its scores cover those pages, without the checks that need the whole site.`;
+  }
+  if (audit.status === 'running') return 'This audit is still running: it has no scores yet, and its counts are still growing.';
+  return null;
 }
 
 /**
@@ -202,6 +220,8 @@ export function getAuditDetail(db: AuditsDatabase, auditId: string): AuditDetail
   const completion = storedCompletion(extras?.['completion']);
   const coverageDetail = storedCoverageDetail(extras?.['coverageDetail']);
 
+  const notice = unfinishedNotice(audit);
+
   const result: AuditResult = {
     url: audit.startUrl,
     overallScore: audit.overallScore,
@@ -213,6 +233,7 @@ export function getAuditDetail(db: AuditsDatabase, auditId: string): AuditDetail
     ...(isCap(extras?.['scoreCap']) && { scoreCap: extras!['scoreCap'] as AuditResult['scoreCap'] }),
     ...(Array.isArray(extras?.['waivedCaps']) && { waivedCaps: extras!['waivedCaps'] as AuditResult['waivedCaps'] }),
     ...(extras && { extras }),
+    ...(notice && { warnings: [notice] }),
   };
 
   return {
@@ -239,27 +260,9 @@ export function getRulePages(
   if (!audit) return null;
 
   const raw = db.getDb();
-  const { total } = raw
-    .prepare('SELECT COUNT(*) AS total FROM audit_results WHERE audit_id = ? AND rule_id = ?')
-    .get(audit.id, ruleId) as { total: number };
-
-  const rows = raw
-    .prepare(
-      `SELECT page_url, status, score, message, weight
-       FROM audit_results
-       WHERE audit_id = ? AND rule_id = ?
-       ORDER BY id
-       LIMIT ? OFFSET ?`
-    )
-    .all(audit.id, ruleId, options.limit ?? 100, options.offset ?? 0) as Array<{
-    page_url: string;
-    status: string;
-    score: number;
-    message: string;
-    weight: number | null;
-  }>;
-
-  return {
+  const window = [options.limit ?? 100, options.offset ?? 0];
+  type Row = { page_url: string; status: string; score: number; message: string; weight: number | null };
+  const answer = (total: number, rows: Row[]) => ({
     total,
     pages: rows.map((r) => ({
       pageUrl: r.page_url,
@@ -268,7 +271,49 @@ export function getRulePages(
       message: r.message,
       notMeasured: r.weight === 0,
     })),
-  };
+  });
+
+  const rule = raw.prepare('SELECT * FROM audit_rules WHERE audit_id = ? AND rule_id = ?').get(audit.id, ruleId) as DbAuditRule | undefined;
+  if (rule) {
+    // A pass is counted, not stored: a scored page the rule has no finding on
+    // passed it. When those pages do not add up to the count (a result saved
+    // without its page list), only the page it is known to pass on is given.
+    const passed = raw
+      .prepare(
+        `SELECT COUNT(*) FROM audit_pages p WHERE p.audit_id = ? AND p.state = 'audited'
+           AND NOT EXISTS (SELECT 1 FROM audit_findings f WHERE f.page_id = p.id AND f.rule_ref = ?)`
+      )
+      .pluck()
+      .get(audit.id, rule.id) as number;
+    const known = passed === rule.pass_pages ? "p.state = 'audited'" : rule.pass_pages > 0 ? 'p.url = @pass' : '0';
+    const from = `FROM audit_pages p LEFT JOIN audit_findings f ON f.page_id = p.id AND f.rule_ref = @rule
+      WHERE p.audit_id = @audit AND (f.id IS NOT NULL OR ${known})`;
+    const params = { rule: rule.id, audit: audit.id, ...(known.includes('@pass') && { pass: rule.pass_page_url }) };
+    return answer(
+      raw.prepare(`SELECT COUNT(*) ${from}`).pluck().get(params) as number,
+      raw
+        .prepare(
+          `SELECT p.url AS page_url, COALESCE(f.status, 'pass') AS status, COALESCE(f.score, 100) AS score,
+             COALESCE(f.message, CASE WHEN p.url = @passUrl THEN @message ELSE 'Passed' END) AS message, CASE WHEN f.status = 'not-measured' THEN 0 ELSE 1 END AS weight
+           ${from} ORDER BY p.position LIMIT @limit OFFSET @offset`
+        )
+        .all({ ...params, message: rule.pass_message ?? '', passUrl: rule.pass_page_url, limit: window[0], offset: window[1] }) as Row[]
+    );
+  }
+
+  // Stored before schema 10: a row per page
+  const { total } = raw
+    .prepare('SELECT COUNT(*) AS total FROM audit_results WHERE audit_id = ? AND rule_id = ?')
+    .get(audit.id, ruleId) as { total: number };
+  return answer(
+    total,
+    raw
+      .prepare(
+        `SELECT page_url, status, score, message, weight FROM audit_results
+         WHERE audit_id = ? AND rule_id = ? ORDER BY id LIMIT ? OFFSET ?`
+      )
+      .all(audit.id, ruleId, ...window) as Row[]
+  );
 }
 
 /**
@@ -396,7 +441,7 @@ export function compareStored(
     engineChanged: comparison.engineChanged,
     scoringVersions,
     scoringModelChanged: scoringModelDiffers(scoringVersions.previous, scoringVersions.current),
-    rules: diffRules(db.getAllResults(previous.id), db.getAllResults(current.id)),
+    rules: diffRuleSummaries(db.getRuleSummaries(previous.id), db.getRuleSummaries(current.id)),
   };
 }
 

@@ -17,14 +17,17 @@ import { resolveBrowserRender } from '../browser-render.js';
 import type { AuditResult, CategoryResult, RuleResult } from '../types.js';
 import { categories as categoryDefinitions, getCategoryById } from '../categories/index.js';
 import { AuditAbortedError, classifyError, refuseCredentialedUrl, type AuditErrorCode } from '../errors.js';
-import { saveAuditToDatabase, stripUserinfo, type SavedAudit } from '../storage/save-audit.js';
+import { saveAuditToDatabase, stripUserinfo, type SaveAuditOptions, type SavedAudit } from '../storage/save-audit.js';
+import { AuditWriter } from '../storage/audit-writer.js';
 import { generateId } from '../storage/utils/hash.js';
 import type { AuditRunOptions, AuditSource } from '../storage/types.js';
 import { buildRuleMetadata } from './queries.js';
 import { applyRuleOverrides } from '../rules/overrides.js';
+import { ruleTallies } from '../rule-tally.js';
 import { getDefaultConfig } from '../config/defaults.js';
 import type { RuleOverride } from '../config/schema.js';
 import type { RuleMetadata } from './contract.js';
+import type { PageRecord } from '../site/page-record.js';
 
 /** Rule results kept in the live state; older ones are dropped */
 export const MAX_RECENT_RULES = 50;
@@ -232,7 +235,11 @@ export interface AuditSessionOptions {
   ruleOverrides?: Record<string, RuleOverride>;
   /** Injectable for tests */
   createAuditor?: (options: AuditorOptions) => Auditor;
-  /** Injectable for tests */
+  /**
+   * Stores a finished run instead of the audits database. A run stored this
+   * way is stored at its end only; otherwise a crawl's pages are stored as
+   * they are scored.
+   */
   saveAudit?: typeof saveAuditToDatabase;
   /** Injectable for tests */
   now?: () => Date;
@@ -337,6 +344,10 @@ export class AuditSession {
   private retainedUntil = 0;
   /** The args the retained run used, so a save retry records the same thing */
   private retainedArgs: NormalizedRunArgs | null = null;
+  /** The retained run's page records, stored with it by a save retry */
+  private retainedPages: PageRecord[] = [];
+  /** What stored the retained run's pages; a save retry finishes its audit */
+  private retainedWriter: AuditWriter | undefined;
 
   readonly capabilities: Capabilities;
   private readonly options: Required<Pick<AuditSessionOptions, 'source'>> & AuditSessionOptions;
@@ -361,6 +372,7 @@ export class AuditSession {
     if (this.lastOutcome && this.now().getTime() > this.retainedUntil) {
       this.lastOutcome = null;
       this.retainedArgs = null;
+      this.dropRetainedPages();
     }
     return this.lastOutcome;
   }
@@ -396,8 +408,29 @@ export class AuditSession {
     if (!outcome || outcome.saved || !this.retainedArgs) return null;
 
     const save = this.options.saveAudit ?? saveAuditToDatabase;
-    const args = this.retainedArgs;
-    const saved = save(outcome.result, {
+    const pages = this.retainedPages;
+    const saved = this.retainedWriter
+      ? this.retainedWriter.complete(outcome.result, { pages })
+      : save(outcome.result, { ...this.saveOptions(this.retainedArgs), pages });
+
+    outcome.saved = saved;
+    delete outcome.saveError;
+    if (this.state.runId === runId) {
+      this.patch({ auditId: saved.auditId });
+    }
+    return saved;
+  }
+
+  /** A run that was never saved whole keeps its pages as an interrupted audit */
+  private dropRetainedPages(): void {
+    this.retainedWriter?.interrupt();
+    this.retainedWriter = undefined;
+    this.retainedPages = [];
+  }
+
+  /** What is stored about how a run was asked for */
+  private saveOptions(args: NormalizedRunArgs): SaveAuditOptions {
+    return {
       source: this.options.source,
       run: {
         crawl: args.crawl,
@@ -409,14 +442,7 @@ export class AuditSession {
         categories: args.categories,
         timeout: args.timeout,
       },
-    });
-
-    outcome.saved = saved;
-    delete outcome.saveError;
-    if (this.state.runId === runId) {
-      this.patch({ auditId: saved.auditId });
-    }
-    return saved;
+    };
   }
 
   isRunning(): boolean {
@@ -454,6 +480,7 @@ export class AuditSession {
     // A new run replaces whatever was being retained.
     this.lastOutcome = null;
     this.retainedArgs = null;
+    this.dropRetainedPages();
     const runId = generateId();
     const controller = new AbortController();
     this.controller = controller;
@@ -544,6 +571,15 @@ export class AuditSession {
     const makeAuditor = this.options.createAuditor ?? ((o: AuditorOptions) => new Auditor(o));
     const save = this.options.saveAudit ?? saveAuditToDatabase;
 
+    let writer: AuditWriter | undefined;
+    if (args.crawl && args.save && !this.options.saveAudit) {
+      try {
+        writer = AuditWriter.begin(args.url, this.saveOptions(args));
+      } catch {
+        // The run goes on; the save at its end reports what is wrong
+      }
+    }
+
     const auditor = makeAuditor({
       // A session run is unattended once started: without a limit, a site
       // with a 10 s Crawl-delay or a host that rate-limits every page holds
@@ -563,6 +599,7 @@ export class AuditSession {
       mobileParity: args.mobile,
       simulateInteraction: args.simulateInteraction,
       signal: controller.signal,
+      ...(writer && { recorder: writer }),
       onCrawlProgress: (progress) => {
         this.patch({
           phase: progress.done ? 'auditing' : 'crawling',
@@ -640,28 +677,17 @@ export class AuditSession {
         result,
         ruleMetadata: buildRuleMetadata(
           result.categoryResults.flatMap((c) =>
-            c.results.map((r) => ({ ruleId: r.ruleId, ruleName: r.ruleId }))
+            ruleTallies(c).map((r) => ({ ruleId: r.ruleId, ruleName: r.ruleId }))
           )
         ),
         saved: null,
       };
 
+      const pages = auditor.getPageRecords?.() ?? [];
       if (args.save) {
         this.patch({ phase: 'saving' });
         try {
-          outcome.saved = save(result, {
-            source: this.options.source,
-            run: {
-              crawl: args.crawl,
-              maxPages: args.maxPages,
-              concurrency: args.concurrency,
-              measureCwv: args.measureCwv,
-              mobile: args.mobile,
-              simulateInteraction: args.simulateInteraction,
-              categories: args.categories,
-              timeout: args.timeout,
-            },
-          });
+          outcome.saved = writer ? writer.complete(result, { pages }) : save(result, { ...this.saveOptions(args), pages });
         } catch (error) {
           // A finished audit is worth showing even when it could not be
           // stored; the client is told so it can offer to export instead.
@@ -671,6 +697,8 @@ export class AuditSession {
 
       this.lastOutcome = outcome;
       this.retainedArgs = args;
+      this.retainedPages = pages;
+      this.retainedWriter = writer;
       this.retainedUntil = this.now().getTime() + RUN_RETENTION_MS;
       this.patch({
         status: 'complete',
@@ -680,6 +708,7 @@ export class AuditSession {
       });
       return outcome;
     } catch (error) {
+      writer?.interrupt();
       const finishedAt = this.now().toISOString();
       if (error instanceof AuditAbortedError || controller.signal.aborted) {
         this.patch({ status: 'cancelled', phase: 'done', finishedAt });

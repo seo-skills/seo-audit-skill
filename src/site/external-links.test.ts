@@ -13,6 +13,7 @@ import { getDefaultConfig } from '../config/defaults.js';
 import { externalLinksOptions } from '../commands/run-config.js';
 import type { AuditResult, RuleResult } from '../types.js';
 import type { ExternalLinksExtras } from './external-links.js';
+import { allResults } from '../test-results.js';
 
 const ORIGIN = 'https://site.test';
 
@@ -75,7 +76,7 @@ function serve(site: Site) {
 }
 
 const ruleResults = (result: AuditResult): RuleResult[] =>
-  result.categoryResults.flatMap((c) => c.results).filter((r) => r.ruleId === 'links-external-valid');
+  allResults(result).filter((r) => r.ruleId === 'links-external-valid');
 const report = (result: AuditResult) => result.extras?.externalLinks as ExternalLinksExtras | undefined;
 
 function auditor(options: AuditorOptions = {}) {
@@ -179,7 +180,7 @@ describe('[external_links] keys, end to end', () => {
     const { external } = serve({ pages: 1, external: FIVE });
     const result = await auditor({ externalLinks: externalLinksOptions(config), disableRules: ['links-external-valid'] }).audit(`${ORIGIN}/`);
     expect(external).toHaveLength(0);
-    const redirect = result.categoryResults.flatMap((c) => c.results).find((r) => r.ruleId === 'links-external-redirect');
+    const redirect = allResults(result).find((r) => r.ruleId === 'links-external-redirect');
     expect(redirect).toMatchObject({ status: 'not-measured', reason: 'disabled' });
   });
 
@@ -190,7 +191,7 @@ describe('[external_links] keys, end to end', () => {
     const { external } = serve({ pages: 1, external: FIVE, head: `<meta property="og:image" content="${image}">` });
     const result = await auditor({ externalLinks: externalLinksOptions(config), categories: ['social'] }).audit(`${ORIGIN}/`);
     expect(external).toHaveLength(0);
-    const reachable = result.categoryResults.flatMap((c) => c.results).find((r) => r.ruleId === 'social-og-image-reachable');
+    const reachable = allResults(result).find((r) => r.ruleId === 'social-og-image-reachable');
     expect(reachable).toMatchObject({ status: 'not-measured', reason: 'disabled' });
   });
 
@@ -201,7 +202,7 @@ describe('[external_links] keys, end to end', () => {
       ruleOptions: { 'links-external-valid': { max_urls: 2 } },
     }).audit(`${ORIGIN}/`);
     expect(external).toHaveLength(2);
-    const redirect = result.categoryResults.flatMap((c) => c.results).find((r) => r.ruleId === 'links-external-redirect');
+    const redirect = allResults(result).find((r) => r.ruleId === 'links-external-redirect');
     expect(redirect).toMatchObject({ status: 'pass', details: { totalExternal: 5, checked: 2, noAnswer: 3 } });
     // The broken-link list belongs to links-external-valid, which did not run
     expect(report(result)).toBeUndefined();

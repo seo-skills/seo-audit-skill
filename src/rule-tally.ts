@@ -1,0 +1,118 @@
+/**
+ * How often each rule passed, warned, failed and took no reading.
+ *
+ * An audit lists a result for every page a check failed, warned or could not
+ * be measured on. A check that passed is only counted: on a 450-page site the
+ * passes were 136,000 of 190,000 results and most of a 79 MB report, and none
+ * of them says anything the count does not. Every total, score and "3 of 40
+ * pages" is therefore read from the counts, through {@link ruleTallies}.
+ */
+import type { AuditResult, CategoryResult, RuleResult, RuleTally } from './types.js';
+import { isNotMeasured } from './rules/define-rule.js';
+
+/** The page a result is about */
+export function pageUrlOf(result: Pick<RuleResult, 'details'>, fallback = ''): string {
+  return typeof result.details?.['pageUrl'] === 'string' ? result.details['pageUrl'] : fallback;
+}
+
+/** An empty count for one rule */
+export function emptyTally(ruleId: string): RuleTally {
+  return { ruleId, weight: 0, passed: 0, warned: 0, failed: 0, notMeasured: 0 };
+}
+
+/** Count one result into its rule's tally */
+export function countResult(tally: RuleTally, result: RuleResult): void {
+  if (result.advisory) tally.advisory = true;
+  if (result.overridden) tally.overridden = result.overridden;
+  if (isNotMeasured(result)) {
+    tally.notMeasured++;
+    return;
+  }
+  tally.weight = result.weight ?? 1;
+  if (result.status === 'fail') tally.failed++;
+  else if (result.status === 'warn') tally.warned++;
+  else tally.passed++;
+}
+
+/** What a passing result leaves behind for its rule: the first page's message */
+export function passSampleOf(result: RuleResult): NonNullable<RuleTally['passSample']> {
+  return {
+    pageUrl: pageUrlOf(result),
+    message: result.message,
+    ...(result.details && { details: result.details }),
+  };
+}
+
+/** Count results rule by rule, in the order the rules first appear */
+export function tallyResults(results: Iterable<RuleResult>): RuleTally[] {
+  const byRule = new Map<string, RuleTally>();
+  for (const result of results) {
+    let tally = byRule.get(result.ruleId);
+    if (!tally) byRule.set(result.ruleId, (tally = emptyTally(result.ruleId)));
+    countResult(tally, result);
+    if (!isNotMeasured(result) && result.status === 'pass') tally.passSample ??= passSampleOf(result);
+  }
+  return [...byRule.values()];
+}
+
+/**
+ * A category's counts per rule: the ones it carries, or, for a result from
+ * before schema 10 (whose `results` lists the passes), counted from it.
+ */
+export function ruleTallies(category: Pick<CategoryResult, 'rules' | 'results'>): RuleTally[] {
+  return category.rules ?? tallyResults(category.results);
+}
+
+/** Pages a rule took a reading on */
+export function measuredPages(tally: Pick<RuleTally, 'passed' | 'warned' | 'failed'>): number {
+  return tally.passed + tally.warned + tally.failed;
+}
+
+/** Pages a rule ran on, measured or not */
+export function pagesRun(tally: RuleTally): number {
+  return measuredPages(tally) + tally.notMeasured;
+}
+
+/** Whether a result is listed page by page: everything but a pass */
+export function isListed(result: RuleResult): boolean {
+  return isNotMeasured(result) || result.status !== 'pass';
+}
+
+/**
+ * Whether `categories` holds one summary row per rule (a stored audit)
+ * rather than results per page.
+ */
+export function isSummaryRow(result: RuleResult): boolean {
+  return (result as { measuredPages?: unknown }).measuredPages !== undefined;
+}
+
+/**
+ * The pages each rule passed on, worked out from what is listed: a page that
+ * was scored and has no result for the rule passed it.
+ *
+ * A page counts as scored when it has results from more than one rule; every
+ * scored page has (`needs-render` alone gives it dozens), and a URL that
+ * redirects in a loop has one. When the pages found do not add up to the
+ * rule's count, only the page it is known to have passed on is given.
+ */
+export function passedPages(result: Pick<AuditResult, 'categoryResults' | 'coverage' | 'url'>): (rule: RuleTally) => string[] {
+  const rulesOn = new Map<string, number>();
+  const listed = new Map<string, Set<string>>();
+  for (const category of result.categoryResults) {
+    for (const row of category.results) {
+      const page = pageUrlOf(row, result.url);
+      rulesOn.set(page, (rulesOn.get(page) ?? 0) + 1);
+      let pages = listed.get(row.ruleId);
+      if (!pages) listed.set(row.ruleId, (pages = new Set()));
+      pages.add(page);
+    }
+  }
+  const scored = (result.coverage?.pages ?? []).filter((page) => (rulesOn.get(page) ?? 0) > 1);
+  return (rule) => {
+    if (rule.passed === 0) return [];
+    const elsewhere = listed.get(rule.ruleId);
+    const pages = elsewhere ? scored.filter((page) => !elsewhere.has(page)) : scored;
+    if (pages.length === rule.passed) return pages;
+    return rule.passSample?.pageUrl ? [rule.passSample.pageUrl] : [];
+  };
+}

@@ -15,6 +15,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import * as cheerio from 'cheerio';
 import { createAuditor } from '../index.js';
 import { calculateCategoryScore } from '../scoring.js';
+import { allResults } from '../test-results.js';
 
 const PAGE_URL = 'https://example.test/';
 const HTML = `<!doctype html>
@@ -50,7 +51,7 @@ async function auditWith(enableRules: string[], disableRules: string[] = []) {
   return {
     result,
     categoryIds: result.categoryResults.map((c) => c.categoryId),
-    ruleCount: result.categoryResults.reduce((n, c) => n + c.results.length, 0),
+    ruleCount: allResults(result).length,
   };
 }
 

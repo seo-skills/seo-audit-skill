@@ -726,6 +726,12 @@ export interface SitePageInfo {
   twitterDescription?: string;
   /** Hash of the visible body text, for exact-duplicate detection; undefined below 50 characters */
   contentHash?: string;
+  /** Hash of the main content without dates, tokens and case; see `site/stable-text.ts` */
+  mainHash?: string;
+  /** Size of the HTML in bytes, uncompressed */
+  sizeBytes?: number;
+  /** The document's `lang` attribute */
+  lang?: string;
   /**
    * Sorted hashed word trigrams of the first 500 words of main content, for
    * near-duplicate detection. Undefined when the page has under 100
@@ -1151,8 +1157,37 @@ export interface CategoryResult {
    * pass/warn/fail, because they do not count toward the score yet.
    */
   advisoryCount?: number;
-  /** Individual rule results */
+  /**
+   * How often each rule passed, warned, failed and took no reading: one entry
+   * per rule that ran, over every page. The only record of what passed, since
+   * `results` does not list it. Absent on a result built before schema 10,
+   * whose `results` holds the passes too; read it through `ruleTallies()`
+   * (`src/rule-tally.ts`), which counts them for such a result.
+   */
+  rules?: RuleTally[];
+  /**
+   * The fail, warn and not-measured results, page by page. A check that
+   * passed is counted in `rules` and not listed here.
+   */
   results: RuleResult[];
+}
+
+/** One rule's outcome over every page it ran on */
+export interface RuleTally {
+  ruleId: string;
+  /** The rule's weight where it took a reading; 0 when it took none */
+  weight: number;
+  passed: number;
+  warned: number;
+  failed: number;
+  /** Pages where the rule took no reading */
+  notMeasured: number;
+  /** From an advisory rule: counted here, never in the score */
+  advisory?: boolean;
+  /** What `[rules.override]` changed about this rule */
+  overridden?: RuleOverrideMark;
+  /** What the rule said on the first page it passed on */
+  passSample?: { pageUrl: string; message: string; details?: Record<string, unknown> };
 }
 
 /**
@@ -1236,8 +1271,13 @@ export interface PageSnapshot {
  * `attempted`, `measured` or `crawledPages`. It also added
  * `coverage.notRendered`, `coverage.renderTimeLimited` and
  * `coverage.notRenderedSample`.
+ * 10 stopped listing passing checks: `categoryResults[].results` holds only
+ * fail, warn and not-measured results. `categoryResults[].rules` is new: per
+ * rule, the pages it passed, warned, failed and was not measured on, with
+ * what it said on the first page it passed on. `extras.crawl.phases` gained
+ * `pageRules`, the time the per-page rules took while the crawl ran.
  */
-export const AUDIT_SCHEMA_VERSION = 9;
+export const AUDIT_SCHEMA_VERSION = 10;
 
 /**
  * The options an audit actually ran with.
@@ -1296,7 +1336,8 @@ export interface AuditCoverage {
   /** Every page URL the audit covered, in crawl order. */
   pages: string[];
   /**
-   * `per-page` when `categoryResults` holds one result per rule per page.
+   * `per-page` when `categoryResults` holds a result per rule per page
+   * (passing checks counted, not listed).
    * `aggregated` when it holds one result per rule with page counts.
    */
   detail: 'per-page' | 'aggregated';

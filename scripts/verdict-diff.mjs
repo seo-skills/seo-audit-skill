@@ -275,6 +275,46 @@ function originAndPath(raw) {
   }
 }
 
+/** Pages every rule but the crawl's own ran on: those with results from more than one rule */
+function scoredPages(audit) {
+  const rulesOn = new Map();
+  for (const category of audit.categoryResults) {
+    for (const result of category.results) {
+      const url = typeof result.details?.pageUrl === 'string' ? result.details.pageUrl : audit.url;
+      rulesOn.set(url, (rulesOn.get(url) ?? 0) + 1);
+    }
+  }
+  return (audit.coverage?.pages ?? [...rulesOn.keys()]).filter((url) => (rulesOn.get(url) ?? 0) > 1);
+}
+
+/**
+ * The passing results of a category, one row a page. From schema 10 on, a
+ * report counts passes per rule and lists the rest, so a scored page with no
+ * row for a rule passed it. A count that does not add up is refused: the
+ * comparison would invent or lose rows.
+ */
+function passesOf(category, audit) {
+  if (!category.rules) return [];
+  const scored = scoredPages(audit);
+  const rows = [];
+  for (const rule of category.rules) {
+    if (rule.passed === 0) continue;
+    const listed = new Set(
+      category.results
+        .filter((result) => result.ruleId === rule.ruleId)
+        .map((result) => (typeof result.details?.pageUrl === 'string' ? result.details.pageUrl : audit.url))
+    );
+    const pages = scored.filter((url) => !listed.has(url));
+    if (pages.length !== rule.passed) {
+      throw new Refusal(`Rule ${rule.ruleId} passed on ${rule.passed} pages, but ${pages.length} scored pages have no result for it`);
+    }
+    for (const pageUrl of pages) {
+      rows.push({ ruleId: rule.ruleId, status: 'pass', score: 100, weight: rule.weight, advisory: rule.advisory, details: { pageUrl } });
+    }
+  }
+  return rows;
+}
+
 /** One audit JSON, checked and indexed by page key */
 function loadRun(file) {
   const audit = readJson(file);
@@ -294,7 +334,7 @@ function loadRun(file) {
   const pages = new Map();
   const urlOfKey = new Map();
   for (const category of audit.categoryResults) {
-    for (const result of category.results) {
+    for (const result of [...category.results, ...passesOf(category, audit)]) {
       const url = typeof result.details?.pageUrl === 'string' ? result.details.pageUrl : audit.url;
       const key = pageKey(url);
       const seen = urlOfKey.get(key);

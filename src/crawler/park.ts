@@ -98,11 +98,18 @@ function defineParked(
  * Keep a page's HTML (and its rendered HTML, when it has one) gzipped and
  * drop its parsed documents. Rules read the page as before; see the module
  * comment. Parking a page twice does nothing.
+ *
+ * With `keepOpen` the document already parsed stays in place until
+ * `releasePage`, for a page about to be scored.
  */
-export function parkPage(context: AuditContext): void {
+export function parkPage(context: AuditContext, { keepOpen = false }: { keepOpen?: boolean } = {}): void {
   if (parked.has(context)) return;
-  const state: ParkState = { source: pack(context.html), open: false };
+  const state: ParkState = { source: pack(context.html), open: keepOpen };
   if (context.renderedHtml !== undefined) state.rendered = pack(context.renderedHtml);
+  if (keepOpen) {
+    state.source.html = context.html;
+    state.source.dom = indexSelections(context.$);
+  }
   parked.set(context, state);
   defineParked(context, 'html', '$', state.source, state);
   if (state.rendered) defineParked(context, 'renderedHtml', 'rendered$', state.rendered, state);

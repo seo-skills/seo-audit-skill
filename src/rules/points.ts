@@ -25,6 +25,7 @@ import { getRuleById } from './registry.js';
 import { getCategoryById } from '../categories/index.js';
 import type { CategoryResult } from '../types.js';
 import type { RuleSummary } from '../dashboard/contract.js';
+import { isSummaryRow, measuredPages, pagesRun, ruleTallies } from '../rule-tally.js';
 
 /** pass 100, warn 50, fail 0, as `scoring.ts` counts them */
 const LOST_PER_PAGE = { fail: 100, warn: 50 } as const;
@@ -75,8 +76,6 @@ export function attachPoints(categories: CategoryResult[]): void {
 }
 
 /** Worst measured status first */
-const RANK = { pass: 0, warn: 1, fail: 2 } as const;
-
 /**
  * Points per rule for any audit result, live or stored.
  *
@@ -91,42 +90,28 @@ export function pointsByRule(categories: CategoryResult[]): Map<string, number> 
   const points = new Map<string, number>();
   const summaries: CategoryResult[] = categories.map((category) => {
     const byRule = new Map<string, RuleSummary>();
-    for (const result of category.results) {
-      const stored = result as Partial<RuleSummary>;
-      if (stored.measuredPages !== undefined && stored.affectedPages !== undefined) {
-        // Already one summary per rule
-        byRule.set(result.ruleId, stored as RuleSummary);
-        continue;
-      }
-      let summary = byRule.get(result.ruleId);
-      if (!summary) {
-        summary = {
-          ruleId: result.ruleId,
-          ruleName: result.ruleId,
-          priority: 0,
-          status: 'pass',
-          score: 100,
-          message: '',
-          totalPages: 0,
-          measuredPages: 0,
-          affectedPages: 0,
-          failedPages: 0,
-          notMeasured: true,
-          samplePages: [],
-        };
-        byRule.set(result.ruleId, summary);
-      }
-      summary.totalPages++;
-      if (result.advisory) summary.advisory = true;
-      if (result.status === 'not-measured' || result.weight === 0) continue;
-      summary.notMeasured = false;
-      summary.measuredPages++;
-      if (result.status !== 'pass') summary.affectedPages++;
-      if (result.status === 'fail') summary.failedPages = (summary.failedPages ?? 0) + 1;
-      if (RANK[result.status] > RANK[summary.status as keyof typeof RANK]) summary.status = result.status;
+    if (category.results.some(isSummaryRow)) {
+      // Already one summary per rule
+      for (const result of category.results) byRule.set(result.ruleId, result as RuleSummary);
+      return { ...category, results: [...byRule.values()] };
     }
-    for (const summary of byRule.values()) {
-      if (summary.notMeasured) summary.status = 'not-measured';
+    for (const tally of ruleTallies(category)) {
+      const measured = measuredPages(tally);
+      byRule.set(tally.ruleId, {
+        ruleId: tally.ruleId,
+        ruleName: tally.ruleId,
+        priority: 0,
+        status: measured === 0 ? 'not-measured' : tally.failed > 0 ? 'fail' : tally.warned > 0 ? 'warn' : 'pass',
+        score: 100,
+        message: '',
+        totalPages: pagesRun(tally),
+        measuredPages: measured,
+        affectedPages: tally.warned + tally.failed,
+        failedPages: tally.failed,
+        notMeasured: measured === 0,
+        samplePages: [],
+        ...(tally.advisory && { advisory: true }),
+      });
     }
     return { ...category, results: [...byRule.values()] };
   });

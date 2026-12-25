@@ -26,7 +26,7 @@ import { AuditAbortedError, classifyError } from '../errors.js';
 import { setUserAgent } from '../crawler/user-agent.js';
 import { stripUserinfo } from '../crawler/url-filter.js';
 import { countedChecks } from '../crawler/crawler.js';
-import { saveReport, createReport, saveAuditToDatabase, getAuditsDbPath } from '../storage/index.js';
+import { saveReport, createReport, saveAuditToDatabase, AuditWriter, getAuditsDbPath } from '../storage/index.js';
 import { resolvePersistence, SAVE_DEPRECATION_NOTICE } from './persistence.js';
 import { assertRunnableConfig, externalLinksOptions } from './run-config.js';
 import { applyRuleOverrides } from '../rules/overrides.js';
@@ -261,13 +261,17 @@ export function phaseLine(result: AuditResult): string | null {
   if (!phases) return null;
   const names: Array<[string, string]> = [
     ['crawl', 'crawl'],
+    ['pageRules', 'page rules'],
     ['ownLinkChecks', 'own-link checks'],
     ['externalChecks', 'external checks'],
     ['scoring', 'scoring'],
   ];
-  const parts = names.map(([key, label]) => {
+  const parts = names.flatMap(([key, label]) => {
     const reading = phases[key];
     const ms = typeof reading?.ms === 'number' ? reading.ms : 0;
+    // Time spent scoring pages while the crawl went on: inside the crawl's
+    // own time, and absent from a crawl stored before pages were scored early
+    if (key === 'pageRules') return ms > 0 ? [`${label} ${(ms / 1000).toFixed(1)} s, during the crawl`] : [];
     const requests = typeof reading?.requests === 'number' ? reading.requests : 0;
     return `${label} ${(ms / 1000).toFixed(1)} s, ${requests} ${requests === 1 ? 'request' : 'requests'}`;
   });
@@ -465,6 +469,10 @@ export async function runAudit(url: string, options: AuditOptions): Promise<void
   process.on('SIGINT', onInterrupt);
   process.on('SIGTERM', onInterrupt);
 
+  // Stores a crawl's pages while it runs, so a run that is killed or
+  // cancelled keeps the pages it had
+  let writer: AuditWriter | undefined;
+
   try {
     // Show banner (only for console output)
     if (outputFormat === 'console') {
@@ -481,6 +489,29 @@ export async function runAudit(url: string, options: AuditOptions): Promise<void
 
     // Start progress display
     progress.start(shownUrl);
+
+    const saveOptions = {
+      projectName: config.project.name || 'default',
+      config,
+      source: 'cli' as const,
+      run: {
+        crawl: isCrawlMode,
+        maxPages: config.crawler.max_pages,
+        concurrency: config.crawler.concurrency,
+        measureCwv,
+        mobile: mobileParity,
+        simulateInteraction,
+        categories: selectedCategories,
+        timeout: config.crawler.timeout_ms,
+      },
+    };
+    if (persistence.database && isCrawlMode) {
+      try {
+        writer = AuditWriter.begin(url, saveOptions);
+      } catch {
+        // The audit goes on; storing it is tried again, and reported, at the end
+      }
+    }
 
     // Create auditor with options and callbacks
     const auditor = new Auditor({
@@ -550,6 +581,7 @@ export async function runAudit(url: string, options: AuditOptions): Promise<void
         progress.onCrawlProgress(crawlProgress);
       },
       signal: controller.signal,
+      ...(writer && { recorder: writer }),
     });
 
     let result;
@@ -606,26 +638,10 @@ export async function runAudit(url: string, options: AuditOptions): Promise<void
     // the report the user is waiting on, and never hide the failure either.
     if (persistence.database) {
       try {
-        const saved = saveAuditToDatabase(result, {
-          projectName: config.project.name || 'default',
-          config,
-          source: 'cli',
-          run: {
-            // The auditor's own record first: it carries the scoring model,
-            // the rule filters and staging. Without it `compare` read audits
-            // from two scoring models as like-for-like, and could fail
-            // --fail-on-regression over a model change.
-            ...result.run,
-            crawl: isCrawlMode,
-            maxPages: config.crawler.max_pages,
-            concurrency: config.crawler.concurrency,
-            measureCwv,
-            mobile: mobileParity,
-            simulateInteraction,
-            categories: selectedCategories,
-            timeout: config.crawler.timeout_ms,
-          },
-        });
+        const pages = auditor.getPageRecords();
+        const saved = writer
+          ? writer.complete(result, { pages })
+          : saveAuditToDatabase(result, { ...saveOptions, pages });
         if (outputFormat === 'console') {
           console.log(chalk.dim(`  Saved as ${saved.auditId} — compare with: seomator compare ${saved.domain}`));
         }
@@ -708,6 +724,10 @@ export async function runAudit(url: string, options: AuditOptions): Promise<void
     }
   } catch (error) {
     progress.stop();
+    const kept = writer?.interrupt();
+    if (kept) {
+      console.error(chalk.yellow(`The pages scored so far are stored as an interrupted audit: seomator report ${kept}`));
+    }
 
     if (error instanceof AuditAbortedError) {
       if (!isMachineMode) {

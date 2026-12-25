@@ -32,10 +32,12 @@ import { finalUrlOf, redactUserinfo, redactUserinfoDeep, stripUserinfo, type Url
 import { loadRobotsSnapshot, type RobotsSnapshot } from './crawler/robots.js';
 import { fetchSitemap } from './crawler/sitemap.js';
 import { planSitemapChecks, sitemapCheckCap, summarizeSitemapChecks } from './crawler/sitemap-checks.js';
-import {
-  buildCategoryResult,
-  buildAuditResult,
-} from './scoring.js';
+import { buildCategoryResult, buildAuditResult, withoutPasses } from './scoring.js';
+import { ResultLedger } from './result-ledger.js';
+import { SITE_RULES, pageOnlyViews } from './site-rules.js';
+import { isListed } from './rule-tally.js';
+import { pageRecord, type PageRecord } from './site/page-record.js';
+import type { AuditRecorder } from './audit-recorder.js';
 import { countRequests, pinEntryRedirects, type RequestTally } from './net/fetch.js';
 import { policyForTarget, runWithNetPolicy, type NetMode, type NetPolicy } from './net/policy.js';
 import { ReplaySession, currentReplay, replayOptionsFromEnv, replayScope, type ReplayManifest, type ReplayOptions } from './net/replay.js';
@@ -52,7 +54,7 @@ import {
   externalLinksExtras,
   type ExternalLinksExtras,
 } from './site/external-links.js';
-import { MAX_RATE_LIMIT_RETRIES, applyRender, parseRetryAfter, rateLimitedMessage, type CrawlDelayNotice, type CrawlWaiting, type StatusCheckProgress } from './crawler/crawler.js';
+import { MAX_RATE_LIMIT_RETRIES, applyRender, buildSitePageInfo, parseRetryAfter, rateLimitedMessage, type CrawlDelayNotice, type CrawlWaiting, type StatusCheckProgress } from './crawler/crawler.js';
 import { notMeasured, resolveRuleOptions, defaultRuleOptions, RENDER_NOT_REQUESTED } from './rules/define-rule.js';
 import { openPage, releasePage } from './crawler/park.js';
 import { renderCoverage, renderProblem } from './render/time-limit.js';
@@ -272,6 +274,11 @@ export interface AuditorOptions {
    * `SEOMATOR_REPLAY` and `SEOMATOR_REPLAY_DIR` from the environment.
    */
   replay?: ReplayOptions;
+  /**
+   * Receives each page's results as a crawl scores it, so they can be stored
+   * before the run ends. A single-page audit does not call it.
+   */
+  recorder?: AuditRecorder;
 }
 
 export interface ExternalLinksOptions {
@@ -305,12 +312,29 @@ type OptionalAuditorKeys =
   | 'onExternalLinks'
   | 'custom'
   | 'robotsSnapshot'
+  | 'recorder'
   | 'replay';
 type ResolvedAuditorOptions = Required<Omit<AuditorOptions, OptionalAuditorKeys>> &
   Pick<AuditorOptions, OptionalAuditorKeys>;
 
-/** Pages of a crawl scored at the same time */
+/**
+ * Pages scored at the same time once a crawl is over, when rules wait on the
+ * network. During the crawl pages are scored one at a time: those rules only
+ * compute, so a second page would gain nothing and hold another document.
+ */
 const PAGE_SCORING_CONCURRENCY = 4;
+
+/** Fetched pages waiting to be scored whose documents stay parsed; the rest are parsed again */
+const OPEN_PAGES_WAITING = 3;
+
+/**
+ * Which of a page's rules to run: all of them, only those that read the page
+ * alone (while the crawl runs), or those left for when it is over.
+ */
+type RulePhase = { kind: 'all' } | { kind: 'page'; left: Set<string> } | { kind: 'site'; left: ReadonlySet<string> };
+
+/** Let the event loop answer what is waiting before more computing */
+const nextTurn = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
 
 /** How long one part of a crawl took, and how many HTTP requests it started */
 export interface PhaseReading {
@@ -338,8 +362,17 @@ export interface CrawlPhases {
   ownLinkChecks: PhaseReading;
   /** The status of external link targets (`links-external-valid`) */
   externalChecks: PhaseReading;
-  /** The rules and custom checks, with the requests they make */
+  /**
+   * What is left once the crawl is over: the rules that read the whole site
+   * or make requests, with those requests
+   */
   scoring: PhaseReading;
+  /**
+   * The rules that read one page alone, and the custom checks. They run
+   * between the crawl's requests, so this time is part of `crawl`, not
+   * added to it; pages still waiting when the crawl ends finish in `scoring`.
+   */
+  pageRules: PhaseReading;
 }
 
 /**
@@ -359,6 +392,10 @@ export class Auditor {
   private custom = new CustomRunner({});
   /** The current run's parts so far, for `extras.crawl.phases` */
   private phases: Partial<CrawlPhases> = {};
+  /** Rules left to run at the end, for each page scored during the crawl */
+  private scoredEarly = new WeakMap<AuditContext, ReadonlySet<string>>();
+  /** What the current run recorded about each page, by position */
+  private pageRecords: PageRecord[] = [];
   /** The last replayed run's manifest; see `getReplayManifest` */
   private replayManifest: ReplayManifest | undefined;
 
@@ -404,6 +441,7 @@ export class Auditor {
       onExternalLinks: options.onExternalLinks,
       custom: options.custom,
       robotsSnapshot: options.robotsSnapshot,
+      recorder: options.recorder,
       replay: options.replay ?? replayOptionsFromEnv(),
     };
 
@@ -541,6 +579,7 @@ export class Auditor {
     this.urls = service;
     this.externalLinksReport = undefined;
     this.phases = {};
+    this.pageRecords = [];
     this.runStartedAt = currentReplay()?.startedAt ?? Date.now();
     this.custom = new CustomRunner(this.options.custom ?? {});
     try {
@@ -819,8 +858,11 @@ export class Auditor {
 
     // Run all categories
     await this.prepareExternalLinks([context], false);
-    const categoryResults = await this.runAllCategories(context);
+    const categoryResults = (await this.runAllCategories(context)).map(withoutPasses);
     this.custom.runPage(context);
+    const facts = readPageFacts(context);
+    const crawled: CrawledPage = { url, context };
+    this.pageRecords = [pageRecord(crawled, 0, { info: buildSitePageInfo(crawled, facts.robotsDisallowed), depth: 0 })];
 
     // Build the final result, then hold the score down for any condition the
     // category average cannot express (see score-caps.ts)
@@ -848,7 +890,7 @@ export class Auditor {
       { now: this.runStartedAt }
     );
     if (resources) result.extras = { ...result.extras, resources };
-    return applyScoreCaps(result, pageCaps(readPageFacts(context), { staging: this.options.staging }));
+    return applyScoreCaps(result, pageCaps(facts, { staging: this.options.staging }));
   }
 
   /**
@@ -884,7 +926,15 @@ export class Auditor {
     // pages, the sitemap and the score caps read that same reading.
     const fetcher = this.options.browserFetcher ?? fetchPageWithPlaywright;
     const sitemapCap = sitemapCheckCap(maxPages);
-    const crawler = new Crawler({
+    const ledger = new ResultLedger(this.categoriesToAudit.map((category) => category.id));
+    const startFacts = new WeakMap<CrawledPage, PageFacts>();
+    const early = this.scoreDuringCrawl((page, index) => this.scorePageAlone(crawler, ledger, page, index, startFacts));
+    // A run that fails leaves no page being scored behind it
+    const stopEarly = async (error: unknown): Promise<never> => {
+      await early.stop();
+      throw error;
+    };
+    const crawler: Crawler = new Crawler({
       maxPages,
       concurrency,
       timeout: this.options.timeout,
@@ -909,6 +959,7 @@ export class Auditor {
       onProgress: (progress) =>
         this.options.onCrawlProgress(progress.currentUrl ? { ...progress, currentUrl: stripUserinfo(progress.currentUrl) } : progress),
       onPageStart: (pageUrl) => this.options.onPageStart(stripUserinfo(pageUrl)),
+      onPageReady: early.ready,
       renderPage: this.options.measureCwv
         ? async (pageUrl: string) => {
             try {
@@ -956,7 +1007,7 @@ export class Auditor {
       markSitemapDiscoverySources(site, sitemapData);
       await this.checkSitemapOnlyUrls(crawler, site, sitemapData, sitemapCap);
       return { crawledPages, landing, robots, sitemapData, site };
-    }, trace);
+    }, trace).catch(stopEarly);
 
     // A URL that redirected off the crawl's host landed on another site's
     // page: counted in the coverage, never scored
@@ -979,12 +1030,23 @@ export class Auditor {
     // The start page is found by its key. Its facts for the score cap are
     // read while scoring has its document open, not parsed again after
     const start = onSite.find((page) => site.normalize(page.url) === site.entryUrl && !page.error && !page.redirectLoop);
-    let startFacts: PageFacts | undefined;
 
-    // Aggregate results from all pages
-    const allCategoryResults = await this.auditPages(onSite, (page) => {
-      if (page === start) startFacts = readPageFacts(page.context);
-    });
+    // The rest of the rules, now that the whole site is known
+    const position = new Map(crawledPages.map((page, index) => [page, index]));
+    const describe = (page: CrawledPage) => pageRecord(page, position.get(page)!, { info: crawler.infoOf(page), site });
+    const allCategoryResults = await this.finishPages(
+      onSite,
+      {
+        ledger,
+        waitForEarly: early.finish,
+        position: (page) => position.get(page)!,
+        describe,
+      },
+      (page) => {
+        if (page === start && !startFacts.has(page)) startFacts.set(page, readPageFacts(page.context));
+      }
+    ).catch(stopEarly);
+    for (const page of crawledPages) if (page.offHost) this.recordPage(describe(page), []);
 
     // Build the final result, then cap it if search engines cannot index the
     // start page. A site-wide block always reaches it; averaged with the
@@ -1072,7 +1134,7 @@ export class Auditor {
     if (!start) return built;
     return applyScoreCaps(
       built,
-      siteCaps(startFacts ?? readPageFacts(start.context), start.url, { staging: this.options.staging })
+      siteCaps(startFacts.get(start) ?? readPageFacts(start.context), start.url, { staging: this.options.staging })
     );
   }
 
@@ -1107,14 +1169,123 @@ export class Auditor {
   }
 
   /**
+   * Run `score` on each page the crawl hands over, one page at a time, in the
+   * order they came, while the crawl goes on. `ready` answers whether the
+   * page's document should stay parsed until then; `finish` waits for the
+   * last page and rethrows what stopped the scoring; `stop` drops what waits.
+   */
+  private scoreDuringCrawl(score: (page: CrawledPage, index: number) => Promise<void>): {
+    ready: (page: CrawledPage, index: number) => boolean;
+    finish: () => Promise<void>;
+    stop: () => Promise<void>;
+  } {
+    const waiting: Array<{ page: CrawledPage; index: number }> = [];
+    let running: Promise<void> | undefined;
+    let failure: { error: unknown } | undefined;
+    const run = async () => {
+      // The crawl parks the page right after handing it over
+      await nextTurn();
+      while (waiting.length > 0) {
+        const { page, index } = waiting.shift()!;
+        await score(page, index);
+      }
+    };
+    return {
+      ready: (page, index) => {
+        if (failure) return false;
+        waiting.push({ page, index });
+        running ??= run()
+          .catch((error: unknown) => {
+            failure = { error };
+            for (const left of waiting.splice(0)) releasePage(left.page.context);
+          })
+          .finally(() => {
+            running = undefined;
+          });
+        return waiting.length <= OPEN_PAGES_WAITING;
+      },
+      finish: async () => {
+        while (running) await running;
+        if (failure) throw failure.error;
+      },
+      stop: async () => {
+        waiting.length = 0;
+        while (running) await running;
+      },
+    };
+  }
+
+  /**
+   * Run the rules that read one page alone, while the crawl goes on, and note
+   * which are left for the end (see `site-rules.ts`)
+   */
+  private async scorePageAlone(
+    crawler: Crawler,
+    ledger: ResultLedger,
+    page: CrawledPage,
+    index: number,
+    facts: WeakMap<CrawledPage, PageFacts>
+  ): Promise<void> {
+    throwIfAborted(this.options.signal);
+    const { context } = page;
+    const robots = crawler.getRobotsSnapshot();
+    // Every robots rule reads the run's one reading: without it the page waits
+    if (!robots) {
+      releasePage(context);
+      return;
+    }
+    this.applyRobots(context, robots);
+    context.now = this.runStartedAt;
+    if (this.options.signal) context.signal = this.options.signal;
+
+    const left = new Set<string>();
+    openPage(context);
+    try {
+      const results = await this.runCategories(context, { kind: 'page', left });
+      this.custom.runPage(context, index);
+      // The start page is the first result; its cap reads the open document
+      if (index === 0) facts.set(page, readPageFacts(context));
+      this.keepResults(ledger, index, results, () =>
+        pageRecord(page, index, { info: crawler.infoOf(page), depth: crawler.depthOf(page.url) })
+      );
+      this.scoredEarly.set(context, left);
+    } finally {
+      releasePage(context);
+    }
+  }
+
+  /** Count a page's results, and hand the page to the recorder when there is one */
+  private keepResults(ledger: ResultLedger, position: number, results: CategoryResult[], describe: () => PageRecord): void {
+    for (const category of results) ledger.add(position, category.categoryId, category.results);
+    this.recordPage(
+      describe(),
+      results.map(({ categoryId, results: ran }) => ({
+        categoryId,
+        results: ran.filter(isListed),
+        tallies: ran.map((result) => ledger.tally(categoryId, result.ruleId)!),
+      }))
+    );
+  }
+
+  private recordPage(page: PageRecord, categories: Parameters<AuditRecorder['page']>[1]): void {
+    this.pageRecords[page.position] = page;
+    this.options.recorder?.page(page, categories);
+  }
+
+  /** What the last run recorded about each page, in crawl order */
+  getPageRecords(): PageRecord[] {
+    return this.pageRecords.filter((record) => record !== undefined);
+  }
+
+  /**
    * Run every category across multiple pages and aggregate the rule results.
    *
    * Each category's score is the weighted average over every rule result from
    * every page, so a rule that fails on 3 of 50 pages drags the category down
    * proportionally rather than deciding it outright.
    *
-   * Used by both the live crawl path and `seomator analyze`, which replays
-   * pages from a stored crawl.
+   * `seomator analyze` calls this for the pages of a stored crawl. A live
+   * crawl scores its pages as they arrive and ends in `finishPages`.
    *
    * A parked page (see `crawler/park.ts`) is parsed when its rules start and
    * released when they end, so only the pages being scored hold a document.
@@ -1125,85 +1296,93 @@ export class Auditor {
    * @returns One CategoryResult per audited category
    */
   async auditPages(pages: CrawledPage[], afterPage?: (page: CrawledPage) => void): Promise<CategoryResult[]> {
+    const position = new Map(pages.map((page, index) => [page, index]));
+    return this.finishPages(
+      pages,
+      {
+        ledger: new ResultLedger(this.categoriesToAudit.map((category) => category.id)),
+        position: (page) => position.get(page)!,
+        describe: (page) => pageRecord(page, position.get(page)!, page.context?.site && { site: page.context.site }),
+      },
+      afterPage
+    );
+  }
+
+  /**
+   * Run what is left to run on each page of a finished crawl: every rule, or,
+   * on a page scored while the crawl ran, the rules that waited for it to end
+   */
+  private async finishPages(
+    pages: CrawledPage[],
+    run: {
+      ledger: ResultLedger;
+      /** Resolves when the pages handed over during the crawl are scored */
+      waitForEarly?: () => Promise<void>;
+      position: (page: CrawledPage) => number;
+      describe: (page: CrawledPage) => PageRecord;
+    },
+    afterPage?: (page: CrawledPage) => void
+  ): Promise<CategoryResult[]> {
     const audited = pages.filter((page) => !page.error && !page.redirectLoop && !page.offHost && page.context).map((page) => page.context);
     // `seomator analyze` calls this outside a run: it gets a service of its
     // own, and the same network policy an audit of that site would have, so a
     // stored page linking to a private address cannot make this machine ask it
     if (!this.urls && audited.length > 0) {
       const siteUrl = audited[0].url;
-      return this.underNetPolicy(siteUrl, () => this.withUrlService(siteUrl, () => this.auditPages(pages, afterPage)));
+      return this.underNetPolicy(siteUrl, () => this.withUrlService(siteUrl, () => this.finishPages(pages, run, afterPage)));
     }
     for (const context of audited) {
       context.urls ??= this.urls;
       context.now ??= this.runStartedAt;
     }
     // The site's link checks and the external ones run side by side, each in
-    // its own request pool, before any page is scored
+    // its own request pool, before any rule that reads their answers
     await Promise.all([
       this.phase('ownLinkChecks', () => this.checkOwnLinks(audited)),
       audited.some((context) => !context.externalLinks)
         ? this.phase('externalChecks', () => this.prepareExternalLinks(audited, true))
         : undefined,
     ]);
-    const crawledPages = pages;
-    // Collect all rule results per category across all pages
-    const categoryRuleResults = new Map<string, RuleResult[]>();
-
-    // Initialize map for each category
-    for (const category of this.categoriesToAudit) {
-      categoryRuleResults.set(category.id, []);
-    }
 
     // Pages are scored a few at a time, so one page's slow requests do not
     // hold up the rest; the run's URL service still bounds the requests.
-    // Results are merged in page order, so the outcome does not depend on
-    // which page finished first. `pageNumber` counts completions, so progress
-    // only moves forward.
-    const perPage: Array<CategoryResult[] | null> = new Array(crawledPages.length).fill(null);
+    // The ledger puts results in page order, so the outcome does not depend
+    // on which page finished first. `pageNumber` counts completions, so
+    // progress only moves forward.
     let next = 0;
     let completed = 0;
     const worker = async () => {
-      while (next < crawledPages.length) {
-        const index = next++;
-        const crawledPage = crawledPages[index];
+      while (next < pages.length) {
+        const page = pages[next++];
         throwIfAborted(this.options.signal);
         // Skip pages with errors; a URL that redirects in a loop has no page,
         // only the loop, so only the loop rule reads it
-        if (crawledPage.redirectLoop) {
-          perPage[index] = await this.runLoopRule(crawledPage.context);
-        } else if (!crawledPage.error && !crawledPage.offHost) {
-          openPage(crawledPage.context);
+        if (page.redirectLoop) {
+          this.keepResults(run.ledger, run.position(page), await this.runLoopRule(page.context), () => run.describe(page));
+        } else if (!page.error && !page.offHost) {
+          const left = this.scoredEarly.get(page.context);
+          openPage(page.context);
           try {
-            perPage[index] = await this.runAllCategories(crawledPage.context);
-            this.custom.runPage(crawledPage.context);
-            afterPage?.(crawledPage);
+            const results = await this.runCategories(page.context, left ? { kind: 'site', left } : { kind: 'all' });
+            if (!left) this.custom.runPage(page.context, run.position(page));
+            afterPage?.(page);
+            this.keepResults(run.ledger, run.position(page), results, () => run.describe(page));
           } finally {
-            releasePage(crawledPage.context);
+            releasePage(page.context);
           }
+        } else {
+          this.recordPage(run.describe(page), []);
         }
         completed++;
-        this.options.onPageComplete(stripUserinfo(crawledPage.url), completed, crawledPages.length);
+        this.options.onPageComplete(stripUserinfo(page.url), completed, pages.length);
       }
     };
-    await this.phase('scoring', () =>
-      Promise.all(Array.from({ length: Math.min(PAGE_SCORING_CONCURRENCY, crawledPages.length) }, worker))
-    );
+    await this.phase('scoring', async () => {
+      await run.waitForEarly?.();
+      await Promise.all(Array.from({ length: Math.min(PAGE_SCORING_CONCURRENCY, pages.length) }, worker));
+    });
 
-    // Merge results into the aggregated map, in page order
-    for (const pageResults of perPage) {
-      for (const categoryResult of pageResults ?? []) {
-        categoryRuleResults.get(categoryResult.categoryId)?.push(...categoryResult.results);
-      }
-    }
-
-    // Build final category results from aggregated data
-    const finalResults: CategoryResult[] = [];
-    for (const category of this.categoriesToAudit) {
-      const results = categoryRuleResults.get(category.id) ?? [];
-      finalResults.push(buildCategoryResult(category.id, results));
-    }
-
-    return finalResults;
+    return run.ledger.categoryResults();
   }
 
   /**
@@ -1238,17 +1417,20 @@ export class Auditor {
    * @returns Array of CategoryResult
    */
   async runAllCategories(context: AuditContext): Promise<CategoryResult[]> {
+    return this.runCategories(context, { kind: 'all' });
+  }
+
+  private async runCategories(context: AuditContext, phase: RulePhase): Promise<CategoryResult[]> {
     const results: CategoryResult[] = [];
+    const views = phase.kind === 'page' ? pageOnlyViews(context) : undefined;
+    let busyMs = 0;
 
     for (const category of this.categoriesToAudit) {
       throwIfAborted(this.options.signal);
 
-      // Notify start
-      this.options.onCategoryStart(category.id, category.name);
-
       // Get rules for this category, minus anything `rules.enable` /
       // `rules.disable` excludes.
-      const rules = getRulesByCategory(category.id).filter((rule) =>
+      const enabled = getRulesByCategory(category.id).filter((rule) =>
         isRuleEnabled(rule.id, this.options.enableRules, this.options.disableRules)
       );
 
@@ -1260,23 +1442,53 @@ export class Auditor {
       // Advisory rules do not count toward the score, so a category with
       // nothing else in it would score 0 at its full weight: dropped the same
       // way, so adding an advisory rule never moves the overall score.
-      if (rules.length === 0 || rules.every((rule) => rule.advisory)) {
-        continue;
-      }
+      const runs = enabled.length > 0 && !enabled.every((rule) => rule.advisory);
+      // Told once a page: a page scored in two parts reports its categories
+      // when the first part runs
+      const announce = phase.kind !== 'site';
+      if (announce) this.options.onCategoryStart(category.id, category.name);
+      if (!runs) continue;
+
+      const rules = enabled.filter((rule) => {
+        if (phase.kind === 'all') return true;
+        if (phase.kind === 'site') return phase.left.has(rule.id);
+        if (!SITE_RULES.has(rule.id)) return true;
+        phase.left.add(rule.id);
+        return false;
+      });
+      if (rules.length === 0 && phase.kind === 'site') continue;
 
       // A category's rules run together: they read the context and never
       // write it, and their requests share the run's limits. Results keep
       // the rules' order whatever order they finish in.
-      const ruleResults = await Promise.all(rules.map((rule) => this.runRule(rule, context)));
+      const started = performance.now();
+      const ruleResults = (
+        await Promise.all(
+          rules.map(async (rule) => {
+            const result = await this.runRule(rule, context, views?.());
+            if (!result && phase.kind === 'page') phase.left.add(rule.id);
+            return result;
+          })
+        )
+      ).filter((result) => result !== undefined);
+      busyMs += performance.now() - started;
 
       // Build category result
       const categoryResult = buildCategoryResult(category.id, ruleResults);
       results.push(categoryResult);
 
       // Notify complete
-      this.options.onCategoryComplete(category.id, category.name, categoryResult);
+      if (announce) this.options.onCategoryComplete(category.id, category.name, categoryResult);
+
+      // Between categories the crawl gets its turn: a response that waits for
+      // a whole page's rules would be timed late
+      if (phase.kind === 'page') await nextTurn();
     }
 
+    if (phase.kind === 'page') {
+      const so = this.phases.pageRules ?? { ms: 0, requests: 0 };
+      this.phases.pageRules = { ms: so.ms + busyMs, requests: 0 };
+    }
     return results;
   }
 
@@ -1285,8 +1497,22 @@ export class Auditor {
     return this.options.renderTimeoutMs !== undefined ? { timeLimitMs: this.options.renderTimeoutMs } : {};
   }
 
-  /** Run one rule on one page; a crash is a not-measured result, a cancel is thrown */
-  private async runRule(rule: AuditRule, context: AuditContext): Promise<RuleResult> {
+  /**
+   * Run one rule on one page; a crash is a not-measured result, a cancel is
+   * thrown. Given a page-only `watch` (see `site-rules.ts`), a rule that
+   * reached for site data returns undefined: it has to run again at the end.
+   */
+  private async runRule(rule: AuditRule, context: AuditContext): Promise<RuleResult>;
+  private async runRule(
+    rule: AuditRule,
+    context: AuditContext,
+    watch: ReturnType<ReturnType<typeof pageOnlyViews>> | undefined
+  ): Promise<RuleResult | undefined>;
+  private async runRule(
+    rule: AuditRule,
+    context: AuditContext,
+    watch?: ReturnType<ReturnType<typeof pageOnlyViews>>
+  ): Promise<RuleResult | undefined> {
     // A render-only rule on a page with no render: not measured, without
     // running it, and the same answer from every such rule
     // A render-optional rule likewise, except that a run which did not ask
@@ -1312,8 +1538,9 @@ export class Auditor {
     // Under replay, a rule whose request had no recording took no reading
     const scope = replayScope('rule');
     try {
-      const run = () => rule.run(context, this.optionsFor(rule));
+      const run = () => rule.run(watch?.view ?? context, this.optionsFor(rule));
       const result = await (scope ? scope.run(run) : run());
+      if (watch?.touchedSite()) return undefined;
       if (scope?.missed) return this.notRecorded(rule, context, scope.missed);
       // Inject ruleId, weight and page URL for consistent tracking.
       // A result that set its own weight keeps it — that is how
@@ -1339,6 +1566,7 @@ export class Auditor {
       // A cancelled run is not a rule failure: stop rather than scoring
       // 332 rules as "execution failed".
       rethrowIfAborted(error, this.options.signal);
+      if (watch?.touchedSite()) return undefined;
       if (scope?.missed) return this.notRecorded(rule, context, scope.missed);
 
       // A check that crashed took no reading. Scoring it as a weighted
@@ -1462,6 +1690,7 @@ function crawlPhases(phases: Partial<CrawlPhases>): CrawlPhases {
     ownLinkChecks: phases.ownLinkChecks ?? none,
     externalChecks: phases.externalChecks ?? none,
     scoring: phases.scoring ?? none,
+    pageRules: phases.pageRules ? { ...phases.pageRules, ms: Math.round(phases.pageRules.ms) } : none,
   };
 }
 

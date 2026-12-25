@@ -200,8 +200,16 @@ function extract(spec: CustomExtractConfig, context: AuditContext): string[] {
   return values;
 }
 
-/** Collects one run's custom results, page by page */
+/** A page URL with its place in the crawl, so results list pages in crawl order */
+type Placed = { order: number; url: string };
+
+/** Collects one run's custom results, page by page, in any order */
 export class CustomRunner {
+  private readonly failing: Placed[][];
+  private readonly stopped: Placed[][];
+  private readonly extracted: Array<Array<Placed & { values: string[] }>>;
+  private pages = 0;
+
   private readonly searches: Normalised[];
   private readonly searchResults: CustomSearchResult[];
   private readonly extractResults: CustomExtractResult[];
@@ -220,42 +228,59 @@ export class CustomRunner {
       stoppedPages: [],
     }));
     this.extractResults = (config.extract ?? []).map((e) => ({ name: e.name, pages: [] }));
+    this.failing = this.searches.map(() => []);
+    this.stopped = this.searches.map(() => []);
+    this.extracted = this.extractResults.map(() => []);
   }
 
   get empty(): boolean {
     return this.searches.length === 0 && this.extractResults.length === 0;
   }
 
-  runPage(context: AuditContext): void {
+  /** @param order - The page's place in the crawl; pages run in order may leave it out */
+  runPage(context: AuditContext, order = this.pages): void {
+    this.pages++;
     this.searches.forEach((search, i) => {
       const result = this.searchResults[i];
       const scoped = inScope(search, context.url);
       if (scoped === false) return;
       if (scoped === null) {
         result.stopped++;
-        if (result.stoppedPages.length < LISTED_PAGES) result.stoppedPages.push(context.url);
+        this.stopped[i].push({ order, url: context.url });
         return;
       }
       result.checked++;
       const hit = found(search, context);
       if (hit === null) {
         result.stopped++;
-        if (result.stoppedPages.length < LISTED_PAGES) result.stoppedPages.push(context.url);
+        this.stopped[i].push({ order, url: context.url });
         return;
       }
       const passes = search.expect === 'present' ? hit : !hit;
       if (!passes) {
         result.failing++;
-        if (result.failingPages.length < LISTED_PAGES) result.failingPages.push(context.url);
+        this.failing[i].push({ order, url: context.url });
       }
     });
     (this.config.extract ?? []).forEach((spec, i) => {
       const values = extract(spec, context);
-      if (values.length > 0) this.extractResults[i].pages.push({ url: context.url, values });
+      if (values.length > 0) this.extracted[i].push({ order, url: context.url, values });
     });
   }
 
   results(): CustomResults {
-    return { searches: this.searchResults, extractions: this.extractResults };
+    const inOrder = <T extends Placed>(pages: T[]): T[] => [...pages].sort((a, b) => a.order - b.order);
+    const listed = (pages: Placed[]) => inOrder(pages).slice(0, LISTED_PAGES).map((page) => page.url);
+    return {
+      searches: this.searchResults.map((result, i) => ({
+        ...result,
+        failingPages: listed(this.failing[i]),
+        stoppedPages: listed(this.stopped[i]),
+      })),
+      extractions: this.extractResults.map((result, i) => ({
+        ...result,
+        pages: inOrder(this.extracted[i]).map(({ url, values }) => ({ url, values })),
+      })),
+    };
   }
 }

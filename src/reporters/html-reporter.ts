@@ -16,6 +16,7 @@ import { getFixSuggestion } from './fix-suggestions.js';
 import { pointsByRule } from '../rules/points.js';
 import { agentLine, formatPoints, nextGradeLine, splitFix } from './fix-brief.js';
 import { REPORT_FONT_FACES } from '../design/fonts.js';
+import { passedPages, ruleTallies } from '../rule-tally.js';
 import { getRuleById } from '../rules/registry.js';
 import { isNotMeasured } from '../rules/define-rule.js';
 import { brokenExternalSection } from './external-links-section.js';
@@ -169,7 +170,7 @@ function buildRuleMetadataCache(categoryResults: CategoryResult[]): Map<string, 
   const cache = new Map<string, RuleMetadata>();
 
   for (const cat of categoryResults) {
-    for (const r of cat.results) {
+    for (const r of ruleTallies(cat)) {
       if (!cache.has(r.ruleId)) {
         const rule = getRuleById(r.ruleId);
         cache.set(r.ruleId, {
@@ -199,10 +200,12 @@ function formatRuleIdAsName(ruleId: string): string {
  * Aggregate issues by rule, grouping same-rule occurrences across pages
  */
 function aggregateIssuesByRule(
-  categoryResults: CategoryResult[],
+  result: AuditResult,
   ruleMetadataCache: Map<string, RuleMetadata>
 ): Map<string, AggregatedIssue[]> {
+  const { categoryResults } = result;
   const aggregatedByCategory = new Map<string, AggregatedIssue[]>();
+  const pagesPassed = passedPages(result);
 
   for (const cat of categoryResults) {
     const category = getCategoryById(cat.categoryId);
@@ -249,7 +252,32 @@ function aggregateIssuesByRule(
       if (typeof stored === 'number') group.priority = stored;
     }
 
-    const groups = Array.from(ruleGroups.values());
+    // Passing pages are counted, not listed: their group comes from the
+    // rule's count. A stored audit lists its passing rules itself
+    const rules = cat.rules ?? [];
+    for (const rule of rules) {
+      if (rule.passed === 0 || ruleGroups.has(`${rule.ruleId}:pass`)) continue;
+      const metadata = ruleMetadataCache.get(rule.ruleId);
+      ruleGroups.set(`${rule.ruleId}:pass`, {
+        ruleId: rule.ruleId,
+        status: 'pass',
+        categoryId: cat.categoryId,
+        categoryName,
+        message: rule.passSample?.message ?? '',
+        ruleName: metadata?.name ?? formatRuleIdAsName(rule.ruleId),
+        ruleDescription: metadata?.description ?? '',
+        pages: pagesPassed(rule).map((url) => ({ url, details: {} })),
+        pageCount: rule.passed,
+        priority: 0,
+        ...(rule.overridden?.priority && { override: rule.overridden.priority }),
+        ...(rule.advisory && { advisory: true }),
+      });
+    }
+
+    const ruleOrder = new Map(rules.map((rule, index) => [rule.ruleId, index]));
+    const groups = Array.from(ruleGroups.values()).sort(
+      (a, b) => (ruleOrder.get(a.ruleId) ?? 0) - (ruleOrder.get(b.ruleId) ?? 0)
+    );
 
     // A live audit has one result per rule per page and no precomputed rank, so
     // derive the same number: the share of measured pages this status covers.
@@ -2275,7 +2303,7 @@ export function renderHtmlReport(result: AuditResult): string {
   const ruleMetadataCache = buildRuleMetadataCache(result.categoryResults);
 
   // Build aggregated issues by rule
-  const aggregatedByCategory = aggregateIssuesByRule(result.categoryResults, ruleMetadataCache);
+  const aggregatedByCategory = aggregateIssuesByRule(result, ruleMetadataCache);
 
   // Collect all unique URLs
   const allUrls = new Set<string>();

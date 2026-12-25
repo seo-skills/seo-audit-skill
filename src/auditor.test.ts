@@ -3,6 +3,7 @@ import { createAuditor, Auditor } from './index.js';
 import { markSitemapDiscoverySources } from './auditor.js';
 import { categories } from './categories/index.js';
 import type { SiteContext, SitemapFetchResult } from './types.js';
+import { allResults } from './test-results.js';
 
 const PAGE_URL = 'https://example.test/';
 
@@ -87,10 +88,10 @@ describe('Programmatic API (createAuditor / Auditor)', () => {
     // pass, warn and fail stay the scored totals
     expect(
       core.passCount + core.warnCount + core.failCount + (core.notMeasuredCount ?? 0) + (core.advisoryCount ?? 0)
-    ).toBe(core.results.length);
+    ).toBe(allResults(result).length);
     expect(core.results.length).toBeGreaterThan(0);
 
-    for (const ruleResult of core.results) {
+    for (const ruleResult of allResults(result)) {
       expect(['pass', 'warn', 'fail', 'not-measured']).toContain(ruleResult.status);
       expect(ruleResult.ruleId).toMatch(/^core-/);
       expect(ruleResult.details?.pageUrl).toBe(PAGE_URL);
@@ -158,7 +159,7 @@ describe('Programmatic API (createAuditor / Auditor)', () => {
     );
 
     const titleUniqueOf = (result: Awaited<ReturnType<Auditor['audit']>>) =>
-      result.categoryResults[0].results.find((r) => r.ruleId === 'core-title-unique');
+      allResults(result).find((r) => r.ruleId === 'core-title-unique');
 
     // Crawl mode: a single-page audit leaves core-title-unique unmeasured, so
     // the registry would never be written and a leak could not show.

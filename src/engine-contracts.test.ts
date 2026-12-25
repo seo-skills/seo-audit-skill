@@ -22,7 +22,8 @@ import { mergeConfigs } from './config/loader.js';
 import { compareRunProfiles } from './storage/audits-db/run-profile.js';
 import { runAudit } from './commands/audit.js';
 import { soft404Rule } from './rules/technical/soft-404.js';
-import type { AuditRunOptions, RuleResult } from './types.js';
+import type { AuditResult, AuditRunOptions, RuleResult } from './types.js';
+import { allResults } from './test-results.js';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -74,14 +75,15 @@ describe('a rule that crashes', () => {
     const context = createTestContext('<html><head><title>T</title></head><body><h1>H</h1></body></html>');
     const auditor = new Auditor({ categories: ['core'] });
     const [core] = await auditor.auditPages([{ url: context.url, context }]);
+    const rows = allResults({ categoryResults: [core], url: context.url });
     const crashed = core.results.find((r) => r.ruleId === 'core-test-crashes')!;
     expect(crashed.status).toBe('not-measured');
     expect(crashed.reason).toBe('rule-error');
     expect(crashed.weight).toBe(0);
 
-    const advisory = core.results.find((r) => r.ruleId === 'core-test-advisory-fails')!;
+    const advisory = rows.find((r) => r.ruleId === 'core-test-advisory-fails')!;
     expect(advisory.advisory).toBe(true);
-    const withoutTestRules = core.results.filter((r) => !r.ruleId.startsWith('core-test-'));
+    const withoutTestRules = rows.filter((r) => !r.ruleId.startsWith('core-test-'));
     expect(core.score).toBe(calculateCategoryScore(withoutTestRules));
   });
 });
@@ -185,8 +187,8 @@ describe('rule options end to end', () => {
     };
 
     try {
-      const soft404 = (payload: { categoryResults: Array<{ results: RuleResult[] }> }) =>
-        payload.categoryResults.flatMap((c) => c.results).find((r) => r.ruleId === 'technical-soft-404')!;
+      const soft404 = (payload: AuditResult) =>
+        allResults(payload).find((r) => r.ruleId === 'technical-soft-404')!;
 
       const defaults = await audit('');
       expect(soft404(defaults).status).toBe('pass');

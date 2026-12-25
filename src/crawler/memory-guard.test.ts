@@ -115,9 +115,9 @@ function fakeFullHeap(): void {
 }
 
 describe('the heap guard', () => {
-  it('defaults to 85% of the old generation, with 0.3 MB kept for scoring each page', () => {
+  it('defaults to 85% of the old generation, with 0.1 MB kept for scoring each page', () => {
     expect(HEAP_STOP_RATIO).toBe(0.85);
-    expect(SCORING_BYTES_PER_PAGE).toBe(0.3 * 1024 * 1024);
+    expect(SCORING_BYTES_PER_PAGE).toBe(0.1 * 1024 * 1024);
   });
 
   it('reads the old generation against its own limit, not the whole heap', () => {

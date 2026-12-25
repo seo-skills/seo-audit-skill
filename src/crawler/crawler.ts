@@ -18,6 +18,7 @@ import { shingleText } from '../site/near-duplicates.js';
 import { bodyText as visibleBodyText } from '../rules/content/utils/visible-text.js';
 import type { CodeCoverage } from '../render/coverage.js';
 import type { RenderProblem } from '../render/time-limit.js';
+import { mainContentHash } from '../site/stable-text.js';
 import { parkPage } from './park.js';
 import { OldGenerationWatch, processOldGenerationLimit } from './heap.js';
 
@@ -107,6 +108,14 @@ export interface CrawlerOptions {
   onProgress?: CrawlProgressCallback;
   /** Called with each URL as its fetch begins */
   onPageStart?: (url: string) => void;
+  /**
+   * Called with each page the crawl is done with, once its links are queued:
+   * a page that answered 2xx, whose result nothing later replaces. `index`
+   * is its place in what `crawl()` returns. Return true to keep its document
+   * open past the call, and call `releasePage` when done with it; otherwise
+   * the page is parked and parsed again when read.
+   */
+  onPageReady?: (page: CrawledPage, index: number) => boolean;
   /** Cancels the crawl: in-flight fetches abort and no new ones start */
   signal?: AbortSignal;
   /**
@@ -338,12 +347,14 @@ export const HOST_FAILURE_LIMIT = 10;
  */
 export const HEAP_STOP_RATIO = 0.85;
 /**
- * Heap scoring keeps for each crawled page until the report is written: its
- * rule results, some 400 of them, measured at 0.15 to 0.3 MB a page (the
- * report itself is written in chunks). Reserved for every page fetched, so
- * a crawl stops while scoring still has room for them all.
+ * Heap the end of a run adds for each crawled page. Rule results are not kept
+ * as objects (see `result-ledger.ts`); what is left is the page's record, the
+ * site-wide analysis, and the status checks of the links on it that were not
+ * crawled. Measured at 0.045 to 0.06 MB a page where each page links to nine
+ * uncrawled ones (1,200 to 3,000 pages, 128 to 256 MB heaps), and 0.02 MB
+ * where every link was crawled. Twice the most is reserved.
  */
-export const SCORING_BYTES_PER_PAGE = 0.3 * 1024 * 1024;
+export const SCORING_BYTES_PER_PAGE = 0.1 * 1024 * 1024;
 
 /** What a crawl could not do, for the run summary and the coverage line */
 export interface CrawlReport {
@@ -586,6 +597,7 @@ export class Crawler {
       timeout: options.timeout ?? 30000,
       onProgress: options.onProgress,
       onPageStart: options.onPageStart,
+      onPageReady: options.onPageReady,
       signal: options.signal,
       fetchPage: options.fetchPage ?? defaultFetchPage,
       renderPage: options.renderPage,
@@ -913,9 +925,8 @@ export class Crawler {
   /**
    * Whether the old generation, as the last full collection left it, with
    * what scoring will keep for every page fetched or in flight, has passed
-   * `heapStopRatio` of its limit (see `heap.ts`). Scoring holds each page's
-   * rule results until the run ends, so the room it needs grows with the
-   * pages, not with the time left. Garbage does not count: V8 collects it
+   * `heapStopRatio` of its limit (see `heap.ts`). What the end of a run holds
+   * grows with the pages, not with the time left. Garbage does not count: V8 collects it
    * before the heap runs out. The last collection's reading may hold some,
    * so one over the line is confirmed by collecting before the crawl stops.
    */
@@ -1235,7 +1246,9 @@ export class Crawler {
       // the site graph is taken now, and the page is parked until scoring
       // reads it again (see park.ts)
       this.pageInfo.set(page, this.buildPageInfo(page));
-      parkPage(context);
+      const index = this.outcomes.get(key)?.result;
+      const keepOpen = ok && index !== undefined && this.results[index] === page && this.options.onPageReady?.(page, index) === true;
+      parkPage(context, { keepOpen });
     } finally {
       this.activeCount--;
       if (isNew) this.newInFlight--;
@@ -1573,6 +1586,16 @@ export class Crawler {
     // Best-effort: the matcher exists only when respectRobots is on, so
     // "unknown" is reported as false.
     return buildSitePageInfo(page, this.robots ? !this.robots.isAllowed(page.url) : false);
+  }
+
+  /** What the crawl recorded about a page it returned (`SiteContext.pages` holds the same) */
+  infoOf(page: CrawledPage): SitePageInfo {
+    return this.buildPageInfo(page);
+  }
+
+  /** Clicks from the start page to a URL, when the crawl found one */
+  depthOf(url: string): number | undefined {
+    return this.depthByUrl.get(this.normalizeUrl(url));
   }
 
   /** Count a linked URL robots.txt keeps the crawl from, once */
@@ -2037,6 +2060,11 @@ export function buildSitePageInfo(
   if (bodyText.length >= 50) info.contentHash = createHash('md5').update(bodyText).digest('hex');
   const main = mainContent.replace(/\s+/g, ' ').trim();
   if (main.length >= 100) info.shingles = shingleText(main);
+  const mainHash = mainContentHash(main);
+  if (mainHash) info.mainHash = mainHash;
+  if (page.context.html) info.sizeBytes = Buffer.byteLength(page.context.html, 'utf8');
+  const lang = $('html').attr('lang')?.trim();
+  if (lang) info.lang = lang;
 
   const schemaNodes = summarizeSchemaNodes($);
   info.pageKind = pageKindFrom(

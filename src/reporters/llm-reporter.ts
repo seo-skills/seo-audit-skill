@@ -17,7 +17,7 @@
 
 import { randomBytes } from 'node:crypto';
 import { scoreToVerdict } from '../verdict.js';
-import { isNotMeasured } from '../rules/define-rule.js';
+import { ruleTallies } from '../rule-tally.js';
 import { collectFindings } from './findings.js';
 import { collectIgnoredFindings } from '../rules/overrides.js';
 import { coverageLine } from './coverage-line.js';
@@ -256,9 +256,7 @@ export function renderLlmReport(result: AuditResult, prettyPrint = false, maxIss
   // for <issue> and left here.
   const passedRules = new Set<string>();
   for (const cat of result.categoryResults) {
-    for (const r of cat.results) {
-      if (!isNotMeasured(r) && r.status === 'pass') passedRules.add(r.ruleId);
-    }
+    for (const rule of ruleTallies(cat)) if (rule.passed > 0) passedRules.add(rule.ruleId);
   }
   const passed = [...passedRules];
 

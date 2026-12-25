@@ -5,7 +5,8 @@ import { getAuditsDbPath, getGlobalDir } from '../paths.js';
 import { initializeAuditsSchema, getAuditsDbStats } from './schema.js';
 import * as audits from './audits.js';
 import * as results from './results.js';
-import * as issues from './issues.js';
+import * as pages from './pages.js';
+import { sweepInterrupted } from './runs.js';
 import * as comparisons from './comparisons.js';
 import type { AuditComparison, ScoreTrendPoint } from './comparisons.js';
 import type {
@@ -13,18 +14,14 @@ import type {
   StoredRuleSummary,
   HydratedAuditCategory,
   HydratedAuditResult,
-  HydratedIssue,
   HydratedAuditComparison,
   AuditSummary,
   AuditQueryOptions,
   RuleResultQueryOptions,
-  IssueQueryOptions,
   CreateAuditInput,
   InsertCategoryInput,
   InsertResultInput,
-  InsertIssueInput,
   RuleResultStatus,
-  IssueSeverity,
   CategoryDelta,
 } from '../types.js';
 
@@ -55,6 +52,7 @@ export class AuditsDatabase {
     this.db = new Database(dbPath);
 
     initializeAuditsSchema(this.db);
+    sweepInterrupted(this.db);
   }
 
   /**
@@ -112,7 +110,7 @@ export class AuditsDatabase {
     audits: number;
     categories: number;
     results: number;
-    issues: number;
+    pages: number;
     comparisons: number;
     dbSizeBytes: number;
   } {
@@ -294,7 +292,8 @@ export class AuditsDatabase {
   }
 
   /**
-   * Every result row of an audit, uncapped. For export, compare and rebuild.
+   * Every stored result row of an audit, uncapped: what did not pass, plus the
+   * passes of an audit from before schema 10.
    */
   getAllResults(auditId: number): HydratedAuditResult[] {
     return results.getAllResults(this.db, auditId);
@@ -357,56 +356,42 @@ export class AuditsDatabase {
   }
 
   // ===========================================================================
-  // Issue Operations
+  // Pages (audits stored since schema 10; an older one has none)
   // ===========================================================================
 
-  /**
-   * Insert issues
-   */
-  insertIssues(auditId: number, issueInputs: InsertIssueInput[]): number {
-    return issues.insertIssues(this.db, auditId, issueInputs);
+  /** A filtered, sorted slice of an audit's pages, with how many match */
+  listPages(auditId: number, options?: pages.PageListOptions): { total: number; pages: pages.StoredPageRow[] } {
+    return pages.listPages(this.db, auditId, options);
   }
 
-  /**
-   * Get issues with filtering
-   */
-  getIssues(auditId: number, options?: IssueQueryOptions): HydratedIssue[] {
-    return issues.getIssues(this.db, auditId, options);
+  /** One page by its id (`audit_pages.id`) */
+  getPage(pageId: number): pages.StoredPageRow | null {
+    return pages.getPage(this.db, pageId);
   }
 
-  /**
-   * Get issues by severity
-   */
-  getIssuesBySeverity(auditId: number, severity: IssueSeverity): HydratedIssue[] {
-    return issues.getIssuesBySeverity(this.db, auditId, severity);
+  /** One page of an audit by its URL */
+  getPageByUrl(auditId: number, url: string): pages.StoredPageRow | null {
+    return pages.getPageByUrl(this.db, auditId, url);
   }
 
-  /**
-   * Get critical issues
-   */
-  getCriticalIssues(auditId: number): HydratedIssue[] {
-    return issues.getCriticalIssues(this.db, auditId);
+  /** What an audit's rules found on one page, worst first */
+  getPageFindings(pageId: number): pages.PageFinding[] {
+    return pages.getPageFindings(this.db, pageId);
   }
 
-  /**
-   * Get top priority issues
-   */
-  getTopPriorityIssues(auditId: number, limit?: number): HydratedIssue[] {
-    return issues.getTopPriorityIssues(this.db, auditId, limit);
+  /** Per rule, how many pages came to have the issue and how many lost it */
+  getRulePageChanges(currentAuditId: number, previousAuditId: number): pages.RulePageChange[] {
+    return pages.getRulePageChanges(this.db, currentAuditId, previousAuditId);
   }
 
-  /**
-   * Get issue counts
-   */
-  getIssueCounts(auditId: number): { critical: number; warning: number; info: number; total: number } {
-    return issues.getIssueCounts(this.db, auditId);
+  /** Pages whose stored facts differ between two audits, with both values */
+  getPageFactChanges(currentAuditId: number, previousAuditId: number, options?: pages.FactChangeOptions): pages.PageFactChange[] {
+    return pages.getPageFactChanges(this.db, currentAuditId, previousAuditId, options);
   }
 
-  /**
-   * Generate issues from results
-   */
-  generateIssuesFromResults(auditId: number): number {
-    return issues.generateIssuesFromResults(this.db, auditId);
+  /** Mark runs whose process is gone as interrupted; done on open as well */
+  sweepInterrupted(): number {
+    return sweepInterrupted(this.db);
   }
 
   // ===========================================================================
@@ -463,7 +448,15 @@ export function closeAuditsDatabase(): void {
   AuditsDatabase.closeInstance();
 }
 
-export { diffRules, rollupByRule } from './rule-diff.js';
+export { diffRules, diffRuleSummaries, rollupByRule } from './rule-diff.js';
+export type {
+  FactChangeOptions,
+  PageFactChange,
+  PageFinding,
+  PageListOptions,
+  RulePageChange,
+  StoredPageRow,
+} from './pages.js';
 export type { RuleChange, RuleDiff } from './rule-diff.js';
 
 // Re-export types
@@ -474,17 +467,13 @@ export type {
   HydratedAudit,
   HydratedAuditCategory,
   HydratedAuditResult,
-  HydratedIssue,
   HydratedAuditComparison,
   AuditSummary,
   AuditQueryOptions,
   RuleResultQueryOptions,
-  IssueQueryOptions,
   CreateAuditInput,
   InsertCategoryInput,
   InsertResultInput,
-  InsertIssueInput,
   RuleResultStatus,
-  IssueSeverity,
   CategoryDelta,
 };

@@ -1,4 +1,4 @@
-import type { HydratedAuditResult, RuleResultStatus } from '../types.js';
+import type { HydratedAuditResult, RuleResultStatus, StoredRuleSummary } from '../types.js';
 
 /**
  * Rule-level differences between two stored audits.
@@ -84,8 +84,36 @@ export function rollupByRule(rows: HydratedAuditResult[]): Map<string, RuleRollu
   return map;
 }
 
+/** The same roll-up from an audit's summaries, which every stored audit has */
+function rollupOfSummaries(summaries: readonly StoredRuleSummary[]): Map<string, RuleRollup> {
+  return new Map(
+    summaries.map((s) => [
+      s.ruleId,
+      {
+        ruleId: s.ruleId,
+        ruleName: s.ruleName,
+        categoryId: s.categoryId,
+        status: s.notMeasured ? null : s.status,
+        message: s.notMeasured ? '' : s.message,
+        affectedPages: s.affectedPages,
+        totalPages: s.totalPages,
+      },
+    ])
+  );
+}
+
 /**
- * Diff two audits rule by rule.
+ * Diff two stored audits rule by rule, from `getRuleSummaries()`. Works
+ * across an audit stored before schema 10 and one stored after it.
+ */
+export function diffRuleSummaries(previous: readonly StoredRuleSummary[], current: readonly StoredRuleSummary[]): RuleDiff {
+  return diffRollups(rollupOfSummaries(previous), rollupOfSummaries(current));
+}
+
+/**
+ * Diff two audits rule by rule, from every result row of each. For stored
+ * audits use {@link diffRuleSummaries}: since schema 10 their passes are
+ * counts, not rows.
  *
  * A rule that was not measured on any page (every row has weight 0) is treated
  * as absent from that audit: it cannot regress or improve, because there was
@@ -95,9 +123,10 @@ export function rollupByRule(rows: HydratedAuditResult[]): Map<string, RuleRollu
  * @param current - Every result row of the later audit
  */
 export function diffRules(previous: HydratedAuditResult[], current: HydratedAuditResult[]): RuleDiff {
-  const before = rollupByRule(previous);
-  const after = rollupByRule(current);
+  return diffRollups(rollupByRule(previous), rollupByRule(current));
+}
 
+function diffRollups(before: Map<string, RuleRollup>, after: Map<string, RuleRollup>): RuleDiff {
   const diff: RuleDiff = { regressed: [], improved: [], added: [], removed: [] };
 
   for (const now of after.values()) {

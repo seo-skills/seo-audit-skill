@@ -19,6 +19,7 @@ import {
   type ReplayMode,
 } from './replay.js';
 import { UrlService } from './url-service.js';
+import { allResults } from '../test-results.js';
 
 const COPYRIGHT_YEAR = 2020;
 
@@ -122,13 +123,13 @@ async function crawl(mode: ReplayMode): Promise<{ result: AuditResult; auditor: 
 
 /** Every verdict as one comparable line */
 function verdicts(result: AuditResult): string[] {
-  return result.categoryResults
-    .flatMap((category) => category.results.map((r) => `${r.details?.pageUrl} ${r.ruleId} ${r.status} ${r.score} ${r.message}`))
+  return allResults(result)
+    .map((r) => `${r.details?.pageUrl} ${r.ruleId} ${r.status} ${r.score} ${r.message}`)
     .sort();
 }
 
 function resultFor(result: AuditResult, ruleId: string, pageUrl: string) {
-  return result.categoryResults.flatMap((c) => c.results).find((r) => r.ruleId === ruleId && r.details?.pageUrl === pageUrl);
+  return allResults(result).find((r) => r.ruleId === ruleId && r.details?.pageUrl === pageUrl);
 }
 
 /** Remove recorded responses whose URL matches */

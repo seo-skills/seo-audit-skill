@@ -9,22 +9,33 @@
 // 6.0.0's caps — is reported as a model change and not failed as a regression
 // by `--fail-on-regression`. For CLI audits it never was.
 //
-// `analyze` already recorded it. This asserts the save call in the same way
-// analyze.regression-1 does, rather than driving the whole CLI.
-import { describe, it, expect } from 'vitest';
+// Asserted on the row a finished run leaves, whichever way it was stored.
+import { describe, it, expect, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
+import { AuditWriter } from '../storage/audit-writer.js';
+import { saveAuditToDatabase } from '../storage/save-audit.js';
+import { makeAuditResult, simpleSpec, tempDatabase } from '../storage/audits-db/test-fixtures.js';
 
-const source = readFileSync(new URL('./audit.ts', import.meta.url).pathname, 'utf8');
-const saveCall = source.slice(source.indexOf('saveAuditToDatabase(result'));
+const URL_ = 'https://run.test/';
+const cli = { crawl: true, maxPages: 7, concurrency: 2, measureCwv: false, mobile: false, simulateInteraction: false, categories: [], timeout: 1000 };
+const cleanups: Array<() => void> = [];
+afterEach(() => cleanups.splice(0).forEach((cleanup) => cleanup()));
 
 describe('the run audit stores', () => {
-  it("starts from the auditor's own record", () => {
-    // The auditor's record carries scoringVersion, enableRules, disableRules
-    // and staging; the CLI's fields are spread over it.
-    expect(saveCall).toMatch(/run:\s*\{[\s\S]*?\.\.\.result\.run,/);
+  it("adds the CLI's fields to the auditor's own record", () => {
+    const { db, cleanup } = tempDatabase();
+    cleanups.push(cleanup);
+    const result = makeAuditResult(URL_, simpleSpec(URL_));
+    result.run = { ...cli, maxPages: 1, scoringVersion: 11, staging: true, enableRules: ['core-*'] };
+    const whole = saveAuditToDatabase(result, { db, run: cli });
+    const written = AuditWriter.begin(URL_, { db, run: cli }).complete(result);
+    for (const { auditId } of [whole, written]) {
+      expect(db.getAudit(auditId)!.run).toEqual({ ...cli, scoringVersion: 11, staging: true, enableRules: ['core-*'] });
+    }
   });
 
   it('passes --staging to the auditor', () => {
+    const source = readFileSync(new URL('./audit.ts', import.meta.url).pathname, 'utf8');
     expect(source).toMatch(/staging:\s*options\.staging/);
   });
 });

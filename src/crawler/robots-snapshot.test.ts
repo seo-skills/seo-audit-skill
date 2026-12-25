@@ -12,6 +12,7 @@ import { join } from 'node:path';
 import { judgeRobotsTargets, loadRobotsSnapshot, readRobotsTxt, robotsErrorMessage, type RobotsSnapshot } from './robots.js';
 import { Auditor } from '../auditor.js';
 import type { CrawlWaiting } from './crawler.js';
+import { allResults } from '../test-results.js';
 
 const servers: http.Server[] = [];
 afterEach(() => {
@@ -152,7 +153,7 @@ describe('one robots.txt request per run', () => {
     const result = await new Auditor({ measureCwv: false, externalLinks: { enabled: false } }).auditWithCrawl(`${base}/`, 5, 1);
     expect(robotsHits).toBe(2);
     expect(result.coverage).toMatchObject({ robotsBlocked: 1, robotsBlockedSample: [`${base}/private`] });
-    const byRule = new Map(result.categoryResults.flatMap((c) => c.results).map((r) => [r.ruleId, r]));
+    const byRule = new Map(allResults(result).map((r) => [r.ruleId, r]));
     expect(byRule.get('technical-robots-txt-exists')?.status).toBe('pass');
     expect(byRule.get('technical-robots-txt-valid')?.status).not.toBe('not-measured');
   }, 30000);
@@ -181,7 +182,7 @@ describe('one robots.txt request per run', () => {
     expect(requests.filter((r) => r === '/robots.txt')).toHaveLength(1);
     expect(requests).toContain('/private');
     expect(result.coverage?.robotsBlocked ?? 0).toBe(0);
-    const exists = result.categoryResults.flatMap((c) => c.results).find((r) => r.ruleId === 'technical-robots-txt-exists');
+    const exists = allResults(result).find((r) => r.ruleId === 'technical-robots-txt-exists');
     expect(exists?.status).toBe('pass');
   }, 30000);
 
@@ -192,7 +193,7 @@ describe('one robots.txt request per run', () => {
     expect(requests.filter((r) => r === '/robots.txt')).toHaveLength(1);
     expect(result.coverage?.robotsTxtProblem).toEqual({ url: `${base}/robots.txt`, problem: 'HTTP 503' });
     // The file's own check reports the status it got, as it always has
-    const exists = result.categoryResults.flatMap((c) => c.results).filter((r) => r.ruleId === 'technical-robots-txt-exists');
+    const exists = allResults(result).filter((r) => r.ruleId === 'technical-robots-txt-exists');
     expect(exists.length).toBeGreaterThan(0);
     for (const r of exists) expect(r.message).toContain('HTTP 503');
   }, 30000);
@@ -218,7 +219,7 @@ describe('one robots.txt request per run', () => {
       }, 5_500);
     });
     const result = await new Auditor({ measureCwv: false, timeout: 10_000, externalLinks: { enabled: false } }).audit(`${base}/`);
-    const exists = result.categoryResults.flatMap((c) => c.results).find((r) => r.ruleId === 'technical-robots-txt-exists');
+    const exists = allResults(result).find((r) => r.ruleId === 'technical-robots-txt-exists');
     expect(exists?.status).toBe('pass');
   }, 30000);
 

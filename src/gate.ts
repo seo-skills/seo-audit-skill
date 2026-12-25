@@ -22,6 +22,7 @@ import type { RuleOverride } from './config/schema.js';
 import { couldNotLook, isNotMeasured } from './rules/define-rule.js';
 import { isRuleEnabled } from './rules/pattern-matcher.js';
 import { getRuleById } from './rules/registry.js';
+import { measuredPages, ruleTallies } from './rule-tally.js';
 
 export interface GateOptions {
   /** Exit 1 below this score */
@@ -78,7 +79,13 @@ export function evaluateGate(result: AuditResult, options: GateOptions): AuditGa
       continue;
     }
 
+    // Passing pages are counted, not listed: a rule with no result here
+    // either passed everywhere or never ran
+    const measured = result.categoryResults
+      .flatMap((category) => ruleTallies(category).filter((rule) => rule.ruleId === ruleId))
+      .reduce((pages, rule) => pages + measuredPages(rule), 0);
     if (results.length === 0) {
+      if (measured > 0) continue;
       unevaluated.push({ ruleId, reason: 'the rule did not run' });
       continue;
     }
@@ -95,7 +102,7 @@ export function evaluateGate(result: AuditResult, options: GateOptions): AuditGa
 
     // A result with no recorded reason is ambiguous; only when the rule took
     // no reading anywhere is the gate treated as unevaluated.
-    if (results.every((r) => isNotMeasured(r) && r.reason === undefined)) {
+    if (measured === 0 && results.every((r) => isNotMeasured(r) && r.reason === undefined)) {
       unevaluated.push({ ruleId, reason: results[0].message });
       continue;
     }

@@ -105,6 +105,15 @@ describe('content-stale-copyright', () => {
     );
     expect(result.status).toBe('pass');
   });
+
+  it('reads the year from the run clock, so a stored crawl is judged as it was taken', async () => {
+    const result = await staleCopyrightRule.run(
+      createTestContext('<html><body><footer>© 2019</footer></body></html>', {
+        now: Date.UTC(2019, 5, 1),
+      })
+    );
+    expect(result.status).toBe('pass');
+  });
 });
 
 describe('content-date-agreement', () => {

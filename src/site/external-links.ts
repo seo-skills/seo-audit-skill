@@ -110,6 +110,7 @@ export function unverifiedReason(info: UrlInfo): string {
   if (info.status) return `refused (HTTP ${info.status})`;
   if (info.failure === 'timeout') return 'timed out';
   if (info.failure === 'private-address') return 'private address';
+  if (info.failure === 'replay-miss') return 'not recorded (replay-miss)';
   return 'no response';
 }
 

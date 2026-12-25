@@ -18,7 +18,7 @@ export const staleCopyrightRule = defineRule({
   category: 'content',
   weight: 2,
   run: (context: AuditContext) => {
-    const currentYear = new Date().getFullYear();
+    const currentYear = new Date(context.now ?? Date.now()).getFullYear();
     const footer = context.$('footer, [role="contentinfo"]').text();
     const years: number[] = [];
 

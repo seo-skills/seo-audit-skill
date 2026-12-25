@@ -70,11 +70,14 @@ export type DisabledReason = 'ci' | 'test' | 'env' | 'setting';
  * CI runs never check: a fresh runner would ask on every job. The opt-outs are
  * this tool's own variable, the `NO_UPDATE_NOTIFIER` convention other CLIs
  * honour, `DO_NOT_TRACK`, and `update.check = false` in the global settings.
+ * A run replaying recordings (`SEOMATOR_REPLAY`, developer tooling) makes no
+ * request at all, so it does not check either.
  */
 export function checkDisabled(env: NodeJS.ProcessEnv = process.env): DisabledReason | null {
   if (envFlag(env['CI'])) return 'ci';
   if (env['VITEST']) return 'test';
   if (envFlag(env['SEOMATOR_NO_UPDATE_CHECK']) || envFlag(env['NO_UPDATE_NOTIFIER']) || envFlag(env['DO_NOT_TRACK'])) return 'env';
+  if (env['SEOMATOR_REPLAY']?.trim()) return 'env';
   if (readUpdateSetting() === false) return 'setting';
   return null;
 }

@@ -11,6 +11,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
 import { isBlockedAddress } from './address.js';
+import type { ReplaySession } from './replay.js';
 
 export interface NetPolicy {
   /** Refuse connections to loopback, private, link-local and similar addresses */
@@ -23,6 +24,11 @@ export interface NetPolicy {
    * target this way, so a later DNS answer cannot move it elsewhere.
    */
   pinnedHosts?: ReadonlyMap<string, readonly string[]>;
+  /**
+   * Answer the run's requests from recordings instead of the network
+   * (developer tooling; see `replay.ts`). Set by the Auditor only.
+   */
+  replay?: ReplaySession;
 }
 
 /** A policy that lets every request through */

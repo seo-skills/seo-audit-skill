@@ -1,5 +1,5 @@
 import type { AuditContext, RuleOptionValues } from '../../types.js';
-import { defineRule, pass, warn, fail, notMeasured, readRuleOptions } from '../define-rule.js';
+import { defineRule, pass, warn, notMeasured, readRuleOptions } from '../define-rule.js';
 import {
   ELIGIBILITY_RULE_OPTIONS,
   duplicatesOf,
@@ -30,15 +30,16 @@ export const duplicateDescriptionRule = defineRule({
   run: async (context: AuditContext, options?: RuleOptionValues) => {
     const { $, url } = context;
     const eligibility = eligibilityFrom(readRuleOptions(duplicateDescriptionRule, options));
-    const description = $('meta[name="description"]').attr('content')?.trim();
+    const description = $('meta[name="description" i]').attr('content')?.trim();
 
     if (!description) {
-      return fail('content-duplicate-description', 'Page has no meta description', {
-        description: null,
-        url,
-        impact: 'Missing meta description reduces control over how the page appears in search results',
-        recommendation: 'Add a meta description that summarizes this page and differs from the other pages',
-      });
+      // The missing description is core-description-present's finding
+      return notMeasured(
+        'content-duplicate-description',
+        'No meta description to compare; core-description-present reports the missing one',
+        { description: null, url },
+        'not-applicable'
+      );
     }
 
     if (!context.site?.pages) {

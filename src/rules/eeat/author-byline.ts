@@ -1,5 +1,7 @@
+import { isArticlePage } from '../content/page-kind.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn } from '../define-rule.js';
+import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 
 /**
  * Rule: Check for author byline (E-E-A-T signal)
@@ -68,7 +70,7 @@ export const authorBylineRule = defineRule({
     }
 
     // 3. Check for meta author tag
-    const metaAuthor = $('meta[name="author"]').attr('content')?.trim();
+    const metaAuthor = $('meta[name="author" i]').attr('content')?.trim();
     if (metaAuthor) {
       signals.push(`Meta author: "${metaAuthor}"`);
     }
@@ -107,6 +109,10 @@ export const authorBylineRule = defineRule({
           impact: 'A named author is one of the clearest E-E-A-T signals a page can give',
         }
       );
+    }
+
+    if (!isArticlePage($, finalUrlOf(context))) {
+      return notMeasured('eeat-author-byline', 'Not an article, so it needs no byline', undefined, 'not-applicable');
     }
 
     return warn('eeat-author-byline', 'No author byline found', {

@@ -14,6 +14,7 @@ const OPTIMAL_MAX = 70; // 8th-9th grade level
 const ACCEPTABLE_MIN = 50; // Fairly difficult
 const ACCEPTABLE_MAX = 80; // Easy
 const MIN_WORDS_FOR_CHECK = 50; // Need enough text for meaningful analysis
+const MAX_PROSE_SENTENCE = 35; // Words per sentence; edited prose averages 15 to 25
 
 /**
  * Rule: Analyze content readability using Flesch-Kincaid
@@ -64,6 +65,17 @@ export const readingLevelRule = defineRule({
           skipped: true,
           reason: `Minimum ${MIN_WORDS_FOR_CHECK} words required for meaningful readability analysis`,
         }
+      );
+    }
+
+    // Sentence length drives the formula. Menus, tables and card grids have few
+    // full stops, so their text runs on for hundreds of words and scores near 0
+    if (words.length / sentenceCount > MAX_PROSE_SENTENCE) {
+      return notMeasured(
+        'content-reading-level',
+        `Readability not measured: the text is mostly lists, labels or tables (${Math.round(words.length / sentenceCount)} words between full stops), not sentences`,
+        { wordCount: words.length, sentenceCount },
+        'not-applicable'
       );
     }
 

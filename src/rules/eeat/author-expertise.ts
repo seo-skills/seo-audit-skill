@@ -232,7 +232,7 @@ export const authorExpertiseRule = defineRule({
 
     // Check if there's an author at all (from author-byline rule context)
     const hasAnyAuthor = $(authorSelectors.join(', ')).length > 0 ||
-      $('meta[name="author"]').length > 0;
+      $('meta[name="author" i]').length > 0;
 
     if (hasAnyAuthor) {
       return {

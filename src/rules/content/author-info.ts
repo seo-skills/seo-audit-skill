@@ -68,7 +68,7 @@ export const authorInfoRule = defineRule({
     }
 
     // 3. Check for meta author tag
-    const metaAuthor = $('meta[name="author"]').attr('content')?.trim();
+    const metaAuthor = $('meta[name="author" i]').attr('content')?.trim();
     if (metaAuthor) {
       signals.push(`Meta author: "${metaAuthor}"`);
     }

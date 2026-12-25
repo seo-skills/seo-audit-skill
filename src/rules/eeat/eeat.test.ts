@@ -136,9 +136,16 @@ describe('E-E-A-T Rules', () => {
       expect(result.status).toBe('pass');
     });
 
+    it('does not ask a product or listing page for a byline', async () => {
+      for (const url of ['https://example.com/pricing', 'https://example.com/blog/tag/seo']) {
+        const result = await authorBylineRule.run(createContext('<html><body><main>Plans</main></body></html>', url));
+        expect(result.status).toBe('not-measured');
+      }
+    });
+
     it('should warn when no author found', async () => {
       const html = `<html><body><article>Content without author</article></body></html>`;
-      const result = await authorBylineRule.run(createContext(html));
+      const result = await authorBylineRule.run(createContext(html, 'https://example.com/blog/post'));
       expect(result.status).toBe('warn');
     });
   });
@@ -259,9 +266,16 @@ describe('E-E-A-T Rules', () => {
       expect(result.status).toBe('pass');
     });
 
+    it('does not ask a product or listing page for a date', async () => {
+      for (const url of ['https://example.com/pricing', 'https://example.com/blog', 'https://example.com/blog/category/seo']) {
+        const result = await contentDatesRule.run(createContext('<html><body><main>Plans</main></body></html>', url));
+        expect(result.status).toBe('not-measured');
+      }
+    });
+
     it('should warn when no dates found', async () => {
       const html = `<html><body><article>Content without dates</article></body></html>`;
-      const result = await contentDatesRule.run(createContext(html));
+      const result = await contentDatesRule.run(createContext(html, 'https://example.com/blog/post'));
       expect(result.status).toBe('warn');
     });
   });
@@ -294,7 +308,7 @@ describe('E-E-A-T Rules', () => {
 
     it('should warn for YMYL content without disclaimer', async () => {
       const html = `
-        <html><body>
+        <html><head><title>Living with diabetes</title></head><body>
           <article>
             Comprehensive guide to symptoms and treatment for diabetes.
             Managing your blood pressure and medication dosage.
@@ -545,7 +559,7 @@ describe('E-E-A-T Rules', () => {
   describe('eeat-ymyl-detection', () => {
     it('should detect health/medical content', async () => {
       const html = `
-        <html><body>
+        <html><head><title>Diabetes symptoms and treatment</title></head><body>
           <article>
             Guide to symptoms and treatment for diabetes.
             Managing your medication dosage and blood pressure.
@@ -561,7 +575,7 @@ describe('E-E-A-T Rules', () => {
 
     it('should detect financial content', async () => {
       const html = `
-        <html><body>
+        <html><head><title>Retirement planning guide</title></head><body>
           <article>
             Investment strategies for your 401k and retirement planning.
             Understanding mutual funds and portfolio diversification.
@@ -588,6 +602,17 @@ describe('E-E-A-T Rules', () => {
   });
 
   describe('detectYMYL utility', () => {
+    it('needs the topic in the title, description or H1: a product page may mention it in passing', () => {
+      const words = 'Insurance, loans, mortgages and taxes teams use our widget. '.repeat(5);
+      const $ = cheerio.load(`<html><head><title>Website popup builder</title></head><body><main><h1>Popup builder</h1>${words}</main></body></html>`);
+      expect(detectYMYL($).isYMYL).toBe(false);
+    });
+
+    it('does not count everyday words of a business site', () => {
+      const $ = cheerio.load(`<html><head><title>Privacy policy and contract support</title></head><body><main>${'policy support contract settings credit safety government '.repeat(10)}</main></body></html>`);
+      expect(detectYMYL($).categories).toEqual([]);
+    });
+
     it('should return correct structure', () => {
       const html = `<html><body><p>Regular content</p></body></html>`;
       const $ = cheerio.load(html);
@@ -601,7 +626,7 @@ describe('E-E-A-T Rules', () => {
 
     it('should detect multiple categories', () => {
       const html = `
-        <html><body>
+        <html><head><title>Retirement planning with an attorney</title></head><body>
           <article>
             Financial advice on investment and retirement planning.
             Managing your 401k, mutual fund, and portfolio.

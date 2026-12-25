@@ -1,7 +1,8 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
 import { countWords, extractMainContent } from './utils/text-extractor.js';
-import { pageKindFrom, type PageKind } from './page-kind.js';
+import { isHomepageUrl, pageKindFrom, type PageKind } from './page-kind.js';
 
 /** Below this many siblings of the same kind, a median is noise. */
 const MIN_SAMPLE = 4;
@@ -54,6 +55,11 @@ export const thinVsSiteRule = defineRule({
         words,
         sample: sample.length,
       });
+    }
+
+    // A homepage is not held to the length of the pages it leads to
+    if (isHomepageUrl(finalUrlOf(context))) {
+      return pass('content-thin-vs-site', 'The homepage is not compared with the other pages', { kind, words });
     }
 
     const typical = median(sample);

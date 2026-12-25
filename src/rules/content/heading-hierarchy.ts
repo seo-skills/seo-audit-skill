@@ -17,6 +17,10 @@ export const hierarchyRule = defineRule({
     'Checks that headings follow proper hierarchy (h1 before h2 before h3) with no skipped levels',
   category: 'content',
   weight: 1,
+  // a11y-heading-order scores the same skips. Heading order helps people who
+  // use a screen reader; Google says it makes no difference to Search (Google
+  // Search Central, "SEO Starter Guide", "Things we believe you shouldn't focus on")
+  advisory: true,
   run: async (context: AuditContext) => {
     const { $ } = context;
     const headings: HeadingInfo[] = [];

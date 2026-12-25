@@ -65,12 +65,12 @@ export const freshnessRule = defineRule({
     });
 
     // 3. Check for Open Graph article dates
-    const ogPublished = $('meta[property="article:published_time"]').attr('content');
+    const ogPublished = $('meta[property="article:published_time" i]').attr('content');
     if (ogPublished) {
       signals.push({ type: 'article:published_time', value: ogPublished });
     }
 
-    const ogModified = $('meta[property="article:modified_time"]').attr('content');
+    const ogModified = $('meta[property="article:modified_time" i]').attr('content');
     if (ogModified) {
       signals.push({ type: 'article:modified_time', value: ogModified });
     }

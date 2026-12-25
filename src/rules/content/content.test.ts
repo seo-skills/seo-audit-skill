@@ -146,7 +146,7 @@ describe('Content Rules', () => {
     });
 
     it('should provide reading level description', async () => {
-      const html = `<html><body><article>${generateText(100)}</article></body></html>`;
+      const html = `<html><body><article>${'The small team ships one good page every day. '.repeat(15)}</article></body></html>`;
       const context = createContext(html);
       const result = await readingLevelRule.run(context);
       expect(result.details?.levelDescription).toBeDefined();
@@ -267,7 +267,7 @@ describe('Content Rules', () => {
 
     it('should warn for too few links', async () => {
       const html = `<html><body><article>${generateText(500)}</article></body></html>`;
-      const context = createContext(html);
+      const context = createContext(html, {}, 'https://example.com/blog/post');
       const result = await articleLinksRule.run(context);
       expect(result.status).toBe('warn');
       expect(result.message).toContain('too low');
@@ -275,7 +275,7 @@ describe('Content Rules', () => {
 
     it('should skip for short content', async () => {
       const html = `<html><body><article>${generateText(50)}</article></body></html>`;
-      const context = createContext(html);
+      const context = createContext(html, {}, 'https://example.com/blog/post');
       const result = await articleLinksRule.run(context);
       expect(result.status).toBe('pass');
       expect(result.details?.skipped).toBe(true);
@@ -363,27 +363,29 @@ describe('Content Rules', () => {
       expect(result.status).toBe('pass');
     });
 
-    it('should warn for duplicate IDs', async () => {
-      const html = '<html><body><div id="dup">One</div><div id="dup">Two</div></body></html>';
-      const context = createContext(html);
-      const result = await brokenHtmlRule.run(context);
-      expect(result.status).toBe('warn');
-      expect((result.details?.categories as Record<string, number>)['duplicate-id']).toBe(1);
+    it('leaves duplicate ids, empty headings and nameless buttons to the a11y rules', async () => {
+      const html = '<html><body><div id="dup">One</div><div id="dup">Two</div><h1></h1><button></button></body></html>';
+      const result = await brokenHtmlRule.run(createContext(html));
+      expect(result.status).toBe('pass');
     });
 
-    it('should warn for empty headings', async () => {
-      const html = '<html><body><h1></h1><p>Content</p></body></html>';
-      const context = createContext(html);
-      const result = await brokenHtmlRule.run(context);
+    it('allows a block inside a link, which HTML5 permits, and an image a script fills', async () => {
+      const html = '<html><body><a href="/x"><div>Card</div></a><img data-src="/a.jpg"><picture><img srcset="/b.jpg 1x"></picture></body></html>';
+      const result = await brokenHtmlRule.run(createContext(html));
+      expect(result.status).toBe('pass');
+    });
+
+    it('should warn for a block inside a span', async () => {
+      const result = await brokenHtmlRule.run(createContext('<html><body><span><div>Text</div></span></body></html>'));
       expect(result.status).toBe('warn');
+      expect((result.details?.categories as Record<string, number>)['invalid-nesting']).toBe(1);
     });
 
     it('should fail for many issues', async () => {
       const html = `<html><body>
-        <div id="a">1</div><div id="a">2</div>
-        <div id="b">1</div><div id="b">2</div>
-        <h1></h1><h2></h2>
-        <img><img>
+        <span><div>1</div></span><strong><p>2</p></strong>
+        <center>3</center><font>4</font>
+        <img>
       </body></html>`;
       const context = createContext(html);
       const result = await brokenHtmlRule.run(context);
@@ -406,11 +408,11 @@ describe('Content Rules', () => {
       expect(result.status).toBe('fail');
     });
 
-    it('should fail when title in body', async () => {
+    it('leaves a title in body to htmlval-title-outside-head', async () => {
       const html = '<html><head></head><body><title>Wrong place</title></body></html>';
       const context = createContext(html);
       const result = await metaInBodyRule.run(context);
-      expect(result.status).toBe('fail');
+      expect(result.status).toBe('pass');
     });
 
     it('leaves a canonical in body to core-canonical-outside-head, which scores it', async () => {
@@ -471,10 +473,10 @@ describe('Content Rules', () => {
       return duplicateDescriptionRule.run(contexts.get(url)!);
     };
 
-    it('should fail when no description present', async () => {
+    it('leaves a missing description to core-description-present', async () => {
       const result = await run([{ url: 'https://example.com/', html: '<html><head></head><body></body></html>' }], 'https://example.com/');
-      expect(result.status).toBe('fail');
-      expect(result.message).toContain('no meta description');
+      expect(result.status).toBe('not-measured');
+      expect(result.reason).toBe('not-applicable');
     });
 
     it('should pass for unique description', async () => {

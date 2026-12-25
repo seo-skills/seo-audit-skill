@@ -1,6 +1,7 @@
 import type { AuditContext, RuleResult } from '../../types.js';
 import { defineRule } from '../define-rule.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
+import { isArticlePage } from '../content/page-kind.js';
 
 /**
  * Authoritative domain patterns
@@ -219,7 +220,7 @@ export const citationsRule = defineRule({
       }
     }).length;
 
-    if (externalLinkCount > 0) {
+    if (externalLinkCount > 0 && isArticlePage($, finalUrlOf(context))) {
       return {
         ruleId: 'eeat-citations',
         status: 'warn',

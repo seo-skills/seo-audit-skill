@@ -1,6 +1,5 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
-import { hasName as hasButtonName } from '../a11y/button-name.js';
 
 /**
  * Issue severity thresholds
@@ -12,10 +11,12 @@ const FAIL_THRESHOLD = 4; // Many issues = fail
  * Rule: Check for broken/malformed HTML structure
  *
  * Checks for:
- * - Duplicate IDs
- * - Invalid nesting (e.g., block elements inside inline)
- * - Missing required attributes
- * - Empty important elements
+ * - Invalid nesting (block elements inside inline ones)
+ * - Images without a source
+ * - Deprecated elements
+ *
+ * Duplicate IDs, empty headings, unnamed buttons and unlabelled inputs have
+ * rules of their own in the accessibility category, which score them.
  */
 export const brokenHtmlRule = defineRule({
   id: 'content-broken-html',
@@ -27,29 +28,11 @@ export const brokenHtmlRule = defineRule({
     const { $ } = context;
     const issues: Array<{ type: string; element: string; details: string }> = [];
 
-    // 1. Check for duplicate IDs
-    const ids = new Map<string, number>();
-    $('[id]').each((_, el) => {
-      const id = $(el).attr('id');
-      if (id) {
-        const count = ids.get(id) || 0;
-        ids.set(id, count + 1);
-      }
-    });
-
-    for (const [id, count] of ids.entries()) {
-      if (count > 1) {
-        issues.push({
-          type: 'duplicate-id',
-          element: `#${id}`,
-          details: `ID "${id}" appears ${count} times (IDs must be unique)`,
-        });
-      }
-    }
-
-    // 2. Check for invalid nesting patterns
+    // 1. Check for invalid nesting patterns
     // Block elements inside inline elements (common mistake)
-    const inlineElements = ['a', 'span', 'em', 'strong', 'b', 'i', 'label'];
+    // <a> is left out: it may hold any content its parent may (WHATWG HTML,
+    // "transparent" content model), so a card wrapped in a link is valid
+    const inlineElements = ['span', 'em', 'strong', 'b', 'i', 'label'];
     const blockElements = ['div', 'p', 'section', 'article', 'ul', 'ol', 'table', 'form'];
 
     for (const inline of inlineElements) {
@@ -65,8 +48,10 @@ export const brokenHtmlRule = defineRule({
       }
     }
 
-    // 3. Check for images without src
-    const imagesWithoutSrc = $('img:not([src]), img[src=""]');
+    // 2. Check for images without src; a lazy loader's image names it elsewhere
+    const imagesWithoutSrc = $('img:not([src]), img[src=""]').filter(
+      (_, el) => !Object.keys(el.attribs).some((name) => name === 'srcset' || name.startsWith('data-'))
+    );
     if (imagesWithoutSrc.length > 0) {
       issues.push({
         type: 'missing-attribute',
@@ -75,70 +60,7 @@ export const brokenHtmlRule = defineRule({
       });
     }
 
-    // 4. Check for anchors without href
-    const anchorsWithoutHref = $('a:not([href]), a[href=""]').filter((_, el) => {
-      // Exclude anchors that are just link targets (have name or id)
-      return !$(el).attr('name') && !$(el).attr('id');
-    });
-    if (anchorsWithoutHref.length > 0) {
-      issues.push({
-        type: 'missing-attribute',
-        element: '<a>',
-        details: `${anchorsWithoutHref.length} anchor(s) without href attribute`,
-      });
-    }
-
-    // 5. Check for empty headings
-    $('h1, h2, h3, h4, h5, h6').each((_, el) => {
-      const text = $(el).text().trim();
-      if (!text) {
-        issues.push({
-          type: 'empty-element',
-          element: `<${el.tagName?.toLowerCase()}>`,
-          details: 'Empty heading element',
-        });
-      }
-    });
-
-    // 6. Check for empty buttons, by the same accessible-name test as
-    // a11y-button-name (which also accepts aria-labelledby and an image alt)
-    $('button').each((_, el) => {
-      if (!hasButtonName($, el)) {
-        issues.push({
-          type: 'empty-element',
-          element: '<button>',
-          details: 'Empty button without accessible label',
-        });
-      }
-    });
-
-    // 7. Check for form inputs without labels
-    $('input:not([type="hidden"]):not([type="submit"]):not([type="button"])').each(
-      (_, el) => {
-        const id = $(el).attr('id');
-        const ariaLabel = $(el).attr('aria-label');
-        const ariaLabelledBy = $(el).attr('aria-labelledby');
-        const title = $(el).attr('title');
-        const placeholder = $(el).attr('placeholder');
-
-        // Check if there's an associated label
-        const hasLabel = id ? $(`label[for="${id}"]`).length > 0 : false;
-        const isWrappedInLabel = $(el).closest('label').length > 0;
-
-        if (!hasLabel && !isWrappedInLabel && !ariaLabel && !ariaLabelledBy && !title) {
-          // Placeholder alone is not sufficient, but we'll be lenient
-          if (!placeholder) {
-            issues.push({
-              type: 'accessibility',
-              element: '<input>',
-              details: 'Form input without label or accessible name',
-            });
-          }
-        }
-      }
-    );
-
-    // 8. Check for deprecated elements
+    // 3. Check for deprecated elements
     const deprecatedElements = [
       'center',
       'font',
@@ -161,7 +83,7 @@ export const brokenHtmlRule = defineRule({
 
     // Categorize issues
     const criticalCount = issues.filter(
-      (i) => i.type === 'duplicate-id' || i.type === 'invalid-nesting'
+      (i) => i.type === 'invalid-nesting'
     ).length;
     const minorCount = issues.length - criticalCount;
 
@@ -171,11 +93,8 @@ export const brokenHtmlRule = defineRule({
       minorCount,
       issues: issues.slice(0, 15), // Limit to first 15
       categories: {
-        'duplicate-id': issues.filter((i) => i.type === 'duplicate-id').length,
         'invalid-nesting': issues.filter((i) => i.type === 'invalid-nesting').length,
         'missing-attribute': issues.filter((i) => i.type === 'missing-attribute').length,
-        'empty-element': issues.filter((i) => i.type === 'empty-element').length,
-        accessibility: issues.filter((i) => i.type === 'accessibility').length,
         'deprecated-element': issues.filter((i) => i.type === 'deprecated-element').length,
       },
     };
@@ -189,7 +108,7 @@ export const brokenHtmlRule = defineRule({
           impact:
             'Malformed HTML can cause rendering issues, accessibility problems, and may confuse search engine parsers',
           recommendation:
-            'Use an HTML validator to identify and fix structural issues. Prioritize duplicate IDs and nesting errors.',
+            'Use an HTML validator to identify and fix structural issues. Start with the nesting errors.',
         }
       );
     }

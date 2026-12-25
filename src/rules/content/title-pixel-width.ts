@@ -1,6 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
-import { estimatePixelWidth } from './utils/pixel-width.js';
+import { estimatePixelWidth, TITLE_FONT_PX } from './utils/pixel-width.js';
 import { DOCUMENT_TITLE } from '../document-title.js';
 
 /**
@@ -41,7 +41,7 @@ export const titlePixelWidthRule = defineRule({
       );
     }
 
-    const estimatedWidth = estimatePixelWidth(title);
+    const estimatedWidth = estimatePixelWidth(title, TITLE_FONT_PX);
 
     const details = {
       title,

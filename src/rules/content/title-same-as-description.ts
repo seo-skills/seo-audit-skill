@@ -17,7 +17,7 @@ export const titleSameAsDescriptionRule = defineRule({
     const { $ } = context;
 
     const title = $(DOCUMENT_TITLE).first().text().trim();
-    const description = ($('meta[name="description"]').attr('content') || '').trim();
+    const description = ($('meta[name="description" i]').attr('content') || '').trim();
 
     if (!title || !description) {
       return pass(

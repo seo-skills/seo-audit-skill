@@ -1,3 +1,4 @@
+import { isArticlePage } from './page-kind.js';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import type { CheerioAPI } from 'cheerio';
@@ -44,6 +45,10 @@ export const articleLinksRule = defineRule({
   weight: 4,
   run: async (context: AuditContext) => {
     const { $ } = context;
+
+    if (!isArticlePage($, finalUrlOf(context))) {
+      return pass('content-article-links', 'Not an article, so its link density is not judged', { isArticle: false });
+    }
 
     // Extract main content and count words
     const mainContent = extractMainContent($);

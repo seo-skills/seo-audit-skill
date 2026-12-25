@@ -1,3 +1,5 @@
+import { finalUrlOf } from '../../crawler/url-filter.js';
+import { isHomepageUrl } from './page-kind.js';
 import type { AuditContext } from '../../types.js';
 import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
 import { DOCUMENT_TITLE } from '../document-title.js';
@@ -74,11 +76,21 @@ export const titlePatternRule = defineRule({
       return pass('content-title-pattern', 'This page has no title to compare', { dominant });
     }
 
+    // A homepage usually leads with the brand instead of ending with it
+    if (isHomepageUrl(finalUrlOf(context))) {
+      return pass('content-title-pattern', 'The homepage title is not held to the suffix', { dominant });
+    }
+
     const ownSuffix = suffixOf(own);
     if (ownSuffix === dominant || own.trim().toLowerCase() === dominant) {
       return pass('content-title-pattern', `Title follows the site suffix "${dominant}"`, {
         dominant,
       });
+    }
+
+    // A title that names the site in another place carries the brand already
+    if (own.toLowerCase().includes(dominant)) {
+      return pass('content-title-pattern', `Title names "${dominant}" itself`, { dominant });
     }
 
     return warn(

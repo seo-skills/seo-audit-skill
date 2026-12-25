@@ -1,3 +1,5 @@
+import { finalUrlOf } from '../../crawler/url-filter.js';
+import { isArticlePage } from '../content/page-kind.js';
 import type { AuditContext, RuleResult } from '../../types.js';
 import { defineRule } from '../define-rule.js';
 import { bodyText as visibleBodyText } from '../content/utils/visible-text.js';
@@ -141,10 +143,9 @@ export const editorialPolicyRule = defineRule({
       foundSignals.push('schema.org editorial markup');
     }
 
-    // Determine if this is a content-heavy site that should have editorial policy
-    const isContentSite = $(
-      'article, .post, .blog-post, [class*="article"], [class*="blog"], [class*="news"]'
-    ).length > 0;
+    // Only an article has editorial standards to point to; a class name with
+    // "blog" or "article" in it is on most marketing pages
+    const isContentSite = isArticlePage($, finalUrlOf(context));
 
     if (foundLinks.length > 0) {
       return {

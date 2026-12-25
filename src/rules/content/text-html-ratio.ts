@@ -21,6 +21,9 @@ export const textHtmlRatioRule = defineRule({
   description: 'Checks the ratio of visible text content to total HTML size',
   category: 'content',
   weight: 7,
+  // Google does not rank by this ratio, and perf-page-weight scores the bytes:
+  // a page of inlined framework data fails it whatever it says
+  advisory: true,
   run: async (context: AuditContext) => {
     const { $, html } = context;
 

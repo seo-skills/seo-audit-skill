@@ -68,13 +68,13 @@ describe('content-broken-html empty-button check (ISSUE-007)', () => {
     expect(buttons).toEqual([]);
   });
 
-  it('still reports a button with no name at all', async () => {
+  it('leaves a button with no name to a11y-button-name', async () => {
     const html = '<html><head><title>T</title></head><body><button><svg></svg></button></body></html>';
     const result = await brokenHtmlRule.run(createTestContext(html));
     const buttons = ((result.details?.issues ?? []) as { element: string }[]).filter(
       (issue) => issue.element === '<button>'
     );
-    expect(buttons).toHaveLength(1);
+    expect(buttons).toHaveLength(0);
   });
 });
 

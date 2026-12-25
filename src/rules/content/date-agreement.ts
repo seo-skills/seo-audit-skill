@@ -26,7 +26,8 @@ function yearInPath(url: string): number | null {
  * Rule: Published dates disagree
  *
  * A page can state its year in schema datePublished, in a time element, and
- * in the URL. dateModified is a different fact and is not compared.
+ * in the URL. A visible date that matches dateModified is the update date, a
+ * different fact, and is no conflict.
  * One source is not a disagreement.
  */
 export const dateAgreementRule = defineRule({
@@ -38,15 +39,14 @@ export const dateAgreementRule = defineRule({
   weight: 5,
   run: (context: AuditContext) => {
     let published: number | null = null;
+    // A page often shows only when it was last updated
+    const modified = new Set<number>();
     for (const script of extractJsonLdScripts(context.$)) {
       for (const item of extractTypedItems(script)) {
-        const year = yearOf(item.data.datePublished);
-        if (year !== null) {
-          published = year;
-          break;
-        }
+        const updated = yearOf(item.data.dateModified);
+        if (updated !== null) modified.add(updated);
+        published ??= yearOf(item.data.datePublished);
       }
-      if (published !== null) break;
     }
 
     const visible = new Set<number>();
@@ -64,7 +64,7 @@ export const dateAgreementRule = defineRule({
     const distinct = new Set(sources.map((source) => source.year));
     const conflicts: string[] = [];
 
-    if (published !== null && visible.size > 0 && !visible.has(published)) {
+    if (published !== null && visible.size > 0 && !visible.has(published) && ![...visible].some((year) => modified.has(year))) {
       conflicts.push(
         `schema datePublished ${published} is not among visible time years ${[...visible].join(', ')}`
       );

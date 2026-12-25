@@ -82,7 +82,7 @@ describe('content-article-links scope (ISSUE-019)', () => {
     const words = Array.from({ length: 300 }, (_, i) => `word${i}`).join(' ');
     const body = `${words} <a href="/a">one</a> <a href="/b">two</a> <a href="https://example.org/c">three</a>`;
     const html = `<html><body><nav>${nav}</nav><aside>${nav}</aside><main><p>${body}</p></main><footer>${footer}</footer></body></html>`;
-    const result = await articleLinksRule.run(createTestContext(html, { url: 'https://example.com/post' }));
+    const result = await articleLinksRule.run(createTestContext(html, { url: 'https://example.com/blog/post' }));
     expect(result.details?.totalLinks).toBe(3);
     expect(result.details?.externalLinks).toBe(1);
   });

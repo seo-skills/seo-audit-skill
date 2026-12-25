@@ -1,5 +1,7 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn } from '../define-rule.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
+import { isArticlePage } from '../content/page-kind.js';
+import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 
 /**
  * Common social sharing URL patterns and selectors
@@ -143,6 +145,10 @@ export const shareButtonsRule = defineRule({
           limitedPlatforms: true,
         }
       );
+    }
+
+    if (!isArticlePage($, finalUrlOf(context))) {
+      return notMeasured('social-share-buttons', 'Not an article, so it needs no share buttons', { hasShareButtons: false }, 'not-applicable');
     }
 
     // No share buttons found

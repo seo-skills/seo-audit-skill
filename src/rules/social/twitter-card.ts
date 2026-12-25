@@ -24,7 +24,7 @@ const check = defineRule({
   run: async (context: AuditContext) => {
     // Only tags written in <head> count: share previews do not read <body>
     const $ = headTags$(context);
-    const twitterCardElement = $('meta[name="twitter:card"]');
+    const twitterCardElement = $('meta[name="twitter:card" i]');
 
     if (twitterCardElement.length === 0) {
       return fail(

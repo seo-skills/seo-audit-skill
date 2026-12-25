@@ -11,41 +11,41 @@ export const YMYL_CATEGORIES = {
   health: {
     name: 'Health & Medical',
     patterns: [
-      /\b(symptom|diagnos|treatment|medication|dosage|prescription|disease|illness|condition|surgery|medical|health|doctor|physician|nurse|hospital|clinic|patient|therapy|cure|remedy|vaccine|infection|chronic|acute)\b/gi,
-      /\b(cancer|diabetes|heart|blood\s*pressure|cholesterol|depression|anxiety|mental\s*health|addiction|pregnancy|fertility|nutrition|diet|weight\s*loss|supplement|vitamin)\b/gi,
+      /\b(symptoms?|diagnos(?:is|es|ed)|medications?|dosages?|prescriptions?|diseases?|illness(?:es)?|surgery|medical|physicians?|hospitals?|therap(?:y|ies)|vaccines?|infections?)\b/gi,
+      /\b(cancer|diabetes|blood\s*pressure|cholesterol|depression|anxiety|mental\s*health|addiction|pregnancy|fertility|weight\s*loss|vitamins?)\b/gi,
     ],
     threshold: 5, // Minimum pattern matches
   },
   financial: {
     name: 'Financial',
     patterns: [
-      /\b(invest|investment|stock|bond|mutual\s*fund|retirement|401k|ira|pension|mortgage|loan|debt|credit|interest\s*rate|apr|compound|portfolio|dividend|capital\s*gain)\b/gi,
-      /\b(tax|deduction|refund|irs|accountant|cpa|financial\s*advisor|estate\s*planning|insurance|premium|coverage|claim|bankruptcy|foreclosure)\b/gi,
-      /\b(bank|banking|savings|checking|wire\s*transfer|cryptocurrency|bitcoin|ethereum|trading|forex|broker)\b/gi,
+      /\b(invest(?:ing|ment|ments|or|ors)|stocks|mutual\s*funds?|retirement|401k|pensions?|mortgages?|loans?|debt|interest\s*rates?|dividends?|capital\s*gains?)\b/gi,
+      /\b(tax(?:es)?|tax\s*deductions?|irs|financial\s*advis[eo]rs?|estate\s*planning|insurance|bankruptcy|foreclosure)\b/gi,
+      /\b(cryptocurrenc(?:y|ies)|bitcoin|ethereum|forex|stock\s*brokers?)\b/gi,
     ],
     threshold: 4,
   },
   legal: {
     name: 'Legal',
     patterns: [
-      /\b(attorney|lawyer|legal\s*advice|lawsuit|litigation|court|judge|jury|verdict|settlement|damages|liability|negligence|contract|agreement|clause)\b/gi,
-      /\b(divorce|custody|alimony|will|trust|estate|probate|power\s*of\s*attorney|criminal|felony|misdemeanor|bail|parole|immigration|visa|asylum)\b/gi,
+      /\b(attorneys?|lawyers?|legal\s*advice|lawsuits?|litigation|verdict|negligence)\b/gi,
+      /\b(divorce|child\s*custody|alimony|probate|power\s*of\s*attorney|criminal\s*(?:law|charges?|defen[cs]e)|felony|misdemeanor|parole|immigration|asylum)\b/gi,
     ],
     threshold: 4,
   },
   safety: {
     name: 'Safety & Security',
     patterns: [
-      /\b(emergency|evacuation|disaster|natural\s*disaster|earthquake|hurricane|flood|fire\s*safety|first\s*aid|cpr|heimlich|poison|toxic|hazard|warning)\b/gi,
-      /\b(self[-\s]?defense|home\s*security|identity\s*theft|fraud|scam|phishing|cybersecurity|password|encryption)\b/gi,
+      /\b(evacuation|natural\s*disasters?|earthquakes?|hurricanes?|fire\s*safety|first\s*aid|cpr|heimlich|poison(?:ing)?|toxic)\b/gi,
+      /\b(self[-\s]?defense|home\s*security|identity\s*theft)\b/gi,
     ],
     threshold: 3,
   },
   news: {
     name: 'News & Current Events',
     patterns: [
-      /\b(breaking\s*news|election|government|policy|legislation|congress|senate|president|prime\s*minister|political|geopolitical)\b/gi,
-      /\b(pandemic|outbreak|public\s*health|crisis|emergency\s*declaration)\b/gi,
+      /\b(breaking\s*news|elections?|legislation|congress|senate|prime\s*minister|geopolitical)\b/gi,
+      /\b(pandemic|outbreak|public\s*health|emergency\s*declaration)\b/gi,
     ],
     threshold: 3,
   },
@@ -61,6 +61,11 @@ export interface YMYLDetectionResult {
 /**
  * Detect YMYL content in a page
  * Exported for use by other rules (disclaimers, etc.)
+ *
+ * A page is about a topic when its title, description or H1 names it and its
+ * text keeps using the topic's own words. Words with an everyday or business
+ * meaning ("will", "trust", "contract", "premium", "claim", "policy") are not
+ * in the lists: they made ordinary software pages read as legal or financial.
  */
 export function detectYMYL($: CheerioAPI): YMYLDetectionResult {
   // Get main content text (exclude nav, footer, sidebar)
@@ -71,8 +76,9 @@ export function detectYMYL($: CheerioAPI): YMYLDetectionResult {
 
   // Also check title and meta description
   const title = $(DOCUMENT_TITLE).first().text() || '';
-  const metaDesc = $('meta[name="description"]').attr('content') || '';
-  const fullText = `${title} ${metaDesc} ${bodyText}`;
+  const metaDesc = $('meta[name="description" i]').attr('content') || '';
+  const topic = `${title} ${metaDesc} ${$('h1').first().text()}`;
+  const fullText = `${topic} ${bodyText}`;
 
   const detectedCategories: string[] = [];
   const details: Record<string, { matches: number; threshold: number }> = {};
@@ -89,7 +95,8 @@ export function detectYMYL($: CheerioAPI): YMYLDetectionResult {
 
     details[key] = { matches: totalMatches, threshold: category.threshold };
 
-    if (totalMatches >= category.threshold) {
+    const named = category.patterns.some((pattern) => topic.search(pattern) !== -1);
+    if (named && totalMatches >= category.threshold) {
       detectedCategories.push(category.name);
     }
   }

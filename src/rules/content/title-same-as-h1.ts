@@ -24,6 +24,9 @@ export const titleSameAsH1Rule = defineRule({
     'Checks if the title tag and H1 heading are identical (should differ for keyword variety)',
   category: 'content',
   weight: 6,
+  // A choice of wording, not an error: Google asks for a clear title and H1,
+  // not for two different ones
+  advisory: true,
   run: async (context: AuditContext) => {
     const { $ } = context;
 

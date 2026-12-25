@@ -1,19 +1,20 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
-import { estimatePixelWidth } from './utils/pixel-width.js';
+import { estimatePixelWidth, DESCRIPTION_FONT_PX } from './utils/pixel-width.js';
 
 /**
  * Google SERP meta description pixel width thresholds
- * Google truncates descriptions around 920px (roughly 155-160 characters).
+ * Google cuts a description after two lines, about 990px of 14px Arial
+ * (roughly 160 characters).
  */
-const MAX_GOOD_WIDTH = 920;
-const MAX_WARN_WIDTH = 990;
+const MAX_GOOD_WIDTH = 990;
+const MAX_WARN_WIDTH = 1060;
 
 /**
  * Rule: Estimate meta description pixel width for SERP display
  *
  * Google truncates meta descriptions in search results based on pixel width.
- * Descriptions wider than ~920px will be cut off, potentially losing the
+ * Descriptions wider than ~990px will be cut off, potentially losing the
  * call-to-action or important information at the end.
  */
 export const descriptionPixelWidthRule = defineRule({
@@ -26,7 +27,7 @@ export const descriptionPixelWidthRule = defineRule({
   run: async (context: AuditContext) => {
     const { $ } = context;
 
-    const description = $('meta[name="description"]').attr('content');
+    const description = $('meta[name="description" i]').attr('content');
 
     if (!description) {
       // Missing description is handled by other rules
@@ -41,7 +42,7 @@ export const descriptionPixelWidthRule = defineRule({
     }
 
     const trimmedDescription = description.trim();
-    const estimatedWidth = estimatePixelWidth(trimmedDescription);
+    const estimatedWidth = estimatePixelWidth(trimmedDescription, DESCRIPTION_FONT_PX);
 
     const details = {
       description: trimmedDescription,
@@ -62,7 +63,7 @@ export const descriptionPixelWidthRule = defineRule({
           impact:
             'Truncated descriptions lose the call-to-action and may reduce click-through rates',
           recommendation:
-            'Shorten the description to fit within 920px (~155 characters). Place the most compelling information first.',
+            'Shorten the description to fit within 990px (about 160 characters). Place the most compelling information first.',
         }
       );
     }

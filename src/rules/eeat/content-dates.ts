@@ -1,5 +1,7 @@
+import { isArticlePage } from '../content/page-kind.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn } from '../define-rule.js';
+import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 
 /**
  * Rule: Check for content date signals (E-E-A-T)
@@ -65,12 +67,12 @@ export const contentDatesRule = defineRule({
     });
 
     // 3. Check for Open Graph article dates
-    const ogPublished = $('meta[property="article:published_time"]').attr('content');
+    const ogPublished = $('meta[property="article:published_time" i]').attr('content');
     if (ogPublished) {
       signals.push({ type: 'article:published_time', value: ogPublished });
     }
 
-    const ogModified = $('meta[property="article:modified_time"]').attr('content');
+    const ogModified = $('meta[property="article:modified_time" i]').attr('content');
     if (ogModified) {
       signals.push({ type: 'article:modified_time', value: ogModified });
     }
@@ -109,6 +111,10 @@ export const contentDatesRule = defineRule({
           recommendation: 'Update dateModified when making significant content changes',
         }
       );
+    }
+
+    if (!isArticlePage($, finalUrlOf(context))) {
+      return notMeasured('eeat-content-dates', 'Not an article, so it needs no publication date', undefined, 'not-applicable');
     }
 
     return warn('eeat-content-dates', 'No content date signals found', {

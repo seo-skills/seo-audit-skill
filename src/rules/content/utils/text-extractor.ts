@@ -9,10 +9,16 @@ export const NON_CONTENT_SELECTOR =
   '[aria-hidden="true"], .nav, .navigation, .footer, .header, .sidebar';
 
 /**
- * The body's text as `$('body').text()` gives it, without the elements
- * `selector` matches. The page is read in place: copying a body to cut
+ * The body's text without the elements `selector` matches, with a space
+ * around every block element. The page is read in place: copying a body to cut
  * elements out of the copy cost more than the whole walk.
  */
+/** Elements a browser puts on a line or in a cell of their own */
+const BLOCK = new Set(
+  ('address article aside blockquote br button dd details dialog div dl dt fieldset figcaption figure footer form ' +
+    'h1 h2 h3 h4 h5 h6 header hr li main nav ol option p pre section summary table tbody td tfoot th thead tr ul').split(' ')
+);
+
 export function bodyTextWithout($: CheerioAPI, selector: string): string {
   const dropped = new Set<AnyNode>($(selector).get());
   const parts: string[] = [];
@@ -20,7 +26,13 @@ export function bodyTextWithout($: CheerioAPI, selector: string): string {
     for (const node of nodes) {
       if (dropped.has(node)) continue;
       if (node.type === 'text') parts.push(node.data);
-      else if ('children' in node) walk(node.children);
+      else if ('children' in node) {
+        // Two cells or list items are two words, though no space divides them
+        const block = 'name' in node && BLOCK.has(node.name);
+        if (block) parts.push(' ');
+        walk(node.children);
+        if (block) parts.push(' ');
+      }
     }
   };
   for (const body of $('body').get()) walk(body.children);

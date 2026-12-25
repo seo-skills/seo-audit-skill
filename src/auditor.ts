@@ -40,8 +40,7 @@ import { isListed } from './rule-tally.js';
 import { pageRecord, type PageRecord } from './site/page-record.js';
 import type { AuditRecorder, PageHtml } from './audit-recorder.js';
 import { collectMetrics, pageMetricsOf } from './page-metrics.js';
-import { failedUrlOf } from './crawler/fetcher.js';
-import { isTlsUnreadable, outsideItsDates } from './net/tls.js';
+import { explainCertificateError } from './net/certificate-error.js';
 import type { PageAnswers } from './page-answers.js';
 import { countRequests, pinEntryRedirects, type RequestTally } from './net/fetch.js';
 import { policyForTarget, runWithNetPolicy, type NetMode, type NetPolicy } from './net/policy.js';
@@ -590,27 +589,7 @@ export class Auditor {
     try {
       return await run();
     } catch (error) {
-      const failedUrl = failedUrlOf(error) ?? url;
-      if (classifyError(error).code !== 'tls' || !failedUrl.startsWith('https:')) throw error;
-      const reading = await this.urls!.certificate(failedUrl);
-      const outside = isTlsUnreadable(reading) ? null : outsideItsDates(reading);
-      if (isTlsUnreadable(reading) || !outside) throw error;
-      throw new AuditError('tls', `${outside.message}. The site was not audited: browsers and crawlers refuse it too`, {
-        cause: error,
-        hint:
-          outside.kind === 'expired'
-            ? 'Renew the certificate, load the new one on every server or CDN that answers for this host, then rerun.'
-            : 'Serve a certificate that is already valid, or check the clock of this machine, then rerun.',
-        details: {
-          certificate: {
-            host: reading.host,
-            problem: outside.kind,
-            validFrom: new Date(reading.validFrom).toISOString(),
-            expires: new Date(reading.validTo).toISOString(),
-            issuer: [reading.issuer.organization, reading.issuer.name].filter(Boolean).join(', ') || null,
-          },
-        },
-      });
+      throw await explainCertificateError(error, url, (failedUrl) => this.urls!.certificate(failedUrl));
     }
   }
 

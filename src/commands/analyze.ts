@@ -374,6 +374,11 @@ export async function runAnalyze(crawlId: string | undefined, options: AnalyzeOp
     }
   } catch (error) {
     progress.stop();
+    if (options.json) {
+      const { code, message, hint } = classifyError(error);
+      emitCommandError({ json: true, code, message, ...(hint && { hint }), exitCode: 2 });
+      return;
+    }
     console.error(chalk.red('Analysis failed:'), error instanceof Error ? error.message : 'Unknown error');
     process.exitCode = 2;
   }

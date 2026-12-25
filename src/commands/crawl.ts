@@ -7,6 +7,8 @@ import { loadConfig } from '../config/index.js';
 import type { SeomatorConfig } from '../config/schema.js';
 import { policyForTarget, runWithNetPolicy } from '../net/policy.js';
 import { pinEntryRedirects } from '../net/fetch.js';
+import { explainCertificateError } from '../net/certificate-error.js';
+import { readCertificate } from '../net/tls.js';
 import { setUserAgent } from '../crawler/user-agent.js';
 import { openCrawlWriter, createCrawl, type StoredPage } from '../storage/index.js';
 import { releasePage } from '../crawler/park.js';
@@ -57,7 +59,13 @@ export async function crawlSite(
 ): Promise<{ pages: CrawledPage[]; report: CrawlReport }> {
   const policy = await pinEntryRedirects(url, await policyForTarget(url, 'auto'), { timeoutMs: config.crawler.timeout_ms });
   const crawler = new Crawler({ ...crawlerOptionsFor(config, maxPages), ...(onProgress && { onProgress }) });
-  const pages = await runWithNetPolicy(policy, () => crawler.crawl(url, maxPages, config.crawler.concurrency));
+  const pages = await runWithNetPolicy(policy, async () => {
+    try {
+      return await crawler.crawl(url, maxPages, config.crawler.concurrency);
+    } catch (error) {
+      throw await explainCertificateError(error, url, (failedUrl) => readCertificate(failedUrl, { timeoutMs: config.crawler.timeout_ms }));
+    }
+  });
   return { pages, report: crawler.getReport() };
 }
 

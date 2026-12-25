@@ -114,6 +114,8 @@ export interface RunError {
   code: AuditErrorCode;
   message: string;
   hint?: string;
+  /** What a program can read instead of the message, such as a bad certificate's dates */
+  details?: Record<string, unknown>;
 }
 
 /**
@@ -742,6 +744,7 @@ export class AuditSession {
             code: audited.code,
             message: audited.message,
             ...(audited.hint && { hint: audited.hint }),
+            ...(audited.details && { details: audited.details }),
           },
         });
       }

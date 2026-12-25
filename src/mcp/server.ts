@@ -112,7 +112,7 @@ async function guarded(fn: () => Promise<ToolResult> | ToolResult): Promise<Tool
     return await fn();
   } catch (error) {
     if (error instanceof AuditError) {
-      return failure({ code: error.code, message: error.message, ...(error.hint && { hint: error.hint }) });
+      return failure({ code: error.code, message: error.message, ...(error.hint && { hint: error.hint }), ...(error.details && { details: error.details }) });
     }
     return unexpected(error);
   }
@@ -462,7 +462,12 @@ export function createMcpServer(options: McpServerOptions): McpServer {
           },
           (error) => {
             const audited = classifyError(error);
-            record.failure = { code: audited.code, message: audited.message, ...(audited.hint && { hint: audited.hint }) };
+            record.failure = {
+              code: audited.code,
+              message: audited.message,
+              ...(audited.hint && { hint: audited.hint }),
+              ...(audited.details && { details: audited.details }),
+            };
             return null;
           }
         );

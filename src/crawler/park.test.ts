@@ -97,6 +97,46 @@ describe('parkPage', () => {
     expect(context.html).toBe('<p>replaced</p>');
   });
 
+  it('parks the lists read from the document, and gives equal ones back', () => {
+    const rows = Array.from(
+      { length: 40 },
+      (_, i) =>
+        `<a href="/p/${i}?a=1&amp;b=ş">Link ${i} 😀</a><a href="javascript:void(${i})">js</a><a href="mailto:a${i}@example.com">m</a>` +
+        `<img src="/i/${i}.png"${i % 2 ? ' alt="x" width="10"' : ''}><figure><img src="/f/${i}.png"><figcaption>C ${i}</figcaption></figure>` +
+        `<svg viewBox="0 0 1 1"><path d="M${i} 0"/></svg><picture><source type="image/webp" srcset="/w.webp"><img src="/w.png"></picture>`
+    ).join('');
+    const page = `<html><body>${rows}</body></html>`;
+    const LISTS = ['links', 'images', 'invalidLinks', 'specialLinks', 'figures', 'inlineSvgs', 'pictureElements'] as const;
+    const plain = contextFor(page);
+    for (const keepOpen of [false, true]) {
+      const context = contextFor(page);
+      parkPage(context, { keepOpen });
+      for (const key of LISTS) {
+        expect(plain[key].length).toBeGreaterThanOrEqual(40);
+        expect(context[key]).toEqual(plain[key]);
+      }
+      releasePage(context);
+      for (const key of LISTS) {
+        expect(typeof Object.getOwnPropertyDescriptor(context, key)?.get).toBe('function');
+        expect(context[key]).toEqual(plain[key]);
+      }
+      openPage(context);
+      const held = context.links;
+      expect(context.links).toBe(held);
+      releasePage(context);
+      context.links = [];
+      expect(context.links).toEqual([]);
+    }
+  });
+
+  it('leaves a short list as it is', () => {
+    const context = contextFor('<html><body><a href="/a">A</a></body></html>');
+    const { links } = context;
+    parkPage(context);
+    releasePage(context);
+    expect(context.links).toBe(links);
+  });
+
   it('keeps a 400 KB page in a small part of its size', () => {
     const big = `<html><body>${'<p>Sayfa içeriği, тест, 日本語のテキスト. </p>'.repeat(9000)}</body></html>`;
     const context = contextFor(big);

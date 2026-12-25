@@ -17,6 +17,13 @@
  * parse5 stays the parser: rules that read `<head>` as a browser builds it
  * depend on its tree repair. The document parsed for scoring remembers what each
  * selector found (see `page-document.ts`).
+ *
+ * The lists read from the document when the page was fetched (its links,
+ * images, inline SVGs, …) are parked the same way. As objects they cost more
+ * than the compressed page: 0.16 MB of heap for a 200 KB page with 460 inline
+ * icons, 800 MB over a crawl of 5,000. A list read while the page is open
+ * stays until it is released; one read outside that window, as the site graph
+ * reads every page's links once, is held only as long as its reader holds it.
  */
 import * as cheerio from 'cheerio';
 import type { CheerioAPI } from 'cheerio';
@@ -33,9 +40,26 @@ interface ParkedDocument {
   dom?: CheerioAPI;
 }
 
+/** The fields of a page that list what its document holds */
+const LIST_FIELDS = ['links', 'images', 'invalidLinks', 'specialLinks', 'figures', 'inlineSvgs', 'pictureElements'] as const;
+type ListField = (typeof LIST_FIELDS)[number];
+
+/** A list with fewer entries stays as it is: compressed, it would save little */
+const PACK_LIST_FROM = 8;
+
+/** One list kept compressed, with what was decoded from it */
+interface ParkedList {
+  gz: Buffer;
+  /** Held while the page is open */
+  items?: unknown[];
+  /** Outside that window: the list, while a reader still holds it */
+  lent?: WeakRef<unknown[]>;
+}
+
 interface ParkState {
   source: ParkedDocument;
   rendered?: ParkedDocument;
+  lists: ParkedList[];
   /** Between `openPage` and `releasePage` */
   open: boolean;
 }
@@ -94,6 +118,29 @@ function defineParked(
   });
 }
 
+function listOf(list: ParkedList, state: ParkState): unknown[] {
+  const known = list.items ?? list.lent?.deref();
+  const items = known ?? (JSON.parse(gunzipSync(list.gz).toString('utf8')) as unknown[]);
+  if (state.open) list.items = items;
+  else if (!known) list.lent = new WeakRef(items);
+  return items;
+}
+
+/** Replace a list with a getter over its compressed form; assigning it makes it a plain field again */
+function parkList(context: AuditContext, key: ListField, state: ParkState): void {
+  // Partial contexts (tests, a URL that never answered) may lack the list
+  const items: unknown[] | undefined = context[key];
+  if (!items || items.length < PACK_LIST_FROM) return;
+  const list: ParkedList = { gz: gzipSync(JSON.stringify(items), { level: 1 }), ...(state.open && { items }) };
+  state.lists.push(list);
+  Object.defineProperty(context, key, {
+    get: () => listOf(list, state),
+    set: (value: unknown) => Object.defineProperty(context, key, { value, writable: true, enumerable: true, configurable: true }),
+    enumerable: true,
+    configurable: true,
+  });
+}
+
 /**
  * Keep a page's HTML (and its rendered HTML, when it has one) gzipped and
  * drop its parsed documents. Rules read the page as before; see the module
@@ -104,7 +151,7 @@ function defineParked(
  */
 export function parkPage(context: AuditContext, { keepOpen = false }: { keepOpen?: boolean } = {}): void {
   if (parked.has(context)) return;
-  const state: ParkState = { source: pack(context.html), open: keepOpen };
+  const state: ParkState = { source: pack(context.html), lists: [], open: keepOpen };
   if (context.renderedHtml !== undefined) state.rendered = pack(context.renderedHtml);
   if (keepOpen) {
     state.source.html = context.html;
@@ -113,6 +160,7 @@ export function parkPage(context: AuditContext, { keepOpen = false }: { keepOpen
   parked.set(context, state);
   defineParked(context, 'html', '$', state.source, state);
   if (state.rendered) defineParked(context, 'renderedHtml', 'rendered$', state.rendered, state);
+  for (const key of LIST_FIELDS) parkList(context, key, state);
 }
 
 /** Mark a parked page as being scored: parsing it now is expected */
@@ -135,6 +183,7 @@ export function releasePage(context: AuditContext): void {
     document.html = undefined;
     document.dom = undefined;
   }
+  for (const list of state.lists) list.items = undefined;
 }
 
 /** Whether the page is parked */
@@ -148,10 +197,12 @@ export function holdsDocument(context: AuditContext): boolean {
   return !!state && (state.source.dom !== undefined || state.rendered?.dom !== undefined);
 }
 
-/** Bytes a parked page keeps for its HTML, compressed; 0 for a page that is not parked */
+/** Bytes a parked page keeps for its HTML and lists, compressed; 0 for a page that is not parked */
 export function parkedBytes(context: AuditContext): number {
   const state = parked.get(context);
-  return state ? state.source.gz.length + (state.rendered?.gz.length ?? 0) : 0;
+  if (!state) return 0;
+  const lists = state.lists.reduce((bytes, list) => bytes + list.gz.length, 0);
+  return state.source.gz.length + (state.rendered?.gz.length ?? 0) + lists;
 }
 
 /**

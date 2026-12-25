@@ -10,11 +10,8 @@ import { createAuditContext } from '../crawler/fetcher.js';
 import { createTestSite } from './test-context.js';
 import { getRuleById } from './registry.js';
 import './loader.js';
-import { structuredDataArticleMissingRule } from './schema/article-missing.js';
 
-/** Written and checked, not registered yet: a registered rule needs its fix text in src/reporters */
-const UNREGISTERED = [structuredDataArticleMissingRule];
-const ruleOf = (id: string) => getRuleById(id) ?? UNREGISTERED.find((rule) => rule.id === id)!;
+const ruleOf = (id: string) => getRuleById(id)!;
 
 const HOME = 'https://example.com/';
 const POST = 'https://example.com/blog/post';
@@ -117,7 +114,7 @@ const MARKUP: Case[] = [
   ['core-description-present', 'a name attribute in capitals', doc('<p>Text</p>', '<meta name="Description" content="What the page is about">'), 'pass'],
   ['perf-brotli', 'no compression, which perf-text-compression scores', doc('<p>Text</p>'), 'not-measured'],
   ['perf-brotli', 'Zstandard', doc('<p>Text</p>'), 'pass', HOME, { 'content-encoding': 'zstd' }],
-  ['security-csp-xss', 'a policy that sets no script rules', doc(''), 'not-measured', HOME, { 'content-security-policy': "frame-ancestors 'self'" }],
+  ['security-csp-xss', 'a policy that sets no script rules', doc(''), 'fail', HOME, { 'content-security-policy': "frame-ancestors 'self'" }],
   ['security-trusted-types', 'a policy that sets no script rules', doc(''), 'not-measured', HOME, { 'content-security-policy': "frame-ancestors 'self'" }],
   // Content
   ['content-heading-length', 'a two-word heading', doc('<h1>FAQ</h1><h2>Our team</h2>'), 'pass'],
@@ -226,14 +223,16 @@ describe('verdict by the crawl', () => {
     expect((await judge('schema-entity-dangling', contexts, HOME)).status).toBe('not-measured');
   });
 
-  it('crawl-sitemap-orphan-urls names no orphan while linked pages are unread', async () => {
+  it('crawl-sitemap-orphan-urls scores no orphan while linked pages are unread', async () => {
     const { site, contexts } = await createTestSite([{ url: HOME, html: titled('Home') }]);
     const context = contexts.get(HOME)!;
     context.sitemapUrls = [HOME, 'https://example.com/lonely'];
     context.sitemapContent = '<urlset></urlset>';
-    expect((await judge('crawl-sitemap-orphan-urls', contexts, HOME)).status).toBe('warn');
+    const scored = await judge('crawl-sitemap-orphan-urls', contexts, HOME);
+    expect(scored.status).toBe('warn');
+    expect(scored.advisory).toBeUndefined();
     site.inboundLinksByUrl.set('https://example.com/unread', new Set([HOME]));
-    expect((await judge('crawl-sitemap-orphan-urls', contexts, HOME)).status).toBe('not-measured');
+    expect(await judge('crawl-sitemap-orphan-urls', contexts, HOME)).toMatchObject({ status: 'warn', advisory: true });
   });
 
   it('links-redirect-chains judges the link after the twentieth from what the crawl recorded', async () => {

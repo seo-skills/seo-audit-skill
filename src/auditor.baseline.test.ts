@@ -105,8 +105,7 @@ const EXPECTED_CATEGORIES: Record<string, [number, number, number, number, numbe
   // Warnings 1 -> 0: core-description-length became advisory with no default
   // floor; the fixture's 108-character description warned under the old 120.
   core: [99, 18, 0, 1, 4],
-  // Passes 17 -> 16: technical-consent-mode became advisory.
-  technical: [99, 16, 0, 1, 1],
+  technical: [99, 17, 0, 1, 1],
   // Not measured 8 -> 10: perf-unused-js and perf-unused-css need a render. No score moves.
   // 90 -> 91, a warning to not measured: perf-http2 is judged only on a run
   // with a render, and the fixture is not rendered (reason not-requested).
@@ -119,8 +118,7 @@ const EXPECTED_CATEGORIES: Record<string, [number, number, number, number, numbe
   // 91 -> 95, two warnings to not measured: without a render nothing says which
   // image is the LCP element (perf-lcp-hints), and a fixture sent without
   // compression is perf-text-compression's finding alone (perf-brotli).
-  // 95 -> 94, passes 14 -> 13: perf-css-file-size became advisory.
-  perf: [94, 13, 2, 0, 18],
+  perf: [95, 14, 2, 0, 18],
   links: [97, 17, 1, 1, 8],
   // Not measured 0 -> 1: images-oversized-delivery needs a render. No score moves.
   // 1 -> 2: images-loaded-not-shown (advisory) needs a render too.
@@ -143,12 +141,12 @@ const EXPECTED_CATEGORIES: Record<string, [number, number, number, number, numbe
   // 92 -> 98, a warning to not measured: schema-required-fields has no
   // requirement for a WebPage.
   // Passes 13 -> 12: schema-entity-id became advisory.
-  schema: [98, 12, 1, 0, 5],
+  // Not measured 5 -> 6: schema-article-missing (advisory) asks nothing of a
+  // page that is not an article.
+  schema: [98, 12, 1, 0, 6],
   // Not measured 1 -> 11: the ten a11y-axe-* rules need a render. No score moves.
   // Pass to not measured: a11y-touch-targets needs a render. No score moves.
-  // Passes 33 -> 32: a11y-link-text became advisory (links-anchor-text scores
-  // the same words).
-  a11y: [98, 32, 1, 0, 12],
+  a11y: [98, 33, 1, 0, 12],
   // Passes 20 -> 19: content-heading-hierarchy became advisory (it repeats
   // a11y-heading-order). No score moves.
   // 96 -> 95, passes 19 -> 17: content-text-html-ratio and
@@ -168,7 +166,9 @@ const EXPECTED_CATEGORIES: Record<string, [number, number, number, number, numbe
   // security-https-redirect). No score moves.
   url: [100, 13, 0, 0, 0],
   // 90 -> 100, a warning to not measured: mobile-font-size needs a render.
-  mobile: [100, 6, 0, 0, 7],
+  // Pass to not measured: mobile-horizontal-scroll needs one too when the HTML
+  // fixes nothing wider than a phone. No score moves.
+  mobile: [100, 5, 0, 0, 8],
   // Not measured 1 -> 2: i18n-hreflang-region (advisory) has no hreflang to read.
   i18n: [100, 12, 0, 0, 2],
   legal: [100, 1, 0, 0, 0],

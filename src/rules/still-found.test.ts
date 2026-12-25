@@ -8,6 +8,7 @@ import * as cheerio from 'cheerio';
 import { createAuditContext } from '../crawler/fetcher.js';
 import type { AuditContext, RuleResult } from '../types.js';
 import { createTestSite } from './test-context.js';
+import { countsTowardScore } from './define-rule.js';
 import { getRuleById } from './registry.js';
 import './loader.js';
 
@@ -41,7 +42,7 @@ const CASES: Case[] = [
   ['mobile-horizontal-scroll', 'a block of 420px', doc('<div style="width:420px">Text</div>', css), 'warn'],
   ['mobile-horizontal-scroll', 'a table with a wide width attribute', doc('<table width="800"><tr><td>1</td></tr></table>', css), 'warn'],
   ['mobile-horizontal-scroll', 'a wide image and iframe with no stylesheet', doc('<img src="/a.png" width="1200"><iframe src="/v" width="800"></iframe>'), 'warn'],
-  ['mobile-horizontal-scroll', 'the same image with a stylesheet', doc('<img src="/a.png" width="1200">', css), 'pass'],
+  ['mobile-horizontal-scroll', 'the same image with a stylesheet', doc('<img src="/a.png" width="1200">', css), 'not-measured'],
   ['mobile-horizontal-scroll', 'a long <pre> line with no stylesheet', doc(`<pre>${'x'.repeat(200)}</pre>`), 'warn'],
   ['mobile-font-size', 'a base font size of 10px in the page CSS', doc('<p>Text</p>', '<style>body{font-size:10px}</style>'), 'fail'],
   ['mobile-font-size', 'the same size for print only', doc('<p>Text</p>', '<style>@media print{body{font-size:10px}}</style>'), 'not-measured'],
@@ -75,6 +76,14 @@ const CASES: Case[] = [
   ['images-filename-quality', 'a camera file name', doc('<img src="/IMG_1234.jpg" alt="A"><img src="/DSC00012.jpg" alt="B">'), 'warn'],
   ['links-excessive', 'a page of 1,100 links', doc(Array.from({ length: 1100 }, (_, i) => `<a href="/p${i}">Page ${i}</a>`).join('')), 'warn'],
   ['mobile-viewport-width', 'a viewport that fixes the width', doc('<p>Text</p>', '<meta name="viewport" content="width=1024">'), 'fail'],
+  ['core-canonical-present', 'no canonical', doc('<h1>Page</h1>'), 'fail'],
+  ['core-canonical-valid', 'a canonical that is no URL', doc('', '<link rel="canonical" href="http://">'), 'fail'],
+  ['url-stop-words', 'a path made of stop words', doc(''), 'warn', { url: 'https://example.com/how-to-get-the-most-out-of-the-app' }],
+  ['links-nofollow-appropriate', 'a paid link without a rel', doc('<p>Sponsored: <a href="https://example.net/">Sponsored partner offer</a></p>'), 'warn'],
+  ['perf-cache-policy', 'an answer with no caching header', doc('<p>Text</p>'), 'warn'],
+  ['a11y-aria-required', 'a tab outside a tab list', doc('<div role="tab" tabindex="0">Prices</div>'), 'warn'],
+  ['a11y-color-contrast', 'grey text on white', doc('<p style="color:#ccc;background-color:#fff">Text</p>'), 'warn'],
+  ['crawl-pagination-canonical', 'page 2 canonical to page 1', doc('', '<link rel="canonical" href="https://example.com/list"><link rel="prev" href="/list">'), 'fail', { url: 'https://example.com/list?page=2' }],
   ['mobile-viewport-content', 'a viewport that starts zoomed out', doc('<p>Text</p>', '<meta name="viewport" content="width=device-width, initial-scale=0.5">'), 'warn'],
   ['schema-required-fields', 'a HowTo with no steps', ld({ '@context': 'https://schema.org', '@type': 'HowTo', name: 'Do it' }), 'fail'],
   ['schema-required-fields', 'a job with no date', ld({ '@context': 'https://schema.org', '@type': 'JobPosting', title: 'Cook', description: 'Cook' }), 'fail'],
@@ -230,8 +239,11 @@ describe('whole-crawl rules answer on a crawl that read the site', () => {
     expect(result.status).toBe('warn');
   });
 
-  it('is not measured when linked pages were left unread', async () => {
-    expect((await orphans(['a', 'b', 'c'])).status).toBe('not-measured');
+  it('still lists them when linked pages were left unread, without scoring them', async () => {
+    const result = await orphans(['a', 'b', 'c']);
+    expect(result).toMatchObject({ status: 'warn', advisory: true });
+    expect(result.message).toContain('read so far');
+    expect(countsTowardScore(result)).toBe(false);
   });
 
   it('finds an hreflang target of another language that is noindex', async () => {
@@ -269,5 +281,146 @@ describe('images-size reads what the server states', () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 200, headers: { 'content-length': '400000', 'content-type': 'image/png' } })));
     const result = await run('images-size', doc('<img src="/a.png" alt="A">'));
     expect({ status: result.status, message: result.message }).toMatchObject({ status: 'warn' });
+  });
+});
+
+/**
+ * Real problems that a corrected false alarm had silenced. Each has the look-alike
+ * beside it that must stay quiet, so neither can come back alone.
+ */
+const HERO = '<img src="/assets/better-answers.webp" alt="" loading="lazy" width="1152" height="864" class="h-auto w-full">';
+const nextFill = (src: string, sizes: string) =>
+  `<img alt="" src="${src}" loading="lazy" decoding="async" data-nimg="fill" sizes="${sizes}" style="position:absolute;height:100%;width:100%">`;
+const para = (words: number) => `<p>${'Support teams answer the same questions every day and write each answer again by hand. '.repeat(Math.ceil(words / 15))}</p>`;
+const LONG = `<h1>AI in customer support</h1>${para(30)}<h2>What it is</h2>${para(240)}<h2>How it works</h2>${para(240)}<h2>What it costs</h2>${para(240)}`;
+const STORY = 'https://example.com/ai-in-customer-support';
+const OUTLINE = (css: string, body = '<button class="base cta">Buy</button>') =>
+  doc(body, `<style>.cta{color:#fff;border:none;outline:none;cursor:pointer}${css}</style>`);
+const CUSTOMERS = (alt: (n: number) => string) =>
+  doc([1, 2, 3].map((n) => `<a href="/customers/${n}"><div><img src="/${n}.webp" alt="${alt(n)}"></div></a>`).join(''));
+const YMYL = (title: string, text: string) => doc(`<h1>${title}</h1><p>${text}</p>`).replace('Example page', title);
+
+const PAIRS: Case[] = [
+  // The first large image after the headline is lazy
+  ['perf-lazy-above-fold', 'a lazy screenshot right after the H1', doc(`<header><img src="/logo.png" width="120" height="30"></header><main><h1>Features</h1>${HERO}</main>`), 'warn'],
+  ['perf-lazy-above-fold', 'the same screenshot after an introduction', doc(`<h1>Features</h1><p>${'Short introduction. '.repeat(9)}</p>${HERO}`), 'warn'],
+  ['perf-lazy-above-fold', 'the same screenshot after a customer logo', doc(`<h1>Features</h1><img src="/desi-logo.png" loading="lazy" width="4000" height="966">${HERO}`), 'warn'],
+  ['perf-lazy-above-fold', 'a lazy cover that writes no size', doc('<h1>Customer story</h1><img src="/images/acme-cover-image.webp" loading="lazy" alt="Acme">'), 'warn'],
+  ['perf-lazy-above-fold', 'a lazy background across the top of the page', doc(`<div><p>Two years for the price of one until Friday</p><a href="/trial">Try it free</a><div>${nextFill('/bar-bg.svg', '100vw')}</div></div><h1>Pricing</h1>`), 'warn'],
+  ['perf-lazy-above-fold', 'a wide lazy logo in slots of 153 to 198px', doc('<h1>Home</h1><img src="/acme.jpg" alt="Acme" loading="lazy" width="1160" height="231" sizes="(max-width: 479px) 161px, (max-width: 991px) 198px, 153px">'), 'not-measured'],
+  ['perf-lazy-above-fold', 'the screenshot far below the H1', doc(`<h1>Features</h1><p>${'A long introduction. '.repeat(30)}</p>${HERO}`), 'not-measured'],
+  ['perf-lazy-above-fold', 'an eager hero before a lazy screenshot', doc(`<h1>Features</h1><img src="/hero.webp" width="1200" height="800">${HERO}`), 'not-measured'],
+  ['perf-lazy-above-fold', 'a video before the screenshot', doc(`<h1>Features</h1><video src="/tour.mp4"></video>${HERO}`), 'not-measured'],
+  ['perf-lazy-above-fold', 'lazy icons and logos after the H1', doc('<h1>Home</h1><img src="/i.svg" loading="lazy" width="800"><img src="/logo.png" loading="lazy" width="4000" height="966"><img src="/check.webp" loading="lazy" width="14" height="14">'), 'not-measured'],
+  ['perf-lazy-above-fold', 'a lazy logo slot of 100px', doc(`<h1>Home</h1>${nextFill('/brand-1.png', '100px')}`), 'not-measured'],
+  ['perf-lazy-above-fold', 'the screenshot in a closed menu', doc(`<div style="display:none">${nextFill('/menu.webp', '100vw')}</div><h1>Home</h1>`), 'not-measured'],
+
+  // Links with one name and several destinations
+  ['a11y-identical-links-purpose', 'image links that share one alt', CUSTOMERS(() => 'testimonial'), 'warn'],
+  ['a11y-identical-links-purpose', 'image links that each name their customer', CUSTOMERS((n) => `Customer ${n}`), 'pass'],
+  ['a11y-identical-links-purpose', 'one Greek text for two pages', doc('<a href="/a">Περισσότερα</a><a href="/b">Περισσότερα</a>'), 'warn'],
+  ['a11y-identical-links-purpose', 'two Chinese texts for two pages', doc('<a href="/a">价格</a><a href="/b">联系</a>'), 'pass'],
+  ['a11y-identical-links-purpose', 'an image and a text that lead to one page', doc('<a href="/a"><img src="/a.webp" alt="Acme"></a><a href="https://example.com/a/">Acme</a>'), 'pass'],
+
+  // A link that holds only a character nobody sees
+  ['links-anchor-text', 'a link that holds a zero-width joiner', doc('<a href="https://example.net/x">&zwj;</a>'), 'warn'],
+  ['a11y-link-text', 'a link that holds a zero-width joiner', doc('<a href="https://example.net/x">&zwj;</a>'), 'warn'],
+  ['a11y-link-text', 'the same link with a label', doc('<a href="https://example.net/x" aria-label="Acme on X">&zwj;</a>'), 'pass'],
+  ['links-anchor-text', 'text with a joiner inside a word', doc('<a href="/a">می‌خواهم</a>'), 'pass'],
+  ['a11y-button-name', 'a button that holds a zero-width space', doc('<button>&#8203;</button>'), 'warn'],
+
+  // The focus outline taken away through a class
+  ['a11y-focus-visible', 'a button whose class removes the outline', OUTLINE(''), 'warn'],
+  ['a11y-focus-visible', 'forty such controls, still one finding', OUTLINE('', '<button class="cta">Buy</button>'.repeat(40)), 'warn'],
+  ['a11y-focus-visible', 'a class with its own focus style', OUTLINE('.cta:focus-visible{outline:2px solid blue}'), 'pass'],
+  ['a11y-focus-visible', 'another class of the button that draws the focus', OUTLINE('.base:focus{box-shadow:0 0 0 3px blue}'), 'pass'],
+  ['a11y-focus-visible', 'a focus style for everything', OUTLINE(':focus-visible{outline:2px solid blue}'), 'pass'],
+  ['a11y-focus-visible', 'the class on a box nobody can focus', OUTLINE('', '<div class="cta">Text</div>'), 'pass'],
+
+  // An article that nowhere says it is one
+  ['eeat-author-byline', 'a long article at a root address', doc(LONG), 'warn', { url: STORY }],
+  ['eeat-content-dates', 'a long article at a root address', doc(LONG), 'warn', { url: STORY }],
+  ['eeat-author-byline', 'an entry of a guides section', doc(`<h1>How to start</h1>${para(180)}`), 'warn', { url: 'https://example.com/guides/how-to-start' }],
+  ['eeat-content-dates', 'an entry of a learn section', doc(`<h1>How to start</h1>${para(180)}`), 'warn', { url: 'https://example.com/learn/how-to-start' }],
+  ['eeat-author-byline', 'the index of a guides section', doc(`<h1>Guides</h1>${para(180)}`), 'not-measured', { url: 'https://example.com/guides/' }],
+  ['eeat-author-byline', 'a long legal text', doc(LONG), 'not-measured', { url: 'https://example.com/terms-of-use' }],
+  ['eeat-author-byline', 'a long privacy policy', doc(LONG), 'not-measured', { url: 'https://example.com/our-privacy-policy' }],
+  ['eeat-author-byline', 'a calculator with a long explanation', doc(`${LONG}<form><input type="number"></form>`), 'not-measured', { url: 'https://example.com/work-out-your-tax' }],
+  ['eeat-author-byline', 'a homepage with long text', doc(LONG), 'not-measured'],
+  ['eeat-author-byline', 'a landing page with folded questions', doc(`${LONG}${'<details><summary>Q</summary>A</details>'.repeat(14)}`), 'not-measured', { url: 'https://example.com/ai-agent-for-shops' }],
+
+  // Alt text and money topics
+  ['images-alt-quality', 'an alt that is a number', doc('<img src="/a.jpg" alt="1">'), 'warn'],
+  ['images-alt-quality', 'alts that say something with digits', doc('<img src="/a.jpg" alt="24/7"><img src="/b.jpg" alt="50%"><img src="/c.jpg" alt="G2">'), 'pass'],
+  ['eeat-disclaimers', 'a crypto trading article', YMYL('Bitcoin and crypto trading strategies', 'Bitcoin moves fast. Crypto trading needs a plan, and day trading needs a stop.'), 'warn'],
+  ['eeat-disclaimers', 'a credit card comparison', YMYL('Best credit cards', 'Credit cards differ in their interest rate and in what they cost a year.'), 'warn'],
+  ['eeat-disclaimers', 'an article on buying stocks', YMYL('How to invest in stocks', 'Open an account, choose stocks and keep them for years.'), 'warn'],
+  ['eeat-disclaimers', 'a mortgage calculator', YMYL('Mortgage calculator', 'Enter the loan and the interest rate to see what the mortgage costs a month.'), 'warn'],
+  ['eeat-disclaimers', 'a customer story of an accounting firm', YMYL('How Acme trains its clients', 'Acme is an audit and tax firm. Its tax team trains clients with guides.').replace('</title>', '</title><meta name="description" content="Acme, a tax firm, trains its clients">'), 'pass'],
+  ['eeat-disclaimers', 'software that needs no credit card', YMYL('Start free, no credit card required', 'Invest in your team. No credit card required. Pay by credit card later. Your credit card is safe.'), 'pass'],
+
+  // Reading level: hard sentences are measured, a grid of cards is not
+  ['content-reading-level', 'sentences of forty hard words', doc(`<h1>Study</h1><p>${`${'Organisational interoperability considerations necessitate comprehensive administrative coordination '.repeat(6).trim()}. `.repeat(3)}</p>`), 'warn'],
+  ['content-reading-level', 'cards of short labels', doc(`<h1>Apps</h1><ul>${'<li>International marketplace integration availability</li>'.repeat(25)}</ul>`), 'not-measured'],
+];
+
+describe('a real problem beside the false alarm that hid it', () => {
+  it.each(PAIRS)('%s: %s', async (rule, _what, html, status, extra) => {
+    const result = await run(rule, html, extra);
+    expect({ status: result.status, message: result.message }).toMatchObject({ status });
+  });
+
+  it('charges one lazy hero once: perf-lcp-hints points to perf-lazy-above-fold', async () => {
+    const html = doc(`<h1>Features</h1>${HERO}`);
+    const hints = await run('perf-lcp-hints', html);
+    expect(hints).toMatchObject({ status: 'not-measured', reason: 'needs-render' });
+    expect(hints.message).toContain('perf-lazy-above-fold');
+    const preloaded = html.replace('</head>', '<link rel="preload" as="image" href="/assets/better-answers.webp" fetchpriority="high"></head>');
+    expect((await run('perf-lcp-hints', preloaded)).status).toBe('fail');
+    expect((await run('perf-lazy-above-fold', preloaded)).status).toBe('not-measured');
+  });
+
+  it('names Turkish and Greek links as they are written', async () => {
+    const result = await run('a11y-identical-links-purpose', doc('<a href="/a">Başarı hikayesini görüntüle</a><a href="/b">Başarı hikayesini görüntüle</a>'));
+    expect(result.message).toContain('başarı hikayesini görüntüle');
+  });
+});
+
+describe('rules whose trigger no test showed', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('crawl-pdf-size: a linked PDF of 12 MB', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 200, headers: { 'content-type': 'application/pdf', 'content-length': String(12 * 1024 * 1024) } })));
+    expect((await run('crawl-pdf-size', doc('<a href="/report.pdf">Report</a>'))).status).toBe('warn');
+  });
+
+  it('content-duplicate-description: two pages with one description', async () => {
+    const html = (h1: string) => doc(`<h1>${h1}</h1>`, '<meta name="description" content="Plan every order and refund from one place.">');
+    const { contexts } = await createTestSite([{ url: HOME, html: html('Home') }, { url: `${HOME}b`, html: html('B') }]);
+    const result = await getRuleById('content-duplicate-description')!.run(contexts.get(HOME)!);
+    expect(['warn', 'fail'], result.message).toContain(result.status);
+  });
+});
+
+describe('images-responsive judges an image that writes no size by its file', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const judge = async (html: string, bytes: number | null) => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 200, headers: { 'content-type': 'image/png', ...(bytes !== null && { 'content-length': String(bytes) }) } })));
+    return run('images-responsive', html);
+  };
+  const SHOT = doc('<main><img src="/publish-step.png" loading="lazy" alt="The last step"></main>');
+
+  it.each([
+    ['a screenshot of 248 KB', SHOT, 248 * 1024, 'warn'],
+    ['an icon of 4 KB', SHOT, 4 * 1024, 'pass'],
+    ['a file whose size is not stated', SHOT, null, 'not-measured'],
+    ['the screenshot with a srcset', SHOT.replace('loading', 'srcset="/publish-step-800.png 800w" loading'), 248 * 1024, 'pass'],
+    ['a large logo file in the header', doc('<header><img src="/logo.png" alt="Acme"></header>'), 248 * 1024, 'pass'],
+    ['a vector image', doc('<img src="/map.svg" alt="Map">'), 248 * 1024, 'pass'],
+    ['an image that writes only a height of 400', doc('<img src="/a.png" height="400" alt="A">'), 4 * 1024, 'warn'],
+    ['an icon that writes 24 by 24', doc('<img src="/a.png" width="24" height="24" alt="A">'), 248 * 1024, 'pass'],
+  ])('%s', async (_what, html, bytes, status) => {
+    const result = await judge(html, bytes);
+    expect({ status: result.status, message: result.message }).toMatchObject({ status });
   });
 });

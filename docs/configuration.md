@@ -48,12 +48,12 @@ source overrides an earlier one.
 
 | Command | Reads |
 |---|---|
-| `seomator audit` | `[project] name`, `[crawler]`, `[rules]` (with `[rules.override]`), `[rule_options]`, `[external_links]`, `[custom]`, `[ci]`, `[output]`. A single-page audit uses `user_agent`, `timeout_ms`, `render_timeout_ms`, `max_retry_after_ms` and `per_host_concurrency` from `[crawler]`; the other `[crawler]` keys apply with `--crawl`. `-m`, `--concurrency` and `--timeout` override `max_pages`, `concurrency` and `timeout_ms` only when typed: see [Flags and [crawler]](#flags-and-crawler). |
+| `seomator audit` | `[project] name`, `[crawler]`, `[rules]` (with `[rules.override]`), `[rule_options]`, `[external_links]`, `[custom]`, `[ci]`, `[output]`, `[storage]`. A single-page audit uses `user_agent`, `timeout_ms`, `render_timeout_ms`, `max_retry_after_ms` and `per_host_concurrency` from `[crawler]`; the other `[crawler]` keys apply with `--crawl`. `-m`, `--concurrency` and `--timeout` override `max_pages`, `concurrency` and `timeout_ms` only when typed: see [Flags and [crawler]](#flags-and-crawler). |
 | `seomator crawl` | `[project] name`, and from `[crawler]`: `max_pages`, `concurrency`, `timeout_ms`, `delay_ms`, `per_host_delay_ms`, `per_host_concurrency`, `respect_crawl_delay`, `max_retry_after_ms`, `max_duration_s`, `respect_robots`, `user_agent`, `include`, `exclude`, `drop_query_prefixes` and `allow_query_params`. `-m` replaces `max_pages` only when you pass it. |
 | `seomator analyze` | `[rules]` (with `[rules.override]`), `[rule_options]`, `[external_links]`, `[custom]`, `[ci] fail_under` and `[output] save` and `include_passed`, from `--config <path>` or the `seomator.toml` the search finds. It takes the project name from the stored crawl and ignores `[output] format` and `path` (use `--json`). It fetches no pages, so `[crawler]` has no effect; external links are still checked. |
-| `seomator mcp` | At the start of every run, from `--config <path>` or the `seomator.toml` the search finds from the server's working directory: `[rules]` (with `[rules.override]`, whose `priority` is applied to stored audits; `fail_ci` does nothing, as MCP has no exit code), `[rule_options]`, `[external_links]`, `[custom]`, `[output] save`, and from `[crawler]` every implemented key except `max_pages`, `concurrency` and `max_duration_s`. Those three come from the `audit_url` arguments instead: `maxPages` (default 10), a fixed concurrency of 3, and `maxDurationS` (default 3600). It does not read `[ci]` or `[output] format` and `path`. |
+| `seomator mcp` | At the start of every run, from `--config <path>` or the `seomator.toml` the search finds from the server's working directory: `[rules]` (with `[rules.override]`, whose `priority` is applied to stored audits; `fail_ci` does nothing, as MCP has no exit code), `[rule_options]`, `[external_links]`, `[custom]`, `[output] save`, `[storage]`, and from `[crawler]` every implemented key except `max_pages`, `concurrency` and `max_duration_s`. Those three come from the `audit_url` arguments instead: `maxPages` (default 10), a fixed concurrency of 3, and `maxDurationS` (default 3600). It does not read `[ci]` or `[output] format` and `path`. |
 | `seomator config` | All sources. |
-| `seomator serve` and the desktop app | Nothing. Their audits take settings from the run form (10 pages and concurrency 3 by default) and run every rule. |
+| `seomator serve` and the desktop app | Only `[storage]`, at the start of every run, from the global settings and the config of the directory they run in. Their audits otherwise take settings from the run form (10 pages and concurrency 3 by default) and run every rule. |
 | `seomator report`, `compare`, `db`, `explain`, `self doctor` | Nothing. `self doctor` reports only whether `seomator.toml` exists in the current directory. |
 
 ### Flags and [crawler]
@@ -269,6 +269,26 @@ Read by `audit`. `analyze` reads `save` and `include_passed`, `seomator mcp` rea
 | `path` | string | `""` | Any string | File the report is written to, for every format except `console`. Missing directories are created, and a `... saved to: <path>` line goes to stderr. Empty means stdout. Ignored when you pass `--format` or `--json`: the report then goes to stdout unless you also pass `-o`. |
 | `save` | boolean | `true` | `true`, `false` | Store each result in `$SEOMATOR_HOME/audits.db`, which `compare`, `report` and the dashboard read. `--no-save` always skips storing. The deprecated `--save` flag stores even when this is `false`. |
 | `include_passed` | boolean | `false` | `true`, `false` | List every passing check page by page in the JSON report, as reports did before 14.0. The report grows by about 170 KB a page. Without it, passes are counted per rule. |
+
+### [storage]
+
+Read by `audit`, `seomator mcp`, `seomator serve` and the desktop app. It covers
+the HTML of audited pages, which is kept in `$SEOMATOR_HOME/html.db` so that
+`seomator diff` and `seomator db html` can read it. The audits themselves are
+never deleted by these limits.
+
+| Key | Type | Default | Valid values | Effect |
+|---|---|---|---|---|
+| `save_html` | boolean | `true` | `true`, `false` | Store each audited page's HTML with the audit. `--no-save-html` turns it off for one run. An audit that is not stored (`--no-save`, `[output] save = false`) stores no HTML either. |
+| `save_rendered_html` | boolean | `true` | `true`, `false` | On runs that render in a browser, store the rendered DOM beside the served HTML. It is about as large again. |
+| `html_crawls_per_site` | number | `5` | `1` to `1000` | Crawls of one host whose HTML is kept. Older ones lose their HTML when a newer one completes. Single-page audits are counted by themselves, per address. |
+| `html_max_mb` | number | `1024` | `1` to `1048576` | Most disk space page HTML takes, over all sites. Past it, the oldest audits lose their HTML first. |
+
+An audit whose HTML was dropped opens as before; asking for its HTML answers
+`HTML no longer stored for this crawl` and names the limit. When a single crawl
+alone is larger than `html_max_mb`, its first pages are kept and the audit says
+that the rest is missing. A lower limit takes effect at the end of the next
+stored audit. [How it is stored](./STORAGE-ARCHITECTURE.md#page-html-htmldb).
 
 ### [external_links]
 

@@ -357,6 +357,7 @@ time when crawling, a 30000 ms timeout, and the result is stored.
 | File | Contents |
 |---|---|
 | `$SEOMATOR_HOME/audits.db` | The audit history. `seomator audit`, `seomator compare` and the desktop app use the same file. Created on first use. |
+| `$SEOMATOR_HOME/html.db` | The audited pages' HTML, mode `0600`. [What is kept, and how to turn it off](./configuration.md#storage). |
 | `$SEOMATOR_HOME/serve.json` | `{ port, token, pid, startedAt }`, mode `0600`. Written once the server listens, replacing any earlier file. Deleted on Ctrl-C or `SIGTERM`; a process killed any other way leaves it behind. |
 
 A stored audit keeps the URLs it visited, query strings included. A
@@ -431,6 +432,9 @@ id.
 | `GET` | `/api/audits/:id/rules/:ruleId/pages` | `limit` (1 to 200, default 100), `offset` (0 to 1000000, default 0) | `200` `{ total, pages: [{ pageUrl, status, score, message, notMeasured }] }` |
 | `GET` | `/api/audits/:id/export` | `format`: `html` (default), `markdown`, `json`, `llm` | `200` file download |
 | `GET` | `/api/audits/:id/compare` | `against`: an audit id (optional) | `200` [comparison](#comparison) |
+| `GET` | `/api/audits/:id/html` | `url`: a page (optional); `document` | `200` `{ auditId, state, pages, renderedPages, rawBytes, storedBytes, removedReason, message }`; with `url` also `versions` |
+| `GET` | `/api/audits/:id/html/page` | `url` (required); `document`: `source` (default) or `rendered` | `200` `{ auditId, url, kind, html, hash, rawBytes, storedBytes }` |
+| `GET` | `/api/audits/:id/html/diff` | `url` (required); `against`: an audit id; `view`: `text` (default) or `html`; `raw`: `1`; `document`; `context` (0 to 100000, default 3); `maxRows` (0 to 1000000, default 5000; 0 for all) | `200` [page diff](#page-diff) |
 | `GET` | `/api/domains` | | `200` [domain summaries](#domain-summary) |
 | `GET` | `/api/domains/:domain/trend` | `limit` (1 to 100, default 10) | `200` `[{ auditId, score, date, engineVersion, scoringVersion }]`, oldest first; `scoringVersion` is null for an audit that does not record its scoring model |
 | `POST` | `/api/runs` | JSON body, see [Run options](#run-options) | `202` `{ runId, run }` with `Location: /api/runs/current` |
@@ -459,6 +463,15 @@ Route details:
 - `GET /api/audits/:id/compare`: without `against`, the baseline is the most
   recent completed audit of the same domain that started earlier. `404
   not-found` when there is none.
+- `GET /api/audits/:id/html`: `state` is `stored`, `partial`, `removed` or
+  `not-stored`; `message` says in a sentence what is missing and why. `versions`
+  lists the audits that have the page, newest first, as `{ auditId, startedAt,
+  status, url, hash, rawBytes }`: two with one `hash` are the same page.
+- `GET /api/audits/:id/html/page`: `404 not-found` when that page's HTML is not
+  stored, with the reason in `hint`.
+- `GET /api/audits/:id/html/diff`: without `against`, the last completed audit
+  before this one that has the page. Missing HTML is not an error: `diff` is
+  `null` and `unavailable` says why.
 - `GET /api/runs/:runId`: answers for the current run or the most recent one;
   any other id is `404`.
 - `GET /api/runs/:runId/result` and `/export`: a finished run stays in memory
@@ -593,6 +606,30 @@ it does not record one), `scoringModelChanged` (true when the two differ; one
 unrecorded model next to a recorded one counts, two unrecorded ones do not),
 and `rules: { regressed, improved, added, removed }`. Each rule change is
 `{ ruleId, ruleName, categoryId, from, to, message, affectedPages, totalPages }`.
+
+### Page diff
+
+`GET /api/audits/:id/html/diff`, `seomator diff --json` and the desktop app's
+`db:page-diff` return the same object:
+
+| Field | Contents |
+|---|---|
+| `url`, `document` | What was asked for |
+| `before`, `after` | `{ auditId, startedAt, status, url, html }` for the two audits; `url` is `null` when that audit does not have the page, `html` is its state. `before` is `null` when there is no earlier audit. |
+| `unavailable` | Why there is no `diff`, or `null` |
+| `diff.view`, `diff.raw` | The view, and whether noise is shown |
+| `diff.identical` | The two documents are the same, byte for byte |
+| `diff.changed` | Something other than noise changed |
+| `diff.summary` | `{ added, removed, changed, unchanged }`, in lines |
+| `diff.noise` | `{ hidden, kinds, samples }`: lines that differ only by what a build or a request changes, their number by kind, and up to ten examples |
+| `diff.hunks` | `[{ skipped, rows }]`: `skipped` is the number of unchanged lines folded away before the hunk |
+| `diff.hunks[].rows` | `{ type, before?, after?, noise? }`, `type` being `same`, `changed`, `added` or `removed`. A side is `{ line, text, tag?, parts?, clipped? }`; `parts` cuts a changed line into `{ text, changed, noise? }`. |
+| `diff.skippedAfter`, `diff.omittedRows` | Unchanged lines after the last hunk; rows past `maxRows` |
+| `diff.granularity`, `diff.notice` | `block` when part of the page changed too much to compare line by line; a sentence for the reader, or `null` |
+
+The kinds of noise are `formatting`, `asset-hash`, `build-id`, `nonce`, `token`,
+`cache-buster`, `timestamp` and `generated-name`. Names of pictures, dates in the
+text, `<time>` and structured data always count as changes.
 
 ### Errors
 

@@ -218,8 +218,9 @@ field it names is no longer returned.
 - `src/commands/` - CLI command handlers (audit, crawl, init, config, db, etc.)
 - `src/crawler/` - HTTP fetcher, queue-based crawler, URL normalization
 - `src/reporters/` - Output formatters (console, json, html, markdown, llm)
-- `src/storage/` - SQLite persistence (project-db, audits-db, link-cache), `audit-writer.ts` (stores a crawl while it runs), `run-journal.ts` (the answers `--resume` goes on from). Tables: `docs/STORAGE-ARCHITECTURE.md`
+- `src/storage/` - SQLite persistence (project-db, audits-db, link-cache), `html-store.ts` (page HTML in `html.db`), `audit-writer.ts` (stores a crawl while it runs), `run-journal.ts` (the answers `--resume` goes on from). Tables: `docs/STORAGE-ARCHITECTURE.md`
 - `src/config/` - TOML config loading, validation, presets
+- `src/diff/` - What changed on a page between two audits: text and HTML diff, build noise filtered and counted
 - `src/dashboard/` - `seomator serve`: HTTP server, routes, SSE, run session, read queries
 - `src/design/` - `tokens.ts`, the single source for every colour on every surface
 - `src/mcp/` - `seomator mcp`: the audit engine as MCP tools over stdio

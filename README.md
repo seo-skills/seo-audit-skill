@@ -226,12 +226,19 @@ Run SEO audit on a URL.
 | `--verbose` | `-v` | Show progress | false |
 | `--config <path>` | - | Config file path | - |
 | `--no-save` | - | Do not store this audit in your history | - |
+| `--no-save-html` | - | Store the audit without its pages' HTML | - |
 | `--json-report` | - | Also write the legacy JSON report to .seomator/reports/ | false |
 
 Audits are stored in `~/.seomator/audits.db` by default, which is what
 `seomator report`, `seomator compare` and the desktop app read. Set
 `SEOMATOR_HOME` to keep that data elsewhere, or `[output] save = false` in
 `seomator.toml` to opt a project out.
+
+Each audited page's HTML is stored too, compressed, in `html.db` in the same
+folder: for the last 5 crawls of a site and up to 1 GB in all. Past either
+limit the oldest HTML goes and its audit stays. `seomator diff` compares it and
+`seomator db html` prints it; `--no-save-html` or `[storage] save_html = false`
+turns it off. See [`[storage]`](docs/configuration.md#storage).
 
 ### `seomator serve`
 
@@ -354,6 +361,24 @@ seomator config validate                   # Validate config (exit 2 on an error
 seomator config validate --config ci.toml --json
 ```
 
+### `seomator diff <url> [before] [after]`
+
+Show what changed on one page between two stored audits. With no audit ids it
+takes the last two that have the page's HTML.
+
+```bash
+seomator diff https://example.com/pricing                 # what a visitor reads
+seomator diff https://example.com/pricing --html          # the HTML source
+seomator diff https://example.com/pricing 2026-08-31-a1b2c3 2026-09-07-d4e5f6
+seomator diff https://example.com/pricing --html --raw    # also hashes, nonces, build ids
+seomator diff https://example.com/pricing --json          # side by side, as JSON
+```
+
+What a new build or request changes by itself (hashed file names, nonces, build
+ids, tokens, timestamps, generated class names) is left out, and the last lines
+say how many such differences there were. `--rendered` compares the
+browser-rendered DOM of audits run with `--render`.
+
 ### `seomator db`
 
 Database management.
@@ -361,7 +386,9 @@ Database management.
 ```bash
 seomator db migrate              # Migrate JSON to SQLite
 seomator db migrate --dry-run    # Preview migration
-seomator db stats -v             # Database statistics
+seomator db stats -v             # Database statistics, and the disk space page HTML takes
+seomator db html <audit>         # List the pages whose HTML an audit has
+seomator db html <audit> <url>   # Print one page's stored HTML (-o writes a file)
 seomator db restore              # Rollback migration
 ```
 

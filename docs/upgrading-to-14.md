@@ -100,6 +100,15 @@ login page. No result changed on the 269 pages both versions scored.
   continues it without fetching its pages again; the flag used to be accepted
   and ignored. See [Interrupted
   crawls](./STORAGE-ARCHITECTURE.md#interrupted-crawls-and---resume).
+- **Each audited page's HTML is stored**, compressed, in a new file beside
+  `audits.db`: `$SEOMATOR_HOME/html.db`. It is on by default, keeps the last 5
+  crawls of a site and at most 1 GB in all, and stores a page that did not change
+  only once: real pages of about 350 KB took 30 to 45 KB each. Past a limit the
+  oldest crawl's HTML goes; no audit is ever removed. `seomator diff <url>` shows
+  what changed on a page between two audits, and `seomator db html` prints one.
+  To store none, pass `--no-save-html` or set `save_html = false` under
+  [`[storage]`](./configuration.md#storage), and delete `html.db` if it is there.
+  Audits stored by earlier versions have no HTML and open as before.
 - **The JSON schema version is 10: passing results are counted, not listed.**
   See [below](#reading-the-json-report).
 - **Stored audits** follow the same rule, in new tables of `audits.db`

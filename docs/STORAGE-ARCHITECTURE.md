@@ -12,6 +12,7 @@ The data directory is `$SEOMATOR_HOME` when that variable holds a non-blank valu
 |---|---|---|---|
 | `audits.db` | SQLite | `audit`, `analyze`, `seomator serve`, `seomator mcp` and the desktop app, unless saving is off (see [When an audit is stored](#when-an-audit-is-stored)); `db migrate` for legacy reports | `report`, `compare`, `seomator serve`, `seomator mcp`, the desktop app, `db stats` |
 | `audits.db-wal`, `audits.db-shm` | SQLite write-ahead log | SQLite, while a connection is open | SQLite |
+| `html.db` | SQLite, mode `0600` | `audit`, `seomator serve`, `seomator mcp` and the desktop app, unless `[storage] save_html = false`. See [Page HTML](#page-html-htmldb). | `diff`, `db html`, `db stats`, `seomator serve`, the desktop app |
 | `runs/<audit id>.db` | SQLite, mode `0600` | `audit --crawl`, while the crawl runs; removed when it completes. See [Interrupted crawls](#interrupted-crawls-and---resume). | `audit --crawl --resume` |
 | `projects/<domain>/project.db` | SQLite | `db migrate` only | `db stats --verbose` only |
 | `link-cache.db` | SQLite | `audit`, `analyze` and `seomator mcp`, when they check external links. See [Link cache](#link-cache-link-cachedb). | The same commands; `db stats` prints its size if the file exists |
@@ -74,6 +75,7 @@ A killed process cannot mark its own audit. Each running audit carries its write
 - The settings are the first run's: config and the flags that change what is crawled or checked are not read again. `--format`, `-o`, `[output]` and the `[ci]` gates are the new command's.
 - Not kept, and so requested again: robots.txt, sitemaps, link checks, a page that failed, was rate-limited or answered with a 5xx, a page still loading when the run stopped, and a URL carrying credentials.
 - `--max-duration` counts from the start of the resumed run.
+- Its HTML is stored anew as well, every page once; the documents already there are reused. The HTML is stored when the first run and the resuming command both allow it.
 - With nothing to resume, it says so and starts a new crawl.
 - The file is removed when the crawl completes, and a week after an interrupted one last wrote to it. The next stored crawl does the removing.
 - Runs started from the dashboard, the desktop app or MCP are stored as they go, but keep no such file: they cannot be resumed.
@@ -563,6 +565,33 @@ These tables are created in every project database, and no SEOmator command writ
 
 Indexes: `idx_crawls_project`, `idx_crawls_status`, `idx_crawls_started` (`started_at DESC`), `idx_pages_crawl`, `idx_pages_status` (`crawl_id, status_code`), `idx_pages_url_hash`, `idx_links_page`, `idx_links_internal` (`page_id, is_internal`), `idx_images_page`, `idx_frontier_crawl`, `idx_frontier_status` (`crawl_id, status`).
 
+## Page HTML (`html.db`)
+
+The HTML of audited pages, for reading it later and for showing what changed on a page between two audits. `src/storage/html-store.ts` reads and writes it; [`[storage]`](./configuration.md#storage) sets what is kept. Deleting the file loses the HTML and nothing else: the audits do not need it.
+
+What is stored:
+
+- For every page of a crawl run by `audit`, `seomator serve`, `seomator mcp` or the desktop app, and for a single-page audit: the HTML as served, decoded to text, before any script ran. With a browser render, the rendered DOM too. A URL that answered with a redirect or did not answer has none.
+- Not for `analyze`: the crawl file it reads holds the HTML already. Not for audits stored before 14.0.
+- Exactly as served, so an address with credentials or a token in the page's own markup stays in it. The file is readable by its owner only.
+
+Each distinct document is stored once, compressed with brotli (quality 5), under the SHA-256 of its text. A page that did not change between two crawls costs one short row the second time. Pages are written while the crawl runs, with the same rules as the audit: a locked database never stops the crawl, the pages wait and go with a later write.
+
+| Table | Columns |
+|---|---|
+| `crawls` | `audit_id` (the public id), `series` (`site <host>` for a crawl, `page <address>` for a single-page audit; the per-site limit counts within one), `started_at`, `incomplete` (1 when storing stopped before the crawl did), `removed_at` and `removed_reason` (`newer-crawls` or `size-limit`) once its HTML was dropped |
+| `pages` | `crawl_id`, `url`, `source_id`, `rendered_id`: which documents a page is. Primary key `(crawl_id, url)`. |
+| `documents` | `hash`, `raw_bytes`, `stored_bytes`, `encoding` (`utf8`, or `utf16le` for text UTF-8 cannot carry), `codec` (`br`), `data` |
+
+Limits are applied at the end of every stored audit, and the size limit also before each page is written:
+
+1. The last `html_crawls_per_site` completed crawls of a host keep their HTML. Interrupted crawls are held to the same number among themselves, so they never push out a complete one.
+2. While the file is larger than `html_max_mb`, the oldest audit that still has HTML loses it, whichever site it is of. A running audit never does.
+
+Only HTML is ever removed. The audit stays, and its row in `crawls` says why the HTML is gone. Deleting an audit deletes its HTML. Freed space goes back to the disk in small steps (`auto_vacuum = INCREMENTAL`).
+
+It is a file of its own because page HTML is most of the bytes and the least needed part of the history: `audits.db` stays small to copy, and its writes never wait for a blob. In a trial with 929 MB of documents, giving back the space of 5,000 removed ones took 0.3 s in steps of at most 12 ms; the same in one file with the audits takes a `VACUUM` that rewrites the whole history under an exclusive lock (1.9 s). One file per document took 48 MB more disk and has no transactions.
+
 ## Link cache (`link-cache.db`)
 
 `src/storage/link-cache.ts` keeps settled external link answers between runs. `audit`, `analyze` and `seomator mcp` open it for each run that checks external links, unless `[external_links] enabled = false` or `cache_ttl_days = 0`; the dashboard and the desktop app do not use it. Only answers for external URLs are kept, and only `ok` answers, 404 and 410: a 5xx or a DNS failure can be a short outage, so it is remembered for the run only. An entry older than `cache_ttl_days` (default 7) is asked again. `audit --refresh` ignores what the cache holds and stores the fresh answers. A cache that cannot open or fails mid-run costs speed, not correctness: the links are checked over the network.
@@ -578,7 +607,7 @@ Indexes: `idx_crawls_project`, `idx_crawls_status`, `idx_crawls_started` (`start
 
 ## `seomator db` commands
 
-`seomator db` has three subcommands. They read and write the data directory and `.seomator/` in the current directory.
+`seomator db` has four subcommands. They read and write the data directory and `.seomator/` in the current directory.
 
 ### `seomator db migrate`
 
@@ -615,7 +644,7 @@ With nothing to migrate, it prints `No JSON files found to migrate.` and the two
 
 ### `seomator db stats`
 
-Prints the project databases with their file sizes, the size of `audits.db`, the size of `link-cache.db` (or `Not created yet`), and a `Pending Migration` block when `.seomator/crawls/` or `.seomator/reports/` in the current directory hold crawl or report files. The pending check counts files, so it still appears after a migration that left the files in place. When the data directory does not exist, it prints `No SEOmator data found.` and the expected location.
+Prints the project databases with their file sizes, the size of `audits.db`, what [page HTML](#page-html-htmldb) takes, the size of `link-cache.db` (or `Not created yet`), and a `Pending Migration` block when `.seomator/crawls/` or `.seomator/reports/` in the current directory hold crawl or report files. The pending check counts files, so it still appears after a migration that left the files in place. When the data directory does not exist, it prints `No SEOmator data found.` and the expected location.
 
 | Option | Default | Effect |
 |---|---|---|
@@ -636,9 +665,27 @@ Audits Database:
   Pages: 2
   Comparisons: 1
 
+Page HTML:
+  Size: 16.5 MB
+  Audits: 2
+  Pages: 900, in 441 distinct documents
+  Uncompressed: 174.8 MB, stored as 16.0 MB
+
 Link Cache:
   Size: 16.0 KB
 ```
+
+### `seomator db html <audit> [url]`
+
+With a URL, prints the page's stored HTML to stdout, exactly as stored. Without one, lists the audit's pages that have HTML, with their sizes, and says on stderr when some or all of it is not there. Exits 2 when the audit or the page's HTML is not stored.
+
+| Option | Default | Effect |
+|---|---|---|
+| `--rendered` | `false` | The browser-rendered DOM instead of the HTML as served. |
+| `-o`, `--output <path>` | | Write to a file. |
+| `-j`, `--json` | `false` | The page with its hash and sizes, or the list, as JSON. |
+
+`seomator diff <url> [before] [after]` compares a page between two audits. See the [README](../README.md#seomator-diff-url-before-after).
 
 ### `seomator db restore`
 
@@ -656,6 +703,9 @@ The package root (`@seomator/seo-audit`) exports these storage functions and typ
 | `AuditsDatabase` | Class. `AuditsDatabase.open(path)` opens a separate connection that the caller must `close()`. Methods cover audits (`createAudit`, `getAudit`, `getAuditById`, `getLatestAudit`, `getPreviousAudit`, `listAudits`, `completeAudit`, `failAudit`, `deleteAudit`, `getAuditCount`, `getAuditedDomains`), categories (`insertCategories`, `getCategories`, `getCategory`), results (`insertResults`, `getResults` (limit 1000 by default), `getAllResults`, `getRuleSummaries` (up to 5 sample pages per rule), `getAuditPages`, `getResultsByRule`, `getResultsByStatus`, `getResultsByPage`, `getFailedResults`, `getResultCounts`, `getFailedRules`), pages (`listPages`, `getPage`, `getPageByUrl`, `getPageFindings`, `getSiteFiles`, `getRulePageChanges`, `getPageFactChanges`, `getPageMetrics`, `getPageMetricChanges`; see [Reading pages](#reading-pages)), issues (`insertIssues`, `getIssues`, `getIssuesBySeverity`, `getCriticalIssues`, `getTopPriorityIssues`, `getIssueCounts`, `generateIssuesFromResults`), comparisons (`buildComparison`, `recordComparison`, `getComparison`, `getComparisonsByDomain`, `getScoreTrend`), plus `getStats()`, `getDb()` and `close()`. |
 | `diffRules` | `(previous: HydratedAuditResult[], current: HydratedAuditResult[]) => RuleDiff`. `RuleDiff` has `regressed`, `improved`, `added` and `removed`, each a list of rules compared by worst measured status. |
 | `listAudits`, `getAuditDetail`, `compareStored`, `getTrend`, `listDomains` | The read queries the dashboard and the desktop app share, from `src/dashboard/queries.ts`. Each takes an `AuditsDatabase` first. |
+| `AuditsDatabase.html` (`HtmlStore`) | Stored [page HTML](#page-html-htmldb), by public audit id: `page(auditId, url, kind?)`, `pages(auditId)`, `status(auditId)` (`state` is `stored`, `partial`, `removed` or `not-stored`, with the sizes and a `message`), `versions(url, kind?)` and `stats()`. |
+| `diffStoredPages`, `listPageVersions`, `readStoredPage` | `(db, { url, auditId, against?, document?, view?, raw?, context?, maxRows? }) => StoredPageDiff`: what `seomator diff --json` prints. The audits that have a page, newest first. One page's HTML, its address matched with or without a last slash. |
+| `diffPages` | `(before: string, after: string, { view?, raw?, context?, maxRows? }) => PageDiff`, for any two HTML strings. |
 | `AuditRunOptions`, `AuditSource` | Types for `run_json` and `source`. |
 
 ### Reading pages
@@ -684,6 +734,7 @@ export SEOMATOR_HOME=$(mktemp -d)
 seomator audit https://example.com
 ls "$SEOMATOR_HOME"
 # audits.db
+# html.db
 # link-cache.db
 ```
 

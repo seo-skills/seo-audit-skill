@@ -9,8 +9,16 @@ import { readFileSync } from 'node:fs';
  * which source file asks.
  *
  * Falls back gracefully if the manifest cannot be read.
+ *
+ * A bundle that does not sit one level below package.json (the desktop app's
+ * main process runs from dist-electron/main/) has the version stamped in at
+ * build time as `__SEOMATOR_VERSION__` instead; without it the relative read
+ * finds no manifest and every desktop audit was stored as engine 0.0.0.
  */
+declare const __SEOMATOR_VERSION__: string | undefined;
+
 export function getVersion(): string {
+  if (typeof __SEOMATOR_VERSION__ === 'string' && __SEOMATOR_VERSION__) return __SEOMATOR_VERSION__;
   try {
     const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
     return typeof pkg.version === 'string' ? pkg.version : '0.0.0';

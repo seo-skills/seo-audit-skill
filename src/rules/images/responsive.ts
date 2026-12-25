@@ -1,10 +1,27 @@
 import type { AuditContext } from '../../types.js';
 import { imageMarkup } from './markup.js';
-import { defineRule, pass, warn } from '../define-rule.js';
+import { statedImageSizes } from './size.js';
+import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
+
+/** Written size, in CSS pixels, from which one file no longer suits every screen */
+const LARGE_PX = 300;
+
+/** File size from which an image that states no size is a photo or a screenshot, not an icon */
+const LARGE_FILE_BYTES = 100 * 1024;
+
+/** A size attribute in pixels; `100%` and `auto` say nothing about pixels */
+function pixels(value: string | undefined): number | null {
+  const match = value?.trim().match(/^(\d+)(?:px)?$/i);
+  return match ? Number(match[1]) : null;
+}
 
 /**
  * Rule: Check for responsive image usage
- * Warns if images don't use srcset or picture elements
+ *
+ * Warns when a large raster image has neither srcset nor a <picture>. Large
+ * is 300px or more in either written dimension. An image that writes no size
+ * is judged by its file: 100 KB or more is large. When no size is known the
+ * rule does not call the image fine; it says it could not tell.
  */
 export const responsiveRule = defineRule({
   id: 'images-responsive',
@@ -12,7 +29,7 @@ export const responsiveRule = defineRule({
   description: 'Checks that images use srcset or picture elements for responsive design',
   category: 'images',
   weight: 10,
-  run: (context: AuditContext) => {
+  run: async (context: AuditContext) => {
     const { images, $ } = context;
 
     if (images.length === 0) {
@@ -41,15 +58,41 @@ export const responsiveRule = defineRule({
       src: string;
       width?: string;
       height?: string;
+      sizeKB?: number;
     }> = [];
 
-    // An image drawn 300px wide or more gains from a second size. A vector one
-    // needs none, and one with no width written may be an icon.
+    // A vector image needs no second size, and an image with no size in the
+    // header or menu is a logo or an icon
     const markup = imageMarkup(context);
+    const unsized: string[] = [];
     for (const img of images) {
-      const width = img.width ? parseInt(img.width, 10) : 0;
-      if (!(width >= 300) || /\.svg(?:$|[?#&])|^data:/i.test(img.src) || markup.get(img.src)?.responsive) continue;
-      nonResponsiveImages.push({ src: img.src, width: img.width, height: img.height });
+      const written = markup.get(img.src);
+      if (/\.svg(?:$|[?#&])|^data:/i.test(img.src) || written?.responsive) continue;
+      const width = pixels(img.width);
+      const height = pixels(img.height);
+      if ((width ?? 0) >= LARGE_PX || (height ?? 0) >= LARGE_PX) {
+        nonResponsiveImages.push({ src: img.src, width: img.width, height: img.height });
+      } else if (width === null && height === null && !written?.inChrome && !unsized.includes(img.src)) {
+        unsized.push(img.src);
+      }
+    }
+    let unknown = 0;
+    if (unsized.length > 0) {
+      const sizes = await statedImageSizes(context);
+      for (const src of unsized) {
+        const bytes = sizes.get(src);
+        if (bytes === undefined) unknown++;
+        else if (bytes >= LARGE_FILE_BYTES) nonResponsiveImages.push({ src, sizeKB: Math.round(bytes / 1024) });
+      }
+    }
+
+    if (nonResponsiveImages.length === 0 && unknown > 0) {
+      return notMeasured(
+        'images-responsive',
+        `${unknown} image(s) without srcset write no width or height, and their file size is not known, so whether they need one could not be told`,
+        { totalImages: images.length, unknownSizeCount: unknown, pictureElements, imagesWithSrcset },
+        'could-not-verify'
+      );
     }
 
     // If all images are small or responsive, pass

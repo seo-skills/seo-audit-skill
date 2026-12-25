@@ -12,6 +12,26 @@ const MAX_RECOMMENDED_SIZE_BYTES = 200 * 1024;
 const MAX_IMAGES_TO_CHECK = 20;
 
 /**
+ * The bytes each image server states for the first images of the page, by
+ * URL. Reads the status check images-broken makes, so it adds no request.
+ */
+export async function statedImageSizes(context: AuditContext): Promise<Map<string, number>> {
+  const sizes = new Map<string, number>();
+  await Promise.all(
+    context.images.slice(0, MAX_IMAGES_TO_CHECK).map(async ({ src }) => {
+      if (!/^https?:/i.test(src)) return;
+      try {
+        const info = await urlServiceFor(context).status(src);
+        if (info.status === 200 && info.contentLength !== null) sizes.set(src, info.contentLength);
+      } catch (error) {
+        rethrowIfAborted(error, context.signal);
+      }
+    })
+  );
+  return sizes;
+}
+
+/**
  * Rule: Check image file sizes aren't excessive
  *
  * Reads the size each image's server states (`Content-Length`) for the first
@@ -31,20 +51,7 @@ export const sizeRule = defineRule({
       return pass('images-size', 'No image files on the page', { imageCount: 0 });
     }
 
-    const known: Array<{ src: string; bytes: number }> = [];
-    await Promise.all(
-      context.images.slice(0, MAX_IMAGES_TO_CHECK).map(async ({ src }) => {
-        if (!/^https?:/i.test(src)) return;
-        try {
-          const info = await urlServiceFor(context).status(src);
-          if (info.status === 200 && info.contentLength !== null && !known.some((image) => image.src === src)) {
-            known.push({ src, bytes: info.contentLength });
-          }
-        } catch (error) {
-          rethrowIfAborted(error, context.signal);
-        }
-      })
-    );
+    const known = [...(await statedImageSizes(context))].map(([src, bytes]) => ({ src, bytes }));
 
     const details = {
       totalImages: sources.length,

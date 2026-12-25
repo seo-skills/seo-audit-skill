@@ -84,6 +84,13 @@ export const altQualityRule = defineRule({
         continue;
       }
 
+      // A bare number ("1", "#2", "03.") is a position in a list or a file
+      // name; "24/7" and "50%" say something
+      if (/^[\s#._()-]*\d+[\s._()-]*$/.test(alt)) {
+        issues.push({ src: img.src, alt: img.alt, issue: 'Alt text is only a number' });
+        continue;
+      }
+
       // Check for generic patterns
       const isGeneric = GENERIC_ALT_PATTERNS.some(
         (pattern) => alt === pattern || new RegExp(`^${pattern.replace(/[.]/g, '\\.')} ?\\d+$`).test(alt)

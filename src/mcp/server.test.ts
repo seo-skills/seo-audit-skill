@@ -250,11 +250,16 @@ describe('seomator-audit MCP server', () => {
     const asked = () => requested.filter((r) => r.endsWith(' /listed-only'));
     try {
       const client = await connect({ allowHosts: [siteHost] });
-      const on = await call(client, 'audit_url', { url: `http://${siteHost}/`, crawl: true, maxPages: 3, waitS: 25 });
+      const on = await call(client, 'audit_url', { url: `http://${siteHost}/`, crawl: true, maxPages: 3, crawlSitemapUrls: false, waitS: 25 });
       expect(on.json).toMatchObject({ state: 'completed' });
       expect(asked().length).toBeGreaterThan(0);
       const coverage = (on.json!['summary'] as { coverage?: Record<string, unknown> }).coverage;
       expect(coverage).toMatchObject({ sitemapEligible: 1, sitemapChecked: 1, sitemapCap: 3, sitemapNotChecked: 0 });
+
+      requested.length = 0;
+      const pages = await call(client, 'audit_url', { url: `http://${siteHost}/`, crawl: true, maxPages: 3, waitS: 25 });
+      expect((pages.json!['summary'] as { coverage?: Record<string, unknown> }).coverage).toMatchObject({ sitemapPages: 1 });
+      expect(asked()[0]).toBe('GET /listed-only');
 
       requested.length = 0;
       const off = await call(client, 'audit_url', {

@@ -87,3 +87,13 @@ describe('parseRunArgs: checkSitemapUrls', () => {
     expect(reject({ url: 'https://example.com', checkSitemapUrls: 'no' }).details).toMatchObject({ option: 'checkSitemapUrls' });
   });
 });
+
+describe('parseRunArgs: what a crawl covers', () => {
+  it('takes hosts as names, and refuses a URL among them', () => {
+    const body = { url: 'https://example.com', crawl: true, includeSubdomains: true, hosts: ['*.docs.test'], excludeHosts: ['old.example.com'], maxPagesPerHost: 5, phoneLayout: true };
+    expect(parseRunArgs(body)).toEqual(body);
+    expect(reject({ url: 'https://example.com', hosts: ['https://docs.test/'] }).details).toMatchObject({ option: 'hosts' });
+    expect(reject({ url: 'https://example.com', excludeHosts: 'old.example.com' }).details).toMatchObject({ option: 'excludeHosts' });
+    expect(reject({ url: 'https://example.com', maxPagesPerHost: -1 }).details).toMatchObject({ option: 'maxPagesPerHost' });
+  });
+});

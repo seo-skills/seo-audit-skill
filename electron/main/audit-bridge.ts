@@ -35,6 +35,8 @@ export const DESKTOP_CAPABILITIES: Capabilities = {
   accessibilityEngine: true,
   // Coverage needs the DevTools protocol through webContents.debugger: not yet
   codeCoverage: false,
+  // Needs a phone's viewport in the open window, through the same protocol
+  phoneLayout: false,
 };
 
 let session: AuditSession | null = null;

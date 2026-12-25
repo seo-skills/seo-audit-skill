@@ -33,6 +33,12 @@ export function getDefaultConfig(): SeomatorConfig {
       max_retry_after_ms: 120000,
       max_duration_s: 0,
       check_sitemap_urls: true,
+      crawl_sitemap_urls: true,
+      include_subdomains: false,
+      hosts: [],
+      exclude_hosts: [],
+      max_pages_per_host: 0,
+      phone_layout: false,
     },
     rules: {
       enable: ['*'],

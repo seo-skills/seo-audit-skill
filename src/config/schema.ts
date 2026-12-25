@@ -35,6 +35,18 @@ export interface CrawlerConfig {
   max_duration_s: number;
   /** Check the status of sitemap URLs a crawl did not reach (up to 500, or `max_pages` when smaller) */
   check_sitemap_urls: boolean;
+  /** Fetch sitemap URLs no link led to as pages, with the page slots left over; the rest get the check above */
+  crawl_sitemap_urls: boolean;
+  /** Crawl every host under the start URL's registrable domain, not its own host alone */
+  include_subdomains: boolean;
+  /** Hosts to crawl besides: `support.example.com`, or `*.example.com` for every host under a name */
+  hosts: string[];
+  /** Hosts to leave out, written the same way; wins over the two above */
+  exclude_hosts: string[];
+  /** Most pages one host may take in a crawl of several; 0 means `max_pages` alone limits it */
+  max_pages_per_host: number;
+  /** In a crawl that renders pages, also read each one laid out at a phone's width */
+  phone_layout: boolean;
 }
 
 import type { OverridePriority } from '../types.js';

@@ -8,7 +8,8 @@ import { OUTPUT_FORMATS, type AuditOptions } from './commands/audit.js';
 import type { AnalyzeOptions } from './commands/analyze.js';
 import type { ServeOptions } from './commands/serve.js';
 import { CONFIG_PRESETS } from './config/writer.js';
-import { MAX_PAGES_RANGE } from './config/validator.js';
+import { MAX_PAGES_PER_HOST_RANGE, MAX_PAGES_RANGE } from './config/validator.js';
+import { parseHosts, parseIntValue } from './cli-values.js';
 
 /** Formats the `report` command can render. */
 const REPORT_FORMATS = ['table', 'json'] as const;
@@ -111,17 +112,6 @@ function parseEnum<T extends string>(
   return value as T;
 }
 
-/**
- * Parse integer value with validation
- */
-function parseIntValue(value: string, name: string, min: number, max: number): number {
-  const parsed = parseInt(value, 10);
-  if (isNaN(parsed) || parsed < min || parsed > max) {
-    throw new InvalidArgumentError(`${name} must be between ${min} and ${max}`);
-  }
-  return parsed;
-}
-
 const program = new Command();
 
 // Usage errors exit 2, gate failures exit 1. Commander's own default is 1 for
@@ -178,6 +168,12 @@ program
   .option('--max-duration <s>', 'With --crawl: stop requesting pages after s seconds and score what was fetched', (v) => parseIntValue(v, 'max-duration', 1, 86400))
   .option('--ignore-crawl-delay', "With --crawl: do not honour the site's robots.txt Crawl-delay", false)
   .option('--no-check-sitemap-urls', 'With --crawl: do not check the status of sitemap URLs the crawl did not reach')
+  .option('--no-crawl-sitemap-urls', 'With --crawl: only check the status of sitemap URLs no link led to, instead of auditing them with the page slots left over')
+  .option('--include-subdomains', "With --crawl: crawl every host under the URL's domain (support., docs., ...), each with its own robots.txt and pace")
+  .option('--hosts <list>', 'With --crawl: also crawl these hosts, comma-separated ("*.example.com" is every host under it)', parseHosts)
+  .option('--exclude-hosts <list>', 'With --include-subdomains or --hosts: leave these hosts out, comma-separated', parseHosts)
+  .option('--max-pages-per-host <n>', 'With --include-subdomains or --hosts: most pages one host may take of --max-pages (0: no limit of its own)', (v) => parseIntValue(v, 'max-pages-per-host', MAX_PAGES_PER_HOST_RANGE.min, MAX_PAGES_PER_HOST_RANGE.max))
+  .option('--phone-layout', "With --crawl --render: also lay each page out at a phone's width, for font size, horizontal scroll and tap targets")
   .action((url: string, options: AuditOptions, command: Command) =>
     runAudit(url, {
       ...options,
@@ -210,6 +206,12 @@ program
   .option('--mobile', 'With --audit: also render at a mobile viewport (implies --cwv)', false)
   .option('--simulate-interaction', 'With --audit: click and scroll so INP can be measured (implies --cwv)', false)
   .option('--no-check-sitemap-urls', 'With --audit --crawl: do not check the status of sitemap URLs the crawl did not reach')
+  .option('--no-crawl-sitemap-urls', 'With --audit --crawl: only check the status of sitemap URLs no link led to, instead of auditing them')
+  .option('--include-subdomains', "With --audit --crawl: crawl every host under the URL's domain")
+  .option('--hosts <list>', 'With --audit --crawl: also crawl these hosts, comma-separated', parseHosts)
+  .option('--exclude-hosts <list>', 'With --include-subdomains or --hosts: leave these hosts out, comma-separated', parseHosts)
+  .option('--max-pages-per-host <n>', 'With --include-subdomains or --hosts: most pages one host may take (0: no limit of its own)', (v) => parseIntValue(v, 'max-pages-per-host', MAX_PAGES_PER_HOST_RANGE.min, MAX_PAGES_PER_HOST_RANGE.max))
+  .option('--phone-layout', "With --audit --crawl --cwv: also lay each page out at a phone's width")
   .action(async (options: ServeOptions) => {
     // Imported lazily so `seomator audit` does not pay for the server module.
     const { runServe } = await import('./commands/serve.js');

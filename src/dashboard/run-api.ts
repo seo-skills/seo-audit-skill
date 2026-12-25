@@ -8,6 +8,7 @@
  */
 
 import { getVersion } from '../version.js';
+import { hostPatternProblem } from '../crawler/scope.js';
 import { classifyError } from '../errors.js';
 import { ApiError, notFound } from './errors.js';
 import { HANDLED, Responded, readJsonBody, type RequestContext, type Route } from './server.js';
@@ -37,6 +38,12 @@ const ALLOWED_OPTIONS = new Set([
   'ignoreCrawlDelay',
   'maxDuration',
   'checkSitemapUrls',
+  'crawlSitemapUrls',
+  'includeSubdomains',
+  'hosts',
+  'excludeHosts',
+  'maxPagesPerHost',
+  'phoneLayout',
 ]);
 
 const NUMERIC_OPTIONS = {
@@ -44,6 +51,7 @@ const NUMERIC_OPTIONS = {
   concurrency: RUN_LIMITS.concurrency,
   timeout: RUN_LIMITS.timeout,
   maxDuration: RUN_LIMITS.maxDuration,
+  maxPagesPerHost: RUN_LIMITS.maxPagesPerHost,
 } as const;
 
 const BOOLEAN_OPTIONS = [
@@ -56,6 +64,9 @@ const BOOLEAN_OPTIONS = [
   'refresh',
   'ignoreCrawlDelay',
   'checkSitemapUrls',
+  'crawlSitemapUrls',
+  'includeSubdomains',
+  'phoneLayout',
 ] as const;
 
 function invalidOption(option: string, allowed: unknown, received: unknown): ApiError {
@@ -121,6 +132,15 @@ export function parseRunArgs(body: Record<string, unknown>): AuditRunArgs {
     args.categories = categories as string[];
   }
 
+  for (const key of ['hosts', 'excludeHosts'] as const) {
+    const value = rawOptions[key];
+    if (value === undefined) continue;
+    if (!Array.isArray(value) || value.length > 100 || value.some((h) => typeof h !== 'string' || hostPatternProblem(h) !== null)) {
+      throw invalidOption(key, 'up to 100 hostnames, such as support.example.com or *.example.com', value);
+    }
+    args[key] = value as string[];
+  }
+
   return args;
 }
 
@@ -168,6 +188,11 @@ function unsavedMeta(session: AuditSession, runId: string): AuditMetaDto {
           simulateInteraction: state.args.simulateInteraction,
           categories: state.args.categories,
           timeout: state.args.timeout,
+          ...(state.args.includeSubdomains && { includeSubdomains: true }),
+          ...(state.args.hosts && { hosts: state.args.hosts }),
+          ...(state.args.excludeHosts && { excludeHosts: state.args.excludeHosts }),
+          ...(state.args.maxPagesPerHost && { maxPagesPerHost: state.args.maxPagesPerHost }),
+          ...(state.args.phoneLayout && { phoneLayout: true }),
         }
       : null,
   };

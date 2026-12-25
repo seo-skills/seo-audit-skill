@@ -37,6 +37,13 @@ export interface ServeOptions {
   simulateInteraction?: boolean;
   /** False with `--no-check-sitemap-urls`: the crawl skips its sitemap URL checks */
   checkSitemapUrls?: boolean;
+  /** False with `--no-crawl-sitemap-urls`: sitemap URLs no link led to are checked, not audited */
+  crawlSitemapUrls?: boolean;
+  includeSubdomains?: boolean;
+  hosts?: string[];
+  excludeHosts?: string[];
+  maxPagesPerHost?: number;
+  phoneLayout?: boolean;
 }
 
 /** Where this build's files sit, whether running from source or from dist */
@@ -195,6 +202,12 @@ export async function runServe(options: ServeOptions): Promise<void> {
           ...(options.mobile !== undefined && { mobile: options.mobile }),
           ...(options.simulateInteraction !== undefined && { simulateInteraction: options.simulateInteraction }),
           ...(options.checkSitemapUrls === false && { checkSitemapUrls: false }),
+          ...(options.crawlSitemapUrls === false && { crawlSitemapUrls: false }),
+          ...(options.includeSubdomains && { includeSubdomains: true }),
+          ...(options.hosts && { hosts: options.hosts }),
+          ...(options.excludeHosts && { excludeHosts: options.excludeHosts }),
+          ...(options.maxPagesPerHost !== undefined && { maxPagesPerHost: options.maxPagesPerHost }),
+          ...(options.phoneLayout && { phoneLayout: true }),
         })
         .catch(() => {
           // Reported through the run state, which the dashboard is showing.

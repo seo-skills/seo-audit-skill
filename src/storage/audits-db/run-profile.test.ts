@@ -106,3 +106,22 @@ describe('compareRunProfiles: sitemap URL checks', () => {
     expect(differences.map((d) => d.option)).toEqual(['crawl mode']);
   });
 });
+
+describe('compareRunProfiles: what a crawl covered', () => {
+  const crawlRun: AuditRunOptions = { ...base, crawl: true };
+
+  it('says two crawls had another scope, and calls it material', () => {
+    const wide = { ...crawlRun, includeSubdomains: true, excludeHosts: ['old.example.com'], maxPagesPerHost: 300 };
+    expect(compareRunProfiles(crawlRun, wide)).toEqual([
+      { option: 'subdomains crawled', previous: 'false', current: 'true', material: true },
+      { option: 'hosts left out', previous: 'none', current: 'old.example.com', material: true },
+      { option: 'pages per host', previous: '0', current: '300', material: false },
+    ]);
+    expect(compareRunProfiles(wide, { ...wide })).toEqual([]);
+  });
+
+  it('says one of them audited the pages only the sitemap lists', () => {
+    expect(compareRunProfiles(crawlRun, { ...crawlRun, crawlSitemapUrls: true })).toMatchObject([{ option: 'sitemap URLs crawled as pages', material: true }]);
+    expect(compareRunProfiles(crawlRun, { ...crawlRun, crawlSitemapUrls: false })).toEqual([]);
+  });
+});

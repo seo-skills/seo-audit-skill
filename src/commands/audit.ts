@@ -19,6 +19,7 @@ import {
 import { loadConfig } from '../config/index.js';
 import { toUrlFilterOptions } from '../config/url-filter-options.js';
 import { selectsRuleSubset, RULE_FILTER_NOTICE } from '../config/validator.js';
+import { crawlReach, type CrawlReach } from '../config/crawl-reach.js';
 import { warnUnimplementedFlags } from './unimplemented-flags.js';
 import type { OutputConfig, SeomatorConfig } from '../config/schema.js';
 import type { AuditResult } from '../types.js';
@@ -94,6 +95,18 @@ export interface AuditOptions {
    * sitemap URLs it did not reach; otherwise `crawler.check_sitemap_urls`
    */
   checkSitemapUrls?: boolean;
+  /** False (`--no-crawl-sitemap-urls`) to check sitemap URLs no link led to instead of auditing them */
+  crawlSitemapUrls?: boolean;
+  /** Crawl every host under the start URL's domain; otherwise `crawler.include_subdomains` */
+  includeSubdomains?: boolean;
+  /** Hosts to crawl besides; replaces `crawler.hosts` */
+  hosts?: string[];
+  /** Hosts to leave out; replaces `crawler.exclude_hosts` */
+  excludeHosts?: string[];
+  /** Most pages one host may take; overrides `crawler.max_pages_per_host` */
+  maxPagesPerHost?: number;
+  /** Also lay a rendered crawl's pages out at a phone's width; otherwise `crawler.phone_layout` */
+  phoneLayout?: boolean;
 }
 
 /**
@@ -446,6 +459,7 @@ export async function runAudit(url: string, options: AuditOptions): Promise<void
     simulateInteraction,
   } = resolveBrowserRender(flags);
   const selectedCategories: string[] = flags.categories ?? [];
+  const reach = crawlReach(config.crawler, flags);
 
   const failUnder = options.failUnder ?? config.ci.fail_under;
   const minCoverage = options.minCoverage ?? config.ci.min_coverage;
@@ -467,6 +481,8 @@ export async function runAudit(url: string, options: AuditOptions): Promise<void
   if (options.checkSitemapUrls === false && !isCrawlMode) {
     console.error(chalk.yellow('Note: --no-check-sitemap-urls has no effect without --crawl; a single-page audit does not check sitemap URLs.'));
   }
+
+  for (const note of reachNotes(options, isCrawlMode, reach, measureCwv)) console.error(chalk.yellow(`Note: ${note}`));
 
   // A filtered run scores differently from a full one. Say so on the run it
   // affects, on stderr so a redirected document is still only the document.
@@ -594,7 +610,7 @@ export async function runAudit(url: string, options: AuditOptions): Promise<void
       perHostDelayMs: config.crawler.per_host_delay_ms,
       perHostConcurrency: config.crawler.per_host_concurrency,
       respectCrawlDelay: !flags.ignoreCrawlDelay && config.crawler.respect_crawl_delay,
-      checkSitemapUrls: flags.checkSitemapUrls !== false && config.crawler.check_sitemap_urls,
+      ...reach,
       maxRetryAfterMs: config.crawler.max_retry_after_ms,
       ...(maxDurationS > 0 && { maxDurationMs: maxDurationS * 1000 }),
       externalLinks: externalLinksOptions(config, options.refresh === true),
@@ -835,6 +851,12 @@ type RunFlags = Pick<
   | 'maxDuration'
   | 'ignoreCrawlDelay'
   | 'checkSitemapUrls'
+  | 'crawlSitemapUrls'
+  | 'includeSubdomains'
+  | 'hosts'
+  | 'excludeHosts'
+  | 'maxPagesPerHost'
+  | 'phoneLayout'
   | 'saveHtml'
 >;
 
@@ -846,8 +868,35 @@ interface RunSettings {
 }
 
 function runFlags(options: AuditOptions): RunFlags {
-  const { categories, cwv, mobile, simulateInteraction, staging, maxDuration, ignoreCrawlDelay, checkSitemapUrls, saveHtml } = options;
-  return { categories, cwv, mobile, simulateInteraction, staging, maxDuration, ignoreCrawlDelay, checkSitemapUrls, saveHtml };
+  const { categories, cwv, mobile, simulateInteraction, staging, maxDuration, ignoreCrawlDelay, saveHtml } = options;
+  const { checkSitemapUrls, crawlSitemapUrls, includeSubdomains, hosts, excludeHosts, maxPagesPerHost, phoneLayout } = options;
+  return {
+    categories, cwv, mobile, simulateInteraction, staging, maxDuration, ignoreCrawlDelay, saveHtml,
+    checkSitemapUrls, crawlSitemapUrls, includeSubdomains, hosts, excludeHosts, maxPagesPerHost, phoneLayout,
+  };
+}
+
+/** Typed flags that change nothing in this run, one sentence each */
+function reachNotes(options: AuditOptions, crawl: boolean, reach: CrawlReach, render: boolean): string[] {
+  const wide = reach.includeSubdomains || reach.hosts.length > 0;
+  const typed: Array<[boolean, string]> = [
+    [options.crawlSitemapUrls === false, '--no-crawl-sitemap-urls'],
+    [options.includeSubdomains === true, '--include-subdomains'],
+    [options.hosts !== undefined, '--hosts'],
+    [options.excludeHosts !== undefined, '--exclude-hosts'],
+    [options.maxPagesPerHost !== undefined, '--max-pages-per-host'],
+    [options.phoneLayout === true, '--phone-layout'],
+  ];
+  if (!crawl) {
+    return typed.flatMap(([on, flag]) =>
+      on ? [`${flag} has no effect without --crawl${flag === '--phone-layout' ? '; --mobile reads the phone layout of a single page' : ''}.`] : []
+    );
+  }
+  return [
+    ...(options.excludeHosts && !wide ? ['--exclude-hosts has no effect without --include-subdomains or --hosts.'] : []),
+    ...(options.maxPagesPerHost !== undefined && !wide ? ['--max-pages-per-host has no effect without --include-subdomains or --hosts.'] : []),
+    ...(options.phoneLayout && !render ? ['--phone-layout has no effect without --render.'] : []),
+  ];
 }
 
 /**

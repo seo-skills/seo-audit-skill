@@ -27,6 +27,8 @@ import { randomUUID } from 'node:crypto';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
+import { crawlReach } from '../config/crawl-reach.js';
+import { hostPatternProblem } from '../crawler/scope.js';
 import { AuditSession, RUN_LIMITS, SESSION_MAX_DURATION_MS, type RunOutcome, type RunState } from '../dashboard/audit-session.js';
 import { loadAllRules } from '../rules/loader.js';
 import { getCategoryIds } from '../categories/index.js';
@@ -189,6 +191,12 @@ function summarize(outcome: RunOutcome) {
           formChecks: result.coverage.formChecks ?? 0,
           formChecksEligible: result.coverage.formChecksEligible,
         }),
+        ...(result.coverage.sitemapPages && { sitemapPages: result.coverage.sitemapPages }),
+        ...(result.coverage.hosts && { hosts: result.coverage.hosts }),
+        ...(result.coverage.outOfScope && {
+          outOfScope: result.coverage.outOfScope,
+          outOfScopeHosts: result.coverage.outOfScopeHosts ?? result.coverage.outOfScope.length,
+        }),
         ...(result.coverage.sitemapEligible && {
           sitemapEligible: result.coverage.sitemapEligible,
           sitemapChecked: result.coverage.sitemapChecked ?? 0,
@@ -320,10 +328,31 @@ export function createMcpServer(options: McpServerOptions): McpServer {
           .describe(
             'With crawl: check the status of sitemap URLs the crawl did not reach, up to 500 or maxPages (default true, or crawler.check_sitemap_urls)'
           ),
+        crawlSitemapUrls: z
+          .boolean()
+          .optional()
+          .describe('With crawl: audit sitemap URLs no link led to with the page slots left over; false only checks their status (default true, or crawler.crawl_sitemap_urls)'),
+        includeSubdomains: z
+          .boolean()
+          .optional()
+          .describe("With crawl: crawl every host under the URL's domain, each with its own robots.txt and pace (default false, or crawler.include_subdomains). maxPages stays the total"),
+        hosts: z.array(z.string()).max(100).optional().describe('With crawl: also crawl these hosts, e.g. support.example.com or *.example.com (default crawler.hosts)'),
+        excludeHosts: z.array(z.string()).max(100).optional().describe('Hosts to leave out of a crawl of several (default crawler.exclude_hosts)'),
+        maxPagesPerHost: z
+          .number()
+          .int()
+          .min(0)
+          .max(RUN_LIMITS.maxPagesPerHost.max)
+          .optional()
+          .describe('Most pages one host may take in a crawl of several; 0 is no limit of its own (default 0, or crawler.max_pages_per_host)'),
+        phoneLayout: z
+          .boolean()
+          .optional()
+          .describe("With crawl and render: also lay each page out at a phone's width, for font size, horizontal scroll and tap targets (default false, or crawler.phone_layout)"),
         waitS: z.number().min(0).max(25).optional().describe('Seconds to wait for the result before returning (max 25)'),
       },
     },
-    async ({ url, crawl, maxPages, render, categories, respectCrawlDelay, maxDurationS, checkSitemapUrls, waitS }) =>
+    async ({ url, crawl, maxPages, render, categories, respectCrawlDelay, maxDurationS, checkSitemapUrls, crawlSitemapUrls, includeSubdomains, hosts, excludeHosts, maxPagesPerHost, phoneLayout, waitS }) =>
       guarded(async () => {
         const busyBefore = refuseIfBusy();
         if (busyBefore) return busyBefore;
@@ -346,6 +375,11 @@ export function createMcpServer(options: McpServerOptions): McpServer {
             message: 'Browser renders are not available over MCP unless the server allows private destinations.',
             hint: 'Audit without render, or re-register the server with `seomator mcp --allow-private`.',
           });
+        }
+
+        const badHost = [...(hosts ?? []), ...(excludeHosts ?? [])].find((host) => hostPatternProblem(host) !== null);
+        if (badHost !== undefined) {
+          return failure({ code: 'usage', message: `"${badHost}" ${hostPatternProblem(badHost)}` });
         }
 
         const warnings: string[] = [];
@@ -389,7 +423,10 @@ export function createMcpServer(options: McpServerOptions): McpServer {
         // is refused up front, with both ways out, rather than started and cut off.
         const durationS = maxDurationS ?? SESSION_MAX_DURATION_MS / 1000;
         const honourDelay = (respectCrawlDelay ?? true) && loaded.config.crawler.respect_crawl_delay;
-        const checkSitemap = (checkSitemapUrls ?? true) && loaded.config.crawler.check_sitemap_urls;
+        const reach = crawlReach(loaded.config.crawler, {
+          checkSitemapUrls, crawlSitemapUrls, includeSubdomains, hosts, excludeHosts, maxPagesPerHost, phoneLayout,
+        });
+        const checkSitemap = reach.checkSitemapUrls;
         let preflight: CrawlPreflight | null = null;
         if (crawl) {
           const pages = Math.min(maxPages ?? RUN_LIMITS.maxPages.fallback, RUN_LIMITS.maxPages.max);
@@ -439,7 +476,6 @@ export function createMcpServer(options: McpServerOptions): McpServer {
             perHostDelayMs: loaded.config.crawler.per_host_delay_ms,
             perHostConcurrency: loaded.config.crawler.per_host_concurrency,
             respectCrawlDelay: honourDelay,
-            checkSitemapUrls: checkSitemap,
             maxRetryAfterMs: loaded.config.crawler.max_retry_after_ms,
             maxDurationMs: durationS * 1000,
             renderTimeoutMs: loaded.config.crawler.render_timeout_ms,
@@ -459,6 +495,7 @@ export function createMcpServer(options: McpServerOptions): McpServer {
           measureCwv: render ?? false,
           ...(categories && { categories }),
           timeout: loaded.config.crawler.timeout_ms,
+          ...reach,
           save: loaded.config.output.save,
         });
         const runId = session.getState().runId!;

@@ -4,6 +4,7 @@
  * site was measured. Pure functions, so the wording is tested once and both
  * surfaces (desktop and web) say the same thing.
  */
+import type { AuditRunArgs } from '../../electron/shared/ipc-types.js';
 import type { AuditResult, NotMeasuredReason, RuleResult } from '../../src/types.js';
 import { coverageLine } from '../../src/reporters/coverage-line.js';
 import { isNotMeasured } from '../../src/rules/define-rule.js';
@@ -91,9 +92,31 @@ export function advisoryCount(result: AuditResult): number {
 /** The run page link for "Run again", carrying the stored run options */
 export function rerunHref(startUrl: string, result: AuditResult, render = false): string {
   const params = new URLSearchParams({ url: startUrl });
-  const run = result.run as { crawl?: boolean; maxPages?: number; measureCwv?: boolean } | undefined;
+  const { run } = result;
   if (render || run?.measureCwv) params.set('render', '1');
   if (run?.crawl) params.set('crawl', '1');
   if (run?.crawl && run.maxPages) params.set('maxPages', String(run.maxPages));
+  if (run?.crawl) {
+    if (run.includeSubdomains) params.set('subdomains', '1');
+    if (run.hosts?.length) params.set('hosts', run.hosts.join(','));
+    if (run.excludeHosts?.length) params.set('excludeHosts', run.excludeHosts.join(','));
+    if (run.maxPagesPerHost) params.set('maxPagesPerHost', String(run.maxPagesPerHost));
+    if (run.crawlSitemapUrls === false) params.set('sitemapPages', '0');
+    if (run.phoneLayout) params.set('phoneLayout', '1');
+  }
   return `/run?${params.toString()}`;
+}
+
+/** What {@link rerunHref} carried about the crawl's reach. Written out in full, so a choice remembered from another site is not mixed in. */
+export function rerunReach(params: URLSearchParams): Partial<AuditRunArgs> {
+  if (params.get('crawl') !== '1') return {};
+  const list = (name: string) => (params.get(name) ?? '').split(',').filter(Boolean);
+  return {
+    includeSubdomains: params.get('subdomains') === '1',
+    hosts: list('hosts'),
+    excludeHosts: list('excludeHosts'),
+    maxPagesPerHost: Number(params.get('maxPagesPerHost')) || 0,
+    crawlSitemapUrls: params.get('sitemapPages') !== '0',
+    phoneLayout: params.get('phoneLayout') === '1',
+  };
 }

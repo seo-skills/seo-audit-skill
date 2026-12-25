@@ -102,3 +102,25 @@ describe('--no-check-sitemap-urls', () => {
     });
   }
 });
+
+describe('which hosts and pages a crawl covers', () => {
+  it.each([
+    ['audit', 'https://example.com', '--crawl'],
+    ['serve', '--no-open', '--audit', 'https://example.com', '--crawl'],
+  ])('%s reads the flags, and passes nothing that was not typed', async (...argv) => {
+    const typed = await parse(...argv, '--include-subdomains', '--hosts', 'help.partner.test, *.docs.test', '--exclude-hosts', 'old.example.com', '--max-pages-per-host', '300', '--no-crawl-sitemap-urls', '--phone-layout');
+    expect(typed).toMatchObject({
+      includeSubdomains: true,
+      hosts: ['help.partner.test', '*.docs.test'],
+      excludeHosts: ['old.example.com'],
+      maxPagesPerHost: 300,
+      crawlSitemapUrls: false,
+      phoneLayout: true,
+    });
+    handlers.runAudit.mockReset();
+    handlers.runServe.mockReset();
+    const plain = await parse(...argv);
+    for (const name of ['includeSubdomains', 'hosts', 'excludeHosts', 'maxPagesPerHost', 'phoneLayout']) expect(plain[name]).toBeUndefined();
+    expect(plain['crawlSitemapUrls']).toBe(true);
+  });
+});

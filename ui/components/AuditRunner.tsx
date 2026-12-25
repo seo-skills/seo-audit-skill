@@ -45,6 +45,14 @@ interface StoredOptions {
   /** Seconds; 0 means the session's own limit */
   maxDuration: number;
   ignoreCrawlDelay: boolean;
+  crawlSitemapUrls: boolean;
+  includeSubdomains: boolean;
+  /** Other hosts to crawl, and hosts to leave out: of one site, so never remembered for the next */
+  hosts: string[];
+  excludeHosts: string[];
+  /** 0 is no limit of its own */
+  maxPagesPerHost: number;
+  phoneLayout: boolean;
   staging: boolean;
   /** Empty means every category */
   categories: string[];
@@ -63,6 +71,12 @@ const DEFAULTS: StoredOptions = {
   concurrency: 3,
   maxDuration: 0,
   ignoreCrawlDelay: false,
+  crawlSitemapUrls: true,
+  includeSubdomains: false,
+  hosts: [],
+  excludeHosts: [],
+  maxPagesPerHost: 0,
+  phoneLayout: false,
   staging: false,
   categories: [],
   timeout: 30,
@@ -83,6 +97,9 @@ function loadOptions(): StoredOptions {
 const clampInt = (value: number, min: number, max: number) =>
   Number.isFinite(value) ? Math.min(max, Math.max(min, Math.round(value))) : min;
 
+/** The crawl may leave the start host */
+const coversHosts = (o: StoredOptions): boolean => o.includeSubdomains || o.hosts.length > 0;
+
 /** The same run as a `seomator audit` command, one entry per word or flag */
 function cliCommand(url: string, o: StoredOptions, total: number): string[] {
   const parts = ['seomator audit', url || 'https://example.com'];
@@ -94,6 +111,12 @@ function cliCommand(url: string, o: StoredOptions, total: number): string[] {
     if (o.concurrency !== DEFAULTS.concurrency) parts.push(`--concurrency ${o.concurrency}`);
     if (o.maxDuration > 0) parts.push(`--max-duration ${o.maxDuration}`);
     if (o.ignoreCrawlDelay) parts.push('--ignore-crawl-delay');
+    if (!o.crawlSitemapUrls) parts.push('--no-crawl-sitemap-urls');
+    if (o.includeSubdomains) parts.push('--include-subdomains');
+    if (o.hosts.length > 0) parts.push(`--hosts "${o.hosts.join(',')}"`);
+    if (coversHosts(o) && o.excludeHosts.length > 0) parts.push(`--exclude-hosts "${o.excludeHosts.join(',')}"`);
+    if (coversHosts(o) && o.maxPagesPerHost > 0) parts.push(`--max-pages-per-host ${o.maxPagesPerHost}`);
+    if (o.measureCwv && o.phoneLayout) parts.push('--phone-layout');
   }
   if (o.staging) parts.push('--staging');
   if (o.categories.length > 0 && o.categories.length < total) parts.push(`-c ${o.categories.join(',')}`);
@@ -126,7 +149,8 @@ export function AuditRunner({
 
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(options));
+      const { hosts: _hosts, excludeHosts: _excludeHosts, ...kept } = options;
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(kept));
     } catch {
       // Not being able to remember a preference is not worth surfacing.
     }
@@ -139,16 +163,17 @@ export function AuditRunner({
   const canMobile = capabilities?.mobileParity !== false;
   const canInteract = capabilities?.simulateInteraction !== false;
   const canCover = capabilities?.codeCoverage !== false;
+  const canPhone = capabilities?.phoneLayout !== false;
   const canSave = capabilities?.persistence !== false;
   const allCategories =
     categories ?? Object.keys(CATEGORY_NAMES).map((id) => ({ id, name: CATEGORY_NAMES[id]!, weight: 0 }));
   const chosen = options.categories.length === 0 ? allCategories.map((c) => c.id) : options.categories;
   const chosenWeight = allCategories.filter((c) => chosen.includes(c.id)).reduce((sum, c) => sum + c.weight, 0);
   // What a rendered run cannot add on this host (the desktop app: both)
-  const elsewhere = [!canMobile && 'mobile parity', !canInteract && 'simulated interaction'].filter(
+  const elsewhere = [!canMobile && 'mobile parity', !canInteract && 'simulated interaction', !canPhone && 'phone layout in a crawl'].filter(
     (name): name is string => Boolean(name)
   );
-  const elsewhereNames = elsewhere.join(' and ').replace(/^./, (first) => first.toUpperCase());
+  const elsewhereNames = elsewhere.join(', ').replace(/, ([^,]*)$/, ' and $1').replace(/^./, (first) => first.toUpperCase());
   // The closed "More settings" row says what it holds, so nothing set there is out of sight
   const settingsSummary = [
     options.staging && 'staging',
@@ -182,6 +207,12 @@ export function AuditRunner({
         concurrency: o.concurrency,
         ignoreCrawlDelay: o.ignoreCrawlDelay,
         ...(o.maxDuration > 0 && { maxDuration: o.maxDuration }),
+        crawlSitemapUrls: o.crawlSitemapUrls,
+        ...(o.includeSubdomains && { includeSubdomains: true }),
+        ...(o.hosts.length > 0 && { hosts: o.hosts }),
+        ...(coversHosts(o) && o.excludeHosts.length > 0 && { excludeHosts: o.excludeHosts }),
+        ...(coversHosts(o) && o.maxPagesPerHost > 0 && { maxPagesPerHost: o.maxPagesPerHost }),
+        ...(o.measureCwv && canRender && canPhone && o.phoneLayout && { phoneLayout: true }),
       }),
       staging: o.staging,
       ...(o.categories.length > 0 && { categories: o.categories }),
@@ -191,7 +222,7 @@ export function AuditRunner({
     });
   };
 
-  const commandParts = cliCommand(normalizedUrl, options, allCategories.length);
+  const commandParts = cliCommand(normalizedUrl, canPhone ? options : { ...options, phoneLayout: false }, allCategories.length);
   const command = commandParts.join(' ');
   const copyCommand = async () => {
     try {
@@ -265,6 +296,15 @@ export function AuditRunner({
                   onChange={(value) => set('simulateInteraction', value)}
                 />
               )}
+              {canPhone && options.crawl && (
+                <Option
+                  label="Phone layout on every page"
+                  hint="Lays each crawled page out at a phone's width too, for font size, horizontal scroll and tap targets."
+                  checked={options.phoneLayout}
+                  disabled={isRunning}
+                  onChange={(value) => set('phoneLayout', value)}
+                />
+              )}
               {elsewhere.length > 0 && (
                 // One line for what this host cannot do, not a dead row each
                 <p className="py-2 text-xs leading-snug max-w-[72ch] text-[var(--color-text-muted)]">
@@ -320,6 +360,37 @@ export function AuditRunner({
                 disabled={isRunning}
                 onChange={(value) => set('ignoreCrawlDelay', value)}
               />
+              <Option
+                label="Audit pages only the sitemap lists"
+                hint="Uses page slots the linked pages leave. Off: their status is checked and nothing else."
+                checked={options.crawlSitemapUrls}
+                disabled={isRunning}
+                onChange={(value) => set('crawlSitemapUrls', value)}
+              />
+              <Option
+                label="Include subdomains"
+                hint="Crawls support., docs. and every other host of the domain, each with its own robots.txt and pace. The page limit is for all of them together."
+                checked={options.includeSubdomains}
+                disabled={isRunning}
+                onChange={(value) => set('includeSubdomains', value)}
+              />
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 py-1.5">
+                <HostsField label="Also crawl these hosts" value={options.hosts} disabled={isRunning} onChange={(value) => set('hosts', value)} />
+                {coversHosts(options) && (
+                  <>
+                    <HostsField label="Leave out these hosts" value={options.excludeHosts} disabled={isRunning} onChange={(value) => set('excludeHosts', value)} />
+                    <NumberField
+                      label="Pages per host, at most"
+                      value={options.maxPagesPerHost}
+                      min={1}
+                      max={1000}
+                      placeholder="no limit"
+                      disabled={isRunning}
+                      onChange={(value) => set('maxPagesPerHost', value)}
+                    />
+                  </>
+                )}
+              </div>
             </Nested>
           )}
         </div>
@@ -409,7 +480,7 @@ export function AuditRunner({
               <Row
                 term="Also"
                 value={
-                  [options.mobile && canMobile && 'mobile', options.simulateInteraction && canInteract && 'interaction']
+                  [options.mobile && canMobile && 'mobile', options.simulateInteraction && canInteract && 'interaction', options.crawl && options.phoneLayout && canPhone && 'phone layout']
                     .filter(Boolean)
                     .join(', ') || 'nothing else'
                 }
@@ -417,6 +488,8 @@ export function AuditRunner({
             )}
             <Row term="Categories" value={`${chosen.length} of ${allCategories.length}`} />
             {options.crawl && <Row term="Time limit" value={options.maxDuration > 0 ? `${options.maxDuration} s` : '1 hour'} />}
+            {options.crawl && coversHosts(options) && <Row term="Hosts" value={options.includeSubdomains ? 'every subdomain' : `${options.hosts.length + 1}`} />}
+            {options.crawl && !options.crawlSitemapUrls && <Row term="Sitemap pages" value="checked only" />}
             {options.crawl && options.ignoreCrawlDelay && <Row term="Crawl-delay" value="ignored" />}
             <Row term="Page timeout" value={`${options.timeout} s`} />
             {options.staging && <Row term="Staging" value="caps waived" />}
@@ -639,6 +712,39 @@ function NumberField({
         style={{ color: 'var(--color-text)' }}
       />
       {hint && <span className="block mt-1 text-[11px] text-[var(--color-text-muted)]">{hint}</span>}
+    </label>
+  );
+}
+
+/** Hostnames, typed with commas or spaces between them */
+function HostsField({
+  label,
+  value,
+  disabled,
+  onChange,
+}: {
+  label: string;
+  value: string[];
+  disabled?: boolean;
+  onChange: (value: string[]) => void;
+}) {
+  const [text, setText] = useState(value.join(', '));
+  return (
+    <label className="block min-w-0" style={{ opacity: disabled ? 0.55 : 1 }}>
+      <span className="label block mb-1">{label}</span>
+      <input
+        type="text"
+        value={text}
+        placeholder="docs.example.com"
+        disabled={disabled}
+        spellCheck={false}
+        onChange={(event) => {
+          setText(event.target.value);
+          onChange(event.target.value.split(/[\s,]+/).filter(Boolean));
+        }}
+        className="w-full h-8 px-2 rounded-[4px] border border-[var(--color-border-strong)] bg-[var(--color-bg-elevated)] font-mono text-[13px] focus:outline-none focus:border-[var(--color-text)] focus:shadow-[0_0_0_3px_color-mix(in_srgb,var(--color-text)_12%,transparent)] disabled:cursor-not-allowed"
+        style={{ color: 'var(--color-text)' }}
+      />
     </label>
   );
 }

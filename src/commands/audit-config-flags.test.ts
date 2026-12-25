@@ -112,10 +112,24 @@ describe('audit checks sitemap URLs a crawl did not reach, unless told not to', 
   const asked = (requests: string[]) => requests.filter((r) => r.endsWith(' /listed-only'));
 
   it('checks them when the flag is not typed', async () => {
-    const { result, requests } = await sitemapRun('[crawler]\ndelay_ms = 0\n', {});
+    const { result, requests } = await sitemapRun('[crawler]\ndelay_ms = 0\ncrawl_sitemap_urls = false\n', {});
     expect(result.run.checkSitemapUrls).toBe(true);
     expect(asked(requests).length).toBeGreaterThan(0);
     expect(result.coverage).toMatchObject({ sitemapEligible: 1, sitemapChecked: 1 });
+  }, 60000);
+
+  it('audits them as pages unless told to only check them, by flag or config', async () => {
+    const { result, requests } = await sitemapRun('[crawler]\ndelay_ms = 0\n', {});
+    expect(result.run).toMatchObject({ checkSitemapUrls: true, crawlSitemapUrls: true });
+    expect(result.coverage).toMatchObject({ sitemapPages: 1, measured: 2 });
+    expect(result.coverage.sitemapEligible).toBeUndefined();
+    expect(asked(requests)[0]).toBe('GET /listed-only');
+    for (const [toml, flags] of [['', { crawlSitemapUrls: false }], ['crawl_sitemap_urls = false\n', {}]] as const) {
+      const off = await sitemapRun(`[crawler]\ndelay_ms = 0\n${toml}`, flags);
+      expect(off.result.run.crawlSitemapUrls).toBe(false);
+      expect(off.result.coverage).toMatchObject({ measured: 1, sitemapChecked: 1 });
+      expect(off.result.coverage.sitemapPages).toBeUndefined();
+    }
   }, 60000);
 
   it('skips them with --no-check-sitemap-urls', async () => {
@@ -134,7 +148,7 @@ describe('audit checks sitemap URLs a crawl did not reach, unless told not to', 
     const progress: string[] = [];
     vi.spyOn(process.stderr, 'write').mockImplementation(((chunk: unknown) => void progress.push(String(chunk))) as never);
     // --verbose with --format json: no bar, so plain progress lines on stderr
-    const { result } = await sitemapRun('[crawler]\ndelay_ms = 0\n', { verbose: true });
+    const { result } = await sitemapRun('[crawler]\ndelay_ms = 0\n', { verbose: true, crawlSitemapUrls: false });
     expect(result.coverage).toMatchObject({ sitemapChecked: 1 });
     const lines = progress.join('').split('\n').filter((line) => line.includes('sitemap URLs:'));
     expect(lines).toHaveLength(2);

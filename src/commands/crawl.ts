@@ -13,6 +13,8 @@ import { setUserAgent } from '../crawler/user-agent.js';
 import { openCrawlWriter, createCrawl, type StoredPage } from '../storage/index.js';
 import { releasePage } from '../crawler/park.js';
 import { warnUnimplementedFlags } from './unimplemented-flags.js';
+import { crawlReach } from '../config/crawl-reach.js';
+import { CrawlScope } from '../crawler/scope.js';
 import { toUrlFilterOptions } from '../config/url-filter-options.js';
 
 export interface CrawlOptions {
@@ -31,6 +33,7 @@ export interface CrawlOptions {
  */
 export function crawlerOptionsFor(config: SeomatorConfig, maxPages: number, now = Date.now()): CrawlerOptions {
   const { crawler } = config;
+  const reach = crawlReach(crawler);
   return {
     maxPages,
     concurrency: crawler.concurrency,
@@ -42,6 +45,8 @@ export function crawlerOptionsFor(config: SeomatorConfig, maxPages: number, now 
     perHostConcurrency: crawler.per_host_concurrency,
     respectCrawlDelay: crawler.respect_crawl_delay,
     maxRetryAfterMs: crawler.max_retry_after_ms,
+    scope: new CrawlScope({ includeSubdomains: reach.includeSubdomains, hosts: reach.hosts, excludeHosts: reach.excludeHosts }),
+    maxPagesPerHost: reach.maxPagesPerHost,
     ...(crawler.max_duration_s > 0 && { deadline: now + crawler.max_duration_s * 1000 }),
   };
 }

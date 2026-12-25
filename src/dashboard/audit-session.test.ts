@@ -103,6 +103,7 @@ describe('normalizeRunArgs', () => {
         imageSizing: false,
         accessibilityEngine: false,
         codeCoverage: false,
+        phoneLayout: false,
       }
     );
     expect(args.measureCwv).toBe(false);
@@ -494,5 +495,24 @@ describe('AuditSession', () => {
     const session = new AuditSession({ source: 'dashboard' });
     expect(session.cancel()).toBe(false);
     expect(session.getState().status).toBe('idle');
+  });
+});
+
+describe('normalizeRunArgs — what a crawl covers', () => {
+  const wide = { url: URL_UNDER_TEST, crawl: true, includeSubdomains: true, excludeHosts: [' old.example.com '], maxPagesPerHost: 20, measureCwv: true, phoneLayout: true };
+
+  it('keeps it for a crawl, and none of it for a single page', () => {
+    expect(normalizeRunArgs(wide, DEFAULT_CAPABILITIES)).toMatchObject({ includeSubdomains: true, excludeHosts: ['old.example.com'], maxPagesPerHost: 20, phoneLayout: true });
+    const single = normalizeRunArgs({ ...wide, crawl: false }, DEFAULT_CAPABILITIES);
+    for (const key of ['includeSubdomains', 'hosts', 'excludeHosts', 'maxPagesPerHost', 'phoneLayout']) expect(single).not.toHaveProperty(key);
+  });
+
+  it('leaves out what changes nothing: a limit of hosts without other hosts, a phone layout this build cannot take', () => {
+    const narrow = normalizeRunArgs({ ...wide, includeSubdomains: false }, { ...DEFAULT_CAPABILITIES, phoneLayout: false });
+    for (const key of ['includeSubdomains', 'excludeHosts', 'maxPagesPerHost', 'phoneLayout']) expect(narrow).not.toHaveProperty(key);
+  });
+
+  it('refuses an entry that is not a host', () => {
+    expect(() => normalizeRunArgs({ url: URL_UNDER_TEST, crawl: true, hosts: ['https://docs.test'] }, DEFAULT_CAPABILITIES)).toThrow(/hosts: "https:/);
   });
 });

@@ -1,3 +1,4 @@
+import { hostPatternProblem } from '../crawler/scope.js';
 import {
   OVERRIDE_PRIORITIES,
   RULE_OVERRIDE_KEYS,
@@ -85,6 +86,7 @@ const VALIDATION_RULES = {
   'storage.html_crawls_per_site': { min: 1, max: 1000 },
   'storage.html_max_mb': { min: 1, max: 1048576 },
   'crawler.max_duration_s': { min: 0, max: 86400 },
+  'crawler.max_pages_per_host': { min: 0, max: 10000 },
 } as const;
 
 /**
@@ -94,6 +96,9 @@ const VALIDATION_RULES = {
  * there shares one long-lived process with every other run.
  */
 export const MAX_PAGES_RANGE = VALIDATION_RULES['crawler.max_pages'];
+
+/** `crawler.max_pages_per_host` and its flag; 0 is no limit of its own */
+export const MAX_PAGES_PER_HOST_RANGE = VALIDATION_RULES['crawler.max_pages_per_host'];
 
 /**
  * Get nested value from object by dot-separated path
@@ -307,6 +312,8 @@ export function validateConfig(
     'crawler.exclude',
     'crawler.allow_query_params',
     'crawler.drop_query_prefixes',
+    'crawler.hosts',
+    'crawler.exclude_hosts',
     'rules.enable',
     'rules.disable',
   ];
@@ -316,6 +323,16 @@ export function validateConfig(
     validateStringArray(value, path, errors);
   }
 
+  // A host written as a URL would match nothing, and the crawl leave it out
+  for (const path of ['crawler.hosts', 'crawler.exclude_hosts']) {
+    const value = getNestedValue(configObj, path);
+    if (!Array.isArray(value)) continue;
+    value.forEach((entry, i) => {
+      const problem = typeof entry === 'string' ? hostPatternProblem(entry) : null;
+      if (problem) errors.push({ path: `${path}[${i}]`, message: `${path}[${i}] ${problem}`, value: entry });
+    });
+  }
+
   // Validate boolean fields
   const booleanPaths = [
     'crawler.respect_robots',
@@ -323,6 +340,9 @@ export function validateConfig(
     'crawler.follow_redirects',
     'crawler.respect_crawl_delay',
     'crawler.check_sitemap_urls',
+    'crawler.crawl_sitemap_urls',
+    'crawler.include_subdomains',
+    'crawler.phone_layout',
     'external_links.enabled',
     'storage.save_html',
     'storage.save_rendered_html',

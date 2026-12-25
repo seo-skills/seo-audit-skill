@@ -12,6 +12,7 @@
  */
 
 import { Auditor, type AuditorOptions } from '../auditor.js';
+import { hostPatternProblem } from '../crawler/scope.js';
 import { countedChecks, type StatusCheckProgress } from '../crawler/crawler.js';
 import { resolveBrowserRender } from '../browser-render.js';
 import type { AuditResult, CategoryResult, RuleResult } from '../types.js';
@@ -52,6 +53,8 @@ export const RUN_LIMITS = {
   maxPages: { min: 1, max: 1000, fallback: 10 },
   concurrency: { min: 1, max: 20, fallback: 3 },
   timeout: { min: 1000, max: 120_000, fallback: 30_000 },
+  /** Pages one host may take in a crawl of several; 0 is no limit of its own */
+  maxPagesPerHost: { min: 0, max: 1000, fallback: 0 },
   /** A crawl's time limit in seconds, inside the session's own hour */
   maxDuration: { min: 10, max: 3600, fallback: 0 },
 } as const;
@@ -79,6 +82,18 @@ export interface AuditRunArgs {
   maxDuration?: number;
   /** `--no-check-sitemap-urls`: false skips a crawl's checks of sitemap URLs it did not reach */
   checkSitemapUrls?: boolean;
+  /** `--no-crawl-sitemap-urls`: false checks sitemap URLs no link led to instead of auditing them */
+  crawlSitemapUrls?: boolean;
+  /** `--include-subdomains`: crawl every host under the URL's domain */
+  includeSubdomains?: boolean;
+  /** `--hosts`: hosts to crawl besides */
+  hosts?: string[];
+  /** `--exclude-hosts`: hosts to leave out */
+  excludeHosts?: string[];
+  /** `--max-pages-per-host`: 0 is no limit of its own */
+  maxPagesPerHost?: number;
+  /** `--phone-layout`: lay a rendered crawl's pages out at a phone's width too */
+  phoneLayout?: boolean;
 }
 
 /** The same request after validation, safe to hand to the engine */
@@ -197,6 +212,8 @@ export interface Capabilities {
   accessibilityEngine: boolean;
   /** The render collects JavaScript and CSS coverage (needs the DevTools protocol) */
   codeCoverage: boolean;
+  /** A crawl's rendered pages can also be laid out at a phone's width */
+  phoneLayout: boolean;
 }
 
 export const DEFAULT_CAPABILITIES: Capabilities = {
@@ -207,6 +224,7 @@ export const DEFAULT_CAPABILITIES: Capabilities = {
   imageSizing: true,
   accessibilityEngine: true,
   codeCoverage: true,
+  phoneLayout: true,
 };
 
 export interface AuditSessionOptions {
@@ -226,6 +244,12 @@ export interface AuditSessionOptions {
     | 'perHostConcurrency'
     | 'respectCrawlDelay'
     | 'checkSitemapUrls'
+    | 'crawlSitemapUrls'
+    | 'includeSubdomains'
+    | 'hosts'
+    | 'excludeHosts'
+    | 'maxPagesPerHost'
+    | 'phoneLayout'
     | 'maxRetryAfterMs'
     | 'maxDurationMs'
     | 'renderTimeoutMs'
@@ -258,6 +282,16 @@ export interface AuditSessionOptions {
 function clamp(value: number | undefined, limits: { min: number; max: number; fallback: number }): number {
   if (typeof value !== 'number' || !Number.isFinite(value)) return limits.fallback;
   return Math.min(limits.max, Math.max(limits.min, Math.trunc(value)));
+}
+
+/** @throws Error naming the entry that is not a host */
+function hostList(option: string, entries: string[] | undefined): string[] {
+  const hosts = (entries ?? []).map((entry) => entry.trim()).filter(Boolean);
+  for (const host of hosts) {
+    const problem = hostPatternProblem(host);
+    if (problem) throw new Error(`${option}: "${host}" ${problem}`);
+  }
+  return hosts;
 }
 
 /**
@@ -295,6 +329,11 @@ export function normalizeRunArgs(args: AuditRunArgs, capabilities: Capabilities)
   });
   const measureCwv = render.measureCwv && capabilities.browserRender;
 
+  const hosts = hostList('hosts', args.hosts);
+  const excludeHosts = hostList('excludeHosts', args.excludeHosts);
+  const wide = args.crawl === true && (args.includeSubdomains === true || hosts.length > 0);
+  const maxPagesPerHost = clamp(args.maxPagesPerHost, RUN_LIMITS.maxPagesPerHost);
+
   return {
     url: parsed.href,
     crawl: args.crawl === true,
@@ -312,6 +351,13 @@ export function normalizeRunArgs(args: AuditRunArgs, capabilities: Capabilities)
     maxDuration: args.maxDuration === undefined ? null : clamp(args.maxDuration, RUN_LIMITS.maxDuration) || null,
     // Only a crawl checks sitemap URLs; only an explicit false turns that off
     ...(args.crawl === true && args.checkSitemapUrls === false && { checkSitemapUrls: false }),
+    ...(args.crawl === true && args.crawlSitemapUrls === false && { crawlSitemapUrls: false }),
+    // What a crawl covers besides the start host: recorded only when asked for
+    ...(args.crawl === true && args.includeSubdomains === true && { includeSubdomains: true }),
+    ...(args.crawl === true && hosts.length > 0 && { hosts }),
+    ...(wide && excludeHosts.length > 0 && { excludeHosts }),
+    ...(wide && maxPagesPerHost > 0 && { maxPagesPerHost }),
+    ...(args.crawl === true && args.phoneLayout === true && measureCwv && capabilities.phoneLayout && { phoneLayout: true }),
   };
 }
 
@@ -608,6 +654,12 @@ export class AuditSession {
       ...(args.maxDuration !== null && { maxDurationMs: Math.min(args.maxDuration * 1000, SESSION_MAX_DURATION_MS) }),
       ...(args.ignoreCrawlDelay && { respectCrawlDelay: false }),
       ...(args.checkSitemapUrls === false && { checkSitemapUrls: false }),
+      ...(args.crawlSitemapUrls === false && { crawlSitemapUrls: false }),
+      ...(args.includeSubdomains && { includeSubdomains: true }),
+      ...(args.hosts && { hosts: args.hosts }),
+      ...(args.excludeHosts && { excludeHosts: args.excludeHosts }),
+      ...(args.maxPagesPerHost && { maxPagesPerHost: args.maxPagesPerHost }),
+      ...(args.phoneLayout && { phoneLayout: true }),
       perHostConcurrency: this.options.auditorOptions?.perHostConcurrency ?? getDefaultConfig().crawler.per_host_concurrency,
       ...(args.refresh && { externalLinks: { ...this.options.auditorOptions?.externalLinks, refresh: true } }),
       categories: args.categories,

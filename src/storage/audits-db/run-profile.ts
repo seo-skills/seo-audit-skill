@@ -38,6 +38,12 @@ const LABELS: Record<string, string> = {
   staging: 'staging mode',
   ruleOptions: 'rule options',
   checkSitemapUrls: 'sitemap URL checks',
+  crawlSitemapUrls: 'sitemap URLs crawled as pages',
+  includeSubdomains: 'subdomains crawled',
+  hosts: 'other hosts crawled',
+  excludeHosts: 'hosts left out',
+  maxPagesPerHost: 'pages per host',
+  phoneLayout: 'phone layout',
 };
 
 /**
@@ -52,6 +58,13 @@ const ABSENT_MEANS: Partial<Record<keyof AuditRunOptions, unknown>> = {
   ruleOptions: {},
   // Crawls stored before the checks existed made none
   checkSitemapUrls: false,
+  // Nor did they fetch what no link led to, or leave the start host
+  crawlSitemapUrls: false,
+  includeSubdomains: false,
+  hosts: [],
+  excludeHosts: [],
+  maxPagesPerHost: 0,
+  phoneLayout: false,
 };
 
 /**
@@ -81,10 +94,27 @@ const MATERIAL = new Set([
   // Checking sitemap URLs the crawl did not reach can turn the sitemap
   // status rule from a pass on the crawled pages into a failure.
   'checkSitemapUrls',
+  // Each of these puts other pages, or other readings, into the average
+  'crawlSitemapUrls',
+  'includeSubdomains',
+  'hosts',
+  'excludeHosts',
+  'phoneLayout',
 ]);
 
 /** Options that only mean something when both runs were crawls */
-const CRAWL_ONLY = new Set(['checkSitemapUrls']);
+const CRAWL_ONLY = new Set([
+  'checkSitemapUrls',
+  'crawlSitemapUrls',
+  'includeSubdomains',
+  'hosts',
+  'excludeHosts',
+  'maxPagesPerHost',
+  'phoneLayout',
+]);
+
+/** Lists where an empty one is "none", not "all" */
+const EMPTY_IS_NONE = new Set(['disableRules', 'hosts', 'excludeHosts']);
 
 /**
  * JSON with keys sorted at every level, so two maps holding the same values
@@ -109,7 +139,7 @@ function render(option: string, value: unknown): string {
   // as [], so both spellings of "every rule" read the same.
   if (Array.isArray(value)) {
     if (option === 'enableRules' && value.length === 1 && value[0] === '*') return 'all';
-    return value.length ? value.join(', ') : option === 'disableRules' ? 'none' : 'all';
+    return value.length ? value.join(', ') : EMPTY_IS_NONE.has(option) ? 'none' : 'all';
   }
   // Objects (rule options) render as canonical JSON. `String()` gave
   // "[object Object]" for every map, so two different option sets compared

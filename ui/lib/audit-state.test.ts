@@ -3,7 +3,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import type { AuditResult, RuleResult } from '../../src/types.js';
-import { NOT_MEASURED_REASONS, advisoryCount, reasonInfo, completionLabel, coverageText, notMeasuredByReason, renderHint, rerunHref } from './audit-state.js';
+import { NOT_MEASURED_REASONS, advisoryCount, reasonInfo, completionLabel, coverageText, notMeasuredByReason, renderHint, rerunHref, rerunReach } from './audit-state.js';
 
 const rule = (ruleId: string, status: RuleResult['status'], extra: Partial<RuleResult> = {}): RuleResult =>
   ({ ruleId, status, message: '', score: 0, ...extra }) as RuleResult;
@@ -86,5 +86,19 @@ describe('advisory and rerun', () => {
     const result = audit([], { run: { crawl: true, maxPages: 25, measureCwv: true } as never });
     expect(rerunHref('https://example.com/', result)).toBe('/run?url=https%3A%2F%2Fexample.com%2F&render=1&crawl=1&maxPages=25');
     expect(rerunHref('https://example.com/', audit([]), true)).toBe('/run?url=https%3A%2F%2Fexample.com%2F&render=1');
+  });
+
+  it('carries which hosts the crawl covered, and reads them back whole', () => {
+    const run = { crawl: true, includeSubdomains: true, excludeHosts: ['old.example.com'], maxPagesPerHost: 50 } as AuditResult['run'];
+    const back = rerunReach(new URL(rerunHref('https://example.com/', audit([], { run })), 'https://x').searchParams);
+    expect(back).toEqual({
+      includeSubdomains: true,
+      hosts: [],
+      excludeHosts: ['old.example.com'],
+      maxPagesPerHost: 50,
+      crawlSitemapUrls: true,
+      phoneLayout: false,
+    });
+    expect(rerunReach(new URLSearchParams('url=x'))).toEqual({});
   });
 });

@@ -14,6 +14,7 @@ import { getHost, getRuns } from '../lib/api-client.js';
 import { AuditRunner } from '../components/AuditRunner.js';
 import { ProgressStream } from '../components/ProgressStream.js';
 import { Agent } from '../components/Logo.js';
+import { rerunReach } from '../lib/audit-state.js';
 import type { AuditRunArgs } from '../../electron/shared/ipc-types.js';
 
 export function RunPage() {
@@ -95,6 +96,7 @@ export function RunPage() {
               ...(params.get('render') === '1' && { measureCwv: true }),
               ...(params.get('crawl') === '1' && { crawl: true }),
               ...(Number(params.get('maxPages')) > 0 && { maxPages: Number(params.get('maxPages')) }),
+              ...rerunReach(params),
             }}
             header={
               <>

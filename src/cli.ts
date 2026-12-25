@@ -164,6 +164,7 @@ program
   // --no-save must be declared before --save so the default stays true.
   .option('--no-save', 'Do not store this audit in the history database')
   .option('--save', 'Deprecated: also write the legacy JSON report (use --json-report)')
+  .option('--no-save-html', "Store the audit without its pages' HTML (seomator db html and seomator diff read it)")
   .option('--json-report', 'Also write the legacy JSON report to .seomator/reports/', false)
   .option('--include-passed', 'List every passing check page by page in the JSON report (large: about 170 KB a page)', false)
   .option('--fail-under <n>', 'Exit 1 when the score is below n (default 70, or [ci] fail_under)', (v) => parseIntValue(v, 'fail-under', 0, 100))

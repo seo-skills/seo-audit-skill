@@ -18,6 +18,16 @@ export {
   type BusyRetryOptions,
 } from './save-audit.js';
 export { AuditWriter } from './audit-writer.js';
+export {
+  HtmlStore,
+  htmlPolicy,
+  type HtmlPolicy,
+  type HtmlRemovalReason,
+  type HtmlState,
+  type HtmlStats,
+  type HtmlStatus,
+  type StoredPageHtml,
+} from './html-store.js';
 export { RunJournal, findInterrupted, pruneJournals } from './run-journal.js';
 // =============================================================================
 

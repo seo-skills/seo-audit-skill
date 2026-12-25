@@ -110,6 +110,21 @@ export interface OutputConfig {
   include_passed?: boolean;
 }
 
+/**
+ * Stored page HTML configuration section. Read by every surface that stores
+ * audits, the dashboard and the desktop app included.
+ */
+export interface StorageConfig {
+  /** Keep the HTML of audited pages in `html.db`. Default true; `--no-save-html` turns it off per run. */
+  save_html: boolean;
+  /** On a run that renders pages, keep the rendered DOM as well */
+  save_rendered_html: boolean;
+  /** Crawls of one site whose HTML is kept; older ones keep everything else */
+  html_crawls_per_site: number;
+  /** Most disk space the stored HTML may take, in MB; the oldest goes first */
+  html_max_mb: number;
+}
+
 /** A `[[custom.search]]` entry: a site-specific check every page is tested against */
 export interface CustomSearchConfig {
   name: string;
@@ -160,6 +175,7 @@ export interface SeomatorConfig {
   rules: RulesConfig;
   external_links: ExternalLinksConfig;
   output: OutputConfig;
+  storage: StorageConfig;
   ci: CiConfig;
   rule_options: Record<string, Record<string, unknown>>;
   custom: CustomConfig;
@@ -174,6 +190,7 @@ export type PartialSeomatorConfig = {
   rules?: Partial<RulesConfig>;
   external_links?: Partial<ExternalLinksConfig>;
   output?: Partial<OutputConfig>;
+  storage?: Partial<StorageConfig>;
   ci?: Partial<CiConfig>;
   rule_options?: Record<string, Record<string, unknown>>;
   custom?: Partial<CustomConfig>;

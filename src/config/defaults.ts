@@ -51,6 +51,12 @@ export function getDefaultConfig(): SeomatorConfig {
       save: true,
       include_passed: false,
     },
+    storage: {
+      save_html: true,
+      save_rendered_html: true,
+      html_crawls_per_site: 5,
+      html_max_mb: 1024,
+    },
     ci: {
       fail_under: 70,
       min_coverage: 0,

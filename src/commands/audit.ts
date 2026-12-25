@@ -26,7 +26,7 @@ import { AuditAbortedError, classifyError } from '../errors.js';
 import { setUserAgent } from '../crawler/user-agent.js';
 import { stripUserinfo } from '../crawler/url-filter.js';
 import { countedChecks } from '../crawler/crawler.js';
-import { saveReport, createReport, saveAuditToDatabase, AuditWriter, getAuditsDbPath, getAuditsDatabase, RunJournal, findInterrupted, pruneJournals } from '../storage/index.js';
+import { saveReport, createReport, saveAuditToDatabase, AuditWriter, getAuditsDbPath, getAuditsDatabase, RunJournal, findInterrupted, pruneJournals, htmlPolicy } from '../storage/index.js';
 import { resolvePersistence, SAVE_DEPRECATION_NOTICE } from './persistence.js';
 import { assertRunnableConfig, externalLinksOptions } from './run-config.js';
 import { applyRuleOverrides } from '../rules/overrides.js';
@@ -62,6 +62,8 @@ export interface AuditOptions {
   config?: string;
   /** Store the audit in the history database. True unless `--no-save`. */
   save: boolean;
+  /** False (`--no-save-html`) to store the audit without its pages' HTML; otherwise `storage.save_html` */
+  saveHtml?: boolean;
   /** True only when the user typed the deprecated `--save` flag */
   saveExplicit?: boolean;
   /** Also write the legacy JSON report under .seomator/reports/ */
@@ -406,8 +408,11 @@ export async function runAudit(url: string, options: AuditOptions): Promise<void
   const settings: RunSettings = resumed
     ? (resumed.journal.settings as RunSettings)
     : { config: loaded.config, flags: runFlags(options) };
-  const config = { ...settings.config, output: loaded.config.output, ci: loaded.config.ci };
+  const config = { ...settings.config, output: loaded.config.output, storage: loaded.config.storage, ci: loaded.config.ci };
   const flags = settings.flags;
+  // A resumed crawl keeps HTML only when the first run was to keep it as well
+  const html = htmlPolicy(config.storage);
+  html.save &&= options.saveHtml !== false && flags.saveHtml !== false && settings.config.storage?.save_html !== false;
 
   // The browser render is opt-in. One resolver for the CLI and the dashboard,
   // so a flag means the same thing on both.
@@ -524,6 +529,7 @@ export async function runAudit(url: string, options: AuditOptions): Promise<void
         categories: selectedCategories,
         timeout: config.crawler.timeout_ms,
       },
+      html,
     };
     if (persistence.database && isCrawlMode) {
       try {
@@ -674,7 +680,10 @@ export async function runAudit(url: string, options: AuditOptions): Promise<void
         const site = auditor.getSiteFiles();
         const saved = writer
           ? writer.complete(result, { pages, site })
-          : saveAuditToDatabase(result, { ...saveOptions, pages, site });
+          : saveAuditToDatabase(result, { ...saveOptions, pages, site, ...(!isCrawlMode && { pageHtml: auditor.getPageHtml() }) });
+        if (writer?.htmlProblem) {
+          console.error(chalk.yellow(`  The HTML of some pages was not stored: ${writer.htmlProblem}. The audit itself is complete.`));
+        }
         journal?.remove();
         if (outputFormat === 'console') {
           console.log(chalk.dim(`  Saved as ${saved.auditId} — compare with: seomator compare ${saved.domain}`));
@@ -786,10 +795,18 @@ export async function runAudit(url: string, options: AuditOptions): Promise<void
   }
 }
 
-/** The flags that change what a crawl requests or checks */
+/** The flags that change what a crawl requests, checks or keeps */
 type RunFlags = Pick<
   AuditOptions,
-  'categories' | 'cwv' | 'mobile' | 'simulateInteraction' | 'staging' | 'maxDuration' | 'ignoreCrawlDelay' | 'checkSitemapUrls'
+  | 'categories'
+  | 'cwv'
+  | 'mobile'
+  | 'simulateInteraction'
+  | 'staging'
+  | 'maxDuration'
+  | 'ignoreCrawlDelay'
+  | 'checkSitemapUrls'
+  | 'saveHtml'
 >;
 
 /** What a crawl was started with, kept in its journal for `--resume` */
@@ -800,8 +817,8 @@ interface RunSettings {
 }
 
 function runFlags(options: AuditOptions): RunFlags {
-  const { categories, cwv, mobile, simulateInteraction, staging, maxDuration, ignoreCrawlDelay, checkSitemapUrls } = options;
-  return { categories, cwv, mobile, simulateInteraction, staging, maxDuration, ignoreCrawlDelay, checkSitemapUrls };
+  const { categories, cwv, mobile, simulateInteraction, staging, maxDuration, ignoreCrawlDelay, checkSitemapUrls, saveHtml } = options;
+  return { categories, cwv, mobile, simulateInteraction, staging, maxDuration, ignoreCrawlDelay, checkSitemapUrls, saveHtml };
 }
 
 /**

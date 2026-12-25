@@ -13,10 +13,11 @@
  * the next write, so a second audit writing at the same time costs neither
  * run anything.
  */
-import type { AuditRecorder, PageCategory } from '../audit-recorder.js';
+import type { AuditRecorder, PageCategory, PageHtml } from '../audit-recorder.js';
 import type { PageRecord } from '../site/page-record.js';
 import type { AuditResult } from '../types.js';
 import { getAuditsDatabase, type AuditsDatabase } from './audits-db/index.js';
+import { HtmlRecorder } from './html-recorder.js';
 import { PageStore, type PageBatchEntry } from './audits-db/page-store.js';
 import { beat, claimRun, HEARTBEAT_MS, markInterrupted, reclaimRun } from './audits-db/runs.js';
 import {
@@ -49,10 +50,13 @@ export class AuditWriter implements AuditRecorder {
   private closed = false;
   /** Why pages stopped being written; `complete` then stores the result whole */
   private failure: unknown;
+  /** Stores the pages' HTML; undefined when the run keeps none */
+  private readonly htmlRecorder: HtmlRecorder | undefined;
 
   private constructor(
     private readonly db: AuditsDatabase,
     row: { id: number; auditId: string },
+    startUrl: string,
     private readonly options: SaveAuditOptions,
     /** The row held an interrupted audit before, so it is never removed */
     private readonly resumed = false
@@ -60,6 +64,9 @@ export class AuditWriter implements AuditRecorder {
     this.id = row.id;
     this.auditId = row.auditId;
     this.store = new PageStore(db.getDb(), row.id);
+    if (options.html) {
+      this.htmlRecorder = HtmlRecorder.begin(db.html, options.html, { auditId: row.auditId, url: startUrl, crawl: true }, options.retry);
+    }
     this.heartbeat = setInterval(() => this.flush(), HEARTBEAT_MS);
     this.heartbeat.unref();
   }
@@ -77,7 +84,7 @@ export class AuditWriter implements AuditRecorder {
       claimRun(db.getDb(), created.id);
       return created;
     });
-    return new AuditWriter(db, withBusyRetry(() => create.immediate(), options.retry), options);
+    return new AuditWriter(db, withBusyRetry(() => create.immediate(), options.retry), startUrl, options);
   }
 
   /**
@@ -89,7 +96,7 @@ export class AuditWriter implements AuditRecorder {
   static resume(row: { id: number; auditId: string }, options: SaveAuditOptions = {}): AuditWriter | null {
     const db = options.db ?? getAuditsDatabase();
     if (!withBusyRetry(() => reclaimRun(db.getDb(), row.id), options.retry)) return null;
-    return new AuditWriter(db, row, options, true);
+    return new AuditWriter(db, row, db.getAuditById(row.id)?.startUrl ?? '', options, true);
   }
 
   page(page: PageRecord, categories: PageCategory[]): void {
@@ -101,6 +108,15 @@ export class AuditWriter implements AuditRecorder {
       this.timer = setTimeout(() => this.flush(), WRITE_AFTER_MS);
       this.timer.unref();
     }
+  }
+
+  html(url: string, read: () => PageHtml): void {
+    if (!this.closed) this.htmlRecorder?.add(url, read);
+  }
+
+  /** Why the HTML of the last pages was not stored; undefined when it was, or was not asked for */
+  get htmlProblem(): string | undefined {
+    return this.htmlRecorder?.problem;
   }
 
   /** Write what waits. A locked database keeps it queued for the next write. */
@@ -148,6 +164,7 @@ export class AuditWriter implements AuditRecorder {
     if (this.failure !== undefined) {
       // The pages did not go in one by one; the finished result may
       const saved = saveAuditToDatabase(result, all);
+      this.htmlRecorder?.finish(saved.auditId);
       if (this.failure instanceof RowTakenError) this.close();
       else this.remove();
       return saved;
@@ -176,6 +193,7 @@ export class AuditWriter implements AuditRecorder {
       return saveAuditToDatabase(result, all);
     }
     this.close();
+    this.htmlRecorder?.finish();
     return saved;
   }
 
@@ -207,6 +225,7 @@ export class AuditWriter implements AuditRecorder {
       // Still marked `running`: the next process to open the database closes it
     }
     this.close();
+    this.htmlRecorder?.finish();
     return this.auditId;
   }
 

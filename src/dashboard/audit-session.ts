@@ -19,6 +19,9 @@ import { categories as categoryDefinitions, getCategoryById } from '../categorie
 import { AuditAbortedError, classifyError, refuseCredentialedUrl, type AuditErrorCode } from '../errors.js';
 import { saveAuditToDatabase, stripUserinfo, type SaveAuditOptions, type SavedAudit } from '../storage/save-audit.js';
 import { AuditWriter } from '../storage/audit-writer.js';
+import type { HtmlPolicy } from '../storage/html-store.js';
+import type { PageHtml } from '../audit-recorder.js';
+import { configuredHtmlPolicy } from '../config/storage-policy.js';
 import { generateId } from '../storage/utils/hash.js';
 import type { AuditRunOptions, AuditSource } from '../storage/types.js';
 import { buildRuleMetadata } from './queries.js';
@@ -233,6 +236,11 @@ export interface AuditSessionOptions {
   >;
   /** `[rules.override]`: re-ranks findings before the result is summarized or stored */
   ruleOverrides?: Record<string, RuleOverride>;
+  /**
+   * How page HTML is kept, asked for when a run starts. Defaults to `[storage]`
+   * of the config the process sees (see `config/storage-policy.ts`).
+   */
+  htmlPolicy?: () => HtmlPolicy;
   /** Injectable for tests */
   createAuditor?: (options: AuditorOptions) => Auditor;
   /**
@@ -349,6 +357,7 @@ export class AuditSession {
   private retainedSite: ReturnType<Auditor['getSiteFiles']>;
   /** What stored the retained run's pages; a save retry finishes its audit */
   private retainedWriter: AuditWriter | undefined;
+  private retainedHtml: PageHtml | undefined;
 
   readonly capabilities: Capabilities;
   private readonly options: Required<Pick<AuditSessionOptions, 'source'>> & AuditSessionOptions;
@@ -411,9 +420,10 @@ export class AuditSession {
     const save = this.options.saveAudit ?? saveAuditToDatabase;
     const pages = this.retainedPages;
     const site = this.retainedSite;
+    const pageHtml = this.retainedHtml;
     const saved = this.retainedWriter
       ? this.retainedWriter.complete(outcome.result, { pages, site })
-      : save(outcome.result, { ...this.saveOptions(this.retainedArgs), pages, site });
+      : save(outcome.result, { ...this.saveOptions(this.retainedArgs), pages, site, pageHtml });
 
     outcome.saved = saved;
     delete outcome.saveError;
@@ -429,6 +439,7 @@ export class AuditSession {
     this.retainedWriter = undefined;
     this.retainedPages = [];
     this.retainedSite = undefined;
+    this.retainedHtml = undefined;
   }
 
   /** What is stored about how a run was asked for */
@@ -445,6 +456,7 @@ export class AuditSession {
         categories: args.categories,
         timeout: args.timeout,
       },
+      html: (this.options.htmlPolicy ?? configuredHtmlPolicy)(),
     };
   }
 
@@ -688,10 +700,11 @@ export class AuditSession {
 
       const pages = auditor.getPageRecords?.() ?? [];
       const site = auditor.getSiteFiles?.();
+      const pageHtml = args.crawl ? undefined : auditor.getPageHtml?.();
       if (args.save) {
         this.patch({ phase: 'saving' });
         try {
-          outcome.saved = writer ? writer.complete(result, { pages, site }) : save(result, { ...this.saveOptions(args), pages, site });
+          outcome.saved = writer ? writer.complete(result, { pages, site }) : save(result, { ...this.saveOptions(args), pages, site, pageHtml });
         } catch (error) {
           // A finished audit is worth showing even when it could not be
           // stored; the client is told so it can offer to export instead.
@@ -703,6 +716,8 @@ export class AuditSession {
       this.retainedArgs = args;
       this.retainedPages = pages;
       this.retainedSite = site;
+      // Only a run whose save failed is saved again
+      this.retainedHtml = outcome.saved ? undefined : pageHtml;
       this.retainedWriter = writer;
       this.retainedUntil = this.now().getTime() + RUN_RETENTION_MS;
       this.patch({

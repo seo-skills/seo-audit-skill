@@ -38,7 +38,7 @@ import { ResultLedger } from './result-ledger.js';
 import { SITE_RULES, pageOnlyViews } from './site-rules.js';
 import { isListed } from './rule-tally.js';
 import { pageRecord, type PageRecord } from './site/page-record.js';
-import type { AuditRecorder } from './audit-recorder.js';
+import type { AuditRecorder, PageHtml } from './audit-recorder.js';
 import { collectMetrics, pageMetricsOf } from './page-metrics.js';
 import type { PageAnswers } from './page-answers.js';
 import { countRequests, pinEntryRedirects, type RequestTally } from './net/fetch.js';
@@ -391,6 +391,13 @@ export interface CrawlPhases {
   pageRules: PhaseReading;
 }
 
+/** A page's HTML as served, and as rendered when a browser visited it */
+function htmlOf(context: AuditContext): PageHtml {
+  // `in`, not a read: a parked page would unpack its document
+  const rendered = 'renderedHtml' in context ? context.renderedHtml : undefined;
+  return { source: context.html, ...(rendered !== undefined && { rendered }) };
+}
+
 /**
  * Main Auditor class for running SEO audits
  */
@@ -413,6 +420,8 @@ export class Auditor {
   private scoredEarly = new WeakMap<AuditContext, ReadonlySet<string>>();
   /** What the current run recorded about each page, by position */
   private pageRecords: PageRecord[] = [];
+  /** The last single-page audit's HTML; see `getPageHtml` */
+  private pageHtml: PageHtml | undefined;
   /** The last replayed run's manifest; see `getReplayManifest` */
   private replayManifest: ReplayManifest | undefined;
 
@@ -886,6 +895,7 @@ export class Auditor {
     this.custom.runPage(context);
     const facts = readPageFacts(context);
     const crawled: CrawledPage = { url, context };
+    this.pageHtml = htmlOf(context);
     this.pageRecords = [
       {
         ...pageRecord(crawled, 0, {
@@ -943,6 +953,7 @@ export class Auditor {
   ): Promise<AuditResult> {
     refuseCredentialedUrl(url);
     // The site's own requests get a pool sized like the crawl's per-host limit
+    this.pageHtml = undefined;
     const ownConcurrency = Math.max(1, Math.min(concurrency, this.options.perHostConcurrency ?? concurrency));
     // The start URL's redirect trace counts in the crawl's first part
     const trace: PhaseReading = { ms: 0, requests: 0 };
@@ -1305,6 +1316,7 @@ export class Auditor {
       this.keepResults(ledger, index, results, () =>
         pageRecord(page, index, { info: crawler.infoOf(page), depth: crawler.depthOf(page.url), render: this.options.measureCwv })
       );
+      this.recordHtml(page);
       this.scoredEarly.set(context, left);
     } finally {
       releasePage(context);
@@ -1334,6 +1346,16 @@ export class Auditor {
     const described = { ...page, domNodes: metrics['dom_nodes'] ?? null };
     this.pageRecords[page.position] = { ...described, metrics };
     this.options.recorder?.page(described, categories);
+  }
+
+  /** Hand a page's HTML to the recorder, while the page is open */
+  private recordHtml(page: CrawledPage): void {
+    this.options.recorder?.html?.(page.url, () => htmlOf(page.context));
+  }
+
+  /** The HTML of the page the last `audit()` read. A crawl hands its pages' HTML to the recorder instead. */
+  getPageHtml(): PageHtml | undefined {
+    return this.pageHtml;
   }
 
   /** The robots.txt and sitemaps the last run read; undefined when it did not get that far */
@@ -1441,6 +1463,7 @@ export class Auditor {
             if (!left) this.custom.runPage(page.context, run.position(page));
             afterPage?.(page);
             this.keepResults(run.ledger, run.position(page), results, () => run.describe(page));
+            if (!left) this.recordHtml(page);
           } finally {
             releasePage(page.context);
           }

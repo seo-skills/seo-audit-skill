@@ -1,13 +1,16 @@
 import type { AuditResult } from '../types.js';
 import type { SeomatorConfig } from '../config/schema.js';
 import type { AuditRunOptions, AuditSource } from './types.js';
-import type { PageCategory } from '../audit-recorder.js';
+import type { PageCategory, PageHtml } from '../audit-recorder.js';
 import type { PageRecord } from '../site/page-record.js';
 import { getAuditsDatabase, type AuditsDatabase } from './audits-db/index.js';
 import { PageStore, type PageBatchEntry } from './audits-db/page-store.js';
 import { writeSiteFiles, type SiteFiles } from './audits-db/site-files.js';
 import { getCategoryById } from '../categories/index.js';
 import { isListed, pageUrlOf, pagesRun, ruleTallies } from '../rule-tally.js';
+import { withBusyRetry, type BusyRetryOptions } from './busy.js';
+import type { HtmlPolicy } from './html-store.js';
+import { HtmlRecorder } from './html-recorder.js';
 import { generateId } from './utils/hash.js';
 import { getVersion } from '../version.js';
 import { stripUserinfo } from '../crawler/url-filter.js';
@@ -31,8 +34,9 @@ export function domainOf(url: string): string {
   }
 }
 
-// Kept here as well, where callers have always imported it from
+// Kept here as well, where callers have always imported them from
 export { stripUserinfo } from '../crawler/url-filter.js';
+export { isBusy, withBusyRetry, type BusyRetryOptions } from './busy.js';
 
 export interface SavedAudit {
   /** Human-facing audit id, e.g. 2026-08-31-a1b2c3 */
@@ -63,47 +67,13 @@ export interface SaveAuditOptions {
   pages?: readonly PageRecord[];
   /** The robots.txt and sitemaps the run read (`Auditor.getSiteFiles()`) */
   site?: SiteFiles | undefined;
-}
-
-export interface BusyRetryOptions {
-  /** Total attempts including the first. Default 20 (≈10 s at 500 ms). */
-  attempts?: number;
-  /** Pause between attempts in milliseconds. Default 500. */
-  delayMs?: number;
-  /** Injectable pause, for tests */
-  sleep?: (ms: number) => void;
-}
-
-export function isBusy(error: unknown): boolean {
-  const code = (error as { code?: unknown } | null)?.code;
-  return code === 'SQLITE_BUSY' || code === 'SQLITE_BUSY_SNAPSHOT' || code === 'SQLITE_LOCKED';
-}
-
-function blockingSleep(ms: number): void {
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-}
-
-/**
- * Run a write, retrying while SQLite reports the file busy.
- *
- * `busy_timeout` is set to 500 ms on every connection; that covers a checkpoint
- * or a short write. A dashboard save that runs for seconds needs more, and
- * these retries give it up to ten seconds by default before the error reaches
- * the user.
- */
-export function withBusyRetry<T>(fn: () => T, options: BusyRetryOptions = {}): T {
-  const attempts = Math.max(1, options.attempts ?? 20);
-  const delayMs = options.delayMs ?? 500;
-  const sleep = options.sleep ?? blockingSleep;
-
-  for (let attempt = 1; ; attempt++) {
-    try {
-      return fn();
-    } catch (error) {
-      if (!isBusy(error) || attempt >= attempts) throw error;
-      sleep(delayMs);
-    }
-  }
+  /**
+   * How page HTML is kept (`[storage]`, see `html-store.ts`). Without it a
+   * crawl stored while it runs keeps none, and neither does any other audit.
+   */
+  html?: HtmlPolicy;
+  /** The HTML of a single-page audit (`Auditor.getPageHtml()`), stored under `html` */
+  pageHtml?: PageHtml | undefined;
 }
 
 /** A page known by its URL alone, for a result that came without records */
@@ -279,7 +249,14 @@ export function saveAuditToDatabase(result: AuditResult, options: SaveAuditOptio
     new PageStore(db.getDb(), id).write(pages);
     return finishAudit(db, id, auditId, result, options);
   });
-  return withBusyRetry(() => write(), options.retry);
+  const saved = withBusyRetry(() => write(), options.retry);
+  const { html, pageHtml } = options;
+  if (html && pageHtml) {
+    const recorder = HtmlRecorder.begin(db.html, html, { auditId: saved.auditId, url: result.url, crawl: false }, options.retry);
+    recorder?.add(result.url, () => pageHtml);
+    recorder?.finish();
+  }
+  return saved;
 }
 
 /** Most bytes one extras section may take; a larger one is stored as a marker */

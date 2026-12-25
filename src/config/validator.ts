@@ -81,6 +81,8 @@ const VALIDATION_RULES = {
   'ci.fail_under': { min: 0, max: 100 },
   'ci.min_coverage': { min: 0, max: 100 },
   'crawler.max_retry_after_ms': { min: 0, max: 600000 },
+  'storage.html_crawls_per_site': { min: 1, max: 1000 },
+  'storage.html_max_mb': { min: 1, max: 1048576 },
   'crawler.max_duration_s': { min: 0, max: 86400 },
 } as const;
 
@@ -321,6 +323,8 @@ export function validateConfig(
     'crawler.respect_crawl_delay',
     'crawler.check_sitemap_urls',
     'external_links.enabled',
+    'storage.save_html',
+    'storage.save_rendered_html',
   ];
 
   for (const path of booleanPaths) {

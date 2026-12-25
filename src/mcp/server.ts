@@ -31,6 +31,7 @@ import { AuditSession, RUN_LIMITS, SESSION_MAX_DURATION_MS, type RunOutcome, typ
 import { loadAllRules } from '../rules/loader.js';
 import { getCategoryIds } from '../categories/index.js';
 import { loadConfig } from '../config/index.js';
+import { htmlPolicy } from '../storage/html-store.js';
 import { assertRunnableConfig, externalLinksOptions } from '../commands/run-config.js';
 import { AuditError, classifyError, refuseCredentialedUrl } from '../errors.js';
 import { explainRule, formatExplanation, formatUnknownRule, listRuleIds } from '../explain.js';
@@ -434,6 +435,7 @@ export function createMcpServer(options: McpServerOptions): McpServer {
             ...(preflight?.robots && { robotsSnapshot: preflight.robots }),
           },
           ruleOverrides: loaded.config.rules.override,
+          htmlPolicy: () => htmlPolicy(loaded.config.storage),
         });
 
         const startPromise = session.start({

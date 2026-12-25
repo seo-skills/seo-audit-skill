@@ -18,6 +18,12 @@ export interface PageCategory {
   tallies: RuleTally[];
 }
 
+/** A page's HTML: as the server sent it, and after the browser ran its scripts */
+export interface PageHtml {
+  source: string;
+  rendered?: string;
+}
+
 export interface AuditRecorder {
   /**
    * A page's results, right after its rules ran. Called once for a page
@@ -27,4 +33,9 @@ export interface AuditRecorder {
    * added to them.
    */
   page(page: PageRecord, categories: PageCategory[]): void;
+  /**
+   * A page's HTML, once per scored page, while its document is open. `read`
+   * gives it: a recorder that keeps no HTML does not call it.
+   */
+  html?(url: string, read: () => PageHtml): void;
 }

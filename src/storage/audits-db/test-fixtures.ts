@@ -4,14 +4,14 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { randomBytes } from 'crypto';
 import { AuditsDatabase } from './index.js';
 import { buildCategoryResult } from '../../scoring.js';
 import type { AuditResult, RuleResult, RuleStatus } from '../../types.js';
 
-/** A temporary database file that `cleanup()` removes with its WAL siblings */
+/** A database in a temporary folder of its own, which `cleanup()` removes */
 export function tempDatabase(): { db: AuditsDatabase; file: string; cleanup: () => void } {
-  const file = path.join(os.tmpdir(), `seomator-audits-${randomBytes(4).toString('hex')}.db`);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'seomator-audits-'));
+  const file = path.join(dir, 'audits.db');
   const db = AuditsDatabase.open(file);
   return {
     db,
@@ -22,13 +22,7 @@ export function tempDatabase(): { db: AuditsDatabase; file: string; cleanup: () 
       } catch {
         // already closed by the test
       }
-      for (const suffix of ['', '-wal', '-shm']) {
-        try {
-          fs.unlinkSync(file + suffix);
-        } catch {
-          // never created
-        }
-      }
+      fs.rmSync(dir, { recursive: true, force: true });
     },
   };
 }

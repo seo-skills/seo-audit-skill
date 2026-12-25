@@ -12,6 +12,7 @@ import { sweepInterrupted } from './runs.js';
 import { getSiteFiles, type StoredSiteFiles } from './site-files.js';
 import * as comparisons from './comparisons.js';
 import type { AuditComparison, ScoreTrendPoint } from './comparisons.js';
+import { HtmlStore } from '../html-store.js';
 import type {
   HydratedAudit,
   StoredRuleSummary,
@@ -45,6 +46,8 @@ export class AuditsDatabase {
   private static instance: AuditsDatabase | null = null;
   /** Where this instance's file lives */
   readonly path: string;
+  /** The stored HTML of the audits' pages, in `html.db` beside this file; opened when first used */
+  readonly html: HtmlStore;
 
   /**
    * Open or create an audits database file
@@ -60,6 +63,7 @@ export class AuditsDatabase {
 
     initializeAuditsSchema(this.db);
     sweepInterrupted(this.db);
+    this.html = new HtmlStore(this.db, dbPath);
   }
 
   /**
@@ -107,6 +111,7 @@ export class AuditsDatabase {
    * Close the database connection
    */
   close(): void {
+    this.html.close();
     this.db.close();
   }
 
@@ -199,7 +204,15 @@ export class AuditsDatabase {
    * Delete an audit and all associated data
    */
   deleteAudit(auditId: string): boolean {
-    return audits.deleteAudit(this.db, auditId);
+    const deleted = audits.deleteAudit(this.db, auditId);
+    if (deleted) {
+      try {
+        this.html.delete(auditId);
+      } catch {
+        // Locked by another process: HTML without an audit goes when the next audit ends
+      }
+    }
+    return deleted;
   }
 
   /**

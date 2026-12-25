@@ -80,18 +80,19 @@ describe('storing a crawl while it runs', () => {
     const { db } = open();
     const writer = AuditWriter.begin(base, { db });
     expect(db.getAudit(writer.auditId)).toMatchObject({ status: 'running' });
-    let seen = 0;
+    const onDisk: number[] = [];
     const auditor = new Auditor({
       ...options,
       recorder: writer,
-      // The site-wide rules run last; by then every page is on disk
+      // Pages reach the disk as they are scored, not when the run ends
       onPageComplete: () => {
-        if (seen++ > 0) return;
         writer.flush();
-        expect(db.listPages(1).total).toBe(PAGES);
+        onDisk.push(db.listPages(1).total);
       },
     });
     const result = await auditor.auditWithCrawl(base, PAGES, 3);
+    expect(onDisk[0]).toBeGreaterThan(0);
+    expect(onDisk.at(-1)).toBe(PAGES);
     const written = writer.complete(result);
     const whole = saveAuditToDatabase(result, { db, pages: auditor.getPageRecords() });
 

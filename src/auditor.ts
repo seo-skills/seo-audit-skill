@@ -1200,7 +1200,10 @@ export class Auditor {
    * Run `score` on each page the crawl hands over, one page at a time, in the
    * order they came, while the crawl goes on. `ready` answers whether the
    * page's document should stay parsed until then; `finish` waits for the
-   * last page and rethrows what stopped the scoring; `stop` drops what waits.
+   * page being scored and rethrows what stopped the scoring. Pages still
+   * waiting then are left to `finishPages`, which runs all their rules on one
+   * parse: a crawl faster than the scoring would otherwise parse them twice.
+   * `stop` drops what waits and never throws.
    */
   private scoreDuringCrawl(score: (page: CrawledPage, index: number) => Promise<void>): {
     ready: (page: CrawledPage, index: number) => boolean;
@@ -1210,6 +1213,9 @@ export class Auditor {
     const waiting: Array<{ page: CrawledPage; index: number }> = [];
     let running: Promise<void> | undefined;
     let failure: { error: unknown } | undefined;
+    const drop = () => {
+      for (const left of waiting.splice(0)) releasePage(left.page.context);
+    };
     const run = async () => {
       // The crawl parks the page right after handing it over
       await nextTurn();
@@ -1225,7 +1231,7 @@ export class Auditor {
         running ??= run()
           .catch((error: unknown) => {
             failure = { error };
-            for (const left of waiting.splice(0)) releasePage(left.page.context);
+            drop();
           })
           .finally(() => {
             running = undefined;
@@ -1233,11 +1239,12 @@ export class Auditor {
         return waiting.length <= OPEN_PAGES_WAITING;
       },
       finish: async () => {
+        drop();
         while (running) await running;
         if (failure) throw failure.error;
       },
       stop: async () => {
-        waiting.length = 0;
+        drop();
         while (running) await running;
       },
     };
@@ -1349,7 +1356,7 @@ export class Auditor {
     pages: CrawledPage[],
     run: {
       ledger: ResultLedger;
-      /** Resolves when the pages handed over during the crawl are scored */
+      /** Resolves when no page is being scored any more by the crawl's own scoring */
       waitForEarly?: () => Promise<void>;
       position: (page: CrawledPage) => number;
       describe: (page: CrawledPage) => PageRecord;

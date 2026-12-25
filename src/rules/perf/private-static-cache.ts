@@ -17,8 +17,9 @@ const MAX_LISTED = 5;
  *
  * Only the site's own files are judged: another site's pixel or embed is
  * often private on purpose, and its headers are not the site's to change.
- * A file also sent `no-store` is left to perf-asset-cache-policy, since
- * then no cache may keep it at all.
+ * A file also sent `no-store` is left out: then no cache may keep it at
+ * all, a deliberate choice that perf-asset-cache-policy does not judge
+ * either.
  */
 export const privateStaticCacheRule = defineRule({
   id: 'perf-private-static-cache',

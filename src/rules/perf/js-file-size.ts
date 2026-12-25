@@ -23,12 +23,19 @@ function formatBytes(bytes: number): string {
 }
 
 /**
- * Rule: Check total inline JavaScript size
+ * Rule: Check total inline JavaScript size (advisory)
  *
  * Large amounts of inline JavaScript increase HTML document size,
  * prevent caching of script code, and block parsing. Inline scripts
  * cannot be cached independently by the browser, so every page load
  * re-downloads the same code. Consider externalizing large scripts.
+ *
+ * No public source gives a limit for inline JavaScript, so the 50/150 KB
+ * bands are SEOmator's hints and the rule is advisory. The search harm of a
+ * heavy HTML file, past the first 2 MB Googlebot reads (Google Search
+ * Central, "Googlebot",
+ * https://developers.google.com/search/docs/crawling-indexing/googlebot),
+ * is scored by htmlval-size-limit.
  */
 export const jsFileSizeRule = defineRule({
   id: 'perf-js-file-size',
@@ -36,6 +43,8 @@ export const jsFileSizeRule = defineRule({
   description: 'Checks total inline JavaScript size across all <script> tags',
   category: 'perf',
   weight: 5,
+  advisory: true,
+  informational: true,
   run: (context: AuditContext) => {
     const { $ } = context;
 

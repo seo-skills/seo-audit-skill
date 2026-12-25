@@ -2,7 +2,7 @@
 
 <!-- Updated: 2026-09-01 -->
 
-SEOmator ships **413 rules across 20 weighted categories**. Category weights
+SEOmator ships **414 rules across 20 weighted categories**. Category weights
 sum to exactly 100. Each rule returns `pass` (100), `warn` (50), or `fail` (0);
 the category score is the average of its rule results weighted by each rule's
 declared `weight`, and the overall score is the weighted average of category
@@ -17,7 +17,7 @@ neither side of the average.
 | Category ID | Name | Weight | Rules | Covers |
 |-------------|------|--------|-------|--------|
 | `core` | Core | 11% | 28 | Title, meta description, canonical, viewport, favicon, H1, lang |
-| `perf` | Performance | 10% | 35 | LCP, INP, CLS, TTFB, FCP, render-blocking resources, compression |
+| `perf` | Performance | 10% | 36 | LCP, INP, CLS, TTFB, FCP, render-blocking resources, compression |
 | `links` | Links | 8% | 30 | Broken links, anchor text, internal linking, nofollow; click depth and inbound links need `--crawl` |
 | `images` | Images | 8% | 16 | Alt text, dimensions, lazy loading, WebP/AVIF, srcset, file size |
 | `security` | Security | 8% | 26 | HTTPS, HSTS, CSP, X-Frame-Options, mixed content, SSL, leaked secrets, cookie flags |

@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **`perf-inline-css-size`**, an advisory rule: the CSS in `<style>`
+  elements, counted in bytes, warns over 50 KB and fails over 100 KB. It
+  takes over the inline half of `perf-css-file-size`, which now counts
+  external stylesheets only.
 - **A render reads LCP and layout shifts inside the page.** One collector,
   installed before the page loads, describes the LCP element while it is in
   the page (tag, `loading`, `fetchpriority`, the image it loaded), splits LCP
@@ -99,6 +103,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   that never reaches a page, with the cycle in the message and the hint "Fix
   the redirect on the server, then rerun, or audit the URL the page should
   land on." Exit 2 on the CLI, `state: "failed"` over MCP.
+- **[Upgrading to 13.0](docs/upgrading-to-13.md)**: which gates change
+  with the calibrated thresholds, with and without a render, why scores move,
+  and when to take a new baseline.
 - **[Upgrading to 12.0](docs/upgrading-to-12.md)**: which rules read what a
   render downloaded, and when to take a new baseline.
 - **[Upgrading to 11.0](docs/upgrading-to-11.md)**: which gates change
@@ -218,6 +225,209 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   measured and nothing was left out.
 
 ### Changed
+
+- **Measured on 27 recorded sites, 270 pages, against 12.0.** The sites were
+  WordPress, Shopify, Next.js and documentation sites, plus Arabic, Japanese
+  and Russian sites. Each was crawled to 10 pages and replayed with no network,
+  twice through the code before these changes and twice through this release,
+  without a render. No result differed between the two runs of one build, and
+  both builds made the same requests. These verdicts moved:
+
+  | Rule | Pages worse | Pages better | Other change |
+  |---|---:|---:|---:|
+  | `core-title-length` | 0 | 110 | 160 |
+  | `core-description-length` | 0 | 68 | 202 |
+  | `content-duplicate-description` | 0 | 13 | 0 |
+  | `perf-response-time` | 0 | 60 | 0 |
+  | `perf-css-file-size` | 0 | 2 | 0 |
+  | `perf-js-file-size` | 0 | 0 | 270 |
+  | `security-x-content-type-options` | 0 | 0 | 270 |
+  | `security-x-frame-options` | 10 | 0 | 260 |
+  | `security-external-links` | 0 | 0 | 270 |
+  | `social-og-description` | 0 | 52 | 17 |
+  | `social-og-image` | 0 | 0 | 17 |
+  | `social-og-url` | 0 | 0 | 17 |
+  | `social-og-url-canonical` | 0 | 0 | 84 |
+
+  "Other change" means a result kept its verdict and became advisory, or went
+  from measured to not measured. Notes on the rows:
+
+  - `core-title-length`: titles under 30 characters with three or more words
+    now pass; 4 missing titles are not measured.
+  - `core-description-length`: descriptions of 7 to 118 characters now pass;
+    88 missing descriptions are not measured.
+  - `content-duplicate-description`: 13 unique descriptions of 7 to 47
+    characters now pass, as the rule no longer judges length.
+  - `perf-response-time`: 47 pages between 500 and 800 ms now pass, and 13
+    between 1000 and 1800 ms warn instead of failing.
+  - `perf-css-file-size`: 2 pages failed or warned only on their inline CSS.
+    The new advisory `perf-inline-css-size` passed 237 pages, warned on 31 and
+    failed 2, where the old inline half fired.
+  - `security-x-frame-options`: all 10 worse pages are one shop whose only
+    framing header is `frame-ancestors *`.
+  - The Open Graph rows: 17 pages without Open Graph tags now fail
+    `social-og-title` alone; 52 pages with a block but no `og:description`
+    warn; `social-og-url-canonical` is not measured on 84 pages that lack
+    `og:url` (57), a canonical (16) or both (11).
+
+  Not exercised by these pages: `security-hsts` (no page was served over HTTP),
+  `links-onclick`, `redirect-meta-refresh` and `redirect-http-refresh` (no
+  page has a meta refresh or a `Refresh` header), a wildcard host in
+  `frame-ancestors`, and the changes that need a render (`cwv-ttfb`,
+  `perf-asset-cache-policy`, the accessibility rules that take axe-core's
+  verdict). The render changes were checked on local test pages, and every
+  other rule moved nowhere.
+
+  **Gates.** The runs used `fail_under = 70` and `fail_ci` on 46 rules, 44 of
+  them rules this release changes that the previous code also has. No exit
+  code changed: every site exited 1 on both builds, and no score crossed
+  `fail_under`.
+  - Newly failing: `security-x-frame-options`, 87 pages, now 97 (the shop with
+    `frame-ancestors *`).
+  - Fewer failures:
+    - `social-og-description`: 77 pages on 15 sites, now 8 on 2 (empty tags);
+    - `social-og-url-canonical`: 68 pages, now 11 (real mismatches);
+    - `social-og-url`: 68 pages, now 51; `social-og-image`: 44, now 27;
+    - `perf-response-time`: 19 pages, now 6 (all over 1800 ms);
+    - `core-title-length`: 4 pages, now 0;
+    - `perf-css-file-size`: 99 pages, now 98.
+  - `security-x-content-type-options` and `perf-js-file-size` fail on the same
+    pages as before: advisory rules still trip a gate when they fail.
+  - The other two changed rules fail on the same pages on both builds:
+    `content-duplicate-description` on 88 (each without a description), and
+    `redirect-http-refresh` on none.
+  - `fail_ci` on `perf-inline-css-size` changed no exit code.
+
+  **Scores.** The overall score rose by 1 on 15 sites, fell by 1 on one (the
+  shop with `frame-ancestors *`, whose framing pass no longer counts), and was
+  unchanged on 11. `social` rose on 16 sites, by 1 to 13. `security` rose on
+  14 sites and fell by 1 or 2 on 11, as two header checks left the average.
+  `perf` rose on 11 sites and fell by 1 on 7, `core` rose by 1 on 4, and
+  `content` by 1 on 3.
+
+**Thresholds and severities checked against public sources.** These verdicts
+change on every run, with or without a render. Each rule's code comment cites
+the page it follows. Scores use scoring model 10; `compare` reads a model-9
+audit as measured differently, not as a regression. The JSON schema stays at
+8: no field changed, and new details (`staticCheck`, `optedOutCount`) sit
+inside existing rules' `details`:
+
+- **`core-title-length` is advisory and counts words, not characters.** A
+  title of one or two words warns (MDN's `<title>` guidance); there is no 30-
+  or 60-character bound, because Google sets no length and cuts a title to
+  the screen's width, which `content-title-pixel-width` estimates. Words are
+  counted in any script, approximately: symbols are not words, and a
+  one-character Japanese particle such as `の` is not counted. A missing
+  or empty title is not measured (`not-applicable`): `core-title-present`
+  fails it, so the length rule no longer fails it as well.
+- **`core-description-length` is advisory and has no minimum by default.**
+  Google sets no length and its own good examples are 80 and 108 characters,
+  so the 120-character floor is gone (`min_length` defaults to 0); over 160
+  still warns, as a hint. A missing or empty description is not measured:
+  `core-description-present` fails it. `seomator init --preset blog` no
+  longer writes `min_length = 120, max_length = 160`; a `seomator.toml` that
+  sets them keeps that range.
+- **`content-duplicate-description` judges uniqueness only.** On a crawl it
+  also warned on a unique description under 50 characters, a number with no
+  source; that page now passes. Its pass no longer carries
+  `isOptimalLength` (120 to 160 characters), and its advice names no length.
+  A missing description still fails it.
+- **Time to first byte has one source, web.dev: 800 ms or less is good, over
+  1800 ms is poor.** `perf-response-time` used 500/1000 ms: it now passes up
+  to 800 ms, warns to 1800 ms and fails past it, and says the time is one
+  sample from the audit's network. When a render measured TTFB,
+  `perf-response-time` is not measured (`not-applicable`) and `cwv-ttfb`
+  scores it, so a slow server costs points once; a `fail_ci` gate on
+  `perf-response-time` then passes, so gate `cwv-ttfb` on render runs.
+  `cwv-ttfb` passes exactly 800 ms, and its weight drops from 15 to 7: it is
+  not a Core Web Vital, and `cwv-lcp` already counts what it delays.
+- **`perf-asset-cache-policy` asks for 30 days, not 1 hour** (render runs
+  only), the bar in Chrome's cache-lifetime guidance. A file sent with
+  `no-cache`, `no-store`, `must-revalidate` or `private` has opted out on
+  purpose and is no longer listed, and audio and video files are judged too.
+  Sites caching for an hour to a month now warn; sites that revalidate on
+  purpose stop warning. The `short-cache` flag in `extras.resources` follows
+  the same rule.
+- **Inline JavaScript and CSS size are advisory hints.** No public source
+  gives a limit for inline code, and the search harm of a heavy HTML file is
+  `htmlval-size-limit`'s. `perf-js-file-size` is advisory. Inline CSS leaves
+  `perf-css-file-size`, which now counts external stylesheets only (more
+  than 3 warns, more than 6 fails) and is named "External Stylesheet Count";
+  the new advisory rule `perf-inline-css-size` reports inline CSS, counted in
+  bytes rather than characters. A page with over 100 KB of inline CSS no
+  longer fails a scored rule.
+- **`security-hsts` is not measured on a page served over HTTP**
+  (`not-applicable`), where it warned: browsers ignore the header there, and
+  `security-https` already reports the page. HTTPS pages are judged as
+  before.
+- **`security-x-content-type-options` is advisory.** A missing `nosniff`
+  still fails and is listed, but moves no score: its harm needs files served
+  with the wrong MIME type, which one page cannot show, and Lighthouse has
+  no audit for it. A `fail_ci` gate on it still trips on a failure.
+- **`security-x-frame-options` is advisory, and `frame-ancestors *` no
+  longer passes.** Clickjacking harms pages with actions a framed click
+  could trigger, which one page does not show, and Lighthouse weighs its
+  clickjacking audit 0. The rule now reads the `frame-ancestors` sources: `*`,
+  a wildcard host such as `https://*`, or a bare scheme such as `https:` lets
+  any site frame the page and fails, even next to `X-Frame-Options`, which
+  browsers ignore when `frame-ancestors` is set. For the same reason a
+  `frame-ancestors` that restricts framing passes, whatever
+  `X-Frame-Options` says.
+- **`links-onclick` passes an `<a>` whose `href` a crawler can follow,**
+  whatever its `onclick` does: Google lists that exact pattern as a link it
+  can parse. An `<a>` with no `href`, an empty one, `#` or `javascript:`,
+  and a `span`, `div` or `button` that navigates by `onclick`, still fail.
+- **`security-external-links` is advisory.** Browsers apply `noopener` to
+  `target="_blank"` links on their own (WHATWG HTML; Chrome 88, Firefox 79,
+  Safari 12.1), so a missing `rel="noopener"` is listed for older browsers
+  and moves no score.
+- **`redirect-meta-refresh` severities are reversed.** An instant redirect
+  (delay 0 with a URL) now warns, where it failed: Google treats it as a
+  permanent redirect, though a server-side one is preferred. A redirect
+  after a delay now fails, where it warned: Google treats it as temporary,
+  and WCAG lists a timed redirect as a Level A failure (F40). A refresh with
+  no URL reloads the page and fails (F41). Past 72,000 seconds (20 hours)
+  neither failure applies, as in WCAG's test procedures and axe-core: such a
+  reload passes and such a redirect warns. `http-equiv` is matched in any
+  letter case, so `Refresh` is no longer missed, and `content` is read as
+  browsers read it, skipping only ASCII whitespace. `redirect-http-refresh`
+  judges a `Refresh` response header the same way, where it failed every
+  one: browsers run the same refresh steps on it (WHATWG HTML), and Google
+  reads it as the same redirect.
+- **A page with no Open Graph tags gets one finding.** `social-og-title`
+  fails with "No Open Graph tags in `<head>`", and `social-og-description`,
+  `social-og-image` and `social-og-url` are not measured (`not-applicable`),
+  where all four failed. `social-og-url-canonical` is not measured when
+  either `og:url` or the canonical is missing, where it failed or warned:
+  `social-og-url` and `core-canonical-present` report those. On a page that
+  has a block, a missing `og:description` warns instead of failing, since
+  The Open Graph protocol lists it as optional.
+- **On a render that ran axe-core, 16 more accessibility rules score axe's
+  verdict** (render runs only), as `a11y-color-contrast` and
+  `a11y-touch-targets` already did: their HTML check tests the same thing as
+  their axe rules, and axe reads the page users get. A serious or critical
+  violation fails, any other warns, none passes; the HTML check's verdict
+  stays in `details.staticCheck`, with `details.staticAgrees`. The rules are
+  `a11y-accesskey-unique`, `-aria-hidden-focusable`, `-aria-required`,
+  `-aria-valid`, `-empty-heading`, `-heading-order`, `-iframe-title`,
+  `-input-image-alt`, `-label-name-mismatch`, `-object-alt`,
+  `-presentation-role-conflict`, `-svg-img-alt`, `-valid-lang-element`,
+  `-xml-lang-mismatch`, `-zoom-disabled` and `-tabindex-positive`. Their axe
+  violations no longer also show in the `a11y-axe-*` groups, so a group's
+  `disable_axe_rules` exception for one of them no longer applies: set it on
+  the rule instead (`[rule_options."a11y-heading-order"] disable_axe_rules =
+  ["heading-order"]`), which then answers from its HTML check if it owns no
+  other axe rule. Rules whose HTML check covers more than their axe rules,
+  the images, title, h1, lang and meta refresh rules, and
+  `a11y-form-multiple-labels` and `a11y-identical-links-purpose` (whose axe
+  rules only ever ask for a manual review) keep their own verdict.
+- **The rules this release makes advisory are notes for good:**
+  `core-title-length`, `core-description-length`, `perf-js-file-size`,
+  `perf-inline-css-size`, `security-x-content-type-options`,
+  `security-x-frame-options` and `security-external-links`. `explain`, the
+  dashboard and the desktop app say they are never counted in the score,
+  not that they are "not counted yet", which is the wording of a new check
+  waiting to be promoted.
 
 - **Measured on 8 recorded sites with renders, 80 pages, against 11.0.** The sites were
   WordPress, Shopify, Next.js and documentation sites, plus Arabic, Japanese

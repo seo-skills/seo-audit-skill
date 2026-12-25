@@ -9,8 +9,23 @@ import type { AssetInfo, ResourceLedger, ResourceTypeTotals } from '../types.js'
 /** Files a site serves that rarely change between deploys */
 export const STATIC_TYPES = new Set(['stylesheet', 'script', 'image', 'font']);
 
-/** A static file should be reusable from cache for at least an hour */
-export const MIN_CACHE_LIFETIME_SECONDS = 3600;
+/**
+ * Files whose cache lifetime is judged: the static files, plus audio and
+ * video. Chrome's cache insight covers fonts, images, media, scripts and
+ * stylesheets (Chrome DevTools, `front_end/models/trace/insights/Cache.ts`).
+ */
+export const CACHEABLE_TYPES = new Set([...STATIC_TYPES, 'media']);
+
+/**
+ * A static file should be reusable from cache for at least 30 days. Chrome
+ * for Developers, "Use efficient cache lifetimes"
+ * (https://developer.chrome.com/docs/performance/insights/cache): "All
+ * cacheable subresource requests should have a cache lifetime of at least
+ * 30 days (2592000 seconds)." web.dev ("Prevent unnecessary network requests
+ * with the HTTP Cache", https://web.dev/articles/http-cache) and MDN ("HTTP
+ * caching") go further for versioned files: `max-age=31536000`, a year.
+ */
+export const MIN_CACHE_LIFETIME_SECONDS = 30 * 24 * 60 * 60;
 
 /** Text files smaller than this gain little from compression */
 export const MIN_COMPRESSIBLE_BYTES = 2048;
@@ -140,11 +155,38 @@ export function cacheLifetimeSeconds(asset: AssetInfo, now: number = Date.now())
 }
 
 /**
+ * Whether the response opts out of long caching on purpose, by `no-cache`,
+ * `no-store`, `must-revalidate` or `private`. The Chrome page above exempts
+ * responses whose headers "explicitly exclude it from caching (for example:
+ * no-cache, must-revalidate, no-store)", and its code skips `private` too;
+ * web.dev recommends `no-cache` for files that must be revalidated before
+ * every use. Such a file is a choice, not a missing lifetime.
+ */
+export function optsOutOfLongCaching(asset: AssetInfo): boolean {
+  const cacheControl = asset.headers['cache-control'] ?? '';
+  return ['no-cache', 'no-store', 'must-revalidate', 'private'].some((name) => hasDirective(cacheControl, name));
+}
+
+/**
+ * Whether a successful static or media file can be reused from cache for
+ * less than 30 days without saying it means to: what perf-asset-cache-policy
+ * reports.
+ */
+export function hasShortCacheLifetime(asset: AssetInfo, now?: number): boolean {
+  return (
+    isSuccess(asset) &&
+    CACHEABLE_TYPES.has(asset.resourceType) &&
+    !optsOutOfLongCaching(asset) &&
+    cacheLifetimeSeconds(asset, now) < MIN_CACHE_LIFETIME_SECONDS
+  );
+}
+
+/**
  * Whether a CDN or proxy is told not to keep the response although the
  * browser may: `Cache-Control: private` in its plain form (RFC 9111
  * §5.2.2.7). The qualified form (`private="Set-Cookie"`) keeps only the
  * named fields out of shared caches, and with `no-store` nobody may keep
- * the response at all, which perf-asset-cache-policy reports instead.
+ * the response at all, a deliberate choice (see `optsOutOfLongCaching`).
  */
 export function isPrivateCache(asset: AssetInfo): boolean {
   const cacheControl = asset.headers['cache-control'] ?? '';
@@ -294,9 +336,7 @@ export function resourceFlags(asset: AssetInfo, page: FlagPage, now?: number): R
     if (isTextAsset(asset) && !isCompressed(asset) && size !== null && size > MIN_COMPRESSIBLE_BYTES) {
       flags.push('uncompressed');
     }
-    if (STATIC_TYPES.has(asset.resourceType)) {
-      if (cacheLifetimeSeconds(asset, now) < MIN_CACHE_LIFETIME_SECONDS) flags.push('short-cache');
-    }
+    if (hasShortCacheLifetime(asset, now)) flags.push('short-cache');
   }
   if (isOwnPrivateStaticFile(page.url, asset)) flags.push('private-cache');
   // One of the files perf-http2 counted against an origin it reports

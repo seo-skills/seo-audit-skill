@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail } from '../define-rule.js';
+import { baseUrlOf } from '../../crawler/url-filter.js';
 
 /**
  * Patterns in onclick attribute values that indicate client-side navigation.
@@ -22,12 +23,37 @@ function containsNavigation(onclick: string): boolean {
 }
 
 /**
+ * Whether an href leads somewhere a crawler can follow: an http(s) URL once
+ * resolved against the page, other than a bare `#fragment` of the page
+ * itself. Empty, `javascript:` and fragment-only hrefs leave the onclick
+ * handler as the only way to the target.
+ */
+function hasCrawlableHref(href: string | undefined, base: string): boolean {
+  const value = href?.trim();
+  if (!value || value.startsWith('#')) return false;
+  try {
+    const { protocol } = new URL(value, base);
+    return protocol === 'http:' || protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Rule: Check for onclick-based navigation instead of proper href links
  *
  * Using onclick handlers on anchor tags or other elements for page navigation
  * makes those links invisible to search engine crawlers. Crawlers rely on
  * standard href attributes to discover pages. onclick-only navigation results
  * in orphaned pages that cannot be indexed.
+ *
+ * An `<a>` whose href a crawler can follow is fine whatever its onclick does.
+ * Google, "Link best practices for Google"
+ * (https://developers.google.com/search/docs/crawling-indexing/links-crawlable):
+ * "Google can only crawl your link if it's an <a> HTML element ... with an
+ * href attribute", and it lists `<a href="/products/category/shoes"
+ * onclick="javascript:goTo('shoes')">` as one Google can parse. Lighthouse's
+ * `crawlable-anchors` audit likewise flags anchors without a usable href.
  */
 export const onclickRule = defineRule({
   id: 'links-onclick',
@@ -37,13 +63,15 @@ export const onclickRule = defineRule({
   weight: 5,
   run: (context: AuditContext) => {
     const { $ } = context;
+    const base = baseUrlOf(context);
     const found: Array<{ element: string; onclick: string; text: string }> = [];
 
-    // Check <a> elements with onclick containing navigation patterns
+    // Check <a> elements with onclick containing navigation patterns, unless
+    // a crawler can follow their href anyway
     $('a[onclick]').each((_i, el) => {
       const node = $(el);
       const onclick = node.attr('onclick') || '';
-      if (containsNavigation(onclick)) {
+      if (containsNavigation(onclick) && !hasCrawlableHref(node.attr('href'), base)) {
         found.push({
           element: 'a',
           onclick: onclick.slice(0, 100),

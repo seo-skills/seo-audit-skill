@@ -9,6 +9,8 @@ import { createTestContext } from '../test-context.js';
 import { png } from './image-fixtures.js';
 import { ogTitleRule } from './og-title.js';
 import { ogImageRule } from './og-image.js';
+import { ogDescriptionRule } from './og-description.js';
+import { ogUrlRule } from './og-url.js';
 import { twitterCardRule } from './twitter-card.js';
 import { socialMetaMultipleRule } from './meta-multiple.js';
 import { tagsInBodyRule } from './tags-in-body.js';
@@ -101,15 +103,23 @@ describe('Social Rules', () => {
       expect(result.details?.match).toBe(false);
     });
 
-    it('should fail when og:url is missing but canonical exists', async () => {
+    it('is not applicable when og:url is missing: social-og-url reports that', async () => {
       const context = createContext(`
         <html><head>
           <link rel="canonical" href="https://example.com/page">
         </head></html>
       `);
       const result = await ogUrlCanonicalRule.run(context);
-      expect(result.status).toBe('fail');
+      expect(result.status).toBe('not-measured');
+      expect(result.reason).toBe('not-applicable');
       expect(result.details?.hasOgUrl).toBe(false);
+    });
+
+    it('is not applicable when the canonical is missing: core-canonical-present reports that', async () => {
+      const context = createContext('<html><head><meta property="og:url" content="https://example.com/page"></head></html>');
+      const result = await ogUrlCanonicalRule.run(context);
+      expect(result.status).toBe('not-measured');
+      expect(result.reason).toBe('not-applicable');
     });
 
     it('resolves a relative canonical against the page before comparing', async () => {
@@ -131,14 +141,16 @@ describe('Social Rules', () => {
         'https://example.com/p'
       );
       const result = await ogUrlCanonicalRule.run(context);
-      expect(result.status).toBe('fail');
+      // A tag in <body> is missing, and a missing og:url is social-og-url's finding
+      expect(result.status).toBe('not-measured');
       expect(result.details?.hasOgUrl).toBe(false);
     });
 
-    it('should warn when neither og:url nor canonical exists', async () => {
+    it('is not applicable when neither og:url nor a canonical exists', async () => {
       const context = createContext('<html><head></head></html>');
       const result = await ogUrlCanonicalRule.run(context);
-      expect(result.status).toBe('warn');
+      expect(result.status).toBe('not-measured');
+      expect(result.reason).toBe('not-applicable');
     });
   });
 
@@ -297,13 +309,18 @@ describe('share tags count only when written in <head>', () => {
 
   it.each([
     ['social-og-title', ogTitleRule],
-    ['social-og-image', ogImageRule],
     ['social-twitter-card', twitterCardRule],
   ])('%s passes tags in <head> and fails tags written only in <body>', async (_id, rule) => {
     expect((await rule.run(inHead())).status).toBe('pass');
     const body = await rule.run(inBody());
     expect(body.status).toBe('fail');
     expect(body.message).toContain('one is written in <body>');
+  });
+
+  it('social-og-image passes a tag in <head>, and leaves a block written only in <body> to social-og-title', async () => {
+    expect((await ogImageRule.run(inHead())).status).toBe('pass');
+    const body = await ogImageRule.run(inBody());
+    expect(body).toMatchObject({ status: 'not-measured', reason: 'not-applicable' });
   });
 
   it.each([
@@ -408,5 +425,37 @@ describe('a share tag written in <body> is scored once', () => {
     const result = await metaInBodyRule.run(context);
     expect(result.status).toBe('fail');
     expect((result.details?.issues as Array<{ tag: string }>).map((issue) => issue.tag)).toEqual(['<meta name="description">']);
+  });
+});
+
+describe('a page with no Open Graph tags gets one finding', () => {
+  const none = () => createContext('<html><head><title>T</title><link rel="canonical" href="https://example.com/"></head><body></body></html>');
+  const partial = () =>
+    createContext('<html><head><title>T</title><meta property="og:title" content="T"></head><body></body></html>');
+
+  it('social-og-title fails and says the block is missing', async () => {
+    const result = await ogTitleRule.run(none());
+    expect(result.status).toBe('fail');
+    expect(result.message).toContain('No Open Graph tags');
+  });
+
+  it.each([
+    ['social-og-description', ogDescriptionRule],
+    ['social-og-image', ogImageRule],
+    ['social-og-url', ogUrlRule],
+    ['social-og-url-canonical', ogUrlCanonicalRule],
+  ])('%s is not applicable', async (_id, rule) => {
+    expect(await rule.run(none())).toMatchObject({ status: 'not-measured', reason: 'not-applicable' });
+  });
+
+  it('on a page with a block, a missing og:description warns (optional on ogp.me) and og:image still fails', async () => {
+    expect((await ogDescriptionRule.run(partial())).status).toBe('warn');
+    expect((await ogImageRule.run(partial())).status).toBe('fail');
+    expect((await ogUrlRule.run(partial())).status).toBe('fail');
+  });
+
+  it('counts a block declared with name= as a block', async () => {
+    const named = createContext('<html><head><meta name="og:title" content="T"></head><body></body></html>');
+    expect((await ogImageRule.run(named)).status).toBe('fail');
   });
 });

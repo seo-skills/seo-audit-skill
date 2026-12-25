@@ -15,6 +15,9 @@ import { previewDirectivesRule } from './preview-directives.js';
 import { createTestContext } from '../test-context.js';
 import { canonicalLoopRule } from './canonical-loop.js';
 import { canonicalConflictingRule } from './canonical-conflicting.js';
+import { titleLengthRule } from './title-length.js';
+import { descriptionLengthRule } from './description-length.js';
+import { getPresetConfig } from '../../config/writer.js';
 
 /**
  * Create a mock AuditContext for testing
@@ -703,5 +706,110 @@ describe('core-preview-directives (advisory)', () => {
     expect(result.status).toBe('not-measured');
     expect(result.reason).toBe('not-applicable');
     expect(previewDirectivesRule.advisory).toBe(true);
+  });
+});
+
+describe('core-title-length (advisory, words not characters)', () => {
+  const page = (title: string | null) =>
+    createTestContext(`<html><head>${title === null ? '' : `<title>${title}</title>`}</head><body></body></html>`);
+
+  it('is advisory: the title length moves no score', () => {
+    expect(titleLengthRule.advisory).toBe(true);
+  });
+
+  it('leaves a missing or empty title to core-title-present', async () => {
+    for (const title of [null, '', '   ']) {
+      const result = await titleLengthRule.run(page(title));
+      expect(result.status).toBe('not-measured');
+      expect(result.reason).toBe('not-applicable');
+    }
+  });
+
+  it('warns on a title of one or two words', async () => {
+    for (const title of ['Home', 'About Us']) {
+      const result = await titleLengthRule.run(page(title));
+      expect(result.status).toBe('warn');
+      expect(result.details?.words).toBe(title.split(' ').length);
+    }
+  });
+
+  it('passes a short title of three words, which a 30-character floor warned on', async () => {
+    const result = await titleLengthRule.run(page('Acme Widget Pricing'));
+    expect(result.status).toBe('pass');
+    expect(result.details?.length).toBeLessThan(30);
+  });
+
+  it('passes a long title: truncation is content-title-pixel-width\'s finding', async () => {
+    const title = 'Industrial Widgets for Assembly Lines, Tested to Tolerance and Shipped On Time — Acme Supply';
+    expect(title.length).toBeGreaterThan(60);
+    const result = await titleLengthRule.run(page(title));
+    expect(result.status).toBe('pass');
+  });
+
+  it('counts words in scripts written without spaces', async () => {
+    const result = await titleLengthRule.run(page('東京の天気予報'));
+    expect(result.status).toBe('pass');
+    expect(result.details?.words).toBeGreaterThan(2);
+  });
+
+  it('does not count a Japanese particle as a word', async () => {
+    // Tokyo's weather: 東京, 天気 and 予報, without の
+    expect((await titleLengthRule.run(page('東京の天気予報'))).details?.words).toBe(3);
+    // "Company overview", written with a particle: two words
+    const result = await titleLengthRule.run(page('会社の概要'));
+    expect(result.details?.words).toBe(2);
+    expect(result.status).toBe('warn');
+  });
+
+  it('counts the words on either side of a colon', async () => {
+    const result = await titleLengthRule.run(page('Wikipedia:Contents — Wikipedia'));
+    expect(result.details?.words).toBe(3);
+    expect(result.status).toBe('pass');
+  });
+});
+
+describe('core-description-length (advisory, no default floor)', () => {
+  const page = (description: string | null) =>
+    createTestContext(
+      `<html><head>${description === null ? '' : `<meta name="description" content="${description}">`}</head><body></body></html>`
+    );
+  // Google's own "good" snippet examples include descriptions of 80 and 108 characters
+  const short = 'Learn about the Mechanical Pencil: how it works, its history and where to buy one.';
+
+  it('is advisory: the description length moves no score', () => {
+    expect(descriptionLengthRule.advisory).toBe(true);
+  });
+
+  it('leaves a missing or empty description to core-description-present', async () => {
+    for (const description of [null, '', '  ']) {
+      const result = await descriptionLengthRule.run(page(description));
+      expect(result.status).toBe('not-measured');
+      expect(result.reason).toBe('not-applicable');
+    }
+  });
+
+  it('passes a short description by default: there is no 120-character floor', async () => {
+    expect(short.length).toBeLessThan(120);
+    const result = await descriptionLengthRule.run(page(short));
+    expect(result.status).toBe('pass');
+  });
+
+  it('warns past 160 characters', async () => {
+    const result = await descriptionLengthRule.run(page('x'.repeat(161)));
+    expect(result.status).toBe('warn');
+    expect(result.message).toContain('over 160');
+  });
+
+  it('keeps a configured minimum and maximum working', async () => {
+    const options = { min_length: 120, max_length: 160 };
+    const under = await descriptionLengthRule.run(page(short), options);
+    expect(under.status).toBe('warn');
+    expect(under.message).toContain('configured minimum of 120');
+    const inside = await descriptionLengthRule.run(page('y'.repeat(130)), options);
+    expect(inside.status).toBe('pass');
+  });
+
+  it('is no longer pinned to 120-160 by the blog preset', () => {
+    expect(getPresetConfig('blog').rule_options).toBeUndefined();
   });
 });

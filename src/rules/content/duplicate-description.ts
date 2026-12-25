@@ -15,6 +15,10 @@ import {
  * engine would index. Every page in a duplicate group is flagged, whatever
  * order the pages are scored in. Duplicate descriptions reduce click-through
  * because search results cannot tell the pages apart.
+ *
+ * Length is not judged here: Google sets no length for a description, and
+ * core-description-length reports one past 160 characters as an advisory
+ * hint, so a short unique description passes.
  */
 export const duplicateDescriptionRule = defineRule({
   id: 'content-duplicate-description',
@@ -33,7 +37,7 @@ export const duplicateDescriptionRule = defineRule({
         description: null,
         url,
         impact: 'Missing meta description reduces control over how the page appears in search results',
-        recommendation: 'Add a unique, compelling meta description between 120-160 characters',
+        recommendation: 'Add a meta description that summarizes this page and differs from the other pages',
       });
     }
 
@@ -57,13 +61,12 @@ export const duplicateDescriptionRule = defineRule({
     }
 
     const others = duplicatesOf(context.site, url, 'description', eligibility) ?? [];
-    const tooShort = description.length < 50;
 
     if (others.length > 0) {
       const listed = listedUrls(others);
       return warn(
         'content-duplicate-description',
-        `Duplicate description found on ${others.length + 1} pages${tooShort ? ' (also too short)' : ''}`,
+        `Duplicate description found on ${others.length + 1} pages`,
         {
           description,
           length: description.length,
@@ -77,20 +80,10 @@ export const duplicateDescriptionRule = defineRule({
       );
     }
 
-    if (tooShort) {
-      return warn('content-duplicate-description', 'Meta description is too short', {
-        description,
-        length: description.length,
-        url,
-        recommendation: 'Expand description to 120-160 characters for optimal display in search results',
-      });
-    }
-
     return pass('content-duplicate-description', 'Meta description is unique', {
       description,
       length: description.length,
       url,
-      isOptimalLength: description.length >= 120 && description.length <= 160,
     });
   },
 });

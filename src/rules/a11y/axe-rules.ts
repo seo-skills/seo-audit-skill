@@ -3,11 +3,12 @@ import { defineRule, pass, warn, fail, notMeasured, readRuleOptions } from '../d
 import type { AxeResult, AxeViolation } from '../../render/axe.js';
 
 /**
- * axe rules a static SEOmator rule also answers. The static rule keeps its
- * own verdict, read from the HTML; two of them use axe's verdict when a render
- * ran (see `axeVerdict` and `AXE_VERDICT_IDS`). The grouped rules report the
- * others' rendered violations too, at most as a warning, because a problem a
- * script put in the page never reaches the static rule.
+ * axe rules a static SEOmator rule also answers. Accessibility rules whose
+ * HTML check tests the same thing as their axe ids score axe's verdict when a
+ * render ran axe (see `withAxeVerdict`, `axeVerdict` and `AXE_VERDICT_IDS`);
+ * the rest keep their own verdict, read from the HTML. The grouped rules
+ * report those others' rendered violations too, at most as a warning,
+ * because a problem a script put in the page never reaches the static rule.
  */
 export const AXE_STATIC_EQUIVALENTS: Record<string, string> = {
   accesskeys: 'a11y-accesskey-unique',
@@ -78,8 +79,64 @@ const GROUPS: Array<{ key: string; name: string; area: string; ids: string[] }> 
 const GROUPED = new Set(GROUPS.flatMap((g) => g.ids));
 const SERIOUS = new Set(['serious', 'critical']);
 
+/**
+ * Accessibility rules that score axe's verdict on their axe ids when a render
+ * ran axe, with the area their messages name.
+ *
+ * axe-core evaluates the page users get, with computed names, visibility and
+ * focus, and its stated aim is "zero false positives" (axe-core README); a
+ * check of the HTML source guesses. Lighthouse scores these same axe ids
+ * directly. So where the HTML check tests exactly what its axe ids test, a
+ * rendered page gets axe's answer, and the HTML check's answer stays in the
+ * details with whether the two agreed. A rule whose HTML check covers more
+ * than its axe ids (html as well as body, buttons as well as links, a
+ * transcript as well as captions, a skip link where axe accepts any way to
+ * bypass, duplicate ids axe no longer checks) keeps its own verdict: taking
+ * axe's would drop what only it tests. Rules outside accessibility that own
+ * an axe id (images, title, h1, lang, meta refresh) judge a search harm and
+ * keep theirs too. a11y-color-contrast and a11y-touch-targets read axe
+ * through `axeVerdict` themselves.
+ *
+ * Every axe id listed here must be one axe can report as a violation, since
+ * the probe keeps violations only. `form-field-multiple-labels` and
+ * `identical-links-same-purpose` are not: axe-core reports two visible
+ * labels, and same-text links to different pages, as "needs review" and
+ * never as violations, so taking axe's verdict would pass every page.
+ * a11y-form-multiple-labels and a11y-identical-links-purpose keep their HTML
+ * check.
+ */
+const AXE_VERDICT_AREAS: Record<string, string> = {
+  'a11y-accesskey-unique': 'accesskey',
+  'a11y-aria-hidden-focusable': 'aria-hidden focus',
+  'a11y-aria-required': 'required ARIA parent and child',
+  'a11y-aria-valid': 'ARIA role and attribute name',
+  'a11y-empty-heading': 'empty heading',
+  'a11y-heading-order': 'heading order',
+  'a11y-iframe-title': 'frame title',
+  'a11y-input-image-alt': 'image button name',
+  'a11y-label-name-mismatch': 'label and name mismatch',
+  'a11y-object-alt': 'object text alternative',
+  'a11y-presentation-role-conflict': 'presentation role',
+  'a11y-svg-img-alt': 'SVG image name',
+  'a11y-valid-lang-element': 'lang attribute',
+  'a11y-xml-lang-mismatch': 'lang and xml:lang',
+  'a11y-zoom-disabled': 'zoom',
+  'a11y-tabindex-positive': 'tabindex',
+};
+
+/** The axe ids a static rule owns */
+function axeIdsOf(ruleId: string): string[] {
+  return Object.entries(AXE_STATIC_EQUIVALENTS)
+    .filter(([, owner]) => owner === ruleId)
+    .map(([axeId]) => axeId);
+}
+
 /** axe ids whose static rule reports axe's own verdict when a render ran */
-const AXE_VERDICT_IDS = new Set(['color-contrast', 'target-size']);
+export const AXE_VERDICT_IDS: ReadonlySet<string> = new Set([
+  'color-contrast',
+  'target-size',
+  ...Object.keys(AXE_VERDICT_AREAS).flatMap(axeIdsOf),
+]);
 
 /**
  * The group that shows each statically covered axe id's rendered
@@ -186,6 +243,52 @@ export function axeVerdict(context: AuditContext, ruleId: string, axeId: string,
   const axe = axeResult(context);
   if (!axe) return null;
   return fromViolations(ruleId, axe.version, area, axe.violations.filter((v) => v.id === axeId));
+}
+
+/**
+ * Wrap an accessibility rule so that, when a render ran axe, it scores axe's
+ * verdict on the axe ids it owns (any serious or critical violation fails,
+ * others warn) and keeps its own HTML check in `details.staticCheck`, with
+ * `details.staticAgrees`. Without axe it answers from the HTML, as before.
+ *
+ * Its `disable_axe_rules` option leaves known exceptions out of axe's
+ * verdict, as the grouped rules' option of the same name does there; with
+ * every axe id it owns left out, it answers from the HTML.
+ */
+export function withAxeVerdict(rule: AuditRule): AuditRule {
+  const area = AXE_VERDICT_AREAS[rule.id];
+  const ids = axeIdsOf(rule.id);
+  if (!area || ids.length === 0) throw new Error(`${rule.id} does not take axe's verdict`);
+  const wrapped: AuditRule = {
+    ...rule,
+    options: {
+      ...rule.options,
+      disable_axe_rules: {
+        type: 'string[]',
+        default: [],
+        description: `axe rule ids (${ids.join(', ')}) to leave out of axe's verdict, for known exceptions; with all of them left out, the HTML check decides`,
+      },
+    },
+    run: async (context: AuditContext, options?: RuleOptionValues) => {
+      const axe = axeResult(context);
+      const disabled = new Set(readRuleOptions(wrapped, options).disable_axe_rules as string[]);
+      const judged = ids.filter((id) => !disabled.has(id));
+      if (!axe || judged.length === 0) return rule.run(context, options);
+      let staticCheck: { status: RuleResult['status']; message: string };
+      try {
+        const own = await rule.run(context, options);
+        staticCheck = { status: own.status, message: own.message };
+      } catch (error) {
+        staticCheck = { status: 'not-measured', message: `The HTML check failed to run: ${error instanceof Error ? error.message : 'Unknown error'}` };
+      }
+      const measured = fromViolations(rule.id, axe.version, area, axe.violations.filter((v) => judged.includes(v.id)));
+      return {
+        ...measured,
+        details: { ...measured.details, staticCheck, staticAgrees: staticCheck.status === measured.status },
+      };
+    },
+  };
+  return wrapped;
 }
 
 function groupRule(group: (typeof GROUPS)[number]): AuditRule {

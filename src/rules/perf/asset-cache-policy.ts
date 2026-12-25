@@ -1,8 +1,17 @@
 import type { AssetInfo, AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
-import { cacheLifetimeSeconds, MIN_CACHE_LIFETIME_SECONDS, STATIC_TYPES } from '../../site/resources.js';
+import {
+  CACHEABLE_TYPES,
+  cacheLifetimeSeconds,
+  hasShortCacheLifetime,
+  MIN_CACHE_LIFETIME_SECONDS,
+  optsOutOfLongCaching,
+} from '../../site/resources.js';
+
+const DAY_SECONDS = 24 * 60 * 60;
 
 const THRESHOLDS = {
+  /** 30 days: Chrome's "Use efficient cache lifetimes" (see MIN_CACHE_LIFETIME_SECONDS) */
   minMaxAgeSeconds: MIN_CACHE_LIFETIME_SECONDS,
   maxListed: 5,
 };
@@ -11,25 +20,26 @@ const THRESHOLDS = {
 function lifetimeLabel(asset: AssetInfo, seconds: number): string {
   if (seconds < 0) return 'no cache lifetime';
   const cacheControl = asset.headers['cache-control'] ?? '';
-  const refusal = cacheControl.match(/no-store|no-cache/i);
-  if (refusal) return refusal[0].toLowerCase();
   if (/max-age/i.test(cacheControl)) return `max-age=${seconds}s`;
   return `expires after ${seconds}s`;
 }
 
 /**
- * Stylesheets, scripts, images, and fonts rarely change between deploys, so
- * they should be reusable from cache for at least one hour: a Cache-Control
- * max-age, or an Expires date that far after the response's Date (RFC 9111
- * §4.2.1). Assets without one are re-downloaded on every repeat visit. Only assets observed
- * during a rendered page load can be checked, so the rule is not measured
- * without render data.
+ * Stylesheets, scripts, images, fonts and media rarely change between
+ * deploys, so they should be reusable from cache for at least 30 days: a
+ * Cache-Control max-age, or an Expires date that far after the response's
+ * Date (RFC 9111 §4.2.1). A file that states no lifetime is left to the
+ * browser's heuristic, which MDN describes as about a tenth of the time since
+ * Last-Modified, so repeat visits may ask for it again. A file sent with
+ * no-cache, no-store, must-revalidate or private has opted out on purpose and
+ * is not judged. Only assets observed during a rendered page load can be
+ * checked, so the rule is not measured without render data.
  */
 export const assetCachePolicyRule = defineRule({
   id: 'perf-asset-cache-policy',
   name: 'Static Asset Cache Policy',
   description:
-    'Checks that static assets (CSS, JS, images, fonts) can be reused from cache for at least 1 hour (Cache-Control max-age, or Expires)',
+    'Checks that static assets (CSS, JS, images, fonts, media) can be reused from cache for at least 30 days (Cache-Control max-age, or Expires); files that opt out with no-cache, no-store, must-revalidate or private are not judged',
   category: 'perf',
   weight: 6,
   requiresRender: true,
@@ -46,21 +56,23 @@ export const assetCachePolicyRule = defineRule({
     }
 
     const staticAssets = assets.filter(
-      (a) => STATIC_TYPES.has(a.resourceType) && a.statusCode >= 200 && a.statusCode < 300
+      (a) => CACHEABLE_TYPES.has(a.resourceType) && a.statusCode >= 200 && a.statusCode < 300
     );
+    const optedOut = staticAssets.filter(optsOutOfLongCaching);
 
     const offenders = staticAssets
+      .filter((a) => hasShortCacheLifetime(a, now))
       .map((a) => {
         const maxAge = cacheLifetimeSeconds(a, now);
         return { url: a.url, maxAge, label: lifetimeLabel(a, maxAge) };
       })
-      .filter((a) => a.maxAge < THRESHOLDS.minMaxAgeSeconds)
       // Worst first: no lifetime at all, then the shortest
       .sort((a, b) => a.maxAge - b.maxAge);
 
     const details: Record<string, unknown> = {
       staticAssetCount: staticAssets.length,
       uncachedCount: offenders.length,
+      optedOutCount: optedOut.length,
       thresholds: THRESHOLDS,
     };
 
@@ -68,19 +80,24 @@ export const assetCachePolicyRule = defineRule({
       return pass('perf-asset-cache-policy', 'No static assets observed during render', details);
     }
 
+    const judged = staticAssets.length - optedOut.length;
+    const optedOutNote = optedOut.length > 0 ? `; ${optedOut.length} sent with no-cache, no-store, must-revalidate or private not judged` : '';
+
     if (offenders.length > 0) {
       const listed = offenders.slice(0, THRESHOLDS.maxListed).map((o) => `${o.url} (${o.label})`);
       const suffix = offenders.length > THRESHOLDS.maxListed ? `, and ${offenders.length - THRESHOLDS.maxListed} more` : '';
       return warn(
         'perf-asset-cache-policy',
-        `${offenders.length} of ${staticAssets.length} static asset(s) lack an efficient cache policy: ${listed.join(', ')}${suffix}`,
+        `${offenders.length} of ${judged} static asset(s) can be reused from cache for less than ${THRESHOLDS.minMaxAgeSeconds / DAY_SECONDS} days: ${listed.join(', ')}${suffix}${optedOutNote}`,
         { ...details, offenders: offenders.map((o) => o.url) }
       );
     }
 
     return pass(
       'perf-asset-cache-policy',
-      `All ${staticAssets.length} static asset(s) are cacheable for at least ${THRESHOLDS.minMaxAgeSeconds / 3600}h`,
+      judged === 0
+        ? `All ${staticAssets.length} static asset(s) opt out of long caching (no-cache, no-store, must-revalidate or private)`
+        : `All ${judged} static asset(s) are cacheable for at least ${THRESHOLDS.minMaxAgeSeconds / DAY_SECONDS} days${optedOutNote}`,
       details
     );
   },

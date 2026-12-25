@@ -56,6 +56,7 @@ import { http2Rule } from './http2.js';
 // Page weight
 import { pageWeightRule } from './page-weight.js';
 import { jsFileSizeRule } from './js-file-size.js';
+import { inlineCssSizeRule } from './inline-css-size.js';
 
 // Media
 import { legacyJavascriptRule } from './legacy-javascript.js';
@@ -103,6 +104,7 @@ export {
   // Page weight
   pageWeightRule,
   jsFileSizeRule,
+  inlineCssSizeRule,
   // Media
   videoForAnimationsRule,
   legacyJavascriptRule,
@@ -140,6 +142,7 @@ registerRule(responseTimeRule);
 registerRule(http2Rule);
 registerRule(pageWeightRule);
 registerRule(jsFileSizeRule);
+registerRule(inlineCssSizeRule);
 registerRule(videoForAnimationsRule);
 registerRule(legacyJavascriptRule);
 registerRule(imageEncodingRule);

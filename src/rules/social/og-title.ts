@@ -1,6 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
-import { findOgTag, nameAttributeMessage } from './open-graph.js';
+import { findOgTag, hasOpenGraphTags, nameAttributeMessage } from './open-graph.js';
 import { headTags$, isShareTag, sharedInBody, withHeadBreakNote } from '../htmlval/head-source.js';
 
 /**
@@ -9,6 +9,13 @@ import { headTags$, isShareTag, sharedInBody, withHeadBreakNote } from '../htmlv
  * Only tags written in the head source count (from <head> to </head>): share
  * previews read the head, and a tag written in <body> is reported by
  * social-tags-in-body instead.
+ *
+ * This rule owns a page with no Open Graph tags at all: og:title is the first
+ * of the four properties The Open Graph protocol (https://ogp.me/) requires,
+ * and the missing block is one decision, so the other Open Graph rules are
+ * not applicable there. Without the tags, unfurlers guess the title,
+ * description and image from the page (Meta for Developers, "A Guide to
+ * Sharing for Webmasters").
  */
 const check = defineRule({
   id: 'social-og-title',
@@ -22,11 +29,15 @@ const check = defineRule({
     const tag = findOgTag($, 'og:title');
 
     if (!tag) {
-      return fail(
-        'social-og-title',
-        `No <meta property="og:title"> tag found in <head>${sharedInBody(context, 'og:title') ? '; one is written in <body>, where share previews do not read it' : ''}`,
-        { found: false }
-      );
+      const inBody = sharedInBody(context, 'og:title') ? '; one is written in <body>, where share previews do not read it' : '';
+      if (!hasOpenGraphTags($)) {
+        return fail(
+          'social-og-title',
+          `No Open Graph tags in <head>: share previews will guess the title, description and image${inBody}`,
+          { found: false, openGraphTags: false }
+        );
+      }
+      return fail('social-og-title', `No <meta property="og:title"> tag found in <head>${inBody}`, { found: false });
     }
 
     const content = tag.content;

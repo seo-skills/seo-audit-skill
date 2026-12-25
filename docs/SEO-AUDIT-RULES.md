@@ -2,7 +2,7 @@
 
 > **Type:** Reference
 
-This is the catalog of every check SEOmator runs: **413 rules** across **20 categories**. For each rule it lists the ID, the name reports print, the rule's weight, the result it gives when it finds a problem, and what it checks. Rules that need more than one line also have a details entry below their category table. The rule IDs are the values that `[rules] enable` and `[rules] disable` in `seomator.toml` match.
+This is the catalog of every check SEOmator runs: **414 rules** across **20 categories**. For each rule it lists the ID, the name reports print, the rule's weight, the result it gives when it finds a problem, and what it checks. Rules that need more than one line also have a details entry below their category table. The rule IDs are the values that `[rules] enable` and `[rules] disable` in `seomator.toml` match.
 
 ## How to read this reference
 
@@ -98,9 +98,9 @@ Essential SEO checks for meta tags, canonical URLs, H1 headings, and indexing di
 | Rule ID | Name | Weight | Severity | Description |
 |---------|------|-------:|----------|-------------|
 | `core-title-present` | Title Tag Present | 25 | fail | Checks for a non-empty `<title>`; a `<title>` inside inline SVG does not count |
-| `core-title-length` | Title Tag Length | 1 | warn/fail | Validates title length (30-60 characters) |
+| `core-title-length` | Title Tag Length | 1 (advisory) | warn | Warns on a title of two words or fewer; a missing title is `core-title-present`'s finding, and truncation `content-title-pixel-width`'s |
 | `core-description-present` | Meta Description Present | 15 | fail | Checks for `<meta name="description">` |
-| `core-description-length` | Meta Description Length | 1 | warn | Validates description length (120-160 characters) |
+| `core-description-length` | Meta Description Length | 1 (advisory) | warn | Warns on a description over 160 characters, or under a `min_length` you set; a missing one is `core-description-present`'s finding |
 | `core-canonical-present` | Canonical URL Present | 10 | fail | Checks for `<link rel="canonical">` |
 | `core-canonical-valid` | Canonical URL Valid | 1 | warn/fail | Checks the canonical href is an absolute http(s) URL; a page without a canonical warns |
 | `core-viewport-present` | Viewport Meta Tag Present | 20 | fail | Checks for viewport meta tag |
@@ -131,14 +131,16 @@ Essential SEO checks for meta tags, canonical URLs, H1 headings, and indexing di
 - **Fix:** Add `<title>Page Title</title>` in `<head>`
 
 #### core-title-length
-- **Optimal:** 30-60 characters. Too short is vague; too long gets truncated in SERPs.
+- **What it checks:** The title's words, in any script (Japanese, Chinese and Thai titles are split into words without spaces), counted approximately: symbols are not words (`C++` counts as `C`), a hyphen splits a word (`e-commerce` is two), and a one-character Japanese particle such as `の` is not counted, though a longer one such as `から` is. One or two words warns: MDN's `<title>` guidance says to avoid one- or two-word titles, and Google's title-link guidance names vague titles such as "Home". There is no character range. Google sets no limit on a title's length and cuts the title link to fit the device's width, which `content-title-pixel-width` estimates, so a long title passes here. A missing or empty title is not measured (`not-applicable`): `core-title-present` fails it. Advisory
+- **Fix:** Name the page's topic, not only the site or a section
 
 #### core-description-present
 - **What it checks:** `<meta name="description" content="...">` exists
 - **Fix:** Add a compelling meta description summarizing the page
 
 #### core-description-length
-- **Optimal:** 120-160 characters. Shorter is incomplete; longer gets truncated.
+- **What it checks:** The meta description's length in characters. Over 160 warns, since search results may cut it; Google sets no limit and cuts by the device's width, which `content-description-pixel-width` estimates. There is no minimum by default: Google's own good examples include 80- and 108-character descriptions. Set `[rule_options."core-description-length"]` `min_length` and `max_length` for a house range; they decide the verdict. A missing or empty description is not measured (`not-applicable`): `core-description-present` fails it. Advisory
+- **Fix:** Summarize the page in a sentence or two and put what matters first
 
 #### core-canonical-present
 - **What it checks:** `<link rel="canonical" href="...">` exists
@@ -233,7 +235,7 @@ Essential SEO checks for meta tags, canonical URLs, H1 headings, and indexing di
 
 <a id="perf"></a>
 
-### Performance (35 rules)
+### Performance (36 rules)
 
 Core Web Vitals measurements and static performance optimization hints.
 
@@ -242,10 +244,10 @@ Core Web Vitals measurements and static performance optimization hints.
 | `cwv-lcp` | Largest Contentful Paint (LCP) | 25 | warn/fail | Largest Contentful Paint: under 2.5s passes, over 4.0s fails. Details name the LCP element, its resource and the four sub-parts (requires render; not measured without --cwv) |
 | `cwv-cls` | Cumulative Layout Shift (CLS) | 25 | warn/fail | Cumulative Layout Shift: under 0.1 passes, over 0.25 fails. Details name the element the largest shift moved (requires render; not measured without --cwv) |
 | `cwv-inp` | Interaction to Next Paint (INP) | 20 | not measured | Interaction to Next Paint. Not scored: an audit has no real user input, and `--cwv --simulate-interaction` gives an indicative value only |
-| `cwv-ttfb` | Time to First Byte (TTFB) | 15 | warn/fail | Time to First Byte: under 800ms passes, over 1800ms fails (requires render; not measured without --cwv) |
+| `cwv-ttfb` | Time to First Byte (TTFB) | 7 | warn/fail | Time to First Byte: 800ms or less passes, over 1800ms fails (requires render; not measured without --cwv) |
 | `cwv-fcp` | First Contentful Paint (FCP) | 15 | warn/fail | First Contentful Paint: under 1.8s passes, over 3.0s fails (requires render; not measured without --cwv) |
 | `perf-dom-size` | DOM Size | 15 | warn/fail | Checks DOM node count, depth, and children |
-| `perf-css-file-size` | CSS File Size | 10 | warn/fail | Checks external CSS count and inline CSS size |
+| `perf-css-file-size` | External Stylesheet Count | 10 | warn/fail | External stylesheets the page loads: more than 3 warns, more than 6 fails |
 | `perf-font-loading` | Font Loading | 15 | warn/fail | Checks font-display, preload, display=swap |
 | `perf-preconnect` | Preconnect Hints | 15 | warn | Checks preconnect to critical third-party origins |
 | `perf-render-blocking` | Render-Blocking Resources | 20 | warn/fail | Checks scripts in head without async/defer |
@@ -263,13 +265,14 @@ Core Web Vitals measurements and static performance optimization hints.
 | `perf-download-weight` | Download Size | 3 (advisory) | warn | Needs `--cwv` (CLI and web; not the desktop app). Warns when the page downloads over 4,000 KiB in all, or when the page or one of its scripts or stylesheets is over 2 MB decoded (Googlebot reads the first 2 MB of each file); files loaded by a web worker or in a frame from another site are not counted, and a counted file whose decoded size was not reported leaves it not measured |
 | `perf-private-static-cache` | Shared Caching of Static Files | 3 (advisory) | warn | Needs `--cwv` (CLI and web; not the desktop app). Warns when the site's own stylesheets, scripts, images or fonts are sent with `Cache-Control: private`, which no CDN or proxy may store; other sites' files and responses also sent `no-store` are left out |
 | `perf-preconnect-unused` | Unused Preconnect Hints | 3 (advisory) | warn | Needs `--cwv` (CLI and web; not the desktop app). Warns when a `rel=preconnect` hint names an origin the render never requested |
-| `perf-asset-cache-policy` | Static Asset Cache Policy | 6 | warn | Per-asset check: static CSS/JS/image/font responses can be reused from cache for at least 1 hour, by `Cache-Control` max-age or else `Expires` minus `Date` (requires render; not measured without --cwv) |
+| `perf-asset-cache-policy` | Static Asset Cache Policy | 6 | warn | Per-asset check: static CSS/JS/image/font/media responses can be reused from cache for at least 30 days, by `Cache-Control` max-age or else `Expires` minus `Date`; files sent with `no-cache`, `no-store`, `must-revalidate` or `private` are not judged (requires render; not measured without --cwv) |
 | `perf-asset-compression` | Text Asset Compression | 6 | warn | Per-asset check: text-based assets over 2KB (decoded size from the render, else content-length) are served with gzip/Brotli (requires render; not measured without --cwv) |
 | `perf-image-encoding` | Efficient Image Encoding | 6 | warn/fail | Per-asset check: images transferred over 100KB (warn) or served in legacy BMP/TIFF formats (fail) (requires render; not measured without --cwv) |
-| `perf-response-time` | Response Time | 7 | warn/fail | Measures server response time for the page |
+| `perf-response-time` | Response Time | 7 | warn/fail | Time to first byte of the page without a render: 800ms or less passes, over 1800ms fails; not measured when a render measured it (`cwv-ttfb` scores it then) |
 | `perf-http2` | HTTP/2+ Support | 5 | warn | With `--render`, warns when an origin of the site serves 6 or more of the page's own static files over HTTP/1.1 (the desktop app, which reports no protocol, reads the `alt-svc` header instead). Not measured without a render (reason `not-requested`) |
 | `perf-page-weight` | Page Weight | 8 | warn/fail | Size of the HTML document: over 100KB warns, over 300KB fails |
-| `perf-js-file-size` | Inline JS Size | 5 | warn/fail | Total inline JavaScript in `<script>` tags without `src`: over 50KB warns, over 150KB fails |
+| `perf-js-file-size` | Inline JS Size | 5 (advisory) | warn/fail | Total inline JavaScript in `<script>` tags without `src`: over 50KB warns, over 150KB fails |
+| `perf-inline-css-size` | Inline CSS Size | 5 (advisory) | warn/fail | Total CSS in `<style>` elements, in bytes: over 50KB warns, over 100KB fails |
 | `perf-video-for-animations` | Video for Animations | 4 | warn | Warns on any GIF image and suggests `<video>`; it cannot tell whether the GIF is animated |
 | `perf-legacy-javascript` | Legacy JavaScript | 5 | warn | Detects polyfills and transpiler runtimes modern browsers do not need |
 | `perf-duplicate-js` | Duplicate JavaScript Libraries | 4 | warn | A known library is not loaded from more than one script URL |
@@ -282,7 +285,7 @@ Core Web Vitals measurements and static performance optimization hints.
 | LCP | < 2.5s | 2.5-4.0s | > 4.0s |
 | CLS | < 0.1 | 0.1-0.25 | > 0.25 |
 | INP (not scored) | < 200ms | 200-500ms | > 500ms |
-| TTFB | < 800ms | 800-1800ms | > 1800ms |
+| TTFB | ≤ 800ms | 800-1800ms | > 1800ms |
 | FCP | < 1.8s | 1.8-3.0s | > 3.0s |
 
 #### cwv-lcp / cwv-cls / cwv-inp / cwv-ttfb / cwv-fcp
@@ -299,8 +302,9 @@ Core Web Vitals measurements and static performance optimization hints.
 - **Thresholds:** more than 800 nodes warns, more than 1,500 fails; nesting deeper than 32 warns, deeper than 48 fails; an element with more than 60 children warns
 - **Fix:** Remove unused elements, use virtualization for long lists
 
-#### perf-css-file-size / perf-js-file-size
-- **Thresholds:** CSS: more than 3 external stylesheets warns, more than 6 fails; inline CSS over 50KB warns, over 100KB fails. JS: inline JavaScript (scripts without `src`) over 50KB in total warns, over 150KB fails. External script files are not measured.
+#### perf-css-file-size / perf-inline-css-size / perf-js-file-size
+- **Thresholds:** `perf-css-file-size`: more than 3 external stylesheets warns, more than 6 fails. `perf-inline-css-size`: CSS in `<style>` elements over 50KB in total warns, over 100KB fails, counted in UTF-8 bytes. `perf-js-file-size`: inline JavaScript (scripts without `src`) over 50KB in total warns, over 150KB fails. External script files are not measured.
+- **Advisory:** the two inline checks. No public source gives a limit for inline code; web.dev's critical-CSS guidance (under 14 KB compressed, inline sparingly) is about the first view, and the search harm of a heavy HTML file, past the 2 MB Googlebot reads, is `htmlval-size-limit`'s.
 - **Fix:** Bundle stylesheets, and move large inline scripts and styles into external files that browsers can cache
 
 #### perf-font-loading
@@ -330,7 +334,7 @@ Core Web Vitals measurements and static performance optimization hints.
 - **Fix:** Compress and resize images, split or drop unused JavaScript, and keep the HTML and each script or stylesheet under 2 MB decoded
 
 #### perf-private-static-cache
-- **What it checks:** The site's own stylesheets, scripts, images and fonts sent with `Cache-Control: private`, which lets only the visitor's browser store them (RFC 9111 §5.2.2.7): a CDN or proxy must fetch them from the origin on every first visit. Other responses (an API answer, the HTML) are left alone, and so are other sites' files (a tracking pixel or an embed is often private on purpose, and its headers are not the site's to change), a response that also says `no-store` (no cache may keep it at all; perf-asset-cache-policy reports that), and the qualified form `private="Set-Cookie"`, which keeps only the named field out of shared caches. Not measured on the desktop app (`unsupported`). Advisory: warns at most.
+- **What it checks:** The site's own stylesheets, scripts, images and fonts sent with `Cache-Control: private`, which lets only the visitor's browser store them (RFC 9111 §5.2.2.7): a CDN or proxy must fetch them from the origin on every first visit. Other responses (an API answer, the HTML) are left alone, and so are other sites' files (a tracking pixel or an embed is often private on purpose, and its headers are not the site's to change), a response that also says `no-store` (no cache may keep it at all, a choice made on purpose that perf-asset-cache-policy does not judge either), and the qualified form `private="Set-Cookie"`, which keeps only the named field out of shared caches. Not measured on the desktop app (`unsupported`). Advisory: warns at most.
 - **Fix:** Send files that are the same for every visitor with `Cache-Control: public, max-age=…`
 
 #### perf-preconnect-unused
@@ -349,8 +353,8 @@ Core Web Vitals measurements and static performance optimization hints.
 - **Fix:** Use build tools (esbuild, terser, cssnano) to minify CSS and JavaScript
 
 #### perf-asset-cache-policy
-- **What it checks:** Static assets (stylesheets, scripts, images, fonts) seen during the rendered page load that cannot be reused from cache for 1 hour. The lifetime follows RFC 9111 §4.2.1: `Cache-Control` max-age when present (it overrides `Expires`), else `Expires` minus the response's `Date`; `no-store` and `no-cache` count as 0, and an `Expires` that is not an HTTP-date (`0`, `-1`, or a number of seconds such as `3600`) as already expired. The message says how each listed file stated its lifetime. Not measured without `--cwv`, because per-asset headers come from the render
-- **Fix:** Serve static assets with `Cache-Control: max-age=3600` or longer (a year for content-hashed URLs)
+- **What it checks:** Static assets (stylesheets, scripts, images, fonts, audio and video) seen during the rendered page load that cannot be reused from cache for 30 days, the bar in Chrome's "Use efficient cache lifetimes" guidance. The lifetime follows RFC 9111 §4.2.1: `Cache-Control` max-age when present (it overrides `Expires`), else `Expires` minus the response's `Date`; an `Expires` that is not an HTTP-date (`0`, `-1`, or a number of seconds such as `3600`) counts as already expired, and a file that states no lifetime is listed as "no cache lifetime" (the browser then guesses one from `Last-Modified`). A file sent with `no-cache`, `no-store`, `must-revalidate` or `private` has opted out on purpose and is not judged; details count them in `optedOutCount` (`perf-private-static-cache` names the site's own `private` ones). The message says how each listed file stated its lifetime. Not measured without `--cwv`, because per-asset headers come from the render
+- **Fix:** Serve static assets with `Cache-Control: max-age=2592000` (30 days) or longer, a year with `immutable` for content-hashed URLs; send `no-cache` for files that must be checked on every visit
 
 #### perf-asset-compression
 - **What it checks:** Text-based assets (CSS, JS, JSON, XML, SVG) over 2KB observed during render with no gzip/Brotli/deflate/zstd content-encoding. The size is the decoded size the browser counted (CLI and web dashboard), else the content-length header; a file with neither is not judged, and if no other file is flagged the rule reports not measured. Not measured without `--cwv`
@@ -361,6 +365,7 @@ Core Web Vitals measurements and static performance optimization hints.
 - **Fix:** Compress oversized images; re-encode BMP/TIFF as WebP or AVIF
 
 #### perf-response-time
+- **What it checks:** How long the page's fetch took to get the response headers back, redirects, DNS, connection and TLS included: the quantity web.dev calls time to first byte. Its bands are web.dev's and PageSpeed Insights', the same as `cwv-ttfb`: 800ms or less passes, over 800ms warns, over 1800ms fails. It is one sample from the network the audit ran on, not the field p75 the bands describe, so it can differ between runs. When a render measured TTFB, `cwv-ttfb` scores it and this rule is not measured (`not-applicable`), so a slow server costs points once; a `fail_ci` gate on this rule then passes, so gate `cwv-ttfb` on render runs.
 - **Fix:** Optimize server processing, enable caching, use CDN
 
 #### perf-http2
@@ -405,7 +410,7 @@ Analyzes internal and external links, anchor text, broken links, and link qualit
 | `links-local-file` | No Local File References | 8 | fail | Detects `file:` URLs, Windows drive paths (`C:\`) and Windows network paths (`\\host\share`) in `href` or `src`; site routes such as `/home/` pass |
 | `links-broken-fragment` | No Broken Fragment Links | 6 | warn | Detects #anchor links with no matching ID |
 | `links-excessive` | Reasonable Link Count | 5 | warn/fail | Warns above 100 links on the page and fails above 300 |
-| `links-onclick` | No Onclick Navigation | 5 | fail | Detects onclick-based navigation instead of hrefs |
+| `links-onclick` | No Onclick Navigation | 5 | fail | Detects onclick-based navigation with no crawlable href: an `<a>` whose href a crawler can follow passes |
 | `links-whitespace-href` | No Whitespace in Hrefs | 4 | warn | Detects href values with leading/trailing whitespace |
 | `links-non-http-protocol` | No Non-HTTP Protocol Links | 4 | warn | Detects anchor links using protocols other than HTTP(S), tel: or mailto: (e.g. ftp:, file:, intent:) |
 | `links-inbound-all-nofollow` | Inbound Links All Nofollow | 2 | warn | Every inbound internal link is nofollow, so no link equity reaches the page (requires --crawl) |
@@ -452,6 +457,7 @@ Analyzes internal and external links, anchor text, broken links, and link qualit
 - **Fix:** Ensure `#anchor` links have a matching `id` attribute on the target element.
 
 #### links-onclick
+- **What it checks:** Elements whose `onclick` navigates (`window.location`, `location.href`, `location.assign`, `location.replace`, `document.location`). An `<a>` fails only when its `href` is missing, empty, a bare `#fragment` or not an http(s) URL once resolved against the page: Google crawls `<a>` elements with an `href` and lists `<a href="/shoes" onclick="...">` as a link it can parse. A `span`, `div` or `button` that navigates this way fails.
 - **Fix:** Use proper `<a href="...">` links instead of `onclick` handlers for navigation.
 
 #### links-whitespace-href
@@ -558,11 +564,11 @@ Validates HTTPS, security headers, mixed content, SSL, and leaked secrets.
 |---------|------|-------:|----------|-------------|
 | `security-https` | HTTPS | 10 | fail | Checks site uses HTTPS |
 | `security-https-redirect` | HTTP to HTTPS Redirect | 8 | warn/fail | Checks HTTP redirects to HTTPS |
-| `security-hsts` | HSTS Header | 6 | warn/fail | Checks Strict-Transport-Security header |
+| `security-hsts` | HSTS Header | 6 | warn/fail | Checks Strict-Transport-Security on HTTPS pages: missing fails, max-age under a year warns; not measured on HTTP pages (`security-https` reports them) |
 | `security-csp` | Content-Security-Policy | 4 | warn | Checks Content-Security-Policy header |
-| `security-x-frame-options` | X-Frame-Options | 5 | warn/fail | Checks X-Frame-Options header |
-| `security-x-content-type-options` | X-Content-Type-Options | 4 | fail | Checks X-Content-Type-Options: nosniff |
-| `security-external-links` | External Link Security | 3 | warn | Checks target="_blank" has noopener/noreferrer |
+| `security-x-frame-options` | X-Frame-Options | 5 (advisory) | warn/fail | Checks X-Frame-Options or CSP `frame-ancestors`; a `frame-ancestors` that allows any site fails |
+| `security-x-content-type-options` | X-Content-Type-Options | 4 (advisory) | fail | Checks X-Content-Type-Options: nosniff |
+| `security-external-links` | External Link Security | 3 (advisory) | warn | Checks target="_blank" has noopener/noreferrer |
 | `security-form-https` | Form HTTPS | 5 | warn/fail | Flags forms that submit to an insecure http:// URL |
 | `security-mixed-content` | Mixed Content | 8 | warn/fail | Flags http:// subresources loaded by an HTTPS page |
 | `security-permissions-policy` | Permissions-Policy | 2 | warn | Checks for Permissions-Policy header |
@@ -587,6 +593,7 @@ Validates HTTPS, security headers, mixed content, SSL, and leaked secrets.
 - **Fix:** Install SSL certificate, set up 301 redirect from HTTP to HTTPS.
 
 #### security-hsts
+- **What it checks:** The `Strict-Transport-Security` header of the response that served the page. A missing header or one without a valid `max-age` fails; a `max-age` under a year (31536000 seconds, as Lighthouse's `has-hsts` audit asks) warns, since a staged rollout starts low. A page served over HTTP is not measured (`not-applicable`): browsers ignore the header over HTTP, and `security-https` reports the page.
 - **Fix:** Add `Strict-Transport-Security: max-age=31536000; includeSubDomains`
 
 #### security-csp
@@ -594,12 +601,15 @@ Validates HTTPS, security headers, mixed content, SSL, and leaked secrets.
 - **Fix:** Add `Content-Security-Policy` header restricting resource sources.
 
 #### security-x-frame-options
+- **What it checks:** Whether the page may be framed by other sites: `X-Frame-Options: DENY` or `SAMEORIGIN`, or a CSP `frame-ancestors` directive. Neither fails, `ALLOW-FROM` warns (obsolete), another value fails. A `frame-ancestors` of `*`, a wildcard host (`https://*`, `http://*:443`) or a bare scheme (`https:`) allows any site and fails, even with `X-Frame-Options`, which browsers ignore when `frame-ancestors` is set; for the same reason a `frame-ancestors` that restricts framing passes whatever `X-Frame-Options` says. Advisory: clickjacking harms pages with actions a framed click could trigger, which one page does not show, and Lighthouse's clickjacking audit has weight 0.
 - **Fix:** Add `X-Frame-Options: DENY` or `SAMEORIGIN` to prevent clickjacking.
 
 #### security-x-content-type-options
+- **What it checks:** The page's `X-Content-Type-Options` header is `nosniff`; missing or another value fails. Advisory: the harm needs files served with the wrong MIME type (often user uploads), which one page cannot show, and Lighthouse has no audit for it.
 - **Fix:** Add `X-Content-Type-Options: nosniff` to prevent MIME sniffing.
 
 #### security-external-links
+- **What it checks:** External links with `target="_blank"` and neither `noopener` nor `noreferrer` in `rel` warn. Advisory: current browsers treat `target="_blank"` as `noopener` on their own (WHATWG HTML; Chrome 88, Firefox 79, Safari 12.1), so the rel matters only for older browsers.
 - **Fix:** Add `rel="noopener noreferrer"` to all external `target="_blank"` links.
 
 #### security-mixed-content
@@ -969,7 +979,7 @@ Analyzes text quality, readability, headings, and duplicate content.
 | `content-broken-html` | Broken HTML | 4 | warn/fail | Detects malformed HTML structure |
 | `content-meta-in-body` | Meta Tags in Body | 8 | fail | `<meta>`, `<title>` and icon links written in `<body>`; share tags and canonicals are left to the rules that score them |
 | `content-mime-type` | MIME Type Validation | 5 | warn/fail | Validates Content-Type header |
-| `content-duplicate-description` | Duplicate Description | 5 | warn/fail | Duplicate or under-50-character meta descriptions warn (requires --crawl); a missing description fails in any audit |
+| `content-duplicate-description` | Duplicate Description | 5 | warn/fail | A meta description another crawled page also uses warns (requires --crawl); a missing description fails in any audit; length is not judged |
 | `content-heading-hierarchy` | Heading Hierarchy | 1 | warn/fail | Checks H1-H6 hierarchy sequence |
 | `content-heading-length` | Heading Content Length | 1 | warn | Validates heading text length |
 | `content-heading-unique` | Unique Heading Content | 1 | warn | Checks for duplicate heading text on page |
@@ -1036,7 +1046,7 @@ Analyzes text quality, readability, headings, and duplicate content.
 - **Fix:** Configure server to send `Content-Type: text/html; charset=utf-8`.
 
 #### content-duplicate-description
-- **Fix:** Write unique, compelling descriptions (120-160 chars) for each page.
+- **Fix:** Write a description for each page that summarizes it and differs from the other pages. No length is required: `core-description-length` notes one over 160 characters as a hint.
 
 #### content-title-same-as-description
 - **What it checks:** The title tag and meta description contain identical text. Title and description serve different purposes in search results; identical text wastes the SERP snippet
@@ -1184,8 +1194,14 @@ Checks for WCAG compliance, screen reader support, and keyboard navigation.
 | `a11y-valid-lang-element` | Valid Element Language Tags | 2 | warn | Element lang attributes are well-formed BCP 47 |
 
 #### a11y-axe-* (ten rules)
-- **What they check:** With `--cwv`, axe-core (the accessibility engine browsers' dev tools use) runs in the rendered page with every rule except experimental and deprecated ones, and reports violations only; its "needs review" results are left out. The axe rules are grouped by area, each finding naming the axe rule, its impact, its WCAG tags and example elements. Serious or critical violations fail, others warn. 49 axe rules are also answered by a SEOmator rule that reads the HTML (`image-alt` by `images-alt-present`, `button-name` by `a11y-button-name`, and so on). Two of those rules take axe's verdict themselves (`color-contrast` in `a11y-color-contrast`, `target-size` in `a11y-touch-targets`); the other 47 keep their own verdict, and their axe violations show in the group for their area (`details.staticRuleViolations`, with the static rule's id), because a problem a script added to the page never reaches the HTML check. Those raise a group to a warning at most: a group fails only on its own serious violations, so a `fail_ci` gate on it fails exactly where it would without them. Without a render they are not measured. Advisory
+- **What they check:** With `--cwv`, axe-core (the accessibility engine browsers' dev tools use) runs in the rendered page with every rule except experimental and deprecated ones, and reports violations only; its "needs review" results are left out. The axe rules are grouped by area, each finding naming the axe rule, its impact, its WCAG tags and example elements. Serious or critical violations fail, others warn. 49 axe rules are also answered by a SEOmator rule that reads the HTML (`image-alt` by `images-alt-present`, `button-name` by `a11y-button-name`, and so on). 21 of them belong to accessibility rules that take axe's verdict themselves on a rendered page (see "Accessibility rules that take axe's verdict" below); the other 28 keep their rule's own verdict, and their axe violations show in the group for their area (`details.staticRuleViolations`, with the static rule's id), because a problem a script added to the page never reaches the HTML check. Those raise a group to a warning at most: a group fails only on its own serious violations, so a `fail_ci` gate on it fails exactly where it would without them. Without a render they are not measured. Advisory
 - **Configure:** leave known exceptions out with `[rule_options."a11y-axe-landmarks"] disable_axe_rules = ["region"]`
+
+#### Accessibility rules that take axe's verdict
+- **What changes with a render:** when axe-core ran in the render, these rules score axe's result for the axe rules they own instead of their HTML check: no violation passes, a serious or critical one fails, any other warns. Their HTML check tests the same thing, so on a rendered page axe's reading of the page users get (computed names, visibility, focus) replaces a guess from the source. The HTML check's verdict stays in `details.staticCheck`, and `details.staticAgrees` says whether the two agreed. Without a render, or when axe did not run, they answer from the HTML as before.
+- **The rules and their axe rules:** `a11y-accesskey-unique` (`accesskeys`), `a11y-aria-hidden-focusable` (`aria-hidden-focus`), `a11y-aria-required` (`aria-required-children`, `aria-required-parent`), `a11y-aria-valid` (`aria-roles`, `aria-valid-attr`), `a11y-empty-heading` (`empty-heading`), `a11y-heading-order` (`heading-order`), `a11y-iframe-title` (`frame-title`), `a11y-input-image-alt` (`input-image-alt`), `a11y-label-name-mismatch` (`label-content-name-mismatch`), `a11y-object-alt` (`object-alt`), `a11y-presentation-role-conflict` (`presentation-role-conflict`), `a11y-svg-img-alt` (`svg-img-alt`), `a11y-valid-lang-element` (`valid-lang`), `a11y-xml-lang-mismatch` (`html-xml-lang-mismatch`), `a11y-zoom-disabled` (`meta-viewport`, `meta-viewport-large`) and `a11y-tabindex-positive` (`tabindex`), as well as `a11y-color-contrast` and `a11y-touch-targets`.
+- **Configure:** leave a known exception out of axe's verdict on the rule itself, for example `[rule_options."a11y-heading-order"] disable_axe_rules = ["heading-order"]`. With every axe rule it owns left out, the rule answers from its HTML check. A group's `disable_axe_rules` does not reach these axe rules, since no group shows them.
+- **Rules that keep their own verdict:** those whose HTML check covers more than their axe rules (`a11y-aria-hidden-body` also checks `<html>`, `a11y-aria-labels` and `a11y-button-name` cover controls other axe rules own, `a11y-form-labels` does not accept a placeholder as a label, `a11y-duplicate-id` checks every id, `a11y-main-landmark` and `a11y-list-structure` check duplicates and `dt`/`dd`, `a11y-redundant-alt` reads captions, `a11y-skip-link` asks for a skip link where axe accepts any way to bypass, `a11y-autocomplete` and `a11y-table-headers` test other conditions, `a11y-video-captions` accepts a transcript), those whose axe rule only ever asks for a manual review and never reports a violation (`a11y-form-multiple-labels`, `a11y-identical-links-purpose`), and the rules outside accessibility that own an axe rule (`images-alt-present`, `core-title-present`, `core-h1-present`, `i18n-lang-attribute`, `redirect-meta-refresh`), whose finding is a search one.
 - **Fix:** Follow the help link in each finding
 
 #### a11y-aria-labels
@@ -1299,23 +1315,23 @@ Validates Open Graph, Twitter Cards, and social sharing metadata.
 
 | Rule ID | Name | Weight | Severity | Description |
 |---------|------|-------:|----------|-------------|
-| `social-og-title` | Open Graph Title | 1 | warn/fail | `og:title` tag in `<head>` with content. Missing or empty fails; declared with `name=` instead of `property=` warns |
-| `social-og-description` | Open Graph Description | 1 | warn/fail | `og:description` tag in `<head>` with content. Missing or empty fails; declared with `name=` instead of `property=` warns |
-| `social-og-image` | Open Graph Image | 1 | warn/fail | `og:image` tag in `<head>` with an absolute http(s) URL. Missing or empty fails; any other URL, or a `name=` declaration, warns |
+| `social-og-title` | Open Graph Title | 1 | warn/fail | `og:title` tag in `<head>` with content. Missing or empty fails, and a page with no Open Graph tags fails here once; declared with `name=` instead of `property=` warns |
+| `social-og-description` | Open Graph Description | 1 | warn/fail | `og:description` tag in `<head>` with content. Missing warns (optional on ogp.me), empty fails; declared with `name=` instead of `property=` warns. Not measured on a page with no Open Graph tags |
+| `social-og-image` | Open Graph Image | 1 | warn/fail | `og:image` tag in `<head>` with an absolute http(s) URL. Missing or empty fails; any other URL, or a `name=` declaration, warns. Not measured on a page with no Open Graph tags |
 | `social-og-image-size` | Open Graph Image Size | 1 | warn | Declared `og:image:width` and `og:image:height` match the real size of the fetched image; a mismatch warns |
 | `social-og-image-reachable` | Share Image Loads | 5 (advisory) | warn/fail | Fetches `og:image` and `twitter:image`: unreachable, not an image, over 5 MB or under 600x315 fails; under 1200x630 or off 1.91:1 warns |
 | `social-meta-multiple` | Social Meta Declared Once | 2 (advisory) | warn | The same `og:*` or `twitter:*` property declared twice with different values (arrays such as `og:image` excepted) |
 | `social-twitter-attribute` | Twitter Card Markup | 1 (advisory) | warn | `twitter:*` declared with `property=` instead of `name=`, or a `twitter:image` that is not a full http(s) URL |
 | `social-duplicate-og` | Unique Share Title and Description | 3 (advisory) | warn | Crawl: `og:title`, `og:description`, `twitter:title` or `twitter:description` shared with other indexable pages |
-| `social-og-url` | Open Graph URL | 1 | warn/fail | `og:url` tag in `<head>` with an absolute http(s) URL. Missing or empty fails; any other URL, or a `name=` declaration, warns |
-| `social-og-url-canonical` | Open Graph URL Matches Canonical | 1 | warn/fail | `og:url` in `<head>` matches the canonical URL, resolved against the page. A mismatch, or a canonical with no `og:url`, fails; `og:url` alone, or neither, warns |
+| `social-og-url` | Open Graph URL | 1 | warn/fail | `og:url` tag in `<head>` with an absolute http(s) URL. Missing or empty fails; any other URL, or a `name=` declaration, warns. Not measured on a page with no Open Graph tags |
+| `social-og-url-canonical` | Open Graph URL Matches Canonical | 1 | fail | `og:url` in `<head>` matches the canonical URL, resolved against the page; a mismatch fails. Not measured when either is missing |
 | `social-twitter-card` | Twitter Card | 1 | warn/fail | `twitter:card` tag in `<head>` with a known type (summary, summary_large_image, app, player). Missing or empty fails; an unknown type warns |
 | `social-share-buttons` | Social Share Buttons | 1 | warn | Checks for social sharing buttons |
 | `social-profiles` | Social Profile Links | 1 | warn | Checks for links to social media profiles |
 | `social-tags-in-body` | Share Tags Written in Body | 1 (advisory) | warn | `og:*` and `twitter:*` tags written in `<body>`, where share previews do not read them |
 
 #### social-og-title / social-og-description / social-og-image
-- **What it checks:** Each tag must exist in `<head>` with non-empty content; a missing or empty tag fails. Only tags written in the head source count, including any written between `</head>` and `<body>`, which the parser still puts in `<head>`: share previews do not read `<body>`, so a tag there is missing (the message says so, and `social-tags-in-body` names it). A tag written in `<head>` after something closed it early still counts, with `details.afterHeadBreak`; `htmlval-invalid-head` reports the break. A tag declared with `name=` (for example `<meta name="og:title">`) instead of `property=` is still found, and warns. `og:image` must be an absolute http(s) URL; any other value warns.
+- **What it checks:** Each tag must exist in `<head>` with non-empty content; a missing or empty tag fails, except that a missing `og:description` warns, since The Open Graph protocol lists it as optional. A page with no `og:*` tag in `<head>` at all fails `social-og-title` once ("No Open Graph tags"), and `social-og-description`, `social-og-image` and `social-og-url` are not measured (`not-applicable`): leaving out the block is one decision, not four findings. Only tags written in the head source count, including any written between `</head>` and `<body>`, which the parser still puts in `<head>`: share previews do not read `<body>`, so a tag there is missing (the message says so, and `social-tags-in-body` names it). A tag written in `<head>` after something closed it early still counts, with `details.afterHeadBreak`; `htmlval-invalid-head` reports the break. A tag declared with `name=` (for example `<meta name="og:title">`) instead of `property=` is still found, and warns. `og:image` must be an absolute http(s) URL; any other value warns.
 - **Fix:** Add `<meta property="og:title">`, `og:description`, and `og:image` (1200x630px) for social sharing.
 
 #### social-og-image-size
@@ -1331,7 +1347,7 @@ Validates Open Graph, Twitter Cards, and social sharing metadata.
 - **Fix:** One tag per property, `name=` for Twitter tags with a full `https://` URL in `twitter:image`, and share text written for each page.
 
 #### social-og-url / social-og-url-canonical
-- **What it checks:** `social-og-url` applies the same presence, `name=` and absolute-URL checks as `og:image`. `social-og-url-canonical` reads `og:url` where `social-og-url` does, resolves a relative canonical against the page, then compares `og:url` with it after lowercasing the host and dropping a trailing slash: a mismatch, or a canonical with no `og:url`, fails; `og:url` with no canonical, or neither tag, warns.
+- **What it checks:** `social-og-url` applies the same presence, `name=` and absolute-URL checks as `og:image`. `social-og-url-canonical` reads `og:url` where `social-og-url` does, resolves a relative canonical against the page, then compares `og:url` with it after lowercasing the host and dropping a trailing slash: a mismatch fails. When either is missing it is not measured (`not-applicable`): `social-og-url` (or `social-og-title`, on a page with no Open Graph tags) reports a missing `og:url`, and `core-canonical-present` a missing canonical.
 - **Fix:** Set `og:url` to match the canonical URL exactly.
 
 #### social-twitter-card
@@ -1504,9 +1520,9 @@ Validates redirect implementation, types, and common redirect issues.
 
 | Rule ID | Name | Weight | Severity | Description |
 |---------|------|-------:|----------|-------------|
-| `redirect-meta-refresh` | No Meta Refresh Redirect | 15 | warn/fail | Detects `<meta http-equiv="refresh">` redirects |
+| `redirect-meta-refresh` | No Meta Refresh Redirect | 15 | warn/fail | `<meta http-equiv="refresh">` in any letter case: an instant redirect warns; a delayed redirect or a reload fails, unless due after more than 20 hours |
 | `redirect-javascript` | No JavaScript Redirects | 12 | warn | Detects JavaScript-based redirects |
-| `redirect-http-refresh` | No HTTP Refresh Header | 10 | fail | Detects Refresh HTTP header redirects |
+| `redirect-http-refresh` | No HTTP Refresh Header | 10 | warn/fail | The `Refresh` response header, judged as `redirect-meta-refresh` judges the element: an instant redirect warns; a delayed redirect or a reload fails, unless due after more than 20 hours |
 | `redirect-loop` | No Redirect Loops | 15 | fail | Detects circular redirect chains |
 | `redirect-type` | Redirect Type | 12 | warn | Warns when a hop in the page's redirect chain is temporary (302, 303, 307) rather than 301 or 308 |
 | `redirect-broken` | No Broken Redirects | 15 | fail | A redirect chain of at least one hop ends in 4xx or 5xx; a page reached without a redirect passes |
@@ -1517,12 +1533,14 @@ Validates redirect implementation, types, and common redirect issues.
 | `redirect-resource-chain` | No Resource Redirect Chains | 8 | warn | Page resources resolve through multi-hop redirect chains (requires render; not measured without --cwv) |
 
 #### redirect-meta-refresh
+- **What it checks:** The first `<meta http-equiv="refresh">`, matched in any letter case, read as browsers read its `content` (a delay, then `;`, `,` or ASCII whitespace, then an optional `url=`; a no-break space is not whitespace there). An instant redirect (delay 0 with a URL) warns: Google treats it as a permanent redirect, though a server-side one is preferred. A redirect after a delay fails: Google treats it as temporary, and WCAG 2.2 F40 lists a timed redirect as a Level A failure. A refresh without a URL reloads the page and fails (WCAG F41). Neither failure applies to a delay over 72,000 seconds (20 hours), as in WCAG's test procedures and axe-core: such a reload passes, and such a redirect warns, since Google still treats it as temporary. Content that does not start with a delay is ignored by browsers and passes.
 - **Fix:** Replace `<meta http-equiv="refresh">` with server-side 301 redirects.
 
 #### redirect-javascript
 - **Fix:** Replace `window.location` redirects with server-side 301 redirects. Crawlers may not execute JS.
 
 #### redirect-http-refresh
+- **What it checks:** The `Refresh` response header. Browsers run the same declarative refresh steps on it as on `<meta http-equiv="refresh">` (WHATWG HTML), and Google reads it as the same redirect, so it gets the same verdicts as `redirect-meta-refresh`: an instant redirect warns, a delayed redirect or a reload fails, a reload due after more than 72,000 seconds passes and such a redirect warns, and a value that does not start with a delay passes.
 - **Fix:** Replace HTTP Refresh headers with proper 301/302 status codes.
 
 #### redirect-loop

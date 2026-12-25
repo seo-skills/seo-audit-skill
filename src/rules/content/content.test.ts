@@ -514,7 +514,7 @@ describe('Content Rules', () => {
       expect(result.status).toBe('warn');
     });
 
-    it('warns about a description that is too short', async () => {
+    it('judges uniqueness, not length: a short unique description passes', async () => {
       const result = await run(
         [
           { url: 'https://example.com/page1', html: described('Short.') },
@@ -522,8 +522,10 @@ describe('Content Rules', () => {
         ],
         'https://example.com/page1'
       );
-      expect(result.status).toBe('warn');
-      expect(result.message).toContain('too short');
+      expect(result.status).toBe('pass');
+      expect(result.details).not.toHaveProperty('isOptimalLength');
+      const missing = await run([{ url: 'https://example.com/', html: '<html><head></head><body></body></html>' }], 'https://example.com/');
+      expect(JSON.stringify(missing.details)).not.toMatch(/120|160/);
     });
   });
 

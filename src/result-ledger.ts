@@ -11,7 +11,8 @@
  * Results arrive in any order, a page's rules in two parts (see
  * `site-rules.ts`), and come back in page order, then rule order.
  */
-import { gunzipSync, gzipSync } from 'node:zlib';
+import { gunzipSync } from 'node:zlib';
+import { gzipExact } from './gzip-exact.js';
 import type { CategoryResult, RuleResult, RuleTally } from './types.js';
 import { getRulesByCategory } from './rules/registry.js';
 import { isNotMeasured } from './rules/define-rule.js';
@@ -72,7 +73,7 @@ export class ResultLedger {
       }
     }
     if (book.loose.length >= PACK_AFTER) {
-      book.packed.push(gzipSync(JSON.stringify(book.loose), { level: 1 }));
+      book.packed.push(gzipExact(JSON.stringify(book.loose)));
       book.loose = [];
     }
   }

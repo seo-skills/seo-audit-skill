@@ -27,8 +27,9 @@
  */
 import * as cheerio from 'cheerio';
 import type { CheerioAPI } from 'cheerio';
-import { gunzipSync, gzipSync } from 'node:zlib';
+import { gunzipSync } from 'node:zlib';
 import type { AuditContext } from '../types.js';
+import { gzipExact } from '../gzip-exact.js';
 import { indexSelections } from '../page-document.js';
 
 /** One document kept compressed, with what was decoded from it while open */
@@ -74,7 +75,7 @@ const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[
 
 function pack(html: string): ParkedDocument {
   const encoding = LONE_SURROGATE.test(html) ? 'utf16le' : 'utf8';
-  return { gz: gzipSync(Buffer.from(html, encoding), { level: 1 }), encoding };
+  return { gz: gzipExact(Buffer.from(html, encoding)), encoding };
 }
 
 function textOf(document: ParkedDocument): string {
@@ -131,7 +132,7 @@ function parkList(context: AuditContext, key: ListField, state: ParkState): void
   // Partial contexts (tests, a URL that never answered) may lack the list
   const items: unknown[] | undefined = context[key];
   if (!items || items.length < PACK_LIST_FROM) return;
-  const list: ParkedList = { gz: gzipSync(JSON.stringify(items), { level: 1 }), ...(state.open && { items }) };
+  const list: ParkedList = { gz: gzipExact(JSON.stringify(items)), ...(state.open && { items }) };
   state.lists.push(list);
   Object.defineProperty(context, key, {
     get: () => listOf(list, state),

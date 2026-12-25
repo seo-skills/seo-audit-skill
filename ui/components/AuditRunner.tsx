@@ -138,6 +138,7 @@ export function AuditRunner({
   const canRender = capabilities?.browserRender !== false;
   const canMobile = capabilities?.mobileParity !== false;
   const canInteract = capabilities?.simulateInteraction !== false;
+  const canCover = capabilities?.codeCoverage !== false;
   const canSave = capabilities?.persistence !== false;
   const allCategories =
     categories ?? Object.keys(CATEGORY_NAMES).map((id) => ({ id, name: CATEGORY_NAMES[id]!, weight: 0 }));
@@ -238,7 +239,7 @@ export function AuditRunner({
         <div className="mt-6 space-y-0.5">
           <Option
             label="Core Web Vitals and the rendered page"
-            hint="PageSpeed-style lab metrics (LCP, CLS, INP, TBT), accessibility with axe, unused JavaScript and CSS, and image sizing. Opens each page in a browser: 5 to 15 seconds more a page."
+            hint={`PageSpeed-style lab metrics (LCP, CLS, ${canInteract ? 'INP, ' : ''}TBT), accessibility with axe${canCover ? ', unused JavaScript and CSS,' : ''} and image sizing. Opens each page in a browser: 5 to 15 seconds more a page.`}
             checked={options.measureCwv && canRender}
             disabled={isRunning || !canRender}
             disabledReason={!canRender ? 'This build cannot render pages in a browser.' : undefined}

@@ -10,7 +10,7 @@
 
 import { useCallback, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { getReads } from '../lib/api-client.js';
+import { getHost, getReads } from '../lib/api-client.js';
 import { useAsync, useRefreshOnFocus } from '../lib/hooks.js';
 import { Menu } from '../components/Menu.js';
 import { TrendChart } from '../components/TrendChart.js';
@@ -194,15 +194,24 @@ function EmptyHistory() {
         <p className="text-sm mb-4" style={{ color: 'var(--color-text-secondary)' }}>
           Every audit you run is stored here automatically.
         </p>
-        <code
-          className="self-start text-sm px-3 py-2 rounded-lg"
-          style={{ backgroundColor: 'var(--color-bg-hover)', color: 'var(--color-text)' }}
-        >
-          seomator audit https://example.com
-        </code>
-        <p className="text-xs mt-4" style={{ color: 'var(--color-text-muted)' }}>
-          Then come back to this page, or press <Link to="/" className="underline">reload</Link>.
-        </p>
+        {getHost() === 'electron' ? (
+          // The desktop app does not come with the CLI
+          <Link to="/run" className="btn btn-primary self-start">
+            Run your first audit
+          </Link>
+        ) : (
+          <>
+            <code
+              className="self-start text-sm px-3 py-2 rounded-lg"
+              style={{ backgroundColor: 'var(--color-bg-hover)', color: 'var(--color-text)' }}
+            >
+              seomator audit https://example.com
+            </code>
+            <p className="text-xs mt-4" style={{ color: 'var(--color-text-muted)' }}>
+              Then come back to this page, or press <Link to="/" className="underline">reload</Link>.
+            </p>
+          </>
+        )}
       </div>
     </div>
   );

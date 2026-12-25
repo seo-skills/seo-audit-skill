@@ -916,13 +916,15 @@ export class Crawler {
    * `heapStopRatio` of its limit (see `heap.ts`). Scoring holds each page's
    * rule results until the run ends, so the room it needs grows with the
    * pages, not with the time left. Garbage does not count: V8 collects it
-   * before the heap runs out.
+   * before the heap runs out. The last collection's reading may hold some,
+   * so one over the line is confirmed by collecting before the crawl stops.
    */
   private nearHeapLimit(): boolean {
     const ratio = this.options.heapStopRatio ?? HEAP_STOP_RATIO;
     if (ratio >= 1 || !this.heapWatch) return false;
     const pages = this.results.length + this.activeCount;
-    return this.heapWatch.read() + pages * SCORING_BYTES_PER_PAGE >= processOldGenerationLimit() * ratio;
+    const room = processOldGenerationLimit() * ratio - pages * SCORING_BYTES_PER_PAGE;
+    return this.heapWatch.read() >= room && this.heapWatch.live() >= room;
   }
 
   /** Resolve when a page finishes (and may have queued links) or the run is cancelled */

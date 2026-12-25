@@ -11,6 +11,7 @@
  * old space, because 85% of that sum is above the old space's limit.
  */
 import v8 from 'node:v8';
+import { runInNewContext } from 'node:vm';
 
 const MiB = 1024 * 1024;
 /** The largest young generation V8 reserves unless told otherwise: three 64 MiB semi-spaces */
@@ -61,12 +62,35 @@ export function oldGenerationUsed(): number {
 }
 
 /**
+ * A full collection, now. The ones V8 runs by itself mark while the program
+ * runs and keep whatever was alive when it was marked; this one marks with
+ * the program stopped, so it keeps only what is alive. False when this
+ * runtime gives no way to ask for one.
+ */
+function collectNow(): boolean {
+  try {
+    v8.setFlagsFromString('--expose-gc');
+    const gc: unknown = runInNewContext('typeof gc === "function" ? gc : undefined');
+    if (typeof gc !== 'function') return false;
+    gc();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * The old generation as a crawl's memory guard reads it: what the last full
  * collection kept, not what it holds now. The current use counts garbage
  * not yet collected, and a crawl makes a lot of it: each parked page leaves
  * its parsed document behind, so a crawl of 1,000 heavy pages read up to
  * 1,704 MiB with 86 MiB live. V8 reports the heap after each collection to
  * a `GCProfiler`, and the watch keeps the last full one's reading.
+ *
+ * That reading costs nothing but is an upper bound: V8 marks while the crawl
+ * runs, so the collection also kept the documents dropped since it began.
+ * With 400 KB pages and a 128 MiB old generation it read 109 MiB with 15 MiB
+ * live. So a reading that would stop a crawl is checked with {@link live}.
  */
 export class OldGenerationWatch {
   private readonly profiler = new v8.GCProfiler();
@@ -95,6 +119,20 @@ export class OldGenerationWatch {
       this.afterFullCollection = kept;
     }
     return this.afterFullCollection === undefined ? now : Math.min(now, this.afterFullCollection);
+  }
+
+  /**
+   * Bytes alive in the old generation, by a collection made for the
+   * question; {@link read} continues from it. It stops the program for as
+   * long as the collection takes, so ask only when `read` is over the line.
+   */
+  live(): number {
+    if (!collectNow()) return this.read();
+    // Take the collections up to this one out of the profiler, so that the
+    // next `read` does not go back to an earlier one
+    this.read();
+    this.afterFullCollection = oldGenerationUsed();
+    return this.afterFullCollection;
   }
 
   /** Stop recording collections */

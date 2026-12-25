@@ -83,8 +83,9 @@ function exposedGc(): (options?: { type: 'major' | 'minor' }) => void {
 
 /**
  * Leave garbage in the old generation, as a crawl does: arrays of 8 MiB
- * that a scavenge promotes, each dropped before the next is made, so a full
- * collection never finds one alive
+ * that a scavenge promotes, each dropped before the next is made. V8 may
+ * start a full collection of its own meanwhile, and that one keeps the
+ * arrays that were alive while it marked: how many is up to its timing.
  */
 function makeOldGarbage(gc: ReturnType<typeof exposedGc>, mib: number): void {
   for (let made = 0; made < mib; made += 8) {
@@ -94,6 +95,18 @@ function makeOldGarbage(gc: ReturnType<typeof exposedGc>, mib: number): void {
     array = undefined;
     void array;
   }
+}
+
+/**
+ * Leave garbage that the last full collection counted as alive: 64 MiB held
+ * through a collection and dropped after it. It stands for the documents a
+ * crawl drops while V8 marks, without depending on when V8 does.
+ */
+function makeCountedGarbage(gc: ReturnType<typeof exposedGc>): void {
+  let arrays: number[][] | undefined = Array.from({ length: 8 }, () => new Array<number>(MiB).fill(1.5));
+  gc();
+  arrays = undefined;
+  void arrays;
 }
 
 /** Make every heap reading say the old generation is 90% full */
@@ -127,7 +140,7 @@ describe('the heap guard', () => {
     expect(Math.abs(oldGenerationUsed() - (all - young))).toBeLessThan(16 * MiB);
   });
 
-  it('reads what the last full collection kept, not the garbage made since', () => {
+  it('reads what the last full collection kept, and what is alive when asked', () => {
     const gc = exposedGc();
     const watch = new OldGenerationWatch();
     try {
@@ -135,12 +148,18 @@ describe('the heap guard', () => {
       const kept = oldGenerationUsed();
       expect(Math.abs(watch.read() - kept)).toBeLessThan(MiB);
       makeOldGarbage(gc, 64);
-      // The current use counts garbage until the next full collection; the watch does not
+      // The current use counts garbage until the next full collection
       expect(oldGenerationUsed() - kept).toBeGreaterThanOrEqual(8 * MiB);
-      expect(watch.read()).toBeLessThan(kept + 4 * MiB);
-      // The next full collection is the new reading
-      gc();
-      expect(Math.abs(watch.read() - oldGenerationUsed())).toBeLessThan(MiB);
+      // What is alive has not changed, whatever V8 collected meanwhile
+      expect(Math.abs(watch.live() - kept)).toBeLessThan(MiB);
+      // The cheap reading goes on from there: garbage made since is not in it
+      expect(Math.abs(watch.read() - kept)).toBeLessThan(MiB);
+
+      // What died since the last full collection is still in its reading
+      makeCountedGarbage(gc);
+      expect(watch.read() - kept).toBeGreaterThan(48 * MiB);
+      expect(Math.abs(watch.live() - kept)).toBeLessThan(MiB);
+      expect(Math.abs(watch.read() - kept)).toBeLessThan(MiB);
     } finally {
       watch.close();
     }
@@ -174,6 +193,28 @@ describe('the heap guard', () => {
     }
   }, 30_000);
 
+  it('does not stop a crawl for what died since the last full collection', async () => {
+    const gc = exposedGc();
+    const garbageServer = http.createServer((req, res) => {
+      makeCountedGarbage(gc);
+      const links = Array.from({ length: 12 }, (_, i) => `<a href="/p${i}">Page ${i}</a>`).join(' ');
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+      res.end(`<!doctype html><html lang="en"><head><title>Dropped ${req.url}</title></head><body><h1>Dropped</h1>${links}</body></html>`);
+    });
+    await new Promise<void>((resolve) => garbageServer.listen(0, '127.0.0.1', resolve));
+    try {
+      gc();
+      // 32 MiB of room: half of what each page leaves in the last collection's reading
+      const line = oldGenerationUsed() + 13 * SCORING_BYTES_PER_PAGE + 32 * MiB;
+      const crawler = new Crawler({ maxPages: 13, concurrency: 2, respectRobots: false, heapStopRatio: line / processOldGenerationLimit() });
+      const pages = await crawler.crawl(`http://127.0.0.1:${(garbageServer.address() as AddressInfo).port}/`);
+      expect(crawler.getReport().stoppedByMemory).toBe(false);
+      expect(pages).toHaveLength(13);
+    } finally {
+      garbageServer.close();
+    }
+  }, 30_000);
+
   it('stops starting pages past a lowered limit, after the start page, and counts what was left', async () => {
     const crawler = new Crawler({ maxPages: 13, concurrency: 2, respectRobots: false, heapStopRatio: 1e-9 });
     const pages = await crawler.crawl(`${base}/`);
@@ -186,8 +227,9 @@ describe('the heap guard', () => {
   }, 20_000);
 
   it('stops every worker on one reading over the line, though the next readings are under it', async () => {
-    // A collection between two readings: one over the line, then the rest under
-    const readings = fakeOldGeneration(0.9, 0.1);
+    // Over the line until the stop is confirmed (one reading, then the two
+    // that asking for what is alive takes), then the rest under
+    const readings = fakeOldGeneration(0.9, 0.9, 0.9, 0.1);
     const crawler = new Crawler({ maxPages: 13, concurrency: 4, respectRobots: false });
     const pages = await crawler.crawl(`${base}/`);
     const report = crawler.getReport();

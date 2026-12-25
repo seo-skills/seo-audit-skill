@@ -22,7 +22,7 @@ import { getRuleById } from '../rules/registry.js';
 import { isNotMeasured } from '../rules/define-rule.js';
 import { rulePriority } from '../rules/priority.js';
 import { isIgnoredByConfig } from '../rules/overrides.js';
-import { measuredPages, ruleTallies } from '../rule-tally.js';
+import { measuredPages, pagesOfResult, ruleTallies } from '../rule-tally.js';
 import type { NotMeasuredReason, OverridePriority } from '../types.js';
 
 /** One problem, wherever it was found */
@@ -144,9 +144,10 @@ export function collectFindings(result: AuditResult): Finding[] {
       }
 
       const { finding, pages } = group;
-      if (page && !pages.has(page)) {
-        pages.add(page);
-        finding.pages.push(page);
+      for (const url of pagesOfResult(ruleResult, page).urls) {
+        if (pages.has(url)) continue;
+        pages.add(url);
+        finding.pages.push(url);
       }
       if (summary.affectedPages === undefined) finding.pageCount++;
     }

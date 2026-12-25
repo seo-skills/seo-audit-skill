@@ -8,6 +8,7 @@
  * pages" is therefore read from the counts, through {@link ruleTallies}.
  */
 import type { AuditResult, CategoryResult, RuleResult, RuleTally } from './types.js';
+import type { RuleSummary } from './dashboard/contract.js';
 import { isNotMeasured } from './rules/define-rule.js';
 
 /** The page a result is about */
@@ -101,6 +102,34 @@ export function isListed(result: RuleResult): boolean {
  */
 export function isSummaryRow(result: RuleResult): boolean {
   return (result as { measuredPages?: unknown }).measuredPages !== undefined;
+}
+
+/** Results from advisory rules that took a reading: in none of a category's other counts */
+export function advisoryReadings(category: CategoryResult): number {
+  if (category.advisoryCount !== undefined) return category.advisoryCount;
+  if (category.rules) return category.rules.reduce((n, rule) => n + (rule.advisory ? measuredPages(rule) : 0), 0);
+  // A stored audit's row speaks for every page its rule was measured on
+  return category.results.reduce(
+    (n, row) => n + (row.advisory && !isNotMeasured(row) ? ((row as { measuredPages?: number }).measuredPages ?? 1) : 0),
+    0
+  );
+}
+
+/**
+ * The pages one result speaks for: its own, or, for a stored audit's row, all
+ * the rule's pages with that outcome, of which a handful are named.
+ */
+export function pagesOfResult(result: RuleResult, ownPage: string | null): { urls: string[]; count: number } {
+  const row = result as Partial<RuleSummary>;
+  if (row.measuredPages === undefined || !row.samplePages) return { urls: ownPage ? [ownPage] : [], count: 1 };
+  const status = isNotMeasured(result) ? 'not-measured' : result.status;
+  const problem = status === 'fail' || status === 'warn';
+  const named = row.samplePages.filter((page) =>
+    problem ? page.status === 'fail' || page.status === 'warn' : page.status === status
+  );
+  const count = status === 'not-measured' ? row.totalPages : problem ? row.affectedPages : row.measuredPages;
+  const urls = named.map((page) => page.pageUrl).filter((url) => url.startsWith('http'));
+  return { urls: urls.length > 0 || !ownPage ? urls : [ownPage], count: count ?? 1 };
 }
 
 /**

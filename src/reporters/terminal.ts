@@ -17,6 +17,8 @@ import type { LinkScoreSummary } from '../site/link-score.js';
 import { customResults, customSearchRows } from './custom-section.js';
 import type { OverridePriority } from '../types.js';
 import { normalizeMessage } from './findings.js';
+import { pagesOfResult } from '../rule-tally.js';
+import type { RuleSummary } from '../dashboard/contract.js';
 import { getRuleById } from '../rules/registry.js';
 
 /**
@@ -30,6 +32,10 @@ interface GroupedIssue {
   /** Carried through so unmeasured checks can be labelled as such, not as warnings. */
   weight?: number;
   pages: string[];
+  /** Pages affected; more than `pages` names when a stored audit kept a sample */
+  pageCount: number;
+  /** Reported, never counted in the score */
+  advisory: boolean;
   details: Array<{ key: string; value: string }>;
   /** Set once grouping is done; see the sort in `groupIssuesByCategory`. */
   priority: number;
@@ -45,8 +51,11 @@ interface GroupedIssue {
 interface CategoryIssues {
   categoryId: string;
   categoryName: string;
+  /** The category's own counts, the ones the breakdown above the issues shows */
   errorCount: number;
   warningCount: number;
+  /** Readings of advisory rules, in neither of the two above */
+  advisoryCount: number;
   /** Checks that took no reading; listed, but not counted as warnings. */
   notMeasuredCount: number;
   issues: GroupedIssue[];
@@ -113,23 +122,19 @@ function groupIssuesByCategory(result: AuditResult): CategoryIssues[] {
         categoryMap.set(categoryResult.categoryId, {
           categoryId: categoryResult.categoryId,
           categoryName,
-          errorCount: 0,
-          warningCount: 0,
-          notMeasuredCount: 0,
+          errorCount: categoryResult.failCount,
+          warningCount: categoryResult.warnCount,
+          advisoryCount: 0,
+          notMeasuredCount: categoryResult.notMeasuredCount ?? 0,
           issues: [],
         });
       }
 
       const categoryIssues = categoryMap.get(categoryResult.categoryId)!;
 
-      // Update counts
-      if (ruleResult.status === 'fail') {
-        categoryIssues.errorCount++;
-      } else if (isNotMeasured(ruleResult)) {
-        categoryIssues.notMeasuredCount++;
-      } else {
-        categoryIssues.warningCount++;
-      }
+      const pageUrl = getPageUrl(ruleResult);
+      const seenOn = pagesOfResult(ruleResult, pageUrl);
+      if (ruleResult.advisory && !isNotMeasured(ruleResult)) categoryIssues.advisoryCount += seenOn.count;
 
       // Find existing issue group or create new one.
       //
@@ -149,6 +154,8 @@ function groupIssuesByCategory(result: AuditResult): CategoryIssues[] {
           message: ruleResult.message,
           weight: ruleResult.weight,
           pages: [],
+          pageCount: 0,
+          advisory: ruleResult.advisory === true,
           details: [],
           priority: 0,
           measuredPages: 0,
@@ -158,13 +165,14 @@ function groupIssuesByCategory(result: AuditResult): CategoryIssues[] {
         groupsByKey.set(groupKey, existingIssue);
       }
 
-      // Add page URL if available
-      const pageUrl = getPageUrl(ruleResult);
-      if (pageUrl && !existingIssue.pages.includes(pageUrl)) {
-        existingIssue.pages.push(pageUrl);
+      for (const url of seenOn.urls) {
+        if (!existingIssue.pages.includes(url)) existingIssue.pages.push(url);
       }
+      existingIssue.pageCount += seenOn.count;
 
-      if (!isNotMeasured(ruleResult)) existingIssue.measuredPages++;
+      if (!isNotMeasured(ruleResult)) {
+        existingIssue.measuredPages += (ruleResult as Partial<RuleSummary>).measuredPages ?? 1;
+      }
 
       // Collect non-URL details
       if (ruleResult.details) {
@@ -201,7 +209,7 @@ function groupIssuesByCategory(result: AuditResult): CategoryIssues[] {
         ruleId: issue.ruleId,
         categoryId: category.categoryId,
         status: isNotMeasured(issue) ? 'not-measured' : issue.status,
-        affectedPages: Math.max(issue.pages.length, 1),
+        affectedPages: Math.max(issue.pageCount, 1),
         measuredPages: Math.max(issue.measuredPages, 1),
         ...(issue.override && { override: issue.override }),
       });
@@ -212,7 +220,7 @@ function groupIssuesByCategory(result: AuditResult): CategoryIssues[] {
       (a, b) =>
         severity(a) - severity(b) ||
         b.priority - a.priority ||
-        b.pages.length - a.pages.length ||
+        b.pageCount - a.pageCount ||
         a.ruleId.localeCompare(b.ruleId)
     );
   }
@@ -232,7 +240,7 @@ function groupIssuesByCategory(result: AuditResult): CategoryIssues[] {
 /**
  * Render pages list with "+N more" truncation
  */
-function renderPagesList(pages: string[], maxItems = 5, indent = '      '): void {
+function renderPagesList(pages: string[], maxItems = 5, indent = '      ', total = pages.length): void {
   const displayPages = pages.slice(0, maxItems);
 
   for (const page of displayPages) {
@@ -247,8 +255,8 @@ function renderPagesList(pages: string[], maxItems = 5, indent = '      '): void
     console.log(chalk.gray(`${indent}→ ${displayUrl}`));
   }
 
-  if (pages.length > maxItems) {
-    console.log(chalk.gray(`${indent}... +${pages.length - maxItems} more`));
+  if (total > displayPages.length) {
+    console.log(chalk.gray(`${indent}... +${total - displayPages.length} more`));
   }
 }
 
@@ -428,7 +436,10 @@ export function renderTerminalReport(unsafeResult: AuditResult): void {
       const notMeasuredPart = categoryIssues.notMeasuredCount > 0
         ? chalk.gray(`${categoryIssues.notMeasuredCount} not measured`)
         : '';
-      const header = [errorPart, warningPart, notMeasuredPart].filter(Boolean).join(', ');
+      const advisoryPart = categoryIssues.advisoryCount > 0
+        ? chalk.gray(`${categoryIssues.advisoryCount} advisory`)
+        : '';
+      const header = [errorPart, warningPart, advisoryPart, notMeasuredPart].filter(Boolean).join(', ');
 
       console.log(chalk.bold(`${categoryIssues.categoryName}`) + chalk.gray(` (${header})`));
 
@@ -442,7 +453,8 @@ export function renderTerminalReport(unsafeResult: AuditResult): void {
 
         // Rule ID and name, and where the config moved it
         const overrideLabel = issue.override ? chalk.gray(` [priority: ${issue.override} · seomator.toml]`) : '';
-        console.log(`  ${chalk.gray(issue.ruleId)} ${issue.ruleName} ${typeLabel}${overrideLabel}`);
+        const advisoryLabel = issue.advisory && !isNotMeasured(issue) ? chalk.gray(' [advisory: not scored]') : '';
+        console.log(`  ${chalk.gray(issue.ruleId)} ${issue.ruleName} ${typeLabel}${advisoryLabel}${overrideLabel}`);
 
         // Status icon and message. Three states, not two: a check that took no
         // reading was drawn with the same yellow warning triangle as a real
@@ -452,12 +464,12 @@ export function renderTerminalReport(unsafeResult: AuditResult): void {
           : isNotMeasured(issue)
             ? chalk.gray('–')
             : chalk.yellow('⚠');
-        const pageCount = issue.pages.length > 1 ? ` (${issue.pages.length} pages)` : '';
+        const pageCount = issue.pageCount > 1 ? ` (${issue.pageCount} pages)` : '';
         console.log(`    ${icon} ${issue.ruleId}: ${issue.message}${chalk.gray(pageCount)}`);
 
         // Show affected pages
         if (issue.pages.length > 0) {
-          renderPagesList(issue.pages, 5, '      ');
+          renderPagesList(issue.pages, 5, '      ', issue.pageCount);
         }
 
         // Show other details

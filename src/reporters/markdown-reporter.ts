@@ -1,4 +1,5 @@
-import type { AuditResult, RuleResult } from '../types.js';
+import type { AuditResult, CategoryResult, RuleResult } from '../types.js';
+import { advisoryReadings } from '../rule-tally.js';
 import { collectFindings, type Finding } from './findings.js';
 import { collectIgnoredFindings } from '../rules/overrides.js';
 import { coverageLine } from './coverage-line.js';
@@ -176,7 +177,7 @@ export function renderMarkdownReport(result: AuditResult): string {
       lines.push(`### ${escapeMarkdown(f.ruleId)}`);
       lines.push('');
       lines.push(`- **Category:** ${escapeMarkdown(f.categoryName)}`);
-      lines.push(`- **Status:** ${getStatusIcon(f.status)} Failed`);
+      lines.push(`- **Status:** ${getStatusIcon(f.status)} Failed${f.advisory ? ' (advisory: not scored)' : ''}`);
       lines.push(`- **Message:** ${escapeMarkdown(f.message)}`);
       const where = pageAttribution(f);
       if (where) lines.push(where);
@@ -208,7 +209,7 @@ export function renderMarkdownReport(result: AuditResult): string {
       lines.push(`### ${escapeMarkdown(f.ruleId)}`);
       lines.push('');
       lines.push(`- **Category:** ${escapeMarkdown(f.categoryName)}`);
-      lines.push(`- **Status:** ${getStatusIcon(f.status)} Warning`);
+      lines.push(`- **Status:** ${getStatusIcon(f.status)} Warning${f.advisory ? ' (advisory: not scored)' : ''}`);
       lines.push(`- **Message:** ${escapeMarkdown(f.message)}`);
       const where = pageAttribution(f);
       if (where) lines.push(where);
@@ -244,8 +245,16 @@ export function renderMarkdownReport(result: AuditResult): string {
   }
 
   // Summary
-  const totalPassed = result.categoryResults.reduce((sum, cat) => sum + cat.passCount, 0);
-  const totalChecks = totalPassed + warnings.length + failures.length;
+  // The category table's own numbers. It used to set checks passed on every
+  // page beside findings grouped across pages, and add the two together.
+  const total = (count: (cat: CategoryResult) => number | undefined): number =>
+    result.categoryResults.reduce((sum, cat) => sum + (count(cat) ?? 0), 0);
+  const totalPassed = total((cat) => cat.passCount);
+  const totalWarnings = total((cat) => cat.warnCount);
+  const totalFailures = total((cat) => cat.failCount);
+  const totalNotMeasured = total((cat) => cat.notMeasuredCount);
+  const totalAdvisory = total(advisoryReadings);
+  const totalChecks = totalPassed + totalWarnings + totalFailures + totalNotMeasured + totalAdvisory;
 
   const brokenExternal = brokenExternalSection(result, 50, 3);
   if (brokenExternal) {
@@ -303,12 +312,18 @@ export function renderMarkdownReport(result: AuditResult): string {
 
   lines.push('## Summary');
   lines.push('');
+  if (result.crawledPages > 1) {
+    lines.push('Each check counts once for each page it ran on.');
+    lines.push('');
+  }
   lines.push('| Metric | Count |');
   lines.push('|--------|-------|');
   lines.push(`| Total Checks | ${totalChecks} |`);
   lines.push(`| :white_check_mark: Passed | ${totalPassed} |`);
-  lines.push(`| :warning: Warnings | ${warnings.length} |`);
-  lines.push(`| :x: Failures | ${failures.length} |`);
+  lines.push(`| :warning: Warnings | ${totalWarnings} |`);
+  lines.push(`| :x: Failures | ${totalFailures} |`);
+  if (totalNotMeasured > 0) lines.push(`| Not measured | ${totalNotMeasured} |`);
+  if (totalAdvisory > 0) lines.push(`| Advisory (not scored) | ${totalAdvisory} |`);
   lines.push('');
 
   // Footer

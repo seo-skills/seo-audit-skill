@@ -16,7 +16,7 @@ import { getFixSuggestion } from './fix-suggestions.js';
 import { pointsByRule } from '../rules/points.js';
 import { agentLine, formatPoints, nextGradeLine, splitFix } from './fix-brief.js';
 import { REPORT_FONT_FACES } from '../design/fonts.js';
-import { passedPages, ruleTallies } from '../rule-tally.js';
+import { measuredPages, pagesOfResult, passedPages, ruleTallies } from '../rule-tally.js';
 import { getRuleById } from '../rules/registry.js';
 import { isNotMeasured } from '../rules/define-rule.js';
 import { brokenExternalSection } from './external-links-section.js';
@@ -241,10 +241,9 @@ function aggregateIssuesByRule(
       }
 
       const group = ruleGroups.get(key)!;
-      if (url) {
-        group.pages.push({ url, details: r.details || {} });
-      }
-      group.pageCount++;
+      const seenOn = pagesOfResult(r, url);
+      seenOn.urls.forEach((page) => group.pages.push({ url: page, details: page === url ? r.details || {} : {} }));
+      group.pageCount += seenOn.count;
 
       // A stored audit arrives as `RuleSummary`, already ranked server-side
       // against the full page counts. Prefer that over anything derived here.
@@ -303,6 +302,22 @@ function aggregateIssuesByRule(
   }
 
   return aggregatedByCategory;
+}
+
+/** One count per rule, by its worst measured status; advisory readings are apart */
+function scoredRuleCounts(result: AuditResult): Record<'fail' | 'warn' | 'pass' | 'notMeasured' | 'advisory' | 'total', number> {
+  const counts = { fail: 0, warn: 0, pass: 0, notMeasured: 0, advisory: 0, total: 0 };
+  for (const category of result.categoryResults) {
+    for (const rule of ruleTallies(category)) {
+      counts.total++;
+      if (measuredPages(rule) === 0) counts.notMeasured++;
+      else if (rule.advisory) counts.advisory++;
+      else if (rule.failed > 0) counts.fail++;
+      else if (rule.warned > 0) counts.warn++;
+      else counts.pass++;
+    }
+  }
+  return counts;
 }
 
 /**
@@ -2325,6 +2340,9 @@ export function renderHtmlReport(result: AuditResult): string {
   const passes = allAggregatedIssues.filter(i => i.status === 'pass');
   const notMeasured = allAggregatedIssues.filter(i => i.status === 'notmeasured');
   const totalChecks = allAggregatedIssues.length;
+  // The cards above are one per rule and status, advisory rules included. These
+  // are the audit's own counts: one per rule, at its worst, scored rules only.
+  const ruleCounts = scoredRuleCounts(result);
   // Prefer the audit's own page list. Scraping URLs back out of rule details
   // only ever recovers pages that some rule happened to name, so a page with no
   // attributable finding disappeared: an eight-page crawl listed seven.
@@ -2384,9 +2402,9 @@ export function renderHtmlReport(result: AuditResult): string {
       const pageBits = encodePages(issue.pages.map(p => p.url), pageIndexOf, uniqueUrls.length);
       const pageDisplay = issue.pages.length === 0
         ? '-'
-        : issue.pages.length === 1
+        : issue.pageCount === 1
           ? `<span class="issue-row-url" title="${escapeHtml(issue.pages[0].url)}">${escapeHtml(getShortUrl(issue.pages[0].url))}</span>`
-          : `<span class="issue-row-url">${issue.pages.length} pages</span>`;
+          : `<span class="issue-row-url">${issue.pageCount} pages</span>`;
 
       return `
       <tr class="issue-row" data-rule-id="${escapeHtml(issue.ruleId)}" data-status="${issue.status}" data-pages="${pageBits}">
@@ -2442,7 +2460,8 @@ export function renderHtmlReport(result: AuditResult): string {
   }).join('');
 
   // Helper function to generate pages list HTML
-  const generatePagesListHtml = (pages: Array<{ url: string; details: Record<string, unknown> }>): string => {
+  // `total` is more than `pages` holds when a stored audit kept a sample.
+  const generatePagesListHtml = (pages: Array<{ url: string; details: Record<string, unknown> }>, total: number): string => {
     if (pages.length === 0) return '';
 
     // A per-rule page link answers "which of the crawled pages is this about".
@@ -2453,7 +2472,7 @@ export function renderHtmlReport(result: AuditResult): string {
     if (!isMultiPageReport) return '';
 
     // For single page, show inline
-    if (pages.length === 1) {
+    if (total === 1) {
       return `
         <div class="pages-inline">
           <a href="${escapeHtml(pages[0].url)}" target="_blank" rel="noopener">${escapeHtml(getShortUrl(pages[0].url))}</a>
@@ -2462,7 +2481,7 @@ export function renderHtmlReport(result: AuditResult): string {
     }
 
     // For 2-3 pages, show inline
-    if (pages.length <= 3) {
+    if (total <= 3 && pages.length === total) {
       return `
         <div class="pages-inline">
           ${pages.map(p => `<a href="${escapeHtml(p.url)}" target="_blank" rel="noopener">${escapeHtml(getShortUrl(p.url))}</a>`).join('')}
@@ -2478,10 +2497,10 @@ export function renderHtmlReport(result: AuditResult): string {
     // reads past the first few. The count is the useful part; the URLs are a
     // sample of where to look.
     const shown = pages.slice(0, MAX_LISTED_PAGES);
-    const rest = pages.length - shown.length;
+    const rest = total - shown.length;
     return `
       <details class="pages-toggle">
-        <summary>${pages.length} pages affected</summary>
+        <summary>${total} pages affected</summary>
         <div class="pages-list">
           ${shown.map(p => `<a href="${escapeHtml(p.url)}" target="_blank" rel="noopener">${escapeHtml(getShortUrl(p.url))}</a>`).join('')}
           ${rest > 0 ? `<span class="pages-more">and ${rest.toLocaleString()} more</span>` : ''}
@@ -2521,7 +2540,7 @@ export function renderHtmlReport(result: AuditResult): string {
       const pageBits = encodePages(issue.pages.map(p => p.url), pageIndexOf, uniqueUrls.length);
 
       // Generate pages list HTML (collapsible for 4+ pages)
-      const pagesHtml = generatePagesListHtml(issue.pages);
+      const pagesHtml = generatePagesListHtml(issue.pages, issue.pageCount);
 
       // The rule's generic description ("checks that the page has a title")
       // sat under the finding's own message ("title is 51 characters"): noise
@@ -2700,11 +2719,12 @@ export function renderHtmlReport(result: AuditResult): string {
           </div>` : ''}
           <dl class="score-facts">
             <dt>Missing</dt><dd>${missingPoints.toFixed(1)} pts</dd>
-            <dt>Failures</dt><dd>${failures.length}</dd>
-            <dt>Warnings</dt><dd>${warnings.length}</dd>
-            <dt>Passed</dt><dd>${passes.length}</dd>
-            ${notMeasured.length > 0 ? `<dt>Not measured</dt><dd>${notMeasured.length}</dd>` : ''}
-            <dt>Total</dt><dd>${totalChecks}</dd>
+            <dt>Failing rules</dt><dd>${ruleCounts.fail}</dd>
+            <dt>Warning rules</dt><dd>${ruleCounts.warn}</dd>
+            <dt>Passing rules</dt><dd>${ruleCounts.pass}</dd>
+            ${ruleCounts.notMeasured > 0 ? `<dt>Not measured</dt><dd>${ruleCounts.notMeasured}</dd>` : ''}
+            ${ruleCounts.advisory > 0 ? `<dt>Advisory, not scored</dt><dd>${ruleCounts.advisory}</dd>` : ''}
+            <dt>Total</dt><dd>${ruleCounts.total}</dd>
           </dl>
           ${coverageNote ? `<p class="score-coverage">${escapeHtml(coverageNote)}</p>` : ''}
         </div>
@@ -2803,7 +2823,7 @@ export function renderHtmlReport(result: AuditResult): string {
       <footer class="footer">
         <div class="footer-primary">
           <a href="https://www.npmjs.com/package/@seomator/seo-audit" target="_blank" rel="noopener">SEO Audit Open Source</a>
-          &bull; ${result.categoryResults.length} categories &bull; ${totalChecks} checks
+          &bull; ${result.categoryResults.length} categories &bull; ${ruleCounts.total} checks
         </div>
         <div class="footer-secondary">
           For more free SEO tools, visit

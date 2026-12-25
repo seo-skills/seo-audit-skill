@@ -9,6 +9,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **`compare` goes page by page, for any two audits.** `seomator compare
+  --from <id> --to <id>`, or the **Before** and **After** menus in the dashboard
+  and the desktop app. It lists each page whose title, description, H1,
+  canonical, indexability, status code, redirect target, sitemap listing, word
+  count or measured numbers changed, with both values; pages that are new, gone
+  or not crawled this time; the changed lines of robots.txt and the sitemap URLs
+  added and removed. `--changed <kinds>`, `--rule <id>` and `--limit <n>` narrow
+  the list, `--page <url>` gives one page in full, and `--fail-on-new-issues`
+  exits 1 when an issue appeared on any page. `--json` gains `notices`,
+  `changes` and `pages`; the dashboard API gains `compare/changes`,
+  `compare/pages` and `compare/page`.
+- **Issues are compared by the pages that have them**, not only by a rule's
+  worst page, so one that spreads from 5 pages to 500 shows. An issue counts as
+  resolved only when its page was crawled again and passes: a page that is gone,
+  not crawled or not measured is listed as that, and no longer shown as
+  "Improved" or "fixed".
+- **The dashboard says when two audits are not alike**: different settings or
+  page limits, an interrupted audit, or one stored before page data was kept.
 - **A crawl is stored while it runs.** Its audit exists from the start, and
   pages are written to `audits.db` as they are scored. A crawl that is
   cancelled or killed stays as an audit marked `interrupted`, with the scores

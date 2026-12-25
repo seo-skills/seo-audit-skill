@@ -330,7 +330,8 @@ store.setRunState ◄── 'audit:state' (the whole RunState) ◄─ session.su
   it from events. Four progress channels used to do that job, and reassembling
   them is how a crawl ended up with one category row per page.
 - **Reads.** `db:list-audits`, `db:get-score-trend`, `db:get-audited-domains`,
-  `db:list-domains`, `db:get-audit-detail`, `db:compare`, `db:delete-audit`,
+  `db:list-domains`, `db:get-audit-detail`, `db:compare`, `db:compare-changes`,
+  `db:compare-pages`, `db:compare-page`, `db:delete-audit`,
   `db:export-audit` and `app:get-info` call the same functions in
   `src/dashboard/queries.ts` that the web API calls. `db:export-audit` is the
   one place the hosts differ on purpose: the browser downloads a file, the

@@ -452,13 +452,14 @@ Older rows written by `audit`, the dashboard or the desktop app can lack `scorin
 
 ## How `compare` reads run profiles
 
-`seomator compare` passes the two audits' `run_json` to `compareRunProfiles()` in `src/storage/audits-db/run-profile.ts`. The dashboard's compare view does not check run profiles; it reads only each audit's `scoringVersion`, through `src/storage/audits-db/scoring-model.ts`, to say when the two were scored by different models.
+`seomator compare` passes the two audits' `run_json` to `compareRunProfiles()` in `src/storage/audits-db/run-profile.ts`. The dashboard and the desktop app show the same differences, through `compareStored()` in `src/dashboard/comparison.ts`.
 
 - **No profile.** If either audit has no `run_json`, there is no known difference and the audits count as comparable.
 - **Fields compared.** Every field in the table above except `concurrency` and `timeout`.
 - **How values are shown.** A missing field reads `not recorded`. A missing `staging` reads `false`, so audits that never used `--staging` compare equal. An empty list reads `all`, except an empty `disableRules`, which reads `none`; an `enableRules` of `["*"]` also reads `all`. Other lists are joined with `, `.
 - **Material differences.** A difference in a field marked Material makes the pair not like-for-like. `crawl mode` and `page limit` differences are listed as coverage differences only.
 - **Effect on `--fail-on-regression`.** When the pair is not like-for-like, `--fail-on-regression` prints `Not failing on regression: ...` and exits 0, whatever the score did. With `--json` that note goes to stderr, so stdout is the JSON document alone. Otherwise it exits 1 when the score dropped or any rule's worst status got worse.
+- **Partial audits.** An audit that did not complete makes the pair not like-for-like too. `compare --from`/`--to` refuses one unless `--allow-partial` is given; `--against` takes it, with the notice.
 - **Engine version.** Separate from the profile: when both `engine_version` values are known and differ, `compare` prints an `Engine changed` note. It does not affect the exit code.
 - **List spelling.** `enableRules` of `[]` (the dashboard and desktop app) and `["*"]` (the CLI) both read `all`, so audits from different surfaces with the same settings compare as like-for-like.
 
@@ -706,6 +707,7 @@ The package root (`@seomator/seo-audit`) exports these storage functions and typ
 | `AuditsDatabase.html` (`HtmlStore`) | Stored [page HTML](#page-html-htmldb), by public audit id: `page(auditId, url, kind?)`, `pages(auditId)`, `status(auditId)` (`state` is `stored`, `partial`, `removed` or `not-stored`, with the sizes and a `message`), `versions(url, kind?)` and `stats()`. |
 | `diffStoredPages`, `listPageVersions`, `readStoredPage` | `(db, { url, auditId, against?, document?, view?, raw?, context?, maxRows? }) => StoredPageDiff`: what `seomator diff --json` prints. The audits that have a page, newest first. One page's HTML, its address matched with or without a last slash. |
 | `diffPages` | `(before: string, after: string, { view?, raw?, context?, maxRows? }) => PageDiff`, for any two HTML strings. |
+| `compareChanges`, `compareChangedPages`, `comparePage` | Two audits page by page, from `src/dashboard/comparison.ts`: the one read behind `compare`, the dashboard and the desktop app. See [Comparing two audits](#comparing-two-audits). |
 | `AuditRunOptions`, `AuditSource` | Types for `run_json` and `source`. |
 
 ### Reading pages
@@ -722,6 +724,16 @@ The package root (`@seomator/seo-audit`) exports these storage functions and typ
 | `getPageFactChanges(current, previous, { facts? })` | Pages in both audits whose title, canonical, status, content hash and so on differ, with the value before and after. Needs `audit_pages` on both sides. |
 | `getPageMetrics(pageId)` | Every number measured on the page, by metric name. |
 | `getPageMetricChanges(current, previous, { metrics? })` | Numbers measured in both audits that differ, page by page, with both values. Response times differ on every run: name the metrics you compare. |
+
+### Comparing two audits
+
+`AuditsDatabase.crawlDiff(current, previous)` compares two audits in SQL, into temporary tables on the connection, so neither audit is loaded into memory. It is built once per pair and the last three pairs are kept. `counts()`, `issues()`, `pages(query)` and `page(url)` read it. Nothing is written to `audits.db` and the schema did not change for it.
+
+- **Pages are matched by URL.** A page that now answers with an error, or redirects elsewhere, is `gone`. One that was not requested or gave no answer is `not-seen`.
+- **Values are compared only when both crawls read them.** Titles and the rest need a 2xx page of its own on both sides. A number missing on one side is `not-measured`, never a change.
+- **Numbers need to move far enough.** `COUNTED_METRICS` in `crawl-diff-model.ts` holds the least difference per number: 20% and a floor for Core Web Vitals (500 ms for LCP), 5% for DOM nodes, 10% for sizes, any difference for counts. Others, such as response time, are shown and never counted.
+- **A check with no reading is neither fixed nor new.** An issue from before counts as resolved only when the check ran on that page again and passed.
+- **Audits stored by 8.1 or earlier** have no page rows. Their issues are compared page by page and the rest is reported as not stored.
 
 `listAudits()` in `src/dashboard/queries.ts` returns completed audits only, unless asked for a `status` (`'all'` for every one). `AuditsDatabase.listAudits()` returns 50 rows by default, newest first, and filters on `domain`, `projectName`, `minScore`, `maxScore`, `since`, `until`, `status`, `limit` and `offset`.
 

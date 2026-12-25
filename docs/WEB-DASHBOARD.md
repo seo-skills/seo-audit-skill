@@ -88,11 +88,26 @@ up in **History** and in `seomator compare <domain>`.
    CLI go into the same history.
 2. In **History**, open the newer audit.
 3. Click **Compare with previous**. It compares the audit with the most recent
-   earlier audit of the same domain. To choose the baseline yourself, open
-   `http://127.0.0.1:7360/compare/<auditId>/<baselineAuditId>`.
+   earlier audit of the same domain. To compare any other two, pick them in the
+   **Before** and **After** menus.
 4. Read the result: the score before and after, **Categories that moved**, then
    the rules under **Regressed**, **Improved**, **New in this audit** and **No
    longer measured**.
+
+   Above them, **Pages that changed** lists one row per URL with each value before
+   and after. **Only changed** is on by default; the buttons under it keep one or
+   more kinds of change, and the field filters by URL. Open a row for everything
+   on that page: its facts, its issues and its numbers. **Issues, page by page**
+   counts the pages each check warns or fails on; click a check to list its
+   pages. **robots.txt and sitemaps** shows the changed lines and the URLs added
+   and removed.
+
+**What counts as fixed.** Only **Resolved**, in green: the page was crawled again
+and the check now passes. An issue on a page that is gone, was not crawled or
+was not measured this time is listed as that, in no colour. A number that no
+audit measured reads "not measured" and is never a change. Response time and
+similar numbers move on every run, so the page view shows them muted and they
+do not make a page "changed".
 
 **Verification.** With two audits of the site, the page shows both scores with
 an arrow between them. With only one, it says "Nothing to compare yet".
@@ -103,9 +118,10 @@ and names both, for example `MODEL 4 → 5 · ENGINE 8.0.1 → 9.0.0`, and the s
 and category deltas turn grey: a new model moves scores and verdicts without the
 site changing. An audit stored before 7.0.0 (before 5.0.0 for `analyze`) does
 not record its model, so the line reads `MODEL NOT RECORDED → 5`. Otherwise the
-page warns when the audits ran on different engine versions. It does not check the other ways two runs can be measured differently.
-`seomator compare <domain>` does: it lists each difference, and when one of them
-can move the score on its own (Core Web Vitals on for one audit and off for the
+page warns when the audits ran on different engine versions. It also lists each
+setting that differs, the page limit included, and says when an audit was
+interrupted, stopped at its page limit or has no page data. `seomator compare
+<domain>` says the same, and when one of the differences can move the score on its own (Core Web Vitals on for one audit and off for the
 other, for example) it says the diff is not like-for-like and
 `--fail-on-regression` does not fail.
 
@@ -410,7 +426,8 @@ The server sends no CORS headers.
 - Any path outside `/api` is a file from `dist/web`.
 - A path with no file extension that matches no file returns `index.html`. The
   UI's own paths are `/`, `/run`, `/audits/<auditId>`, `/compare/<auditId>` and
-  `/compare/<auditId>/<baselineAuditId>`.
+  `/compare/<auditId>/<baselineAuditId>` and
+  `/compare/<auditId>/<baselineAuditId>/page?url=<page>`.
 - A missing file with an extension, a `..` segment, an encoded separator (`%2e`,
   `%2f`, `%5c`) or a NUL byte returns `404`.
 - Without web assets, every static path returns `503` (plain text).
@@ -435,6 +452,9 @@ id.
 | `GET` | `/api/audits/:id/html` | `url`: a page (optional); `document` | `200` `{ auditId, state, pages, renderedPages, rawBytes, storedBytes, removedReason, message }`; with `url` also `versions` |
 | `GET` | `/api/audits/:id/html/page` | `url` (required); `document`: `source` (default) or `rendered` | `200` `{ auditId, url, kind, html, hash, rawBytes, storedBytes }` |
 | `GET` | `/api/audits/:id/html/diff` | `url` (required); `against`: an audit id; `view`: `text` (default) or `html`; `raw`: `1`; `document`; `context` (0 to 100000, default 3); `maxRows` (0 to 1000000, default 5000; 0 for all) | `200` [page diff](#page-diff) |
+| `GET` | `/api/audits/:id/compare/changes` | `against` (optional), `urls`: sitemap URLs listed (0 to 50000, default 100) | `200` [changes](#changes) |
+| `GET` | `/api/audits/:id/compare/pages` | `against`, `kind` (comma-separated), `rule`, `issue`, `search`, `unchanged` (`1` for every page), `limit` (1 to 200, default 100), `offset` | `200` `{ total, pages }`, see [Changes](#changes) |
+| `GET` | `/api/audits/:id/compare/page` | `url` (required), `against` | `200` one page in full |
 | `GET` | `/api/domains` | | `200` [domain summaries](#domain-summary) |
 | `GET` | `/api/domains/:domain/trend` | `limit` (1 to 100, default 10) | `200` `[{ auditId, score, date, engineVersion, scoringVersion }]`, oldest first; `scoringVersion` is null for an audit that does not record its scoring model |
 | `POST` | `/api/runs` | JSON body, see [Run options](#run-options) | `202` `{ runId, run }` with `Location: /api/runs/current` |
@@ -605,7 +625,30 @@ completed audits count.
 it does not record one), `scoringModelChanged` (true when the two differ; one
 unrecorded model next to a recorded one counts, two unrecorded ones do not),
 and `rules: { regressed, improved, added, removed }`. Each rule change is
-`{ ruleId, ruleName, categoryId, from, to, message, affectedPages, totalPages }`.
+`{ ruleId, ruleName, categoryId, from, to, message, affectedPages, totalPages }`,
+and where they apply `pages` (the rule's entry in `issues` below), `fixed`
+(false on an improved rule whose pages were not seen or not measured) and
+`whyNotMeasured`. `comparable` is false when a difference can move the score on
+its own or an audit is partial, `runDifferences` lists the settings that differ,
+and `notices` is `[{ code, material, message }]`.
+
+### Changes
+
+`seomator compare --json` prints the same two objects as `changes` and `pages`.
+
+`compare/changes`: `pageFacts` (false when an audit has no page data stored),
+`pages: { before, after, both, changed, kinds }`, `issues` and `site`. Each issue
+is a rule with `before` and `after` (pages affected), `appeared`, `onNewPages`,
+`onBrokenPages`, `resolved`, `onGonePages`, `onUnseenPages`, `notMeasuredNow`,
+`newlyMeasured`, `stayed`, `worse` and `lighter`. `site.robots` has the diff as
+`lines`; `site.sitemap` has `added` and `removed`, each `{ total, urls }`.
+
+`compare/pages`: each page has `url`, `presence`, `kinds`, `statusBefore`,
+`statusAfter`, `facts` and `metrics` (what changed, with `before` and `after`)
+and `issues` (`[{ ruleId, change, before, after }]`). A `kind` is one of `gone`, `not-seen`, `new`, `status`, `redirect`, `indexability`, `canonical`, `title`, `description`, `h1`, `sitemap`, `words`, `content`, `vitals`, `numbers`, `issues-appeared`, `issues-resolved`, `issues-severity`.
+`issue`, with `rule`, is one of `appeared`, `new-page`, `broken-page`,
+`resolved`, `gone`, `not-seen`, `not-measured-now`, `measured-now`, `worse`,
+`lighter`, `stayed`.
 
 ### Page diff
 

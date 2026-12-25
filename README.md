@@ -305,8 +305,8 @@ seomator report 2026-09-02-a1b2c3          # Show one audit
 
 ### `seomator compare [domain]`
 
-Compare the latest audit of a site against a previous one, so you can see what
-a deploy changed. Requires at least two stored audits of the same domain.
+What changed between two audits of a site: the latest and the one before it, or
+any two you name. Requires at least two stored audits of the same domain.
 
 ```bash
 seomator audit https://example.com           # run before the deploy
@@ -316,11 +316,26 @@ seomator compare example.com                 # diff the two most recent runs
 seomator compare example.com --trend         # score history; marks each scoring model change
 seomator compare example.com --against 2026-08-31-a1b2c3
 seomator compare example.com --json          # machine-readable diff
+seomator compare --from 2026-08-31-a1b2c3 --to 2026-09-14-d4e5f6   # any two
+seomator compare example.com --changed title,indexability          # only pages with these changes
+seomator compare example.com --rule core-title-present             # only pages with this issue
+seomator compare example.com --page https://example.com/pricing    # everything on one page
 seomator compare example.com --fail-on-regression   # exit 1 if worse (for CI)
+seomator compare example.com --fail-on-new-issues   # exit 1 if an issue appeared on any page
 ```
 
 Rules are diffed by ID, so a rule that broke and a different one that got fixed
 are reported separately rather than cancelling out in a count.
+
+For crawls it also goes page by page: title, description, H1, canonical,
+indexability, status code, redirect target, word count and measured numbers
+before and after, pages that are new, gone or not crawled this time, the lines
+that changed in robots.txt and the URLs the sitemaps gained and lost. Issues are
+counted per page: *resolved* means the page was crawled again and now passes. A
+page that is gone, was not crawled or was not measured this time is never
+counted as fixed. An interrupted audit is refused unless you pass
+`--allow-partial`. Audits stored by 8.1 or earlier have no page data, so only
+their issues are compared, and the output says so.
 
 ### `seomator mcp`
 

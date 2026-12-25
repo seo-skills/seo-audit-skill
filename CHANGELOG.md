@@ -1247,7 +1247,7 @@ later step can have moved the same rule again (the certificate rules, for
 example), so read these for the size and direction of a change, not as the
 difference between 8.1.0 and 9.0. Afterwards the rules were compared with the
 live pages of four sites, 100 pages each. The scores of those pages rose by 4 to 5
-points, from about 91 to about 96, mostly because false alarms went.
+points, from about 91 to about 95 or 96, mostly because false alarms went.
 
 #### Scoring model 5 to 6: verdicts that flagged correct pages
 

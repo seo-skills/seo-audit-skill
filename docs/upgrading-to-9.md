@@ -212,7 +212,7 @@ HTML check, as in 8.1.
 ## Why scores move
 
 **Up, on most sites.** On crawls of 100 pages of four real sites, the score of the
-same pages rose by 4 to 5 points, from about 91 to about 96. Most of it is false
+same pages rose by 4 to 5 points, from about 91 to about 95 or 96. Most of it is false
 alarms that are gone.
 
 - **Correct pages are no longer flagged.** `security-sri` asks for an integrity

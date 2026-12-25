@@ -5,7 +5,8 @@ import { collectVisibleText } from './utils/visible-text.js';
 /** Markdown that reached the reader as characters instead of formatting. */
 const MARKDOWN = [
   /\*\*[^*\n]{1,120}\*\*/,
-  /__[^_\n]{1,120}__/,
+  // Not a Python name such as __init__ or __version__
+  /__(?![a-z0-9]+__)[^_\n]{1,120}__/,
   /\[[^\]\n]{1,120}\]\((?:https?:\/\/|\/)[^)\s]+\)/,
   /!\[[^\]]*\]\([^)\s]+\)/,
 ];

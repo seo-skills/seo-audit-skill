@@ -125,6 +125,9 @@ const KEEP_WORDS = new Set([
  */
 const STOP_WORD_RATIO_THRESHOLD = 0.4; // 40%
 
+/** Shorter slugs lose their meaning, not their length, when a word goes */
+const MIN_WORDS = 3;
+
 /**
  * Analyze URL for stop words
  */
@@ -250,6 +253,11 @@ export const stopWordsRule = defineRule({
         `URL contains ${analysis.stopWords.length} stop word(s) but ratio is acceptable (${Math.round(analysis.stopWordRatio * 100)}%)`,
         details
       );
+    }
+
+    // Without its stop words "/about" has no name left and "/our-data" one word
+    if (analysis.words.length < MIN_WORDS) {
+      return pass('url-stop-words', 'URL is too short for its stop words to matter', details);
     }
 
     // High ratio of stop words

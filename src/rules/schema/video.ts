@@ -3,7 +3,8 @@ import { defineRule, pass, warn, fail } from '../define-rule.js';
 import { findItemsByType, getMissingFields, hasField } from './utils.js';
 
 const REQUIRED = ['name', 'thumbnailUrl', 'uploadDate'];
-const RECOMMENDED = ['description', 'contentUrl', 'duration', 'embedUrl', 'interactionStatistic'];
+/** A view count is optional: few sites can publish one, and nothing depends on it */
+const RECOMMENDED = ['description', 'contentUrl', 'duration', 'embedUrl'];
 
 /**
  * Rule: Video Schema

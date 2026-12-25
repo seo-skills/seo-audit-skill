@@ -9,6 +9,14 @@ const HIDDEN_STYLE =
 const EXEMPT =
   /(?:^|\s)(?:sr-only|visually-hidden|screen-reader-text|screen-reader-only|visuallyhidden)(?:\s|$)|cookie|consent|gdpr|banner|modal|dialog|popup|drawer|offcanvas|submenu/i;
 
+/** The panels of a tab set or an accordion: a click shows them */
+const PANEL = '[role="tabpanel"], [class*="tab-pane"], [class*="tabpanel"], [class*="tab-content"], [class*="accordion"], [class*="collapse"], details';
+
+/** Transparent until a script fades it in: Webflow, AOS and Framer mark such elements */
+const FADES_IN = '[data-w-id], [data-aos], [data-framer-appear-id], [style*="transform"], [style*="will-change"]';
+const ONLY_TRANSPARENT = /opacity\s*:\s*0/i;
+const REMOVED = /display\s*:\s*none|visibility\s*:\s*hidden|font-size\s*:\s*0(?![.\d])|text-indent\s*:\s*-\d{3,}px/i;
+
 /** Ignore short labels. Cloaking that matters is a block of text. */
 const MIN_CHARS = 80;
 
@@ -19,7 +27,8 @@ const SAMPLE_LIMIT = 3;
  *
  * Text a crawler reads and a visitor cannot see is the pattern Google's
  * hidden-text spam policy describes. Only inline styles are visible here.
- * Navigation, dialogs, and screen-reader classes are exempt.
+ * Navigation, dialogs, tab panels, entrance animations and screen-reader
+ * classes are exempt.
  */
 export const hiddenTextRule = defineRule({
   id: 'content-hidden-text',
@@ -44,7 +53,8 @@ export const hiddenTextRule = defineRule({
         return;
       }
       const classAndId = `${node.attr('class') || ''} ${node.attr('id') || ''}`;
-      if (EXEMPT.test(classAndId)) return;
+      if (EXEMPT.test(classAndId) || node.closest(PANEL).length) return;
+      if (ONLY_TRANSPARENT.test(style) && !REMOVED.test(style) && node.is(FADES_IN)) return;
 
       const text = node.text().replace(/\s+/g, ' ').trim();
       if (text.length < MIN_CHARS) return;

@@ -1,3 +1,5 @@
+import { isArticlePage } from '../content/page-kind.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
 import type { AuditContext, RuleResult } from '../../types.js';
 import { defineRule, notMeasured } from '../define-rule.js';
 
@@ -32,6 +34,8 @@ const SOCIAL_PATTERNS = {
   orcid: /orcid\.org\//i,
 };
 
+const POST_AUTHOR = 'a[href*="/author/"], [rel="author"], .author, .byline';
+
 /**
  * Checks for author expertise indicators
  *
@@ -51,6 +55,10 @@ export const authorExpertiseRule = defineRule({
 
   run(context: AuditContext): RuleResult {
     const { $ } = context;
+    // The authors a homepage or a listing shows belong to the posts it links to
+    if ($(POST_AUTHOR).length > 1 && !isArticlePage($, finalUrlOf(context))) {
+      return notMeasured('eeat-author-expertise', 'The authors named here belong to the posts this page lists', undefined, 'not-applicable');
+    }
     const signals: string[] = [];
     const credentials: string[] = [];
     const socialLinks: string[] = [];

@@ -32,7 +32,42 @@ const ld = (data: unknown) => doc('<p>Text</p>', `<script type="application/ld+j
 
 type Case = [rule: string, what: string, html: string, status: RuleResult['status'], url?: string, headers?: Record<string, string>];
 
+/** Two hundred and fifty different content words */
+const WORDS = Array.from({ length: 250 }, (_, i) => `term${String.fromCharCode(97 + (i % 26), 97 + Math.floor(i / 26))}`).join(' ');
+
 const MARKUP: Case[] = [
+  // Focus, contrast, hidden text
+  ['a11y-focus-visible', 'an outline moved from :focus to :focus-visible', doc('<a href="/">Home</a>', '<style>a:focus{outline:none}a:focus-visible{outline:2px solid blue}</style>'), 'pass'],
+  ['a11y-focus-visible', 'a class that ends in a tag name', doc('<a href="/">Home</a>', '<style>.data{outline:none}</style>'), 'pass'],
+  ['a11y-focus-visible', 'an outline removed on focus with nothing drawn', doc('<a href="/">Home</a>', '<style>.link:focus{outline:none;color:#000}</style>'), 'warn'],
+  ['a11y-focus-visible', 'buttons without an outline or a focus style', doc('<button>Go</button>', '<style>@media screen{button{outline:0}}</style>'), 'warn'],
+  ['a11y-color-contrast', 'white text, which sits on a dark block', doc('<div class="cta"><p style="color:#fff">Open article</p></div>'), 'pass'],
+  ['a11y-color-contrast', 'light grey text', doc('<p style="color:#bbbbbb">Fine print</p>'), 'warn'],
+  ['a11y-color-contrast', 'two close colours in one style', doc('<p style="color:#777777;background-color:#888888">Low</p>'), 'warn'],
+  ['content-hidden-text', 'the panel of a tab that is not selected', doc(`<div class="w-tab-pane" style="display:none">${'Useful words here. '.repeat(10)}</div>`), 'pass'],
+  ['content-hidden-text', 'a block a script fades in', doc(`<div data-w-id="1" style="opacity:0">${'Useful words here. '.repeat(10)}</div>`), 'pass'],
+  ['content-hidden-text', 'a block nothing shows', doc(`<div style="opacity:0">${'Useful words here. '.repeat(10)}</div>`), 'warn'],
+  ['content-unrendered-markup', 'a Python name in a sentence', doc('<p>Print the __version__ first.</p>'), 'pass'],
+  ['content-unrendered-markup', 'bold text left as underscores', doc('<p>It is __very important__ here.</p>'), 'warn'],
+  ['content-keyword-stuffing', 'a comparison table full of ticks', doc(`<p>${WORDS}</p><table>${'<tr><td>Included</td></tr>'.repeat(100)}</table>`), 'pass'],
+  ['content-keyword-stuffing', 'the dates of a post list', doc(`<p>${WORDS}</p>${'<p>Published <time>Oct 3, 2026</time></p><p>Updated Oct 9, 2026</p>'.repeat(30)}`), 'pass'],
+  ['content-keyword-stuffing', 'one word over and over', doc(`<p>${WORDS} ${'sneakers '.repeat(60)}</p>`), 'warn'],
+  // Structured data, URLs, delivery
+  ['schema-rating-scope', 'a rating printed with a decimal comma', doc('<p>4,8 / 5</p>', '<script type="application/ld+json">{"@type":"AggregateRating","ratingValue":4.8}</script>'), 'pass'],
+  ['schema-rating-scope', 'a rating nobody can see', doc('<p>Great</p>', '<script type="application/ld+json">{"@type":"AggregateRating","ratingValue":4.8}</script>'), 'warn'],
+  ['schema-video', 'a video without a view count', ld({ '@type': 'VideoObject', name: 'V', description: 'D', thumbnailUrl: 'https://example.com/t.jpg', uploadDate: '2026-01-01', duration: 'PT1M', contentUrl: 'https://example.com/v.mp4', embedUrl: 'https://example.com/e' }), 'pass'],
+  ['geo-schema-drift', 'a schema name that is the title', doc('<h1>Something else entirely</h1>', '<script type="application/ld+json">{"@type":"WebPage","name":"Example page"}</script>'), 'pass'],
+  ['geo-schema-drift', 'a schema name found nowhere', doc('<h1>Something else entirely</h1>', '<script type="application/ld+json">{"@type":"WebPage","name":"Unrelated product name"}</script>'), 'fail'],
+  ['eeat-author-expertise', 'the authors of the posts a homepage lists', doc('<a class="author" href="/author/ada">Ada</a><a class="author" href="/author/bo">Bo</a>'), 'not-measured'],
+  ['eeat-author-expertise', 'an article by a bare name', doc('<span class="author">Ada</span>'), 'warn', POST],
+  ['url-slug-keywords', 'the homepage of a language', doc(''), 'pass', 'https://example.com/pt-br'],
+  ['url-slug-keywords', 'a page named by a number', doc(''), 'fail', 'https://example.com/12345'],
+  ['url-stop-words', 'the about page', doc(''), 'pass', 'https://example.com/about'],
+  ['url-stop-words', 'a slug made of stop words', doc(''), 'warn', 'https://example.com/this-is-all-about-you'],
+  ['perf-cache-policy', 'a page kept by the CDN', doc(''), 'pass', HOME, { 'cache-control': 's-maxage=300, stale-while-revalidate=600' }],
+  ['perf-cache-policy', 'a header that caches nothing', doc(''), 'warn', HOME, { 'cache-control': 'public' }],
+  ['perf-minify-js', 'minified code with one licence line', doc(`<script>/* v1 */${'a=b+c;'.repeat(400)}</script>`), 'pass'],
+  ['perf-minify-js', 'code with its comments', doc(`<script>${'/* adds two numbers */a=b+c;'.repeat(50)}</script>`), 'warn'],
   // Names
   ['a11y-aria-labels', 'a link named by the aria-label of its icon', doc('<a href="/"><svg role="img" aria-label="Example"></svg></a>'), 'pass'],
   ['a11y-aria-labels', 'a decorative copy of a link hidden from assistive technology', doc('<a href="/a" aria-hidden="true" tabindex="-1"><img src="/a.png" alt=""></a>'), 'pass'],

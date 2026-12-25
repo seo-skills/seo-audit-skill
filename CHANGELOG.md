@@ -366,6 +366,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     more than a tenth of the linked pages unread; `crawl-pdf-size` skips other sites' files;
     `crawl-sitemap-date-drift` accepts one moment written in two time zones;
     `crawl-pagination-canonical` compares the final URL.
+  - *Focus, contrast and hidden text:* `a11y-focus-visible` reads each CSS
+    rule and accepts an outline that `:focus-visible` draws instead;
+    `a11y-color-contrast`, without a render, no longer reports white text and
+    computes the ratio of two colours set together; `content-hidden-text`
+    skips tab panels and blocks a script fades in.
+  - *Smaller ones:* `content-keyword-stuffing` leaves out tables, numbers and
+    post dates; `content-unrendered-markup` skips names such as `__init__`;
+    `schema-rating-scope` finds a rating written with a decimal comma;
+    `schema-video` does not ask for a view count; `geo-schema-drift` also
+    looks in the title; `eeat-author-expertise` is not asked of a page that
+    lists posts; `url-slug-keywords` passes a language homepage and
+    `url-stop-words` a path of one or two words; `perf-cache-policy` accepts
+    `s-maxage`; `perf-minify-js` ignores a lone comment in minified code.
 - **One missing element is charged once.** `core-title-unique`,
   `content-duplicate-description`, `core-h1-single`, `core-canonical-valid`,
   `crawl-pagination-canonical`, `perf-brotli`, `security-csp-xss`,

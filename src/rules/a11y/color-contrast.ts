@@ -129,6 +129,11 @@ export const colorContrastRule = defineRule({
  * Check if two colors are a known low-contrast pair
  */
 function isLowContrastPair(color: string, bg: string): boolean {
+  const a = parseColor(color);
+  const z = parseColor(bg);
+  // 3:1 is the floor for large text; under it no text size passes
+  if (a && z) return contrastRatio(a, z) < 3;
+
   // Normalize colors
   const c = normalizeColor(color);
   const b = normalizeColor(bg);
@@ -168,22 +173,33 @@ function isLightGray(color: string): boolean {
     return true;
   }
 
-  // Hex light grays (#aaa, #bbb, #ccc, #ddd, #eee)
-  if (/^#[a-f]{3}$/i.test(c) || /^#[a-f]{6}$/i.test(c)) {
-    return true;
-  }
+  // Light gray: all components similar and over 150. White and near-white are
+  // left out: nobody sets them on white, they are the text of a dark block
+  const rgb = parseColor(c);
+  if (!rgb) return false;
+  const [r, g, b] = rgb;
+  return Math.abs(r - g) < 20 && Math.abs(g - b) < 20 && r > 150 && r < 240;
+}
 
-  // RGB light grays
-  const rgbMatch = c.match(/rgb\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\)/);
-  if (rgbMatch) {
-    const [, r, g, b] = rgbMatch.map(Number);
-    // Light gray: all components similar and > 150
-    if (Math.abs(r - g) < 20 && Math.abs(g - b) < 20 && r > 150) {
-      return true;
-    }
+/** An opaque `#rgb`, `#rrggbb` or `rgb()` colour, or null */
+function parseColor(value: string): [number, number, number] | null {
+  const hex = value.trim().match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i)?.[1];
+  if (hex) {
+    const full = hex.length === 3 ? [...hex].map((digit) => digit + digit).join('') : hex;
+    return [0, 2, 4].map((at) => parseInt(full.slice(at, at + 2), 16)) as [number, number, number];
   }
+  const rgb = value.trim().match(/^rgb\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)\s*\)$/i);
+  return rgb ? [Number(rgb[1]), Number(rgb[2]), Number(rgb[3])] : null;
+}
 
-  return false;
+/** WCAG 2 contrast ratio of two colours */
+function contrastRatio(a: [number, number, number], b: [number, number, number]): number {
+  const luminance = (rgb: number[]) => {
+    const [r, g, bl] = rgb.map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
+  };
+  const [light, dark] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (light + 0.05) / (dark + 0.05);
 }
 
 function normalizeColor(color: string): string {

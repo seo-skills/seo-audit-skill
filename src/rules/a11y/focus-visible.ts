@@ -3,6 +3,9 @@ import { defineRule, pass, warn, fail } from '../define-rule.js';
 import type { Cheerio } from 'cheerio';
 import type { Element } from 'domhandler';
 
+const OUTLINE_REMOVED = /outline\s*:\s*(?:none|0(?:px)?)\s*(?:!important\s*)?(?:;|$)/i;
+const DRAWS_FOCUS = /(?:box-shadow|border(?:-[a-z]+)?|background(?:-color)?|outline)\s*:\s*(?!none|transparent|0(?:px)?\s*(?:;|!|$))/i;
+
 /**
  * Rule: Focus Visible
  *
@@ -44,39 +47,42 @@ export const focusVisibleRule = defineRule({
       }
     });
 
-    // Check style tags for problematic focus styles
+    // Every rule of every <style>, innermost blocks included
+    const rules: Array<{ selectors: string[]; body: string }> = [];
     $('style').each((_, el) => {
-      const cssContent = $(el).html() || '';
-
-      // Check for outline: none on interactive elements
-      if (/:focus\s*\{[^}]*outline\s*:\s*(none|0)/i.test(cssContent)) {
-        hasOutlineNone = true;
-
-        // But check if there's an alternative focus style
-        if (/:focus\s*\{[^}]*(box-shadow|border|background)/i.test(cssContent)) {
-          // Has alternative, that's okay
-        } else {
-          issues.push('Stylesheet removes focus outline without alternative');
-        }
-      }
-
-      // Check for :focus-visible support (modern approach)
-      if (/:focus-visible/i.test(cssContent)) {
-        hasFocusVisibleSupport = true;
-      }
-
-      // Global * { outline: none } is very bad
-      if (/\*\s*\{[^}]*outline\s*:\s*(none|0)/i.test(cssContent)) {
-        issues.push('Global selector removes all outlines');
-        hasOutlineNone = true;
-      }
-
-      // a, button, input etc with outline: none
-      if (/(a|button|input|select|textarea)\s*\{[^}]*outline\s*:\s*(none|0)/i.test(cssContent)) {
-        issues.push('Interactive element styles remove focus outline');
-        hasOutlineNone = true;
+      const css = ($(el).html() || '').replace(/\/\*[\s\S]*?\*\//g, '');
+      for (const block of css.split('}')) {
+        const parts = block.split('{');
+        const body = parts.pop() ?? '';
+        const selector = parts.pop() ?? '';
+        rules.push({ selectors: selector.split(',').map((s) => s.trim()), body });
       }
     });
+    // A focus style that draws something; opacity on a tooltip does not
+    const drawn = new Set<string>();
+    for (const { selectors, body } of rules) {
+      for (const selector of selectors) {
+        const at = selector.match(/^(.*?):focus(?:-visible)?$/);
+        if (!at || !DRAWS_FOCUS.test(body)) continue;
+        drawn.add(at[1]);
+        if (selector.endsWith(':focus-visible')) hasFocusVisibleSupport = true;
+      }
+    }
+    const styled = (base: string) => drawn.has(base) || drawn.has('') || drawn.has('*');
+    for (const { selectors, body } of rules) {
+      if (!OUTLINE_REMOVED.test(body)) continue;
+      for (const selector of selectors) {
+        const focus = selector.match(/^(.*):focus$/);
+        if (focus && !styled(focus[1])) {
+          issues.push(`${selector} removes the focus outline and draws nothing in its place`);
+        } else if (selector === '*' && !styled('*')) {
+          issues.push('Global selector removes all outlines');
+        } else if (/^(?:a|button|input|select|textarea)$/i.test(selector) && !styled(selector)) {
+          issues.push(`${selector} removes the focus outline and has no focus style`);
+        }
+      }
+    }
+    if (issues.length > 0) hasOutlineNone = true;
 
     // Check for tabindex without visible focus management
     const customTabindex = $('[tabindex]:not([tabindex="-1"])').length;
@@ -91,19 +97,6 @@ export const focusVisibleRule = defineRule({
         externalStylesheets: externalStyles,
         note: externalStyles > 0 ? 'External stylesheets not analyzed' : undefined,
       });
-    }
-
-    // If using :focus-visible, that's good even if outline:none exists
-    if (hasFocusVisibleSupport && issues.length <= 1) {
-      return warn(
-        'a11y-focus-visible',
-        'Focus outline removed but :focus-visible detected',
-        {
-          issues,
-          hasFocusVisibleSupport: true,
-          recommendation: 'Ensure :focus-visible provides clear focus indicators',
-        }
-      );
     }
 
     if (issues.length > 3) {

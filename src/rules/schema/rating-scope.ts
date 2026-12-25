@@ -43,7 +43,7 @@ export const ratingScopeRule = defineRule({
       .map((rating) => rating.data.ratingValue)
       .filter((value) => value !== undefined && value !== null)
       .map((value) => String(value).trim())
-      .filter((value) => value.length > 0 && !pageText.includes(value));
+      .filter((value) => value.length > 0 && !pageText.includes(value) && !pageText.includes(value.replace('.', ',')));
 
     if (invisible.length > 0) {
       issues.push(`ratingValue ${invisible.join(', ')} is not in the visible text`);

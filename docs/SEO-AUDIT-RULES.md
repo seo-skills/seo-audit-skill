@@ -345,11 +345,11 @@ Core Web Vitals measurements and static performance optimization hints.
 - **Fix:** Enable gzip or Brotli compression on the server for text resources (HTML, CSS, JS)
 
 #### perf-cache-policy
-- **What it checks:** Caching headers on the page's own response. A `Cache-Control` with `max-age`, `no-cache` or `no-store` passes, as does an `ETag`, `Last-Modified` or `Expires` header. It warns when there is no caching header, or when `Cache-Control` has none of those directives and no other caching header is sent. Static assets are checked by perf-asset-cache-policy.
+- **What it checks:** Caching headers on the page's own response. A `Cache-Control` with `max-age`, `s-maxage`, `no-cache` or `no-store` passes, as does an `ETag`, `Last-Modified` or `Expires` header. It warns when there is no caching header, or when `Cache-Control` has none of those directives and no other caching header is sent. Static assets are checked by perf-asset-cache-policy.
 - **Fix:** Send a `Cache-Control` header with the HTML, or at least `ETag` or `Last-Modified` so browsers can revalidate
 
 #### perf-minify-css / perf-minify-js
-- **What it checks:** Inline CSS and JavaScript directly, once there is more than 500 bytes of it: more than 15% whitespace, or a block comment in JavaScript, warns. With a render that collected coverage (the CLI and the web dashboard), each external stylesheet and script is judged from its own text while the page is in memory: the characters that dropping comments and unneeded whitespace would remove, kept as a count, never the text. A file warns when that is over 10% of a script, or 5% of a stylesheet, and the same share of the bytes the file took to download is over 2 KiB (the floors of Lighthouse's `unminified-javascript` and `unminified-css`, which also scale the saving by the transfer size). A file with no counted transfer size is estimated from the page's ratio of transferred to decoded bytes for its kind. The estimate leaves out renaming, so it errs low. A file over 8 million characters is not read, and with the inline check passing the rule then reports not measured. A render that reported its files but collected no coverage falls back to the heuristic: external files over 2KB by content-length whose URL has no `.min.` marker are flagged, and files that could not be sized leave the rule not measured. The desktop app reports no files, so there, as without a render, the inline verdict stands and `details.externalNotMeasured` says external files were not measured and why.
+- **What it checks:** Inline CSS and JavaScript directly, once there is more than 500 bytes of it: more than 15% whitespace, or block comments over 2% of the JavaScript, warns. With a render that collected coverage (the CLI and the web dashboard), each external stylesheet and script is judged from its own text while the page is in memory: the characters that dropping comments and unneeded whitespace would remove, kept as a count, never the text. A file warns when that is over 10% of a script, or 5% of a stylesheet, and the same share of the bytes the file took to download is over 2 KiB (the floors of Lighthouse's `unminified-javascript` and `unminified-css`, which also scale the saving by the transfer size). A file with no counted transfer size is estimated from the page's ratio of transferred to decoded bytes for its kind. The estimate leaves out renaming, so it errs low. A file over 8 million characters is not read, and with the inline check passing the rule then reports not measured. A render that reported its files but collected no coverage falls back to the heuristic: external files over 2KB by content-length whose URL has no `.min.` marker are flagged, and files that could not be sized leave the rule not measured. The desktop app reports no files, so there, as without a render, the inline verdict stands and `details.externalNotMeasured` says external files were not measured and why.
 - **Fix:** Use build tools (esbuild, terser, cssnano) to minify CSS and JavaScript
 
 #### perf-asset-cache-policy
@@ -1081,7 +1081,7 @@ Analyzes text quality, readability, headings, and duplicate content.
 - **Warn:** `datePublished`, a `<time datetime>`, and a `/20xx/` path disagree on the year. `dateModified` is not compared. One source passes.
 
 #### content-hidden-text
-- **Warn:** 80 or more characters hidden by an inline style (`display:none`, `visibility:hidden`, `font-size:0`, a large negative `text-indent`, `opacity:0`). Navigation, dialogs, and `sr-only` classes are ignored. Stylesheet-only hiding is not visible to this rule.
+- **Warn:** 80 or more characters hidden by an inline style (`display:none`, `visibility:hidden`, `font-size:0`, a large negative `text-indent`, `opacity:0`). Navigation, dialogs, tab and accordion panels, elements a script fades in (`data-w-id`, `data-aos`, a `transform` beside `opacity:0`) and `sr-only` classes are ignored. Stylesheet-only hiding is not visible to this rule.
 
 #### content-thin-vs-site
 - **Warn:** The page has fewer than half the median word count of the crawled pages of the same kind (article, product, or other), this page included. With fewer than four pages of that kind it passes. A single-page audit, or a crawl of fewer than four pages, is not measured.
@@ -1214,10 +1214,11 @@ Checks for WCAG compliance, screen reader support, and keyboard navigation.
 - **Fix:** Add `aria-label`, visible text content, or `title` to interactive elements (buttons, links, inputs).
 
 #### a11y-color-contrast
-- **What it checks:** With `--cwv`, axe-core's `color-contrast` result on the rendered page, from computed colours: no violation passes, a serious or critical one fails, any other warns. Without a render, inline `style` colours only, by heuristic: text and background colour names from a known low-contrast list (such as yellow on white), light grey text, and text over a `background-image` with no `background-color`. The heuristic computes no contrast ratio, and is not measured when no element has an inline colour or background image.
+- **What it checks:** With `--cwv`, axe-core's `color-contrast` result on the rendered page, from computed colours: no violation passes, a serious or critical one fails, any other warns. Without a render, inline `style` colours only, by heuristic: a text and background colour set together with a ratio under 3:1 (or two names from a known low-contrast list), light grey text, and text over a `background-image` with no `background-color`. White text alone is not reported: its background is set elsewhere. The heuristic is not measured when no element has an inline colour or background image.
 - **Fix:** Ensure minimum 4.5:1 contrast ratio for normal text, 3:1 for large text.
 
 #### a11y-focus-visible
+- **What it checks:** Inline styles and `<style>` elements. It warns when a `:focus` rule removes the outline and no `:focus` or `:focus-visible` rule for the same selector draws a ring, border, shadow or background, and when `*`, `a`, `button` or a form control loses its outline without a focus style. More than three such rules fail. Linked stylesheets are not read.
 - **Fix:** Keep visible focus indicators. Use `:focus-visible` for keyboard-only focus styles.
 
 #### a11y-form-labels
@@ -1466,10 +1467,12 @@ Analyzes URL formatting, keywords, parameters, and common issues.
 | `url-parameter-order` | One Order for Query Parameters | 3 (advisory) | warn | Warns when the page and its links write the same URL with its query parameters in more than one order |
 
 #### url-slug-keywords
+- **Language homepages pass:** `/de` and `/pt-br` need no keyword.
 - **Good:** `/blue-running-shoes`. **Bad:** `/product-12345`, `/?p=123`.
 - **Fix:** Use descriptive keywords in URL slugs. Avoid numeric IDs and query parameters.
 
 #### url-stop-words
+- **Short paths pass:** a path of one or two words (`/about`, `/our-data`) keeps them.
 - **Fix:** Remove unnecessary stop words. Prefer `/best-running-shoes` over `/the-best-running-shoes-for-you`.
 
 #### url-uppercase

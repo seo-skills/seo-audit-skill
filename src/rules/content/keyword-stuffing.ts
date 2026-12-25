@@ -1,7 +1,8 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
 import {
-  extractMainContent,
+  bodyTextWithout,
+  NON_CONTENT_SELECTOR,
   stripUrls,
   tokenize,
   getWordFrequency,
@@ -43,6 +44,13 @@ const MIN_CONTENT_WORDS = 200;
 const WARN_COUNT = 3; // Number of over-threshold terms needed to warn
 const MIN_WORD_LENGTH = 3; // Ignore very short words
 
+/** "Published Oct 3, 2026", "Updated 3 October 2026" */
+const MONTH = '(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?';
+const DATE_LINE = new RegExp(
+  `(?:\\b(?:published|updated|posted|modified)(?:\\s+on)?\\s*:?\\s*)?\\b(?:${MONTH}\\s+\\d{1,2}|\\d{1,2}\\s+${MONTH}),?\\s+\\d{4}\\b`,
+  'gi'
+);
+
 interface OverusedWord {
   word: string;
   count: number;
@@ -68,9 +76,13 @@ export const keywordStuffingRule = defineRule({
   run: async (context: AuditContext) => {
     const { $ } = context;
 
-    // Extract main content, discarding URLs so domains don't tokenize into
-    // fragments like "com" and register as keywords.
-    const mainContent = stripUrls(extractMainContent($));
+    // Main content without URLs, whose domains tokenize into fragments like
+    // "com"; without tables, where every ticked cell repeats "Included"; and
+    // without the date line a listing prints under each post
+    const mainContent = stripUrls(bodyTextWithout($, `${NON_CONTENT_SELECTOR}, table, [role="table"], time`)).replace(
+      DATE_LINE,
+      ' '
+    );
     const allWords = tokenize(mainContent);
 
     // The stopword list and the density thresholds are English: on another
@@ -87,7 +99,9 @@ export const keywordStuffingRule = defineRule({
 
     // Density is measured against content words, so the sample-size guard has
     // to be measured against content words too.
-    const contentWords = getKeywordWords(allWords, MIN_WORD_LENGTH);
+    const contentWords = getKeywordWords(allWords, MIN_WORD_LENGTH).filter(
+      (word) => /\p{L}/u.test(word) && word !== 'published' && word !== 'updated'
+    );
 
     if (contentWords.length < MIN_CONTENT_WORDS) {
       return pass(

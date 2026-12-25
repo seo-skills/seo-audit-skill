@@ -36,6 +36,9 @@ const DYNAMIC_PATTERNS = [
   /^\/?index\.(php|html?)(\?|$)/i,
 ];
 
+/** `/de`, `/pt-br`: a homepage, not a page that lacks a name */
+const LANGUAGE_ROOT = /^[a-z]{2}(?:[-_][a-z]{2})?$/i;
+
 /**
  * Minimum slug length to be considered descriptive
  */
@@ -116,8 +119,8 @@ function analyzeSlug(url: string): {
       .filter((s) => s.length > 0)
       .map((s) => s.replace(/\.[^.]+$/, '')); // Remove file extensions
 
-    if (segments.length === 0) {
-      // Root path - always pass
+    if (segments.length === 0 || (segments.length === 1 && LANGUAGE_ROOT.test(segments[0]))) {
+      // Root path, or the homepage of a language - always pass
       return {
         path,
         slugs: [],

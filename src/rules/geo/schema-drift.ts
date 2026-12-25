@@ -3,11 +3,11 @@ import { defineRule, pass, warn, fail } from '../define-rule.js';
 import { bodyTextWithout } from '../content/utils/text-extractor.js';
 
 /**
- * Extracts the visible text content from the page, stripping scripts,
+ * Extracts the title and the visible text of the page, stripping scripts,
  * styles, and excess whitespace for comparison purposes.
  */
 function getVisibleText($: AuditContext['$']): string {
-  return bodyTextWithout($, 'script, style, noscript').replace(/\s+/g, ' ').trim().toLowerCase();
+  return `${$('head > title').first().text()} ${bodyTextWithout($, 'script, style, noscript')}`.replace(/\s+/g, ' ').trim().toLowerCase();
 }
 
 /**

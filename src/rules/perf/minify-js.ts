@@ -6,6 +6,8 @@ import { judgeExternalFromText } from './minify-external.js';
 const THRESHOLDS = {
   minBytesToCheck: 500,
   whitespaceRatio: 0.15,
+  /** Comments under this share are a licence line or a marker in minified code */
+  commentRatio: 0.02,
 };
 
 /**
@@ -86,7 +88,7 @@ function checkInlineJs(context: AuditContext): RuleResult {
   details.whitespaceRatio = Math.round(whitespaceRatio * 1000) / 1000;
   details.blockCommentBytes = blockCommentBytes;
 
-  const hasBlockComments = blockCommentBytes > 0;
+  const hasBlockComments = blockCommentBytes / totalBytes > THRESHOLDS.commentRatio;
   const isUnminified = whitespaceRatio > THRESHOLDS.whitespaceRatio || hasBlockComments;
 
   if (isUnminified) {

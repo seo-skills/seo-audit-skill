@@ -32,8 +32,10 @@ notice, and how to move a pipeline across.
 
 ## What can change a CI gate
 
-With the exceptions named in the table (the certificate rules, and
-`technical-www-redirect` on a page without a canonical), only crawls change: `audit --crawl`, the dashboard's and the desktop app's
+Rules that judge differently change single pages too; they are [listed
+below](#rules-that-judge-differently). Of the rest, with the exceptions named in
+the table (the certificate rules, and `technical-www-redirect` on a page without
+a canonical), only crawls change: `audit --crawl`, the dashboard's and the desktop app's
 site audits, MCP `audit_url` with `crawl`, and `analyze` of a crawl stored
 by 14.0, which no longer keeps such a page.
 
@@ -51,11 +53,31 @@ The start URL is not affected: a start URL that moves to its `www.` form or
 to `https` still moves the crawl, and one that redirects to another site is
 audited with the warning it had.
 
+## Rules that judge differently
+
+These change a verdict on the same page. A `fail_ci` gate or a `rule_options`
+entry on one of them needs a look; the full list of corrected rules is in the
+[changelog](../CHANGELOG.md).
+
+| Rule | Before | 14.0 |
+|---|---|---|
+| `perf-page-weight` | 100 KB warns and 300 KB fails, on the uncompressed HTML | The same limits on the compressed size. The uncompressed size is still reported, and `htmlval-size-limit` judges it |
+| `images-broken`, `images-size`, `images-responsive` | The first 20 images; only 404 and 410 were broken | Every image, up to 200 a page. A 400, a 5xx and a domain that does not resolve are broken. A page with images left unchecked is not measured |
+| `core-canonical-external` | Always passed | Fails on a canonical to `localhost`, a private address or a reserved name; warns on a hosting platform's own address; not measured without a canonical |
+| `geo-noai-signals`, `eeat-ymyl-detection`, `eeat-trust-signals`, `redirect-resource`, `i18n-hreflang-x-default` | Scored, and could never warn or fail | Advisory: reported, not scored |
+| `perf-lazy-above-fold` | Warned on any lazy full-width image at the top | Only when the HTML shows it is tall; otherwise not measured without a render |
+| `content-thin-vs-site` | Every page against the median of its kind | Against its own section when that median is lower. Index, contact, demo, sign-in and legal pages pass |
+| `schema-required-fields` | Top-level and `@graph` nodes | Nested nodes that describe their thing as well: one without its required fields fails |
+| `content-placeholder-text`, `content-keyword-stuffing`, `eeat-editorial-policy`, `links-inbound-anchor-text` | | Fewer false alarms; no new finding |
+| `a11y-aria-labels` | Passed a link holding only an invisible character | Warns |
+| `links-anchor-text`, `a11y-link-text`, `schema-type`, `content-mime-type`, `social-og-url-canonical`, `a11y-landmark-regions`, `links-https-downgrade`, `links-external-valid`, `content-heading-unique` | Charged a defect another rule had charged | Not measured, "counted under" the rule that scores it. Turning that rule off leaves the defect unscored |
+
 ## Why scores move
 
-A crawl moves when it reaches a link redirecting to another site, because
-that page's results leave the averages, and when one of the crawl rules above
-reads differently. Any page, crawled or not, can move by the two certificate
+The corrected rules above move scores on single pages and crawls. Apart from them,
+a crawl moves when it reaches a link redirecting to another site, because
+that page's results leave the averages, and when one of the crawl rules in the
+first table reads differently. Any page, crawled or not, can move by the two certificate
 rules: up where a good certificate passes and a missing or short HSTS header
 used to lose points in three rules, down where the certificate is about to
 expire. In builds of 14.0 before its release these two were advisory; they

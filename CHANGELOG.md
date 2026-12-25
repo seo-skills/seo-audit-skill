@@ -451,6 +451,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   knew is asked again, so a second crawl within 7 days still reports heavy
   files. `extras.crawl.phases` gains `imageChecks`, and three page metrics are
   new: `broken_images`, `largest_image_bytes` and `image_file_bytes`.
+- **More false alarms are gone, each with the real problem still found.**
+  - `perf-lazy-above-fold`: a lazy full-width background at the top of a page is
+    called the hero only when the HTML shows it is tall (a cover, hero or banner
+    by name, or a block with a height in its style). The background of a one-line
+    announcement bar is not measured without a render.
+  - `content-thin-vs-site`: a page is held to its own section when that asks
+    less than the whole site does (help articles, customer stories). Index,
+    contact, demo, sign-in and legal pages are not compared.
+  - `content-placeholder-text`: a page that explains merge tags or quotes a
+    prompt after "e.g." passes, with the tags listed in `examples`.
+  - `content-keyword-stuffing`: the length under each video or post of a list
+    ("52 min") is not a word of the text.
+  - `eeat-editorial-policy`: integration, help, documentation, feature and
+    product pages are not asked for a policy, even when marked up as articles.
+  - `links-inbound-anchor-text`: a linked image's `alt` is its anchor.
+- **More real problems are found.** `schema-required-fields` reads a node nested
+  in another (`about`, `mainEntity`) when it describes its thing: an application
+  without `offers` there used to pass. `a11y-aria-labels` finds a link that holds
+  only an invisible character. `content-duplicate-near` says when two pages of
+  different languages share their text, so one was not translated.
+- **A link's recorded text leaves out its `<noscript>`**, which put the source of
+  a lazy image into it, and `LinkInfo.imageAlt` holds the alt of a link with no
+  text. `<meta name="Description">` in any case reaches the page snapshot and the
+  duplicate checks.
+- **More defects cost once.** The rule that scores one carries the finding, and
+  the other is not measured and says "counted under" it: an unnamed or "click
+  here" link (`links-anchor-text`, under `a11y-aria-labels` or
+  `a11y-link-text`), JSON-LD that does not parse (`schema-type`, under
+  `schema-valid`), no charset anywhere (`content-mime-type`, under
+  `htmlval-missing-charset`), an http canonical beside a right `og:url`
+  (`social-og-url-canonical`, under `core-canonical-http-mismatch`), only
+  `<main>` missing or repeated (`a11y-landmark-regions`, under
+  `a11y-main-landmark`), a development address (`links-https-downgrade`,
+  `links-external-valid`, under `links-localhost`), and a repeated H1
+  (`content-heading-unique`, under `core-h1-single`).
 - **One missing element is charged once.** `core-title-unique`,
   `content-duplicate-description`, `core-h1-single`, `core-canonical-valid`,
   `crawl-pagination-canonical`, `perf-brotli`,

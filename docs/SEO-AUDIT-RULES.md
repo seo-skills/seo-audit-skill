@@ -314,7 +314,7 @@ Core Web Vitals measurements and static performance optimization hints.
 - **Fix:** Add `async` for independent scripts, `defer` for scripts needing DOM
 
 #### perf-lazy-above-fold
-- **What it checks:** Without a render, only what the HTML places on the first screen: the first large image within 300 characters after the H1 (400px wide or more, or named cover or hero) warns when it is lazy, and so does a first image that spans the full width at the top of the page. Logos, vector images, icons, and images after a video do not count. An image with both `loading="lazy"` and `fetchpriority="high"` fails. Other lazy images among the first three are not measured. With a render, the hero is the LCP element the browser reported, so a lazy LCP image fails even when a script inserted it or it sits further down the source, and a lazy first image that is not the LCP element warns.
+- **What it checks:** Without a render, only what the HTML places on the first screen: the first large image within 300 characters after the H1 (400px wide or more, or named cover or hero) warns when it is lazy, and so does a first image that spans the full width at the top of the page, when it is named cover, hero or banner or a block right around it has a height of 200px or more (or 25vh) in its style. A full-width background whose height only a stylesheet knows, such as an announcement bar, is not measured. Logos, vector images, icons, and images after a video do not count. An image with both `loading="lazy"` and `fetchpriority="high"` fails. Other lazy images among the first three are not measured. With a render, the hero is the LCP element the browser reported, so a lazy LCP image fails even when a script inserted it or it sits further down the source, and a lazy first image that is not the LCP element warns.
 - **Fix:** Remove `loading="lazy"` from above-fold images; add `fetchpriority="high"` to hero image
 
 #### perf-lcp-hints
@@ -434,7 +434,7 @@ Analyzes internal and external links, anchor text, broken links, and link qualit
 - **Fix:** Point each link at the URL it ends at, after checking that page is still the one you meant
 
 #### links-anchor-text
-- **Bad:** "click here", "read more", "link", or a linked image with no alt. **Good:** Descriptive text explaining the destination. An image link's text is the image's `alt`, so a linked image with alt text is not empty. A link that holds only an invisible character, such as a zero-width space, has no text.
+- **Bad:** "click here", "read more", "link", or a linked image with no alt. **Good:** Descriptive text explaining the destination. An image link's text is the image's `alt`, so a linked image with alt text is not empty. A link that holds only an invisible character, such as a zero-width space, has no text. When every such link is already charged to `a11y-aria-labels` (no name) or `a11y-link-text` ("click here"), this rule is not measured and says so.
 
 #### links-depth
 - **Fix:** Restructure navigation so all important pages are within 3 clicks of the homepage.
@@ -480,7 +480,7 @@ Analyzes internal and external links, anchor text, broken links, and link qualit
 - **Fix:** Earn followed links from indexable, self-canonical pages so the URL receives internal link equity
 
 #### links-inbound-anchor-text
-- **What it checks:** Anchor text of followed inbound internal links. An anchor is generic when it is empty (image-only links), shorter than 2 characters, or exactly a phrase from the list links-anchor-text uses ("click here", "read more", …). Warns only when every followed inbound link is generic. Crawl mode only
+- **What it checks:** Anchor text of followed inbound internal links. An anchor is generic when it is empty (a linked image without `alt`; with one, the alt is the anchor), shorter than 2 characters, or exactly a phrase from the list links-anchor-text uses ("click here", "read more", …). Warns only when every followed inbound link is generic. Crawl mode only
 - **Fix:** Use descriptive anchor text on internal links pointing to this page
 
 ---
@@ -961,6 +961,7 @@ Checks for valid JSON-LD, Schema.org markup, and rich snippet eligibility.
 
 #### schema-type / schema-required-fields
 - **Fix:** Include `@type` and all required properties for the chosen schema type.
+- **Nested nodes:** A node inside another (`about`, `mainEntity`) is held to its type when it describes its thing. One with only a name, a URL and an image points at something described elsewhere, and the subject of a review is not checked. JSON-LD that does not parse is `schema-valid`'s finding alone.
 
 #### schema-article
 - **Required (missing fails):** headline. **Recommended (missing warns):** author, datePublished, dateModified, image, the properties Google lists. An `author` given as a plain string instead of a Person or Organization warns.
@@ -1044,6 +1045,7 @@ Analyzes text quality, readability, headings, and duplicate content.
 
 #### content-keyword-stuffing
 - **Fix:** Write for the reader and vary the wording rather than repeating one keyword.
+- **Not counted:** tables, dates, and the length printed under a video or post ("52 min").
 - **English only:** the stopword list and thresholds are English, so other languages are reported as not measured, the same way as `content-reading-level`.
 
 #### content-heading-hierarchy
@@ -1078,7 +1080,7 @@ Analyzes text quality, readability, headings, and duplicate content.
 - **Fix:** Move document `<meta>` and `<title>` tags to `<head>`.
 
 #### content-mime-type
-- **Fix:** Configure server to send `Content-Type: text/html; charset=utf-8`.
+- **Fix:** Configure server to send `Content-Type: text/html; charset=utf-8`. With no charset in the header or the HTML, `htmlval-missing-charset` scores it alone.
 
 #### content-duplicate-description
 - **Fix:** Write a description for each page that summarizes it and differs from the other pages. No length is required: `core-description-length` notes one over 160 characters as a hint.
@@ -1100,7 +1102,7 @@ Analyzes text quality, readability, headings, and duplicate content.
 - **Fix:** Render the field to HTML before publishing.
 
 #### content-placeholder-text
-- **Fail:** `{{ }}`, `{% %}`, `<% %>`, or `[object Object]` in visible text. **Warn:** `TODO:` or `FIXME:`.
+- **Fail:** `{{ }}`, `{% %}`, `<% %>`, or `[object Object]` in visible text. **Warn:** `TODO:` or `FIXME:`. Syntax a page shows on purpose passes and is listed in `examples`: its paragraph names merge tags, variables or placeholders, or has "e.g." or "for example" before it.
 - **Fix:** Render the template and remove author notes. Lorem ipsum stays on `htmlval-lorem-ipsum`.
 
 #### content-stale-copyright
@@ -1113,7 +1115,7 @@ Analyzes text quality, readability, headings, and duplicate content.
 - **Warn:** 80 or more characters hidden by an inline style (`display:none`, `visibility:hidden`, `font-size:0`, a large negative `text-indent`, `opacity:0`). Navigation, dialogs, tab and accordion panels, elements a script fades in (`data-w-id`, `data-aos`, a `transform` beside `opacity:0`) and `sr-only` classes are ignored. Stylesheet-only hiding is not visible to this rule.
 
 #### content-thin-vs-site
-- **Warn:** The page has fewer than half the median word count of the crawled pages of the same kind (article, product, or other), this page included. With fewer than four pages of that kind it passes. A single-page audit, or a crawl of fewer than four pages, is not measured.
+- **Warn:** The page has fewer than half the median word count of the crawled pages of the same kind (article, product, or other), this page included. When the first folder of its address (`/help/`) has four or more pages of that kind and a lower median, that median is used. The homepage, pages that list other pages, contact, demo, sign-in and legal pages pass. With fewer than four pages of that kind it passes. A single-page audit, or a crawl of fewer than four pages, is not measured.
 
 #### content-title-pattern
 - **Warn:** The title does not end with the suffix used on at least 60% of crawled titles. A title that is exactly the brand passes. Needs at least four pages.
@@ -1454,6 +1456,7 @@ Experience, Expertise, Authority, and Trust signals for content quality.
 
 #### eeat-editorial-policy
 - **Fix:** Add an editorial policy page documenting content standards, fact-checking process.
+- **Asked of:** Articles. Pages under integration, help, support, documentation, feature, product and solution folders are not asked, even with Article markup.
 
 #### eeat-physical-address
 - **Fix:** Add business address using Schema.org PostalAddress in Organization or LocalBusiness schema.

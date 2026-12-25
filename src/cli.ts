@@ -23,6 +23,8 @@ import {
   runDbMigrate,
   runDbStats,
   runDbRestore,
+  runDbHtml,
+  runDiff,
   runSelfDoctor,
   runExplain,
 } from './commands/index.js';
@@ -282,6 +284,17 @@ program
   .option('--fail-on-regression', 'Exit 1 when the score dropped or new failures appeared', false)
   .action(runCompare);
 
+// Page diff command
+program
+  .command('diff <url> [before] [after]')
+  .description('Show what changed on a page between two stored audits (default: the last two that have its HTML)')
+  .option('--html', 'Compare the HTML source instead of the visible text', false)
+  .option('--raw', 'Also show what a new build or request changes by itself: hashes, nonces, build ids, timestamps', false)
+  .option('--rendered', 'Compare the browser-rendered DOM (audits with --render)', false)
+  .option('--context <n>', 'Unchanged lines around each change', (v) => parseIntValue(v, 'context', 0, 100000), 3)
+  .option('-j, --json', 'Output the side-by-side diff as JSON', false)
+  .action(runDiff);
+
 // MCP server
 program
   .command('mcp')
@@ -343,6 +356,14 @@ dbCommand
   .description('Show database statistics')
   .option('-v, --verbose', 'Show detailed statistics', false)
   .action(runDbStats);
+
+dbCommand
+  .command('html <audit> [url]')
+  .description("Print the stored HTML of one page of an audit, or list the audit's stored pages")
+  .option('--rendered', 'The browser-rendered DOM instead of the HTML as served (audits with --render)', false)
+  .option('-o, --output <path>', 'Write the HTML to a file')
+  .option('-j, --json', 'Output as JSON', false)
+  .action(runDbHtml);
 
 dbCommand
   .command('restore')

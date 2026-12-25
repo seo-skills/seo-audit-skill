@@ -20,6 +20,7 @@ export {
 export { AuditWriter } from './audit-writer.js';
 export {
   HtmlStore,
+  HTML_REMOVED_MESSAGE,
   htmlPolicy,
   type HtmlPolicy,
   type HtmlRemovalReason,

@@ -1,0 +1,100 @@
+/**
+ * Stored page HTML over HTTP: whether an audit has it, a page's versions, one
+ * page's HTML, and what changed on a page between two audits.
+ */
+import { diffStoredPages, listPageVersions, missingHtml, readStoredPage, type DiffView, type PageDocument, type PageVersion } from '../diff/index.js';
+import type { AuditsDatabase } from '../storage/audits-db/index.js';
+import type { HtmlStatus, StoredPageHtml } from '../storage/html-store.js';
+import { auditIdParam, checkAuditId, intParam } from './api.js';
+import { ApiError, notFound } from './errors.js';
+import type { RequestContext, Route } from './server.js';
+
+/** `GET /api/audits/:id/html`, and the desktop app's `db:html-status` */
+export interface AuditHtmlDto extends HtmlStatus {
+  auditId: string;
+  /** With a page asked for: the audits that have its HTML, newest first */
+  versions?: PageVersion[];
+}
+
+/** `GET /api/audits/:id/html/page`, and the desktop app's `db:page-html` */
+export type PageHtmlDto = StoredPageHtml & { auditId: string };
+
+/** Null when there is no such audit */
+export function getAuditHtml(db: AuditsDatabase, auditId: string, url?: string, document?: PageDocument): AuditHtmlDto | null {
+  if (!db.getAudit(auditId)) return null;
+  return { auditId, ...db.html.status(auditId), ...(url !== undefined && { versions: listPageVersions(db, url, document) }) };
+}
+
+export function getPageHtml(db: AuditsDatabase, auditId: string, url: string, document?: PageDocument): PageHtmlDto | null {
+  const page = readStoredPage(db, auditId, url, document);
+  return page && { auditId, ...page };
+}
+
+function choice<T extends string>(query: URLSearchParams, name: string, allowed: readonly [T, ...T[]]): T {
+  const raw = query.get(name) || allowed[0];
+  if ((allowed as readonly string[]).includes(raw)) return raw as T;
+  throw new ApiError(400, 'invalid-option', `"${name}" must be ${allowed.join(' or ')}.`, {
+    details: { option: name, allowed, received: raw },
+  });
+}
+
+const documentParam = (query: URLSearchParams) => choice(query, 'document', ['source', 'rendered']);
+
+function urlParam(query: URLSearchParams): string {
+  const url = query.get('url');
+  if (url) return url;
+  throw new ApiError(400, 'invalid-option', '"url" is missing: the address of a page in the audit.', { details: { option: 'url' } });
+}
+
+export function createHtmlRoutes(deps: { db: () => AuditsDatabase }): Route[] {
+  const known = (context: RequestContext): string => {
+    const id = auditIdParam(context);
+    if (!deps.db().getAudit(id)) throw notFound(`Audit ${id}`, 'GET /api/audits lists the stored audits.');
+    return id;
+  };
+  return [
+    {
+      method: 'GET',
+      path: '/api/audits/:id/html',
+      purpose: "Whether an audit's page HTML is stored; with ?url= also the audits that have that page",
+      handler: (context) =>
+        getAuditHtml(deps.db(), known(context), context.query.get('url') ?? undefined, documentParam(context.query)),
+    },
+    {
+      method: 'GET',
+      path: '/api/audits/:id/html/page',
+      // As JSON, never as a page: this origin holds the dashboard's cookie
+      purpose: "One page's stored HTML: ?url=, ?document=source|rendered",
+      handler: (context) => {
+        const id = known(context);
+        const url = urlParam(context.query);
+        const document = documentParam(context.query);
+        const page = getPageHtml(deps.db(), id, url, document);
+        if (!page) throw notFound('The HTML of this page', missingHtml(deps.db(), id, url, document));
+        return page;
+      },
+    },
+    {
+      method: 'GET',
+      path: '/api/audits/:id/html/diff',
+      purpose:
+        'What changed on ?url= since the audit before, or ?against=<id>: ?view=text|html, ?raw=1, ?document=source|rendered, ?context=, ?maxRows=',
+      handler: (context) => {
+        const id = known(context);
+        const { query } = context;
+        const against = query.get('against') || undefined;
+        if (against !== undefined && !deps.db().getAudit(checkAuditId(against))) throw notFound(`Audit ${against}`);
+        return diffStoredPages(deps.db(), {
+          url: urlParam(query),
+          auditId: id,
+          ...(against !== undefined && { against }),
+          document: documentParam(query),
+          view: choice<DiffView>(query, 'view', ['text', 'html']),
+          raw: choice(query, 'raw', ['0', '1', 'false', 'true']).match(/1|true/) !== null,
+          context: intParam(query, 'context', { min: 0, max: 100_000, fallback: 3 }),
+          maxRows: intParam(query, 'maxRows', { min: 0, max: 1_000_000, fallback: 5000 }),
+        });
+      },
+    },
+  ];
+}

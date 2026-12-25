@@ -10,6 +10,7 @@
  * - db:*     — database queries (invoke/handle pattern)
  */
 
+import type { PageDocument } from '../../src/diff/index.js';
 import type { AuditQueryOptions } from '../../src/storage/types.js';
 
 export type {
@@ -22,6 +23,21 @@ export type {
   ScoreTrendPointDto,
   StoredComparison,
 } from '../../src/dashboard/contract.js';
+
+export type { AuditHtmlDto, PageHtmlDto } from '../../src/dashboard/html-api.js';
+export type {
+  DiffCell,
+  DiffHunk,
+  DiffPart,
+  DiffRow,
+  DiffView,
+  NoiseKind,
+  PageDiff,
+  PageDocument,
+  PageVersion,
+  StoredPageDiff,
+  StoredPageDiffOptions,
+} from '../../src/diff/index.js';
 
 export type { RuleChange, RuleDiff } from '../../src/storage/audits-db/rule-diff.js';
 
@@ -54,6 +70,13 @@ export interface AuditCompletePayload {
 // ─── Database Query Types ───────────────────────────────────────────────────
 
 export type DbListAuditsArgs = Pick<AuditQueryOptions, 'domain' | 'limit' | 'offset'>;
+
+/** One page of an audit, for its HTML */
+export interface DbPageHtmlArgs {
+  auditId: string;
+  url: string;
+  document?: PageDocument;
+}
 
 export interface DbScoreTrendArgs {
   domain: string;
@@ -116,5 +139,8 @@ export const IPC_CHANNELS = {
   DB_COMPARE: 'db:compare',
   DB_DELETE_AUDIT: 'db:delete-audit',
   DB_EXPORT_AUDIT: 'db:export-audit',
+  DB_HTML_STATUS: 'db:html-status',
+  DB_PAGE_HTML: 'db:page-html',
+  DB_PAGE_DIFF: 'db:page-diff',
   APP_GET_INFO: 'app:get-info',
 } as const;

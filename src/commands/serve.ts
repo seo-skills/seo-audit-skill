@@ -5,6 +5,7 @@ import { fileURLToPath } from 'url';
 import * as fs from 'fs';
 import { createServer, generateToken, type Route } from '../dashboard/server.js';
 import { createReadRoutes } from '../dashboard/api.js';
+import { createHtmlRoutes } from '../dashboard/html-api.js';
 import { createRunRoutes } from '../dashboard/run-api.js';
 import { EventHub } from '../dashboard/events.js';
 import { AuditSession } from '../dashboard/audit-session.js';
@@ -130,6 +131,7 @@ export async function runServe(options: ServeOptions): Promise<void> {
       invocation: invocation(),
       routes: () => routes,
     }),
+    ...createHtmlRoutes({ db: () => getAuditsDatabase() }),
     ...createRunRoutes({ session, events })
   );
 

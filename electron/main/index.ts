@@ -10,6 +10,7 @@ import { existsSync } from 'fs';
 import { join } from 'path';
 import { registerAuditHandlers } from './audit-bridge.js';
 import { registerDbHandlers } from './db-bridge.js';
+import { registerHtmlHandlers } from './html-bridge.js';
 
 let mainWindow: BrowserWindow | null = null;
 
@@ -75,6 +76,7 @@ app.whenReady().then(() => {
 
   registerAuditHandlers(() => mainWindow);
   registerDbHandlers();
+  registerHtmlHandlers();
   createWindow();
 
   app.on('activate', () => {

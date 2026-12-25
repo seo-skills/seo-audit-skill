@@ -8,6 +8,7 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import { IPC_CHANNELS } from '../shared/ipc-types.js';
 import type {
+  AuditHtmlDto,
   AuditRunArgs,
   AuditStartResult,
   AuditCompletePayload,
@@ -15,12 +16,16 @@ import type {
   AuditSummaryDto,
   AppInfoIpc,
   DbListAuditsArgs,
+  DbPageHtmlArgs,
   DbScoreTrendArgs,
   DomainSummary,
+  PageHtmlDto,
   RunError,
   RunState,
   ScoreTrendPointDto,
   StoredComparison,
+  StoredPageDiff,
+  StoredPageDiffOptions,
 } from '../shared/ipc-types.js';
 
 export interface ElectronAPI {
@@ -46,6 +51,13 @@ export interface ElectronAPI {
   deleteAudit: (auditId: string) => Promise<void>;
   /** Opens a save dialog; resolves with the written path, or null if cancelled */
   exportAudit: (auditId: string, format: 'html' | 'markdown' | 'json' | 'llm') => Promise<string | null>;
+
+  // Stored page HTML
+  /** Whether an audit's HTML is stored; with `url`, also the audits that have that page */
+  getHtmlStatus: (args: Pick<DbPageHtmlArgs, 'auditId' | 'document'> & { url?: string }) => Promise<AuditHtmlDto | null>;
+  getPageHtml: (args: DbPageHtmlArgs) => Promise<PageHtmlDto | null>;
+  /** What changed on a page between two audits; null when an audit does not exist */
+  diffPage: (options: StoredPageDiffOptions) => Promise<StoredPageDiff | null>;
 
   // Build facts
   getAppInfo: () => Promise<AppInfoIpc>;
@@ -81,6 +93,11 @@ const electronAPI: ElectronAPI = {
   compare: (auditId, against) => ipcRenderer.invoke(IPC_CHANNELS.DB_COMPARE, auditId, against),
   deleteAudit: (auditId) => ipcRenderer.invoke(IPC_CHANNELS.DB_DELETE_AUDIT, auditId),
   exportAudit: (auditId, format) => ipcRenderer.invoke(IPC_CHANNELS.DB_EXPORT_AUDIT, auditId, format),
+
+  // Stored page HTML
+  getHtmlStatus: (args) => ipcRenderer.invoke(IPC_CHANNELS.DB_HTML_STATUS, args),
+  getPageHtml: (args) => ipcRenderer.invoke(IPC_CHANNELS.DB_PAGE_HTML, args),
+  diffPage: (options) => ipcRenderer.invoke(IPC_CHANNELS.DB_PAGE_DIFF, options),
 
   // Build facts
   getAppInfo: () => ipcRenderer.invoke(IPC_CHANNELS.APP_GET_INFO),

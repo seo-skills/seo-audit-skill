@@ -230,6 +230,19 @@ export class HtmlStore {
     };
   }
 
+  /** Every audit that has this page's HTML, newest first, with the hash that says whether it differs */
+  versions(url: string, kind: StoredPageHtml['kind'] = 'source'): Array<Omit<StoredPageHtml, 'html'> & { auditId: string }> {
+    const rows = this.open()
+      ?.prepare(
+        `SELECT c.audit_id AS auditId, p.url, d.hash, d.raw_bytes AS rawBytes, d.stored_bytes AS storedBytes
+         FROM crawls c JOIN pages p ON p.crawl_id = c.id AND p.url = ?
+         JOIN documents d ON d.id = ${kind === 'rendered' ? 'p.rendered_id' : 'p.source_id'}
+         WHERE c.removed_at IS NULL ORDER BY c.started_at DESC, c.id DESC`
+      )
+      .all(url) as Array<{ auditId: string; url: string; hash: Buffer; rawBytes: number; storedBytes: number }> | undefined;
+    return (rows ?? []).map((row) => ({ ...row, kind, hash: row.hash.toString('hex') }));
+  }
+
   /** The pages of an audit whose HTML is stored, by URL */
   pages(auditId: string): Array<{ url: string; rawBytes: number; storedBytes: number; rendered: boolean }> {
     const rows = this.open()

@@ -47,10 +47,13 @@ export interface ApiDependencies {
   routes: () => Route[];
 }
 
-function auditIdParam(context: RequestContext): string {
-  const id = context.params.id ?? '';
+export function checkAuditId(id: string): string {
   if (!AUDIT_ID.test(id)) throw invalidId(id);
   return id;
+}
+
+export function auditIdParam(context: RequestContext): string {
+  return checkAuditId(context.params.id ?? '');
 }
 
 /** Parse a bounded integer query parameter */

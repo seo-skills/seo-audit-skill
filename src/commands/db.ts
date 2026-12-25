@@ -8,7 +8,13 @@ import {
   getProjectsDir,
   getAuditsDbPath,
   getGlobalDir,
+  getAuditsDatabase,
+  closeAuditsDatabase,
+  HTML_REMOVED_MESSAGE,
 } from '../storage/index.js';
+import { missingHtml, readStoredPage } from '../diff/index.js';
+import { htmlStorePath } from '../storage/html-store.js';
+import { emitCommandError } from './machine-error.js';
 
 export interface DbMigrateOptions {
   dryRun: boolean;
@@ -24,6 +30,12 @@ export interface DbStatsOptions {
 
 export interface DbRestoreOptions {
   // No options yet
+}
+
+export interface DbHtmlOptions {
+  rendered: boolean;
+  output?: string;
+  json: boolean;
 }
 
 /**
@@ -203,6 +215,25 @@ export async function runDbStats(options: DbStatsOptions): Promise<void> {
 
   console.log();
 
+  // Page HTML
+  console.log(chalk.bold('Page HTML:'));
+  if (fs.existsSync(auditsDbPath) && fs.existsSync(htmlStorePath(auditsDbPath))) {
+    try {
+      const html = getAuditsDatabase().html.stats()!;
+      console.log(`  Size: ${formatBytes(html.fileBytes)}`);
+      console.log(`  Audits: ${html.audits}`);
+      if (html.removedAudits > 0) console.log(`  ${HTML_REMOVED_MESSAGE}: ${html.removedAudits} older ${html.removedAudits === 1 ? 'audit' : 'audits'}`);
+      console.log(`  Pages: ${html.pages}, in ${html.documents} distinct documents`);
+      console.log(`  Uncompressed: ${formatBytes(html.rawBytes)}, stored as ${formatBytes(html.storedBytes)}`);
+    } finally {
+      closeAuditsDatabase();
+    }
+  } else {
+    console.log('  None stored');
+  }
+
+  console.log();
+
   // Link cache
   const linkCachePath = `${globalDir}/link-cache.db`;
   console.log(chalk.bold('Link Cache:'));
@@ -264,4 +295,54 @@ export async function runDbRestore(_options: DbRestoreOptions): Promise<void> {
   }
 
   console.log();
+}
+
+/**
+ * Print one page's stored HTML exactly as it was stored, or list an audit's pages
+ */
+export async function runDbHtml(auditId: string, url: string | undefined, options: DbHtmlOptions): Promise<void> {
+  const { json, output } = options;
+  try {
+    const db = getAuditsDatabase();
+    if (!db.getAudit(auditId)) {
+      emitCommandError({ json, code: 'audit-not-found', message: `No stored audit ${auditId}.`, hint: 'List them: seomator report --list', exitCode: 2 });
+      return;
+    }
+    if (url === undefined) {
+      const status = db.html.status(auditId);
+      const pages = db.html.pages(auditId);
+      if (json) {
+        console.log(JSON.stringify({ auditId, ...status, pageList: pages }, null, 2));
+        return;
+      }
+      for (const page of pages) {
+        console.log(`${formatBytes(page.rawBytes).padStart(9)}  ${page.rendered ? '+dom' : '    '}  ${page.url}`);
+      }
+      // Beside the list, not in it: the list may be piped
+      if (pages.length > 0) {
+        console.error(chalk.dim(`${pages.length} pages, ${formatBytes(status.rawBytes)}, stored as ${formatBytes(status.storedBytes)}`));
+      }
+      if (status.message) console.error(chalk.yellow(status.message));
+      return;
+    }
+    const document = options.rendered ? 'rendered' : 'source';
+    const page = readStoredPage(db, auditId, url, document);
+    if (!page) {
+      emitCommandError({
+        json,
+        code: 'no-html',
+        message: missingHtml(db, auditId, url, document),
+        hint: `List its pages: seomator db html ${auditId}`,
+        exitCode: 2,
+      });
+      return;
+    }
+    const body = json ? `${JSON.stringify({ auditId, ...page }, null, 2)}\n` : page.html;
+    if (output) {
+      fs.writeFileSync(output, body);
+      console.error(chalk.dim(`Wrote ${formatBytes(Buffer.byteLength(body))} to ${output}`));
+    } else process.stdout.write(body);
+  } finally {
+    closeAuditsDatabase();
+  }
 }

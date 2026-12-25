@@ -109,6 +109,10 @@ export type {
   ScoreTrendPointDto,
   StoredComparison,
 } from './dashboard/contract.js';
+// Each page's stored HTML, and what changed on a page between two audits
+export { HtmlStore, htmlPolicy } from './storage/html-store.js';
+export type { HtmlPolicy, HtmlRemovalReason, HtmlState, HtmlStats, HtmlStatus, StoredPageHtml } from './storage/html-store.js';
+export * from './diff/index.js';
 export type { RuleChange, RuleDiff } from './storage/audits-db/rule-diff.js';
 export type { AuditRunOptions, AuditSource } from './storage/types.js';
 

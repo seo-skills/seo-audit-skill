@@ -29,9 +29,37 @@ export function claimRun(db: Database.Database, auditId: number): void {
 /**
  * Say a run is alive. It takes the row back when another process, seeing no
  * sign of it for a while (a laptop asleep), marked it interrupted.
+ *
+ * @returns False when the row is another process's now: the run was taken for
+ *          dead and continued with `--resume`, or its audit was deleted
  */
-export function beat(db: Database.Database, auditId: number): void {
-  db.prepare("UPDATE audits SET heartbeat_at = datetime('now'), status = 'running', completed_at = NULL WHERE id = ?").run(auditId);
+export function beat(db: Database.Database, auditId: number): boolean {
+  return (
+    db
+      .prepare("UPDATE audits SET heartbeat_at = datetime('now'), status = 'running', completed_at = NULL WHERE id = ? AND writer_pid = ?")
+      .run(auditId, process.pid).changes > 0
+  );
+}
+
+/**
+ * Take an interrupted run's row to continue it, and clear what the run
+ * stored: the crawl is run again from its start, with the pages it had
+ * answered from its journal (see `run-journal.ts`).
+ *
+ * @returns False when it is not interrupted any more; another process has it
+ */
+export function reclaimRun(db: Database.Database, auditId: number): boolean {
+  return db
+    .transaction(() => {
+      const row = db.prepare('SELECT status FROM audits WHERE id = ?').get(auditId) as { status: string } | undefined;
+      if (row?.status !== 'interrupted') return false;
+      for (const table of ['audit_categories', 'audit_rules', 'audit_pages', 'audit_site']) {
+        db.prepare(`DELETE FROM ${table} WHERE audit_id = ?`).run(auditId);
+      }
+      claimRun(db, auditId);
+      return true;
+    })
+    .immediate();
 }
 
 function processGone(pid: number): boolean {

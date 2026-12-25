@@ -18,7 +18,7 @@ import type { PageRecord } from '../site/page-record.js';
 import type { AuditResult } from '../types.js';
 import { getAuditsDatabase, type AuditsDatabase } from './audits-db/index.js';
 import { PageStore, type PageBatchEntry } from './audits-db/page-store.js';
-import { beat, claimRun, HEARTBEAT_MS, markInterrupted } from './audits-db/runs.js';
+import { beat, claimRun, HEARTBEAT_MS, markInterrupted, reclaimRun } from './audits-db/runs.js';
 import {
   createAuditRow,
   finishAudit,
@@ -33,6 +33,9 @@ import {
 const PAGES_PER_WRITE = 10;
 /** The longest a scored page stays in memory only */
 const WRITE_AFTER_MS = 1000;
+
+/** The run's row belongs to another process, which continues it */
+class RowTakenError extends Error {}
 
 export class AuditWriter implements AuditRecorder {
   /** The stored audit's id, e.g. 2026-08-31-a1b2c3 */
@@ -49,21 +52,11 @@ export class AuditWriter implements AuditRecorder {
 
   private constructor(
     private readonly db: AuditsDatabase,
-    startUrl: string,
-    private readonly options: SaveAuditOptions
+    row: { id: number; auditId: string },
+    private readonly options: SaveAuditOptions,
+    /** The row held an interrupted audit before, so it is never removed */
+    private readonly resumed = false
   ) {
-    const row = withBusyRetry(
-      () =>
-        db
-          .getDb()
-          .transaction(() => {
-            const created = createAuditRow(db, startUrl, options);
-            claimRun(db.getDb(), created.id);
-            return created;
-          })
-          .immediate(),
-      options.retry
-    );
     this.id = row.id;
     this.auditId = row.auditId;
     this.store = new PageStore(db.getDb(), row.id);
@@ -78,7 +71,25 @@ export class AuditWriter implements AuditRecorder {
    *         the run goes on without storing
    */
   static begin(startUrl: string, options: SaveAuditOptions = {}): AuditWriter {
-    return new AuditWriter(options.db ?? getAuditsDatabase(), startUrl, options);
+    const db = options.db ?? getAuditsDatabase();
+    const create = db.getDb().transaction(() => {
+      const created = createAuditRow(db, startUrl, options);
+      claimRun(db.getDb(), created.id);
+      return created;
+    });
+    return new AuditWriter(db, withBusyRetry(() => create.immediate(), options.retry), options);
+  }
+
+  /**
+   * Take over an interrupted audit's row to run its crawl again. What the
+   * row held is cleared; it fills again as the pages are scored.
+   *
+   * @returns null when another process took it first
+   */
+  static resume(row: { id: number; auditId: string }, options: SaveAuditOptions = {}): AuditWriter | null {
+    const db = options.db ?? getAuditsDatabase();
+    if (!withBusyRetry(() => reclaimRun(db.getDb(), row.id), options.retry)) return null;
+    return new AuditWriter(db, row, options, true);
   }
 
   page(page: PageRecord, categories: PageCategory[]): void {
@@ -115,8 +126,8 @@ export class AuditWriter implements AuditRecorder {
     try {
       raw
         .transaction(() => {
+          if (!beat(raw, this.id)) throw new RowTakenError();
           this.store.write(this.queue);
-          beat(raw, this.id);
         })
         .immediate();
       this.queue = [];
@@ -136,14 +147,17 @@ export class AuditWriter implements AuditRecorder {
     const all = { ...this.options, ...options, db: this.db };
     if (this.failure !== undefined) {
       // The pages did not go in one by one; the finished result may
-      this.remove();
-      return saveAuditToDatabase(result, all);
+      const saved = saveAuditToDatabase(result, all);
+      if (this.failure instanceof RowTakenError) this.close();
+      else this.remove();
+      return saved;
     }
-    const saved = withBusyRetry(() => {
+    const finish = (): SavedAudit => {
       try {
         return this.db
           .getDb()
           .transaction(() => {
+            if (!beat(this.db.getDb(), this.id)) throw new RowTakenError();
             this.store.write(this.queue);
             return finishAudit(this.db, this.id, this.auditId, result, all);
           })
@@ -152,21 +166,36 @@ export class AuditWriter implements AuditRecorder {
         this.store.forget();
         throw error;
       }
-    }, all.retry);
+    };
+    let saved: SavedAudit;
+    try {
+      saved = withBusyRetry(finish, all.retry);
+    } catch (error) {
+      if (!(error instanceof RowTakenError)) throw error;
+      this.close();
+      return saveAuditToDatabase(result, all);
+    }
     this.close();
     return saved;
   }
 
   /**
    * End a run that did not finish. The pages it stored stay, as an
-   * interrupted audit; a run that scored none leaves no trace.
+   * interrupted audit; a run that scored none leaves no trace, unless it was
+   * continuing an earlier one.
    *
+   * @param keepEmpty - Keep the row even without a scored page: the run
+   *   fetched some, and `--resume` can go on from them
    * @returns The stored audit's id, or null when nothing was kept
    */
-  interrupt(): string | null {
+  interrupt(keepEmpty = false): string | null {
     if (this.closed) return null;
-    if (this.pages === 0) {
+    if (this.pages === 0 && !this.resumed && !keepEmpty) {
       this.remove();
+      return null;
+    }
+    if (this.failure instanceof RowTakenError) {
+      this.close();
       return null;
     }
     try {

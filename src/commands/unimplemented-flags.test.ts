@@ -6,8 +6,9 @@
 // cache: `LinkCache` is never instantiated outside its own test, and no rule
 // fetches an external link, so nothing is cached to ignore.
 //
-// `--resume` promises "Resume interrupted crawl" from the `frontier` table,
-// which `schema.ts` creates with two indexes and no code ever writes to.
+// `--resume` promised "Resume interrupted crawl" from the `frontier` table,
+// which `schema.ts` created with two indexes and no code ever wrote to. It is
+// real on `audit --crawl` since then; `crawl` still has nothing to resume.
 //
 // Both were listed in `--help` on `audit` and `crawl`. They stay parseable so
 // existing scripts keep working — they were getting a full fresh crawl, which
@@ -70,7 +71,7 @@ describe('the flags are not advertised', () => {
     // real now (it bypasses the link cache), so only `audit` documents it.
     expect(cli.match(/\.option\(\s*'-r, --refresh'/g)).toHaveLength(1);
     expect(cli).toMatch(/\.option\('-r, --refresh', 'Check every external link again/);
-    expect(cli).not.toMatch(/\.option\(\s*'--resume'/);
+    expect(cli.match(/\.option\(\s*'--resume'/g)).toHaveLength(1);
     expect(cli).toMatch(/hideHelp\(\)/);
   });
 
@@ -81,11 +82,10 @@ describe('the flags are not advertised', () => {
     expect(cli).toMatch(/new Option\('--resume'\)/);
   });
 
-  it('does not call --refresh a no-op where it is implemented', () => {
+  it('does not call them no-ops on audit, where they are implemented', () => {
     const err = vi.spyOn(console, 'error').mockImplementation(() => {});
     warnUnimplementedFlags({ refresh: true, resume: true }, 'audit');
-    expect(err).toHaveBeenCalledTimes(1);
-    expect(err).toHaveBeenCalledWith(expect.stringContaining('--resume'));
+    expect(err).not.toHaveBeenCalled();
   });
 
   it('keeps both flags in one list, so neither is half-removed', () => {

@@ -20,13 +20,13 @@ import { loadConfig } from '../config/index.js';
 import { toUrlFilterOptions } from '../config/url-filter-options.js';
 import { selectsRuleSubset, RULE_FILTER_NOTICE } from '../config/validator.js';
 import { warnUnimplementedFlags } from './unimplemented-flags.js';
-import type { OutputConfig } from '../config/schema.js';
+import type { OutputConfig, SeomatorConfig } from '../config/schema.js';
 import type { AuditResult } from '../types.js';
 import { AuditAbortedError, classifyError } from '../errors.js';
 import { setUserAgent } from '../crawler/user-agent.js';
 import { stripUserinfo } from '../crawler/url-filter.js';
 import { countedChecks } from '../crawler/crawler.js';
-import { saveReport, createReport, saveAuditToDatabase, AuditWriter, getAuditsDbPath } from '../storage/index.js';
+import { saveReport, createReport, saveAuditToDatabase, AuditWriter, getAuditsDbPath, getAuditsDatabase, RunJournal, findInterrupted, pruneJournals } from '../storage/index.js';
 import { resolvePersistence, SAVE_DEPRECATION_NOTICE } from './persistence.js';
 import { assertRunnableConfig, externalLinksOptions } from './run-config.js';
 import { applyRuleOverrides } from '../rules/overrides.js';
@@ -353,18 +353,6 @@ export async function runAudit(url: string, options: AuditOptions): Promise<void
   const shownUrl = stripUserinfo(url);
   const isCrawlMode = options.crawl;
   const isVerbose = options.verbose;
-  // The browser render is opt-in. One resolver for the CLI and the dashboard,
-  // so a flag means the same thing on both.
-  const {
-    measureCwv,
-    mobile: mobileParity,
-    simulateInteraction,
-  } = resolveBrowserRender({
-    cwv: options.cwv,
-    mobile: options.mobile,
-    simulateInteraction: options.simulateInteraction,
-  });
-  const selectedCategories: string[] = options.categories ?? [];
   const maxPages: number = options.maxPages;
   const concurrency: number = options.concurrency;
 
@@ -396,20 +384,54 @@ export async function runAudit(url: string, options: AuditOptions): Promise<void
     // A config that does not mean what it says stops here, before any
     // request: a typo'd `fail_ci` rule id would otherwise be a gate that
     // never fires.
-    configWarnings = assertRunnableConfig(loaded.config, loaded.configPath, { categories: selectedCategories });
+    configWarnings = assertRunnableConfig(loaded.config, loaded.configPath, { categories: options.categories ?? [] });
   } catch (error) {
     reportAuditError(error, shownUrl, isDocumentFormat(cliFormat), cliFormat === 'json');
     return;
   }
-  const { config, configPath } = loaded;
+  const { configPath } = loaded;
+  const persistence = resolvePersistence({
+    save: options.save,
+    saveExplicit: options.saveExplicit ?? false,
+    jsonReport: options.jsonReport ?? false,
+    configSave: loaded.config.output.save,
+  });
+
+  // `--resume`: the last interrupted crawl of this URL goes on, with the
+  // settings it was started with. How the result is reported and judged
+  // ([output], [ci] and their flags) is this command's own.
+  const resumed = options.resume ? interruptedCrawl(url, isCrawlMode, persistence.database) : null;
+  const settings: RunSettings = resumed
+    ? (resumed.journal.settings as RunSettings)
+    : { config: loaded.config, flags: runFlags(options) };
+  const config = { ...settings.config, output: loaded.config.output, ci: loaded.config.ci };
+  const flags = settings.flags;
+
+  // The browser render is opt-in. One resolver for the CLI and the dashboard,
+  // so a flag means the same thing on both.
+  const {
+    measureCwv,
+    mobile: mobileParity,
+    simulateInteraction,
+  } = resolveBrowserRender(flags);
+  const selectedCategories: string[] = flags.categories ?? [];
+
   const failUnder = options.failUnder ?? config.ci.fail_under;
   const minCoverage = options.minCoverage ?? config.ci.min_coverage;
-  const maxDurationS = options.maxDuration ?? config.crawler.max_duration_s;
+  const maxDurationS = flags.maxDuration ?? config.crawler.max_duration_s;
   for (const warning of configWarnings) {
     console.error(chalk.yellow(`Config warning: ${warning}`));
   }
 
   warnUnimplementedFlags(options as unknown as Record<string, unknown>, 'audit');
+  if (resumed) {
+    console.error(
+      chalk.yellow(
+        `Resuming the interrupted crawl ${resumed.auditId} with its own settings: ${resumed.journal.pages} pages are already here. ` +
+          'Flags and config that change what is crawled or checked are not read again.'
+      )
+    );
+  }
   // A single-page audit never checks sitemap URLs, so the flag changes nothing
   if (options.checkSitemapUrls === false && !isCrawlMode) {
     console.error(chalk.yellow('Note: --no-check-sitemap-urls has no effect without --crawl; a single-page audit does not check sitemap URLs.'));
@@ -433,12 +455,6 @@ export async function runAudit(url: string, options: AuditOptions): Promise<void
   // Apply the configured identity to every request this run makes
   setUserAgent(config.crawler.user_agent);
 
-  const persistence = resolvePersistence({
-    save: options.save,
-    saveExplicit: options.saveExplicit ?? false,
-    jsonReport: options.jsonReport ?? false,
-    configSave: config.output.save,
-  });
   if (persistence.deprecatedSaveFlag && !isJsonMode) {
     console.error(chalk.yellow(`  ${SAVE_DEPRECATION_NOTICE}`));
   }
@@ -472,6 +488,8 @@ export async function runAudit(url: string, options: AuditOptions): Promise<void
   // Stores a crawl's pages while it runs, so a run that is killed or
   // cancelled keeps the pages it had
   let writer: AuditWriter | undefined;
+  // Keeps the pages it fetched, so that such a run can go on (`--resume`)
+  let journal: RunJournal | null = resumed?.journal ?? null;
 
   try {
     // Show banner (only for console output)
@@ -507,7 +525,17 @@ export async function runAudit(url: string, options: AuditOptions): Promise<void
     };
     if (persistence.database && isCrawlMode) {
       try {
-        writer = AuditWriter.begin(url, saveOptions);
+        if (resumed) {
+          writer = AuditWriter.resume(resumed, saveOptions) ?? undefined;
+          if (!writer) {
+            // Another process continues it; this run is one of its own
+            journal?.close();
+            journal = null;
+          }
+        }
+        writer ??= AuditWriter.begin(url, saveOptions);
+        pruneJournals(getAuditsDatabase());
+        journal ??= RunJournal.create(getAuditsDatabase(), writer.auditId, settings);
       } catch {
         // The audit goes on; storing it is tried again, and reported, at the end
       }
@@ -522,7 +550,7 @@ export async function runAudit(url: string, options: AuditOptions): Promise<void
       mobileParity,
       simulateInteraction,
       respectRobots: config.crawler.respect_robots,
-      staging: options.staging ?? false,
+      staging: flags.staging ?? false,
       urlFilter: toUrlFilterOptions(config.crawler),
       enableRules: config.rules.enable,
       disableRules: config.rules.disable,
@@ -530,8 +558,8 @@ export async function runAudit(url: string, options: AuditOptions): Promise<void
       delayMs: config.crawler.delay_ms,
       perHostDelayMs: config.crawler.per_host_delay_ms,
       perHostConcurrency: config.crawler.per_host_concurrency,
-      respectCrawlDelay: !options.ignoreCrawlDelay && config.crawler.respect_crawl_delay,
-      checkSitemapUrls: options.checkSitemapUrls !== false && config.crawler.check_sitemap_urls,
+      respectCrawlDelay: !flags.ignoreCrawlDelay && config.crawler.respect_crawl_delay,
+      checkSitemapUrls: flags.checkSitemapUrls !== false && config.crawler.check_sitemap_urls,
       maxRetryAfterMs: config.crawler.max_retry_after_ms,
       ...(maxDurationS > 0 && { maxDurationMs: maxDurationS * 1000 }),
       externalLinks: externalLinksOptions(config, options.refresh === true),
@@ -582,6 +610,7 @@ export async function runAudit(url: string, options: AuditOptions): Promise<void
       },
       signal: controller.signal,
       ...(writer && { recorder: writer }),
+      ...(journal && { answers: journal, startedAt: journal.startedAt }),
     });
 
     let result;
@@ -639,9 +668,11 @@ export async function runAudit(url: string, options: AuditOptions): Promise<void
     if (persistence.database) {
       try {
         const pages = auditor.getPageRecords();
+        const site = auditor.getSiteFiles();
         const saved = writer
-          ? writer.complete(result, { pages })
-          : saveAuditToDatabase(result, { ...saveOptions, pages });
+          ? writer.complete(result, { pages, site })
+          : saveAuditToDatabase(result, { ...saveOptions, pages, site });
+        journal?.remove();
         if (outputFormat === 'console') {
           console.log(chalk.dim(`  Saved as ${saved.auditId} — compare with: seomator compare ${saved.domain}`));
         }
@@ -724,9 +755,12 @@ export async function runAudit(url: string, options: AuditOptions): Promise<void
     }
   } catch (error) {
     progress.stop();
-    const kept = writer?.interrupt();
+    const kept = writer?.interrupt((journal?.pages ?? 0) > 0);
     if (kept) {
       console.error(chalk.yellow(`The pages scored so far are stored as an interrupted audit: seomator report ${kept}`));
+      if (journal) console.error(chalk.yellow(`Continue it with: seomator audit ${shownUrl} --crawl --resume`));
+    } else if (!resumed) {
+      journal?.remove();
     }
 
     if (error instanceof AuditAbortedError) {
@@ -745,5 +779,45 @@ export async function runAudit(url: string, options: AuditOptions): Promise<void
   } finally {
     process.off('SIGINT', onInterrupt);
     process.off('SIGTERM', onInterrupt);
+    journal?.close();
   }
+}
+
+/** The flags that change what a crawl requests or checks */
+type RunFlags = Pick<
+  AuditOptions,
+  'categories' | 'cwv' | 'mobile' | 'simulateInteraction' | 'staging' | 'maxDuration' | 'ignoreCrawlDelay' | 'checkSitemapUrls'
+>;
+
+/** What a crawl was started with, kept in its journal for `--resume` */
+interface RunSettings {
+  /** With the flags that override it applied */
+  config: SeomatorConfig;
+  flags: RunFlags;
+}
+
+function runFlags(options: AuditOptions): RunFlags {
+  const { categories, cwv, mobile, simulateInteraction, staging, maxDuration, ignoreCrawlDelay, checkSitemapUrls } = options;
+  return { categories, cwv, mobile, simulateInteraction, staging, maxDuration, ignoreCrawlDelay, checkSitemapUrls };
+}
+
+/**
+ * The crawl `--resume` continues. Null, and said on stderr, when there is
+ * none: the run then starts from the beginning, so a script can pass the flag
+ * every time.
+ */
+function interruptedCrawl(url: string, crawl: boolean, database: boolean): ReturnType<typeof findInterrupted> {
+  const note = (text: string) => console.error(chalk.yellow(`Note: ${text}`));
+  if (!crawl || !database) {
+    note(`--resume has no effect ${crawl ? 'when the audit is not stored (--no-save)' : 'without --crawl'}.`);
+    return null;
+  }
+  let found = null;
+  try {
+    found = findInterrupted(getAuditsDatabase(), url);
+  } catch {
+    // The database cannot be read; storing the new run will say why
+  }
+  if (!found) note(`No interrupted crawl of ${stripUserinfo(url)} to resume; starting a new one.`);
+  return found;
 }

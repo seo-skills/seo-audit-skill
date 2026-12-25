@@ -36,6 +36,6 @@ describe('the run audit stores', () => {
 
   it('passes --staging to the auditor', () => {
     const source = readFileSync(new URL('./audit.ts', import.meta.url).pathname, 'utf8');
-    expect(source).toMatch(/staging:\s*options\.staging/);
+    expect(source).toMatch(/staging:\s*flags\.staging/);
   });
 });

@@ -18,6 +18,7 @@ export {
   type BusyRetryOptions,
 } from './save-audit.js';
 export { AuditWriter } from './audit-writer.js';
+export { RunJournal, findInterrupted, pruneJournals } from './run-journal.js';
 // =============================================================================
 
 // Types for database records

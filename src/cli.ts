@@ -159,7 +159,7 @@ program
   .option('--simulate-interaction', 'Click and scroll the page so INP can be measured (reported as synthetic; implies --cwv)', false)
   .option('--staging', 'Audit a staging site: waive the noindex and robots.txt caps, and crawl past robots.txt', false)
   .option('-r, --refresh', 'Check every external link again instead of using the link cache', false)
-  .addOption(new Option('--resume').hideHelp().default(false))
+  .option('--resume', 'With --crawl: continue the last interrupted crawl of this URL, without fetching its pages again', false)
   .option('--config <path>', 'Config file path')
   // --no-save must be declared before --save so the default stays true.
   .option('--no-save', 'Do not store this audit in the history database')

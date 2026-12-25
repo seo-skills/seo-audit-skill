@@ -6,10 +6,11 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import * as http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { spawn } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import Database from 'better-sqlite3';
+import { load } from 'cheerio';
 import '../rules/loader.js';
 import { Auditor } from '../auditor.js';
 import { getAuditDetail, listAudits } from '../dashboard/queries.js';
@@ -17,6 +18,8 @@ import { bundleCli } from '../test-bundle.js';
 import { AuditsDatabase } from './audits-db/index.js';
 import { tempDatabase } from './audits-db/test-fixtures.js';
 import { AuditWriter } from './audit-writer.js';
+import { findInterrupted, pruneJournals, RunJournal } from './run-journal.js';
+import type { PageAnswers } from '../page-answers.js';
 import { saveAuditToDatabase } from './save-audit.js';
 
 const PAGES = 24;
@@ -56,6 +59,10 @@ function open() {
   cleanups.push(t.cleanup);
   return t;
 }
+
+/** A page fetched by the crawl, not one asked for as Markdown or for its status by a rule */
+const isPageRequest = (req: http.IncomingMessage) =>
+  req.method === 'GET' && /^\/(p\/\d+)?$/.test(req.url ?? '') && String(req.headers.accept).startsWith('text/html');
 
 const options = { perHostDelayMs: 0, delayMs: 0, measureCwv: false, externalLinks: { enabled: false } } as const;
 
@@ -165,6 +172,177 @@ describe('storing a crawl while it runs', () => {
   }, 60_000);
 });
 
+describe('what a crawl read about the site', () => {
+  it('is stored with it: robots.txt, the sitemap, and where a redirect first pointed', async () => {
+    const site = http.createServer((req, res) => {
+      const send = (type: string, body: string) => void res.writeHead(200, { 'content-type': type }).end(body);
+      const at = `http://${req.headers.host}`;
+      if (req.url === '/robots.txt') return send('text/plain', `User-agent: *\nDisallow: /private\nSitemap: ${at}/sitemap.xml\n`);
+      if (req.url === '/sitemap.xml') {
+        const urls = ['/', '/new', '/never-linked'].map((path) => `<url><loc>${at}${path}</loc></url>`).join('');
+        return send('application/xml', `<?xml version="1.0"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls}</urlset>`);
+      }
+      if (req.url === '/old') return void res.writeHead(301, { location: '/middle' }).end();
+      if (req.url === '/middle') return void res.writeHead(302, { location: '/new' }).end();
+      if (req.url === '/' || req.url === '/new' || req.url === '/plain') return send('text/html', '<!doctype html><title>t</title><a href="/old">o</a><a href="/plain">p</a>');
+      res.writeHead(404).end();
+    });
+    await new Promise<void>((done) => site.listen(0, '127.0.0.1', done));
+    cleanups.push(() => site.close());
+    const at = `http://127.0.0.1:${(site.address() as AddressInfo).port}`;
+    const { db } = open();
+    const writer = AuditWriter.begin(`${at}/`, { db });
+    const auditor = new Auditor({ ...options, recorder: writer });
+    const result = await auditor.auditWithCrawl(`${at}/`, 10, 1);
+    const { id } = writer.complete(result, { pages: auditor.getPageRecords(), site: auditor.getSiteFiles() });
+
+    expect(db.getSiteFiles(id)).toMatchObject({
+      robots: { url: `${at}/robots.txt`, outcome: 'ok', status: 200, content: expect.stringContaining('Disallow: /private') },
+      sitemap: { urls: [`${at}/`, `${at}/new`, `${at}/never-linked`], total: 3, truncated: false, complete: true, sources: [`${at}/sitemap.xml`] },
+    });
+    expect(db.getPageByUrl(id, `${at}/old`)).toMatchObject({
+      firstStatus: 301, redirects: 2, redirectTarget: `${at}/middle`, finalUrl: `${at}/new`, statusCode: 200, inSitemap: false,
+    });
+    expect(db.getPageByUrl(id, `${at}/`)).toMatchObject({ redirects: 0, redirectTarget: null, inSitemap: true });
+    expect(db.getPageByUrl(id, `${at}/plain`)).toMatchObject({ inSitemap: false });
+  }, 60_000);
+});
+
+describe('a crawl continued after it was cut short', () => {
+  /** Pages the crawl requested, in order */
+  let asked: string[] = [];
+  const listen = (req: http.IncomingMessage) => isPageRequest(req) && asked.push(req.url!);
+  beforeAll(() => void server.on('request', listen));
+  afterAll(() => void server.off('request', listen));
+
+  /** Crawl, stopping once `stopAt` pages are fetched */
+  async function run(db: AuditsDatabase, writer: AuditWriter, journal: RunJournal, stopAt?: number, extra: object = {}) {
+    const controller = new AbortController();
+    let fetched = 0;
+    const answers: PageAnswers = {
+      has: (url) => journal.has(url),
+      render: (url, load) => journal.render(url, load),
+      page: async (url, load) => {
+        const answer = await journal.page(url, load);
+        if (++fetched === stopAt) setTimeout(() => controller.abort(), 0);
+        return answer;
+      },
+    };
+    const auditor = new Auditor({ ...options, recorder: writer, answers, startedAt: journal.startedAt, signal: controller.signal, ...extra });
+    // One request at a time, so that two runs meet the pages in the same order
+    return auditor.auditWithCrawl(base, 16, 1);
+  }
+
+  it('asks for no page twice and ends as the crawl that was never cut short', async () => {
+    const { db } = open();
+    const first = AuditWriter.begin(base, { db });
+    // Two interruptions: at 6 pages, then at 11
+    let journal = RunJournal.create(db, first.auditId, { any: 'settings' })!;
+    asked = [];
+    await expect(run(db, first, journal, 6)).rejects.toThrow();
+    first.interrupt(true);
+    journal.close();
+    for (const stopAt of [11, undefined]) {
+      const found = findInterrupted(db, base)!;
+      expect(found.auditId).toBe(first.auditId);
+      journal = found.journal;
+      expect(journal.settings).toEqual({ any: 'settings' });
+      expect(journal.pages).toBeGreaterThanOrEqual(stopAt ? 6 : 11);
+      const writer = AuditWriter.resume(found, { db })!;
+      expect(db.getAudit(first.auditId)).toMatchObject({ status: 'running' });
+      if (stopAt) {
+        await expect(run(db, writer, journal, stopAt)).rejects.toThrow();
+        writer.interrupt();
+        journal.close();
+      } else {
+        writer.complete(await run(db, writer, journal));
+        journal.remove();
+      }
+    }
+    // A page in flight when a run was cut short has no answer: one, each time
+    expect(new Set(asked).size).toBe(16);
+    expect(asked.length).toBeLessThanOrEqual(16 + 2);
+    expect(findInterrupted(db, base)).toBeNull();
+    expect(readdirSync(join(dirname(db.path), 'runs'))).toEqual([]);
+
+    const straight = AuditWriter.begin(base, { db });
+    straight.complete(await new Auditor({ ...options, recorder: straight }).auditWithCrawl(base, 16, 1));
+    const facts = (auditId: string) => {
+      const { row, rest, pages } = readable(db, auditId);
+      // Everything but how long the site took, and the random URL of the soft-404 probe
+      const all = JSON.stringify({ row, rest, pages })
+        .replace(/nonexistent-page-\w+/g, 'nonexistent-page')
+        .replace(/"response(?:TimeMs|Time|Ms)":\d+/g, '"response":0')
+        .replace(/(response time is|first byte was) \d+ms/g, '$1');
+      return JSON.parse(all) as unknown;
+    };
+    expect(facts(first.auditId)).toEqual(facts(straight.auditId));
+  }, 60_000);
+
+  it('waits for no delay before a page it already has', async () => {
+    const { db } = open();
+    const writer = AuditWriter.begin(base, { db });
+    const journal = RunJournal.create(db, writer.auditId, {})!;
+    await expect(run(db, writer, journal, 14)).rejects.toThrow();
+    writer.interrupt(true);
+    journal.close();
+    const found = findInterrupted(db, base)!;
+    const missing = 16 - found.journal.pages;
+    const started = Date.now();
+    await run(db, AuditWriter.resume(found, { db })!, found.journal, undefined, { perHostDelayMs: 400, checkSitemapUrls: false });
+    // The missing pages and robots.txt, sitemap: not sixteen delays
+    expect(Date.now() - started).toBeLessThan(400 * (missing + 6));
+  }, 60_000);
+
+  it('is not removed when it is cut short again before it scored anything', () => {
+    const { db } = open();
+    const writer = AuditWriter.begin(base, { db });
+    db.getDb().exec("UPDATE audits SET status = 'interrupted'");
+    const row = db.getAudit(writer.auditId)!;
+    const again = AuditWriter.resume(row, { db })!;
+    expect(AuditWriter.resume(row, { db })).toBeNull();
+    expect(again.interrupt()).toBe(writer.auditId);
+    expect(db.getAudit(writer.auditId)).toMatchObject({ status: 'interrupted' });
+  });
+
+  it('does not share its row with the run it continues, should that one wake up', async () => {
+    const { db } = open();
+    const asleep = AuditWriter.begin(base, { db });
+    const auditor = new Auditor({ ...options, recorder: asleep });
+    const result = await auditor.auditWithCrawl(base, 8, 3);
+    db.getDb().exec("UPDATE audits SET status = 'interrupted'");
+    AuditWriter.resume(db.getAudit(asleep.auditId)!, { db });
+    db.getDb().exec('UPDATE audits SET writer_pid = 1');
+    const saved = asleep.complete(result, { pages: auditor.getPageRecords() });
+    expect(saved.auditId).not.toBe(asleep.auditId);
+    expect(db.getAudit(asleep.auditId)).toMatchObject({ status: 'running' });
+    expect(db.getAudit(saved.auditId)).toMatchObject({ status: 'completed', pagesAudited: 8 });
+  }, 60_000);
+
+  it('keeps answers private, without errors or credentials, and for a week', async () => {
+    const { db } = open();
+    const writer = AuditWriter.begin(base, { db });
+    const journal = RunJournal.create(db, writer.auditId, {})!;
+    const file = join(dirname(db.path), 'runs', `${writer.auditId}.db`);
+    expect(statSync(file).mode & 0o077).toBe(0);
+    const answer = (statusCode: number) => async () => ({ html: '<title>x</title>', $: load(''), headers: {}, statusCode, responseTime: 1 });
+    await journal.page('http://a.test/ok', answer(200));
+    await journal.page('http://a.test/missing', answer(404));
+    await journal.page('http://a.test/busy', answer(503));
+    await journal.page('http://user:pw@a.test/', answer(200));
+    await expect(journal.page('http://a.test/down', () => Promise.reject(new Error('down')))).rejects.toThrow('down');
+    expect(journal.pages).toBe(2);
+    journal.close();
+
+    db.getDb().exec("UPDATE audits SET status = 'interrupted'");
+    pruneJournals(db);
+    expect(existsSync(file)).toBe(true);
+    utimesSync(file, new Date(), new Date(Date.now() - 8 * 86_400_000));
+    pruneJournals(db);
+    expect(existsSync(file)).toBe(false);
+  });
+});
+
 describe('a run whose process is gone', () => {
   const start = (db: AuditsDatabase, set: string) => {
     const writer = AuditWriter.begin(base, { db });
@@ -252,6 +430,18 @@ describe('the CLI', () => {
     for (const rule of getAuditDetail(db, audit_!.auditId)!.result.categoryResults.flatMap((c) => c.results)) {
       expect((rule as { totalPages?: number }).totalPages, rule.ruleId).toBe(total);
     }
+
+    // and `--resume` finishes it, in the same row, with the settings it had
+    delay = 0;
+    let requests = 0;
+    const count = (req: http.IncomingMessage) => void (isPageRequest(req) && requests++);
+    server.on('request', count);
+    const report = join(home, 'resumed.json');
+    expect([0, 1]).toContain(await audit(home, ['--resume', '-m', '5', '-o', report]).ended);
+    server.off('request', count);
+    expect(JSON.parse(readFileSync(report, 'utf8')).crawledPages).toBe(PAGES);
+    expect(requests).toBeLessThanOrEqual(PAGES - total);
+    expect(listAudits(db, { status: 'all' })).toMatchObject([{ auditId: audit_!.auditId, status: 'completed', pagesAudited: PAGES }]);
   }, 60_000);
 
   it('runs two audits into one database at the same time, and --no-save writes nothing', async () => {

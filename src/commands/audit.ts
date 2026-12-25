@@ -66,6 +66,8 @@ export interface AuditOptions {
   saveExplicit?: boolean;
   /** Also write the legacy JSON report under .seomator/reports/ */
   jsonReport?: boolean;
+  /** List passing checks page by page in the JSON report; otherwise `output.include_passed` */
+  includePassed?: boolean;
   format?: OutputFormat;
   output?: string;
   /** Exit 1 below this score; overrides `[ci] fail_under` */
@@ -608,6 +610,7 @@ export async function runAudit(url: string, options: AuditOptions): Promise<void
       onCrawlProgress: (crawlProgress) => {
         progress.onCrawlProgress(crawlProgress);
       },
+      includePassed: options.includePassed || config.output.include_passed === true,
       signal: controller.signal,
       ...(writer && { recorder: writer }),
       ...(journal && { answers: journal, startedAt: journal.startedAt }),

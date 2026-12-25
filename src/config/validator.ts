@@ -342,6 +342,15 @@ export function validateConfig(
     });
   }
 
+  const includePassed = getNestedValue(configObj, 'output.include_passed');
+  if (includePassed !== undefined && typeof includePassed !== 'boolean') {
+    errors.push({
+      path: 'output.include_passed',
+      message: 'output.include_passed must be true or false',
+      value: includePassed,
+    });
+  }
+
   // Validate output path
   const outputPath = getNestedValue(configObj, 'output.path');
   if (outputPath !== undefined && typeof outputPath !== 'string') {

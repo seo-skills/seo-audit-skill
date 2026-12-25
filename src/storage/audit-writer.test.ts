@@ -12,6 +12,7 @@ import { dirname, join } from 'node:path';
 import Database from 'better-sqlite3';
 import { load } from 'cheerio';
 import '../rules/loader.js';
+import { countLiveResult } from '../dashboard/counts.js';
 import { Auditor } from '../auditor.js';
 import { getAuditDetail, listAudits } from '../dashboard/queries.js';
 import { bundleCli } from '../test-bundle.js';
@@ -108,6 +109,22 @@ describe('storing a crawl while it runs', () => {
     expect(db.getPageByUrl(written.id, `${base}p/3`)).toMatchObject({
       statusCode: 200, title: 'Page 3', h1: 'Page 3', depth: 1, inlinks: PAGES - 1, indexability: 'indexable', lang: 'en',
     });
+  }, 60_000);
+
+  it('lists the passes of a crawl when asked, and stores the same rows either way', async () => {
+    const { db } = open();
+    const run = async (includePassed: boolean) => {
+      const writer = AuditWriter.begin(base, { db });
+      const result = await new Auditor({ ...options, recorder: writer, includePassed }).auditWithCrawl(base, PAGES, 1);
+      return { result, saved: writer.complete(result) };
+    };
+    const lean = await run(false);
+    const full = await run(true);
+    const rows = full.result.categoryResults.flatMap((c) => c.results);
+    expect(rows.length).toBe(countLiveResult(full.result).evaluations.total);
+    expect(countLiveResult(full.result)).toEqual(countLiveResult(lean.result));
+    expect(db.getResultCounts(full.saved.id)).toEqual(db.getResultCounts(lean.saved.id));
+    expect(db.getAllResults(full.saved.id).length).toBe(db.getAllResults(lean.saved.id).length);
   }, 60_000);
 
   it('keeps what a cancelled run scored, as an interrupted audit no list or comparison picks up', async () => {

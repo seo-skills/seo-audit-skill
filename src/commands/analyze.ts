@@ -41,6 +41,8 @@ export interface AnalyzeOptions {
   saveExplicit?: boolean;
   /** Also write the legacy JSON report under .seomator/reports/ */
   jsonReport?: boolean;
+  /** List passing checks page by page in the JSON report; otherwise `output.include_passed` */
+  includePassed?: boolean;
   json: boolean;
   verbose: boolean;
   /** Analyze a staging crawl: waive the noindex cap */
@@ -215,6 +217,7 @@ export async function runAnalyze(crawlId: string | undefined, options: AnalyzeOp
     ruleOptions: config.rule_options,
     externalLinks: externalLinksOptions(config),
     custom: config.custom,
+    includePassed: options.includePassed || config.output.include_passed === true,
     measureCwv: false, // CWV already measured during crawl
     onCategoryStart: (id, name) => progress.onCategoryStart(id, name),
     onCategoryComplete: (id, name, result) => progress.onCategoryComplete(id, name, result),

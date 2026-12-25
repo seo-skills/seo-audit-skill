@@ -25,8 +25,8 @@ function pageResults(page: number): RuleResult[] {
   });
 }
 
-function filled(pages: number): { ledger: ResultLedger; all: RuleResult[] } {
-  const ledger = new ResultLedger(['core']);
+function filled(pages: number, includePassed = false): { ledger: ResultLedger; all: RuleResult[] } {
+  const ledger = new ResultLedger(['core'], includePassed);
   const results = Array.from({ length: pages }, (_, page) => pageResults(page));
   // Arrive as a crawl hands them over: out of order, each page in two parts
   const order = results.map((_, page) => page).sort((a, b) => (a % 3) - (b % 3) || b - a);
@@ -46,6 +46,13 @@ describe('the result ledger', () => {
     expect(counts).toEqual(tallyResults(all));
     expect(results).toEqual(all.filter(isListed));
     expect(ledger.packedBytes() > 0).toBe(all.filter(isListed).length >= PACK_AFTER);
+  });
+
+  it.each([3, 200])('lists the passes of %i pages too when asked, as results did before schema 10', (pages) => {
+    const { ledger, all } = filled(pages, true);
+    const [category] = ledger.categoryResults();
+    expect(category!.results).toEqual(all);
+    expect(category!.rules).toEqual(tallyResults(all));
   });
 
   it('puts an override set on the counts onto packed results too', () => {

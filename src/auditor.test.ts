@@ -98,6 +98,17 @@ describe('Programmatic API (createAuditor / Auditor)', () => {
     }
   });
 
+  it('includePassed lists the passing checks too, with the same scores and counts', async () => {
+    const lean = await createAuditor({ categories: ['core'] }).audit(PAGE_URL);
+    const full = await createAuditor({ categories: ['core'], includePassed: true }).audit(PAGE_URL);
+    const [counted, listed] = [lean.categoryResults[0], full.categoryResults[0]];
+    const passes = listed.results.filter((r) => r.status === 'pass');
+    expect(passes.length).toBeGreaterThan(0);
+    expect(passes.every((r) => r.message && r.details?.pageUrl === PAGE_URL)).toBe(true);
+    expect(listed.results.filter((r) => r.status !== 'pass')).toEqual(counted.results);
+    expect({ ...listed, results: [] }).toEqual({ ...counted, results: [] });
+  });
+
   it('fires lifecycle callbacks in the documented order', async () => {
     const events: string[] = [];
     const auditor = createAuditor({

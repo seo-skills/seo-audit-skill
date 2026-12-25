@@ -49,6 +49,7 @@ export function getDefaultConfig(): SeomatorConfig {
       format: 'console',
       path: '',
       save: true,
+      include_passed: false,
     },
     ci: {
       fail_under: 70,

@@ -49,22 +49,26 @@ export async function runDbMigrate(options: DbMigrateOptions): Promise<void> {
   // Check what needs to be migrated
   const detection = detectJsonFiles(baseDir);
 
-  if (!detection.hasReports) {
-    console.log(chalk.yellow('No JSON reports found to migrate (.seomator/reports/*.json).'));
-    if (detection.hasCrawls) {
-      console.log(chalk.dim('Stored crawls stay in .seomator/crawls, where `seomator analyze` reads them.'));
-    }
+  if (!detection.hasCrawls && !detection.hasReports) {
+    console.log(chalk.yellow('No JSON files found to migrate.'));
+    console.log();
+    console.log('Migration looks for:');
+    console.log('  - .seomator/crawls/*.jsonl and *.json');
+    console.log('  - .seomator/reports/*.json');
     console.log();
     return;
   }
 
-  console.log(`Report files to migrate: ${detection.reportCount}`);
+  console.log('Files to migrate:');
+  console.log(`  Crawl files: ${detection.crawlCount}`);
+  console.log(`  Report files: ${detection.reportCount}`);
   console.log();
 
   if (options.dryRun) {
     console.log(chalk.yellow('Dry run mode - no changes will be made'));
     console.log();
     console.log('Would migrate to:');
+    console.log(`  Crawls → ~/.seomator/projects/<domain>/project.db`);
     console.log(`  Reports → ~/.seomator/audits.db`);
     console.log();
     return;
@@ -76,8 +80,11 @@ export async function runDbMigrate(options: DbMigrateOptions): Promise<void> {
 
   const stats = migrateJsonToSqlite(baseDir, {
     dryRun: false,
-    // `--archive` moves the JSON aside; the default leaves it, because
-    // `report` still reads `.seomator/reports/*.json`
+    // `--archive` moves the JSON aside; the default leaves it. `analyze` reads
+    // `.seomator/crawls/*.jsonl` (and `*.json`) and `report` still reads
+    // `.seomator/reports/*.json`, and nothing reads a crawl back out of
+    // project.db — so archiving by default made a recommended migration break
+    // the workflow it was recommended from.
     backup: options.archive === true,
   });
 
@@ -85,21 +92,30 @@ export async function runDbMigrate(options: DbMigrateOptions): Promise<void> {
   console.log(chalk.green('Migration complete!'));
   console.log();
   console.log('Results:');
+  console.log(`  Crawls migrated: ${stats.crawlsMigrated}`);
+  console.log(`  Crawls skipped: ${stats.crawlsSkipped}`);
   console.log(`  Reports migrated: ${stats.reportsMigrated}`);
   console.log(`  Reports skipped: ${stats.reportsSkipped}`);
 
   if (stats.backupCreated) {
     console.log();
-    console.log(chalk.dim('Original JSON files moved to .seomator/reports.bak'));
-    console.log(chalk.yellow('Run `seomator db restore` to undo.'));
-  } else if (stats.reportsMigrated > 0) {
+    console.log(chalk.dim('Original JSON files moved to .bak directories'));
+    console.log(
+      chalk.yellow('`analyze` and `report` read those files. Run `seomator db restore` to undo.')
+    );
+  } else if (stats.crawlsMigrated > 0 || stats.reportsMigrated > 0) {
     console.log();
-    console.log(chalk.dim('Original JSON files left in place.'));
+    console.log(
+      chalk.dim('Original JSON files left in place: analyze and report still read them.')
+    );
   }
 
-  if (stats.reportErrors.length > 0) {
+  if (stats.crawlErrors.length > 0 || stats.reportErrors.length > 0) {
     console.log();
     console.log(chalk.red('Errors:'));
+    for (const error of stats.crawlErrors) {
+      console.log(chalk.red(`  Crawl: ${error}`));
+    }
     for (const error of stats.reportErrors) {
       console.log(chalk.red(`  Report: ${error}`));
     }
@@ -127,18 +143,41 @@ export async function runDbStats(options: DbStatsOptions): Promise<void> {
     return;
   }
 
-  // Written by `db migrate` up to 8.1 and read by nothing; listed so whoever
-  // has them knows what they are
-  const projects = fs.existsSync(projectsDir)
-    ? fs.readdirSync(projectsDir).filter((d) => fs.existsSync(`${projectsDir}/${d}/project.db`))
-    : [];
-  if (projects.length > 0) {
-    console.log(chalk.bold('Project Databases (no longer used, safe to delete):'));
-    for (const project of projects) {
-      console.log(`  ${projectsDir}/${project}/project.db: ${formatBytes(fs.statSync(`${projectsDir}/${project}/project.db`).size)}`);
+  // List project databases
+  console.log(chalk.bold('Project Databases:'));
+
+  if (fs.existsSync(projectsDir)) {
+    const projects = fs.readdirSync(projectsDir).filter(d => {
+      const dbPath = `${projectsDir}/${d}/project.db`;
+      return fs.existsSync(dbPath);
+    });
+
+    if (projects.length === 0) {
+      console.log('  No project databases found');
+    } else {
+      for (const project of projects) {
+        const dbPath = `${projectsDir}/${project}/project.db`;
+        const stats = fs.statSync(dbPath);
+        console.log(`  ${project}: ${formatBytes(stats.size)}`);
+
+        if (options.verbose) {
+          // Open and get stats
+          const { ProjectDatabase } = await import('../storage/project-db/index.js');
+          const db = new ProjectDatabase(project);
+          const dbStats = db.getStats();
+          console.log(`    Crawls: ${dbStats.crawls}`);
+          console.log(`    Pages: ${dbStats.pages}`);
+          console.log(`    Links: ${dbStats.links}`);
+          console.log(`    Images: ${dbStats.images}`);
+          db.close();
+        }
+      }
     }
-    console.log();
+  } else {
+    console.log('  No project databases found');
   }
+
+  console.log();
 
   // Audits database
   console.log(chalk.bold('Audits Database:'));
@@ -153,6 +192,7 @@ export async function runDbStats(options: DbStatsOptions): Promise<void> {
       const dbStats = db.getStats();
       console.log(`  Audits: ${dbStats.audits}`);
       console.log(`  Results: ${dbStats.results}`);
+      console.log(`  Issues: ${dbStats.issues}`);
       console.log(`  Pages: ${dbStats.pages}`);
       console.log(`  Comparisons: ${dbStats.comparisons}`);
       closeAuditsDatabase();
@@ -180,6 +220,7 @@ export async function runDbStats(options: DbStatsOptions): Promise<void> {
   const migrationStatus = getJsonMigrationStatus(process.cwd());
   if (migrationStatus.needsMigration) {
     console.log(chalk.yellow('Pending Migration:'));
+    console.log(`  Crawl files to migrate: ${migrationStatus.crawlsToMigrate}`);
     console.log(`  Report files to migrate: ${migrationStatus.reportsToMigrate}`);
     console.log();
     console.log('Run: seomator db migrate');

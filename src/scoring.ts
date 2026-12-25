@@ -218,11 +218,14 @@ export function categoryFromTallies(
   };
 }
 
-/** A category as an audit reports it: passes counted per rule, the rest listed */
-export function withoutPasses(category: CategoryResult): CategoryResult {
+/**
+ * A category as an audit reports it: every rule's outcomes counted, and what
+ * did not pass listed. `includePassed` lists the passes as well.
+ */
+export function withTallies(category: CategoryResult, includePassed = false): CategoryResult {
   if (category.rules) return category;
   const { results, ...rest } = category;
-  return { ...rest, rules: tallyResults(results), results: results.filter(isListed) };
+  return { ...rest, rules: tallyResults(results), results: includePassed ? results : results.filter(isListed) };
 }
 
 /**

@@ -5,6 +5,7 @@ import { getAuditsDbPath, getGlobalDir } from '../paths.js';
 import { initializeAuditsSchema, getAuditsDbStats } from './schema.js';
 import * as audits from './audits.js';
 import * as results from './results.js';
+import * as issues from './issues.js';
 import * as pages from './pages.js';
 import { sweepInterrupted } from './runs.js';
 import { getSiteFiles, type StoredSiteFiles } from './site-files.js';
@@ -15,14 +16,18 @@ import type {
   StoredRuleSummary,
   HydratedAuditCategory,
   HydratedAuditResult,
+  HydratedIssue,
   HydratedAuditComparison,
   AuditSummary,
   AuditQueryOptions,
   RuleResultQueryOptions,
+  IssueQueryOptions,
   CreateAuditInput,
   InsertCategoryInput,
   InsertResultInput,
+  InsertIssueInput,
   RuleResultStatus,
+  IssueSeverity,
   CategoryDelta,
 } from '../types.js';
 
@@ -111,6 +116,7 @@ export class AuditsDatabase {
     audits: number;
     categories: number;
     results: number;
+    issues: number;
     pages: number;
     comparisons: number;
     dbSizeBytes: number;
@@ -357,6 +363,59 @@ export class AuditsDatabase {
   }
 
   // ===========================================================================
+  // Issue Operations
+  // ===========================================================================
+
+  /**
+   * Insert issues
+   */
+  insertIssues(auditId: number, issueInputs: InsertIssueInput[]): number {
+    return issues.insertIssues(this.db, auditId, issueInputs);
+  }
+
+  /**
+   * Get issues with filtering
+   */
+  getIssues(auditId: number, options?: IssueQueryOptions): HydratedIssue[] {
+    return issues.getIssues(this.db, auditId, options);
+  }
+
+  /**
+   * Get issues by severity
+   */
+  getIssuesBySeverity(auditId: number, severity: IssueSeverity): HydratedIssue[] {
+    return issues.getIssuesBySeverity(this.db, auditId, severity);
+  }
+
+  /**
+   * Get critical issues
+   */
+  getCriticalIssues(auditId: number): HydratedIssue[] {
+    return issues.getCriticalIssues(this.db, auditId);
+  }
+
+  /**
+   * Get top priority issues
+   */
+  getTopPriorityIssues(auditId: number, limit?: number): HydratedIssue[] {
+    return issues.getTopPriorityIssues(this.db, auditId, limit);
+  }
+
+  /**
+   * Get issue counts
+   */
+  getIssueCounts(auditId: number): { critical: number; warning: number; info: number; total: number } {
+    return issues.getIssueCounts(this.db, auditId);
+  }
+
+  /**
+   * Generate issues from results
+   */
+  generateIssuesFromResults(auditId: number): number {
+    return issues.generateIssuesFromResults(this.db, auditId);
+  }
+
+  // ===========================================================================
   // Pages (audits stored since schema 10; an older one has none)
   // ===========================================================================
 
@@ -473,13 +532,17 @@ export type {
   HydratedAudit,
   HydratedAuditCategory,
   HydratedAuditResult,
+  HydratedIssue,
   HydratedAuditComparison,
   AuditSummary,
   AuditQueryOptions,
   RuleResultQueryOptions,
+  IssueQueryOptions,
   CreateAuditInput,
   InsertCategoryInput,
   InsertResultInput,
+  InsertIssueInput,
   RuleResultStatus,
+  IssueSeverity,
   CategoryDelta,
 };

@@ -63,7 +63,7 @@ describe('audit results queries', () => {
     expect(title.measuredPages).toBe(4);
     expect(title.affectedPages).toBe(2);
     expect(title.notMeasured).toBe(false);
-    expect(title.samplePages.map((p) => p.status)).toEqual(['fail', 'warn', 'pass']);
+    expect(title.samplePages.map((p) => p.status)).toEqual(['fail', 'warn', 'pass', 'pass']);
     expect(title.samplePages[0]!.pageUrl).toBe('https://agg.test/b');
 
     // Every page unmeasured: the rule is not measured, exactly like notMeasured() live

@@ -11,6 +11,7 @@ import { sitemapOrphanUrlsRule } from '../rules/crawl/sitemap-orphan-urls.js';
 import { sitemapNon200Rule } from '../rules/crawl/sitemap-non-200.js';
 import { hreflangToBrokenRule } from '../rules/i18n/hreflang-to-broken.js';
 import { findNearDuplicates, jaccardSorted, NEAREST_KEPT, shingleText } from './near-duplicates.js';
+import { MAX_LISTED_URLS } from './groups.js';
 import { canonicalFromLinkHeader, isNoindex, isPaginatedPage, readCanonical } from '../indexability.js';
 
 /** A deterministic pseudo-random generator, so the corpora are reproducible */
@@ -196,6 +197,10 @@ describe('near-duplicate detection', () => {
       ['https://example.com/b', 1],
       ['https://example.com/c', 1],
     ]);
+  });
+
+  it('keeps every page a finding lists', () => {
+    expect(NEAREST_KEPT).toBeGreaterThanOrEqual(MAX_LISTED_URLS);
   });
 
   it('keeps the closest pages of each page and counts the rest, whatever their number', () => {

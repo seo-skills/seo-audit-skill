@@ -14,7 +14,7 @@ import { categories as categoryDefinitions } from '../categories/index.js';
 import { isNotMeasured } from '../rules/define-rule.js';
 import { rulePriority } from '../rules/priority.js';
 import { attachPoints } from '../rules/points.js';
-import { isListed, measuredPages, pageUrlOf, pagesRun, ruleTallies } from '../rule-tally.js';
+import { isListed, measuredPages, passedPages, PASSED_MESSAGE, pageUrlOf, pagesRun, ruleTallies } from '../rule-tally.js';
 import { buildRuleMetadata } from './queries.js';
 import type { AuditDetail, AuditMetaDto, RuleSummary } from './contract.js';
 import { RULE_SUMMARY_SAMPLE_PAGES } from '../storage/audits-db/results.js';
@@ -24,8 +24,14 @@ const RANK: Record<RuleResult['status'], number> = { pass: 0, warn: 1, fail: 2, 
 
 /**
  * Collapse one category's per-page results into one entry per rule.
+ *
+ * @param pagesPassed - The pages a rule passed on, from {@link passedPages}
  */
-export function aggregateCategory(category: CategoryResult, auditUrl: string): RuleSummary[] {
+export function aggregateCategory(
+  category: CategoryResult,
+  auditUrl: string,
+  pagesPassed: ReturnType<typeof passedPages> = () => []
+): RuleSummary[] {
   // Read once: a large crawl's results are unpacked each time they are asked for
   const rowsByRule = new Map<string, RuleResult[]>();
   for (const result of category.results) {
@@ -47,6 +53,11 @@ export function aggregateCategory(category: CategoryResult, auditUrl: string): R
         weight: tally.weight,
         details: { ...details, ...(pageUrl && { pageUrl }) },
       });
+      // Sample pages beyond it, as many as a summary shows
+      const others = pagesPassed(tally).filter((url) => url !== pageUrl).slice(0, RULE_SUMMARY_SAMPLE_PAGES - 1);
+      for (const url of others) {
+        rows.push({ ruleId: tally.ruleId, status: 'pass', score: 100, message: PASSED_MESSAGE, weight: tally.weight, details: { pageUrl: url } });
+      }
     }
     // Worst first; pages keep their order within a status
     const rank = (row: RuleResult) => (isNotMeasured(row) ? -1 : RANK[row.status]);
@@ -106,6 +117,7 @@ export function aggregateCategory(category: CategoryResult, auditUrl: string): R
  */
 export function aggregateResult(result: AuditResult, meta: AuditMetaDto): AuditDetail {
   const order = new Map(categoryDefinitions.map((c, index) => [c.id, index]));
+  const pagesPassed = passedPages(result);
   const categoryResults: CategoryResult[] = [...result.categoryResults]
     .sort((a, b) => (order.get(a.categoryId) ?? Infinity) - (order.get(b.categoryId) ?? Infinity))
     .map((category) => ({
@@ -115,7 +127,7 @@ export function aggregateResult(result: AuditResult, meta: AuditMetaDto): AuditD
       warnCount: category.warnCount,
       failCount: category.failCount,
       notMeasuredCount: category.notMeasuredCount ?? 0,
-      results: aggregateCategory(category, result.url),
+      results: aggregateCategory(category, result.url, pagesPassed),
     }));
 
   attachPoints(categoryResults);

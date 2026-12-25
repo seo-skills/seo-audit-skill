@@ -103,6 +103,11 @@ export interface OutputConfig {
   path: string;
   /** Store every audit in the audits database. Default true; `--no-save` overrides per run. */
   save: boolean;
+  /**
+   * List every passing check page by page in the JSON report, as reports did
+   * before schema 10. Default false; `--include-passed` turns it on per run.
+   */
+  include_passed?: boolean;
 }
 
 /** A `[[custom.search]]` entry: a site-specific check every page is tested against */

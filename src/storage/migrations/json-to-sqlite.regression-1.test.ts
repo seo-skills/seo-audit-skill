@@ -1,44 +1,52 @@
-/**
- * `db migrate` moves old JSON reports into the audits database and leaves
- * stored crawls alone: `analyze` reads `.seomator/crawls/`, and a migration
- * that renamed that directory made every stored crawl unreachable.
- */
+// Regression: ISSUE-008 — `db migrate` moved the only readable copy away
+// Found by /qa on 2026-09-04
+// Report: .gstack/qa-reports/qa-report-127-0-0-1-2026-09-04.md
+//
+// `db stats` prints "Run: seomator db migrate". Running it renamed
+// `.seomator/crawls` to `.seomator/crawls.bak`, and `analyze` reads
+// `.seomator/crawls/*.json` through loadCrawl()/getLatestCrawl(). Nothing
+// reads a crawl back out of `project.db`: the only writers are this migration
+// and `db stats`. So the recommended migration made every stored crawl
+// unreachable — `analyze <id>` answered "Crawl not found" — and said nothing
+// about `db restore`, the command that undoes it.
+//
+// Two smaller defects in the same command: re-running the migration reported
+// an already-migrated crawl as `UNIQUE constraint failed: crawls.crawl_id`
+// under a green "Migration complete!", and `crawlsSkipped` / `reportsSkipped`
+// were printed on every run and never incremented.
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { closeAuditsDatabase, getAuditsDatabase } from '../audits-db/index.js';
-import { getMigrationStatus, migrateJsonToSqlite } from './json-to-sqlite.js';
+import { migrateJsonToSqlite } from './json-to-sqlite.js';
 
 let home: string;
 let work: string;
 let previousHome: string | undefined;
 
-function writeReport(id: string): void {
-  const dir = join(work, '.seomator', 'reports');
-  mkdirSync(dir, { recursive: true });
+/** A crawl in the shape `seomator crawl` writes to .seomator/crawls/. */
+function writeCrawl(id: string, url = 'https://example.test/'): void {
+  const crawlsDir = join(work, '.seomator', 'crawls');
+  mkdirSync(crawlsDir, { recursive: true });
   writeFileSync(
-    join(dir, `${id}.json`),
+    join(crawlsDir, `${id}.json`),
     JSON.stringify({
       id,
-      crawlId: '',
-      url: 'https://example.test/',
+      url,
       project: 'example.test',
-      timestamp: '2026-01-01T00:00:00.000Z',
+      timestamp: new Date().toISOString(),
       config: {},
-      overallScore: 71,
-      stats: { totalRules: 2, passed: 1, warnings: 0, failed: 1 },
-      categoryResults: [
+      stats: { totalPages: 1, duration: 100, errorCount: 0 },
+      pages: [
         {
-          categoryId: 'core',
-          score: 50,
-          passCount: 1,
-          warnCount: 0,
-          failCount: 1,
-          results: [
-            { ruleId: 'core-title-present', status: 'pass', score: 100, message: 'ok' },
-            { ruleId: 'core-h1-present', status: 'fail', score: 0, message: 'no h1' },
-          ],
+          url,
+          statusCode: 200,
+          html: '<!doctype html><html><head><title>t</title></head><body>b</body></html>',
+          headers: {},
+          responseTime: 10,
+          depth: 0,
+          links: [],
+          images: [],
         },
       ],
     })
@@ -53,43 +61,72 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  closeAuditsDatabase();
   if (previousHome === undefined) delete process.env['SEOMATOR_HOME'];
   else process.env['SEOMATOR_HOME'] = previousHome;
   rmSync(home, { recursive: true, force: true });
   rmSync(work, { recursive: true, force: true });
 });
 
-describe('db migrate', () => {
-  it('moves a report into the database, readable with its counts, and skips it the next time', () => {
-    writeReport('2026-01-01-aaaaaa');
-    expect(migrateJsonToSqlite(work)).toEqual({ reportsMigrated: 1, reportsSkipped: 0, reportErrors: [], backupCreated: false });
+describe('migrating does not take the crawls away from the only reader', () => {
+  it('leaves the JSON files in place by default', () => {
+    writeCrawl('2026-01-01-aaaaaa');
 
-    const db = getAuditsDatabase();
-    const audit = db.getAudit('2026-01-01-aaaaaa')!;
-    expect(audit).toMatchObject({ status: 'completed', overallScore: 71, failedCount: 1 });
-    expect(db.getResultCounts(audit.id)).toMatchObject({ pass: 1, fail: 1, total: 2 });
-    expect(existsSync(join(work, '.seomator', 'reports', '2026-01-01-aaaaaa.json'))).toBe(true);
+    const stats = migrateJsonToSqlite(work, {});
 
-    expect(migrateJsonToSqlite(work)).toMatchObject({ reportsMigrated: 0, reportsSkipped: 1, reportErrors: [] });
+    expect(stats.crawlsMigrated).toBe(1);
+    expect(stats.backupCreated).toBe(false);
+    // analyze reads this directory; renaming it is what broke the workflow.
+    expect(existsSync(join(work, '.seomator', 'crawls', '2026-01-01-aaaaaa.json'))).toBe(true);
+    expect(existsSync(join(work, '.seomator', 'crawls.bak'))).toBe(false);
   });
 
-  it('archives the reports only when asked', () => {
-    writeReport('2026-01-01-bbbbbb');
-    expect(migrateJsonToSqlite(work, { backup: true }).backupCreated).toBe(true);
-    expect(existsSync(join(work, '.seomator', 'reports.bak'))).toBe(true);
-    expect(existsSync(join(work, '.seomator', 'reports'))).toBe(false);
+  it('archives only when explicitly asked', () => {
+    writeCrawl('2026-01-01-bbbbbb');
+
+    const stats = migrateJsonToSqlite(work, { backup: true });
+
+    expect(stats.backupCreated).toBe(true);
+    expect(existsSync(join(work, '.seomator', 'crawls.bak'))).toBe(true);
+    expect(existsSync(join(work, '.seomator', 'crawls'))).toBe(false);
   });
 
-  it('never moves, copies or asks about stored crawls', () => {
-    const crawls = join(work, '.seomator', 'crawls');
-    mkdirSync(crawls, { recursive: true });
-    writeFileSync(join(crawls, 'c1.json'), '{}');
-    writeReport('2026-01-01-cccccc');
+  it('migrates the data either way, so the default is not a no-op', () => {
+    writeCrawl('2026-01-01-cccccc');
+    expect(migrateJsonToSqlite(work, {}).crawlsMigrated).toBe(1);
+    // Re-reading it as a skip proves the row really landed in the database.
+    expect(migrateJsonToSqlite(work, {}).crawlsSkipped).toBe(1);
+  });
+});
 
-    migrateJsonToSqlite(work, { backup: true });
-    expect(existsSync(join(crawls, 'c1.json'))).toBe(true);
-    expect(existsSync(join(home, 'projects'))).toBe(false);
-    expect(getMigrationStatus(work).needsMigration).toBe(false);
+describe('re-running the migration is a skip, not an error', () => {
+  it('counts an already-migrated crawl as skipped', () => {
+    writeCrawl('2026-01-01-dddddd');
+    migrateJsonToSqlite(work, {});
+
+    const second = migrateJsonToSqlite(work, {});
+
+    expect(second.crawlsSkipped).toBe(1);
+    expect(second.crawlsMigrated).toBe(0);
+  });
+
+  it('reports no errors on a second run', () => {
+    writeCrawl('2026-01-01-eeeeee');
+    migrateJsonToSqlite(work, {});
+
+    // This was `UNIQUE constraint failed: crawls.crawl_id`, printed under a
+    // green "Migration complete!".
+    expect(migrateJsonToSqlite(work, {}).crawlErrors).toEqual([]);
+  });
+
+  it('still migrates a new crawl alongside one already done', () => {
+    writeCrawl('2026-01-01-ffffff');
+    migrateJsonToSqlite(work, {});
+    writeCrawl('2026-01-02-999999');
+
+    const second = migrateJsonToSqlite(work, {});
+
+    expect(second.crawlsMigrated).toBe(1);
+    expect(second.crawlsSkipped).toBe(1);
+    expect(second.crawlErrors).toEqual([]);
   });
 });

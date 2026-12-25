@@ -32,7 +32,7 @@ import { finalUrlOf, redactUserinfo, redactUserinfoDeep, stripUserinfo, type Url
 import { loadRobotsSnapshot, type RobotsSnapshot } from './crawler/robots.js';
 import { fetchSitemap } from './crawler/sitemap.js';
 import { planSitemapChecks, sitemapCheckCap, summarizeSitemapChecks } from './crawler/sitemap-checks.js';
-import { buildCategoryResult, buildAuditResult, withoutPasses } from './scoring.js';
+import { buildCategoryResult, buildAuditResult, withTallies } from './scoring.js';
 import { ResultLedger } from './result-ledger.js';
 import { SITE_RULES, pageOnlyViews } from './site-rules.js';
 import { isListed } from './rule-tally.js';
@@ -280,6 +280,13 @@ export interface AuditorOptions {
    * before the run ends. A single-page audit does not call it.
    */
   recorder?: AuditRecorder;
+  /**
+   * List passing checks page by page in `categoryResults[].results`, as
+   * results did before schema 10, instead of only counting them. A crawl then
+   * keeps about four times as much in memory. Default false. Stored audits
+   * hold counts either way.
+   */
+  includePassed?: boolean;
   /** Where a crawl keeps the pages it gets, and finds those an earlier run got */
   answers?: PageAnswers;
   /** The time the run counts as started at; a continued run gives the first one's */
@@ -439,6 +446,7 @@ export class Auditor {
       perHostConcurrency: options.perHostConcurrency,
       respectCrawlDelay: options.respectCrawlDelay ?? true,
       checkSitemapUrls: options.checkSitemapUrls ?? true,
+      includePassed: options.includePassed ?? false,
       maxRetryAfterMs: options.maxRetryAfterMs ?? 120_000,
       maxDurationMs: options.maxDurationMs,
       renderTimeoutMs: options.renderTimeoutMs,
@@ -870,7 +878,7 @@ export class Auditor {
 
     // Run all categories
     await this.prepareExternalLinks([context], false);
-    const categoryResults = (await this.runAllCategories(context)).map(withoutPasses);
+    const categoryResults = (await this.runAllCategories(context)).map((category) => withTallies(category, this.options.includePassed));
     this.custom.runPage(context);
     const facts = readPageFacts(context);
     const crawled: CrawledPage = { url, context };
@@ -943,7 +951,7 @@ export class Auditor {
     const fetcher = this.options.browserFetcher ?? fetchPageWithPlaywright;
     const answers = this.options.answers;
     const sitemapCap = sitemapCheckCap(maxPages);
-    const ledger = new ResultLedger(this.categoriesToAudit.map((category) => category.id));
+    const ledger = this.newLedger();
     const startFacts = new WeakMap<CrawledPage, PageFacts>();
     const early = this.scoreDuringCrawl((page, index) => this.scorePageAlone(crawler, ledger, page, index, startFacts));
     // A run that fails leaves no page being scored behind it
@@ -1289,6 +1297,10 @@ export class Auditor {
     }
   }
 
+  private newLedger(): ResultLedger {
+    return new ResultLedger(this.categoriesToAudit.map((category) => category.id), this.options.includePassed);
+  }
+
   /** Count a page's results, and hand the page to the recorder when there is one */
   private keepResults(ledger: ResultLedger, position: number, results: CategoryResult[], describe: () => PageRecord): void {
     for (const category of results) ledger.add(position, category.categoryId, category.results);
@@ -1340,7 +1352,7 @@ export class Auditor {
     return this.finishPages(
       pages,
       {
-        ledger: new ResultLedger(this.categoriesToAudit.map((category) => category.id)),
+        ledger: this.newLedger(),
         position: (page) => position.get(page)!,
         describe: (page) => pageRecord(page, position.get(page)!, page.context?.site && { site: page.context.site }),
       },

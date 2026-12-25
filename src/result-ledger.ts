@@ -40,7 +40,11 @@ interface Book {
 export class ResultLedger {
   private readonly books = new Map<string, Book>();
 
-  constructor(categoryIds: readonly string[]) {
+  /**
+   * @param includePassed - Keep passing results too, for a report that lists
+   *        them (`--include-passed`)
+   */
+  constructor(categoryIds: readonly string[], private readonly includePassed = false) {
     for (const categoryId of categoryIds) {
       const ruleOrder = new Map(getRulesByCategory(categoryId).map((rule, index) => [rule.id, index]));
       this.books.set(categoryId, { ruleOrder, entries: new Map(), loose: [], packed: [] });
@@ -59,9 +63,9 @@ export class ResultLedger {
       let entry = book.entries.get(result.ruleId);
       if (!entry) book.entries.set(result.ruleId, (entry = { tally: emptyTally(result.ruleId), samplePage: Infinity }));
       countResult(entry.tally, result);
-      if (isListed(result)) {
-        book.loose.push([page, this.positionOf(book, result.ruleId), result]);
-      } else if (!isNotMeasured(result) && page < entry.samplePage) {
+      const listed = isListed(result);
+      if (listed || this.includePassed) book.loose.push([page, this.positionOf(book, result.ruleId), result]);
+      if (!listed && page < entry.samplePage) {
         entry.samplePage = page;
         entry.tally.passSample = passSampleOf(result);
       }

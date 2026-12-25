@@ -217,9 +217,23 @@ export function initializeAuditsSchema(db: Database.Database): void {
   `).run();
   db.prepare('CREATE INDEX IF NOT EXISTS idx_audit_custom_values_audit ON audit_custom_values(audit_id)').run();
 
-  // The `issues` table older versions created is gone from new files: only
-  // `db migrate` ever filled it and nothing read it. `audit_rules` holds the
-  // same facts, exact and for every audit. Existing tables are left alone.
+  // Aggregated issues, one row per rule with its affected pages. Filled by
+  // `db migrate`; a crawl's are read from `audit_rules` and `audit_findings`.
+  db.prepare(`
+    CREATE TABLE IF NOT EXISTS issues (
+      id INTEGER PRIMARY KEY,
+      audit_id INTEGER NOT NULL REFERENCES audits(id) ON DELETE CASCADE,
+      rule_id TEXT NOT NULL,
+      category_id TEXT NOT NULL,
+      severity TEXT NOT NULL,
+      title TEXT NOT NULL,
+      description TEXT,
+      affected_pages_count INTEGER DEFAULT 1,
+      affected_pages_json TEXT,
+      fix_suggestion TEXT,
+      priority_score INTEGER DEFAULT 0
+    )
+  `).run();
 
   // Audit comparisons table
   db.prepare(`
@@ -247,6 +261,9 @@ export function initializeAuditsSchema(db: Database.Database): void {
     'CREATE INDEX IF NOT EXISTS idx_results_rule ON audit_results(audit_id, rule_id)',
     'CREATE INDEX IF NOT EXISTS idx_results_status ON audit_results(audit_id, status)',
     'CREATE INDEX IF NOT EXISTS idx_results_page ON audit_results(audit_id, page_url_hash)',
+    'CREATE INDEX IF NOT EXISTS idx_issues_audit ON issues(audit_id)',
+    'CREATE INDEX IF NOT EXISTS idx_issues_severity ON issues(audit_id, severity)',
+    'CREATE INDEX IF NOT EXISTS idx_issues_priority ON issues(audit_id, priority_score DESC)',
     'CREATE INDEX IF NOT EXISTS idx_pages_url ON audit_pages(audit_id, url)',
     'CREATE INDEX IF NOT EXISTS idx_findings_rule ON audit_findings(rule_ref, status, position)',
     'CREATE INDEX IF NOT EXISTS idx_findings_page ON audit_findings(page_id)',
@@ -319,6 +336,7 @@ export function getAuditsDbStats(db: Database.Database): {
   audits: number;
   categories: number;
   results: number;
+  issues: number;
   pages: number;
   comparisons: number;
   dbSizeBytes: number;
@@ -330,6 +348,7 @@ export function getAuditsDbStats(db: Database.Database): {
       (SELECT COUNT(*) FROM audits) as audits,
       (SELECT COUNT(*) FROM audit_categories) as categories,
       (SELECT COUNT(*) FROM audit_results) + (SELECT COUNT(*) FROM audit_findings) as results,
+      (SELECT COUNT(*) FROM issues) as issues,
       (SELECT COUNT(*) FROM audit_pages) as pages,
       (SELECT COUNT(*) FROM audit_comparisons) as comparisons
   `
@@ -338,6 +357,7 @@ export function getAuditsDbStats(db: Database.Database): {
     audits: number;
     categories: number;
     results: number;
+    issues: number;
     pages: number;
     comparisons: number;
   };

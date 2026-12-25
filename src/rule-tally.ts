@@ -15,6 +15,9 @@ export function pageUrlOf(result: Pick<RuleResult, 'details'>, fallback = ''): s
   return typeof result.details?.['pageUrl'] === 'string' ? result.details['pageUrl'] : fallback;
 }
 
+/** Said of a page known to pass from the counts; the rule's own words are kept for one page */
+export const PASSED_MESSAGE = 'Passed';
+
 /** An empty count for one rule */
 export function emptyTally(ruleId: string): RuleTally {
   return { ruleId, weight: 0, passed: 0, warned: 0, failed: 0, notMeasured: 0 };

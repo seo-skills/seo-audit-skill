@@ -13,6 +13,7 @@ import { diffRuleSummaries } from '../storage/audits-db/rule-diff.js';
 import { scoringModelDiffers, scoringVersionOf, scoringVersionOfStoredRun } from '../storage/audits-db/scoring-model.js';
 import { categories as categoryDefinitions } from '../categories/index.js';
 import { getRuleById } from '../rules/registry.js';
+import { PASSED_MESSAGE } from '../rule-tally.js';
 import { rulePriority } from '../rules/priority.js';
 import { attachPoints } from '../rules/points.js';
 import { getFixSuggestion } from '../reporters/fix-suggestions.js';
@@ -294,10 +295,10 @@ export function getRulePages(
       raw
         .prepare(
           `SELECT p.url AS page_url, COALESCE(f.status, 'pass') AS status, COALESCE(f.score, 100) AS score,
-             COALESCE(f.message, CASE WHEN p.url = @passUrl THEN @message ELSE 'Passed' END) AS message, CASE WHEN f.status = 'not-measured' THEN 0 ELSE 1 END AS weight
+             COALESCE(f.message, CASE WHEN p.url = @passUrl THEN @message ELSE @passed END) AS message, CASE WHEN f.status = 'not-measured' THEN 0 ELSE 1 END AS weight
            ${from} ORDER BY p.position LIMIT @limit OFFSET @offset`
         )
-        .all({ ...params, message: rule.pass_message ?? '', passUrl: rule.pass_page_url, limit: window[0], offset: window[1] }) as Row[]
+        .all({ ...params, message: rule.pass_message ?? '', passed: PASSED_MESSAGE, passUrl: rule.pass_page_url, limit: window[0], offset: window[1] }) as Row[]
     );
   }
 

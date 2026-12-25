@@ -1,16 +1,20 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { getCrawlsDir, getReportsDir, extractDomain } from '../paths.js';
+import { ProjectDatabase } from '../project-db/index.js';
 import { getAuditsDatabase } from '../audits-db/index.js';
-import { isCrawlFile } from '../crawl-store.js';
+import { isCrawlFile, openCrawlFile, type StoredPage } from '../crawl-store.js';
 import type { StoredReport } from '../report-store.js';
-import type { InsertCategoryInput, InsertResultInput } from '../types.js';
+import type { InsertPageInput, InsertCategoryInput, InsertResultInput } from '../types.js';
 import type { AuditsDatabase } from '../audits-db/index.js';
 
 /**
  * Migration result
  */
 export interface MigrationStats {
+  crawlsMigrated: number;
+  crawlsSkipped: number;
+  crawlErrors: string[];
   reportsMigrated: number;
   reportsSkipped: number;
   reportErrors: string[];
@@ -18,11 +22,7 @@ export interface MigrationStats {
 }
 
 /**
- * Count the JSON files older versions left in a working directory.
- *
- * Only reports move into the database. A stored crawl stays a file: `analyze`
- * reads it from there. Up to 8.1 a copy also went to
- * `projects/<domain>/project.db`, which no command ever read back.
+ * Detect if there are JSON files to migrate
  */
 export function detectJsonFiles(baseDir: string): {
   hasCrawls: boolean;
@@ -69,6 +69,101 @@ function backupDirectory(dir: string): boolean {
 
   fs.renameSync(dir, backupDir);
   return true;
+}
+
+/** Pages inserted per statement batch while migrating a crawl */
+const PAGE_BATCH = 100;
+
+/**
+ * Convert stored page to insert input
+ */
+function pageToInsertInput(page: StoredPage): InsertPageInput {
+  return {
+    url: page.url,
+    statusCode: page.status,
+    depth: page.depth,
+    html: page.html,
+    headers: page.headers,
+    loadTimeMs: page.loadTime,
+    cwv: page.cwv ? {
+      lcp: page.cwv.lcp,
+      cls: page.cwv.cls,
+      inp: page.cwv.inp,
+      fcp: page.cwv.fcp,
+      ttfb: page.cwv.ttfb,
+    } : undefined,
+  };
+}
+
+/**
+ * Migrate a single crawl file to SQLite
+ */
+function migrateCrawl(
+  filePath: string,
+  projectDbs: Map<string, ProjectDatabase>
+): { success: boolean; skipped?: boolean; error?: string } {
+  try {
+    // Either format; a line-per-page crawl is read and inserted page by page
+    const crawl = openCrawlFile(filePath);
+
+    // Extract domain from URL
+    const domain = extractDomain(crawl.url);
+
+    // Get or create project database
+    let projectDb = projectDbs.get(domain);
+    if (!projectDb) {
+      projectDb = new ProjectDatabase(domain);
+      projectDbs.set(domain, projectDb);
+    }
+
+    // Get or create project
+    projectDb.getOrCreateProject(crawl.project);
+
+    // Already migrated. Re-running the migration reported this as
+    // "UNIQUE constraint failed: crawls.crawl_id" under a green "Migration
+    // complete!", which reads like a broken database rather than a no-op.
+    // Only a completed import counts: one left part-way is imported again.
+    const existing = projectDb.getCrawl(crawl.id);
+    if (existing?.status === 'completed') {
+      return { success: true, skipped: true };
+    }
+
+    // One transaction: a file that cannot be read to its end (a damaged
+    // line) leaves nothing behind, never a part of the crawl that a later
+    // run would take for migrated
+    projectDb.getDb().transaction(() => {
+      if (existing) projectDb.deleteCrawl(crawl.id);
+      const dbCrawl = projectDb.createCrawl({
+        crawlId: crawl.id,
+        startUrl: crawl.url,
+        config: crawl.config,
+      });
+
+      // Insert pages, a batch at a time
+      let batch: InsertPageInput[] = [];
+      for (const page of crawl.pages()) {
+        batch.push(pageToInsertInput(page));
+        if (batch.length === PAGE_BATCH) {
+          projectDb.insertPages(dbCrawl.id, batch);
+          batch = [];
+        }
+      }
+      if (batch.length > 0) projectDb.insertPages(dbCrawl.id, batch);
+
+      projectDb.completeCrawl(crawl.id, {
+        totalPages: crawl.stats?.totalPages ?? crawl.pageCount,
+        duration: crawl.stats?.duration ?? 0,
+        errorCount: crawl.stats?.errorCount ?? 0,
+      });
+    })();
+
+    return { success: true };
+  } catch (error) {
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : String(error),
+    };
+  }
 }
 
 /**
@@ -145,6 +240,9 @@ function migrateReport(
       pagesAudited: 1,
     });
 
+    // Generate issues from results
+    auditsDb.generateIssuesFromResults(audit.id);
+
     return { success: true };
   } catch (error) {
     return {
@@ -169,44 +267,91 @@ export function migrateJsonToSqlite(
   } = {}
 ): MigrationStats {
   const stats: MigrationStats = {
+    crawlsMigrated: 0,
+    crawlsSkipped: 0,
+    crawlErrors: [],
     reportsMigrated: 0,
     reportsSkipped: 0,
     reportErrors: [],
     backupCreated: false,
   };
 
+  const crawlsDir = getCrawlsDir(baseDir);
   const reportsDir = getReportsDir(baseDir);
 
   // Dry run - just count files
   if (options.dryRun) {
     const detection = detectJsonFiles(baseDir);
+    stats.crawlsMigrated = detection.crawlCount;
     stats.reportsMigrated = detection.reportCount;
     return stats;
   }
 
-  if (fs.existsSync(reportsDir)) {
-    const auditsDb = getAuditsDatabase();
-    const reportFiles = fs.readdirSync(reportsDir)
-      .filter(f => f.endsWith('.json'))
-      .map(f => path.join(reportsDir, f));
+  // Track project databases for reuse
+  const projectDbs = new Map<string, ProjectDatabase>();
 
-    for (const filePath of reportFiles) {
-      const result = migrateReport(filePath, auditsDb);
-      if (result.skipped) {
-        stats.reportsSkipped++;
-      } else if (result.success) {
-        stats.reportsMigrated++;
-      } else {
-        stats.reportErrors.push(`${path.basename(filePath)}: ${result.error}`);
+  try {
+    // Migrate crawls
+    if (fs.existsSync(crawlsDir)) {
+      const crawlFiles = fs.readdirSync(crawlsDir)
+        .filter(isCrawlFile)
+        .map(f => path.join(crawlsDir, f));
+
+      for (const filePath of crawlFiles) {
+        const result = migrateCrawl(filePath, projectDbs);
+        if (result.skipped) {
+          stats.crawlsSkipped++;
+        } else if (result.success) {
+          stats.crawlsMigrated++;
+        } else {
+          stats.crawlErrors.push(`${path.basename(filePath)}: ${result.error}`);
+        }
+      }
+
+      // Archiving is opt-in, not the default. `analyze` reads
+      // `.seomator/crawls/*.json` and nothing reads a crawl back out of
+      // project.db, so renaming the directory to `.bak` made every stored
+      // crawl unreachable — while `db stats` recommended running this.
+      if (options.backup === true && stats.crawlsMigrated > 0) {
+        if (backupDirectory(crawlsDir)) {
+          stats.backupCreated = true;
+        }
       }
     }
 
-    // Archiving is opt-in: `report` still reads `.seomator/reports/*.json`
-    // through listReports()/loadReport() alongside the audits database
-    if (options.backup === true && stats.reportsMigrated > 0) {
-      if (backupDirectory(reportsDir)) {
-        stats.backupCreated = true;
+    // Get audits database
+    const auditsDb = getAuditsDatabase();
+
+    // Migrate reports
+    if (fs.existsSync(reportsDir)) {
+      const reportFiles = fs.readdirSync(reportsDir)
+        .filter(f => f.endsWith('.json'))
+        .map(f => path.join(reportsDir, f));
+
+      for (const filePath of reportFiles) {
+        const result = migrateReport(filePath, auditsDb);
+        if (result.skipped) {
+          stats.reportsSkipped++;
+        } else if (result.success) {
+          stats.reportsMigrated++;
+        } else {
+          stats.reportErrors.push(`${path.basename(filePath)}: ${result.error}`);
+        }
       }
+
+      // Backup reports directory
+      // Same reason as crawls: `report` still reads `.seomator/reports/*.json`
+      // through listReports()/loadReport() alongside the audits database.
+      if (options.backup === true && stats.reportsMigrated > 0) {
+        if (backupDirectory(reportsDir)) {
+          stats.backupCreated = true;
+        }
+      }
+    }
+  } finally {
+    // Close all project databases
+    for (const db of projectDbs.values()) {
+      db.close();
     }
   }
 
@@ -218,6 +363,7 @@ export function migrateJsonToSqlite(
  */
 export function getMigrationStatus(baseDir: string): {
   needsMigration: boolean;
+  crawlsToMigrate: number;
   reportsToMigrate: number;
   hasBackup: boolean;
 } {
@@ -226,7 +372,8 @@ export function getMigrationStatus(baseDir: string): {
   const reportsBackup = fs.existsSync(`${getReportsDir(baseDir)}.bak`);
 
   return {
-    needsMigration: detection.hasReports,
+    needsMigration: detection.hasCrawls || detection.hasReports,
+    crawlsToMigrate: detection.crawlCount,
     reportsToMigrate: detection.reportCount,
     hasBackup: crawlsBackup || reportsBackup,
   };

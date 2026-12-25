@@ -6,13 +6,20 @@ import { designTokens } from '../scripts/vite-plugin-tokens.mjs';
 import { inlineAssets } from '../scripts/vite-plugin-inline-assets.mjs';
 import tailwindcss from '@tailwindcss/vite';
 import { resolve } from 'path';
-import { realpathSync } from 'fs';
+import { readFileSync, realpathSync } from 'fs';
 import { searchForWorkspaceRoot } from 'vite';
+
+// The engine version the main process reports: it runs from
+// dist-electron/main/, where src/version.ts cannot find package.json
+const pkgVersion: string = JSON.parse(readFileSync(resolve(__dirname, '../package.json'), 'utf8')).version;
 
 export default defineConfig({
   main: {
     // The main process renders the HTML report, which carries its fonts inline
     plugins: [externalizeDepsPlugin(), inlineAssets()],
+    define: {
+      __SEOMATOR_VERSION__: JSON.stringify(pkgVersion),
+    },
     build: {
       outDir: 'dist-electron/main',
       rollupOptions: {

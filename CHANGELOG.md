@@ -274,6 +274,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   waits at most five seconds, then ends the browser and releases its pipes; the
   audit finishes and exits as usual. The desktop app renders in its own window
   and was not affected.
+- **Desktop audits record the engine version.** The desktop app's main
+  process runs from `dist-electron/main/`, where the version lookup found no
+  `package.json`, so every desktop audit was stored, compared and shown as
+  engine 0.0.0. The version is now stamped into that bundle at build time;
+  the CLI still reads `package.json`.
 
 ### Changed
 

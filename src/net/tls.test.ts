@@ -195,7 +195,7 @@ describe('security-ssl-expiry', () => {
 
   it('fails an HTTP page, and measures nothing when there is no reading', async () => {
     expect(await sslExpiryRule.run(createTestContext(html, { url: 'http://example.com/' }))).toMatchObject({ status: 'fail', details: { isHttps: false } });
-    for (const reading of [undefined, { host: 'example.com:443', checkedAt: 0, failure: 'timeout', message: 'slow' } as const]) {
+    for (const reading of [undefined, { host: 'example.com', checkedAt: 0, failure: 'timeout', message: 'slow' } as const]) {
       expect(await judge(reading)).toMatchObject({ status: 'not-measured', reason: 'could-not-verify', weight: 0 });
     }
   });
@@ -220,7 +220,7 @@ describe('security-ssl-protocol', () => {
     expect(partial.message).toMatch(/ is served over TLS 1\.3\. Not scored: the HSTS header has no preload$/);
     expect((await judged('max-age=31536000')).message).toContain('no includeSubDomains or preload');
     expect((await judged('max-age=31536000; includeSubDomains; preload')).message).toMatch(/TLS 1\.3$/);
-    const unread = await judged('max-age=31536000', { host: 'a:443', checkedAt: 0, failure: 'timeout', message: 'slow' });
+    const unread = await judged('max-age=31536000', { host: 'a.test', checkedAt: 0, failure: 'timeout', message: 'slow' });
     expect(unread).toMatchObject({ status: 'not-measured', details: { missingDirectives: ['includeSubDomains', 'preload'] } });
   });
 

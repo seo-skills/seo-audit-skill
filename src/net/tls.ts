@@ -17,7 +17,7 @@ import { currentNetPolicy } from './policy.js';
 
 /** What one handshake showed */
 export interface TlsCertificate {
-  /** `host:port` it was read from */
+  /** The host it was read from, with the port when it is not 443 */
   host: string;
   /** When it was read, in ms since the epoch: days left are counted from here */
   checkedAt: number;
@@ -55,10 +55,9 @@ export function isTlsUnreadable(reading: TlsReading): reading is TlsUnreadable {
   return 'failure' in reading;
 }
 
-/** The reading's host for a URL: its hostname and port, `example.com:443` */
+/** The reading's host for a URL: `example.com`, with the port when it is not 443 */
 export function tlsHostOf(url: string): string {
-  const { hostname, port } = new URL(url);
-  return `${hostname}:${port || '443'}`;
+  return new URL(url).host;
 }
 
 const FAILURES: Record<string, TlsUnreadable['failure']> = { ENOTFOUND: 'dns', EAI_AGAIN: 'dns', ECONNREFUSED: 'refused' };

@@ -174,7 +174,7 @@ function throwIfAbandoned(signal?: AbortSignal): void {
 
 export class UrlService {
   private readonly memo = new Map<string, Promise<UrlInfo>>();
-  /** By `host:port` */
+  /** By host, with its port */
   private readonly certificates = new Map<string, Promise<TlsReading>>();
   /** Every host but the audited site's */
   private readonly global: Slots;
@@ -321,7 +321,7 @@ export class UrlService {
     if (known) return known;
     const { signal } = this.options;
     const read = () =>
-      this.limited(new URL(url).host, this.isOwn(url), async () => {
+      this.limited(host, this.isOwn(url), async () => {
         const reading = await readCertificate(url, { timeoutMs: this.timeoutMs, ...(signal && { signal }) });
         throwIfAborted(signal);
         return reading;

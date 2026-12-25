@@ -21,9 +21,14 @@ export const YMYL_CATEGORIES = {
     patterns: [
       /\b(invest(?:ing|ment|ments|or|ors)|stocks|mutual\s*funds?|retirement|401k|pensions?|mortgages?|loans?|debt|credit\s*(?:scores?|reports?)|savings\s*accounts?|banking|interest\s*rates?|dividends?|capital\s*gains?)\b/gi,
       /\b(tax(?:es)?|tax\s*deductions?|irs|financial\s*advis[eo]rs?|estate\s*planning|insurance|bankruptcy|foreclosure)\b/gi,
-      /\b(cryptocurrenc(?:y|ies)|bitcoin|ethereum|forex|stock\s*(?:brokers?|market|trading)|mutual\s*funds?|bonds)\b/gi,
+      /\b(crypto(?:currenc(?:y|ies)|s)?|bitcoin|ethereum|forex|stock\s*(?:brokers?|market|trading)|bonds|(?:day|swing|options?|futures|crypto)\s*trad(?:ing|ers?))\b/gi,
+      // The plural and the act: "no credit card required" and "invest in your
+      // team" are on ordinary software pages
+      /\b(credit\s*cards|annual\s*percentage\s*rate|down\s*payments?|refinanc(?:e|ing)|invest\s+in\s+(?:stocks?|shares|funds?|bonds|gold|property|real\s*estate|crypto\w*|bitcoin))\b/gi,
     ],
     threshold: 4,
+    // A calculator or a comparison says little beside its headline
+    thresholdWhenTitled: 3,
   },
   legal: {
     name: 'Legal',
@@ -93,10 +98,15 @@ export function detectYMYL($: CheerioAPI): YMYLDetectionResult {
       }
     }
 
-    details[key] = { matches: totalMatches, threshold: category.threshold };
+    const headline = `${title} ${$('h1').first().text()}`;
+    const threshold =
+      'thresholdWhenTitled' in category && category.patterns.some((pattern) => headline.search(pattern) !== -1)
+        ? category.thresholdWhenTitled
+        : category.threshold;
+    details[key] = { matches: totalMatches, threshold };
 
     const named = category.patterns.some((pattern) => topic.search(pattern) !== -1);
-    if (named && totalMatches >= category.threshold) {
+    if (named && totalMatches >= threshold) {
       detectedCategories.push(category.name);
     }
   }

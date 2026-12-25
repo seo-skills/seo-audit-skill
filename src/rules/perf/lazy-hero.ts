@@ -24,6 +24,12 @@ const isFullWidth = ({ attribs }: Element): boolean =>
   (attribs['sizes'] ?? '').trim() === '100vw' &&
   (attribs['data-nimg'] === 'fill' || /(?:^|;)\s*width\s*:\s*100%/i.test(attribs['style'] ?? ''));
 
+/** An ancestor whose own style says it is as tall as a hero: `height: 60vh`, `min-height: 480px` */
+const isTall = ({ attribs }: Element): boolean =>
+  [...(attribs['style'] ?? '').matchAll(/(?:^|;)\s*(?:min-)?height\s*:\s*([\d.]+)(px|rem|vh|svh|dvh)/gi)].some(
+    ([, size, unit]) => Number(size) * (unit === 'px' ? 1 : unit === 'rem' ? 16 : 8) >= MIN_HEIGHT
+  );
+
 /** Large by its own markup: its written size, or a name that calls it the cover or hero */
 function isLarge({ attribs }: Element): boolean {
   const { src = '', alt = '', sizes = '' } = attribs;
@@ -49,8 +55,11 @@ export interface LazyHero {
  *
  * Two places are certain enough to report without a render: the first large
  * content image right after the H1, and a first image in the page that spans
- * the whole width, such as the background of an announcement bar. A lazy logo, icon or menu image elsewhere
- * near the top says nothing about the first screen.
+ * the whole width of something the HTML shows to be tall: the image is named
+ * a hero, cover or banner, or an element right around it has the height in its style.
+ * Width alone is not enough. The background of a one-line announcement bar is
+ * as wide as the screen and can never be the largest element on it. A lazy
+ * logo, icon or menu image near the top says nothing about the first screen.
  */
 export function lazyHeroInHtml({ $ }: AuditContext): LazyHero | null {
   const body = $('body').get(0);
@@ -59,7 +68,8 @@ export function lazyHeroInHtml({ $ }: AuditContext): LazyHero | null {
   const first = $('body img').get(0);
   if (first && isLazy(first) && isFullWidth(first)) {
     const hidden = [first, ...($(first).parents().toArray() as Element[])].some(isHidden);
-    if (!hidden && textBefore(body, first).length <= NEAR_CHARS) {
+    const tall = isLarge(first) || ($(first).parents().toArray().slice(0, 3) as Element[]).some(isTall);
+    if (tall && !hidden && textBefore(body, first).length <= NEAR_CHARS) {
       return { src: first.attribs['src'] ?? '', where: 'spans the full width at the top of the page' };
     }
   }

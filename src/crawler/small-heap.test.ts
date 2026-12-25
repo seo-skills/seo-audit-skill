@@ -46,6 +46,9 @@ beforeAll(async () => {
   const cache = join(root, 'node_modules', '.cache');
   mkdirSync(cache, { recursive: true });
   bundleDir = mkdtempSync(join(cache, 'seomator-small-heap-'));
+  // Read as ES modules, as the package's own folder is: nothing under
+  // node_modules inherits its "type", and Node before 22.7 does not guess
+  writeFileSync(join(bundleDir, 'package.json'), '{"type":"module"}');
   work = mkdtempSync(join(tmpdir(), 'seomator-small-heap-'));
   await build({
     config: false,

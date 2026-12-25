@@ -1,6 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
-import type { Cheerio } from 'cheerio';
+import type { Cheerio, CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
 
 const OUTLINE_REMOVED = /outline\s*:\s*(?:none|0(?:px)?)\s*(?:!important\s*)?(?:;|$)/i;
@@ -15,6 +15,10 @@ const DRAWS_FOCUS = /(?:box-shadow|border(?:-[a-z]+)?|background(?:-color)?|outl
  * Problematic patterns:
  * - outline: none / outline: 0 without alternative focus styles
  * - :focus { outline: none } in stylesheets
+ * - .button { outline: none } on a control that no other rule gives a focus style
+ *
+ * Only the page's own <style> elements are read; a script or an external
+ * stylesheet may still add a focus style, so a class warns once per page.
  */
 export const focusVisibleRule = defineRule({
   id: 'a11y-focus-visible',
@@ -82,6 +86,8 @@ export const focusVisibleRule = defineRule({
         }
       }
     }
+    const byClass = controlsWithoutFocus($, rules, drawn);
+    if (byClass) issues.push(byClass);
     if (issues.length > 0) hasOutlineNone = true;
 
     // Check for tabindex without visible focus management
@@ -120,6 +126,50 @@ export const focusVisibleRule = defineRule({
     );
   },
 });
+
+/** A selector that ends in a plain class: `.btn`, `a.btn`, `.card .btn` */
+const CLASS_SELECTOR = /^[^:[\]]*\.[\w-]+$/;
+const CONTROLS = 'a[href], button, input:not([type="hidden"]), select, textarea';
+
+/**
+ * The controls on this page whose class takes the focus outline away while no
+ * rule in the page draws a focus style on them, as one issue; null when none.
+ */
+function controlsWithoutFocus(
+  $: CheerioAPI,
+  rules: Array<{ selectors: string[]; body: string }>,
+  drawn: Set<string>
+): string | null {
+  // `:focus-visible { outline: ... }` alone covers every control
+  if (drawn.has('') || drawn.has('*')) return null;
+  const removing = [
+    ...new Set(rules.filter(({ body }) => OUTLINE_REMOVED.test(body)).flatMap(({ selectors }) => selectors)),
+  ].filter((selector) => CLASS_SELECTOR.test(selector));
+  if (removing.length === 0) return null;
+
+  const matches = (el: Element, selector: string): boolean => {
+    try {
+      return $(el).is(selector);
+    } catch {
+      // A selector the parser does not know styles nothing we can name
+      return false;
+    }
+  };
+  const focusStyles = [...drawn];
+  const found = new Set<string>();
+  let count = 0;
+  for (const el of $(CONTROLS).toArray() as Element[]) {
+    if (el.attribs['tabindex'] === '-1' || 'disabled' in el.attribs) continue;
+    const by = removing.find((selector) => matches(el, selector));
+    if (!by || focusStyles.some((selector) => matches(el, selector))) continue;
+    if ($(el).closest('[aria-hidden="true"], [hidden]').length > 0) continue;
+    count++;
+    found.add(by);
+  }
+  if (count === 0) return null;
+  const names = [...found];
+  return `${names.slice(0, 3).join(', ')}${names.length > 3 ? ` and ${names.length - 3} more` : ''} take(s) the focus outline from ${count} control(s), and the page's CSS gives them no focus style`;
+}
 
 function isInteractive($el: Cheerio<Element>): boolean {
   const tag = $el.prop('tagName')?.toLowerCase();

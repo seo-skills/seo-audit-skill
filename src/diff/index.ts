@@ -1,5 +1,6 @@
 export {
   diffPages,
+  pageLines,
   type DiffCell,
   type DiffHunk,
   type DiffPart,
@@ -9,6 +10,7 @@ export {
   type NoiseSample,
   type PageDiff,
   type PageDiffOptions,
+  type PageLines,
 } from './page-diff.js';
 export {
   diffStoredPages,

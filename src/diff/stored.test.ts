@@ -174,11 +174,19 @@ describe('the dashboard routes', () => {
     expect(await get(`/api/audits/${ids[0]}/html/page?url=${on}`)).toMatchObject({ auditId: ids[0], url: PAGE, kind: 'source', html: page('$19', 'aB3dE5fG7hJ9kL') });
   });
 
+  it('return the lines a diff folded away, and a page to read and search', async () => {
+    expect(await get(`/api/audits/${ids[1]}/html/diff?url=${on}&from=0&rows=1`)).toEqual(diffStoredPages(db, { url: PAGE, auditId: ids[1]!, range: { from: 0, count: 1 } }));
+    expect(await get(`/api/audits/${ids[0]}/html/lines?url=${on}&count=1`)).toMatchObject({ auditId: ids[0], url: PAGE, kind: 'source', view: 'text', total: 2, lines: [{ text: 'Pricing', tag: 'h1' }] });
+    expect(await get(`/api/audits/${ids[0]}/html/lines?url=${on}&view=html&search=MONTH`)).toMatchObject({ view: 'html', total: 1 });
+    expect(await get(`/api/audits/${ids[0]}/html/lines?url=${on}&document=rendered`)).toEqual({ unavailable: expect.stringContaining('no rendered DOM') });
+  });
+
   it.each([
     ['/api/audits/nope/html', 'invalid-id'],
     ['/api/audits/2020-01-01-aaaaaa/html', 'not-found'],
     ['ID/html/page', 'invalid-option'],
     ['ID/html/page?url=https://shop.test/none', 'not-found'],
+    ['ID/html/lines?url=x&count=9999999', 'invalid-option'],
     ['ID/html/diff?url=x&view=pdf', 'invalid-option'],
     ['ID/html/diff?url=x&against=nope', 'invalid-id'],
     ['ID/html/diff?url=x&against=2020-01-01-aaaaaa', 'not-found'],

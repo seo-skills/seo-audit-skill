@@ -26,6 +26,12 @@ export interface PageDiffOptions {
   context?: number;
   /** Most rows returned; 0 for all. Default 5,000. The rest is counted in `omittedRows`. */
   maxRows?: number;
+  /**
+   * Only these rows, unfolded: how a reader opens the unchanged lines a hunk
+   * skipped, which start at `hunk.from - hunk.skipped`. `context` and
+   * `maxRows` then do not apply; the counts are of the whole page as ever.
+   */
+  range?: { from: number; count: number };
 }
 
 /** A run of characters in a changed line, and whether the other side lacks it */
@@ -61,6 +67,8 @@ export interface DiffRow {
 export interface DiffHunk {
   /** Unchanged lines between the hunk before this one, or the page's start, and this one */
   skipped: number;
+  /** Place of its first row among all rows of the page, from 0 */
+  from: number;
   rows: DiffRow[];
 }
 
@@ -129,7 +137,9 @@ export function diffPages(before: string, after: string, options: PageDiffOption
   const old = withoutBlanks(cut(before), raw);
   const now = before === after ? old : withoutBlanks(cut(after), raw);
   if (before === after) {
-    result.summary.unchanged = result.skippedAfter = old.length;
+    result.summary.unchanged = old.length;
+    if (options.range) slice(result, old.map((line) => ({ type: 'same', before: cell(line), after: cell(line) })), options.range);
+    else result.skippedAfter = old.length;
     return result;
   }
 
@@ -157,7 +167,8 @@ export function diffPages(before: string, after: string, options: PageDiffOption
     j = match.after + match.length;
   }
   result.changed = summary.added + summary.removed + summary.changed > 0;
-  fold(result, rows, Math.max(0, context), maxRows);
+  if (options.range) slice(result, rows, options.range);
+  else fold(result, rows, Math.max(0, context), maxRows);
 
   const notices: string[] = [];
   if (coarseGaps > 0) {
@@ -210,6 +221,29 @@ function firstDifference(a: string, b: string): number {
   let at = 0;
   while (at < a.length && a[at] === b[at]) at++;
   return at;
+}
+
+/** Lines of one page, for reading it: `total` is how many there are, or how many hold `search` */
+export interface PageLines {
+  view: DiffView;
+  total: number;
+  /** Place of the first line given among them, from 0 */
+  from: number;
+  lines: DiffCell[];
+}
+
+/** One page cut into the lines a diff compares, a slice at a time; with `search`, the lines that hold that text */
+export function pageLines(html: string, options: { view?: DiffView; from?: number; count?: number; search?: string } = {}): PageLines {
+  const { view = 'text', from = 0, count = 1000 } = options;
+  const wanted = options.search?.toLocaleLowerCase();
+  const lines = withoutBlanks((view === 'html' ? htmlLines : textLines)(html), false);
+  const found = wanted ? lines.filter((line) => line.raw.toLocaleLowerCase().includes(wanted)) : lines;
+  return {
+    view,
+    total: found.length,
+    from,
+    lines: found.slice(from, from + count).map((line) => cell(line, undefined, wanted ? line.raw.trim().toLocaleLowerCase().indexOf(wanted) : 0)),
+  };
 }
 
 /** A line's text as shown, around `focus` when it is too long to show whole */
@@ -345,6 +379,12 @@ function visible(text: string): string {
   return text.replace(/^\s+|\s+$/g, show);
 }
 
+/** The rows asked for, as one hunk */
+function slice(result: PageDiff, rows: DiffRow[], { from, count }: { from: number; count: number }): void {
+  const picked = rows.slice(from, from + count);
+  if (picked.length > 0) result.hunks.push({ skipped: 0, from, rows: picked });
+}
+
 /** Keep the changed rows with their surroundings, and count what is folded away */
 function fold(result: PageDiff, rows: DiffRow[], context: number, maxRows: number): void {
   const shown = new Uint8Array(rows.length);
@@ -360,7 +400,7 @@ function fold(result: PageDiff, rows: DiffRow[], context: number, maxRows: numbe
       hunk = undefined;
     } else if (room <= 0) result.omittedRows++;
     else {
-      if (!hunk) result.hunks.push((hunk = { skipped, rows: [] }));
+      if (!hunk) result.hunks.push((hunk = { skipped, from: i, rows: [] }));
       skipped = 0;
       hunk.rows.push(row);
       room--;

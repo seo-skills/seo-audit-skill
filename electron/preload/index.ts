@@ -21,6 +21,8 @@ import type {
   DbScoreTrendArgs,
   DomainSummary,
   PageHtmlDto,
+  PageLinesDto,
+  PageLinesQuery,
   PageChange,
   PageChangeQuery,
   PageComparison,
@@ -66,6 +68,8 @@ export interface ElectronAPI {
   /** Whether an audit's HTML is stored; with `url`, also the audits that have that page */
   getHtmlStatus: (args: Pick<DbPageHtmlArgs, 'auditId' | 'document'> & { url?: string }) => Promise<AuditHtmlDto | null>;
   getPageHtml: (args: DbPageHtmlArgs) => Promise<PageHtmlDto | null>;
+  /** A stored page's lines, a slice at a time, to read or to search */
+  getPageLines: (query: PageLinesQuery) => Promise<PageLinesDto | { unavailable: string } | null>;
   /** What changed on a page between two audits; null when an audit does not exist */
   diffPage: (options: StoredPageDiffOptions) => Promise<StoredPageDiff | null>;
 
@@ -111,6 +115,7 @@ const electronAPI: ElectronAPI = {
   // Stored page HTML
   getHtmlStatus: (args) => ipcRenderer.invoke(IPC_CHANNELS.DB_HTML_STATUS, args),
   getPageHtml: (args) => ipcRenderer.invoke(IPC_CHANNELS.DB_PAGE_HTML, args),
+  getPageLines: (query) => ipcRenderer.invoke(IPC_CHANNELS.DB_PAGE_LINES, query),
   diffPage: (options) => ipcRenderer.invoke(IPC_CHANNELS.DB_PAGE_DIFF, options),
 
   // Build facts

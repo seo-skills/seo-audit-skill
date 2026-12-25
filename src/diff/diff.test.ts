@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { diffPages, type PageDiff } from './page-diff.js';
+import { diffPages, pageLines, type PageDiff } from './page-diff.js';
 import { htmlLines, textLines } from './lines.js';
 import { isHash, normalForm } from './noise.js';
 import { diffSequence } from './sequence.js';
@@ -244,6 +244,33 @@ describe('the result', () => {
     expect(row!.after!.text).toContain('TWO');
     expect(row!.before!.text.length).toBeLessThan(2100);
     expect(row!.before!.clipped).toBe(8003);
+  });
+});
+
+describe('reading the lines a diff folded away', () => {
+  const lines = (edit: string) => Array.from({ length: 40 }, (_, i) => `<p>${i === 20 ? edit : `Line ${i}`}</p>`).join('\n');
+  const [before, after] = [lines('Old words'), lines('New words')];
+
+  it('gives the rest of the page, in place', () => {
+    const folded = diffPages(before, after, { context: 2 });
+    const [hunk] = folded.hunks;
+    expect(hunk).toMatchObject({ skipped: 18, from: 18 });
+    const range = (from: number, count: number) => diffPages(before, after, { range: { from, count } }).hunks[0]?.rows ?? [];
+    const last = 40 - folded.skippedAfter;
+    const whole = [...range(hunk!.from - hunk!.skipped, hunk!.skipped), ...hunk!.rows, ...range(last, folded.skippedAfter)];
+    expect(whole).toEqual(diffPages(before, after, { context: 40 }).hunks[0]!.rows);
+    expect(whole).toHaveLength(40);
+    expect(range(40, 10)).toEqual([]);
+  });
+
+  it('works on two files that are the same', () => {
+    const diff = diffPages(before, before, { range: { from: 5, count: 2 } });
+    expect(diff.hunks[0]!.rows.map((row) => row.after?.text)).toEqual(['Line 5', 'Line 6']);
+  });
+
+  it('reads one page a slice at a time, and finds text in it', () => {
+    expect(pageLines(before, { view: 'html', from: 39, count: 5 })).toEqual({ view: 'html', total: 40, from: 39, lines: [{ line: 40, text: '<p>Line 39</p>' }] });
+    expect(pageLines(before, { search: 'LINE 3' })).toMatchObject({ view: 'text', total: 11, lines: { 0: { text: 'Line 3', tag: 'p' }, length: 11 } });
   });
 });
 

@@ -26,7 +26,7 @@ export type {
   StoredComparison,
 } from '../../src/dashboard/contract.js';
 
-export type { AuditHtmlDto, PageHtmlDto } from '../../src/dashboard/html-api.js';
+export type { AuditHtmlDto, PageHtmlDto, PageLinesDto, PageLinesQuery } from '../../src/dashboard/html-api.js';
 export type {
   DiffCell,
   DiffHunk,
@@ -152,6 +152,7 @@ export const IPC_CHANNELS = {
   DB_EXPORT_AUDIT: 'db:export-audit',
   DB_HTML_STATUS: 'db:html-status',
   DB_PAGE_HTML: 'db:page-html',
+  DB_PAGE_LINES: 'db:page-lines',
   DB_PAGE_DIFF: 'db:page-diff',
   APP_GET_INFO: 'app:get-info',
 } as const;

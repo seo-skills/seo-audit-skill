@@ -2,7 +2,7 @@
  * Stored page HTML over HTTP: whether an audit has it, a page's versions, one
  * page's HTML, and what changed on a page between two audits.
  */
-import { diffStoredPages, listPageVersions, missingHtml, readStoredPage, type DiffView, type PageDocument, type PageVersion } from '../diff/index.js';
+import { diffStoredPages, listPageVersions, missingHtml, pageLines, readStoredPage, type DiffView, type PageDocument, type PageLines, type PageVersion } from '../diff/index.js';
 import type { AuditsDatabase } from '../storage/audits-db/index.js';
 import type { HtmlStatus, StoredPageHtml } from '../storage/html-store.js';
 import { auditIdParam, checkAuditId, intParam } from './api.js';
@@ -28,6 +28,34 @@ export function getAuditHtml(db: AuditsDatabase, auditId: string, url?: string, 
 export function getPageHtml(db: AuditsDatabase, auditId: string, url: string, document?: PageDocument): PageHtmlDto | null {
   const page = readStoredPage(db, auditId, url, document);
   return page && { auditId, ...page };
+}
+
+/** `GET /api/audits/:id/html/lines`, and the desktop app's `db:page-lines`: a stored page to read, a slice at a time */
+export interface PageLinesDto extends PageLines, Pick<StoredPageHtml, 'url' | 'kind' | 'hash' | 'rawBytes' | 'storedBytes'> {
+  auditId: string;
+}
+
+export interface PageLinesQuery {
+  auditId: string;
+  url: string;
+  document?: PageDocument;
+  view?: DiffView;
+  from?: number;
+  count?: number;
+  /** Only lines that hold this text, whatever its case */
+  search?: string;
+}
+
+/** Most lines one request gives */
+export const MAX_LINES = 5000;
+
+/** A page's lines, or why its HTML is not there; null when there is no such audit */
+export function getPageLines(db: AuditsDatabase, query: PageLinesQuery): PageLinesDto | { unavailable: string } | null {
+  if (!db.getAudit(query.auditId)) return null;
+  const page = readStoredPage(db, query.auditId, query.url, query.document);
+  if (!page) return { unavailable: missingHtml(db, query.auditId, query.url, query.document) };
+  const { html, ...rest } = page;
+  return { auditId: query.auditId, ...rest, ...pageLines(html, { ...query, count: Math.min(query.count ?? 1000, MAX_LINES) }) };
 }
 
 function choice<T extends string>(query: URLSearchParams, name: string, allowed: readonly [T, ...T[]]): T {
@@ -76,9 +104,27 @@ export function createHtmlRoutes(deps: { db: () => AuditsDatabase }): Route[] {
     },
     {
       method: 'GET',
+      path: '/api/audits/:id/html/lines',
+      purpose: "One page's stored HTML or text as lines: ?url=, ?view=text|html, ?document=source|rendered, ?search=, ?from=, ?count=",
+      handler: (context) => {
+        const id = known(context);
+        const { query } = context;
+        return getPageLines(deps.db(), {
+          auditId: id,
+          url: urlParam(query),
+          document: documentParam(query),
+          view: choice<DiffView>(query, 'view', ['text', 'html']),
+          ...(query.get('search') && { search: query.get('search')! }),
+          from: intParam(query, 'from', { min: 0, max: 100_000_000, fallback: 0 }),
+          count: intParam(query, 'count', { min: 1, max: MAX_LINES, fallback: 1000 }),
+        });
+      },
+    },
+    {
+      method: 'GET',
       path: '/api/audits/:id/html/diff',
       purpose:
-        'What changed on ?url= since the audit before, or ?against=<id>: ?view=text|html, ?raw=1, ?document=source|rendered, ?context=, ?maxRows=',
+        'What changed on ?url= since the audit before, or ?against=<id>: ?view=text|html, ?raw=1, ?document=source|rendered, ?context=, ?maxRows=; ?from=&rows= for unchanged lines left out',
       handler: (context) => {
         const id = known(context);
         const { query } = context;
@@ -93,6 +139,12 @@ export function createHtmlRoutes(deps: { db: () => AuditsDatabase }): Route[] {
           raw: choice(query, 'raw', ['0', '1', 'false', 'true']).match(/1|true/) !== null,
           context: intParam(query, 'context', { min: 0, max: 100_000, fallback: 3 }),
           maxRows: intParam(query, 'maxRows', { min: 0, max: 1_000_000, fallback: 5000 }),
+          ...(query.has('from') && {
+            range: {
+              from: intParam(query, 'from', { min: 0, max: 100_000_000, fallback: 0 }),
+              count: intParam(query, 'rows', { min: 1, max: MAX_LINES, fallback: 500 }),
+            },
+          }),
         });
       },
     },

@@ -190,10 +190,6 @@ node scripts/gen-icons.mjs --check # compare without writing
 # gen-icons: icon.png is in sync with 1024px render of the brand mark.
 ```
 
-Do not run `npm run electron:icon`. It runs an older generator,
-`scripts/generate-icon.mjs`, which overwrites `icon.png` with a placeholder
-design.
-
 ## Troubleshooting
 
 ### `npm run electron:dev` opens no window and prints no error (Apple Silicon)
@@ -209,6 +205,22 @@ Termination: CODESIGNING, code 2, "Invalid Page"
 Run `npm run rebuild:electron`, which re-signs the module, then start again.
 It can happen whenever the module was rebuilt for Electron without the re-sign
 step: `electron-rebuild` on its own, or one of the packaging scripts.
+
+### `Library not loaded: @rpath/Electron Framework.framework`, or `Electron failed to install correctly`
+
+Electron was only partly unpacked: `node_modules/electron/path.txt` is missing.
+Checkouts from before the `yauzl` override in `package.json` do this on
+Node.js 26, where the unzip library Electron 40's install script uses stalls
+and the script still exits 0. Pull, then run `npm ci`, and rebuild the native
+module for what you run next. To repair only Electron:
+
+```bash
+rm -rf node_modules/electron/dist && node node_modules/electron/install.js
+```
+
+Keep the override while Electron is on a version whose `install.js` requires
+`extract-zip`. Electron 40.10.4 and later replaced it, but their install script
+fails on Node.js 20.18.1, which this repository still supports.
 
 ### `was compiled against a different Node.js version using NODE_MODULE_VERSION`
 
@@ -237,12 +249,6 @@ web dashboard.
 
 The desktop app cannot retry a failed save or export an unsaved audit. Run the
 audit again. Audits run from the web dashboard have both actions.
-
-### Compare with previous stays on "Comparing…"
-
-For the first audit of a site there is nothing to compare with. The web
-dashboard says "Nothing to compare yet"; the desktop app gets an empty answer
-and keeps waiting. Audit the site again, then compare.
 
 ---
 
@@ -338,11 +344,9 @@ The full channel list, with payload types, is `IPC_CHANNELS` in
 **Isolation.** The app window runs with `contextIsolation: true` and
 `nodeIntegration: false`, and the renderer sees only the typed `electronAPI`
 the preload exposes. With `nodeIntegration` on, any script injection in the
-renderer would get Node.js. The window also sets `sandbox: false`. Its code
-comment credits `better-sqlite3`, but only the main process loads that module.
-The constraint the build output shows is the preload itself: it is emitted as an
-ES module (`index.mjs`), and Electron runs ES module preloads only outside the
-sandbox. The hidden windows that load the pages being audited do run sandboxed,
+renderer would get Node.js. The window also sets `sandbox: false`, because the
+preload is emitted as an ES module (`index.mjs`), and Electron runs ES module
+preloads only outside the sandbox. The hidden windows that load the pages being audited do run sandboxed,
 each in its own session.
 
 ### Rendering pages without Playwright
@@ -373,6 +377,16 @@ The hidden window loads `about:blank` before it sets its 1280x720 viewport and
 installs the collector. A new window has no renderer until its first
 navigation, and on a window without one Electron 40 crashes the main process
 when emulation is set, and never answers the collector's `Page.enable`.
+
+Each render has the CLI's time limit over all of its steps (60 seconds, or the
+page timeout plus 10 seconds when that is longer) and the page timeout on
+loading. A page that goes over either, or whose process crashes, is scored from
+its HTML, its render checks report not measured with the reason, and a crawl
+goes on. Stop closes the render windows at once. The window sends the crawler's
+User-Agent, and dialogs, popups, downloads and permission requests from the
+page are refused, so an audited page shows the user nothing. The code is
+`electron/main/bounded-render.ts` and `electron/main/electron-fetcher.ts`; the
+limit and its wording come from `src/render/time-limit.ts`.
 
 The collector path was checked on 2026-12-09 in a packaged app signed with the
 Developer ID Application certificate (not notarized). On two local test sites,

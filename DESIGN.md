@@ -404,7 +404,6 @@ data, never a slogan, never a claim the numbers don't support. Examples:
 **Open work**
 - The compare page and the trend chart follow the tokens and the radius cap but have not been redrawn to this layout.
 - The HTML report's sidebar badges and category cards keep their earlier styling; its header, score and fix queue follow this file.
-- The desktop app was built (`npm run electron:build`), not launched: run `npm run rebuild:electron && npm run electron:dev` to see it, then `npm run rebuild:cli`.
 
 ## Decisions Log
 

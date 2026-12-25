@@ -223,7 +223,7 @@ The desktop app wraps the existing audit engine without modifying `src/`:
 - **State management**: Zustand store (`audit-store.ts`) with state machine: `idle → running → complete | error`. IPC events drive state transitions.
 - **Rule metadata**: The rule registry only exists in the main process. After an audit completes, `audit-bridge.ts` builds a `ruleId → { name, description }` map via `getRuleById()` and sends it alongside the `AuditResult` so the renderer can display rule names and descriptions.
 - **Design tokens**: `src/design/tokens.ts` is the single source. `ui/styles/tokens.css` is generated from it at Vite `buildStart` (`scripts/vite-plugin-tokens.mjs`) and must not be edited; the HTML report reads the same module. Light/dark theme support via `[data-theme="dark"]`.
-- **Build**: electron-vite handles the triple build (main → CJS, preload → ESM, renderer → Vite/React). Config: `electron/electron-vite.config.ts`.
+- **Build**: electron-vite handles the triple build (main and preload → ESM, renderer → Vite/React). Config: `electron/electron-vite.config.ts`.
 - **Path aliases**: `@core` → `../src` (access CLI engine from Electron main), `@renderer` → `./renderer`.
 - **CSS**: Tailwind v4 uses `@theme {}` block for custom properties. `@layer base` is critical — unlayered CSS overrides Tailwind v4 utilities.
 - **`getAPI()`** returns `null` outside Electron — all renderer hooks must null-guard.

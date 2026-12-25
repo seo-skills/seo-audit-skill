@@ -481,8 +481,6 @@ spelling (ISSUE-034 to 036).
 - **P2: dashboard and desktop.**
   - `npm run web:dev` returns 403: the Vite proxy's Host header fails
     `checkOrigin`, and the page never gets the token cookie (run).
-  - The desktop compare page hangs on a site's first audit, because
-    `db:compare` returns null instead of throwing (read).
   - Unknown category ids in `POST /api/runs` are dropped silently (run).
 - **P3: rule verdicts (read).**
   - `core-nosnippet` treats `max-snippet:-1` as blocking.
@@ -499,12 +497,6 @@ spelling (ISSUE-034 to 036).
     external links disabled.
   - `analyze` can grade a synthetic INP, because the crawl stores INP without
     its synthetic flag (`project-db/pages.ts:21`).
-- **P3: housekeeping.**
-  - `npm run electron:icon` runs the old generator and overwrites the brand
-    icon; `gen:icons` is the current one.
-  - The `sandbox: false` comment in `electron/main/index.ts` credits
-    better-sqlite3, but the real constraint is the ES-module preload.
-  - CLAUDE.md says the Electron main bundle is CJS; it builds as ESM.
 
 ## From the page-level score caps (2026-10-15)
 
@@ -865,8 +857,6 @@ run, and a misspelled `[ci]` or custom-search key being ignored. What is left:
 - **Crawl summary in the HTML report (F3).** It has no "Measured N of M pages"
   line. Web and desktop runs ignore `respect_crawl_delay`, and `crawl` has no
   `--ignore-crawl-delay`.
-- **The desktop fetcher ignores its timeout and abort (EN12).**
-  `electron/main/electron-fetcher.ts`.
 - **Extraction caps are silent (F16).** Values are cut at 1 KB and 50 per page
   with no note in the output.
 - **Probe errors are swallowed (S3)**; run counters (S2) and the annotation

@@ -299,6 +299,71 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Rules checked against real pages.** Findings from a crawl of four live
+  sites, 100 pages each, were compared with the pages themselves. The verdicts
+  below were wrong and changed; scores rise where a site was charged for them.
+  - *Accessibility:* `a11y-aria-labels` and `a11y-button-name` accept an icon's
+    `aria-label` as the name and skip content hidden from assistive
+    technology; `a11y-aria-required` counts the role an element has by itself
+    (`<ul role="list"><li>`); `a11y-label-name-mismatch` leaves out
+    `<noscript>` and `aria-hidden` text; `a11y-video-captions` asks nothing of
+    a muted clip without controls, and does not measure an embedded player;
+    `a11y-heading-order` lets a menu heading come before the H1.
+  - *Images:* `images-size` reads the size the server states instead of
+    guessing it from the file name; `images-responsive` missed the `srcset` of
+    every image with a relative `src`; `images-dimensions` accepts an image its
+    own style holds in place; `images-lazy-loading` leaves the header out;
+    `images-alt-quality`, `images-filename-quality`, `images-figure-captions`
+    and `images-picture-element` no longer flag short names, figures without
+    an image, or a `<picture>` without `<source>`; `images-broken` lists its
+    images in page order.
+  - *Structured data:* `schema-article` requires a headline only;
+    `schema-review` accepts a review inside the thing it reviews;
+    `schema-product` accepts a price range and a price of 0, and lists missing
+    recommended fields without warning; `schema-organization` asks for a logo
+    on the homepage only; `schema-breadcrumb` starts two levels down;
+    `schema-required-fields` checks only types that have requirements and no
+    rule of their own; `schema-website-search`, now named WebSite Schema, no
+    longer asks for the search action Google retired; `schema-entity-*` report
+    a disagreement on the pages that take part in it.
+  - *Mobile and speed, without a render:* `mobile-font-size`,
+    `a11y-touch-targets`, `perf-lcp-hints` and `perf-lazy-above-fold` are not
+    measured where they guessed; `mobile-horizontal-scroll` and
+    `mobile-interstitials` judge only what the HTML itself proves;
+    `perf-render-blocking` and `perf-legacy-javascript` skip `nomodule`
+    scripts; `perf-brotli` accepts Zstandard; `htmlval-size-limit` warns from
+    1.5 MB and fails from 2 MB, where Googlebot stops, not from 250 KB.
+  - *Content:* title and description pixel widths are measured with Arial's
+    character widths; `content-reading-level` skips text that is not in
+    sentences; `content-date-agreement` accepts a visible update date;
+    `content-heading-length` has no minimum; `content-title-pattern` accepts a
+    homepage, and a title that names the site elsewhere;
+    `content-thin-vs-site` and `links-chrome-inbound` exempt homepages;
+    `content-broken-html` allows a block inside a link.
+  - *E-E-A-T and social:* `eeat-author-byline`, `eeat-content-dates`,
+    `eeat-editorial-policy`, `eeat-citations`, `content-article-links` and
+    `social-share-buttons` are asked of articles, not of every page;
+    `eeat-ymyl-detection` needs the topic in the title, description or H1.
+  - *Links and crawl:* `links-redirect-chains` judges every link of a crawled
+    page, not the first 20; `links-excessive` warns above 1,000 links, not 100;
+    `links-nofollow-appropriate` reads only links labelled as paid;
+    `technical-form-get-method` warns only when personal data would end up in
+    the URL; `crawl-sitemap-orphan-urls` is not measured when the crawl left
+    linked pages unread; `crawl-pdf-size` skips other sites' files;
+    `crawl-pagination-canonical` compares the final URL.
+- **One missing element is charged once.** `core-title-unique`,
+  `content-duplicate-description`, `core-h1-single`, `core-canonical-valid`,
+  `crawl-pagination-canonical`, `perf-brotli`, `security-csp-xss`,
+  `security-trusted-types` and `technical-robots-txt-valid` are not measured
+  when the thing they judge is absent; the rule for its presence keeps the
+  charge. `core-canonical-present` asks nothing of a noindex page. A misplaced
+  `<title>` is `htmlval-title-outside-head`'s alone, and
+  `content-meta-in-body` allows RDFa `<meta property>` and robots tags.
+- **`<meta>` names are matched in any letter case.** The rules that read the
+  description, robots, viewport and share tags missed
+  `<meta name="Description">`.
+- **A Turkish dotted capital I no longer shifts source positions**, which
+  made `htmlval-invalid-head` report elements that were not in `<head>`.
 - **A page that never lets its render finish no longer holds the audit.** A
   render had a time limit for opening the page and none after it, so one page
   whose script never yields, or whose tab crashed while it was being read,
@@ -389,6 +454,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Ten rules became advisory**: reported, not scored. Four repeat another
+  scored rule (`url-http-https-duplicate`, `content-heading-hierarchy`,
+  `a11y-link-text`, `perf-css-file-size`), two read the HSTS header and not
+  the certificate (`security-ssl-expiry`, `security-ssl-protocol`), and four
+  judge a choice no search engine asks for or that the HTML cannot show
+  (`content-text-html-ratio`, `content-title-same-as-h1`, `schema-entity-id`,
+  `technical-consent-mode`).
 - **Measured on 27 recorded sites against 13.0.** The sites were WordPress,
   Shopify, Next.js and documentation sites, plus Arabic, Japanese and Russian
   sites. Each was crawled to 10 pages and replayed with no network, twice

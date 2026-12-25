@@ -86,19 +86,6 @@ subjects). These were seen and left.
 - **P3 — Record and replay desktop-app renders.** If renders are ever stored
   for replay, the Electron app renders in its own window rather than through
   the CLI's browser path, so it needs its own way to record them.
-- **P3 — A misplaced `<title>` can still be charged twice.** A title written
-  in `<body>` fails `htmlval-title-outside-head` and `content-meta-in-body`,
-  and one written in `<head>` after a break fails `htmlval-title-outside-head`
-  while `htmlval-invalid-head` warns. Canonicals, meta tags and share tags
-  were sorted out in 9.0 (`outsideHead()` in `src/rules/htmlval/head-source.ts`);
-  give the title the same treatment.
-- **P2 — `content-meta-in-body` fails valid RDFa `<meta property>` in `<body>`.**
-  HTML+RDFa allows `<meta property="…">` in the body, and wikis and blog
-  platforms write page-property and analytics metadata that way (for example
-  `property="mw:PageProp/notoc"`). The rule fails them at weight 8. Limit it
-  to the meta tags that only work in `<head>` (description, viewport, charset,
-  `http-equiv`), and decide `robots` with the calibration work: Google's robots
-  meta tag documentation says it honours robots meta tags in the body.
 
 ## From the GitHub-independent updates review (2026-11-19)
 
@@ -383,9 +370,6 @@ and `qa-report-developer-mozilla-org-2026-10-15.md`.
 - `technical-url-structure` fails an uppercase path (score 0, "critical") that
   `url-uppercase` already warns on. MDN 301s the lowercase form, so no
   duplicate exists. Downgrade, or leave uppercase to one rule.
-- `perf-css-file-size` fails on 17 stylesheets that total 14.5 KB compressed
-  over HTTP/2. The rule counts files and never measures sizes.
-  `perf-render-blocking` already warns on the same 17.
 - `crawl-canonical-form-drift` compares the trailing-slash form across
   unrelated paths (the locale home `/en-US/` against `/docs/...` pages). Flag
   only one path in both forms, or a canonical that differs from the form served.
@@ -393,11 +377,6 @@ and `qa-report-developer-mozilla-org-2026-10-15.md`.
   `eeat-editorial-policy` misses a "Writing guidelines" link.
   `eeat-trust-signals` matches `[class*="member"]` inside "remember" and can
   never fail.
-- `content-title-pattern` and `content-thin-vs-site` hold the homepage to the
-  docs pages' template and length (`pageKindFrom` buckets them together).
-- `links-chrome-inbound` should exempt locale roots as well as the entry page.
-- `crawl-sitemap-orphan-urls` in a crawl: 6 crawled pages cannot show that
-  67,000 sitemap URLs are orphans. Consider not measuring it below some coverage.
 
 ### P3 — messages
 

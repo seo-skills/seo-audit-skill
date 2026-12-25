@@ -550,7 +550,7 @@ the launch checklist.
 | `cwv-ttfb` | Time to First Byte (≤800ms pass, >1800ms fail) |
 | `cwv-fcp` | First Contentful Paint (<1.8s pass, >3s fail) |
 | `perf-dom-size` | DOM under 800 nodes passes; over 1500 nodes fails |
-| `perf-css-file-size` | No more than 3 external stylesheets; more than 6 fails |
+| `perf-css-file-size` | No more than 3 external stylesheets (advisory) |
 | `perf-font-loading` | Font-display: swap should be used |
 | `perf-preconnect` | Preconnect hints for third-party origins |
 | `perf-render-blocking` | Scripts should use async/defer |
@@ -604,7 +604,7 @@ the launch checklist.
 | `links-localhost` | No localhost/127.0.0.1 URLs in production |
 | `links-local-file` | No file:// protocol links |
 | `links-broken-fragment` | Fragment links should match element IDs |
-| `links-excessive` | Limit internal links per page |
+| `links-excessive` | Fewer than 1,000 links per page |
 | `links-onclick` | No onclick-based navigation instead of `<a>` tags |
 | `links-whitespace-href` | No whitespace in href attributes |
 | `links-non-http-protocol` | No anchor links with non-HTTP protocols (ftp:, intent:) |
@@ -625,7 +625,7 @@ the launch checklist.
 | `images-dimensions` | Images should have width/height |
 | `images-lazy-loading` | Below-fold images should use lazy loading |
 | `images-modern-format` | Use WebP/AVIF formats |
-| `images-size` | Images should be <200KB |
+| `images-size` | Image files should be under 200KB |
 | `images-responsive` | Use srcset for responsive images |
 | `images-broken` | Images should not return 404 |
 | `images-oversized-delivery` | Images not served much larger than shown, needs `--cwv` (advisory) |
@@ -687,7 +687,7 @@ the launch checklist.
 | `technical-timeout` | Pages should respond within timeout |
 | `technical-bad-content-type` | Content-Type header matches actual content |
 | `technical-empty-html` | Page should return meaningful, non-empty HTML |
-| `technical-form-get-method` | Forms should not submit with the GET method |
+| `technical-form-get-method` | Forms should not send personal data with GET |
 | `technical-duplicate-gtm` | No multiple Google Tag Manager containers |
 | `technical-duplicate-ga` | No multiple Google Analytics property IDs |
 | `technical-consent-mode` | A Google tag is paired with a consent update |
@@ -745,7 +745,7 @@ the launch checklist.
 | `schema-present` | JSON-LD or microdata should exist |
 | `schema-valid` | JSON-LD should be valid JSON |
 | `schema-type` | @type field should be present |
-| `schema-required-fields` | Required fields for schema type |
+| `schema-required-fields` | Required fields of Recipe, Event, JobPosting, software and course markup |
 | `schema-article` | Validates Article schema properties |
 | `schema-breadcrumb` | Checks BreadcrumbList on non-homepage |
 | `schema-faq` | Validates FAQPage schema structure |
@@ -754,7 +754,7 @@ the launch checklist.
 | `schema-product` | Checks Product markup for shopping rich results |
 | `schema-review` | Validates Review/AggregateRating schema |
 | `schema-video` | Validates VideoObject schema |
-| `schema-website-search` | Checks WebSite sitelinks searchbox |
+| `schema-website-search` | Homepage WebSite markup names the site |
 | `schema-entity-id` | Organization, WebSite, Person, and Business entities use an absolute @id |
 | `schema-rating-scope` | AggregateRating stays on the page it describes, and ratingValue is visible |
 | `schema-entity-conflict` | One absolute @id does not carry two logos or two phone numbers (requires `--crawl`) |
@@ -797,7 +797,7 @@ the launch checklist.
 | `a11y-link-text` | Descriptive link text (no "click here") |
 | `a11y-skip-link` | Skip-to-content link for keyboard navigation |
 | `a11y-table-headers` | Data tables have proper headers |
-| `a11y-touch-targets` | Minimum 44x44px touch target sizing |
+| `a11y-touch-targets` | Tap targets of at least 24x24px |
 | `a11y-video-captions` | Videos have captions or transcripts |
 | `a11y-zoom-disabled` | Viewport doesn't disable user zoom |
 | `a11y-axe-names` | Accessible Names problems found by axe-core, needs `--cwv` (advisory) |
@@ -848,9 +848,9 @@ the launch checklist.
 | `content-mime-type` | Validates Content-Type header |
 | `content-duplicate-description` | Descriptions should be unique site-wide |
 | `content-heading-hierarchy` | Proper heading hierarchy (H1>H2>H3) |
-| `content-heading-length` | Headings should be 10-70 characters |
+| `content-heading-length` | Headings should be 70 characters or fewer |
 | `content-heading-unique` | Headings should be unique |
-| `content-text-html-ratio` | Text-to-HTML ratio should be >10% |
+| `content-text-html-ratio` | Text-to-HTML ratio (advisory) |
 | `content-title-same-as-h1` | Title and H1 should differ |
 | `content-title-same-as-description` | Title and meta description should differ |
 | `content-title-pixel-width` | Title pixel width for SERP display (<580px) |
@@ -945,7 +945,7 @@ the launch checklist.
 
 | Rule | Description |
 |------|-------------|
-| `mobile-font-size` | Minimum 16px body text |
+| `mobile-font-size` | Text readable on a phone: 12px or more |
 | `mobile-horizontal-scroll` | No horizontal scrolling |
 | `mobile-interstitials` | No intrusive interstitials |
 | `mobile-viewport-width` | No fixed viewport width |
@@ -987,7 +987,7 @@ the launch checklist.
 | `htmlval-invalid-head` | Only metadata elements in `<head>` |
 | `htmlval-noscript-in-head` | `<noscript>` in `<head>` contains only link, style, and meta |
 | `htmlval-multiple-heads` | Single `<head>` element only |
-| `htmlval-size-limit` | HTML under 250KB passes; over 500KB fails |
+| `htmlval-size-limit` | HTML over 1.5MB warns; over 2MB fails, where Googlebot stops reading |
 | `htmlval-lorem-ipsum` | No placeholder lorem ipsum text |
 | `htmlval-multiple-titles` | Single `<title>` tag only |
 | `htmlval-multiple-descriptions` | Single meta description only |

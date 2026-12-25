@@ -247,7 +247,7 @@ Core Web Vitals measurements and static performance optimization hints.
 | `cwv-ttfb` | Time to First Byte (TTFB) | 7 | warn/fail | Time to First Byte: 800ms or less passes, over 1800ms fails (requires render; not measured without --cwv) |
 | `cwv-fcp` | First Contentful Paint (FCP) | 15 | warn/fail | First Contentful Paint: under 1.8s passes, over 3.0s fails (requires render; not measured without --cwv) |
 | `perf-dom-size` | DOM Size | 15 | warn/fail | Checks DOM node count, depth, and children |
-| `perf-css-file-size` | External Stylesheet Count | 10 | warn/fail | External stylesheets the page loads: more than 3 warns, more than 6 fails |
+| `perf-css-file-size` | External Stylesheet Count | 10 (advisory) | warn/fail | External stylesheets the page loads: more than 3 warns, more than 6 fails |
 | `perf-font-loading` | Font Loading | 15 | warn/fail | Checks font-display, preload, display=swap |
 | `perf-preconnect` | Preconnect Hints | 15 | warn | Checks preconnect to critical third-party origins |
 | `perf-render-blocking` | Render-Blocking Resources | 20 | warn/fail | Checks scripts in head without async/defer |
@@ -409,7 +409,7 @@ Analyzes internal and external links, anchor text, broken links, and link qualit
 | `links-localhost` | No Localhost Links | 8 | fail | Detects links whose host is localhost, `*.localhost`, 127.0.0.0/8, 0.0.0.0 or ::1, or that use a common dev-server port (:3000, :8080, :5173 and others); the words in a path do not count |
 | `links-local-file` | No Local File References | 8 | fail | Detects `file:` URLs, Windows drive paths (`C:\`) and Windows network paths (`\\host\share`) in `href` or `src`; site routes such as `/home/` pass |
 | `links-broken-fragment` | No Broken Fragment Links | 6 | warn | Detects #anchor links with no matching ID |
-| `links-excessive` | Reasonable Link Count | 5 | warn/fail | Warns above 100 links on the page and fails above 300 |
+| `links-excessive` | Reasonable Link Count | 5 | warn/fail | Warns above 1,000 links on the page and fails above 3,000 |
 | `links-onclick` | No Onclick Navigation | 5 | fail | Detects onclick-based navigation with no crawlable href: an `<a>` whose href a crawler can follow passes |
 | `links-whitespace-href` | No Whitespace in Hrefs | 4 | warn | Detects href values with leading/trailing whitespace |
 | `links-non-http-protocol` | No Non-HTTP Protocol Links | 4 | warn | Detects anchor links using protocols other than HTTP(S), tel: or mailto: (e.g. ftp:, file:, intent:) |
@@ -434,7 +434,7 @@ Analyzes internal and external links, anchor text, broken links, and link qualit
 - **Fix:** Point each link at the URL it ends at, after checking that page is still the one you meant
 
 #### links-anchor-text
-- **Bad:** "click here", "read more", "link". **Good:** Descriptive text explaining the destination. An image link's text is the image's `alt`, so a linked image with alt text is not empty.
+- **Bad:** "click here", "read more", "link", or a linked image with no alt. **Good:** Descriptive text explaining the destination. An image link's text is the image's `alt`, so a linked image with alt text is not empty.
 
 #### links-depth
 - **Fix:** Restructure navigation so all important pages are within 3 clicks of the homepage.
@@ -494,12 +494,12 @@ Checks alt attributes, dimensions, lazy loading, optimization, and accessibility
 | Rule ID | Name | Weight | Severity | Description |
 |---------|------|-------:|----------|-------------|
 | `images-alt-present` | Image Alt Attribute Present | 20 | fail | Checks all images have alt attribute |
-| `images-alt-quality` | Image Alt Text Quality | 15 | warn | Validates alt text is descriptive |
-| `images-dimensions` | Image Dimensions | 15 | warn | Checks width/height attributes present |
+| `images-alt-quality` | Image Alt Text Quality | 15 | warn | Alt text that is a generic word ("image", "arrow"), a file name, or one word repeated |
+| `images-dimensions` | Image Dimensions | 15 | warn | Images have width and height attributes, or a style that holds their place |
 | `images-lazy-loading` | Image Lazy Loading | 10 | warn | Checks below-fold images use lazy loading |
 | `images-modern-format` | Modern Image Formats | 10 | warn | Suggests WebP/AVIF for images |
-| `images-size` | Image File Size | 10 | warn | Flags images that look oversized from filename hints or declared dimensions; file sizes are not fetched |
-| `images-responsive` | Responsive Images | 10 | warn | Checks srcset for responsive images |
+| `images-size` | Image File Size | 10 | warn | Image files over 200 KB, by the size the server states for the first 20 images. Not measured when no server states one |
+| `images-responsive` | Responsive Images | 10 | warn | An image 300px wide or more, not a vector one, has a `srcset` or a `<picture>` |
 | `images-broken` | No Broken Images | 15 | fail | Checks images don't return 404 |
 | `images-oversized-delivery` | Images Sized For Display | 5 (advisory) | warn/fail | Needs `--cwv`. Each image against the largest box it is shown in, at a 2x pixel ratio: waste over 4 KiB warns, over 200 KiB in total fails |
 | `images-loaded-not-shown` | Images Downloaded but Not Shown | 3 (advisory) | warn | Loaded images that are hidden or have no box once the page settled (requires render; not measured without --render) |
@@ -583,8 +583,8 @@ Validates HTTPS, security headers, mixed content, SSL, and leaked secrets.
 | `security-protocol-relative` | Protocol-Relative URLs | 6 | warn | Detects `//example.com` URLs |
 | `security-cookie-flags` | Cookie Security Flags | 10 | warn/fail | Checks Set-Cookie for Secure, HttpOnly and SameSite |
 | `security-cookie-lifetime` | Cookie Lifetime | 4 | warn | Flags cookies beyond the 400-day browser cap |
-| `security-ssl-expiry` | SSL Certificate Health | 8 | warn/fail | Does not read the certificate: an HTTP page fails; HTTPS without HSTS, or an HSTS max-age under one year, warns |
-| `security-ssl-protocol` | TLS Protocol Configuration | 6 | warn/fail | Does not test the TLS version: an HTTP page or a missing HSTS header fails; HSTS without includeSubDomains and preload warns |
+| `security-ssl-expiry` | SSL Certificate Health | 8 (advisory) | warn/fail | Does not read the certificate: an HTTP page fails; HTTPS without HSTS, or an HSTS max-age under one year, warns |
+| `security-ssl-protocol` | TLS Protocol Configuration | 6 (advisory) | warn/fail | Does not test the TLS version: an HTTP page or a missing HSTS header fails; HSTS without includeSubDomains and preload warns |
 | `security-sri` | Subresource Integrity | 3 | warn | Scripts and stylesheets served by a public CDN at an exact version have an integrity hash; other cross-origin files, and the files jsDelivr builds on request (`/combine/`, `/+esm`, a package's default file), are not judged |
 | `security-obfuscated-script` | Obfuscated Inline Script | 4 | warn | No long high-entropy inline script calls eval, Function, or atob |
 | `security-brand-impersonation` | Brand Sign-In Destination | 6 | warn | Brand sign-in links point at the brand or this host |
@@ -682,10 +682,10 @@ Validates robots.txt, sitemap, status codes, URL structure, and analytics tag se
 | `technical-timeout` | Response Timeout Check | 8 | warn/fail | Grades the page's response time: 3 seconds or more warns, over 10 seconds fails |
 | `technical-bad-content-type` | Content-Type Header Check | 8 | warn/fail | Checks pages serve correct Content-Type header |
 | `technical-empty-html` | Empty HTML | 10 | fail | Detects 200 responses with missing or empty HTML content |
-| `technical-form-get-method` | Form GET Method | 4 | warn | Detects forms that submit with the GET method, exposing query-string URLs |
+| `technical-form-get-method` | Form GET Method | 4 | warn | A form that sends an email address, a phone number or a password with GET puts it in the URL |
 | `technical-duplicate-gtm` | Multiple Google Tag Manager Containers | 1 | warn | Detects more than one distinct Google Tag Manager container on the page |
 | `technical-duplicate-ga` | Multiple Google Analytics Properties | 1 | warn | Detects more than one distinct Google Analytics property ID (UA- or G-) on the page |
-| `technical-consent-mode` | Google Consent Mode | 3 | warn | A Google tag is paired with a consent update |
+| `technical-consent-mode` | Google Consent Mode | 3 (advisory) | warn | A Google tag is paired with a consent update |
 
 #### technical-robots-txt-exists / technical-robots-txt-valid
 - **Fix:** Create robots.txt with proper User-agent, Allow, Disallow, and Sitemap directives.
@@ -722,8 +722,8 @@ Validates robots.txt, sitemap, status codes, URL structure, and analytics tag se
 - **Fix:** Investigate why the server returns no HTML; restore the content or serve a 404/410 if the page should not exist
 
 #### technical-form-get-method
-- **What it checks:** Forms submitted with GET (the HTML default when `method` is omitted) append their input data to the action URL as a query string. Those URLs can be crawled, cached and indexed, and unrestricted inputs can generate an unbounded number of unique URLs
-- **Fix:** Switch the form method to POST, or block the form action URL from crawlers via robots.txt if GET URLs are intentional
+- **What it checks:** Forms with a written `method` or `action` that submit by GET (the default) and hold an email, telephone, password or card field. The value ends up in the URL, in server logs and in referrers. A search or filter form belongs in the URL and passes; a form with neither attribute is submitted by a script and passes
+- **Fix:** Set `method="post"` on the form
 
 #### technical-duplicate-gtm / technical-duplicate-ga
 - **What it checks:** More than one distinct Google Tag Manager container ID (`GTM-`), or more than one distinct Google Analytics property ID (`UA-` or `G-`), in the page HTML. This is usually a configuration error, such as a plugin adding a second snippet
@@ -908,17 +908,17 @@ Checks for valid JSON-LD, Schema.org markup, and rich snippet eligibility.
 | `schema-present` | Structured Data Present | 25 | warn/fail | Fails with no JSON-LD, microdata, or RDFa (`typeof`); warns with microdata or RDFa only. Open Graph `property=` tags do not count |
 | `schema-valid` | Structured Data Valid JSON | 25 | warn/fail | Each JSON-LD script parses as JSON: some invalid warns, all invalid fails. Not measured without JSON-LD |
 | `schema-type` | Structured Data Type Present | 25 | warn/fail | Each JSON-LD script declares @type: some missing warns, none fails. Not measured without JSON-LD |
-| `schema-required-fields` | Structured Data Required Fields | 25 | warn/fail | Required and recommended properties for common @types: a missing required one fails, a missing recommended one warns. Not measured without JSON-LD |
-| `schema-article` | Article Schema | 12 | warn/fail | Validates Article/BlogPosting |
+| `schema-required-fields` | Structured Data Required Fields | 25 | fail | Required properties of Recipe, Event, Course, JobPosting, SoftwareApplication and WebApplication; other types have rules of their own or no requirement. Not measured when the page has none of them |
+| `schema-article` | Article Schema | 12 | warn/fail | Article markup has a headline; warns without an author, dates or an image |
 | `schema-breadcrumb` | Breadcrumb Schema | 8 | warn | Pages other than the homepage have a BreadcrumbList in JSON-LD, RDFa, or microdata with at least 2 items |
 | `schema-faq` | FAQ Schema | 8 | fail | Validates FAQPage structure |
 | `schema-local-business` | LocalBusiness Schema | 10 | warn/fail | Validates LocalBusiness for local SEO |
-| `schema-organization` | Organization Schema | 8 | warn | Validates Organization schema |
+| `schema-organization` | Organization Schema | 8 | warn | Every Organization is named; the homepage's also has a URL and a logo |
 | `schema-product` | Product Schema | 12 | warn/fail | Validates Product for e-commerce |
 | `schema-review` | Review Schema | 10 | warn/fail | Validates Review/AggregateRating |
 | `schema-video` | Video Schema | 10 | warn/fail | Validates VideoObject |
-| `schema-website-search` | WebSite Search Schema | 8 | warn | Checks sitelinks searchbox eligibility |
-| `schema-entity-id` | Schema Entity @id | 8 | warn | Organization, WebSite, Person, and Business entities use an absolute @id |
+| `schema-website-search` | WebSite Schema | 8 | warn | The homepage has WebSite markup with the name and URL Google uses for the site name |
+| `schema-entity-id` | Schema Entity @id | 8 (advisory) | warn | Organization, WebSite, Person, and Business entities use an absolute @id |
 | `schema-rating-scope` | AggregateRating Scope | 8 | warn | AggregateRating is not on a legal or account URL, and ratingValue is visible |
 | `schema-entity-conflict` | Schema Entity Conflicts | 6 | warn | One absolute @id does not carry two logos or two phone numbers (requires --crawl) |
 | `schema-entity-dangling` | Dangling Schema References | 6 | warn | Absolute @id references (publisher, author, isPartOf, about, brand, and others) are declared somewhere in the crawl (requires --crawl) |
@@ -935,10 +935,11 @@ Checks for valid JSON-LD, Schema.org markup, and rich snippet eligibility.
 - **Fix:** Include `@type` and all required properties for the chosen schema type.
 
 #### schema-article
-- **Required (missing fails):** headline, author, datePublished. **Recommended (missing warns):** image, publisher, dateModified, description, mainEntityOfPage. An `author` given as a plain string instead of a Person or Organization warns.
+- **Required (missing fails):** headline. **Recommended (missing warns):** author, datePublished, dateModified, image, the properties Google lists. An `author` given as a plain string instead of a Person or Organization warns.
 
 #### schema-breadcrumb
-- **Fix:** Add BreadcrumbList with at least 2 itemListElement items on non-homepage pages.
+- **What it checks:** Pages two or more levels below the homepage (or a language's front page).
+- **Fix:** Add BreadcrumbList with at least 2 itemListElement items.
 
 #### schema-faq
 - **Fix:** Each Question in mainEntity needs `name` and `acceptedAnswer` with `text`.
@@ -947,19 +948,20 @@ Checks for valid JSON-LD, Schema.org markup, and rich snippet eligibility.
 - **Fix:** Include name, address (as PostalAddress), telephone, geo coordinates.
 
 #### schema-organization
-- **Fix:** Include name, logo URL, sameAs array with social media profile URLs.
+- **Fix:** Give each Organization a `name` (or `legalName`), and the homepage's a `url` and an absolute `logo` URL.
 
 #### schema-product
-- **Fix:** Include offers with price, priceCurrency, and availability.
+- **Fix:** Include name, image and offers with price and priceCurrency (`lowPrice` and priceCurrency on an AggregateOffer). Missing sku, gtin, brand or reviews are listed in the details and do not warn.
 
 #### schema-review
-- **Fix:** Include itemReviewed, author, and reviewRating with ratingValue.
+- **Fix:** Include author, and reviewRating with ratingValue. A review that stands alone also needs itemReviewed; one inside the thing it reviews does not.
 
 #### schema-video
 - **Fix:** Include name, thumbnailUrl, uploadDate. Use ISO 8601 for duration (PT1M30S).
 
 #### schema-website-search
-- **Fix:** Add WebSite schema with SearchAction and target containing `{search_term_string}`.
+- **What it checks:** The homepage only, where Google reads the site name shown in results. A SearchAction is not asked for: Google retired the sitelinks search box in November 2024.
+- **Fix:** Add WebSite schema with `name` and `url` to the homepage.
 
 #### schema-entity-split
 - **Warn:** The same organization or person name is published under two or more absolute `@id`s. Needs a crawl of at least two pages. Relative `@id`s are ignored.
@@ -978,15 +980,15 @@ Analyzes text quality, readability, headings, and duplicate content.
 | `content-reading-level` | Reading Level | 3 | warn | Analyzes readability using Flesch-Kincaid |
 | `content-keyword-stuffing` | Keyword Stuffing | 5 | warn | Detects excessive keyword repetition |
 | `content-article-links` | Article Link Density | 4 | warn | Checks link-to-content ratio |
-| `content-broken-html` | Broken HTML | 4 | warn/fail | Detects malformed HTML structure |
+| `content-broken-html` | Broken HTML | 4 | warn/fail | Block elements inside inline ones, images with no source, and elements HTML removed |
 | `content-meta-in-body` | Meta Tags in Body | 8 | fail | `<meta>`, `<title>` and icon links written in `<body>`; share tags and canonicals are left to the rules that score them |
 | `content-mime-type` | MIME Type Validation | 5 | warn/fail | Validates Content-Type header |
 | `content-duplicate-description` | Duplicate Description | 5 | warn/fail | A meta description another crawled page also uses warns (requires --crawl); a missing description fails in any audit; length is not judged |
-| `content-heading-hierarchy` | Heading Hierarchy | 1 | warn/fail | Checks H1-H6 hierarchy sequence |
-| `content-heading-length` | Heading Content Length | 1 | warn | Validates heading text length |
+| `content-heading-hierarchy` | Heading Hierarchy | 1 (advisory) | warn/fail | Checks H1-H6 hierarchy sequence |
+| `content-heading-length` | Heading Content Length | 1 | warn | Headings over 70 characters |
 | `content-heading-unique` | Unique Heading Content | 1 | warn | Checks for duplicate heading text on page |
-| `content-text-html-ratio` | Text to HTML Ratio | 7 | warn/fail | Checks text to HTML code ratio |
-| `content-title-same-as-h1` | Title Same as H1 | 6 | warn | Detects identical title and H1 |
+| `content-text-html-ratio` | Text to HTML Ratio | 7 (advisory) | warn/fail | Checks text to HTML code ratio |
+| `content-title-same-as-h1` | Title Same as H1 | 6 (advisory) | warn | Detects identical title and H1 |
 | `content-title-pixel-width` | Title Pixel Width | 7 | warn/fail | Checks title fits SERP pixel limit |
 | `content-description-pixel-width` | Description Pixel Width | 6 | warn/fail | Checks description fits SERP pixel limit |
 | `content-duplicate-exact` | Exact Duplicate Content | 8 | fail | Detects pages with identical visible text (requires --crawl) |
@@ -1020,7 +1022,7 @@ Analyzes text quality, readability, headings, and duplicate content.
 - **Fix:** Use proper heading sequence without skipping levels.
 
 #### content-heading-length
-- **Too short:** under 10 characters. **Too long:** over 70 characters. Either warns; empty headings are not counted. Keep headings meaningful and concise.
+- **Too long:** over 70 characters warns. There is no minimum: "FAQ" is a complete heading.
 
 #### content-heading-unique
 - **Fix:** Write unique headings for each section. Duplicate headings confuse content structure.
@@ -1038,10 +1040,11 @@ Analyzes text quality, readability, headings, and duplicate content.
 - **Fix:** Consolidate duplicate pages with canonical tags or 301 redirects. Rewrite near-duplicate content.
 
 #### content-broken-html
-- **Fix:** Use an HTML validator. Fix duplicate IDs, invalid nesting, empty elements.
+- **What it checks:** A block element directly inside `<span>`, `<em>`, `<strong>`, `<b>`, `<i>` or `<label>`; an `<img>` with no source of any kind; `<center>`, `<font>` and other removed elements. Duplicate ids, empty headings and nameless buttons are the accessibility rules' findings.
+- **Fix:** Use an HTML validator, and start with the nesting errors.
 
 #### content-meta-in-body
-- **What it checks:** `<meta>`, `<title>` and icon links written in `<body>`. Microdata `<meta itemprop>` and RDFa `<meta property>` inside a `typeof` or `vocab` element are structured data and pass. Position is read from the source: tags written in `<head>` after an element that closes it early are noted in `details.afterHeadBreak` and left to `htmlval-invalid-head`. A canonical in `<body>` is `core-canonical-outside-head`'s finding, and an `og:*` or `twitter:*` tag in `<body>` is missing for the share-preview rules (`social-tags-in-body` names it), so neither is counted here.
+- **What it checks:** `<meta>` and icon links written in `<body>`; a `<title>` there is `htmlval-title-outside-head`'s finding. Microdata `<meta itemprop>` and RDFa `<meta property>` inside a `typeof` or `vocab` element are structured data and pass. Position is read from the source: tags written in `<head>` after an element that closes it early are noted in `details.afterHeadBreak` and left to `htmlval-invalid-head`. A canonical in `<body>` is `core-canonical-outside-head`'s finding, and an `og:*` or `twitter:*` tag in `<body>` is missing for the share-preview rules (`social-tags-in-body` names it), so neither is counted here.
 - **Fix:** Move document `<meta>` and `<title>` tags to `<head>`.
 
 #### content-mime-type
@@ -1148,17 +1151,17 @@ Checks for WCAG compliance, screen reader support, and keyboard navigation.
 
 | Rule ID | Name | Weight | Severity | Description |
 |---------|------|-------:|----------|-------------|
-| `a11y-aria-labels` | ARIA Labels | 10 | warn/fail | Interactive elements have accessible names |
+| `a11y-aria-labels` | ARIA Labels | 10 | warn/fail | Links and custom widgets have accessible names; an icon's `alt` or `aria-label` counts, and content hidden from assistive technology is skipped. Buttons and fields have rules of their own |
 | `a11y-color-contrast` | Color Contrast | 8 | warn/fail | With `--cwv`, axe-core's measured contrast (serious violations fail). Without, a heuristic check of inline-style colours that warns; not measured when no element has an inline colour |
 | `a11y-focus-visible` | Focus Visible | 8 | warn/fail | Flags CSS that removes or hides the keyboard focus outline |
 | `a11y-form-labels` | Form Labels | 10 | warn/fail | Form inputs have associated labels |
 | `a11y-heading-order` | Heading Order | 8 | warn/fail | Heading levels don't skip |
 | `a11y-landmark-regions` | Landmark Regions | 6 | warn | Page has main, nav, header and footer landmarks; several `<main>` elements or unlabelled `<nav>`s also warn |
-| `a11y-link-text` | Link Text | 8 | warn/fail | Descriptive link text |
+| `a11y-link-text` | Link Text | 8 (advisory) | warn/fail | Generic link text and URLs as link text; `links-anchor-text` scores the generic words |
 | `a11y-skip-link` | Skip Link | 6 | warn | Skip-to-content link present |
 | `a11y-table-headers` | Table Headers | 6 | warn/fail | Data tables have proper headers |
-| `a11y-touch-targets` | Touch Targets | 6 | warn/fail | With `--cwv --mobile` (single page), tap targets measured at a phone's width. With `--cwv` alone, axe-core's `target-size` on the laid-out page. Without, minimum 44x44px sizing hints in the source |
-| `a11y-video-captions` | Video Captions | 8 | warn/fail | Videos have captions or transcripts |
+| `a11y-touch-targets` | Touch Targets | 6 | warn/fail | With `--cwv --mobile` (single page), tap targets measured at a phone's width. With `--cwv` alone, axe-core's `target-size` on the laid-out page. Without, only a link or button whose own style sizes it under 24px warns; otherwise not measured |
+| `a11y-video-captions` | Video Captions | 8 | warn/fail | Videos with sound have captions or a transcript. A muted clip without controls passes; an embedded player is not measured |
 | `a11y-zoom-disabled` | Zoom Disabled | 10 | fail | Viewport doesn't disable user zoom |
 | `a11y-axe-names` | Accessible Names (axe) | 3 (advisory) | warn/fail | Needs `--cwv`. axe-core violations for names and labels: area alt, role="img", summary, dialog, meter, progressbar, tooltip, treeitem and tab names. Serious or critical fails |
 | `a11y-axe-landmarks` | Landmarks (axe) | 3 (advisory) | warn/fail | Needs `--cwv`. axe-core violations for landmarks: content outside landmarks, banner/contentinfo/main nesting and duplicates. Serious or critical fails |
@@ -1457,7 +1460,7 @@ Analyzes URL formatting, keywords, parameters, and common issues.
 | `url-session-ids` | Session IDs in URL | 7 | fail | Detects session IDs in URLs |
 | `url-tracking-params` | Tracking Parameters in URL | 5 | warn | Detects UTM and tracking parameters |
 | `url-internal-search` | Internal Search URL | 4 | warn | Warns when the URL looks like an internal search results page: a search parameter such as `q` or `s`, or a `/search` path with a query |
-| `url-http-https-duplicate` | HTTP/HTTPS Canonical Mismatch | 4 | warn | Warns when an absolute canonical URL uses a different protocol (HTTP vs HTTPS) than the page |
+| `url-http-https-duplicate` | HTTP/HTTPS Canonical Mismatch | 4 (advisory) | warn | Warns when an absolute canonical URL uses a different protocol (HTTP vs HTTPS) than the page |
 | `url-parameter-order` | One Order for Query Parameters | 3 (advisory) | warn | Warns when the page and its links write the same URL with its query parameters in more than one order |
 
 #### url-slug-keywords
@@ -1589,9 +1592,9 @@ Mobile-friendliness checks for font size, viewport, and responsive layout.
 
 | Rule ID | Name | Weight | Severity | Description |
 |---------|------|-------:|----------|-------------|
-| `mobile-font-size` | Mobile Font Size | 15 | warn/fail | Checks for readable font sizes on mobile. With `--cwv --mobile` (single page), measures the text as a phone displays it |
+| `mobile-font-size` | Mobile Font Size | 15 | warn/fail | Text large enough to read on a phone. With `--cwv --mobile` (single page), measures the text as a phone displays it; without, judges inline styles only and is otherwise not measured |
 | `mobile-horizontal-scroll` | Horizontal Scroll | 15 | warn/fail | Detects elements causing horizontal scrolling. With `--cwv --mobile` (single page), measures the page's width at a phone's |
-| `mobile-interstitials` | Intrusive Interstitials | 10 | warn/fail | Detects popups and overlays covering content |
+| `mobile-interstitials` | Intrusive Interstitials | 10 | warn/fail | Overlays written in the HTML that cover the page when it opens |
 | `mobile-viewport-width` | Viewport Fixed Width | 10 | fail | Fails when the viewport meta tag sets a fixed pixel width instead of `device-width` |
 | `mobile-multiple-viewports` | Multiple Viewport Tags | 8 | fail | Detects multiple viewport meta tags |
 | `mobile-parity-content` | Mobile Content Parity | 10 | warn/fail | Mobile body content vs desktop render (requires --cwv --mobile) |
@@ -1605,7 +1608,7 @@ Mobile-friendliness checks for font size, viewport, and responsive layout.
 
 #### mobile-font-size
 - **With a phone render** (`--cwv --mobile` on a single page): the displayed font size of up to 400 visible text nodes at 393 CSS pixels wide. Under 60% of the text at 12px or more fails, the line Lighthouse's legible-font-size audit drew; any smaller text warns and names an example. A page the phone shows zoomed out has its text measured at the size it appears, and the message says why: the page has no device-width viewport, or its viewport is `width=device-width` without `initial-scale=1` and its content is wider than the screen, so the phone shrinks the page to fit. In a crawl, or when that render did not run, the static check below applies.
-- **What it checks:** Font sizes in inline `style` attributes and `<style>` blocks; external stylesheets are not read. `em`, `rem` and `%` convert at 16px, so relative units are judged too. **Fail:** any size below 12px. **Warn:** an inline size from 12px up to 16px, a line-height below 1.2, or an inline `<body>` or `<html>` font size below 14px.
+- **Without a render:** an inline base font size on `<html>` or `<body>` under 12px, or inline sizes under 12px on more than 40% of the text, fails. Anything else is not measured: stylesheets and scripts decide the size.
 - **Fix:** Use minimum 16px for body text, 12px absolute minimum. Prefer rem/em units.
 
 #### mobile-horizontal-scroll
@@ -1721,7 +1724,7 @@ Validates HTML document structure, DOCTYPE, charset, and common markup issues.
 | `htmlval-invalid-head` | Valid Head Elements | 10 | warn/fail | `<head>` holds only its eight allowed elements; fails when something closes it before a canonical or hreflang tag |
 | `htmlval-noscript-in-head` | Noscript in Head | 5 | warn | Warns when a `<noscript>` in `<head>` contains elements other than `<link>`, `<style>` and `<meta>` |
 | `htmlval-multiple-heads` | Single Head Element | 10 | fail | Detects multiple `<head>` elements |
-| `htmlval-size-limit` | HTML Document Size | 8 | warn/fail | Checks HTML document size |
+| `htmlval-size-limit` | HTML Document Size | 8 | warn/fail | Warns over 1.5 MB of HTML and fails over 2 MB, where Googlebot stops reading |
 | `htmlval-lorem-ipsum` | No Placeholder Text | 5 | fail | Detects placeholder lorem ipsum text |
 | `htmlval-multiple-titles` | Single Title Element | 12 | fail | Detects multiple `<title>` tags |
 | `htmlval-multiple-descriptions` | Single Meta Description | 10 | fail | Detects multiple meta description tags |
@@ -1746,7 +1749,7 @@ Validates HTML document structure, DOCTYPE, charset, and common markup issues.
 - **Fix:** Ensure only one `<head>` element exists. Fix template or CMS generating duplicates.
 
 #### htmlval-size-limit
-- **Thresholds:** Warn above 250 KB, fail above 500 KB. Above ~2 MB, Googlebot may only crawl and index the first part of the HTML, so content and links near the end of the document can be missed entirely.
+- **Thresholds:** Over 1.5 MB warns, over 2 MB fails: Googlebot reads the first 2 MB of an HTML file, so content and links after it can be missed. A smaller page is `perf-page-weight`'s to judge.
 - **Fix:** Reduce HTML size by removing inline data, externalizing scripts/styles, paginating content.
 
 #### htmlval-lorem-ipsum

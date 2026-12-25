@@ -26,7 +26,38 @@ export const NON_DESCRIPTIVE_PATTERNS = [
 ];
 
 /**
+ * The alt text of images inside links that have no text of their own, keyed
+ * by the resolved URL the link list uses. An image link's alt is its text:
+ * it is what a screen reader announces and what search engines read as the
+ * anchor (Google Search Central, "Link best practices": for images as links,
+ * the alt attribute serves as the anchor text).
+ */
+function imageAltByHref(context: AuditContext): Map<string, string> {
+  const alts = new Map<string, string>();
+  context.$('a[href]').each((_, el) => {
+    const anchor = context.$(el);
+    if (anchor.text().trim()) return;
+    const alt = anchor
+      .find('img[alt]')
+      .map((_i, img) => context.$(img).attr('alt')?.trim() ?? '')
+      .get()
+      .filter(Boolean)
+      .join(' ');
+    if (!alt) return;
+    try {
+      const href = new URL(anchor.attr('href')!.trim(), context.url).href;
+      if (!alts.has(href)) alts.set(href, alt);
+    } catch {
+      // An unparseable href is not in the link list either
+    }
+  });
+  return alts;
+}
+
+/**
  * Rule: Check anchor text is descriptive (warn if "click here", "read more", empty)
+ *
+ * A link around an image takes the image's alt text as its text.
  */
 export const anchorTextRule = defineRule({
   id: 'links-anchor-text',
@@ -37,16 +68,17 @@ export const anchorTextRule = defineRule({
   run: async (context: AuditContext) => {
     const { links } = context;
     const issues: Array<{ href: string; text: string; issue: string }> = [];
+    const altByHref = imageAltByHref(context);
 
     for (const link of links) {
-      const text = link.text.trim().toLowerCase();
+      const text = (link.text.trim() || altByHref.get(link.href) || '').toLowerCase();
 
       // Check for empty anchor text
       if (!text) {
         issues.push({
           href: link.href,
           text: link.text,
-          issue: 'Empty anchor text',
+          issue: 'Empty anchor text (no text, title or image alt)',
         });
         continue;
       }

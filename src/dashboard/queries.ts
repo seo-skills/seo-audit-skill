@@ -80,6 +80,7 @@ export function buildRuleMetadata(
       name: rule?.name ?? ruleName,
       description: rule?.description ?? '',
       fix: getFixSuggestion(ruleId),
+      ...(rule?.advisory && rule.informational && { informational: true }),
     };
   }
   return metadata;

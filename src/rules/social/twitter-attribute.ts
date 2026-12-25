@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
+import { headTags$ } from '../htmlval/head-source.js';
 
 const ID = 'social-twitter-attribute';
 
@@ -19,7 +20,8 @@ export const twitterAttributeRule = defineRule({
   weight: 1,
   advisory: true,
   run: (context: AuditContext) => {
-    const { $ } = context;
+    // Only tags written in <head> count
+    const $ = headTags$(context);
     const withName = $('meta[name^="twitter:" i]').length;
     const withProperty = $('meta[property^="twitter:" i]')
       .map((_, el) => ($(el).attr('property') ?? '').toLowerCase())

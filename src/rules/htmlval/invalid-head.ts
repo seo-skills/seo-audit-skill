@@ -1,77 +1,91 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn } from '../define-rule.js';
-import { headSource, startTags, withoutNoscript } from './head-source.js';
+import { defineRule, pass, warn, fail } from '../define-rule.js';
+import { headLayout, isCanonicalTag, isHreflangTag, isRobotsTag, type HeadTag } from './head-source.js';
 
 /**
- * Rule: Check for elements in <head> that belong in <body>
+ * Rule: Check for content in <head> that closes it early
  *
- * The <head> element should only contain metadata elements (title, meta, link,
- * script, style, base, noscript). Placing body-level elements in the head
- * causes browsers to break out of head parsing, potentially moving subsequent
- * meta tags into the body where they are ignored.
+ * Only eight elements belong in <head>: title, meta, script, style, link,
+ * base, noscript and template (WHATWG HTML, "in head" insertion mode). Any
+ * other element, or any text that is not whitespace, makes the browser close
+ * the head right there, and every tag written after it, up to </head>, is
+ * parsed as part of <body>. Google stops reading the head at the same point
+ * (Google Search Central, "Use valid HTML elements in the <head>").
+ *
+ * A canonical or hreflang tag written after the break fails: Google reads
+ * both only in the head (Google Search Central, "How to specify a canonical
+ * URL" and "Tell Google about localized versions of your page"). A robots
+ * meta tag after the break only warns, because Google reads those anywhere:
+ * "Google Search doesn't enforce placement of meta robots in the HTML head
+ * and will respect robots meta tags in the body section of an HTML document
+ * as well" (https://developers.google.com/search/docs/crawling-indexing/robots-meta-tag).
+ *
+ * The check reads the source, not the parsed tree, which has already moved
+ * the late tags. `<noscript>` content in the head is text to the parser and
+ * does not close it (htmlval-noscript-in-head judges what is inside).
+ *
+ * This rule carries the penalty for the break. The canonical, robots, hreflang
+ * and Open Graph rules only add a note when their tag comes after it.
  */
 
-const INVALID_HEAD_ELEMENTS = new Set([
-  'div',
-  'span',
-  'p',
-  'section',
-  'article',
-  'img',
-  'a',
-  'table',
-  'ul',
-  'ol',
-  'li',
-  'form',
-  'button',
-  'input',
-  'h2',
-  'h3',
-  'h4',
-  'h5',
-  'h6',
-  'main',
-  'nav',
-  'footer',
-  'aside',
-  'header',
-]);
+/** Tags that are ignored once they land in <body>, named for the message */
+const HEAD_ONLY_TAGS: Array<[string, (tag: HeadTag) => boolean]> = [
+  ['canonical', isCanonicalTag],
+  ['hreflang', isHreflangTag],
+];
 
 export const invalidHeadRule = defineRule({
   id: 'htmlval-invalid-head',
   name: 'Valid Head Elements',
-  description: 'Checks that <head> contains only valid metadata elements',
+  description:
+    'Checks that <head> holds only its eight allowed elements, and that nothing closes it before a canonical or hreflang tag',
   category: 'htmlval',
   weight: 10,
   run: async (context: AuditContext) => {
-    // The source, not the parsed tree: the parser moves a <div> written in
-    // <head> into <body>, so the tree never shows it. <noscript> content is
-    // htmlval-noscript-in-head's to judge.
-    const head = headSource(context.html);
+    const layout = headLayout(context);
 
-    if (head === null) {
-      return pass(
+    if (!layout.written) {
+      return pass('htmlval-invalid-head', 'No <head> element found to validate');
+    }
+
+    const headBreak = layout.headBreak;
+    if (!headBreak) {
+      return pass('htmlval-invalid-head', '<head> contains only valid metadata elements');
+    }
+
+    const late = layout.tags.filter((tag) => tag.start > headBreak.offset);
+    const misplaced = HEAD_ONLY_TAGS.filter(([, matches]) => late.some(matches)).map(([label]) => label);
+    const robotsAfterBreak = late.some(isRobotsTag);
+    const details = {
+      closedBy: headBreak.closedBy,
+      line: headBreak.line,
+      invalidElements: layout.strayElements,
+      count: layout.strayElements.length,
+      tagsAfterBreak: late.length,
+      misplaced,
+      ...(robotsAfterBreak && {
+        robotsAfterBreak: 'A robots meta tag is written after the break; Google reads robots meta tags in <body> too, so it still applies',
+      }),
+    };
+
+    if (misplaced.length > 0) {
+      return fail(
         'htmlval-invalid-head',
-        'No <head> element found to validate'
+        `<head> is closed early by ${headBreak.closedBy} (line ${headBreak.line}), so the ${misplaced.join(', ')} tag(s) written after it are read as part of <body> and may be ignored`,
+        {
+          ...details,
+          recommendation: `Move ${headBreak.closedBy} out of <head>, or move the ${misplaced.join(', ')} tag(s) above it.`,
+        }
       );
     }
 
-    const invalidElements = [
-      ...new Set(startTags(withoutNoscript(head)).filter((tag) => INVALID_HEAD_ELEMENTS.has(tag))),
-    ];
-
-    if (invalidElements.length > 0) {
-      return warn(
-        'htmlval-invalid-head',
-        `<head> contains elements that belong in <body>: <${invalidElements.join('>, <')}>`,
-        { invalidElements, count: invalidElements.length }
-      );
-    }
-
-    return pass(
+    return warn(
       'htmlval-invalid-head',
-      '<head> contains only valid metadata elements'
+      `<head> contains content that belongs in <body>: ${headBreak.closedBy} (line ${headBreak.line}) closes it early`,
+      {
+        ...details,
+        recommendation: `Move ${headBreak.closedBy} into <body>; only title, meta, script, style, link, base, noscript and template belong in <head>.`,
+      }
     );
   },
 });

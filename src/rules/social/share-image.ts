@@ -8,6 +8,7 @@
 import type { AuditContext } from '../../types.js';
 import { urlServiceFor, type UrlInfo } from '../../net/url-service.js';
 import { findOgTag } from './open-graph.js';
+import { headTags$ } from '../htmlval/head-source.js';
 import { readImageHeader, type ImageHeader } from './image-header.js';
 
 /** Enough of an image to read its header */
@@ -46,7 +47,8 @@ function absolute(href: string | undefined, base: string): string | null {
 
 /** og:image, and twitter:image when it names a different image */
 export function shareImages(context: AuditContext): ShareImage[] {
-  const { $ } = context;
+  // Only tags written in <head> count: share previews do not read <body>
+  const $ = headTags$(context);
   const og = absolute(findOgTag($, 'og:image')?.content, context.url);
   const twitter = absolute(
     $('meta[name="twitter:image" i], meta[property="twitter:image" i], meta[name="twitter:image:src" i]').first().attr('content'),

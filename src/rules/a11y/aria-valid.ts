@@ -19,7 +19,31 @@ const VALID_ROLES = new Set([
   'time', 'timer', 'toolbar', 'tooltip', 'tree', 'treegrid', 'treeitem',
 ]);
 
-/** Roles removed or discouraged in WAI-ARIA 1.2 */
+/**
+ * Roles from the W3C Digital Publishing WAI-ARIA Module 1.1 (DPUB-ARIA). They
+ * are valid on any page, not only in e-books: a chapter, a footnote, a table
+ * of contents. `doc-biblioentry` and `doc-endnote` are deprecated there and
+ * stay in the deprecated list below.
+ */
+const DPUB_ROLES = new Set([
+  'doc-abstract', 'doc-acknowledgments', 'doc-afterword', 'doc-appendix', 'doc-backlink',
+  'doc-bibliography', 'doc-biblioref', 'doc-chapter', 'doc-colophon', 'doc-conclusion',
+  'doc-cover', 'doc-credit', 'doc-credits', 'doc-dedication', 'doc-endnotes', 'doc-epigraph',
+  'doc-epilogue', 'doc-errata', 'doc-example', 'doc-footnote', 'doc-foreword', 'doc-glossary',
+  'doc-glossref', 'doc-index', 'doc-introduction', 'doc-noteref', 'doc-notice', 'doc-pagebreak',
+  'doc-pagefooter', 'doc-pageheader', 'doc-pagelist', 'doc-part', 'doc-preface', 'doc-prologue',
+  'doc-pullquote', 'doc-qna', 'doc-subtitle', 'doc-tip', 'doc-toc',
+]);
+
+/**
+ * Roles from the W3C WAI-ARIA Graphics Module 1.0
+ * (https://www.w3.org/TR/graphics-aria-1.0/), used on SVG icons, charts and
+ * diagrams. Like the DPUB roles, they extend WAI-ARIA and are valid on any
+ * page.
+ */
+const GRAPHICS_ROLES = new Set(['graphics-document', 'graphics-object', 'graphics-symbol']);
+
+/** Roles removed or discouraged in WAI-ARIA 1.2 and DPUB-ARIA 1.1 */
 const DEPRECATED_ROLES = new Set(['directory', 'doc-biblioentry', 'doc-endnote']);
 
 /**
@@ -72,7 +96,7 @@ export const ariaValidRule = defineRule({
       for (const role of raw.split(/\s+/)) {
         if (DEPRECATED_ROLES.has(role)) {
           issues.push({ problem: 'deprecated-role', detail: role });
-        } else if (!VALID_ROLES.has(role)) {
+        } else if (!VALID_ROLES.has(role) && !DPUB_ROLES.has(role) && !GRAPHICS_ROLES.has(role)) {
           issues.push({ problem: 'invalid-role', detail: role });
         }
       }

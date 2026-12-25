@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
+import { headTags$, isShareTag, sharedInBody, withHeadBreakNote } from '../htmlval/head-source.js';
 
 /**
  * Valid Twitter card types
@@ -14,20 +15,21 @@ const VALID_CARD_TYPES = [
 /**
  * Rule: Check that a twitter:card meta tag exists
  */
-export const twitterCardRule = defineRule({
+const check = defineRule({
   id: 'social-twitter-card',
   name: 'Twitter Card',
-  description: 'Checks that a <meta name="twitter:card"> tag exists with a valid card type',
+  description: 'Checks that a <meta name="twitter:card"> tag is written in <head> with a valid card type',
   category: 'social',
   weight: 1,
   run: async (context: AuditContext) => {
-    const { $ } = context;
+    // Only tags written in <head> count: share previews do not read <body>
+    const $ = headTags$(context);
     const twitterCardElement = $('meta[name="twitter:card"]');
 
     if (twitterCardElement.length === 0) {
       return fail(
         'social-twitter-card',
-        'No <meta name="twitter:card"> tag found in the document',
+        `No <meta name="twitter:card"> tag found in <head>${sharedInBody(context, 'twitter:card') ? '; one is written in <body>, where share previews do not read it' : ''}`,
         { found: false }
       );
     }
@@ -57,3 +59,6 @@ export const twitterCardRule = defineRule({
     );
   },
 });
+
+/** A note when the tag is written after something that closed <head> early */
+export const twitterCardRule = withHeadBreakNote(check, isShareTag('twitter:card'), 'twitter:card tag');

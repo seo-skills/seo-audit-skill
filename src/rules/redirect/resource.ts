@@ -1,5 +1,5 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn } from '../define-rule.js';
+import { defineRule, pass } from '../define-rule.js';
 
 /**
  * Represents an HTTP resource found on an HTTPS page.
@@ -18,6 +18,11 @@ interface HttpResource {
  * resources via HTTP URLs. When a page is served over HTTPS,
  * HTTP resource URLs typically trigger a redirect to HTTPS,
  * adding unnecessary latency and wasting crawl budget.
+ *
+ * Every resource this rule finds is also mixed content, which
+ * `security-mixed-content` scores (scripts and stylesheets fail there). Scoring
+ * it here too charged the same tag twice, so this rule now lists what it finds
+ * and passes, pointing at the rule that scores it.
  */
 export const resourceRedirectRule = defineRule({
   id: 'redirect-resource',
@@ -72,13 +77,14 @@ export const resourceRedirectRule = defineRule({
       {} as Record<string, number>
     );
 
-    return warn(
+    return pass(
       'redirect-resource',
-      `Found ${httpResources.length} HTTP resource(s) on HTTPS page that likely cause redirect chains`,
+      `Found ${httpResources.length} HTTP resource(s) on HTTPS page; scored by security-mixed-content`,
       {
         totalHttpResources: httpResources.length,
         byType,
         resources: httpResources.slice(0, 20),
+        scoredBy: 'security-mixed-content',
         recommendation: 'Update resource URLs to use HTTPS to avoid unnecessary redirects',
       }
     );

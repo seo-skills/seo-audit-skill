@@ -85,8 +85,17 @@ export function calculateCategoryScore(results: RuleResult[]): number {
  * 5 — 8.0.0. Rules that gave wrong answers were fixed: soft-404 needs an
  *     error-shaped title, H1 or text on a thin page, so long articles about
  *     errors no longer fail it.
+ * 6 — rules that flagged correct pages were fixed (integrity hashes only on
+ *     version-pinned CDN files, max-snippet:-1, /home/ routes, sponsored and
+ *     ugc links, local hosts, image-link alt text, relative canonicals,
+ *     input button values, doc-* roles, HEAD-refusing servers, broken
+ *     redirects only where a redirect happened); a canonicalized page and a
+ *     header/HTML canonical mismatch became advisory notes; findings that two
+ *     rules scored are scored once; <head> is read as a browser builds it and
+ *     share tags count only there; perf-http2 is not measured without a
+ *     render.
  */
-export const SCORING_VERSION = 5;
+export const SCORING_VERSION = 6;
 
 /**
  * Calculate the overall audit score from category results

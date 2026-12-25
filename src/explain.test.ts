@@ -2,7 +2,9 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import './rules/loader.js';
 import { explainRule, formatExplanation, listRuleIds } from './explain.js';
 import { runExplain } from './commands/explain.js';
-import { getRuleCount } from './rules/registry.js';
+import { getAllRules, getRuleCount } from './rules/registry.js';
+import { defineRule, pass } from './rules/define-rule.js';
+import { buildRuleMetadata } from './dashboard/queries.js';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -28,6 +30,18 @@ describe('explainRule', () => {
     });
   });
 
+  it('says a rule is judged only when the run renders', () => {
+    const explanation = explainRule('perf-http2');
+    if ('unknown' in explanation) throw new Error('expected a rule');
+    expect(explanation).toMatchObject({ requiresRender: false, renderOptional: true });
+    expect(formatExplanation(explanation)).toContain(
+      'Judged only with a browser render: without --render it is not measured (not requested)'
+    );
+    const other = explainRule('core-canonical-present');
+    if ('unknown' in other) throw new Error('expected a rule');
+    expect(formatExplanation(other)).not.toContain('browser render');
+  });
+
   it('lists every rule, or one category', () => {
     expect(listRuleIds()).toHaveLength(getRuleCount());
     const security = listRuleIds('security');
@@ -49,5 +63,58 @@ describe('seomator explain', () => {
     vi.spyOn(console, 'log').mockImplementation((s) => void out.push(String(s)));
     await runExplain('url-underscores', { json: true });
     expect(JSON.parse(out.join('\n')).id).toBe('url-underscores');
+  });
+});
+
+describe('advisory rules that stay notes', () => {
+  const printed = async (ruleId: string) => {
+    const out: string[] = [];
+    vi.spyOn(console, 'log').mockImplementation((s) => void out.push(String(s)));
+    await runExplain(ruleId, {});
+    return out.join('\n');
+  };
+
+  it.each(['core-canonical-loop', 'core-canonical-header'])('%s is explained as a note, never as waiting for promotion', async (ruleId) => {
+    const text = await printed(ruleId);
+    expect(text).toContain('Advisory: a note, reported and never counted in the score');
+    expect(text).not.toMatch(/once promoted|score yet/);
+    const explanation = explainRule(ruleId);
+    if ('unknown' in explanation) throw new Error('expected a rule');
+    expect(explanation).toMatchObject({ advisory: true, informational: true });
+  });
+
+  it('a new advisory check still says it is not counted yet', async () => {
+    const text = await printed('social-tags-in-body');
+    expect(text).toContain('once promoted. Advisory: reported, not counted in the score yet');
+  });
+
+  it('only those two rules are notes for good', () => {
+    expect(getAllRules().filter((rule) => rule.informational).map((rule) => rule.id).sort()).toEqual([
+      'core-canonical-header',
+      'core-canonical-loop',
+    ]);
+  });
+
+  it('reaches the dashboard and desktop chips through the rule metadata', () => {
+    const metadata = buildRuleMetadata([
+      { ruleId: 'core-canonical-loop', ruleName: 'x' },
+      { ruleId: 'social-tags-in-body', ruleName: 'y' },
+    ]);
+    expect(metadata['core-canonical-loop']?.informational).toBe(true);
+    expect(metadata['social-tags-in-body']?.informational).toBeUndefined();
+  });
+
+  it('must be advisory', () => {
+    expect(() =>
+      defineRule({
+        id: 'test-informational-scored',
+        name: 'Test',
+        description: 'Test',
+        category: 'core',
+        weight: 1,
+        informational: true,
+        run: () => pass('test-informational-scored', 'ok'),
+      })
+    ).toThrow(/informational rule must also be advisory/);
   });
 });

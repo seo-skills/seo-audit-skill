@@ -154,17 +154,56 @@ describe('security-sri', () => {
     expect(result.status).toBe('pass');
   });
 
-  it('warns on a cross-origin script with no integrity hash', async () => {
-    const result = await sriRule.run(
-      createTestContext('<html><body><script src="https://cdn.example/app.js"></script></body></html>')
-    );
+  const script = (src: string, extra = '') => createTestContext(`<html><body><script src="${src}"${extra}></script></body></html>`);
+
+  it('warns on a CDN file pinned to an exact version with no integrity hash', async () => {
+    const result = await sriRule.run(script('https://cdn.jsdelivr.net/npm/x@1.2.3/x.js'));
     expect(result.status).toBe('warn');
+    expect(result.details?.assets).toEqual([{ url: 'https://cdn.jsdelivr.net/npm/x@1.2.3/x.js', kind: 'script' }]);
   });
 
-  it('passes when the cross-origin script has an integrity hash', async () => {
-    const html =
-      '<html><body><script src="https://cdn.example/app.js" integrity="sha384-abc"></script></body></html>';
-    const result = await sriRule.run(createTestContext(html));
+  it.each([
+    'https://cdn.jsdelivr.net/gh/user/repo@v1.2.3/dist/app.js',
+    'https://unpkg.com/lib@1.2.3-beta.1/dist/lib.js',
+    'https://cdnjs.cloudflare.com/ajax/libs/lodash.js/4.17.21/lodash.min.js',
+    'https://ajax.googleapis.com/ajax/libs/jquery/3.7.1/jquery.min.js',
+    'https://code.jquery.com/jquery-3.7.1.min.js',
+  ])('treats %s as pinned', async (src) => {
+    expect((await sriRule.run(script(src))).status).toBe('warn');
+  });
+
+  it.each([
+    // A tag manager and analytics change by design: a hash would block them
+    'https://www.googletagmanager.com/gtm.js?id=GTM-ABC123',
+    'https://www.google-analytics.com/analytics.js',
+    // A range or a tag resolves to whatever is newest
+    'https://unpkg.com/react@18/umd/react.production.min.js',
+    'https://unpkg.com/lib@^1/dist/lib.js',
+    'https://cdn.jsdelivr.net/npm/x@latest/x.js',
+    // Not a public CDN that serves fixed files
+    'https://cdn.example/app.js',
+    // jsDelivr builds these on request, and a rebuild need not give the same bytes
+    'https://cdn.jsdelivr.net/npm/x@1.2.3/+esm',
+    'https://cdn.jsdelivr.net/npm/x@1.2.3/dist/x.js/+esm',
+    'https://cdn.jsdelivr.net/combine/npm/a@1.2.3/a.min.js,npm/b@2.0.0/b.min.js',
+    'https://cdn.jsdelivr.net/npm/x@1.2.3',
+    'https://cdn.jsdelivr.net/npm/@scope/x@1.2.3/',
+    'https://cdn.jsdelivr.net/gh/user/repo@v1.2.3',
+  ])('does not ask for a hash on %s, whose content can change', async (src) => {
+    const result = await sriRule.run(script(src));
     expect(result.status).toBe('pass');
+    expect(result.details?.notJudged).toBe(1);
+  });
+
+  it('passes when the pinned CDN file has an integrity hash', async () => {
+    const result = await sriRule.run(script('https://cdn.jsdelivr.net/npm/x@1.2.3/x.js', ' integrity="sha384-abc"'));
+    expect(result.status).toBe('pass');
+  });
+
+  it('judges a pinned stylesheet too', async () => {
+    const html =
+      '<html><head><link rel="stylesheet" href="https://stackpath.bootstrapcdn.com/bootstrap/4.5.2/css/bootstrap.min.css"></head></html>';
+    const result = await sriRule.run(createTestContext(html));
+    expect(result.status).toBe('warn');
   });
 });

@@ -1,24 +1,30 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
 import { findOgTag, nameAttributeMessage } from './open-graph.js';
+import { headTags$, isShareTag, sharedInBody, withHeadBreakNote } from '../htmlval/head-source.js';
 
 /**
- * Rule: Check that an og:description meta tag exists in the document
+ * Rule: Check that an og:description meta tag is written in <head>
+ *
+ * Only tags written in the head source count (from <head> to </head>): share
+ * previews read the head, and a tag written in <body> is reported by
+ * social-tags-in-body instead.
  */
-export const ogDescriptionRule = defineRule({
+const check = defineRule({
   id: 'social-og-description',
   name: 'Open Graph Description',
-  description: 'Checks that a <meta property="og:description"> tag exists in the document',
+  description: 'Checks that a <meta property="og:description"> tag is written in <head>',
   category: 'social',
   weight: 1,
   run: async (context: AuditContext) => {
-    const { $ } = context;
+    // Only tags written in <head> count: share previews do not read <body>
+    const $ = headTags$(context);
     const tag = findOgTag($, 'og:description');
 
     if (!tag) {
       return fail(
         'social-og-description',
-        'No <meta property="og:description"> tag found in the document',
+        `No <meta property="og:description"> tag found in <head>${sharedInBody(context, 'og:description') ? '; one is written in <body>, where share previews do not read it' : ''}`,
         { found: false }
       );
     }
@@ -48,3 +54,6 @@ export const ogDescriptionRule = defineRule({
     );
   },
 });
+
+/** A note when the tag is written after something that closed <head> early */
+export const ogDescriptionRule = withHeadBreakNote(check, isShareTag('og:description'), 'og:description tag');

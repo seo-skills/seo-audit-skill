@@ -4,7 +4,7 @@
 
 In this tutorial you install SEOmator, audit one web page, read the report, and
 then compare two audits of the same site. SEOmator checks a page against
-**398 rules** across **20 categories** and gives it a score out of 100.
+**399 rules** across **20 categories** and gives it a score out of 100.
 
 You will audit https://example.com, a public page reserved for documentation
 examples. When you are done, swap in the URL of your own site.
@@ -188,8 +188,8 @@ or `not measured`. The next line says what was found, and the `→` line names
 the page.
 
 Some issues come from advisory rules: new checks that are reported but not
-counted in the score yet. `seomator explain <rule-id>` says whether a rule is
-one.
+counted in the score yet, and a few notes that are never counted.
+`seomator explain <rule-id>` says whether a rule is one, and which kind.
 
 **Checks marked "not measured".** Lines that start with `–` are checks that
 took no reading on this run. They do not count toward the score. The message

@@ -12,6 +12,7 @@ import { isNotMeasured } from '../../src/rules/define-rule.js';
 export const NOT_MEASURED_REASONS: Record<NotMeasuredReason, { label: string; action?: string }> = {
   'not-applicable': { label: 'did not apply' },
   'needs-render': { label: 'needs a browser render', action: 'Run again with "Render in a browser" on' },
+  'not-requested': { label: 'not asked for in this run', action: 'Run again with "Render in a browser" on to read it' },
   'needs-crawl': { label: 'needs a crawl', action: 'Run again with "Crawl linked pages" on' },
   'could-not-verify': { label: 'could not verify', action: 'Run again later; the site or a third party did not answer' },
   'not-compared': { label: 'not compared', action: 'Only indexable, self-canonical pages are compared' },
@@ -20,6 +21,17 @@ export const NOT_MEASURED_REASONS: Record<NotMeasuredReason, { label: string; ac
   unsupported: { label: 'not supported here', action: 'Run it from the CLI or the web dashboard' },
   'rule-error': { label: 'check failed to run', action: 'Report it: this is a bug in the check, not your site' },
 };
+
+/**
+ * A reason's label and action. A reason this build does not know, written by
+ * a newer one into the same audit history, gets a generic label instead of
+ * stopping the audit from opening.
+ */
+export function reasonInfo(reason: string): { label: string; action?: string } {
+  return Object.hasOwn(NOT_MEASURED_REASONS, reason)
+    ? NOT_MEASURED_REASONS[reason as NotMeasuredReason]
+    : { label: `not measured (${reason})` };
+}
 
 /** A not-measured result's reason; old rows without one count as "could not verify" */
 export function reasonOf(result: Pick<RuleResult, 'reason'>): NotMeasuredReason {
@@ -40,7 +52,7 @@ export function notMeasuredByReason(result: AuditResult): Array<{ reason: NotMea
     groups.get(reason)!.add(rule.ruleId);
   }
   return [...groups]
-    .map(([reason, ids]) => ({ reason, label: NOT_MEASURED_REASONS[reason].label, ruleIds: [...ids].sort() }))
+    .map(([reason, ids]) => ({ reason, label: reasonInfo(reason).label, ruleIds: [...ids].sort() }))
     .sort((a, b) => b.ruleIds.length - a.ruleIds.length || a.label.localeCompare(b.label));
 }
 
@@ -67,6 +79,9 @@ export function coverageText(result: AuditResult): string | null {
 
 /** Advisory findings: reported, not counted in the score yet */
 export const ADVISORY_CHIP = 'Advisory · not counted in the score yet';
+
+/** Advisory for good: a note that never joins the score */
+export const INFORMATIONAL_CHIP = 'Advisory · a note, never counted in the score';
 
 /** Counts the page's chip and stats show for advisory results */
 export function advisoryCount(result: AuditResult): number {

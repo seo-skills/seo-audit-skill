@@ -485,7 +485,9 @@ export function createMcpServer(options: McpServerOptions): McpServer {
     {
       title: 'Findings of a stored audit',
       description:
-        'The ranked findings of a stored audit, filtered and paged: pass cursor from the previous page to continue. ' + UNTRUSTED,
+        'The ranked findings of a stored audit, filtered and paged: pass cursor from the previous page to continue. ' +
+        'advisory: true marks a finding that is reported but not counted in the score. ' +
+        UNTRUSTED,
       inputSchema: {
         id: z.string(),
         ruleId: z.string().optional(),
@@ -497,6 +499,12 @@ export function createMcpServer(options: McpServerOptions): McpServer {
     },
     async ({ id, ruleId, url, status, limit, cursor }) =>
       guarded(() => {
+        // A finding that needs a render says how to get one here. Its stored
+        // message says "add --render", which an agent cannot do over MCP when
+        // the server refuses renders; the message itself stays as stored.
+        const renderHint = options.allowPrivate
+          ? 'Run the audit again with render: true to take this reading.'
+          : 'This server refuses browser renders. A person must re-register it with `seomator mcp --allow-private`, then run the audit with render: true.';
         const detail = getAuditDetail(getAuditsDatabase(), id);
         if (!detail) {
           return failure({ code: 'audit-not-found', message: `No stored audit with id ${id}.`, hint: 'Call list_audits for the ids.' });
@@ -523,6 +531,8 @@ export function createMcpServer(options: McpServerOptions): McpServer {
             pageCount: f.pageCount,
             pages: f.pages.slice(0, 20),
             priority: Math.round(f.priority * 100) / 100,
+            advisory: f.advisory,
+            ...((f.reason === 'needs-render' || f.reason === 'not-requested') && { reason: f.reason, hint: renderHint }),
           })),
           note: UNTRUSTED,
         });

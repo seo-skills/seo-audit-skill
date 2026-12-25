@@ -7,6 +7,206 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`social-tags-in-body`**, an advisory rule: it names `og:*` and
+  `twitter:*` tags written in `<body>`, where share previews do not read
+  them. A tag written in `<head>` after something closed it early is not
+  listed; `htmlval-invalid-head` reports that break. Reported, never scored.
+- **A not-measured reason for readings a run did not ask for:
+  `not-requested`.** It means nothing to find in this run, like
+  `not-applicable`. `perf-http2` uses it without `--render`.
+- **`gate.skipped`** in the JSON (always present, usually empty) lists each
+  `fail_ci` rule that passed only because the run did not ask for its reading,
+  and `audit` and `analyze` print it on stderr:
+  `fail_ci rule perf-http2 not evaluated: this run did not render; add --render`.
+  The JSON schema version is 5.
+- **MCP `get_findings` marks advisory findings** with `advisory: true|false`
+  on every finding, and adds a `hint` to a finding that needs a render: over
+  MCP a render needs a server started with `--allow-private`, so the hint
+  says so, or says to run again with `render: true` when the server already
+  allows it. The stored message is unchanged.
+- **[Upgrading to 9.0](docs/upgrading-to-9.md)**: which gates change verdict,
+  why scores move, and how to take a new baseline.
+
+### Fixed
+
+- **An audit with a not-measured reason the build does not know opens.** The
+  dashboard and desktop app audit page threw on such a reason; it now shows
+  it as "not measured (<reason>)". Audits a later release writes into the
+  same history stay readable.
+- **`eeat-physical-address` no longer takes minutes on a page with a long footer.**
+  Its address patterns put open-ended text and whitespace parts side by side,
+  so a long run of words or spaces was split every possible way at every number
+  in the footer. The rule now collapses whitespace before searching, and each
+  part of a pattern is bounded and cannot overlap its neighbour (street and town
+  text up to 80 characters each). A footer is searched up to 100,000
+  characters. Real addresses match as before, including ones split across
+  lines, and a street word may now end in a period ("Blvd.", "St."), which
+  stopped the US and generic patterns before.
+
+### Changed
+
+- **Measured on 27 recorded sites, 270 pages.** The sites were WordPress,
+  Shopify, Next.js and documentation sites, plus Arabic, Japanese and Russian
+  sites. Each was crawled to 10 pages and replayed with no network, twice
+  through the code before these changes and twice through this release. No
+  result differed between the two runs of one build. These verdicts moved:
+
+  | Rule | Pages worse | Pages better | Other change |
+  |---|---:|---:|---:|
+  | `security-sri` | 0 | 158 | 0 |
+  | `a11y-button-name` | 0 | 52 | 0 |
+  | `core-nosnippet` | 0 | 30 | 0 |
+  | `links-anchor-text` | 0 | 28 | 0 |
+  | `links-orphan-pages` | 0 | 14 | 0 |
+  | `eeat-physical-address` | 1 | 0 | 0 |
+  | `a11y-aria-valid` | 0 | 10 | 0 |
+  | `redirect-broken` | 0 | 5 | 0 |
+  | `crawl-canonical-redirect` | 0 | 1 | 27 |
+  | `links-localhost` | 0 | 1 | 0 |
+  | `links-weak-inbound` | 3 | 0 | 0 |
+  | `core-canonical-header` | 0 | 0 | 270 |
+  | `core-canonical-loop` | 0 | 0 | 270 |
+  | `perf-http2` | 0 | 0 | 270 |
+
+  "Other change" means the result changed kind, not direction:
+  - `core-canonical-header` and `core-canonical-loop` are now advisory notes
+    with their old verdict;
+  - `perf-http2` is not measured without `--render`;
+  - `crawl-canonical-redirect` reports a page with no canonical as not
+    applicable.
+
+  Notes on the rows:
+  - The 3 pages where `links-weak-inbound` now warns are 3 of the 14 where
+    `links-orphan-pages` stopped warning. Each has one linking page.
+  - `eeat-physical-address` now warns on one page of a WordPress site, which
+    had passed on a person's name read as a street ("st" inside a longer
+    word). Every page of a Shopify shop had passed the same way on "st" in
+    "request" and passes now on the street address its footer prints
+    ("Blvd.", read since this release).
+  - `a11y-aria-valid` now passes on 10 pages of one Next.js site. Each had
+    failed only for `role="graphics-symbol"` on SVG icons.
+
+  No other rule moved. `social-tags-in-body` passed on 253 pages and was not
+  measured on the other 17, which have no share tags.
+
+  **Gates.** The runs used `fail_under = 70` and `fail_ci` on the 39
+  changed rules that the previous code also has. One site's exit code
+  changed, from 1 to 0: its 10 `a11y-aria-valid` failures were all
+  `graphics-symbol` roles. No other exit code changed. Four `fail_ci` rules
+  failed on fewer pages:
+  - `a11y-aria-valid`: 27 pages on three sites, now 17 on two;
+  - `redirect-broken`: 8 pages on one site, now 3;
+  - `crawl-canonical-redirect`: 1 page, now 0;
+  - `links-localhost`: 1 page, now 0.
+
+  Nothing newly failed a gate. Every site now lists `perf-http2` in
+  `gate.skipped`. No score crossed `fail_under`. `fail_ci` on
+  `social-tags-in-body` changed no gate.
+
+  **Scores.** The overall score rose by 1 on 4 sites and was unchanged on
+  23. Category scores moved both ways:
+  - `security` rose on 16 sites;
+  - `core` fell by 1 or 2 on 12 sites, with no core verdict getting worse,
+    because the two canonical notes passed on most pages and no longer count;
+  - `perf` fell by 1 on the 8 sites where `perf-http2` used to pass.
+
+Rule verdicts changed in this release, so scores use scoring model 6.
+`compare` reads a model-5 audit as measured differently, not as a regression.
+
+- **`security-sri`** asks for an integrity hash only on scripts and
+  stylesheets a public CDN serves at an exact version (`@1.2.3`, a `/1.2.3/`
+  path segment, a versioned file name). Tag managers, analytics and other
+  files that change by design are counted as not judged, as are the files
+  jsDelivr builds on request (`/combine/`, `/+esm`, a package's default
+  file), which it advises against hashing.
+- **`core-canonical-loop`** is an advisory note, "page is canonicalized to
+  another URL", worst result warn, no score. The id is unchanged. Loops
+  are `crawl-canonical-loop`'s finding.
+- **`redirect-broken`** passes a page reached without a redirect, whatever its
+  status; it fails only a chain with at least one redirect that ends in 4xx or
+  5xx. Every 404 page of a crawl used to fail it at weight 15.
+- **`links-local-file`** flags `file:` URLs, Windows drive paths and Windows
+  network paths only. Site routes under `/home/` or `/Users/` pass.
+- **`core-nosnippet`** passes `max-snippet:-1`, which means no limit; only
+  `nosnippet` and `max-snippet:0` block a snippet.
+- **`links-nofollow-appropriate`** accepts `sponsored` and `ugc` as well as
+  `nofollow` on paid and user-content links.
+- **`links-localhost`** matches a link's host and port, not words in its path.
+- **`links-anchor-text`** reads an image link's alt text as the link's text.
+- **`social-og-url-canonical`** resolves a relative canonical against the page
+  before comparing it with `og:url`, and reads `og:url` only where
+  `social-og-url` does, so an `og:url` written in `<body>` is missing.
+- **`a11y-button-name`** names a submit, button or reset input by its `value`,
+  and passes a submit or reset input with no `value`, which the browser labels
+  "Submit" or "Reset" itself. A `type="button"` input with no value still
+  warns.
+- **`a11y-aria-valid`** accepts the DPUB-ARIA `doc-*` roles and the Graphics
+  ARIA roles (`graphics-document`, `graphics-object`, `graphics-symbol`, used on
+  SVG icons and charts). The deprecated `doc-biblioentry` and `doc-endnote`
+  are still flagged.
+- **`crawl-canonical-redirect`** asks each hop again with GET when HEAD is
+  refused or gets no answer, and reports a page with no canonical as not
+  applicable instead of warning.
+- **`core-canonical-header`** is an advisory note; the HTML/header canonical
+  mismatch is scored once, by `core-canonical-conflicting`.
+- **`core-canonical-conflicting`** resolves the HTML canonical and the Link
+  header target against the page before comparing them, so `/page` and
+  `https://example.com/page` no longer conflict.
+- **`core-canonical-outside-head` and `content-meta-in-body`** judge a tag by
+  where it was written. One written in `<head>` after an element that closes
+  the head early is `htmlval-invalid-head`'s finding, so these two pass and
+  note it instead of failing the same mistake again. A tag written in `<body>`
+  is judged as before.
+- **`content-meta-in-body`** leaves a canonical in `<body>` to
+  `core-canonical-outside-head`, and `og:*` and `twitter:*` tags in `<body>`
+  to the share-preview rules, which score them as missing. It still fails a
+  description, robots or other meta tag, a `<title>` and an icon link written
+  in `<body>`.
+- **`seomator explain`** calls `core-canonical-loop` and
+  `core-canonical-header` notes that are never counted in the score, instead
+  of advisory checks "not counted yet"; the dashboard and desktop app chips
+  say the same. New advisory checks keep the "yet".
+- **`links-orphan-pages`** passes a page with one linking page;
+  **`links-weak-inbound`** owns that warning and counts distinct linking
+  pages.
+- **`redirect-resource`** lists `http://` resources on an `https://` page and
+  passes; `security-mixed-content` scores them.
+- **`htmlval-invalid-head`** allows only the eight elements that belong in
+  `<head>` and catches any other element or stray text, including a
+  character that shows nothing but is not HTML whitespace (a no-break space,
+  or a byte order mark left by an included file). It fails when a canonical
+  or hreflang tag comes after the element that closed the head, since Google
+  reads those only in the head, and warns otherwise. A robots meta tag after
+  the break only warns: Google honours robots meta tags in `<body>` as well,
+  per its robots meta tag documentation. A head written with neither
+  `</head>` nor `<body>`, which HTML allows, ends at the first body content
+  and is not a break.
+- **The Open Graph and Twitter card rules** count only tags written in
+  `<head>`, or between `</head>` and `<body>`, where the parser still puts
+  them. A tag in `<body>` is missing, and the message says where it is.
+  `core-canonical-present`, `core-robots-meta` and `i18n-hreflang` keep their
+  verdicts and add a note when their tag comes after the head was closed.
+- **`perf-http2`** is not measured without `--render` (reason
+  `not-requested`) instead of reading the `alt-svc` header; with a render it
+  reads that header as before. `seomator explain` (and `explain --json`, as
+  `renderOptional`) says the rule is judged only with a render.
+- **`perf-minify-css` and `perf-minify-js`** keep their inline verdict without
+  a render and say in `details.externalNotMeasured` that external files were
+  not measured.
+
+- **`eeat-physical-address` reads a street word only at the start of a word.**
+  "St", "Rd", "Way" and the other street words used to count inside any word,
+  so a footer with words like "Pinterest" or "request" could pass as an
+  address. Such a page now gets the rule's no-address result. On 270
+  recorded pages from 27 sites this moved one page's verdict; ten others
+  matched a false address before and their real one now. Street words that
+  end in "way" are listed whole (Parkway, Broadway, Highway, Freeway,
+  Expressway, Gateway), so "away" is not a street, and a US address may have
+  no name before its street word ("1585 Broadway") and one more part before
+  the town ("1000 Highway 55, Eagan, MN 55121", "Suite 400,").
+
 ## [8.1.1] - 2026-12-20
 
 ### Changed

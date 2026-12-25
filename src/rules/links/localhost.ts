@@ -1,51 +1,53 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail } from '../define-rule.js';
 
-/**
- * Localhost / dev-server URL patterns to detect.
- * Includes common development server ports.
- */
-const LOCALHOST_PATTERNS = [
-  'localhost',
-  '127.0.0.1',
-  '0.0.0.0',
-];
-
-const DEV_PORT_PATTERNS = [
-  ':3000',
-  ':8080',
-  ':8000',
-  ':4200',
-  ':5173',
-  ':5000',
-];
+/** Common development server ports */
+const DEV_PORTS = new Set(['3000', '8080', '8000', '4200', '5173', '5000']);
 
 /**
- * Tests whether a URL string contains a localhost or dev-server reference.
+ * Whether a host names this machine: `localhost` and its subdomains (RFC 6761
+ * reserves `.localhost` for loopback), the 127.0.0.0/8 loopback block, the
+ * unspecified address 0.0.0.0 and the IPv6 loopback ::1.
  */
-function isLocalhostUrl(href: string): boolean {
-  const lower = href.toLowerCase();
+function isLoopbackHost(hostname: string): boolean {
+  const host = hostname.toLowerCase().replace(/\.$/, '');
+  return (
+    host === 'localhost' ||
+    host.endsWith('.localhost') ||
+    /^127(?:\.\d{1,3}){3}$/.test(host) ||
+    host === '0.0.0.0' ||
+    host === '[::1]'
+  );
+}
 
-  for (const pattern of LOCALHOST_PATTERNS) {
-    if (lower.includes(pattern)) return true;
+/**
+ * The host-level reason a URL is a development reference, or null. Only the
+ * parsed host and port are read: a path or query that mentions "localhost"
+ * (`/blog/localhost-tips`, `?next=http://127.0.0.1`) is not one.
+ */
+function localhostReason(url: URL): string | null {
+  if (url.protocol !== 'http:' && url.protocol !== 'https:' && url.protocol !== 'ws:' && url.protocol !== 'wss:') {
+    return null;
   }
+  if (isLoopbackHost(url.hostname)) return 'loopback host';
+  if (DEV_PORTS.has(url.port)) return 'development server port';
+  return null;
+}
 
-  for (const port of DEV_PORT_PATTERNS) {
-    if (lower.includes(port)) {
-      // Verify the port appears in a host context, not inside a path segment
-      // like "/article:3000-words". We check that the character before the colon
-      // is a valid hostname char (letter, digit, dot, bracket for IPv6).
-      const idx = lower.indexOf(port);
-      if (idx > 0) {
-        const before = lower[idx - 1];
-        if (/[a-z0-9.\]]/.test(before)) return true;
-      } else if (idx === 0) {
-        return true;
-      }
-    }
+/**
+ * Parse an attribute value that names its own host: an absolute URL or a
+ * protocol-relative one. A relative path stays on the page's host, so it can
+ * never point somewhere else and is not read.
+ */
+function hostedUrl(raw: string, pageUrl: string): URL | null {
+  const value = raw.trim();
+  const absolute = /^[a-z][a-z0-9+.-]*:/i.test(value);
+  if (!absolute && !value.startsWith('//')) return null;
+  try {
+    return absolute ? new URL(value) : new URL(value, pageUrl);
+  } catch {
+    return null;
   }
-
-  return false;
 }
 
 /**
@@ -53,7 +55,8 @@ function isLocalhostUrl(href: string): boolean {
  *
  * Links to localhost, 127.0.0.1, 0.0.0.0, or common dev ports (3000, 8080,
  * 8000, 4200, 5173, 5000) indicate leftover development references that will
- * not resolve for real users or search engine crawlers.
+ * not resolve for real users or search engine crawlers. The URL's host and
+ * port are matched, never the text of its path or query.
  */
 export const localhostRule = defineRule({
   id: 'links-localhost',
@@ -64,9 +67,10 @@ export const localhostRule = defineRule({
   run: (context: AuditContext) => {
     const found: Array<{ element: string; href: string }> = [];
 
-    // 1. Check context.links (already-extracted anchor hrefs)
+    // 1. Check context.links (already-extracted anchor hrefs, resolved)
     for (const link of context.links) {
-      if (isLocalhostUrl(link.href)) {
+      const url = hostedUrl(link.href, context.url);
+      if (url && localhostReason(url)) {
         found.push({ element: 'a', href: link.href });
       }
     }
@@ -79,11 +83,12 @@ export const localhostRule = defineRule({
       const href = node.attr('href') || node.attr('src') || '';
       if (!href) return;
 
-      if (isLocalhostUrl(href)) {
+      const url = hostedUrl(href, context.url);
+      if (url && localhostReason(url)) {
         const tag = (el as unknown as { tagName: string }).tagName || 'unknown';
         // Avoid duplicates from context.links already captured above
         const alreadyCaptured = found.some(
-          (f) => f.href === href && f.element === tag
+          (f) => (f.href === href || f.href === url.href) && f.element === tag
         );
         if (!alreadyCaptured) {
           found.push({ element: tag, href });

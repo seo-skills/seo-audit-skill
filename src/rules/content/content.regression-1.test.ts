@@ -41,7 +41,8 @@ describe('content-meta-in-body and structured data (ISSUE-003)', () => {
     const result = await metaInBodyRule.run(createTestContext(html));
     expect(result.status).toBe('fail');
     const tags = (result.details?.issues as { tag: string }[]).map((issue) => issue.tag);
-    expect(tags).toEqual(['<meta property="og:title">', '<meta name="description">']);
+    // og:title is left to social-og-title, which scores it as missing
+    expect(tags).toEqual(['<meta name="description">']);
   });
 });
 

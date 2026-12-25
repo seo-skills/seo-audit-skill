@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
+import { headTags$ } from '../htmlval/head-source.js';
 
 const ID = 'social-meta-multiple';
 
@@ -21,7 +22,8 @@ export const socialMetaMultipleRule = defineRule({
   weight: 2,
   advisory: true,
   run: (context: AuditContext) => {
-    const { $ } = context;
+    // Only tags written in <head> count
+    const $ = headTags$(context);
     const values = new Map<string, Set<string>>();
     $('meta[property], meta[name]').each((_, el) => {
       const key = ($(el).attr('property') ?? $(el).attr('name') ?? '').trim().toLowerCase();

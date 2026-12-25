@@ -31,6 +31,10 @@ function validateRule(rule: Partial<AuditRule>): asserts rule is AuditRule {
     errors.push('Rule must have a "run" function');
   }
 
+  if (rule.informational && !rule.advisory) {
+    errors.push('An informational rule must also be advisory');
+  }
+
   for (const [key, spec] of Object.entries(rule.options ?? {})) {
     const problem = checkRuleOptionValue(spec, spec.default);
     if (problem) errors.push(`Option "${key}" has an invalid default: ${problem}`);
@@ -190,8 +194,11 @@ export function countsTowardScore(result: Pick<RuleResult, 'status' | 'weight' |
   return !isNotMeasured(result) && result.advisory !== true;
 }
 
+/** The message of a `renderOptional` rule on a run that did not ask for a render */
+export const RENDER_NOT_REQUESTED = 'This run did not render; add --render';
+
 /** Not-measured reasons that mean "nothing to find here", as opposed to "could not look" */
-const NOTHING_TO_FIND: ReadonlySet<NotMeasuredReason> = new Set(['not-applicable', 'not-compared']);
+const NOTHING_TO_FIND: ReadonlySet<NotMeasuredReason> = new Set(['not-applicable', 'not-compared', 'not-requested']);
 
 /** True when a not-measured result means the check could not look, not that there was nothing to look at */
 export function couldNotLook(result: Pick<RuleResult, 'reason'>): boolean {

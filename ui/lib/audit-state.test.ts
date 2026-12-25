@@ -3,7 +3,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import type { AuditResult, RuleResult } from '../../src/types.js';
-import { NOT_MEASURED_REASONS, advisoryCount, completionLabel, coverageText, notMeasuredByReason, renderHint, rerunHref } from './audit-state.js';
+import { NOT_MEASURED_REASONS, advisoryCount, reasonInfo, completionLabel, coverageText, notMeasuredByReason, renderHint, rerunHref } from './audit-state.js';
 
 const rule = (ruleId: string, status: RuleResult['status'], extra: Partial<RuleResult> = {}): RuleResult =>
   ({ ruleId, status, message: '', score: 0, ...extra }) as RuleResult;
@@ -30,6 +30,21 @@ describe('not-measured reasons', () => {
       { reason: 'needs-render', label: 'needs a browser render', ruleIds: ['cwv-lcp', 'js-rendered-title'] },
       { reason: 'not-applicable', label: 'did not apply', ruleIds: ['core-unavailable-after'] },
     ]);
+  });
+
+  it('gives a reason from a newer build a generic label instead of failing', () => {
+    const result = audit([
+      rule('cwv-lcp', 'not-measured', { reason: 'from-a-later-release' as RuleResult['reason'] }),
+      rule('core-unavailable-after', 'not-measured', { reason: 'not-applicable' }),
+    ]);
+    expect(notMeasuredByReason(result)).toEqual([
+      { reason: 'not-applicable', label: 'did not apply', ruleIds: ['core-unavailable-after'] },
+      { reason: 'from-a-later-release', label: 'not measured (from-a-later-release)', ruleIds: ['cwv-lcp'] },
+    ]);
+    expect(reasonInfo('from-a-later-release').action).toBeUndefined();
+    // Not a prototype key either
+    expect(reasonInfo('constructor')).toEqual({ label: 'not measured (constructor)' });
+    expect(reasonInfo('not-requested').label).toBe('not asked for in this run');
   });
 
   it('labels every reason, and gives the actionable ones an action', () => {

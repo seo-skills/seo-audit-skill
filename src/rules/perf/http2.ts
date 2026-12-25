@@ -1,5 +1,5 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn } from '../define-rule.js';
+import { defineRule, pass, warn, notMeasured, RENDER_NOT_REQUESTED } from '../define-rule.js';
 
 /**
  * Rule: Check for modern HTTP protocol support (HTTP/2, HTTP/3)
@@ -11,6 +11,11 @@ import { defineRule, pass, warn } from '../define-rule.js';
  *
  * Note: HTTP protocol version is not directly exposed through fetch
  * response headers, so we use the alt-svc header as a heuristic.
+ *
+ * The rule is judged only on a run that renders: a run without a render
+ * takes no reading (not requested) instead of scoring the guess. With a
+ * render it still reads only the alt-svc header, not the protocol the
+ * render used.
  */
 export const http2Rule = defineRule({
   id: 'perf-http2',
@@ -18,7 +23,14 @@ export const http2Rule = defineRule({
   description: 'Checks for indicators of HTTP/2 or HTTP/3 protocol support (alt-svc header)',
   category: 'perf',
   weight: 5,
+  renderOptional: true,
   run: (context: AuditContext) => {
+    // The auditor answers for a page with no render without running this;
+    // the same answer for a direct call
+    if (context.renderedHtml === undefined) {
+      return notMeasured('perf-http2', RENDER_NOT_REQUESTED, undefined, 'not-requested');
+    }
+
     const altSvc = context.headers['alt-svc'] || '';
 
     const details: Record<string, unknown> = {

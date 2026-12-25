@@ -25,7 +25,7 @@ import { SCORING_VERSION } from '../scoring.js';
 import { applyScoreCaps, readPageFacts, siteCaps } from '../score-caps.js';
 import { assertRunnableConfig, externalLinksOptions } from './run-config.js';
 import { applyRuleOverrides } from '../rules/overrides.js';
-import { evaluateGate } from '../gate.js';
+import { describeSkippedGates, evaluateGate } from '../gate.js';
 import { classifyError } from '../errors.js';
 import type { SeomatorConfig } from '../config/schema.js';
 
@@ -344,6 +344,8 @@ export async function runAnalyze(crawlId: string | undefined, options: AnalyzeOp
     // Set the code rather than exiting, so a large --json payload on stdout is
     // not truncated at the pipe buffer. See the note in commands/audit.ts.
     process.exitCode = result.gate.exitCode;
+    // A gated rule this run did not ask to read passes, but is named
+    for (const line of describeSkippedGates(result.gate)) console.error(chalk.yellow(line));
     if (result.gate.reason) {
       console.error(chalk.red(`Exit 1: ${result.gate.reason}`));
     }

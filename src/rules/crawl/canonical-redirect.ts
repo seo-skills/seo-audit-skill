@@ -1,6 +1,6 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn, fail } from '../define-rule.js';
-import { redirectChain, urlServiceFor } from '../../net/url-service.js';
+import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
+import { urlServiceFor, type UrlInfo } from '../../net/url-service.js';
 
 /**
  * Normalize URL for comparison (lowercase host, consistent trailing slash)
@@ -18,6 +18,20 @@ function normalizeUrl(url: string): string {
   }
 }
 
+/** Most redirects followed, the first included, so `chainLength` stops at 6 */
+const MAX_HOPS = 6;
+
+/**
+ * One hop, as a status check: HEAD, asked again with GET when HEAD gets no
+ * answer or an error. Some servers refuse HEAD outright (405 Method Not
+ * Allowed, 501 Not Implemented, or a 403 from a firewall) while serving the
+ * page to GET (RFC 9110 §9.3.2: HEAD should answer as GET would, but not all
+ * servers do), so a HEAD error alone does not mean the canonical is broken.
+ */
+function hop(context: AuditContext, url: string): Promise<UrlInfo> {
+  return urlServiceFor(context).get(url, { followRedirects: false });
+}
+
 /**
  * Check if canonical URL redirects
  * Returns final URL if redirect chain is detected
@@ -32,8 +46,7 @@ async function checkCanonicalRedirect(
   chainLength: number;
   error?: string;
 }> {
-  // The first hop's own status; asked once per run, and reused by the chain
-  const first = await urlServiceFor(context).get(canonicalUrl, { method: 'HEAD', followRedirects: false });
+  const first = await hop(context, canonicalUrl);
   if (first.status === 0) {
     return { redirects: false, statusCode: 0, chainLength: 0, error: first.failure ?? 'network' };
   }
@@ -41,8 +54,15 @@ async function checkCanonicalRedirect(
     return { redirects: false, statusCode: first.status, chainLength: 0 };
   }
   // The first redirect, then up to five more hops
-  const chain = await redirectChain(context, canonicalUrl, 6);
-  return { redirects: true, statusCode: first.status, finalUrl: chain.finalUrl, chainLength: chain.redirectCount };
+  let current = first.location;
+  let redirectCount = 1;
+  while (redirectCount < MAX_HOPS) {
+    const info = await hop(context, current);
+    if (!(info.status >= 300 && info.status < 400 && info.location)) break;
+    current = info.location;
+    redirectCount++;
+  }
+  return { redirects: true, statusCode: first.status, finalUrl: current, chainLength: redirectCount };
 }
 
 /**
@@ -50,6 +70,7 @@ async function checkCanonicalRedirect(
  *
  * Checks if the canonical URL redirects to another URL.
  * Canonical URLs should point directly to the final destination.
+ * A page without a canonical has nothing to check here.
  */
 export const canonicalRedirectRule = defineRule({
   id: 'crawl-canonical-redirect',
@@ -63,11 +84,13 @@ export const canonicalRedirectRule = defineRule({
     // Get canonical URL
     const canonical = $('link[rel="canonical"]').attr('href');
 
+    // A missing canonical is core-canonical-present's finding, not this one's
     if (!canonical) {
-      return warn(
+      return notMeasured(
         'crawl-canonical-redirect',
-        'No canonical tag found',
-        { hasCanonical: false }
+        'The page has no canonical to follow',
+        { hasCanonical: false },
+        'not-applicable'
       );
     }
 

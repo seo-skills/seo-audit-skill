@@ -19,6 +19,7 @@ import { redundantAltRule } from './redundant-alt.js';
 import { tableCaptionRule } from './table-caption.js';
 import { identicalLinksPurposeRule } from './identical-links-purpose.js';
 import { labelNameMismatchRule } from './label-name-mismatch.js';
+import { buttonNameRule } from './button-name.js';
 
 const run = async (rule: { run: Function }, html: string) =>
   await rule.run(createTestContext(html));
@@ -166,6 +167,39 @@ describe('a11y-aria-valid', () => {
   });
   it('passes valid ARIA', async () => {
     expect((await run(ariaValidRule, '<div role="button" aria-label="Go" aria-hidden="false"></div>')).status).toBe('pass');
+  });
+  it('accepts digital publishing doc-* roles', async () => {
+    const html = '<section role="doc-chapter"><aside role="doc-footnote">1</aside><nav role="doc-toc"></nav></section>';
+    expect((await run(ariaValidRule, html)).status).toBe('pass');
+  });
+  it('still flags the deprecated doc-endnote role and an invented doc-* role', async () => {
+    const deprecated = await run(ariaValidRule, '<li role="doc-endnote">x</li>');
+    expect(deprecated.status).toBe('fail');
+    const invented = await run(ariaValidRule, '<div role="doc-sidebar">x</div>');
+    expect(invented.status).toBe('fail');
+  });
+  it('accepts the graphics-* roles and still flags an invented one', async () => {
+    const html = '<svg role="graphics-document"><g role="graphics-object"><use role="graphics-symbol"/></g></svg>';
+    expect((await run(ariaValidRule, html)).status).toBe('pass');
+    expect((await run(ariaValidRule, '<svg role="graphics-chart"></svg>')).status).toBe('fail');
+  });
+});
+
+describe('a11y-button-name', () => {
+  it.each(['submit', 'button', 'reset'])('takes the value of an input type=%s as its name', async (type) => {
+    expect((await run(buttonNameRule, `<form><input type="${type}" value="Send"></form>`)).status).toBe('pass');
+  });
+  it('still warns on an input button with no value or label', async () => {
+    expect((await run(buttonNameRule, '<form><input type="button"></form>')).status).toBe('warn');
+  });
+  it.each(['submit', 'reset', 'SUBMIT'])('accepts an input type=%s without a value: the browser labels it', async (type) => {
+    expect((await run(buttonNameRule, `<form><input type="${type}"></form>`)).status).toBe('pass');
+  });
+  it('warns on an input type=submit whose value is empty, which removes the default label', async () => {
+    expect((await run(buttonNameRule, '<form><input type="submit" value=""></form>')).status).toBe('warn');
+  });
+  it('does not take a value on a button element as its name', async () => {
+    expect((await run(buttonNameRule, '<button value="x"><svg></svg></button>')).status).toBe('warn');
   });
 });
 

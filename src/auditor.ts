@@ -50,7 +50,7 @@ import {
   type ExternalLinksExtras,
 } from './site/external-links.js';
 import { MAX_RATE_LIMIT_RETRIES, applyRender, parseRetryAfter, rateLimitedMessage, type CrawlDelayNotice, type CrawlWaiting } from './crawler/crawler.js';
-import { notMeasured, resolveRuleOptions, defaultRuleOptions } from './rules/define-rule.js';
+import { notMeasured, resolveRuleOptions, defaultRuleOptions, RENDER_NOT_REQUESTED } from './rules/define-rule.js';
 import type { AuditRule, RuleOptionValues } from './types.js';
 
 /**
@@ -957,15 +957,20 @@ export class Auditor {
   private async runRule(rule: AuditRule, context: AuditContext): Promise<RuleResult> {
     // A render-only rule on a page with no render: not measured, without
     // running it, and the same answer from every such rule
-    if (rule.requiresRender && context.renderedHtml === undefined) {
+    // A render-optional rule likewise, except that a run which did not ask
+    // for a render has nothing missing: its reason is `not-requested`
+    if ((rule.requiresRender || rule.renderOptional) && context.renderedHtml === undefined) {
+      const requested = this.options.measureCwv === true;
       const result: RuleResult = {
         ...notMeasured(
           rule.id,
-          this.options.measureCwv
+          requested
             ? 'The browser render failed for this page'
-            : 'Needs a browser render: rerun with --render',
+            : rule.requiresRender
+              ? 'Needs a browser render: rerun with --render'
+              : RENDER_NOT_REQUESTED,
           { pageUrl: context.url },
-          this.options.measureCwv ? 'could-not-verify' : 'needs-render'
+          requested ? 'could-not-verify' : rule.requiresRender ? 'needs-render' : 'not-requested'
         ),
         ...(rule.advisory && { advisory: true }),
       };

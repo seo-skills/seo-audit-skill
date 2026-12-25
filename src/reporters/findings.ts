@@ -22,7 +22,7 @@ import { getRuleById } from '../rules/registry.js';
 import { isNotMeasured } from '../rules/define-rule.js';
 import { rulePriority } from '../rules/priority.js';
 import { isIgnoredByConfig } from '../rules/overrides.js';
-import type { OverridePriority } from '../types.js';
+import type { NotMeasuredReason, OverridePriority } from '../types.js';
 
 /** One problem, wherever it was found */
 export interface Finding {
@@ -42,6 +42,10 @@ export interface Finding {
   priority: number;
   /** `[rules.override]` priority, when the config set one */
   override?: OverridePriority;
+  /** From an advisory rule: reported, never counted in the score */
+  advisory: boolean;
+  /** Why a not-measured finding took no reading */
+  reason?: NotMeasuredReason;
 }
 
 /** A stored audit arrives already ranked server-side; a live one does not. */
@@ -135,6 +139,8 @@ export function collectFindings(result: AuditResult): Finding[] {
           measuredPages: summary.measuredPages ?? measuredByRule.get(ruleResult.ruleId) ?? 0,
           priority: 0,
           ...(ruleResult.overridden?.priority && { override: ruleResult.overridden.priority }),
+          advisory: ruleResult.advisory === true,
+          ...(status === 'not-measured' && ruleResult.reason && { reason: ruleResult.reason }),
         };
         group = { finding, pages: new Set(), storedPriority: summary.priority };
         byKey.set(key, group);

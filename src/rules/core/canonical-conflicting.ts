@@ -11,11 +11,15 @@ function parseCanonicalFromLinkHeader(linkHeader: string): string | undefined {
 }
 
 /**
- * Normalize a URL for comparison by lowercasing the origin and removing trailing slashes.
+ * Normalize a URL for comparison: resolve it against the page, then lowercase
+ * it and remove a trailing slash. Both sources may be relative. The HTML
+ * element's href resolves against the document (WHATWG HTML, "link" element),
+ * and a Link header target against the URL of the response (RFC 8288,
+ * section 3.2), which for an audited page is the page URL.
  */
-function normalizeUrl(url: string): string {
+function normalizeUrl(url: string, pageUrl: string): string {
   try {
-    const parsed = new URL(url);
+    const parsed = new URL(url, pageUrl);
     return parsed.href.replace(/\/$/, '').toLowerCase();
   } catch {
     return url.replace(/\/$/, '').toLowerCase();
@@ -58,8 +62,8 @@ export const canonicalConflictingRule = defineRule({
     }
 
     // Both exist - compare normalized URLs
-    const normalizedHtml = normalizeUrl(htmlCanonical);
-    const normalizedHeader = normalizeUrl(headerCanonical);
+    const normalizedHtml = normalizeUrl(htmlCanonical, context.url);
+    const normalizedHeader = normalizeUrl(headerCanonical, context.url);
 
     if (normalizedHtml === normalizedHeader) {
       return pass(

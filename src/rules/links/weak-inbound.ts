@@ -8,6 +8,10 @@ import { getInboundEdges, NEEDS_SITE_GRAPH_MESSAGE } from './inbound.js';
  * One followed internal link is enough to be found and not enough to look
  * important. The crawl entry URL is skipped: it is often linked only from
  * the pages it links to. Zero inbound links are left to the orphan rules.
+ *
+ * Linking pages are counted, not links: two links from the same page are
+ * still one page vouching for this one. This rule owns the one-linking-page
+ * warning; `links-orphan-pages` no longer repeats it.
  */
 export const weakInboundRule = defineRule({
   id: 'links-weak-inbound',
@@ -28,20 +32,22 @@ export const weakInboundRule = defineRule({
     }
 
     const followed = edges.filter((edge) => !edge.nofollow);
-    if (followed.length !== 1) {
+    const linkingPages = new Set(followed.map((edge) => context.site!.normalize(edge.from)));
+    if (linkingPages.size !== 1) {
       return pass(
         'links-weak-inbound',
-        followed.length === 0
+        linkingPages.size === 0
           ? 'No dofollow inbound links (orphan rules cover that case)'
-          : `${followed.length} dofollow inbound links`,
-        { followed: followed.length }
+          : `${linkingPages.size} pages link here with followed links`,
+        { followed: followed.length, linkingPages: linkingPages.size }
       );
     }
 
-    return warn('links-weak-inbound', 'Only one dofollow internal link points at this page', {
+    return warn('links-weak-inbound', 'Only one page links here with a followed internal link', {
       from: followed[0].from,
       anchor: followed[0].anchor,
-      recommendation: 'Add another followed internal link from a relevant page.',
+      followed: followed.length,
+      recommendation: 'Add a followed internal link from another relevant page.',
     });
   },
 });

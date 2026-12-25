@@ -154,6 +154,26 @@ What counts:
   Exit 1: fail_ci rule content-duplicate-exact was not measured (Duplicate content detection needs other pages to compare against - run with --crawl); fix what stopped it or drop fail_ci; score 88 passed fail-under 70
   ```
 
+- A reading the run did not ask for is not a failure to look. `perf-http2`
+  is judged only on a run with `--render`, where it reads the page's
+  `alt-svc` response header; on a run without `--render` it is not measured
+  with reason `not-requested`. A gate on it passes, but never silently: the
+  rule is listed in `gate.skipped` and on stderr, before any `Exit 1:` line.
+
+  ```
+  $ seomator audit http://127.0.0.1:8080/ --no-save --format json -o r.json
+  Report saved to: r.json
+  fail_ci rule perf-http2 not evaluated: this run did not render; add --render
+  $ echo $?
+  0
+  ```
+
+  Add `--render` to evaluate it. If the render was asked for and failed, the
+  rule could not look, and the gate exits 1 as above. Before 9.0 this rule
+  read `alt-svc` on every run: it passed when the header was there and
+  warned when it was not, and `fail_ci` never fails on a warning, so a gate
+  on it passed then and passes now. No other rule uses `not-requested` yet.
+
 - A gated rule that the run would never execute is a config error, reported
   before the first request with exit 2. That covers a rule removed by
   `[rules] enable` or `disable`, and one whose category `--categories` leaves
@@ -355,6 +375,7 @@ $ jq .gate reports/seo.json
     }
   ],
   "unevaluated": [],
+  "skipped": [],
   "exitCode": 1,
   "reason": "core-canonical-present failed (fail_ci); score 89 passed fail-under 80"
 }
@@ -365,6 +386,7 @@ $ jq .gate reports/seo.json
 | `failUnder`, `score` | Always | The threshold in force and the overall score. |
 | `failedCiRules` | Always | `fail_ci` rules that failed, each with the pages it failed on. |
 | `unevaluated` | Always | `fail_ci` rules that could not be measured, each with the reason. |
+| `skipped` | Always | `fail_ci` rules that passed only because the run did not ask for their reading (reason `not-requested`), each with the result's message. Empty on most runs. |
 | `coverage` | With a coverage gate on a crawl | `minCoverage`, `measured`, `attempted`, `percent`, `passed`. |
 | `failedCustomSearches` | When a `fail_ci` custom search failed | `name`, `failing`, `checked`, `stopped` for each. See [Custom checks](./custom-checks.md). |
 | `exitCode` | Always | `0` or `1`. |
@@ -485,6 +507,8 @@ seo:
 - [Configuration](./configuration.md): `[ci]`, `[rules.override]` and every
   other key
 - [Custom checks](./custom-checks.md): your own searches, and gating CI on them
+- [Upgrading to 9.0](./upgrading-to-9.md): which gates change verdict, and
+  taking a new baseline
 - [Upgrading to 8.0](./upgrading-to-8.md): what changed in exit codes and
   config checks
 - [Use SEOmator from an AI agent](./ai-agent-integration.md): `seomator compare

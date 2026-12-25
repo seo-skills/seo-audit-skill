@@ -3,6 +3,41 @@
 Deferred work, with the context needed to pick it up later. Items are added by review
 passes; nothing here is lost scope, it is scope that was consciously not taken.
 
+## From the rule verdict fixes (2026-12-05)
+
+- **P2 — Import Search Console data from a CSV.** Let `audit` and `crawl` read
+  a Performance export (pages with clicks and impressions) so findings on pages
+  that earn traffic rank first, and an orphan page with impressions reads as
+  more urgent than one without. No API access needed.
+- **P2 — Say in which version a rule's verdict last changed.** A per-rule
+  field (`explain`, JSON, the rules doc) would let a reader of a compare tell
+  a verdict fix from a change on the site. Decided against for 9.0; the
+  upgrading page lists the changes instead.
+- **P3 — Treat a redirect to the same site as part of the entry URL.**
+  `example.com` → `www.example.com` or `shop.example.co.uk` →
+  `example.co.uk` should count as one site. Needs the public suffix list to
+  tell a registrable domain from a shared suffix; wait for the sitemap URL
+  checks, which need the same thing.
+- **P3 — Root causes of layout shift from a performance trace.** If a
+  rendered layout-shift check cannot name the element that moved, read the
+  DevTools trace's layout-shift records (sources and their rectangles) instead.
+- **P3 — Record and replay desktop-app renders.** If renders are ever stored
+  for replay, the Electron app renders in its own window rather than through
+  the CLI's browser path, so it needs its own way to record them.
+- **P3 — A misplaced `<title>` can still be charged twice.** A title written
+  in `<body>` fails `htmlval-title-outside-head` and `content-meta-in-body`,
+  and one written in `<head>` after a break fails `htmlval-title-outside-head`
+  while `htmlval-invalid-head` warns. Canonicals, meta tags and share tags
+  were sorted out in 9.0 (`outsideHead()` in `src/rules/htmlval/head-source.ts`);
+  give the title the same treatment.
+- **P2 — `content-meta-in-body` fails valid RDFa `<meta property>` in `<body>`.**
+  HTML+RDFa allows `<meta property="…">` in the body, and wikis and blog
+  platforms write page-property and analytics metadata that way (for example
+  `property="mw:PageProp/notoc"`). The rule fails them at weight 8. Limit it
+  to the meta tags that only work in `<head>` (description, viewport, charset,
+  `http-equiv`), and decide `robots` with the calibration work: Google's robots
+  meta tag documentation says it honours robots meta tags in the body.
+
 ## From the GitHub-independent updates review (2026-11-19)
 
 8.1.0 ships the update core, `self update`, `skill install|update`, the daily

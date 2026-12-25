@@ -84,9 +84,10 @@ describe('orphanPagesRule', () => {
     expect(result.details?.inboundLinkCount).toBe(1);
   });
 
-  it('warns when a page hangs off a single inbound link', async () => {
+  it('passes a page with one linking page: links-weak-inbound owns that warning', async () => {
     const result = await orphanPagesRule.run(pageIn(DEEP));
-    expect(result.status).toBe('warn');
+    expect(result.status).toBe('pass');
+    expect(result.message).toContain('links-weak-inbound');
   });
 
   it('does not call the entry URL an orphan', async () => {

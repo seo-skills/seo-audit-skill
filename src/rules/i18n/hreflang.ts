@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
+import { isHreflangTag, withHeadBreakNote } from '../htmlval/head-source.js';
 import { isHreflangCode, isXDefault } from './language-tag.js';
 
 interface HreflangTag {
@@ -72,7 +73,7 @@ function findTranslationLinks(context: AuditContext): string[] {
   return [...found];
 }
 
-export const hreflangRule = defineRule({
+const check = defineRule({
   id: 'i18n-hreflang',
   name: 'Hreflang Tags',
   description: 'Checks for hreflang link elements for international targeting',
@@ -238,3 +239,6 @@ export const hreflangRule = defineRule({
     });
   },
 });
+
+/** A note when the tag is written after something that closed <head> early */
+export const hreflangRule = withHeadBreakNote(check, isHreflangTag, 'hreflang tag');

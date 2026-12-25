@@ -6,7 +6,17 @@ import { defineRule, pass, warn } from '../define-rule.js';
  *
  * With nosnippet, a result shows only its title and URL. With no text under
  * the title, searchers have little reason to pick it, so clicks drop.
+ *
+ * `max-snippet:0` does the same. `max-snippet:-1` means "no limit" (Google
+ * Search Central, "Robots meta tag, data-nosnippet, and X-Robots-Tag
+ * specifications"), so it allows the longest snippet and is not flagged.
  */
+/** The max-snippet value, if it forbids any snippet text: only zero does */
+function zeroSnippet(directives: string): string | null {
+  const match = directives.match(/max-snippet\s*:\s*(-?\d+)/);
+  return match && parseInt(match[1], 10) === 0 ? match[1] : null;
+}
+
 export const nosnippetRule = defineRule({
   id: 'core-nosnippet',
   name: 'Nosnippet Directive',
@@ -29,10 +39,10 @@ export const nosnippetRule = defineRule({
         issues.push('Meta robots contains "nosnippet"');
       }
 
-      // Check for max-snippet:0 which effectively blocks snippets
-      const maxSnippetMatch = content.match(/max-snippet\s*:\s*(-?\d+)/);
-      if (maxSnippetMatch && parseInt(maxSnippetMatch[1], 10) <= 0) {
-        issues.push(`Meta robots contains "max-snippet:${maxSnippetMatch[1]}" (blocks snippets)`);
+      // max-snippet:0 blocks snippets; -1 means no limit
+      const zero = zeroSnippet(content);
+      if (zero !== null) {
+        issues.push(`Meta robots contains "max-snippet:${zero}" (blocks snippets)`);
       }
     });
 
@@ -46,9 +56,9 @@ export const nosnippetRule = defineRule({
         issues.push('Meta googlebot contains "nosnippet"');
       }
 
-      const maxSnippetMatch = content.match(/max-snippet\s*:\s*(-?\d+)/);
-      if (maxSnippetMatch && parseInt(maxSnippetMatch[1], 10) <= 0) {
-        issues.push(`Meta googlebot contains "max-snippet:${maxSnippetMatch[1]}" (blocks snippets)`);
+      const zero = zeroSnippet(content);
+      if (zero !== null) {
+        issues.push(`Meta googlebot contains "max-snippet:${zero}" (blocks snippets)`);
       }
     });
 
@@ -62,9 +72,9 @@ export const nosnippetRule = defineRule({
         issues.push('X-Robots-Tag header contains "nosnippet"');
       }
 
-      const maxSnippetMatch = lowerTag.match(/max-snippet\s*:\s*(-?\d+)/);
-      if (maxSnippetMatch && parseInt(maxSnippetMatch[1], 10) <= 0) {
-        issues.push(`X-Robots-Tag header contains "max-snippet:${maxSnippetMatch[1]}" (blocks snippets)`);
+      const zero = zeroSnippet(lowerTag);
+      if (zero !== null) {
+        issues.push(`X-Robots-Tag header contains "max-snippet:${zero}" (blocks snippets)`);
       }
     }
 
@@ -76,7 +86,8 @@ export const nosnippetRule = defineRule({
           issues,
           directives,
           impact: 'The result shows no text summary under its title, which usually costs clicks',
-          recommendation: 'Remove nosnippet directive unless specifically needed for sensitive content (login, legal pages)',
+          recommendation:
+            'Remove nosnippet or max-snippet:0 unless the page must show no snippet; to allow any length, use max-snippet:-1',
         }
       );
     }

@@ -28,7 +28,7 @@ import { saveReport, createReport, saveAuditToDatabase, getAuditsDbPath } from '
 import { resolvePersistence, SAVE_DEPRECATION_NOTICE } from './persistence.js';
 import { assertRunnableConfig, externalLinksOptions } from './run-config.js';
 import { applyRuleOverrides } from '../rules/overrides.js';
-import { evaluateGate } from '../gate.js';
+import { describeSkippedGates, evaluateGate } from '../gate.js';
 
 /**
  * Output formats the audit command can render.
@@ -618,6 +618,8 @@ export async function runAudit(url: string, options: AuditOptions): Promise<void
     process.exitCode = result.gate.exitCode;
     // The last line says why a run failed, on stderr so stdout stays the
     // document. Without it a CI log shows exit 1 next to a passing score.
+    // A gated rule this run did not ask to read passes, but is named
+    for (const line of describeSkippedGates(result.gate)) console.error(chalk.yellow(line));
     if (result.gate.reason) {
       console.error(chalk.red(`Exit 1: ${result.gate.reason}`));
     }

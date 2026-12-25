@@ -11,6 +11,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runAudit, type AuditOptions } from './audit.js';
 import { AUDIT_SCHEMA_VERSION } from '../types.js';
+import { Auditor } from '../auditor.js';
+import { evaluateGate } from '../gate.js';
+import type { PlaywrightFetchResult } from '../crawler/playwright-fetcher.js';
 
 // No description, no canonical: two rules that fail deterministically.
 const PAGE = `<!doctype html><html lang="en"><head><title>Gate fixture page</title>
@@ -127,5 +130,42 @@ describe('CI gates', () => {
     });
     expect(exitCode).toBe(2);
     expect(JSON.parse(stdout).message).toContain('--categories leaves out');
+  });
+
+  describe('a reading the run did not ask for', () => {
+    it('the cwv-lcp example still exits 1: a render-only rule without a render is unevaluated', async () => {
+      const { stdout, stderr, exitCode } = await run('[rules.override]\n"cwv-lcp" = { fail_ci = true }\n', { failUnder: 0 });
+      expect(exitCode).toBe(1);
+      const gate = JSON.parse(stdout).gate;
+      expect(gate.unevaluated).toEqual([{ ruleId: 'cwv-lcp', reason: 'Needs a browser render: rerun with --render' }]);
+      expect(gate.skipped).toEqual([]);
+      expect(stderr).toContain('fail_ci rule cwv-lcp was not measured');
+    }, 30000);
+
+    it('fail_ci on perf-http2 without a render exits 0 and names the rule in gate.skipped and on stderr', async () => {
+      const { stdout, stderr, exitCode } = await run('[rules.override]\n"perf-http2" = { fail_ci = true }\n', { failUnder: 0 });
+      expect(exitCode).toBe(0);
+      const payload = JSON.parse(stdout);
+      expect(payload.gate.skipped).toEqual([{ ruleId: 'perf-http2', reason: 'This run did not render; add --render' }]);
+      expect(payload.gate.unevaluated).toEqual([]);
+      const http2 = payload.categoryResults
+        .flatMap((c: { results: Array<{ ruleId: string }> }) => c.results)
+        .find((r: { ruleId: string }) => r.ruleId === 'perf-http2');
+      expect(http2).toMatchObject({ status: 'not-measured', reason: 'not-requested' });
+      expect(stderr).toContain('fail_ci rule perf-http2 not evaluated: this run did not render; add --render');
+    }, 30000);
+
+    it('a requested render that failed leaves the perf-http2 gate unevaluated', async () => {
+      const failing = async (): Promise<PlaywrightFetchResult> => {
+        throw new Error('browser crashed');
+      };
+      const result = await new Auditor({ measureCwv: true, categories: ['perf'], browserFetcher: failing }).audit(url);
+      const http2 = result.categoryResults.flatMap((c) => c.results).find((r) => r.ruleId === 'perf-http2')!;
+      expect(http2).toMatchObject({ status: 'not-measured', reason: 'could-not-verify' });
+      const gate = evaluateGate(result, { failUnder: 0, overrides: { 'perf-http2': { fail_ci: true } } });
+      expect(gate.exitCode).toBe(1);
+      expect(gate.unevaluated.map((u) => u.ruleId)).toEqual(['perf-http2']);
+      expect(gate.skipped).toEqual([]);
+    }, 30000);
   });
 });

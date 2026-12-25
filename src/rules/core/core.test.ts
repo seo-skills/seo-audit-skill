@@ -12,6 +12,8 @@ import { canonicalMultipleRule } from './canonical-multiple.js';
 import { canonicalExternalRule } from './canonical-external.js';
 import { robotsDirectiveMismatchRule } from './robots-directive-mismatch.js';
 import { createTestContext } from '../test-context.js';
+import { canonicalLoopRule } from './canonical-loop.js';
+import { canonicalConflictingRule } from './canonical-conflicting.js';
 
 /**
  * Create a mock AuditContext for testing
@@ -77,6 +79,44 @@ describe('Core SEO Rules', () => {
     });
   });
 
+  describe('an HTML/Link header canonical conflict is scored once', () => {
+    const conflict = () =>
+      createContext('<html><head><link rel="canonical" href="https://example.com/page1"></head></html>', {
+        link: '<https://example.com/page2>; rel="canonical"',
+      });
+
+    it('core-canonical-conflicting fails it', async () => {
+      expect((await canonicalConflictingRule.run(conflict())).status).toBe('fail');
+      expect(canonicalConflictingRule.advisory).toBeFalsy();
+    });
+
+    it('a relative HTML canonical and an absolute header naming the same URL do not conflict', async () => {
+      const same = createContext(
+        '<html><head><link rel="canonical" href="/page1"></head></html>',
+        { link: '<https://example.com/page1>; rel="canonical"' },
+        'https://example.com/page1?ref=nav'
+      );
+      expect((await canonicalConflictingRule.run(same)).status).toBe('pass');
+      expect((await canonicalHeaderRule.run(same)).status).toBe('pass');
+    });
+
+    it('a relative header target is resolved against the page too', async () => {
+      const relative = (path: string) =>
+        createContext('<html><head><link rel="canonical" href="https://example.com/page1"></head></html>', {
+          link: `<${path}>; rel="canonical"`,
+        }, 'https://example.com/page1');
+      expect((await canonicalConflictingRule.run(relative('/page1'))).status).toBe('pass');
+      expect((await canonicalConflictingRule.run(relative('/page2'))).status).toBe('fail');
+    });
+
+    it('core-canonical-header only notes it, as an advisory warning', async () => {
+      expect(canonicalHeaderRule.advisory).toBe(true);
+      const result = await canonicalHeaderRule.run(conflict());
+      expect(result.status).toBe('warn');
+      expect(result.message).toContain('scored under core-canonical-conflicting');
+    });
+  });
+
   describe('nosnippetRule', () => {
     it('should pass when no nosnippet directive exists', async () => {
       const html = '<html><head><meta name="robots" content="index, follow"></head></html>';
@@ -108,6 +148,20 @@ describe('Core SEO Rules', () => {
       const result = await nosnippetRule.run(context);
       expect(result.status).toBe('warn');
       expect(result.message).toContain('blocks search snippets');
+    });
+
+    it('passes max-snippet:-1, which means no limit', async () => {
+      for (const [name, content] of [['robots', 'max-snippet:-1'], ['googlebot', 'index, max-snippet:-1']]) {
+        const html = `<html><head><meta name="${name}" content="${content}"></head></html>`;
+        expect((await nosnippetRule.run(createContext(html))).status).toBe('pass');
+      }
+      const header = createContext('<html></html>', { 'x-robots-tag': 'max-snippet:-1' });
+      expect((await nosnippetRule.run(header)).status).toBe('pass');
+    });
+
+    it('still warns on max-snippet:0 in the X-Robots-Tag header', async () => {
+      const result = await nosnippetRule.run(createContext('<html></html>', { 'x-robots-tag': 'max-snippet:0' }));
+      expect(result.status).toBe('warn');
     });
 
     it('should pass when max-snippet has positive value', async () => {
@@ -542,6 +596,28 @@ describe('Core SEO Rules', () => {
       expect(result.status).toBe('pass');
       expect(result.details?.external).toBe(false);
       expect(result.details?.canonicalUrl).toBe('https://example.com/blog/post');
+    });
+  });
+  describe('canonicalLoopRule (canonicalized page note)', () => {
+    it('is advisory, so it never moves the score', () => {
+      expect(canonicalLoopRule.advisory).toBe(true);
+    });
+
+    it('notes a page canonicalized to another URL as a warning, never a failure', async () => {
+      const html = '<html><head><link rel="canonical" href="https://example.com/other"></head></html>';
+      const result = await canonicalLoopRule.run(createContext(html, {}, 'https://example.com/page'));
+      expect(result.status).toBe('warn');
+      expect(result.message).toContain('canonicalized to another URL');
+      expect(result.message).not.toMatch(/loop/i);
+    });
+
+    it('passes a self-referencing canonical', async () => {
+      const html = '<html><head><link rel="canonical" href="https://example.com/page/"></head></html>';
+      expect((await canonicalLoopRule.run(createContext(html, {}, 'https://example.com/page'))).status).toBe('pass');
+    });
+
+    it('passes a page with no canonical', async () => {
+      expect((await canonicalLoopRule.run(createContext('<html><head></head></html>'))).status).toBe('pass');
     });
   });
 });

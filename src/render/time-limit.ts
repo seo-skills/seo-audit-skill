@@ -49,6 +49,16 @@ function seconds(ms: number): string {
   return `${Number((ms / 1000).toFixed(1))} s`;
 }
 
+/** Said on every render check when this machine has no browser to render with */
+export const NO_BROWSER_MESSAGE =
+  'No browser could start: install Chrome, Chromium or Edge, or run `npx playwright install chromium`';
+
+/** Whether an error is the browser not starting, rather than a page not rendering */
+export function isBrowserLaunchError(error: unknown): boolean {
+  const text = error instanceof Error ? error.message : String(error);
+  return /Executable doesn't exist|browserType\.launch|playwright install|Failed to launch/i.test(text);
+}
+
 /** Why a page has no render, as the report says it */
 export interface RenderProblem {
   /** `time-limit`: over the render limit. `load-timeout`: never finished loading. `failed`: anything else */
@@ -65,6 +75,7 @@ export interface RenderProblem {
 export function renderProblem(error: unknown, navigationTimeoutMs: number): RenderProblem {
   if (error instanceof RenderTimeLimitError) return { kind: 'time-limit', message: error.message };
   if (error instanceof RenderCrashError) return { kind: 'failed', message: error.message };
+  if (isBrowserLaunchError(error)) return { kind: 'failed', message: NO_BROWSER_MESSAGE };
   if (error instanceof Error && error.name === 'TimeoutError') {
     return { kind: 'load-timeout', message: `The page did not finish loading in the browser within ${seconds(navigationTimeoutMs)}` };
   }

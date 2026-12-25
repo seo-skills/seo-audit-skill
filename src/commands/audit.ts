@@ -22,6 +22,7 @@ import { selectsRuleSubset, RULE_FILTER_NOTICE } from '../config/validator.js';
 import { warnUnimplementedFlags } from './unimplemented-flags.js';
 import type { OutputConfig, SeomatorConfig } from '../config/schema.js';
 import type { AuditResult } from '../types.js';
+import { NO_BROWSER_MESSAGE } from '../render/time-limit.js';
 import { AuditAbortedError, classifyError } from '../errors.js';
 import { setUserAgent } from '../crawler/user-agent.js';
 import { stripUserinfo } from '../crawler/url-filter.js';
@@ -327,6 +328,9 @@ export function crawlWarnings(result: AuditResult, minCoverage: number): string[
     warnings.push(MEMORY_STOP_NOTICE);
   }
   const coverage = result.coverage;
+  if (coverage?.notRenderedSample?.some((page) => page.problem === NO_BROWSER_MESSAGE)) {
+    warnings.push(`${NO_BROWSER_MESSAGE}. Everything that needs a render is not measured.`);
+  }
   if (coverage?.sitemapNotChecked) {
     const asked = (coverage.sitemapChecked ?? 0) + coverage.sitemapNotChecked;
     warnings.push(

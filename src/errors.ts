@@ -8,6 +8,7 @@
  * the hint says what to do about it.
  */
 
+import { isBrowserLaunchError } from './render/time-limit.js';
 import { findPrivateAddressError } from './net/fetch.js';
 import { hasUserinfo, redactUserinfo } from './crawler/url-filter.js';
 
@@ -193,7 +194,7 @@ export function classifyError(error: unknown): AuditError {
   if (/TimeoutError|timed out|timeout|ETIMEDOUT|UND_ERR_CONNECT_TIMEOUT|UND_ERR_HEADERS_TIMEOUT/i.test(text)) {
     return new AuditError('timeout', `The site did not respond in time: ${message}`, { cause: error });
   }
-  if (/Executable doesn't exist|browserType\.launch|playwright install|Failed to launch/i.test(text)) {
+  if (isBrowserLaunchError(text)) {
     return new AuditError('playwright-missing', `The browser could not be started: ${message}`, { cause: error });
   }
   return new AuditError('unknown', message, { cause: error });

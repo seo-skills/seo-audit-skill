@@ -301,6 +301,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`--render` without a browser says so.** Every render check read "The browser
+  render failed for this page", with nothing about why. It now names what to
+  install, and the run warns once (on stderr and in the JSON's `warnings`).
 - **A missing or outdated SQLite module says what to do.** After a Node.js
   upgrade, or an install where npm skipped install scripts, `report`, `compare`
   and the other history commands ended in a stack trace, and `self doctor` passed

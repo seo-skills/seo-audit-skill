@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import type { AuditContext, AuditCoverage, AuditResult } from '../types.js';
 import { coverageLine } from '../reporters/coverage-line.js';
 import { parityInputs } from '../rules/mobile/utils/parity.js';
+import { crawlWarnings } from '../commands/audit.js';
 import {
   DEFAULT_RENDER_TIMEOUT_MS,
+  NO_BROWSER_MESSAGE,
   RenderCrashError,
   RenderTimeLimitError,
   renderCoverage,
@@ -48,6 +50,21 @@ describe('renderProblem', () => {
       kind: 'failed',
       message: 'The browser render failed for this page',
     });
+  });
+});
+
+describe('a machine without a browser', () => {
+  const missing = new Error("browserType.launch: Executable doesn't exist at /x/chrome-headless-shell\nplease run: npx playwright install");
+
+  it('is told what to install, not that one page failed', () => {
+    expect(renderProblem(missing, 30_000)).toEqual({ kind: 'failed', message: NO_BROWSER_MESSAGE });
+    expect(NO_BROWSER_MESSAGE).toContain('npx playwright install chromium');
+  });
+
+  it('is warned about once for the run', () => {
+    const contexts = ['a', 'b'].map((p) => page(`https://a.test/${p}`, { renderProblem: renderProblem(missing, 30_000) }));
+    const warnings = crawlWarnings({ coverage: renderCoverage(contexts) } as AuditResult, 0);
+    expect(warnings).toEqual([`${NO_BROWSER_MESSAGE}. Everything that needs a render is not measured.`]);
   });
 });
 

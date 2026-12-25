@@ -686,6 +686,8 @@ With a URL, prints the page's stored HTML to stdout, exactly as stored. Without 
 | `-o`, `--output <path>` | | Write to a file. |
 | `-j`, `--json` | `false` | The page with its hash and sizes, or the list, as JSON. |
 
+`seomator pages [target]` lists an audit's pages or writes them as CSV. See the [README](../README.md#seomator-pages-target).
+
 `seomator diff <url> [before] [after]` compares a page between two audits. See the [README](../README.md#seomator-diff-url-before-after).
 
 ### `seomator db restore`
@@ -708,6 +710,7 @@ The package root (`@seomator/seo-audit`) exports these storage functions and typ
 | `diffStoredPages`, `listPageVersions`, `readStoredPage` | `(db, { url, auditId, against?, document?, view?, raw?, context?, maxRows? }) => StoredPageDiff`: what `seomator diff --json` prints. The audits that have a page, newest first. One page's HTML, its address matched with or without a last slash. |
 | `diffPages` | `(before: string, after: string, { view?, raw?, context?, maxRows? }) => PageDiff`, for any two HTML strings. |
 | `compareChanges`, `compareChangedPages`, `comparePage` | Two audits page by page, from `src/dashboard/comparison.ts`: the one read behind `compare`, the dashboard and the desktop app. See [Comparing two audits](#comparing-two-audits). |
+| `listAuditPages`, `getPagesOverview`, `getPageDetail`, `pagesCsv` | `(db, auditId, query)`: the page list behind `seomator pages`, the dashboard and the desktop app, from `src/dashboard/pages.ts`. `query` is `{ filters?, view?, search?, columns?, sort?, limit?, offset? }`; `PAGE_FIELDS` and `PAGE_VIEWS` list what it accepts, and a bad one throws `PageQueryError`. `getPageDetail(db, auditId, url)` is one page in full. |
 | `AuditRunOptions`, `AuditSource` | Types for `run_json` and `source`. |
 
 ### Reading pages

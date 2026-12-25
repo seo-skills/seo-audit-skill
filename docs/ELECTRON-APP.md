@@ -336,9 +336,13 @@ store.setRunState ◄── 'audit:state' (the whole RunState) ◄─ session.su
   `src/dashboard/queries.ts` that the web API calls. `db:export-audit` is the
   one place the hosts differ on purpose: the browser downloads a file, the
   desktop app opens a save dialog.
-- **Page HTML.** `db:html-status`, `db:page-html` and `db:page-diff`
-  (`electron/main/html-bridge.ts`; `getHtmlStatus`, `getPageHtml` and `diffPage`
-  in the preload) answer with the same objects as the web API's
+- **Pages.** `db:list-pages`, `db:pages-overview` and `db:page-detail`
+  (`electron/main/pages-bridge.ts`) answer with the same objects as the web API's
+  `/api/audits/:id/pages` routes. `db:export-pages` asks where to save, then
+  writes the same CSV the browser downloads.
+- **Page HTML.** `db:html-status`, `db:page-html`, `db:page-lines` and
+  `db:page-diff` (`electron/main/html-bridge.ts`; `getHtmlStatus`, `getPageHtml`,
+  `getPageLines` and `diffPage` in the preload) answer with the same objects as the web API's
   `/api/audits/:id/html` routes.
 - **A window opened mid-run** asks for the current state on mount
   (`audit:get-state`), so it shows the run rather than an empty form.

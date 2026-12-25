@@ -394,6 +394,35 @@ ids, tokens, timestamps, generated class names) is left out, and the last lines
 say how many such differences there were. `--rendered` compares the
 browser-rendered DOM of audits run with `--render`.
 
+### `seomator pages [target]`
+
+List the pages of a stored audit, filtered and sorted, or export them as CSV.
+`target` is an audit id, or a site for its latest audit.
+
+```bash
+seomator pages example.com                                  # the latest audit's pages
+seomator pages example.com --view non-indexable             # a ready-made filter
+seomator pages example.com --filter "word_count<300" --filter status=200 --sort=-inlinks
+seomator pages example.com --filter issue=core-title-present   # pages a check fails or warns on
+seomator pages example.com --columns url,status,title,lcp_ms --format csv -o pages.csv
+seomator pages example.com --format csv --delimiter semicolon -o sayfalar.csv   # Excel in Turkish
+seomator pages --list-fields                                # every column, filter and view
+```
+
+A filter is a field, a comparison (`=`, `!=`, `<`, `<=`, `>`, `>=`, `~` for
+"contains", `!~`, `:empty`, `:set`) and a value; several values are separated by
+commas. Quote filters with `<` or `>`, which the shell reads otherwise. All
+filters must match. The table shows 50 pages unless `--limit` says more; CSV and
+JSON have them all. The dashboard's page list runs the same query and gives the
+same file.
+
+The CSV is UTF-8 with a byte order mark, so Excel reads it as it is. A text that
+a spreadsheet would run as a formula (it starts with `=`, `+`, `-` or `@`) gets a
+`'` in front.
+
+An audit stored by 8.1.0 or earlier has no list of pages: the command says so
+and exits 2.
+
 ### `seomator db`
 
 Database management.

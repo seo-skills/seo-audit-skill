@@ -9,6 +9,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **A list of every page of an audit**, in the dashboard, the desktop app and
+  the new `seomator pages [audit id or site]`. Filter by any stored fact or
+  number, or by the pages a check fails or warns on; start from a ready-made
+  view (non-indexable, redirects, not in sitemap, thin content, duplicate titles
+  and more); choose the columns; sort by any of them. **Export**, or `--format
+  csv`, writes every matching page: UTF-8 that Excel reads as it is, with commas,
+  semicolons or tabs, and no text a spreadsheet would run as a formula. The
+  filters are in the address, and each issue in a crawl's report links to its
+  pages. New routes: `/api/page-fields`, `/api/audits/:id/pages`,
+  `pages/overview`, `pages.csv` and `page`.
+- **One page in full**: its status, redirects, indexability, robots.txt and
+  sitemap state, every number beside its limit, every issue, and the same page
+  in the site's other audits. What an audit did not store is said.
+- **Stored HTML and page changes, side by side.** Read a page's stored HTML or
+  its text, with a search, and put it beside any other crawl of the page:
+  changed words marked, unchanged lines folded, build noise left out with its
+  count and a way to show it. In the dashboard and the desktop app, from a page
+  or a comparison. New route: `/api/audits/:id/html/lines`; `html/diff` takes
+  `from` and `rows`, and its hunks have `from`.
 - **`compare` goes page by page, for any two audits.** `seomator compare
   --from <id> --to <id>`, or the **Before** and **After** menus in the dashboard
   and the desktop app. It lists each page whose title, description, H1,

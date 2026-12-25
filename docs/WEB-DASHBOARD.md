@@ -82,6 +82,39 @@ seomator serve --audit https://example.com
 categories, the source `dashboard` and the engine version. The audit also shows
 up in **History** and in `seomator compare <domain>`.
 
+## Browse the pages of an audit
+
+1. Open an audit and click **Pages**. The list has every URL the crawl requested.
+2. Pick a ready-made view, such as **Non-indexable**, **Redirects**, **Not in
+   sitemap**, **Thin content** or **Duplicate titles**. Each button counts its
+   pages; a view with none is left out.
+3. Narrow it with **Add filter**: any number or fact stored about a page, or the
+   pages a check fails or warns on. Filters add up. **Columns** picks what the
+   table shows, and a click on a column's name sorts by it.
+4. **Export** saves every page the filters keep, not only the ones on screen,
+   with the columns chosen, as CSV or tab-separated text. **CSV for Excel in
+   Turkish** separates with semicolons and writes a decimal comma.
+
+The view, filters, columns and order are in the address, so a link opens the
+same list. In a crawl's report, **The N pages it is on** under a fix and **Every
+page with this issue** in the full report open the list filtered to that check.
+
+**Read one page.** Click a row. The page shows its status and redirects, its
+indexability and why, robots.txt and the sitemap, title, description, H1 and
+canonical; the issues found on it; every number measured, beside the limit the
+check uses; and the same page in the site's other audits. Pages that link to it
+are counted, not listed: which ones they are is not stored.
+
+**Read its HTML.** **Stored HTML** shows the source or the text a visitor reads,
+as served or as rendered, with a search. **Against another crawl** puts it beside
+the version of the crawl before, or any crawl under **Compare with**: changed
+words are marked, unchanged lines are folded, and a line says how many
+differences were left out as build noise, with **Show everything** to see them.
+The same view is on each page of a comparison.
+
+An audit stored by 8.1.0 or earlier has no list of pages. Its pages still open
+from a link, with what the checks said and a note of what is missing.
+
 ## Compare two runs of a site
 
 1. Audit the same site at least twice. Audits from the dashboard and from the
@@ -425,7 +458,9 @@ The server sends no CORS headers.
 
 - Any path outside `/api` is a file from `dist/web`.
 - A path with no file extension that matches no file returns `index.html`. The
-  UI's own paths are `/`, `/run`, `/audits/<auditId>`, `/compare/<auditId>` and
+  UI's own paths are `/`, `/run`, `/audits/<auditId>`, `/audits/<auditId>/pages`,
+  `/audits/<auditId>/page?url=<page>` (and `/page/html`, `/page/diff`),
+  `/compare/<auditId>`,
   `/compare/<auditId>/<baselineAuditId>` and
   `/compare/<auditId>/<baselineAuditId>/page?url=<page>`.
 - A missing file with an extension, a `..` segment, an encoded separator (`%2e`,
@@ -449,9 +484,15 @@ id.
 | `GET` | `/api/audits/:id/rules/:ruleId/pages` | `limit` (1 to 200, default 100), `offset` (0 to 1000000, default 0) | `200` `{ total, pages: [{ pageUrl, status, score, message, notMeasured }] }` |
 | `GET` | `/api/audits/:id/export` | `format`: `html` (default), `markdown`, `json`, `llm` | `200` file download |
 | `GET` | `/api/audits/:id/compare` | `against`: an audit id (optional) | `200` [comparison](#comparison) |
+| `GET` | `/api/page-fields` | | `200` `{ fields, views }`: every column of the page list and every ready-made view |
+| `GET` | `/api/audits/:id/pages` | `filter` (repeat it), `view`, `search`, `columns` (comma-separated), `sort` (`-field` for the largest first), `limit` (1 to 1000, default 100), `offset` | `200` [page list](#page-list) |
+| `GET` | `/api/audits/:id/pages/overview` | | `200` `{ audit, stored, notice, total, views, rules, fields }`: pages per view, the checks to filter by, the fields with values |
+| `GET` | `/api/audits/:id/pages.csv` | those of `/pages` except `limit` and `offset`; `delimiter`: `comma` (default), `semicolon` or `tab` | `200` file download, every matching page |
+| `GET` | `/api/audits/:id/page` | `url` (required) | `200` [one page](#one-page) |
 | `GET` | `/api/audits/:id/html` | `url`: a page (optional); `document` | `200` `{ auditId, state, pages, renderedPages, rawBytes, storedBytes, removedReason, message }`; with `url` also `versions` |
 | `GET` | `/api/audits/:id/html/page` | `url` (required); `document`: `source` (default) or `rendered` | `200` `{ auditId, url, kind, html, hash, rawBytes, storedBytes }` |
-| `GET` | `/api/audits/:id/html/diff` | `url` (required); `against`: an audit id; `view`: `text` (default) or `html`; `raw`: `1`; `document`; `context` (0 to 100000, default 3); `maxRows` (0 to 1000000, default 5000; 0 for all) | `200` [page diff](#page-diff) |
+| `GET` | `/api/audits/:id/html/lines` | `url` (required); `view`; `document`; `search`; `from`; `count` (1 to 5000, default 1000) | `200` `{ auditId, url, kind, hash, rawBytes, storedBytes, view, total, from, lines }`, or `{ unavailable }` with the reason |
+| `GET` | `/api/audits/:id/html/diff` | `url` (required); `against`: an audit id; `view`: `text` (default) or `html`; `raw`: `1`; `document`; `context` (0 to 100000, default 3); `maxRows` (0 to 1000000, default 5000; 0 for all); `from` and `rows`: only that slice of unchanged lines, to unfold a gap | `200` [page diff](#page-diff) |
 | `GET` | `/api/audits/:id/compare/changes` | `against` (optional), `urls`: sitemap URLs listed (0 to 50000, default 100) | `200` [changes](#changes) |
 | `GET` | `/api/audits/:id/compare/pages` | `against`, `kind` (comma-separated), `rule`, `issue`, `search`, `unchanged` (`1` for every page), `limit` (1 to 200, default 100), `offset` | `200` `{ total, pages }`, see [Changes](#changes) |
 | `GET` | `/api/audits/:id/compare/page` | `url` (required), `against` | `200` one page in full |
@@ -483,6 +524,8 @@ Route details:
 - `GET /api/audits/:id/compare`: without `against`, the baseline is the most
   recent completed audit of the same domain that started earlier. `404
   not-found` when there is none.
+- `GET /api/audits/:id/pages` and `pages.csv`: a filter, view, column or order
+  that does not exist is `400 invalid-option`, with the closest names in `hint`.
 - `GET /api/audits/:id/html`: `state` is `stored`, `partial`, `removed` or
   `not-stored`; `message` says in a sentence what is missing and why. `versions`
   lists the audits that have the page, newest first, as `{ auditId, startedAt,
@@ -650,6 +693,28 @@ and `issues` (`[{ ruleId, change, before, after }]`). A `kind` is one of `gone`,
 `resolved`, `gone`, `not-seen`, `not-measured-now`, `measured-now`, `worse`,
 `lighter`, `stayed`.
 
+### Page list
+
+`GET /api/audits/:id/pages`, `seomator pages --format json` and the desktop app's
+`db:list-pages` run one query. The answer has `total` (every match), `columns`
+and `rows`: one object per page, by column name, always with `url`. `stored` is
+false, and `notice` says why, for an audit that kept no list of pages.
+
+`filter` is written as in [`seomator pages`](../README.md#seomator-pages-target):
+`word_count<300`, `title~price`, `title:empty`, `status=4xx,5xx`,
+`issue=<rule id>` (also `fail`, `warn` and `not_measured`). Text is compared
+without case or accents. A page with no value for a field matches only `:empty`.
+
+### One page
+
+`GET /api/audits/:id/page` has `page` (its stored row, or `null` with a
+`notice`), `numbers` (`[{ name, label, unit, value, limit, past }]`), `issues`,
+`ruleMetadata`, `passed` (`{ count, unknown }`), `linkScore`, `robots`,
+`sitemap`, `html` and `history` (the site's last 20 completed audits). Passed
+checks are stored as a count per check, so `unknown` counts those that passed on
+some pages and did not run on others. `limit` is the check's own default; a limit
+set in `seomator.toml` is not read, but `past` follows what the check said.
+
 ### Page diff
 
 `GET /api/audits/:id/html/diff`, `seomator diff --json` and the desktop app's
@@ -665,7 +730,7 @@ and `issues` (`[{ ruleId, change, before, after }]`). A `kind` is one of `gone`,
 | `diff.changed` | Something other than noise changed |
 | `diff.summary` | `{ added, removed, changed, unchanged }`, in lines |
 | `diff.noise` | `{ hidden, kinds, samples }`: lines that differ only by what a build or a request changes, their number by kind, and up to ten examples |
-| `diff.hunks` | `[{ skipped, rows }]`: `skipped` is the number of unchanged lines folded away before the hunk |
+| `diff.hunks` | `[{ skipped, from, rows }]`: `skipped` is the number of unchanged lines folded away before the hunk, `from` the place of its first row, to ask for the folded ones |
 | `diff.hunks[].rows` | `{ type, before?, after?, noise? }`, `type` being `same`, `changed`, `added` or `removed`. A side is `{ line, text, tag?, parts?, clipped? }`; `parts` cuts a changed line into `{ text, changed, noise? }`. |
 | `diff.skippedAfter`, `diff.omittedRows` | Unchanged lines after the last hunk; rows past `maxRows` |
 | `diff.granularity`, `diff.notice` | `block` when part of the page changed too much to compare line by line; a sentence for the reader, or `null` |

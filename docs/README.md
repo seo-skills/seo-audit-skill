@@ -78,6 +78,7 @@ seomator audit https://example.com             # audit one page
 seomator audit https://example.com --format llm            # compact output for AI agents
 seomator audit https://example.com --crawl -m 20           # crawl up to 20 pages
 seomator compare example.com                   # diff the two latest stored audits
+seomator pages example.com --view non-indexable            # list, filter or export the pages of an audit
 seomator serve                                 # local dashboard on 127.0.0.1:7360
 seomator init -y                               # write a seomator.toml with defaults
 ```

@@ -344,7 +344,17 @@ Rules are diffed by ID, so a rule that broke and a different one that was fixed
 are reported separately rather than cancelling out in a count.
 
 A regression says how many pages it affects (`affectedPages`), not which. To name
-them (up to five), read the newer audit, `current.auditId` in the diff:
+them all, use `current.auditId` in the diff (audits stored after 8.1.0):
+
+```bash
+seomator pages <auditId> --filter issue=core-title-present --columns url,status,title --format json
+```
+
+`--view` has ready-made filters (`non-indexable`, `thin`, `duplicate-title`, …) and
+`--filter` takes conditions such as `"word_count<300"`; `seomator pages
+--list-fields` lists both.
+
+For what the check said on up to five of them, read the newer audit, `current.auditId` in the diff:
 
 ```bash
 seomator report <auditId> --format json | jq '.result.categoryResults[].results[] | select(.ruleId == "core-title-present") | {message, affectedPages, pages: [.samplePages[] | select(.status != "pass") | .pageUrl]}'
@@ -363,6 +373,7 @@ seomator explain <rule-id> # What a rule checks, its weight, the fix and overrid
 seomator report --list     # List stored audits with their IDs
 seomator report <auditId>  # One stored audit: score and counts per category
 seomator compare <domain>  # Diff the two most recent saved audits
+seomator pages <domain>    # Pages of the latest audit, filtered; --format csv exports them
 seomator db stats          # Show database statistics
 ```
 

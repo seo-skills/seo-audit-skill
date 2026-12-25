@@ -23,6 +23,9 @@ interface HeadingSkip {
  *
  * Valid: H1 → H2 → H3 → H2 → H3
  * Invalid: H1 → H3 (skipped H2)
+ *
+ * The first heading may be any level: a menu or a banner often comes before
+ * the H1, and a missing H1 is core-h1-present's finding.
  */
 export const headingOrderRule = defineRule({
   id: 'a11y-heading-order',
@@ -45,10 +48,9 @@ export const headingOrderRule = defineRule({
       headings.push({ level, text });
     });
 
+    // A page without headings is core-h1-present's finding
     if (headings.length === 0) {
-      return warn('a11y-heading-order', 'No headings found on page', {
-        recommendation: 'Add heading structure for accessibility and SEO',
-      });
+      return pass('a11y-heading-order', 'No headings on the page, so no level is skipped', { totalHeadings: 0 });
     }
 
     // Check for skipped levels
@@ -76,10 +78,7 @@ export const headingOrderRule = defineRule({
       previousLevel = level;
     }
 
-    // Check if first heading is not H1
-    const firstHeadingNotH1 = headings.length > 0 && headings[0].level !== 1;
-
-    if (skips.length === 0 && !firstHeadingNotH1) {
+    if (skips.length === 0) {
       return pass('a11y-heading-order', 'Heading hierarchy is correct', {
         totalHeadings: headings.length,
         levels: [...new Set(headings.map((h) => `H${h.level}`))].join(', '),
@@ -88,15 +87,11 @@ export const headingOrderRule = defineRule({
 
     const issues: string[] = [];
 
-    if (firstHeadingNotH1) {
-      issues.push(`First heading is H${headings[0].level}, should be H1`);
-    }
-
     for (const skip of skips) {
       issues.push(`H${skip.from} → H${skip.to} (skipped H${skip.from + 1}): "${skip.text}"`);
     }
 
-    if (skips.length > 3 || (skips.length > 0 && firstHeadingNotH1)) {
+    if (skips.length > 3) {
       return fail('a11y-heading-order', `Found ${issues.length} heading hierarchy issue(s)`, {
         issues: issues.slice(0, 10),
         totalHeadings: headings.length,

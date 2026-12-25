@@ -3,7 +3,7 @@ import { defineRule, pass, warn } from '../define-rule.js';
 
 /** Compare on words only: case, punctuation and spacing are not meaningful */
 function words(text: string): string {
-  return text.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  return text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 }
 
 /**
@@ -26,7 +26,11 @@ export const labelNameMismatchRule = defineRule({
 
     $('button[aria-label], a[href][aria-label], [role="button"][aria-label]').each((_, el) => {
       const $el = $(el);
-      const visible = $el.text().trim();
+      // What the reader sees: a <noscript> image fallback and an icon's
+      // aria-hidden or visually hidden text are not on the button
+      const $seen = $el.clone();
+      $seen.find('noscript, script, style, svg, [aria-hidden="true"], [hidden]').remove();
+      const visible = $seen.text().replace(/\s+/g, ' ').trim();
       const accessible = $el.attr('aria-label')?.trim();
       if (!visible || !accessible) return;
 
@@ -36,7 +40,7 @@ export const labelNameMismatchRule = defineRule({
 
       // The name may add context ("Search products" for "Search"), so it only
       // has to contain the visible text, not equal it.
-      if (accessibleWords.includes(visibleWords)) return;
+      if (` ${accessibleWords} `.includes(` ${visibleWords} `)) return;
 
       mismatched.push({
         tag: ((el as { tagName?: string }).tagName ?? '?').toLowerCase(),

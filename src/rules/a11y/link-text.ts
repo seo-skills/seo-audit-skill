@@ -49,9 +49,10 @@ const MIN_LINK_LENGTH = 2;
  *
  * Problematic patterns:
  * - "Click here", "Read more", "Learn more" without context
- * - Single characters or very short text
  * - URLs as link text
- * - Duplicate link text pointing to different destinations
+ *
+ * The same text on links to different pages is a11y-identical-links-purpose's
+ * finding, and a link without any name is a11y-aria-labels'.
  */
 export const linkTextRule = defineRule({
   id: 'a11y-link-text',
@@ -59,11 +60,12 @@ export const linkTextRule = defineRule({
   description: 'Checks that link wording tells the reader where the link goes',
   category: 'a11y',
   weight: 8,
+  // links-anchor-text scores the same generic words
+  advisory: true,
   run: (context: AuditContext) => {
     const { $ } = context;
 
     const genericLinks: GenericLink[] = [];
-    const linkTextMap = new Map<string, string[]>(); // text -> hrefs
     let totalLinks = 0;
 
     $('a[href]').each((_, el) => {
@@ -78,17 +80,9 @@ export const linkTextRule = defineRule({
 
       totalLinks++;
 
-      // Check for empty or very short text
+      // A link with no name at all is a11y-aria-labels' finding, and a page
+      // number ("2") or "X" for the network is as short as it should be
       if (text.length < MIN_LINK_LENGTH) {
-        // Check if it has aria-label
-        const ariaLabel = $el.attr('aria-label')?.trim();
-        if (!ariaLabel) {
-          genericLinks.push({
-            text: text || '(empty)',
-            href: href.slice(0, 50),
-            issue: 'Link text too short or empty',
-          });
-        }
         return;
       }
 
@@ -117,23 +111,9 @@ export const linkTextRule = defineRule({
         });
       }
 
-      // Track for duplicate detection
-      const normalizedText = text.toLowerCase();
-      const existing = linkTextMap.get(normalizedText) || [];
-      existing.push(href);
-      linkTextMap.set(normalizedText, existing);
     });
 
-    // Check for duplicate link text with different destinations
-    const duplicates: Array<{ text: string; count: number }> = [];
-    for (const [text, hrefs] of linkTextMap) {
-      const uniqueHrefs = new Set(hrefs.map((h) => normalizeHref(h)));
-      if (uniqueHrefs.size > 1 && hrefs.length > 1) {
-        duplicates.push({ text, count: hrefs.length });
-      }
-    }
-
-    if (genericLinks.length === 0 && duplicates.length === 0) {
+    if (genericLinks.length === 0) {
       return pass('a11y-link-text', 'All links have descriptive text', {
         totalLinks,
       });
@@ -145,19 +125,14 @@ export const linkTextRule = defineRule({
       issues.push(`"${link.text}" - ${link.issue}`);
     }
 
-    for (const dup of duplicates.slice(0, 3)) {
-      issues.push(`"${dup.text}" used ${dup.count} times for different destinations`);
-    }
+    const totalIssues = genericLinks.length;
 
-    const totalIssues = genericLinks.length + duplicates.length;
-
-    if (totalIssues > 5 || genericLinks.length > 3) {
+    if (totalIssues > 3) {
       return fail(
         'a11y-link-text',
         `Found ${totalIssues} link text accessibility issue(s)`,
         {
           genericLinks: genericLinks.slice(0, 10),
-          duplicates: duplicates.slice(0, 5),
           totalLinks,
           issues,
         }
@@ -169,7 +144,6 @@ export const linkTextRule = defineRule({
       `Found ${totalIssues} link text accessibility issue(s)`,
       {
         genericLinks,
-        duplicates,
         totalLinks,
         issues,
       }
@@ -219,16 +193,4 @@ function getAccessibleText(
   }
 
   return text;
-}
-
-/**
- * Normalize href for comparison (remove trailing slash, query params)
- */
-function normalizeHref(href: string): string {
-  try {
-    const url = new URL(href, 'http://example.com');
-    return url.pathname.replace(/\/$/, '');
-  } catch {
-    return href.replace(/\/$/, '');
-  }
 }

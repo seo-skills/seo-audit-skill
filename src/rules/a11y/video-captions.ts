@@ -1,5 +1,5 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn, fail } from '../define-rule.js';
+import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
 
 interface VideoIssue {
   /** Video identifier */
@@ -37,12 +37,22 @@ export const videoCaptionsRule = defineRule({
 
     const issues: VideoIssue[] = [];
     const validVideos: string[] = [];
+    let silentVideos = 0;
+    let embeds = 0;
 
     // Check HTML5 video elements
     $('video').each((index, el) => {
       const $video = $(el);
       const videoId = $video.attr('id') || `video-${index + 1}`;
       const src = $video.attr('src') || $video.find('source').first().attr('src') || 'unknown';
+
+      // A muted clip that plays by itself has no sound to caption, and a
+      // visitor without controls cannot turn any on (WCAG 2.2 SC 1.2.2 asks
+      // for captions on the audio of a video)
+      if ($video.attr('muted') !== undefined && $video.attr('controls') === undefined) {
+        silentVideos++;
+        return;
+      }
 
       // Check for track elements
       const $tracks = $video.find('track');
@@ -95,54 +105,9 @@ export const videoCaptionsRule = defineRule({
         return;
       }
 
-      const videoId = $iframe.attr('id') || $iframe.attr('title') || `embed-${index + 1}`;
-
-      // YouTube: check for cc_load_policy parameter
-      if (isYouTube) {
-        if (src.includes('cc_load_policy=1')) {
-          validVideos.push(`YouTube: ${videoId}`);
-          return;
-        }
-
-        // Check for nearby transcript
-        const $parent = $iframe.parent();
-        if (
-          $parent.find('a[href*="transcript"]').length > 0 ||
-          $parent.text().toLowerCase().includes('transcript')
-        ) {
-          validVideos.push(`YouTube: ${videoId}`);
-          return;
-        }
-
-        issues.push({
-          video: `YouTube: ${videoId}`,
-          issue: 'YouTube embed without cc_load_policy=1 parameter',
-          src: src.slice(0, 60),
-        });
-        return;
-      }
-
-      // Vimeo: check for texttrack parameter
-      if (isVimeo) {
-        if (src.includes('texttrack=')) {
-          validVideos.push(`Vimeo: ${videoId}`);
-          return;
-        }
-
-        issues.push({
-          video: `Vimeo: ${videoId}`,
-          issue: 'Vimeo embed - verify captions are enabled in video settings',
-          src: src.slice(0, 60),
-        });
-        return;
-      }
-
-      // Other video embeds
-      issues.push({
-        video: videoId,
-        issue: 'Video embed without detectable captions',
-        src: src.slice(0, 60),
-      });
+      // Whether an embed has captions is set on the video platform; YouTube
+      // also makes its own. The page's HTML cannot tell.
+      embeds++;
     });
 
     // Check for audio elements (transcripts needed)
@@ -166,8 +131,18 @@ export const videoCaptionsRule = defineRule({
 
     const totalMedia = issues.length + validVideos.length;
 
+    if (totalMedia === 0 && embeds > 0) {
+      return notMeasured(
+        'a11y-video-captions',
+        `${embeds} embedded player(s): whether the videos have captions is set on the video platform`,
+        { embeds, silentVideos },
+        'could-not-verify'
+      );
+    }
+
     if (totalMedia === 0) {
-      return pass('a11y-video-captions', 'No video or audio elements found on page', {
+      return pass('a11y-video-captions', silentVideos > 0 ? `${silentVideos} muted video(s) have no sound to caption` : 'No video or audio elements found on page', {
+        silentVideos,
         note: 'If adding video content, include captions or transcripts',
       });
     }

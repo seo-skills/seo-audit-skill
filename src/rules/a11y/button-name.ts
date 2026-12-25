@@ -35,8 +35,15 @@ export function hasName($: CheerioAPI, el: Element): boolean {
   if (node.attr('aria-labelledby')?.trim()) return true;
   if (node.attr('title')?.trim()) return true;
   if (node.text().replace(/\s+/g, ' ').trim()) return true;
-  const alt = node.find('img[alt]').toArray().some((img) => !!$(img).attr('alt')?.trim());
-  return alt;
+  return namedByChild($, el);
+}
+
+/** An icon inside may carry the name: `<img alt>`, or `<svg role="img" aria-label>` */
+export function namedByChild($: CheerioAPI, el: Element): boolean {
+  return $(el)
+    .find('img[alt], [aria-label]')
+    .toArray()
+    .some((child) => $(child).closest('[aria-hidden="true"]').length === 0 && !!($(child).attr('aria-label') || $(child).attr('alt'))?.trim());
 }
 
 /**
@@ -57,7 +64,7 @@ export const buttonNameRule = defineRule({
 
     $('button, [role="button"], input[type="button"], input[type="submit"], input[type="reset"]').each(
       (_, el) => {
-        if (hasName($, el)) return;
+        if (hasName($, el) || $(el).closest('[aria-hidden="true"], [hidden]').length > 0) return;
         if (unnamed.length >= 8) return;
         const node = $(el);
         unnamed.push(node.attr('id') || node.attr('class') || node.prop('tagName')?.toString() || 'button');

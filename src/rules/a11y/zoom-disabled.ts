@@ -23,7 +23,7 @@ export const zoomDisabledRule = defineRule({
   run: (context: AuditContext) => {
     const { $ } = context;
 
-    const viewport = $('meta[name="viewport"]');
+    const viewport = $('meta[name="viewport" i]');
 
     if (viewport.length === 0) {
       return pass('a11y-zoom-disabled', 'No viewport meta tag found', {

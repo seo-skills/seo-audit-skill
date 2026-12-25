@@ -27,20 +27,16 @@ describe('a11y-touch-targets CSS heuristics (ISSUE-013)', () => {
       '.background{height:10px}',
     ].join('');
     const result = await touchTargetsRule.run(withCss(css));
-    expect(result.status).toBe('pass');
+    expect(result.status).toBe('not-measured');
+    expect(result.reason).toBe('needs-render');
   });
 
-  it('still flags links and buttons sized below 44px', async () => {
-    const css = 'button.close{width:20px;height:20px} .toolbar a{height:16px} .btn{height:30px}';
-    const result = await touchTargetsRule.run(withCss(css));
+  it('flags a link or button whose own style sizes it under 24px', async () => {
+    const html = '<html><body><button style="width:20px;height:20px">x</button><a href="/a" style="height:16px">Go</a><a href="/b" style="height:30px">Fine</a><a href="/c" style="height:16px;padding:10px">Padded</a></body></html>';
+    const result = await touchTargetsRule.run(createTestContext(html));
     expect(result.status).toBe('warn');
-    expect(result.details?.totalIssues).toBe(3);
-  });
-
-  it('cites the success criteria correctly', async () => {
-    const result = await touchTargetsRule.run(withCss('button{width:20px}'));
-    expect(String(result.details?.wcagReference)).toMatch(/2\.5\.5.*AAA/);
-    expect(String(result.details?.wcagReference)).not.toMatch(/2\.5\.8 \(Level AAA\)/);
+    expect(result.details?.totalIssues).toBe(2);
+    expect(String(result.details?.wcagReference)).toMatch(/2\.5\.8.*AA/);
   });
 });
 

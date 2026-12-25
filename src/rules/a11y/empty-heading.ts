@@ -32,6 +32,8 @@ export const emptyHeadingRule = defineRule({
 
       if (text || imgAlt) return;
       if ($el.attr('aria-label')?.trim() || $el.attr('aria-labelledby')?.trim()) return;
+      // The page's first H1 being empty is core-h1-present's finding
+      if (el === $('h1').get(0)) return;
 
       empty.push({ tag, reason: 'no text, labelled image, or ARIA label' });
     });

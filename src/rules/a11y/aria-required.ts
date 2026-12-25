@@ -27,11 +27,18 @@ function roleOf($: CheerioAPI, el: AnyNode): string {
   return ($(el).attr('role') || '').trim().toLowerCase();
 }
 
+/** The role an element has by itself, where a rule here asks for one */
+const NATIVE_ROLE: Record<string, string> = { ul: 'list', ol: 'list', menu: 'list', li: 'listitem', option: 'option', datalist: 'listbox' };
+
+/** The role that counts: the one written, or the element's own */
+function effectiveRole($: CheerioAPI, el: AnyNode): string {
+  return roleOf($, el) || NATIVE_ROLE[(el as { name?: string }).name ?? ''] || '';
+}
+
 function ancestorHasRole($: CheerioAPI, el: AnyNode, roles: string[]): boolean {
   let parent = $(el).parent();
   while (parent.length > 0) {
-    const role = (parent.attr('role') || '').trim().toLowerCase();
-    if (roles.includes(role)) return true;
+    if (roles.includes(effectiveRole($, parent.get(0)!))) return true;
     parent = parent.parent();
   }
   return false;
@@ -42,7 +49,8 @@ function ancestorHasRole($: CheerioAPI, el: AnyNode, roles: string[]): boolean {
  *
  * Only elements that set role= are checked, so a normal ul/li is left to
  * the list-structure rule. A tab outside a tablist, or a tablist with no
- * tab, is reported.
+ * tab, is reported. An element's own role counts on the other side, so
+ * `<ul role="list"><li>` is complete.
  */
 export const ariaRequiredRule = defineRule({
   id: 'a11y-aria-required',
@@ -63,9 +71,13 @@ export const ariaRequiredRule = defineRule({
       const child = REQUIRED_CHILD[role];
       if (child) {
         const found = $(el)
-          .find('[role]')
+          .find('*')
           .toArray()
-          .some((node) => roleOf($, node) === child);
+          .some((node) => {
+            const own = effectiveRole($, node);
+            // A menu's items may be the checkbox and radio kinds too
+            return own === child || (child === 'menuitem' && own.startsWith('menuitem'));
+          });
         if (!found) issues.push(`${role} contains no ${child}`);
       }
     });

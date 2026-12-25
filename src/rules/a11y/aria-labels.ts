@@ -1,3 +1,4 @@
+import { namedByChild } from './button-name.js';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
 import type { CheerioAPI } from 'cheerio';
@@ -17,21 +18,17 @@ interface MissingAriaLabel {
 }
 
 /**
- * Interactive elements that require accessible names
+ * Interactive elements that require accessible names. Buttons and form fields
+ * are left to a11y-button-name and a11y-form-labels, which score them.
  */
 const INTERACTIVE_SELECTORS = [
-  'button:not([aria-label]):not([aria-labelledby])',
   'a[href]:not([aria-label]):not([aria-labelledby])',
-  'input:not([type="hidden"]):not([aria-label]):not([aria-labelledby])',
-  'select:not([aria-label]):not([aria-labelledby])',
-  'textarea:not([aria-label]):not([aria-labelledby])',
-  '[role="button"]:not([aria-label]):not([aria-labelledby])',
-  '[role="link"]:not([aria-label]):not([aria-labelledby])',
-  '[role="checkbox"]:not([aria-label]):not([aria-labelledby])',
-  '[role="radio"]:not([aria-label]):not([aria-labelledby])',
-  '[role="tab"]:not([aria-label]):not([aria-labelledby])',
-  '[role="menuitem"]:not([aria-label]):not([aria-labelledby])',
-  '[role="option"]:not([aria-label]):not([aria-labelledby])',
+  '[role="link"]:not(a):not([aria-label]):not([aria-labelledby])',
+  '[role="checkbox"]:not(input):not([aria-label]):not([aria-labelledby])',
+  '[role="radio"]:not(input):not([aria-label]):not([aria-labelledby])',
+  '[role="tab"]:not(button):not(a):not([aria-label]):not([aria-labelledby])',
+  '[role="menuitem"]:not(button):not(a):not([aria-label]):not([aria-labelledby])',
+  '[role="option"]:not(option):not([aria-label]):not([aria-labelledby])',
 ];
 
 /**
@@ -78,9 +75,8 @@ function hasAccessibleName($: CheerioAPI, el: Element): boolean {
     return true;
   }
 
-  // Check for img with alt inside buttons/links
-  const imgAlt = $el.find('img[alt]').first().attr('alt')?.trim();
-  if (imgAlt) {
+  // Check for a named icon inside: an img alt or an aria-label
+  if (namedByChild($, el)) {
     return true;
   }
 
@@ -106,7 +102,7 @@ function hasAccessibleName($: CheerioAPI, el: Element): boolean {
 export const ariaLabelsRule = defineRule({
   id: 'a11y-aria-labels',
   name: 'ARIA Labels',
-  description: 'Checks that buttons, links and other controls expose a name to assistive technology',
+  description: 'Checks that links and custom widgets expose a name to assistive technology',
   category: 'a11y',
   weight: 10,
   run: (context: AuditContext) => {
@@ -122,6 +118,8 @@ export const ariaLabelsRule = defineRule({
         // node could not reach the tagName access below.
         if (!('tagName' in node)) return;
         const el: Element = node;
+        // Assistive technology skips it; a11y-aria-hidden-focusable judges those a keyboard still reaches
+        if ($(el).closest('[aria-hidden="true"], [hidden]').length > 0) return;
         checkedCount.total++;
 
         if (!hasAccessibleName($, el)) {

@@ -459,10 +459,9 @@ was reproduced; "read" means it comes from the source only. Already fixed on
 `qa/cli-skill-2026-10-15`: compare --json output, compare hints, enableRules
 spelling (ISSUE-034 to 036).
 
-- **P2: usage errors exit 1.** A command line Commander rejects (unknown
-  flag, invalid URL) exits 1 with empty stdout, the code the exit table
-  reserves for "below threshold" (run). SKILL.md now tells agents; exiting 2
-  would match the contract (`program.exitOverride` in `src/cli.ts`).
+- ~~**P2: usage errors exit 1.**~~ **Fixed before 8.1.0.** An unknown flag, an
+  invalid URL, an unknown command and a missing argument all exit 2, in 8.1.0
+  and 8.1.1 (run 2026-12-25; `program.exitOverride` in `src/cli.ts`).
 - **P2: Ctrl-C during a browser render exits 130 before the `aborted` error
   document is written.** Playwright's own SIGINT handler wins
   (`processLauncher.js:59-75`); SIGTERM works (run).

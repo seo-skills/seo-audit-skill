@@ -268,11 +268,11 @@ describe('verdict by the crawl', () => {
       at('help/stub', 60),
       at('help', 60),
       at('blog/stub', 400),
-      at('contact', 60),
-      at('blog-category/news', 60),
+      at('contact', 60, 'WebPage'),
+      at('blog-category/saas', 60, 'WebPage'),
     ]);
     const verdict = async (path: string) => (await judge('content-thin-vs-site', contexts, HOME + path)).status;
-    for (const path of ['help/a', 'help', 'contact', 'blog-category/news']) expect([path, await verdict(path)]).toEqual([path, 'pass']);
+    for (const path of ['help/a', 'help', 'contact', 'blog-category/saas']) expect([path, await verdict(path)]).toEqual([path, 'pass']);
     for (const path of ['help/stub', 'blog/stub']) expect([path, await verdict(path)]).toEqual([path, 'warn']);
   });
 

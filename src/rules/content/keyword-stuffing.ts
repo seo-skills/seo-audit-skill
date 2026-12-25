@@ -52,7 +52,7 @@ const DATE_LINE = new RegExp(
 );
 
 /** "52 min", "12 min read": the length a list prints under each video or post */
-const DURATION = /\b\d+\s*(?:-\s*)?(?:min(?:ute)?s?|sec(?:ond)?s?|hrs?|hours?)\b(?:\s+(?:read|watch))?/gi;
+const DURATION = /(?<!\d)\d+\s*(?:-\s*)?(?:min(?:ute)?s?|sec(?:ond)?s?|hrs?|hours?)\b(?:\s+(?:read|watch))?/gi;
 
 interface OverusedWord {
   word: string;

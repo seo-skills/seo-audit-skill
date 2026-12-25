@@ -341,6 +341,8 @@ const PAIRS: Case[] = [
   ['content-placeholder-text', 'a merge tag left in a greeting', doc('<p>Hello {{first_name}}, welcome back</p>'), 'fail'],
   ['content-placeholder-text', 'a leftover beside a documented tag', doc('<p>Merge tags such as {{first_name}} are filled in.</p><p>Only {{ price }} today</p>'), 'fail'],
   ['content-placeholder-text', 'merge tags a page explains', doc('<p>Merge tags with a fallback, such as {{first_name | "there"}}.</p>'), 'pass'],
+  ['content-placeholder-text', 'a leftover in a testimonial after an example', doc('<div><p>For example, we send two emails.</p></div><div><p>“{{quote}}”</p></div>'), 'fail'],
+  ['content-placeholder-text', 'an example that runs over two paragraphs', doc('<p><b>Craft the reply</b>, e.g. <span>Your order {{1.order_id}} is</span></p><p><span>“{{1.fulfillment_status}}”.</span></p>'), 'pass'],
   ['content-placeholder-text', 'a prompt shown as an example', doc('<p>Craft the reply, e.g. Your order {{1.order_id}} was created on {{1.created_at}}.</p>'), 'pass'],
   ['content-keyword-stuffing', 'three terms repeated in a list of links', doc(`<ul>${'<li>cheap running shoes store</li>'.repeat(30)}</ul><p>${englishProse}</p>`), 'warn'],
   ['content-keyword-stuffing', 'a video list with the length under each title', doc(`<ul>${Array.from({ length: 26 }, (_, i) => `<li>Lesson${wordFor(i)} setup <span>${40 + i} min</span> Watch recording</li>`).join('')}</ul><p>${englishProse}</p>`), 'pass'],

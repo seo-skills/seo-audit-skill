@@ -1,3 +1,5 @@
+import type { CheerioAPI } from 'cheerio';
+import type { AnyNode } from 'domhandler';
 import type { AuditContext } from '../../types.js';
 import { defineRule, fail, pass, warn } from '../define-rule.js';
 import { collectVisibleText } from './utils/visible-text.js';
@@ -14,15 +16,39 @@ const NAMES_SYNTAX =
 /** "e.g.", "for example": what follows in the same text is shown, not left over */
 const GIVES_EXAMPLE = /\be\.\s?g\.|\bfor (?:example|instance)\b|\bexamples?:/i;
 
+/** A paragraph and the like: a sentence with bold or coloured parts is several text nodes in one of these */
+const BLOCK = 'p, li, dd, dt, td, th, h1, h2, h3, h4, h5, h6, blockquote, figcaption, label, button, div, section, article, main, body';
+const OWN_SYNTAX = /\{\{.*?\}\}|\{%.*?%\}|<%.*?%>/gs;
+
+const templateIn = (text: string): string | undefined => TEMPLATE.map((pattern) => text.match(pattern)?.[0]).find(Boolean);
+
 /**
- * Whether template syntax in a piece of text is there for the reader: a
- * product page that shows what a merge tag looks like. Such text says so in
- * words outside the braces, and an example says so before them.
+ * The template syntax a page shows on purpose: a product page that explains
+ * merge tags, a guide that quotes a prompt. The paragraph says so in words
+ * outside the braces, or with an "e.g." before them; a paragraph of nothing
+ * but syntax right after such a one continues the example.
  */
-function isShown(chunk: string, template: string): boolean {
-  if (template === '[object Object]') return false;
-  const before = chunk.slice(0, chunk.indexOf(template));
-  return NAMES_SYNTAX.test(chunk.replace(/\{\{.*?\}\}|\{%.*?%\}|<%.*?%>/gs, ' ')) || GIVES_EXAMPLE.test(before);
+function shownExamples($: CheerioAPI): Set<string> {
+  const shown = new Set<string>();
+  const shownBlocks = new Set<AnyNode>();
+  $('body, body *')
+    .toArray()
+    .filter((el) => el.children.some((node) => node.type === 'text' && templateIn(node.data) !== undefined))
+    .forEach((el) => {
+      const block = $(el).closest(BLOCK);
+      const text = block.text();
+      const template = templateIn(text);
+      if (template === undefined || template === '[object Object]') return;
+      if (
+        NAMES_SYNTAX.test(text.replace(OWN_SYNTAX, ' ')) ||
+        GIVES_EXAMPLE.test(text.slice(0, text.indexOf(template))) ||
+        (shownBlocks.has(block.prev().get(0)!) && !/\p{L}/u.test(text.replace(OWN_SYNTAX, '')))
+      ) {
+        shownBlocks.add(block.get(0)!);
+        for (const node of el.children) if (node.type === 'text') shown.add(node.data);
+      }
+    });
+  return shown;
 }
 
 const SAMPLE_LIMIT = 3;
@@ -46,9 +72,11 @@ export const placeholderTextRule = defineRule({
     const notes: string[] = [];
     const examples: string[] = [];
 
-    for (const chunk of collectVisibleText(context.$)) {
-      const template = TEMPLATE.map((pattern) => chunk.match(pattern)?.[0]).find(Boolean);
-      const list = template && isShown(chunk, template) ? examples : templates;
+    const chunks = collectVisibleText(context.$);
+    const shown = chunks.some((chunk) => templateIn(chunk)) ? shownExamples(context.$) : new Set<string>();
+    for (const chunk of chunks) {
+      const template = templateIn(chunk);
+      const list = shown.has(chunk) ? examples : templates;
       if (template && list.length < SAMPLE_LIMIT) list.push(template);
       const note = chunk.match(NOTE)?.[0];
       if (note && notes.length < SAMPLE_LIMIT) notes.push(chunk.replace(/\s+/g, ' ').trim().slice(0, 80));

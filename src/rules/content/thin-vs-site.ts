@@ -10,6 +10,9 @@ const MIN_SAMPLE = 4;
 /** This many crawled pages directly under a page's address make it their index */
 const MIN_CHILDREN = 3;
 
+/** This many links to pages under its own address say the same before the crawl reads them */
+const MIN_LISTED = 5;
+
 /** Contact, demo, sign-in and legal pages are as long as their form or their law needs */
 const FORM_OR_LEGAL =
   /^(?:contact(?:-us)?|contacto|contato|contatti|kontakt|iletisim|log-?in|sign-?(?:in|up)|register|terms|privacy|legal|cookies?|gdpr|imprint|impressum)(?:-|$)|(?:^|-)(?:demo|policy)(?:-|$)/i;
@@ -40,8 +43,15 @@ interface SiteLengths {
 /** Grouped once per crawl: every page asks */
 const lengthsCache = new WeakMap<NonNullable<SiteContext['pages']>, SiteLengths>();
 
-function parentOf(url: string): string {
-  return url.replace(/[?#].*$/, '').replace(/\/+$/, '').replace(/\/[^/]*$/, '');
+/** A URL without its query and closing slash */
+const folderOf = (url: string): string => url.replace(/[?#].*$/, '').replace(/\/+$/, '');
+const parentOf = (url: string): string => folderOf(url).replace(/\/[^/]*$/, '');
+
+/** Whether a page's own content, not its menus, links to several pages under its address */
+function listsItsChildren(context: AuditContext, url: string): boolean {
+  const below = `${folderOf(url)}/`;
+  const listed = context.links.filter((link) => link.inChrome !== true && link.href.startsWith(below)).map((link) => folderOf(link.href));
+  return new Set(listed).size >= MIN_LISTED;
 }
 
 function lengthsOf(pages: NonNullable<SiteContext['pages']>): SiteLengths {
@@ -106,8 +116,10 @@ export const thinVsSiteRule = defineRule({
     const { samples, children } = lengthsOf(pages);
     const section = sectionOf(key);
     const inSection = section === null ? [] : (samples.get(`${kind} ${section}`) ?? []);
-    const bySection = inSection.length >= MIN_SAMPLE;
-    const sample = bySection ? inSection : (samples.get(kind) ?? []);
+    const ofKind = samples.get(kind) ?? [];
+    // Held to its section only where that asks less than the whole site does
+    const bySection = inSection.length >= MIN_SAMPLE && median(inSection) < median(ofKind);
+    const sample = bySection ? inSection : ofKind;
     const group = bySection ? `/${section}/ ${kind}` : kind;
 
     if (sample.length < MIN_SAMPLE) {
@@ -124,7 +136,7 @@ export const thinVsSiteRule = defineRule({
     }
 
     const finalUrl = finalUrlOf(context);
-    if (isListingUrl(finalUrl) || (children.get(key.replace(/[?#].*$/, '').replace(/\/+$/, '')) ?? 0) >= MIN_CHILDREN) {
+    if (isListingUrl(finalUrl) || (children.get(folderOf(key)) ?? 0) >= MIN_CHILDREN || listsItsChildren(context, finalUrl)) {
       return pass('content-thin-vs-site', 'A page that lists other pages is not compared with them', { kind, words });
     }
     if (foldersOf(finalUrl).some((folder) => FORM_OR_LEGAL.test(folder))) {

@@ -91,8 +91,9 @@ It checks:
 - Node.js version (20.18.1 or later required)
 - npm availability
 - Chrome/Chromium for Core Web Vitals and JS rendering
-- Write permissions for ~/.seomator
+- Write permissions for ~/.seomator, and the database module that stores audits
 - Local config file presence
+- The CLI version, and whether each installed copy of this skill matches it
 
 ## Setup
 
@@ -261,7 +262,7 @@ error of their own):
 | Code | Meaning |
 |------|---------|
 | `0` | Success |
-| `1` | The run worked, and a gate failed: `audit`/`analyze` scored under `--fail-under` (default 70), a `[rules.override]` rule with `fail_ci = true` failed or could not be measured, a crawl measured less than `--min-coverage`, or `compare --fail-on-regression` found a regression. The last stderr line starts with `Exit 1:` and says which; JSON carries it in `gate` |
+| `1` | The run worked, and a gate failed: `audit`/`analyze` scored under `--fail-under` (default 70), a `[rules.override]` rule with `fail_ci = true` failed or could not be measured, a crawl measured less than `--min-coverage`, `compare --fail-on-regression` found a regression, or `compare --fail-on-new-issues` found a new issue on a page. The last stderr line starts with `Exit 1:` and says which; JSON carries it in `gate` |
 | `2` | The command failed: bad flag, invalid config (including an unknown rule id in `[rules.override]`), unreachable URL, HTTP error, a start page that stays rate-limited, missing crawl, bad `--config` path |
 | `130` | Cancelled with Ctrl-C |
 
@@ -346,6 +347,7 @@ newest first, with `domain`, `startUrl` and `auditId`.
 | `--page <url>` | Everything that changed on one page | |
 | `--changed <kinds>` / `--rule <id>` / `--limit <n>` | Narrow the list of changed pages, for example `--changed title,status` | 20 pages |
 | `--fail-on-new-issues` | Exit 1 when an issue appeared on any page | false |
+| `--allow-partial` | Compare an audit that was interrupted, with a warning; without it, the command refuses | false |
 | `--trend` | Show score history for the domain instead of a two-run diff. A line marks each change of scoring model, with no delta across it; with `--json`, each point has `scoringVersion` and `scoringModelChanges` lists the changes | false |
 | `--json` / `-j` | Machine-readable diff | false |
 | `--fail-on-regression` | Exit 1 when the score dropped or any rule's status got worse. Two audits measured differently (Core Web Vitals, scoring model, rule filters, rule options, staging) are reported as not like-for-like and never fail | false |
@@ -599,9 +601,10 @@ nor against the site — you cannot score what you did not measure. This is why:
 - Checks that compare a page with the rest of the site (`core-title-unique`,
   `content-duplicate-description`, `content-duplicate-exact`,
   `content-duplicate-near`, `crawl-sitemap-orphan-urls`) report unmeasured on a
-  single page. A page with no title or no meta description still fails
-  `core-title-unique` or `content-duplicate-description`: that is a missing
-  field, not a uniqueness question. **Run with `--crawl`** to measure them.
+  single page. A page with no title or no meta description has nothing to
+  compare, so they stay unmeasured there too: `core-title-present` and
+  `core-description-present` report the missing field. **Run with `--crawl`**
+  to measure them.
 - A check with nothing to grade reports unmeasured rather than passing: the
   JSON-LD validators on a page without JSON-LD (`schema-present` reports the
   absence), `eeat-author-expertise` when the page has no author, and
@@ -611,6 +614,12 @@ nor against the site — you cannot score what you did not measure. This is why:
 > less than passing ones, which inflated scores. If comparing against a report
 > generated before 3.1.0, re-run the baseline rather than treating the drop as a
 > regression.
+
+> **Scores changed again in v9.0.0.** Rules were corrected and some moved to
+> advisory, so the same site usually scores a few points higher than under 8.x.
+> `compare` marks a pair scored under two models as not like-for-like; run the
+> baseline again with this version. What changed:
+> [upgrading-to-9.md](https://github.com/seo-skills/seo-audit-skill/blob/main/docs/upgrading-to-9.md).
 
 ## Reporting Back
 

@@ -1,0 +1,43 @@
+import type { CheerioAPI } from 'cheerio';
+import type { Element } from 'domhandler';
+
+/**
+ * Characters that take part in text and draw nothing: zero-width spaces and
+ * joiners, direction marks, the soft hyphen and the byte order mark.
+ * `trim()` keeps all of them but the last, so text made only of them looks
+ * like text to a plain emptiness check.
+ */
+const INVISIBLE = /[\u00ad\u200b-\u200f\u2060-\u2064\ufeff]/g;
+
+/** Text as a reader meets it: empty when it holds only spaces and invisible characters */
+export function visibleText(text: string | undefined): string {
+  if (!text) return '';
+  // Joiners shape letters and emoji, so real text keeps them
+  return text.replace(INVISIBLE, '').trim() === '' ? '' : text.trim();
+}
+
+/** Whether text holds characters but none that anyone can see */
+export function isInvisibleOnly(text: string): boolean {
+  return text.trim() !== '' && visibleText(text) === '';
+}
+
+/** What a link is called: its label, its text, or what the image or icon inside it says */
+export function linkName($: CheerioAPI, el: Element): string {
+  const link = $(el);
+  const label = visibleText(link.attr('aria-label'));
+  if (label) return label;
+  for (const id of (link.attr('aria-labelledby') ?? '').split(/\s+/).filter(Boolean)) {
+    const text = visibleText($(`[id="${id.replace(/["\\]/g, '\\$&')}"]`).first().text());
+    if (text) return text;
+  }
+  const text = visibleText(link.text());
+  if (text) return text;
+  const inside = link
+    .find('img[alt], [aria-label]')
+    .toArray()
+    .filter((child) => $(child).closest('[aria-hidden="true"]').length === 0)
+    .map((child) => visibleText($(child).attr('aria-label') || $(child).attr('alt')))
+    .filter(Boolean)
+    .join(' ');
+  return inside || visibleText(link.attr('title'));
+}

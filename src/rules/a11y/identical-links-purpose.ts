@@ -1,9 +1,11 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { baseUrlOf } from '../../crawler/url-filter.js';
+import { linkName } from './visible-text.js';
 
-/** Link text carries no meaning once case and punctuation are stripped */
+/** Case and punctuation do not tell two links apart; letters of any script do */
 function normalise(text: string): string {
-  return text.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  return text.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim();
 }
 
 /**
@@ -11,7 +13,8 @@ function normalise(text: string): string {
  *
  * Screen reader users can list every link on a page out of context. Two links
  * reading "read more" that go to different articles are indistinguishable in
- * that list, so there is no way to choose between them.
+ * that list, so there is no way to choose between them. A link around an
+ * image is called by the image's alt text, so it is compared by it.
  */
 export const identicalLinksPurposeRule = defineRule({
   id: 'a11y-identical-links-purpose',
@@ -22,12 +25,12 @@ export const identicalLinksPurposeRule = defineRule({
   run: (context: AuditContext) => {
     const { $, url } = context;
 
+    const base = baseUrlOf(context);
     const byText = new Map<string, Set<string>>();
 
     $('a[href]').each((_, el) => {
       const $el = $(el);
-      // The accessible name wins over the visible text when both exist.
-      const name = $el.attr('aria-label')?.trim() || $el.text().trim() || $el.attr('title')?.trim();
+      const name = linkName($, el);
       if (!name) return;
 
       const href = $el.attr('href')?.trim();
@@ -35,7 +38,13 @@ export const identicalLinksPurposeRule = defineRule({
 
       // `/docs` and `/docs/` are the same page, and a differing fragment is
       // usually a position within one rather than a separate destination.
-      const destination = href.replace(/#.*$/, '').replace(/\/+$/, '') || '/';
+      let destination = href;
+      try {
+        destination = new URL(href, base).href;
+      } catch {
+        // An href that does not parse is compared as written
+      }
+      destination = destination.replace(/#.*$/, '').replace(/\/+$/, '') || '/';
 
       const key = normalise(name);
       if (!key) return;

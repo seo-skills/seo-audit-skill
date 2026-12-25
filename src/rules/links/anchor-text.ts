@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { hasName } from '../a11y/button-name.js';
+import { isInvisibleOnly, visibleText } from '../a11y/visible-text.js';
 import { baseUrlOf } from '../../crawler/url-filter.js';
 
 /**
@@ -38,7 +39,7 @@ function imageAltByHref(context: AuditContext): Map<string, string> {
   const alts = new Map<string, string>();
   context.$('a[href]').each((_, el) => {
     const anchor = context.$(el);
-    if (anchor.text().trim()) return;
+    if (visibleText(anchor.text())) return;
     const alt = anchor
       .find('img[alt]')
       .map((_i, img) => context.$(img).attr('alt')?.trim() ?? '')
@@ -56,18 +57,26 @@ function imageAltByHref(context: AuditContext): Map<string, string> {
   return alts;
 }
 
-/** Links whose only content is an image, and that no alt, label or title names */
-function namelessImageLinks(context: AuditContext): Set<string> {
-  const hrefs = new Set<string>();
-  context.$('a[href]:has(img)').each((_, el) => {
-    if (hasName(context.$, el) || context.$(el).closest('[aria-hidden="true"], [hidden]').length > 0) return;
+/**
+ * Links that nothing names: their only content is an image without alt, or
+ * text that draws nothing, such as a zero-width space
+ */
+function namelessLinks(context: AuditContext): Map<string, string> {
+  const { $ } = context;
+  const issues = new Map<string, string>();
+  $('a[href]').each((_, el) => {
+    const link = $(el);
+    const invisible = isInvisibleOnly(link.text());
+    if (!invisible && link.find('img').length === 0) return;
+    if (hasName($, el) || link.closest('[aria-hidden="true"], [hidden]').length > 0) return;
     try {
-      hrefs.add(new URL(context.$(el).attr('href')!.trim(), baseUrlOf(context)).href);
+      const href = new URL(link.attr('href')!.trim(), baseUrlOf(context)).href;
+      issues.set(href, invisible ? 'Link holds only invisible characters' : 'Image link without alt text');
     } catch {
       // An unparseable href is not in the link list either
     }
   });
-  return hrefs;
+  return issues;
 }
 
 /**
@@ -85,17 +94,16 @@ export const anchorTextRule = defineRule({
     const { links } = context;
     const issues: Array<{ href: string; text: string; issue: string }> = [];
     const altByHref = imageAltByHref(context);
-    const nameless = namelessImageLinks(context);
+    const nameless = namelessLinks(context);
 
     for (const link of links) {
-      const text = (link.text.trim() || altByHref.get(link.href) || '').toLowerCase();
+      const text = (visibleText(link.text) || altByHref.get(link.href) || '').toLowerCase();
 
       // Search engines read an image link's alt as its anchor. Any other link
       // with no name is a11y-aria-labels' finding alone
       if (!text) {
-        if (nameless.has(link.href)) {
-          issues.push({ href: link.href, text: link.text, issue: 'Image link without alt text' });
-        }
+        const issue = nameless.get(link.href);
+        if (issue) issues.push({ href: link.href, text: link.text, issue });
         continue;
       }
 

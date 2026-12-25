@@ -2,6 +2,7 @@ import type { CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { visibleText } from './visible-text.js';
 
 /** Input types whose `value` is the text drawn on the button, and so its name */
 const VALUE_NAMED_INPUTS = new Set(['submit', 'button', 'reset']);
@@ -34,7 +35,7 @@ export function hasName($: CheerioAPI, el: Element): boolean {
   }
   if (node.attr('aria-labelledby')?.trim()) return true;
   if (node.attr('title')?.trim()) return true;
-  if (node.text().replace(/\s+/g, ' ').trim()) return true;
+  if (visibleText(node.text())) return true;
   return namedByChild($, el);
 }
 

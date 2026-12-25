@@ -91,7 +91,7 @@ arguments instead; see [Which commands read it](#which-commands-read-it).
 
 | Key | Type | Default | Valid values | Effect |
 |---|---|---|---|---|
-| `max_pages` | integer | `10` | 1 to 10000. Warning above 5000. | Most pages one crawl fetches. Pages are found through links, canonical tags, and the same-host targets of `<link rel="alternate" hreflang>` and `<link rel="next">` / `rel="prev"`; those last two take the slots left once no page found by a link at their depth or above is waiting, so 30 alternates of the home page do not crowd out its navigation. It also caps the status checks of other linked forms of those pages (see [Query parameters](#query-parameters)) and of sitemap URLs the crawl did not reach (at most 500; see `check_sitemap_urls`). A typed `-m` overrides it. |
+| `max_pages` | integer | `10` | 1 to 10000. Warning above 5000. | Most URLs one crawl requests as pages. A URL that redirects and one that answers 4xx or 5xx each use one, so a crawl of a site with many of them reads fewer pages than the limit; the coverage line says how many (see [Coverage](#rate-limits-crawl-delay-and-coverage)). Pages are found through links, canonical tags, and the same-host targets of `<link rel="alternate" hreflang>` and `<link rel="next">` / `rel="prev"`; those last two take the slots left once no page found by a link at their depth or above is waiting, so 30 alternates of the home page do not crowd out its navigation. It also caps the status checks of other linked forms of those pages (see [Query parameters](#query-parameters)) and of sitemap URLs the crawl did not reach (at most 500; see `check_sitemap_urls`). A typed `-m` overrides it. |
 | `concurrency` | integer | `3` | 1 to 20. Warning above 10. | Pages a crawl fetches at the same time. A typed `--concurrency` overrides it. |
 | `timeout_ms` | integer | `30000` | 1000 to 300000 | Timeout in milliseconds for each page request, for loading each page in the browser, and for the crawl's robots.txt request. A typed `--timeout` overrides it. |
 | `render_timeout_ms` | integer | `60000` | 1000 to 600000 | Longest one page's browser render may take, in milliseconds: opening the tab, loading the page and every measurement after it. Closing the tab can add up to 5 s. The limit is never less than `timeout_ms` plus 10 s, whatever this says, so a page that loads just in time can still be measured. A page over it is scored from its HTML, its render checks are not measured, and the report's coverage names it (`Render: 1 page not measured, stopped at the time limit`). The `--mobile` render has its own limit of the same length. |
@@ -140,6 +140,33 @@ fetch instead of scoring it.
   measured, for example `Measured 3 of 4 pages · 1 rate-limited`. A run that
   skipped pages ends `completed-with-gaps` in JSON (`completionState`). To fail
   CI on it, set `[ci] min_coverage` or pass `--min-coverage`.
+- **What the page limit went to.** Redirects and error pages use `max_pages`,
+  so the coverage line counts them: `Of 5,010 URLs: 5,000 pages, 5 redirected
+  to a page, 5 answered 4xx or 5xx`. A crawl that reached the limit also says
+  what it left: `Page limit: stopped at 5,000 URLs (max_pages); 510 more found
+  and not crawled`. More may lie behind those. Reaching the limit is not a gap:
+  `completionState` stays `completed`. JSON has both as `coverage.redirected`,
+  `errorResponses` and `pageLimit`.
+
+#### Fast settings for your own site
+
+The defaults suit a site you do not run: at most five page requests a second,
+two at a time. On a server you run and have capacity on, these are the highest
+values that do not warn:
+
+```toml
+[crawler]
+max_pages = 5000
+concurrency = 10
+per_host_concurrency = 5
+delay_ms = 0
+per_host_delay_ms = 0
+```
+
+Watch the server while it runs. A 429 or 503 still slows the crawl down, and a
+robots.txt `Crawl-delay` still applies unless you pass `--ignore-crawl-delay`.
+Rules run on one CPU core, so past some speed the crawl waits for them, not for
+the network.
 
 #### Sitemap URLs the crawl did not reach
 

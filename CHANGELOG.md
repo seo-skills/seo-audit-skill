@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **A crawl says what its page limit went to.** Redirects and error pages use
+  `max_pages`, and a crawl that stopped at the limit said nothing about the
+  URLs it had found and left. The coverage line now has both (`Of 5,010 URLs:
+  5,000 pages, 5 redirected to a page, 5 answered 4xx or 5xx`, `Page limit:
+  stopped at 5,000 URLs (max_pages); 510 more found and not crawled`), and so
+  do JSON (`coverage.redirected`, `errorResponses`, `pageLimit`), the
+  dashboard and MCP. What `max_pages` counts has not changed.
 - **A list of every page of an audit**, in the dashboard, the desktop app and
   the new `seomator pages [audit id or site]`. Filter by any stored fact or
   number, or by the pages a check fails or warns on; start from a ready-made
@@ -301,6 +308,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Crawls of thousands of pages hold less memory.** A crawl keeps each page's
+  lists of links, images and inline SVGs compressed until its rules need them,
+  and compressed data no longer keeps a 64 KB block for a few KB.
+- **A crawl of pages with very many links stops in time instead of running out
+  of memory.** The memory guard set room aside per page and not per link, so
+  2,000 pages of 1,200 links crashed a 512 MB heap after the last page was in.
+  It now counts the links, and such a crawl is reported with what it measured.
+- **The console report of a large crawl is ready sooner**: 0.5 s instead of 3 s
+  for 5,000 pages. The text is the same.
+- **A stored crawl with thousands of redirects keeps its coverage notes.** The
+  list of redirected pages could fill the 1 MB kept for the coverage section,
+  and the whole section was dropped.
 - **`seomator config update.check false --global` sends no update request**, not
   even when it is the first command run. `self update` says when it rejected the
   update server's answer (a bad signature, say) instead of "Couldn't reach".

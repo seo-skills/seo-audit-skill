@@ -802,6 +802,19 @@ async function readPhoneLayout(page: Page): Promise<Record<string, unknown>> {
   await page.evaluate(
     'new Promise((done) => { scrollTo(0, 0); requestAnimationFrame(() => requestAnimationFrame(() => done())); setTimeout(done, 500); })'
   );
+  // A tab made narrower zooms out to fit what is wider than it. A phone that
+  // opens the page does so only when its viewport names no initial scale.
+  const scale = await page.evaluate<number | null>(
+    `(() => {
+      const last = [...document.querySelectorAll('meta[name="viewport" i]')].pop();
+      const match = /(?:^|[,;\\s])initial-scale\\s*=\\s*([\\d.]+)/i.exec(last?.content ?? '');
+      return match ? Number(match[1]) : null;
+    })()`
+  );
+  if (scale !== null && scale >= 0.25 && scale <= 5) {
+    await session.send('Emulation.setPageScaleFactor', { pageScaleFactor: scale });
+    await page.evaluate('new Promise((done) => { requestAnimationFrame(() => requestAnimationFrame(() => done())); setTimeout(done, 500); })');
+  }
   return runProbes((script) => page.evaluate(script), PHONE_LAYOUT_PROBES);
 }
 

@@ -150,3 +150,29 @@ describe.skipIf(!available)('the phone-layout probes', () => {
     expect(font.details?.['measured']).toBeUndefined();
   }, 60_000);
 });
+
+describe.skipIf(!available)('the phone layout of a rendered crawl', () => {
+  const RULES = ['mobile-font-size', 'mobile-horizontal-scroll', 'a11y-touch-targets'];
+  const crawl = (path: string, phoneLayout: boolean) =>
+    new Auditor({ measureCwv: true, phoneLayout, externalLinks: { enabled: false }, categories: ['mobile', 'a11y', 'perf', 'js'], perHostDelayMs: 0, delayMs: 0 }).auditWithCrawl(`${origin}${path}`, 1, 1);
+
+  it.each(Object.keys(PAGES))('%s reads what a phone render of its own reads', async (path) => {
+    const inCrawl = await crawl(path, true);
+    const single = await new Auditor({ measureCwv: true, mobileParity: true, externalLinks: { enabled: false }, categories: ['mobile', 'a11y'] }).audit(`${origin}${path}`);
+    for (const ruleId of RULES) {
+      const { status, message } = find(inCrawl, ruleId);
+      expect({ ruleId, status, message }).toEqual({ ruleId, status: find(single, ruleId).status, message: find(single, ruleId).message });
+    }
+    expect(inCrawl.run?.phoneLayout).toBe(true);
+  }, 120_000);
+
+  it('changes no other result, and is not read unless asked for', async () => {
+    const [off, on] = [await crawl('/phone', false), await crawl('/phone', true)];
+    for (const ruleId of RULES) expect(find(off, ruleId).details?.['measured']).toBeUndefined();
+    for (const ruleId of RULES) expect(find(on, ruleId).details?.['measured']).toBe('phone-width render');
+    const others = (result: AuditResult) =>
+      allResults(result).filter((r) => !RULES.includes(r.ruleId)).map(({ ruleId, status }) => `${ruleId} ${status}`).sort();
+    expect(others(on)).toEqual(others(off));
+    expect(off.run?.phoneLayout).toBeUndefined();
+  }, 120_000);
+});

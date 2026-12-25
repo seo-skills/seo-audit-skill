@@ -1,4 +1,4 @@
-import { isArticlePage } from '../content/page-kind.js';
+import { readsAsArticle } from '../content/page-kind.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
@@ -113,7 +113,7 @@ export const contentDatesRule = defineRule({
       );
     }
 
-    if (!isArticlePage($, finalUrlOf(context))) {
+    if (!readsAsArticle($, finalUrlOf(context))) {
       return notMeasured('eeat-content-dates', 'Not an article, so it needs no publication date', undefined, 'not-applicable');
     }
 

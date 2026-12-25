@@ -62,6 +62,59 @@ export function isArticlePage($: CheerioAPI, url: string): boolean {
   }
 }
 
+/** Sections that hold articles beside courses, tools and downloads */
+const GUIDE_SECTION = /^(?:guides?|learn|resources|insights)$/i;
+
+/** An address that names a legal text, a price list or a tool, by its first or last word */
+const NAMES_NO_ARTICLE =
+  /^(?:terms|privacy|legal|cookies?|gdpr|dpa|imprint|impressum|pricing|careers?)(?:-|$)|(?:^|-)(?:policy|policies|terms|agreement|pricing|handbook|calculators?|generators?|checkers?|converters?|tools?|templates?|demo)$/i;
+
+const CHROME = 'nav, header, footer, aside, dialog, noscript, template, [hidden], [aria-hidden="true"]';
+/** Fields a visitor works with; a search, newsletter or comment form is on articles too */
+const TOOL_FIELDS = 'input:not([type="hidden"]):not([type="email"]):not([type="search"]):not([type="submit"]), select, textarea';
+/** A page folded into this many parts is a landing page with its questions, not running text */
+const MANY_FOLDS = 12;
+
+/** Words in paragraphs of 30 words or more, outside the page's chrome */
+function runningWords($: CheerioAPI): number {
+  let total = 0;
+  $('p').each((_, el) => {
+    const words = $(el).text().trim().split(/\s+/).length;
+    if (words >= 30 && $(el).closest(CHROME).length === 0) total += words;
+  });
+  return total;
+}
+
+/**
+ * Whether a reader would call this page an article, marked up or not: what
+ * {@link isArticlePage} accepts, an entry of a guides section, or a page at any
+ * address with one H1, several H2s and long running text. An article that
+ * nowhere says it is one is the likeliest to name no author and no date.
+ *
+ * Legal texts, prices, tools, short page names (`/about`, `/alternatives`)
+ * and the homepage are left out however much they say.
+ */
+export function readsAsArticle($: CheerioAPI, url: string): boolean {
+  if (isArticlePage($, url)) return true;
+  let segments: string[];
+  try {
+    segments = decodeURI(new URL(url).pathname).split('/').filter(Boolean);
+  } catch {
+    return false;
+  }
+  if (segments.length === 0 || isHomepageUrl(url) || $('h1').length !== 1) return false;
+  if (segments.some((segment) => LISTING_SEGMENT.test(segment) || NAMES_NO_ARTICLE.test(segment))) return false;
+  if ($(TOOL_FIELDS).toArray().some((el) => $(el).closest(`${CHROME}, [id*="comment" i], [class*="comment" i]`).length === 0)) return false;
+
+  const section = segments.findIndex((segment) => GUIDE_SECTION.test(segment));
+  if (section !== -1 && section < segments.length - 1) return runningWords($) >= 150;
+
+  // A post's address says what it is about; one or two words name a section
+  const slug = segments[segments.length - 1];
+  if (slug.split(/[-_]+/).length < 3 && /^[\x00-\x7f]*$/.test(slug)) return false;
+  return $('h2').length >= 3 && $('details, [aria-expanded]').length < MANY_FOLDS && runningWords($) >= 700;
+}
+
 /** `/`, or the front page of one language or region: `/de`, `/pt-br/` */
 export function isHomepageUrl(url: string): boolean {
   try {

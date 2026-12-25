@@ -1,4 +1,4 @@
-import { isArticlePage } from '../content/page-kind.js';
+import { readsAsArticle } from '../content/page-kind.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
@@ -111,7 +111,7 @@ export const authorBylineRule = defineRule({
       );
     }
 
-    if (!isArticlePage($, finalUrlOf(context))) {
+    if (!readsAsArticle($, finalUrlOf(context))) {
       return notMeasured('eeat-author-byline', 'Not an article, so it needs no byline', undefined, 'not-applicable');
     }
 

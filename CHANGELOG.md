@@ -26,6 +26,8 @@ steps during development; only the last step ships.
 - **Page HTML is stored**, so `seomator diff` shows what changed on a page.
 - **Crawls of thousands of pages finish**, are stored while they run, and
   continue after an interruption (`--resume`).
+- **A crawl can cover a whole domain** (`--include-subdomains`, off by default)
+  and audits the pages only the sitemap lists (on by default).
 - **Fewer false alarms.** Findings from a crawl of four live sites were checked
   against the pages themselves, and thresholds against public sources.
 - **18 new rules**, all advisory: 416 rules in all, none removed.
@@ -63,7 +65,8 @@ steps during development; only the last step ships.
   `perf-lcp-hints`, `mobile-font-size`, `mobile-horizontal-scroll` and
   `a11y-touch-targets` guessed from the source and passed when they found nothing.
   Without the render that measures them they are now not measured, and a `fail_ci`
-  gate on a rule that could not look fails. [What to
+  gate on a rule that could not look fails. In a crawl, the two mobile rules need
+  `--render --phone-layout`. [What to
   do](docs/upgrading-to-9.md#gates-that-now-need-a-render).
 - **Scores and gates move on sites that did not change.** Scores use scoring
   model 11; `compare` reads an 8.x audit (model 5) as measured differently, not
@@ -168,6 +171,22 @@ steps during development; only the last step ships.
 
 #### Large and interrupted crawls
 
+- **A crawl can cover more than one host.** `crawler.include_subdomains`
+  (`--include-subdomains`) crawls every host under the start URL's domain that
+  the pages lead to; `crawler.hosts` (`--hosts`) names hosts, `*.example.com`
+  included; `crawler.exclude_hosts` (`--exclude-hosts`) leaves some out. Each
+  host has its own robots.txt, `Crawl-delay`, delay between requests and
+  sitemaps, so a slow host does not hold up the others and none is asked faster
+  than before. `max_pages` stays the total, and `crawler.max_pages_per_host`
+  (`--max-pages-per-host`) caps one host's share. Links between covered hosts
+  count as internal. The report names each host with its pages
+  (`coverage.hosts`), and `seomator pages`, its CSV export and the dashboard's
+  page list have a `host` column and filter. On `audit`, `serve --audit`, the
+  MCP `audit_url` tool, the run form of the dashboard and the desktop app. Off by
+  default: a crawl stays on its start host.
+- **`crawler.crawl_sitemap_urls`** (default `true`), **`--no-crawl-sitemap-urls`**,
+  `crawlSitemapUrls` over MCP and the dashboard run API: `false` only checks the
+  status of the sitemap URLs no link led to (see "How a crawl reads a site").
 - **A crawl is stored while it runs.** Its audit exists from the start, and
   pages are written to `audits.db` as they are scored. A crawl that is
   cancelled or killed stays as an audit marked `interrupted`, with the scores
@@ -281,6 +300,13 @@ steps during development; only the last step ships.
   text, the page's width against the phone's viewport, and the size and
   spacing of tap targets; `mobile-font-size`, `mobile-horizontal-scroll` and
   `a11y-touch-targets` read them instead of guessing from the source.
+- **The same measurements in a crawl: `crawler.phone_layout`, `--phone-layout`**
+  (off by default), with `--crawl --render`. After its other readings, each
+  rendered page is laid out again at a phone's width in the same tab, without a
+  second load: 34 ms a page on a 20-page local crawl (11.98 s to 12.66 s, average
+  of three runs each). It does not fetch the page as a phone, so a site that
+  serves phones other HTML still needs `--mobile`, and the `mobile-parity-*`
+  rules are not measured. CLI, web dashboard and MCP; not the desktop app.
 - **The grouped axe rules show rendered violations an HTML check also
   covers.** With a render, the 47 axe rules a SEOmator rule also answers from
   the HTML used to be dropped; their violations now show in the `a11y-axe-*`
@@ -366,6 +392,19 @@ All are advisory: reported in every format, never scored.
   leaving out tracking pixels. The listed ones carry the bytes the render's
   network ledger counted for them; `data:` images are counted but not listed.
 
+#### JSON reports of any size
+
+- **`--format ndjson`** (also `[output] format`) writes the JSON report as one
+  record a line: `audit`, `category`, `extra`, `page`, `result`, and a last
+  `end` record that says the report is whole. The JSON of a crawl of thousands
+  of pages can pass 512 MB, the longest string Node.js holds, and then
+  `JSON.parse` cannot read it; a line at a time has no such limit.
+- **`--json-compact`** (`[output] json_compact`) writes `--format json` without
+  indentation, about a third smaller. The default output is unchanged.
+- **Stored JSON files past that length are read.** Legacy reports, `.json`
+  crawls and `db migrate` read files of up to 2 GB; a larger one is refused with
+  a message that names `--format ndjson`.
+
 #### Gates, reasons and MCP
 
 - **A not-measured reason for readings a run did not ask for:
@@ -402,8 +441,12 @@ All are advisory: reported in every format, never scored.
   line. `serve --audit` and the MCP server keep their cap of 1,000: their runs
   share one long-lived process.
 - **Page HTML is stored by default** (see "Stored HTML" above).
-- **A crawl checks sitemap URLs it did not reach by default** (`check_sitemap_urls`,
-  below).
+- **A crawl audits the pages only the sitemap lists, by default**
+  (`crawl_sitemap_urls`, below), and checks the status of those it has no page
+  slot for (`check_sitemap_urls`, below). Scores of sites with such pages can move.
+- **New keys that change nothing until they are set**: `include_subdomains`,
+  `hosts`, `exclude_hosts`, `max_pages_per_host` and `phone_layout` under
+  `[crawler]`, `json_compact` under `[output]`.
 - **Each page's render has a time limit**, `[crawler] render_timeout_ms`, 60 s by
   default (see Fixed).
 - **`seomator init --preset blog`** no longer writes `min_length = 120,
@@ -502,7 +545,28 @@ All are advisory: reported in every format, never scored.
   HEAD, then GET when HEAD fails. `links-redirect-chains` can report more or
   longer chains on such servers, such as login links that redirect several
   times.
-- **A crawl checks sitemap URLs it did not reach.** After the pages, `audit
+- **A crawl audits the pages only the sitemap lists.** Once no page found by a
+  link is waiting, the slots left of `max_pages` go to the sitemap URLs no link
+  led to: those on a crawled host, allowed by `include`, `exclude` and
+  robots.txt, one from each child sitemap in turn. Each is fetched, rendered when
+  the run renders, and scored like any page. It has no click depth, and stays an
+  orphan: `links-orphan-pages` now fails on it, where a crawl never saw such a
+  page before. `coverage.sitemapPages` counts them. Unlinked pages are often old
+  ones, so the score can move: on a local site of 10 linked pages, 5 sound
+  sitemap-only pages left it at 90, and 5 without a title, description or H1 took
+  it to 87. `crawl_sitemap_urls = false` or `--no-crawl-sitemap-urls` only checks
+  their status.
+- **The coverage line says which hosts were left out.** A crawl that keeps to
+  its start host names the other hosts of the domain its pages link to: `Not
+  crawled (other hosts of this domain): support.example.com (962 pages link to
+  it) and 4 more; include them with --include-subdomains`. In every report
+  format, the dashboard, the desktop app and MCP; in JSON, `coverage.outOfScope`
+  (the 20 most linked) and `outOfScopeHosts`. It is a note, not a gap.
+- **A link with a mistyped scheme is not crawled.** `ttps://example.com/x` was
+  queued as a page, failed to load, and made the crawl end
+  `completed-with-gaps`. Only `http` and `https` URLs are requested now; the link
+  is still reported by `links-invalid` and the other link rules.
+- **A crawl checks the sitemap URLs it has no page slot for.** After the pages, `audit
   --crawl` asks each sitemap URL on the crawl's origin that it did not
   request, allowed by `include`, `exclude` and robots.txt, for its first
   response (HEAD, GET when HEAD fails), spaced like page requests: at most
@@ -1135,6 +1199,8 @@ and so did the page snapshot and the duplicate checks.
   damaged or not a folder, and `report --since` with something that is no date
   print one line and exit 2. `audit -o` to such a path has the code
   `write-failed` instead of `unknown`.
+- **A number flag with something after the number is refused.** `-m 50x` ran as
+  50. It now exits 2 and names the range, as the other whole-number flags do.
 - **A large crawl's JSON report is written in pieces.** `--format json`, to a
   file with `-o` or to stdout, built the whole report as one string. A crawl
   of about 2,700 heavy pages makes a report past the longest string Node can

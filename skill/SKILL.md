@@ -297,7 +297,7 @@ file is not valid TOML; the message has the line), `write-failed`, `aborted` or
 
 | Flag | Short | What it does | Default |
 |--------|-------|-------------|---------|
-| `--format <fmt>` | `-f` | Output format: console, json, html, markdown, llm | console |
+| `--format <fmt>` | `-f` | Output format: console, json, html, markdown, llm, ndjson | console |
 | `--max-pages <n>` | `-m` | Maximum pages to crawl | 10 |
 | `--crawl` | | Enable multi-page crawl | false |
 | `--categories <list>` | `-c` | Comma-separated categories to audit | All |
@@ -313,10 +313,17 @@ file is not valid TOML; the message has the line), `write-failed`, `aborted` or
 | `--max-duration <s>` | | With `--crawl`: stop requesting pages after s seconds and score what was fetched | no limit |
 | `--resume` | | With `--crawl`: continue the last interrupted crawl of this URL, with its settings and without fetching its pages again | off |
 | `--include-passed` | | List every passing check page by page in the JSON report (about 170 KB a page) | off |
+| `--json-compact` | | With `--format json`: no indentation, about a third smaller | off |
 | `--compact` | | With `--format llm`: the whole report on one line | off |
 | `--no-save-html` | | Store the audit without its pages' HTML, which `diff` and `db html` read | off |
 | `--ignore-crawl-delay` | | With `--crawl`: do not honour the site's robots.txt `Crawl-delay` | false |
-| `--no-check-sitemap-urls` | | With `--crawl`: do not check the status of sitemap URLs the crawl did not reach (up to 500 or `--max-pages`) | checks on |
+| `--no-check-sitemap-urls` | | With `--crawl`: do not check the status of sitemap URLs the crawl did not reach (up to 500 or `--max-pages`). Also leaves them out of the audit | checks on |
+| `--no-crawl-sitemap-urls` | | With `--crawl`: only check the status of sitemap URLs no link led to, instead of auditing them with the page slots left over | audited |
+| `--include-subdomains` | | With `--crawl`: crawl every host under the URL's domain, each with its own robots.txt and pace | start host only |
+| `--hosts <list>` | | With `--crawl`: also crawl these hosts, comma-separated (`*.example.com` is every host under it) | - |
+| `--exclude-hosts <list>` | | Leave these hosts out of a crawl of several | - |
+| `--max-pages-per-host <n>` | | Most pages one host may take of `--max-pages` in a crawl of several | no limit |
+| `--phone-layout` | | With `--crawl --render`: also lay each page out at a phone's width, for font size, horizontal scroll and tap targets | off |
 | `--refresh` | `-r` | Check every external link again instead of using the link cache | false |
 
 Audits are stored by default, so `compare` and `report` always have history.
@@ -399,6 +406,7 @@ seomator db stats          # Show database statistics
 |--------|------|----------|
 | console | `--format console` | Human terminal output (default) |
 | json | `--format json` | CI/CD, programmatic processing |
+| ndjson | `--format ndjson` | Large crawls: the JSON report, one record a line |
 | html | `--format html` | Standalone reports, sharing |
 | markdown | `--format markdown` | Documentation, GitHub |
 | llm | `--format llm` | **AI agents** (recommended) |

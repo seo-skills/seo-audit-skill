@@ -62,7 +62,10 @@ curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:7360/
      Ticked, it offers **Mobile parity** and **Simulate interaction**.
    - **Crawl linked pages** audits pages linked from the start URL as well.
      Ticked, it offers "Pages, at most" (1 to 1,000), "Pages at once" (1 to 20,
-     at most 2 per host), a time limit and ignoring the site's crawl-delay.
+     at most 2 per host), a time limit and ignoring the site's crawl-delay. It
+     also sets what the crawl covers: subdomains and named hosts (off), hosts to
+     leave out, a page limit per host, and pages only the sitemap lists (on).
+     With rendering on, it offers the phone layout of each page (off).
    - **Categories** and **More settings** (staging, checking external links
      again, saving to history, page timeout) are closed rows that show their
      current values; click one to change them. The right column lists every
@@ -89,7 +92,8 @@ up in **History** and in `seomator compare <domain>`.
    sitemap**, **Thin content** or **Duplicate titles**. Each button counts its
    pages; a view with none is left out.
 3. Narrow it with **Add filter**: any number or fact stored about a page, or the
-   pages a check fails or warns on. Filters add up. **Columns** picks what the
+   pages a check fails or warns on. Filters add up. In a crawl of several hosts, a
+   menu beside the views keeps one host's pages. **Columns** picks what the
    table shows, and a click on a column's name sorts by it.
 4. **Export** saves every page the filters keep, not only the ones on screen,
    with the columns chosen, as CSV or tab-separated text. **CSV for Excel in
@@ -381,6 +385,12 @@ seomator serve [options]
 | `--mobile` | | off | With `--audit`: also render at a mobile viewport. Implies `--cwv`. |
 | `--simulate-interaction` | | off | With `--audit`: click and scroll so INP can be measured. Implies `--cwv`. |
 | `--no-check-sitemap-urls` | | they are checked | With `--audit` and `--crawl`: do not check the status of sitemap URLs the crawl did not reach. |
+| `--no-crawl-sitemap-urls` | | they are audited | With `--audit` and `--crawl`: only check the status of sitemap URLs no link led to. |
+| `--include-subdomains` | | start host only | With `--audit` and `--crawl`: crawl every host under the URL's domain. |
+| `--hosts <list>` | comma-separated hosts | none | With `--audit` and `--crawl`: also crawl these hosts. |
+| `--exclude-hosts <list>` | comma-separated hosts | none | Leave these hosts out of a crawl of several. |
+| `--max-pages-per-host <n>` | integer, 0 to 1000 | `0` | Most pages one host may take; `0` sets no limit of its own. |
+| `--phone-layout` | | off | With `--audit`, `--crawl` and `--cwv`: also lay each page out at a phone's width. |
 | `-h, --help` | | | Print help. |
 
 The `--audit` options are ignored without `--audit`. An audit started this way
@@ -584,6 +594,12 @@ other key is `400 invalid-option`. Nothing is clamped.
 | `simulateInteraction` | boolean | `false` | Renders the page unless `measureCwv` is `false` |
 | `categories` | string array | every category | Unknown ids are dropped without an error. If none remain, every category runs. |
 | `save` | boolean | `true` | `false` keeps the result in memory only |
+| `checkSitemapUrls` | boolean | `true` | Used when `crawl` is true, like the keys below |
+| `crawlSitemapUrls` | boolean | `true` | `false` only checks the status of sitemap URLs no link led to |
+| `includeSubdomains` | boolean | `false` | |
+| `hosts`, `excludeHosts` | string array | `[]` | Host names, or `*.example.com`; at most 100 |
+| `maxPagesPerHost` | integer | `0` | 0 to 1000; `0` sets no limit of its own |
+| `phoneLayout` | boolean | `false` | Needs `measureCwv` |
 
 A run started over HTTP does not read `seomator.toml`: no rule filters, no
 `[crawler]` settings, no `[output] save`.
@@ -705,7 +721,7 @@ and `rows`: one object per page, by column name, always with `url`. `stored` is
 false, and `notice` says why, for an audit that kept no list of pages.
 
 `filter` is written as in [`seomator pages`](../README.md#seomator-pages-target):
-`word_count<300`, `title~price`, `title:empty`, `status=4xx,5xx`,
+`word_count<300`, `title~price`, `host=support.example.com`, `title:empty`, `status=4xx,5xx`,
 `issue=<rule id>` (also `fail`, `warn` and `not_measured`). Text is compared
 without case or accents. A page with no value for a field matches only `:empty`.
 

@@ -150,8 +150,9 @@ took no reading, whatever stopped it. To keep the gate strict:
 - `perf-lcp-hints` and `a11y-touch-targets` are measured with `--render`, also in a
   crawl.
 - `mobile-font-size` and `mobile-horizontal-scroll` are measured with `--render
-  --mobile` on a single page. In a crawl they can only fail on what the HTML proves,
-  so gate them in a separate single-page run, or drop `fail_ci` for them there.
+  --mobile` on a single page, and in a crawl with `--render --phone-layout`
+  (`phone_layout = true` under `[crawler]`). Without it a crawl can only fail them on
+  what the HTML proves, and a gate on them exits 1.
 
 These rules changed what they warn on, which cannot trip a `fail_ci` gate but can
 move a score: `content-thin-vs-site` holds a page to its own section when that
@@ -166,6 +167,14 @@ generic; `a11y-aria-labels` warns on a link holding only an invisible character;
 
 `audit --crawl`, the dashboard's and the desktop app's site audits, MCP
 `audit_url` with `crawl`, and `analyze`.
+
+**Scores and gates can move on a site whose sitemap lists pages nothing links to.**
+A crawl now audits those pages with the slots left of `max_pages`, so every rule
+judges them, and `links-orphan-pages` fails on each. On a local site of 10 linked
+pages, 5 sound sitemap-only pages left the score at 90 (links 88 to 86), and 5
+without a title, description or H1 took it from 90 to 87 (core 99 to 81).
+`--no-crawl-sitemap-urls` leaves them out; see [the
+section](#a-crawl-reads-the-sitemap-urls-no-link-led-to) below.
 
 | Rule or case | 8.1 | 9.0 | Gate effect |
 |---|---|---|---|
@@ -209,8 +218,10 @@ audited, with a warning.
 | `perf-asset-compression` | Not measured for files sent without `content-length` (most files over HTTP/2) | Sizes files by what the browser decoded | None: files that were left unjudged are judged |
 | `perf-asset-cache-policy` | Passed files cacheable for an hour; read `max-age` only | Asks for 30 days; also reads `Expires` (minus `Date`) when there is no `max-age`, and counts an `Expires` that is not an HTTP-date as already expired. Files sent with `no-cache`, `no-store`, `must-revalidate` or `private` are not judged; audio and video files are | None: it warns at most |
 
-A crawl renders each page once, at the desktop width, so the three phone checks
-keep reading the source in a crawl.
+A crawl renders each page once, at the desktop width, so the phone checks keep
+reading the source there (touch targets: axe's `target-size`), unless you add
+`--phone-layout`. That lays each rendered page out again at a phone's width, at
+about 34 ms a page on a local crawl.
 
 A known exception set on an `a11y-axe-*` group for one of the 16 rules' axe rules,
 such as `[rule_options."a11y-axe-other"] disable_axe_rules = ["heading-order"]`, no
@@ -324,14 +335,25 @@ between two audits, and `seomator db html` prints one.
   `[storage]`, and delete `html.db` if it is there. `--no-save` stores neither the
   audit nor the HTML, as before.
 
-### A crawl checks sitemap URLs it did not reach
+### A crawl reads the sitemap URLs no link led to
 
-After the pages, `audit --crawl` asks each sitemap URL on its origin that it did
+A crawl follows links first. When none is waiting and `max_pages` is not used up, it
+fetches the sitemap URLs no link led to and audits them as pages. They have no click
+depth and stay orphans. `coverage.sitemapPages` counts them, and the coverage line
+says `Sitemap: crawled 90 pages no link leads to`. A crawl that reaches `max_pages`
+on linked pages fetches none, so with the default of 10 little changes on most sites.
+
+**This can change scores**: see [In a crawl](#in-a-crawl). To get the old set of
+pages, set `crawl_sitemap_urls = false` under `[crawler]` or pass
+`--no-crawl-sitemap-urls`. `compare` reads two crawls that differ in it as measured
+differently.
+
+Those left over are checked, not audited. After the pages, `audit --crawl` asks each sitemap URL on its origin that it did
 not request (allowed by `include`, `exclude` and robots.txt) for its first
 response: up to 500, or `max_pages` when smaller, one from each child sitemap in
 turn. `crawl-sitemap-non-200` reads their status, and `crawl-noindex-in-sitemap` a
 noindex in their `X-Robots-Tag`; the URLs are not scored as pages and stay
-orphans. `check_sitemap_urls = false` or `--no-check-sitemap-urls` turns this off.
+orphans. `check_sitemap_urls = false` or `--no-check-sitemap-urls` turns both off.
 See [Sitemap URLs the crawl did not
 reach](configuration.md#sitemap-urls-the-crawl-did-not-reach).
 
@@ -403,6 +425,9 @@ there, with the same meaning. New fields:
 | `coverage.loops`, `robotsBlocked` (first 50 URLs in `robotsBlockedSample`), `robotsTxtProblem` (`{ url, problem }`), `finalUrls` | Redirect loops, internal links robots.txt kept the crawl from, a robots.txt that could not be read, and the URL that served each requested URL. Present only when set |
 | `coverage.formChecks`, `formChecksEligible` | The other forms pages linked an audited page in, and how many were checked |
 | `coverage.sitemapEligible`, `sitemapChecked`, `sitemapCap`, `sitemapNotChecked`; `run.checkSitemapUrls` | The sitemap URLs the crawl did not reach, and whether it checked them. `compare` reads two crawls that differ in it as measured differently |
+| `coverage.sitemapPages`; `run.crawlSitemapUrls` | How many pages came from the sitemap alone, and whether the crawl audited such pages |
+| `coverage.outOfScope` (`[{ host, pages, links, excluded? }]`), `outOfScopeHosts` | Other hosts of the domain that the pages link to and the crawl left out: the 20 most linked, and how many there are. Present when there are any |
+| `coverage.hosts` (`[{ host, pages, … }]`); `run.includeSubdomains`, `hosts`, `excludeHosts`, `maxPagesPerHost`, `phoneLayout` | The hosts of a crawl of several, and the options that asked for them. Present only when used |
 | `coverage.offHost`, `offHostSample` | Linked URLs that redirect to another host. Present when above zero |
 | `coverage.redirected`, `errorResponses`, `pageLimit` | What the page limit was spent on |
 | `coverage.notRendered`, `renderTimeLimited`, `notRenderedSample` | Pages whose render did not finish |
@@ -419,6 +444,22 @@ their readings with `measured: "phone-width render"`; the `a11y-axe-*` groups ca
 `staticRuleViolations`; the accessibility rules that took axe-core's verdict carry
 `staticCheck` and `staticAgrees`; and `perf-asset-cache-policy` carries
 `optedOutCount`.
+
+### Reports too large to parse
+
+Node.js holds no string over about 512 MB, so `JSON.parse` fails on a larger report.
+Two options, both off by default; the default JSON is unchanged:
+
+- `--json-compact` (`json_compact = true` under `[output]`) drops the indentation,
+  which makes the file about a third smaller.
+- `--format ndjson` writes one record a line, with no upper limit. Findings are the
+  `result` records; the last line is an `end` record, and a file without it was cut
+  short. [The records](./ai-agent-integration.md#ndjson-output).
+
+```bash
+seomator audit https://example.com --crawl -m 5000 --format ndjson -o report.ndjson
+jq -c 'select(.record == "result" and .status == "fail") | {ruleId, url: .details.pageUrl}' report.ndjson
+```
 
 ## Reading the LLM report
 
@@ -518,8 +559,9 @@ before.
 - **The coverage line speaks up at full coverage** when there is something to say:
   `Redirect loops: 1`, `Robots.txt: 3 linked URLs not crawled`, `Link forms: checked
   23 of 31`, `Sitemap: checked 10 of 2,340 URLs the crawl did not reach (limit:
-  max_pages)`, or `robots.txt returned 503: crawled as if absent; robots checks not
-  measured`.
+  max_pages)`, `Not crawled (other hosts of this domain): support.example.com (962
+  pages link to it)`, or `robots.txt returned 503: crawled as if absent; robots checks
+  not measured`.
 - **No credentials in output.** `user:password@` is removed from `details.pageUrl`,
   messages, the coverage fields, the JSON report, the console, MCP replies and the
   database. Query strings are kept.

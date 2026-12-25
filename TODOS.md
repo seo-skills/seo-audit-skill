@@ -42,6 +42,15 @@ in their text.
 
 ## Crawling and requests
 
+- **P3: Only the start host's robots.txt and sitemap URLs are stored.** A crawl of
+  several hosts (`include_subdomains`) reads each host's own, but `audit_site` has
+  one row per audit, so `compare` shows robots.txt and sitemap changes of the
+  start host only, and the page view of another host says `not-stored`.
+- **P3: The registrable domain comes from a short suffix table**
+  (`src/crawler/scope.ts`), not the Public Suffix List. A rare suffix is read one
+  label too short; naming the hosts in `crawler.hosts` avoids it.
+- **P3: The desktop app has no phone layout.** `--phone-layout` works in the CLI,
+  the web dashboard and MCP only.
 - **P2: The site's own requests after the crawl do not wait a turn.** The status
   checks of internal link targets, and what rules ask the crawled host while
   scoring (first-hop checks, the redirect walk, `.md`, agent-file and
@@ -379,5 +388,5 @@ in their text.
 | `crawler.delay_ms`, `--config`, `[output]`, `[rules] enable`/`disable`, `-o` into a new folder, `http-error`, formats that stream to stdout | CHANGELOG 3.4.0 to 4.1.0 |
 | Score caps shown with their reason, one request per URL, private-address policy, link cache with `--refresh`, `--fail-under`, `--staging` in the run form, `[crawler]` settings in `audit`, `rule_options` | CHANGELOG 8.0.0 |
 | `self update`, `skill install`, usage errors that exit 2, the database module in `self doctor` | CHANGELOG 8.1.0 |
-| Memory of large crawls, `stoppedByMemory`, own pool for link checks, `coverage.offHost`, `.jsonl` crawls, passes counted instead of listed, `--resume`, protocol and minification read from the render, the certificate and TLS version, scoring-model marks in `compare` and the trend, rule verdict fixes | CHANGELOG 9.0.0 |
+| Memory of large crawls, `stoppedByMemory`, own pool for link checks, `coverage.offHost`, crawls of several hosts, sitemap-only pages, NDJSON reports, `.jsonl` crawls, passes counted instead of listed, `--resume`, protocol and minification read from the render, the certificate and TLS version, scoring-model marks in `compare` and the trend, rule verdict fixes | CHANGELOG 9.0.0 |
 | DESIGN.md, the CI guide ([docs/ci-gates.md](docs/ci-gates.md)), exit code 130 in the README | in the repository |

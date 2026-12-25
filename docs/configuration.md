@@ -85,7 +85,7 @@ leave out.
 | Key | Type | Default | Valid values | Effect |
 |---|---|---|---|---|
 | `name` | string | `""` | Any string | Project name stored with each audit and crawl. `seomator report` shows it, and `report --project <name>` filters on it. Empty is stored as `default`. |
-| `domains` | list of strings | `[]` | Strings. Warning for an entry that does not look like a domain name. | None: read by no command. A crawl follows links on the start URL's hostname only, whatever this lists. The key is accepted so existing files keep working, and `config validate` warns that it has no effect. |
+| `domains` | list of strings | `[]` | Strings. Warning for an entry that does not look like a domain name. | None: read by no command. A crawl follows links on the start URL's hostname only, whatever this lists; to crawl more hosts, set `crawler.include_subdomains` or `crawler.hosts`. The key is accepted so existing files keep working, and `config validate` warns that it has no effect. |
 
 ### [crawler]
 
@@ -102,18 +102,24 @@ arguments instead; see [Which commands read it](#which-commands-read-it).
 | `timeout_ms` | integer | `30000` | 1000 to 300000 | Timeout in milliseconds for each page request, for loading each page in the browser, and for the crawl's robots.txt request. A typed `--timeout` overrides it. |
 | `render_timeout_ms` | integer | `60000` | 1000 to 600000 | Longest one page's browser render may take, in milliseconds: opening the tab, loading the page and every measurement after it. Closing the tab can add up to 5 s. The limit is never less than `timeout_ms` plus 10 s, whatever this says, so a page that loads just in time can still be measured. A page over it is scored from its HTML, its render checks are not measured, and the report's coverage names it (`Render: 1 page not measured, stopped at the time limit`). The `--mobile` render has its own limit of the same length. |
 | `delay_ms` | integer | `100` | 0 to 60000 | Minimum gap in milliseconds between the starts of any two page requests. |
-| `per_host_delay_ms` | integer | `200` | 0 to 60000 | Minimum gap in milliseconds between the starts of two page requests to one host. A crawl stays on one host, so the larger of the two delays sets the pace: 200 ms by default. |
+| `per_host_delay_ms` | integer | `200` | 0 to 60000 | Minimum gap in milliseconds between the starts of two page requests to one host. A crawl of one host goes at the larger of the two delays: 200 ms by default. In a crawl of several, each host has its own gap. |
 | `respect_robots` | boolean | `true` | `true`, `false` | When `true`, a crawl does not follow URLs that robots.txt disallows for the configured user agent; it counts them in the report's coverage (`Robots.txt: 3 linked URLs not crawled`). The start URL is always fetched. `audit --staging` crawls past robots.txt whatever this says. Either way robots.txt is requested once per run, from the origin the crawl settles on (the start URL's own, or the `www.` or `https` form it redirects to), and the checks that judge canonical, hreflang and sitemap targets read it as Googlebot does: `false` stops the crawl obeying the file, not the checks reporting what it says. A robots.txt that answers 4xx (other than 429) counts as absent and allows everything; a 429 is retried as the start page is, honouring `Retry-After` up to `max_retry_after_ms`; a 5xx, a 429 that never lifts, a timeout or a network error leaves the crawl running as if robots.txt were absent, and those target checks not measured (`could-not-verify`). The robots.txt score cap does not depend on this key: the cap always reads Googlebot's rules. |
 | `user_agent` | string | `""` | Any string | `User-Agent` header on every request: pages, browser renders, robots.txt, sitemaps and the requests some rules make. It also picks the robots.txt group a crawl obeys: a group applies when its `User-agent` line is the start of a product token in the header (`SEOmator` matches `SEOmatorBot/3.0`; `bot` does not), the longest match wins, and `*` applies when none does. Empty means `SEOmatorBot/3.0 (+https://www.npmjs.com/package/@seomator/seo-audit)`. The `--mobile` render always sends a fixed Android Chrome user agent. |
 | `include` | list of strings | `[]` | Strings | Path patterns a crawl may follow. Empty means every path. See [URL patterns](#url-patterns). |
 | `exclude` | list of strings | `[]` | Strings | Path patterns a crawl never follows. |
 | `drop_query_prefixes` | list of strings | `["utm_", "gclid", "fbclid", "mc_", "_ga"]` | Strings | Query parameters whose names start with one of these are removed from each URL a crawl requests and from its page key. Ignored while `allow_query_params` is not empty. See [Query parameters](#query-parameters). |
 | `allow_query_params` | list of strings | `[]` | Strings | When not empty, a crawl keeps only these query parameters and removes all others. |
-| `per_host_concurrency` | integer | `2` | 1 to 5 | Most page requests in flight to one host at the same time. A crawl stays on one host, so the smaller of this and `concurrency` is how many pages load at once: 2 by default. The same number sizes the request pool for the site's own link checks, which run apart from the external ones. |
+| `per_host_concurrency` | integer | `2` | 1 to 5 | Most page requests in flight to one host at the same time. In a crawl of one host, the smaller of this and `concurrency` is how many pages load at once: 2 by default. The same number sizes the request pool for the site's own link checks, which run apart from the external ones. |
 | `respect_crawl_delay` | boolean | `true` | `true`, `false` | When `true`, a crawl waits at least the `Crawl-delay` of the matching robots.txt group between requests to its host, capped at 10 s. `audit` prints how long the crawl may take before it starts. `--ignore-crawl-delay` turns it off for one run, and `--staging` always ignores it. |
 | `max_retry_after_ms` | integer | `120000` | 0 to 600000 | Longest a crawl waits on one `Retry-After` from a 429 or 503 before it asks again. A longer `Retry-After` is cut to this. |
 | `max_duration_s` | integer | `0` | 0 to 86400 | Stop requesting pages after this many seconds and score the pages fetched so far. The rest are reported as not fetched. `0` means no limit. A typed `--max-duration` overrides it. Part of the limit, at most half of it, is kept for the status checks that follow the pages (other linked forms and sitemap URLs). |
-| `check_sitemap_urls` | boolean | `true` | `true`, `false` | When `true`, `audit --crawl` checks the first response of sitemap URLs the crawl did not reach, so a listed URL that answers 404, redirects or sends noindex in its `X-Robots-Tag` is reported even when no page links it. Only URLs on the crawl's origin that its URL patterns and robots.txt allow are checked, at most 500 or `max_pages`, whichever is smaller, one URL from each child sitemap in turn. Each check is a HEAD (a GET when the HEAD fails), each request spaced like page requests (`delay_ms`, `per_host_delay_ms`, `Crawl-delay`). The answers are statuses, not pages: they are never scored as pages and the URLs stay orphans. A single-page audit never checks them. `--no-check-sitemap-urls` turns it off for one run. See [Sitemap URLs the crawl did not reach](#sitemap-urls-the-crawl-did-not-reach). |
+| `check_sitemap_urls` | boolean | `true` | `true`, `false` | When `true`, `audit --crawl` checks the first response of sitemap URLs the crawl did not reach, so a listed URL that answers 404, redirects or sends noindex in its `X-Robots-Tag` is reported even when no page links it. Only URLs on the crawl's origin that its URL patterns and robots.txt allow are checked, at most 500 or `max_pages`, whichever is smaller, one URL from each child sitemap in turn. Each check is a HEAD (a GET when the HEAD fails), each request spaced like page requests (`delay_ms`, `per_host_delay_ms`, `Crawl-delay`). The answers are statuses, not pages: they are never scored as pages and the URLs stay orphans. A single-page audit never checks them. `false` also turns `crawl_sitemap_urls` off. `--no-check-sitemap-urls` turns it off for one run. See [Sitemap URLs the crawl did not reach](#sitemap-urls-the-crawl-did-not-reach). |
+| `crawl_sitemap_urls` | boolean | `true` | `true`, `false` | When `true`, `audit --crawl` audits the sitemap URLs no link led to as pages, with the slots of `max_pages` left once no linked page is waiting. `false` only checks their status, as `check_sitemap_urls` says. `--no-crawl-sitemap-urls` turns it off for one run. `seomator crawl` follows links only. |
+| `include_subdomains` | boolean | `false` | `true`, `false` | When `true`, a crawl covers every host under the start URL's domain that its pages lead to. `--include-subdomains` turns it on for one run. See [Crawling several hosts](#crawling-several-hosts). |
+| `hosts` | list of strings | `[]` | Host names, without a scheme or path; `*.example.com` is every host under it | Hosts a crawl covers besides the start host. `--hosts a,b` replaces it for one run. |
+| `exclude_hosts` | list of strings | `[]` | As `hosts` | Hosts a crawl of several leaves out. The start host cannot be left out. `--exclude-hosts a,b` replaces it for one run. |
+| `max_pages_per_host` | integer | `0` | 0 to 10000 | Most of `max_pages` one host may take in a crawl of several. `0` sets no limit of its own. `--max-pages-per-host` overrides it. |
+| `phone_layout` | boolean | `false` | `true`, `false` | With `--render`, a crawl also lays each page out at a phone's width, in the tab already open, and measures its font size, horizontal scroll and tap targets. It adds about 34 ms a page on a local crawl. The page is not fetched as a phone: a site that serves phones other HTML needs a single-page `--mobile` audit. The desktop app does not support it. `--phone-layout` turns it on for one run. |
 | `breadth_first` | boolean | `true` | `true`, `false` | Not implemented. The queue is always breadth-first. |
 | `follow_redirects` | boolean | `true` | `true`, `false` | Not implemented. Redirects are always followed. |
 | `max_prefix_budget` | number | `0.25` | 0 to 1 | Not implemented. No prefix budget is applied. |
@@ -153,6 +159,54 @@ fetch instead of scoring it.
   and not crawled`. More may lie behind those. Reaching the limit is not a gap:
   `completionState` stays `completed`. JSON has both as `coverage.redirected`,
   `errorResponses` and `pageLimit`.
+- **What was out of scope.** A crawl of one host names the other hosts of its
+  domain that its pages link to: `Not crawled (other hosts of this domain):
+  support.example.com (962 pages link to it) and 4 more; include them with
+  --include-subdomains`. JSON has the 20 most linked in `coverage.outOfScope`
+  and how many there are in `outOfScopeHosts`. It is a note, not a gap.
+
+#### Crawling several hosts
+
+By default a crawl stays on the host its start URL settles on. To cover a whole
+domain, or some of its hosts:
+
+```toml
+[crawler]
+max_pages = 2000
+include_subdomains = true          # support.example.com, docs.example.com, ...
+exclude_hosts = ["app.example.com"]
+max_pages_per_host = 800           # optional
+```
+
+`hosts = ["support.example.com"]` in place of `include_subdomains` covers only
+the hosts you name. On the command line: `seomator audit https://www.example.com
+--crawl -m 2000 --include-subdomains --exclude-hosts app.example.com`.
+
+- **Which hosts.** `include_subdomains` covers hosts of the start URL's
+  registrable domain (`example.com`, `example.co.uk`) that a page links to. The
+  domain is worked out from a short built-in list of suffixes, which knows
+  `co.uk`, `com.tr`, `github.io` and the like but not every regional one. On a rare
+  suffix, name the hosts with `hosts` instead.
+- **Pace.** Each host has its own robots.txt, `Crawl-delay`, `per_host_delay_ms`
+  and `per_host_concurrency`, and no host is asked faster than in a crawl of its
+  own. `delay_ms` and `concurrency` apply to all of them together, so a crawl of
+  several hosts can be quicker than the same pages on one.
+- **Pages.** `max_pages` is the total. Pages are taken nearest the start first,
+  whatever their host. `max_pages_per_host` keeps a large help center or forum
+  from taking it all.
+- **Links and sitemaps.** A link between covered hosts is internal: it counts as
+  an inbound link and is followed. Each host's own sitemaps are read, and their
+  unlinked pages are crawled as on one host.
+- **Checks of the whole site** (robots.txt, sitemap, TLS, `http` to `https`, the
+  404 page) are made once per host, and each page is judged by its own host's
+  answer.
+- **What is reported.** `Hosts: www.example.com 1,190 pages, support.example.com
+  962 pages`, with each host's `Crawl-delay` when it asked for one; JSON
+  `coverage.hosts`; and the `host` field of `seomator pages` and the dashboard's
+  page list. `compare` reads two crawls with a different scope as measured
+  differently. The database keeps the robots.txt and sitemap URLs of the start
+  host only.
+- **`seomator crawl`** follows the same keys, from `seomator.toml`.
 
 #### Fast settings for your own site
 
@@ -176,9 +230,15 @@ the network.
 
 #### Sitemap URLs the crawl did not reach
 
-A crawl follows links, so a URL listed only in the sitemap is never fetched as
-a page. With `check_sitemap_urls` on (the default), `audit --crawl` asks each
-such URL for its first response after the pages, and
+A crawl follows links first. Once no linked page is waiting, `audit --crawl` spends
+what is left of `max_pages` on the sitemap URLs no link led to, one from each
+sitemap in turn, and audits them as pages (`crawl_sitemap_urls`, on by default). They
+have no click depth, and `links-orphan-pages` fails on them. The coverage line says
+`Sitemap: crawled 90 pages no link leads to, checked 500 of 2,340 URLs the crawl did
+not reach (limit: 500)`.
+
+The rest get a status check only. With `check_sitemap_urls` on (the default),
+`audit --crawl` asks each such URL for its first response after the pages, and
 `crawl-sitemap-non-200` reads it: a 4xx or 5xx fails, a redirect warns.
 
 - **Which URLs.** Those on the origin the crawl settled on, allowed by
@@ -300,10 +360,11 @@ Read by `audit`. `analyze` reads `save` and `include_passed`, `seomator mcp` rea
 
 | Key | Type | Default | Valid values | Effect |
 |---|---|---|---|---|
-| `format` | string | `"console"` | `console`, `text`, `json`, `html`, `markdown`, `llm` | Report format when you pass neither `--format` nor `--json`. `text` means `console`. |
+| `format` | string | `"console"` | `console`, `text`, `json`, `html`, `markdown`, `llm`, `ndjson` | Report format when you pass neither `--format` nor `--json`. `text` means `console`. |
 | `path` | string | `""` | Any string | File the report is written to, for every format except `console`. Missing directories are created, and a `... saved to: <path>` line goes to stderr. Empty means stdout. Ignored when you pass `--format` or `--json`: the report then goes to stdout unless you also pass `-o`. |
 | `save` | boolean | `true` | `true`, `false` | Store each result in `$SEOMATOR_HOME/audits.db`, which `compare`, `report` and the dashboard read. `--no-save` always skips storing. The deprecated `--save` flag stores even when this is `false`. |
 | `include_passed` | boolean | `false` | `true`, `false` | List every passing check page by page in the JSON report, as reports did before 9.0. The report grows by about 170 KB a page. Without it, passes are counted per rule. |
+| `json_compact` | boolean | `false` | `true`, `false` | Write the JSON report without indentation, about a third smaller. For a report too large to parse as one document, use `format = "ndjson"`. |
 
 ### [storage]
 
@@ -800,8 +861,14 @@ Local settings:
 | `--resume` | `audit` | None | With `--crawl`: continue the last interrupted crawl of this URL. The config and flags it started with apply; see [Interrupted crawls](./STORAGE-ARCHITECTURE.md#interrupted-crawls-and---resume). |
 | `--ignore-crawl-delay` | `audit` | `crawler.respect_crawl_delay` | Sets it to `false` for this run. |
 | `--no-check-sitemap-urls` | `audit`, `serve --audit` | `crawler.check_sitemap_urls` | Sets it to `false` for this run. Crawls only; a single-page audit prints a note that it has no effect. |
+| `--no-crawl-sitemap-urls` | `audit`, `serve --audit` | `crawler.crawl_sitemap_urls` | Sets it to `false` for this run. Crawls only. |
+| `--include-subdomains` | `audit`, `serve --audit` | `crawler.include_subdomains` | Sets it to `true` for this run. Crawls only. |
+| `--hosts <list>`, `--exclude-hosts <list>` | `audit`, `serve --audit` | `crawler.hosts`, `crawler.exclude_hosts` | Comma-separated; replaces the key's list. Crawls only. |
+| `--max-pages-per-host <n>` | `audit`, `serve --audit` | `crawler.max_pages_per_host` | Range 0 to 10000 (`serve`: 1000). Crawls only. |
+| `--phone-layout` | `audit`, `serve --audit` | `crawler.phone_layout` | Sets it to `true` for this run. Needs `--crawl` and `--render`. |
+| `--json-compact` | `audit` | `output.json_compact` | Sets it to `true` for this run. |
 | `-r, --refresh` | `audit` | `external_links.cache_ttl_days` | Ignores the link cache for this run and stores the fresh answers. |
-| `-f, --format <type>` | `audit` | `output.format` | `console`, `json`, `html`, `markdown` or `llm`. Also cancels `output.path`. |
+| `-f, --format <type>` | `audit` | `output.format` | `console`, `json`, `html`, `markdown`, `llm` or `ndjson`. Also cancels `output.path`. |
 | `-j, --json` | `audit` | `output.format` | Deprecated form of `--format json`. Also cancels `output.path`. |
 | `-o, --output <path>` | `audit` | `output.path` | |
 | `--no-save` | `audit`, `analyze` | `output.save` | |

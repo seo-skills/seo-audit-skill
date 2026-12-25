@@ -198,6 +198,9 @@ seomator audit https://example.com --format llm | claude "rank these issues by i
 # Crawl multiple pages
 seomator audit https://example.com --crawl --max-pages 20
 
+# Crawl the whole domain: support., docs., ... each at its own pace
+seomator audit https://example.com --crawl -m 500 --include-subdomains
+
 # Full options
 seomator audit https://example.com --crawl -m 50 --concurrency 5 --timeout 60000 --format json -o results.json
 ```
@@ -210,7 +213,7 @@ Run SEO audit on a URL.
 
 | Option | Alias | Description | Default |
 |--------|-------|-------------|---------|
-| `--format <type>` | `-f` | Output format: console, json, html, markdown, llm | console |
+| `--format <type>` | `-f` | Output format: console, json, html, markdown, llm, ndjson | console |
 | `--output <path>` | `-o` | Output file path | - |
 | `--categories <list>` | `-c` | Comma-separated categories to audit | All |
 | `--json` | `-j` | Output as JSON (deprecated, use --format json) | false |
@@ -227,9 +230,16 @@ Run SEO audit on a URL.
 | `--max-duration <s>` | - | With `--crawl`: stop requesting pages after s seconds and score what was fetched | no limit |
 | `--resume` | - | With `--crawl`: continue the last interrupted crawl of this URL, with its settings and without fetching its pages again | off |
 | `--compact` | - | With `--format llm`: the whole report on one line instead of one line per element | off |
+| `--json-compact` | - | With `--format json`: no indentation, about a third smaller | off |
 | `--include-passed` | - | List every passing check page by page in the JSON report (about 170 KB a page) | off |
 | `--ignore-crawl-delay` | - | With `--crawl`: do not honour the site's robots.txt `Crawl-delay` | false |
-| `--no-check-sitemap-urls` | - | With `--crawl`: do not check the status of sitemap URLs the crawl did not reach (up to 500 or `--max-pages`) | checks on |
+| `--no-check-sitemap-urls` | - | With `--crawl`: do not check the status of sitemap URLs the crawl did not reach (up to 500 or `--max-pages`). Also leaves them out of the audit | checks on |
+| `--no-crawl-sitemap-urls` | - | With `--crawl`: only check the status of sitemap URLs no link led to, instead of auditing them with the page slots left over | audited |
+| `--include-subdomains` | - | With `--crawl`: crawl every host under the URL's domain, each with its own robots.txt and pace | start host only |
+| `--hosts <list>` | - | With `--crawl`: also crawl these hosts, comma-separated (`*.example.com` is every host under it) | - |
+| `--exclude-hosts <list>` | - | Leave these hosts out of a crawl of several | - |
+| `--max-pages-per-host <n>` | - | Most pages one host may take of `--max-pages` in a crawl of several | no limit |
+| `--phone-layout` | - | With `--crawl --render`: also lay each page out at a phone's width, for font size, horizontal scroll and tap targets | off |
 | `--refresh` | `-r` | Check every external link again instead of using the link cache | false |
 | `--verbose` | `-v` | Show progress | false |
 | `--config <path>` | - | Config file path | - |
@@ -1087,6 +1097,7 @@ A crawl (`audit --crawl`) also computes an internal **Link Score** for each page
 |--------|------|----------|
 | Console | `--format console` | Human terminal output (default) |
 | JSON | `--format json` | CI/CD, programmatic processing |
+| NDJSON | `--format ndjson` | Large crawls: the JSON report, one record a line |
 | HTML | `--format html` | Standalone reports, sharing |
 | Markdown | `--format markdown` | Documentation, GitHub |
 | LLM | `--format llm` | AI agents, piping to Claude |
@@ -1135,7 +1146,8 @@ Score:     88/100  [B]
 
 `results` lists what failed, warned or could not be measured. A check that passed
 is counted in `rules`; `--include-passed` lists it too. Every field:
-[JSON output](docs/ai-agent-integration.md#json-output-schema-10).
+[JSON output](docs/ai-agent-integration.md#json-output-schema-10). A report too large
+to parse as one document: [NDJSON output](docs/ai-agent-integration.md#ndjson-output).
 
 ## CI/CD Integration
 

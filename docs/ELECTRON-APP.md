@@ -416,7 +416,8 @@ reads the `alt-svc` header, `perf-minify-js` and `perf-minify-css` judge
 inline code only (external files are not checked), and
 `perf-download-weight`, `perf-private-static-cache` and
 `perf-preconnect-unused` are not measured (`unsupported`). With no mobile render,
-the phone-layout probes never run either, so `mobile-font-size`,
+the phone-layout probes never run either, and the crawl form does not offer the
+phone layout, so `mobile-font-size`,
 `mobile-horizontal-scroll` and `a11y-touch-targets` keep their source checks
 (touch targets use axe's `target-size` on the desktop render).
 

@@ -116,6 +116,29 @@ describe('a stored crawl keeps its coverage notes', () => {
   });
 });
 
+describe('a stored crawl keeps the pages whose render did not finish', () => {
+  it('reads back how many, how many hit the time limit, and which, without credentials', () => {
+    const stored = storedCopy(
+      crawl('completed', {
+        attempted: 2,
+        measured: 2,
+        rateLimited: 0,
+        failed: 0,
+        notFetched: 0,
+        notRendered: 1,
+        renderTimeLimited: 1,
+        notRenderedSample: [{ url: 'https://user:pass@site.test/busy', problem: 'stopped' }],
+      })
+    );
+    expect(stored.coverage).toMatchObject({
+      notRendered: 1,
+      renderTimeLimited: 1,
+      notRenderedSample: [{ url: 'https://site.test/busy', problem: 'stopped' }],
+    });
+    expect(coverageLine(stored)).toBe('Render: 1 page not measured, stopped at the time limit (https://site.test/busy)');
+  });
+});
+
 describe('a stored crawl keeps its link-form checks', () => {
   it('reads back how many other linked forms were checked, and says so at full page coverage', () => {
     const stored = storedCopy(

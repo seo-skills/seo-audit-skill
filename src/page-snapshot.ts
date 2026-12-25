@@ -31,7 +31,7 @@ export function buildPageSnapshot(context: AuditContext): PageSnapshot {
   const { $, html, links, images } = context;
 
   const meta = (name: string): string | undefined =>
-    clean($(`meta[name="${name}"]`).attr('content'));
+    clean($(`meta[name="${name}" i]`).attr('content'));
   const property = (name: string): string | undefined =>
     clean(findOgTag($, name)?.content);
 

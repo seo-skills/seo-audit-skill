@@ -154,6 +154,8 @@ export interface LinkInfo {
   href: string;
   /** Link text content */
   text: string;
+  /** The alt text of the images in a link that has no text; search engines read it as the anchor */
+  imageAlt?: string;
   /** Whether the link is internal or external */
   isInternal: boolean;
   /** Whether the link has nofollow rel attribute */
@@ -543,7 +545,7 @@ export interface InboundEdge {
   from: string;
   /** Whether the link carries a nofollow rel attribute */
   nofollow: boolean;
-  /** The link's anchor text, trimmed; empty when the link has no text */
+  /** The link's anchor text, trimmed, or the alt text of the images in a link without text; empty when it has neither */
   anchor: string;
   /**
    * True when the link was inside nav, header, or footer.

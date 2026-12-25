@@ -2,7 +2,8 @@ import * as cheerio from 'cheerio';
 import { getUserAgent } from './user-agent.js';
 import { AuditError, rethrowIfAborted, throwIfAborted } from '../errors.js';
 import { parseSetCookieHeaders } from './cookies.js';
-import type { CheerioAPI } from 'cheerio';
+import type { Cheerio, CheerioAPI } from 'cheerio';
+import type { Element } from 'domhandler';
 import type {
   AuditContext,
   LinkInfo,
@@ -391,6 +392,29 @@ interface LinkExtractionResult {
 }
 
 /**
+ * An element's text as a visitor with scripts on reads it. `.text()` also
+ * returns what a <noscript> holds: a lazy image inside a link was read as the
+ * link's text, tag and all.
+ */
+function shownText($el: Cheerio<Element>): string {
+  if ($el.find('noscript, script, style, template').length === 0) return $el.text().trim();
+  const copy = $el.clone();
+  copy.find('noscript, script, style, template').remove();
+  return copy.text().trim();
+}
+
+/** What the images in a link say, for a link with no text of its own */
+function imageAltOf($: CheerioAPI, $el: Cheerio<Element>): string {
+  return $el
+    .find('img[alt]')
+    .toArray()
+    .map((img) => $(img).attr('alt')!.trim())
+    .filter(Boolean)
+    .join(' ')
+    .slice(0, 200);
+}
+
+/**
  * Extract links from parsed HTML
  * @param $ - Cheerio instance
  * @param baseUrl - What relative links resolve against: the final URL with `<base href>` applied
@@ -404,7 +428,9 @@ function extractLinks($: CheerioAPI, baseUrl: string, internalHosts: ReadonlySet
   $('a[href]').each((_, element) => {
     const $el = $(element);
     const href = $el.attr('href');
-    const text = ($el.text().trim() || $el.attr('title') || '').slice(0, 200);
+    const ownText = shownText($el);
+    const text = (ownText || $el.attr('title') || '').slice(0, 200);
+    const imageAlt = ownText ? '' : imageAltOf($, $el);
 
     // Check for empty or hash-only href
     if (!href || href === '' || href === '#') {
@@ -449,6 +475,7 @@ function extractLinks($: CheerioAPI, baseUrl: string, internalHosts: ReadonlySet
       links.push({
         href: normalizedHref,
         text,
+        ...(imageAlt && { imageAlt }),
         isInternal,
         isNoFollow,
         inChrome,
@@ -509,7 +536,7 @@ function extractSpecialLinks($: CheerioAPI): SpecialLinkInfo[] {
     const href = $el.attr('href');
     if (!href) return;
 
-    const text = ($el.text().trim() || $el.attr('title') || '').slice(0, 200);
+    const text = (shownText($el) || $el.attr('title') || '').slice(0, 200);
 
     // Check for tel: links
     if (/^tel:/i.test(href)) {

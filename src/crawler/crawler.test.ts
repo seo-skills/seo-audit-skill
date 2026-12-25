@@ -3,6 +3,7 @@ import * as cheerio from 'cheerio';
 import { Crawler, type CrawledPage } from './crawler.js';
 import { createAuditContext } from './fetcher.js';
 import { RobotsMatcher } from './robots.js';
+import { buildPageSnapshot } from '../page-snapshot.js';
 
 /**
  * Tests for buildSiteContext, and in particular the per-URL `pages` map that
@@ -106,6 +107,24 @@ describe('buildSiteContext pages map', () => {
     const info = site.pages!.get(ABOUT)!;
     expect(info.h1).toBeUndefined();
     expect(info.hreflangOut).toEqual({});
+  });
+
+  it('reads an image link by its alt, never by its <noscript>, and a meta name in any case', () => {
+    const html = `<html><head><META NAME="Description" CONTENT="About the shop"></head><body>
+      <a href="/shop"><img alt="Visit the shop" src="/a.png"><noscript><img src="/a.png"></noscript></a>
+      <a href="/named">Our team <img alt="Photo" src="/b.png"></a>
+      <a href="/titled" title="Prices"><img alt="Tag" src="/c.png"></a></body></html>`;
+    const page = makePage(ABOUT, html);
+    const [shop, named] = page.context.links;
+    expect(shop).toMatchObject({ text: '', imageAlt: 'Visit the shop' });
+    expect(named).toMatchObject({ text: 'Our team' });
+    expect(named).not.toHaveProperty('imageAlt');
+
+    const site = crawlerWith([page]).buildSiteContext();
+    const anchor = (path: string) => site.inboundEdgesByUrl!.get(`https://example.com/${path}`)![0].anchor;
+    expect([anchor('shop'), anchor('named'), anchor('titled')]).toEqual(['Visit the shop', 'Our team', 'Prices']);
+    expect(site.pages!.get(ABOUT)!.description).toBe('About the shop');
+    expect(buildPageSnapshot(page.context).description).toBe('About the shop');
   });
 
   it('keeps a non-2xx page with its real status code', () => {

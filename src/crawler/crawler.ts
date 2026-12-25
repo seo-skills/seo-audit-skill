@@ -1578,7 +1578,7 @@ export class Crawler {
         edges.push({
           from,
           nofollow: link.isNoFollow,
-          anchor: link.text.trim(),
+          anchor: link.text.trim() || (link.imageAlt ?? ''),
           chrome: link.inChrome === true,
         });
       }
@@ -2073,11 +2073,11 @@ export function buildSitePageInfo(
 
   // What the cross-page duplicate checks compare, computed once per page
   // while the parsed document is still in memory.
-  const description = $('meta[name="description"]').first().attr('content')?.trim();
+  const description = $('meta[name="description" i]').first().attr('content')?.trim();
   if (description) info.description = description;
-  const ogTitle = $('meta[property="og:title"]').first().attr('content')?.trim();
+  const ogTitle = $('meta[property="og:title" i]').first().attr('content')?.trim();
   if (ogTitle) info.ogTitle = ogTitle;
-  const ogDescription = $('meta[property="og:description"]').first().attr('content')?.trim();
+  const ogDescription = $('meta[property="og:description" i]').first().attr('content')?.trim();
   if (ogDescription) info.ogDescription = ogDescription;
   const twitterTitle = $('meta[name="twitter:title" i], meta[property="twitter:title" i]').first().attr('content')?.trim();
   if (twitterTitle) info.twitterTitle = twitterTitle;

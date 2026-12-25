@@ -441,10 +441,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   holds it to the 2 MB Googlebot reads. New page metric: `html_transfer_bytes`.
 - **Every image of a page is checked, not the first 20.** `images-broken`,
   `images-size` and `images-responsive` read one check of the run's images:
-  each unique URL is asked once per crawl, HEAD first. The first 20 of a page
-  are asked as before; the rest follow, spaced like page requests
-  (`per_host_delay_ms`, Crawl-delay) and within `[rule_options."images-broken"]`
-  `max_per_page` (200), `max_urls` (5000) and `max_seconds` (300). A page with
+  each unique URL is asked once per crawl, HEAD first. Images on another host
+  (a CDN) are asked while the pages are fetched, in that host's own queue; the
+  site's own after them. The first 20 of a page are asked as before. The rest,
+  most shown first, go between those and up to `max_seconds` (10) after them,
+  spaced like page requests (`per_host_delay_ms`, Crawl-delay). That option,
+  `max_per_page` (200) and `max_urls` (5000) are under
+  `[rule_options."images-broken"]`. A page with
   images the budget left out is not measured and says how many, never passed.
   An image that answers 400 or 5xx, or whose domain does not resolve, is
   broken too, as it is for links. The size of an image the link cache already

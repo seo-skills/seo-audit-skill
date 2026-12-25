@@ -7,9 +7,13 @@
  * large is the file the server states).
  *
  * The first {@link ALWAYS_CHECKED} images of each page are asked whatever the
- * budget. The rest are asked after them, most shown first, spaced per host
- * like page requests, within a budget. An image the budget did not reach is
+ * budget. The rest are asked most shown first, spaced per host like page
+ * requests, between the first ones and then for as long as the budget says. An image the budget did not reach is
  * listed as not checked and never makes a page pass.
+ *
+ * In a crawl, images on other hosts than the site's own (a CDN) are asked
+ * while the pages are fetched: {@link EarlyImageChecks}. The site's own images
+ * wait for the pages: a page fetch takes every turn the site's limits give.
  */
 import type { ImageInfo } from '../types.js';
 import { RequestAbandonedError, type UrlInfo, type UrlService } from '../net/url-service.js';
@@ -33,7 +37,7 @@ export interface ImageBudget {
   maxPerPage: number;
   /** Unique images past the first 20 of their page to ask in the run */
   maxUrls: number;
-  /** Longest time for those, in ms */
+  /** Longest time for those once the first 20 of every page are done, in ms */
   budgetMs: number;
   /** When the run's own time limit ends (epoch ms); those requests stop there */
   deadline?: number;
@@ -64,109 +68,312 @@ export function pageImageTargets(images: ReadonlyArray<Pick<ImageInfo, 'src'>>):
   return [...targets];
 }
 
-/** Ask every image of `pages` once, within `budget`; see the module comment */
+/** The link cache remembers that an image loads, not how large it is */
+const isUnsized = (info: UrlInfo) => info.cached === true && info.verdict === 'ok' && info.contentLength === null;
+
+/** Images one page asks for, split at {@link ALWAYS_CHECKED}; `past` is over the page's limit */
+function split(images: ReadonlyArray<Pick<ImageInfo, 'src'>>, maxPerPage: number): { first: string[]; rest: string[]; past: string[] } {
+  const targets = pageImageTargets(images);
+  const always = Math.min(ALWAYS_CHECKED, maxPerPage);
+  return { first: targets.slice(0, always), rest: targets.slice(always, maxPerPage), past: targets.slice(maxPerPage) };
+}
+
+/** Requests one host gets at a time from {@link EarlyImageChecks}: the service's own per-host default */
+const EARLY_PER_HOST = 2;
+
+/** How long a request in flight when the crawl ends may still take before it is dropped, and asked again */
+const EARLY_GRACE_MS = 1000;
+
+interface EarlyHost {
+  /** Among the first of some page: asked first, and not spaced, as after a crawl */
+  first: Set<string>;
+  /** The others, to the number of pages showing them so far */
+  rest: Map<string, number>;
+  running: number;
+  /** No spaced request to this host starts before this time */
+  slot: number;
+  rateLimited: boolean;
+}
+
+/**
+ * Images on other hosts, asked while the crawl fetches pages.
+ *
+ * Each host has a queue of its own under the limits it would have after the
+ * crawl, so a slow one holds up neither the pages nor another host. `finish`
+ * hands over what was answered; {@link checkImages} asks the rest.
+ */
+export class EarlyImageChecks {
+  private readonly hosts = new Map<string, EarlyHost>();
+  private readonly seen = new Set<string>();
+  private readonly results = new Map<string, UrlInfo>();
+  /** The crawl is over: nothing more is started */
+  private readonly over = new AbortController();
+  /** The grace is over too: what is in flight is dropped */
+  private readonly stop = new AbortController();
+  private readonly running = new Set<Promise<void>>();
+  private restAsked = 0;
+
+  constructor(
+    private readonly service: UrlService,
+    private readonly budget: Pick<ImageBudget, 'maxPerPage' | 'maxUrls' | 'hostDelayMs' | 'signal'>
+  ) {}
+
+  /** Queue a page's images that are not on the site's own host */
+  add(images: ReadonlyArray<Pick<ImageInfo, 'src'>>): void {
+    if (this.over.signal.aborted) return;
+    const { first, rest } = split(images, this.budget.maxPerPage);
+    for (const target of first) {
+      const host = this.hostFor(target);
+      if (!host) continue;
+      host.rest.delete(target);
+      host.first.add(target);
+    }
+    for (const target of rest) {
+      const host = this.hostFor(target);
+      if (host && !host.first.has(target)) host.rest.set(target, (host.rest.get(target) ?? 0) + 1);
+    }
+    for (const host of this.hosts.values()) {
+      while (host.running < EARLY_PER_HOST && host.running < host.first.size + host.rest.size) this.start(host);
+    }
+  }
+
+  /** Start nothing more, give what is in flight a moment, and return the answers */
+  async finish(): Promise<Map<string, UrlInfo>> {
+    this.over.abort();
+    const timer = setTimeout(() => this.stop.abort(), EARLY_GRACE_MS);
+    await Promise.all(this.running);
+    clearTimeout(timer);
+    return this.results;
+  }
+
+  /** The queue of a target's host; null for one already asked, or on the site's own host */
+  private hostFor(target: string): EarlyHost | null {
+    if (this.seen.has(target) || this.service.isOwn(target)) return null;
+    const name = new URL(target).host;
+    let host = this.hosts.get(name);
+    if (!host) {
+      host = { first: new Set(), rest: new Map(), running: 0, slot: 0, rateLimited: false };
+      this.hosts.set(name, host);
+    }
+    return host;
+  }
+
+  private start(host: EarlyHost): void {
+    host.running++;
+    // A failure here is not the run's: whatever got no answer is asked again
+    // after the crawl, and a cancelled run is stopped by the crawl itself
+    const lane: Promise<void> = this.askQueued(host)
+      .catch(() => {})
+      .finally(() => {
+        host.running--;
+        this.running.delete(lane);
+      });
+    this.running.add(lane);
+  }
+
+  private async askQueued(host: EarlyHost): Promise<void> {
+    const over = this.over.signal;
+    const stop = this.stop.signal;
+    const turn = async (until: AbortSignal) => {
+      const wait = host.slot - Date.now();
+      host.slot = Math.max(host.slot, Date.now()) + (this.budget.hostDelayMs ?? 0);
+      if (wait > 0) await waitUnlessAborted(wait, this.budget.signal, until);
+    };
+    while (!over.aborted && !this.budget.signal?.aborted && !host.rateLimited) {
+      let [target] = host.first;
+      const spaced = target === undefined;
+      if (target === undefined) {
+        if (host.rest.size === 0 || this.restAsked >= this.budget.maxUrls) return;
+        this.restAsked++;
+        await turn(over);
+        if (over.aborted || host.rest.size === 0) {
+          this.restAsked--;
+          return;
+        }
+        // Chosen after the wait: pages that came meanwhile count
+        [target] = [...host.rest].reduce((most, entry) => (entry[1] > most[1] ? entry : most));
+      }
+      host.first.delete(target);
+      host.rest.delete(target);
+      this.seen.add(target);
+      let info = await this.service.get(target, spaced ? { beforeFallback: () => turn(stop) } : {}, stop);
+      this.results.set(target, info);
+      if (info.rateLimited) host.rateLimited = true;
+      if (!isUnsized(info)) continue;
+      await turn(over);
+      if (over.aborted) return;
+      info = await this.service.get(target, { method: 'HEAD' }, stop);
+      if (info.status === 200) this.results.set(target, info);
+    }
+  }
+}
+
+/** Requests to one host queued at a time among the first images: enough to keep the host's slots full */
+const FIRST_LANES = 8;
+
+/**
+ * Ask every image of `pages` once, within `budget`; see the module comment.
+ * `known` holds the answers a crawl already has.
+ *
+ * While the first images of the pages are asked, the others already go one
+ * at a time per host in between, inside the same request slots; their budget
+ * starts when the first ones are done.
+ */
 export async function checkImages(
   service: UrlService,
   pages: ReadonlyArray<{ images: ReadonlyArray<Pick<ImageInfo, 'src'>> }>,
-  budget: ImageBudget
+  budget: ImageBudget,
+  known: ReadonlyMap<string, UrlInfo> = new Map()
 ): Promise<ImageCheck> {
   const first = new Set<string>();
   /** Every other image a page may ask for, to the number of pages showing it */
-  const rest = new Map<string, number>();
+  const shown = new Map<string, number>();
   const notChecked = new Set<string>();
-  const always = Math.min(ALWAYS_CHECKED, budget.maxPerPage);
   for (const page of pages) {
-    pageImageTargets(page.images).forEach((target, index) => {
-      if (index < always) first.add(target);
-      else if (index < budget.maxPerPage) rest.set(target, (rest.get(target) ?? 0) + 1);
-      else notChecked.add(target);
-    });
+    const { first: always, rest, past } = split(page.images, budget.maxPerPage);
+    for (const target of always) first.add(target);
+    for (const target of rest) shown.set(target, (shown.get(target) ?? 0) + 1);
+    for (const target of past) notChecked.add(target);
   }
-
-  const results = new Map<string, UrlInfo>();
-  await Promise.all([...first].map(async (target) => results.set(target, await service.status(target))));
-
   // Map order is page order, and the sort is stable
-  const more = [...rest].filter(([target]) => !results.has(target)).sort(([, a], [, b]) => b - a).map(([target]) => target);
-  const queue = more.slice(0, budget.maxUrls);
+  const rest = [...shown].filter(([target]) => !first.has(target));
+  const more = rest.filter(([target]) => !known.has(target)).sort(([, a], [, b]) => b - a).map(([target]) => target);
+  const queue = more.slice(0, Math.max(0, budget.maxUrls - (rest.length - more.length)));
   for (const target of more) notChecked.add(target);
-  await askWithin(service, queue, results, budget, async (target, stop, turn) => {
-    const info = await service.get(target, { beforeFallback: turn }, stop);
-    results.set(target, info);
-    notChecked.delete(target);
-    return info;
-  });
 
-  // The link cache remembers that an image loads, not how large it is. The
-  // size is asked for once more, or a second crawl within the cache's
-  // lifetime would no longer see the heavy images the first one reported.
-  const unsized = [...results].filter(([, info]) => info.cached && info.verdict === 'ok' && info.contentLength === null).map(([target]) => target);
-  await askWithin(service, unsized, results, budget, async (target, stop) => {
-    const info = await service.get(target, { method: 'HEAD' }, stop);
-    if (info.status === 200) results.set(target, info);
-    return info;
-  });
+  const results = new Map(known);
+  const refusedBy = new Set([...known.values()].filter((info) => info.rateLimited).map((info) => new URL(info.url).host));
+  /** Each host's first answer, which says whether it can take more */
+  const answered = new Map<string, Promise<unknown>>();
+  const firsts = Promise.all(
+    [...byHost([...first].filter((target) => !known.has(target)))].map(async ([host, own]) => {
+      const lane = async () => {
+        for (let target = own.shift(); target !== undefined; target = own.shift()) {
+          const asked = service.status(target);
+          if (!answered.has(host)) answered.set(host, asked);
+          const info = await asked;
+          results.set(target, info);
+          if (info.rateLimited) refusedBy.add(host);
+        }
+      };
+      await Promise.all(Array.from({ length: FIRST_LANES }, lane));
+    })
+  );
+  const window = new Window(budget, firsts);
+  try {
+    await Promise.all([
+      firsts,
+      askWithin(queue, window, refusedBy, budget, async (target, stop, turn) => {
+        const info = await service.get(target, { beforeFallback: turn }, stop);
+        results.set(target, info);
+        return info;
+      }, answered),
+    ]);
+    // The size is asked for once more, or a second crawl within the cache's
+    // lifetime would no longer see the heavy images the first one reported
+    const unsized = [...results].filter(([, info]) => isUnsized(info)).map(([target]) => target);
+    await askWithin(unsized, window, refusedBy, budget, async (target, stop) => {
+      const info = await service.get(target, { method: 'HEAD' }, stop);
+      if (info.status === 200) results.set(target, info);
+      return info;
+    });
+  } finally {
+    window.close();
+  }
 
   for (const target of results.keys()) notChecked.delete(target);
   return { results, notChecked };
 }
 
-/** Run `ask` over `targets`, host by host, one request started per host each `hostDelayMs`, until the budget's time ends */
-async function askWithin(
-  service: UrlService,
-  targets: string[],
-  results: ReadonlyMap<string, UrlInfo>,
-  budget: ImageBudget,
-  ask: (target: string, stop: AbortSignal, turn: () => Promise<void>) => Promise<UrlInfo>
-): Promise<void> {
-  const longest = Math.min(budget.budgetMs, (budget.deadline ?? Infinity) - Date.now());
-  if (targets.length === 0 || longest <= 0) return;
-  const refusedBy = new Set([...results.values()].filter((info) => info.rateLimited).map((info) => new URL(info.url).host));
-  const byHost = new Map<string, string[]>();
+function byHost(targets: string[]): Map<string, string[]> {
+  const hosts = new Map<string, string[]>();
   for (const target of targets) {
     const { host } = new URL(target);
-    const own = byHost.get(host);
+    const own = hosts.get(host);
     if (own) own.push(target);
-    else byHost.set(host, [target]);
+    else hosts.set(host, [target]);
   }
-  const stop = new AbortController();
-  const timer = setTimeout(() => stop.abort(), longest);
+  return hosts;
+}
+
+/** When the images past the first ones may be asked: until the budget, counted from the end of `firsts`, or the run's time limit ends */
+class Window {
+  private readonly stop = new AbortController();
+  private readonly timers: NodeJS.Timeout[] = [];
+  /** The first images are done: the host's slots are free */
+  firstsDone = false;
+
+  constructor(budget: ImageBudget, firsts: Promise<unknown>) {
+    if (budget.budgetMs <= 0) this.close();
+    if (budget.deadline !== undefined) this.closeIn(budget.deadline - Date.now());
+    firsts.then(
+      () => {
+        this.firstsDone = true;
+        this.closeIn(budget.budgetMs);
+      },
+      () => this.close()
+    );
+  }
+
+  get signal(): AbortSignal {
+    return this.stop.signal;
+  }
+
+  close(): void {
+    this.stop.abort();
+    for (const timer of this.timers) clearTimeout(timer);
+  }
+
+  private closeIn(ms: number): void {
+    if (this.stop.signal.aborted) return;
+    if (ms <= 0) this.close();
+    else this.timers.push(setTimeout(() => this.close(), ms));
+  }
+}
+
+/** Run `ask` over `targets`, host by host, one request started per host each `hostDelayMs`, while `window` is open */
+async function askWithin(
+  targets: string[],
+  window: Window,
+  refusedBy: Set<string>,
+  budget: ImageBudget,
+  ask: (target: string, stop: AbortSignal, turn: () => Promise<void>) => Promise<UrlInfo>,
+  answered: ReadonlyMap<string, Promise<unknown>> = new Map()
+): Promise<void> {
+  const stop = window.signal;
   // Kept and thrown at the end: a request may fail while others are still to start
   let failure: { error: unknown } | undefined;
-  try {
-    await Promise.all(
-      [...byHost].map(async ([host, own]) => {
-        let slot = Date.now();
-        const turn = async () => {
-          const wait = slot - Date.now();
-          slot = Math.max(slot, Date.now()) + (budget.hostDelayMs ?? 0);
-          if (wait > 0) await waitUnlessAborted(wait, budget.signal, stop.signal);
-        };
-        const asked: Array<Promise<void>> = [];
-        for (const target of own) {
-          // A host still rate-limiting after its retries is left alone
-          if (stop.signal.aborted || refusedBy.has(host)) break;
-          await turn();
-          if (stop.signal.aborted) break;
-          asked.push(
-            ask(target, stop.signal, turn).then(
-              (info) => {
-                if (info.rateLimited) refusedBy.add(host);
-              },
-              (error) => {
-                if (error instanceof RequestAbandonedError) return;
-                failure ??= { error };
-                stop.abort();
-              }
-            )
-          );
-        }
-        await Promise.all(asked);
-      })
-    );
-  } finally {
-    clearTimeout(timer);
-  }
+  await Promise.all(
+    [...byHost(targets)].map(async ([host, own]) => {
+      await answered.get(host);
+      let slot = Date.now();
+      const turn = async () => {
+        const wait = slot - Date.now();
+        slot = Math.max(slot, Date.now()) + (budget.hostDelayMs ?? 0);
+        if (wait > 0) await waitUnlessAborted(wait, budget.signal, stop);
+      };
+      const asked: Array<Promise<void>> = [];
+      for (const target of own) {
+        // A host still rate-limiting after its retries is left alone
+        if (stop.aborted || refusedBy.has(host)) break;
+        await turn();
+        if (stop.aborted) break;
+        const request = ask(target, stop, turn).then(
+          (info) => {
+            if (info.rateLimited) refusedBy.add(host);
+          },
+          (error) => {
+            if (error instanceof RequestAbandonedError) return;
+            failure ??= { error };
+            window.close();
+          }
+        );
+        asked.push(request);
+        if (!window.firstsDone) await request;
+      }
+      await Promise.all(asked);
+    })
+  );
   if (failure) throw failure.error;
 }
 

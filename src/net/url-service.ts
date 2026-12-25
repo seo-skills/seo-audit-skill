@@ -220,7 +220,7 @@ export class UrlService {
   }
 
   /** Whether a URL is on the audited site's host, or its `www.` form or bare name */
-  private isOwn(url: string): boolean {
+  isOwn(url: string): boolean {
     if (this.siteHost === null) return false;
     const bare = (hostname: string) => hostname.toLowerCase().replace(/^www\./, '');
     return bare(new URL(url).hostname) === bare(this.siteHost);

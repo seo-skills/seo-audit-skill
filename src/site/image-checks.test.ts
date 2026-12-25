@@ -8,7 +8,7 @@ import type { AddressInfo } from 'node:net';
 import { Auditor, type AuditorOptions } from '../auditor.js';
 import { UrlService } from '../net/url-service.js';
 import type { AuditResult } from '../types.js';
-import { checkImages, pageImages } from './image-checks.js';
+import { EarlyImageChecks, checkImages, pageImages } from './image-checks.js';
 
 let server: http.Server;
 let base: string;
@@ -99,7 +99,8 @@ describe('images past the first 20 of a page', () => {
   it('spaces them like page requests, and stops when the crawl has no time left', async () => {
     pages['/'] = many(1, 26);
     await audit({ perHostDelayMs: 60 }).auditWithCrawl(`${base}/`, 1, 1);
-    const extra = imageRequests().slice(20).map((r) => r.at);
+    // Between the first 20 and after them, but never close to one another
+    const extra = imageRequests().filter((r) => Number(r.path.match(/\d+/)![0]) > 20).map((r) => r.at);
     expect(extra).toHaveLength(6);
     expect(extra[5]! - extra[0]!).toBeGreaterThanOrEqual(5 * 60 - 30);
 
@@ -107,6 +108,110 @@ describe('images past the first 20 of a page', () => {
     const result = await audit({ perHostDelayMs: 60, maxDurationMs: 1 }).auditWithCrawl(`${base}/`, 1, 1).catch(() => null);
     expect(imageRequests().length).toBeLessThanOrEqual(20);
     if (result) expect(verdict(result, 'images-broken')?.status).not.toBe('pass');
+  });
+});
+
+describe('the images past the first 20 in time', () => {
+  it('uses the turns between the first ones, within the same request slots', async () => {
+    let inFlight = 0;
+    let most = 0;
+    const order: number[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL) => {
+      order.push(Number(String(input).match(/(\d+)\.png/)![1]));
+      most = Math.max(most, ++inFlight);
+      await new Promise((done) => setTimeout(done, 5));
+      inFlight--;
+      return new Response(null, { status: 200 });
+    }));
+    // 10 pages of 20 images each, and one of them with 30 more
+    const pagesOf = Array.from({ length: 10 }, (_, p) => ({ images: Array.from({ length: p === 0 ? 50 : 20 }, (_, i) => ({ src: `https://cdn.test/${p * 100 + i}.png` })) }));
+    const urls = new UrlService({ siteUrl: 'https://example.com/' });
+    const check = await checkImages(urls, pagesOf, { maxPerPage: 200, maxUrls: 100, budgetMs: 1, hostDelayMs: 10 });
+    expect(most).toBe(2);
+    const between = order.filter((n) => n >= 20 && n < 50).length;
+    expect(between).toBeGreaterThanOrEqual(5);
+    // The budget of 1 ms after the first ones leaves the others
+    expect(check.notChecked.size).toBeGreaterThan(0);
+    expect(check.results.size + check.notChecked.size).toBe(230);
+  });
+});
+
+describe('a crawl whose images are on another host', () => {
+  let cdn: http.Server;
+  let cdnBase: string;
+  let cdnAsked: Array<{ path: string; at: number; inFlight: number }>;
+  let cdnDelay: number;
+  beforeEach(async () => {
+    cdnAsked = [];
+    cdnDelay = 0;
+    let inFlight = 0;
+    cdn = http.createServer((req, res) => {
+      cdnAsked.push({ path: req.url!, at: Date.now(), inFlight: ++inFlight });
+      res.on('close', () => inFlight--);
+      setTimeout(() => res.writeHead(req.url === '/gone.png' ? 404 : 200, { 'content-length': 1024 }).end(), cdnDelay);
+    });
+    await new Promise<void>((done) => cdn.listen(0, '127.0.0.1', done));
+    // Another name for this machine, so another host than the site's
+    cdnBase = `http://localhost:${(cdn.address() as AddressInfo).port}`;
+  });
+  afterEach(async () => {
+    cdn.closeAllConnections();
+    await new Promise((done) => cdn.close(done));
+  });
+  const site = (perPage: number) => {
+    const names = Array.from({ length: 6 }, (_, i) => `/p${i}`);
+    const links = names.map((name) => `<a href="${name}">Page ${name}</a>`).join('');
+    const pics = (page: string) => Array.from({ length: perPage }, (_, i) => `<img src="${cdnBase}/${page}-${i}.png" alt="Picture ${i}">`).join('');
+    pages['/'] = links + pics('home');
+    for (const name of names) pages[name] = links + pics(name.slice(1));
+  };
+  const pageTimes = () => asked.filter((r) => pages[r.path] && r.method === 'GET').map((r) => r.at);
+
+  it('asks for them while pages are fetched, at most two at a time, and once each', async () => {
+    site(3);
+    pages['/p5'] += `<img src="${cdnBase}/gone.png" alt="Gone">`;
+    const result = await audit({ perHostDelayMs: 80, perHostConcurrency: 2 }).auditWithCrawl(`${base}/`, 7, 2);
+    expect(cdnAsked.some((r) => r.at < Math.max(...pageTimes()))).toBe(true);
+    expect(Math.max(...cdnAsked.map((r) => r.inFlight))).toBeLessThanOrEqual(2);
+    // The missing image is confirmed with GET
+    expect(cdnAsked.map((r) => r.path).sort()).toEqual([...new Set(cdnAsked.map((r) => r.path)), '/gone.png'].sort());
+    expect(verdict(result, 'images-broken', '/p5')).toMatchObject({ status: 'fail', details: { brokenCount: 1 } });
+    const phases = (result.extras?.['crawl'] as { phases: Record<string, { requests: number }> }).phases;
+    expect(phases['imageChecks']!.requests).toBe(cdnAsked.length);
+  });
+
+  it('spaces those past the first 20 like page requests', async () => {
+    site(0);
+    pages['/'] += Array.from({ length: 26 }, (_, i) => `<img src="${cdnBase}/${i}.png" alt="Picture ${i}">`).join('');
+    await audit({ perHostDelayMs: 60 }).auditWithCrawl(`${base}/`, 7, 2);
+    const extra = cdnAsked.slice(20).map((r) => r.at);
+    expect(extra).toHaveLength(6);
+    for (let i = 1; i < extra.length; i++) expect(extra[i]! - extra[i - 1]!).toBeGreaterThanOrEqual(45);
+  });
+
+  it('does not hold up the pages when that host is slow', async () => {
+    site(3);
+    cdnDelay = 400;
+    await audit().auditWithCrawl(`${base}/`, 7, 2);
+    const times = pageTimes();
+    expect(Math.max(...times) - Math.min(...times)).toBeLessThan(400);
+    expect(new Set(cdnAsked.map((r) => r.path)).size).toBe(21);
+  });
+
+  it('counts the ones asked early against max_urls', async () => {
+    site(0);
+    pages['/'] += Array.from({ length: 40 }, (_, i) => `<img src="${cdnBase}/${i}.png" alt="Picture ${i}">`).join('');
+    const result = await audit({ perHostDelayMs: 20, ruleOptions: { 'images-broken': { max_urls: 5 } } }).auditWithCrawl(`${base}/`, 7, 2);
+    expect(cdnAsked).toHaveLength(25);
+    expect(verdict(result, 'images-broken')).toMatchObject({ status: 'not-measured', details: { notCheckedCount: 15 } });
+  });
+
+  it("leaves the site's own images for after the pages", async () => {
+    site(0);
+    for (const path of Object.keys(pages)) pages[path] += img(path.slice(1) || 'home');
+    await audit({ perHostDelayMs: 30 }).auditWithCrawl(`${base}/`, 7, 2);
+    expect(imageRequests()).toHaveLength(7);
+    expect(Math.min(...imageRequests().map((r) => r.at))).toBeGreaterThanOrEqual(Math.max(...pageTimes()));
   });
 });
 
@@ -157,6 +262,39 @@ describe('what an image answer means', () => {
     const check = await checkImages(service(), [{ images }], budget);
     expect(new Set(requests).size).toBe(20);
     expect(pageImages(check, images)).toMatchObject({ checked: 0, unverified: 20, notChecked: 40 });
+  });
+
+  it('asks a crawl\'s cached images for their size while it runs, and no answer twice after it', async () => {
+    const cache = { get: () => ({ statusCode: 200, isValid: true }), set: () => {} };
+    const fetch = vi.fn(async () => new Response(null, { status: 200, headers: { 'content-length': '400000' } }));
+    vi.stubGlobal('fetch', fetch);
+    const images = Array.from({ length: 4 }, (_, i) => ({ src: `https://cdn.test/${i}.png` }));
+    const urls = service({ cache });
+    const early = new EarlyImageChecks(urls, { maxPerPage: 200, maxUrls: 100 });
+    early.add(images);
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(4));
+    await new Promise((done) => setTimeout(done, 20));
+    const page = pageImages(await checkImages(urls, [{ images }], budget, await early.finish()), images);
+    expect(fetch).toHaveBeenCalledTimes(4);
+    expect(page.sizes.size).toBe(4);
+  });
+
+  it('asks again after the crawl for an image that did not answer in the moment it was given', async () => {
+    let release = false;
+    vi.stubGlobal('fetch', vi.fn((_: string, init: RequestInit) =>
+      release
+        ? Promise.resolve(new Response(null, { status: 200 }))
+        : new Promise((_, reject) => init.signal!.addEventListener('abort', () => reject(init.signal!.reason)))
+    ));
+    const images = [{ src: 'https://cdn.test/slow.png' }];
+    const urls = service();
+    const early = new EarlyImageChecks(urls, { maxPerPage: 200, maxUrls: 100 });
+    early.add(images);
+    await new Promise((done) => setTimeout(done, 10));
+    const known = await early.finish();
+    expect(known.size).toBe(0);
+    release = true;
+    expect(pageImages(await checkImages(urls, [{ images }], budget, known), images)).toMatchObject({ checked: 1, notChecked: 0 });
   });
 
   it('stops with the run, without an unhandled rejection', async () => {

@@ -63,7 +63,7 @@ import { MAX_RATE_LIMIT_RETRIES, applyRender, buildSitePageInfo, parseRetryAfter
 import { notMeasured, resolveRuleOptions, defaultRuleOptions, RENDER_NOT_REQUESTED } from './rules/define-rule.js';
 import { openPage, releasePage } from './crawler/park.js';
 import { renderCoverage, renderProblem } from './render/time-limit.js';
-import { SINGLE_PAGE_IMAGE_BUDGET_MS, checkImages } from './site/image-checks.js';
+import { EarlyImageChecks, SINGLE_PAGE_IMAGE_BUDGET_MS, checkImages } from './site/image-checks.js';
 import { internalLinkTargets } from './rules/links/link-targets.js';
 import { observedFinalStatus } from './site/first-hops.js';
 import type { AuditCoverage, AuditRule, RuleOptionValues } from './types.js';
@@ -384,7 +384,12 @@ export interface CrawlPhases {
   ownLinkChecks: PhaseReading;
   /** The status of external link targets (`links-external-valid`) */
   externalChecks: PhaseReading;
-  /** The status and stated size of each unique image (`images-broken`, `images-size`, `images-responsive`) */
+  /**
+   * The status and stated size of each unique image (`images-broken`,
+   * `images-size`, `images-responsive`). Images on other hosts are asked
+   * while the crawl fetches pages: their requests count here, the time is
+   * what was left once the crawl was over
+   */
   imageChecks: PhaseReading;
   /**
    * What is left once the crawl is over: the rules that read the whole site
@@ -424,6 +429,9 @@ export class Auditor {
   private custom = new CustomRunner({});
   /** What the images past each page's first 20 may take; see `prepareImages` */
   private crawlLimits: { deadline?: number; hostDelayMs?: number } = {};
+  /** A crawl's image checks beside its page fetches, and the requests they made */
+  private earlyImages?: EarlyImageChecks;
+  private earlyImageRequests: RequestTally = { requests: 0 };
   /** The current run's parts so far, for `extras.crawl.phases` */
   private phases: Partial<CrawlPhases> = {};
   /** Rules left to run at the end, for each page scored during the crawl */
@@ -665,6 +673,8 @@ export class Auditor {
     this.externalLinksReport = undefined;
     this.phases = {};
     this.crawlLimits = {};
+    this.earlyImages = undefined;
+    this.earlyImageRequests = { requests: 0 };
     this.pageRecords = [];
     this.siteFiles = undefined;
     this.runStartedAt = currentReplay()?.startedAt ?? this.options.startedAt ?? Date.now();
@@ -730,21 +740,49 @@ export class Auditor {
    * what is left of it.
    */
   private async prepareImages(contexts: AuditContext[], crawl: boolean): Promise<void> {
-    const rule = getRuleById('images-broken');
-    if (!rule || contexts.length === 0) return;
-    if (!['images-broken', 'images-size', 'images-responsive'].some((id) => this.willRun(id))) return;
-    const options = this.optionsFor(rule);
+    const options = this.imageOptions();
+    if (!options || contexts.length === 0) return;
     const { deadline, hostDelayMs = this.options.perHostDelayMs } = crawl ? this.crawlLimits : {};
-    const longest = crawl ? Number(options['max_seconds']) * 1000 : SINGLE_PAGE_IMAGE_BUDGET_MS;
-    const check = await checkImages(this.urls!, contexts, {
-      maxPerPage: Number(options['max_per_page']),
-      maxUrls: Number(options['max_urls']),
-      budgetMs: longest,
-      ...(deadline !== undefined && { deadline }),
-      hostDelayMs,
+    const known = await this.earlyImages?.finish();
+    const check = await checkImages(
+      this.urls!,
+      contexts,
+      {
+        maxPerPage: options.maxPerPage,
+        maxUrls: options.maxUrls,
+        budgetMs: crawl ? options.maxSeconds * 1000 : SINGLE_PAGE_IMAGE_BUDGET_MS,
+        ...(deadline !== undefined && { deadline }),
+        hostDelayMs,
+        ...(this.options.signal && { signal: this.options.signal }),
+      },
+      known
+    );
+    for (const context of contexts) context.imageCheck = check;
+  }
+
+  /** `images-broken`'s options, which bound the image check; null when no rule that reads it will run */
+  private imageOptions(): { maxPerPage: number; maxUrls: number; maxSeconds: number } | null {
+    const rule = getRuleById('images-broken');
+    if (!rule || !['images-broken', 'images-size', 'images-responsive'].some((id) => this.willRun(id))) return null;
+    const options = this.optionsFor(rule);
+    return { maxPerPage: Number(options['max_per_page']), maxUrls: Number(options['max_urls']), maxSeconds: Number(options['max_seconds']) };
+  }
+
+  /**
+   * Start asking the images on other hosts while a crawl fetches its pages.
+   * Their requests count as the image checks', not the crawl's.
+   */
+  private checkImagesDuringCrawl(): (page: CrawledPage) => void {
+    const options = this.imageOptions();
+    if (!options || !this.urls) return () => {};
+    const checks = new EarlyImageChecks(this.urls, {
+      maxPerPage: options.maxPerPage,
+      maxUrls: options.maxUrls,
+      hostDelayMs: this.options.perHostDelayMs,
       ...(this.options.signal && { signal: this.options.signal }),
     });
-    for (const context of contexts) context.imageCheck = check;
+    this.earlyImages = checks;
+    return (page) => countRequests(this.earlyImageRequests, () => checks.add(page.context.images));
   }
 
   /** Whether the rule's category is audited and `rules.enable` / `rules.disable` keep it */
@@ -1059,9 +1097,10 @@ export class Auditor {
     const ledger = this.newLedger();
     const startFacts = new WeakMap<CrawledPage, PageFacts>();
     const early = this.scoreDuringCrawl((page, index) => this.scorePageAlone(crawler, ledger, page, index, startFacts));
-    // A run that fails leaves no page being scored behind it
+    const askImages = this.checkImagesDuringCrawl();
+    // A run that fails leaves no page being scored, and no image asked, behind it
     const stopEarly = async (error: unknown): Promise<never> => {
-      await early.stop();
+      await Promise.all([early.stop(), this.earlyImages?.finish()]);
       throw error;
     };
     const render = this.options.measureCwv
@@ -1105,7 +1144,10 @@ export class Auditor {
       onProgress: (progress) =>
         this.options.onCrawlProgress(progress.currentUrl ? { ...progress, currentUrl: stripUserinfo(progress.currentUrl) } : progress),
       onPageStart: (pageUrl) => this.options.onPageStart(stripUserinfo(pageUrl)),
-      onPageReady: early.ready,
+      onPageReady: (page, index) => {
+        askImages(page);
+        return early.ready(page, index);
+      },
       ...(answers && {
         isAnswered: (pageUrl) => answers.has(pageUrl),
         fetchPage: (pageUrl, timeout, options) => answers.page(pageUrl, () => fetchPage(pageUrl, timeout, options)),
@@ -1524,13 +1566,14 @@ export class Auditor {
     }
     // The site's link checks, the external ones and the images run side by
     // side, in the site's request pool and the external one, before any rule
-    // that reads their answers
+    // that reads their answers. A crawl asked for images on other hosts while
+    // it fetched pages
     await Promise.all([
       this.phase('ownLinkChecks', () => this.checkOwnLinks(audited)),
       audited.some((context) => !context.externalLinks)
         ? this.phase('externalChecks', () => this.prepareExternalLinks(audited, true))
         : undefined,
-      audited.some((context) => !context.imageCheck) ? this.phase('imageChecks', () => this.prepareImages(audited, true)) : undefined,
+      audited.some((context) => !context.imageCheck) ? this.phase('imageChecks', () => this.prepareImages(audited, true), { ms: 0, requests: this.earlyImageRequests.requests }) : undefined,
     ]);
 
     // Pages are scored a few at a time, so one page's slow requests do not

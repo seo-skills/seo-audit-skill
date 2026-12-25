@@ -50,10 +50,10 @@ export const brokenRule = defineRule({
     },
     max_seconds: {
       type: 'number',
-      default: 300,
+      default: 10,
       min: 0,
       max: 3600,
-      description: 'Longest one crawl spends on the images beyond the first 20 of each page, in seconds',
+      description: 'Longest a crawl goes on asking for the images beyond the first 20 of each page once those 20 are done, in seconds',
     },
   },
   run: async (context: AuditContext, options?: RuleOptionValues) => {

@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
 
 /**
  * Normalize a URL for comparison by lowercasing and removing trailing slashes.
@@ -38,7 +39,11 @@ export const canonicalLoopRule = defineRule({
   // site's decision, so this never joins the score
   informational: true,
   run: async (context: AuditContext) => {
-    const { $, url } = context;
+    const { $ } = context;
+    // Resolve against the document's base; compare with the URL that served
+    // the page, which is what a self-reference names after a redirect
+    const url = finalUrlOf(context);
+    const base = baseUrlOf(context);
 
     const canonicalHref = $('link[rel="canonical"]').first().attr('href')?.trim();
 
@@ -54,7 +59,7 @@ export const canonicalLoopRule = defineRule({
     // Resolve to absolute URL
     let canonicalUrl: URL;
     try {
-      canonicalUrl = new URL(canonicalHref, url);
+      canonicalUrl = new URL(canonicalHref, base);
     } catch {
       return pass(
         'core-canonical-loop',

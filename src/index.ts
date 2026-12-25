@@ -88,6 +88,9 @@ export type {
 // transport-neutral shapes they return.
 export { AuditsDatabase, getAuditsDatabase, closeAuditsDatabase } from './storage/audits-db/index.js';
 export { saveAuditToDatabase } from './storage/save-audit.js';
+// A page's URL roles: the requested URL is `context.url`; these read the rest
+export { finalUrlOf, baseUrlOf, stripUserinfo } from './crawler/url-filter.js';
+export type { RobotsSnapshot, RobotsTxtOutcome } from './crawler/robots.js';
 export { diffRules } from './storage/audits-db/rule-diff.js';
 export {
   compareStored,

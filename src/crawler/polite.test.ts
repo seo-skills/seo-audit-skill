@@ -264,7 +264,7 @@ describe('page limit', () => {
 });
 
 describe('robots.txt that never finishes', () => {
-  it('is given up after its 5 s timeout, body included, and the audit goes on', async () => {
+  it('is given up after the run\'s timeout, body included, and the audit goes on', async () => {
     const base = await serve((req, res) => {
       if (req.url === '/robots.txt') {
         // Headers at once, then a byte at a time, never ending
@@ -279,9 +279,9 @@ describe('robots.txt that never finishes', () => {
     });
     const { Auditor } = await import('../auditor.js');
     const started = Date.now();
-    const result = await new Auditor({ measureCwv: false, categories: ['core'] }).audit(`${base}/`);
+    const result = await new Auditor({ measureCwv: false, categories: ['core'], timeout: 4000 }).audit(`${base}/`);
     expect(result.overallScore).toBeGreaterThan(0);
-    // gstack-timing-ok: the bound is the 5 s robots timeout plus slack, and an unbounded read never returns
+    // gstack-timing-ok: the bound is the run's 4 s timeout plus slack, and an unbounded read never returns
     expect(Date.now() - started).toBeLessThan(12_000);
   }, 20000);
 });

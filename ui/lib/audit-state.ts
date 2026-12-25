@@ -72,7 +72,7 @@ export function completionLabel(result: AuditResult): 'Completed' | 'Completed w
   return gaps > 0 ? 'Completed with gaps' : 'Completed';
 }
 
-/** "Measured 4 of 5 pages · 1 rate-limited", when a crawl missed pages */
+/** The coverage line: pages a crawl missed, redirect loops, URLs robots.txt kept out, an unreadable robots.txt */
 export function coverageText(result: AuditResult): string | null {
   return coverageLine(result);
 }

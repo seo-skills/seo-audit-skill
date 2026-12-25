@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
 
 /**
  * Rule: Check for HTTPS to HTTP downgrade links
@@ -14,7 +15,9 @@ export const httpsDowngradeRule = defineRule({
   category: 'links',
   weight: 1,
   run: (context: AuditContext) => {
-    const { url, links } = context;
+    const { links } = context;
+    // The protocol the page was served over, after redirects
+    const url = finalUrlOf(context);
 
     // Only check HTTPS pages
     if (!url.startsWith('https://')) {

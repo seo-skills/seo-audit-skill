@@ -21,6 +21,7 @@ import { sessionIdsRule } from './session-ids.js';
 import { trackingParamsRule } from './tracking-params.js';
 import { internalSearchRule } from './internal-search.js';
 import { httpHttpsDuplicateRule } from './http-https-duplicate.js';
+import { parameterOrderRule } from './parameter-order.js';
 
 // Export all rules
 export {
@@ -38,6 +39,7 @@ export {
   trackingParamsRule,
   internalSearchRule,
   httpHttpsDuplicateRule,
+  parameterOrderRule,
 };
 
 // Register all rules
@@ -55,3 +57,4 @@ registerRule(sessionIdsRule);
 registerRule(trackingParamsRule);
 registerRule(internalSearchRule);
 registerRule(httpHttpsDuplicateRule);
+registerRule(parameterOrderRule);

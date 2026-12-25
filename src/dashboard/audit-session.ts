@@ -12,10 +12,11 @@
  */
 
 import { Auditor, type AuditorOptions } from '../auditor.js';
+import { countedChecks, type StatusCheckProgress } from '../crawler/crawler.js';
 import { resolveBrowserRender } from '../browser-render.js';
 import type { AuditResult, CategoryResult, RuleResult } from '../types.js';
 import { categories as categoryDefinitions, getCategoryById } from '../categories/index.js';
-import { AuditAbortedError, classifyError, type AuditErrorCode } from '../errors.js';
+import { AuditAbortedError, classifyError, refuseCredentialedUrl, type AuditErrorCode } from '../errors.js';
 import { saveAuditToDatabase, stripUserinfo, type SavedAudit } from '../storage/save-audit.js';
 import { generateId } from '../storage/utils/hash.js';
 import type { AuditRunOptions, AuditSource } from '../storage/types.js';
@@ -70,6 +71,8 @@ export interface AuditRunArgs {
   ignoreCrawlDelay?: boolean;
   /** `--max-duration`: stop requesting pages after this many seconds */
   maxDuration?: number;
+  /** `--no-check-sitemap-urls`: false skips a crawl's checks of sitemap URLs it did not reach */
+  checkSitemapUrls?: boolean;
 }
 
 /** The same request after validation, safe to hand to the engine */
@@ -160,6 +163,11 @@ export interface RunState {
    * "Waiting on example.com, 12 s". Null when the progress bar says enough.
    */
   activity: string | null;
+  /**
+   * The status checks a crawl runs after its pages (other linked forms,
+   * sitemap URLs it did not reach), while they run; absent otherwise
+   */
+  checks?: StatusCheckProgress;
   /** Set once the finished audit has been stored */
   auditId: string | null;
   error: RunError | null;
@@ -209,6 +217,7 @@ export interface AuditSessionOptions {
     | 'ruleOptions'
     | 'perHostConcurrency'
     | 'respectCrawlDelay'
+    | 'checkSitemapUrls'
     | 'maxRetryAfterMs'
     | 'maxDurationMs'
     | 'externalLinks'
@@ -216,6 +225,7 @@ export interface AuditSessionOptions {
     | 'urlFilter'
     | 'delayMs'
     | 'perHostDelayMs'
+    | 'robotsSnapshot'
   >;
   /** `[rules.override]`: re-ranks findings before the result is summarized or stored */
   ruleOverrides?: Record<string, RuleOverride>;
@@ -251,6 +261,8 @@ export function normalizeRunArgs(args: AuditRunArgs, capabilities: Capabilities)
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
     throw new Error(`Cannot audit a ${parsed.protocol} URL: only http and https are supported`);
   }
+  // Before the URL becomes the run's state, which every client is sent
+  refuseCredentialedUrl(parsed.href);
 
   const known = new Set(categoryDefinitions.map((c) => c.id));
   const requested = (args.categories ?? []).filter((id) => known.has(id));
@@ -280,6 +292,8 @@ export function normalizeRunArgs(args: AuditRunArgs, capabilities: Capabilities)
     refresh: args.refresh === true,
     ignoreCrawlDelay: args.ignoreCrawlDelay === true,
     maxDuration: args.maxDuration === undefined ? null : clamp(args.maxDuration, RUN_LIMITS.maxDuration) || null,
+    // Only a crawl checks sitemap URLs; only an explicit false turns that off
+    ...(args.crawl === true && args.checkSitemapUrls === false && { checkSitemapUrls: false }),
   };
 }
 
@@ -539,6 +553,7 @@ export class AuditSession {
       staging: args.staging,
       ...(args.maxDuration !== null && { maxDurationMs: Math.min(args.maxDuration * 1000, SESSION_MAX_DURATION_MS) }),
       ...(args.ignoreCrawlDelay && { respectCrawlDelay: false }),
+      ...(args.checkSitemapUrls === false && { checkSitemapUrls: false }),
       perHostConcurrency: this.options.auditorOptions?.perHostConcurrency ?? getDefaultConfig().crawler.per_host_concurrency,
       ...(args.refresh && { externalLinks: { ...this.options.auditorOptions?.externalLinks, refresh: true } }),
       categories: args.categories,
@@ -585,9 +600,19 @@ export class AuditSession {
       onWaiting: (waiting) => {
         this.patch({ activity: `Waiting on ${waiting.host}, ${Math.ceil(waiting.waitMs / 1000)} s (it asked to slow down)` });
       },
+      onStatusChecks: (checks) => {
+        const what = checks.kind === 'sitemap-urls' ? 'sitemap URLs' : 'link forms';
+        this.patch(
+          checks.done
+            ? { activity: null, checks: undefined }
+            : { activity: `Checking ${what}: ${checks.checked} of ${checks.total}`, checks }
+        );
+      },
       onCrawlDelay: (notice) => {
         this.patch({
-          activity: `${notice.host} asks for ${notice.delayMs / 1000} s between requests; this crawl may take up to ${Math.ceil(notice.projectedMs / 60000)} min`,
+          activity:
+            `${notice.host} asks for ${notice.delayMs / 1000} s between requests; this crawl may take up to ${Math.ceil(notice.projectedMs / 60000)} min` +
+            (countedChecks(notice) ? `, with up to ${countedChecks(notice)}` : ''),
         });
       },
       onPageComplete: (pageUrl, pageNumber, totalPages) => {

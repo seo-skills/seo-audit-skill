@@ -36,6 +36,7 @@ const ALLOWED_OPTIONS = new Set([
   'refresh',
   'ignoreCrawlDelay',
   'maxDuration',
+  'checkSitemapUrls',
 ]);
 
 const NUMERIC_OPTIONS = {
@@ -45,7 +46,17 @@ const NUMERIC_OPTIONS = {
   maxDuration: RUN_LIMITS.maxDuration,
 } as const;
 
-const BOOLEAN_OPTIONS = ['crawl', 'measureCwv', 'mobile', 'simulateInteraction', 'save', 'staging', 'refresh', 'ignoreCrawlDelay'] as const;
+const BOOLEAN_OPTIONS = [
+  'crawl',
+  'measureCwv',
+  'mobile',
+  'simulateInteraction',
+  'save',
+  'staging',
+  'refresh',
+  'ignoreCrawlDelay',
+  'checkSitemapUrls',
+] as const;
 
 function invalidOption(option: string, allowed: unknown, received: unknown): ApiError {
   return new ApiError(400, 'invalid-option', `"${option}" is not valid.`, {

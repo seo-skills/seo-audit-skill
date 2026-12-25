@@ -39,6 +39,12 @@ export interface UrlRequest {
   maxBytes?: number;
   /** This request's timeout in ms, instead of the service's; not part of the memo key */
   timeoutMs?: number;
+  /**
+   * Awaited before a status check's GET after its HEAD failed, so a caller
+   * that spaces its requests spaces that second one too; not part of the
+   * memo key
+   */
+  beforeFallback?: () => Promise<void>;
 }
 
 export interface UrlInfo {
@@ -198,6 +204,45 @@ export class UrlService {
   }
 
   /**
+   * What one exact URL answers first, without following a redirect: its
+   * status, `Location` and headers. A status check (HEAD, confirmed with GET
+   * when HEAD fails), asked once per run whoever asks: crawl link-form checks,
+   * sitemap checks and redirect walks share it. `beforeFallback` is as in
+   * {@link UrlRequest}.
+   */
+  firstHop(url: string, signal?: AbortSignal, beforeFallback?: () => Promise<void>): Promise<UrlInfo> {
+    return this.get(url, { followRedirects: false, ...(beforeFallback && { beforeFallback }) }, signal);
+  }
+
+  /**
+   * Remember what a URL answered first when a request made elsewhere saw it
+   * (a crawl's page fetch passing through `/a` on its way to `/a/`), so a
+   * later {@link firstHop} reads that answer instead of asking again. An
+   * answer already known stands.
+   */
+  recordFirstHop(
+    url: string,
+    seen: { status: number; location?: string; failure?: UrlFailure; rateLimited?: boolean; headers?: Record<string, string> }
+  ): void {
+    const key = memoKey(url, { followRedirects: false });
+    if (this.memo.has(key)) return;
+    const headers = seen.headers ?? {};
+    const info: UrlInfo = {
+      url,
+      status: seen.status,
+      headers,
+      contentType: headers['content-type'] ?? null,
+      contentLength: fullLength(headers),
+      finalUrl: url,
+      ...(seen.location !== undefined && { location: seen.location }),
+      verdict: seen.rateLimited ? 'blocked' : verdictFor(seen.status, seen.failure),
+      ...(seen.rateLimited && { rateLimited: true }),
+      ...(seen.failure !== undefined && { failure: seen.failure }),
+    };
+    this.memo.set(key, Promise.resolve(info));
+  }
+
+  /**
    * Request a URL once per run, whoever asks.
    *
    * `signal` lets one caller stop waiting (a budget running out) without
@@ -319,6 +364,11 @@ export class UrlService {
     if (request.method === undefined && request.needBytes === undefined) {
       const head = await this.send(url, { ...request, method: 'HEAD' }, signal);
       if (head.status !== 0 && head.status < 400) return head;
+      if (request.beforeFallback) {
+        await request.beforeFallback();
+        throwIfAborted(this.options.signal);
+        throwIfAbandoned(signal);
+      }
       const get = await this.send(url, { ...request, method: 'GET' }, signal);
       return get.status === 0 ? head : get;
     }
@@ -410,24 +460,28 @@ export async function getText(
 }
 
 /**
- * Follow a URL's redirects one hop at a time, each hop a HEAD asked once per
- * run, so a hop many links share (`/old` to `/new`) is one request.
+ * Follow a URL's redirects one hop at a time, each hop the URL's first-hop
+ * check asked once per run (see `UrlService.firstHop`), so a hop many links
+ * share (`/old` to `/new`) is one request, shared with the crawl's checks.
  *
  * Same result as `fetchUrlWithRedirects`: status 0 for no answer, and for a
- * chain longer than `maxRedirects`.
+ * chain longer than `maxRedirects`. A hop back to a URL already in the chain
+ * stops there with `loop: true`: the chain ends with the repeated URL.
  */
 export async function redirectChain(
   context: { url: string; urls?: UrlService; signal?: AbortSignal },
   url: string,
   maxRedirects = 5
-): Promise<{ finalUrl: string; statusCode: number; redirectCount: number; chain: string[] }> {
+): Promise<{ finalUrl: string; statusCode: number; redirectCount: number; chain: string[]; loop?: true }> {
   const urls = urlServiceFor(context);
   const chain = [url];
   let current = url;
   for (let hops = 0; hops < maxRedirects; hops++) {
-    const info = await urls.get(current, { method: 'HEAD', followRedirects: false });
+    const info = await urls.firstHop(current);
     if (info.status >= 300 && info.status < 400 && info.location) {
+      const repeated = chain.includes(info.location);
       chain.push(info.location);
+      if (repeated) return { finalUrl: info.location, statusCode: info.status, redirectCount: hops + 1, chain, loop: true };
       current = info.location;
       continue;
     }

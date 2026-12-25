@@ -87,3 +87,22 @@ describe('compareRunProfiles', () => {
     expect(compareRunProfiles(base, { ...base, staging: false })).toEqual([]);
   });
 });
+
+describe('compareRunProfiles: sitemap URL checks', () => {
+  const crawlRun: AuditRunOptions = { ...base, crawl: true };
+
+  it('calls turning them off material between two crawls', () => {
+    const differences = compareRunProfiles({ ...crawlRun, checkSitemapUrls: true }, { ...crawlRun, checkSitemapUrls: false });
+    expect(differences).toEqual([{ option: 'sitemap URL checks', previous: 'true', current: 'false', material: true }]);
+  });
+
+  it('reads a crawl stored before the checks existed as one that made none', () => {
+    expect(compareRunProfiles(crawlRun, { ...crawlRun, checkSitemapUrls: false })).toEqual([]);
+    expect(compareRunProfiles(crawlRun, { ...crawlRun, checkSitemapUrls: true })).toHaveLength(1);
+  });
+
+  it('leaves them out when either run was a single page: crawl mode already differs', () => {
+    const differences = compareRunProfiles(base, { ...crawlRun, checkSitemapUrls: true });
+    expect(differences.map((d) => d.option)).toEqual(['crawl mode']);
+  });
+});

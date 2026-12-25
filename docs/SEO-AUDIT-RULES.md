@@ -2,7 +2,7 @@
 
 > **Type:** Reference
 
-This is the catalog of every check SEOmator runs: **399 rules** across **20 categories**. For each rule it lists the ID, the name reports print, the rule's weight, the result it gives when it finds a problem, and what it checks. Rules that need more than one line also have a details entry below their category table. The rule IDs are the values that `[rules] enable` and `[rules] disable` in `seomator.toml` match.
+This is the catalog of every check SEOmator runs: **400 rules** across **20 categories**. For each rule it lists the ID, the name reports print, the rule's weight, the result it gives when it finds a problem, and what it checks. Rules that need more than one line also have a details entry below their category table. The rule IDs are the values that `[rules] enable` and `[rules] disable` in `seomator.toml` match.
 
 ## How to read this reference
 
@@ -381,7 +381,7 @@ Analyzes internal and external links, anchor text, broken links, and link qualit
 | `links-chrome-inbound` | Chrome-Only Inbound Links | 4 | warn | At least one inbound link sits outside nav, header, and footer (requires --crawl) |
 
 #### links-broken-internal
-- **What it checks:** Each distinct internal link target on the page, with fragments stripped and links to the page itself skipped. Each target gets a HEAD request, confirmed with GET when HEAD fails. 404, 410 and 5xx fail. A target that gives no answer (timeout or network error) is reported as unchecked and warns. Other 4xx statuses pass.
+- **What it checks:** Each distinct internal link target on the page, with fragments stripped and links to the page itself skipped. Each target gets a HEAD request, confirmed with GET when HEAD fails. 404, 410 and 5xx fail. A target that gives no answer (timeout or network error) is reported as unchecked and warns. Other 4xx statuses pass. In a crawl, a target the crawl already fetched or checked is judged by what that exact URL answered then, following its redirects, with no new request: a page linked as `/b` is judged by `/b`, even when the crawl audited the same page as `/b/`.
 - **Fix:** Update or remove links returning 404. Point to correct destination URLs.
 
 #### links-external-valid
@@ -679,7 +679,7 @@ The cross-page rules (`crawl-sitemap-orphan-urls`, `crawl-pagination-isolated`, 
 | `crawl-schema-noindex-conflict` | Schema + Noindex Conflict | 15 | fail | Rich result schema on noindexed pages |
 | `crawl-pagination-canonical` | Pagination Canonical | 10 | warn/fail | Paginated pages have self-referencing canonicals |
 | `crawl-sitemap-domain` | Sitemap Domain Validation | 15 | warn/fail | Sitemap page URLs, read through any index, sit on the audited host; over 10% elsewhere fails, and a missing sitemap warns |
-| `crawl-noindex-in-sitemap` | Noindex in Sitemap | 15 | warn/fail | A noindex page is listed in the sitemap; warns when no sitemap could be fetched to check |
+| `crawl-noindex-in-sitemap` | Noindex in Sitemap | 15 | warn/fail | A noindex page is listed in the sitemap; warns when no sitemap could be fetched to check. In a crawl, a sitemap URL the crawl only checked that answered 2xx with a noindex `X-Robots-Tag` fails every page |
 | `crawl-indexability-conflict` | Indexability Conflict | 15 | warn | Googlebot's robots.txt group disallows the page, whether or not the page also carries noindex |
 | `crawl-canonical-redirect` | Canonical Redirect Chain | 15 | warn/fail | Canonical URL redirects (1-2 hops warn, 3 or more fail) or returns 4xx/5xx; each hop is asked with HEAD, then GET when HEAD is refused. Not measured without a canonical |
 | `crawl-sitemap-url-limit` | Sitemap URL Limit | 6 | warn/fail | A sitemap file lists over 40,000 URLs (warn) or 50,000 (fail); each file behind an index is judged on its own |
@@ -698,8 +698,8 @@ The cross-page rules (`crawl-sitemap-orphan-urls`, `crawl-pagination-isolated`, 
 | `crawl-pagination-noindex` | Pagination Noindex Check | 6 | warn | Paginated pages have noindex |
 | `crawl-pagination-orphaned` | Pagination Orphaned | 5 | warn | A URL shaped like a paginated page (such as `?page=N` or `/page/N`) has no `rel="next"` or `rel="prev"` tag |
 | `crawl-pagination-isolated` | Pagination URL Without Incoming Links | 5 | fail | Paginated URL has no incoming internal anchor links (requires --crawl) |
-| `crawl-sitemap-non-200` | Non-200 URLs in Sitemap | 10 | warn/fail | Sitemap URLs cross-referenced against crawled status codes; 4xx/5xx fail, 3xx and timeouts warn (requires --crawl) |
-| `crawl-sitemap-non-canonical` | Canonicalised URLs in Sitemap | 7 | fail | Sitemap URLs whose canonical resolves to a different URL (requires --crawl) |
+| `crawl-sitemap-non-200` | Non-200 URLs in Sitemap | 10 | warn/fail | Sitemap URLs the crawl fetched or status-checked; 4xx/5xx fail, 3xx and timeouts warn (requires --crawl) |
+| `crawl-sitemap-non-canonical` | Canonicalised URLs in Sitemap | 7 | fail | Sitemap URLs whose canonical (element, or `Link` header on a checked URL) resolves to a different URL (requires --crawl) |
 | `crawl-sitemap-disallowed` | Disallowed URLs in Sitemap | 7 | fail | Sitemap URLs disallowed by robots.txt (requires --crawl) |
 | `crawl-sitemap-cross-duplicates` | URLs in Multiple Sitemaps | 2 | warn | URLs declared by more than one sitemap document (requires --crawl) |
 | `crawl-canonical-to-noindex` | Canonical Points To Noindex URL | 8 | fail | Canonical target is itself noindex (requires --crawl) |
@@ -711,7 +711,7 @@ The cross-page rules (`crawl-sitemap-orphan-urls`, `crawl-pagination-isolated`, 
 | `crawl-hreflang-disallowed-target` | Hreflang Points at a Robots-Blocked Page | 7 | fail | Other pages point hreflang at this robots.txt-disallowed page (requires --crawl) |
 | `crawl-hreflang-incoming-conflict` | Conflicting Incoming Hreflang Annotations | 7 | fail | Other crawled pages annotate this URL with different hreflang codes (requires --crawl) |
 | `crawl-hreflang-reciprocity` | Hreflang Reciprocity | 6 | warn | Crawled hreflang targets do not annotate this page in return (requires --crawl) |
-| `crawl-isolated-url` | Isolated URL | 8 | fail | URL reachable only via canonicals, redirects, the sitemap, noindex,follow paths, or other isolated URLs (requires --crawl) |
+| `crawl-isolated-url` | Isolated URL | 8 | fail | URL reachable only via canonicals, redirects, hreflang or rel=next/prev annotations, the sitemap, noindex,follow paths, or other isolated URLs (requires --crawl) |
 | `crawl-canonical-form-drift` | Canonical Form Drift | 6 | warn | Canonicals agree on www, scheme, and trailing slash (requires --crawl) |
 | `crawl-sitemap-date-drift` | Sitemap Date Drift | 4 | warn | Sitemap lastmod and schema dateModified fall on the same day |
 | `crawl-pdf-size` | Linked PDF Size | 3 | warn | Linked PDF files are at most 10 MB; a missing Content-Length is skipped |
@@ -727,7 +727,7 @@ The cross-page rules (`crawl-sitemap-orphan-urls`, `crawl-pagination-isolated`, 
 - **Fix:** Remove cross-domain URLs from the sitemap. Every URL must be on the audited host, with or without `www.`.
 
 #### crawl-noindex-in-sitemap
-- **What it checks:** Applies only to a page with noindex (the `robots` or `googlebot` meta tag, or X-Robots-Tag). It fetches `/sitemap.xml`, falling back to the first `Sitemap:` line in robots.txt, and reads at most the first 3 sitemaps of an index. Fails when the page is listed; warns when no sitemap could be fetched
+- **What it checks:** Applies only to a page with noindex (the `robots` or `googlebot` meta tag, or X-Robots-Tag). It fetches `/sitemap.xml`, falling back to the first `Sitemap:` line in robots.txt, and reads at most the first 3 sitemaps of an index. Fails when the page is listed; warns when no sitemap could be fetched. In a crawl it also reads the sitemap URLs the crawl did not reach but checked (`check_sitemap_urls`): their page was never downloaded, so only the first response's `X-Robots-Tag` counts, when the answer was a 2xx and the header says `noindex` or `none` for every crawler or for `googlebot`. Such a URL has no page of its own, so it fails the rule on every page of the crawl, with the URLs in `details.sitemapOnly`. When the time limit, or a host the crawl gave up on, stopped those checks short and nothing failed, the rule is not measured (`could-not-verify`); with the checks off, each page is judged alone
 - **Fix:** Either remove the page from the sitemap or remove the noindex directive.
 
 #### crawl-indexability-conflict
@@ -766,15 +766,15 @@ The cross-page rules (`crawl-sitemap-orphan-urls`, `crawl-pagination-isolated`, 
 - **Fix:** Allow paginated pages to be indexed, and declare the series with `<link rel="next">` and `<link rel="prev">`.
 
 #### crawl-pagination-isolated
-- **What it checks:** A paginated URL (pattern like `?page=N` or `/page/N`, or self-declared rel="next"/"prev") that no internal anchor link points to. Crawl mode only; pages the crawler reached by following anchors necessarily have an inbound link, so this fires for paginated URLs discovered another way
+- **What it checks:** A paginated URL (pattern like `?page=N` or `/page/N`, or self-declared rel="next"/"prev") that no internal anchor link points to. Crawl mode only. The crawl follows same-host rel="next"/"prev" targets within `max_pages` (after the pages found by links at the same depth), so a series reachable only through those tags is crawled and reported here; details give `paginationTargets`, how many such targets the crawl found and how many it fetched
 - **Fix:** Link to the pagination series from ordinary anchors (e.g. a pager in the body), not only rel="next"/"prev" tags
 
 #### crawl-sitemap-non-200
-- **What it checks:** Every sitemap URL cross-referenced against the status code recorded during the crawl. 4xx and 5xx fail outright; 3xx and timed-out URLs warn. Sitemap URLs the crawl never reached carry no reading (crawl-sitemap-orphan-urls covers that gap)
+- **What it checks:** Every sitemap URL, read from the first response of that exact URL: the crawl's own fetch, or the status check a crawl makes of sitemap URLs it did not reach (`check_sitemap_urls`, on by default: up to 500 or `max_pages`, on the crawl's origin, allowed by its URL patterns and robots.txt, one URL from each child sitemap in turn). 4xx and 5xx fail outright; 3xx and timed-out URLs warn. A check that got no answer is counted as not verified, never as broken. A URL neither crawled nor checked carries no reading (crawl-sitemap-orphan-urls still reports it as an orphan). When the time limit, or a host the crawl gave up on after repeated failures, stopped the checks short of the cap and none found an error, the rule is not measured (`could-not-verify`), and the message says which; with the checks off and no listed URL crawled, it is not measured (`not-requested`); when no listed URL is one the crawl would request (another origin, or kept out by its URL patterns or robots.txt), it is not measured (`not-applicable`). Details break the checks down per child sitemap and name sitemaps that could not be read
 - **Fix:** Remove dead URLs from the sitemap, and list final destination URLs instead of redirecting ones
 
 #### crawl-sitemap-non-canonical
-- **What it checks:** Sitemap URLs whose canonical link element resolves to a different URL. The sitemap says "index this", the canonical says "index that", and the canonical wins. Sitemap URLs the crawl did not visit are skipped
+- **What it checks:** Sitemap URLs whose canonical link element resolves to a different URL. The sitemap says "index this", the canonical says "index that", and the canonical wins. A sitemap URL the crawl only status-checked is reported when its 2xx answer names another URL as canonical in the HTTP `Link` header; its HTML is not read, so it is otherwise skipped, like URLs the crawl did not visit
 - **Fix:** List only canonical (self-referencing) URLs in the sitemap
 
 #### crawl-sitemap-disallowed
@@ -798,7 +798,7 @@ The cross-page rules (`crawl-sitemap-orphan-urls`, `crawl-pagination-isolated`, 
 - **Fix:** Make every page in the loop canonicalize to a single final URL
 
 #### crawl-hreflang-to-noindex / crawl-hreflang-to-disallowed
-- **What it checks:** Outgoing hreflang annotations whose crawled targets are noindex or disallowed by robots.txt. The annotation asks for the target to be served while the target cannot be indexed or fetched, so the localized cluster can break down. Targets the crawl never visited are skipped; when none were crawled the rule is not measured
+- **What it checks:** Outgoing hreflang annotations whose crawled targets are noindex or disallowed by robots.txt. The annotation asks for the target to be served while the target cannot be indexed or fetched, so the localized cluster can break down. The crawl follows same-host hreflang targets within `max_pages`, after the pages found by links at the same depth. Targets the crawl never visited are skipped (`crawl-hreflang-to-noindex` gives `targetsCrawled` of `hreflangCount`); when none were crawled the rule is not measured
 - **Fix:** Remove noindex/Disallow from the hreflang targets, or drop the annotations pointing at them
 
 #### crawl-hreflang-disallowed-target
@@ -810,11 +810,11 @@ The cross-page rules (`crawl-sitemap-orphan-urls`, `crawl-pagination-isolated`, 
 - **Fix:** Make every page in the hreflang cluster annotate each member URL with the same single language/region code
 
 #### crawl-hreflang-reciprocity
-- **What it checks:** Every crawled hreflang target of this page annotates this page in return (return tags), because annotations are only honoured when mutual. Warns rather than fails, since missing return tags are usually a template gap. Targets the crawl never visited are skipped; when none were crawled the rule is not measured
+- **What it checks:** Every crawled hreflang target of this page annotates this page in return (return tags), because annotations are only honoured when mutual. Warns rather than fails, since missing return tags are usually a template gap. Targets the crawl never visited are skipped, and details give `targetsCrawled` of `hreflangCount`; when none were crawled the rule is not measured
 - **Fix:** Add reciprocal hreflang annotations on the target pages pointing back at this URL
 
 #### crawl-isolated-url
-- **What it checks:** How the crawl discovered this URL (internal link, canonical tag, redirect, XML sitemap, or the crawl entry point). Fails when no anchor link points to it (found only via a canonical, a redirect or the sitemap), when every linking page is noindex,follow, or when every linker is itself isolated (one propagation pass). The crawl entry point always passes. Crawl mode only
+- **What it checks:** How the crawl discovered this URL (internal link, canonical tag, redirect, hreflang annotation, rel=next/prev link, XML sitemap, or the crawl entry point). Fails when no anchor link points to it (found only via a canonical, a redirect, an hreflang annotation, a rel=next/prev link or the sitemap), when every linking page is noindex,follow, or when every linker is itself isolated (one propagation pass). The crawl entry point always passes. Crawl mode only
 - **Fix:** Link to the page from ordinary anchors on relevant, indexable pages; do not rely on canonicals, redirects or the sitemap for discovery
 
 #### crawl-pdf-size
@@ -1357,7 +1357,7 @@ Experience, Expertise, Authority, and Trust signals for content quality.
 
 <a id="url"></a>
 
-### URL Structure (14 rules)
+### URL Structure (15 rules)
 
 Analyzes URL formatting, keywords, parameters, and common issues.
 
@@ -1377,6 +1377,7 @@ Analyzes URL formatting, keywords, parameters, and common issues.
 | `url-tracking-params` | Tracking Parameters in URL | 5 | warn | Detects UTM and tracking parameters |
 | `url-internal-search` | Internal Search URL | 4 | warn | Warns when the URL looks like an internal search results page: a search parameter such as `q` or `s`, or a `/search` path with a query |
 | `url-http-https-duplicate` | HTTP/HTTPS Canonical Mismatch | 4 | warn | Warns when an absolute canonical URL uses a different protocol (HTTP vs HTTPS) than the page |
+| `url-parameter-order` | One Order for Query Parameters | 3 (advisory) | warn | Warns when the page and its links write the same URL with its query parameters in more than one order |
 
 #### url-slug-keywords
 - **Good:** `/blue-running-shoes`. **Bad:** `/product-12345`, `/?p=123`.
@@ -1408,14 +1409,15 @@ Analyzes URL formatting, keywords, parameters, and common issues.
 - **Fix:** Remove repeated segments like `/shoes/shoes/blue-shoes`.
 
 #### url-parameters
-- **What it checks:** Excessive query parameters (3-5 warn, more than 5 fail), plus malformed query strings: the same parameter name repeated, or more than one literal `?` in the URL (usually a concatenation mistake)
+- **What it checks:** Excessive query parameters (3-5 warn, more than 5 fail), plus malformed query strings: the same parameter name repeated, or more than one literal `?` in the URL (usually a concatenation mistake). When the page's own URL passes, the page's internal links are read as written, and a link with a malformed query string warns: a crawl sorts and re-encodes the URLs it requests, so only the href still shows the mistake.
 - **Fix:** Minimize query parameters. Use clean URL paths instead. Join values of repeated parameters and ensure only one `?` separates the path from the query
 
 #### url-session-ids
 - **Fix:** Remove session IDs from URLs. Use cookies for session management instead.
 
 #### url-tracking-params
-- **Fix:** Strip UTM and tracking parameters from canonical URLs. Handle via server-side analytics.
+- **What it checks:** Tracking parameters (`utm_*`, `gclid`, `fbclid` and similar) in the page's requested URL, then in its internal links as written. A crawl drops these parameters before it requests a URL, so a site that links to its own pages with them is found from the href. Links to other sites are not read.
+- **Fix:** Strip UTM and tracking parameters from canonical URLs and from links between your own pages. Handle via server-side analytics.
 
 #### url-internal-search
 - **What it checks:** The URL only: a query parameter that search forms use (`q`, `s`, `query`, `search`, `keyword` and similar), or a path ending in `/search`, `/results`, `/search-results` or `/site-search` with a query string. A noindex on the page does not change the result.
@@ -1424,6 +1426,10 @@ Analyzes URL formatting, keywords, parameters, and common issues.
 #### url-http-https-duplicate
 - **What it checks:** An absolute canonical URL whose protocol differs from the page's, such as an HTTPS page with an `http://` canonical. A missing or relative canonical passes. The rule does not request the page over the other protocol.
 - **Fix:** Make the canonical use the same protocol as the page, preferably HTTPS for both.
+
+#### url-parameter-order
+- **What it checks:** The page's URL and its internal links, as written, grouped by path and by the set of query parameters. Two written forms with the same set in a different order (`?color=red&size=m` and `?size=m&color=red`) are two URLs to a search engine for one page, so it is crawled twice and its signals split until a canonical joins them. URLs with fewer than two parameters are not judged. Advisory: reported, not scored.
+- **Fix:** Build each URL's query string in one fixed parameter order wherever the site links to it, and point a canonical at that form.
 
 ---
 
@@ -1462,9 +1468,10 @@ Validates redirect implementation, types, and common redirect issues.
 #### redirect-type
 - **301 (permanent):** For pages that have moved permanently. Passes link equity.
 - **302 (temporary):** For temporary moves only. **Fix:** Use 301 for permanent redirects.
+- **In a crawl:** a hop from one linked form of the page to another form of the same page (`/a` to `/a/`, or one that only drops a tracking parameter) is skipped, as in `redirect-broken`: which form the crawl fetched first is its own choice. The redirect is reported on the pages that link `/a`, by `links-redirect-chains`. A hop that changes letter case is still judged, and so is the start URL's own hop: that form is the one you asked for.
 
 #### redirect-broken
-- **What it checks:** The final status of a redirect chain with at least one redirect hop. A 4xx or 5xx at its end fails. A page reached without a redirect passes whatever its status, since an error page there is not a broken redirect. A single-page audit of an error page stops with exit code 2 (`http-error`) before rules run. Not measured when no redirect chain was recorded
+- **What it checks:** The final status of a redirect chain with at least one redirect hop. A 4xx or 5xx at its end fails. A page reached without a redirect passes whatever its status, since an error page there is not a broken redirect. In a crawl, a hop from one linked form of the page to another form of the same page (`/a` to `/a/`) does not count as a redirect, except at the start URL. A single-page audit of an error page stops with exit code 2 (`http-error`) before rules run. Not measured when no redirect chain was recorded
 - **Fix:** Update or remove redirects whose target URL returns 4xx or 5xx errors.
 
 #### redirect-resource
@@ -1580,7 +1587,7 @@ Checks language declarations and multi-language hreflang implementation.
 - **Fix:** Point hreflang to canonical URLs only. Don't reference non-canonical URL variants.
 
 #### i18n-hreflang-to-broken / i18n-hreflang-to-redirect
-- **What it checks:** Statically: empty, fragment-only, `javascript:`, unparsable or non-HTTP(S) hreflang hrefs (broken), and hreflang using HTTP on an HTTPS page (redirect heuristic). In crawl mode (`--crawl`) both rules add a live check against the crawled targets' status codes: 4xx/5xx fail as broken, fetch timeouts warn, and 3xx responses warn as redirects. Targets the crawl never visited are skipped
+- **What it checks:** Statically: empty, fragment-only, `javascript:`, unparsable or non-HTTP(S) hreflang hrefs (broken), and hreflang using HTTP on an HTTPS page (redirect heuristic). In crawl mode (`--crawl`) both rules add a live check against the crawled targets' status codes: 4xx/5xx fail as broken, fetch timeouts warn, and 3xx responses warn as redirects. Targets the crawl never visited are skipped; `i18n-hreflang-to-broken` gives `targetsCrawled`, how many of the page's targets were crawled
 - **Fix:** Update hreflang targets to valid, non-redirecting URLs. All hreflang targets should return 200.
 
 #### i18n-hreflang-conflicting

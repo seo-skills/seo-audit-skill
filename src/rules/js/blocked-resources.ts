@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
 
 /**
  * Parse Disallow paths from robots.txt content.
@@ -112,12 +113,12 @@ export const blockedResourcesRule = defineRule({
 
     // Check each script source against robots.txt Disallow patterns
     const blockedScripts: string[] = [];
-    const pageUrl = new URL(context.url);
+    const pageUrl = new URL(finalUrlOf(context));
 
     for (const src of scriptSources) {
       try {
         // Resolve relative URLs against the page URL
-        const scriptUrl = new URL(src, context.url);
+        const scriptUrl = new URL(src, baseUrlOf(context));
 
         // Only check scripts on the same domain
         if (scriptUrl.hostname !== pageUrl.hostname) continue;

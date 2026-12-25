@@ -2,6 +2,7 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
 import { findOgTag } from './open-graph.js';
 import { headTags$ } from '../htmlval/head-source.js';
+import { baseUrlOf } from '../../crawler/url-filter.js';
 
 /**
  * Normalize URL for comparison
@@ -64,7 +65,7 @@ export const ogUrlCanonicalRule = defineRule({
     // Get canonical URL, resolved against the page: a relative canonical is
     // valid and names the same URL as its absolute form
     const canonicalHref = $('link[rel="canonical"]').first().attr('href')?.trim();
-    const canonical = canonicalHref ? resolveAgainst(canonicalHref, context.url) : canonicalHref;
+    const canonical = canonicalHref ? resolveAgainst(canonicalHref, baseUrlOf(context)) : canonicalHref;
 
     // Neither exists - can't compare
     if (!ogUrl && !canonical) {

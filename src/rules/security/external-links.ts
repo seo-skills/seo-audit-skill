@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
 
 interface InsecureLink {
   /** Link href */
@@ -30,7 +31,9 @@ export const externalLinksSecurityRule = defineRule({
   category: 'security',
   weight: 3,
   run: (context: AuditContext) => {
-    const { $, url } = context;
+    const { $ } = context;
+    // The page's own host is the one that served it; hrefs resolve against its base
+    const url = finalUrlOf(context);
     const pageHost = new URL(url).hostname;
 
     const insecureLinks: InsecureLink[] = [];
@@ -50,7 +53,7 @@ export const externalLinksSecurityRule = defineRule({
 
       // Check if external
       try {
-        const linkHost = new URL(href, url).hostname;
+        const linkHost = new URL(href, baseUrlOf(context)).hostname;
         if (linkHost === pageHost) return; // Internal link
       } catch {
         return; // Invalid URL, skip

@@ -169,6 +169,7 @@ program
   .option('--min-coverage <pct>', 'With --crawl: exit 1 when fewer than pct% of the attempted pages were measured', (v) => parseIntValue(v, 'min-coverage', 0, 100))
   .option('--max-duration <s>', 'With --crawl: stop requesting pages after s seconds and score what was fetched', (v) => parseIntValue(v, 'max-duration', 1, 86400))
   .option('--ignore-crawl-delay', "With --crawl: do not honour the site's robots.txt Crawl-delay", false)
+  .option('--no-check-sitemap-urls', 'With --crawl: do not check the status of sitemap URLs the crawl did not reach')
   .action((url: string, options: AuditOptions, command: Command) =>
     runAudit(url, {
       ...options,
@@ -200,6 +201,7 @@ program
   .option('-c, --categories <list>', 'With --audit: categories to run', parseCategories)
   .option('--mobile', 'With --audit: also render at a mobile viewport (implies --cwv)', false)
   .option('--simulate-interaction', 'With --audit: click and scroll so INP can be measured (implies --cwv)', false)
+  .option('--no-check-sitemap-urls', 'With --audit --crawl: do not check the status of sitemap URLs the crawl did not reach')
   .action(async (options: ServeOptions) => {
     // Imported lazily so `seomator audit` does not pay for the server module.
     const { runServe } = await import('./commands/serve.js');

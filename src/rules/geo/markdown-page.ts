@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { looksLikeHtml, probeOnce } from './probe.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
 
 function isMarkdown(result: { status: number; contentType: string; body: string } | null): boolean {
   if (!result || result.status !== 200) return false;
@@ -34,7 +35,7 @@ export const markdownPageRule = defineRule({
   run: async (context: AuditContext) => {
     let path = '/';
     try {
-      path = new URL(context.url).pathname;
+      path = new URL(finalUrlOf(context)).pathname;
     } catch {
       return pass('geo-markdown-page', 'Page URL cannot be parsed', { found: false });
     }
@@ -44,12 +45,12 @@ export const markdownPageRule = defineRule({
       });
     }
 
-    const negotiated = await probeOnce(context, context.url, { Accept: 'text/markdown' });
+    const negotiated = await probeOnce(context, finalUrlOf(context), { Accept: 'text/markdown' });
     if (isMarkdown(negotiated)) {
       return pass('geo-markdown-page', 'This URL responds with Markdown', { via: 'accept' });
     }
 
-    const sibling = siblingMarkdown(context.url);
+    const sibling = siblingMarkdown(finalUrlOf(context));
     if (sibling) {
       const variant = await probeOnce(context, sibling, {});
       if (isMarkdown(variant)) {

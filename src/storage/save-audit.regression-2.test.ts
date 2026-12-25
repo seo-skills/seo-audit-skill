@@ -85,3 +85,78 @@ describe('a stored single-page audit', () => {
     expect(coverageLine(stored)).toBeNull();
   });
 });
+
+describe('a stored crawl keeps its coverage notes', () => {
+  it('reads back loops, robots.txt exclusions, a robots.txt problem, final URLs and the start-URL warning, without credentials', () => {
+    const live = crawl('completed', {
+      attempted: 3,
+      measured: 2,
+      rateLimited: 0,
+      failed: 0,
+      notFetched: 0,
+      loops: 1,
+      robotsBlocked: 2,
+      robotsBlockedSample: ['https://user:pass@site.test/private?x=1', 'https://site.test/admin'],
+      robotsTxtProblem: { url: 'https://site.test/robots.txt', problem: 'HTTP 503' },
+      finalUrls: { 'https://site.test/': 'https://www.site.test/' },
+    });
+    live.extras = { crawl: { startUrlWarning: 'start URL redirected to https://b.test/; the crawl stays on https://site.test; audit https://b.test/ instead' } };
+    const stored = storedCopy(live);
+    expect(stored.coverage).toMatchObject({
+      loops: 1,
+      robotsBlocked: 2,
+      robotsBlockedSample: ['https://site.test/private?x=1', 'https://site.test/admin'],
+      robotsTxtProblem: { url: 'https://site.test/robots.txt', problem: 'HTTP 503' },
+      finalUrls: { 'https://site.test/': 'https://www.site.test/' },
+    });
+    expect((stored.extras?.crawl as { startUrlWarning?: string } | undefined)?.startUrlWarning).toContain('start URL redirected');
+    expect(coverageLine(stored)).toBe(
+      'Measured 2 of 3 pages · Redirect loops: 1 · Robots.txt: 2 linked URLs not crawled · robots.txt returned 503: crawled as if absent; robots checks not measured'
+    );
+  });
+});
+
+describe('a stored crawl keeps its link-form checks', () => {
+  it('reads back how many other linked forms were checked, and says so at full page coverage', () => {
+    const stored = storedCopy(
+      crawl('completed', { attempted: 2, measured: 2, rateLimited: 0, failed: 0, notFetched: 0, formChecks: 23, formChecksEligible: 31 })
+    );
+    expect(stored.coverage).toMatchObject({ formChecks: 23, formChecksEligible: 31 });
+    expect(coverageLine(stored)).toBe('Link forms: checked 23 of 31');
+  });
+});
+
+describe('a stored crawl keeps its sitemap URL checks', () => {
+  it('reads back how many sitemap URLs the crawl did not reach were checked, and what the time limit left', () => {
+    const stored = storedCopy(
+      crawl('completed', {
+        attempted: 2,
+        measured: 2,
+        rateLimited: 0,
+        failed: 0,
+        notFetched: 0,
+        sitemapEligible: 2340,
+        sitemapChecked: 10,
+        sitemapCap: 10,
+        sitemapNotChecked: 0,
+      })
+    );
+    expect(stored.coverage).toMatchObject({ sitemapEligible: 2340, sitemapChecked: 10, sitemapCap: 10, sitemapNotChecked: 0 });
+    expect(coverageLine(stored)).toBe('Sitemap: checked 10 of 2,340 URLs the crawl did not reach (limit: max_pages)');
+
+    const cut = storedCopy(
+      crawl('completed', {
+        attempted: 2,
+        measured: 2,
+        rateLimited: 0,
+        failed: 0,
+        notFetched: 0,
+        sitemapEligible: 900,
+        sitemapChecked: 120,
+        sitemapCap: 500,
+        sitemapNotChecked: 380,
+      })
+    );
+    expect(coverageLine(cut)).toBe('Sitemap: checked 120 of 900 URLs the crawl did not reach (limit: 500; 380 not checked before the time limit)');
+  });
+});

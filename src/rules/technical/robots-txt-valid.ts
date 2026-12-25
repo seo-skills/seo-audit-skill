@@ -1,18 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
-import { getText } from '../../net/url-service.js';
-
-/**
- * Extracts the base URL (origin) from a full URL
- */
-function getBaseUrl(url: string): string {
-  try {
-    const urlObj = new URL(url);
-    return urlObj.origin;
-  } catch {
-    return url;
-  }
-}
+import { readRobotsTxt, robotsTxtUrlOf } from '../../crawler/robots.js';
 
 /**
  * Validates robots.txt content syntax
@@ -131,11 +119,10 @@ export const robotsTxtValidRule = defineRule({
   category: 'technical',
   weight: 1,
   run: async (context: AuditContext) => {
-    const baseUrl = getBaseUrl(context.url);
-    const robotsTxtUrl = `${baseUrl}/robots.txt`;
+    const robotsTxtUrl = robotsTxtUrlOf(context);
 
     try {
-      const result = await getText(context, robotsTxtUrl);
+      const result = await readRobotsTxt(context);
 
       if (result.statusCode !== 200) {
         return warn(

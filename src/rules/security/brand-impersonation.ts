@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
 
 interface Brand {
   label: RegExp;
@@ -40,7 +41,7 @@ export const brandImpersonationRule = defineRule({
   run: (context: AuditContext) => {
     let pageHost = '';
     try {
-      pageHost = new URL(context.url).hostname.toLowerCase();
+      pageHost = new URL(finalUrlOf(context)).hostname.toLowerCase();
     } catch {
       pageHost = '';
     }
@@ -53,7 +54,7 @@ export const brandImpersonationRule = defineRule({
       const brand = BRANDS.find((item) => item.label.test(text));
       if (!brand) return;
       const href = node.attr('href') || node.attr('action') || '';
-      const host = hostOf(href, context.url);
+      const host = hostOf(href, baseUrlOf(context));
       if (!host || host === pageHost || isBrandHost(host, brand)) return;
       if (found.length < 5) found.push({ text: text.slice(0, 80), host });
     });

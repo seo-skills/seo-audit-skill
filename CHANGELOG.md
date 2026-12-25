@@ -9,6 +9,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **`url-parameter-order`**, an advisory rule: it names URLs the page and its
+  links write with the same query parameters in more than one order, which
+  search engines read as separate URLs. Reported, never scored.
+- **Coverage notes for a crawl** in the JSON, the coverage line, the
+  dashboard and MCP: `coverage.loops` (URLs that redirect in a loop),
+  `coverage.robotsBlocked` with the first 50 in `robotsBlockedSample` (links
+  robots.txt kept the crawl from), `coverage.robotsTxtProblem` (a robots.txt
+  that could not be read) and `coverage.finalUrls` (where each page was
+  served from). The coverage line names them even when every page was
+  measured. Stored audits keep them. The JSON schema version is 6.
+- **`coverage.formChecks` and `coverage.formChecksEligible`**: how many other
+  forms pages linked an audited page in (`/a` beside the `/a/` fetched), and
+  how many of them were checked. The coverage line says `Link forms: checked
+  23 of 31`.
+- **`crawler.check_sitemap_urls`** (default `true`), **`--no-check-sitemap-urls`**
+  on `audit` and `serve --audit`, `checkSitemapUrls` on the MCP `audit_url`
+  tool and the dashboard run API: turn off a crawl's checks of sitemap URLs
+  it did not reach. `run.checkSitemapUrls` records the choice on crawls, and
+  `compare` reads two crawls that differ in it as measured differently.
+  `coverage.sitemapEligible`, `sitemapChecked`, `sitemapCap` and
+  `sitemapNotChecked` say how many there were and how many were checked; the
+  coverage line says `Sitemap: checked 10 of 2,340 URLs the crawl did not
+  reach (limit: max_pages)`, and `audit` warns when the time limit left some.
+- **Progress while a crawl checks link forms and sitemap URLs.** Both sets of
+  checks run after the pages and can take minutes under a `Crawl-delay`. The
+  progress bar now counts them (`checking sitemap URLs: 12 of 120`);
+  `--verbose` without a bar prints a line when each starts and ends. The
+  dashboard and desktop app say the same while the bar stands still, MCP
+  `audit_status` gives `progress.checks` (`kind`, `checked`, `total`) while
+  they run, and the library takes an `onStatusChecks` callback.
+- **Error codes `redirect-loop` and `too-many-redirects`** for a start URL
+  that never reaches a page, with the cycle in the message and the hint "Fix
+  the redirect on the server, then rerun, or audit the URL the page should
+  land on." Exit 2 on the CLI, `state: "failed"` over MCP.
+- **[Upgrading to 10.0](docs/upgrading-to-10.md)**: which gates change
+  verdict, why scores move, and how to take a new baseline.
 - **`social-tags-in-body`**, an advisory rule: it names `og:*` and
   `twitter:*` tags written in `<body>`, where share previews do not read
   them. A tag written in `<head>` after something closed it early is not
@@ -44,8 +80,260 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   characters. Real addresses match as before, including ones split across
   lines, and a street word may now end in a period ("Blvd.", "St."), which
   stopped the US and generic patterns before.
+- **The HTML report says how much of the site its score covers.** It carried
+  no word on coverage, so a crawl that fetched 10 of 81 pages before its time
+  limit read like a finished crawl of ten pages. Under the score's counts it
+  now has the sentence the console, markdown and LLM reports have, for example
+  `Measured 10 of 81 pages · 71 not fetched`, and nothing when every page was
+  measured and nothing was left out.
 
 ### Changed
+
+- **A crawl starts where its start URL lands.** A start URL that redirects to
+  the `www.` form of its name, or from `http` to `https`, moves the crawl
+  there: its links, robots.txt, `Crawl-delay` and sitemap. The page it lands
+  on is the start page in the checks between pages too, under the URL that
+  served it: a canonical naming that URL is its own, links and hreflang
+  alternates that name it reach it, its links pass link equity, and it takes
+  part in the duplicate and sitemap comparisons. Reports still list it under
+  the URL that was requested. Any other entry
+  redirect keeps the crawl on the start host and warns on stderr, in the JSON
+  `warnings` and in MCP `warnings`: `start URL redirected to <X>; the crawl
+  stays on <Y>; audit <X> instead`. The MCP crawl estimate reads the landing
+  origin's `Crawl-delay`, and takes at most 5 seconds: a 429 on robots.txt or
+  a slow start page no longer holds up `audit_url`.
+- **A page is judged under the URL that served it.** Self-canonical,
+  hreflang self-reference and `og:url` checks compare against the final URL
+  after redirects. So do the checks of the page's protocol, host or origin:
+  `security-https`, `security-hsts`, `security-mixed-content`,
+  `security-form-https`, `security-password-http`, `security-cookie-flags`,
+  `security-ssl-expiry` and `security-ssl-protocol`, and `geo-markdown-page`,
+  which asks for the page's own Markdown version. `technical-www-redirect`
+  reads it too: a site that redirects its bare name to `www.` and names
+  `www.` as canonical passes when the audit starts at the bare name, where
+  it warned "Current page is non-www but canonical points to www".
+  `crawl-hreflang-disallowed-target`
+  asks robots.txt about the URL requested and the final URL, each where the
+  site's robots.txt governs it, and counts hreflang annotations that name
+  either. The files that belong to
+  the whole site (`technical-sitemap-exists`, `technical-sitemap-valid`,
+  `crawl-sitemap-domain`, `technical-404-page`, `geo-well-known`,
+  `geo-agents-md`, `geo-markdown-response`, `geo-rsl-license`) are looked for
+  on the run's site, the origin its robots.txt was read from: where a start
+  URL lands on its `www.` or `https` form, and never the host of a page the
+  crawl reached through a redirect to another host. Relative
+  links, images, canonicals, hreflang and pagination URLs resolve against the
+  final URL and the page's `<base href>`; links a `<base href>` on another
+  origin resolves are external. A page that redirected to the `www.` form or
+  bare name of the crawl's host counts its links to its own host as
+  internal; the crawl still requests only its own host. `core-canonical-conflicting` and
+  `core-canonical-header` resolve the canonical element that way and the
+  `Link` header against the final URL, so a relative canonical on a
+  redirected page no longer conflicts with a header naming the same URL.
+  Rules about the URL itself (`url-*`) still read the URL that was requested.
+- **robots.txt is read once per run**, from the origin the crawl settles on,
+  and every reader shares that answer, within the run's `--timeout` (a
+  single-page audit too). A 429 is retried honouring `Retry-After`, with the
+  same waiting notice a rate-limited page gets; a 4xx other than 429 means
+  no robots.txt. The checks that
+  judge canonical, hreflang and sitemap targets read it as Googlebot does,
+  for every target on the site's origin, crawled or not; they are not
+  measured (`could-not-verify`) when robots.txt answered 5xx, kept answering
+  429, timed out or could not be reached, and not applicable on `--staging`.
+  `respect_robots = false` still reads the file for them.
+- **A redirect loop inside a crawl is a finding**, scored by `redirect-loop`
+  on the looping URL alone, instead of a page that failed to load.
+  `links-redirect-chains` names links into a loop. Redirect chains are
+  followed for at most 20 hops.
+- **`url-tracking-params` and `url-parameters` read links as written**: a
+  crawl drops tracking parameters and sorts the rest before it requests a
+  URL, so both now also warn on the page's internal links that carry
+  tracking parameters, a repeated parameter or a second `?`.
+- **No credentials in output.** `user:password@` is removed from every URL in
+  `details.pageUrl`, messages, coverage fields, the JSON report, the console,
+  MCP replies and the database; query strings are kept. A start URL that
+  carries them is refused before any request, with the error code
+  `credentials-in-url` and a fixed message (`audit`, `crawl`, the dashboard,
+  the desktop app and MCP).
+- **A crawl requests the form a page linked.** A link to `/about/` is fetched
+  as `/about/`, its query in the order written, without the fragment and the
+  parameters `drop_query_prefixes` or `allow_query_params` remove. Pages are
+  still told apart by the sorted, slash-less page key and audited once. When
+  pages link one page as `/a` and `/a/`, the first form found is audited; if
+  it ends on a 4xx or 5xx, no answer or a loop, the next linked form is
+  fetched and audited instead when it answers 2xx. The other forms are each
+  checked once (HEAD, GET when HEAD fails, first response only), at most
+  `max_pages` checks a crawl, each request (the GET too) spaced by
+  `delay_ms`, `per_host_delay_ms` and `Crawl-delay`. `links-broken-internal` and `links-redirect-chains` judge the
+  form each page linked, so a broken `/b` beside a working `/b/` is reported
+  in either discovery order. `redirect-type` and `redirect-broken` skip a
+  redirect between two forms of one page, except the start URL's own (the
+  form you gave). robots.txt is matched against the
+  URL requested: `Disallow: /x/` keeps out `/x/`, not `/x`. Two forms that
+  both answer 2xx with different content still depend on order: the first
+  fetched is audited.
+- **A redirect walk asks again with GET when HEAD fails.** Each hop of a
+  link's redirect chain was a HEAD, so a server that refused HEAD (a 405, or
+  a 404 to HEAD alone) ended the walk at that hop. Each hop is now the URL's
+  first-response check, shared with the crawl's link-form and sitemap checks:
+  HEAD, then GET when HEAD fails. `links-redirect-chains` can report more or
+  longer chains on such servers, such as login links that redirect several
+  times.
+- **A crawl checks sitemap URLs it did not reach.** After the pages, `audit
+  --crawl` asks each sitemap URL on the crawl's origin that it did not
+  request, allowed by `include`, `exclude` and robots.txt, for its first
+  response (HEAD, GET when HEAD fails), spaced like page requests: at most
+  500, or `max_pages` when smaller, one URL from each child sitemap in turn.
+  `crawl-sitemap-non-200` reads each sitemap URL exactly as listed, so a 404
+  no page links to fails and a listed `/a` that redirects to the crawled
+  `/a/` warns; a check that got no answer is not verified, never broken.
+  When the time limit, or a host the crawl gave up on, stops the checks
+  short and none found an error, the rule is not measured
+  (`could-not-verify`), and says which; when no listed URL is one the
+  crawl would request (all on another origin, or kept out by `exclude` or
+  robots.txt), it is not measured (`not-applicable`), and a gate on it
+  passes. `crawl-sitemap-non-canonical`
+  also reports a checked URL whose 2xx answer names another canonical in its
+  `Link` header. The checked URLs are not pages: they are not scored and
+  stay orphans. A crawl with a time limit keeps part of it, at most half,
+  for these and the link-form checks, and stops a check still under way at
+  the limit (one waiting out a 429, say), which counts as not checked. Under
+  a `Crawl-delay` or per-host delay, a page whose turn would start inside
+  that share is left unfetched, so the delay cannot spend it. The
+  `Crawl-delay` estimate (CLI notice, dashboard, MCP `crawl-too-slow`) counts
+  both, and the CLI notice and dashboard name each: `It counts up to 10
+  link-form checks and 10 sitemap URL checks after the pages`. A single-page
+  audit checks none.
+- **`crawl-noindex-in-sitemap` reads the sitemap URLs a crawl checked.** A
+  sitemap URL the crawl did not reach, whose checked first answer was a 2xx
+  with `X-Robots-Tag: noindex` or `none` for every crawler or for
+  `googlebot`, fails the rule on every page of the crawl, since the URL has
+  no page of its own; `crawl-sitemap-non-200` reports a listed 404 the same
+  way. Only the header is read, as the page was not downloaded, and a
+  noindex addressed to another crawler is not judged. When the time limit
+  stops the checks short and nothing failed, the rule is not measured
+  (`could-not-verify`); with the checks off, each page is judged alone, as
+  before. `details.sitemapOnly` lists the URLs.
+- **A crawl follows hreflang and rel=next/prev targets.** Same-host targets
+  of `<link rel="alternate" hreflang>` and `<link rel="next">` / `rel="prev"`
+  are recorded as discovered (`hreflang`, `pagination`) and crawled within
+  `max_pages`, after every page found by a link at the same depth or above,
+  whichever page answered first: a home page's 30 alternates no longer
+  compete with its navigation for a 10-page crawl. URL patterns and
+  robots.txt apply as to links. `crawl-pagination-isolated` and
+  `crawl-isolated-url` now see series and locale pages no anchor links; the
+  hreflang target rules judge the targets this brings in, and say how many
+  of a page's targets were crawled (`targetsCrawled`);
+  `crawl-pagination-isolated` gives `paginationTargets` (found, crawled).
+- Scoring model 7.
+- **Measured on 27 recorded sites, 270 pages, against 9.0.** The sites were WordPress,
+  Shopify, Next.js and documentation sites, plus Arabic, Japanese and Russian
+  sites. Each was crawled to 10 pages and replayed with no network, twice
+  through the code before these changes and twice through this release. No
+  result differed between the two runs of one build. These verdicts moved:
+
+  | Rule | Pages worse | Pages better | Other change |
+  |---|---:|---:|---:|
+  | `crawl-sitemap-non-200` | 69 | 0 | 0 |
+  | `crawl-sitemap-disallowed` | 30 | 0 | 10 |
+  | `i18n-hreflang-return-links` | 0 | 29 | 0 |
+  | `links-redirect-chains` | 22 | 8 | 0 |
+  | `i18n-hreflang` | 0 | 23 | 0 |
+  | `crawl-canonical-to-disallowed` | 0 | 0 | 13 |
+  | `crawl-blocked-images` | 0 | 0 | 10 |
+  | `crawl-hreflang-to-disallowed` | 0 | 0 | 10 |
+  | `links-broken-internal` | 1 | 9 | 0 |
+  | `redirect-type` | 0 | 10 | 0 |
+  | `url-tracking-params` | 6 | 0 | 0 |
+  | `core-canonical-loop` | 0 | 5 | 0 |
+  | `crawl-canonical-chain` | 0 | 0 | 5 |
+  | `crawl-canonical-loop` | 0 | 0 | 5 |
+  | `crawl-canonical-to-noindex` | 0 | 0 | 5 |
+  | `geo-markdown-page` | 1 | 0 | 1 |
+  | `security-hsts` | 2 | 0 | 0 |
+  | `security-https` | 0 | 2 | 0 |
+  | `security-ssl-expiry` | 0 | 2 | 0 |
+  | `url-parameters` | 2 | 0 | 0 |
+  | `i18n-hreflang-to-non-canonical` | 0 | 1 | 0 |
+  | `links-chrome-inbound` | 0 | 1 | 0 |
+  | `links-https-downgrade` | 1 | 0 | 0 |
+  | `links-inbound-low-quality` | 0 | 1 | 0 |
+  | `schema-website-search` | 0 | 1 | 0 |
+  | `security-https-redirect` | 0 | 1 | 0 |
+  | `social-duplicate-og` | 0 | 1 | 0 |
+  | `url-slug-keywords` | 0 | 1 | 0 |
+
+  "Other change" means a result went from not measured to measured, or the
+  reverse:
+  - targets the crawl never fetched are now judged against robots.txt
+    (`crawl-canonical-to-disallowed`, `crawl-hreflang-to-disallowed`);
+  - a robots.txt that answers 404 now means everything is allowed, where it
+    used to mean "not fetched" (`crawl-sitemap-disallowed`,
+    `crawl-blocked-images`);
+  - a page served after a redirect is compared with the URL that served it,
+    so its canonical chain is measured (`crawl-canonical-chain`, `-loop`,
+    `-to-noindex`).
+
+  Notes on the rows:
+  - `crawl-sitemap-non-200` and `crawl-sitemap-disallowed` now read sitemap
+    URLs no page linked. A site-wide finding is reported on every page of the
+    crawl: one 404, a few 3xx (most of them listed URLs that redirect), and
+    listed URLs that robots.txt disallows.
+  - The hreflang and canonical rows that moved better are pages served after a
+    redirect, mostly a trailing slash added. Their self-reference matches the
+    URL that served them.
+  - `redirect-type` and `security-https-redirect` stopped flagging slash
+    redirects the crawl caused by requesting `/a` when pages link `/a/`.
+  - `links-broken-internal` and `links-redirect-chains` moved better where
+    relative links used to resolve against a slash-less URL that redirected.
+  - `links-redirect-chains` moved worse in two ways:
+    - on 4 pages that link their own other form;
+    - on 18 pages of two sites whose login links redirect 4 or 5 times. Each
+      hop that refuses HEAD is now asked again with GET.
+  - The `security-*` rows are `http://` links whose pages are served over
+    `https://`.
+  - `url-tracking-params` and `url-parameters` now read the page's links as
+    written.
+  - `links-chrome-inbound` and `links-inbound-low-quality` (one page) moved
+    with the same relative-link fix.
+  - `social-duplicate-og` (one page) moved because the page that shared its
+    title is no longer crawled: robots.txt is now matched against the form a
+    page is linked in.
+  - `url-slug-keywords` reads the URL requested, which is now the linked form.
+  - On a start URL that redirects to a locale page, `schema-website-search`,
+    `geo-markdown-page` and `i18n-hreflang-to-non-canonical` judge the locale
+    URL.
+
+  A few more results moved on one site only because its recorded pages
+  changed between two recording dates, not because of this release. They are
+  left out of the table.
+
+  No other rule moved. `url-parameter-order` passed on all 270 pages.
+
+  **Gates.** The runs used `fail_under = 70` and `fail_ci` on the 141 rules
+  this release changes that the previous code also has. No exit code changed:
+  every site exited 1 on both builds, and no score crossed `fail_under`.
+  - Newly failing:
+    - `crawl-sitemap-disallowed`: 0 pages, now 30 on three sites;
+    - `crawl-sitemap-non-200`: 0 pages, now 10 on one site;
+    - `links-redirect-chains`: 5 pages on one site, now 24 on three;
+    - `security-hsts`: 38 pages, now 40.
+  - Fewer failures:
+    - `links-broken-internal`: 55 pages on 11 sites, now 44 on 9;
+    - `security-https`: 2 pages, now 0;
+    - `security-ssl-expiry`: 2 pages, now 0.
+  - `links-excessive` and `perf-lazy-above-fold` each fail on one more page,
+    which only the new build crawled.
+  - `fail_ci` on `url-parameter-order` changed no gate.
+
+  **Scores.** The overall score fell by 1 on 4 sites, rose by 1 on one and was
+  unchanged on 22. Category scores moved both ways:
+  - `crawl` fell by 1 to 4 on 8 sites, through the sitemap checks, and rose by
+    1 on one;
+  - `i18n` rose on 6 sites;
+  - `security` and `redirect` rose on one site each;
+  - on one documentation site, a different set of crawled pages lowered
+    `legal`, `mobile`, `perf`, `images` and `geo` and raised `links` and `url`.
 
 - **Measured on 27 recorded sites, 270 pages.** The sites were WordPress,
   Shopify, Next.js and documentation sites, plus Arabic, Japanese and Russian

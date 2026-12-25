@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail } from '../define-rule.js';
+import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
 
 /**
  * Normalize URL for comparison
@@ -33,7 +34,10 @@ export const paginationSequenceRule = defineRule({
   category: 'crawl',
   weight: 5,
   run: async (context: AuditContext) => {
-    const { $, url } = context;
+    const { $ } = context;
+    // Compared with the URL that served the page; hrefs resolve against its base
+    const url = finalUrlOf(context);
+    const base = baseUrlOf(context);
 
     const nextHref = $('link[rel="next"]').attr('href');
     const prevHref = $('link[rel="prev"]').attr('href');
@@ -57,7 +61,7 @@ export const paginationSequenceRule = defineRule({
     let resolvedPrev: string;
 
     try {
-      resolvedNext = new URL(nextHref, url).href;
+      resolvedNext = new URL(nextHref, base).href;
     } catch {
       // Invalid URL handled by pagination-broken rule
       return pass(
@@ -68,7 +72,7 @@ export const paginationSequenceRule = defineRule({
     }
 
     try {
-      resolvedPrev = new URL(prevHref, url).href;
+      resolvedPrev = new URL(prevHref, base).href;
     } catch {
       // Invalid URL handled by pagination-broken rule
       return pass(

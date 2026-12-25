@@ -3,6 +3,8 @@ import { defineRule, pass, warn, fail } from '../define-rule.js';
 import { urlServiceFor } from '../../net/url-service.js';
 import { rethrowIfAborted } from '../../errors.js';
 import { internalLinkTargets } from './link-targets.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
+import { observedFinalStatus } from '../../site/first-hops.js';
 
 /**
  * Rule: Check that internal links return 200 (fail if 404/410/5xx)
@@ -25,7 +27,7 @@ export const brokenInternalRule = defineRule({
       );
     }
 
-    const targets = internalLinkTargets(links, context.url);
+    const targets = internalLinkTargets(links, finalUrlOf(context));
 
     const brokenLinks: Array<{ href: string; statusCode: number }> = [];
     // Status 0 means the check got no answer (timeout or network error). That
@@ -34,10 +36,13 @@ export const brokenInternalRule = defineRule({
     const uncheckedLinks: string[] = [];
 
     // Asked once per run whichever page links them, and in parallel within
-    // the service's limits; results are read back in link order
+    // the service's limits; results are read back in link order. A form the
+    // crawl already fetched or checked is read from what it answered then.
     const urls = urlServiceFor(context);
     const answers = await Promise.all(
       targets.map(async (href) => {
+        const observed = observedFinalStatus(context.site, href);
+        if (observed !== undefined) return observed === null ? null : { status: observed, rateLimited: false };
         try {
           return await urls.status(href);
         } catch (error) {

@@ -19,6 +19,7 @@ import { REPORT_FONT_FACES } from '../design/fonts.js';
 import { getRuleById } from '../rules/registry.js';
 import { isNotMeasured } from '../rules/define-rule.js';
 import { brokenExternalSection } from './external-links-section.js';
+import { coverageLine } from './coverage-line.js';
 import type { LinkScoreSummary } from '../site/link-score.js';
 import { customResults, customSearchRows } from './custom-section.js';
 
@@ -853,9 +854,14 @@ ${REPORT_FONT_FACES}
 
 
 
-    .score-cap {
+    .score-cap,
+    .score-coverage {
       font-size: 13px;
       color: var(--color-text-secondary);
+    }
+
+    .score-coverage {
+      margin: 0;
     }
 
     .score-cap ul {
@@ -2296,6 +2302,8 @@ export function renderHtmlReport(result: AuditResult): string {
   // attributable finding disappeared: an eight-page crawl listed seven.
   const coverage = result.coverage;
   const uniqueUrls = coverage ? [...coverage.pages] : Array.from(allUrls).sort();
+  // How much of the site the score covers, in the other reports' one sentence
+  const coverageNote = coverageLine(result);
 
   // Built once and shared by both emission sites below.
   const pageIndexOf = new Map(uniqueUrls.map((url, index) => [url, index]));
@@ -2670,6 +2678,7 @@ export function renderHtmlReport(result: AuditResult): string {
             ${notMeasured.length > 0 ? `<dt>Not measured</dt><dd>${notMeasured.length}</dd>` : ''}
             <dt>Total</dt><dd>${totalChecks}</dd>
           </dl>
+          ${coverageNote ? `<p class="score-coverage">${escapeHtml(coverageNote)}</p>` : ''}
         </div>
       </div>
 

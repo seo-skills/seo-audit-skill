@@ -172,7 +172,36 @@ What counts:
   rule could not look, and the gate exits 1 as above. Before 9.0 this rule
   read `alt-svc` on every run: it passed when the header was there and
   warned when it was not, and `fail_ci` never fails on a warning, so a gate
-  on it passed then and passes now. No other rule uses `not-requested` yet.
+  on it passed then and passes now. `crawl-sitemap-non-200` is the
+  other rule that uses `not-requested`: on a crawl with
+  `--no-check-sitemap-urls` (or `check_sitemap_urls = false`) that reached
+  none of the sitemap's URLs, it had nothing it was asked to read.
+
+- `crawl-sitemap-non-200` also reads the status checks a crawl makes of
+  sitemap URLs it did not reach (up to 500 or `max_pages`). When the time
+  limit (`--max-duration`, `max_duration_s`, or the hour every dashboard
+  and MCP run has) stops those checks before the cap and none found a 4xx or
+  5xx, the rule is not measured with reason `could-not-verify`, and a gate on
+  it exits 1: a pass would speak for URLs nobody asked. An error a check did
+  find still fails the gate. Raise the time limit, or turn the checks off
+  with `--no-check-sitemap-urls` to gate on the crawled pages alone. When
+  `max_pages` is the limit, the URLs past it are counted in the coverage
+  line, not checked, and the gate reads what was checked.
+  `crawl-noindex-in-sitemap` reads the same checks for a noindex in the
+  `X-Robots-Tag` header and is not measured the same way when the time
+  limit cuts them, unless it already found a noindex page or URL.
+
+- A robots.txt that could not be read leaves four checks unable to look:
+  `crawl-sitemap-disallowed`, `crawl-canonical-to-disallowed`,
+  `crawl-hreflang-to-disallowed` and `crawl-hreflang-disallowed-target`
+  judge their targets against robots.txt, and when it answered with a 5xx,
+  kept answering 429, timed out or could not be reached, they are not
+  measured with reason `could-not-verify`. A gate on one of them exits 1
+  then, with the robots.txt URL and its status in the line. It is the site's
+  side and usually temporary: run again. The crawl itself carries on as if
+  robots.txt were absent, and the coverage line says so. On a `--staging`
+  run, and when every target is on another host, these checks are not
+  applicable and do not count against the gate.
 
 - A gated rule that the run would never execute is a config error, reported
   before the first request with exit 2. That covers a rule removed by
@@ -239,8 +268,10 @@ hides a finding from reports and still gates CI on it.
 ## Gate a crawl on coverage
 
 A crawl reports how many of the pages it attempted it could measure. Pages
-that stayed rate-limited, failed to load, or were left unfetched by
-`--max-duration` count against it. Without a gate, a crawl that measured less
+that stayed rate-limited, failed to load, redirected in a loop, or were left
+unfetched by `--max-duration` count against it: a loop is in `coverage.loops`
+and is never measured, so a site with redirect loops can fail
+`--min-coverage` until they are fixed. Without a gate, a crawl that measured less
 than 90% says so on stderr and exits 0:
 
 ```
@@ -496,6 +527,9 @@ seo:
 | Exit 1 while the score passed | Read the `Exit 1:` line, or `gate.reason` in JSON. It names the rule, custom search or coverage gate that failed. |
 | `fail_ci rule <id> was not measured (Needs a browser render: rerun with --render)` | Add `--render` and install Chromium on the runner, or drop `fail_ci` for that rule. |
 | `fail_ci rule <id> was not measured (... run with --crawl)` | The rule compares pages. Add `--crawl`, or drop `fail_ci` for that rule. |
+| `fail_ci rule <id> was not measured (https://…/robots.txt returned HTTP 503 …)` | robots.txt failed on the site's side. Run again; if it keeps failing, fix robots.txt on the server, which also stops Google crawling the site while it lasts. |
+| Exit 2, `redirect-loop` or `too-many-redirects` | The start URL never reaches a page. Fix the redirect on the server, or audit the URL the page should land on. |
+| Exit 2, `credentials-in-url` | The URL has `user:password@` in it, which SEOmator does not send, so nothing was requested. Remove the credentials from the URL. |
 | Exit 2, `Invalid configuration ... so its gate can never run` | A `fail_ci` rule is removed by `[rules] enable`/`disable` or by `--categories`. Keep its category in the run, or drop the gate. |
 | Exit 2, `unknown rule id "..."` | The id in `[rules.override]` is not a rule. Use the id the "Did you mean" names, or `seomator explain --list`. |
 | `Exit 1: measured 4 of 5 pages; min-coverage 90` | The site rate-limited or dropped pages. Space requests out with the `crawler.per_host_delay_ms` value the warning suggests, lower `--concurrency`, or lower the gate. |
@@ -507,6 +541,8 @@ seo:
 - [Configuration](./configuration.md): `[ci]`, `[rules.override]` and every
   other key
 - [Custom checks](./custom-checks.md): your own searches, and gating CI on them
+- [Upgrading to 10.0](./upgrading-to-10.md): the crawl fixes, which gates
+  change verdict, and the new error codes
 - [Upgrading to 9.0](./upgrading-to-9.md): which gates change verdict, and
   taking a new baseline
 - [Upgrading to 8.0](./upgrading-to-8.md): what changed in exit codes and

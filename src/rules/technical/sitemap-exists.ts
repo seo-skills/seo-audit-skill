@@ -1,19 +1,8 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
-import { urlServiceFor, getText } from '../../net/url-service.js';
+import { urlServiceFor } from '../../net/url-service.js';
 import { rethrowIfAborted } from '../../errors.js';
-
-/**
- * Extracts the base URL (origin) from a full URL
- */
-function getBaseUrl(url: string): string {
-  try {
-    const urlObj = new URL(url);
-    return urlObj.origin;
-  } catch {
-    return url;
-  }
-}
+import { readRobotsTxt, siteOriginOf } from '../../crawler/robots.js';
 
 /**
  * Extracts sitemap URLs from robots.txt content
@@ -46,9 +35,8 @@ export const sitemapExistsRule = defineRule({
   category: 'technical',
   weight: 1,
   run: async (context: AuditContext) => {
-    const baseUrl = getBaseUrl(context.url);
+    const baseUrl = siteOriginOf(context);
     const sitemapUrl = `${baseUrl}/sitemap.xml`;
-    const robotsTxtUrl = `${baseUrl}/robots.txt`;
 
     const checkedLocations: string[] = [];
     const foundSitemaps: string[] = [];
@@ -68,7 +56,7 @@ export const sitemapExistsRule = defineRule({
 
     // Check robots.txt for sitemap references
     try {
-      const robotsResult = await getText(context, robotsTxtUrl);
+      const robotsResult = await readRobotsTxt(context);
       if (robotsResult.statusCode === 200) {
         const sitemapsInRobots = extractSitemapUrlsFromRobotsTxt(robotsResult.html);
 

@@ -70,3 +70,20 @@ describe('the browser render is opt-in', () => {
     });
   }
 });
+
+describe('--no-check-sitemap-urls', () => {
+  // Commander gives a lone `--no-x` a default of true: on unless typed
+  const cases: Array<{ argv: string[]; value: boolean }> = [
+    { argv: ['audit', 'https://example.com', '--crawl'], value: true },
+    { argv: ['audit', 'https://example.com', '--crawl', '--no-check-sitemap-urls'], value: false },
+    { argv: ['serve', '--no-open', '--audit', 'https://example.com', '--crawl'], value: true },
+    { argv: ['serve', '--no-open', '--audit', 'https://example.com', '--crawl', '--no-check-sitemap-urls'], value: false },
+  ];
+
+  for (const { argv, value } of cases) {
+    it(`seomator ${argv.join(' ')} → checkSitemapUrls ${String(value)}`, async () => {
+      const options = await parse(...argv);
+      expect(options['checkSitemapUrls']).toBe(value);
+    });
+  }
+});

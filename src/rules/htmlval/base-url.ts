@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
 
 const ABSOLUTE_SCHEME_PATTERN = /^[a-zA-Z][a-zA-Z0-9+.-]*:/;
 
@@ -52,7 +53,7 @@ export const baseUrlRule = defineRule({
     baseElements.each((_, el) => {
       const rawHref = $(el).attr('href');
       hrefs.push(rawHref ?? '');
-      const problem = classifyBaseHref(rawHref, context.url);
+      const problem = classifyBaseHref(rawHref, finalUrlOf(context));
       if (problem) {
         problems.push(problem);
       }

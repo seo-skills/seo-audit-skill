@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
 
 /**
  * Rule: Detect mismatch between HTML canonical tag and HTTP Link header
@@ -62,19 +63,20 @@ export const canonicalHeaderRule = defineRule({
     }
 
     // Both exist - check if they match
-    // Normalize URLs for comparison (resolved against the page, as
-    // core-canonical-conflicting does; trailing slash removed, lowercased)
-    const normalizeUrl = (url: string): string => {
+    // Normalize URLs for comparison (resolved as core-canonical-conflicting
+    // does: the element against the document's base URL, the header against
+    // the URL that served the page; trailing slash removed, lowercased)
+    const normalizeUrl = (url: string, base: string): string => {
       try {
-        const parsed = new URL(url, context.url);
+        const parsed = new URL(url, base);
         return parsed.href.replace(/\/$/, '').toLowerCase();
       } catch {
         return url.replace(/\/$/, '').toLowerCase();
       }
     };
 
-    const normalizedHtml = normalizeUrl(htmlCanonical);
-    const normalizedHeader = normalizeUrl(headerCanonical);
+    const normalizedHtml = normalizeUrl(htmlCanonical, baseUrlOf(context));
+    const normalizedHeader = normalizeUrl(headerCanonical, finalUrlOf(context));
 
     if (normalizedHtml === normalizedHeader) {
       return pass(

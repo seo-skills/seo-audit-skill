@@ -15,6 +15,7 @@ interface CrawlExtras {
   abandonedHosts?: string[];
   stoppedByDeadline?: boolean;
   crawlDelayApplied?: { host: string; delayMs: number } | null;
+  startUrlWarning?: string;
 }
 
 const path = (url: string) => {
@@ -50,7 +51,19 @@ export function SiteSection({ result }: { result: AuditResult }) {
   const links = result.extras?.linkScoreSummary as LinkScoreSummary | undefined;
   if (!crawl && !external && !links) return null;
 
+  const coverage = result.coverage;
   const crawlNotes = [
+    crawl?.startUrlWarning && `The ${crawl.startUrlWarning}.`,
+    coverage?.loops ? `${coverage.loops} URL${coverage.loops === 1 ? ' redirects' : 's redirect'} in a loop; only the loop was scored.` : null,
+    coverage?.robotsBlocked
+      ? `robots.txt kept the crawl from ${coverage.robotsBlocked} linked URL${coverage.robotsBlocked === 1 ? '' : 's'}.`
+      : null,
+    coverage?.formChecksEligible
+      ? `Pages were linked in ${coverage.formChecksEligible} other form${coverage.formChecksEligible === 1 ? '' : 's'} (such as /a beside /a/); ${coverage.formChecks ?? 0} ${coverage.formChecks === 1 ? 'was' : 'were'} checked.`
+      : null,
+    coverage?.sitemapEligible
+      ? `The sitemap lists ${coverage.sitemapEligible.toLocaleString('en-US')} URL${coverage.sitemapEligible === 1 ? '' : 's'} the crawl did not reach; ${(coverage.sitemapChecked ?? 0).toLocaleString('en-US')} ${coverage.sitemapChecked === 1 ? 'was' : 'were'} checked for their status${coverage.sitemapNotChecked ? `, ${coverage.sitemapNotChecked} left for the time limit` : ''}.`
+      : null,
     crawl?.crawlDelayApplied && `${crawl.crawlDelayApplied.host} asked for ${crawl.crawlDelayApplied.delayMs / 1000} s between requests; the crawl waited.`,
     ...(crawl?.rateLimitedHosts ?? []).map((h) => `${h.host} rate-limited ${h.pages} page${h.pages === 1 ? '' : 's'}; they were not scored.`),
     ...(crawl?.abandonedHosts ?? []).map((host) => `${host} kept failing; the crawl stopped asking it.`),

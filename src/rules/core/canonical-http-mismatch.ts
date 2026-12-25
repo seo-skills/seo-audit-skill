@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail } from '../define-rule.js';
+import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
 
 /**
  * Rule: Canonical Protocol Mismatch
@@ -16,7 +17,9 @@ export const canonicalHttpMismatchRule = defineRule({
   category: 'core',
   weight: 7,
   run: async (context: AuditContext) => {
-    const { $, url } = context;
+    const { $ } = context;
+    // The page's protocol is the one it was served over, after redirects
+    const url = finalUrlOf(context);
 
     const canonicalHref = $('link[rel="canonical"]').first().attr('href')?.trim();
 
@@ -32,7 +35,7 @@ export const canonicalHttpMismatchRule = defineRule({
     // Resolve canonical to absolute URL
     let canonicalUrl: URL;
     try {
-      canonicalUrl = new URL(canonicalHref, url);
+      canonicalUrl = new URL(canonicalHref, baseUrlOf(context));
     } catch {
       return pass(
         'core-canonical-http-mismatch',

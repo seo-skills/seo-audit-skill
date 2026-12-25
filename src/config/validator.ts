@@ -318,6 +318,7 @@ export function validateConfig(
     'crawler.breadth_first',
     'crawler.follow_redirects',
     'crawler.respect_crawl_delay',
+    'crawler.check_sitemap_urls',
     'external_links.enabled',
   ];
 

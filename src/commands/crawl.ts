@@ -2,7 +2,7 @@ import chalk from 'chalk';
 import { Crawler } from '../crawler/index.js';
 import type { CrawledPage, CrawlerOptions, CrawlReport } from '../crawler/crawler.js';
 import { assertRunnableConfig } from './run-config.js';
-import { classifyError } from '../errors.js';
+import { classifyError, refuseCredentialedUrl } from '../errors.js';
 import { loadConfig } from '../config/index.js';
 import type { SeomatorConfig } from '../config/schema.js';
 import { policyForTarget, runWithNetPolicy } from '../net/policy.js';
@@ -78,6 +78,14 @@ export function crawlWarnings(report: CrawlReport, fetched: number): string[] {
 
 export async function runCrawl(url: string, options: CrawlOptions): Promise<void> {
   warnUnimplementedFlags(options as unknown as Record<string, unknown>, 'crawl');
+  try {
+    refuseCredentialedUrl(url);
+  } catch (error) {
+    const refused = classifyError(error);
+    console.error(chalk.red('Crawl failed:'), refused.message);
+    if (refused.hint) console.error(chalk.dim(`  ${refused.hint}`));
+    process.exit(2);
+  }
 
   // Load config, refusing one that does not mean what it says, as audit does
   const loaded = loadConfig(process.cwd());

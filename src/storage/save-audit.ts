@@ -12,6 +12,7 @@ import { getCategoryById } from '../categories/index.js';
 import { getRuleById } from '../rules/registry.js';
 import { generateId } from './utils/hash.js';
 import { getVersion } from '../version.js';
+import { stripUserinfo } from '../crawler/url-filter.js';
 
 /**
  * Writes a completed audit into the audits database.
@@ -31,24 +32,8 @@ export function domainOf(url: string): string {
   }
 }
 
-/**
- * Drop `user:password@` from a URL before it is stored.
- *
- * Audits of staging sites behind basic auth pass credentials in the URL. They
- * are needed to fetch, never to display, and the database is world-readable
- * to anything running as the user.
- */
-export function stripUserinfo(url: string): string {
-  try {
-    const parsed = new URL(url);
-    if (!parsed.username && !parsed.password) return url;
-    parsed.username = '';
-    parsed.password = '';
-    return parsed.href;
-  } catch {
-    return url;
-  }
-}
+// Kept here as well, where callers have always imported it from
+export { stripUserinfo } from '../crawler/url-filter.js';
 
 export interface SavedAudit {
   /** Human-facing audit id, e.g. 2026-08-31-a1b2c3 */
@@ -223,6 +208,41 @@ export function saveAuditToDatabase(result: AuditResult, options: SaveAuditOptio
 export const MAX_EXTRAS_SECTION_BYTES = 1024 * 1024;
 
 /**
+ * The coverage notes a crawl adds to its counts: redirect loops, URLs
+ * robots.txt kept out, link forms checked, a robots.txt that could not be
+ * read, and final URLs.
+ * Every URL is stored without credentials.
+ */
+function storedCoverageDetail(coverage: AuditResult['coverage']): Record<string, unknown> | undefined {
+  if (!coverage) return undefined;
+  const detail: Record<string, unknown> = {};
+  if (coverage.loops) detail['loops'] = coverage.loops;
+  if (coverage.robotsBlocked) {
+    detail['robotsBlocked'] = coverage.robotsBlocked;
+    detail['robotsBlockedSample'] = (coverage.robotsBlockedSample ?? []).map(stripUserinfo);
+  }
+  if (coverage.formChecksEligible) {
+    detail['formChecks'] = coverage.formChecks ?? 0;
+    detail['formChecksEligible'] = coverage.formChecksEligible;
+  }
+  if (coverage.sitemapEligible) {
+    detail['sitemapEligible'] = coverage.sitemapEligible;
+    detail['sitemapChecked'] = coverage.sitemapChecked ?? 0;
+    detail['sitemapCap'] = coverage.sitemapCap ?? coverage.sitemapEligible;
+    detail['sitemapNotChecked'] = coverage.sitemapNotChecked ?? 0;
+  }
+  if (coverage.robotsTxtProblem) {
+    detail['robotsTxtProblem'] = { url: stripUserinfo(coverage.robotsTxtProblem.url), problem: coverage.robotsTxtProblem.problem };
+  }
+  if (coverage.finalUrls && Object.keys(coverage.finalUrls).length > 0) {
+    detail['finalUrls'] = Object.fromEntries(
+      Object.entries(coverage.finalUrls).map(([requested, served]) => [stripUserinfo(requested), stripUserinfo(served)])
+    );
+  }
+  return Object.keys(detail).length > 0 ? detail : undefined;
+}
+
+/**
  * The run-level data stored beside an audit's results.
  *
  * The score cap and the staging waivers used to be lost on save, so history,
@@ -241,6 +261,11 @@ export function buildStoredExtras(result: AuditResult): Record<string, unknown> 
     const { attempted, measured, rateLimited, failed, notFetched } = result.coverage ?? {};
     sections['completion'] = { state: result.completionState, attempted, measured, rateLimited, failed, notFetched };
   }
+  // What the coverage line says beyond the page counts: loops, URLs robots.txt
+  // kept out, a robots.txt that could not be read, and where pages were served
+  // from. Every URL is stored without credentials.
+  const coverageDetail = storedCoverageDetail(result.coverage);
+  if (coverageDetail) sections['coverageDetail'] = coverageDetail;
 
   const overrides: Record<string, unknown> = {};
   for (const category of result.categoryResults) {

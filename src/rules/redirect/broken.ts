@@ -1,13 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
-
-/**
- * Redirect chain entry as provided by the crawler/fetcher.
- */
-interface RedirectChainEntry {
-  url: string;
-  statusCode: number;
-}
+import { pageRedirectChain } from './page-chain.js';
 
 /**
  * Rule: Broken Redirect Detection
@@ -28,7 +21,9 @@ export const brokenRedirectRule = defineRule({
   category: 'redirect',
   weight: 15,
   run: (context: AuditContext) => {
-    const redirectChain = (context as AuditContext & { redirectChain?: RedirectChainEntry[] }).redirectChain;
+    // In a crawl, a hop between two forms of the page (`/a` to `/a/`) is the
+    // crawler's choice, not a redirect of the page's own
+    const redirectChain = pageRedirectChain(context);
 
     // Not a pass: redirects are followed silently by the fetcher, so an absent
     // chain means it was never recorded, not that the page was reached direct.

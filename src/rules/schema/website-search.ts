@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { findItemsByType, hasField } from './utils.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
 
 /**
  * Rule: WebSite Search Schema
@@ -15,10 +16,10 @@ export const structuredDataWebsiteSearchRule = defineRule({
   category: 'schema',
   weight: 8,
   run: (context: AuditContext) => {
-    const { $, url } = context;
+    const { $ } = context;
 
-    // Check if this is the homepage
-    const urlObj = new URL(url);
+    // Check if this is the homepage: the URL that served the page
+    const urlObj = new URL(finalUrlOf(context));
     const isHomepage = urlObj.pathname === '/' || urlObj.pathname === '';
 
     const websites = findItemsByType($, 'WebSite');

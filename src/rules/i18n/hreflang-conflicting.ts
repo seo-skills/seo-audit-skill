@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail } from '../define-rule.js';
+import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
 
 export const hreflangConflictingRule = defineRule({
   id: 'i18n-hreflang-conflicting',
@@ -9,7 +10,11 @@ export const hreflangConflictingRule = defineRule({
   category: 'i18n',
   weight: 10,
   run: (context: AuditContext) => {
-    const { $, url } = context;
+    const { $ } = context;
+    // Resolve against the document's base; compare with the URL that served
+    // the page, which is what a self-reference names after a redirect
+    const url = finalUrlOf(context);
+    const base = baseUrlOf(context);
 
     const hreflangElements = $('link[rel="alternate"][hreflang]');
     if (hreflangElements.length === 0) {
@@ -37,7 +42,7 @@ export const hreflangConflictingRule = defineRule({
 
       let normalizedHref: string;
       try {
-        const parsed = new URL(href, url);
+        const parsed = new URL(href, base);
         normalizedHref = parsed.href;
       } catch {
         normalizedHref = href;

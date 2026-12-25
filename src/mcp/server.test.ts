@@ -15,6 +15,9 @@ import { createMcpServer, type McpServerOptions } from './server.js';
 import { saveAuditToDatabase } from '../storage/save-audit.js';
 import { buildCategoryResult } from '../scoring.js';
 import { notMeasured, warn } from '../rules/define-rule.js';
+import { AuditSession } from '../dashboard/audit-session.js';
+import type { Auditor, AuditorOptions } from '../auditor.js';
+import type { AuditResult } from '../types.js';
 
 const PAGE = `<!doctype html><html lang="en"><head><title>MCP fixture page title</title>
 <meta name="viewport" content="width=device-width"></head>
@@ -24,16 +27,22 @@ let server: http.Server;
 let host: string;
 let home: string;
 let slowRelease: (() => void) | null = null;
+const held: http.ServerResponse[] = [];
 
 beforeAll(async () => {
   home = mkdtempSync(join(tmpdir(), 'seomator-mcp-'));
   process.env['SEOMATOR_HOME'] = home;
   server = http.createServer((req, res) => {
     if (req.url === '/slow') {
-      // Held until the test releases it, so a run stays in flight
+      // Held until the test releases it, so a run stays in flight. A crawl's
+      // preflight asks for the start URL too, so every held answer is kept
+      // and each is sent once.
+      held.push(res);
       slowRelease = () => {
-        res.writeHead(200, { 'content-type': 'text/html' });
-        res.end(PAGE);
+        for (const waiting of held.splice(0)) {
+          waiting.writeHead(200, { 'content-type': 'text/html' });
+          waiting.end(PAGE);
+        }
       };
       return;
     }
@@ -210,6 +219,53 @@ describe('seomator-audit MCP server', () => {
     }
   }, 60000);
 
+  it('checks sitemap URLs a crawl did not reach unless checkSitemapUrls is false', async () => {
+    const requested: string[] = [];
+    const site = http.createServer((req, res) => {
+      requested.push(`${req.method} ${req.url}`);
+      const origin = `http://${req.headers.host}`;
+      if (req.url === '/robots.txt') {
+        res.writeHead(200, { 'content-type': 'text/plain' });
+        return void res.end(`User-agent: *\nSitemap: ${origin}/sitemap.xml\n`);
+      }
+      if (req.url === '/sitemap.xml') {
+        res.writeHead(200, { 'content-type': 'application/xml' });
+        return void res.end(
+          `<?xml version="1.0"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${origin}/</loc></url><url><loc>${origin}/listed-only</loc></url></urlset>`
+        );
+      }
+      if (req.url === '/') {
+        res.writeHead(200, { 'content-type': 'text/html' });
+        return void res.end(PAGE);
+      }
+      res.writeHead(404).end();
+    });
+    await new Promise<void>((resolve) => site.listen(0, '127.0.0.1', resolve));
+    const siteHost = `127.0.0.1:${(site.address() as AddressInfo).port}`;
+    const asked = () => requested.filter((r) => r.endsWith(' /listed-only'));
+    try {
+      const client = await connect({ allowHosts: [siteHost] });
+      const on = await call(client, 'audit_url', { url: `http://${siteHost}/`, crawl: true, maxPages: 3, waitS: 25 });
+      expect(on.json).toMatchObject({ state: 'completed' });
+      expect(asked().length).toBeGreaterThan(0);
+      const coverage = (on.json!['summary'] as { coverage?: Record<string, unknown> }).coverage;
+      expect(coverage).toMatchObject({ sitemapEligible: 1, sitemapChecked: 1, sitemapCap: 3, sitemapNotChecked: 0 });
+
+      requested.length = 0;
+      const off = await call(client, 'audit_url', {
+        url: `http://${siteHost}/`,
+        crawl: true,
+        maxPages: 3,
+        checkSitemapUrls: false,
+        waitS: 25,
+      });
+      expect(off.json).toMatchObject({ state: 'completed' });
+      expect(asked()).toEqual([]);
+    } finally {
+      site.close();
+    }
+  }, 60000);
+
   it("refuses a crawl the site's Crawl-delay could not finish in time, before requesting a page", async () => {
     const pageRequests: string[] = [];
     const delayed = http.createServer((req, res) => {
@@ -228,12 +284,108 @@ describe('seomator-audit MCP server', () => {
       const args = { url: `http://${delayedHost}/`, crawl: true, maxPages: 100, maxDurationS: 60 };
       const { isError, json } = await call(client, 'audit_url', args);
       expect(isError).toBe(true);
-      expect(json).toMatchObject({ code: 'crawl-too-slow', projectedS: 990 });
+      // 99 gaps between pages, up to 100 other linked forms, up to 100 sitemap URLs
+      expect(json).toMatchObject({ code: 'crawl-too-slow', projectedS: 2990 });
       expect(String(json!['hint'])).toContain('respectCrawlDelay');
+      expect(String(json!['hint'])).toContain('checkSitemapUrls: false');
+
+      // Without the sitemap checks the estimate drops them, and the hint stops naming them
+      const without = await call(client, 'audit_url', { ...args, checkSitemapUrls: false });
+      expect(without.json).toMatchObject({ code: 'crawl-too-slow', projectedS: 1990 });
+      expect(String(without.json!['hint'])).not.toContain('checkSitemapUrls');
       expect(pageRequests).toEqual([]);
     } finally {
       delayed.close();
     }
+  });
+
+  it('starts a crawl within seconds when robots.txt is rate-limited or the start page is slow', async () => {
+    const holding: http.ServerResponse[] = [];
+    let mode: 'rate-limited' | 'slow' = 'rate-limited';
+    const site = http.createServer((req, res) => {
+      if (req.url === '/robots.txt') {
+        if (mode === 'rate-limited') return void res.writeHead(429, { 'retry-after': '120' }).end();
+        return void res.writeHead(404).end();
+      }
+      if (mode === 'slow') return void holding.push(res);
+      res.writeHead(200, { 'content-type': 'text/html' });
+      res.end(PAGE);
+    });
+    await new Promise<void>((resolve) => site.listen(0, '127.0.0.1', resolve));
+    const siteHost = `127.0.0.1:${(site.address() as AddressInfo).port}`;
+    try {
+      const client = await connect({ allowHosts: [siteHost] });
+      for (const which of ['rate-limited', 'slow'] as const) {
+        mode = which;
+        const started = Date.now();
+        const reply = await call(client, 'audit_url', { url: `http://${siteHost}/`, crawl: true, maxPages: 2, waitS: 0 });
+        const tookMs = Date.now() - started;
+        expect(reply.json, which).toMatchObject({ state: 'running' });
+        // The estimate gives up after 5 s; the margin is for a loaded machine
+        expect(tookMs, which).toBeLessThan(8000);
+        await call(client, 'cancel_run', { runId: reply.json!['runId'] });
+      }
+    } finally {
+      for (const res of holding) res.destroy();
+      site.close();
+    }
+  }, 60000);
+
+  it('leaves a robots.txt the estimate could not wait for to the run, which honours it', async () => {
+    const requested: string[] = [];
+    let robotsAsked = 0;
+    const site = http.createServer((req, res) => {
+      requested.push(`${req.method} ${req.url}`);
+      if (req.url === '/robots.txt') {
+        if (robotsAsked++ === 0) return void res.writeHead(429, { 'retry-after': '1' }).end();
+        res.writeHead(200, { 'content-type': 'text/plain' });
+        return void res.end('User-agent: *\nDisallow: /blocked\n');
+      }
+      res.writeHead(200, { 'content-type': 'text/html' });
+      res.end(PAGE.replace('</body>', '<a href="/blocked">blocked</a><a href="/open">open</a></body>'));
+    });
+    await new Promise<void>((resolve) => site.listen(0, '127.0.0.1', resolve));
+    const siteHost = `127.0.0.1:${(site.address() as AddressInfo).port}`;
+    try {
+      const client = await connect({ allowHosts: [siteHost] });
+      const done = await call(client, 'audit_url', { url: `http://${siteHost}/`, crawl: true, maxPages: 5, checkSitemapUrls: false, waitS: 25 });
+      expect(done.json).toMatchObject({ state: 'completed' });
+      expect(robotsAsked).toBe(2);
+      // Crawled, not just checked: the run read robots.txt itself and kept out
+      expect(requested).toContain('GET /open');
+      expect(requested).not.toContain('GET /blocked');
+    } finally {
+      site.close();
+    }
+  }, 60000);
+
+  it('names the status checks after a crawl\'s pages in audit_status while they run', async () => {
+    let auditorOptions: AuditorOptions = {};
+    let stop!: (error: unknown) => void;
+    const pending = new Promise<AuditResult>((_, reject) => {
+      stop = reject;
+    });
+    const client = await connect({
+      createSession: (sessionOptions) =>
+        new AuditSession({
+          ...sessionOptions,
+          createAuditor: (options) => {
+            auditorOptions = options;
+            return { audit: () => pending, auditWithCrawl: () => pending } as unknown as Auditor;
+          },
+        }),
+    });
+    const started = await call(client, 'audit_url', { url: `http://${host}/` });
+    const runId = started.json!['runId'] as string;
+
+    auditorOptions.onStatusChecks?.({ kind: 'sitemap-urls', checked: 3, total: 10, done: false });
+    const running = await call(client, 'audit_status', { runId });
+    expect(running.json).toMatchObject({ progress: { checks: { kind: 'sitemap-urls', checked: 3, total: 10 } } });
+
+    auditorOptions.onStatusChecks?.({ kind: 'sitemap-urls', checked: 10, total: 10, done: true });
+    const after = await call(client, 'audit_status', { runId });
+    expect((after.json!['progress'] as Record<string, unknown>)['checks']).toBeUndefined();
+    stop(new Error('stopped by the test'));
   });
 
   it('says run-not-found for an id it does not know', async () => {

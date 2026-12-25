@@ -47,3 +47,50 @@ describe('the external-link notice', () => {
     expect(written.join('')).toContain('checking 1 external link\n');
   });
 });
+
+describe('the status checks after the page crawl', () => {
+  /** The bar only draws in a terminal; in a pipe it never starts */
+  function inTerminal(run: () => void): void {
+    const tty = Object.getOwnPropertyDescriptor(process.stderr, 'isTTY');
+    Object.defineProperty(process.stderr, 'isTTY', { value: true, configurable: true });
+    try {
+      run();
+    } finally {
+      if (tty) Object.defineProperty(process.stderr, 'isTTY', tty);
+      else delete (process.stderr as { isTTY?: boolean }).isTTY;
+    }
+  }
+  const payloadOf = (progress: ProgressReporter, bar: 'crawlBar' | 'progressBar') =>
+    (progress as unknown as Record<string, { payload: { url: string } }>)[bar].payload.url;
+
+  it('count up in the crawl bar, then in the scoring bar, not as lines beside them', () => {
+    const written = captureOutput();
+    inTerminal(() => {
+      const progress = new ProgressReporter({ crawl: true });
+      progress.startCrawlProgress(5);
+      progress.onStatusChecks({ kind: 'link-forms', checked: 3, total: 31, done: false });
+      expect(payloadOf(progress, 'crawlBar')).toBe('checking link forms: 3 of 31');
+
+      progress.onCrawlProgress({ crawled: 5, total: 5, currentUrl: '', discovered: 9, maxPages: 5, done: true });
+      progress.onStatusChecks({ kind: 'sitemap-urls', checked: 12, total: 120, done: false });
+      expect(payloadOf(progress, 'progressBar')).toBe('checking sitemap URLs: 12 of 120');
+      progress.onStatusChecks({ kind: 'sitemap-urls', checked: 118, total: 120, done: true });
+      expect(payloadOf(progress, 'progressBar')).toBe('checked sitemap URLs: 118 of 120');
+      progress.stop();
+    });
+    expect(written.join('')).not.toContain('sitemap URLs: 12 of 120\n');
+  });
+
+  it('are a line when they start and one when they end when no bar is on screen', () => {
+    const written = captureOutput();
+    const progress = new ProgressReporter({ json: true, verbose: true });
+    progress.onStatusChecks({ kind: 'sitemap-urls', checked: 0, total: 3, done: false });
+    progress.onStatusChecks({ kind: 'sitemap-urls', checked: 1, total: 3, done: false });
+    progress.onStatusChecks({ kind: 'sitemap-urls', checked: 3, total: 3, done: true });
+    const lines = written.join('').split('\n').filter((line) => line.includes('sitemap URLs'));
+    expect(lines).toEqual([
+      expect.stringContaining('checking sitemap URLs: 0 of 3'),
+      expect.stringContaining('checked sitemap URLs: 3 of 3'),
+    ]);
+  });
+});

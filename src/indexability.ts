@@ -14,7 +14,12 @@ import { parseRobotsDirectives } from './rules/core/robots-meta.js';
 export interface IndexabilityInput {
   $: CheerioAPI;
   headers: Record<string, string>;
+  /** The requested URL */
   url: string;
+  /** Where the page was served from, after redirects (see `finalUrlOf`) */
+  finalUrl?: string;
+  /** What the HTML's relative references resolve against (see `baseUrlOf`) */
+  baseUrl?: string;
 }
 
 /**
@@ -38,8 +43,19 @@ export function googleRobotsDirectives({ $, headers }: Pick<IndexabilityInput, '
     tokens.push(...parseRobotsDirectives($(el).attr('content') ?? ''));
   });
 
+  tokens.push(...googleHeaderDirectives(headers['x-robots-tag']));
+  return tokens;
+}
+
+/**
+ * The directives an X-Robots-Tag header value gives Google, read as
+ * `googleRobotsDirectives` reads them: the unprefixed segments and those
+ * after `googlebot:`. For a response whose body was never read.
+ */
+export function googleHeaderDirectives(header: string | undefined): string[] {
+  const tokens: string[] = [];
   let agent: string | null = null; // null: the directive applies to every crawler
-  for (const segment of (headers['x-robots-tag'] ?? '').split(',')) {
+  for (const segment of (header ?? '').split(',')) {
     let directive = segment;
     const prefixed = /^\s*([a-z][a-z0-9_-]*)\s*:(.*)$/i.exec(segment);
     if (prefixed && !VALUED_DIRECTIVES.has(prefixed[1].toLowerCase())) {
@@ -123,16 +139,18 @@ export function canonicalFromLinkHeader(header: string | undefined, base: string
  * @returns The resolved URL; null when a canonical was declared but its href
  *          cannot be resolved; undefined when none was declared
  */
-export function readCanonical({ $, headers, url }: IndexabilityInput): string | null | undefined {
+export function readCanonical({ $, headers, url, finalUrl, baseUrl }: IndexabilityInput): string | null | undefined {
+  // The element resolves against the document's base URL; the header,
+  // which is not part of the document, against the URL that served it
   const href = $('link[rel="canonical"]').first().attr('href');
   if (href !== undefined) {
     try {
-      return new URL(href, url).href;
+      return new URL(href, baseUrl ?? finalUrl ?? url).href;
     } catch {
       return null;
     }
   }
-  return canonicalFromLinkHeader(headers['link'], url);
+  return canonicalFromLinkHeader(headers['link'], finalUrl ?? url);
 }
 
 /**

@@ -91,21 +91,22 @@ arguments instead; see [Which commands read it](#which-commands-read-it).
 
 | Key | Type | Default | Valid values | Effect |
 |---|---|---|---|---|
-| `max_pages` | integer | `10` | 1 to 10000. Warning above 5000. | Most pages one crawl fetches. A typed `-m` overrides it. |
+| `max_pages` | integer | `10` | 1 to 10000. Warning above 5000. | Most pages one crawl fetches. Pages are found through links, canonical tags, and the same-host targets of `<link rel="alternate" hreflang>` and `<link rel="next">` / `rel="prev"`; those last two take the slots left once no page found by a link at their depth or above is waiting, so 30 alternates of the home page do not crowd out its navigation. It also caps the status checks of other linked forms of those pages (see [Query parameters](#query-parameters)) and of sitemap URLs the crawl did not reach (at most 500; see `check_sitemap_urls`). A typed `-m` overrides it. |
 | `concurrency` | integer | `3` | 1 to 20. Warning above 10. | Pages a crawl fetches at the same time. A typed `--concurrency` overrides it. |
 | `timeout_ms` | integer | `30000` | 1000 to 300000 | Timeout in milliseconds for each page request and browser render, and for the crawl's robots.txt request. A typed `--timeout` overrides it. |
 | `delay_ms` | integer | `100` | 0 to 60000 | Minimum gap in milliseconds between the starts of any two page requests. |
 | `per_host_delay_ms` | integer | `200` | 0 to 60000 | Minimum gap in milliseconds between the starts of two page requests to one host. A crawl stays on one host, so the larger of the two delays sets the pace: 200 ms by default. |
-| `respect_robots` | boolean | `true` | `true`, `false` | When `true`, a crawl does not follow URLs that robots.txt disallows for the configured user agent. The start URL is always fetched. `audit --staging` crawls past robots.txt whatever this says. The robots.txt score cap does not depend on this key: the cap always reads Googlebot's rules. |
+| `respect_robots` | boolean | `true` | `true`, `false` | When `true`, a crawl does not follow URLs that robots.txt disallows for the configured user agent; it counts them in the report's coverage (`Robots.txt: 3 linked URLs not crawled`). The start URL is always fetched. `audit --staging` crawls past robots.txt whatever this says. Either way robots.txt is requested once per run, from the origin the crawl settles on (the start URL's own, or the `www.` or `https` form it redirects to), and the checks that judge canonical, hreflang and sitemap targets read it as Googlebot does: `false` stops the crawl obeying the file, not the checks reporting what it says. A robots.txt that answers 4xx (other than 429) counts as absent and allows everything; a 429 is retried as the start page is, honouring `Retry-After` up to `max_retry_after_ms`; a 5xx, a 429 that never lifts, a timeout or a network error leaves the crawl running as if robots.txt were absent, and those target checks not measured (`could-not-verify`). The robots.txt score cap does not depend on this key: the cap always reads Googlebot's rules. |
 | `user_agent` | string | `""` | Any string | `User-Agent` header on every request: pages, browser renders, robots.txt, sitemaps and the requests some rules make. It also picks the robots.txt group a crawl obeys: a group applies when its `User-agent` line is the start of a product token in the header (`SEOmator` matches `SEOmatorBot/3.0`; `bot` does not), the longest match wins, and `*` applies when none does. Empty means `SEOmatorBot/3.0 (+https://www.npmjs.com/package/@seomator/seo-audit)`. The `--mobile` render always sends a fixed Android Chrome user agent. |
 | `include` | list of strings | `[]` | Strings | Path patterns a crawl may follow. Empty means every path. See [URL patterns](#url-patterns). |
 | `exclude` | list of strings | `[]` | Strings | Path patterns a crawl never follows. |
-| `drop_query_prefixes` | list of strings | `["utm_", "gclid", "fbclid", "mc_", "_ga"]` | Strings | Query parameters whose names start with one of these are removed from each URL a crawl queues. Ignored while `allow_query_params` is not empty. See [Query parameters](#query-parameters). |
+| `drop_query_prefixes` | list of strings | `["utm_", "gclid", "fbclid", "mc_", "_ga"]` | Strings | Query parameters whose names start with one of these are removed from each URL a crawl requests and from its page key. Ignored while `allow_query_params` is not empty. See [Query parameters](#query-parameters). |
 | `allow_query_params` | list of strings | `[]` | Strings | When not empty, a crawl keeps only these query parameters and removes all others. |
 | `per_host_concurrency` | integer | `2` | 1 to 5 | Most page requests in flight to one host at the same time. A crawl stays on one host, so the smaller of this and `concurrency` is how many pages load at once: 2 by default. |
 | `respect_crawl_delay` | boolean | `true` | `true`, `false` | When `true`, a crawl waits at least the `Crawl-delay` of the matching robots.txt group between requests to its host, capped at 10 s. `audit` prints how long the crawl may take before it starts. `--ignore-crawl-delay` turns it off for one run, and `--staging` always ignores it. |
 | `max_retry_after_ms` | integer | `120000` | 0 to 600000 | Longest a crawl waits on one `Retry-After` from a 429 or 503 before it asks again. A longer `Retry-After` is cut to this. |
-| `max_duration_s` | integer | `0` | 0 to 86400 | Stop requesting pages after this many seconds and score the pages fetched so far. The rest are reported as not fetched. `0` means no limit. A typed `--max-duration` overrides it. |
+| `max_duration_s` | integer | `0` | 0 to 86400 | Stop requesting pages after this many seconds and score the pages fetched so far. The rest are reported as not fetched. `0` means no limit. A typed `--max-duration` overrides it. Part of the limit, at most half of it, is kept for the status checks that follow the pages (other linked forms and sitemap URLs). |
+| `check_sitemap_urls` | boolean | `true` | `true`, `false` | When `true`, `audit --crawl` checks the first response of sitemap URLs the crawl did not reach, so a listed URL that answers 404, redirects or sends noindex in its `X-Robots-Tag` is reported even when no page links it. Only URLs on the crawl's origin that its URL patterns and robots.txt allow are checked, at most 500 or `max_pages`, whichever is smaller, one URL from each child sitemap in turn. Each check is a HEAD (a GET when the HEAD fails), each request spaced like page requests (`delay_ms`, `per_host_delay_ms`, `Crawl-delay`). The answers are statuses, not pages: they are never scored as pages and the URLs stay orphans. A single-page audit never checks them. `--no-check-sitemap-urls` turns it off for one run. See [Sitemap URLs the crawl did not reach](#sitemap-urls-the-crawl-did-not-reach). |
 | `breadth_first` | boolean | `true` | `true`, `false` | Not implemented. The queue is always breadth-first. |
 | `follow_redirects` | boolean | `true` | `true`, `false` | Not implemented. Redirects are always followed. |
 | `max_prefix_budget` | number | `0.25` | 0 to 1 | Not implemented. No prefix budget is applied. |
@@ -138,6 +139,58 @@ fetch instead of scoring it.
   measured, for example `Measured 3 of 4 pages · 1 rate-limited`. A run that
   skipped pages ends `completed-with-gaps` in JSON (`completionState`). To fail
   CI on it, set `[ci] min_coverage` or pass `--min-coverage`.
+
+#### Sitemap URLs the crawl did not reach
+
+A crawl follows links, so a URL listed only in the sitemap is never fetched as
+a page. With `check_sitemap_urls` on (the default), `audit --crawl` asks each
+such URL for its first response after the pages, and
+`crawl-sitemap-non-200` reads it: a 4xx or 5xx fails, a redirect warns.
+
+- **Which URLs.** Those on the origin the crawl settled on, allowed by
+  `include`, `exclude` and robots.txt (when `respect_robots` is on), without
+  `user:password@`, and whose exact URL the crawl did not request. Another
+  host, port or scheme is never asked.
+- **How many.** At most 500, or `max_pages` when that is smaller. When a
+  sitemap index lists several sitemaps, the checks take one URL from each
+  sitemap in turn, in the order they were read, so a long first sitemap does
+  not use them all up. The rest are counted, not checked.
+- **What it costs.** One request per URL, a HEAD, spaced like page requests,
+  so a `Crawl-delay` of 10 s makes 100 checks take about 17 minutes. When the
+  HEAD gets no usable answer, a GET follows, spaced the same way, so a server
+  that refuses HEAD doubles that. The `Crawl-delay` estimate `audit` prints
+  counts one request per check, and while they run the progress bar reads `checking sitemap
+  URLs: 12 of 120` (the link-form checks before them read `checking link
+  forms: 3 of 31`).
+- **The time limit.** With `max_duration_s` (or `--max-duration`) set, the
+  crawl keeps part of the limit for the checks. A check still under way at
+  the limit, such as one waiting out a 429's `Retry-After`, is stopped and
+  counted as not checked. (A host the crawl gave up on after repeated
+  failures is not asked either; those URLs are counted apart, as on a host
+  the crawl gave up on, not blamed on the limit.) When the limit stops them
+  before the cap, `crawl-sitemap-non-200` reports `could-not-verify` unless a
+  check already found an error, `crawl-noindex-in-sitemap` does the same
+  unless it already found a noindex, and `audit` says how many were left.
+- **Nothing to check.** When no listed URL is one the crawl would request,
+  for example a sitemap of `http://` URLs for an `https` crawl,
+  `crawl-sitemap-non-200` is not measured (`not-applicable`), and a gate on
+  it passes.
+- **What is reported.** The coverage line, for example `Sitemap: checked 10
+  of 2,340 URLs the crawl did not reach (limit: max_pages)`, and JSON
+  `coverage.sitemapEligible`, `sitemapChecked`, `sitemapCap` and
+  `sitemapNotChecked`. The rule's details break the checks down per sitemap
+  and name child sitemaps that could not be read. A check that got no answer
+  (a timeout, a dropped connection, a 429 that never lifted) is counted as
+  not verified, never as broken.
+- **A canonical in the `Link` header.** A checked URL that answered 2xx with
+  a `Link: <…>; rel="canonical"` pointing elsewhere is reported by
+  `crawl-sitemap-non-canonical`; a canonical in the HTML is not read, since
+  the page was not downloaded.
+- **A noindex in the `X-Robots-Tag` header.** A checked URL that answered
+  2xx with `X-Robots-Tag: noindex` or `none`, for every crawler or for
+  `googlebot`, is reported by `crawl-noindex-in-sitemap` on every page of the
+  crawl; a `robots` meta tag is not read, for the same reason, and a noindex
+  addressed to another crawler is left alone.
 
 ### [rules]
 
@@ -361,27 +414,61 @@ Results from the matcher:
 
 ### Query parameters
 
-A crawl normalizes every URL before it queues and fetches it, the start URL
-included:
+A crawl tells pages apart by a page key, and requests each page in a form a
+page linked.
 
-1. The fragment (`#...`) is removed.
+The page key is the URL with:
+
+1. The fragment (`#...`) removed.
 2. If `allow_query_params` is not empty, every parameter whose name is not in
-   it is removed. Names must match exactly, case included, and
+   it removed. Names must match exactly, case included, and
    `drop_query_prefixes` is not used.
 3. Otherwise, every parameter whose name starts with an entry of
-   `drop_query_prefixes` is removed, ignoring case. Entries are prefixes: `ref`
+   `drop_query_prefixes` removed, ignoring case. Entries are prefixes: `ref`
    also removes `referrer`.
-4. The remaining parameters are sorted, so `?b=2&a=1` and `?a=1&b=2` are one
-   page.
+4. The remaining parameters sorted, so `?b=2&a=1` and `?a=1&b=2` are one
+   page, and a trailing slash removed, so `/about` and `/about/` are one page.
 
-Results from the normalizer:
+Each page key is audited once. The URL requested is the link as written,
+without its fragment and without the parameters steps 2 and 3 remove; the
+rest of the query keeps its order and encoding, and a trailing slash stays.
+A site that only links `/about/` is asked for `/about/`.
 
-| Settings | URL found | URL crawled |
-|---|---|---|
-| Defaults | `https://example.com/p?_ga=1&mc_cid=2&gclid=3&fbclid=4&ref=5` | `https://example.com/p?ref=5` |
-| Defaults | `https://example.com/p?b=2&a=1#top` | `https://example.com/p?a=1&b=2` |
-| `drop_query_prefixes = ["ref"]` | `https://example.com/p?referrer=x&REF=y&id=1` | `https://example.com/p?id=1` |
-| `allow_query_params = ["page"]` | `https://example.com/p?page=2&utm_source=a&sort=asc` | `https://example.com/p?page=2` |
+| Settings | Link found | URL requested | Page key |
+|---|---|---|---|
+| Defaults | `https://example.com/p?_ga=1&mc_cid=2&gclid=3&fbclid=4&ref=5` | `https://example.com/p?ref=5` | `https://example.com/p?ref=5` |
+| Defaults | `https://example.com/p?b=2&a=1#top` | `https://example.com/p?b=2&a=1` | `https://example.com/p?a=1&b=2` |
+| Defaults | `https://example.com/about/` | `https://example.com/about/` | `https://example.com/about` |
+| `drop_query_prefixes = ["ref"]` | `https://example.com/p?referrer=x&REF=y&id=1` | `https://example.com/p?id=1` | `https://example.com/p?id=1` |
+| `allow_query_params = ["page"]` | `https://example.com/p?page=2&utm_source=a&sort=asc` | `https://example.com/p?page=2` | `https://example.com/p?page=2` |
+
+When pages link one page key in more than one form (`/a` and `/a/`, or the
+same parameters in another order):
+
+- The first form found is fetched, following redirects, and audited. If it
+  ends on a 4xx or 5xx, gets no answer or redirects in a loop, the next
+  linked form is fetched, and audited instead if it answers 2xx.
+- Every other form is checked once: a HEAD, confirmed with GET when HEAD
+  fails, that records the first response without following a redirect. At
+  most `max_pages` checks a crawl, spaced like page requests (`delay_ms`,
+  `per_host_delay_ms`, `Crawl-delay`). A form a page fetch already passed
+  through needs no check. The coverage line counts them: `Link forms:
+  checked 23 of 31`.
+- `links-broken-internal` and `links-redirect-chains` judge the form each
+  page linked, so a broken `/b` linked beside a working `/b/` is reported
+  whichever was found first, and `/a` answering 301 to `/a/` is a redirect.
+  A check that gets no answer means the link could not be checked, never
+  that it is broken.
+- `redirect-type` and `redirect-broken` skip a redirect from one form of
+  the page to another (a trailing slash, a removed parameter): which form
+  was fetched first is the crawl's choice. A redirect that changes letter
+  case is still judged; the page key keeps the case of the path.
+- robots.txt is matched against the URL requested: `Disallow: /x/` keeps
+  out a link to `/x/` and not one to `/x`.
+
+One case still depends on the order links are found: two forms that both
+answer 2xx with different content. The first one fetched is the one
+audited.
 
 ### Rule patterns
 
@@ -644,6 +731,7 @@ Local settings:
 | `--min-coverage <pct>` | `audit` | `ci.min_coverage` | Range 0 to 100. Crawls only. |
 | `--max-duration <s>` | `audit` | `crawler.max_duration_s` | Range 1 to 86400. Crawls only. |
 | `--ignore-crawl-delay` | `audit` | `crawler.respect_crawl_delay` | Sets it to `false` for this run. |
+| `--no-check-sitemap-urls` | `audit`, `serve --audit` | `crawler.check_sitemap_urls` | Sets it to `false` for this run. Crawls only; a single-page audit prints a note that it has no effect. |
 | `-r, --refresh` | `audit` | `external_links.cache_ttl_days` | Ignores the link cache for this run and stores the fresh answers. |
 | `-f, --format <type>` | `audit` | `output.format` | `console`, `json`, `html`, `markdown` or `llm`. Also cancels `output.path`. |
 | `-j, --json` | `audit` | `output.format` | Deprecated form of `--format json`. Also cancels `output.path`. |
@@ -917,7 +1005,7 @@ $ jq '{url, overallScore}' reports/audit.json
 
 - [Quickstart](./quickstart.md): run a first audit
 - [Introduction](./introduction.md): what SEOmator checks
-- [SEO Audit Rules](./SEO-AUDIT-RULES.md): all 399 rules and their IDs
+- [SEO Audit Rules](./SEO-AUDIT-RULES.md): all 400 rules and their IDs
 - [AI Agent Integration](./ai-agent-integration.md): drive SEOmator from an agent
 - [Storage Architecture](./STORAGE-ARCHITECTURE.md): the databases under `$SEOMATOR_HOME`
 - [The local dashboard](./WEB-DASHBOARD.md): `seomator serve`

@@ -1,6 +1,6 @@
 ---
 name: seo-audit
-description: Run the SEOmator CLI on a site and score it against 399 rules across 20 categories (SEO, technical, content, security, JS rendering, AI readiness), with reports an LLM can act on. It can also diff two audits to show what a deploy changed. Reach for it to find out why a site underperforms in search, to review a site's health, or to check a release before and after.
+description: Run the SEOmator CLI on a site and score it against 400 rules across 20 categories (SEO, technical, content, security, JS rendering, AI readiness), with reports an LLM can act on. It can also diff two audits to show what a deploy changed. Reach for it to find out why a site underperforms in search, to review a site's health, or to check a release before and after.
 license: MIT
 compatibility: Requires Node.js 20.18.1+ and npm. Chrome/Chromium optional for Core Web Vitals and JS rendering.
 metadata:
@@ -11,7 +11,7 @@ allowed-tools: Bash(seomator:*)
 
 # SEO Audit Skill
 
-SEOmator is a command-line auditor. Point it at a URL and it fetches the page (or crawls the site), checks it against **399 rules** across **20 categories**, and prints every problem it finds with a severity, the URLs involved, and a fix.
+SEOmator is a command-line auditor. Point it at a URL and it fetches the page (or crawls the site), checks it against **400 rules** across **20 categories**, and prints every problem it finds with a severity, the URLs involved, and a fix.
 
 ## Links
 
@@ -21,7 +21,7 @@ SEOmator is a command-line auditor. Point it at a URL and it fetches the page (o
 
 ## Coverage
 
-The CLI runs **399 rules** in **20 categories**:
+The CLI runs **400 rules** in **20 categories**:
 
 - **Core SEO** (27 rules): Canonical URLs, indexing directives, title uniqueness, canonical conflicts/loops
 - **Performance** (30 rules): LCP, CLS, FCP, TTFB, INP, compression, caching, minification, HTTP/2
@@ -36,7 +36,7 @@ The CLI runs **399 rules** in **20 categories**:
 - **Content** (27 rules): Word count, readability, keyword density, duplicate detection, pixel widths
 - **Social** (14 rules): Open Graph tags, Twitter cards, share buttons, profile links
 - **E-E-A-T** (16 rules): Author bylines, citations, trust signals, about/contact pages, YMYL detection
-- **URL Structure** (14 rules): Keyword slugs, stop words, uppercase, underscores, session IDs, tracking params
+- **URL Structure** (15 rules): Keyword slugs, stop words, uppercase, underscores, session IDs, tracking params
 - **Redirects** (11 rules): Redirect loops, types (301/302), meta refresh, JavaScript redirects, broken redirects
 - **Mobile** (13 rules): Font sizes, horizontal scroll, interstitials, viewport, mobile-first parity (content, title, canonical, structured data, links) via `--cwv --mobile`
 - **Internationalization** (13 rules): lang attribute, hreflang validation (return links, conflicts, mismatches)
@@ -245,6 +245,7 @@ refused), `playwright-missing`, `no-pages`, `config`, `aborted` or `unknown`.
 | `--min-coverage <pct>` | | With `--crawl`: exit 1 when fewer than pct% of the attempted pages were measured | 0 |
 | `--max-duration <s>` | | With `--crawl`: stop requesting pages after s seconds and score what was fetched | no limit |
 | `--ignore-crawl-delay` | | With `--crawl`: do not honour the site's robots.txt `Crawl-delay` | false |
+| `--no-check-sitemap-urls` | | With `--crawl`: do not check the status of sitemap URLs the crawl did not reach (up to 500 or `--max-pages`) | checks on |
 | `--refresh` | `-r` | Check every external link again instead of using the link cache | false |
 
 Audits are stored by default, so `compare` and `report` always have history.
@@ -544,7 +545,7 @@ seomator audit https://example.com
 3. **Enrich**: Fetches robots.txt and sitemap once per audit
 4. **Render** (if CWV enabled): Captures rendered DOM via Playwright, plus console errors and failed resource requests
 5. **Crawl** (if enabled): Discovers and fetches linked pages
-6. **Analyze**: Runs 399 audit rules against each page
+6. **Analyze**: Runs 400 audit rules against each page
 7. **Score**: Calculates category and overall weighted scores
 8. **Report**: Generates output in requested format
 
@@ -579,6 +580,6 @@ untrusted delimiters would dilute the signal.
 
 ## Resources
 
-- **Full rules reference**: See `docs/SEO-AUDIT-RULES.md` for all 399 rules
+- **Full rules reference**: See `docs/SEO-AUDIT-RULES.md` for all 400 rules
 - **Storage architecture**: See `docs/STORAGE-ARCHITECTURE.md` for database details
 - **CLI help**: `seomator --help` and `seomator <command> --help`

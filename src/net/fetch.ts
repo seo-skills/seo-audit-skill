@@ -123,7 +123,8 @@ function agentFor(policy: NetPolicy): Agent {
     connect: (options, callback) => {
       const port = options.port || (options.protocol === 'https:' ? '443' : '80');
       if (policy.allowHosts.has(`${options.hostname}:${port}`)) {
-        return buildConnector({})(options, callback);
+        // Plain DNS, through the same resolver as every other connection
+        return buildConnector({ lookup: dnsLookup as never })(options, callback);
       }
       const bare = pinKey(options.hostname);
       const pinned = policy.pinnedHosts?.get(bare);

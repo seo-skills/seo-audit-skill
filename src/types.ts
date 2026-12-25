@@ -1,4 +1,5 @@
 import type { CheerioAPI } from 'cheerio';
+import type { RobotsSnapshot, RobotsTxtOutcome } from './crawler/robots.js';
 import type { UrlService } from './net/url-service.js';
 import type { ExternalLinkCheck, ExternalLinksExtras } from './site/external-links.js';
 import type { CodeCoverage } from './render/coverage.js';
@@ -385,9 +386,11 @@ export interface AssetInfo {
  *
  * A URL can carry several sources — being linked does not stop it also being
  * in the sitemap. The isolated-URL hints look for URLs whose sources never
- * include `link`.
+ * include `link`. `hreflang` and `pagination` are same-host targets of a
+ * crawled page's `<link rel="alternate" hreflang>` and `<link rel="next">`
+ * or `rel="prev"`.
  */
-export type DiscoverySource = 'link' | 'canonical' | 'redirect' | 'sitemap' | 'entry';
+export type DiscoverySource = 'link' | 'canonical' | 'redirect' | 'sitemap' | 'entry' | 'hreflang' | 'pagination';
 
 /**
  * One inbound link edge: who links to a URL, and how.
@@ -410,7 +413,10 @@ export interface InboundEdge {
 }
 
 export interface SiteContext {
-  /** The URL the crawl started from, normalised */
+  /**
+   * The start page's key: the URL the crawl started from, normalised, or the
+   * URL that served it when the crawl moved to where its start URL landed.
+   */
   entryUrl: string;
   /** Number of pages successfully crawled */
   pageCount: number;
@@ -420,7 +426,10 @@ export interface SiteContext {
   inboundLinksByUrl: Map<string, Set<string>>;
   /** Internal normalised URLs each normalised URL links OUT to */
   outboundLinksByUrl: Map<string, Set<string>>;
-  /** Normalise a URL into the key form used by the maps above */
+  /**
+   * Normalise a URL into the key form used by the maps above. The requested
+   * start URL of a crawl that moved to its landing gives the start page's key.
+   */
   normalize: (url: string) => string;
   /**
    * Per-URL crawl state, one record per fetched page, keyed by normalised URL.
@@ -446,6 +455,83 @@ export interface SiteContext {
   inboundEdgesByUrl?: Map<string, InboundEdge[]>;
   /** Crawled URL to the URL its redirects ended at, both normalised; only for URLs that redirect */
   redirectTargetByUrl?: Map<string, string>;
+  /**
+   * The origin the crawl stayed on: where the start URL landed when that was
+   * the `www.` form of the same name or its https version, otherwise the
+   * start URL's own. Internal links, robots.txt and the sitemap belong to it.
+   */
+  origin?: string;
+  /**
+   * What each exact linked URL of an audited page answered first, keyed by
+   * the URL as requested (the link as written, without its fragment and the
+   * query parameters the page key drops). A page key can be linked in more
+   * than one form (`/a` and `/a/`): the form fetched for content is recorded
+   * from that fetch, the others from a status check. Lets a rule judge the
+   * form a page linked rather than the form the crawl happened to fetch.
+   */
+  formStatus?: Map<string, UrlObservation>;
+  /**
+   * Sitemap URLs on the crawl's origin that the crawl did not request, each
+   * checked once for its first response, keyed by the URL as listed. Status
+   * records only: they are not pages, and no rule that reads `pages` sees
+   * them. See `sitemapChecks` for how many there were and how many were
+   * checked.
+   */
+  sitemapStatusByUrl?: Map<string, UrlObservation>;
+  /** How the sitemap-only checks went; absent when the run did not plan any */
+  sitemapChecks?: SitemapCheckSummary;
+}
+
+/**
+ * The status checks a crawl made of sitemap URLs it did not reach.
+ * `checked` + `notChecked` + `givenUp` is how many it set out to check: the
+ * eligible URLs, up to `cap`.
+ */
+export interface SitemapCheckSummary {
+  /** False when `check_sitemap_urls` was off: none were checked on purpose */
+  enabled: boolean;
+  /** Sitemap URLs on the crawl's origin, allowed to the crawl and not requested by it */
+  eligible: number;
+  /** The most one crawl checks: the smaller of 500 and `max_pages` */
+  cap: number;
+  /** URLs asked, an answer or not */
+  checked: number;
+  /** URLs inside the cap the time limit left unchecked */
+  notChecked: number;
+  /**
+   * URLs inside the cap left unasked because the crawl had given up on their
+   * host after repeated failures; absent on summaries built without it
+   */
+  givenUp?: number;
+  /** Per child sitemap, in the order they were read */
+  perSitemap: Array<{ sitemap: string; eligible: number; checked: number }>;
+  /** Child sitemaps that were listed and not read, so their URLs are unknown */
+  unread: string[];
+}
+
+/**
+ * What one exact URL answered to its first request, before any redirect was
+ * followed. See `SiteContext.formStatus`.
+ */
+export interface UrlObservation {
+  /** HTTP status of the first response; 0 when none came (see `failure`) */
+  status: number;
+  /** Where a redirect pointed, resolved */
+  location?: string;
+  /** Why no status came: timeout, network, private-address and the like */
+  failure?: string;
+  /** The host was still rate-limiting after the retries: could not verify */
+  rateLimited?: boolean;
+  /**
+   * Set when this URL was the one fetched for a page's content: the status
+   * the fetch ended on after following redirects (0 when it never reached a
+   * page: a failure, a loop, too many redirects).
+   */
+  finalStatus?: number;
+  /** `X-Robots-Tag` of the first response, when it sent one */
+  xRobotsTag?: string;
+  /** HTTP `Link` header of the first response, when it sent one */
+  link?: string;
 }
 
 /**
@@ -512,6 +598,11 @@ export interface SitePageInfo {
    * it as unknown, never as broken or missing.
    */
   rateLimited?: boolean;
+  /**
+   * The URL redirects in a loop, so there was no page to read. Its
+   * `statusCode` is the 3xx its first hop answered.
+   */
+  redirectLoop?: boolean;
 }
 
 /**
@@ -539,8 +630,23 @@ export interface SchemaNodeSummary {
  * Context passed to each audit rule's run function
  */
 export interface AuditContext {
-  /** The URL being audited */
+  /**
+   * The URL that was requested for this page: the page's identity. Stored
+   * page keys, the redirect rules and comparisons between runs read it.
+   */
   url: string;
+  /**
+   * The URL that served the page, after redirects. Absent when the fetch
+   * recorded none; read it through `finalUrlOf()`, which falls back to `url`.
+   * Comparisons of the page with itself (a self-referencing canonical,
+   * hreflang self-reference, `og:url`) read this, not `url`.
+   */
+  finalUrl?: string;
+  /**
+   * `finalUrl` with the document's `<base href>` applied: what relative
+   * references in the HTML resolve against. Read it through `baseUrlOf()`.
+   */
+  baseUrl?: string;
   /** Raw HTML content of the page */
   html: string;
   /** Cheerio instance for DOM querying */
@@ -578,8 +684,22 @@ export interface AuditContext {
 
   // --- Tier 2: Network-fetched data (optional) ---
 
-  /** robots.txt content for the site (fetched once per audit) */
+  /** robots.txt content for the site (fetched once per audit); absent unless the file was read */
   robotsTxtContent?: string;
+  /**
+   * How the run's robots.txt request ended: `ok`, `absent` (any 4xx except
+   * 429: everything is allowed) or `error` (5xx, 429 after retries, timeout,
+   * network). Absent when the run did not record it, such as a stored crawl
+   * replayed by `seomator analyze`.
+   */
+  robotsTxtStatus?: RobotsTxtOutcome;
+  /** The run's one robots.txt reading, shared by every page (see `RobotsSnapshot`) */
+  robotsTxt?: RobotsSnapshot;
+  /**
+   * Audited as a staging site: a blocking robots.txt and noindex are
+   * intended there. Absent on production runs.
+   */
+  staging?: boolean;
   /** Sitemap XML content (fetched once per audit) */
   sitemapContent?: string;
   /** URLs extracted from sitemap, including nested sitemaps under an index */
@@ -929,8 +1049,16 @@ export interface PageSnapshot {
  * `CategoryResult.advisoryCount`. A rule that crashes is now `not-measured`
  * with reason `rule-error`, not a `fail`.
  * 5 added `gate.skipped` and the not-measured reason `not-requested`.
+ * 6 added `coverage.loops`, `coverage.robotsBlocked`,
+ * `coverage.robotsBlockedSample`, `coverage.robotsTxtProblem`,
+ * `coverage.formChecks`, `coverage.formChecksEligible`,
+ * `coverage.sitemapEligible`, `coverage.sitemapChecked`,
+ * `coverage.sitemapCap`, `coverage.sitemapNotChecked`,
+ * `runOptions.checkSitemapUrls` and `coverage.finalUrls`, the error codes `redirect-loop`,
+ * `too-many-redirects` and `credentials-in-url`, and a start-URL redirect warning. URLs in
+ * `details.pageUrl` and the coverage fields carry no `user:password@`.
  */
-export const AUDIT_SCHEMA_VERSION = 5;
+export const AUDIT_SCHEMA_VERSION = 6;
 
 /**
  * The options an audit actually ran with.
@@ -967,6 +1095,12 @@ export interface AuditRunOptions {
    */
   ruleOptions?: Record<string, Record<string, unknown>>;
   timeout: number;
+  /**
+   * A crawl checked the status of sitemap URLs it did not reach
+   * (`check_sitemap_urls`). Recorded for crawls only; absent reads as false,
+   * which is what every crawl stored before the option existed did.
+   */
+  checkSitemapUrls?: boolean;
 }
 
 /**
@@ -999,6 +1133,40 @@ export interface AuditCoverage {
   failed?: number;
   /** Queued pages never requested: a host was given up, or the time limit hit */
   notFetched?: number;
+  /**
+   * URLs that redirect in a loop: fetched, with no page to audit. Counted in
+   * `attempted` and not in `measured`, as a page that failed to load is.
+   */
+  loops?: number;
+  /** Internal URLs found as links and not crawled because robots.txt disallows them */
+  robotsBlocked?: number;
+  /** The first 50 of those, in the order the crawl found them */
+  robotsBlockedSample?: string[];
+  /**
+   * Other linked forms of audited pages (`/a` linked beside `/a/`) whose
+   * first response was checked; at most `max_pages` a crawl.
+   */
+  formChecks?: number;
+  /** How many such forms there were: `formChecks` of `formChecksEligible` */
+  formChecksEligible?: number;
+  /**
+   * Sitemap URLs on the crawl's origin the crawl did not reach, allowed by
+   * the URL patterns and robots.txt. Present when the crawl planned checks.
+   */
+  sitemapEligible?: number;
+  /** How many of them were checked for their first response */
+  sitemapChecked?: number;
+  /** The most one crawl checks: the smaller of 500 and `max_pages` */
+  sitemapCap?: number;
+  /** Inside the cap, left unchecked by the time limit */
+  sitemapNotChecked?: number;
+  /**
+   * How the robots.txt request ended, when it did not answer with the file
+   * or a 4xx: the crawl then went ahead as if there were none.
+   */
+  robotsTxtProblem?: { url: string; problem: string };
+  /** Requested URL to the URL that served it, for pages that were redirected */
+  finalUrls?: Record<string, string>;
 }
 
 /**

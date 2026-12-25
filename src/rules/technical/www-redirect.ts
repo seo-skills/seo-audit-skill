@@ -2,6 +2,7 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
 import { urlServiceFor } from '../../net/url-service.js';
 import { rethrowIfAborted } from '../../errors.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
 
 /**
  * Gets the www and non-www versions of a URL
@@ -68,7 +69,9 @@ export const wwwRedirectRule = defineRule({
   category: 'technical',
   weight: 1,
   run: async (context: AuditContext) => {
-    const { url } = context;
+    // The host that served the page. A bare name that redirects to www. is
+    // the www. site, and a canonical naming www. agrees with it
+    const url = finalUrlOf(context);
     const variants = getWwwVariants(url);
 
     if (!variants) {

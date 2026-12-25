@@ -37,6 +37,9 @@ export {
   UrlFilter,
   createUrlFilter,
   globToRegex,
+  finalUrlOf,
+  baseUrlOf,
+  stripUserinfo,
   type UrlFilterOptions,
 } from './url-filter.js';
 

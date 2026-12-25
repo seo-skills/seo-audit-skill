@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
 
 const SAMPLE_LIMIT = 8;
 
@@ -101,7 +102,7 @@ export const sriRule = defineRule({
   category: 'security',
   weight: 3,
   run: (context: AuditContext) => {
-    const origin = pageOrigin(context.url);
+    const origin = pageOrigin(finalUrlOf(context));
     if (!origin) {
       return pass('security-sri', 'Page URL has no origin to compare assets against', {
         assets: [],
@@ -116,7 +117,7 @@ export const sriRule = defineRule({
     const consider = (raw: string | undefined, kind: ExternalAsset['kind'], integrity: string | undefined) => {
       if (!raw || integrity?.trim()) return;
       if (/^(?:data|javascript|blob):/i.test(raw.trim())) return;
-      const url = absolute(raw, context.url);
+      const url = absolute(raw, baseUrlOf(context));
       if (!url || (url.protocol !== 'http:' && url.protocol !== 'https:')) return;
       if (url.origin === origin) return;
       if (!isPinnedCdnFile(url)) {

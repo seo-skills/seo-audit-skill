@@ -7,7 +7,7 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { UrlService, verdictFor } from './url-service.js';
+import { UrlService, redirectChain, verdictFor } from './url-service.js';
 import { LinkCache } from '../storage/link-cache.js';
 
 type Answer = number | 'dns' | 'refused' | 'network' | { status: number; headers?: Record<string, string>; body?: string };
@@ -104,6 +104,36 @@ describe('one request per distinct question', () => {
     const info = await new UrlService({ siteUrl: SITE }).status(EXT);
     expect(info.status).toBe(200);
     expect(calls.map((c) => c.method)).toEqual(['HEAD', 'GET']);
+  });
+});
+
+describe('first hops', () => {
+  const A = 'https://site.test/a';
+  const A_SLASH = 'https://site.test/a/';
+
+  it('asks without following a redirect, so /a answering 301 is a redirect, not the 200 it leads to', async () => {
+    const { calls } = stub({ [A]: { status: 301, headers: { location: '/a/' } } });
+    const info = await new UrlService({ siteUrl: SITE }).firstHop(A);
+    expect(info).toMatchObject({ status: 301, location: A_SLASH });
+    expect(calls).toEqual([expect.objectContaining({ method: 'HEAD', url: A, redirect: 'manual' })]);
+  });
+
+  it('reads an answer seen elsewhere, and a redirect walk over seen answers sends nothing', async () => {
+    const { calls } = stub();
+    const service = new UrlService({ siteUrl: SITE });
+    service.recordFirstHop(A, { status: 301, location: A_SLASH });
+    service.recordFirstHop(A_SLASH, { status: 200, headers: { 'x-robots-tag': 'noindex' } });
+    expect(await service.firstHop(A_SLASH)).toMatchObject({ status: 200, verdict: 'ok', headers: { 'x-robots-tag': 'noindex' } });
+    expect(await redirectChain({ url: SITE, urls: service }, A)).toMatchObject({ finalUrl: A_SLASH, statusCode: 200, redirectCount: 1 });
+    expect(calls).toEqual([]);
+  });
+
+  it('keeps the first answer for a URL, and a failure stays one that could not be verified', async () => {
+    stub();
+    const service = new UrlService({ siteUrl: SITE });
+    service.recordFirstHop(A, { status: 0, failure: 'network' });
+    service.recordFirstHop(A, { status: 200 });
+    expect(await service.firstHop(A)).toMatchObject({ status: 0, failure: 'network', verdict: 'unknown' });
   });
 });
 

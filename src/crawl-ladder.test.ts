@@ -164,3 +164,37 @@ describe('staging', () => {
     expect(staged.waivedCaps).toBeUndefined();
   }, 30_000);
 });
+
+describe('the start page is found by its key and judged where it was served from', () => {
+  /**
+   * The five pages, plus `/start/` (noindex), which `/start` redirects to as
+   * a site with trailing-slash URLs does, and `/old`, which redirects to `/new`
+   */
+  function moved(robots: string) {
+    const base = serve({ robots });
+    return vi.fn(async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      const path = new URL(url).pathname;
+      if (path === '/start/') return new Response(page('/start/', true), { status: 200, headers: HEADERS });
+      if (path === '/start') return new Response(null, { status: 301, headers: { location: `${ORIGIN}/start/` } });
+      if (path === '/old') return new Response(null, { status: 301, headers: { location: `${ORIGIN}/new` } });
+      if (path === '/new') return new Response(page('/new', false), { status: 200, headers: HEADERS });
+      return base(input, init);
+    });
+  }
+
+  it('keeps the caps of a start page requested with a trailing slash', async () => {
+    vi.stubGlobal('fetch', moved('User-agent: *\nAllow: /\n'));
+    const result = await new Auditor({ measureCwv: false }).auditWithCrawl(`${ORIGIN}/start/`, 10, 2);
+    expect(capIds(result)).toEqual(['noindex']);
+  }, 30_000);
+
+  it('caps a start URL that redirects to a page robots.txt disallows', async () => {
+    vi.stubGlobal('fetch', moved('User-agent: *\nDisallow: /new\n'));
+    const crawled = await new Auditor({ measureCwv: false }).auditWithCrawl(`${ORIGIN}/old`, 10, 2);
+    expect(capIds(crawled)).toEqual(['robots-disallowed']);
+    expect(crawled.coverage?.finalUrls).toEqual({ [`${ORIGIN}/old`]: `${ORIGIN}/new` });
+    const single = await new Auditor({ measureCwv: false }).audit(`${ORIGIN}/old`);
+    expect(capIds(single)).toEqual(['robots-disallowed']);
+  }, 30_000);
+});

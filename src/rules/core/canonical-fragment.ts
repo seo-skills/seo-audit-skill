@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 import { canonicalFromLinkHeader } from '../../indexability.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
 
 const ID = 'core-canonical-fragment';
 
@@ -23,7 +24,7 @@ export const canonicalFragmentRule = defineRule({
     const declared: Array<{ source: 'element' | 'header'; href: string }> = [];
     const element = context.$('link[rel="canonical"]').first().attr('href');
     if (element !== undefined) declared.push({ source: 'element', href: element.trim() });
-    const header = canonicalFromLinkHeader(context.headers['link'], context.url);
+    const header = canonicalFromLinkHeader(context.headers['link'], finalUrlOf(context));
     if (header !== undefined) declared.push({ source: 'header', href: header });
 
     if (declared.length === 0) {

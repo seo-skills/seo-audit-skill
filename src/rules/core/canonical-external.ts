@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass } from '../define-rule.js';
+import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
 
 export const canonicalExternalRule = defineRule({
   id: 'core-canonical-external',
@@ -9,7 +10,7 @@ export const canonicalExternalRule = defineRule({
   category: 'core',
   weight: 1,
   run: (context: AuditContext) => {
-    const { $, url } = context;
+    const { $ } = context;
 
     const href = $('link[rel="canonical"]').first().attr('href')?.trim();
     if (!href) {
@@ -19,8 +20,9 @@ export const canonicalExternalRule = defineRule({
     let canonical: URL;
     let page: URL;
     try {
-      canonical = new URL(href, url);
-      page = new URL(url);
+      canonical = new URL(href, baseUrlOf(context));
+      // The host that served the page, after redirects
+      page = new URL(finalUrlOf(context));
     } catch {
       return pass(
         'core-canonical-external',

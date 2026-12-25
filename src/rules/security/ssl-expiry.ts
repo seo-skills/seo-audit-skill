@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
 
 // Threshold constants (in seconds)
 const ONE_DAY = 86400;
@@ -35,7 +36,9 @@ export const sslExpiryRule = defineRule({
   category: 'security',
   weight: 8,
   run: (context: AuditContext) => {
-    const { headers, url } = context;
+    const { headers } = context;
+    // The certificate is the one of the host that served the page
+    const url = finalUrlOf(context);
 
     // Check if the page is served over HTTPS
     if (!url.startsWith('https://')) {

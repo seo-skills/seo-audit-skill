@@ -166,6 +166,33 @@ describe('normalizeRunArgs — the CLI options the run form now offers', () => {
   });
 });
 
+describe('normalizeRunArgs — checking sitemap URLs a crawl did not reach', () => {
+  it('keeps an explicit false for a crawl, and drops it for a single page', () => {
+    expect(normalizeRunArgs({ url: URL_UNDER_TEST, crawl: true, checkSitemapUrls: false }, DEFAULT_CAPABILITIES).checkSitemapUrls).toBe(false);
+    expect(normalizeRunArgs({ url: URL_UNDER_TEST, crawl: true }, DEFAULT_CAPABILITIES).checkSitemapUrls).toBeUndefined();
+    expect(normalizeRunArgs({ url: URL_UNDER_TEST, checkSitemapUrls: false }, DEFAULT_CAPABILITIES).checkSitemapUrls).toBeUndefined();
+  });
+
+  it("hands false to the auditor, and otherwise leaves the host's choice", () => {
+    for (const [args, host, expected] of [
+      [{ crawl: true, checkSitemapUrls: false }, undefined, false],
+      [{ crawl: true }, false, false],
+      [{ crawl: true }, undefined, undefined],
+    ] as const) {
+      const fake = makeFakeAuditor();
+      const session = new AuditSession({
+        source: 'dashboard',
+        capabilities: DEFAULT_CAPABILITIES,
+        createAuditor: fake.createAuditor,
+        ...(host !== undefined && { auditorOptions: { checkSitemapUrls: host } }),
+      });
+      session.start({ url: URL_UNDER_TEST, ...args });
+      expect(fake.callbacks().checkSitemapUrls).toBe(expected);
+      session.cancel();
+    }
+  });
+});
+
 describe('AuditSession', () => {
   it('reserves the run slot synchronously', () => {
     const fake = makeFakeAuditor();
@@ -270,6 +297,25 @@ describe('AuditSession', () => {
     });
     expect(session.getState().phase).toBe('auditing');
     expect(session.getState().pages.total).toBe(7);
+
+    fake.settle(makeResult());
+    await run;
+  });
+
+  it('says what the status checks after the pages are doing, and stops when they end', async () => {
+    const fake = makeFakeAuditor();
+    const session = new AuditSession({ source: 'dashboard', createAuditor: fake.createAuditor });
+    const run = session.start({ url: URL_UNDER_TEST, crawl: true, maxPages: 20, save: false });
+
+    fake.callbacks().onStatusChecks?.({ kind: 'link-forms', checked: 2, total: 5, done: false });
+    expect(session.getState().activity).toBe('Checking link forms: 2 of 5');
+    fake.callbacks().onStatusChecks?.({ kind: 'sitemap-urls', checked: 12, total: 120, done: false });
+    expect(session.getState().activity).toBe('Checking sitemap URLs: 12 of 120');
+    expect(session.getState().checks).toEqual({ kind: 'sitemap-urls', checked: 12, total: 120, done: false });
+
+    fake.callbacks().onStatusChecks?.({ kind: 'sitemap-urls', checked: 120, total: 120, done: true });
+    expect(session.getState().activity).toBeNull();
+    expect(session.getState().checks).toBeUndefined();
 
     fake.settle(makeResult());
     await run;

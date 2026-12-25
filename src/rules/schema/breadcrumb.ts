@@ -2,6 +2,7 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import type { CheerioAPI } from 'cheerio';
 import { findItemsByType, hasField } from './utils.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
 
 type BreadcrumbSyntax = 'JSON-LD' | 'RDFa' | 'microdata';
 
@@ -51,10 +52,10 @@ export const structuredDataBreadcrumbRule = defineRule({
   category: 'schema',
   weight: 8,
   run: async (context: AuditContext) => {
-    const { $, url } = context;
+    const { $ } = context;
 
-    // Check if current URL is homepage
-    const parsedUrl = new URL(url);
+    // Check if current URL is homepage: the URL that served the page
+    const parsedUrl = new URL(finalUrlOf(context));
     const pathname = parsedUrl.pathname;
     const isHomepage = pathname === '/' || pathname === '';
 

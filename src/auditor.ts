@@ -27,15 +27,16 @@ import {
 import { buildPageSnapshot } from './page-snapshot.js';
 import { SCORING_VERSION } from './scoring.js';
 import { applyScoreCaps, pageCaps, readPageFacts, siteCaps } from './score-caps.js';
-import { AuditError, rethrowIfAborted, throwIfAborted, waitUnlessAborted } from './errors.js';
-import { getUserAgent } from './crawler/user-agent.js';
-import type { UrlFilterOptions } from './crawler/url-filter.js';
+import { AuditError, refuseCredentialedUrl, rethrowIfAborted, throwIfAborted, waitUnlessAborted } from './errors.js';
+import { finalUrlOf, redactUserinfo, redactUserinfoDeep, stripUserinfo, type UrlFilterOptions } from './crawler/url-filter.js';
+import { loadRobotsSnapshot, type RobotsSnapshot } from './crawler/robots.js';
 import { fetchSitemap } from './crawler/sitemap.js';
+import { planSitemapChecks, sitemapCheckCap, summarizeSitemapChecks } from './crawler/sitemap-checks.js';
 import {
   buildCategoryResult,
   buildAuditResult,
 } from './scoring.js';
-import { netFetch, pinEntryRedirects, readTextCapped, MAX_PAGE_BYTES } from './net/fetch.js';
+import { pinEntryRedirects } from './net/fetch.js';
 import { policyForTarget, runWithNetPolicy, type NetMode } from './net/policy.js';
 import { UrlService, type StatusCache } from './net/url-service.js';
 import { computeLinkScores, linkScoreSummary } from './site/link-score.js';
@@ -49,9 +50,9 @@ import {
   externalLinksExtras,
   type ExternalLinksExtras,
 } from './site/external-links.js';
-import { MAX_RATE_LIMIT_RETRIES, applyRender, parseRetryAfter, rateLimitedMessage, type CrawlDelayNotice, type CrawlWaiting } from './crawler/crawler.js';
+import { MAX_RATE_LIMIT_RETRIES, applyRender, parseRetryAfter, rateLimitedMessage, type CrawlDelayNotice, type CrawlWaiting, type StatusCheckProgress } from './crawler/crawler.js';
 import { notMeasured, resolveRuleOptions, defaultRuleOptions, RENDER_NOT_REQUESTED } from './rules/define-rule.js';
-import type { AuditRule, RuleOptionValues } from './types.js';
+import type { AuditCoverage, AuditRule, RuleOptionValues } from './types.js';
 
 /**
  * Callback for when a category audit starts
@@ -214,6 +215,13 @@ export interface AuditorOptions {
   perHostConcurrency?: number;
   /** Honour robots.txt Crawl-delay, capped at 10 s. Default true. */
   respectCrawlDelay?: boolean;
+  /**
+   * In a crawl, check the first response of sitemap URLs on the crawl's
+   * origin that the crawl did not reach, up to 500 (or `max_pages` when
+   * smaller), spaced like page requests (`crawler.check_sitemap_urls`).
+   * Default true. A single-page audit never checks them.
+   */
+  checkSitemapUrls?: boolean;
   /** Longest Retry-After honoured, in ms (`crawler.max_retry_after_ms`) */
   maxRetryAfterMs?: number;
   /**
@@ -226,6 +234,11 @@ export interface AuditorOptions {
   /** Told when the crawl waits on a rate-limited host */
   onWaiting?: (waiting: CrawlWaiting) => void;
   /**
+   * Told as a crawl's status checks after the pages (other linked forms,
+   * sitemap URLs it did not reach) start, advance and end
+   */
+  onStatusChecks?: (progress: StatusCheckProgress) => void;
+  /**
    * `[external_links]`. Without `cacheTtlDays` nothing persists between runs;
    * the CLI passes the configured 7 days.
    */
@@ -234,6 +247,12 @@ export interface AuditorOptions {
   onExternalLinks?: (count: number) => void;
   /** `[[custom.search]]` and `[[custom.extract]]`: a separate pass, never scored */
   custom?: Partial<CustomConfig>;
+  /**
+   * A robots.txt reading the caller already made for this run (the MCP
+   * preflight reads it to estimate the crawl's duration). Used when it is
+   * for the origin the run settles on, so the file is requested once.
+   */
+  robotsSnapshot?: RobotsSnapshot;
 }
 
 export interface ExternalLinksOptions {
@@ -262,8 +281,10 @@ type OptionalAuditorKeys =
   | 'maxDurationMs'
   | 'onCrawlDelay'
   | 'onWaiting'
+  | 'onStatusChecks'
   | 'onExternalLinks'
-  | 'custom';
+  | 'custom'
+  | 'robotsSnapshot';
 type ResolvedAuditorOptions = Required<Omit<AuditorOptions, OptionalAuditorKeys>> &
   Pick<AuditorOptions, OptionalAuditorKeys>;
 
@@ -317,13 +338,16 @@ export class Auditor {
       ruleOptions: options.ruleOptions ?? {},
       perHostConcurrency: options.perHostConcurrency,
       respectCrawlDelay: options.respectCrawlDelay ?? true,
+      checkSitemapUrls: options.checkSitemapUrls ?? true,
       maxRetryAfterMs: options.maxRetryAfterMs ?? 120_000,
       maxDurationMs: options.maxDurationMs,
       onCrawlDelay: options.onCrawlDelay,
       onWaiting: options.onWaiting,
+      onStatusChecks: options.onStatusChecks,
       externalLinks: options.externalLinks ?? {},
       onExternalLinks: options.onExternalLinks,
       custom: options.custom,
+      robotsSnapshot: options.robotsSnapshot,
     };
 
     // Determine which categories to audit
@@ -356,36 +380,32 @@ export class Auditor {
   }
 
   /**
-   * Fetch robots.txt content for a site
+   * The run's one reading of robots.txt for `siteUrl`'s origin: the one the
+   * caller handed in when it is for this origin, else read now. A 429 is
+   * waited out like a start page's; see `loadRobotsSnapshot`.
    */
-  private async fetchRobotsTxt(url: string): Promise<string | undefined> {
-    const signal = this.options.signal;
-    throwIfAborted(signal);
-    try {
-      const urlObj = new URL(url);
-      const robotsUrl = `${urlObj.protocol}//${urlObj.host}/robots.txt`;
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 5000);
-      try {
-        const response = await netFetch(robotsUrl, {
-          signal: signal ? AbortSignal.any([signal, controller.signal]) : controller.signal,
-          headers: {
-            'User-Agent': getUserAgent(),
-          },
-        });
-        // The timer stays armed through the body: a robots.txt that sends
-        // headers and then drips bytes is cut off at the same 5 s
-        if (response.ok) {
-          return await readTextCapped(response, MAX_PAGE_BYTES);
-        }
-      } finally {
-        clearTimeout(timeoutId);
-      }
-    } catch (error) {
-      // Robots.txt fetch failed, continue without it
-      rethrowIfAborted(error, signal);
-    }
-    return undefined;
+  private async readRobots(siteUrl: string, timeoutMs: number): Promise<RobotsSnapshot> {
+    throwIfAborted(this.options.signal);
+    const origin = new URL(siteUrl).origin;
+    const given = this.options.robotsSnapshot;
+    if (given?.origin === origin) return given;
+    const { onWaiting } = this.options;
+    return loadRobotsSnapshot(origin, {
+      timeoutMs,
+      maxRetryAfterMs: this.options.maxRetryAfterMs,
+      ...(this.options.signal && { signal: this.options.signal }),
+      ...(onWaiting && {
+        onWait: (waitMs: number, status: number) => onWaiting({ host: new URL(origin).host, waitMs, reason: 'rate-limited', status }),
+      }),
+    });
+  }
+
+  /** Put the run's robots.txt reading on a page, as every reader expects it */
+  private applyRobots(context: AuditContext, robots: RobotsSnapshot): void {
+    context.robotsTxt = robots;
+    context.robotsTxtStatus = robots.outcome;
+    context.robotsTxtContent = robots.outcome === 'ok' ? robots.content : undefined;
+    if (this.options.staging) context.staging = true;
   }
 
   /**
@@ -403,15 +423,17 @@ export class Auditor {
   }
 
   /**
-   * Enrich audit context with robots.txt, sitemap data
+   * Enrich audit context with robots.txt, sitemap data, both read from the
+   * origin that served the page
    */
-  private async enrichContext(context: AuditContext, url: string): Promise<void> {
-    // Fetch robots.txt first (needed for sitemap URL discovery)
-    const robotsTxtContent = await this.fetchRobotsTxt(url);
-    context.robotsTxtContent = robotsTxtContent;
-
-    // Fetch sitemap using robots.txt info
-    const sitemapData = await this.fetchSitemap(url, robotsTxtContent);
+  private async enrichContext(context: AuditContext): Promise<void> {
+    const origin = new URL(finalUrlOf(context)).origin;
+    // robots.txt first: its Sitemap lines are where sitemaps are found. Given
+    // the run's timeout, as a crawl gives it: every robots rule reads this
+    // one answer, so a slow file must not read as a missing one
+    const robots = await this.readRobots(origin, this.options.timeout);
+    this.applyRobots(context, robots);
+    const sitemapData = await this.fetchSitemap(origin, context.robotsTxtContent);
     this.applySitemapData(context, sitemapData);
   }
 
@@ -436,6 +458,7 @@ export class Auditor {
    * @returns AuditResult for the page
    */
   async audit(url: string): Promise<AuditResult> {
+    refuseCredentialedUrl(url);
     return this.underNetPolicy(url, () => this.withUrlService(url, () => this.auditSinglePage(url)));
   }
 
@@ -634,7 +657,7 @@ export class Auditor {
     context.now = this.runStartedAt;
 
     // Enrich with robots.txt, sitemap, and rendered DOM
-    await this.enrichContext(context, url);
+    await this.enrichContext(context);
     if (render) applyRender(context, render);
     if (mobileHtml) {
       context.mobileHtml = mobileHtml;
@@ -650,14 +673,19 @@ export class Auditor {
     // category average cannot express (see score-caps.ts)
     const timestamp = new Date().toISOString();
     const result = buildAuditResult(
-      url,
+      stripUserinfo(url),
       categoryResults,
       this.categoriesToAudit,
       timestamp,
       1,
       buildPageSnapshot(context),
       this.runOptions(false, 1, 1),
-      { pages: [url], detail: 'per-page' }
+      {
+        pages: [stripUserinfo(url)],
+        detail: 'per-page',
+        ...(context.finalUrl !== undefined && { finalUrls: { [stripUserinfo(url)]: stripUserinfo(context.finalUrl) } }),
+        ...robotsCoverage(context.robotsTxt),
+      }
     );
     if (this.externalLinksReport) result.extras = { ...result.extras, externalLinks: this.externalLinksReport };
     if (!this.custom.empty) result.extras = { ...result.extras, custom: this.custom.results() };
@@ -676,6 +704,7 @@ export class Auditor {
     maxPages = 10,
     concurrency = 3
   ): Promise<AuditResult> {
+    refuseCredentialedUrl(url);
     return this.underNetPolicy(url, () => this.withUrlService(url, () => this.auditCrawl(url, maxPages, concurrency)));
   }
 
@@ -683,12 +712,11 @@ export class Auditor {
     throwIfAborted(this.options.signal);
     await this.ensureRulesLoaded();
 
-    // Pre-fetch robots.txt and sitemap once for the entire crawl
-    const robotsTxtContent = await this.fetchRobotsTxt(url);
-    const sitemapData = await this.fetchSitemap(url, robotsTxtContent);
-
-    // Create crawler with browser rendering if enabled
+    // Create crawler with browser rendering if enabled. It reads robots.txt
+    // once its start page has answered, from the origin it settles on; the
+    // pages, the sitemap and the score caps read that same reading.
     const fetcher = this.options.browserFetcher ?? fetchPageWithPlaywright;
+    const sitemapCap = sitemapCheckCap(maxPages);
     const crawler = new Crawler({
       maxPages,
       concurrency,
@@ -702,11 +730,18 @@ export class Auditor {
       respectCrawlDelay: this.options.respectCrawlDelay && !this.options.staging,
       maxRetryAfterMs: this.options.maxRetryAfterMs,
       ...(this.options.maxDurationMs !== undefined && { deadline: Date.now() + this.options.maxDurationMs }),
+      // The sitemap checks after the pages get their share of the time limit
+      ...(this.options.checkSitemapUrls && { reservedChecks: sitemapCap }),
       ...(this.options.onCrawlDelay && { onCrawlDelay: this.options.onCrawlDelay }),
       ...(this.options.onWaiting && { onWaiting: this.options.onWaiting }),
+      ...(this.options.onStatusChecks && { onStatusChecks: this.options.onStatusChecks }),
       ...(this.options.signal && { signal: this.options.signal }),
-      onProgress: (progress) => this.options.onCrawlProgress(progress),
-      onPageStart: (pageUrl) => this.options.onPageStart(pageUrl),
+      loadRobots: (origin) => this.readRobots(origin, this.options.timeout),
+      // Status checks beside the page fetches share the run's answers
+      ...(this.urls && { urlService: this.urls }),
+      onProgress: (progress) =>
+        this.options.onCrawlProgress(progress.currentUrl ? { ...progress, currentUrl: stripUserinfo(progress.currentUrl) } : progress),
+      onPageStart: (pageUrl) => this.options.onPageStart(stripUserinfo(pageUrl)),
       renderPage: this.options.measureCwv
         ? async (pageUrl: string) => {
             try {
@@ -739,15 +774,23 @@ export class Auditor {
       throw new AuditError('no-pages', `The crawl of ${url} found no pages to audit`);
     }
 
+    // The crawl's origin, settled when its start page answered: where the
+    // start URL landed when that is the same site, else the start URL's own
+    const landing = crawler.getLanding();
+    const origin = landing?.origin ?? new URL(url).origin;
+    const robots = crawler.getRobotsSnapshot() ?? (await this.readRobots(origin, this.options.timeout));
+    const sitemapData = await this.fetchSitemap(origin, robots.outcome === 'ok' ? robots.content : undefined);
+
     // Build the site graph once, then share it by reference with every page so
     // rules can answer cross-page questions (inbound links, click depth).
     const site = crawler.buildSiteContext();
     markSitemapDiscoverySources(site, sitemapData);
+    await this.checkSitemapOnlyUrls(crawler, site, sitemapData, sitemapCap);
 
     // Enrich each crawled page context with shared data
     for (const crawledPage of crawledPages) {
       if (crawledPage.context) {
-        crawledPage.context.robotsTxtContent = robotsTxtContent;
+        this.applyRobots(crawledPage.context, robots);
         crawledPage.context.site = site;
         crawledPage.context.urls = this.urls;
         crawledPage.context.now = this.runStartedAt;
@@ -767,17 +810,41 @@ export class Auditor {
     const timestamp = new Date().toISOString();
     const report = crawler.getReport();
     const failed = crawledPages.filter((page) => page.error && !page.rateLimited).length;
+    const finalUrls: Record<string, string> = {};
+    for (const page of crawledPages) {
+      const served = page.context?.finalUrl;
+      if (served !== undefined && !page.redirectLoop) finalUrls[stripUserinfo(page.url)] = stripUserinfo(served);
+    }
     const coverage = {
-      pages: crawledPages.map((p) => p.url),
+      pages: crawledPages.map((p) => stripUserinfo(p.url)),
       detail: 'per-page' as const,
       attempted: crawledPages.length + report.notFetched.length,
-      measured: crawledPages.filter((page) => !page.error).length,
+      // A loop was fetched and has no page: attempted, not measured
+      measured: crawledPages.filter((page) => !page.error && !page.redirectLoop).length,
       rateLimited: report.rateLimitedPages.length,
       failed,
       notFetched: report.notFetched.length,
+      ...((report.loops ?? 0) > 0 && { loops: report.loops }),
+      ...((report.robotsBlocked ?? 0) > 0 && {
+        robotsBlocked: report.robotsBlocked,
+        robotsBlockedSample: report.robotsBlockedSample ?? [],
+      }),
+      ...robotsCoverage(robots),
+      ...(Object.keys(finalUrls).length > 0 && { finalUrls }),
+      ...((report.formChecksEligible ?? 0) > 0 && {
+        formChecks: report.formChecks ?? 0,
+        formChecksEligible: report.formChecksEligible,
+      }),
+      ...(site.sitemapChecks?.enabled &&
+        site.sitemapChecks.eligible > 0 && {
+          sitemapEligible: site.sitemapChecks.eligible,
+          sitemapChecked: site.sitemapChecks.checked,
+          sitemapCap: site.sitemapChecks.cap,
+          sitemapNotChecked: site.sitemapChecks.notChecked,
+        }),
     };
     const built = buildAuditResult(
-      url,
+      stripUserinfo(url),
       allCategoryResults,
       this.categoriesToAudit,
       timestamp,
@@ -805,15 +872,48 @@ export class Auditor {
         abandonedHosts: report.abandonedHosts,
         stoppedByDeadline: report.stoppedByDeadline,
         crawlDelayApplied: report.crawlDelay,
+        ...(landing?.warning && { startUrlWarning: landing.warning }),
       },
     };
 
-    const start = crawledPages.find((page) => page.url === site.entryUrl && !page.error);
+    // The start page is found by its key; the score cap judges where it was
+    // served from against the robots.txt of the origin the crawl settled on
+    const start = crawledPages.find((page) => site.normalize(page.url) === site.entryUrl && !page.error && !page.redirectLoop);
     if (!start) return built;
     return applyScoreCaps(
       built,
       siteCaps(readPageFacts(start.context), start.url, { staging: this.options.staging })
     );
+  }
+
+  /**
+   * Check the first response of sitemap URLs the crawl did not reach: on its
+   * origin, allowed by its URL patterns and robots.txt, at most `cap`, shared
+   * across the child sitemaps, spaced like page requests and stopped by the
+   * crawl's time limit. The answers go to `site.sitemapStatusByUrl`, never
+   * `site.pages`: they are statuses, not pages. With the switch off nothing
+   * is requested, and the summary says so.
+   */
+  private async checkSitemapOnlyUrls(
+    crawler: Crawler,
+    site: SiteContext,
+    sitemap: SitemapFetchResult,
+    cap: number
+  ): Promise<void> {
+    if (sitemap.urls.length === 0) return;
+    if (!this.options.checkSitemapUrls) {
+      site.sitemapChecks = { enabled: false, eligible: 0, cap: 0, checked: 0, notChecked: 0, perSitemap: [], unread: [] };
+      return;
+    }
+    const plan = planSitemapChecks(
+      sitemap,
+      cap,
+      (url) => crawler.mayRequest(url),
+      (url) => crawler.hasObserved(url)
+    );
+    const { observed, givenUp } = await crawler.checkStatuses(plan.selected, { kind: 'sitemap-urls' });
+    site.sitemapStatusByUrl = observed;
+    site.sitemapChecks = summarizeSitemapChecks(plan, new Set(observed.keys()), givenUp);
   }
 
   /**
@@ -830,7 +930,7 @@ export class Auditor {
    * @returns One CategoryResult per audited category
    */
   async auditPages(pages: CrawledPage[]): Promise<CategoryResult[]> {
-    const audited = pages.filter((page) => !page.error && page.context).map((page) => page.context);
+    const audited = pages.filter((page) => !page.error && !page.redirectLoop && page.context).map((page) => page.context);
     // `seomator analyze` calls this outside a run: it gets a service of its
     // own, and the same network policy an audit of that site would have, so a
     // stored page linking to a private address cannot make this machine ask it
@@ -867,13 +967,16 @@ export class Auditor {
         const index = next++;
         const crawledPage = crawledPages[index];
         throwIfAborted(this.options.signal);
-        // Skip pages with errors
-        if (!crawledPage.error) {
+        // Skip pages with errors; a URL that redirects in a loop has no page,
+        // only the loop, so only the loop rule reads it
+        if (crawledPage.redirectLoop) {
+          perPage[index] = await this.runLoopRule(crawledPage.context);
+        } else if (!crawledPage.error) {
           perPage[index] = await this.runAllCategories(crawledPage.context);
           this.custom.runPage(crawledPage.context);
         }
         completed++;
-        this.options.onPageComplete(crawledPage.url, completed, crawledPages.length);
+        this.options.onPageComplete(stripUserinfo(crawledPage.url), completed, crawledPages.length);
       }
     };
     await Promise.all(Array.from({ length: Math.min(PAGE_SCORING_CONCURRENCY, crawledPages.length) }, worker));
@@ -893,6 +996,22 @@ export class Auditor {
     }
 
     return finalResults;
+  }
+
+  /**
+   * Score a URL that redirects in a loop: `redirect-loop` alone, so its
+   * failure counts in the redirect category and nowhere else
+   */
+  private async runLoopRule(context: AuditContext): Promise<CategoryResult[]> {
+    const rule = getRuleById('redirect-loop');
+    if (
+      !rule ||
+      !this.categoriesToAudit.some((category) => category.id === rule.category) ||
+      !isRuleEnabled(rule.id, this.options.enableRules, this.options.disableRules)
+    ) {
+      return [];
+    }
+    return [buildCategoryResult(rule.category, [await this.runRule(rule, context)])];
   }
 
   /** The last run's external link report, for a caller building its own result */
@@ -969,7 +1088,7 @@ export class Auditor {
             : rule.requiresRender
               ? 'Needs a browser render: rerun with --render'
               : RENDER_NOT_REQUESTED,
-          { pageUrl: context.url },
+          { pageUrl: stripUserinfo(context.url) },
           requested ? 'could-not-verify' : rule.requiresRender ? 'needs-render' : 'not-requested'
         ),
         ...(rule.advisory && { advisory: true }),
@@ -982,14 +1101,19 @@ export class Auditor {
       // Inject ruleId, weight and page URL for consistent tracking.
       // A result that set its own weight keeps it — that is how
       // notMeasured() opts a result out of scoring with weight 0.
+      // Results carry a display URL: what was requested, with any
+      // `user:password@` dropped. A message or detail naming a linked URL
+      // that carries credentials is cleaned the same way, so none reaches
+      // the database, a report or an agent.
       const resultWithMeta: RuleResult = {
         ...result,
+        message: redactUserinfo(result.message),
         ruleId: rule.id,
         weight: result.weight ?? rule.weight,
         ...(rule.advisory && { advisory: true }),
         details: {
-          ...result.details,
-          pageUrl: context.url,
+          ...redactUserinfoDeep(result.details),
+          pageUrl: stripUserinfo(context.url),
         },
       };
       this.options.onRuleComplete(rule.id, rule.name, resultWithMeta);
@@ -1005,8 +1129,8 @@ export class Auditor {
       const errorResult: RuleResult = {
         ...notMeasured(
           rule.id,
-          `The check failed to run: ${error instanceof Error ? error.message : 'Unknown error'}`,
-          { pageUrl: context.url },
+          redactUserinfo(`The check failed to run: ${error instanceof Error ? error.message : 'Unknown error'}`),
+          { pageUrl: stripUserinfo(context.url) },
           'rule-error'
         ),
         ...(rule.advisory && { advisory: true }),
@@ -1080,6 +1204,8 @@ export class Auditor {
       ...(this.options.staging && { staging: true }),
       ...(this.changedRuleOptions() && { ruleOptions: this.changedRuleOptions() }),
       timeout: this.options.timeout,
+      // A crawl's only: a single page never checks sitemap URLs
+      ...(crawl && { checkSitemapUrls: this.options.checkSitemapUrls }),
     };
   }
 
@@ -1098,4 +1224,13 @@ export class Auditor {
  */
 export function createAuditor(options?: AuditorOptions): Auditor {
   return new Auditor(options);
+}
+
+/**
+ * The coverage clause for a robots.txt that could not be read: the crawl went
+ * ahead as if there were none, and the robots checks are not measured
+ */
+function robotsCoverage(robots: RobotsSnapshot | undefined): Pick<AuditCoverage, 'robotsTxtProblem'> {
+  if (robots?.outcome !== 'error') return {};
+  return { robotsTxtProblem: { url: stripUserinfo(robots.url), problem: robots.problem ?? `HTTP ${robots.status}` } };
 }

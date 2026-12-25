@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
 import { fetchPairedPage, samePage } from '../paired-page.js';
+import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
 
 const ID = 'mobile-separate-urls';
 
@@ -34,7 +35,7 @@ export const separateUrlsRule = defineRule({
     }
     let mobileUrl: string;
     try {
-      mobileUrl = new URL($(link).attr('href')!, context.url).href;
+      mobileUrl = new URL($(link).attr('href')!, baseUrlOf(context)).href;
     } catch {
       return fail(ID, `The mobile alternate URL cannot be resolved: ${$(link).attr('href')}`);
     }
@@ -46,11 +47,13 @@ export const separateUrlsRule = defineRule({
     if (paired.outcome === 'broken') {
       return fail(ID, `The mobile page ${mobileUrl} does not load (HTTP ${paired.status})`, { mobileUrl, status: paired.status });
     }
-    if (!samePage(paired.canonical, context.url)) {
+    // This page is the URL that served it, after redirects
+    const self = finalUrlOf(context);
+    if (!samePage(paired.canonical, self)) {
       return warn(ID, `The mobile page ${mobileUrl} does not name this page as its canonical`, {
         mobileUrl,
         mobileCanonical: paired.canonical ?? null,
-        recommendation: `Add <link rel="canonical" href="${context.url}"> to the mobile page.`,
+        recommendation: `Add <link rel="canonical" href="${self}"> to the mobile page.`,
       });
     }
     return pass(ID, 'The mobile page loads and names this page as its canonical', { mobileUrl });

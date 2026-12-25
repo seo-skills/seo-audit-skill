@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
-import { RobotsMatcher } from '../../crawler/robots.js';
+import { judgeRobotsTargets } from '../../crawler/robots.js';
+import { baseUrlOf } from '../../crawler/url-filter.js';
 import { getUserAgent } from '../../crawler/user-agent.js';
 
 const MAX_LISTED = 10;
@@ -12,7 +13,22 @@ export const blockedImagesRule = defineRule({
   category: 'crawl',
   weight: 7,
   run: (context: AuditContext) => {
-    if (!context.robotsTxtContent) {
+    // Every image URL, resolved as the browser resolves it. Which of them
+    // the site's robots.txt governs, and what it says about them, is the
+    // shared judge's call: only images on the site's own origin count.
+    const base = baseUrlOf(context);
+    const urls: string[] = [];
+    for (const image of context.images) {
+      if (!image.src) continue;
+      try {
+        urls.push(new URL(image.src, base).href);
+      } catch {
+        continue;
+      }
+    }
+
+    const robots = judgeRobotsTargets(context, urls, getUserAgent());
+    if (robots.kind === 'no-reading') {
       return notMeasured(
         'crawl-blocked-images',
         'robots.txt was not fetched, so disallow status of image URLs is unknown',
@@ -20,41 +36,12 @@ export const blockedImagesRule = defineRule({
         'could-not-verify'
       );
     }
-
-    const matcher = new RobotsMatcher(context.robotsTxtContent, getUserAgent());
-
-    let pageOrigin: string;
-    try {
-      pageOrigin = new URL(context.url).origin;
-    } catch {
-      return notMeasured(
-        'crawl-blocked-images',
-        'Page URL could not be parsed, so image URLs cannot be resolved against it',
-        undefined,
-        'could-not-verify'
-      );
+    if (robots.kind === 'unverified') {
+      return notMeasured('crawl-blocked-images', robots.message, undefined, 'could-not-verify');
     }
 
-    let imageCount = 0;
-    const blockedImages: string[] = [];
-
-    for (const image of context.images) {
-      if (!image.src) continue;
-
-      let absolute: string;
-      try {
-        const resolved = new URL(image.src, context.url);
-        if (resolved.origin !== pageOrigin) continue;
-        absolute = resolved.href;
-      } catch {
-        continue;
-      }
-
-      imageCount++;
-      if (!matcher.isAllowed(absolute)) {
-        blockedImages.push(absolute);
-      }
-    }
+    const imageCount = robots.judged;
+    const blockedImages = robots.blocked.map((entry) => entry.url);
 
     const details = {
       imageCount,

@@ -9,6 +9,7 @@
  */
 
 import { findPrivateAddressError } from './net/fetch.js';
+import { hasUserinfo, redactUserinfo } from './crawler/url-filter.js';
 
 export type AuditErrorCode =
   | 'dns'
@@ -22,11 +23,17 @@ export type AuditErrorCode =
   | 'config'
   | 'private-address'
   | 'rate-limited'
+  | 'redirect-loop'
+  | 'too-many-redirects'
   | 'crawl-too-slow'
+  | 'credentials-in-url'
   | 'busy'
   | 'run-not-found'
   | 'aborted'
   | 'unknown';
+
+/** A start URL whose redirects never reach a page: the fix is on the server */
+const REDIRECT_HINT = 'Fix the redirect on the server, then rerun, or audit the URL the page should land on.';
 
 const HINTS: Partial<Record<AuditErrorCode, string>> = {
   dns: 'Check the hostname for typos and that you are online.',
@@ -38,8 +45,11 @@ const HINTS: Partial<Record<AuditErrorCode, string>> = {
   config: 'Check the --config path, or drop the flag to search for seomator.toml.',
   'rate-limited':
     'Try again later, lower --concurrency to 1, or set crawler.per_host_delay_ms (for example 2000) to space requests out.',
+  'redirect-loop': REDIRECT_HINT,
+  'too-many-redirects': REDIRECT_HINT,
   'crawl-too-slow':
     "The site's Crawl-delay makes this crawl longer than allowed. Crawl fewer pages, raise the duration limit, or skip the Crawl-delay.",
+  'credentials-in-url': 'Remove `user:password@` from the URL and run again.',
   'private-address':
     'The address is loopback, private or link-local. From the CLI, dashboard or desktop app, a local or intranet site and the private hosts its start page redirects to are audited; other private hosts its pages point to are refused. Over MCP, every private host the run needs must be allowed: `seomator mcp --allow-private`, or one `--allow-host <host:port>` per host.',
   'playwright-missing': 'Run `npx playwright install chromium`, or audit without --cwv to skip the browser render.',
@@ -52,10 +62,25 @@ export class AuditError extends Error {
   readonly hint: string | undefined;
 
   constructor(code: AuditErrorCode, message: string, options: { cause?: unknown; hint?: string } = {}) {
-    super(message, options.cause !== undefined ? { cause: options.cause } : undefined);
+    // Every surface prints this message (stderr, JSON, MCP, the dashboard),
+    // and the URL it names may carry `user:password@`: never echo it
+    super(redactUserinfo(message), options.cause !== undefined ? { cause: options.cause } : undefined);
     this.name = 'AuditError';
     this.code = code;
-    this.hint = options.hint ?? HINTS[code];
+    const hint = options.hint ?? HINTS[code];
+    this.hint = hint === undefined ? undefined : redactUserinfo(hint);
+  }
+}
+
+/**
+ * Refuse a start URL that carries `user:password@`, before anything is
+ * requested. The message is fixed: a password can hold characters (a space,
+ * `"`, `<`) that end a URL in prose, so redacting a message that quotes the
+ * URL could leave part of it behind.
+ */
+export function refuseCredentialedUrl(url: string): void {
+  if (hasUserinfo(url)) {
+    throw new AuditError('credentials-in-url', 'The URL has a user name or password in it. SEOmator does not send credentials from a URL, so nothing was requested.');
   }
 }
 

@@ -24,6 +24,8 @@ import type { OutputConfig } from '../config/schema.js';
 import type { AuditResult } from '../types.js';
 import { AuditAbortedError, classifyError } from '../errors.js';
 import { setUserAgent } from '../crawler/user-agent.js';
+import { stripUserinfo } from '../crawler/url-filter.js';
+import { countedChecks } from '../crawler/crawler.js';
 import { saveReport, createReport, saveAuditToDatabase, getAuditsDbPath } from '../storage/index.js';
 import { resolvePersistence, SAVE_DEPRECATION_NOTICE } from './persistence.js';
 import { assertRunnableConfig, externalLinksOptions } from './run-config.js';
@@ -79,6 +81,11 @@ export interface AuditOptions {
   maxDuration?: number;
   /** Do not honour robots.txt Crawl-delay */
   ignoreCrawlDelay?: boolean;
+  /**
+   * False (`--no-check-sitemap-urls`) to skip a crawl's status checks of
+   * sitemap URLs it did not reach; otherwise `crawler.check_sitemap_urls`
+   */
+  checkSitemapUrls?: boolean;
 }
 
 /**
@@ -254,8 +261,15 @@ export function formatDuration(ms: number): string {
 export function crawlWarnings(result: AuditResult, minCoverage: number): string[] {
   const warnings: string[] = [];
   const crawl = result.extras?.['crawl'] as
-    | { rateLimitedHosts?: Array<{ host: string; pages: number; lastRetryAfterS: number | null }>; abandonedHosts?: string[]; stoppedByDeadline?: boolean }
+    | {
+        rateLimitedHosts?: Array<{ host: string; pages: number; lastRetryAfterS: number | null }>;
+        abandonedHosts?: string[];
+        stoppedByDeadline?: boolean;
+        startUrlWarning?: string;
+      }
     | undefined;
+  // First: it says the crawl may have covered another site than the one meant
+  if (crawl?.startUrlWarning) warnings.push(crawl.startUrlWarning);
   for (const host of crawl?.rateLimitedHosts ?? []) {
     const suggested = Math.max(1000, (host.lastRetryAfterS ?? 2) * 1000);
     warnings.push(
@@ -270,6 +284,13 @@ export function crawlWarnings(result: AuditResult, minCoverage: number): string[
     warnings.push('The crawl reached its time limit; pages still queued were not fetched.');
   }
   const coverage = result.coverage;
+  if (coverage?.sitemapNotChecked) {
+    const asked = (coverage.sitemapChecked ?? 0) + coverage.sitemapNotChecked;
+    warnings.push(
+      `Sitemap: checked ${coverage.sitemapChecked ?? 0} of ${asked} URLs before the time limit; ` +
+        'raise --max-duration (MCP: maxDurationS) or set check_sitemap_urls = false.'
+    );
+  }
   if (!minCoverage && coverage?.attempted && coverage.measured !== undefined) {
     const percent = Math.floor((coverage.measured / coverage.attempted) * 100);
     if (percent < 90) {
@@ -291,6 +312,9 @@ export function isDocumentFormat(outputFormat: string): boolean {
 }
 
 export async function runAudit(url: string, options: AuditOptions): Promise<void> {
+  // What the terminal, the reports and the errors show: the URL without any
+  // `user:password@`, which is never printed or stored
+  const shownUrl = stripUserinfo(url);
   const isCrawlMode = options.crawl;
   const isVerbose = options.verbose;
   // The browser render is opt-in. One resolver for the CLI and the dashboard,
@@ -338,7 +362,7 @@ export async function runAudit(url: string, options: AuditOptions): Promise<void
     // never fires.
     configWarnings = assertRunnableConfig(loaded.config, loaded.configPath, { categories: selectedCategories });
   } catch (error) {
-    reportAuditError(error, url, isDocumentFormat(cliFormat), cliFormat === 'json');
+    reportAuditError(error, shownUrl, isDocumentFormat(cliFormat), cliFormat === 'json');
     return;
   }
   const { config, configPath } = loaded;
@@ -350,6 +374,10 @@ export async function runAudit(url: string, options: AuditOptions): Promise<void
   }
 
   warnUnimplementedFlags(options as unknown as Record<string, unknown>, 'audit');
+  // A single-page audit never checks sitemap URLs, so the flag changes nothing
+  if (options.checkSitemapUrls === false && !isCrawlMode) {
+    console.error(chalk.yellow('Note: --no-check-sitemap-urls has no effect without --crawl; a single-page audit does not check sitemap URLs.'));
+  }
 
   // A filtered run scores differently from a full one. Say so on the run it
   // affects, on stderr so a redirected document is still only the document.
@@ -409,7 +437,7 @@ export async function runAudit(url: string, options: AuditOptions): Promise<void
     // Show banner (only for console output)
     if (outputFormat === 'console') {
       renderBanner({
-        url,
+        url: shownUrl,
         configPath: configPath ?? undefined,
         maxPages: config.crawler.max_pages,
         crawlMode: isCrawlMode,
@@ -420,7 +448,7 @@ export async function runAudit(url: string, options: AuditOptions): Promise<void
     const startTime = Date.now();
 
     // Start progress display
-    progress.start(url);
+    progress.start(shownUrl);
 
     // Create auditor with options and callbacks
     const auditor = new Auditor({
@@ -439,6 +467,7 @@ export async function runAudit(url: string, options: AuditOptions): Promise<void
       perHostDelayMs: config.crawler.per_host_delay_ms,
       perHostConcurrency: config.crawler.per_host_concurrency,
       respectCrawlDelay: !options.ignoreCrawlDelay && config.crawler.respect_crawl_delay,
+      checkSitemapUrls: options.checkSitemapUrls !== false && config.crawler.check_sitemap_urls,
       maxRetryAfterMs: config.crawler.max_retry_after_ms,
       ...(maxDurationS > 0 && { maxDurationMs: maxDurationS * 1000 }),
       externalLinks: externalLinksOptions(config, options.refresh === true),
@@ -446,14 +475,23 @@ export async function runAudit(url: string, options: AuditOptions): Promise<void
       onExternalLinks: (count) => {
         if (outputFormat === 'console' || isVerbose) progress.onExternalLinks(count);
       },
+      // The checks after the pages can run for minutes under a Crawl-delay
+      onStatusChecks: (checks) => {
+        if (outputFormat === 'console' || isVerbose) progress.onStatusChecks(checks);
+      },
       // Said before the first page, on stderr, and the run carries on: a
       // projection is information, not a question an unattended run can answer.
       onCrawlDelay: (notice) => {
         const capped = notice.capped ? ` (capped from ${Math.round(notice.requestedMs / 1000)} s)` : '';
+        const checks = countedChecks(notice);
+        const sitemap = checks
+          ? ` It counts up to ${checks} after the pages` +
+            (notice.sitemapChecks ? '; --no-check-sitemap-urls skips the sitemap ones.' : '.')
+          : '';
         console.error(
           chalk.yellow(
             `${notice.host} asks for ${notice.delayMs / 1000} s between requests${capped}. ` +
-              `This crawl may take up to ${formatDuration(notice.projectedMs)}. Pass --ignore-crawl-delay to skip the delay.`
+              `This crawl may take up to ${formatDuration(notice.projectedMs)}. Pass --ignore-crawl-delay to skip the delay.${sitemap}`
           )
         );
       },
@@ -518,7 +556,7 @@ export async function runAudit(url: string, options: AuditOptions): Promise<void
     if (persistence.legacyJson) {
       const report = createReport(
         '', // No crawl ID for inline audits
-        url,
+        shownUrl,
         config.project.name || 'default',
         config,
         result.overallScore,
@@ -632,13 +670,13 @@ export async function runAudit(url: string, options: AuditOptions): Promise<void
       } else if (isJsonMode) {
         console.log(JSON.stringify({ error: true, code: 'aborted', message: 'Audit cancelled' }, null, 2));
       } else {
-        console.log(renderLlmError({ url, code: 'aborted', message: 'Audit cancelled' }));
+        console.log(renderLlmError({ url: shownUrl, code: 'aborted', message: 'Audit cancelled' }));
       }
       process.exitCode = 130;
       return;
     }
 
-    reportAuditError(error, url, isMachineMode, isJsonMode);
+    reportAuditError(error, shownUrl, isMachineMode, isJsonMode);
   } finally {
     process.off('SIGINT', onInterrupt);
     process.off('SIGTERM', onInterrupt);

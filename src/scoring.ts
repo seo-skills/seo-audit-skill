@@ -94,8 +94,20 @@ export function calculateCategoryScore(results: RuleResult[]): number {
  *     rules scored are scored once; <head> is read as a browser builds it and
  *     share tags count only there; perf-http2 is not measured without a
  *     render.
+ * 7 — a crawl follows its start URL to the www. or https form it lands on
+ *     and reads that origin's robots.txt, once per run; a page is judged
+ *     under the URL that served it (canonical, hreflang, og:url, protocol,
+ *     host and origin checks) and resolves its HTML against <base href>;
+ *     a redirect loop is scored on the looping URL alone instead of ending
+ *     the crawl; canonical, hreflang and sitemap targets are judged against
+ *     robots.txt as Googlebot reads it, and not measured when robots.txt
+ *     could not be read; the URL checks read hrefs as the site wrote them;
+ *     a crawl requests the form a page linked and checks the other forms,
+ *     checks the sitemap URLs it did not reach (crawl-sitemap-non-200,
+ *     crawl-noindex-in-sitemap read them), and crawls hreflang and
+ *     rel=next/prev targets.
  */
-export const SCORING_VERSION = 6;
+export const SCORING_VERSION = 7;
 
 /**
  * Calculate the overall audit score from category results

@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail } from '../define-rule.js';
+import { baseUrlOf } from '../../crawler/url-filter.js';
 
 /** Common development server ports */
 const DEV_PORTS = new Set(['3000', '8080', '8000', '4200', '5173', '5000']);
@@ -69,7 +70,7 @@ export const localhostRule = defineRule({
 
     // 1. Check context.links (already-extracted anchor hrefs, resolved)
     for (const link of context.links) {
-      const url = hostedUrl(link.href, context.url);
+      const url = hostedUrl(link.href, baseUrlOf(context));
       if (url && localhostReason(url)) {
         found.push({ element: 'a', href: link.href });
       }
@@ -83,7 +84,7 @@ export const localhostRule = defineRule({
       const href = node.attr('href') || node.attr('src') || '';
       if (!href) return;
 
-      const url = hostedUrl(href, context.url);
+      const url = hostedUrl(href, baseUrlOf(context));
       if (url && localhostReason(url)) {
         const tag = (el as unknown as { tagName: string }).tagName || 'unknown';
         // Avoid duplicates from context.links already captured above

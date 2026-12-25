@@ -31,6 +31,8 @@ export interface CrawlerConfig {
   max_retry_after_ms: number;
   /** Stop a crawl after this many seconds and score what was fetched; 0 means no limit */
   max_duration_s: number;
+  /** Check the status of sitemap URLs a crawl did not reach (up to 500, or `max_pages` when smaller) */
+  check_sitemap_urls: boolean;
 }
 
 import type { OverridePriority } from '../types.js';

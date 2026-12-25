@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
 
 /**
  * Known critical third-party origins that benefit from preconnect
@@ -143,8 +144,9 @@ export const preconnectRule = defineRule({
   category: 'perf',
   weight: 15,
   run: (context: AuditContext) => {
-    const { $, url } = context;
-    const analysis = analyzePreconnects($, url);
+    const { $ } = context;
+    // Third party means another origin than the one that served the page
+    const analysis = analyzePreconnects($, finalUrlOf(context));
 
     const details = {
       preconnects: analysis.preconnects,

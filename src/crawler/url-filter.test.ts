@@ -195,6 +195,33 @@ describe('UrlFilter', () => {
     });
   });
 
+  describe('requestForm', () => {
+    it('keeps the link as written: trailing slash, parameter order and encoding', () => {
+      const filter = new UrlFilter();
+      expect(filter.requestForm('https://example.com/about/')).toBe('https://example.com/about/');
+      expect(filter.requestForm('https://example.com/p?b=2&a=%20x')).toBe('https://example.com/p?b=2&a=%20x');
+    });
+
+    it('drops the fragment and the parameters the page key drops, cut from the raw query', () => {
+      const filter = new UrlFilter();
+      expect(filter.requestForm('https://example.com/p?id=1&utm_source=x&b=2#top')).toBe('https://example.com/p?id=1&b=2');
+      expect(filter.requestForm('https://example.com/p/?utm_source=x')).toBe('https://example.com/p/');
+      expect(filter.requestForm('https://example.com/p?gclid=1#x')).toBe('https://example.com/p');
+    });
+
+    it('keeps only the allowed parameters when an allow list is set', () => {
+      const filter = new UrlFilter({ allowQueryParams: ['page'] });
+      expect(filter.requestForm('https://example.com/list?sort=asc&page=2')).toBe('https://example.com/list?page=2');
+    });
+
+    it('maps to the same page key as the link it came from', () => {
+      const filter = new UrlFilter();
+      for (const link of ['https://example.com/a/', 'https://example.com/a?utm_x=1', 'https://example.com/q?b=2&a=1#f']) {
+        expect(filter.normalizeUrl(filter.requestForm(link))).toBe(filter.normalizeUrl(link));
+      }
+    });
+  });
+
   describe('matchesPattern', () => {
     it('should check if URL matches a specific pattern', () => {
       const filter = new UrlFilter();

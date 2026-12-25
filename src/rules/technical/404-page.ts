@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
 import { getText } from '../../net/url-service.js';
+import { siteOriginOf } from '../../crawler/robots.js';
 
 /**
  * Generates a random non-existent path for testing 404 responses
@@ -11,18 +12,6 @@ function generateRandomPath(runToken?: string): string {
   if (runToken) return `/seo-audit-test-nonexistent-page-${runToken}`;
   const randomId = Math.random().toString(36).substring(2, 15);
   return `/seo-audit-test-nonexistent-page-${randomId}-${Date.now()}`;
-}
-
-/**
- * Extracts the base URL (origin) from a full URL
- */
-function getBaseUrl(url: string): string {
-  try {
-    const urlObj = new URL(url);
-    return urlObj.origin;
-  } catch {
-    return url;
-  }
 }
 
 /**
@@ -175,7 +164,7 @@ export const fourOhFourPageRule = defineRule({
   category: 'technical',
   weight: 1,
   run: async (context: AuditContext) => {
-    const baseUrl = getBaseUrl(context.url);
+    const baseUrl = siteOriginOf(context);
     const testPath = generateRandomPath(context.urls?.runToken);
     const testUrl = `${baseUrl}${testPath}`;
 

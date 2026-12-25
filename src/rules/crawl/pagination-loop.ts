@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail } from '../define-rule.js';
+import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
 
 /**
  * Normalize URL for comparison
@@ -33,7 +34,10 @@ export const paginationLoopRule = defineRule({
   category: 'crawl',
   weight: 6,
   run: async (context: AuditContext) => {
-    const { $, url } = context;
+    const { $ } = context;
+    // Compared with the URL that served the page; hrefs resolve against its base
+    const url = finalUrlOf(context);
+    const base = baseUrlOf(context);
 
     const nextHref = $('link[rel="next"]').attr('href');
     const prevHref = $('link[rel="prev"]').attr('href');
@@ -52,7 +56,7 @@ export const paginationLoopRule = defineRule({
 
     if (nextHref) {
       try {
-        const resolvedNext = new URL(nextHref, url).href;
+        const resolvedNext = new URL(nextHref, base).href;
         if (normalizeUrl(resolvedNext) === normalizedCurrentUrl) {
           loops.push({ rel: 'next', href: nextHref });
         }
@@ -63,7 +67,7 @@ export const paginationLoopRule = defineRule({
 
     if (prevHref) {
       try {
-        const resolvedPrev = new URL(prevHref, url).href;
+        const resolvedPrev = new URL(prevHref, base).href;
         if (normalizeUrl(resolvedPrev) === normalizedCurrentUrl) {
           loops.push({ rel: 'prev', href: prevHref });
         }

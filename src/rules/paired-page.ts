@@ -7,6 +7,7 @@ import * as cheerio from 'cheerio';
 import type { AuditContext } from '../types.js';
 import { urlServiceFor } from '../net/url-service.js';
 import { isNoindex, readCanonical } from '../indexability.js';
+import { finalUrlOf } from '../crawler/url-filter.js';
 
 export type PairedPage =
   | { outcome: 'unverified'; reason: 'disabled' | 'could-not-verify'; why: string }
@@ -14,7 +15,7 @@ export type PairedPage =
   | { outcome: 'ok'; url: string; canonical: string | null | undefined; noindex: boolean };
 
 export async function fetchPairedPage(context: AuditContext, url: string): Promise<PairedPage> {
-  const sameOrigin = new URL(url).origin === new URL(context.url).origin;
+  const sameOrigin = new URL(url).origin === new URL(finalUrlOf(context)).origin;
   if (!sameOrigin && context.externalLinks?.enabled === false) {
     return { outcome: 'unverified', reason: 'disabled', why: 'external requests are off ([external_links] enabled = false)' };
   }

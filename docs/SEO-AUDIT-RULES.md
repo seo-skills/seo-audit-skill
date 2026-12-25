@@ -2,7 +2,7 @@
 
 > **Type:** Reference
 
-This is the catalog of every check SEOmator runs: **414 rules** across **20 categories**. For each rule it lists the ID, the name reports print, the rule's weight, the result it gives when it finds a problem, and what it checks. Rules that need more than one line also have a details entry below their category table. The rule IDs are the values that `[rules] enable` and `[rules] disable` in `seomator.toml` match.
+This is the catalog of every check SEOmator runs: **415 rules** across **20 categories**. For each rule it lists the ID, the name reports print, the rule's weight, the result it gives when it finds a problem, and what it checks. Rules that need more than one line also have a details entry below their category table. The rule IDs are the values that `[rules] enable` and `[rules] disable` in `seomator.toml` match.
 
 ## How to read this reference
 
@@ -247,11 +247,11 @@ Core Web Vitals measurements and static performance optimization hints.
 | `cwv-ttfb` | Time to First Byte (TTFB) | 7 | warn/fail | Time to First Byte: 800ms or less passes, over 1800ms fails (requires render; not measured without --cwv) |
 | `cwv-fcp` | First Contentful Paint (FCP) | 15 | warn/fail | First Contentful Paint: under 1.8s passes, over 3.0s fails (requires render; not measured without --cwv) |
 | `perf-dom-size` | DOM Size | 15 | warn/fail | Checks DOM node count, depth, and children |
-| `perf-css-file-size` | External Stylesheet Count | 10 (advisory) | warn/fail | External stylesheets the page loads: more than 3 warns, more than 6 fails |
+| `perf-css-file-size` | External Stylesheet Count | 10 | warn/fail | External stylesheets the page loads: more than 3 warns, more than 6 fails |
 | `perf-font-loading` | Font Loading | 15 | warn/fail | Checks font-display, preload, display=swap |
 | `perf-preconnect` | Preconnect Hints | 15 | warn | Checks preconnect to critical third-party origins |
 | `perf-render-blocking` | Render-Blocking Resources | 20 | warn/fail | Checks scripts in head without async/defer |
-| `perf-lazy-above-fold` | Lazy Loading Above Fold | 15 | warn/fail | Detects lazy loading on above-fold images. With a render, a lazy LCP element fails wherever it sits, and a lazy first image that is not the LCP element warns |
+| `perf-lazy-above-fold` | Lazy Loading Above Fold | 15 | warn/fail | Detects lazy loading on above-fold images. With a render, a lazy LCP element fails wherever it sits, and a lazy first image that is not the LCP element warns. Without one, the first large image after the H1 warns when it is lazy |
 | `perf-lcp-hints` | LCP Optimization Hints | 10 | warn/fail | Checks that the LCP image is in the initial HTML, not lazy-loaded, and fetched with `fetchpriority="high"`. With a render it judges the element the browser reported; without one it fails only an image that is preloaded at high priority and also lazy, and is otherwise not measured |
 | `perf-text-compression` | Text Compression | 8 | warn | Checks the page response is compressed (gzip, br, deflate or zstd) |
 | `perf-brotli` | Brotli Compression | 5 | warn | Checks for Brotli over gzip for better ratios |
@@ -314,11 +314,11 @@ Core Web Vitals measurements and static performance optimization hints.
 - **Fix:** Add `async` for independent scripts, `defer` for scripts needing DOM
 
 #### perf-lazy-above-fold
-- **What it checks:** Without a render, the first three images in the source, taking the first as the hero: a lazy hero fails, another lazy one of the three warns. With a render, the hero is the LCP element the browser reported, so a lazy LCP image fails even when a script inserted it or it sits further down the source, and a lazy first image that is not the LCP element warns.
+- **What it checks:** Without a render, only what the HTML places on the first screen: the first large image within 300 characters after the H1 (400px wide or more, or named cover or hero) warns when it is lazy, and so does a first image that spans the full width at the top of the page. Logos, vector images, icons, and images after a video do not count. An image with both `loading="lazy"` and `fetchpriority="high"` fails. Other lazy images among the first three are not measured. With a render, the hero is the LCP element the browser reported, so a lazy LCP image fails even when a script inserted it or it sits further down the source, and a lazy first image that is not the LCP element warns.
 - **Fix:** Remove `loading="lazy"` from above-fold images; add `fetchpriority="high"` to hero image
 
 #### perf-lcp-hints
-- **What it checks:** With a render, the LCP element as the browser reported it (tag, `loading`, `fetchpriority`, the image it loaded): a lazy LCP image fails; an LCP image that the initial HTML neither shows nor preloads warns, because the browser finds it only after a script or stylesheet runs; one without `fetchpriority="high"` (on the image or its preload) warns. A preload counts in the HTML (`<link rel="preload" as="image">`, `href` or `imagesrcset`) or in the HTTP `Link` header. The HTML's URLs resolve against the URL that served the page and its `<base href>`, a header's against the URL that served the page. A text LCP element or an inline `data:` image passes. Without a render the LCP element is unknown, so the rule fails only a page that contradicts itself (an image preloaded with `fetchpriority="high"` whose every `<img>` is lazy), passes a page with no image, and is otherwise not measured. An image that is both lazy and `fetchpriority="high"` is `perf-lazy-above-fold`'s finding.
+- **What it checks:** With a render, the LCP element as the browser reported it (tag, `loading`, `fetchpriority`, the image it loaded): a lazy LCP image is left to `perf-lazy-above-fold`, so it is charged once; an LCP image that the initial HTML neither shows nor preloads warns, because the browser finds it only after a script or stylesheet runs; one without `fetchpriority="high"` (on the image or its preload) warns. A preload counts in the HTML (`<link rel="preload" as="image">`, `href` or `imagesrcset`) or in the HTTP `Link` header. The HTML's URLs resolve against the URL that served the page and its `<base href>`, a header's against the URL that served the page. A text LCP element or an inline `data:` image passes. Without a render the LCP element is unknown, so the rule fails only a page that contradicts itself (an image preloaded with `fetchpriority="high"` whose every `<img>` is lazy), passes a page with no image, and is otherwise not measured. An image that is both lazy and `fetchpriority="high"` is `perf-lazy-above-fold`'s finding.
 - **Fix:** Put the LCP image in the HTML as an `<img>` (or preload it), never lazy-load it, and give it `fetchpriority="high"`
 
 #### perf-lcp-subparts
@@ -434,7 +434,7 @@ Analyzes internal and external links, anchor text, broken links, and link qualit
 - **Fix:** Point each link at the URL it ends at, after checking that page is still the one you meant
 
 #### links-anchor-text
-- **Bad:** "click here", "read more", "link", or a linked image with no alt. **Good:** Descriptive text explaining the destination. An image link's text is the image's `alt`, so a linked image with alt text is not empty.
+- **Bad:** "click here", "read more", "link", or a linked image with no alt. **Good:** Descriptive text explaining the destination. An image link's text is the image's `alt`, so a linked image with alt text is not empty. A link that holds only an invisible character, such as a zero-width space, has no text.
 
 #### links-depth
 - **Fix:** Restructure navigation so all important pages are within 3 clicks of the homepage.
@@ -494,12 +494,12 @@ Checks alt attributes, dimensions, lazy loading, optimization, and accessibility
 | Rule ID | Name | Weight | Severity | Description |
 |---------|------|-------:|----------|-------------|
 | `images-alt-present` | Image Alt Attribute Present | 20 | fail | Checks all images have alt attribute |
-| `images-alt-quality` | Image Alt Text Quality | 15 | warn | Alt text that is a generic word ("image", "arrow"), a file name, punctuation only, or one word repeated |
+| `images-alt-quality` | Image Alt Text Quality | 15 | warn | Alt text that is a generic word ("image", "arrow"), a file name, a bare number, punctuation only, or one word repeated |
 | `images-dimensions` | Image Dimensions | 15 | warn | Images have width and height attributes, or a style that holds their place |
 | `images-lazy-loading` | Image Lazy Loading | 10 | warn | Checks below-fold images use lazy loading |
 | `images-modern-format` | Modern Image Formats | 10 | warn | Suggests WebP/AVIF for images |
 | `images-size` | Image File Size | 10 | warn | Image files over 200 KB, by the size the server states for the first 20 images. Not measured when no server states one |
-| `images-responsive` | Responsive Images | 10 | warn | An image 300px wide or more, not a vector one, has a `srcset` or a `<picture>` |
+| `images-responsive` | Responsive Images | 10 | warn | A large image, not a vector one, has a `srcset` or a `<picture>`: 300px or more in either written dimension, or 100 KB or more when it writes none |
 | `images-broken` | No Broken Images | 15 | fail | Checks images don't return 404 |
 | `images-oversized-delivery` | Images Sized For Display | 5 (advisory) | warn/fail | Needs `--cwv`. Each image against the largest box it is shown in, at a 2x pixel ratio: waste over 4 KiB warns, over 200 KiB in total fails |
 | `images-loaded-not-shown` | Images Downloaded but Not Shown | 3 (advisory) | warn | Loaded images that are hidden or have no box once the page settled (requires render; not measured without --render) |
@@ -527,6 +527,7 @@ Checks alt attributes, dimensions, lazy loading, optimization, and accessibility
 - **Fix:** Convert to WebP or AVIF (30-50% smaller than JPEG/PNG).
 
 #### images-responsive
+- **What it checks:** Images with neither `srcset` nor a `<picture>`. One of 300px or more in either written dimension warns. One that writes no size, outside the header and menu, is judged by the file size its server states: 100 KB or more warns. When that size is not known, the rule is not measured and never calls the image fine.
 - **Fix:** Add `srcset` and `sizes` attributes for different screen sizes.
 
 #### images-broken
@@ -623,7 +624,7 @@ Validates HTTPS, security headers, mixed content, SSL, and leaked secrets.
 - **Fix:** Send `Cross-Origin-Opener-Policy: same-origin`.
 
 #### security-csp-xss
-- **Note:** Not measured when the response has no Content-Security-Policy; `security-csp` reports the missing policy.
+- **Note:** Not measured when the response has no Content-Security-Policy; `security-csp` reports the missing policy. A policy with neither `script-src` nor `default-src` fails: it lets any script run.
 - **Fix:** Drop `'unsafe-inline'`/`'unsafe-eval'` or pair them with a nonce or hash; set `object-src 'none'` and `base-uri 'none'`.
 
 #### security-info-disclosure
@@ -685,7 +686,7 @@ Validates robots.txt, sitemap, status codes, URL structure, and analytics tag se
 | `technical-form-get-method` | Form GET Method | 4 | warn | A form that sends an email address, a phone number or a password with GET puts it in the URL |
 | `technical-duplicate-gtm` | Multiple Google Tag Manager Containers | 1 | warn | Detects more than one distinct Google Tag Manager container on the page |
 | `technical-duplicate-ga` | Multiple Google Analytics Properties | 1 | warn | Detects more than one distinct Google Analytics property ID (UA- or G-) on the page |
-| `technical-consent-mode` | Google Consent Mode | 3 (advisory) | warn | A Google tag is paired with a consent update |
+| `technical-consent-mode` | Google Consent Mode | 3 | warn | A Google tag is paired with a consent update |
 
 #### technical-robots-txt-exists / technical-robots-txt-valid
 - **Fix:** Create robots.txt with proper User-agent, Allow, Disallow, and Sitemap directives.
@@ -750,7 +751,7 @@ The cross-page rules (`crawl-sitemap-orphan-urls`, `crawl-pagination-isolated`, 
 | `crawl-sitemap-url-limit` | Sitemap URL Limit | 6 | warn/fail | A sitemap file lists over 40,000 URLs (warn) or 50,000 (fail); each file behind an index is judged on its own |
 | `crawl-sitemap-size-limit` | Sitemap Size Limit | 5 | warn/fail | A sitemap file is over 40 MB (warn) or 50 MB (fail) uncompressed; each file behind an index is judged on its own |
 | `crawl-sitemap-duplicate-urls` | Sitemap Duplicate URLs | 6 | warn | A page URL appears more than once across the fetched sitemap files |
-| `crawl-sitemap-orphan-urls` | Sitemap Orphan URLs | 7 | warn | Sitemap URLs not linked from any crawled page (requires --crawl). Not measured when the crawl left more than a tenth of the linked pages unread: the link may be on one of them |
+| `crawl-sitemap-orphan-urls` | Sitemap Orphan URLs | 7 | warn | Sitemap URLs not linked from any crawled page (requires --crawl). Reported without a score when the crawl left more than a tenth of the linked pages unread: the link may be on one of them |
 | `crawl-indexable-not-in-sitemap` | Indexable Page In Sitemap | 5 (advisory) | warn | Crawl: a 200, indexable, self-canonical page missing from the sitemap. Not measured when the sitemap was read only in part |
 | `crawl-blocked-resources` | Blocked Resources | 7 | warn | CSS/JS blocked by robots.txt |
 | `crawl-blocked-images` | Blocked Images | 7 | fail | Image URLs disallowed by robots.txt cannot be crawled for image indexing |
@@ -813,7 +814,7 @@ The cross-page rules (`crawl-sitemap-orphan-urls`, `crawl-pagination-isolated`, 
 - **Fix:** Remove duplicate entries from sitemap. Each URL should appear once.
 
 #### crawl-sitemap-orphan-urls
-- **What it checks:** Every sitemap URL against the links of the crawled pages. When more than a tenth of the pages the crawl found were left unread (a page limit, a time limit), it is not measured and the details list the candidates; links to files and to pages robots.txt blocks do not count as unread.
+- **What it checks:** Every sitemap URL against the links of the crawled pages. When more than a tenth of the pages the crawl found were left unread (a page limit, a time limit), it lists the URLs no page read so far links to as an advisory warning, which does not count against the score; links to files and to pages robots.txt blocks do not count as unread.
 - **Fix:** Add internal links to sitemap-only URLs, or remove them from the sitemap.
 
 #### crawl-blocked-resources
@@ -900,7 +901,7 @@ The cross-page rules (`crawl-sitemap-orphan-urls`, `crawl-pagination-isolated`, 
 
 <a id="schema"></a>
 
-### Structured Data (19 rules)
+### Structured Data (20 rules)
 
 Checks for valid JSON-LD, Schema.org markup, and rich snippet eligibility.
 
@@ -911,6 +912,7 @@ Checks for valid JSON-LD, Schema.org markup, and rich snippet eligibility.
 | `schema-type` | Structured Data Type Present | 25 | warn/fail | Each JSON-LD script declares @type: some missing warns, none fails. Not measured without JSON-LD |
 | `schema-required-fields` | Structured Data Required Fields | 25 | fail | Required properties of Recipe, Event, Course, JobPosting, HowTo, Person, SoftwareApplication and WebApplication; other types have rules of their own or no requirement. Not measured when the page has none of them |
 | `schema-article` | Article Schema | 12 | warn/fail | Article markup has a headline; warns without an author, dates or an image |
+| `schema-article-missing` | Article Without Article Schema | 4 (advisory) | warn | A blog post, news article, customer story or guide carries Article markup; not measured on other pages |
 | `schema-breadcrumb` | Breadcrumb Schema | 8 | warn | Pages other than the homepage have a BreadcrumbList in JSON-LD, RDFa, or microdata with at least 2 items |
 | `schema-faq` | FAQ Schema | 8 | fail | Validates FAQPage structure |
 | `schema-local-business` | LocalBusiness Schema | 10 | warn/fail | Validates LocalBusiness for local SEO |
@@ -980,7 +982,7 @@ Analyzes text quality, readability, headings, and duplicate content.
 | `content-word-count` | Word Count | 4 | warn/fail | Checks content length for thin content |
 | `content-reading-level` | Reading Level | 3 | warn | Analyzes readability using Flesch-Kincaid |
 | `content-keyword-stuffing` | Keyword Stuffing | 5 | warn | Detects excessive keyword repetition |
-| `content-article-links` | Article Link Density | 4 | warn | Checks link-to-content ratio |
+| `content-article-links` | Article Link Density | 4 | warn | Checks an article's link-to-content ratio; other pages only record it |
 | `content-broken-html` | Broken HTML | 4 | warn/fail | Block elements inside inline ones, images with no source, and elements HTML removed |
 | `content-meta-in-body` | Meta Tags in Body | 8 | fail | `<meta>`, `<title>` and icon links written in `<body>`; share tags and canonicals are left to the rules that score them |
 | `content-mime-type` | MIME Type Validation | 5 | warn/fail | Validates Content-Type header |
@@ -1011,6 +1013,7 @@ Analyzes text quality, readability, headings, and duplicate content.
 
 #### content-reading-level
 - **Optimal:** 60-70 Flesch-Kincaid (8th grade level, accessible to general audience).
+- **What it reads:** the main content. Where text runs on for more than 35 words between full stops (menus, tables, card grids), or on a page of under 150 words, only paragraphs written as sentences are read; with fewer than 50 such words, or when they are less than half of a page that runs on, it is not measured.
 - **English only:** the formula and its syllable counter are English. A page that declares another language, or whose words are mostly not ASCII, is reported as not measured.
 - **Fix:** Use shorter sentences, simpler vocabulary, bullet points.
 
@@ -1035,6 +1038,7 @@ Analyzes text quality, readability, headings, and duplicate content.
 - **Fix:** Differentiate the title tag and H1. Title for SERPs, H1 for on-page context.
 
 #### content-title-pixel-width / content-description-pixel-width
+- **Thresholds:** a description over 920px of 14px Arial warns and over 990px fails. Google publishes no limit.
 - **Fix:** Keep title under ~580px and description under ~920px to avoid SERP truncation.
 
 #### content-duplicate-exact / content-duplicate-near
@@ -1158,7 +1162,7 @@ Checks for WCAG compliance, screen reader support, and keyboard navigation.
 | `a11y-form-labels` | Form Labels | 10 | warn/fail | Form inputs have associated labels |
 | `a11y-heading-order` | Heading Order | 8 | warn/fail | Heading levels don't skip |
 | `a11y-landmark-regions` | Landmark Regions | 6 | warn | Page has main, nav, header and footer landmarks; several `<main>` elements or unlabelled `<nav>`s also warn |
-| `a11y-link-text` | Link Text | 8 (advisory) | warn/fail | Generic link text and URLs as link text; `links-anchor-text` scores the generic words |
+| `a11y-link-text` | Link Text | 8 | warn/fail | Generic link text, URLs as link text, and links that hold only invisible characters |
 | `a11y-skip-link` | Skip Link | 6 | warn | Skip-to-content link present |
 | `a11y-table-headers` | Table Headers | 6 | warn/fail | Data tables have `<th>` headers, with a `scope` where rows and columns both have them |
 | `a11y-touch-targets` | Touch Targets | 6 | warn/fail | With `--cwv --mobile` (single page), tap targets measured at a phone's width. With `--cwv` alone, axe-core's `target-size` on the laid-out page. Without, only a link or button that its own style, or a rule in the page's `<style>`, sizes under 24px warns; otherwise not measured |
@@ -1218,7 +1222,7 @@ Checks for WCAG compliance, screen reader support, and keyboard navigation.
 - **Fix:** Ensure minimum 4.5:1 contrast ratio for normal text, 3:1 for large text.
 
 #### a11y-focus-visible
-- **What it checks:** Inline styles and `<style>` elements. It warns when a `:focus` rule removes the outline and no `:focus` or `:focus-visible` rule for the same selector draws a ring, border, shadow or background, and when `*`, `a`, `button` or a form control loses its outline without a focus style. More than three such rules fail. Linked stylesheets are not read.
+- **What it checks:** Inline styles and `<style>` elements. It warns when a `:focus` rule removes the outline and no `:focus` or `:focus-visible` rule for the same selector draws a ring, border, shadow or background, and when `*`, `a`, `button` or a form control loses its outline without a focus style. A class that removes the outline from a link, button or field on the page warns once, however many controls it covers, unless a rule in the page draws a focus style on them. More than three such rules fail. Linked stylesheets are not read.
 - **Fix:** Keep visible focus indicators. Use `:focus-visible` for keyboard-only focus styles.
 
 #### a11y-form-labels
@@ -1232,7 +1236,7 @@ Checks for WCAG compliance, screen reader support, and keyboard navigation.
 - **Fix:** Add `<main>`, `<nav>`, `<header>`, `<footer>` elements for screen reader navigation.
 
 #### a11y-link-text
-- **Bad:** "click here", "read more". **Fix:** Use descriptive text that makes sense out of context.
+- **Bad:** "click here", "read more", a URL, or only a zero-width space. **Fix:** Use descriptive text that makes sense out of context.
 
 #### a11y-skip-link
 - **Fix:** Add `<a href="#main" class="skip-link">Skip to content</a>` before navigation.
@@ -1272,6 +1276,7 @@ Checks for WCAG compliance, screen reader support, and keyboard navigation.
 - **Fix:** Keep one `<label for>` per control; move supplementary text to `aria-describedby`.
 
 #### a11y-identical-links-purpose
+- **What it checks:** Links with one name and different destinations. The name is the `aria-label`, the text, or the alt of the image inside, in any script.
 - **Fix:** Make the link text or `aria-label` unique per destination.
 
 #### a11y-iframe-title
@@ -1406,6 +1411,7 @@ Experience, Expertise, Authority, and Trust signals for content quality.
 - **Fix:** Add FTC-compliant disclosure near affiliate content: "This post contains affiliate links."
 
 #### eeat-author-byline / eeat-author-expertise
+- **What counts as an article:** Article markup, an entry of a blog or news section, an entry of a guides, learn, resources or insights section, or a page with one H1, three or more H2s and 700 words or more in paragraphs of running text. Legal texts, price lists, tools and homepages do not count. `eeat-content-dates` uses the same test; other pages are not measured.
 - **Fix:** Add visible author name with link to bio page. Include credentials, professional background, and social links.
 
 #### eeat-citations
@@ -1618,7 +1624,7 @@ Mobile-friendliness checks for font size, viewport, and responsive layout.
 
 #### mobile-horizontal-scroll
 - **With a phone render** (`--cwv --mobile` on a single page): the page's content width against its layout viewport at 393 CSS pixels wide. Content more than one pixel wider, on a page that can scroll sideways, fails and names the outermost elements past the edge; on a `width=device-width` viewport without `initial-scale=1` the phone zooms out to fit that content instead of scrolling, which fails too and the message says so. A root or body with `overflow-x: hidden` or `clip` cannot scroll sideways and passes. A page without a device-width viewport is laid out 980px wide and shown zoomed out; it passes whatever its content's width, the message gives that width, and the viewport rules report the missing viewport.
-- **Without a render, and in a crawl:** an inline `width` over 400px, or a `width` attribute that wide on a table, with no `max-width` and nothing around it that scrolls or clips, warns. On a page with no stylesheet at all, so do an image, video or iframe that wide and a `<pre>` with lines over 60 characters; elsewhere the site's CSS decides how wide those are drawn.
+- **Without a render, and in a crawl:** an inline `width` over 400px, or a `width` attribute that wide on a table, with no `max-width` and nothing around it that scrolls or clips, warns. On a page with no stylesheet at all, so do an image, video or iframe that wide and a `<pre>` with lines over 60 characters; elsewhere the site's CSS decides how wide those are drawn. When nothing is found the rule is not measured: a stylesheet can still make the page wider than the screen.
 - **Fix:** Add `max-width: 100%` to images, `overflow-x: auto` to tables, use responsive iframes.
 
 #### mobile-interstitials

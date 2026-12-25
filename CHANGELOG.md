@@ -28,6 +28,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   count and a way to show it. In the dashboard and the desktop app, from a page
   or a comparison. New route: `/api/audits/:id/html/lines`; `html/diff` takes
   `from` and `rows`, and its hunks have `from`.
+- **`schema-article-missing`**, an advisory rule: a blog post, news article,
+  customer story or guide without Article, NewsArticle or BlogPosting markup.
 - **`compare` goes page by page, for any two audits.** `seomator compare
   --from <id> --to <id>`, or the **Before** and **After** menus in the dashboard
   and the desktop app. It lists each page whose title, description, H1,
@@ -315,7 +317,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `hidden` content, which takes no focus.
   - *Images:* `images-size` reads the size the server states instead of
     guessing it from the file name; `images-responsive` missed the `srcset` of
-    every image with a relative `src`; `images-dimensions` accepts an image its
+    every image with a relative `src`, and judges an image that writes no size
+    by its file (100 KB or more), or says it could not tell; `images-dimensions` accepts an image its
     own style holds in place; `images-lazy-loading` leaves the header out;
     `images-alt-quality`, `images-filename-quality`, `images-figure-captions`
     and `images-picture-element` no longer flag short names, figures without
@@ -334,15 +337,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `a11y-touch-targets`, `perf-lcp-hints` and `perf-lazy-above-fold` are not
     measured where they guessed, and still judge what the page's own HTML and
     CSS prove (small inline text, tight paragraph lines, a button sized under
-    24px, an important image marked lazy); `mobile-horizontal-scroll` and
-    `mobile-interstitials` judge only what the HTML itself proves, and
+    24px, a lazy image right after the H1 or across the top of the page). A
+    lazy LCP image is charged once, by `perf-lazy-above-fold`; `mobile-horizontal-scroll` and
+    `mobile-interstitials` judge only what the HTML itself proves, the first
+    not measured when it finds nothing, and
     `mobile-interstitials` also reads the rendered page when there is one;
     `perf-render-blocking` and `perf-legacy-javascript` skip `nomodule`
     scripts; `perf-brotli` accepts Zstandard; `htmlval-size-limit` warns from
     1.5 MB and fails from 2 MB, where Googlebot stops, not from 250 KB.
   - *Content:* title and description pixel widths are measured with Arial's
-    character widths; `content-reading-level` skips text that is not in
-    sentences; `content-date-agreement` accepts a visible update date;
+    character widths; `content-reading-level` reads the paragraphs where the
+    page's text is not in sentences; `content-date-agreement` accepts a visible update date;
     `content-heading-length` has no minimum; `content-title-pattern` accepts a
     homepage, and a title that names the site elsewhere;
     `content-thin-vs-site` and `links-chrome-inbound` exempt homepages;
@@ -352,7 +357,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - *E-E-A-T and social:* `eeat-author-byline`, `eeat-content-dates`,
     `eeat-editorial-policy`, `eeat-citations`, `content-article-links` and
     `social-share-buttons` are asked of articles, not of every page;
-    `eeat-ymyl-detection` needs the topic in the title, description or H1;
+    a long text is an article wherever it lives, `/guides/` and root addresses
+    included; `eeat-ymyl-detection` needs the topic in the title, description
+    or H1, and knows crypto, trading, credit cards and buying stocks;
     `eeat-about-page` and `eeat-contact-page` know the page's name in Turkish,
     Portuguese and Dutch and the paths used in German, French, Spanish and
     Italian; `eeat-affiliate-disclosure` skips a `ref` that names a site.
@@ -362,12 +369,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     page, not the first 20; `links-excessive` warns above 1,000 links, not 100;
     `links-nofollow-appropriate` reads only links labelled as paid;
     `technical-form-get-method` warns only when personal data would end up in
-    the URL; `crawl-sitemap-orphan-urls` is not measured when the crawl left
-    more than a tenth of the linked pages unread; `crawl-pdf-size` skips other sites' files;
+    the URL; `crawl-sitemap-orphan-urls` lists its URLs without scoring them
+    when the crawl left more than a tenth of the linked pages unread; `crawl-pdf-size` skips other sites' files;
     `crawl-sitemap-date-drift` accepts one moment written in two time zones;
     `crawl-pagination-canonical` compares the final URL.
   - *Focus, contrast and hidden text:* `a11y-focus-visible` reads each CSS
-    rule and accepts an outline that `:focus-visible` draws instead;
+    rule, accepts an outline that `:focus-visible` draws instead, and finds a
+    class that takes the outline from a control;
     `a11y-color-contrast`, without a render, no longer reports white text and
     computes the ratio of two colours set together; `content-hidden-text`
     skips tab panels and blocks a script fades in.
@@ -379,9 +387,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     lists posts; `url-slug-keywords` passes a language homepage and
     `url-stop-words` a path of one or two words; `perf-cache-policy` accepts
     `s-maxage`; `perf-minify-js` ignores a lone comment in minified code.
+- **Links are named as a reader meets them.** `a11y-identical-links-purpose`
+  reads the alt text of image links and letters of every script, and prints
+  Turkish names whole; `links-anchor-text`, `a11y-link-text` and
+  `a11y-button-name` find a name made only of invisible characters.
+- **`images-alt-quality` finds an alt that is only a number.**
 - **One missing element is charged once.** `core-title-unique`,
   `content-duplicate-description`, `core-h1-single`, `core-canonical-valid`,
-  `crawl-pagination-canonical`, `perf-brotli`, `security-csp-xss`,
+  `crawl-pagination-canonical`, `perf-brotli`,
   `security-trusted-types` and `technical-robots-txt-valid` are not measured
   when the thing they judge is absent; the rule for its presence keeps the
   charge. `core-canonical-present` asks nothing of a noindex page. A misplaced
@@ -482,13 +495,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **Ten rules became advisory**: reported, not scored. Four repeat another
-  scored rule (`url-http-https-duplicate`, `content-heading-hierarchy`,
-  `a11y-link-text`, `perf-css-file-size`), two read the HSTS header and not
-  the certificate (`security-ssl-expiry`, `security-ssl-protocol`), and four
-  judge a choice no search engine asks for or that the HTML cannot show
-  (`content-text-html-ratio`, `content-title-same-as-h1`, `schema-entity-id`,
-  `technical-consent-mode`).
+- **Seven rules became advisory**: reported, not scored. Two repeat another
+  scored rule (`url-http-https-duplicate`, `content-heading-hierarchy`), two
+  read the HSTS header and not the certificate (`security-ssl-expiry`,
+  `security-ssl-protocol`), and three judge a choice no search engine asks for
+  (`content-text-html-ratio`, `content-title-same-as-h1`, `schema-entity-id`).
 - **Measured on 27 recorded sites against 13.0.** The sites were WordPress,
   Shopify, Next.js and documentation sites, plus Arabic, Japanese and Russian
   sites. Each was crawled to 10 pages and replayed with no network, twice

@@ -9,6 +9,7 @@ import { contextBridge, ipcRenderer } from 'electron';
 import { IPC_CHANNELS } from '../shared/ipc-types.js';
 import type {
   AuditHtmlDto,
+  AuditPagesDto,
   AuditRunArgs,
   AuditStartResult,
   AuditCompletePayload,
@@ -16,16 +17,20 @@ import type {
   AuditSummaryDto,
   AppInfoIpc,
   CrawlChanges,
+  CsvDelimiterName,
   DbListAuditsArgs,
   DbPageHtmlArgs,
   DbScoreTrendArgs,
   DomainSummary,
+  PageDetailDto,
   PageHtmlDto,
   PageLinesDto,
   PageLinesQuery,
   PageChange,
   PageChangeQuery,
   PageComparison,
+  PageQuery,
+  PagesOverviewDto,
   RunError,
   RunState,
   ScoreTrendPointDto,
@@ -63,6 +68,16 @@ export interface ElectronAPI {
   deleteAudit: (auditId: string) => Promise<void>;
   /** Opens a save dialog; resolves with the written path, or null if cancelled */
   exportAudit: (auditId: string, format: 'html' | 'markdown' | 'json' | 'llm') => Promise<string | null>;
+
+  // The pages of one audit
+  /** Filtered, sorted and cut to a slice */
+  listPages: (auditId: string, query?: PageQuery) => Promise<AuditPagesDto | null>;
+  /** What the list can be asked: views with their counts, checks, fields */
+  getPagesOverview: (auditId: string) => Promise<PagesOverviewDto | null>;
+  /** Everything stored about one page; null when the audit has nothing on it */
+  getPageDetail: (auditId: string, url: string) => Promise<PageDetailDto | null>;
+  /** Every matching page as CSV, through a save dialog; resolves with the written path, or null if cancelled */
+  exportPages: (auditId: string, query: PageQuery, delimiter: CsvDelimiterName) => Promise<string | null>;
 
   // Stored page HTML
   /** Whether an audit's HTML is stored; with `url`, also the audits that have that page */
@@ -111,6 +126,12 @@ const electronAPI: ElectronAPI = {
   comparePage: (auditId, against, url) => ipcRenderer.invoke(IPC_CHANNELS.DB_COMPARE_PAGE, auditId, against, url),
   deleteAudit: (auditId) => ipcRenderer.invoke(IPC_CHANNELS.DB_DELETE_AUDIT, auditId),
   exportAudit: (auditId, format) => ipcRenderer.invoke(IPC_CHANNELS.DB_EXPORT_AUDIT, auditId, format),
+
+  // The pages of one audit
+  listPages: (auditId, query) => ipcRenderer.invoke(IPC_CHANNELS.DB_LIST_PAGES, auditId, query),
+  getPagesOverview: (auditId) => ipcRenderer.invoke(IPC_CHANNELS.DB_PAGES_OVERVIEW, auditId),
+  getPageDetail: (auditId, url) => ipcRenderer.invoke(IPC_CHANNELS.DB_PAGE_DETAIL, auditId, url),
+  exportPages: (auditId, query, delimiter) => ipcRenderer.invoke(IPC_CHANNELS.DB_EXPORT_PAGES, auditId, query, delimiter),
 
   // Stored page HTML
   getHtmlStatus: (args) => ipcRenderer.invoke(IPC_CHANNELS.DB_HTML_STATUS, args),

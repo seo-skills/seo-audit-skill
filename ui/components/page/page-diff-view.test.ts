@@ -39,7 +39,7 @@ describe('two versions side by side', () => {
   it('says that nothing changed', () => {
     const same = html('Same', 'aB3dE5fG');
     expect(view({}, same, same)).toContain('The two files are the same, byte for byte.');
-    expect(view({}, same, html('Same', 'zY8xW6vU'))).toContain('The text is the same in both.');
+    expect(view({}, same, html('Same', 'zY8xW6vU'))).toContain('The visible text is the same; the HTML differs.');
   });
 
   it('counts the rows it does not draw, and never shows a false gap for them', () => {

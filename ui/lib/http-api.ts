@@ -16,6 +16,8 @@ import type {
   AppInfoIpc,
   AuditDetail,
   AuditHtmlDto,
+  AuditPagesDto,
+  CsvDelimiterName,
   AuditSummaryDto,
   CrawlChanges,
   DbListAuditsArgs,
@@ -25,7 +27,10 @@ import type {
   PageChange,
   PageChangeQuery,
   PageComparison,
+  PageDetailDto,
   PageHtmlDto,
+  PageQuery,
+  PagesOverviewDto,
   PageLinesDto,
   PageLinesQuery,
   ScoreTrendPointDto,
@@ -133,6 +138,12 @@ const orNull = <T>(read: Promise<T>): Promise<T | null> =>
 
 const auditPath = (auditId: string): string => `/api/audits/${encodeURIComponent(auditId)}`;
 
+function pageQueryString({ filters = [], view, search, columns, sort, limit, offset }: PageQuery, more: Record<string, string> = {}): string {
+  const rest = queryString({ view, search, columns: columns?.join(','), sort, limit, offset, ...more });
+  const repeated = new URLSearchParams(filters.map((filter) => ['filter', filter])).toString();
+  return repeated ? `${rest || '?'}${rest ? '&' : ''}${repeated}` : rest;
+}
+
 /** The read half of the dashboard API, shaped like the Electron bridge */
 export const httpApi = {
   listAudits: (args: DbListAuditsArgs = {}): Promise<AuditSummaryDto[]> =>
@@ -185,6 +196,17 @@ export const httpApi = {
         throw error;
       }
     ),
+
+  listPages: (auditId: string, query: PageQuery = {}) => orNull(request<AuditPagesDto>(`${auditPath(auditId)}/pages${pageQueryString(query)}`)),
+
+  getPagesOverview: (auditId: string) => orNull(request<PagesOverviewDto>(`${auditPath(auditId)}/pages/overview`)),
+
+  getPageDetail: (auditId: string, url: string) => orNull(request<PageDetailDto>(`${auditPath(auditId)}/page${queryString({ url })}`)),
+
+  exportPages: async (auditId: string, query: PageQuery, delimiter: CsvDelimiterName): Promise<void> => {
+    // A download, not a fetch: the browser writes it to disk as it arrives
+    window.location.href = `${auditPath(auditId)}/pages.csv${pageQueryString(query, { delimiter })}`;
+  },
 
   getHtmlStatus: ({ auditId, url, document }: { auditId: string; url?: string; document?: DbPageHtmlArgs['document'] }) =>
     orNull(request<AuditHtmlDto>(`${auditPath(auditId)}/html${queryString({ url, document })}`)),

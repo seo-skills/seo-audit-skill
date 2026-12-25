@@ -47,6 +47,10 @@ export type {
   PageComparison,
 } from '../../src/storage/audits-db/crawl-diff-model.js';
 
+export type { AuditPagesDto, PageDetailDto, PageHistoryRow, PageNumber, PagesOverviewDto } from '../../src/dashboard/pages.js';
+export type { PageQuery, PageRow, PageValue } from '../../src/storage/audits-db/page-explorer-model.js';
+export type { CsvDelimiterName } from '../../src/csv.js';
+
 export type { RuleChange, RuleDiff } from '../../src/storage/audits-db/rule-diff.js';
 
 export type {
@@ -150,6 +154,10 @@ export const IPC_CHANNELS = {
   DB_COMPARE_PAGE: 'db:compare-page',
   DB_DELETE_AUDIT: 'db:delete-audit',
   DB_EXPORT_AUDIT: 'db:export-audit',
+  DB_LIST_PAGES: 'db:list-pages',
+  DB_PAGES_OVERVIEW: 'db:pages-overview',
+  DB_PAGE_DETAIL: 'db:page-detail',
+  DB_EXPORT_PAGES: 'db:export-pages',
   DB_HTML_STATUS: 'db:html-status',
   DB_PAGE_HTML: 'db:page-html',
   DB_PAGE_LINES: 'db:page-lines',

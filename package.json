@@ -105,6 +105,7 @@
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^5.1.4",
     "concurrently": "^10.0.5",
+    "csv-parse": "^7.0.3",
     "domhandler": "^5.0.3",
     "electron": "^40.4.0",
     "electron-builder": "^26.7.0",

@@ -8,7 +8,7 @@
 
 import { getAPI as getElectronAPI } from './ipc-client.js';
 import { httpApi, httpRuns, subscribeToRun } from './http-api.js';
-import type { AppInfoIpc, AuditHtmlDto, AuditDetail, AuditRunArgs, AuditSummaryDto, CrawlChanges, DbListAuditsArgs, DbPageHtmlArgs, DbScoreTrendArgs, DomainSummary, PageChange, PageChangeQuery, PageComparison, PageHtmlDto, PageLinesDto, PageLinesQuery, RunState, ScoreTrendPointDto, StoredComparison, StoredPageDiff, StoredPageDiffOptions } from '../../electron/shared/ipc-types.js';
+import type { AppInfoIpc, AuditHtmlDto, AuditPagesDto, CsvDelimiterName, PageDetailDto, PageQuery, PagesOverviewDto, AuditDetail, AuditRunArgs, AuditSummaryDto, CrawlChanges, DbListAuditsArgs, DbPageHtmlArgs, DbScoreTrendArgs, DomainSummary, PageChange, PageChangeQuery, PageComparison, PageHtmlDto, PageLinesDto, PageLinesQuery, RunState, ScoreTrendPointDto, StoredComparison, StoredPageDiff, StoredPageDiffOptions } from '../../electron/shared/ipc-types.js';
 
 export type Host = 'electron' | 'web';
 
@@ -33,6 +33,14 @@ export interface DashboardReads {
   comparePages(auditId: string, against?: string, query?: PageChangeQuery): Promise<{ total: number; pages: PageChange[] } | null>;
   /** Every change on one page; null when neither audit has it */
   comparePage(auditId: string, against: string | undefined, url: string): Promise<PageComparison | null>;
+  /** An audit's pages, filtered, sorted and cut to a slice */
+  listPages(auditId: string, query?: PageQuery): Promise<AuditPagesDto | null>;
+  /** What the page list can be asked: views with their counts, checks, fields */
+  getPagesOverview(auditId: string): Promise<PagesOverviewDto | null>;
+  /** Everything stored about one page; null when the audit has nothing on it */
+  getPageDetail(auditId: string, url: string): Promise<PageDetailDto | null>;
+  /** Save every matching page as CSV: a download in the browser, a save dialog in the desktop app */
+  exportPages(auditId: string, query: PageQuery, delimiter: CsvDelimiterName): Promise<void>;
   /** Whether an audit's HTML is stored; with `url`, also the audits that have that page */
   getHtmlStatus(args: { auditId: string; url?: string; document?: DbPageHtmlArgs['document'] }): Promise<AuditHtmlDto | null>;
   /** A page's stored HTML, whole; null when it is not stored */
@@ -104,6 +112,12 @@ export function getReads(): DashboardReads {
     compareChanges: (auditId, against, sitemapUrls) => electron.compareChanges(auditId, against, sitemapUrls),
     comparePages: (auditId, against, query) => electron.comparePages(auditId, against, query),
     comparePage: (auditId, against, url) => electron.comparePage(auditId, against, url),
+    listPages: (auditId, query) => electron.listPages(auditId, query),
+    getPagesOverview: (auditId) => electron.getPagesOverview(auditId),
+    getPageDetail: (auditId, url) => electron.getPageDetail(auditId, url),
+    exportPages: async (auditId, query, delimiter) => {
+      await electron.exportPages(auditId, query, delimiter);
+    },
     getHtmlStatus: (args) => electron.getHtmlStatus(args),
     getPageHtml: (args) => electron.getPageHtml(args),
     getPageLines: (query) => electron.getPageLines(query),

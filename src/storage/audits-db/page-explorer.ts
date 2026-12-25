@@ -1,0 +1,218 @@
+/**
+ * An audit's pages, filtered, sorted and cut to a slice in SQL, with any
+ * column: what the page list, `seomator pages` and every CSV of pages read.
+ *
+ * The fields and the filter language are in `page-explorer-model.ts`.
+ */
+import type Database from 'better-sqlite3';
+import { COLUMN_METRICS } from '../../page-metrics.js';
+import { PAGE_FIELDS, resolvePageQuery, type PageField, type PageFilter, type PageQuery, type PageRow, type PageRows } from './page-explorer-model.js';
+
+/** Whether an audit keeps a row per page: those stored since schema 10 */
+export function hasPageRows(db: Database.Database, auditId: number): boolean {
+  return db.prepare('SELECT 1 FROM audit_pages WHERE audit_id = ? LIMIT 1').get(auditId) !== undefined;
+}
+
+const COLUMN_NAMES = new Set<string>(COLUMN_METRICS.map(({ name }) => name));
+
+/** Fields that are not a column of `audit_pages` under their own name */
+const EXPRESSIONS: Record<string, string> = {
+  status: 'COALESCE(p.first_status, p.status_code)',
+  final_status: 'p.status_code',
+  // For a URL that redirects the record describes the page it leads to
+  indexability: "CASE WHEN p.redirects > 0 AND p.state = 'audited' THEN 'redirect' ELSE p.indexability END",
+  indexability_reason:
+    "CASE WHEN p.redirects > 0 AND p.state = 'audited' THEN 'redirects to ' || COALESCE(p.final_url, p.redirect_target) ELSE p.indexability_reason END",
+  fails: 'p.fail_count',
+  warnings: 'p.warn_count',
+  unmeasured: 'p.not_measured_count',
+  link_score: 'ls.score',
+};
+
+/** Fields that count the other indexable pages with the same value, and the column it is in */
+const DUPLICATES: Record<string, string> = {
+  duplicates: 'content_hash',
+  title_duplicates: 'title',
+  description_duplicates: 'description',
+  h1_duplicates: 'h1',
+};
+const INDEXABLE = (page: string) => `${page}.indexability = 'indexable' AND ${page}.redirects = 0`;
+
+const folding = new WeakSet<Database.Database>();
+
+/** Text as a search compares it: `İSTANBUL`, `istanbul` and `ıstanbul` are one word, and so are `Ürün` and `urun` */
+export function foldText(text: string): string {
+  return text.toLowerCase().normalize('NFKD').replace(/\p{M}/gu, '').replace(/ı/g, 'i');
+}
+
+/** Everything a query's SQL is put together from */
+class Query {
+  private readonly joins = new Map<string, string>();
+  private readonly metricIds: Map<string, number>;
+  readonly params: Record<string, unknown>;
+  private where: string[] = ['p.audit_id = @audit'];
+
+  constructor(
+    private readonly db: Database.Database,
+    auditId: number
+  ) {
+    this.params = { audit: auditId };
+    this.metricIds = new Map(db.prepare('SELECT name, id FROM metrics').raw().all() as Array<[string, number]>);
+    // SQLite's own LIKE ignores the case of ASCII letters only
+    if (!folding.has(db)) {
+      db.function('fold_text', { deterministic: true }, (value) => (value === null ? null : foldText(String(value))));
+      folding.add(db);
+    }
+  }
+
+  param(value: unknown): string {
+    const name = `v${Object.keys(this.params).length}`;
+    this.params[name] = value;
+    return `@${name}`;
+  }
+
+  /** The SQL of a field, joining what it needs. Names come from the model, never from the user. */
+  expression(field: PageField): string {
+    const { name } = field;
+    if (name === 'link_score') {
+      this.joins.set('ls', 'LEFT JOIN (SELECT url, MAX(score) AS score FROM audit_link_scores WHERE audit_id = @audit GROUP BY url) ls ON ls.url = p.url');
+    }
+    const same = DUPLICATES[name];
+    if (same) {
+      this.joins.set(
+        name,
+        `LEFT JOIN (SELECT d.${same} AS value, COUNT(*) AS n FROM audit_pages d
+           WHERE d.audit_id = @audit AND ${INDEXABLE('d')} AND d.${same} IS NOT NULL GROUP BY d.${same}) ${name}
+         ON ${name}.value = p.${same}`
+      );
+      return `CASE WHEN ${INDEXABLE('p')} AND p.${same} IS NOT NULL THEN ${name}.n - 1 END`;
+    }
+    if (EXPRESSIONS[name]) return `(${EXPRESSIONS[name]})`;
+    if (field.type !== 'number' || COLUMN_NAMES.has(name)) return `p.${name}`;
+    const metric = this.metricIds.get(name);
+    return metric === undefined ? 'NULL' : `(SELECT v.value FROM audit_page_metrics v WHERE v.page_id = p.id AND v.metric_ref = ${metric})`;
+  }
+
+  filter(filter: PageFilter): void {
+    if (filter.kind === 'rule') {
+      const status = { issue: "'fail', 'warn'", fail: "'fail'", warn: "'warn'", not_measured: "'not-measured'" }[filter.name];
+      this.where.push(
+        `p.id IN (SELECT f.page_id FROM audit_rules r JOIN audit_findings f ON f.rule_ref = r.id AND f.status IN (${status})
+          WHERE r.audit_id = @audit AND r.rule_id IN (SELECT value FROM json_each(${this.param(JSON.stringify(filter.values))})))`
+      );
+      return;
+    }
+    const { field, op, values } = filter;
+    const x = this.expression(field);
+    if (op === ':empty') this.where.push(field.type === 'text' ? `(${x} IS NULL OR trim(${x}) = '')` : `${x} IS NULL`);
+    else if (op === ':set') this.where.push(field.type === 'text' ? `trim(${x}) <> ''` : `${x} IS NOT NULL`);
+    else if (field.type === 'text') {
+      if (op === '=') this.where.push(`${x} = ${this.param(values[0])}`);
+      // A page without the text does not contain it, and is not it
+      else if (op === '!=') this.where.push(`${x} IS NOT ${this.param(values[0])}`);
+      else this.where.push(`${op === '~' ? '' : 'NOT '}instr(COALESCE(fold_text(${x}), ''), ${this.param(foldText(values[0]!))}) ${op === '~' ? '> 0' : ''}`);
+    } else if (field.type === 'yesno') {
+      this.where.push(`${x} IN (${values.map((value) => (value === 'yes' ? 1 : 0)).join(', ')})`);
+    } else if (op === '=' || op === '!=') {
+      // Pages with no value are neither the value nor known to be another
+      const any = values.map((value) => {
+        if (field.type === 'choice') return `${x} = ${this.param(value)}`;
+        const from = /^([1-5])xx$/i.exec(value);
+        return from ? `${x} BETWEEN ${Number(from[1]) * 100} AND ${Number(from[1]) * 100 + 99}` : `${x} = ${this.param(Number(value))}`;
+      });
+      this.where.push(op === '=' ? `(${any.join(' OR ')})` : `NOT (${any.join(' OR ')})`);
+    } else {
+      this.where.push(`${x} ${op} ${this.param(Number(values[0]))}`);
+    }
+  }
+
+  search(text: string): void {
+    const words = this.param(foldText(text));
+    this.where.push(`(instr(fold_text(p.url), ${words}) > 0 OR instr(fold_text(COALESCE(p.title, '')), ${words}) > 0)`);
+  }
+
+  only(condition: string): void {
+    this.where.push(condition);
+  }
+
+  /** `FROM … WHERE …`, once every field used has been asked for */
+  get from(): string {
+    return `FROM audit_pages p ${[...this.joins.values()].join(' ')} WHERE ${this.where.join(' AND ')}`;
+  }
+
+  pluck<T>(sql: string): T[] {
+    return this.db.prepare(sql).pluck().all(this.params) as T[];
+  }
+}
+
+/** The ids of the matching pages, in order: small even for the largest crawl */
+export function findPages(db: Database.Database, auditId: number, request: PageQuery): number[] {
+  const { filters, search, sort } = resolvePageQuery(request);
+  const query = new Query(db, auditId);
+  for (const filter of filters) query.filter(filter);
+  if (search) query.search(search);
+  let order = 'p.position';
+  if (sort) {
+    const x = query.expression(sort.field);
+    // Pages without a value come last either way; ties stay in crawl order
+    order = `${x} IS NULL, ${x}${sort.field.type === 'text' ? ' COLLATE NOCASE' : ''} ${sort.descending ? 'DESC' : 'ASC'}, p.position`;
+  }
+  return query.pluck<number>(`SELECT p.id ${query.from} ORDER BY ${order}`);
+}
+
+/** The asked columns of the pages with these ids, in the ids' order */
+export function readPages(db: Database.Database, auditId: number, ids: readonly number[], columns: readonly PageField[]): PageRow[] {
+  const query = new Query(db, auditId);
+  const wanted = columns.some(({ name }) => name === 'url') ? columns : [PAGE_FIELDS.find(({ name }) => name === 'url')!, ...columns];
+  const select = wanted.map((field) => `${query.expression(field)} AS "${field.name}"`).join(', ');
+  query.only(`p.id IN (SELECT value FROM json_each(${query.param(JSON.stringify(ids))}))`);
+  const rows = new Map(
+    (db.prepare(`SELECT p.id AS "#", ${select} ${query.from}`).all(query.params) as Array<Record<string, string | number | null>>).map(({ '#': id, ...row }) => [id as number, row as PageRow])
+  );
+  const yesno = wanted.filter((field) => field.type === 'yesno').map(({ name }) => name);
+  return ids.flatMap((id) => {
+    const row = rows.get(id);
+    if (!row) return [];
+    for (const name of yesno) if (row[name] !== null) row[name] = row[name] === 1;
+    return [row];
+  });
+}
+
+/**
+ * One slice of an audit's pages, with how many match
+ *
+ * @throws {PageQueryError} When the query names a field, view or value that does not exist
+ */
+export function explorePages(db: Database.Database, auditId: number, request: PageQuery = {}): PageRows {
+  const { columns } = resolvePageQuery(request);
+  const ids = findPages(db, auditId, request);
+  const { limit = 100, offset = 0 } = request;
+  const slice = ids.slice(offset, limit < 0 ? undefined : offset + limit);
+  return { total: ids.length, columns: columns.map(({ name }) => name), rows: readPages(db, auditId, slice, columns) };
+}
+
+/** How many pages match, without reading one */
+export function countPages(db: Database.Database, auditId: number, request: PageQuery): number {
+  const { filters, search } = resolvePageQuery(request);
+  const query = new Query(db, auditId);
+  for (const filter of filters) query.filter(filter);
+  if (search) query.search(search);
+  return query.pluck<number>(`SELECT COUNT(*) ${query.from}`)[0]!;
+}
+
+/** Fields at least one page of the audit has a value for: a column that is empty throughout is said to be */
+export function measuredFields(db: Database.Database, auditId: number): string[] {
+  const query = new Query(db, auditId);
+  const stored = new Set(
+    db
+      .prepare(
+        `SELECT m.name FROM metrics m WHERE EXISTS (
+           SELECT 1 FROM audit_pages p JOIN audit_page_metrics v ON v.page_id = p.id AND v.metric_ref = m.id WHERE p.audit_id = ?)`
+      )
+      .pluck()
+      .all(auditId) as string[]
+  );
+  const own = PAGE_FIELDS.filter((field) => field.type !== 'number' || COLUMN_NAMES.has(field.name) || EXPRESSIONS[field.name]);
+  const counts = db.prepare(`SELECT ${own.map((field) => `COUNT(${query.expression(field)}) AS "${field.name}"`).join(', ')} ${query.from}`).get(query.params) as Record<string, number>;
+  return PAGE_FIELDS.filter(({ name }) => (counts[name] ?? 0) > 0 || stored.has(name) || name in DUPLICATES).map(({ name }) => name);
+}

@@ -58,7 +58,7 @@ export interface StoredPageDiffOptions extends PageDiffOptions {
 }
 
 /** The forms an address is stored under: as given, as a browser writes it, with and without a last slash */
-function spellings(url: string): string[] {
+export function spellings(url: string): string[] {
   const forms = [url, stripUserinfo(url)];
   try {
     const parsed = new URL(stripUserinfo(url));

@@ -201,9 +201,7 @@ function DiffSummary({ diff, onRaw }: { diff: PageDiff; onRaw: (on: boolean) => 
         {diff.identical
           ? 'The two files are the same, byte for byte.'
           : parts.length === 0
-            ? diff.view === 'text'
-              ? 'The text is the same in both.'
-              : 'Nothing a person wrote changed in the HTML.'
+            ? diff.notice ?? 'Nothing changed.'
             : `${parts.map(([n, word], i) => `${count(n)}${i === 0 ? ` ${n === 1 ? unit : units}` : ''} ${word}`).join(', ')}. ${count(summary.unchanged)} the same.`}
       </p>
       {noise.hidden > 0 && (
@@ -223,7 +221,7 @@ function DiffSummary({ diff, onRaw }: { diff: PageDiff; onRaw: (on: boolean) => 
           </button>
         </p>
       )}
-      {diff.notice && <p className="text-[var(--color-text-secondary)]">{diff.notice}</p>}
+      {parts.length > 0 && diff.granularity === 'block' && <p className="text-[var(--color-text-secondary)]">{diff.notice}</p>}
     </div>
   );
 }

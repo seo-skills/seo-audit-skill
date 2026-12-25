@@ -102,6 +102,11 @@ export {
 export { compareChangedPages, compareChanges, comparePage } from './dashboard/comparison.js';
 export { CHANGE_KINDS, COUNTED_METRICS, ISSUE_CHANGES } from './storage/audits-db/crawl-diff-model.js';
 export type * from './storage/audits-db/crawl-diff-model.js';
+export { getPageDetail, getPagesOverview, listAuditPages, pagesCsv } from './dashboard/pages.js';
+export type { AuditPagesDto, PageDetailDto, PageHistoryRow, PageNumber, PagesOverviewDto } from './dashboard/pages.js';
+export { PAGE_FIELDS, PAGE_VIEWS, PageQueryError } from './storage/audits-db/page-explorer-model.js';
+export type { PageField, PageQuery, PageRow, PageRows, PageView } from './storage/audits-db/page-explorer-model.js';
+export type { PageLimit } from './page-limits.js';
 export type {
   AuditDetail,
   AuditMetaDto,

@@ -25,6 +25,7 @@ import {
   runDbRestore,
   runDbHtml,
   runDiff,
+  runPages,
   runSelfDoctor,
   runExplain,
 } from './commands/index.js';
@@ -302,6 +303,28 @@ program
   .option('--context <n>', 'Unchanged lines around each change', (v) => parseIntValue(v, 'context', 0, 100000), 3)
   .option('-j, --json', 'Output the side-by-side diff as JSON', false)
   .action(runDiff);
+
+// Page list command
+program
+  .command('pages [target]')
+  .description("List the pages of a stored audit, filtered and sorted, or export them as CSV (an audit id, or a site for its latest audit)")
+  .option(
+    '--filter <condition>',
+    'Only pages that match, e.g. "word_count<300", "title~price", "title:empty", status=4xx,5xx, issue=<rule-id> (repeatable: all must match)',
+    (value: string, previous: string[]) => [...previous, value],
+    [] as string[]
+  )
+  .option('--view <name>', 'A ready-made filter: non-indexable, errors, redirects, not-in-sitemap, thin, slow, … (--list-fields has all)')
+  .option('--search <text>', 'Only pages with this text in the URL or the title')
+  .option('--columns <names>', 'Columns to show, comma-separated (--list-fields has all)')
+  .option('--sort <field>', 'Order by a field; a - before it puts the largest first, e.g. --sort=-response_ms')
+  .option('--limit <n>', 'Most pages listed (default: 50 in a table, all in csv and json)', (v) => parseIntValue(v, 'limit', 1, 10_000_000))
+  .option('--offset <n>', 'Pages to skip', (v) => parseIntValue(v, 'offset', 0, 10_000_000), 0)
+  .option('--format <format>', 'Output format: table, json, csv', (v) => parseEnum(v, 'format', ['table', 'json', 'csv'] as const), 'table')
+  .option('--delimiter <name>', 'CSV delimiter: comma, semicolon (Excel with a decimal comma, as in Turkish), tab', (v) => parseEnum(v, 'delimiter', ['comma', 'semicolon', 'tab'] as const), 'comma')
+  .option('-o, --output <path>', 'Write to a file')
+  .option('--list-fields', 'Show every column, filter and view', false)
+  .action(runPages);
 
 // MCP server
 program

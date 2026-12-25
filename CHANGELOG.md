@@ -9,10 +9,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **A crawl is stored while it runs.** Its audit exists from the start, and
+  pages are written to `audits.db` as they are scored. A crawl that is
+  cancelled or killed stays as an audit marked `interrupted`, with the scores
+  of the pages it had: `seomator report <id>` opens it, `report --list` shows
+  it, and comparisons, trends and history lists leave it out. `--no-save`
+  still writes nothing.
+- **`seomator audit <url> --crawl --resume`** continues the last interrupted
+  crawl of that URL with the settings it started with, and does not fetch
+  again the pages it had. The flag used to be accepted and ignored.
+- **`audits.db` keeps what a crawl knows about each page and the site**:
+  `audit_pages` (status, redirects, indexability and why, title, description,
+  H1, canonical, words, links, content hashes, whether a sitemap lists it),
+  `audit_findings`, `audit_rules`, and `audit_site` (robots.txt and every
+  sitemap URL). `AuditsDatabase` reads them with `listPages`, `getPage`,
+  `getPageByUrl`, `getPageFindings`, `getSiteFiles`, `getRulePageChanges` and
+  `getPageFactChanges`. See [Storage
+  Architecture](docs/STORAGE-ARCHITECTURE.md).
+
 - **A crawl stops starting pages near the heap limit.** Once V8's old
   generation, as its last full collection left it (garbage does not count),
-  with about 0.3 MB kept for each page fetched (what scoring will hold for
-  its results), passes 85% of the old generation's limit
+  with 0.1 MB kept for each page fetched (what the end of a run adds),
+  passes 85% of the old generation's limit
   (`--max-old-space-size`), the crawl requests no new page, scores what it
   fetched and ends completed with gaps; the queued pages count as not
   fetched. `extras.crawl.stoppedByMemory` records it beside
@@ -20,7 +38,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   or give Node more memory with `NODE_OPTIONS=--max-old-space-size=8192`),
   the dashboard and desktop app say it under Site, and the MCP run summary
   gives `coverage.stoppedByMemory` (and `stoppedByDeadline`). The JSON schema
-  version is 9.
+  version was 9 with this change.
 - **`extras.crawl.phases`**: the time and the HTTP requests each part of a
   crawl took: `crawl` (pages, robots.txt, sitemaps, link-form and sitemap URL
   checks), `ownLinkChecks`, `externalChecks` and `scoring`. `--verbose`
@@ -379,8 +397,32 @@ heap, one that still nears the limit stops and scores what it fetched, and a
 page of another site is no longer scored as the crawled site's. Scores of
 crawls use scoring model 11; `compare` reads a model-10 audit as measured
 differently, not as a regression. Single pages score as before. The JSON
-schema version is 9. See [Upgrading to 14.0](docs/upgrading-to-14.md).
+schema version is 10. See [Upgrading to 14.0](docs/upgrading-to-14.md).
 
+- **Passing results are counted, not listed.** In the JSON report,
+  `categoryResults[].results` holds what failed, warned or was not measured,
+  and the new `categoryResults[].rules` gives each rule's counts, passes
+  included. Stored audits follow the same rule. Scores, counts and the other
+  report formats are unchanged. The JSON schema version is 10; [Upgrading to
+  14.0](docs/upgrading-to-14.md#reading-the-json-report) says what a script
+  has to change. `--include-passed`, or `[output] include_passed = true`,
+  lists every pass again, as before. The JSON of a 460-page crawl went from 81 MB to 25 MB and
+  its database from 77 MB to 12 MB.
+- **Pages are scored while the crawl runs**, in the time it waits between
+  requests, and their results are not held in memory. A crawl of
+  450 pages of 200 KB at the default politeness took 103 s instead of 121 s,
+  with 10 s of work after the last page instead of 27 s. A crawl without
+  pauses between requests takes about as long as before.
+- **`content-duplicate-near` keeps the 20 closest pages of a page and the
+  number of the rest**, instead of every pair: 1,200 pages made from one
+  template held 600,000 of them. Its findings are the same.
+- **Every number measured on a page is kept, pass or not**: the Core Web
+  Vitals, page weight, DOM size, title length, inline script size and over
+  fifty more, under fixed names, in `audits.db` and in the JSON report's new
+  `pageMetrics`. Two audits can be compared on them. The names are listed in
+  [Storage Architecture](docs/STORAGE-ARCHITECTURE.md#page-metrics).
+- **`db migrate` skips a report it already imported** and counts it, instead
+  of listing an error.
 - **A linked page that redirects to another host is not scored.** It was
   audited with the other site's content, and its links back to the crawled
   host were followed. It is now recorded as a redirect

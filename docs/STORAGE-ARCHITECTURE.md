@@ -12,6 +12,7 @@ The data directory is `$SEOMATOR_HOME` when that variable holds a non-blank valu
 |---|---|---|---|
 | `audits.db` | SQLite | `audit`, `analyze`, `seomator serve`, `seomator mcp` and the desktop app, unless saving is off (see [When an audit is stored](#when-an-audit-is-stored)); `db migrate` for legacy reports | `report`, `compare`, `seomator serve`, `seomator mcp`, the desktop app, `db stats` |
 | `audits.db-wal`, `audits.db-shm` | SQLite write-ahead log | SQLite, while a connection is open | SQLite |
+| `runs/<audit id>.db` | SQLite, mode `0600` | `audit --crawl`, while the crawl runs; removed when it completes. See [Interrupted crawls](#interrupted-crawls-and---resume). | `audit --crawl --resume` |
 | `projects/<domain>/project.db` | SQLite | `db migrate` only | `db stats --verbose` only |
 | `link-cache.db` | SQLite | `audit`, `analyze` and `seomator mcp`, when they check external links. See [Link cache](#link-cache-link-cachedb). | The same commands; `db stats` prints its size if the file exists |
 | `settings.json` | JSON | `seomator config <key> <value> --global` | Every command that loads config |
@@ -51,19 +52,35 @@ Every `_at` column in `audits.db` and `project.db` defaults to `datetime('now')`
 
 `seomator serve` and the desktop app store every finished run unless the run request sets `"save": false`. The dashboard's `POST /api/runs` accepts that field; the run form in the UI never sends it. `seomator mcp` stores every finished run unless `[output] save = false` in the `seomator.toml` it reads.
 
-`saveAuditToDatabase()` in `src/storage/save-audit.ts` writes one audit in a single transaction, in this order:
+A crawl run by `audit`, `seomator serve`, the desktop app or `seomator mcp` is stored while it runs (`AuditWriter` in `src/storage/audit-writer.ts`):
 
-1. Insert the `audits` row (`status = 'running'`, `overall_score = 0`).
-2. Insert one `audit_categories` row per category that ran.
-3. Insert one `audit_results` row per rule per page.
-4. Complete the `audits` row: status, score, counts, `completed_at`.
-5. Find the previous completed audit of the same `domain` and, if there is one, insert an `audit_comparisons` row.
+1. When the run starts, insert the `audits` row with `status = 'running'` and the process that writes it.
+2. As pages are scored, write each page's row, its findings and the counts of the rules that ran on it, in one transaction per ten pages or per second, whichever comes first. A page scored during the crawl is written again when the site-wide rules have run on it.
+3. At the end, in one transaction: the last pages, the categories, robots.txt and the sitemap, and the `audits` row's status, score and counts, then an `audit_comparisons` row when the same `domain` has an earlier completed audit.
 
-A write that fails with `SQLITE_BUSY`, `SQLITE_BUSY_SNAPSHOT` or `SQLITE_LOCKED` is retried up to 20 times, 500 ms apart (about 10 seconds), before the error surfaces. When storing fails, `audit` prints `Could not store this audit in <path>` to stderr and still prints the full report. The exit code does not change.
+A single-page audit and `analyze` go through `saveAuditToDatabase()` in `src/storage/save-audit.ts`, which writes all of it in one transaction. So does a crawl whose page-by-page writes failed: nothing is lost as long as the run ends. With saving off, nothing is written at any point.
+
+A write that fails with `SQLITE_BUSY`, `SQLITE_BUSY_SNAPSHOT` or `SQLITE_LOCKED` is retried up to 20 times, 500 ms apart (about 10 seconds), before the error surfaces. While a crawl runs it does not wait: the pages stay queued and go with the next write, so two audits can write to one database at the same time. When storing fails, `audit` prints `Could not store this audit in <path>` to stderr and still prints the full report. The exit code does not change.
+
+## Interrupted crawls and `--resume`
+
+A crawl that is cancelled, fails or is killed leaves an audit with `status = 'interrupted'`, holding every page written before it stopped, with the counts and scores of those pages. The rules that need the whole site have not run, so the score covers the others. `seomator report <id>` opens it and says so. History lists, `compare`, trends and the domain list leave it out; `report --list` shows it with its status.
+
+A killed process cannot mark its own audit. Each running audit carries its writer (`writer_pid`, `writer_host`) and a `heartbeat_at` renewed at least every 30 seconds, and opening the database marks as interrupted any run whose process is gone on this machine, or that has been silent for ten minutes (`src/storage/audits-db/runs.ts`).
+
+`seomator audit <url> --crawl --resume` continues the last interrupted crawl of that URL. While a crawl started by `audit` runs, each page's response (and browser render) is kept in `runs/<audit id>.db`, with the settings the run started with. The resumed run is the same crawl run again from its start: pages in that file are answered from it, in the order they first arrived and without waiting out a delay, and everything else is requested. So there is no queue to restore, and on a site that did not change the result is the one an uninterrupted crawl gives.
+
+- The audit keeps its id. Its pages are cleared and written again as they are scored.
+- The settings are the first run's: config and the flags that change what is crawled or checked are not read again. `--format`, `-o`, `[output]` and the `[ci]` gates are the new command's.
+- Not kept, and so requested again: robots.txt, sitemaps, link checks, a page that failed, was rate-limited or answered with a 5xx, a page still loading when the run stopped, and a URL carrying credentials.
+- `--max-duration` counts from the start of the resumed run.
+- With nothing to resume, it says so and starts a new crawl.
+- The file is removed when the crawl completes, and a week after an interrupted one last wrote to it. The next stored crawl does the removing.
+- Runs started from the dashboard, the desktop app or MCP are stored as they go, but keep no such file: they cannot be resumed.
 
 ## Audits database (`audits.db`)
 
-Every connection sets `PRAGMA journal_mode = WAL`, `PRAGMA foreign_keys = ON` and `PRAGMA busy_timeout = 500` (`initializeAuditsSchema()` in `src/storage/audits-db/schema.ts`). Deleting an `audits` row deletes its categories, results, issues and comparisons through `ON DELETE CASCADE`. The dashboard (`DELETE /api/audits/:id`) and the desktop app are the only callers that delete.
+Every connection sets `PRAGMA journal_mode = WAL`, `PRAGMA synchronous = NORMAL`, `PRAGMA foreign_keys = ON` and `PRAGMA busy_timeout = 500` (`initializeAuditsSchema()` in `src/storage/audits-db/schema.ts`). Deleting an `audits` row deletes everything stored under it through `ON DELETE CASCADE`. The dashboard (`DELETE /api/audits/:id`) and the desktop app are the only callers that delete.
 
 ### Table `audits`
 
@@ -78,15 +95,16 @@ One row per stored audit.
 | `crawl_id` | TEXT | | The legacy report's crawl id on rows created by `db migrate`. NULL otherwise. |
 | `start_url` | TEXT | NOT NULL | The audited URL, with any `user:password@` removed. |
 | `overall_score` | INTEGER | NOT NULL | Overall score after any score cap. The cap and the uncapped score are in `extras_json`. |
-| `total_rules` | INTEGER | DEFAULT 0 | Number of `audit_results` rows written for this audit: one per rule per page, unmeasured results included. On migrated rows, the legacy report's own total. |
+| `total_rules` | INTEGER | DEFAULT 0 | Number of results: one per rule per page, unmeasured ones included. On migrated rows, the legacy report's own total. |
 | `passed_count` | INTEGER | DEFAULT 0 | Passing results, summed over categories. Unmeasured and advisory results are not counted here. |
 | `warning_count` | INTEGER | DEFAULT 0 | Warnings, counted the same way. |
 | `failed_count` | INTEGER | DEFAULT 0 | Failures, counted the same way. |
 | `pages_audited` | INTEGER | DEFAULT 1 | Pages the audit covered. |
 | `config_json` | TEXT | | The fully resolved config as JSON, for `audit` and `analyze`. NULL for the dashboard and the desktop app. |
-| `started_at` | TEXT | DEFAULT `datetime('now')` | When the row was inserted. The insert happens after the audit has run, so this is the save time. On migrated rows it is the time of the migration, not of the original report. |
-| `completed_at` | TEXT | | Set in the same transaction as the insert. |
-| `status` | TEXT | DEFAULT `'running'` | `running`, `completed` or `failed`. The save transaction leaves `completed`. `failed` is written only by `AuditsDatabase.failAudit()`, which no command calls. `compare`, score trends and the domain list read `completed` rows only. |
+| `started_at` | TEXT | DEFAULT `datetime('now')` | When the row was inserted: the start of a crawl, the save time of a single-page audit, of `analyze`, and of every audit stored by earlier versions. On migrated rows, the time of the migration. |
+| `completed_at` | TEXT | | When the audit completed. On an interrupted one, the last sign of life. |
+| `status` | TEXT | DEFAULT `'running'` | `running`, `completed`, `interrupted` (see [Interrupted crawls](#interrupted-crawls-and---resume)) or `failed`, which is written only by `AuditsDatabase.failAudit()`, called by no command. `compare`, score trends, history lists and the domain list read `completed` rows only. |
+| `writer_pid`, `writer_host`, `heartbeat_at` | INTEGER, TEXT, TEXT | | The process writing a crawl, its machine, and when it last wrote. NULL on audits written in one transaction. |
 | `source` | TEXT | | The surface that saved the audit: `cli`, `dashboard`, `desktop`, `mcp` or `api`. `saveAuditToDatabase()` writes `cli` when the caller passes no source. No SEOmator surface writes `api`. NULL on rows written before 3.4.0 and on migrated rows. |
 | `engine_version` | TEXT | | SEOmator version that wrote the row, read from `package.json`. NULL on rows written before 3.4.0 and on migrated rows. |
 | `run_json` | TEXT | | The run profile. See [The run profile](#the-run-profile-run_json). NULL on rows written before 3.4.0 and on migrated rows. |
@@ -108,9 +126,171 @@ One row per category that ran. A category left out with `-c`, or whose rules wer
 | `warn_count` | INTEGER | DEFAULT 0 | Warnings, counted the same way. |
 | `fail_count` | INTEGER | DEFAULT 0 | Failures, counted the same way. |
 
+### Table `audit_rules`
+
+One row per rule of an audit: on how many pages it passed, warned, failed and took no reading. Every score, total and summary comes from these counts. Passing results have no row of their own: a crawl of 450 pages makes 190,000 results, nearly three quarters of them passes. The numbers they were measured at are kept (see [Page metrics](#page-metrics)), and `--include-passed` lists every one in the JSON report of the run.
+
+| Column | Type | Contents |
+|---|---|---|
+| `id` | INTEGER PRIMARY KEY | Row id, which `audit_findings.rule_ref` names. |
+| `audit_id` | INTEGER | The audit. UNIQUE together with `rule_id`. |
+| `category_id`, `rule_id`, `rule_name` | TEXT | The rule. |
+| `position` | INTEGER | The rule's place in every listing. |
+| `weight` | REAL | The rule's weight where it took a reading; `0` when it took none on any page. |
+| `advisory` | INTEGER | `1` for an advisory rule, which never counts in a score. |
+| `pass_pages`, `warn_pages`, `fail_pages`, `not_measured_pages` | INTEGER | The counts. Their sum is the number of pages the rule ran on. |
+| `pass_page_url`, `pass_message`, `pass_details_json` | TEXT | What the rule said on the first page it passed on. NULL when it passed on none. |
+
+### Table `audit_pages`
+
+One row per URL a run requested, in crawl order. `id` is the page's identity within the audit: refer to it to store more about a page.
+
+| Column | Type | Contents |
+|---|---|---|
+| `id` | INTEGER PRIMARY KEY | The page's id. |
+| `audit_id`, `position` | INTEGER | The audit, and the page's place in it from 0. UNIQUE together. |
+| `url` | TEXT | As requested, without credentials. |
+| `state` | TEXT | How the request ended. See below. |
+| `status_code`, `first_status` | INTEGER | Status of the last response, and of the first: a 301 where the last is the 200 it led to. NULL when there was none. |
+| `redirects`, `redirect_target`, `final_url` | INTEGER, TEXT, TEXT | Redirects followed; where the first one pointed (NULL without any); and where they ended, which is the URL itself without any. |
+| `error` | TEXT | Why there is no page, when there is none. |
+| `content_type`, `lang`, `page_kind` | TEXT | From the response header, the `<html lang>`, and the page's schema and markup. |
+| `depth` | INTEGER | Clicks from the start page. |
+| `indexability`, `indexability_reason` | TEXT | `indexable`, `noindex`, `blocked` (robots.txt), `canonicalised`, `error` or `not-a-page`, and why in words. |
+| `nofollow` | INTEGER | `1` when a robots directive says nofollow. |
+| `title`, `description`, `h1`, `canonical` | TEXT | From the served HTML. |
+| `word_count`, `response_ms`, `size_bytes`, `images` | INTEGER | Words of main content, time to the response, size of the HTML, images. |
+| `inlinks`, `outlinks`, `external_links` | INTEGER | Pages of the site linking here, pages of the site linked from here, links to other sites. |
+| `in_sitemap` | INTEGER | `1` or `0`: listed in a sitemap the run read. NULL when that is not known. |
+| `content_hash` | TEXT | Hash of the visible text. |
+| `main_hash` | TEXT | Hash of the main content without what changes on every load (build ids, relative dates, counters): it differs between two audits when the content was edited. |
+| `fail_count`, `warn_count`, `not_measured_count` | INTEGER | Findings on this page. |
+| `render_state` | TEXT | What became of the page's browser render. See below. |
+| `lcp_ms`, `cls`, `inp_ms`, `fcp_ms`, `ttfb_ms`, `tbt_ms` | REAL | The Core Web Vitals and the timings around them, as measured on this page, pass or not. NULL when not measured. `inp_ms` exists only on a run with `--simulate-interaction`. |
+| `dom_nodes` | INTEGER | DOM nodes, from `perf-dom-size`. |
+
+| `state` | Meaning |
+|---|---|
+| `audited` | The URL answered, with any status, and the rules ran on the answer. |
+| `error` | No answer: a network failure, a timeout, or too many redirects. |
+| `rate-limited` | Still refused with 429 or 503 after the retries. |
+| `redirect-loop` | Redirects that lead back to themselves. Only `redirect-loop` ran. |
+| `off-host` | Redirected to another site. No rule ran. |
+
+| `render_state` | Meaning |
+|---|---|
+| `off` | The run did not render pages. |
+| `done` | The page was measured in the browser. A vital that is NULL is one the browser did not report. |
+| `time-limit`, `load-timeout`, `failed` | The render ended without a reading. |
+| `skipped` | Nothing to render: no answer, a redirect loop, another site. |
+| NULL | Not stored. |
+
+A URL with no row was not requested. That is not a clean page and not a fixed one: "crawled and clean" is a row with `state = 'audited'`, a 2xx `status_code` and `fail_count + warn_count = 0`. `getRulePageChanges()` counts an issue as fixed only when its page is still such an answer; one whose URL is gone, unreachable or now a 404 goes to `onGonePages`.
+
+NULL in any of these columns means not stored or not known, never "empty". A row of an interrupted crawl has NULL for what only the finished crawl knows (`inlinks`, `outlinks`, `in_sitemap`).
+
+### Table `audit_findings`
+
+One row per page a rule did not pass on.
+
+| Column | Type | Contents |
+|---|---|---|
+| `id` | INTEGER PRIMARY KEY | Row id. |
+| `rule_ref` | INTEGER | `audit_rules.id`. |
+| `page_id`, `position` | INTEGER | `audit_pages.id`, and that page's position. |
+| `status`, `score` | TEXT, INTEGER | `fail` (0), `warn` (50) or `not-measured` (50, never counted). |
+| `reason` | TEXT | Why a `not-measured` result took no reading. |
+| `message`, `details_json` | TEXT | What the rule said. `details.pageUrl` is left out: it is the page's URL. |
+
+### Page metrics
+
+Every number a run measures on a page is stored whether or not the check passed, so two audits can be compared on it: an LCP that goes from 1.2 s to 2.4 s passes both times. Some are columns of `audit_pages`: the vitals, `dom_nodes`, `word_count`, `response_ms`, `size_bytes`, `images`, `depth`, `redirects`, `inlinks`, `outlinks` and `external_links`. The others are rows:
+
+| Table | Columns |
+|---|---|
+| `metrics` | `id` INTEGER PRIMARY KEY, `name` TEXT UNIQUE, `unit` TEXT: one row per metric name, shared by all audits |
+| `audit_page_metrics` | `page_id` (`audit_pages.id`), `metric_ref` (`metrics.id`), `value` REAL. Primary key: both ids |
+
+A page with no row for a metric was not measured on it: the check did not apply, was filtered out, or needs a render the run did not make. Names and units do not change once released. The list is `src/page-metrics.ts`:
+
+| Name | Unit | What it is | Read by |
+|---|---|---|---|
+| `dom_depth` | count | Deepest DOM nesting | `perf-dom-size` |
+| `dom_max_children` | count | Most children under one element | `perf-dom-size` |
+| `external_scripts` | count | External scripts | `perf-page-weight` |
+| `external_stylesheets` | count | External stylesheets | `perf-page-weight` |
+| `inline_js_bytes` | bytes | Inline JavaScript | `perf-js-file-size` |
+| `inline_css_bytes` | bytes | Inline CSS | `perf-inline-css-size` |
+| `inline_svgs` | count | Inline SVGs | `images-inline-svg-size` |
+| `json_ld_blocks` | count | JSON-LD blocks | `schema-present` |
+| `cache_max_age_s` | seconds | Cache lifetime of the HTML | `perf-cache-policy` |
+| `cookies` | count | Cookies the response set | `security-cookie-flags` |
+| `title_length` | characters | Title length | `core-title-length` |
+| `title_words` | count | Words in the title | `core-title-length` |
+| `title_px` | px | Title width in search results (estimated) | `content-title-pixel-width` |
+| `description_length` | characters | Description length | `core-description-length` |
+| `description_px` | px | Description width in search results (estimated) | `content-description-pixel-width` |
+| `h1_count` | count | H1 headings | `core-h1-present` |
+| `headings` | count | Headings, H1 to H6 | `content-heading-hierarchy` |
+| `text_length` | characters | Visible text | `content-text-html-ratio` |
+| `text_html_percent` | percent | Text share of the HTML | `content-text-html-ratio` |
+| `reading_ease` | score | Flesch reading ease (English pages) | `content-reading-level` |
+| `words_per_sentence` | ratio | Average words per sentence (English pages) | `content-reading-level` |
+| `links_per_100_words` | ratio | Links per 100 words of content | `content-article-links` |
+| `similar_pages` | count | Near-duplicate pages | `content-duplicate-near` |
+| `highest_similarity` | ratio | Similarity to the closest page (0 to 1) | `content-duplicate-near` |
+| `internal_links` | count | Internal links, repeats included | `links-internal-present` |
+| `external_domains` | count | Other sites linked to | `links-external-count` |
+| `followed_inbound_links` | count | Followed links from the site, repeats included | `links-inbound-mixed-follow` |
+| `url_length` | characters | URL length | `url-length` |
+| `url_parameters` | count | Query parameters | `url-parameters` |
+| `requests` | count | Requests | `perf-download-weight`, rendered runs |
+| `transfer_bytes` | bytes | Page weight, transferred | `perf-download-weight`, rendered runs |
+| `decoded_bytes` | bytes | Page weight, decoded | `perf-download-weight`, rendered runs |
+| `js_requests` | count | Requests for JavaScript files | `perf-download-weight`, rendered runs |
+| `js_transfer_bytes` | bytes | Transferred for JavaScript files | `perf-download-weight`, rendered runs |
+| `css_requests` | count | Requests for CSS files | `perf-download-weight`, rendered runs |
+| `css_transfer_bytes` | bytes | Transferred for CSS files | `perf-download-weight`, rendered runs |
+| `image_requests` | count | Requests for image files | `perf-download-weight`, rendered runs |
+| `image_transfer_bytes` | bytes | Transferred for image files | `perf-download-weight`, rendered runs |
+| `font_requests` | count | Requests for font files | `perf-download-weight`, rendered runs |
+| `font_transfer_bytes` | bytes | Transferred for font files | `perf-download-weight`, rendered runs |
+| `unused_js_bytes` | bytes | JavaScript loaded and not run | `perf-unused-js`, rendered runs |
+| `unused_css_bytes` | bytes | CSS loaded and not used | `perf-unused-css`, rendered runs |
+| `lcp_load_delay_ms` | ms | LCP: wait before its resource loads | `cwv-lcp`, rendered runs |
+| `lcp_load_ms` | ms | LCP: loading its resource | `cwv-lcp`, rendered runs |
+| `lcp_render_delay_ms` | ms | LCP: wait before it is drawn | `cwv-lcp`, rendered runs |
+| `rendered_text_length` | characters | Visible text after JavaScript | `js-rendered-content`, rendered runs |
+| `links_added_by_js` | count | Links only JavaScript adds | `js-rendered-links`, rendered runs |
+| `js_errors` | count | Uncaught JavaScript errors | `js-console-errors`, rendered runs |
+| `console_errors` | count | Console errors | `js-console-errors`, rendered runs |
+| `failed_requests` | count | Requests that failed | `js-failed-requests`, rendered runs |
+| `tap_targets` | count | Tap targets | `a11y-touch-targets`, rendered runs |
+| `tap_targets_small` | count | Tap targets under the minimum size | `a11y-touch-targets`, rendered runs |
+| `legible_text_percent` | percent | Text large enough to read on a phone | `mobile-font-size`, rendered runs |
+| `mobile_content_width_px` | px | Content width on a phone | `mobile-horizontal-scroll`, rendered runs |
+| `mobile_word_ratio` | ratio | Words on mobile against desktop | `mobile-parity-content`, rendered runs |
+| `mobile_link_ratio` | ratio | Links on mobile against desktop | `mobile-parity-links`, rendered runs |
+
+### Table `audit_site`
+
+What a run read about the site as a whole, one row per audit. No row means not stored: an audit from an earlier version, an interrupted one, or `analyze`. `AuditsDatabase.getSiteFiles(id)` reads it and returns null then.
+
+| Column | Type | Contents |
+|---|---|---|
+| `audit_id` | INTEGER PRIMARY KEY | The audit. |
+| `robots_url` | TEXT | The robots.txt requested. |
+| `robots_outcome`, `robots_status`, `robots_problem` | TEXT, INTEGER, TEXT | `ok`; `absent` (a 4xx: the site has none); or `error`, with `HTTP 503`, `timed out` or `network error`. The HTTP status is NULL when nothing answered. |
+| `robots_gzip`, `robots_hash`, `robots_truncated` | BLOB, TEXT, INTEGER | The file as served, gzipped, up to 512 K characters, and the SHA-256 of the whole. NULL unless the outcome is `ok`. Credentials in a URL are removed first. |
+| `sitemap_urls_gzip` | BLOB | Every URL the sitemaps list, crawled or not, as a gzipped JSON array of at most 50,000. |
+| `sitemap_total`, `sitemap_truncated` | INTEGER | How many the run read, and whether the list was cut, here or while reading. |
+| `sitemap_complete`, `sitemap_gaps_json`, `sitemap_sources_json` | INTEGER, TEXT, TEXT | Whether every sitemap the site declares was read in full, what was not and why, and the documents read. Only in a complete list does a missing URL mean the site dropped it. |
+
+The list is one compressed value because it is only ever read whole.
+
 ### Table `audit_results`
 
-One row per rule per page. A single-page audit writes one row per rule that ran. A crawl writes that many for every page, so a crawl of a few hundred pages writes tens of thousands of rows.
+One row per rule per page, passes included: how audits were stored through 8.1. Those audits are read from here, unchanged. New audits do not write to it; `db migrate` does. An audit is read from the new tables when it has `audit_rules` rows, and from this one when it has none.
 
 | Column | Type | Constraint, default | Contents |
 |---|---|---|---|
@@ -142,7 +322,7 @@ Unmeasured rows count toward a rule's page total in `getRuleSummaries()` and tow
 
 ### Table `issues`
 
-Rule failures and warnings grouped per rule, with a priority. Only `db migrate` writes this table, through `generateIssuesFromResults()`. Audits saved by `audit`, `analyze`, the dashboard and the desktop app have no `issues` rows.
+Rule failures and warnings grouped per rule, with a priority. Only `db migrate` writes this table, through `generateIssuesFromResults()`. Audits saved by `audit`, `analyze`, the dashboard and the desktop app have no `issues` rows: for them `audit_rules` counts each rule's pages and `audit_findings` lists them.
 
 | Column | Type | Constraint, default | Contents |
 |---|---|---|---|
@@ -192,6 +372,9 @@ The domain list in the dashboard and the desktop app (`listDomains()` in `src/da
 | `idx_issues_audit` | `issues(audit_id)` |
 | `idx_issues_severity` | `issues(audit_id, severity)` |
 | `idx_issues_priority` | `issues(audit_id, priority_score DESC)` |
+| `idx_pages_url` | `audit_pages(audit_id, url)` |
+| `idx_findings_rule` | `audit_findings(rule_ref, status, position)` |
+| `idx_findings_page` | `audit_findings(page_id)` |
 | `idx_comparisons_current` | `audit_comparisons(current_audit_id)` |
 | `idx_comparisons_domain` | `audit_comparisons(domain)` |
 | `idx_audit_link_scores_audit` | `audit_link_scores(audit_id)` |
@@ -210,16 +393,19 @@ There is no version table. Opening the database runs `CREATE TABLE IF NOT EXISTS
 | `audits.extras_json` | TEXT |
 | `audit_results.reason` | TEXT |
 | `audit_results.advisory` | INTEGER |
+| `audits.writer_pid`, `audits.writer_host`, `audits.heartbeat_at` | INTEGER, TEXT, TEXT |
+| `audit_pages.redirect_target`, `audit_pages.in_sitemap` | TEXT, INTEGER |
+| `audit_pages.render_state`, the six vitals, `audit_pages.dom_nodes` | TEXT, REAL, INTEGER |
 
 8.0 also creates two tables, each deleted with its audit through `ON DELETE CASCADE`: `audit_link_scores` (`audit_id`, `url` TEXT, `score` REAL), one row per crawled page with its internal Link Score, and `audit_custom_values` (`audit_id`, `extraction` TEXT, `url` TEXT, `position` INTEGER, `value` TEXT), one row per value a `[[custom.extract]]` pulled, in page order.
 
-The changes are additive, so an older SEOmator can keep writing to a database a newer one has opened. When two processes add the same column at once, the second `duplicate column name` error is ignored.
+The changes are additive: no stored row is rewritten or deleted, and an older SEOmator can keep writing to a database a newer one has opened. It lists audits stored in the new tables with their score and counts, and shows no findings for them, because it looks in `audit_results`. When two processes add the same column at once, the second `duplicate column name` error is ignored.
 
 ### Not stored
 
 These parts of an `AuditResult` (`src/types.ts`) have no column:
 
-- `page` (the page snapshot), `coverage`, `completionState`, `gate`, `warnings` and `schemaVersion`.
+- `page` (the page snapshot), `coverage` as such (the pages are `audit_pages`, the counts are in `extras_json`), `completionState`, `gate`, `warnings` and `schemaVersion`.
 - `timestamp`. `started_at` holds the save time instead.
 
 ## The run profile (`run_json`)
@@ -235,7 +421,7 @@ These parts of an `AuditResult` (`src/types.ts`) have no column:
 | `mobile` | boolean | A second render at a mobile viewport ran (`--cwv --mobile`). | mobile parity | Yes |
 | `simulateInteraction` | boolean | A synthetic interaction ran so INP could be measured (`--cwv --simulate-interaction`). | simulated interaction | Yes |
 | `categories` | string[] | The `-c` category filter. `[]` means every category. | categories | Yes |
-| `scoringVersion` | number, optional | The scoring model that produced the score, `SCORING_VERSION` in `src/scoring.ts`. Currently `10`. | scoring model | Yes |
+| `scoringVersion` | number, optional | The scoring model that produced the score, `SCORING_VERSION` in `src/scoring.ts`. Currently `11`. | scoring model | Yes |
 | `enableRules` | string[], optional | `[rules] enable` patterns in force. The CLI default is `["*"]`. | enabled rules | Yes |
 | `disableRules` | string[], optional | `[rules] disable` patterns in force. | disabled rules | Yes |
 | `staging` | boolean, optional | The audit ran with `--staging`. Written only when true. | staging mode | Yes |
@@ -406,7 +592,7 @@ Moves JSON crawls and legacy reports from `.seomator/` in the current directory 
 What it writes:
 
 - **Each crawl file** becomes a `projects` row (if the domain has none yet), a `crawls` row with `status = 'completed'`, and one `pages` row per stored page, all in one transaction: a file that cannot be read to its end (a damaged line) leaves no row behind and is listed under `Errors`. A crawl id already present with `status = 'completed'` is skipped and counted under `Crawls skipped`; one present with any other status (an import an earlier version left part-way) is deleted and imported again.
-- **Each report file** becomes an `audits` row with the report's id, then `audit_categories` and `audit_results` rows (every result filed under the report URL, with weight 1), then `issues` rows. `source`, `engine_version` and `run_json` stay NULL. A report already migrated fails with `UNIQUE constraint failed: audits.audit_id`, is listed under `Errors`, and the other files still migrate. `Reports skipped` is always 0.
+- **Each report file** becomes an `audits` row with the report's id, then `audit_categories` and `audit_results` rows (every result filed under the report URL, with weight 1), then `issues` rows. `source`, `engine_version` and `run_json` stay NULL. A report already migrated is skipped and counted under `Reports skipped`.
 - **`audits.db`** is opened, and created if missing, even when there are no report files.
 
 ```text
@@ -432,7 +618,7 @@ Prints the project databases with their file sizes, the size of `audits.db`, the
 
 | Option | Default | Effect |
 |---|---|---|
-| `-v`, `--verbose` | `false` | Also print row counts: crawls, pages, links and images per project database, and audits, results, issues and comparisons for `audits.db`. |
+| `-v`, `--verbose` | `false` | Also print row counts: crawls, pages, links and images per project database, and audits, results, pages, issues and comparisons for `audits.db`. `Results` counts passing results too, which new audits keep as counts. |
 
 ```text
 $ seomator db stats --verbose
@@ -446,6 +632,7 @@ Audits Database:
   Audits: 2
   Results: 796
   Issues: 0
+  Pages: 2
   Comparisons: 1
 
 Link Cache:
@@ -462,15 +649,30 @@ The package root (`@seomator/seo-audit`) exports these storage functions and typ
 
 | Export | Signature or shape |
 |---|---|
-| `saveAuditToDatabase` | `(result: AuditResult, options?: SaveAuditOptions) => { auditId, id, domain, previousAuditId }`. Options: `projectName`, `config`, `source` (default `'cli'`), `run`, `db` (default the shared instance) and `retry` (`attempts`, default 20; `delayMs`, default 500; `sleep`). All are optional. |
+| `saveAuditToDatabase` | `(result: AuditResult, options?: SaveAuditOptions) => { auditId, id, domain, previousAuditId }`. Options: `projectName`, `config`, `source` (default `'cli'`), `run`, `pages` and `site` (`Auditor.getPageRecords()` and `getSiteFiles()`; without them the stored pages have their URLs and findings only), `db` (default the shared instance) and `retry` (`attempts`, default 20; `delayMs`, default 500; `sleep`). All are optional. |
 | `getAuditsDatabase` | `() => AuditsDatabase`, the shared instance at `$SEOMATOR_HOME/audits.db`. |
 | `closeAuditsDatabase` | `() => void`, closes the shared instance. |
-| `AuditsDatabase` | Class. `AuditsDatabase.open(path)` opens a separate connection that the caller must `close()`. Methods cover audits (`createAudit`, `getAudit`, `getAuditById`, `getLatestAudit`, `getPreviousAudit`, `listAudits`, `completeAudit`, `failAudit`, `deleteAudit`, `getAuditCount`, `getAuditedDomains`), categories (`insertCategories`, `getCategories`, `getCategory`), results (`insertResults`, `getResults` (limit 1000 by default), `getAllResults`, `getRuleSummaries` (up to 5 sample pages per rule), `getAuditPages`, `getResultsByRule`, `getResultsByStatus`, `getResultsByPage`, `getFailedResults`, `getResultCounts`, `getFailedRules`), issues (`insertIssues`, `getIssues`, `getIssuesBySeverity`, `getCriticalIssues`, `getTopPriorityIssues`, `getIssueCounts`, `generateIssuesFromResults`), comparisons (`buildComparison`, `recordComparison`, `getComparison`, `getComparisonsByDomain`, `getScoreTrend`), plus `getStats()`, `getDb()` and `close()`. |
+| `AuditsDatabase` | Class. `AuditsDatabase.open(path)` opens a separate connection that the caller must `close()`. Methods cover audits (`createAudit`, `getAudit`, `getAuditById`, `getLatestAudit`, `getPreviousAudit`, `listAudits`, `completeAudit`, `failAudit`, `deleteAudit`, `getAuditCount`, `getAuditedDomains`), categories (`insertCategories`, `getCategories`, `getCategory`), results (`insertResults`, `getResults` (limit 1000 by default), `getAllResults`, `getRuleSummaries` (up to 5 sample pages per rule), `getAuditPages`, `getResultsByRule`, `getResultsByStatus`, `getResultsByPage`, `getFailedResults`, `getResultCounts`, `getFailedRules`), pages (`listPages`, `getPage`, `getPageByUrl`, `getPageFindings`, `getSiteFiles`, `getRulePageChanges`, `getPageFactChanges`, `getPageMetrics`, `getPageMetricChanges`; see [Reading pages](#reading-pages)), issues (`insertIssues`, `getIssues`, `getIssuesBySeverity`, `getCriticalIssues`, `getTopPriorityIssues`, `getIssueCounts`, `generateIssuesFromResults`), comparisons (`buildComparison`, `recordComparison`, `getComparison`, `getComparisonsByDomain`, `getScoreTrend`), plus `getStats()`, `getDb()` and `close()`. |
 | `diffRules` | `(previous: HydratedAuditResult[], current: HydratedAuditResult[]) => RuleDiff`. `RuleDiff` has `regressed`, `improved`, `added` and `removed`, each a list of rules compared by worst measured status. |
 | `listAudits`, `getAuditDetail`, `compareStored`, `getTrend`, `listDomains` | The read queries the dashboard and the desktop app share, from `src/dashboard/queries.ts`. Each takes an `AuditsDatabase` first. |
 | `AuditRunOptions`, `AuditSource` | Types for `run_json` and `source`. |
 
-`listAudits()` returns 50 rows by default, newest first, and filters on `domain`, `projectName`, `minScore`, `maxScore`, `since`, `until`, `status`, `limit` and `offset`.
+### Reading pages
+
+`AuditsDatabase` methods over the tables above. Each takes `audits.id`, the row id, not the public id.
+
+| Method | Answers with |
+|---|---|
+| `listPages(auditId, options?)` | `{ total, pages }`, filtered by status code or class, state, indexability, text in the URL or title, content type, page kind, depth, words, findings or none, or a rule that failed or warned; sorted by any field; 100 at a time (`limit: -1` for all). |
+| `getPage(pageId)`, `getPageByUrl(auditId, url)` | One page, or null. |
+| `getPageFindings(pageId)` | What did not pass on the page: fails, warnings, then what was not measured. |
+| `getSiteFiles(auditId)` | robots.txt and the sitemap URLs, or null when they were not stored. |
+| `getRulePageChanges(current, previous)` | Per rule, pages that got the issue, lost it, kept it, are new, or are gone. Reads audits stored by earlier versions too. |
+| `getPageFactChanges(current, previous, { facts? })` | Pages in both audits whose title, canonical, status, content hash and so on differ, with the value before and after. Needs `audit_pages` on both sides. |
+| `getPageMetrics(pageId)` | Every number measured on the page, by metric name. |
+| `getPageMetricChanges(current, previous, { metrics? })` | Numbers measured in both audits that differ, page by page, with both values. Response times differ on every run: name the metrics you compare. |
+
+`listAudits()` in `src/dashboard/queries.ts` returns completed audits only, unless asked for a `status` (`'all'` for every one). `AuditsDatabase.listAudits()` returns 50 rows by default, newest first, and filters on `domain`, `projectName`, `minScore`, `maxScore`, `since`, `until`, `status`, `limit` and `offset`.
 
 ## Examples
 

@@ -173,6 +173,7 @@ Defined in `src/types.ts`. Every rule receives the same context object containin
 - **Rule level**: `pass`=100, `warn`=50, `fail`=0 (`src/scoring.ts`)
 - **Category score**: Weighted average of rule scores within the category
 - **Overall score**: Weighted average of category scores using category weights
+- **Passes are counted, not listed**: `CategoryResult.rules` holds a `RuleTally` per rule (passed, warned, failed, not measured); `CategoryResult.results` holds only what did not pass, unless the run asked for `includePassed`. Read counts with the helpers in `src/rule-tally.ts`, never by filtering `results` for passes
 - **Advisory and not-measured results count for nothing**: a rule defined with `advisory: true` is reported but never moves a score, and neither does a `notMeasured()` result. `countsTowardScore()` in `src/rules/define-rule.ts` is the one test every total uses
 - **Category weights must sum to exactly 100** (validated by `validateCategoryWeights()` in `src/categories/index.ts`)
 
@@ -190,6 +191,26 @@ core(11%), perf(10%), links(8%), images(8%), security(8%), a11y(7%), technical(7
 5. `runAllCategories()` → iterates categories → `getRulesByCategory()` → runs each rule
 6. `buildAuditResult()` → weighted scoring
 
+A crawl (`auditWithCrawl()`) scores in two parts. The crawler hands each 2xx
+page over as soon as it has it, and `scoreDuringCrawl()` runs the rules that
+read that page alone, one page at a time. When the crawl is over and the site
+graph is built, `finishPages()` runs the rest: the rules in `SITE_RULES`
+(`src/site-rules.ts`), and every rule on pages that were not a 2xx. **A new
+rule that reads `context.site`, the sitemap or another page belongs in
+`SITE_RULES`**; `site-rules.test.ts` fails when one is missing, and at run
+time a rule caught reading site data early is run again at the end.
+
+Results are not kept as objects: `ResultLedger` keeps counts per rule and the
+rows that did not pass, and an `AuditRecorder` (`src/audit-recorder.ts`) gets
+each page as it is scored. `src/storage/audit-writer.ts` is the one that
+writes to `audits.db`.
+
+**The numbers a rule measures are kept even when it passes.**
+`src/page-metrics.ts` names the fields of a result's `details` that are
+measurements; add an entry there for a new rule that measures something.
+Names are stored: never rename one. `page-metrics.test.ts` fails when a
+field it names is no longer returned.
+
 ### Key Directories
 
 - `src/rules/` - 414 audit rules in 20 category subdirectories
@@ -197,7 +218,7 @@ core(11%), perf(10%), links(8%), images(8%), security(8%), a11y(7%), technical(7
 - `src/commands/` - CLI command handlers (audit, crawl, init, config, db, etc.)
 - `src/crawler/` - HTTP fetcher, queue-based crawler, URL normalization
 - `src/reporters/` - Output formatters (console, json, html, markdown, llm)
-- `src/storage/` - SQLite persistence (project-db, audits-db, link-cache)
+- `src/storage/` - SQLite persistence (project-db, audits-db, link-cache), `audit-writer.ts` (stores a crawl while it runs), `run-journal.ts` (the answers `--resume` goes on from). Tables: `docs/STORAGE-ARCHITECTURE.md`
 - `src/config/` - TOML config loading, validation, presets
 - `src/dashboard/` - `seomator serve`: HTTP server, routes, SSE, run session, read queries
 - `src/design/` - `tokens.ts`, the single source for every colour on every surface

@@ -74,10 +74,10 @@ login page. No result changed on the 269 pages both versions scored.
   `seomator analyze` reads a stored crawl one page at a time the same way.
 - **The stop near the heap limit** reads V8's old generation, the part that
   runs out, as its last full collection left it, so the garbage parsed pages
-  leave behind does not count. It keeps about 0.3 MB for each page fetched,
-  which scoring holds for its results until the report is written. It stops at 85% of the old
+  leave behind does not count. It keeps 0.1 MB for each page fetched,
+  for what the end of a run adds. It stops at 85% of the old
   generation's limit, so with `--max-old-space-size=128` a crawl of small
-  pages stops after a couple of hundred and writes its report. To crawl
+  pages stops after several hundred and writes its report. To crawl
   further, give Node more memory
   (`NODE_OPTIONS=--max-old-space-size=8192`).
 - **The site's own link checks** (the status of every internal link target)
@@ -90,7 +90,25 @@ login page. No result changed on the 269 pages both versions scored.
 - **Phases.** `extras.crawl.phases` gives `{ ms, requests }` for `crawl`,
   `ownLinkChecks`, `externalChecks` and `scoring`, and `--verbose` prints
   them on one line. The two link checks overlap in time.
-- **The JSON schema version is 9.** It adds `extras.crawl.stoppedByMemory`
+- **Pages are scored while the crawl runs.** Rules that read one page run as
+  soon as it is fetched; the 73 that read the whole site run at the end. The
+  results are the same. `extras.crawl.phases.pageRules` gives the time spent
+  on the first kind, which is inside `crawl`'s.
+- **An audit that is cut short is kept.** A crawl is stored page by page. A
+  cancelled or killed one stays as an audit marked `interrupted`, which
+  `seomator report <id>` opens. `seomator audit <url> --crawl --resume`
+  continues it without fetching its pages again; the flag used to be accepted
+  and ignored. See [Interrupted
+  crawls](./STORAGE-ARCHITECTURE.md#interrupted-crawls-and---resume).
+- **The JSON schema version is 10: passing results are counted, not listed.**
+  See [below](#reading-the-json-report).
+- **Stored audits** follow the same rule, in new tables of `audits.db`
+  ([Storage Architecture](./STORAGE-ARCHITECTURE.md#table-audit_rules)).
+  Audits stored by earlier versions open, report and compare as before, and
+  their rows are not touched. SQL of your own that reads `audit_results`
+  finds nothing there for new audits: read `audit_rules` for counts and
+  `audit_findings` for what did not pass.
+- **Schema 9**, the step before it, added `extras.crawl.stoppedByMemory`
   (always present on a crawl), `extras.crawl.phases`, and
   `coverage.offHost` with `coverage.offHostSample` (present when above
   zero). `coverage.pages`, `attempted`, `measured` and `crawledPages` no
@@ -106,11 +124,47 @@ login page. No result changed on the 269 pages both versions scored.
   `coverage.stoppedByDeadline`, `coverage.offHost` and
   `coverage.offHostSample` when they apply.
 
+## Reading the JSON report
+
+Schema 10 changes four things in `--format json`:
+
+- `categoryResults[].results` lists `fail`, `warn` and `not-measured` results
+  only. A pass is no longer an entry, on a crawl or on a single page.
+- `categoryResults[].rules` is new: one entry for each rule that ran, with
+  `ruleId`, `weight`, the number of pages it `passed`, `warned`, `failed` and
+  was `notMeasured` on, `advisory` and `overridden` when they apply, and
+  `passSample`, what it said on the first page it passed on.
+- `pageMetrics` is new: for each audited page its `url`, what became of its
+  browser `render`, and `metrics`, every number measured on it by name, pass
+  or not. [The names](./STORAGE-ARCHITECTURE.md#page-metrics) do not change.
+- `extras.crawl.phases.pageRules` is new.
+
+To get every pass listed as before, run with `--include-passed` or set
+`include_passed = true` under `[output]`: `results` then holds the same
+entries in the same order as schema 9, next to the new fields.
+
+Scores, `passCount`, `warnCount`, `failCount` and every other field are the
+same. The report of a 460-page crawl went from 81 MB to 25 MB.
+
+A script that looked for a pass in `results` reads `rules` instead:
+
+```bash
+# schema 9
+jq '[.categoryResults[].results[] | select(.ruleId == "core-title-present" and .status == "pass")] | length'
+# schema 10
+jq '.categoryResults[].rules[] | select(.ruleId == "core-title-present") | .passed'
+```
+
+The library's `AuditResult` has the same shape; `new Auditor({
+includePassed: true })` lists the passes. The HTML, Markdown, LLM and
+console reports show what they showed before.
+
 ## Rolling back
 
 Pin `@seomator/seo-audit@13.0.0` again and compare against the 13.x baseline
-you kept. Audits stored by 14.0 stay in the database and open in 13.0; their
-scores used model 11, so `compare` reads them against a 13.x audit as
+you kept. Audits stored by 14.0 stay in the database; 13.0 lists them with their
+score and counts but shows no findings for them, because it looks for them in
+a table 14.0 does not write to. Their scores used model 11, so `compare` reads them against a 13.x audit as
 measured differently. Crawls stored by 14.0 (`.jsonl`) cannot be analysed by
 13.x, which does not see them at all: it lists only `.json` crawls. So
 `analyze` with no id (or `--latest`) in 13.x opens the newest `.json`

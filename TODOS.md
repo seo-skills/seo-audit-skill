@@ -34,7 +34,7 @@ subjects). These were seen and left.
 
 ### P3
 
-- **`db stats` counts an imported crawl file as still to migrate**, because
+- **`db stats` counts an imported file as still to migrate**, because
   `db migrate` leaves the original in place on purpose (8.1.1 too). And
   `db migrate` exits 0 when it lists files it could not read.
 - **`--max-duration` and `--min-coverage` are accepted on a single-page
@@ -220,6 +220,9 @@ notice and the doctor row. The rest of that work is here.
   migrate to unreadable; finishing the job means a DB-backed `loadCrawl` that
   reconstructs `StoredCrawl` (pages, HTML, links, images) from `crawls`/`pages`, after
   which `--archive` can go back to being the default.
+  Since 2026-12-25 `audit --crawl` keeps its pages in `audits.db` (`audit_pages`), so
+  the other way out is to retire this store: the owner's decision, as users have files
+  in it.
 
 - ~~**`--refresh` and `--resume` are accepted and ignored**~~ **Addressed on main,
   2026-09-04.** Neither has a feature behind it, so neither was wired: `--refresh`
@@ -236,10 +239,10 @@ notice and the doctor row. The rest of that work is here.
     checker that was never written; `src/rules/links/external-valid.ts` counts
     external links without requesting any. Writing the checker is what makes
     `--refresh` mean something.
-  - **Resumable crawls.** The `frontier` table is the persisted queue. The crawler
-    keeps its queue in memory (`private queue: string[]`), so an interrupted crawl
-    has nothing to resume from. `cancelCrawl()` and `failCrawl()` already mark the
-    crawl row, so the missing half is writing and reading the frontier.
+  - ~~**Resumable crawls.**~~ **Done (2026-12-25):** `audit --crawl --resume`, from
+    the page answers in `$SEOMATOR_HOME/runs` (`src/storage/run-journal.ts`). Left:
+    `crawl --resume` still warns, and runs started from the dashboard, the desktop
+    app or MCP keep no answers to resume from.
 - ~~**`--config` is accepted and ignored**~~ **Fixed by /qa on main, 2026-09-04**
   (`ISSUE-007`). `loadConfig()` takes an explicit path that wins over the upward
   search, and a path that does not exist throws `AuditError('config')` instead of
@@ -945,12 +948,11 @@ and a JSON report past V8's longest string. What is left:
 
 **Left from that work**
 
-- **Rule results are now the larger share of what a crawl keeps per page**:
-  about 0.29 MB for a 400 KB page, against some 0.07 MB of V8 heap for the
-  parked page (its gzipped HTML, 0.1 MB, is a buffer outside the heap). The
-  guard reserves 0.3 MB a page for them. Compacting passing results, or
-  writing results per page to SQLite, would let a crawl go further, but
-  would change what the JSON report carries.
+- ~~**Rule results are now the larger share of what a crawl keeps per page.**~~
+  **Done (2026-12-25):** passes are counted, the rest is packed
+  (`src/result-ledger.ts`), and the guard reserves 0.1 MB a page. What is left
+  grows with uncrawled links: each takes a status check at the end of the run,
+  all started at once.
 - **The site's own requests after the crawl do not wait a turn.** The
   status checks of internal link targets, and what rules ask the crawled
   host while scoring (first-hop checks of linked URLs, the redirect walk,

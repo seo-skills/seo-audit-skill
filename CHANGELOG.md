@@ -266,6 +266,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   now has the sentence the console, markdown and LLM reports have, for example
   `Measured 10 of 81 pages · 71 not fetched`, and nothing when every page was
   measured and nothing was left out.
+- **A render could hang at shutdown when the system browser left helper
+  processes running.** While a Chrome update is pending, its crash handler and
+  updater helper can keep the browser's output pipes open after the browser
+  exits, and closing the browser waited for those pipes, so a `--render` audit
+  could stop before its report and never return to the shell. Closing now
+  waits at most five seconds, then ends the browser and releases its pipes; the
+  audit finishes and exits as usual. The desktop app renders in its own window
+  and was not affected.
 
 ### Changed
 

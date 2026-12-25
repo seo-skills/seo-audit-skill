@@ -119,7 +119,11 @@ export function ScorePanel(props: ScorePanelProps) {
 }
 
 function SinceLastRun({ comparison, auditId }: { comparison: StoredComparison; auditId: string }) {
-  const { improved, regressed, added } = comparison.rules;
+  const { regressed, added } = comparison.rules;
+  // Better only because the pages that had it are gone, were not crawled or
+  // were not measured: that is not a fix
+  const improved = comparison.rules.improved.filter((rule) => rule.fixed !== false);
+  const unseen = comparison.rules.improved.length - improved.length;
   const delta = comparison.scoreDelta;
   const shown = 3;
   return (
@@ -172,11 +176,17 @@ function SinceLastRun({ comparison, auditId }: { comparison: StoredComparison; a
             <span className="figure">{added.length}</span>
           </li>
         )}
-        {improved.length === 0 && regressed.length === 0 && added.length === 0 && (
+        {unseen > 0 && (
+          <li className="flex justify-between gap-3 text-[var(--color-text-muted)]">
+            <span>Not seen this time, not fixed</span>
+            <span className="figure">{unseen}</span>
+          </li>
+        )}
+        {improved.length === 0 && unseen === 0 && regressed.length === 0 && added.length === 0 && (
           <li className="text-[var(--color-text-muted)]">No check changed status</li>
         )}
       </ul>
-      {(improved.length > shown || regressed.length > shown) && (
+      {improved.length + unseen + regressed.length + added.length > 0 && (
         <Link to={`/compare/${auditId}`} className="mt-2 inline-block text-[13px] underline underline-offset-[3px]">
           Compare in full
         </Link>

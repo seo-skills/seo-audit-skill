@@ -11,6 +11,7 @@ import { Header } from './components/Header.js';
 import { HomePage } from './pages/HomePage.js';
 import { AuditDetailPage } from './pages/AuditDetailPage.js';
 import { ComparePage } from './pages/ComparePage.js';
+import { ComparedPagePage } from './pages/ComparedPagePage.js';
 import { RunPage } from './pages/RunPage.js';
 import { getHost } from './lib/api-client.js';
 
@@ -32,6 +33,7 @@ export function App() {
           <Route path="/audits/:id" element={<AuditDetailPage />} />
           <Route path="/compare/:id" element={<ComparePage />} />
           <Route path="/compare/:id/:against" element={<ComparePage />} />
+          <Route path="/compare/:id/:against/page" element={<ComparedPagePage />} />
           <Route path="/run" element={<RunPage />} />
           <Route path="*" element={<NotFound />} />
         </Routes>

@@ -10,6 +10,8 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 
 export interface MenuItem {
   label: string;
+  /** Tells apart items that share a label */
+  id?: string;
   hint?: string;
   danger?: boolean;
   disabled?: boolean;
@@ -23,6 +25,7 @@ export function Menu({
   button,
   items,
   className = 'btn',
+  align = 'right',
 }: {
   /** Accessible name of the button */
   label: string;
@@ -30,6 +33,8 @@ export function Menu({
   button: ReactNode;
   items: MenuItem[];
   className?: string;
+  /** The button's edge the menu lines up with */
+  align?: 'left' | 'right';
 }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -91,11 +96,11 @@ export function Menu({
           id={menuId}
           role="menu"
           aria-label={label}
-          className="menu absolute right-0 top-[calc(100%+4px)] z-20 w-max max-w-[min(360px,90vw)] max-h-[min(420px,60vh)] overflow-y-auto"
+          className={`menu absolute ${align === 'left' ? 'left-0 origin-top-left' : 'right-0'} top-[calc(100%+4px)] z-20 w-max max-w-[min(360px,90vw)] max-h-[min(420px,60vh)] overflow-y-auto`}
         >
           {items.map((item) => (
             <button
-              key={item.label}
+              key={item.id ?? item.label}
               type="button"
               role={item.checked === undefined ? 'menuitem' : 'menuitemradio'}
               aria-checked={item.checked}

@@ -18,7 +18,8 @@ notice, and how to move a pipeline across.
 2. **Take a new baseline if you gate a crawl.** Run the crawl you gate on
    once with 14.0 and store it (the default; `--no-save` skips it), and
    compare later runs against that audit, not against one from 13.x. A
-   single-page audit is scored as in 13.0 and can keep its baseline.
+   single-page audit is scored as in 13.0 and can keep its baseline, unless
+   its page has no canonical and `www.` and the bare name redirect to one host.
 3. **Expect one quiet comparison.** Scores from 14.0 use scoring model 11.
    `compare` reads a 13.x audit (model 10) as measured differently, not as a
    regression, so `compare --fail-on-regression` exits 0 on the first pair
@@ -30,7 +31,8 @@ notice, and how to move a pipeline across.
 
 ## What can change a CI gate
 
-Only crawls change: `audit --crawl`, the dashboard's and the desktop app's
+With one exception in the table (`technical-www-redirect` on a page without a
+canonical), only crawls change: `audit --crawl`, the dashboard's and the desktop app's
 site audits, MCP `audit_url` with `crawl`, and `analyze` of a crawl stored
 by 14.0, which no longer keeps such a page.
 
@@ -38,6 +40,9 @@ by 14.0, which no longer keeps such a page.
 |---|---|---|---|
 | A linked URL that redirects to another host (the host's `www.` form or bare name is the same site) | Scored as the site's page, with the other site's content | Recorded as a redirect in `coverage.offHost`; not scored, not read for links, and left out of `pages`, `attempted` and `measured`, though it still used one of the crawl's `max_pages` | A `fail_ci` rule that failed only on such a page stops tripping. Cross-page rules (duplicates, hreflang and canonical targets) no longer compare that page, and read the URL as the redirect it is |
 | A crawl near the heap limit | Died with no report | Stops starting pages and scores what it fetched; `completionState` is `completed-with-gaps` | `min_coverage` (`--min-coverage`) can trip where the run used to crash |
+| `security-https-redirect` and `technical-www-redirect` in a crawl | Each page asked at its own path, so a missing page read its own 404 | The site asked once, at the start URL; every page reads that answer | A 404 page that warned now gets the site's own result, `fail` when http does not redirect |
+| `technical-www-redirect` on a page without a canonical, when `www.` and the bare name redirect to one host (single pages too) | `fail`: both names answered 200 once redirects were followed | `pass` | A `fail_ci` gate on it stops tripping |
+| `geo-markdown-page` in a crawl of more than 50 pages | Every page asked | The 50 pages nearest the start page asked; the rest are not measured. `max_pages` raises it | A `fail_ci` gate on it cannot read the unasked pages |
 
 The start URL is not affected: a start URL that moves to its `www.` form or
 to `https` still moves the crawl, and one that redirects to another site is
@@ -45,8 +50,9 @@ audited with the warning it had.
 
 ## Why scores move
 
-Only crawls that reach a link redirecting to another site move, and only
-because that page's results leave the averages. On 27 recorded sites crawled
+A crawl moves when it reaches a link redirecting to another site, because
+that page's results leave the averages, and when one of the three rules above
+reads differently. Before those three changed, on 27 recorded sites crawled
 to 10 pages and replayed with no network, one URL changed: a shop's
 customer-login link, which redirects to its account subdomain. 13.0 scored
 the login page (no title, no description); 14.0 records the redirect. The
@@ -79,6 +85,8 @@ login page. No result changed on the 269 pages both versions scored.
   per-host limit (`per_host_concurrency`), beside the external link checks.
   They used to queue behind external hosts for the external pool's slots.
   The requests are the same.
+- **Fewer requests while scoring.** What belongs to the site is asked once per
+  crawl, and a link's status check also answers what its redirect rules ask.
 - **Phases.** `extras.crawl.phases` gives `{ ms, requests }` for `crawl`,
   `ownLinkChecks`, `externalChecks` and `scoring`, and `--verbose` prints
   them on one line. The two link checks overlap in time.

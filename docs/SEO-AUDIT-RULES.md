@@ -590,6 +590,7 @@ Validates HTTPS, security headers, mixed content, SSL, and leaked secrets.
 | `security-brand-impersonation` | Brand Sign-In Destination | 6 | warn | Brand sign-in links point at the brand or this host |
 
 #### security-https / security-https-redirect
+- **What `security-https-redirect` checks:** The first response of the audited URL's path over `http://`, without following it. In a crawl the origin is asked once, at the start URL, and every page reads that answer.
 - **Fix:** Install SSL certificate, set up 301 redirect from HTTP to HTTPS.
 
 #### security-hsts
@@ -700,6 +701,7 @@ Validates robots.txt, sitemap, status codes, URL structure, and analytics tag se
 - **Fix:** Link each page in the form the server serves, and redirect the other form to it.
 
 #### technical-www-redirect
+- **What it checks:** Where the `www.` form and the bare name of the host lead, at the audited URL's path, and which one the page's canonical names. In a crawl both names are asked once, at the start URL. A page without a canonical passes when both lead to one host, and fails when each serves the site itself.
 - **Fix:** Set up 301 redirect so www and non-www resolve to one canonical form.
 
 #### technical-404-page
@@ -1810,6 +1812,7 @@ Checks for Generative Engine Optimization: semantic HTML, content structure, and
 - **Pass either way.** Lists `noai` and `noimageai` from robots meta tags and `X-Robots-Tag`. Declaring them is not a penalty.
 
 #### geo-markdown-page
+- **What it checks:** Two requests per page, one with `Accept: text/markdown` and one for the page's path with a `.md` suffix. A crawl asks at most `max_pages` (50) pages, the fewest clicks from the start page first, then by URL; the other pages are not measured (`could-not-verify`). Raise `max_pages` to ask more.
 - **Warn:** A URL other than `/` has neither an `Accept: text/markdown` response nor a sibling `.md` document. `/` is covered by `geo-markdown-response`.
 
 #### geo-pay-per-crawl

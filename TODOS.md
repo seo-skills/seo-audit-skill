@@ -976,12 +976,12 @@ and a JSON report past V8's longest string. What is left:
   measured), and the crawl's time estimate would have to count them. A
   turn hook on the run's `UrlService` for the site's own host would then
   cover every such request.
-- **The redirect rules ask many link targets a second time.** The pre-check
-  asks `status()`, while `links-redirect-chains` and
-  `links-avoidable-redirect` ask `firstHop()`, which has its own cache, so
-  the same HEAD goes out again while scoring: 1,409 repeats on the 27
-  sites above. Filling the first-hop cache from a followed check's first
-  hop (as `recordFirstHop` does for the crawl) would save them.
+- **A link that redirects is still asked twice**: once by the status check,
+  which follows it inside `fetch` and never sees its `Location`, and once by
+  the redirect rules' `firstHop()`. Links that do not redirect are asked once
+  since a followed check records the first hop of the URL it ended at. Asking
+  every status check hop by hop would save the rest, but would change the
+  requests the recorded sites were captured with.
 
 **P3: found by QA, not fixed (pre-existing in 8.0.1)**
 

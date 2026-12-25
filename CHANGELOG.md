@@ -403,6 +403,25 @@ schema version is 9. See [Upgrading to 14.0](docs/upgrading-to-14.md).
   reads that crawl through once first, a line at a time, to find a damaged
   line before any output. The
   command no longer keeps a page that redirected to another host.
+- **Scoring a crawl asks the site far less and takes a fraction of the time.**
+  On a local site of 450 pages of 200 KB, scoring sent 103 requests instead of
+  1,841, and took 28 s instead of 222 s with the default settings and 100 ms
+  of server delay. What rules share is now worked out once:
+  - `security-https-redirect` and `technical-www-redirect` ask the site once
+    per crawl, at the start URL, and every page reads that answer; each page
+    used to be asked again under every form of its URL. A missing page now
+    gets the site's result, not a warning about its own 404.
+  - `geo-markdown-page` asks the 50 pages nearest the start page, a new
+    `max_pages` option, and reports the rest as not measured.
+  - A link that did not redirect when its status was checked is not asked
+    again by the redirect rules.
+  - Whole-document selections, visible text and main content are read once per
+    page instead of once per rule; their results are the same.
+
+  `technical-www-redirect` also passes a page without a canonical when `www.`
+  and the bare name redirect to one host. It failed such a page before,
+  because it read the status the redirect ended on. `security-https-redirect`
+  asks with GET when a server refuses HEAD, instead of warning.
 
 - **Measured on 27 recorded sites, 270 pages, against 12.0.** The sites were
   WordPress, Shopify, Next.js and documentation sites, plus Arabic, Japanese

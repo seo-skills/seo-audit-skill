@@ -77,7 +77,8 @@ const MARKUP: Case[] = [
   ['security-trusted-types', 'a policy that sets no script rules', doc(''), 'not-measured', HOME, { 'content-security-policy': "frame-ancestors 'self'" }],
   // Content
   ['content-heading-length', 'a two-word heading', doc('<h1>FAQ</h1><h2>Our team</h2>'), 'pass'],
-  ['content-meta-in-body', 'an RDFa property in the body', doc('<div typeof="Offer"><meta property="price" content="5"></div>'), 'pass'],
+  ['content-meta-in-body', 'an RDFa property in the body', doc('<meta property="mw:PageProp/notoc" content=""><meta name="robots" content="max-image-preview:large">'), 'pass'],
+  ['htmlval-title-outside-head', 'a title after a head break, which htmlval-invalid-head reports', '<html><head><img src="/p.gif"><title>T</title></head><body></body></html>', 'pass'],
   ['content-date-agreement', 'a visible update date', doc('<time datetime="2026-03-01">Updated March 1, 2026</time>', `<script type="application/ld+json">{"@type":"Article","headline":"A","datePublished":"2023-02-01","dateModified":"2026-03-01"}</script>`), 'pass', POST],
   ['content-reading-level', 'a card grid with no full stops', doc(`<main>${'<div>Popup builder for online stores and small teams</div>'.repeat(20)}</main>`), 'not-measured'],
   // E-E-A-T, asked of articles only
@@ -225,8 +226,29 @@ describe('verdict by the crawl', () => {
     expect((await judge('links-chrome-inbound', contexts, 'https://example.com/a')).status).toBe('warn');
   });
 
+  it('schema-entity-type-drift is reported on the pages that take part', async () => {
+    const typed = (type: string) => `<html><head><script type="application/ld+json">${JSON.stringify({ '@type': type, '@id': 'https://example.com/#it', name: 'E' })}</script></head></html>`;
+    const { contexts } = await createTestSite([
+      { url: HOME, html: typed('BlogPosting') },
+      { url: 'https://example.com/b', html: typed('AudioObject') },
+      { url: 'https://example.com/c', html: titled('Uninvolved') },
+    ]);
+    expect((await judge('schema-entity-type-drift', contexts, HOME)).status).toBe('warn');
+    expect((await judge('schema-entity-type-drift', contexts, 'https://example.com/c')).status).toBe('pass');
+  });
+});
+
+describe('verdict by what a server answered', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
   it('crawl-pdf-size leaves another site\'s file out', async () => {
-    const result = await run('crawl-pdf-size', doc('<a href="https://files.example.net/report.pdf">Report</a>'));
-    expect(result.status).toBe('pass');
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 200, headers: { 'content-type': 'application/pdf', 'content-length': '50000000' } })));
+    expect((await run('crawl-pdf-size', doc('<a href="https://files.example.net/report.pdf">Report</a>'))).status).toBe('pass');
+    expect((await run('crawl-pdf-size', doc('<a href="/report.pdf">Report</a>'))).status).not.toBe('pass');
+  });
+
+  it('technical-robots-txt-valid leaves a missing robots.txt to technical-robots-txt-exists', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('Not found', { status: 404 })));
+    expect((await run('technical-robots-txt-valid', doc(''))).status).toBe('not-measured');
   });
 });

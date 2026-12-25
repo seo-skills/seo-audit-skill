@@ -5,16 +5,18 @@ ground in more depth — read it for anything not spelled out here.
 
 ## Project Overview
 
-SEOmator (`@seomator/seo-audit`) is an SEO audit engine: **414 rules across 20
-weighted categories**, shipped as (a) an npm CLI, (b) an Electron desktop app,
-(c) a Claude Code skill. It fetches pages, parses HTML with Cheerio, optionally
+SEOmator (`@seomator/seo-audit`) is an SEO audit engine:
+**416 rules across 20 weighted categories**, shipped as (a) an npm CLI, (b) an
+Electron desktop app, (c) a Claude Code skill. It fetches pages, parses HTML with Cheerio, optionally
 renders with Playwright (Core Web Vitals + rendered DOM), and produces weighted
 scores and reports.
 
 - `src/` — the shared audit engine (CLI + Electron both import it)
 - `electron/` — desktop app, purely additive, **never modifies `src/`**
+- `ui/` — the React app that the desktop app and `seomator serve` both render
 - `docs/` — documentation, including `SEO-AUDIT-RULES.md` (rule reference)
-- `skill/` + `SKILL.md` — the published agent skill wrapper
+- `skill/` — the published agent skill. `SKILL.md` and `references/` in the root
+  are copies of its files: change both, they must stay identical
 
 ## Commands
 
@@ -93,10 +95,11 @@ Follow this checklist for every new rule:
 6. **Score impact is expected but must be visible**: each new rule dilutes its
    category average, so existing sites' scores will shift. Note this in
    `CHANGELOG.md`. Do not "compensate" by changing category weights.
-7. **Update the hardcoded rule count** (currently "414 rules") everywhere when
-   rules ship: `README.md`, `SKILL.md`, `skill/SKILL.md`, `skill/references/rules.md`,
-   `references/rules.md`, `docs/introduction.md`, `docs/SEO-AUDIT-RULES.md`
-   (add the rule entries themselves), `claude.md`, `package.json` description.
+7. **Update the docs** when rules ship: `npm run sync:docs` rewrites the rule
+   totals, the per-category counts and the version everywhere they appear, and
+   `npm run check:docs` (part of `prepublishOnly`) fails when one drifts. The
+   rule entries themselves are yours to add: `docs/SEO-AUDIT-RULES.md` and the
+   table in `README.md`.
 8. **Verify before done**: `npm run typecheck && npm run test:run` green, plus
    one real smoke run (`./dist/cli.js audit <url> --no-cwv`) confirming the
    new rule appears and scores sanely. If you ran Electron since the last CLI

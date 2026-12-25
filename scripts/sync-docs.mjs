@@ -106,6 +106,8 @@ const targets = [
   { file: 'skill/SKILL.md', rules: [...rewrites, frontmatterVersion] },
   { file: 'README.md', rules: rewrites },
   { file: 'CLAUDE.md', rules: rewrites },
+  // Said 414 while the registry held 416: the agents' guide was never a target
+  { file: 'AGENTS.md', rules: rewrites },
   { file: 'docs/SEO-AUDIT-RULES.md', rules: rewrites },
   // Three files that drifted to 148 rules / 16 categories / v2.2.0 while
   // `check:docs` reported green, because none of them was ever a target. A

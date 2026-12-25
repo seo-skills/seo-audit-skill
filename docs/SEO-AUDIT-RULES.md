@@ -780,7 +780,7 @@ The cross-page rules (`crawl-sitemap-orphan-urls`, `crawl-pagination-isolated`, 
 | `crawl-hreflang-target-canonicalized` | Hreflang Targets Are Canonical | 5 (advisory) | warn | A crawled hreflang target names a different URL as its canonical (requires --crawl) |
 | `crawl-isolated-url` | Isolated URL | 8 | fail | URL reachable only via canonicals, redirects, hreflang or rel=next/prev annotations, the sitemap, noindex,follow paths, or other isolated URLs (requires --crawl) |
 | `crawl-canonical-form-drift` | Canonical Form Drift | 6 | warn | Canonicals agree on www, scheme, and trailing slash (requires --crawl) |
-| `crawl-sitemap-date-drift` | Sitemap Date Drift | 4 | warn | Sitemap lastmod and schema dateModified fall on the same day |
+| `crawl-sitemap-date-drift` | Sitemap Date Drift | 4 | warn | Sitemap lastmod and schema dateModified fall on the same day, local or UTC |
 | `crawl-pdf-size` | Linked PDF Size | 3 | warn | Linked PDF files are at most 10 MB; a missing Content-Length is skipped |
 
 #### crawl-schema-noindex-conflict
@@ -981,7 +981,7 @@ Analyzes text quality, readability, headings, and duplicate content.
 | `content-reading-level` | Reading Level | 3 | warn | Analyzes readability using Flesch-Kincaid |
 | `content-keyword-stuffing` | Keyword Stuffing | 5 | warn | Detects excessive keyword repetition |
 | `content-article-links` | Article Link Density | 4 | warn | Checks link-to-content ratio |
-| `content-broken-html` | Broken HTML | 4 | warn/fail | Block elements inside inline ones, images with no source, links with an empty `href`, and elements HTML removed |
+| `content-broken-html` | Broken HTML | 4 | warn/fail | Block elements inside inline ones, images with no source, and elements HTML removed |
 | `content-meta-in-body` | Meta Tags in Body | 8 | fail | `<meta>`, `<title>` and icon links written in `<body>`; share tags and canonicals are left to the rules that score them |
 | `content-mime-type` | MIME Type Validation | 5 | warn/fail | Validates Content-Type header |
 | `content-duplicate-description` | Duplicate Description | 5 | warn/fail | A meta description another crawled page also uses warns (requires --crawl); a missing description fails in any audit; length is not judged |
@@ -1041,7 +1041,7 @@ Analyzes text quality, readability, headings, and duplicate content.
 - **Fix:** Consolidate duplicate pages with canonical tags or 301 redirects. Rewrite near-duplicate content.
 
 #### content-broken-html
-- **What it checks:** A block element directly inside `<span>`, `<em>`, `<strong>`, `<b>`, `<i>` or `<label>`; an `<img>` with no source of any kind; a link with an empty `href`; `<center>`, `<font>` and other removed elements. Duplicate ids, empty headings and nameless buttons are the accessibility rules' findings.
+- **What it checks:** A block element directly inside `<span>`, `<em>`, `<strong>`, `<b>`, `<i>` or `<label>`; an `<img>` with no source of any kind; `<center>`, `<font>` and other removed elements. Duplicate ids, empty headings and nameless buttons are the accessibility rules' findings.
 - **Fix:** Use an HTML validator, and start with the nesting errors.
 
 #### content-meta-in-body
@@ -1160,7 +1160,7 @@ Checks for WCAG compliance, screen reader support, and keyboard navigation.
 | `a11y-landmark-regions` | Landmark Regions | 6 | warn | Page has main, nav, header and footer landmarks; several `<main>` elements or unlabelled `<nav>`s also warn |
 | `a11y-link-text` | Link Text | 8 (advisory) | warn/fail | Generic link text and URLs as link text; `links-anchor-text` scores the generic words |
 | `a11y-skip-link` | Skip Link | 6 | warn | Skip-to-content link present |
-| `a11y-table-headers` | Table Headers | 6 | warn/fail | Data tables have proper headers |
+| `a11y-table-headers` | Table Headers | 6 | warn/fail | Data tables have `<th>` headers, with a `scope` where rows and columns both have them |
 | `a11y-touch-targets` | Touch Targets | 6 | warn/fail | With `--cwv --mobile` (single page), tap targets measured at a phone's width. With `--cwv` alone, axe-core's `target-size` on the laid-out page. Without, only a link or button that its own style, or a rule in the page's `<style>`, sizes under 24px warns; otherwise not measured |
 | `a11y-video-captions` | Video Captions | 8 | warn/fail | Videos with sound have captions or a transcript. A muted clip without controls passes; an embedded player is not measured |
 | `a11y-zoom-disabled` | Zoom Disabled | 10 | fail | Viewport doesn't disable user zoom |
@@ -1237,6 +1237,7 @@ Checks for WCAG compliance, screen reader support, and keyboard navigation.
 - **Fix:** Add `<a href="#main" class="skip-link">Skip to content</a>` before navigation.
 
 #### a11y-table-headers
+- **What it checks:** Tables of two or more rows and columns. No `<th>` at all fails. Headers without `scope` warn only when both the first row and later rows have them (W3C H63: a table with headers in one place needs none), and merged cells without `headers` attributes warn.
 - **Fix:** Use `<th scope="col">` for column headers, `<th scope="row">` for row headers.
 
 #### a11y-touch-targets
@@ -1782,7 +1783,7 @@ Checks for Generative Engine Optimization: semantic HTML, content structure, and
 | `geo-semantic-html` | Semantic HTML Structure | 25 | warn/fail | Checks for semantic HTML5 elements |
 | `geo-content-structure` | Content Structure for AI | 25 | warn/fail | Checks content is well-structured for extraction |
 | `geo-ai-bot-access` | AI Bot Access | 20 | warn/fail | Warns when robots.txt blocks some AI answer-engine crawlers with `Disallow: /`, fails when it blocks all; training-only crawlers are not penalised |
-| `geo-llms-txt` | llms.txt Reference | 15 | warn | Warns when the page does not reference an llms.txt file; the file itself is not fetched |
+| `geo-llms-txt` | llms.txt Reference | 15 | warn | Warns when the site serves no `/llms.txt` (asked once per origin) and the page references none |
 | `geo-schema-drift` | Schema Content Drift | 15 | warn/fail | Checks schema markup matches actual content |
 | `geo-content-signals` | Content-Signal Policy | 6 | warn | robots.txt Content-Signal syntax and contradictions with training-crawler blocks |
 | `geo-noai-signals` | AI Opt-Out Directives | 1 | pass only | Reports noai and noimageai without scoring them down |
@@ -1804,7 +1805,7 @@ Checks for Generative Engine Optimization: semantic HTML, content structure, and
 - **Fix:** Allow the answer-engine crawlers (OAI-SearchBot, PerplexityBot, ClaudeBot, Google-Extended) in robots.txt. Training crawlers such as GPTBot can stay blocked if that is your policy.
 
 #### geo-llms-txt
-- **What it checks:** The page HTML for a reference to llms.txt: `<link rel="llms">`, `<meta name="llms">`, or an `<a>` or `<link>` whose href ends in `/llms.txt` or `/.well-known/llms.txt`. The file itself is not fetched, so a site with `/llms.txt` and no reference on the page still warns.
+- **What it checks:** The page HTML for a reference to llms.txt: `<link rel="llms">`, `<meta name="llms">`, or an `<a>` or `<link>` whose href ends in `/llms.txt` or `/.well-known/llms.txt`. Without a reference the rule asks for `/llms.txt` once per origin and passes when it is served; an HTML page in its place does not count, and no answer is not measured.
 - **Fix:** Add a `/llms.txt` file describing your site for AI systems (see llmstxt.org), and reference it, for example with `<link rel="llms" href="/llms.txt">` in `<head>`.
 
 #### geo-schema-drift

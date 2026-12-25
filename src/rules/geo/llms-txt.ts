@@ -1,5 +1,7 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn } from '../define-rule.js';
+import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
+import { siteOriginOf } from '../../crawler/robots.js';
+import { looksLikeHtml, probeOnce } from './probe.js';
 
 /**
  * Rule: llms.txt Reference
@@ -15,12 +17,15 @@ import { defineRule, pass, warn } from '../define-rule.js';
  * - <meta name="llms" content="..."> tag
  * - Any anchor link pointing to /llms.txt or /.well-known/llms.txt
  *
+ * Without a reference it asks for /llms.txt, the path the convention names,
+ * once per origin: a file that is there needs no link to be found.
+ *
  * Note: This is informational. llms.txt is an emerging standard and is
  * not yet required for good GEO.
  *
  * Scoring:
- * - llms.txt reference found: pass
- * - No reference found: warn (informational)
+ * - llms.txt referenced, or served at /llms.txt: pass
+ * - Neither: warn (informational)
  */
 export const llmsTxtRule = defineRule({
   id: 'geo-llms-txt',
@@ -29,7 +34,7 @@ export const llmsTxtRule = defineRule({
     'Checks if the page references an llms.txt file for AI discoverability (emerging standard)',
   category: 'geo',
   weight: 15,
-  run: (context: AuditContext) => {
+  run: async (context: AuditContext) => {
     const { $ } = context;
 
     const references: string[] = [];
@@ -92,9 +97,18 @@ export const llmsTxtRule = defineRule({
       );
     }
 
+    const origin = siteOriginOf(context);
+    const file = origin ? await probeOnce(context, `${origin}/llms.txt`, {}) : null;
+    if (file?.status === 200 && !looksLikeHtml(file)) {
+      return pass('geo-llms-txt', `The site publishes ${origin}/llms.txt`, details);
+    }
+    if (origin && !file) {
+      return notMeasured('geo-llms-txt', `${origin}/llms.txt did not answer, and the page does not reference one`, details, 'could-not-verify');
+    }
+
     return warn(
       'geo-llms-txt',
-      'No llms.txt reference found - consider adding for AI discoverability',
+      'No llms.txt on the site or referenced by the page - consider adding one for AI discoverability',
       {
         ...details,
         recommendation:

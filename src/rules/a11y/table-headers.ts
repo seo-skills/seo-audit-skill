@@ -19,14 +19,14 @@ interface TableIssue {
  *
  * Requirements:
  * - Data tables should have <th> elements for headers
- * - <th> should have scope="col" or scope="row"
+ * - <th> should have scope when a table has both row and column headers
  * - Complex tables should use id/headers attributes
  * - Layout tables should use role="presentation"
  */
 export const tableHeadersRule = defineRule({
   id: 'a11y-table-headers',
   name: 'Table Headers',
-  description: 'Checks that data tables mark their header cells with <th> and a scope',
+  description: 'Checks that data tables mark their header cells with <th>, and a scope when rows and columns both have them',
   category: 'a11y',
   weight: 6,
   run: (context: AuditContext) => {
@@ -90,23 +90,14 @@ export const tableHeadersRule = defineRule({
         }
       });
 
-      if (headersWithoutScope > 0 && rows > 2) {
+      // Headers in the first row alone, or the first column alone, need no scope
+      // (W3C H63); with both, scope says which way each one reads
+      const inFirstRow = $table.find('tr').first().find('th').length;
+      const both = inFirstRow > 1 && $headers.length > inFirstRow;
+      if (headersWithoutScope > 0 && both && rows > 2) {
         issues.push({
           table: tableId,
           issue: `${headersWithoutScope} header(s) missing scope attribute`,
-          rows,
-          cols,
-        });
-      }
-
-      // Check for caption or aria-label
-      const hasCaption = $table.find('caption').length > 0;
-      const hasAriaLabel = !!$table.attr('aria-label') || !!$table.attr('aria-labelledby');
-
-      if (!hasCaption && !hasAriaLabel && rows > 5) {
-        issues.push({
-          table: tableId,
-          issue: 'Large table without caption or aria-label',
           rows,
           cols,
         });

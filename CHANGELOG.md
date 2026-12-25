@@ -308,7 +308,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     (`<ul role="list"><li>`); `a11y-label-name-mismatch` leaves out
     `<noscript>` and `aria-hidden` text; `a11y-video-captions` asks nothing of
     a muted clip without controls, and does not measure an embedded player;
-    `a11y-heading-order` lets a menu heading come before the H1.
+    `a11y-heading-order` lets a menu heading come before the H1;
+    `a11y-table-headers` asks for `scope` only when rows and columns both have
+    headers, and leaves captions to `a11y-table-caption`.
   - *Images:* `images-size` reads the size the server states instead of
     guessing it from the file name; `images-responsive` missed the `srcset` of
     every image with a relative `src`; `images-dimensions` accepts an image its
@@ -348,13 +350,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - *E-E-A-T and social:* `eeat-author-byline`, `eeat-content-dates`,
     `eeat-editorial-policy`, `eeat-citations`, `content-article-links` and
     `social-share-buttons` are asked of articles, not of every page;
-    `eeat-ymyl-detection` needs the topic in the title, description or H1.
+    `eeat-ymyl-detection` needs the topic in the title, description or H1;
+    `eeat-about-page` and `eeat-contact-page` know the page's name in Turkish,
+    Portuguese and Dutch and the paths used in German, French, Spanish and
+    Italian; `eeat-affiliate-disclosure` skips a `ref` that names a site.
+  - *AI readiness:* `geo-llms-txt` asks for `/llms.txt` once per origin; it
+    looked for a link only and warned on sites that publish the file.
   - *Links and crawl:* `links-redirect-chains` judges every link of a crawled
     page, not the first 20; `links-excessive` warns above 1,000 links, not 100;
     `links-nofollow-appropriate` reads only links labelled as paid;
     `technical-form-get-method` warns only when personal data would end up in
     the URL; `crawl-sitemap-orphan-urls` is not measured when the crawl left
     more than a tenth of the linked pages unread; `crawl-pdf-size` skips other sites' files;
+    `crawl-sitemap-date-drift` accepts one moment written in two time zones;
     `crawl-pagination-canonical` compares the final URL.
 - **One missing element is charged once.** `core-title-unique`,
   `content-duplicate-description`, `core-h1-single`, `core-canonical-valid`,

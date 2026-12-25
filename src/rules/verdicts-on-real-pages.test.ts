@@ -10,11 +10,10 @@ import { createAuditContext } from '../crawler/fetcher.js';
 import { createTestSite } from './test-context.js';
 import { getRuleById } from './registry.js';
 import './loader.js';
-import { hreflangXDefaultMissingRule } from './i18n/hreflang-x-default-missing.js';
 import { structuredDataArticleMissingRule } from './schema/article-missing.js';
 
 /** Written and checked, not registered yet: a registered rule needs its fix text in src/reporters */
-const UNREGISTERED = [hreflangXDefaultMissingRule, structuredDataArticleMissingRule];
+const UNREGISTERED = [structuredDataArticleMissingRule];
 const ruleOf = (id: string) => getRuleById(id) ?? UNREGISTERED.find((rule) => rule.id === id)!;
 
 const HOME = 'https://example.com/';
@@ -49,6 +48,13 @@ const MARKUP: Case[] = [
   ['a11y-link-text', 'a page number and one text for two pages', doc('<a href="/a?p=2">2</a><a href="/a">Read the story</a><a href="/b">Read the story</a>'), 'pass'],
   ['a11y-heading-order', 'a menu heading before the H1', doc('<nav><h2>Menu</h2></nav><h1>Page</h1><h2>Part</h2>'), 'pass'],
   ['a11y-empty-heading', 'an empty H1, which core-h1-present scores', doc('<h1></h1><h2>Part</h2>'), 'pass'],
+  ['a11y-table-headers', 'a table with headers in the first row only', doc('<table><tr><th>A</th><th>B</th></tr><tr><td>1</td><td>2</td></tr><tr><td>3</td><td>4</td></tr></table>'), 'pass'],
+  ['a11y-table-headers', 'row and column headers with no scope', doc('<table><tr><th>A</th><th>B</th></tr><tr><th>1</th><td>2</td></tr><tr><th>3</th><td>4</td></tr></table>'), 'warn'],
+  // About, contact, affiliate
+  ['eeat-about-page', 'an about page in Turkish', doc('<a href="/tr/hakkimizda">Hakkımızda</a>'), 'pass'],
+  ['eeat-about-page', 'no about page', doc('<a href="/tr/fiyatlar">Fiyatlar</a>'), 'warn'],
+  ['eeat-affiliate-disclosure', 'a ref parameter that names the source site', doc('<a href="https://partner.example/?ref=example.com">Partner</a>'), 'pass'],
+  ['eeat-affiliate-disclosure', 'a ref parameter that names a partner', doc('<a href="https://shop.example/?ref=jane42">Shop</a>'), 'warn'],
   // Images
   ['images-alt-quality', 'a short brand name', doc('<img src="/v.svg" alt="Visa">'), 'pass'],
   ['images-alt-quality', 'a long description that repeats "the"', doc('<img src="/v.webp" alt="The editor with the title, the text and the button of the banner, open on the settings page of a demo workspace">'), 'pass'],
@@ -109,9 +115,6 @@ const MARKUP: Case[] = [
   ['schema-article-missing', 'a post with microdata', doc('<article itemscope itemtype="https://schema.org/NewsArticle">Text</article>'), 'pass', POST],
   ['schema-article-missing', 'a landing page', doc('<p>Text</p>'), 'not-measured', 'https://example.com/pricing'],
   ['schema-article-missing', 'the index of the blog', doc('<p>Text</p>'), 'not-measured', 'https://example.com/blog'],
-  ['i18n-hreflang-x-default-missing', 'two languages and no x-default', doc('', '<link rel="alternate" hreflang="en" href="/"><link rel="alternate" hreflang="de" href="/de">'), 'warn'],
-  ['i18n-hreflang-x-default-missing', 'an x-default beside them', doc('', '<link rel="alternate" hreflang="en" href="/"><link rel="alternate" hreflang="de" href="/de"><link rel="alternate" hreflang="X-Default" href="/">'), 'pass'],
-  ['i18n-hreflang-x-default-missing', 'no language alternates', doc(''), 'not-measured'],
 ];
 
 describe('verdict by markup alone', () => {
@@ -250,5 +253,34 @@ describe('verdict by what a server answered', () => {
   it('technical-robots-txt-valid leaves a missing robots.txt to technical-robots-txt-exists', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('Not found', { status: 404 })));
     expect((await run('technical-robots-txt-valid', doc(''))).status).toBe('not-measured');
+  });
+});
+
+describe('answers read from the site', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const serve = (status: number, type: string, body: string) =>
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(body, { status, headers: { 'content-type': type } })));
+
+  it.each([
+    ['a file at /llms.txt that no page links to', 200, 'text/plain', '# Example', 'pass'],
+    ['an HTML page in its place', 200, 'text/html', '<!doctype html><p>Home</p>', 'warn'],
+    ['no file', 404, 'text/html', 'Not found', 'warn'],
+  ] as const)('geo-llms-txt: %s', async (_what, status, type, body, verdict) => {
+    serve(status, type, body);
+    expect((await run('geo-llms-txt', doc('<p>Text</p>'))).status).toBe(verdict);
+  });
+
+  it.each([
+    ['2026-08-16', '2026-08-17T00:53:00+03:00', 'pass'],
+    ['2026-08-10', '2026-08-17T00:53:00+03:00', 'warn'],
+  ] as const)('crawl-sitemap-date-drift: lastmod %s and dateModified %s', async (lastmod, dateModified, verdict) => {
+    const page = pageOf(ld({ '@context': 'https://schema.org', '@type': 'Article', dateModified }));
+    page.sitemapEntries = [{ loc: HOME, lastmod }];
+    expect((await getRuleById('crawl-sitemap-date-drift')!.run(page)).status).toBe(verdict);
+  });
+
+  it('eeat-contact-page: a contact page in Turkish', async () => {
+    const result = await run('eeat-contact-page', doc('<a href="/tr/iletisim">İletişim</a>'));
+    expect(result.details?.['hasContactPage']).toBe(true);
   });
 });

@@ -19,6 +19,10 @@ const ABOUT_PATTERNS = {
     /^qui\s+sommes[-\s]nous$/i, // French
     /^sobre\s+nosotros$/i, // Spanish
     /^chi\s+siamo$/i, // Italian
+    /^hakk(?:ı|i)m(?:ı|i)zda$/i, // Turkish
+    /^(?:quem\s+somos|sobre\s+n(?:ó|o)s)$/i, // Portuguese
+    /^over\s+ons$/i, // Dutch
+    /^(?:à|a)\s+propos(?:\s+de\s+nous)?$/i, // French
   ],
   // URL path patterns
   urlPaths: [
@@ -28,6 +32,7 @@ const ABOUT_PATTERNS = {
     /\/who[-_]?we[-_]?are\/?$/i,
     /\/our[-_]?(story|team|mission)\/?$/i,
     /\/meet[-_]?the[-_]?team\/?$/i,
+    /\/(?:hakkimizda|(?:ue?ber|over)-(?:uns|ons)|a-propos(?:-de-nous)?|qui-sommes-nous|sobre(?:-(?:nosotros|nos))?|quienes-somos|quem-somos|chi-siamo)\/?$/i,
   ],
 };
 

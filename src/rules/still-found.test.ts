@@ -66,7 +66,7 @@ const CASES: Case[] = [
   ['images-alt-length', 'an alt of 200 characters, once images-alt-quality too', doc(`<img src="/a.jpg" alt="${'Long words here '.repeat(13)}">`), 'warn'],
   ['content-broken-html', 'a block inside a <span>', doc('<span><div>Text</div></span>'), 'warn'],
   ['content-broken-html', 'many structural errors', doc('<span><div>a</div></span><em><p>b</p></em><b><ul><li>c</li></ul></b><center>d</center><font>e</font>'), 'fail'],
-  ['content-broken-html', 'a link with an empty href', doc('<a href="">Text</a>'), 'warn'],
+  ['links-invalid', 'a link with an empty href, once content-broken-html too', doc('<a href="">Text</a>'), 'warn'],
   ['a11y-duplicate-id', 'a duplicate ID, once content-broken-html too', doc('<p id="a">1</p><p id="a">2</p>'), 'warn'],
   ['a11y-form-labels', 'an input with no label, once content-broken-html too', doc('<form><input type="text"></form>'), 'fail'],
   ['a11y-button-name', 'a button with no name, once content-broken-html too', doc('<button></button>'), 'warn'],

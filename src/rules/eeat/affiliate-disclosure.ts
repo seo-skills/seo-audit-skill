@@ -105,7 +105,9 @@ export const affiliateDisclosureRule = defineRule({
 
       // Check URL parameters
       for (const pattern of AFFILIATE_PATTERNS.urlParams) {
-        if (pattern.test(href)) {
+        // `?ref=example.com` names the page a visitor came from, as utm_source does
+        const tracked = href.replace(/([?&])ref=(?:https?(?::|%3A)[^&]*|[a-z0-9-]+(?:\.[a-z0-9-]+)+)(?=&|#|$)/gi, '$1');
+        if (pattern.test(tracked)) {
           affiliateLinks.push({ href: href.slice(0, 80), type: 'url-param' });
           return;
         }

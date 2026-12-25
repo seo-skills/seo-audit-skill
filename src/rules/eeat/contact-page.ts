@@ -20,6 +20,8 @@ const CONTACT_PATTERNS = {
     /^contactez[-\s]nous$/i, // French
     /^contacto$/i, // Spanish
     /^contatti$/i, // Italian
+    /^(?:bize\s+ula(?:ş|s)(?:ı|i)n|(?:i|İ|ı)leti(?:ş|s)im)$/i, // Turkish
+    /^contato$/i, // Portuguese
   ],
   // URL path patterns
   urlPaths: [
@@ -27,6 +29,7 @@ const CONTACT_PATTERNS = {
     /\/contact\/?$/i,
     /\/get[-_]?in[-_]?touch\/?$/i,
     /\/reach[-_]?us\/?$/i,
+    /\/(?:iletisim|bize-ulasin|kontakt|contactez-nous|contacto|contato|contatti)\/?$/i,
     /\/support\/?$/i,
     /\/help\/?$/i,
   ],

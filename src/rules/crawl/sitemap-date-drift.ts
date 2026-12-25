@@ -8,6 +8,13 @@ function day(value: unknown): string | null {
   return match ? match[0] : null;
 }
 
+/** The same moment on the UTC calendar, where the value carries a time and an offset */
+function utcDay(value: unknown): string | null {
+  if (typeof value !== 'string' || !/T.*(?:Z|[+-]\d{2}:?\d{2})$/i.test(value.trim())) return null;
+  const time = Date.parse(value.trim());
+  return Number.isNaN(time) ? null : new Date(time).toISOString().slice(0, 10);
+}
+
 function sameResource(left: string, right: string): boolean {
   try {
     const a = new URL(left);
@@ -40,9 +47,11 @@ export const sitemapDateDriftRule = defineRule({
     }
 
     let modified: string | null = null;
+    let modifiedUtc: string | null = null;
     for (const script of extractJsonLdScripts(context.$)) {
       for (const item of extractTypedItems(script)) {
         modified = day(item.data.dateModified);
+        modifiedUtc = utcDay(item.data.dateModified);
         if (modified) break;
       }
       if (modified) break;
@@ -58,8 +67,10 @@ export const sitemapDateDriftRule = defineRule({
       });
     }
 
-    if (modified === lastmod) {
-      return pass('crawl-sitemap-date-drift', `lastmod and dateModified are both ${modified}`, {
+    // One system may write the local day and the other the UTC day
+    const same = [modified, modifiedUtc].some((date) => date !== null && [lastmod, utcDay(entry?.lastmod)].includes(date));
+    if (same) {
+      return pass('crawl-sitemap-date-drift', `lastmod and dateModified are both ${lastmod}`, {
         modified,
         lastmod,
       });

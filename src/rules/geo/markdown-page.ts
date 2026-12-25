@@ -1,5 +1,5 @@
-import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn } from '../define-rule.js';
+import type { AuditContext, RuleOptionValues, SiteContext } from '../../types.js';
+import { defineRule, notMeasured, pass, readRuleOptions, warn } from '../define-rule.js';
 import { looksLikeHtml, probeOnce } from './probe.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 
@@ -20,11 +20,40 @@ function siblingMarkdown(pageUrl: string): string | null {
   }
 }
 
+function isRoot(url: string): boolean {
+  const { pathname } = new URL(url);
+  return pathname === '/' || pathname === '';
+}
+
+/** Per crawl: the page keys one `max_pages` asks about */
+const samples = new WeakMap<SiteContext, Map<number, Set<string>>>();
+
+/**
+ * The pages of a crawl this check asks: at most `maxPages`, fewest clicks
+ * from the start page first, then by URL, so the same crawl asks the same
+ * pages whatever order they were fetched or scored in.
+ */
+function sampleOf(site: SiteContext, maxPages: number): Set<string> {
+  let perSite = samples.get(site);
+  if (!perSite) samples.set(site, (perSite = new Map()));
+  let sample = perSite.get(maxPages);
+  if (!sample) {
+    const depth = (key: string) => site.depthByUrl.get(key) ?? Infinity;
+    const keys = [...(site.pages?.keys() ?? [])].filter((key) => !isRoot(key));
+    keys.sort((a, b) => (depth(a) === depth(b) ? 0 : depth(a) - depth(b)) || (a < b ? -1 : a > b ? 1 : 0));
+    perSite.set(maxPages, (sample = new Set(keys.slice(0, maxPages))));
+  }
+  return sample;
+}
+
 /**
  * Rule: Markdown for this URL
  *
  * The origin root is covered by geo-markdown-response. Every other URL is
- * probed once for Accept: text/markdown and for a sibling .md path.
+ * asked for `Accept: text/markdown` and for a sibling .md path. No two pages
+ * share that answer, so a crawl asks `max_pages` of them and reports the rest
+ * as not measured: two requests for every page of a large site cost it more
+ * than the answer is worth.
  */
 export const markdownPageRule = defineRule({
   id: 'geo-markdown-page',
@@ -32,7 +61,16 @@ export const markdownPageRule = defineRule({
   description: 'Checks that a non-root URL has a Markdown representation',
   category: 'geo',
   weight: 1,
-  run: async (context: AuditContext) => {
+  options: {
+    max_pages: {
+      type: 'number',
+      default: 50,
+      min: 1,
+      max: 100000,
+      description: 'Most pages one crawl asks for Markdown, two requests each; the rest are reported as not measured',
+    },
+  },
+  run: async (context: AuditContext, options?: RuleOptionValues) => {
     let path = '/';
     try {
       path = new URL(finalUrlOf(context)).pathname;
@@ -43,6 +81,20 @@ export const markdownPageRule = defineRule({
       return pass('geo-markdown-page', 'The origin root is checked by the Markdown response rule', {
         root: true,
       });
+    }
+
+    const maxPages = readRuleOptions(markdownPageRule, options).max_pages as number;
+    const { site } = context;
+    if (site?.pages && site.pages.size > maxPages) {
+      const sample = sampleOf(site, maxPages);
+      if (sample.size >= maxPages && !sample.has(site.normalize(context.url))) {
+        return notMeasured(
+          'geo-markdown-page',
+          `Not asked: this crawl asks its ${maxPages} pages nearest the start page for Markdown (max_pages)`,
+          { maxPages },
+          'could-not-verify'
+        );
+      }
     }
 
     const negotiated = await probeOnce(context, finalUrlOf(context), { Accept: 'text/markdown' });

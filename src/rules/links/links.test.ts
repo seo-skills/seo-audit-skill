@@ -486,12 +486,12 @@ describe('anchorTextRule', () => {
 
   it('still flags an image link with no alt', async () => {
     const result = await run('<a href="/pricing"><img src="/p.png"></a>', '');
-    expect(result.status).toBe('warn');
+    expect(result).toMatchObject({ status: 'not-measured', details: { countedUnder: 'a11y-aria-labels', issueCount: 1 } });
   });
 
   it('still flags an image link whose alt says nothing', async () => {
     const result = await run('<a href="/pricing"><img src="/p.png" alt="click here"></a>', '');
-    expect(result.status).toBe('warn');
+    expect(result).toMatchObject({ status: 'not-measured', details: { countedUnder: 'a11y-link-text', issueCount: 1 } });
   });
 });
 

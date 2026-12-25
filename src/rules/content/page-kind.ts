@@ -26,6 +26,17 @@ export function pageKindFrom(types: string[], url: string): PageKind {
 /** Sections and listings that live under an article path without being articles */
 const LISTING_SEGMENT = /^(?:category|categories|tag|tags|topic|topics|author|authors|page|search|archive|archives|\d{1,4})$/i;
 
+/** Whether a URL is a category, tag, author or archive listing: `/blog/category/news`, `/blog-category/news`, `/authors` */
+export function isListingUrl(url: string): boolean {
+  try {
+    return new URL(url).pathname
+      .split('/')
+      .some((segment) => (LISTING_SEGMENT.test(segment) && !/^\d/.test(segment)) || /^(?:blog|news|post)-(?:category|tag|author)$/i.test(segment));
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Whether this page is itself an article: its own JSON-LD (not a list it
  * carries) or `og:type` says so, or its URL is an entry inside a blog or news

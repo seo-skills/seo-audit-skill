@@ -1,7 +1,8 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn } from '../define-rule.js';
+import { countedUnder, defineRule, pass, warn } from '../define-rule.js';
 import { hasName } from '../a11y/button-name.js';
-import { isInvisibleOnly, visibleText } from '../a11y/visible-text.js';
+import { isGenericLinkText } from '../a11y/link-text.js';
+import { isInvisibleOnly, linkName, visibleText } from '../a11y/visible-text.js';
 import { baseUrlOf } from '../../crawler/url-filter.js';
 
 /**
@@ -119,6 +120,29 @@ export const anchorTextRule = defineRule({
           issue: 'Non-descriptive anchor text',
         });
       }
+    }
+
+    // The same links, by the same words, are charged to accessibility already: a
+    // link nothing names, and one whose whole name is "here"
+    const unlabelled = new Set(
+      context
+        .$('a[href]')
+        .toArray()
+        .map((el) => linkName(context.$, el).toLowerCase())
+    );
+    const scoredBy = (issue: (typeof issues)[number]): string | null => {
+      if (issue.issue !== 'Non-descriptive anchor text') return 'a11y-aria-labels';
+      const text = (visibleText(issue.text) || altByHref.get(issue.href) || '').toLowerCase();
+      return isGenericLinkText(text) && unlabelled.has(text) ? 'a11y-link-text' : null;
+    };
+    const others = new Set(issues.map(scoredBy));
+    if (issues.length > 0 && !others.has(null)) {
+      return countedUnder(
+        'links-anchor-text',
+        [...others].join(' and '),
+        `Found ${issues.length} link(s) with non-descriptive anchor text`,
+        { issueCount: issues.length, totalLinks: links.length, issues: issues.slice(0, 10) }
+      );
     }
 
     if (issues.length > 0) {

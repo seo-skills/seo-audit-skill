@@ -29,6 +29,11 @@ const noise = (kb: number) => Array.from({ length: kb * 16 }, (_, i) => createHa
 const css = '<link rel="stylesheet" href="/a.css">';
 const words = 'Text long enough to wrap on a phone. '.repeat(6);
 
+const letters = (i: number) => String.fromCharCode(97 + (i % 26), 97 + ((i * 7) % 26), 97 + ((i * 11) % 26));
+const wordFor = letters;
+/** English text of 240 words, no content word of which is common */
+const englishProse = Array.from({ length: 40 }, (_, i) => `the ${letters(i)}ment of a ${letters(i + 3)}tion and ${letters(i + 40)}ness is in ${letters(i + 5)}ery for ${letters(i + 9)}ing`).join('. ');
+
 type Case = [rule: string, what: string, html: string, status: RuleResult['status'], extra?: Extra];
 
 const CASES: Case[] = [
@@ -324,7 +329,26 @@ const PAIRS: Case[] = [
   ['perf-lazy-above-fold', 'the same screenshot after an introduction', doc(`<h1>Features</h1><p>${'Short introduction. '.repeat(9)}</p>${HERO}`), 'warn'],
   ['perf-lazy-above-fold', 'the same screenshot after a customer logo', doc(`<h1>Features</h1><img src="/desi-logo.png" loading="lazy" width="4000" height="966">${HERO}`), 'warn'],
   ['perf-lazy-above-fold', 'a lazy cover that writes no size', doc('<h1>Customer story</h1><img src="/images/acme-cover-image.webp" loading="lazy" alt="Acme">'), 'warn'],
-  ['perf-lazy-above-fold', 'a lazy background across the top of the page', doc(`<div><p>Two years for the price of one until Friday</p><a href="/trial">Try it free</a><div>${nextFill('/bar-bg.svg', '100vw')}</div></div><h1>Pricing</h1>`), 'warn'],
+  ['perf-lazy-above-fold', 'a lazy background across the top of the page', doc(`<div><p>Two years for the price of one until Friday</p><a href="/trial">Try it free</a><div>${nextFill('/bar-bg.svg', '100vw')}</div></div><h1>Pricing</h1>`), 'not-measured'],
+  ['perf-lazy-above-fold', 'a lazy full-width cover at the top', doc(`<div>${nextFill('/home-cover.webp', '100vw')}</div><h1>Pricing</h1>`), 'warn'],
+  ['perf-lazy-above-fold', 'a lazy full-width image in a tall block at the top', doc(`<div style="min-height:70vh">${nextFill('/team.webp', '100vw')}</div><h1>Pricing</h1>`), 'warn'],
+  ['a11y-aria-labels', 'a link that holds only a zero-width joiner', doc('<a href="https://example.net/x">&zwj;</a>'), 'warn'],
+  ['images-alt-quality', 'alt text that is a number', doc('<img src="/a.png" alt="1">'), 'warn'],
+  ['content-reading-level', 'paragraphs of forty-word sentences', doc(`<p>${'The organisational implementation of interdepartmental communication methodologies necessitates comprehensive administrative consideration and the systematic evaluation of institutional responsibilities that the participating representatives have traditionally considered to be fundamentally incompatible with contemporary operational requirements and with the established expectations of the international regulatory authorities. '.repeat(6)}</p>`), 'warn'],
+  ['eeat-disclaimers', 'an article on credit cards', doc('<h1>Best credit cards</h1><p>Compare credit cards by annual percentage rate.</p>').replace('Example page', 'Best credit cards'), 'warn', { url: POST }],
+  ['eeat-disclaimers', 'an article on buying stocks', doc('<h1>How to invest in stocks</h1><p>Buy stocks.</p>').replace('Example page', 'How to invest in stocks'), 'warn', { url: POST }],
+  ['eeat-disclaimers', 'a mortgage calculator', doc('<h1>Mortgage calculator</h1><p>Work out your mortgage payment.</p>').replace('Example page', 'Mortgage calculator'), 'warn', { url: HOME + 'mortgage-calculator' }],
+  ['content-placeholder-text', 'a merge tag left in a greeting', doc('<p>Hello {{first_name}}, welcome back</p>'), 'fail'],
+  ['content-placeholder-text', 'a leftover beside a documented tag', doc('<p>Merge tags such as {{first_name}} are filled in.</p><p>Only {{ price }} today</p>'), 'fail'],
+  ['content-placeholder-text', 'merge tags a page explains', doc('<p>Merge tags with a fallback, such as {{first_name | "there"}}.</p>'), 'pass'],
+  ['content-placeholder-text', 'a prompt shown as an example', doc('<p>Craft the reply, e.g. Your order {{1.order_id}} was created on {{1.created_at}}.</p>'), 'pass'],
+  ['content-keyword-stuffing', 'three terms repeated in a list of links', doc(`<ul>${'<li>cheap running shoes store</li>'.repeat(30)}</ul><p>${englishProse}</p>`), 'warn'],
+  ['content-keyword-stuffing', 'a video list with the length under each title', doc(`<ul>${Array.from({ length: 26 }, (_, i) => `<li>Lesson${wordFor(i)} setup <span>${40 + i} min</span> Watch recording</li>`).join('')}</ul><p>${englishProse}</p>`), 'pass'],
+  ['schema-required-fields', 'a nested application without offers', ld({ '@type': 'WebPage', name: 'Popup', about: { '@type': 'SoftwareApplication', name: 'Popup', operatingSystem: 'Web' } }), 'fail'],
+  ['schema-required-fields', 'a nested application that is only named', ld({ '@type': 'WebPage', name: 'Popup', about: { '@type': 'SoftwareApplication', name: 'Popup', url: HOME } }), 'not-measured'],
+  ['schema-required-fields', 'the application a review is about', ld({ '@type': 'Review', itemReviewed: { '@type': 'SoftwareApplication', name: 'Popup', operatingSystem: 'Web' } }), 'not-measured'],
+  ['eeat-editorial-policy', 'a blog post with no policy', doc('<h1>Post</h1>'), 'warn', { url: POST }],
+  ['eeat-editorial-policy', 'an integration page marked up as an article', ld({ '@type': 'Article', headline: 'Popup for Wix' }), 'pass', { url: HOME + 'integrations/wix' }],
   ['perf-lazy-above-fold', 'a wide lazy logo in slots of 153 to 198px', doc('<h1>Home</h1><img src="/acme.jpg" alt="Acme" loading="lazy" width="1160" height="231" sizes="(max-width: 479px) 161px, (max-width: 991px) 198px, 153px">'), 'not-measured'],
   ['perf-lazy-above-fold', 'the screenshot far below the H1', doc(`<h1>Features</h1><p>${'A long introduction. '.repeat(30)}</p>${HERO}`), 'not-measured'],
   ['perf-lazy-above-fold', 'an eager hero before a lazy screenshot', doc(`<h1>Features</h1><img src="/hero.webp" width="1200" height="800">${HERO}`), 'not-measured'],
@@ -341,8 +365,6 @@ const PAIRS: Case[] = [
   ['a11y-identical-links-purpose', 'an image and a text that lead to one page', doc('<a href="/a"><img src="/a.webp" alt="Acme"></a><a href="https://example.com/a/">Acme</a>'), 'pass'],
 
   // A link that holds only a character nobody sees
-  ['links-anchor-text', 'a link that holds a zero-width joiner', doc('<a href="https://example.net/x">&zwj;</a>'), 'warn'],
-  ['a11y-link-text', 'a link that holds a zero-width joiner', doc('<a href="https://example.net/x">&zwj;</a>'), 'warn'],
   ['a11y-link-text', 'the same link with a label', doc('<a href="https://example.net/x" aria-label="Acme on X">&zwj;</a>'), 'pass'],
   ['links-anchor-text', 'text with a joiner inside a word', doc('<a href="/a">می‌خواهم</a>'), 'pass'],
   ['a11y-button-name', 'a button that holds a zero-width space', doc('<button>&#8203;</button>'), 'warn'],
@@ -440,5 +462,39 @@ describe('images-responsive judges an image that writes no size by its file', ()
   ])('%s', async (_what, html, bytes, status) => {
     const result = await judge(html, bytes);
     expect({ status: result.status, message: result.message }).toMatchObject({ status });
+  });
+});
+
+/** One defect, one charge: the page, the rule that scores it, and the rules that point there */
+const ONCE: Array<[what: string, html: string, scored: string, others: string[], extra?: Extra]> = [
+  ['a link that holds only a zero-width joiner', doc('<a href="https://example.net/x">&zwj;</a>'), 'a11y-aria-labels', ['a11y-link-text', 'links-anchor-text']],
+  ['a link called "click here"', doc('<a href="/z">click here</a>'), 'a11y-link-text', ['links-anchor-text']],
+  ['JSON-LD that does not parse', doc('', '<script type="application/ld+json">{bad}</script>'), 'schema-valid', ['schema-type']],
+  ['no charset anywhere', doc('<p>Text</p>'), 'htmlval-missing-charset', ['content-mime-type'], { headers: { 'content-type': 'text/html' } }],
+  ['an http canonical beside a right og:url', doc('', '<link rel="canonical" href="http://example.com/"><meta property="og:url" content="https://example.com/">'), 'core-canonical-http-mismatch', ['social-og-url-canonical']],
+  ['no <main>', doc('<header><nav><a href="/">Home page</a></nav></header><p>Text</p><footer>Terms</footer>'), 'a11y-main-landmark', ['a11y-landmark-regions']],
+  ['a link to a development server', doc('<a href="http://localhost:3000/">The site</a>'), 'links-localhost', ['links-https-downgrade']],
+  ['the H1 twice', doc('<h1>Shoes</h1><h1>Shoes</h1>'), 'core-h1-single', ['content-heading-unique']],
+];
+describe('one defect costs once', () => {
+  it.each(ONCE)('%s', async (_what, html, scored, others, extra) => {
+    expect(['warn', 'fail']).toContain((await run(scored, html, extra)).status);
+    for (const rule of others) {
+      expect(await run(rule, html, extra)).toMatchObject({ status: 'not-measured', message: expect.stringContaining(`counted under ${scored}`) });
+    }
+  });
+
+  // What the other rule sees beside the shared defect is still its own
+  it.each([
+    ['links-anchor-text', doc('<a href="/z">click here</a><a href="/y">Website</a>'), 'warn'],
+    ['links-anchor-text', doc('<a href="/z" aria-label="Read more about shoes">read more</a>'), 'warn'],
+    ['a11y-link-text', doc('<a href="/x">&zwj;</a><a href="/z">click here</a>'), 'warn'],
+    ['schema-type', doc('', '<script type="application/ld+json">{bad}</script><script type="application/ld+json">{"name":"x"}</script>'), 'fail'],
+    ['social-og-url-canonical', doc('', '<link rel="canonical" href="http://example.com/a"><meta property="og:url" content="https://example.com/b">'), 'fail'],
+    ['a11y-landmark-regions', doc('<p>Text</p>'), 'warn'],
+    ['links-https-downgrade', doc('<a href="http://localhost/">Dev</a><a href="http://example.net/">Other</a>'), 'warn'],
+    ['content-heading-unique', doc('<h1>Shoes</h1><h2>Care</h2><h2>Care</h2>'), 'warn'],
+  ] as const)('%s keeps its own finding', async (rule, html, status) => {
+    expect((await run(rule, html)).status).toBe(status);
   });
 });

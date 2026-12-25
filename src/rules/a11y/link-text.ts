@@ -1,5 +1,5 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn, fail } from '../define-rule.js';
+import { countedUnder, defineRule, pass, warn, fail } from '../define-rule.js';
 import { isInvisibleOnly, linkName } from './visible-text.js';
 
 interface GenericLink {
@@ -33,6 +33,13 @@ const GENERIC_PATTERNS = [
   /^download$/i,
   /^pdf$/i,
 ];
+
+const INVISIBLE_ONLY = 'Link holds only invisible characters';
+
+/** Whether text is one of the generic link texts this rule reports */
+export function isGenericLinkText(text: string): boolean {
+  return GENERIC_PATTERNS.some((pattern) => pattern.test(text));
+}
 
 /**
  * Links that are too short to be descriptive
@@ -83,7 +90,7 @@ export const linkTextRule = defineRule({
       if (text.length < MIN_LINK_LENGTH) {
         // Text that draws nothing looks like a name in the source and is none
         if (!text && isInvisibleOnly($el.text()) && $el.closest('[aria-hidden="true"], [hidden]').length === 0) {
-          genericLinks.push({ text: '', href: href.slice(0, 50), issue: 'Link holds only invisible characters' });
+          genericLinks.push({ text: '', href: href.slice(0, 50), issue: INVISIBLE_ONLY });
         }
         return;
       }
@@ -117,6 +124,14 @@ export const linkTextRule = defineRule({
 
     if (genericLinks.length === 0) {
       return pass('a11y-link-text', 'All links have descriptive text', {
+        totalLinks,
+      });
+    }
+
+    // A link that only looks like it has text has no name, which a11y-aria-labels scores
+    if (genericLinks.every((link) => link.issue === INVISIBLE_ONLY)) {
+      return countedUnder('a11y-link-text', 'a11y-aria-labels', `Found ${genericLinks.length} link(s) that hold only invisible characters`, {
+        genericLinks: genericLinks.slice(0, 10),
         totalLinks,
       });
     }

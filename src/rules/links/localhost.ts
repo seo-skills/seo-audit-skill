@@ -35,6 +35,15 @@ function localhostReason(url: URL): string | null {
   return null;
 }
 
+/** Whether an absolute URL is one links-localhost reports */
+export function isLocalUrl(href: string): boolean {
+  try {
+    return localhostReason(new URL(href)) !== null;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Parse an attribute value that names its own host: an absolute URL or a
  * protocol-relative one. A relative path stays on the page's host, so it can

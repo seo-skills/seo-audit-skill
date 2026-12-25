@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn } from '../define-rule.js';
+import { countedUnder, defineRule, pass, warn } from '../define-rule.js';
+import { isLocalUrl } from './localhost.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 
 /**
@@ -49,6 +50,14 @@ export const httpsDowngradeRule = defineRule({
           }
         })
       )];
+
+      // A development address is the wrong address, whatever its scheme
+      if (httpLinks.every((link) => isLocalUrl(link.href))) {
+        return countedUnder('links-https-downgrade', 'links-localhost', `${httpLinks.length} link(s) go to a development address over HTTP`, {
+          httpLinkCount: httpLinks.length,
+          httpDomains: httpDomains.slice(0, 10),
+        });
+      }
 
       return warn(
         'links-https-downgrade',

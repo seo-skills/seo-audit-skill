@@ -8,6 +8,23 @@ const TEMPLATE = [/\{\{[^{}]{1,80}\}\}/, /\{%[^%]{1,80}%\}/, /<%[\s\S]{1,80}%>/,
 /** Notes left for the author, not for the reader. */
 const NOTE = /\b(?:TODO|FIXME)\s*:/;
 
+/** Words for the syntax itself: text that uses one is explaining it */
+const NAMES_SYNTAX =
+  /\b(?:(?:merge|liquid|smart|personali[sz]ation|template|dynamic)[\s-]+(?:tags?|fields?|variables?|syntax)|placeholders?|shortcodes?|handlebars|mustache|jinja2?|liquid)\b/i;
+/** "e.g.", "for example": what follows in the same text is shown, not left over */
+const GIVES_EXAMPLE = /\be\.\s?g\.|\bfor (?:example|instance)\b|\bexamples?:/i;
+
+/**
+ * Whether template syntax in a piece of text is there for the reader: a
+ * product page that shows what a merge tag looks like. Such text says so in
+ * words outside the braces, and an example says so before them.
+ */
+function isShown(chunk: string, template: string): boolean {
+  if (template === '[object Object]') return false;
+  const before = chunk.slice(0, chunk.indexOf(template));
+  return NAMES_SYNTAX.test(chunk.replace(/\{\{.*?\}\}|\{%.*?%\}|<%.*?%>/gs, ' ')) || GIVES_EXAMPLE.test(before);
+}
+
 const SAMPLE_LIMIT = 3;
 
 /**
@@ -27,10 +44,12 @@ export const placeholderTextRule = defineRule({
   run: (context: AuditContext) => {
     const templates: string[] = [];
     const notes: string[] = [];
+    const examples: string[] = [];
 
     for (const chunk of collectVisibleText(context.$)) {
       const template = TEMPLATE.map((pattern) => chunk.match(pattern)?.[0]).find(Boolean);
-      if (template && templates.length < SAMPLE_LIMIT) templates.push(template);
+      const list = template && isShown(chunk, template) ? examples : templates;
+      if (template && list.length < SAMPLE_LIMIT) list.push(template);
       const note = chunk.match(NOTE)?.[0];
       if (note && notes.length < SAMPLE_LIMIT) notes.push(chunk.replace(/\s+/g, ' ').trim().slice(0, 80));
     }
@@ -60,9 +79,12 @@ export const placeholderTextRule = defineRule({
       );
     }
 
-    return pass('content-placeholder-text', 'No template leftovers or author notes in visible text', {
-      templates: [],
-      notes: [],
-    });
+    return pass(
+      'content-placeholder-text',
+      examples.length > 0
+        ? `No template leftovers in visible text; the page shows template syntax as an example: ${examples.join('; ')}`
+        : 'No template leftovers or author notes in visible text',
+      { templates: [], notes: [], ...(examples.length > 0 && { examples }) }
+    );
   },
 });

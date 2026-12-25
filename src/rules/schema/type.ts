@@ -1,5 +1,5 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
+import { countedUnder, defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
 
 /**
  * Common schema.org types that are SEO-relevant
@@ -134,6 +134,17 @@ export const structuredDataTypeRule = defineRule({
           parseErrors,
         }
       );
+    }
+
+    // What does not parse has no type to read, and that is schema-valid's finding
+    if (parseErrors > 0 && scriptsWithoutType === 0) {
+      return countedUnder('schema-type', 'schema-valid', `${parseErrors} of ${jsonLdScripts.length} JSON-LD script(s) could not be parsed`, {
+        totalScripts: jsonLdScripts.length,
+        scriptsWithType,
+        scriptsWithoutType,
+        parseErrors,
+        types: uniqueTypes,
+      });
     }
 
     if (scriptsWithType === 0 && parseErrors > 0) {

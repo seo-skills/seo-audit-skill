@@ -50,12 +50,29 @@ interface FieldValidation {
   presentFields: string[];
 }
 
+/** A nested node that only names a thing described elsewhere: `{"@type": "SoftwareApplication", "name": "X", "url": "…"}` */
+const REFERENCE_FIELDS = new Set(['name', 'url', 'sameAs', 'logo', 'image']);
+
 /**
- * Extracts all items with @type from JSON-LD (handles @graph)
+ * Whether a nested node has nothing to require: it only points at its thing,
+ * or it is a person, whose name the author and publisher rules read
  */
-function extractTypedItems(data: unknown): Array<{ type: string; fields: string[] }> {
+function isReference(node: Record<string, unknown>): boolean {
+  return (
+    [node['@type']].flat().includes('Person') ||
+    Object.keys(node).every((field) => field.startsWith('@') || REFERENCE_FIELDS.has(field))
+  );
+}
+
+/** What these hold is the subject of a review or a listing, which its own page describes */
+const REFERENCING_KEYS = new Set(['itemReviewed', 'mentions', 'isPartOf', 'hasPart', 'isRelatedTo', 'isSimilarTo']);
+
+/**
+ * Extracts all items with @type from JSON-LD (handles @graph and nested nodes)
+ */
+function extractTypedItems(data: unknown, nested = false): Array<{ type: string; fields: string[] }> {
   // A top-level array lists its nodes the way @graph does
-  if (Array.isArray(data)) return data.flatMap((item) => extractTypedItems(item));
+  if (Array.isArray(data)) return data.flatMap((item) => extractTypedItems(item, nested));
 
   const items: Array<{ type: string; fields: string[] }> = [];
 
@@ -66,7 +83,7 @@ function extractTypedItems(data: unknown): Array<{ type: string; fields: string[
   const obj = data as Record<string, unknown>;
 
   // Check direct @type
-  if (obj['@type']) {
+  if (obj['@type'] && !(nested && isReference(obj))) {
     const types = Array.isArray(obj['@type'])
       ? (obj['@type'] as string[])
       : [obj['@type'] as string];
@@ -76,6 +93,10 @@ function extractTypedItems(data: unknown): Array<{ type: string; fields: string[
     for (const type of types) {
       items.push({ type, fields });
     }
+  }
+
+  for (const [key, value] of Object.entries(obj)) {
+    if (!key.startsWith('@') && !REFERENCING_KEYS.has(key)) items.push(...extractTypedItems(value, true));
   }
 
   // Check @graph array

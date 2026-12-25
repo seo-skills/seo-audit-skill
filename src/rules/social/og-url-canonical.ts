@@ -1,8 +1,8 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
+import { countedUnder, defineRule, pass, fail, notMeasured } from '../define-rule.js';
 import { findOgTag } from './open-graph.js';
 import { headTags$ } from '../htmlval/head-source.js';
-import { baseUrlOf } from '../../crawler/url-filter.js';
+import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
 
 /**
  * Normalize URL for comparison
@@ -101,6 +101,22 @@ export const ogUrlCanonicalRule = defineRule({
           canonical,
           match: true,
         }
+      );
+    }
+
+    // Same address, other scheme: the canonical is the wrong one of the two
+    const page = finalUrlOf(context);
+    const scheme = (address: string) => address.split(':')[0].toLowerCase();
+    if (
+      normalizedOgUrl.replace(/^https?:/, '') === normalizedCanonical.replace(/^https?:/, '') &&
+      scheme(canonical) !== scheme(page) &&
+      scheme(ogUrl) === scheme(page)
+    ) {
+      return countedUnder(
+        'social-og-url-canonical',
+        'core-canonical-http-mismatch',
+        `og:url (${ogUrl}) and the canonical (${canonical}) differ only in http and https`,
+        { hasOgUrl: true, hasCanonical: true, ogUrl, canonical, match: false }
       );
     }
 

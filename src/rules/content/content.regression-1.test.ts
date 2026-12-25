@@ -107,7 +107,9 @@ describe('content-mime-type and <meta charset> (ISSUE-012)', () => {
     expect((await mimeTypeRule.run(createTestContext(html, { headers }))).status).toBe('warn');
   });
 
-  it('still warns when no charset is declared anywhere', async () => {
-    expect((await mimeTypeRule.run(createTestContext(page(''), { headers }))).status).toBe('warn');
+  it('leaves a page with no charset anywhere to htmlval-missing-charset, and still warns on a late <meta>', async () => {
+    expect((await mimeTypeRule.run(createTestContext(page(''), { headers }))).details?.countedUnder).toBe('htmlval-missing-charset');
+    const late = page(`<style>${' '.repeat(2000)}</style><meta charset="utf-8">`);
+    expect((await mimeTypeRule.run(createTestContext(late, { headers }))).status).toBe('warn');
   });
 });

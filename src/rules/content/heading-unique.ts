@@ -1,5 +1,5 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn } from '../define-rule.js';
+import { countedUnder, defineRule, pass, warn } from '../define-rule.js';
 
 interface DuplicateInfo {
   text: string;
@@ -55,6 +55,13 @@ export const contentUniqueRule = defineRule({
     });
 
     if (duplicates.length > 0) {
+      if (duplicates.every((d) => d.levels.every((level) => level === 1))) {
+        return countedUnder('content-heading-unique', 'core-h1-single', 'The page repeats its H1', {
+          uniqueHeadings: headingTexts.size,
+          duplicateCount: duplicates.length,
+          duplicates,
+        });
+      }
       const totalDuplicates = duplicates.reduce((sum, d) => sum + d.count, 0);
       return warn(
         'content-heading-unique',

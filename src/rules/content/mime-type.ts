@@ -1,5 +1,5 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn, fail } from '../define-rule.js';
+import { countedUnder, defineRule, pass, warn, fail } from '../define-rule.js';
 
 /**
  * Rule: Validate Content-Type header
@@ -68,6 +68,16 @@ export const mimeTypeRule = defineRule({
     const metaCharset = headerCharset ? undefined : prescanMetaCharset(html);
     const charset = headerCharset ?? metaCharset;
     const charsetSource = headerCharset ? 'header' : metaCharset ? 'meta' : null;
+
+    // A <meta> past the first 1,024 bytes is late, and this rule's finding; with
+    // no declaration anywhere, htmlval-missing-charset has already failed the page
+    if (!charset && context.$('meta[charset], meta[http-equiv="content-type" i][content*="charset" i]').length === 0) {
+      return countedUnder('content-mime-type', 'htmlval-missing-charset', 'No charset is declared in the Content-Type header or the HTML', {
+        header: contentType,
+        mimeType,
+        charset: null,
+      });
+    }
 
     if (!charset) {
       return warn('content-mime-type', 'Content-Type header missing charset specification', {

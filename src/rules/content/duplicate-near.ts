@@ -97,6 +97,15 @@ export const duplicateNearRule = defineRule({
       thresholds: { duplicate: failAbove, similar: warnAbove },
     };
 
+    // Two language versions with the same text: one of them was not translated
+    const language = (lang?: string) => lang?.trim().toLowerCase().split(/[-_]/)[0] || undefined;
+    const own = language(self.lang);
+    const other = highest && language(site.pages!.get(highest.url)?.lang);
+    const untranslated =
+      own && other && own !== other
+        ? `This page says it is in "${own}" and the other in "${other}", yet they share most of their text: translate the one that is not in its language. If both are meant to read the same, link them with hreflang or a canonical.`
+        : undefined;
+
     if (highest && highest.similarity > failAbove) {
       return fail(
         'content-duplicate-near',
@@ -105,6 +114,7 @@ export const duplicateNearRule = defineRule({
           ...details,
           impact: 'Near-duplicate pages compete for the same queries, and a search engine may rank a different one than you intend',
           recommendation:
+            untranslated ??
             'Consolidate similar pages, differentiate their content significantly, or use canonical tags to indicate the preferred version.',
         }
       );
@@ -118,6 +128,7 @@ export const duplicateNearRule = defineRule({
           ...details,
           impact: 'Highly similar content may compete with itself in search rankings',
           recommendation:
+            untranslated ??
             'Review both pages and differentiate their content, titles, and meta descriptions to target different search intents.',
         }
       );

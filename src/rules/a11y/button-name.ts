@@ -44,7 +44,7 @@ export function namedByChild($: CheerioAPI, el: Element): boolean {
   return $(el)
     .find('img[alt], [aria-label]')
     .toArray()
-    .some((child) => $(child).closest('[aria-hidden="true"]').length === 0 && !!($(child).attr('aria-label') || $(child).attr('alt'))?.trim());
+    .some((child) => $(child).closest('[aria-hidden="true"]').length === 0 && visibleText($(child).attr('aria-label') || $(child).attr('alt')) !== '');
 }
 
 /**

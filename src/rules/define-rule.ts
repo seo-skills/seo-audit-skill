@@ -135,6 +135,23 @@ export function notMeasured(
 }
 
 /**
+ * A defect this rule sees and another one already scores. One fault costs once:
+ * the other rule carries the finding, and this one says where to look.
+ *
+ * @param ruleId - The rule reporting
+ * @param scoredBy - The rule that scores the same defect on this page
+ * @param finding - What was found, without a full stop
+ */
+export function countedUnder(
+  ruleId: string,
+  scoredBy: string,
+  finding: string,
+  details?: Record<string, unknown>
+): RuleResult {
+  return notMeasured(ruleId, `${finding} (counted under ${scoredBy})`, { ...details, countedUnder: scoredBy }, 'not-applicable');
+}
+
+/**
  * Whether a result came from a check that could not take a reading.
  *
  * Three encodings exist and all three must read correctly, because stored

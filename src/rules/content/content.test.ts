@@ -432,12 +432,12 @@ describe('Content Rules', () => {
       expect(result.status).toBe('pass');
     });
 
-    it('should warn for missing charset', async () => {
+    it('should leave a missing charset to htmlval-missing-charset', async () => {
       const html = '<html><body></body></html>';
       const headers = { 'content-type': 'text/html' };
       const context = createContext(html, headers);
       const result = await mimeTypeRule.run(context);
-      expect(result.status).toBe('warn');
+      expect(result.status).toBe('not-measured');
     });
 
     it('should warn for non-utf-8 charset', async () => {

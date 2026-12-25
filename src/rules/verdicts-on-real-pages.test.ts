@@ -258,6 +258,33 @@ describe('verdict by the crawl', () => {
     expect((await judge('content-thin-vs-site', contexts, 'https://example.com/short')).status).toBe('warn');
   });
 
+  it('content-thin-vs-site holds a page to its own section, and no index or form to the articles', async () => {
+    const html = (title: string, words: number, type = 'Article') =>
+      titled(title, `<script type="application/ld+json">{"@type":"${type}"}</script><main>${'word '.repeat(words)}</main>`);
+    const at = (path: string, words: number, type?: string) => ({ url: HOME + path, html: html(path, words, type) });
+    const { contexts } = await createTestSite([
+      ...['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((p) => at(`blog/${p}`, 3000)),
+      ...['a', 'b', 'c', 'd'].map((p) => at(`help/${p}`, 400)),
+      at('help/stub', 60),
+      at('help', 60),
+      at('blog/stub', 400),
+      at('contact', 60),
+      at('blog-category/news', 60),
+    ]);
+    const verdict = async (path: string) => (await judge('content-thin-vs-site', contexts, HOME + path)).status;
+    for (const path of ['help/a', 'help', 'contact', 'blog-category/news']) expect([path, await verdict(path)]).toEqual([path, 'pass']);
+    for (const path of ['help/stub', 'blog/stub']) expect([path, await verdict(path)]).toEqual([path, 'warn']);
+  });
+
+  it('content-duplicate-near says which version was not translated', async () => {
+    const text = Array.from({ length: 300 }, (_, i) => `kelime${i}`).join(' ');
+    const page = (lang: string) => `<html lang="${lang}"><head><title>${lang}</title></head><body><main>${text}</main></body></html>`;
+    const { contexts } = await createTestSite([{ url: HOME, html: page('en') }, { url: HOME + 'de', html: page('de') }]);
+    const result = await judge('content-duplicate-near', contexts, HOME + 'de');
+    expect(result.status).toBe('fail');
+    expect(result.details?.recommendation).toContain('in "de" and the other in "en"');
+  });
+
   it('links-chrome-inbound expects a homepage to be linked from the header', async () => {
     const { site, contexts } = await createTestSite([{ url: HOME, html: '' }, { url: 'https://example.com/de', html: '' }, { url: 'https://example.com/a', html: '' }]);
     const edge = { source: HOME, anchorText: 'Go', nofollow: false, chrome: true };

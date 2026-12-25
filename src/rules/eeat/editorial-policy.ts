@@ -57,6 +57,19 @@ const EDITORIAL_SIGNALS = {
   ],
 };
 
+/** Sections of a site that explain its product. Their pages may be marked up as articles; no reader asks who edits them */
+const PRODUCT_SECTION = /^(?:integrations?|help(?:-cent(?:er|re))?|support|docs|documentation|features?|products?|solutions)$/i;
+
+/** Whether the first folder of a URL, after any language code, is a product section */
+function isInProductSection(url: string): boolean {
+  try {
+    const [first = '', second = ''] = new URL(url).pathname.split('/').filter(Boolean);
+    return PRODUCT_SECTION.test(/^[a-z]{2}(?:[-_][a-z]{2,4})?$/i.test(first) ? second : first);
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Looks for a published editorial policy or content guidelines page
  *
@@ -145,7 +158,8 @@ export const editorialPolicyRule = defineRule({
 
     // Only an article has editorial standards to point to; a class name with
     // "blog" or "article" in it is on most marketing pages
-    const isContentSite = isArticlePage($, finalUrlOf(context));
+    const url = finalUrlOf(context);
+    const isContentSite = isArticlePage($, url) && !isInProductSection(url);
 
     if (foundLinks.length > 0) {
       return {

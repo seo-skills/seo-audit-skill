@@ -1,4 +1,5 @@
 import { namedByChild } from './button-name.js';
+import { visibleText } from './visible-text.js';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
 import type { CheerioAPI } from 'cheerio';
@@ -38,13 +39,12 @@ function hasAccessibleName($: CheerioAPI, el: Element): boolean {
   const $el = $(el);
 
   // Check for visible text content
-  const textContent = $el.text().trim();
-  if (textContent.length > 0) {
+  if (visibleText($el.text())) {
     return true;
   }
 
   // Check for title attribute
-  if ($el.attr('title')?.trim()) {
+  if (visibleText($el.attr('title'))) {
     return true;
   }
 
@@ -59,14 +59,14 @@ function hasAccessibleName($: CheerioAPI, el: Element): boolean {
   const id = $el.attr('id');
   if (id) {
     const label = $(`label[for="${id}"]`);
-    if (label.length > 0 && label.text().trim()) {
+    if (label.length > 0 && visibleText(label.text())) {
       return true;
     }
   }
 
   // Check for wrapping label
   const parentLabel = $el.closest('label');
-  if (parentLabel.length > 0 && parentLabel.text().trim()) {
+  if (parentLabel.length > 0 && visibleText(parentLabel.text())) {
     return true;
   }
 

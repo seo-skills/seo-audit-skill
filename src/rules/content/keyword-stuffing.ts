@@ -51,6 +51,9 @@ const DATE_LINE = new RegExp(
   'gi'
 );
 
+/** "52 min", "12 min read": the length a list prints under each video or post */
+const DURATION = /\b\d+\s*(?:-\s*)?(?:min(?:ute)?s?|sec(?:ond)?s?|hrs?|hours?)\b(?:\s+(?:read|watch))?/gi;
+
 interface OverusedWord {
   word: string;
   count: number;
@@ -78,11 +81,10 @@ export const keywordStuffingRule = defineRule({
 
     // Main content without URLs, whose domains tokenize into fragments like
     // "com"; without tables, where every ticked cell repeats "Included"; and
-    // without the date line a listing prints under each post
-    const mainContent = stripUrls(bodyTextWithout($, `${NON_CONTENT_SELECTOR}, table, [role="table"], time`)).replace(
-      DATE_LINE,
-      ' '
-    );
+    // without the date and length a listing prints under each post
+    const mainContent = stripUrls(bodyTextWithout($, `${NON_CONTENT_SELECTOR}, table, [role="table"], time`))
+      .replace(DATE_LINE, ' ')
+      .replace(DURATION, ' ');
     const allWords = tokenize(mainContent);
 
     // The stopword list and the density thresholds are English: on another

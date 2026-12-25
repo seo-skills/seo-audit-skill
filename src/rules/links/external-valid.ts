@@ -1,5 +1,6 @@
 import type { AuditContext, RuleOptionValues } from '../../types.js';
-import { defineRule, pass, warn, notMeasured, readRuleOptions } from '../define-rule.js';
+import { countedUnder, defineRule, pass, warn, notMeasured, readRuleOptions } from '../define-rule.js';
+import { isLocalUrl } from './localhost.js';
 import { urlServiceFor } from '../../net/url-service.js';
 import {
   SINGLE_PAGE_BUDGET_MS,
@@ -99,6 +100,10 @@ export const externalValidRule = defineRule({
 
     if (verified === 0) {
       return notMeasured(ID, `No external link could be verified${suffix}`, details, 'could-not-verify');
+    }
+
+    if (broken.length > 0 && broken.every((link) => isLocalUrl(link.href))) {
+      return countedUnder(ID, 'links-localhost', `Found ${broken.length} link(s) to a development address that does not answer${suffix}`, details);
     }
 
     if (broken.length > 0) {

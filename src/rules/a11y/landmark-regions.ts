@@ -1,5 +1,5 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn } from '../define-rule.js';
+import { countedUnder, defineRule, pass, warn } from '../define-rule.js';
 
 interface LandmarkInfo {
   /** Landmark type */
@@ -124,6 +124,17 @@ export const landmarkRegionsRule = defineRule({
         landmarks,
         recommendation: 'Consider adding role="search" to search forms',
       });
+    }
+
+    // The number of <main> elements is a11y-main-landmark's; it alone costs nothing here
+    const mainOnly = [...missing, ...warnings].every((problem) => /^(?:main$|Multiple <main>)/.test(problem));
+    if (mainOnly) {
+      return countedUnder(
+        'a11y-landmark-regions',
+        'a11y-main-landmark',
+        missing.length > 0 ? 'Missing essential landmark: <main>' : 'More than one <main> landmark',
+        { missing, landmarks, warnings }
+      );
     }
 
     if (missing.includes('main')) {

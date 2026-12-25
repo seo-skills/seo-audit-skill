@@ -1,11 +1,68 @@
-import type { AuditContext } from '../../types.js';
+import type { AuditContext, SiteContext } from '../../types.js';
 import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { countWords, extractMainContent } from './utils/text-extractor.js';
-import { isHomepageUrl, pageKindFrom, type PageKind } from './page-kind.js';
+import { isHomepageUrl, isListingUrl, pageKindFrom, type PageKind } from './page-kind.js';
 
 /** Below this many siblings of the same kind, a median is noise. */
 const MIN_SAMPLE = 4;
+
+/** This many crawled pages directly under a page's address make it their index */
+const MIN_CHILDREN = 3;
+
+/** Contact, demo, sign-in and legal pages are as long as their form or their law needs */
+const FORM_OR_LEGAL =
+  /^(?:contact(?:-us)?|contacto|contato|contatti|kontakt|iletisim|log-?in|sign-?(?:in|up)|register|terms|privacy|legal|cookies?|gdpr|imprint|impressum)(?:-|$)|(?:^|-)(?:demo|policy)(?:-|$)/i;
+
+/** The folders of a URL, without a leading language code */
+function foldersOf(url: string): string[] {
+  try {
+    const folders = new URL(url).pathname.toLowerCase().split('/').filter(Boolean);
+    return /^[a-z]{2}(?:[-_][a-z]{2,4})?$/.test(folders[0] ?? '') ? folders.slice(1) : folders;
+  } catch {
+    return [];
+  }
+}
+
+/** The first folder a page sits in, or null for a page at the top level */
+function sectionOf(url: string): string | null {
+  const folders = foldersOf(url);
+  return folders.length > 1 ? folders[0] : null;
+}
+
+interface SiteLengths {
+  /** Word counts by kind, and by kind and section */
+  samples: Map<string, number[]>;
+  /** Crawled pages directly under each address */
+  children: Map<string, number>;
+}
+
+/** Grouped once per crawl: every page asks */
+const lengthsCache = new WeakMap<NonNullable<SiteContext['pages']>, SiteLengths>();
+
+function parentOf(url: string): string {
+  return url.replace(/[?#].*$/, '').replace(/\/+$/, '').replace(/\/[^/]*$/, '');
+}
+
+function lengthsOf(pages: NonNullable<SiteContext['pages']>): SiteLengths {
+  const cached = lengthsCache.get(pages);
+  if (cached) return cached;
+  const lengths: SiteLengths = { samples: new Map(), children: new Map() };
+  for (const [url, info] of pages) {
+    const parent = parentOf(url);
+    lengths.children.set(parent, (lengths.children.get(parent) ?? 0) + 1);
+    if (typeof info.wordCount !== 'number') continue;
+    const kind = info.pageKind ?? 'other';
+    const section = sectionOf(url);
+    for (const key of section === null ? [kind] : [kind, `${kind} ${section}`]) {
+      const sample = lengths.samples.get(key);
+      if (sample) sample.push(info.wordCount);
+      else lengths.samples.set(key, [info.wordCount]);
+    }
+  }
+  lengthsCache.set(pages, lengths);
+  return lengths;
+}
 
 /** A page this far under its kind's median is the outlier. */
 const OUTLIER_RATIO = 0.5;
@@ -21,7 +78,10 @@ function median(values: number[]): number {
  *
  * A 200-word product page is normal when the other product pages are that
  * length. The same count on an article site whose articles run to 1,200
- * words is the outlier. The absolute word-count rule still applies on its own.
+ * words is the outlier. A page is held to its own section where the crawl read
+ * enough of it: a help article is not a short blog post, and a customer story
+ * is not a guide. Indexes, contact and demo pages and legal texts are not
+ * compared. The absolute word-count rule still applies on its own.
  */
 export const thinVsSiteRule = defineRule({
   id: 'content-thin-vs-site',
@@ -43,11 +103,12 @@ export const thinVsSiteRule = defineRule({
     const kind: PageKind = own?.pageKind ?? pageKindFrom([], context.url);
     const words = own?.wordCount ?? countWords(extractMainContent(context.$));
 
-    const sample: number[] = [];
-    for (const info of pages.values()) {
-      if ((info.pageKind ?? 'other') !== kind) continue;
-      if (typeof info.wordCount === 'number') sample.push(info.wordCount);
-    }
+    const { samples, children } = lengthsOf(pages);
+    const section = sectionOf(key);
+    const inSection = section === null ? [] : (samples.get(`${kind} ${section}`) ?? []);
+    const bySection = inSection.length >= MIN_SAMPLE;
+    const sample = bySection ? inSection : (samples.get(kind) ?? []);
+    const group = bySection ? `/${section}/ ${kind}` : kind;
 
     if (sample.length < MIN_SAMPLE) {
       return pass('content-thin-vs-site', `Fewer than ${MIN_SAMPLE} ${kind} pages to compare`, {
@@ -62,10 +123,19 @@ export const thinVsSiteRule = defineRule({
       return pass('content-thin-vs-site', 'The homepage is not compared with the other pages', { kind, words });
     }
 
+    const finalUrl = finalUrlOf(context);
+    if (isListingUrl(finalUrl) || (children.get(key.replace(/[?#].*$/, '').replace(/\/+$/, '')) ?? 0) >= MIN_CHILDREN) {
+      return pass('content-thin-vs-site', 'A page that lists other pages is not compared with them', { kind, words });
+    }
+    if (foldersOf(finalUrl).some((folder) => FORM_OR_LEGAL.test(folder))) {
+      return pass('content-thin-vs-site', 'A contact, demo, sign-in or legal page is not compared with the other pages', { kind, words });
+    }
+
     const typical = median(sample);
     if (words >= typical * OUTLIER_RATIO) {
-      return pass('content-thin-vs-site', `${words} words is within the ${kind} median of ${Math.round(typical)}`, {
+      return pass('content-thin-vs-site', `${words} words is within the ${group} median of ${Math.round(typical)}`, {
         kind,
+        ...(bySection && { section }),
         words,
         median: typical,
       });
@@ -73,12 +143,13 @@ export const thinVsSiteRule = defineRule({
 
     return warn(
       'content-thin-vs-site',
-      `${words} words is under half the ${kind} median of ${Math.round(typical)}`,
+      `${words} words is under half the ${group} median of ${Math.round(typical)}`,
       {
         kind,
+        ...(bySection && { section }),
         words,
         median: typical,
-        recommendation: `Bring this ${kind} page toward the length of the other ${kind} pages, about ${Math.round(typical)} words.`,
+        recommendation: `Bring this ${kind} page toward the length of the other ${group} pages, about ${Math.round(typical)} words.`,
       }
     );
   },

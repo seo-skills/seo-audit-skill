@@ -145,6 +145,24 @@ describe('what is a change, and not noise', () => {
     expect(Object.keys(diff.noise.kinds)).toEqual([kind]);
   });
 
+  it('knows the hashed names bundlers write, whatever letters the hash falls on', () => {
+    // Digits only, a word's shape, all letters: each was once taken for a change
+    const pairs = [
+      ['/_next/static/chunks/main-6142336445.js', '/_next/static/chunks/main-5a79385877.js'],
+      ['/_next/static/chunks/7d0-1a2b3c4d5e6f7a8b.js', '/_next/static/chunks/7d0-9f8e7d6c5b4a3f2e.js'],
+      ['/_next/static/chunks/0wqvz2~gzszws.js', '/_next/static/chunks/wqvz_~gzszws~.js'],
+      ['/assets/user-menu-TuerXxSc.js', '/assets/user-menu-BkX3-9_z.js'],
+      ['/_nuxt/RfhmOqFs.js', '/_nuxt/DlAUqK2U.js'],
+      ['/_nuxt/entry.czgJirii.css', '/_nuxt/entry.D-_3kLm0.css'],
+    ];
+    for (const pair of pairs) {
+      const [before, after] = pair.map((src) => `<script src="${src}"></script>`);
+      expect([pair, differs(before!, after!)]).toEqual([pair, false]);
+    }
+    expect(differs('<script src="/assets/carousel.js">', '<script src="/assets/lightbox.js">')).toBe(true);
+    expect(differs('<script src="/js/user-menu.js">', '<script src="/js/user-cart.js">')).toBe(true);
+  });
+
   it('knows a hash from a word or a version', () => {
     for (const hash of ['3f9a1c', 'b04e7d19', 'DlAUqK2U', 'BkX3-9_z', '20261225']) expect([hash, isHash(hash)]).toEqual([hash, true]);
     for (const word of ['jquery', 'facade', 'bootstrap5', 'Component', 'analytics', 'min', '2', 'webflow', 'MenuItem']) expect([word, isHash(word)]).toEqual([word, false]);

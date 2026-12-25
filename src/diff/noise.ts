@@ -61,6 +61,28 @@ const URL_EDGE = /[\s"'()<>=,;?#\\|{}[\]]/;
 /** The longest file path looked at, so a page of one endless line stays cheap */
 const LONGEST_PATH = 400;
 
+/**
+ * Folders only bundlers write to. A hash there needs less to be known by:
+ * one in twelve of Vite's reads like a word (`TuerXxSc`).
+ */
+const BUNDLER_FOLDER = /\/(?:_nuxt|assets|_astro|_app\/immutable(?:\/\w+)?)\/$/;
+const VITE_HASH = /^(|.*[-.])((?=.*[A-Z0-9])[A-Za-z0-9_-]{8})$/;
+/** Turbopack names a chunk by its hash alone: `0wqvz2~gzszw.js` */
+const TURBOPACK_FOLDER = /\/_next\/static\/chunks\/$/;
+const TURBOPACK_HASH = /^((?:turbopack-)?)([0-9a-z_.~-]{12,17})$/;
+
+/** The name in a bundler's folder with its hash replaced; undefined when it has none of that form */
+function plainBundled(folder: string, name: string, note: (value: string) => void): string | undefined {
+  const found = BUNDLER_FOLDER.test(folder)
+    ? VITE_HASH.exec(name)
+    : TURBOPACK_FOLDER.test(folder) && !/^(?:main|webpack|framework|polyfills|pages|\d+)-/.test(name)
+      ? TURBOPACK_HASH.exec(name)
+      : null;
+  if (!found) return undefined;
+  note(found[2]!);
+  return `${found[1]}[hash]`;
+}
+
 /** `main.3f9a1c` to `main.[hash]`; the name without its extension */
 function plainName(name: string, note: (value: string) => void): string {
   const swap = (value: string) => {
@@ -68,12 +90,13 @@ function plainName(name: string, note: (value: string) => void): string {
     return '[hash]';
   };
   const parts = name.split('.').map((part) => {
-    if (isHash(part)) return swap(part);
+    // The hash behind a separator first: `main-5a79385877` as a whole looks like one too
     // Vite: name-BkX3-9_z, whose 8 characters may hold the separator
     const tail = part.slice(-8);
     if (part.length > 9 && /[-_]/.test(part.at(-9)!) && isHash(tail)) return part.slice(0, -8) + swap(tail);
     const cut = Math.max(part.lastIndexOf('-'), part.lastIndexOf('_'), part.lastIndexOf('~'));
-    return cut > 0 && isHash(part.slice(cut + 1)) ? part.slice(0, cut + 1) + swap(part.slice(cut + 1)) : part;
+    if (cut > 0 && isHash(part.slice(cut + 1))) return part.slice(0, cut + 1) + swap(part.slice(cut + 1));
+    return isHash(part) ? swap(part) : part;
   });
   const joined = parts.join('.');
   // webpack: 1234-[hash], where the number belongs to the build as well
@@ -101,7 +124,10 @@ function plainAssets(text: string, note: NoiseListener): string {
       const last = segments.length - 1;
       path = segments
         .map((segment, i) => {
-          if (i === last) return plainName(segment, (value) => note('asset-hash', value));
+          if (i === last) {
+            const hash = (value: string) => note('asset-hash', value);
+            return plainBundled(path.slice(0, path.length - segment.length), segment, hash) ?? plainName(segment, hash);
+          }
           if (!(HEX.test(segment) && segment.length >= 7 && isHash(segment))) return segment;
           note('build-id', segment);
           return '[build]';

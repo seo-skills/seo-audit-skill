@@ -332,7 +332,7 @@ export async function runDbHtml(auditId: string, url: string | undefined, option
         json,
         code: 'no-html',
         message: missingHtml(db, auditId, url, document),
-        hint: `List its pages: seomator db html ${auditId}`,
+        ...(db.html.pages(auditId).length > 0 && { hint: `List its pages: seomator db html ${auditId}` }),
         exitCode: 2,
       });
       return;

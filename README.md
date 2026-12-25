@@ -534,7 +534,7 @@ the launch checklist.
 | `core-canonical-outside-head` | No canonical element outside the `<head>` |
 | `core-canonical-attributes` | Canonical elements carry only rel and href attributes |
 | `core-canonical-multiple` | Multiple canonical elements should agree |
-| `core-canonical-external` | Canonical pointing to a different host (worth verifying) |
+| `core-canonical-external` | Canonical left on a local or platform host; any other host is reported |
 | `core-robots-directive-mismatch` | Robots directives in meta tags and X-Robots-Tag header should be consistent |
 | `core-unavailable-after` | A past `unavailable_after` date removes the page from search (advisory) |
 | `core-obsolete-robots-directives` | `noodp` and `noydir` do nothing any more (advisory) |
@@ -568,7 +568,7 @@ the launch checklist.
 | `perf-cls-unsized-image` | When CLS is high, whether an image without dimensions caused the largest shift, needs `--cwv` (advisory) |
 | `perf-response-time` | Time to first byte without a render: 800ms or less passes; over 1800ms fails |
 | `perf-http2` | Site should serve its own static files over HTTP/2 or HTTP/3 (with a render: the protocol each file arrived over) |
-| `perf-page-weight` | HTML document under 100KB passes; over 300KB warns |
+| `perf-page-weight` | HTML document under 100KB compressed passes; over 300KB fails |
 | `perf-js-file-size` | Total inline JavaScript under 50KB passes; over 150KB fails (advisory) |
 | `perf-inline-css-size` | Total inline CSS under 50KB passes; over 100KB fails (advisory) |
 | `perf-video-for-animations` | Use `<video>` instead of animated GIFs |
@@ -903,8 +903,8 @@ the launch checklist.
 | `eeat-physical-address` | Business address present |
 | `eeat-privacy-policy` | Privacy policy link present |
 | `eeat-terms-of-service` | Terms of service link present |
-| `eeat-trust-signals` | Trust badges, reviews, certifications |
-| `eeat-ymyl-detection` | YMYL content detection |
+| `eeat-trust-signals` | Trust badges, reviews, certifications (advisory) |
+| `eeat-ymyl-detection` | YMYL content detection (advisory) |
 | `eeat-geo-meta` | Pages with local-business schema also set a geo meta tag |
 | `eeat-nap-consistency` | One organization name keeps a single phone and address (requires `--crawl`) |
 
@@ -937,7 +937,7 @@ the launch checklist.
 | `redirect-loop` | No circular redirect chains |
 | `redirect-type` | Prefer 301 over 302 for permanent moves |
 | `redirect-broken` | Redirects should not lead to errors |
-| `redirect-resource` | No redirects on CSS/JS/image resources |
+| `redirect-resource` | CSS, JS and images an HTTPS page loads over HTTP, scored by `security-mixed-content` (advisory) |
 | `redirect-case-normalization` | Redirect uppercase URLs to lowercase |
 | `redirect-resource-broken` | Redirected resources should not resolve to 4xx/5xx (requires render) |
 | `redirect-resource-loop` | Resources should not be caught in redirect loops (requires render) |
@@ -977,7 +977,7 @@ the launch checklist.
 | `i18n-hreflang-lang-mismatch` | Page language matches hreflang code |
 | `i18n-hreflang-multiple-methods` | Use single hreflang method |
 | `i18n-hreflang-relative-url` | Hreflang annotations should use absolute URLs |
-| `i18n-hreflang-x-default` | Language annotation targets same URL as x-default (insight) |
+| `i18n-hreflang-x-default` | Language annotation targets same URL as x-default (advisory) |
 | `i18n-hreflang-incoming-invalid` | Incoming hreflang annotations use valid language codes (requires `--crawl`) |
 
 ### HTML Validation (12 rules) - 2% weight
@@ -1007,7 +1007,7 @@ the launch checklist.
 | `geo-llms-txt` | /llms.txt file for AI discovery |
 | `geo-schema-drift` | JSON-LD matches visible content |
 | `geo-content-signals` | Content-Signal in robots.txt is valid and consistent |
-| `geo-noai-signals` | Reports noai and noimageai without penalising them |
+| `geo-noai-signals` | Reports noai and noimageai without penalising them (advisory) |
 | `geo-agents-md` | AGENTS.md exists and is not an HTML fallback |
 | `geo-well-known` | An MCP or agent-card manifest exists under .well-known |
 | `geo-rsl-license` | A robots.txt License URL resolves to a license document |

@@ -69,6 +69,7 @@ export const PAGE_METRICS: readonly PageMetric[] = [
   { name: 'dom_nodes', unit: 'count', label: 'DOM nodes', ruleId: 'perf-dom-size', field: 'totalNodes' },
   { name: 'dom_depth', unit: 'count', label: 'Deepest DOM nesting', ruleId: 'perf-dom-size', field: 'maxDepth' },
   { name: 'dom_max_children', unit: 'count', label: 'Most children under one element', ruleId: 'perf-dom-size', field: 'maxChildren' },
+  { name: 'html_transfer_bytes', unit: 'bytes', label: 'HTML size, compressed', ruleId: 'perf-page-weight', field: 'transferBytes' },
   { name: 'external_scripts', unit: 'count', label: 'External scripts', ruleId: 'perf-page-weight', field: 'externalScripts' },
   { name: 'external_stylesheets', unit: 'count', label: 'External stylesheets', ruleId: 'perf-page-weight', field: 'externalStylesheets' },
   { name: 'inline_js_bytes', unit: 'bytes', label: 'Inline JavaScript', ruleId: 'perf-js-file-size', field: 'totalBytes' },

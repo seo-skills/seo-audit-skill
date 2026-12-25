@@ -604,18 +604,18 @@ describe('Core SEO Rules', () => {
       expect(result.details?.external).toBe(false);
     });
 
-    it('should pass when no canonical tag is declared', async () => {
+    it('should not be measured when no canonical tag is declared', async () => {
       const context = createContext('<html><head></head></html>');
       const result = await canonicalExternalRule.run(context);
-      expect(result.status).toBe('pass');
+      expect(result.status).toBe('not-measured');
       expect(result.details?.found).toBe(false);
     });
 
-    it('should pass when the canonical URL cannot be parsed', async () => {
+    it('should not be measured when the canonical URL cannot be parsed', async () => {
       const html = '<html><head><link rel="canonical" href="http://[bad"></head></html>';
       const context = createContext(html);
       const result = await canonicalExternalRule.run(context);
-      expect(result.status).toBe('pass');
+      expect(result.status).toBe('not-measured');
       expect(result.details?.found).toBe(true);
     });
 

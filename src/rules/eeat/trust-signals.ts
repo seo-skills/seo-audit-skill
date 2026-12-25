@@ -146,6 +146,9 @@ export const trustSignalsRule = defineRule({
   description: 'Looks for reviews, certifications, security badges and press mentions',
   category: 'eeat',
   weight: 6,
+  // It never warns: scored, it would only add points
+  advisory: true,
+  informational: true,
 
   run(context: AuditContext): RuleResult {
     const { $ } = context;

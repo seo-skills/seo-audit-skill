@@ -24,6 +24,8 @@ const PAGE_WITH: Record<string, (value: number) => AuditContext> = {
   ttfb_ms: (ttfb) => cwv({ ttfb }),
   response_ms: (responseTime) => createTestContext('<p>x</p>', { responseTime }),
   size_bytes: (bytes) => createTestContext('a'.repeat(bytes)),
+  html_transfer_bytes: (transferBytes) =>
+    createTestContext('<p>x</p>', { resourceLedger: { totals: { requests: 1, transferBytes, decodedBytes: 1e7 }, byType: {}, document: { url: 'https://example.com/', transferBytes, decodedBytes: 1e7 } } as unknown as AuditContext['resourceLedger'] }),
   inline_js_bytes: (bytes) => sized('script', bytes),
   inline_css_bytes: (bytes) => sized('style', bytes),
   dom_nodes: nodes,

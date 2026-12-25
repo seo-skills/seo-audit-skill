@@ -9,6 +9,9 @@ export const hreflangXDefaultRule = defineRule({
     'Reports when an hreflang language annotation targets the same URL as x-default',
   category: 'i18n',
   weight: 1,
+  // It never warns: scored, it would only add points
+  advisory: true,
+  informational: true,
   run: (context: AuditContext) => {
     const { $ } = context;
 

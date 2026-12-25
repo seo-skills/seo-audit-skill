@@ -433,6 +433,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Turkish names whole; `links-anchor-text`, `a11y-link-text` and
   `a11y-button-name` find a name made only of invisible characters.
 - **`images-alt-quality` finds an alt that is only a number.**
+- **`perf-page-weight` judges the HTML as it is downloaded.** It held the
+  uncompressed size to 100 and 300 KB, which every page of four real sites
+  exceeded. The same limits now apply to the compressed size: what a render
+  received, or the HTML gzipped by the audit. The uncompressed size is still in
+  the message, the details and the stored page data, and `htmlval-size-limit`
+  holds it to the 2 MB Googlebot reads. New page metric: `html_transfer_bytes`.
 - **Every image of a page is checked, not the first 20.** `images-broken`,
   `images-size` and `images-responsive` read one check of the run's images:
   each unique URL is asked once per crawl, HEAD first. The first 20 of a page
@@ -576,6 +582,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Five rules became advisory**: reported, not scored. Two repeat another
   scored rule (`url-http-https-duplicate`, `content-heading-hierarchy`), and three judge a choice no search engine asks for
   (`content-text-html-ratio`, `content-title-same-as-h1`, `schema-entity-id`).
+- **Six rules no longer add points for nothing.** They were scored and could
+  never warn or fail. `core-canonical-external` now finds a canonical left on
+  `localhost`, a private address or another name no search engine reaches
+  (fail), or on the hosting platform's own address (warn), and is not measured
+  without a canonical. `geo-noai-signals`, `eeat-ymyl-detection`,
+  `eeat-trust-signals`, `redirect-resource` and `i18n-hreflang-x-default` only
+  describe a page and became advisory: reported as before, not scored.
 - **Measured on 27 recorded sites against 13.0.** The sites were WordPress,
   Shopify, Next.js and documentation sites, plus Arabic, Japanese and Russian
   sites. Each was crawled to 10 pages and replayed with no network, twice

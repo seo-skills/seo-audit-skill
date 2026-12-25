@@ -4,6 +4,7 @@
  * broken on purpose, so a rule that stopped looking fails this file.
  */
 import { describe, expect, it, vi, afterEach } from 'vitest';
+import { createHash } from 'node:crypto';
 import * as cheerio from 'cheerio';
 import { createAuditContext } from '../crawler/fetcher.js';
 import type { AuditContext, RuleResult } from '../types.js';
@@ -23,6 +24,8 @@ async function run(ruleId: string, html: string, { url = HOME, headers = {}, con
 
 const doc = (body: string, head = '') => `<!doctype html><html lang="en"><head><title>Example page</title>${head}</head><body>${body}</body></html>`;
 const ld = (data: unknown) => doc('<p>Text</p>', `<script type="application/ld+json">${JSON.stringify(data)}</script>`);
+/** This many KB of text that compresses to about three quarters */
+const noise = (kb: number) => Array.from({ length: kb * 16 }, (_, i) => createHash('sha384').update(String(i)).digest('base64')).join('');
 const css = '<link rel="stylesheet" href="/a.css">';
 const words = 'Text long enough to wrap on a phone. '.repeat(6);
 
@@ -55,11 +58,15 @@ const CASES: Case[] = [
   ['perf-lcp-hints', 'an image preloaded at high priority and lazy', doc('<img src="/hero.webp" loading="lazy">', '<link rel="preload" as="image" href="/hero.webp" fetchpriority="high">'), 'fail'],
   ['perf-lcp-hints', 'a second, lazy copy of a preloaded image', doc('<img src="/hero.webp"><img src="/hero.webp" loading="lazy">', '<link rel="preload" as="image" href="/hero.webp" fetchpriority="high">'), 'not-measured'],
   ['perf-lazy-above-fold', 'an image both lazy and high priority', doc('<img src="/hero.webp" loading="lazy" fetchpriority="high">'), 'fail'],
+  ['core-canonical-external', 'a canonical on a sister brand', doc('', '<link rel="canonical" href="https://example.net/a">'), 'pass'],
+  ['core-canonical-external', 'a preview of a site that names its own host', doc('', '<link rel="canonical" href="https://shop.vercel.app/">'), 'pass', { url: 'https://shop-git-main.vercel.app/' }],
+  ['core-canonical-external', 'no canonical to compare', doc(''), 'not-measured'],
   // Rules that pass on every page of the four sites
   ['htmlval-size-limit', 'a document of 1.6 MB', doc(`<p>${'a'.repeat(1.6 * 1024 * 1024)}</p>`), 'warn'],
   ['htmlval-size-limit', 'a document over 2 MB', doc(`<p>${'a'.repeat(2.1 * 1024 * 1024)}</p>`), 'fail'],
-  ['perf-page-weight', 'a document of 260 KB, once htmlval-size-limit too', doc(`<p>${'a'.repeat(260 * 1024)}</p>`), 'warn'],
-  ['perf-page-weight', 'a document of 520 KB, once htmlval-size-limit too', doc(`<p>${'a'.repeat(520 * 1024)}</p>`), 'fail'],
+  ['perf-page-weight', 'a document of 150 KB once compressed', doc(`<p>${noise(200)}</p>`), 'warn'],
+  ['perf-page-weight', 'a document of 370 KB once compressed', doc(`<p>${noise(500)}</p>`), 'fail'],
+  ['perf-page-weight', 'a document of 520 KB that downloads as a few', doc(`<p>${'Words of a page. '.repeat(31_000)}</p>`), 'pass'],
   ['eeat-disclaimers', 'medical advice with no disclaimer', doc(`<h1>Diabetes treatment</h1><p>${'Diabetes symptoms, medication and dosage for patients. '.repeat(4)}</p>`), 'warn'],
   ['eeat-disclaimers', 'a clinic page in everyday words', doc(`<h1>Our clinic</h1><p>${'The doctor and the nurse see patients for treatment. '.repeat(4)}</p>`), 'warn'],
   ['images-alt-quality', 'an alt that is a file name', doc('<img src="/a.jpg" alt="IMG_1234.jpg">'), 'warn'],
@@ -121,6 +128,9 @@ const SILENT: Array<[rule: string, what: string, html: string, extra?: Extra]> =
   ['core-h1-present', 'no H1', doc('<p>Text</p>')],
   ['core-h1-single', 'two H1s', doc('<h1>One</h1><h1>Two</h1>')],
   ['core-canonical-to-homepage', 'an article canonical to the homepage', doc('', `<link rel="canonical" href="${HOME}">`), at('/blog/post')],
+  ['core-canonical-external', 'a canonical left on localhost', doc('', '<link rel="canonical" href="http://localhost:3000/">')],
+  ['core-canonical-external', 'a canonical on a private address', doc('', '<link rel="canonical" href="http://192.168.1.20/">')],
+  ['core-canonical-external', "a canonical on the platform's own address", doc('', '<link rel="canonical" href="https://example-shop.myshopify.com/">')],
   ['core-canonical-http-mismatch', 'an http canonical on an https page', doc('', '<link rel="canonical" href="http://example.com/">')],
   ['technical-url-structure', 'underscores and capitals', doc(''), at('/My_Page_Name')],
   ['technical-server-error', 'a 503 answer', doc(''), { context: { statusCode: 503 } }],
@@ -196,6 +206,14 @@ describe('a rule that stayed silent on real sites still speaks', () => {
   it.each(SILENT)('%s: %s', async (rule, _what, html, extra) => {
     const result = await run(rule, html, extra);
     expect(['warn', 'fail'], `${result.status}: ${result.message}`).toContain(result.status);
+  });
+});
+
+describe('a rule that can only pass', () => {
+  it.each(['geo-noai-signals', 'eeat-ymyl-detection', 'eeat-trust-signals', 'redirect-resource', 'i18n-hreflang-x-default'])('%s is reported and adds no points', (id) => {
+    const rule = getRuleById(id)!;
+    expect(rule).toMatchObject({ advisory: true, informational: true });
+    expect(countsTowardScore({ status: 'pass', weight: rule.weight, advisory: rule.advisory })).toBe(false);
   });
 });
 

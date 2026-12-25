@@ -220,6 +220,7 @@ A page with no row for a metric was not measured on it: the check did not apply,
 |---|---|---|---|
 | `dom_depth` | count | Deepest DOM nesting | `perf-dom-size` |
 | `dom_max_children` | count | Most children under one element | `perf-dom-size` |
+| `html_transfer_bytes` | bytes | HTML size, compressed | `perf-page-weight` |
 | `external_scripts` | count | External scripts | `perf-page-weight` |
 | `external_stylesheets` | count | External stylesheets | `perf-page-weight` |
 | `inline_js_bytes` | bytes | Inline JavaScript | `perf-js-file-size` |

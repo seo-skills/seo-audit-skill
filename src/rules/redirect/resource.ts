@@ -31,6 +31,9 @@ export const resourceRedirectRule = defineRule({
   description: 'Checks that HTTPS pages do not reference HTTP resources that cause redirect chains',
   category: 'redirect',
   weight: 10,
+  // It never warns: scored, it would only add points
+  advisory: true,
+  informational: true,
   run: (context: AuditContext) => {
     const { $ } = context;
     // The protocol the page was served over, after redirects

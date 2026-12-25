@@ -120,7 +120,7 @@ Essential SEO checks for meta tags, canonical URLs, H1 headings, and indexing di
 | `core-canonical-attributes` | Canonical Attributes | 7 | warn/fail | Checks canonical elements carry only `rel` and `href` attributes |
 | `core-canonical-multiple` | Canonical Declared More Than Once | 6 | warn/fail | Detects multiple canonical elements in the HTML and whether they agree |
 | `core-robots-directive-mismatch` | Robots Directive Mismatch | 5 | warn/fail | Checks robots directives in meta tags and the X-Robots-Tag header are consistent |
-| `core-canonical-external` | Canonical on Another Host | 1 | pass only | Reports when the canonical URL points to a different host (insight; legitimate for syndication) |
+| `core-canonical-external` | Canonical on Another Host | 1 | warn/fail | A canonical left on a host no search engine reaches fails, one on the hosting platform's own address warns; any other host is reported (legitimate for syndication) |
 | `core-unavailable-after` | Unavailable-After Date | 10 (advisory) | warn/fail | Checks robots `unavailable_after` dates: a past date removes the page from search results |
 | `core-obsolete-robots-directives` | Obsolete Robots Directives | 2 (advisory) | warn | Flags robots directives no search engine reads any more (`noodp`, `noydir`) |
 | `core-canonical-fragment` | Canonical Without Fragment | 5 (advisory) | warn | Checks that the canonical URL has no `#fragment`, which search engines ignore |
@@ -212,8 +212,8 @@ Essential SEO checks for meta tags, canonical URLs, H1 headings, and indexing di
 - **Fix:** Declare robots directives in one location only and make them agree
 
 #### core-canonical-external
-- **What it checks:** Insight-level: the canonical URL points to a different host. Cross-domain canonicals are the legitimate mechanism for content syndication and consolidating duplicates across owned domains, but the page cedes its ranking signals to the other host. Always passes; the finding travels in the message so the intent can be confirmed
-- **Fix:** No action required; verify the external canonical target is deliberate
+- **What it checks:** A canonical URL on another host. One that no search engine can reach (`localhost`, a private address, a `.local`, `.test` or similar name) fails. The hosting platform's own address of a site served from its domain (`*.myshopify.com`, `*.webflow.io`, `*.vercel.app` and the like) warns. Any other host passes and is named in the message: cross-domain canonicals are the legitimate mechanism for syndication and for consolidating duplicates across owned domains, but the page cedes its ranking signals to the other host. No canonical: not measured
+- **Fix:** Point the canonical at the public address; for another host, verify that it is deliberate
 
 #### core-unavailable-after
 - **What it checks:** `unavailable_after` in a `robots` or `googlebot` meta tag, or in an X-Robots-Tag header that applies to Google. Dates in RFC 822, RFC 850 and ISO 8601 form are read. A date that has passed fails: Google no longer shows the page, the same outcome as noindex. A date within 30 days warns, a date it cannot read warns, a later date passes with the date in the details. Pages without the directive are not measured. Advisory: reported, not scored yet
@@ -270,7 +270,7 @@ Core Web Vitals measurements and static performance optimization hints.
 | `perf-image-encoding` | Efficient Image Encoding | 6 | warn/fail | Per-asset check: images transferred over 100KB (warn) or served in legacy BMP/TIFF formats (fail) (requires render; not measured without --cwv) |
 | `perf-response-time` | Response Time | 7 | warn/fail | Time to first byte of the page without a render: 800ms or less passes, over 1800ms fails; not measured when a render measured it (`cwv-ttfb` scores it then) |
 | `perf-http2` | HTTP/2+ Support | 5 | warn | With `--render`, warns when an origin of the site serves 6 or more of the page's own static files over HTTP/1.1 (the desktop app, which reports no protocol, reads the `alt-svc` header instead). Not measured without a render (reason `not-requested`) |
-| `perf-page-weight` | Page Weight | 8 | warn/fail | Size of the HTML document: over 100KB warns, over 300KB fails |
+| `perf-page-weight` | Page Weight | 8 | warn/fail | Size of the HTML document compressed, as it is downloaded: over 100KB warns, over 300KB fails |
 | `perf-js-file-size` | Inline JS Size | 5 (advisory) | warn/fail | Total inline JavaScript in `<script>` tags without `src`: over 50KB warns, over 150KB fails |
 | `perf-inline-css-size` | Inline CSS Size | 5 (advisory) | warn/fail | Total CSS in `<style>` elements, in bytes: over 50KB warns, over 100KB fails |
 | `perf-video-for-animations` | Video for Animations | 4 | warn | Warns on any GIF image and suggests `<video>`; it cannot tell whether the GIF is animated |
@@ -373,7 +373,7 @@ Core Web Vitals measurements and static performance optimization hints.
 - **Fix:** Enable HTTP/2 or HTTP/3 on the server or CDN that serves the origins named
 
 #### perf-page-weight
-- **Thresholds:** the HTML document alone: over 100KB warns, over 300KB fails. Images, scripts and stylesheets are counted in the details but not weighed.
+- **Thresholds:** the HTML document alone, compressed: over 100KB warns, over 300KB fails. The size is what the render received, or the HTML gzipped by the audit when there was no render. The uncompressed size is reported and not judged: `htmlval-size-limit` holds it to what Googlebot reads, and `perf-dom-size` judges how much there is to parse. A server that sends the HTML uncompressed is `perf-text-compression`'s finding. Images, scripts and stylesheets are counted in the details but not weighed.
 - **Fix:** Move inline scripts, styles and embedded data out of the HTML, or split very long pages
 
 #### perf-video-for-animations
@@ -1424,8 +1424,8 @@ Experience, Expertise, Authority, and Trust signals for content quality.
 | `eeat-physical-address` | Physical Address | 6 | warn | Checks for business address |
 | `eeat-privacy-policy` | Privacy Policy | 8 | warn | Checks for privacy policy link |
 | `eeat-terms-of-service` | Terms of Service | 6 | warn | Checks for ToS link |
-| `eeat-trust-signals` | Trust Signals | 6 | pass only | Lists the trust signals found, such as reviews, certifications and badges; always passes |
-| `eeat-ymyl-detection` | YMYL Detection | 5 | pass only | Detects Your Money or Your Life content and its categories; always passes |
+| `eeat-trust-signals` | Trust Signals | 6 (advisory) | pass only | Lists the trust signals found, such as reviews, certifications and badges; always passes |
+| `eeat-ymyl-detection` | YMYL Detection | 5 (advisory) | pass only | Detects Your Money or Your Life content and its categories; always passes |
 | `eeat-geo-meta` | Geo Meta Tags | 2 | warn | A page with local-business schema also sets a geo meta tag |
 | `eeat-nap-consistency` | NAP Consistency | 4 | warn | One organization name keeps a single phone number and address across the crawl's JSON-LD (requires --crawl) |
 
@@ -1567,7 +1567,7 @@ Validates redirect implementation, types, and common redirect issues.
 | `redirect-loop` | No Redirect Loops | 15 | fail | Detects circular redirect chains |
 | `redirect-type` | Redirect Type | 12 | warn | Warns when a hop in the page's redirect chain is temporary (302, 303, 307) rather than 301 or 308 |
 | `redirect-broken` | No Broken Redirects | 15 | fail | A redirect chain of at least one hop ends in 4xx or 5xx; a page reached without a redirect passes |
-| `redirect-resource` | No HTTP Resource Redirects | 10 | pass | Lists stylesheets, scripts or images an HTTPS page loads from `http://` URLs; they are scored by `security-mixed-content` |
+| `redirect-resource` | No HTTP Resource Redirects | 10 (advisory) | pass | Lists stylesheets, scripts or images an HTTPS page loads from `http://` URLs; they are scored by `security-mixed-content` |
 | `redirect-case-normalization` | URL Case Normalization | 8 | warn | The served URL differs from its canonical only by letter case |
 | `redirect-resource-broken` | No Broken Resource Redirects | 12 | fail | Redirected page resources resolve to a 4xx/5xx status (requires render; not measured without --cwv) |
 | `redirect-resource-loop` | No Resource Redirect Loops | 12 | fail | Page resources caught in a redirect loop and never resolve (requires render; not measured without --cwv) |
@@ -1692,7 +1692,7 @@ Checks language declarations and multi-language hreflang implementation.
 | `i18n-hreflang-lang-mismatch` | Hreflang Lang Mismatch | 8 | warn | Warns when the primary language of `<html lang>` differs from the page's hreflang self-reference code |
 | `i18n-hreflang-multiple-methods` | Hreflang Multiple Methods | 6 | warn | Warns when hreflang is declared in both HTML link tags and the HTTP Link header |
 | `i18n-hreflang-relative-url` | Hreflang Relative URLs | 6 | fail | Hreflang annotations must use absolute URLs, not relative ones |
-| `i18n-hreflang-x-default` | Language Alternate Same as x-default | 1 | pass only | Reports when a language annotation targets the same URL as x-default (insight) |
+| `i18n-hreflang-x-default` | Language Alternate Same as x-default | 1 (advisory) | pass only | Reports when a language annotation targets the same URL as x-default (insight) |
 | `i18n-hreflang-incoming-invalid` | Hreflang to This Page Uses Invalid Codes | 8 | fail | Hreflang annotations from other crawled pages targeting this URL use invalid language/region codes (requires --crawl) |
 | `i18n-hreflang-region` | Hreflang Region Is a Country | 5 (advisory) | warn | The region in an hreflang code is not an assigned ISO 3166-1 country code (`en-UK`, `en-EU`) |
 
@@ -1820,7 +1820,7 @@ Checks for Generative Engine Optimization: semantic HTML, content structure, and
 | `geo-llms-txt` | llms.txt Reference | 15 | warn | Warns when the site serves no `/llms.txt` (asked once per origin) and the page references none |
 | `geo-schema-drift` | Schema Content Drift | 15 | warn/fail | Checks schema markup matches actual content |
 | `geo-content-signals` | Content-Signal Policy | 6 | warn | robots.txt Content-Signal syntax and contradictions with training-crawler blocks |
-| `geo-noai-signals` | AI Opt-Out Directives | 1 | pass only | Reports noai and noimageai without scoring them down |
+| `geo-noai-signals` | AI Opt-Out Directives | 1 (advisory) | pass only | Reports noai and noimageai without scoring them down |
 | `geo-agents-md` | AGENTS.md | 2 | warn | An AGENTS.md file exists and is not an HTML fallback |
 | `geo-well-known` | Well-Known Agent Manifest | 1 | warn | An MCP or agent-card file exists under .well-known |
 | `geo-rsl-license` | Robots License Target | 4 | warn | A robots.txt License URL resolves to a license document |

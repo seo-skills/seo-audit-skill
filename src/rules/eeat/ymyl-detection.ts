@@ -146,6 +146,9 @@ export const ymylDetectionRule = defineRule({
   description: 'Tells whether a page covers YMYL topics such as health, finance, law or safety',
   category: 'eeat',
   weight: 5,
+  // It never warns: scored, it would only add points
+  advisory: true,
+  informational: true,
 
   run(context: AuditContext): RuleResult {
     const { $ } = context;

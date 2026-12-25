@@ -68,7 +68,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'perf-minify-js': 'Minify JavaScript to reduce payload; use terser or esbuild (external scripts are judged only when the run renders, with --render)',
   'perf-response-time': 'Bring time to first byte to 800ms or less: cache pages, serve from a CDN near your visitors, and speed up the backend',
   'perf-http2': 'Enable HTTP/2 or HTTP/3 on your server or CDN for multiplexed requests and header compression; this is read only when the run renders (--render)',
-  'perf-page-weight': 'Reduce total page weight below 3MB; compress images, minify code, lazy-load resources',
+  'perf-page-weight': 'Move inline scripts, styles and embedded data out of the HTML, or split a very long page',
   'perf-js-file-size': 'Split large JavaScript bundles; use code splitting and tree shaking to reduce individual file sizes',
   'perf-video-for-animations': 'Replace large animated GIFs with MP4/WebM video for 80-90% smaller file sizes',
   'perf-asset-cache-policy': 'Set Cache-Control max-age (or an Expires date) of at least 30 days on static assets (CSS, JS, images, fonts, media), a year with immutable for content-hashed URLs; send no-cache for a file that must be checked on every visit',

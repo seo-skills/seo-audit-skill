@@ -1,89 +1,34 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
+import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
 
 /**
- * Required and recommended fields for common schema.org types
- * Based on Google's structured data guidelines
+ * Required and recommended fields of the types that have no rule of their own
+ * (Google Search Central, the structured data page of each feature)
  */
-const TYPE_REQUIRED_FIELDS: Record<
-  string,
-  { required: string[]; recommended: string[] }
-> = {
-  Article: {
-    required: ['headline', 'author', 'datePublished'],
-    recommended: ['image', 'publisher', 'dateModified', 'description'],
-  },
-  NewsArticle: {
-    required: ['headline', 'author', 'datePublished'],
-    recommended: ['image', 'publisher', 'dateModified', 'description'],
-  },
-  BlogPosting: {
-    required: ['headline', 'author', 'datePublished'],
-    recommended: ['image', 'publisher', 'dateModified', 'description'],
-  },
-  Product: {
-    required: ['name'],
-    recommended: ['image', 'description', 'offers', 'aggregateRating', 'brand'],
-  },
-  Organization: {
-    required: ['name'],
-    recommended: ['url', 'logo', 'contactPoint', 'sameAs', 'address'],
-  },
-  LocalBusiness: {
-    required: ['name', 'address'],
-    recommended: ['telephone', 'openingHours', 'priceRange', 'image', 'geo'],
-  },
-  Person: {
-    required: ['name'],
-    recommended: ['image', 'jobTitle', 'sameAs', 'url'],
-  },
-  WebSite: {
-    required: ['name', 'url'],
-    recommended: ['potentialAction', 'publisher'],
-  },
-  WebPage: {
-    required: ['name'],
-    recommended: ['description', 'breadcrumb', 'mainEntity'],
-  },
-  BreadcrumbList: {
-    required: ['itemListElement'],
-    recommended: [],
-  },
-  FAQPage: {
-    required: ['mainEntity'],
-    recommended: [],
-  },
-  HowTo: {
-    required: ['name', 'step'],
-    recommended: ['image', 'totalTime', 'estimatedCost', 'supply', 'tool'],
-  },
+const TYPE_REQUIRED_FIELDS: Record<string, { required: string[]; recommended: string[] }> = {
   Recipe: {
-    required: ['name', 'recipeIngredient', 'recipeInstructions'],
-    recommended: ['image', 'author', 'prepTime', 'cookTime', 'nutrition'],
+    required: ['name', 'image'],
+    recommended: ['recipeIngredient', 'recipeInstructions', 'author', 'prepTime', 'cookTime', 'nutrition'],
   },
   Event: {
     required: ['name', 'startDate', 'location'],
     recommended: ['endDate', 'image', 'description', 'offers', 'performer'],
   },
-  Review: {
-    required: ['itemReviewed', 'reviewRating', 'author'],
-    recommended: ['reviewBody', 'datePublished'],
-  },
-  VideoObject: {
-    required: ['name', 'thumbnailUrl', 'uploadDate'],
-    recommended: ['description', 'contentUrl', 'duration', 'embedUrl'],
-  },
   Course: {
-    required: ['name', 'provider'],
-    recommended: ['description', 'offers'],
+    required: ['name', 'description'],
+    recommended: ['provider'],
   },
   JobPosting: {
     required: ['title', 'description', 'datePosted', 'hiringOrganization'],
     recommended: ['validThrough', 'employmentType', 'jobLocation', 'baseSalary'],
   },
   SoftwareApplication: {
-    required: ['name'],
-    recommended: ['offers', 'aggregateRating', 'operatingSystem', 'applicationCategory'],
+    required: ['name', 'offers'],
+    recommended: ['aggregateRating', 'operatingSystem', 'applicationCategory'],
+  },
+  WebApplication: {
+    required: ['name', 'offers'],
+    recommended: ['aggregateRating', 'operatingSystem', 'applicationCategory'],
   },
 };
 
@@ -137,6 +82,10 @@ function extractTypedItems(data: unknown): Array<{ type: string; fields: string[
 
 /**
  * Rule: Check common required fields based on type
+ *
+ * Covers the types with no rule of their own. Article, Product, Organization,
+ * LocalBusiness, Review, VideoObject, BreadcrumbList, FAQPage and WebSite are
+ * judged by theirs; judging them here too charged a missing field twice.
  */
 export const structuredDataRequiredFieldsRule = defineRule({
   id: 'schema-required-fields',
@@ -212,20 +161,11 @@ export const structuredDataRequiredFieldsRule = defineRule({
     });
 
     if (typesChecked === 0) {
-      if (unknownTypes > 0) {
-        return warn(
-          'schema-required-fields',
-          `Found ${unknownTypes} schema type(s) that are not in the validation list`,
-          {
-            typesChecked: 0,
-            unknownTypes,
-          }
-        );
-      }
-      return warn(
+      return notMeasured(
         'schema-required-fields',
-        'No recognized schema.org types found to validate',
-        { typesChecked: 0 }
+        'No type on the page has required fields that this rule checks; Article, Product, Organization, FAQPage and the other common types have rules of their own',
+        { typesChecked: 0, otherTypes: unknownTypes },
+        'not-applicable'
       );
     }
 
@@ -254,37 +194,17 @@ export const structuredDataRequiredFieldsRule = defineRule({
       );
     }
 
-    if (totalMissingRecommended > 0) {
-      const recommendations = validations
-        .filter((v) => v.missingRecommended.length > 0)
-        .map((v) => `${v.type}: consider adding ${v.missingRecommended.join(', ')}`);
-
-      return warn(
-        'schema-required-fields',
-        `All required fields present, but ${totalMissingRecommended} recommended field(s) missing`,
-        {
-          typesChecked,
-          totalMissingRequired: 0,
-          totalMissingRecommended,
-          recommendations,
-          validations: validations.map((v) => ({
-            type: v.type,
-            missingRequired: v.missingRequired,
-            missingRecommended: v.missingRecommended,
-          })),
-        }
-      );
-    }
-
     return pass(
       'schema-required-fields',
       `All ${typesChecked} schema type(s) have required fields`,
       {
         typesChecked,
         totalMissingRequired: 0,
-        totalMissingRecommended: 0,
+        // Optional by definition, so they are listed and cost nothing
+        totalMissingRecommended,
         validations: validations.map((v) => ({
           type: v.type,
+          missingRecommended: v.missingRecommended,
           presentFields: v.presentFields,
         })),
       }

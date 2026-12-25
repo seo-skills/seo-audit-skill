@@ -1,6 +1,15 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
-import { isAbsoluteId, loadSchemaNodes, NEEDS_ENTITY_CRAWL, NO_SCHEMA_NODES } from './entity-graph.js';
+import { isAbsoluteId, loadSchemaNodes, NEEDS_ENTITY_CRAWL, NO_SCHEMA_NODES, ownSchemaNodes } from './entity-graph.js';
+
+/** What the crawl knows about the page an @id lives on */
+function pageState(context: AuditContext, id: string): 'page' | 'unread' | 'missing' {
+  const site = context.site;
+  if (!site?.pages) return 'missing';
+  const key = site.normalize(id);
+  if (site.pages.has(key)) return id.includes('#') ? 'missing' : 'page';
+  return site.inboundLinksByUrl.has(key) ? 'unread' : 'missing';
+}
 
 /**
  * Rule: Dangling schema @id references
@@ -27,10 +36,25 @@ export const entityDanglingRule = defineRule({
       nodes.flatMap((node) => (node.id && isAbsoluteId(node.id) ? [node.id] : []))
     );
     const missing = new Set<string>();
-    for (const node of nodes) {
+    const unread = new Set<string>();
+    for (const node of ownSchemaNodes(context) ?? nodes) {
       for (const ref of node.refs) {
-        if (isAbsoluteId(ref) && !declared.has(ref)) missing.add(ref);
+        if (!isAbsoluteId(ref) || declared.has(ref)) continue;
+        // A plain page URL (mainEntityOfPage, usually) names that page, and an
+        // @id may be declared on a page this crawl knows of but did not read
+        const state = pageState(context, ref);
+        if (state === 'unread') unread.add(ref);
+        else if (state === 'missing') missing.add(ref);
       }
+    }
+
+    if (missing.size === 0 && unread.size > 0) {
+      return notMeasured(
+        'schema-entity-dangling',
+        `${unread.size} @id reference(s) belong to pages this crawl did not read: ${[...unread].slice(0, 3).join(', ')}`,
+        { unread: [...unread].slice(0, 10) },
+        'could-not-verify'
+      );
     }
 
     if (missing.size === 0) {

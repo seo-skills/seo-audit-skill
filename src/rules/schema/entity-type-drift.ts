@@ -1,6 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
-import { isAbsoluteId, loadSchemaNodes, NEEDS_ENTITY_CRAWL, NO_SCHEMA_NODES } from './entity-graph.js';
+import { isAbsoluteId, loadSchemaNodes, NEEDS_ENTITY_CRAWL, NO_SCHEMA_NODES, declaresId } from './entity-graph.js';
 
 /**
  * Rule: Same @id, different @type
@@ -35,7 +35,7 @@ export const entityTypeDriftRule = defineRule({
     }
 
     const drifts = [...typesById.entries()]
-      .filter(([, types]) => types.size > 1)
+      .filter(([id, types]) => types.size > 1 && declaresId(context, id))
       .map(([id, types]) => `${id}: ${[...types].join(' vs ')}`);
 
     if (drifts.length === 0) {

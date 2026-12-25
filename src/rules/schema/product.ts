@@ -5,7 +5,9 @@ import { findItemsByType, getMissingFields, hasField } from './utils.js';
 const PRODUCT_TYPES = ['Product', 'ProductGroup'];
 const REQUIRED = ['name', 'image'];
 const RECOMMENDED = ['description', 'brand', 'sku', 'gtin', 'aggregateRating', 'review'];
-const OFFER_REQUIRED = ['price', 'priceCurrency', 'availability'];
+// Google Search Central, "Product snippet": availability is recommended
+const OFFER_REQUIRED = ['price', 'priceCurrency'];
+const AGGREGATE_OFFER_REQUIRED = ['lowPrice', 'priceCurrency'];
 
 /**
  * Rule: Product Schema
@@ -31,6 +33,7 @@ export const structuredDataProductRule = defineRule({
 
     const issues: string[] = [];
     const warnings: string[] = [];
+    const missingRecommended = new Set<string>();
 
     for (const product of products) {
       const missing = getMissingFields(product, REQUIRED);
@@ -47,7 +50,11 @@ export const structuredDataProductRule = defineRule({
           if (typeof offer !== 'object' || offer === null) continue;
           const o = offer as Record<string, unknown>;
 
-          for (const field of OFFER_REQUIRED) {
+          // An AggregateOffer gives a range, and its offers carry the rest
+          const required = [o['@type']].flat().includes('AggregateOffer') ? AGGREGATE_OFFER_REQUIRED : OFFER_REQUIRED;
+          for (const field of required) {
+            // A price of 0 is a price, and it may sit in priceSpecification
+            if (o[field] === 0 || (field.startsWith('price') && o.priceSpecification)) continue;
             if (!o[field]) {
               issues.push(`Offer missing ${field}`);
             }
@@ -71,10 +78,7 @@ export const structuredDataProductRule = defineRule({
         issues.push('Product missing offers (required for rich results)');
       }
 
-      const missingRecommended = getMissingFields(product, RECOMMENDED);
-      if (missingRecommended.length > 0) {
-        warnings.push(`consider adding ${missingRecommended.join(', ')}`);
-      }
+      for (const field of getMissingFields(product, RECOMMENDED)) missingRecommended.add(field);
     }
 
     if (issues.length > 0) {
@@ -86,7 +90,7 @@ export const structuredDataProductRule = defineRule({
     }
 
     if (warnings.length > 0) {
-      return warn('schema-product', 'Product schema valid with suggestions', {
+      return warn('schema-product', `Product schema: ${[...new Set(warnings)].join('; ')}`, {
         productCount: products.length,
         warnings,
       });
@@ -94,6 +98,8 @@ export const structuredDataProductRule = defineRule({
 
     return pass('schema-product', `${products.length} Product schema(s) properly configured`, {
       productCount: products.length,
+      // A subscription has no GTIN and a new product no reviews, so none of these is an error
+      ...(missingRecommended.size > 0 && { missingRecommended: [...missingRecommended] }),
     });
   },
 });

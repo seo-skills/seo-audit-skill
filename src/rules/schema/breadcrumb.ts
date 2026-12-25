@@ -1,3 +1,4 @@
+import { isHomepageUrl } from '../content/page-kind.js';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import type { CheerioAPI } from 'cheerio';
@@ -57,7 +58,8 @@ export const structuredDataBreadcrumbRule = defineRule({
     // Check if current URL is homepage: the URL that served the page
     const parsedUrl = new URL(finalUrlOf(context));
     const pathname = parsedUrl.pathname;
-    const isHomepage = pathname === '/' || pathname === '';
+    // The front page of a language (/de) has no parent either
+    const isHomepage = isHomepageUrl(parsedUrl.href);
 
     // Find BreadcrumbList schemas, in every syntax a search engine reads
     const breadcrumbs: FoundBreadcrumb[] = [
@@ -81,6 +83,14 @@ export const structuredDataBreadcrumbRule = defineRule({
           'Homepage - breadcrumb not required',
           { isHomepage: true, breadcrumbsFound: 0 }
         );
+      }
+
+      // A page right under the homepage has one step to show, which the URL gives
+      if (pathname.split('/').filter(Boolean).length < 2) {
+        return pass('schema-breadcrumb', 'Top-level page - breadcrumb not required', {
+          isHomepage: false,
+          breadcrumbsFound: 0,
+        });
       }
 
       return warn(

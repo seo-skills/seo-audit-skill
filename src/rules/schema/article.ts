@@ -9,21 +9,17 @@ const ARTICLE_TYPES = [
   'TechArticle',
   'ScholarlyArticle',
 ];
-const REQUIRED = ['headline', 'author', 'datePublished'];
-const RECOMMENDED = [
-  'image',
-  'publisher',
-  'dateModified',
-  'description',
-  'mainEntityOfPage',
-];
+// Google requires no Article property and recommends these (Google Search
+// Central, "Article structured data"); without a headline there is no article
+const REQUIRED = ['headline'];
+const RECOMMENDED = ['author', 'datePublished', 'dateModified', 'image'];
 
 /**
  * Rule: Validate Article schema structured data
  *
  * Checks for proper implementation of Article-type schemas including:
- * - Required fields: headline, author, datePublished
- * - Recommended fields: image, publisher, dateModified, description, mainEntityOfPage
+ * - Required field: headline
+ * - Recommended fields: author, datePublished, dateModified, image
  * - Author format: should be Person/Organization object, not plain string
  */
 export const structuredDataArticleRule = defineRule({

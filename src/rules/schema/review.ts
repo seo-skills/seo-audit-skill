@@ -1,6 +1,18 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
-import { findItemsByType, hasField } from './utils.js';
+import { extractJsonLdScripts, extractTypedItems, hasField, type TypedItem } from './utils.js';
+
+/** The Review objects that are the `review` of another typed item */
+function nestedReviews(items: TypedItem[]): Set<unknown> {
+  const nested = new Set<unknown>();
+  for (const item of items) {
+    for (const key of ['review', 'reviews']) {
+      const value = item.data[key];
+      for (const review of Array.isArray(value) ? value : [value]) if (review) nested.add(review);
+    }
+  }
+  return nested;
+}
 
 /**
  * Rule: Review Schema
@@ -15,8 +27,9 @@ export const structuredDataReviewRule = defineRule({
   weight: 10,
   run: (context: AuditContext) => {
     const { $ } = context;
-    const reviews = findItemsByType($, 'Review');
-    const aggregateRatings = findItemsByType($, 'AggregateRating');
+    const items = extractJsonLdScripts($).flatMap(extractTypedItems);
+    const reviews = items.filter((item) => item.type === 'Review');
+    const aggregateRatings = items.filter((item) => item.type === 'AggregateRating');
 
     if (reviews.length === 0 && aggregateRatings.length === 0) {
       return pass('schema-review', 'No Review/AggregateRating schema found (not required)', {
@@ -26,10 +39,13 @@ export const structuredDataReviewRule = defineRule({
 
     const issues: string[] = [];
     const warnings: string[] = [];
+    // A review written inside the thing it reviews needs no itemReviewed: the
+    // parent is the item (Google Search Central, "Review snippet")
+    const nested = nestedReviews(items);
 
     // Validate Reviews
     for (const review of reviews) {
-      if (!hasField(review, 'itemReviewed')) {
+      if (!hasField(review, 'itemReviewed') && !nested.has(review.data)) {
         issues.push('Review missing itemReviewed');
       }
       if (!hasField(review, 'author')) {
@@ -52,9 +68,6 @@ export const structuredDataReviewRule = defineRule({
       }
       if (!hasField(agg, 'reviewCount') && !hasField(agg, 'ratingCount')) {
         issues.push('AggregateRating should have reviewCount or ratingCount');
-      }
-      if (!hasField(agg, 'bestRating')) {
-        warnings.push('AggregateRating should specify bestRating (default 5)');
       }
     }
 

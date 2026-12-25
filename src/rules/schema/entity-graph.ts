@@ -28,3 +28,20 @@ export function loadSchemaNodes(context: AuditContext): SchemaNodeSummary[] | nu
 export function isAbsoluteId(value: string): boolean {
   return /^https?:\/\//i.test(value);
 }
+
+/**
+ * The JSON-LD summaries of the page being judged, or null when the crawl has
+ * no record of it. A disagreement between pages is reported on the pages that
+ * take part in it, not on every page of the crawl.
+ */
+export function ownSchemaNodes(context: AuditContext): SchemaNodeSummary[] | null {
+  const site = context.site;
+  const info = site?.pages?.get(site.normalize(context.url));
+  return info ? (info.schemaNodes ?? []) : null;
+}
+
+/** Whether the page being judged declares this @id */
+export function declaresId(context: AuditContext, id: string): boolean {
+  const own = ownSchemaNodes(context);
+  return own === null || own.some((node) => node.id === id);
+}

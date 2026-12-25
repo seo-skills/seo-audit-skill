@@ -37,6 +37,8 @@ export const entityIdRule = defineRule({
     'Checks that Organization, WebSite, Person, and Business entities have an absolute @id',
   category: 'schema',
   weight: 8,
+  // No search engine requires an @id; it helps only a site that links its nodes
+  advisory: true,
   run: (context: AuditContext) => {
     const missing: string[] = [];
     const relative: string[] = [];

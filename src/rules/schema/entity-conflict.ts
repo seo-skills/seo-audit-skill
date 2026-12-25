@@ -1,6 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
-import { isAbsoluteId, loadSchemaNodes, NEEDS_ENTITY_CRAWL, NO_SCHEMA_NODES } from './entity-graph.js';
+import { isAbsoluteId, loadSchemaNodes, NEEDS_ENTITY_CRAWL, NO_SCHEMA_NODES, declaresId } from './entity-graph.js';
 
 /**
  * Rule: Same @id, conflicting fields
@@ -44,10 +44,10 @@ export const entityConflictRule = defineRule({
 
     const conflicts: string[] = [];
     for (const [id, values] of logos) {
-      if (values.size > 1) conflicts.push(`${id} has ${values.size} logos`);
+      if (values.size > 1 && declaresId(context, id)) conflicts.push(`${id} has ${values.size} logos`);
     }
     for (const [id, values] of phones) {
-      if (values.size > 1) conflicts.push(`${id} has ${values.size} phone numbers`);
+      if (values.size > 1 && declaresId(context, id)) conflicts.push(`${id} has ${values.size} phone numbers`);
     }
 
     if (conflicts.length === 0) {

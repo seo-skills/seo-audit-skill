@@ -1,16 +1,19 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
+import { isHomepageUrl } from '../content/page-kind.js';
 import { findItemsByType, getMissingFields, hasField } from './utils.js';
 
 const ORG_TYPES = ['Organization', 'Corporation', 'NGO', 'GovernmentOrganization'];
 const REQUIRED = ['name'];
-const RECOMMENDED = ['url', 'logo', 'sameAs', 'contactPoint', 'address'];
+const RECOMMENDED = ['url', 'logo'];
 
 /**
  * Rule: Organization Schema
  *
  * Validates Organization schema for brand knowledge panel eligibility.
- * Checks for required name and recommended fields like logo and sameAs.
+ * Every Organization needs a name; the homepage's also a url and a logo, which
+ * Google uses for the logo in search results.
  */
 export const structuredDataOrganizationRule = defineRule({
   id: 'schema-organization',
@@ -31,7 +34,8 @@ export const structuredDataOrganizationRule = defineRule({
     const warnings: string[] = [];
 
     for (const org of orgs) {
-      const missing = getMissingFields(org, REQUIRED);
+      // A parent company is often given by its legal name
+      const missing = getMissingFields(org, REQUIRED).filter((field) => field !== 'name' || !hasField(org, 'legalName'));
       if (missing.length > 0) {
         return warn('schema-organization', `Organization missing: ${missing.join(', ')}`, {
           orgCount: orgs.length,
@@ -39,29 +43,19 @@ export const structuredDataOrganizationRule = defineRule({
         });
       }
 
-      // Check logo is proper URL
-      if (hasField(org, 'logo')) {
-        const logo = org.data.logo;
-        if (typeof logo === 'string' && !logo.startsWith('http')) {
-          warnings.push('logo should be absolute URL');
-        }
-      } else {
-        warnings.push('consider adding logo for brand visibility');
-      }
+      const logo = org.data.logo;
+      if (typeof logo === 'string' && !/^https?:\/\//i.test(logo)) warnings.push('logo should be an absolute URL');
+    }
 
-      // Check sameAs for social profiles
-      if (!hasField(org, 'sameAs')) {
-        warnings.push('consider adding sameAs with social media profiles');
-      }
-
-      const missingRecommended = getMissingFields(org, RECOMMENDED);
-      if (missingRecommended.length > 0) {
-        warnings.push(`consider adding ${missingRecommended.join(', ')}`);
-      }
+    // The homepage describes the organisation itself. An article's publisher
+    // or a person's employer only has to be named.
+    if (isHomepageUrl(finalUrlOf(context))) {
+      const missing = RECOMMENDED.filter((field) => !orgs.some((org) => hasField(org, field)));
+      if (missing.length > 0) warnings.push(`the homepage's Organization has no ${missing.join(' or ')}`);
     }
 
     if (warnings.length > 0) {
-      return warn('schema-organization', 'Organization schema valid with suggestions', {
+      return warn('schema-organization', `Organization schema: ${warnings.join('; ')}`, {
         orgCount: orgs.length,
         warnings,
       });

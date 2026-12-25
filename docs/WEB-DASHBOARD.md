@@ -97,12 +97,28 @@ up in **History** and in `seomator compare <domain>`.
 **Verification.** With two audits of the site, the page shows both scores with
 an arrow between them. With only one, it says "Nothing to compare yet".
 
-**Check that the two runs are comparable.** The compare page warns only when the
-audits ran on different engine versions. It does not check whether they were
-measured the same way. `seomator compare <domain>` does: it lists each
-difference, and when one of them can move the score on its own (Core Web Vitals
-on for one audit and off for the other, for example) it says the diff is not
-like-for-like and `--fail-on-regression` does not fail.
+**Check that the two runs are comparable.** When the two audits were scored by
+different scoring models, the compare page says **Different scoring models**
+and names both, for example `MODEL 4 → 5 · ENGINE 8.0.1 → 9.0.0`, and the score
+and category deltas turn grey: a new model moves scores and verdicts without the
+site changing. An audit stored before 7.0.0 (before 5.0.0 for `analyze`) does
+not record its model, so the line reads `MODEL NOT RECORDED → 5`. Otherwise the
+page warns when the audits ran on different engine versions. It does not check the other ways two runs can be measured differently.
+`seomator compare <domain>` does: it lists each difference, and when one of them
+can move the score on its own (Core Web Vitals on for one audit and off for the
+other, for example) it says the diff is not like-for-like and
+`--fail-on-regression` does not fail.
+
+**Read a site's score trend.** In **History**, pick the site in the **Site**
+menu, or follow "← <domain> history" from one of its audits. The chart above
+the list draws its last 20 scores. Where the scoring model
+changed, the line breaks under a dashed rule labelled with both models, and a
+sentence under the chart lists the changes. `seomator compare <domain> --trend`
+prints the same history in the terminal, with a line at each change of model.
+The **Site** menu shows each site's latest score and its change since the audit
+before (`84 ▲4`); when the two audits were scored by different models it says
+so instead (`84 · scoring model changed`), with no ▲ or ▼, and the site's trend
+names the models.
 
 An audit started from the dashboard records its rule filter as an empty list,
 and one from `seomator audit` records `*`. Both mean every rule, and `seomator
@@ -416,7 +432,7 @@ id.
 | `GET` | `/api/audits/:id/export` | `format`: `html` (default), `markdown`, `json`, `llm` | `200` file download |
 | `GET` | `/api/audits/:id/compare` | `against`: an audit id (optional) | `200` [comparison](#comparison) |
 | `GET` | `/api/domains` | | `200` [domain summaries](#domain-summary) |
-| `GET` | `/api/domains/:domain/trend` | `limit` (1 to 100, default 10) | `200` `[{ auditId, score, date, engineVersion }]`, oldest first |
+| `GET` | `/api/domains/:domain/trend` | `limit` (1 to 100, default 10) | `200` `[{ auditId, score, date, engineVersion, scoringVersion }]`, oldest first; `scoringVersion` is null for an audit that does not record its scoring model |
 | `POST` | `/api/runs` | JSON body, see [Run options](#run-options) | `202` `{ runId, run }` with `Location: /api/runs/current` |
 | `GET` | `/api/runs/current` | | `200` `{ run: RunState }`, or `{ run: null }` when nothing is running |
 | `DELETE` | `/api/runs/current` | | `202` `{ cancelled: true }`, or `204` when nothing is running |
@@ -560,16 +576,22 @@ uncapped score and the reason. Audits stored before 8.0 have no `scoreCap`.
 ### Domain summary
 
 `domain`, `auditCount`, `latest` (an audit summary), `scoreDelta`,
-`regressedRules`, `improvedRules` and `sparkline` (up to the last 10 scores,
-oldest first). The three deltas are null for a domain with one audit. Only
+`scoringVersions: { previous, current }` (the scoring model behind each side of
+`scoreDelta`, null for an audit that does not record one), `scoringModelChanged`
+(true when `scoreDelta` crosses a change of scoring model), `regressedRules`,
+`improvedRules` and `sparkline` (up to the last 10 scores, oldest first). The
+three deltas and `scoringVersions` are null for a domain with one audit. Only
 completed audits count.
 
 ### Comparison
 
 `current` and `previous` (audit summaries), `scoreDelta`, `categoryDeltas`
 (`[{ categoryId, categoryName, previousScore, currentScore, delta }]`),
-`engineChanged` (true when both engine versions are known and differ), and
-`rules: { regressed, improved, added, removed }`. Each rule change is
+`engineChanged` (true when both engine versions are known and differ),
+`scoringVersions: { previous, current }` (each audit's scoring model, null when
+it does not record one), `scoringModelChanged` (true when the two differ; one
+unrecorded model next to a recorded one counts, two unrecorded ones do not),
+and `rules: { regressed, improved, added, removed }`. Each rule change is
 `{ ruleId, ruleName, categoryId, from, to, message, affectedPages, totalPages }`.
 
 ### Errors

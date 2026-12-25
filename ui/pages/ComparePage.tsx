@@ -7,43 +7,52 @@
 
 import { Link, useParams } from 'react-router-dom';
 import { getReads } from '../lib/api-client.js';
-import { useAsync } from '../lib/hooks.js';
+import { useAsync, type AsyncState } from '../lib/hooks.js';
 import { PageError } from '../components/PageError.js';
+import { ScoringModelNote } from '../components/ScoringModelNote.js';
 import { formatDate, getScoreColor } from '../lib/format.js';
-import type { RuleChange } from '../../electron/shared/ipc-types.js';
+import type { RuleChange, StoredComparison } from '../../electron/shared/ipc-types.js';
 
 export function ComparePage() {
   const { id = '', against } = useParams();
   const reads = getReads();
   const comparison = useAsync(() => reads.compare(id, against), [id, against]);
+  return <ComparisonView comparison={comparison} against={against} />;
+}
 
+/**
+ * What the page draws for each state of the read. `against` is the audit the
+ * address names to compare with, when it names one.
+ */
+export function ComparisonView({
+  comparison,
+  against,
+}: {
+  comparison: AsyncState<StoredComparison | null>;
+  against?: string;
+}) {
   if (comparison.serverGone) return <PageError kind="server-gone" onRetry={comparison.reload} />;
   if (comparison.stale) return <PageError kind="stale-session" />;
   if (comparison.error) {
-    // The first audit of a site has nothing to compare against. That is not a
-    // failure, so it does not get a failure's heading.
-    const nothingYet = comparison.error.includes('previous');
-    return (
-      <PageError
-        kind="not-found"
-        title={nothingYet ? 'Nothing to compare yet' : undefined}
-        message={
-          nothingYet
-            ? 'This is the only audit of this site so far. Run it again after a change and the difference will show up here.'
-            : comparison.error
-        }
-      />
-    );
+    if (comparison.error.includes('previous')) return <NothingToCompare />;
+    return <PageError kind="not-found" message={comparison.error} />;
   }
   if (!comparison.data) {
-    return (
-      <div className="max-w-[var(--content-max-width)] mx-auto p-6 text-sm" style={{ color: 'var(--color-text-muted)' }}>
-        Comparing…
-      </div>
-    );
+    if (comparison.loading) {
+      return (
+        <div className="max-w-[var(--content-max-width)] mx-auto p-6 text-sm" style={{ color: 'var(--color-text-muted)' }}>
+          Comparing…
+        </div>
+      );
+    }
+    // The read answered, and with no comparison: that is an answer, not a
+    // read still on its way. With no audit named to compare against, the site
+    // has no earlier audit.
+    if (against === undefined) return <NothingToCompare />;
+    return <PageError kind="not-found" message="Choose a stored audit of the same domain to compare against." />;
   }
 
-  const { current, previous, scoreDelta, categoryDeltas, engineChanged, rules } = comparison.data;
+  const { current, previous, scoreDelta, categoryDeltas, engineChanged, scoringModelChanged, rules } = comparison.data;
   const moved = categoryDeltas.filter((delta) => delta.delta !== 0);
 
   return (
@@ -69,13 +78,18 @@ export function ComparePage() {
           <span className="text-3xl font-semibold tabular-nums" style={{ color: getScoreColor(current.overallScore) }}>
             {current.overallScore}
           </span>
-          <Delta value={scoreDelta} />
+          {/* Across a change of scoring model the deltas are partly the model's,
+              so they lose the colour that reads as better or worse */}
+          <Delta value={scoreDelta} muted={scoringModelChanged} />
         </div>
         <p className="text-sm" style={{ color: 'var(--color-text-secondary)' }}>
           {formatDate(previous.startedAt)} → {formatDate(current.startedAt)}
         </p>
 
-        {engineChanged && (
+        <ScoringModelNote comparison={comparison.data} />
+
+        {/* A model change names the engines too, so this note would repeat it */}
+        {engineChanged && !scoringModelChanged && (
           <p
             className="mt-3 text-sm px-3 py-2 rounded-lg"
             style={{ backgroundColor: 'var(--color-warn-bg)', color: 'var(--color-warn)' }}
@@ -103,7 +117,7 @@ export function ComparePage() {
                 <li key={delta.categoryId} className="flex items-center justify-between text-sm py-1">
                   <span style={{ color: 'var(--color-text)' }}>{delta.categoryName}</span>
                   <span className="tabular-nums" style={{ color: 'var(--color-text-secondary)' }}>
-                    {delta.previousScore} → {delta.currentScore} <Delta value={delta.delta} />
+                    {delta.previousScore} → {delta.currentScore} <Delta value={delta.delta} muted={scoringModelChanged} />
                   </span>
                 </li>
               ))}
@@ -128,11 +142,26 @@ export function ComparePage() {
   );
 }
 
-function Delta({ value }: { value: number }) {
+/**
+ * The first audit of a site has nothing to compare against. That is not a
+ * failure, so it does not get a failure's heading.
+ */
+function NothingToCompare() {
+  return (
+    <PageError
+      kind="not-found"
+      title="Nothing to compare yet"
+      message="This is the only audit of this site so far. Run it again after a change and the difference will show up here."
+    />
+  );
+}
+
+/** A score change; `muted` drops the better/worse colour when the change is not the site's alone */
+export function Delta({ value, muted = false }: { value: number; muted?: boolean }) {
   if (value === 0) return <span style={{ color: 'var(--color-text-muted)' }}>no change</span>;
   const up = value > 0;
   return (
-    <span style={{ color: up ? 'var(--color-pass)' : 'var(--color-fail)' }}>
+    <span style={{ color: muted ? 'var(--color-text-muted)' : up ? 'var(--color-pass)' : 'var(--color-fail)' }}>
       {up ? '▲' : '▼'} {Math.abs(value)}
     </span>
   );

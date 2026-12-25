@@ -8,6 +8,7 @@ import type {
 import { getAuditById } from './audits.js';
 import { getCategories } from './results.js';
 import { parseSqliteUtc } from '../sqlite-time.js';
+import { scoringVersionOfStoredRun } from './scoring-model.js';
 
 /**
  * Hydrate a comparison record
@@ -261,6 +262,12 @@ export interface ScoreTrendPoint {
   date: Date;
   /** null for audits stored before 3.4.0 */
   engineVersion: string | null;
+  /**
+   * The scoring model that produced `score`; null when the audit does not
+   * record one (stored before 7.0.0; before 5.0.0 for `analyze`). See
+   * `scoring-model.ts`.
+   */
+  scoringVersion: number | null;
 }
 
 /**
@@ -282,7 +289,7 @@ export function getScoreTrend(
   const rows = db
     .prepare(
       `
-    SELECT audit_id, overall_score, started_at, engine_version
+    SELECT audit_id, overall_score, started_at, engine_version, run_json
     FROM audits
     WHERE domain = ? AND status = 'completed'
     ORDER BY started_at DESC, id DESC
@@ -294,6 +301,7 @@ export function getScoreTrend(
     overall_score: number;
     started_at: string;
     engine_version: string | null;
+    run_json: string | null;
   }>;
 
   return rows
@@ -302,6 +310,7 @@ export function getScoreTrend(
       score: r.overall_score,
       date: parseSqliteUtc(r.started_at),
       engineVersion: r.engine_version ?? null,
+      scoringVersion: scoringVersionOfStoredRun(r.run_json),
     }))
     .reverse();
 }

@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 import { saveAuditToDatabase } from '../save-audit.js';
 import { diffRules } from './rule-diff.js';
 import { makeAuditResult, simpleSpec, tempDatabase } from './test-fixtures.js';
-import type { HydratedAuditResult } from '../types.js';
+import type { AuditRunOptions, HydratedAuditResult } from '../types.js';
 
 describe('comparisons', () => {
   const cleanups: Array<() => void> = [];
@@ -75,6 +75,42 @@ describe('comparisons', () => {
     expect(db.getLatestAudit('order.test')!.auditId).toBe(ids[2]);
     // Oldest first, reversed exactly once
     expect(db.getScoreTrend('order.test').map((p) => p.score)).toEqual([10, 20, 30]);
+  });
+
+  it("returns each point's scoring model, and null for an audit that recorded none", () => {
+    const db = open();
+    const url = 'https://model.test/';
+    const run = (over: Partial<AuditRunOptions> = {}): AuditRunOptions => ({
+      crawl: false,
+      maxPages: 1,
+      concurrency: 3,
+      measureCwv: false,
+      mobile: false,
+      simulateInteraction: false,
+      categories: [],
+      timeout: 30000,
+      ...over,
+    });
+    // Before 3.4.0 no run options were stored; before 7.0.0 they were, without a model
+    saveAuditToDatabase(makeAuditResult(url, simpleSpec(url), 70), { db });
+    saveAuditToDatabase(makeAuditResult(url, simpleSpec(url), 72), { db, run: run() });
+    saveAuditToDatabase(makeAuditResult(url, simpleSpec(url), 80), { db, run: run({ scoringVersion: 4 }) });
+    const last = saveAuditToDatabase(makeAuditResult(url, simpleSpec(url), 85), { db, run: run({ scoringVersion: 5 }) });
+
+    const trend = db.getScoreTrend('model.test');
+    expect(trend.map((p) => [p.score, p.scoringVersion])).toEqual([
+      [70, null],
+      [72, null],
+      [80, 4],
+      [85, 5],
+    ]);
+    // The package version is still there for whoever read it
+    expect(trend[3]!.engineVersion).not.toBeNull();
+
+    // A run record that does not parse says nothing about the model, and does
+    // not take the whole history down with it
+    db.getDb().prepare('UPDATE audits SET run_json = ? WHERE id = ?').run('{not json', last.id);
+    expect(db.getScoreTrend('model.test').map((p) => p.scoringVersion)).toEqual([null, null, 4, null]);
   });
 });
 

@@ -4,6 +4,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
 import { fileURLToPath } from 'url';
+import { DatabaseModuleError, openDatabase } from '../storage/open-database.js';
 import { getGlobalDir, getAuditsDbPath } from '../storage/paths.js';
 import { findWebAssets } from '../dashboard/static.js';
 import { getVersion } from '../version.js';
@@ -242,6 +243,20 @@ function checkLocalConfig(): CheckResult {
 }
 
 /**
+ * Check that the compiled SQLite module loads under this Node.js
+ */
+function checkDatabaseModule(): CheckResult {
+  const name = 'Database module';
+  try {
+    openDatabase(':memory:').close();
+    return { name, status: 'pass', message: 'Audits can be stored' };
+  } catch (error) {
+    const hint = error instanceof DatabaseModuleError ? `. ${error.hint}` : '';
+    return { name, status: 'fail', message: `${error instanceof Error ? error.message : String(error)}${hint}` };
+  }
+}
+
+/**
  * Check write permissions
  */
 function checkPermissions(): CheckResult {
@@ -385,6 +400,7 @@ export async function runSelfDoctor(options: SelfDoctorOptions): Promise<void> {
     checkGlobalDir(),
     checkLocalConfig(),
     checkPermissions(),
+    checkDatabaseModule(),
     checkWebAssets(),
     await checkVersion(),
     ...checkSkills(),

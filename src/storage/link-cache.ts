@@ -1,4 +1,5 @@
-import Database from 'better-sqlite3';
+import type Database from 'better-sqlite3';
+import { openDatabase } from './open-database.js';
 import * as fs from 'fs';
 import * as path from 'path';
 import { getLinkCachePath } from './paths.js';
@@ -49,7 +50,7 @@ export class LinkCache {
     }
 
     // Open database
-    this.db = new Database(dbPath);
+    this.db = openDatabase(dbPath);
 
     // Enable WAL mode for better concurrent performance
     this.db.pragma('journal_mode = WAL');

@@ -21,7 +21,8 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as zlib from 'node:zlib';
 import { createHash } from 'node:crypto';
-import Database from 'better-sqlite3';
+import type Database from 'better-sqlite3';
+import { openDatabase } from './open-database.js';
 import type { StorageConfig } from '../config/schema.js';
 
 /** What to keep, and how much of it */
@@ -152,7 +153,7 @@ export class HtmlStore {
         if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
       }
     }
-    const db = new Database(this.path);
+    const db = openDatabase(this.path);
     try {
       // Short: a wait blocks the crawl, and a page that cannot be written now
       // goes with the next one (see `html-recorder.ts`)

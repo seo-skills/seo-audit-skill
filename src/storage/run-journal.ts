@@ -17,7 +17,8 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as zlib from 'node:zlib';
-import Database from 'better-sqlite3';
+import type Database from 'better-sqlite3';
+import { openDatabase } from './open-database.js';
 import * as cheerio from 'cheerio';
 import type { FetchResult } from '../crawler/fetcher.js';
 import type { PageRenderResult } from '../crawler/crawler.js';
@@ -87,7 +88,7 @@ export class RunJournal implements PageAnswers {
       fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
       // Created here, so it is never readable by others, not even at first
       fs.closeSync(fs.openSync(file, 'wx', 0o600));
-      const db = new Database(file);
+      const db = openDatabase(file);
       // Survives a killed process; a power cut may lose it, and the run asks again
       db.pragma('journal_mode = WAL');
       db.pragma('synchronous = OFF');
@@ -109,7 +110,7 @@ export class RunJournal implements PageAnswers {
     if (!fs.existsSync(file)) return null;
     let db: Database.Database | undefined;
     try {
-      db = new Database(file, { fileMustExist: true });
+      db = openDatabase(file, { fileMustExist: true });
       db.pragma('synchronous = OFF');
       const head = JSON.parse(db.prepare('SELECT json FROM head').pluck().get() as string) as JournalHead;
       return new RunJournal(file, db, head.startedAt, head.settings);

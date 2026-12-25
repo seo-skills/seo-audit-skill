@@ -13,7 +13,9 @@ It takes about five minutes.
 
 ## What you'll need
 
-- Node.js 20.18.1 or later. Check with `node --version`.
+- Node.js 20.18.1 or later. Check with `node --version`. On Node.js 20 npm
+  compiles the SQLite module, which needs Python and a C++ compiler; from
+  Node.js 22 it downloads a ready-made build.
 - npm, which comes with Node.js.
 - An internet connection.
 - Google Chrome, Chromium or Microsoft Edge, if you want Core Web Vitals

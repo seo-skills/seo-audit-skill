@@ -301,6 +301,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A missing or outdated SQLite module says what to do.** After a Node.js
+  upgrade, or an install where npm skipped install scripts, `report`, `compare`
+  and the other history commands ended in a stack trace, and `self doctor` passed
+  every check. They now exit 2 with the reinstall command (`database-module` in
+  JSON), and `self doctor` checks the module.
 - **Every report of one audit gives the same numbers.** The HTML report of a
   stored crawl said "1 page" for a problem on every page, and `report <id>` and
   the exported LLM report named one page. The Markdown summary added passes

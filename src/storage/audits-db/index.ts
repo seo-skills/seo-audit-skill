@@ -1,4 +1,5 @@
-import Database from 'better-sqlite3';
+import type Database from 'better-sqlite3';
+import { openDatabase } from '../open-database.js';
 import * as fs from 'fs';
 import * as path from 'path';
 import { getAuditsDbPath, getGlobalDir } from '../paths.js';
@@ -60,7 +61,7 @@ export class AuditsDatabase {
     }
 
     this.path = dbPath;
-    this.db = new Database(dbPath);
+    this.db = openDatabase(dbPath);
 
     initializeAuditsSchema(this.db);
     sweepInterrupted(this.db);

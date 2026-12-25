@@ -2,6 +2,8 @@ import chalk from 'chalk';
 import { Command, CommanderError, InvalidArgumentError, Option } from 'commander';
 import { getCategoryIds } from './categories/index.js';
 import { getVersion } from './version.js';
+import { emitCommandError } from './commands/machine-error.js';
+import { DatabaseModuleError } from './storage/open-database.js';
 import { OUTPUT_FORMATS, type AuditOptions } from './commands/audit.js';
 import type { AnalyzeOptions } from './commands/analyze.js';
 import type { ServeOptions } from './commands/serve.js';
@@ -449,12 +451,15 @@ skillCommand
 // Once a day, in the background: learn whether a newer version exists
 installUpdateCheck();
 
-try {
-  program.parse();
-} catch (error) {
+program.parseAsync().catch((error: unknown) => {
   // Commander has already printed its message; only the exit code is ours.
   if (error instanceof CommanderError) {
     process.exit(error.exitCode === 0 ? 0 : 2);
   }
+  if (error instanceof DatabaseModuleError) {
+    const json = /(^| )(-j|--json|(-f|--format)[ =]json)( |$)/.test(process.argv.slice(2).join(' '));
+    emitCommandError({ json, code: error.code, message: error.message, hint: error.hint, exitCode: 2 });
+    return;
+  }
   throw error;
-}
+});

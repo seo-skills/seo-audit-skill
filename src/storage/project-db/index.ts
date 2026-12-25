@@ -1,4 +1,5 @@
-import Database from 'better-sqlite3';
+import type Database from 'better-sqlite3';
+import { openDatabase } from '../open-database.js';
 import * as fs from 'fs';
 import * as path from 'path';
 import { getProjectDbPath, getProjectDbDir, extractDomain } from '../paths.js';
@@ -58,7 +59,7 @@ export class ProjectDatabase {
 
     // Open database
     const dbPath = getProjectDbPath(this.domain);
-    this.db = new Database(dbPath);
+    this.db = openDatabase(dbPath);
 
     // Initialize schema
     initializeProjectSchema(this.db);

@@ -81,6 +81,7 @@ All 7 checks passed. Ready to audit!
 ### Troubleshooting
 
 - **`seomator: command not found`.** The global install failed, or npm's global bin directory is not on `PATH`. Run `npm install -g @seomator/seo-audit` again and read its output.
+- **`self doctor` says the database module is not installed**, or a command fails with the code `database-module`. npm skipped the module's install script, or Node.js was upgraded after SEOmator was installed. Reinstall with the Node.js you use now: `npm install -g @seomator/seo-audit --allow-scripts=better-sqlite3`. Audits still run and print their report without it; they cannot be stored.
 - **`self doctor` says Node.js is too old.** SEOmator needs 20.18.1 or later.
 - **No browser found.** Install Chrome, or run `npx playwright install chromium`. Or audit without `--cwv` and accept that the browser checks report unmeasured.
 - **The agent does not use the skill.** Check that `seomator self doctor` lists it, then start a new session.

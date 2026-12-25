@@ -137,7 +137,7 @@ export const schemaDriftRule = defineRule({
 
     const visibleText = getVisibleText($);
     const metaDescription = (
-      $('meta[name="description"]').attr('content') || ''
+      $('meta[name="description" i]').attr('content') || ''
     ).toLowerCase();
 
     const checks: DriftCheck[] = [];

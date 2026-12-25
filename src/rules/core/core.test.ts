@@ -296,10 +296,10 @@ describe('Core SEO Rules', () => {
       return titleUniqueRule.run(contexts.get(url)!);
     };
 
-    it('should fail when page has no title', async () => {
+    it('leaves a page with no title to core-title-present', async () => {
       const result = await statusOf([{ url: 'https://example.com/', html: '<html><head></head></html>' }], 'https://example.com/');
-      expect(result.status).toBe('fail');
-      expect(result.message).toContain('no title tag');
+      expect(result.status).toBe('not-measured');
+      expect(result.reason).toBe('not-applicable');
     });
 
     it('should pass for a unique title', async () => {

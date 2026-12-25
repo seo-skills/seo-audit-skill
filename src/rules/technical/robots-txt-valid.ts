@@ -1,5 +1,5 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn, fail } from '../define-rule.js';
+import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
 import { readRobotsTxt, robotsTxtUrlOf } from '../../crawler/robots.js';
 
 /**
@@ -125,10 +125,11 @@ export const robotsTxtValidRule = defineRule({
       const result = await readRobotsTxt(context);
 
       if (result.statusCode !== 200) {
-        return warn(
+        return notMeasured(
           'technical-robots-txt-valid',
-          `robots.txt returned HTTP ${result.statusCode}, cannot validate`,
-          { url: robotsTxtUrl, statusCode: result.statusCode }
+          `robots.txt answered HTTP ${result.statusCode}, so there is no syntax to check; technical-robots-txt-exists reports it`,
+          { url: robotsTxtUrl, statusCode: result.statusCode },
+          'not-applicable'
         );
       }
 

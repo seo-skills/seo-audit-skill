@@ -30,7 +30,7 @@ export const nosnippetRule = defineRule({
     const directives: string[] = [];
 
     // Check meta robots tags
-    const robotsMeta = $('meta[name="robots"]');
+    const robotsMeta = $('meta[name="robots" i]');
     robotsMeta.each((_, el) => {
       const content = $(el).attr('content')?.toLowerCase() || '';
       directives.push(content);
@@ -47,7 +47,7 @@ export const nosnippetRule = defineRule({
     });
 
     // Check googlebot-specific meta tag
-    const googlebotMeta = $('meta[name="googlebot"]');
+    const googlebotMeta = $('meta[name="googlebot" i]');
     googlebotMeta.each((_, el) => {
       const content = $(el).attr('content')?.toLowerCase() || '';
       directives.push(`googlebot: ${content}`);

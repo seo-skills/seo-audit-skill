@@ -2,7 +2,7 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
 
 function hasRobotsDirective($: any, directive: 'noindex' | 'nofollow'): boolean {
-  const robotsContent = $('meta[name="robots"]').attr('content') || '';
+  const robotsContent = $('meta[name="robots" i]').attr('content') || '';
   return new RegExp(directive, 'i').test(robotsContent);
 }
 

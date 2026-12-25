@@ -17,7 +17,7 @@ export const viewportPresentRule = defineRule({
   weight: 20,
   run: async (context: AuditContext) => {
     const { $ } = context;
-    const viewportElement = $('meta[name="viewport"]');
+    const viewportElement = $('meta[name="viewport" i]');
 
     if (viewportElement.length === 0) {
       return fail(

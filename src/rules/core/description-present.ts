@@ -17,7 +17,7 @@ export const descriptionPresentRule = defineRule({
   weight: 15,
   run: async (context: AuditContext) => {
     const { $ } = context;
-    const descriptionElement = $('meta[name="description"]');
+    const descriptionElement = $('meta[name="description" i]');
 
     if (descriptionElement.length === 0) {
       return fail(

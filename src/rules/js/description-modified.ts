@@ -29,7 +29,7 @@ export const descriptionModifiedRule = defineRule({
     const comparison = compareAttribute(
       context.$,
       rendered$,
-      'meta[name="description"]',
+      'meta[name="description" i]',
       'content'
     );
 

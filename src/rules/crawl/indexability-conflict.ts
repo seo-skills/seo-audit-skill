@@ -25,15 +25,15 @@ function getNoindexDirectives(
   const sources: string[] = [];
 
   // Check meta robots
-  const robotsMeta = $('meta[name="robots"]').attr('content') || '';
+  const robotsMeta = $('meta[name="robots" i]').attr('content') || '';
   if (/noindex/i.test(robotsMeta)) {
-    sources.push('meta[name="robots"]');
+    sources.push('meta[name="robots" i]');
   }
 
   // Check googlebot meta
-  const googlebotMeta = $('meta[name="googlebot"]').attr('content') || '';
+  const googlebotMeta = $('meta[name="googlebot" i]').attr('content') || '';
   if (/noindex/i.test(googlebotMeta)) {
-    sources.push('meta[name="googlebot"]');
+    sources.push('meta[name="googlebot" i]');
   }
 
   // Check X-Robots-Tag header

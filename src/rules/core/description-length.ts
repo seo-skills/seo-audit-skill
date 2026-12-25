@@ -46,7 +46,7 @@ export const descriptionLengthRule = defineRule({
     const opts = readRuleOptions(descriptionLengthRule, options);
     const minLength = opts.min_length as number;
     const maxLength = opts.max_length as number;
-    const descriptionElement = $('meta[name="description"]');
+    const descriptionElement = $('meta[name="description" i]');
     const content = descriptionElement.length > 0 ? descriptionElement.first().attr('content')?.trim() : undefined;
 
     if (!content) {

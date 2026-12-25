@@ -1,5 +1,6 @@
+import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn, fail } from '../define-rule.js';
+import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
 
 /**
  * Common pagination query parameters
@@ -69,7 +70,9 @@ export const paginationCanonicalRule = defineRule({
   category: 'crawl',
   weight: 10,
   run: async (context: AuditContext) => {
-    const { $, url } = context;
+    const { $ } = context;
+    // The URL that served the page: a redirect may add or drop a page number
+    const url = finalUrlOf(context);
 
     // Check if page is paginated
     const paginationInfo = isPaginatedUrl(url);
@@ -105,21 +108,14 @@ export const paginationCanonicalRule = defineRule({
       currentUrl: url,
     };
 
-    // No canonical tag
+    // A missing canonical is core-canonical-present's finding
     if (!canonical) {
-      return warn(
-        'crawl-pagination-canonical',
-        'Paginated page is missing canonical tag',
-        {
-          ...details,
-          recommendation: 'Add a self-referencing canonical tag to this paginated page',
-        }
-      );
+      return notMeasured('crawl-pagination-canonical', 'The paginated page has no canonical tag to check', details, 'not-applicable');
     }
 
     // Check if canonical is self-referencing
     const normalizedUrl = normalizeUrl(url);
-    const normalizedCanonical = normalizeUrl(canonical);
+    const normalizedCanonical = normalizeUrl(new URL(canonical, baseUrlOf(context)).href);
 
     if (normalizedUrl === normalizedCanonical) {
       return pass(

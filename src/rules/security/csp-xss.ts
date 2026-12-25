@@ -41,6 +41,16 @@ export const cspXssRule = defineRule({
     }
 
     const directives = parseDirectives(header);
+    // A policy with no script rules (only upgrade-insecure-requests, say) is
+    // not a weak script policy but none; security-csp reports what is missing
+    if (!directives.has('script-src') && !directives.has('script-src-elem') && !directives.has('default-src')) {
+      return notMeasured(
+        'security-csp-xss',
+        'The Content-Security-Policy sets no rules for scripts, so there is nothing to grade; security-csp lists the missing directives',
+        { url, directives: [...directives.keys()] },
+        'not-applicable'
+      );
+    }
     const scriptSrc = directives.get('script-src') ?? directives.get('default-src') ?? [];
     const sources = scriptSrc.map((s) => s.toLowerCase());
 
@@ -59,9 +69,6 @@ export const cspXssRule = defineRule({
     }
     if (sources.includes('*') || sources.some((s) => s === 'http:' || s === 'https:')) {
       critical.push('script-src allows any host');
-    }
-    if (sources.length === 0) {
-      critical.push('no script-src or default-src directive');
     }
     if (sources.includes("'unsafe-eval'")) {
       advisory.push("script-src allows 'unsafe-eval'");

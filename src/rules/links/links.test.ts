@@ -415,7 +415,7 @@ describe('nofollowAppropriateRule', () => {
     expect(result.status).toBe('pass');
   });
 
-  it('still warns on nofollow on an ordinary internal link', async () => {
+  it('leaves nofollow on an internal link to links-nofollow-internal, which scores it', async () => {
     const html = '<html><body><a href="/pricing" rel="nofollow">Pricing</a></body></html>';
     const result = await nofollowAppropriateRule.run(
       createTestContext(html, {
@@ -423,7 +423,7 @@ describe('nofollowAppropriateRule', () => {
         links: [{ href: 'https://example.com/pricing', text: 'Pricing', isInternal: true, isNoFollow: true }],
       })
     );
-    expect(result.status).toBe('warn');
+    expect(result.status).toBe('pass');
   });
 });
 

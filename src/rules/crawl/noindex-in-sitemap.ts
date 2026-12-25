@@ -43,13 +43,13 @@ function normalizeUrl(url: string): string {
  */
 function hasNoindex($: AuditContext['$'], headers: Record<string, string>): boolean {
   // Check meta robots
-  const robotsMeta = $('meta[name="robots"]').attr('content') || '';
+  const robotsMeta = $('meta[name="robots" i]').attr('content') || '';
   if (/noindex/i.test(robotsMeta)) {
     return true;
   }
 
   // Check googlebot meta
-  const googlebotMeta = $('meta[name="googlebot"]').attr('content') || '';
+  const googlebotMeta = $('meta[name="googlebot" i]').attr('content') || '';
   if (/noindex/i.test(googlebotMeta)) {
     return true;
   }

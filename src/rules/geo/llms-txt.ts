@@ -44,7 +44,7 @@ export const llmsTxtRule = defineRule({
     }
 
     // Check for <meta name="llms" content="...">
-    const llmsMeta = $('meta[name="llms"]');
+    const llmsMeta = $('meta[name="llms" i]');
     if (llmsMeta.length > 0) {
       const content = llmsMeta.first().attr('content');
       if (content) {

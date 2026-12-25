@@ -1,7 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { urlServiceFor } from '../../net/url-service.js';
-import { baseUrlOf } from '../../crawler/url-filter.js';
+import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
 
 /** A linked PDF above this size is expensive to crawl and to download. */
 const WARN_BYTES = 10 * 1024 * 1024;
@@ -46,14 +46,16 @@ export const pdfSizeRule = defineRule({
   weight: 3,
   run: async (context: AuditContext) => {
     const urls: string[] = [];
+    const host = new URL(finalUrlOf(context)).hostname;
     context.$('a[href]').each((_, el) => {
       if (urls.length >= SAMPLE_LIMIT) return;
       const href = pdfUrl(context.$(el).attr('href') || '', baseUrlOf(context));
-      if (href && !urls.includes(href)) urls.push(href);
+      // Another site's file is not this site's to compress, or its crawl budget
+      if (href && new URL(href).hostname === host && !urls.includes(href)) urls.push(href);
     });
 
     if (urls.length === 0) {
-      return pass('crawl-pdf-size', 'No PDF links on the page', { pdfs: [] });
+      return pass('crawl-pdf-size', 'No links to PDF files of this site on the page', { pdfs: [] });
     }
 
     const sizes = await Promise.all(urls.map((url) => contentLength(context, url)));

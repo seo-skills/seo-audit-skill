@@ -35,6 +35,8 @@ export const sslExpiryRule = defineRule({
   description: 'Checks SSL health indicators via HSTS max-age as a proxy for certificate maintenance',
   category: 'security',
   weight: 8,
+  // It reads the HSTS header, which security-hsts scores, not the certificate
+  advisory: true,
   run: (context: AuditContext) => {
     const { headers } = context;
     // The certificate is the one of the host that served the page

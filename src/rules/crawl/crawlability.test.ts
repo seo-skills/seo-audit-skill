@@ -163,14 +163,14 @@ describe('Crawlability Rules', () => {
       expect(result.details?.isPaginated).toBe(true);
     });
 
-    it('should warn when paginated page is missing canonical', async () => {
+    it('leaves a missing canonical to core-canonical-present', async () => {
       const context = createContext(
         '<html><head></head></html>',
         'https://example.com/articles?page=2'
       );
       const result = await paginationCanonicalRule.run(context);
-      expect(result.status).toBe('warn');
-      expect(result.message).toContain('missing canonical');
+      expect(result.status).toBe('not-measured');
+      expect(result.message).toContain('no canonical');
     });
 
     it('should detect pagination via rel=prev/next links', async () => {

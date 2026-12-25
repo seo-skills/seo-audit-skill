@@ -1,5 +1,5 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn, fail } from '../define-rule.js';
+import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
 
 /**
  * Validates if a string is a valid absolute URL
@@ -26,21 +26,15 @@ export const canonicalValidRule = defineRule({
     const { $ } = context;
     const canonicalElement = $('link[rel="canonical"]');
 
-    if (canonicalElement.length === 0) {
-      return warn(
-        'core-canonical-valid',
-        'No <link rel="canonical"> tag found in the document',
-        { found: false }
-      );
-    }
-
     const href = canonicalElement.first().attr('href')?.trim();
 
+    // A missing or empty tag is core-canonical-present's finding
     if (!href) {
-      return fail(
+      return notMeasured(
         'core-canonical-valid',
-        'Canonical link tag exists but has no href',
-        { found: true, empty: true }
+        'No canonical URL to validate; core-canonical-present reports the missing one',
+        { found: canonicalElement.length > 0 },
+        'not-applicable'
       );
     }
 

@@ -16,6 +16,8 @@ export const httpHttpsDuplicateRule = defineRule({
     'Checks if the canonical URL uses a different protocol (HTTP vs HTTPS) than the page URL',
   category: 'url',
   weight: 4,
+  // core-canonical-http-mismatch scores the same mismatch
+  advisory: true,
   run: async (context: AuditContext) => {
     const { url, $ } = context;
 

@@ -1,5 +1,5 @@
 import type { AuditContext, RuleOptionValues } from '../../types.js';
-import { defineRule, pass, warn, fail, notMeasured, readRuleOptions } from '../define-rule.js';
+import { defineRule, pass, warn, notMeasured, readRuleOptions } from '../define-rule.js';
 import { DOCUMENT_TITLE } from '../document-title.js';
 import {
   ELIGIBILITY_RULE_OPTIONS,
@@ -30,7 +30,13 @@ export const titleUniqueRule = defineRule({
 
     const title = $(DOCUMENT_TITLE).first().text()?.trim();
     if (!title) {
-      return fail('core-title-unique', 'Page has no title tag', { title: null, url });
+      // The missing title is core-title-present's finding
+      return notMeasured(
+        'core-title-unique',
+        'No title to compare; core-title-present reports the missing title',
+        { title: null, url },
+        'not-applicable'
+      );
     }
 
     if (!context.site?.pages) {

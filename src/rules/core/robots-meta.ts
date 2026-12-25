@@ -46,11 +46,11 @@ const check = defineRule({
     const parseDirectives = parseRobotsDirectives;
 
     // Check meta robots tag
-    const robotsMeta = $('meta[name="robots"]');
+    const robotsMeta = $('meta[name="robots" i]');
     robotsMeta.each((_, el) => {
       const content = $(el).attr('content') || '';
       const directives = parseDirectives(content);
-      allDirectives.push({ source: 'meta[name="robots"]', directives });
+      allDirectives.push({ source: 'meta[name="robots" i]', directives });
 
       for (const directive of directives) {
         if (restrictiveDirectives.includes(directive)) {
@@ -60,11 +60,11 @@ const check = defineRule({
     });
 
     // Check googlebot meta tag
-    const googlebotMeta = $('meta[name="googlebot"]');
+    const googlebotMeta = $('meta[name="googlebot" i]');
     googlebotMeta.each((_, el) => {
       const content = $(el).attr('content') || '';
       const directives = parseDirectives(content);
-      allDirectives.push({ source: 'meta[name="googlebot"]', directives });
+      allDirectives.push({ source: 'meta[name="googlebot" i]', directives });
 
       for (const directive of directives) {
         if (restrictiveDirectives.includes(directive)) {
@@ -74,11 +74,11 @@ const check = defineRule({
     });
 
     // Check bingbot meta tag
-    const bingbotMeta = $('meta[name="bingbot"]');
+    const bingbotMeta = $('meta[name="bingbot" i]');
     bingbotMeta.each((_, el) => {
       const content = $(el).attr('content') || '';
       const directives = parseDirectives(content);
-      allDirectives.push({ source: 'meta[name="bingbot"]', directives });
+      allDirectives.push({ source: 'meta[name="bingbot" i]', directives });
 
       for (const directive of directives) {
         if (restrictiveDirectives.includes(directive)) {

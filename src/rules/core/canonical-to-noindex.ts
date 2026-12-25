@@ -7,13 +7,13 @@ import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
  */
 function hasNoindexDirective($: AuditContext['$'], headers: Record<string, string>): boolean {
   // Check meta robots
-  const robotsContent = $('meta[name="robots"]').attr('content') || '';
+  const robotsContent = $('meta[name="robots" i]').attr('content') || '';
   if (/noindex/i.test(robotsContent)) {
     return true;
   }
 
   // Check meta googlebot
-  const googlebotContent = $('meta[name="googlebot"]').attr('content') || '';
+  const googlebotContent = $('meta[name="googlebot" i]').attr('content') || '';
   if (/noindex/i.test(googlebotContent)) {
     return true;
   }

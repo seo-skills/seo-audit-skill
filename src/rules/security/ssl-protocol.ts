@@ -19,6 +19,9 @@ export const sslProtocolRule = defineRule({
   description: 'Checks TLS configuration quality through HSTS directives and security header indicators',
   category: 'security',
   weight: 6,
+  // It reads the HSTS header, which security-hsts scores, not the TLS
+  // connection; preload is a choice a site makes, not a fault
+  advisory: true,
   run: (context: AuditContext) => {
     const { headers } = context;
     // The connection is the one that served the page, after redirects

@@ -24,7 +24,14 @@ export const hreflangToNoindexRule = defineRule({
 
     const flagged: Array<{ code: string; url: string }> = [];
     let unknown = 0;
+    let self = 0;
+    const own = site.normalize(context.url);
     for (const [code, targetUrl] of annotations) {
+      // This page's own noindex is i18n-hreflang-to-noindex's finding
+      if (site.normalize(targetUrl) === own) {
+        self++;
+        continue;
+      }
       const target = lookupPage(site, targetUrl);
       if (!target) {
         unknown++;
@@ -51,11 +58,11 @@ export const hreflangToNoindexRule = defineRule({
       );
     }
 
-    if (unknown === annotations.length) {
+    if (unknown + self === annotations.length) {
       return notMeasured(
         'crawl-hreflang-to-noindex',
-        'None of the hreflang targets were crawled, so their robots state is unknown',
-        { hreflangCount: annotations.length, targetsCrawled: 0 }
+        'None of the other hreflang targets were crawled, so their robots state is unknown',
+        { hreflangCount: annotations.length, targetsCrawled: self }
       );
     }
 

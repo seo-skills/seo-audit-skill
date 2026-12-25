@@ -1,3 +1,4 @@
+import { observedRedirectEnd } from '../../site/first-hops.js';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
 import { redirectChain } from '../../net/url-service.js';
@@ -5,11 +6,17 @@ import { rethrowIfAborted } from '../../errors.js';
 import { internalLinkTargets } from './link-targets.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 
+/** Links asked about when the crawl has no record of them */
+const SAMPLE = 20;
+
 /**
  * Rule: Check for redirect chains in internal links
  *
  * Links that go through multiple redirects waste crawl budget, slow down
  * user navigation, and dilute PageRank. Direct links are preferred.
+ *
+ * In a crawl every link is judged, from the answer the crawl recorded for that
+ * exact URL.
  */
 export const redirectChainsRule = defineRule({
   id: 'links-redirect-chains',
@@ -32,9 +39,10 @@ export const redirectChainsRule = defineRule({
       );
     }
 
-    // Sample up to 20 links for performance
-    const sampleSize = Math.min(uniqueUrls.length, 20);
-    const sampled = uniqueUrls.slice(0, sampleSize);
+    // The crawl recorded what each linked URL answered; only a link it did not
+    // ask is requested here, up to 20
+    const asked = new Set(uniqueUrls.slice(0, SAMPLE));
+    let sampleSize = 0;
 
     const redirectingLinks: Array<{
       url: string;
@@ -46,8 +54,17 @@ export const redirectChainsRule = defineRule({
     // reach a page, for a visitor or a crawler
     const loopingLinks: Array<{ url: string; chain: string[] }> = [];
 
-    // Check each sampled link
-    for (const url of sampled) {
+    for (const url of uniqueUrls) {
+      const observed = observedRedirectEnd(context.site, url);
+      if (observed === null || (observed === undefined && !asked.has(url))) continue;
+      sampleSize++;
+      if (observed) {
+        if (observed.loop) loopingLinks.push({ url, chain: [url] });
+        else if (observed.hops > 0) {
+          redirectingLinks.push({ url, finalUrl: observed.finalUrl, redirectCount: observed.hops, chain: [url, observed.finalUrl] });
+        }
+        continue;
+      }
       try {
         const result = await redirectChain(context, url, 5);
 
@@ -86,7 +103,7 @@ export const redirectChainsRule = defineRule({
     if (redirectingLinks.length === 0) {
       return pass(
         'links-redirect-chains',
-        `All ${sampleSize} sampled internal link(s) resolve directly`,
+        `All ${sampleSize} internal link(s) checked resolve directly`,
         {
           totalChecked: sampleSize,
           totalInternalLinks: uniqueUrls.length,

@@ -25,7 +25,7 @@ export const renderedDescriptionRule = defineRule({
       );
     }
 
-    const description = rendered$('meta[name="description"]').attr('content')?.trim();
+    const description = rendered$('meta[name="description" i]').attr('content')?.trim();
 
     if (!description) {
       return fail(

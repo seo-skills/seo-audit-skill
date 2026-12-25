@@ -99,46 +99,51 @@ describe('Technical Rules', () => {
       expect(result.status).toBe('pass');
     });
 
-    it('should warn when a form explicitly uses method="get"', async () => {
+    it('passes a search or filter form: its query belongs in the URL', async () => {
       const context = createContext(
-        '<html><body><form method="GET" action="/search"><input name="q"></form></body></html>'
+        '<html><body><form method="GET" action="/search"><input name="q"></form><form action="/filter"><select name="size"></select></form></body></html>'
+      );
+      const result = await formGetMethodRule.run(context);
+      expect(result.status).toBe('pass');
+    });
+
+    it('warns when a form sends an email address by GET, written or by default', async () => {
+      const context = createContext(
+        '<html><body><form action="/subscribe"><input type="email" name="e"></form></body></html>'
       );
       const result = await formGetMethodRule.run(context);
       expect(result.status).toBe('warn');
       expect(result.score).toBe(50);
-      expect(result.details?.actions).toEqual(['/search']);
+      expect(result.details?.actions).toEqual(['/subscribe']);
     });
 
-    it('should warn when a form omits the method attribute (defaults to GET)', async () => {
-      const context = createContext(
-        '<html><body><form action="/search"><input name="q"></form></body></html>'
-      );
-      const result = await formGetMethodRule.run(context);
-      expect(result.status).toBe('warn');
-      expect(result.details?.actions).toEqual(['/search']);
+    it('leaves out a form with neither method nor action, which a script submits', async () => {
+      const context = createContext('<html><body><form><input type="email" name="e"></form></body></html>');
+      expect((await formGetMethodRule.run(context)).status).toBe('pass');
     });
 
     it('should warn for forms without an action, reported as the current URL', async () => {
       const context = createContext(
-        '<html><body><form method="get"><input name="q"></form></body></html>'
+        '<html><body><form method="get"><input type="password" name="p"></form></body></html>'
       );
       const result = await formGetMethodRule.run(context);
       expect(result.status).toBe('warn');
       expect(result.details?.actions).toEqual(['(current URL)']);
     });
 
-    it('should warn only about the GET forms when methods are mixed', async () => {
+    it('should warn only about the GET forms that carry personal data', async () => {
       const context = createContext(
         `<html><body>
-          <form method="post" action="/login"></form>
-          <form method="get" action="/search"></form>
-          <form method="get" action="/filter"></form>
+          <form method="post" action="/login"><input type="password"></form>
+          <form method="get" action="/search"><input name="q"></form>
+          <form method="get" action="/quote"><input type="tel" name="t"></form>
+          <form method="get" action="/join"><input name="email"></form>
         </body></html>`
       );
       const result = await formGetMethodRule.run(context);
       expect(result.status).toBe('warn');
       expect(result.details?.formCount).toBe(2);
-      expect(result.details?.actions).toEqual(['/search', '/filter']);
+      expect(result.details?.actions).toEqual(['/quote', '/join']);
     });
 
     it('should return notMeasured when the DOM was not collected', async () => {

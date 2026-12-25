@@ -16,6 +16,9 @@ export const consentModeRule = defineRule({
   description: 'Checks that a page loading Google tags also includes a consent update',
   category: 'technical',
   weight: 3,
+  // The consent default is often set inside the tag manager's container or a
+  // consent banner's own script, which the page's HTML does not show
+  advisory: true,
   run: (context: AuditContext) => {
     const source = context.html;
     if (!GOOGLE_TAG.test(source)) {

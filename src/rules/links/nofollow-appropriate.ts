@@ -3,23 +3,6 @@ import { defineRule, pass, warn } from '../define-rule.js';
 import { baseUrlOf } from '../../crawler/url-filter.js';
 
 /**
- * Patterns that suggest user-generated content
- */
-const UGC_PATTERNS = [
-  '/comment',
-  '/comments',
-  '/forum',
-  '/forums',
-  '/discussion',
-  '/user',
-  '/users',
-  '/profile',
-  '/profiles',
-  '/review',
-  '/reviews',
-];
-
-/**
  * The rel tokens written on each link, keyed by the resolved URL the link
  * list uses. A URL linked twice gets the tokens of both anchors.
  */
@@ -41,17 +24,18 @@ function relTokensByHref(context: AuditContext): Map<string, Set<string>> {
 }
 
 /**
- * Rule: Check nofollow used appropriately (external links, user-generated content)
+ * Rule: Check nofollow used appropriately (external links)
  *
  * Google asks for `rel="sponsored"` on paid links and `rel="ugc"` on links
  * written by users; `nofollow` is accepted for both but is the generic hint
  * (Google Search Central, "Qualify your outbound links to Google"). A link
- * carrying any of the three is therefore marked correctly.
+ * carrying any of the three is therefore marked correctly. An internal nofollow
+ * link is links-nofollow-internal's finding.
  */
 export const nofollowAppropriateRule = defineRule({
   id: 'links-nofollow-appropriate',
   name: 'Nofollow Used Appropriately',
-  description: 'Checks that nofollow is used appropriately on external links and user-generated content',
+  description: 'Checks that external links labelled as paid carry rel="sponsored" or nofollow',
   category: 'links',
   weight: 1,
   run: async (context: AuditContext) => {
@@ -67,31 +51,13 @@ export const nofollowAppropriateRule = defineRule({
       if (!link.isInternal && !qualified) {
         // Check if link text contains suspicious patterns (ads, sponsored)
         const text = link.text.toLowerCase();
-        if (
-          text.includes('sponsor') ||
-          text.includes('advertis') ||
-          text.includes('partner') ||
-          text.includes('paid')
-        ) {
+        // The words a page uses to label a paid link. "Partner", "paid plan"
+        // or "advertising" in a link's text name its topic.
+        if (/\b(?:sponsored(?: (?:post|link|by|content))?|affiliate link|paid (?:link|placement|partnership)|advertorial)\b/.test(text)) {
           issues.push({
             href: link.href,
             text: link.text,
             issue: 'Potentially sponsored external link without rel="sponsored" or nofollow',
-          });
-        }
-      }
-
-      // Check for internal links with nofollow (usually unnecessary)
-      if (link.isInternal && link.isNoFollow) {
-        // A link marked ugc says it is user content; otherwise guess from the URL
-        const isLikelyUgc =
-          rel?.has('ugc') === true || UGC_PATTERNS.some((pattern) => link.href.toLowerCase().includes(pattern));
-
-        if (!isLikelyUgc) {
-          issues.push({
-            href: link.href,
-            text: link.text,
-            issue: 'Internal link with nofollow (may block PageRank flow)',
           });
         }
       }
@@ -100,12 +66,12 @@ export const nofollowAppropriateRule = defineRule({
     if (issues.length > 0) {
       return warn(
         'links-nofollow-appropriate',
-        `Found ${issues.length} link(s) with potentially inappropriate nofollow usage`,
+        `${issues.length} external link(s) labelled as paid have no rel="sponsored" or nofollow`,
         {
           issueCount: issues.length,
           issues: issues.slice(0, 10), // Limit to first 10
           suggestion:
-            'Mark paid links rel="sponsored" and user-written links rel="ugc" (nofollow also works); avoid nofollow on internal navigation links',
+            'Mark paid links rel="sponsored" (nofollow also works)',
         }
       );
     }

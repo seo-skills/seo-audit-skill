@@ -4,17 +4,15 @@ import { defineRule, pass, warn, fail } from '../define-rule.js';
 /**
  * Thresholds for link count evaluation.
  */
-const WARN_THRESHOLD = 100;
-const FAIL_THRESHOLD = 300;
+const WARN_THRESHOLD = 1000;
+const FAIL_THRESHOLD = 3000;
 
 /**
  * Rule: Check for excessive number of links on a page
  *
- * Pages with too many links dilute the PageRank passed to each destination
- * and can signal low quality to search engines. Google historically
- * recommended keeping links under ~100 per page. While that guidance has
- * relaxed, having hundreds of links still impacts crawl efficiency and
- * perceived page authority distribution.
+ * Google dropped its "fewer than 100 links" guideline in 2008 and asked for
+ * "a few thousand at most" after it (Webmaster Guidelines). A site menu and a
+ * footer alone pass 100 links on most sites.
  */
 export const excessiveRule = defineRule({
   id: 'links-excessive',

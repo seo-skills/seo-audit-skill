@@ -42,7 +42,7 @@ export const referrerPolicyRule = defineRule({
 
     // Fall back to meta tag
     if (!policy) {
-      const metaReferrer = $('meta[name="referrer"]').attr('content');
+      const metaReferrer = $('meta[name="referrer" i]').attr('content');
       if (metaReferrer) {
         policy = metaReferrer;
         source = 'meta';

@@ -41,6 +41,19 @@ function analyse(site: SiteContext, sitemapUrls: string[]): OrphanAnalysis {
   return analysis;
 }
 
+/** Above this share of known URLs left unread, no URL is called an orphan */
+const MAX_UNREAD_SHARE = 0.1;
+
+/** Internal URLs that a crawled page links to and that the crawl did not fetch */
+function unreadPages(site: SiteContext): number {
+  if (!site.pages) return 0;
+  let unread = 0;
+  for (const key of site.inboundLinksByUrl.keys()) {
+    if (!site.pages.has(key) && !site.redirectTargetByUrl?.has(key)) unread++;
+  }
+  return unread;
+}
+
 /**
  * Rule: Sitemap Orphan URLs
  *
@@ -77,6 +90,18 @@ export const sitemapOrphanUrlsRule = defineRule({
       orphanUrls: orphanUrls.slice(0, 10),
       ...(partial && { sitemapIncomplete: partial }),
     };
+
+    // A crawl that left linked pages unread cannot call a URL unlinked: the
+    // link may be on one of them
+    const unread = unreadPages(context.site);
+    if (orphanUrls.length > 0 && unread > reachedCount * MAX_UNREAD_SHARE) {
+      return notMeasured(
+        'crawl-sitemap-orphan-urls',
+        `${orphanUrls.length} sitemap URL(s) were not linked from the ${context.site.pageCount} pages crawled, but ${unread} linked pages were not read, so their links are unknown; crawl more pages to tell`,
+        { ...details, unreadPages: unread },
+        'could-not-verify'
+      );
+    }
 
     if (orphanUrls.length > 0) {
       const orphanPercent = ((orphanUrls.length / sitemapCount) * 100).toFixed(1);

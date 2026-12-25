@@ -1,5 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
+import { isHomepageUrl } from '../content/page-kind.js';
 import { getInboundEdges, NEEDS_SITE_GRAPH_MESSAGE } from './inbound.js';
 
 /**
@@ -19,6 +21,11 @@ export const chromeInboundRule = defineRule({
     const edges = getInboundEdges(context);
     if (!edges) {
       return notMeasured('links-chrome-inbound', NEEDS_SITE_GRAPH_MESSAGE, undefined, 'needs-crawl');
+    }
+
+    // The logo and the language menu are where a homepage is linked from
+    if (isHomepageUrl(finalUrlOf(context))) {
+      return pass('links-chrome-inbound', 'A homepage is linked from the header by design', { inbound: edges.length });
     }
 
     if (edges.length === 0) {

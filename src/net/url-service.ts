@@ -15,6 +15,7 @@ import { MAX_RATE_LIMIT_RETRIES, parseRetryAfter } from '../crawler/crawler.js';
 import { throwIfAborted, waitUnlessAborted } from '../errors.js';
 import { currentReplay, findReplayMiss, markReplayMiss } from './replay.js';
 import { readCertificate, tlsHostOf, type TlsReading } from './tls.js';
+import { proxyFailure } from './proxy.js';
 
 /**
  * What a status means for a link to another site.
@@ -131,6 +132,8 @@ function failureOf(error: unknown, timedOut: boolean): UrlFailure {
   if (timedOut) return 'timeout';
   if (findPrivateAddressError(error)) return 'private-address';
   const code = (error as { cause?: { code?: string } })?.cause?.code;
+  // Through a proxy these are about the proxy, and say nothing about the link
+  if (proxyFailure((error as Error).cause)) return 'network';
   if (code === 'ENOTFOUND') return 'dns';
   if (code === 'ECONNREFUSED') return 'refused';
   if ((error as Error)?.name === 'BodyTooLargeError') return 'too-large';

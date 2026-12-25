@@ -286,7 +286,7 @@ function rebuildFailure(failure: RecordedFailure): Error {
 }
 
 /** Hand an error to a fetch handler as the network would */
-function deliverError(handler: Dispatcher.DispatchHandler, error: Error): boolean {
+export function deliverError(handler: Dispatcher.DispatchHandler, error: Error): boolean {
   if (typeof handler.onError === 'function') {
     handler.onError(error);
     return true;

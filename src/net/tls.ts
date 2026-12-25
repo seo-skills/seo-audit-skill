@@ -5,14 +5,16 @@
  * connection of its own per host, completes the handshake, reads what the
  * server presented and closes it: no HTTP request is sent. It leaves the
  * machine under the run's network policy, through the same resolver as every
- * request (see `fetch.ts`).
+ * request (see `fetch.ts`), and through the same proxy when one is set
+ * (`proxy.ts`).
  *
  * Asked through `UrlService.certificate()`, which reads each host once per
  * run inside the run's own request limits.
  */
 import * as tls from 'node:tls';
 import { isIP } from 'node:net';
-import { lookupUnder, isPrivateAddressError } from './fetch.js';
+import { lookupUnder, isPrivateAddressError, refusePrivateLiteral } from './fetch.js';
+import { openTunnel, proxyFor, proxySettings } from './proxy.js';
 import { currentNetPolicy } from './policy.js';
 
 /** What one handshake showed */
@@ -118,13 +120,17 @@ export function readCertificate(url: string, options: { timeoutMs: number; signa
   return new Promise((resolve) => {
     let socket: tls.TLSSocket | undefined;
     let settled = false;
+    // Ends a proxy's CONNECT still waiting when the reading is over
+    const tunnel = new AbortController();
     const settle = (reading: TlsReading) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
       signal?.removeEventListener('abort', onAbort);
-      if ('failure' in reading) socket?.destroy();
-      else if (socket) hangUp(socket);
+      if ('failure' in reading) {
+        socket?.destroy();
+        tunnel.abort();
+      } else if (socket) hangUp(socket);
       resolve(reading);
     };
     const unreadable = (failure: TlsUnreadable['failure'], message: string) =>
@@ -138,51 +144,71 @@ export function readCertificate(url: string, options: { timeoutMs: number; signa
     if (signal?.aborted) return onAbort();
     signal?.addEventListener('abort', onAbort, { once: true });
 
+    const handshake = {
+      // An IP address is not a name to ask for (RFC 6066)
+      servername: isIP(bare) ? '' : bare,
+      ALPNProtocols: ['http/1.1'],
+      // The certificate is what is being read, so a bad one must not end the
+      // handshake. Nothing is sent over the connection, and the outcome of
+      // the verification is reported in `untrusted`.
+      rejectUnauthorized: false,
+    };
     try {
-      socket = tls.connect({
-        host: bare,
-        port: Number(port || 443),
-        // An IP address is not a name to ask for (RFC 6066)
-        servername: isIP(bare) ? '' : bare,
-        ALPNProtocols: ['http/1.1'],
-        lookup: lookupUnder(currentNetPolicy(), hostname, port || '443') as never,
-        // The certificate is what is being read, so a bad one must not end the
-        // handshake. Nothing is sent over the connection, and the outcome of
-        // the verification is reported in `untrusted`.
-        rejectUnauthorized: false,
-      });
+      const policy = currentNetPolicy();
+      const target = new URL(url);
+      const proxy = proxyFor(target, proxySettings(), policy);
+      if (proxy) {
+        refusePrivateLiteral(policy, target);
+        openTunnel(proxy, `${hostname}:${port || 443}`, tunnel.signal).then((through) => {
+          if (settled) return through.destroy();
+          // Node checks the names against `host`, which a socket does not have
+          read(tls.connect({ ...handshake, socket: through, host: bare }));
+        }, onError);
+        return;
+      }
+      read(
+        tls.connect({
+          ...handshake,
+          host: bare,
+          port: Number(port || 443),
+          lookup: lookupUnder(policy, hostname, port || '443') as never,
+        })
+      );
     } catch (error) {
       return onError(error as Error);
     }
-    const opened = socket;
-    // Stays on after settling: a socket being closed can still report an error
-    opened.on('error', onError);
-    opened.once('close', () => unreadable('network', 'The connection closed before the handshake ended'));
-    opened.once('secureConnect', () => {
-      const certificate = opened.getPeerCertificate();
-      const validFrom = Date.parse(certificate?.valid_from);
-      const validTo = Date.parse(certificate?.valid_to);
-      if (Number.isNaN(validFrom) || Number.isNaN(validTo)) {
-        return unreadable('network', 'The server presented no certificate with readable dates');
-      }
-      const organization = first(certificate.issuer?.O);
-      const name = first(certificate.issuer?.CN);
-      // The types call it an Error; it is the code of one
-      const problem = opened.authorizationError as unknown as string | Error | null;
-      settle({
-        host,
-        checkedAt: Date.now(),
-        validFrom,
-        validTo,
-        issuer: { ...(organization && { organization }), ...(name && { name }) },
-        subject: first(certificate.subject?.CN) ?? null,
-        altNames: (certificate.subjectaltname ?? '')
-          .split(', ')
-          .map((entry) => entry.replace(/^(DNS|IP Address):/, ''))
-          .filter(Boolean),
-        protocol: opened.getProtocol(),
-        untrusted: opened.authorized ? null : String((problem as { code?: string } | null)?.code ?? problem ?? 'unknown'),
+
+    function read(opened: tls.TLSSocket): void {
+      socket = opened;
+      // Stays on after settling: a socket being closed can still report an error
+      opened.on('error', onError);
+      opened.once('close', () => unreadable('network', 'The connection closed before the handshake ended'));
+      opened.once('secureConnect', () => {
+        const certificate = opened.getPeerCertificate();
+        const validFrom = Date.parse(certificate?.valid_from);
+        const validTo = Date.parse(certificate?.valid_to);
+        if (Number.isNaN(validFrom) || Number.isNaN(validTo)) {
+          return unreadable('network', 'The server presented no certificate with readable dates');
+        }
+        const organization = first(certificate.issuer?.O);
+        const name = first(certificate.issuer?.CN);
+        // The types call it an Error; it is the code of one
+        const problem = opened.authorizationError as unknown as string | Error | null;
+        settle({
+          host,
+          checkedAt: Date.now(),
+          validFrom,
+          validTo,
+          issuer: { ...(organization && { organization }), ...(name && { name }) },
+          subject: first(certificate.subject?.CN) ?? null,
+          altNames: (certificate.subjectaltname ?? '')
+            .split(', ')
+            .map((entry) => entry.replace(/^(DNS|IP Address):/, ''))
+            .filter(Boolean),
+          protocol: opened.getProtocol(),
+          untrusted: opened.authorized ? null : String((problem as { code?: string } | null)?.code ?? problem ?? 'unknown'),
+        });
       });
-    });
+    }
   });
 }

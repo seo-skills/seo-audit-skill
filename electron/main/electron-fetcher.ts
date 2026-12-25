@@ -10,6 +10,8 @@ import { BrowserWindow, session } from 'electron';
 import type { PlaywrightFetchResult, RenderOptions } from '@core/crawler/playwright-fetcher.js';
 import { getUserAgent } from '@core/crawler/user-agent.js';
 import { runProbes } from '@core/render/probes.js';
+import { browserBypass, proxySettings } from '@core/net/proxy.js';
+import { currentNetPolicy } from '@core/net/policy.js';
 import { renderLimitMs } from '@core/render/time-limit.js';
 import { vitalsInitScript, VITALS_READ_SCRIPT } from '@core/render/vitals.js';
 import type { CoreWebVitals } from '@core/types.js';
@@ -113,6 +115,18 @@ async function renderInWindow(
       callback({});
     },
   );
+
+  // The proxy the audit's own requests use, when the environment names one;
+  // otherwise the system's, as before. Electron asks the app for a proxy
+  // password through an event this window does not answer.
+  const proxies = proxySettings();
+  if (proxies) {
+    const rules = [proxies.http && `http=${proxies.http.protocol}//${proxies.http.host}`, proxies.https && `https=${proxies.https.protocol}//${proxies.https.host}`];
+    await win.webContents.session.setProxy({
+      proxyRules: rules.filter(Boolean).join(';'),
+      proxyBypassRules: browserBypass(proxies, currentNetPolicy()).join(','),
+    });
+  }
 
   // A new window has no renderer until its first navigation. Setting
   // emulation on a window with no renderer crashes Electron 40's main

@@ -13,17 +13,22 @@
  * - an IP literal, which skips the resolver entirely, is checked directly;
  * - redirects open new connections through the same connector, so a public
  *   page that redirects to 127.0.0.1 is refused at the hop.
+ *
+ * With `HTTPS_PROXY` or `HTTP_PROXY` set, requests go through that proxy
+ * instead, which resolves the names itself: see `proxy.ts` for what the guard
+ * can still check then.
  */
 
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { lookup as dnsLookup, type LookupAddress } from 'node:dns';
 import { isIP } from 'node:net';
-import { Agent, buildConnector, type Dispatcher } from 'undici';
+import { Agent, buildConnector, Dispatcher } from 'undici';
 import { isBlockedAddress, isMetadataAddress } from './address.js';
 import { rethrowIfAborted, throwIfAborted } from '../errors.js';
 import { currentNetPolicy, pinKey, privateAddressesOf, runWithNetPolicy, type NetPolicy } from './policy.js';
 import { getUserAgent } from '../crawler/user-agent.js';
-import { ReplayMissError } from './replay.js';
+import { ReplayMissError, deliverError } from './replay.js';
+import { dispatchThrough, proxyFor, proxySettings, type ProxySettings } from './proxy.js';
 
 /** A request refused because its destination resolves to a private address */
 export class PrivateAddressError extends Error {
@@ -120,6 +125,18 @@ function guardedRoute(policy: NetPolicy, guarded: Lookup, pinnedAddresses: Reado
 }
 
 /**
+ * The part of the guard a proxied request still has: an IP literal the policy
+ * refuses is refused. A name is the proxy's to resolve, so it is not looked up.
+ *
+ * @throws PrivateAddressError
+ */
+export function refusePrivateLiteral(policy: NetPolicy, url: URL): void {
+  if (!policy.blockPrivate) return;
+  const port = url.port || (url.protocol === 'https:' ? '443' : '80');
+  guardedRoute(policy, dnsLookup as never, pinnedAddressesOf(policy), url.hostname, port);
+}
+
+/**
  * The resolver for a connection the engine opens itself rather than through
  * {@link netFetch} (the certificate reading in `tls.ts`), so it reaches what a
  * request to the same host would and nothing else.
@@ -192,8 +209,36 @@ let openAgent: Agent | undefined;
  * {@link netFetch}.
  */
 export function networkDispatcher(policy: NetPolicy): Dispatcher {
-  if (policy.blockPrivate) return agentFor(policy);
-  return (openAgent ??= new Agent());
+  const direct = () => (policy.blockPrivate ? agentFor(policy) : (openAgent ??= new Agent()));
+  const proxies = proxySettings();
+  return proxies ? new ProxyRouter(policy, proxies, direct) : direct();
+}
+
+/**
+ * Sends each request, and each redirect hop, through the proxy its URL calls
+ * for or directly. Holds no connection of its own: the agents behind it are
+ * shared, so one is made per request.
+ */
+class ProxyRouter extends Dispatcher {
+  constructor(
+    private readonly policy: NetPolicy,
+    private readonly proxies: ProxySettings,
+    private readonly direct: () => Dispatcher
+  ) {
+    super();
+  }
+
+  override dispatch(options: Dispatcher.DispatchOptions, handler: Dispatcher.DispatchHandler): boolean {
+    const url = new URL(String(options.origin));
+    const proxy = proxyFor(url, this.proxies, this.policy);
+    if (!proxy) return this.direct().dispatch(options, handler);
+    try {
+      refusePrivateLiteral(this.policy, url);
+    } catch (error) {
+      return deliverError(handler, error as Error);
+    }
+    return dispatchThrough(proxy, options, handler);
+  }
 }
 
 /** Most redirects followed from a private entry page when pinning its hops */
@@ -279,7 +324,8 @@ export function countRequests<T>(tally: RequestTally, fn: () => T): T {
 /**
  * `fetch`, under the current run's network policy.
  *
- * With no blocking policy this is the platform `fetch`, unchanged. Under one,
+ * With no blocking policy and no proxy this is the platform `fetch`,
+ * unchanged. Under a policy,
  * a refused destination rejects like a network error, with a
  * {@link PrivateAddressError} as its cause. A run that replays recordings
  * (`replay.ts`) is answered from them instead.
@@ -295,11 +341,14 @@ export async function netFetch(input: string | URL, init?: RequestInit): Promise
     const method = (init?.method ?? 'GET').toUpperCase();
     throw new ReplayMissError(method, String(input), process.env['SEOMATOR_REPLAY_DIR'] ?? '(no SEOMATOR_REPLAY_DIR)');
   }
-  if (!policy.blockPrivate) return globalThis.fetch(input, init);
+  if (!policy.blockPrivate) {
+    // A caller with a dispatcher of its own (the update check) keeps it
+    if ((init as { dispatcher?: unknown } | undefined)?.dispatcher || !proxySettings()) return globalThis.fetch(input, init);
+  }
 
   // The platform fetch with a guarded dispatcher, rather than undici's own
   // fetch: one fetch implementation for every request, policy or not.
-  return globalThis.fetch(input, { ...init, dispatcher: agentFor(policy) } as RequestInit);
+  return globalThis.fetch(input, { ...init, dispatcher: networkDispatcher(policy) } as RequestInit);
 }
 
 /** A body larger than its cap; the request is abandoned at the cap */

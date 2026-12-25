@@ -10,6 +10,7 @@
 
 import { isBrowserLaunchError } from './render/time-limit.js';
 import { findPrivateAddressError } from './net/fetch.js';
+import { proxyFailure } from './net/proxy.js';
 import { hasUserinfo, redactUserinfo } from './crawler/url-filter.js';
 
 export type AuditErrorCode =
@@ -187,6 +188,14 @@ export function classifyError(error: unknown): AuditError {
   const refused = findPrivateAddressError(error);
   if (refused) {
     return new AuditError('private-address', refused.message, { cause: error });
+  }
+
+  const proxy = proxyFailure(error instanceof Error ? error.cause : undefined);
+  if (proxy) {
+    return new AuditError('unreachable', proxy, {
+      cause: error,
+      hint: 'HTTPS_PROXY or HTTP_PROXY sends requests through that proxy. Check its address and that it allows this site, or name the host in NO_PROXY to ask it directly.',
+    });
   }
 
   if (/ENOTFOUND|EAI_AGAIN|getaddrinfo/i.test(text)) {

@@ -12,6 +12,8 @@ import { vitalsInitScript, VITALS_READ_SCRIPT } from '../render/vitals.js';
 import { unusedFromBlockCoverage, unusedFromCssRanges, type CodeCoverage } from '../render/coverage.js';
 import { minifiableChars } from '../render/minify-estimate.js';
 import { annotateAssets, attachNetworkLedger } from './network-ledger.js';
+import { browserProxy, proxySettings } from '../net/proxy.js';
+import { currentNetPolicy } from '../net/policy.js';
 import { ReplayMissError, currentReplay } from '../net/replay.js';
 import { RenderCrashError, RenderTimeLimitError, renderLimitMs, settlesWithin } from '../render/time-limit.js';
 
@@ -668,7 +670,9 @@ async function renderInTab(
   const har = replay?.harFor(url, options.mobile === true);
   // A context, not a bare page, so the render identifies itself with the same
   // User-Agent as the HTTP crawler instead of the default headless Chrome one.
+  const proxy = browserProxy(url, proxySettings(), currentNetPolicy());
   tab.context = browser.newContext({
+    ...(proxy && { proxy }),
     ...(options.mobile ? { userAgent: MOBILE_USER_AGENT, ...MOBILE_CONTEXT } : { userAgent: getUserAgent() }),
     // A service worker could answer a request the HAR should have
     ...(har && { serviceWorkers: 'block' as const }),

@@ -39,6 +39,7 @@ import { collectFindings } from '../reporters/findings.js';
 import { renderLlmReport } from '../reporters/llm-reporter.js';
 import { getAuditsDatabase, getGlobalDir } from '../storage/index.js';
 import { compareStored, getAuditDetail, listAudits } from '../dashboard/queries.js';
+import { proxyFor, proxyLabel, proxySettings } from '../net/proxy.js';
 import { policyForTarget, resolvesPublic, runWithNetPolicy } from '../net/policy.js';
 import { toUrlFilterOptions } from '../config/url-filter-options.js';
 import { preflightCrawl, type CrawlPreflight } from '../crawler/crawler.js';
@@ -373,6 +374,13 @@ export function createMcpServer(options: McpServerOptions): McpServer {
         if (!options.allowPrivate) {
           const refused = await refusePrivateTarget(parsed.href, options.allowHosts);
           if (refused) return failure(refused);
+          const proxy = proxyFor(parsed, proxySettings());
+          if (proxy) {
+            warnings.push(
+              `Requests go through the proxy ${proxyLabel(proxy)} (HTTPS_PROXY / HTTP_PROXY), which resolves host names itself. ` +
+                'Private addresses written in a URL are still refused; which hosts a name may reach is the proxy\'s to decide.'
+            );
+          }
         }
 
         // A crawl settles where its start URL lands (the `www.` form or the

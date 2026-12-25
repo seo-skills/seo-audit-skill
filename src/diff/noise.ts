@@ -1,0 +1,335 @@
+/**
+ * What a build or a request changes in a page's HTML without anyone editing it.
+ *
+ * Two pieces of HTML are compared by their normal form: the same text with
+ * each such value replaced by a mark (`[hash]`, `[nonce]`). A piece whose
+ * normal form did not change differs by noise only, and the caller counts it.
+ *
+ * Every pattern here names a value by where it stands (a `nonce` attribute, a
+ * hashed script name, a `buildId` key) or by a shape no prose has (a UUID).
+ * When in doubt a value is left in: noise shown as a change costs a glance, a
+ * change taken for noise is one nobody sees. So the names of images are left
+ * alone (a new hash there is a new picture), and so are dates in text, in
+ * structured data and in `<time>`.
+ */
+
+export type NoiseKind =
+  /** Spacing, attribute order, quotes, letter case of names */
+  | 'formatting'
+  /** Hashed names of scripts, styles and fonts */
+  | 'asset-hash'
+  /** Build and deployment ids */
+  | 'build-id'
+  /** `nonce` and `integrity` attributes, nonces in scripts */
+  | 'nonce'
+  /** CSRF tokens, session and request ids, view state */
+  | 'token'
+  /** Version or time in an asset's query string, and cache-buster parameters */
+  | 'cache-buster'
+  /** The time a page was made: in comments, in state, "3 minutes ago" */
+  | 'timestamp'
+  /** Class names and ids a tool generates */
+  | 'generated-name';
+
+/** What kind of HTML a piece is, which decides what counts as noise in it */
+export type PieceType = 'tag' | 'text' | 'comment' | 'script' | 'style' | 'data';
+
+/** Told of each value replaced */
+export type NoiseListener = (kind: NoiseKind, value: string) => void;
+
+const HEX = /^[0-9a-f]+$/i;
+const DIGITS = /^\d+$/;
+
+/** Whether part of a file name is a content hash, as bundlers write them, and not a word or a version */
+export function isHash(part: string): boolean {
+  if (DIGITS.test(part)) return part.length >= 8;
+  const digit = /\d/.test(part);
+  if (HEX.test(part)) return part.length >= 6 && digit;
+  if (part.length < 8 || !/^[A-Za-z0-9_-]+$/.test(part) || !/[A-Za-z]/.test(part)) return false;
+  const upper = (part.match(/[A-Z]/g) ?? []).length;
+  const lower = /[a-z]/.test(part);
+  if (digit) return (upper > 0 && lower) || /\d[a-z]+\d/.test(part) || (upper > 0 && /\d[A-Z]+\d/.test(part));
+  // Letters only: base64url hashes come in these lengths, and mix cases inside words
+  return (part.length === 8 || part.length === 10) && upper >= 2 && lower && !/^(?:[A-Z][a-z]+)+$/.test(part) && /[A-Z]{2}|[a-z][A-Z].*[A-Z]/.test(part);
+}
+
+const SCRIPT_LIKE = 'm?js|cjs|css|map|woff2?|ttf|otf|eot|wasm|json';
+const PICTURES = 'png|jpe?g|gif|webp|avif|svg|ico';
+const ASSET = new RegExp(`\\.(?:(${SCRIPT_LIKE})|${PICTURES})(?![\\w(-])`, 'gi');
+/** Where a URL starts, looking back from its extension */
+const URL_EDGE = /[\s"'()<>=,;?#\\|{}[\]]/;
+/** The longest file path looked at, so a page of one endless line stays cheap */
+const LONGEST_PATH = 400;
+
+/** `main.3f9a1c` to `main.[hash]`; the name without its extension */
+function plainName(name: string, note: (value: string) => void): string {
+  const swap = (value: string) => {
+    note(value);
+    return '[hash]';
+  };
+  const parts = name.split('.').map((part) => {
+    if (isHash(part)) return swap(part);
+    // Vite: name-BkX3-9_z, whose 8 characters may hold the separator
+    const tail = part.slice(-8);
+    if (part.length > 9 && /[-_]/.test(part.at(-9)!) && isHash(tail)) return part.slice(0, -8) + swap(tail);
+    const cut = Math.max(part.lastIndexOf('-'), part.lastIndexOf('_'), part.lastIndexOf('~'));
+    return cut > 0 && isHash(part.slice(cut + 1)) ? part.slice(0, cut + 1) + swap(part.slice(cut + 1)) : part;
+  });
+  const joined = parts.join('.');
+  // webpack: 1234-[hash], where the number belongs to the build as well
+  return joined.replace(/^\d+(?=[-.]\[hash\])/, (id) => {
+    note(id);
+    return '[n]';
+  });
+}
+
+/** Parameters that are never part of an address's meaning */
+const BUSTERS = /([?&](?:amp;)?(?:_|ts|timestamp|cb|cachebuster|cache_?bust|nocache|no_cache|dpl|sid|sessionid|phpsessid|jsessionid|_wpnonce|nonce|csrf_?token)=)([^&"'\s#<>\\]+)/gi;
+
+/** Hashed file names and cache-busters, wherever they stand in `text` */
+function plainAssets(text: string, note: NoiseListener): string {
+  let out = '';
+  let from = 0;
+  ASSET.lastIndex = 0;
+  for (let found = ASSET.exec(text); found; found = ASSET.exec(text)) {
+    const end = found.index;
+    let start = end;
+    while (start > from && end - start < LONGEST_PATH && !URL_EDGE.test(text[start - 1]!)) start--;
+    let path = text.slice(start, end);
+    if (found[1]) {
+      const segments = path.split('/');
+      const last = segments.length - 1;
+      path = segments
+        .map((segment, i) => {
+          if (i === last) return plainName(segment, (value) => note('asset-hash', value));
+          if (!(HEX.test(segment) && segment.length >= 7 && isHash(segment))) return segment;
+          note('build-id', segment);
+          return '[build]';
+        })
+        .join('/');
+    }
+    out += text.slice(from, start) + path + found[0];
+    from = ASSET.lastIndex;
+    // An asset's own query is a version or a time: ?ver=6.4.2, ?v=1719238, ?3f9a1c
+    const query = /^\?[^"'\s#<>\\)]{1,300}/.exec(text.slice(from, from + 301))?.[0];
+    if (query) {
+      const plain = query
+        .replace(/([?&](?:amp;)?(?:v|ver|version|t|time|h|hash|rev|build|bust|m|mtime)=)([^&]+)/gi, (_, name: string, value: string) => {
+          note('cache-buster', value);
+          return `${name}[v]`;
+        })
+        .replace(/^\?([\w.-]+)$/, (whole, value: string) => {
+          if (!isHash(value) && !/^[\d.]+$/.test(value)) return whole;
+          note('cache-buster', value);
+          return '?[v]';
+        });
+      out += plain;
+      from += query.length;
+      ASSET.lastIndex = from;
+    }
+  }
+  return (out + text.slice(from)).replace(BUSTERS, (_, name: string, value: string) => {
+    note('cache-buster', value);
+    return `${name}[v]`;
+  });
+}
+
+/** Next.js puts the build id in a folder name: /_next/static/<id>/, /_next/data/<id>/ */
+const NEXT_BUILD = /(\/_next\/(?:static|data)\/)(?!(?:chunks|css|media|development|runtime|webpack|image|pages)\/)([\w.~-]+)(?=\/)/g;
+
+const UUID = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi;
+const LONG_HEX = /\b(?=[a-f]*\d)(?=\d*[a-f])[0-9a-f]{16,128}\b/gi;
+const RELATIVE_TIME = /\b(?:\d+|an?|one|a few)\s+(?:second|sec|minute|min|hour|hr|day|week|month|year)s?\s+ago\b|\bjust now\b/gi;
+
+function plainTokens(text: string, note: NoiseListener): string {
+  const swap = (value: string) => {
+    note('token', value);
+    return '[id]';
+  };
+  return text.replace(UUID, swap).replace(LONG_HEX, swap);
+}
+
+const ISO_TIME = /\b\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?/g;
+const EPOCH = /\b1[5-9]\d{8}(?:\d{3})?(?:\.\d+)?\b/g;
+const CLOCK = /\b\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:\s?[ap]m)?\b/gi;
+const WRITTEN_DATE =
+  /\b(?:(?:mon|tues?|wed(?:nes)?|thu(?:rs)?|fri|sat(?:ur)?|sun)(?:day)?,?\s+)?(?:(?:\d{1,2}\s+)?(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(?:\d{1,2},?\s+)?\d{4})\b|\b\d{4}[-/]\d{2}[-/]\d{2}\b/gi;
+const TOOK = /\b\d+(?:\.\d+)?(?=\s?(?:seconds?|secs?|ms|milliseconds?|s|queries|MB|KB)\b)/gi;
+
+function plainTimes(text: string, note: NoiseListener, everywhere: boolean): string {
+  const swap = (value: string) => {
+    note('timestamp', value);
+    return '[time]';
+  };
+  const plain = text.replace(ISO_TIME, swap).replace(EPOCH, swap);
+  // "Page generated 2026-12-25 in 0.2 seconds": in a comment every date is one
+  return everywhere ? plain.replace(WRITTEN_DATE, swap).replace(CLOCK, swap).replace(TOOK, swap) : plain;
+}
+
+/** JSON or object keys whose value belongs to the build or the request, quotes perhaps escaped */
+const STATE_KEY =
+  /((?:\\*["'])?\b([\w-]*(?:nonce|csrf|xsrf)[\w-]*|build_?id|deployment_?id|session_?id|request_?id|trace_?id|correlation_?id|visitor_?id|access_?token|auth_?token|_?token|timestamp|generated_?at|rendered_?at|server_?time|now)(?:\\*["'])?\s*[:=]\s*)(\\*["'])([^"'\\]*)\3/gi;
+const STATE_NUMBER = /((?:\\*["'])?\b(?:timestamp|generated_?at|rendered_?at|server_?time|now|ts)(?:\\*["'])?\s*[:=]\s*)(\d+(?:\.\d+)?)/gi;
+/** A quoted id: one long word that mixes cases and digits, as nanoid and base64 give */
+const QUOTED_ID = /(["'])(?=[A-Za-z_-]*\d)(?=[^A-Z"']*[A-Z])(?=[^a-z"']*[a-z])([A-Za-z0-9_-]{16,256}={0,2})(?=\\*["'])/g;
+/** Cloudflare's challenge script: __CF$cv$params={r:'8f1…',t:'MTcz…'} */
+const CLOUDFLARE = /(__CF\$cv\$params\s*=\s*)\{[^}]*\}/g;
+
+function plainScript(text: string, note: NoiseListener): string {
+  return text
+    .replace(CLOUDFLARE, (whole, name: string) => {
+      note('token', whole.slice(name.length));
+      return `${name}[id]`;
+    })
+    .replace(STATE_KEY, (_, before: string, key: string, quote: string, value: string) => {
+      const kind: NoiseKind = /nonce/i.test(key) ? 'nonce' : /build|deploy/i.test(key) ? 'build-id' : /time|now|_?at$/i.test(key) ? 'timestamp' : 'token';
+      note(kind, value);
+      return `${before}${quote}[${kind}]${quote}`;
+    })
+    .replace(STATE_NUMBER, (_, before: string, value: string) => {
+      note('timestamp', value);
+      return `${before}[time]`;
+    })
+    .replace(QUOTED_ID, (_, quote: string, value: string) => {
+      note('token', value);
+      return `${quote}[id]`;
+    });
+}
+
+/** React's useId, Radix, Headless UI and React Aria number the elements of a render */
+const RENDER_ID = /:[rR][0-9a-zA-Z]*:|«[rR][0-9a-zA-Z]*»|\b_[rR]_[0-9a-z]+_|\b(?<=react-aria-?)\d+(?:-\d+)*/g;
+
+/** `Button_root__x3Yz9`, `css-1q2w3e`, `sc-bdVaJa` to the part a person wrote */
+function plainClass(name: string, note: NoiseListener): string {
+  const mixed = (tail: string) => (/[A-Z]/.test(tail) && /[a-z]/.test(tail)) || /\d[a-zA-Z]/.test(tail);
+  const made = /^(css|jsx|svelte|astro|emotion|sc)-([A-Za-z0-9]{5,12})(-\d+)?$/.exec(name);
+  if (made && (/\d/.test(made[2]!) || mixed(made[2]!))) {
+    note('generated-name', made[2]!);
+    return `${made[1]}-[hash]`;
+  }
+  const module = /^(.+__)([A-Za-z0-9_+-]{5,10})$/.exec(name);
+  if (module && mixed(module[2]!)) {
+    note('generated-name', module[2]!);
+    return `${module[1]}[hash]`;
+  }
+  // next/font: __className_3f9a1c, __Inter_3f9a1c
+  const font = /^(__[A-Za-z]\w*_)([0-9a-f]{6})$/.exec(name);
+  if (font) {
+    note('generated-name', font[2]!);
+    return `${font[1]}[hash]`;
+  }
+  return name;
+}
+
+const SCOPE_ATTRIBUTE = /^(data-v-|data-astro-cid-|data-s-|data-svelte-h|_ngcontent-|_nghost-)(.*)$/;
+const SECRET_NAME = /csrf|xsrf|authenticity|requestverification|viewstate|eventvalidation|_token$|^_?token$|nonce|sess(?:ion)?_?-?id|request_?-?id|trace_?-?id/i;
+const DATED_NAME = /build-?(?:id|time)|timestamp|generated-?at|rendered-?at|deployment-?id/i;
+const ATTRIBUTE = /([^\s=/>"']+)(?:\s*=\s*("[^"]*"|'[^']*'|[^\s>]+))?/g;
+
+function plainTag(tag: string, note: NoiseListener): string {
+  const head = /^<\/?([^\s/>]+)/.exec(tag);
+  if (!head) return tag.replace(/\s+/g, ' ');
+  const attributes: Array<[string, string | undefined]> = [];
+  ATTRIBUTE.lastIndex = head[0].length;
+  for (let found = ATTRIBUTE.exec(tag); found; found = ATTRIBUTE.exec(tag)) {
+    const quoted = found[2];
+    attributes.push([found[1]!.toLowerCase(), quoted === undefined ? undefined : /^["']/.test(quoted) ? quoted.slice(1, -1) : quoted]);
+  }
+  // `<meta name="csrf-token" content="…">`, `<input name="_token" value="…">`
+  const secret = attributes.some(([name, value]) => (name === 'name' || name === 'id') && value !== undefined && SECRET_NAME.test(value));
+
+  const plain = attributes.map(([name, value]) => {
+    const scope = SCOPE_ATTRIBUTE.exec(name);
+    if (scope && scope[2] !== undefined && (scope[2] !== '' || value)) {
+      note('generated-name', scope[2] + (value ?? ''));
+      return `${scope[1]}[hash]`;
+    }
+    if (value === undefined || value === '') return name;
+    const swap = (kind: NoiseKind, whole: string) => {
+      note(kind, whole);
+      return `${name}="[${kind}]"`;
+    };
+    if (name === 'nonce' || name === 'integrity') return swap('nonce', value);
+    if ((name === 'content' || name === 'value') && secret) return swap('token', value);
+    if (name === 'data-cfemail') return swap('token', value);
+    if (name.startsWith('data-') && SECRET_NAME.test(name)) return swap('token', value);
+    if (name.startsWith('data-') && DATED_NAME.test(name)) return swap('build-id', value);
+    if (name === 'class') {
+      const names = value.split(/\s+/).filter(Boolean);
+      const styled = names.some((one) => one.startsWith('sc-'));
+      return `class="${names
+        .map((one) => {
+          // styled-components adds a second, bare hash beside its `sc-` name
+          if (styled && /^[A-Za-z]{5,7}$/.test(one) && /[a-z][A-Z]/.test(one)) {
+            note('generated-name', one);
+            return '[hash]';
+          }
+          return plainClass(one, note);
+        })
+        .join(' ')}"`;
+    }
+    const spaced = value.replace(/\s+/g, ' ').trim();
+    const ids = spaced.replace(RENDER_ID, (id) => {
+      note('generated-name', id);
+      return '[id]';
+    });
+    return `${name}="${plainAddress(ids, note)}"`;
+  });
+  return `${tag.startsWith('</') ? '</' : '<'}${head[1]!.toLowerCase()}${plain.sort().map((one) => ` ${one}`).join('')}>`;
+}
+
+function plainAddress(value: string, note: NoiseListener): string {
+  const built = value
+    .replace(NEXT_BUILD, (_, before: string, id: string) => {
+      note('build-id', id);
+      return `${before}[build]`;
+    })
+    .replace(/(\/cdn-cgi\/l\/email-protection#)([0-9a-f]+)/gi, (_, before: string, id: string) => {
+      note('token', id);
+      return `${before}[id]`;
+    });
+  return plainAssets(built, note);
+}
+
+/**
+ * A tag cut into its attributes, each with its normal form; joined, the texts
+ * are the tag. For showing which part of a changed tag is the change.
+ */
+export function tagParts(tag: string): Array<{ text: string; key: string }> {
+  const cut = tag.match(/^<\/?[^\s/>]+|\s+[^\s=/>"']+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+))?|[\s\S]/g) ?? [];
+  return cut.map((text) => ({ text, key: /^\s+\S/.test(text) ? plainTag(`<x${text}>`, ignore) : text }));
+}
+
+const ignore: NoiseListener = () => {};
+
+/** A piece of HTML with its noise replaced; two pieces with the same normal form say the same thing */
+export function normalForm(piece: string, type: PieceType, note: NoiseListener = ignore): string {
+  switch (type) {
+    case 'tag':
+      return plainTag(piece, note);
+    case 'text':
+      return plainText(piece, note);
+    case 'comment':
+      return plainTimes(plainTokens(plainAddress(piece.replace(/\s+/g, ' ').trim(), note), note), note, true);
+    case 'script':
+      return plainTimes(plainTokens(plainAddress(plainScript(piece.replace(/\s+/g, ' ').trim(), note), note), note), note, false);
+    case 'style':
+      return plainAddress(piece.replace(/\s+/g, ' ').trim(), note)
+        .replace(/\.([A-Za-z_][\w-]*)/g, (_, name: string) => `.${plainClass(name, note)}`)
+        .replace(/\[(data-v-|data-astro-cid-)([\w-]+)/g, (_, name: string, hash: string) => {
+          note('generated-name', hash);
+          return `[${name}[hash]`;
+        });
+    // Structured data is content: a new `dateModified` is a change
+    case 'data':
+      return piece.replace(/\s+/g, ' ').trim();
+  }
+}
+
+/** Text a visitor reads: only what no writer types counts as noise */
+export function plainText(text: string, note: NoiseListener = ignore): string {
+  return plainTokens(text.replace(/\s+/g, ' ').trim(), note).replace(RELATIVE_TIME, (value) => {
+    note('timestamp', value);
+    return '[time]';
+  });
+}

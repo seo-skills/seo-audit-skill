@@ -41,7 +41,7 @@ describe('fontSizeRule', () => {
 });
 
 describe('horizontalScrollRule', () => {
-  it('should pass for responsive layouts', async () => {
+  it('does not call a page fine that it only read: the layout decides', async () => {
     const html = `
       <html>
         <body>
@@ -52,7 +52,7 @@ describe('horizontalScrollRule', () => {
     `;
     const context = createContext(html);
     const result = await horizontalScrollRule.run(context);
-    expect(result.status).toBe('pass');
+    expect(result.status).toBe('not-measured');
   });
 
   it('should warn for fixed width elements exceeding mobile viewport', async () => {
@@ -77,7 +77,7 @@ describe('horizontalScrollRule', () => {
       <div style="width: 100vw">Full width</div>
       <pre>${'x'.repeat(200)}</pre>
     </body></html>`);
-    expect((await horizontalScrollRule.run(context)).status).toBe('pass');
+    expect((await horizontalScrollRule.run(context)).status).toBe('not-measured');
   });
 
   it('leaves out a fixed width that something holds in', async () => {
@@ -85,7 +85,7 @@ describe('horizontalScrollRule', () => {
       <div style="width: 1200px; max-width: 100%">held by max-width</div>
       <div style="overflow-x: auto"><table style="width: 900px"><tr><td>scrolls in its box</td></tr></table></div>
     </body></html>`);
-    expect((await horizontalScrollRule.run(context)).status).toBe('pass');
+    expect((await horizontalScrollRule.run(context)).status).toBe('not-measured');
   });
 
   it('counts a wide table once and warns at most', async () => {

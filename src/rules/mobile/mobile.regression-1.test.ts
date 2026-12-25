@@ -28,16 +28,16 @@ const NEXT_IMAGE = (name: string) =>
   `src="/_next/image?url=%2F${name}.png&w=3840&q=75">`;
 
 describe('mobile-horizontal-scroll reads an image width as its size, not its drawn width', () => {
-  it('passes a page of Next.js images that carry a srcset', async () => {
+  it('finds nothing in a page of Next.js images that carry a srcset', async () => {
     const result = await run(NEXT_IMAGE('hero') + NEXT_IMAGE('feature') + NEXT_IMAGE('logo-wall'));
-    expect(result.status).toBe('pass');
+    expect(result.status).toBe('not-measured');
   });
 
-  it('passes an image whose srcset and sizes let the browser pick its width', async () => {
+  it('finds nothing in an image whose srcset and sizes let the browser pick its width', async () => {
     const result = await run(
       '<img src="a.jpg" width="1600" height="900" srcset="a-640.jpg 640w, a-1600.jpg 1600w" sizes="100vw" alt="a">'
     );
-    expect(result.status).toBe('pass');
+    expect(result.status).toBe('not-measured');
   });
 
   it('still flags other elements with a wide width attribute', async () => {

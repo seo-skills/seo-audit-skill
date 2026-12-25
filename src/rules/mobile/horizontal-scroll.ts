@@ -1,5 +1,5 @@
 import type { AuditContext, RuleResult } from '../../types.js';
-import { defineRule, pass, warn, fail } from '../define-rule.js';
+import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
 import { laidOutWiderThanScreen, type ContentWidth } from '../../render/phone-layout.js';
 
 interface ScrollIssue {
@@ -36,7 +36,9 @@ const property = (style: string, name: string): string | undefined =>
  * element in. An image, video or iframe is judged only on a page with no
  * stylesheet at all, and so is a <pre> with long lines: nothing can be holding
  * those in. On other pages their width is the file's size, and the site's CSS
- * decides how wide they are drawn.
+ * decides how wide they are drawn. Finding nothing proves nothing either: a
+ * stylesheet can still make the page wider than the screen, so the rule then
+ * says it was not measured.
  *
  * When the mobile render ran, the rule reads the laid-out page instead: the
  * content is wider than the phone's viewport and the page can scroll
@@ -109,9 +111,12 @@ export const horizontalScrollRule = defineRule({
     });
 
     if (issues.length === 0) {
-      return pass('mobile-horizontal-scroll', 'No element in the HTML is fixed wider than a phone screen', {
-        note: 'Read from the HTML only; the mobile render measures the laid-out page',
-      });
+      return notMeasured(
+        'mobile-horizontal-scroll',
+        'No element in the HTML is fixed wider than a phone screen, but whether the page scrolls sideways is known only once a phone lays it out: audit the page by itself with --mobile',
+        { totalIssues: 0 },
+        'needs-render'
+      );
     }
 
     return warn(

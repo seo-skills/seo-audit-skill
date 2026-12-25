@@ -43,7 +43,7 @@ function analyse(site: SiteContext, sitemapUrls: string[]): OrphanAnalysis {
   return analysis;
 }
 
-/** Above this share of known URLs left unread, no URL is called an orphan */
+/** Above this share of known URLs left unread, what looks like an orphan is reported without counting against the score */
 const MAX_UNREAD_SHARE = 0.1;
 
 /** Paths of files, which hold no links to other pages */
@@ -71,6 +71,9 @@ function unreadPages(context: AuditContext, site: SiteContext): number {
  * Detects sitemap URLs that are not linked from any crawled page.
  * Orphan URLs in a sitemap may indicate pages that lack internal linking,
  * which reduces their discoverability and crawl priority.
+ *
+ * A crawl that stopped before it read the pages it found lists them as
+ * advisory; a crawl that read (nearly) all of them scores them.
  */
 export const sitemapOrphanUrlsRule = defineRule({
   id: 'crawl-sitemap-orphan-urls',
@@ -102,16 +105,19 @@ export const sitemapOrphanUrlsRule = defineRule({
       ...(partial && { sitemapIncomplete: partial }),
     };
 
-    // A crawl that left linked pages unread cannot call a URL unlinked: the
-    // link may be on one of them
+    // A crawl that left linked pages unread cannot prove a URL unlinked: the
+    // link may be on one of them. The list is still worth reading, so it is
+    // reported, and only its effect on the score is held back
     const unread = unreadPages(context, context.site);
     if (orphanUrls.length > 0 && unread > reachedCount * MAX_UNREAD_SHARE) {
-      return notMeasured(
-        'crawl-sitemap-orphan-urls',
-        `${orphanUrls.length} sitemap URL(s) were not linked from the ${context.site.pageCount} pages crawled, but ${unread} linked pages were not read, so their links are unknown; crawl more pages to tell`,
-        { ...details, unreadPages: unread },
-        'could-not-verify'
-      );
+      return {
+        ...warn(
+          'crawl-sitemap-orphan-urls',
+          `${orphanUrls.length} sitemap URL(s) are not linked from the ${context.site.pageCount} pages read so far; ${unread} linked pages were not read and may link to them, so this does not count against the score until a larger crawl confirms it`,
+          { ...details, unreadPages: unread }
+        ),
+        advisory: true,
+      };
     }
 
     if (orphanUrls.length > 0) {

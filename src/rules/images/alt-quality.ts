@@ -78,6 +78,12 @@ export const altQualityRule = defineRule({
         continue;
       }
 
+      // Punctuation alone ("-", ".", "...") describes nothing
+      if (alt !== '' && !/[\p{L}\p{N}\p{Extended_Pictographic}]/u.test(alt)) {
+        issues.push({ src: img.src, alt: img.alt, issue: 'Alt text has no words' });
+        continue;
+      }
+
       // Check for generic patterns
       const isGeneric = GENERIC_ALT_PATTERNS.some(
         (pattern) => alt === pattern || new RegExp(`^${pattern.replace(/[.]/g, '\\.')} ?\\d+$`).test(alt)

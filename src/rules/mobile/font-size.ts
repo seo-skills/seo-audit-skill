@@ -1,4 +1,5 @@
 import type { AuditContext, RuleResult } from '../../types.js';
+import { isHidden, topLevelRules } from './markup.js';
 import { bodyTextWithout } from '../content/utils/text-extractor.js';
 import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
 import {
@@ -18,12 +19,25 @@ interface FontIssue {
   value: string;
 }
 
+/** The line height under which wrapped lines are hard to follow */
+const MIN_LINE_HEIGHT = 1.2;
+/** Text long enough to wrap on any phone */
+const WRAPPING_CHARS = 100;
+
+/** Whether declarations set a relative line height under the minimum */
+function isTight(style: string | undefined): boolean {
+  const match = /(?:^|;)\s*line-height\s*:\s*(\d*\.?\d+)(?:r?em)?\s*(?:!important\s*)?(?:;|$)/i.exec(style ?? '');
+  return match !== null && parseFloat(match[1]) > 0 && parseFloat(match[1]) < MIN_LINE_HEIGHT;
+}
+
 /**
  * Rule: Mobile Font Size
  *
  * Checks that text is large enough to read on a phone. Without a render only
- * inline styles are certain: a base font size under 12px, or most of the text
- * written under it, fails; otherwise the rule is not measured.
+ * the page's own HTML is certain: a base font size under 12px, or most of the
+ * text written under it by inline styles, fails; some text under 12px, or
+ * paragraphs with lines set closer than 1.2, warns; otherwise the rule is not
+ * measured.
  *
  * When the mobile render ran, the rule reads the font size of a sample of
  * visible text as the phone displays it instead: under 60% of the text at
@@ -51,13 +65,24 @@ export const fontSizeRule = defineRule({
       const match = /(?:^|;)\s*font-size\s*:\s*(\d+(?:\.\d+)?)(px|em|rem|pt|%)/i.exec(style ?? '');
       return match ? convertToPixels(parseFloat(match[1]), match[2].toLowerCase()) : null;
     };
-    const base = inlineSize($('body').attr('style')) ?? inlineSize($('html').attr('style'));
+    // A <style> rule for the whole page counts too, outside @media and the like
+    const css = topLevelRules($('style').toArray().map((el) => $(el).text()).join('\n'));
+    const fromCss = (pattern: RegExp) =>
+      css.filter((rule) => rule.selectors.some((selector) => pattern.test(selector))).map((rule) => rule.body);
+    const base =
+      inlineSize($('body').attr('style')) ??
+      fromCss(/^(?:html\s+)?body$/i).map(inlineSize).filter((size) => size !== null).at(-1) ??
+      inlineSize($('html').attr('style')) ??
+      fromCss(/^(?:html|:root)$/i).map(inlineSize).filter((size) => size !== null).at(-1) ??
+      null;
     let smallChars = 0;
     const small: FontIssue[] = [];
     $('body [style*="font-size" i]').each((_, el) => {
       const size = inlineSize($(el).attr('style'));
       if (size === null || size >= LEGIBLE_FONT_PX) return;
       const text = $(el).text().replace(/\s+/g, ' ').trim();
+      // `font-size: 0` closes the gaps between inline blocks; nothing is read at it
+      if (size === 0 || text === '' || isHidden($, el)) return;
       // Text inside another small element is counted with that one
       if ($(el).parents('[style]').toArray().some((parent) => (inlineSize($(parent).attr('style')) ?? 99) < LEGIBLE_FONT_PX)) return;
       smallChars += text.length;
@@ -78,10 +103,28 @@ export const fontSizeRule = defineRule({
         { issues: small.slice(0, 10), totalIssues: small.length, recommendation: `Use 16px for body text and nothing under ${LEGIBLE_FONT_PX}px.` }
       );
     }
+    // Lines this close touch each other once a paragraph wraps on a phone
+    const tight = $('p[style*="line-height" i], li[style*="line-height" i]')
+      .toArray()
+      .filter((el) => $(el).text().trim().length >= WRAPPING_CHARS && isTight($(el).attr('style')) && !isHidden($, el));
+    const tightParagraphs = fromCss(/^(?:(?:html\s+)?body|p)$/i).some(isTight);
+    if (small.length > 0 || tight.length > 0 || tightParagraphs) {
+      const found = [
+        ...(small.length > 0 ? [`${smallChars} characters of text are under ${LEGIBLE_FONT_PX}px by inline styles`] : []),
+        ...(tight.length > 0 ? [`${tight.length} paragraph(s) have a line height under ${MIN_LINE_HEIGHT}`] : []),
+        ...(tightParagraphs ? [`the page's own CSS sets paragraph lines under ${MIN_LINE_HEIGHT}`] : []),
+      ];
+      return warn('mobile-font-size', `Hard to read on a phone: ${found.join('; ')}`, {
+        issues: small.slice(0, 10),
+        totalIssues: small.length,
+        tightLineHeightCount: tight.length,
+        recommendation: `Use 16px for body text, nothing under ${LEGIBLE_FONT_PX}px, and a line height of about 1.5.`,
+      });
+    }
     return notMeasured(
       'mobile-font-size',
-      'The size text is drawn at is known only once a phone lays the page out: rerun with --render',
-      { inlineSmallText: small.length },
+      'The size text is drawn at is known only once a phone lays the page out: audit the page by itself with --mobile',
+      { inlineSmallText: 0 },
       'needs-render'
     );
   },

@@ -252,7 +252,7 @@ Core Web Vitals measurements and static performance optimization hints.
 | `perf-preconnect` | Preconnect Hints | 15 | warn | Checks preconnect to critical third-party origins |
 | `perf-render-blocking` | Render-Blocking Resources | 20 | warn/fail | Checks scripts in head without async/defer |
 | `perf-lazy-above-fold` | Lazy Loading Above Fold | 15 | warn/fail | Detects lazy loading on above-fold images. With a render, a lazy LCP element fails wherever it sits, and a lazy first image that is not the LCP element warns |
-| `perf-lcp-hints` | LCP Optimization Hints | 10 | warn/fail | Checks that the LCP image is in the initial HTML, not lazy-loaded, and fetched with `fetchpriority="high"`. With a render it judges the element the browser reported; without one it guesses from the markup |
+| `perf-lcp-hints` | LCP Optimization Hints | 10 | warn/fail | Checks that the LCP image is in the initial HTML, not lazy-loaded, and fetched with `fetchpriority="high"`. With a render it judges the element the browser reported; without one it fails only an image that is preloaded at high priority and also lazy, and is otherwise not measured |
 | `perf-text-compression` | Text Compression | 8 | warn | Checks the page response is compressed (gzip, br, deflate or zstd) |
 | `perf-brotli` | Brotli Compression | 5 | warn | Checks for Brotli over gzip for better ratios |
 | `perf-cache-policy` | Cache Policy | 7 | warn | Checks the page response for caching headers (Cache-Control, ETag, Last-Modified, Expires); none at all warns |
@@ -318,7 +318,7 @@ Core Web Vitals measurements and static performance optimization hints.
 - **Fix:** Remove `loading="lazy"` from above-fold images; add `fetchpriority="high"` to hero image
 
 #### perf-lcp-hints
-- **What it checks:** With a render, the LCP element as the browser reported it (tag, `loading`, `fetchpriority`, the image it loaded): a lazy LCP image fails; an LCP image that the initial HTML neither shows nor preloads warns, because the browser finds it only after a script or stylesheet runs; one without `fetchpriority="high"` (on the image or its preload) warns. A preload counts in the HTML (`<link rel="preload" as="image">`, `href` or `imagesrcset`) or in the HTTP `Link` header. The HTML's URLs resolve against the URL that served the page and its `<base href>`, a header's against the URL that served the page. A text LCP element or an inline `data:` image passes. Without a render it guesses the LCP image from hero and banner markup or the first image, and asks for a preload and `fetchpriority="high"`.
+- **What it checks:** With a render, the LCP element as the browser reported it (tag, `loading`, `fetchpriority`, the image it loaded): a lazy LCP image fails; an LCP image that the initial HTML neither shows nor preloads warns, because the browser finds it only after a script or stylesheet runs; one without `fetchpriority="high"` (on the image or its preload) warns. A preload counts in the HTML (`<link rel="preload" as="image">`, `href` or `imagesrcset`) or in the HTTP `Link` header. The HTML's URLs resolve against the URL that served the page and its `<base href>`, a header's against the URL that served the page. A text LCP element or an inline `data:` image passes. Without a render the LCP element is unknown, so the rule fails only a page that contradicts itself (an image preloaded with `fetchpriority="high"` whose every `<img>` is lazy), passes a page with no image, and is otherwise not measured. An image that is both lazy and `fetchpriority="high"` is `perf-lazy-above-fold`'s finding.
 - **Fix:** Put the LCP image in the HTML as an `<img>` (or preload it), never lazy-load it, and give it `fetchpriority="high"`
 
 #### perf-lcp-subparts
@@ -494,7 +494,7 @@ Checks alt attributes, dimensions, lazy loading, optimization, and accessibility
 | Rule ID | Name | Weight | Severity | Description |
 |---------|------|-------:|----------|-------------|
 | `images-alt-present` | Image Alt Attribute Present | 20 | fail | Checks all images have alt attribute |
-| `images-alt-quality` | Image Alt Text Quality | 15 | warn | Alt text that is a generic word ("image", "arrow"), a file name, or one word repeated |
+| `images-alt-quality` | Image Alt Text Quality | 15 | warn | Alt text that is a generic word ("image", "arrow"), a file name, punctuation only, or one word repeated |
 | `images-dimensions` | Image Dimensions | 15 | warn | Images have width and height attributes, or a style that holds their place |
 | `images-lazy-loading` | Image Lazy Loading | 10 | warn | Checks below-fold images use lazy loading |
 | `images-modern-format` | Modern Image Formats | 10 | warn | Suggests WebP/AVIF for images |
@@ -750,7 +750,7 @@ The cross-page rules (`crawl-sitemap-orphan-urls`, `crawl-pagination-isolated`, 
 | `crawl-sitemap-url-limit` | Sitemap URL Limit | 6 | warn/fail | A sitemap file lists over 40,000 URLs (warn) or 50,000 (fail); each file behind an index is judged on its own |
 | `crawl-sitemap-size-limit` | Sitemap Size Limit | 5 | warn/fail | A sitemap file is over 40 MB (warn) or 50 MB (fail) uncompressed; each file behind an index is judged on its own |
 | `crawl-sitemap-duplicate-urls` | Sitemap Duplicate URLs | 6 | warn | A page URL appears more than once across the fetched sitemap files |
-| `crawl-sitemap-orphan-urls` | Sitemap Orphan URLs | 7 | warn | Sitemap URLs not linked from any crawled page (requires --crawl) |
+| `crawl-sitemap-orphan-urls` | Sitemap Orphan URLs | 7 | warn | Sitemap URLs not linked from any crawled page (requires --crawl). Not measured when the crawl left more than a tenth of the linked pages unread: the link may be on one of them |
 | `crawl-indexable-not-in-sitemap` | Indexable Page In Sitemap | 5 (advisory) | warn | Crawl: a 200, indexable, self-canonical page missing from the sitemap. Not measured when the sitemap was read only in part |
 | `crawl-blocked-resources` | Blocked Resources | 7 | warn | CSS/JS blocked by robots.txt |
 | `crawl-blocked-images` | Blocked Images | 7 | fail | Image URLs disallowed by robots.txt cannot be crawled for image indexing |
@@ -813,6 +813,7 @@ The cross-page rules (`crawl-sitemap-orphan-urls`, `crawl-pagination-isolated`, 
 - **Fix:** Remove duplicate entries from sitemap. Each URL should appear once.
 
 #### crawl-sitemap-orphan-urls
+- **What it checks:** Every sitemap URL against the links of the crawled pages. When more than a tenth of the pages the crawl found were left unread (a page limit, a time limit), it is not measured and the details list the candidates; links to files and to pages robots.txt blocks do not count as unread.
 - **Fix:** Add internal links to sitemap-only URLs, or remove them from the sitemap.
 
 #### crawl-blocked-resources
@@ -908,7 +909,7 @@ Checks for valid JSON-LD, Schema.org markup, and rich snippet eligibility.
 | `schema-present` | Structured Data Present | 25 | warn/fail | Fails with no JSON-LD, microdata, or RDFa (`typeof`); warns with microdata or RDFa only. Open Graph `property=` tags do not count |
 | `schema-valid` | Structured Data Valid JSON | 25 | warn/fail | Each JSON-LD script parses as JSON: some invalid warns, all invalid fails. Not measured without JSON-LD |
 | `schema-type` | Structured Data Type Present | 25 | warn/fail | Each JSON-LD script declares @type: some missing warns, none fails. Not measured without JSON-LD |
-| `schema-required-fields` | Structured Data Required Fields | 25 | fail | Required properties of Recipe, Event, Course, JobPosting, SoftwareApplication and WebApplication; other types have rules of their own or no requirement. Not measured when the page has none of them |
+| `schema-required-fields` | Structured Data Required Fields | 25 | fail | Required properties of Recipe, Event, Course, JobPosting, HowTo, Person, SoftwareApplication and WebApplication; other types have rules of their own or no requirement. Not measured when the page has none of them |
 | `schema-article` | Article Schema | 12 | warn/fail | Article markup has a headline; warns without an author, dates or an image |
 | `schema-breadcrumb` | Breadcrumb Schema | 8 | warn | Pages other than the homepage have a BreadcrumbList in JSON-LD, RDFa, or microdata with at least 2 items |
 | `schema-faq` | FAQ Schema | 8 | fail | Validates FAQPage structure |
@@ -980,7 +981,7 @@ Analyzes text quality, readability, headings, and duplicate content.
 | `content-reading-level` | Reading Level | 3 | warn | Analyzes readability using Flesch-Kincaid |
 | `content-keyword-stuffing` | Keyword Stuffing | 5 | warn | Detects excessive keyword repetition |
 | `content-article-links` | Article Link Density | 4 | warn | Checks link-to-content ratio |
-| `content-broken-html` | Broken HTML | 4 | warn/fail | Block elements inside inline ones, images with no source, and elements HTML removed |
+| `content-broken-html` | Broken HTML | 4 | warn/fail | Block elements inside inline ones, images with no source, links with an empty `href`, and elements HTML removed |
 | `content-meta-in-body` | Meta Tags in Body | 8 | fail | `<meta>`, `<title>` and icon links written in `<body>`; share tags and canonicals are left to the rules that score them |
 | `content-mime-type` | MIME Type Validation | 5 | warn/fail | Validates Content-Type header |
 | `content-duplicate-description` | Duplicate Description | 5 | warn/fail | A meta description another crawled page also uses warns (requires --crawl); a missing description fails in any audit; length is not judged |
@@ -1040,7 +1041,7 @@ Analyzes text quality, readability, headings, and duplicate content.
 - **Fix:** Consolidate duplicate pages with canonical tags or 301 redirects. Rewrite near-duplicate content.
 
 #### content-broken-html
-- **What it checks:** A block element directly inside `<span>`, `<em>`, `<strong>`, `<b>`, `<i>` or `<label>`; an `<img>` with no source of any kind; `<center>`, `<font>` and other removed elements. Duplicate ids, empty headings and nameless buttons are the accessibility rules' findings.
+- **What it checks:** A block element directly inside `<span>`, `<em>`, `<strong>`, `<b>`, `<i>` or `<label>`; an `<img>` with no source of any kind; a link with an empty `href`; `<center>`, `<font>` and other removed elements. Duplicate ids, empty headings and nameless buttons are the accessibility rules' findings.
 - **Fix:** Use an HTML validator, and start with the nesting errors.
 
 #### content-meta-in-body
@@ -1160,7 +1161,7 @@ Checks for WCAG compliance, screen reader support, and keyboard navigation.
 | `a11y-link-text` | Link Text | 8 (advisory) | warn/fail | Generic link text and URLs as link text; `links-anchor-text` scores the generic words |
 | `a11y-skip-link` | Skip Link | 6 | warn | Skip-to-content link present |
 | `a11y-table-headers` | Table Headers | 6 | warn/fail | Data tables have proper headers |
-| `a11y-touch-targets` | Touch Targets | 6 | warn/fail | With `--cwv --mobile` (single page), tap targets measured at a phone's width. With `--cwv` alone, axe-core's `target-size` on the laid-out page. Without, only a link or button whose own style sizes it under 24px warns; otherwise not measured |
+| `a11y-touch-targets` | Touch Targets | 6 | warn/fail | With `--cwv --mobile` (single page), tap targets measured at a phone's width. With `--cwv` alone, axe-core's `target-size` on the laid-out page. Without, only a link or button that its own style, or a rule in the page's `<style>`, sizes under 24px warns; otherwise not measured |
 | `a11y-video-captions` | Video Captions | 8 | warn/fail | Videos with sound have captions or a transcript. A muted clip without controls passes; an embedded player is not measured |
 | `a11y-zoom-disabled` | Zoom Disabled | 10 | fail | Viewport doesn't disable user zoom |
 | `a11y-axe-names` | Accessible Names (axe) | 3 (advisory) | warn/fail | Needs `--cwv`. axe-core violations for names and labels: area alt, role="img", summary, dialog, meter, progressbar, tooltip, treeitem and tab names. Serious or critical fails |
@@ -1239,7 +1240,7 @@ Checks for WCAG compliance, screen reader support, and keyboard navigation.
 - **Fix:** Use `<th scope="col">` for column headers, `<th scope="row">` for row headers.
 
 #### a11y-touch-targets
-- **What it checks:** With `--cwv --mobile` on a single page, the mobile render measures up to 400 visible links, buttons and controls as the phone displays them: one smaller than 24x24 CSS pixels whose 24-pixel circle touches another target fails (WCAG 2.2 SC 2.5.8, Level AA; a link inside a sentence is exempt). A page the phone shows zoomed out (no device-width viewport, or content wider than the screen on a viewport without `initial-scale=1`) has its targets measured at the size they appear, and the message says which cause. With `--cwv` alone (and in a crawl, which renders each page once), axe-core's `target-size` result on the laid-out page, judged as for `a11y-color-contrast`. Without a render, a heuristic, not a rendered measurement: inline `width` or `height` on links, buttons and other focusable controls; `<style>` rules that size `a`, `button`, `.btn` or `role=button` under 44px; images inside links or buttons with `width` or `height` under 44; and icon-only controls with inline padding under 10px.
+- **What it checks:** With `--cwv --mobile` on a single page, the mobile render measures up to 400 visible links, buttons and controls as the phone displays them: one smaller than 24x24 CSS pixels whose 24-pixel circle touches another target fails (WCAG 2.2 SC 2.5.8, Level AA; a link inside a sentence is exempt). A page the phone shows zoomed out (no device-width viewport, or content wider than the screen on a viewport without `initial-scale=1`) has its targets measured at the size they appear, and the message says which cause. With `--cwv` alone (and in a crawl, which renders each page once), axe-core's `target-size` result on the laid-out page, judged as for `a11y-color-contrast`. Without a render, only what the page's own CSS proves: a link or button that its inline style, or a `<style>` rule for `a`, `button`, `.btn` or `role=button`, sizes under 24px with no padding warns. Otherwise not measured: an 18px icon usually sits in a larger padded link.
 - **Fix:** Ensure interactive elements are at least 44x44 CSS pixels (WCAG 2.5.5 Target Size, Level AAA). The Level AA minimum in WCAG 2.5.8 is 24x24.
 
 #### a11y-video-captions
@@ -1592,9 +1593,9 @@ Mobile-friendliness checks for font size, viewport, and responsive layout.
 
 | Rule ID | Name | Weight | Severity | Description |
 |---------|------|-------:|----------|-------------|
-| `mobile-font-size` | Mobile Font Size | 15 | warn/fail | Text large enough to read on a phone. With `--cwv --mobile` (single page), measures the text as a phone displays it; without, judges inline styles only and is otherwise not measured |
+| `mobile-font-size` | Mobile Font Size | 15 | warn/fail | Text large enough to read on a phone. With `--cwv --mobile` (single page), measures the text as a phone displays it; without, judges inline styles and the page's own `<style>` (text under 12px, paragraph lines under 1.2) and is otherwise not measured |
 | `mobile-horizontal-scroll` | Horizontal Scroll | 15 | warn/fail | Detects elements causing horizontal scrolling. With `--cwv --mobile` (single page), measures the page's width at a phone's |
-| `mobile-interstitials` | Intrusive Interstitials | 10 | warn/fail | Overlays written in the HTML that cover the page when it opens |
+| `mobile-interstitials` | Intrusive Interstitials | 10 | warn/fail | Overlays that cover the page when it opens, read from the HTML and, with a render, from the rendered page |
 | `mobile-viewport-width` | Viewport Fixed Width | 10 | fail | Fails when the viewport meta tag sets a fixed pixel width instead of `device-width` |
 | `mobile-multiple-viewports` | Multiple Viewport Tags | 8 | fail | Detects multiple viewport meta tags |
 | `mobile-parity-content` | Mobile Content Parity | 10 | warn/fail | Mobile body content vs desktop render (requires --cwv --mobile) |
@@ -1608,14 +1609,16 @@ Mobile-friendliness checks for font size, viewport, and responsive layout.
 
 #### mobile-font-size
 - **With a phone render** (`--cwv --mobile` on a single page): the displayed font size of up to 400 visible text nodes at 393 CSS pixels wide. Under 60% of the text at 12px or more fails, the line Lighthouse's legible-font-size audit drew; any smaller text warns and names an example. A page the phone shows zoomed out has its text measured at the size it appears, and the message says why: the page has no device-width viewport, or its viewport is `width=device-width` without `initial-scale=1` and its content is wider than the screen, so the phone shrinks the page to fit. In a crawl, or when that render did not run, the static check below applies.
-- **Without a render:** an inline base font size on `<html>` or `<body>` under 12px, or inline sizes under 12px on more than 40% of the text, fails. Anything else is not measured: stylesheets and scripts decide the size.
+- **Without a render, and in a crawl:** a base font size under 12px on `<html>` or `<body>`, set inline or in the page's `<style>` outside `@media`, or inline sizes under 12px on more than 40% of the text, fails. Less small text than that, or a paragraph of 100 characters or more with a line height under 1.2, warns. Anything else is not measured: stylesheets and scripts decide the size.
 - **Fix:** Use minimum 16px for body text, 12px absolute minimum. Prefer rem/em units.
 
 #### mobile-horizontal-scroll
-- **With a phone render** (`--cwv --mobile` on a single page): the page's content width against its layout viewport at 393 CSS pixels wide. Content more than one pixel wider, on a page that can scroll sideways, fails and names the outermost elements past the edge; on a `width=device-width` viewport without `initial-scale=1` the phone zooms out to fit that content instead of scrolling, which fails too and the message says so. A root or body with `overflow-x: hidden` or `clip` cannot scroll sideways and passes. A page without a device-width viewport is laid out 980px wide and shown zoomed out; it passes whatever its content's width, the message gives that width, and the viewport rules report the missing viewport. Otherwise the rule reads the source for fixed widths and iframes.
+- **With a phone render** (`--cwv --mobile` on a single page): the page's content width against its layout viewport at 393 CSS pixels wide. Content more than one pixel wider, on a page that can scroll sideways, fails and names the outermost elements past the edge; on a `width=device-width` viewport without `initial-scale=1` the phone zooms out to fit that content instead of scrolling, which fails too and the message says so. A root or body with `overflow-x: hidden` or `clip` cannot scroll sideways and passes. A page without a device-width viewport is laid out 980px wide and shown zoomed out; it passes whatever its content's width, the message gives that width, and the viewport rules report the missing viewport.
+- **Without a render, and in a crawl:** an inline `width` over 400px, or a `width` attribute that wide on a table, with no `max-width` and nothing around it that scrolls or clips, warns. On a page with no stylesheet at all, so do an image, video or iframe that wide and a `<pre>` with lines over 60 characters; elsewhere the site's CSS decides how wide those are drawn.
 - **Fix:** Add `max-width: 100%` to images, `overflow-x: auto` to tables, use responsive iframes.
 
 #### mobile-interstitials
+- **What it checks:** An element that its inline style, or utility classes such as `fixed inset-0`, fix over the screen fails. A popup fixed on the page, a `<dialog open>`, a modal in its open state, or an inline script that opens a dialog as the page loads warns. With `--render` the page after its scripts ran is read too.
 - **Skips:** Cookie consent, GDPR, age verification, login dialogs.
 - **Fix:** Remove popups covering main content. Use compact banners instead of full-screen overlays.
 

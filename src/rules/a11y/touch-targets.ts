@@ -1,5 +1,6 @@
 import type { AuditContext, RuleResult } from '../../types.js';
 import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
+import { isHidden, topLevelRules } from '../mobile/markup.js';
 import { axeVerdict } from './axe-rules.js';
 import { MIN_TARGET_PX, whyZoomedOut, type ContentWidth, type TapTargets } from '../../render/phone-layout.js';
 
@@ -25,8 +26,9 @@ interface SmallTarget {
  * wider than the screen), targets are measured at the size they appear, and
  * the message says why.
  *
- * Without a render, only a target whose own inline style makes it smaller
- * warns; anything else is not measured.
+ * Without a render, a target warns when its own inline style, or a rule in the
+ * page's <style> that names links or buttons, makes it smaller; anything else is
+ * not measured.
  */
 export const touchTargetsRule = defineRule({
   id: 'a11y-touch-targets',
@@ -60,6 +62,25 @@ export const touchTargetsRule = defineRule({
       issues.push({ element: id ? `${tag}#${id}` : text ? `${tag}: "${text}"` : tag, issue: `${small[1].toLowerCase()}: ${small[2]}px` });
     });
 
+    // The same sizes set for a link or button in the page's own CSS. Width and
+    // height do nothing on a plain inline link, and padding adds to them
+    for (const rule of topLevelRules($('style').toArray().map((el) => $(el).text()).join('\n'))) {
+      const size = [...rule.body.matchAll(/(?<![-\w])(width|height)\s*:\s*(\d+(?:\.\d+)?)px/gi)].find(
+        (match) => parseFloat(match[2]) > 0 && parseFloat(match[2]) < MIN_TARGET_PX
+      );
+      if (!size || /padding|min-(?:width|height)/i.test(rule.body)) continue;
+      const selector = rule.selectors.find((candidate) => {
+        if (!isInteractiveSubject(candidate)) return false;
+        if (/^a(?![\w-])/i.test(subjectOf(candidate)) && !/display\s*:\s*(?:inline-)?(?:block|flex|grid)/i.test(rule.body)) return false;
+        try {
+          return $(candidate).toArray().some((el) => !isHidden($, el));
+        } catch {
+          return false; // A selector the parser cannot read, such as ::part()
+        }
+      });
+      if (selector) issues.push({ element: selector, issue: `${size[1].toLowerCase()}: ${size[2]}px in the page's CSS` });
+    }
+
     if (issues.length === 0) {
       return notMeasured(
         'a11y-touch-targets',
@@ -69,7 +90,7 @@ export const touchTargetsRule = defineRule({
       );
     }
 
-    return warn('a11y-touch-targets', `${issues.length} tap target(s) are sized under ${MIN_TARGET_PX}px by their own style`, {
+    return warn('a11y-touch-targets', `${issues.length} tap target(s) are sized under ${MIN_TARGET_PX}px by the page's own CSS`, {
       issues: issues.slice(0, 10),
       totalIssues: issues.length,
       recommendation: `Make every tap target at least ${MIN_TARGET_PX}x${MIN_TARGET_PX} CSS pixels; 44x44 is comfortable.`,
@@ -111,4 +132,18 @@ function judgePhoneTargets(context: AuditContext): RuleResult | null {
     `All ${taps.checked} tap target(s) at a phone's width are at least ${MIN_TARGET_PX}x${MIN_TARGET_PX}px or have room around them`,
     details
   );
+}
+
+/** The last compound of a selector: the element it styles */
+const subjectOf = (selector: string): string => selector.split(/[\s>+~]+/).filter(Boolean).pop() ?? '';
+
+/**
+ * Whether a selector's subject is a link or button itself. A pseudo-element
+ * such as ::before is a decoration, not the target, and a class merely
+ * containing the letter "a" is not a link.
+ */
+function isInteractiveSubject(selector: string): boolean {
+  const subject = subjectOf(selector);
+  if (/:(?!not\()/.test(subject)) return false;
+  return /^(a|button)(?![\w-])/i.test(subject) || /\.btn(?![\w-])/i.test(subject) || /\[role=["']?button/i.test(subject);
 }

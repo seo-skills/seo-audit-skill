@@ -1,5 +1,7 @@
 import type { AuditContext, SiteContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
+import { judgeAgainstRobots, robotsSnapshotOf } from '../../crawler/robots.js';
+import { getUserAgent } from '../../crawler/user-agent.js';
 import { describeSitemapGaps } from '../../crawler/sitemap.js';
 
 interface OrphanAnalysis {
@@ -44,12 +46,21 @@ function analyse(site: SiteContext, sitemapUrls: string[]): OrphanAnalysis {
 /** Above this share of known URLs left unread, no URL is called an orphan */
 const MAX_UNREAD_SHARE = 0.1;
 
+/** Paths of files, which hold no links to other pages */
+const FILE_PATH = /\.(?:pdf|docx?|xlsx?|pptx?|zip|rar|gz|dmg|exe|jpe?g|png|gif|svg|webp|avif|ico|mp[34]|webm|css|js|json|xml|txt|csv|ics)(?:\?|$)/i;
+
 /** Internal URLs that a crawled page links to and that the crawl did not fetch */
-function unreadPages(site: SiteContext): number {
+function unreadPages(context: AuditContext, site: SiteContext): number {
   if (!site.pages) return 0;
+  const robots = robotsSnapshotOf(context);
+  const blocked = (url: string) => robots !== undefined && !judgeAgainstRobots(robots, url, getUserAgent()).allowed;
   let unread = 0;
   for (const key of site.inboundLinksByUrl.keys()) {
-    if (!site.pages.has(key) && !site.redirectTargetByUrl?.has(key)) unread++;
+    if (site.pages.has(key) || site.redirectTargetByUrl?.has(key)) continue;
+    // A file holds no links to follow, and a page robots.txt keeps the crawl
+    // from is never read, however large the crawl
+    if (FILE_PATH.test(key) || blocked(key)) continue;
+    unread++;
   }
   return unread;
 }
@@ -93,7 +104,7 @@ export const sitemapOrphanUrlsRule = defineRule({
 
     // A crawl that left linked pages unread cannot call a URL unlinked: the
     // link may be on one of them
-    const unread = unreadPages(context.site);
+    const unread = unreadPages(context, context.site);
     if (orphanUrls.length > 0 && unread > reachedCount * MAX_UNREAD_SHARE) {
       return notMeasured(
         'crawl-sitemap-orphan-urls',

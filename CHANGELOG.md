@@ -328,8 +328,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     a disagreement on the pages that take part in it.
   - *Mobile and speed, without a render:* `mobile-font-size`,
     `a11y-touch-targets`, `perf-lcp-hints` and `perf-lazy-above-fold` are not
-    measured where they guessed; `mobile-horizontal-scroll` and
-    `mobile-interstitials` judge only what the HTML itself proves;
+    measured where they guessed, and still judge what the page's own HTML and
+    CSS prove (small inline text, tight paragraph lines, a button sized under
+    24px, an important image marked lazy); `mobile-horizontal-scroll` and
+    `mobile-interstitials` judge only what the HTML itself proves, and
+    `mobile-interstitials` also reads the rendered page when there is one;
     `perf-render-blocking` and `perf-legacy-javascript` skip `nomodule`
     scripts; `perf-brotli` accepts Zstandard; `htmlval-size-limit` warns from
     1.5 MB and fails from 2 MB, where Googlebot stops, not from 250 KB.
@@ -339,7 +342,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `content-heading-length` has no minimum; `content-title-pattern` accepts a
     homepage, and a title that names the site elsewhere;
     `content-thin-vs-site` and `links-chrome-inbound` exempt homepages;
-    `content-broken-html` allows a block inside a link.
+    `content-broken-html` allows a block inside a link, and leaves duplicate
+    IDs, empty headings, unnamed buttons and unlabelled inputs to the
+    accessibility rules that score them.
   - *E-E-A-T and social:* `eeat-author-byline`, `eeat-content-dates`,
     `eeat-editorial-policy`, `eeat-citations`, `content-article-links` and
     `social-share-buttons` are asked of articles, not of every page;
@@ -349,7 +354,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `links-nofollow-appropriate` reads only links labelled as paid;
     `technical-form-get-method` warns only when personal data would end up in
     the URL; `crawl-sitemap-orphan-urls` is not measured when the crawl left
-    linked pages unread; `crawl-pdf-size` skips other sites' files;
+    more than a tenth of the linked pages unread; `crawl-pdf-size` skips other sites' files;
     `crawl-pagination-canonical` compares the final URL.
 - **One missing element is charged once.** `core-title-unique`,
   `content-duplicate-description`, `core-h1-single`, `core-canonical-valid`,

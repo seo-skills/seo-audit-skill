@@ -9,8 +9,10 @@ interface ScrollIssue {
   cause: string;
 }
 
-/** Wider than any phone held upright, in CSS pixels */
-const PHONE_WIDTH = 480;
+/** Most phones held upright are 360 to 430 CSS pixels wide */
+const PHONE_WIDTH = 400;
+/** A line of monospace text that no phone shows whole at 16px */
+const WIDE_LINE_CHARS = 60;
 
 /**
  * Elements a stylesheet almost always caps at the width of their container
@@ -31,8 +33,10 @@ const property = (style: string, name: string): string | undefined =>
  * inline `width` in pixels wider than a phone, or a wide `width` attribute on
  * a table, with no `max-width` and no inline scrolling or clipping around it.
  * It warns at most, because a stylesheet it cannot read may still hold the
- * element in. Images, videos and iframes are left out: their width is the
- * file's size, and the site's CSS decides how wide they are drawn.
+ * element in. An image, video or iframe is judged only on a page with no
+ * stylesheet at all, and so is a <pre> with long lines: nothing can be holding
+ * those in. On other pages their width is the file's size, and the site's CSS
+ * decides how wide they are drawn.
  *
  * When the mobile render ran, the rule reads the laid-out page instead: the
  * content is wider than the phone's viewport and the page can scroll
@@ -60,17 +64,29 @@ export const horizontalScrollRule = defineRule({
 
     const issues: ScrollIssue[] = [];
 
-    $('[style*="width" i], table[width], td[width], th[width]').each((_, el) => {
+    const unstyled = $('link[rel~="stylesheet" i], link[as="style" i], style').length === 0;
+    if (unstyled) {
+      $('pre').each((_, el) => {
+        const longest = Math.max(...$(el).text().split('\n').map((line) => line.trimEnd().length));
+        const style = $(el).attr('style') ?? '';
+        if (longest <= WIDE_LINE_CHARS || /overflow|white-space\s*:\s*(?:pre-wrap|pre-line|normal)/i.test(style)) return;
+        issues.push({ element: 'pre', cause: `a line of ${longest} characters, with no scrolling or wrapping` });
+      });
+    }
+
+    $('[style*="width" i], [width]').each((_, el) => {
       const tag = el.tagName.toLowerCase();
-      if (MEDIA.has(tag)) return;
+      const isMedia = MEDIA.has(tag);
+      // A <source> or an SVG <image> takes its box from the element around it
+      if (isMedia && (!unstyled || tag === 'source' || tag === 'image' || 'srcset' in el.attribs || 'sizes' in el.attribs)) return;
       const $el = $(el);
       const style = $el.attr('style') ?? '';
       if (property(style, 'max-width') || property(style, 'display') === 'none') return;
 
       const inline = /^(\d+(?:\.\d+)?)px\b/.exec(property(style, 'width') ?? property(style, 'min-width') ?? '');
       const attribute = /^\s*(\d+)\s*(?:px)?\s*$/i.exec(property(style, 'width') ? '' : ($el.attr('width') ?? ''));
-      const isCell = tag === 'table' || tag === 'td' || tag === 'th';
-      const width = inline ? parseFloat(inline[1]) : isCell && attribute ? parseInt(attribute[1], 10) : 0;
+      const takesWidth = isMedia || tag === 'table' || tag === 'td' || tag === 'th';
+      const width = inline ? parseFloat(inline[1]) : takesWidth && attribute ? parseInt(attribute[1], 10) : 0;
       if (width <= PHONE_WIDTH) return;
 
       // Something around it scrolls or clips, or it was counted already

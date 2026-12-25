@@ -1,3 +1,4 @@
+import type { Element } from 'domhandler';
 import type { AuditContext, RuleResult } from '../../types.js';
 import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
 import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
@@ -170,9 +171,10 @@ function judgeMeasured(context: AuditContext): RuleResult | null {
  * - it carries fetchpriority="high";
  * - it is never lazy-loaded.
  *
- * The LCP element is the one the browser reported. Without a render the rule
- * is not measured: the first image or a "hero" class is often a logo or an
- * icon, and the LCP element is often text.
+ * The LCP element is the one the browser reported. Without a render, only a
+ * page that contradicts itself fails: it preloads an image at high priority
+ * and also marks it loading="lazy". Otherwise the rule is not measured: the first image or a
+ * "hero" class is often a logo or an icon, and the LCP element is often text.
  */
 export const lcpHintsRule = defineRule({
   id: 'perf-lcp-hints',
@@ -189,6 +191,29 @@ export const lcpHintsRule = defineRule({
     const { $ } = context;
     if ($('img, video[poster], input[type="image"], [style*="url("]').length === 0) {
       return pass('perf-lcp-hints', 'The page has no image that could be the LCP element', { measured: false });
+    }
+    // fetchpriority="high" with loading="lazy" is perf-lazy-above-fold's finding
+    const base = baseUrlOf(context);
+    const preloads = new Set(
+      $('link[rel~="preload" i][as="image" i][fetchpriority="high" i]')
+        .toArray()
+        .flatMap((el) => [el.attribs['href'], ...srcsetUrls(el.attribs['imagesrcset'])])
+        .map((url) => (url ? absolute(url, base) : null))
+    );
+    const shown = (selector: string) =>
+      ($(selector).toArray() as Element[])
+        .flatMap((el) => [el.attribs['src'], ...srcsetUrls(el.attribs['srcset'])])
+        .map((url) => (url ? absolute(url, base) : null))
+        .filter((url) => url !== null && preloads.has(url));
+    // The same file may be drawn twice, once at the top and once lazily below
+    const eager = new Set(shown('img:not([loading="lazy" i]), img[fetchpriority="high" i], picture source'));
+    const lazy = shown('img[loading="lazy" i]').find((url) => !eager.has(url));
+    if (lazy) {
+      return fail(
+        'perf-lcp-hints',
+        `The page preloads ${lazy} at high priority and also marks that image loading="lazy", so it is fetched early but drawn only after layout`,
+        { measured: false, resourceUrl: lazy }
+      );
     }
     return notMeasured(
       'perf-lcp-hints',

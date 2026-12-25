@@ -22,9 +22,9 @@ describe('fontSizeRule', () => {
     expect(result.reason).toBe('needs-render');
   });
 
-  it('is not measured when only a small part of the text is small', async () => {
+  it('warns when a small part of the text is small', async () => {
     const result = await run(`<html><body><p>${'Readable body text. '.repeat(20)}</p><small style="font-size: 10px">Terms</small></body></html>`);
-    expect(result.status).toBe('not-measured');
+    expect(result.status).toBe('warn');
   });
 
   it('fails when inline styles write most of the text under 12px', async () => {
@@ -68,8 +68,8 @@ describe('horizontalScrollRule', () => {
     expect(result.status).toBe('warn');
   });
 
-  it('does not read image, video or iframe sizes, or 100vw, as overflow', async () => {
-    const context = createContext(`<html><body>
+  it('does not read image, video or iframe sizes, or 100vw, as overflow when a stylesheet may hold them in', async () => {
+    const context = createContext(`<html><head><link rel="stylesheet" href="/a.css"></head><body>
       <img src="a.jpg" width="1200"><img src="b.jpg" width="900" style="width: 1024px"><img src="c.jpg" width="1000">
       <picture><source srcset="d.webp" width="1536"><img src="d.jpg" width="1536"></picture>
       <svg width="930"></svg><video width="1280"></video>
@@ -175,10 +175,15 @@ describe('interstitialsRule', () => {
     expect(result.status).toBe('pass');
   });
 
+  it('warns about an inline script that opens a popup on load', async () => {
+    const context = createContext('<html><head><script>window.onload = () => widget.showPopup();</script></head><body><main>Content</main></body></html>');
+    expect((await interstitialsRule.run(context)).status).toBe('warn');
+  });
+
   it('does not take a script that mentions exit intent for a popup', async () => {
     const context = createContext(`<html><head><script>
       document.addEventListener('mouseout', track); const triggers = ['exit-intent', 'scroll'];
-      window.onload = () => widget.showPopup();
+      function later() { widget.showPopup(); }
     </script></head><body><main>Content</main></body></html>`);
     expect((await interstitialsRule.run(context)).status).toBe('pass');
   });

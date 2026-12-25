@@ -18,6 +18,14 @@ const TYPE_REQUIRED_FIELDS: Record<string, { required: string[]; recommended: st
     required: ['name', 'description'],
     recommended: ['provider'],
   },
+  HowTo: {
+    required: ['name', 'step'],
+    recommended: ['image', 'totalTime', 'supply', 'tool'],
+  },
+  Person: {
+    required: ['name'],
+    recommended: ['image', 'jobTitle', 'sameAs', 'url'],
+  },
   JobPosting: {
     required: ['title', 'description', 'datePosted', 'hiringOrganization'],
     recommended: ['validThrough', 'employmentType', 'jobLocation', 'baseSalary'],

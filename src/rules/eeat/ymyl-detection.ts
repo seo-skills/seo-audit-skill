@@ -11,24 +11,24 @@ export const YMYL_CATEGORIES = {
   health: {
     name: 'Health & Medical',
     patterns: [
-      /\b(symptoms?|diagnos(?:is|es|ed)|medications?|dosages?|prescriptions?|diseases?|illness(?:es)?|surgery|medical|physicians?|hospitals?|therap(?:y|ies)|vaccines?|infections?)\b/gi,
-      /\b(cancer|diabetes|blood\s*pressure|cholesterol|depression|anxiety|mental\s*health|addiction|pregnancy|fertility|weight\s*loss|vitamins?)\b/gi,
+      /\b(symptoms?|diagnos(?:is|es|ed)|medications?|dosages?|prescriptions?|diseases?|illness(?:es)?|surgery|medical|doctors?|physicians?|nurses?|hospitals?|clinics?|patients?|treatments?|remed(?:y|ies)|therap(?:y|ies)|vaccines?|infections?)\b/gi,
+      /\b(cancer|diabetes|blood\s*pressure|cholesterol|depression|anxiety|mental\s*health|addiction|pregnancy|fertility|weight\s*loss|nutrition|diets?|supplements?|vitamins?)\b/gi,
     ],
     threshold: 5, // Minimum pattern matches
   },
   financial: {
     name: 'Financial',
     patterns: [
-      /\b(invest(?:ing|ment|ments|or|ors)|stocks|mutual\s*funds?|retirement|401k|pensions?|mortgages?|loans?|debt|interest\s*rates?|dividends?|capital\s*gains?)\b/gi,
+      /\b(invest(?:ing|ment|ments|or|ors)|stocks|mutual\s*funds?|retirement|401k|pensions?|mortgages?|loans?|debt|credit\s*(?:scores?|reports?)|savings\s*accounts?|banking|interest\s*rates?|dividends?|capital\s*gains?)\b/gi,
       /\b(tax(?:es)?|tax\s*deductions?|irs|financial\s*advis[eo]rs?|estate\s*planning|insurance|bankruptcy|foreclosure)\b/gi,
-      /\b(cryptocurrenc(?:y|ies)|bitcoin|ethereum|forex|stock\s*brokers?)\b/gi,
+      /\b(cryptocurrenc(?:y|ies)|bitcoin|ethereum|forex|stock\s*(?:brokers?|market|trading)|mutual\s*funds?|bonds)\b/gi,
     ],
     threshold: 4,
   },
   legal: {
     name: 'Legal',
     patterns: [
-      /\b(attorneys?|lawyers?|legal\s*advice|lawsuits?|litigation|verdict|negligence)\b/gi,
+      /\b(attorneys?|lawyers?|legal\s*advice|lawsuits?|litigation|court|jury|verdict|negligence)\b/gi,
       /\b(divorce|child\s*custody|alimony|probate|power\s*of\s*attorney|criminal\s*(?:law|charges?|defen[cs]e)|felony|misdemeanor|parole|immigration|asylum)\b/gi,
     ],
     threshold: 4,
@@ -36,15 +36,15 @@ export const YMYL_CATEGORIES = {
   safety: {
     name: 'Safety & Security',
     patterns: [
-      /\b(evacuation|natural\s*disasters?|earthquakes?|hurricanes?|fire\s*safety|first\s*aid|cpr|heimlich|poison(?:ing)?|toxic)\b/gi,
-      /\b(self[-\s]?defense|home\s*security|identity\s*theft)\b/gi,
+      /\b(evacuation|natural\s*disasters?|earthquakes?|hurricanes?|fire\s*safety|first\s*aid|cpr|heimlich|poison(?:ing)?|toxic|emergency\s*(?:kit|plan|preparedness))\b/gi,
+      /\b(self[-\s]?defense|home\s*security|identity\s*theft|scams?|phishing)\b/gi,
     ],
     threshold: 3,
   },
   news: {
     name: 'News & Current Events',
     patterns: [
-      /\b(breaking\s*news|elections?|legislation|congress|senate|prime\s*minister|geopolitical)\b/gi,
+      /\b(breaking\s*news|elections?|legislation|congress|senate|government|political|prime\s*minister|geopolitical)\b/gi,
       /\b(pandemic|outbreak|public\s*health|emergency\s*declaration)\b/gi,
     ],
     threshold: 3,

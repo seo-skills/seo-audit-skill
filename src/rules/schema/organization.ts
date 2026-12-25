@@ -7,6 +7,7 @@ import { findItemsByType, getMissingFields, hasField } from './utils.js';
 const ORG_TYPES = ['Organization', 'Corporation', 'NGO', 'GovernmentOrganization'];
 const REQUIRED = ['name'];
 const RECOMMENDED = ['url', 'logo'];
+const OPTIONAL = ['sameAs', 'contactPoint', 'address'];
 
 /**
  * Rule: Organization Schema
@@ -49,7 +50,10 @@ export const structuredDataOrganizationRule = defineRule({
 
     // The homepage describes the organisation itself. An article's publisher
     // or a person's employer only has to be named.
+    // Useful on the homepage, and free to leave out
+    const optional: string[] = [];
     if (isHomepageUrl(finalUrlOf(context))) {
+      optional.push(...OPTIONAL.filter((field) => !orgs.some((org) => hasField(org, field))));
       const missing = RECOMMENDED.filter((field) => !orgs.some((org) => hasField(org, field)));
       if (missing.length > 0) warnings.push(`the homepage's Organization has no ${missing.join(' or ')}`);
     }
@@ -58,11 +62,13 @@ export const structuredDataOrganizationRule = defineRule({
       return warn('schema-organization', `Organization schema: ${warnings.join('; ')}`, {
         orgCount: orgs.length,
         warnings,
+        optional,
       });
     }
 
     return pass('schema-organization', `${orgs.length} Organization schema(s) properly configured`, {
       orgCount: orgs.length,
+      optional,
     });
   },
 });

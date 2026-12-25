@@ -12,7 +12,7 @@ const FAIL_THRESHOLD = 4; // Many issues = fail
  *
  * Checks for:
  * - Invalid nesting (block elements inside inline ones)
- * - Images without a source
+ * - Images without a source, links with an empty href
  * - Deprecated elements
  *
  * Duplicate IDs, empty headings, unnamed buttons and unlabelled inputs have
@@ -60,7 +60,18 @@ export const brokenHtmlRule = defineRule({
       });
     }
 
-    // 3. Check for deprecated elements
+    // 3. Check for links that lead nowhere: an empty href reloads the page. An
+    // <a> with no href at all is valid HTML, a placeholder link
+    const emptyLinks = $('a[href]').filter((_, el) => $(el).attr('href')?.trim() === '');
+    if (emptyLinks.length > 0) {
+      issues.push({
+        type: 'missing-attribute',
+        element: '<a>',
+        details: `${emptyLinks.length} link(s) with an empty href`,
+      });
+    }
+
+    // 4. Check for deprecated elements
     const deprecatedElements = [
       'center',
       'font',

@@ -301,6 +301,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Every report of one audit gives the same numbers.** The HTML report of a
+  stored crawl said "1 page" for a problem on every page, and `report <id>` and
+  the exported LLM report named one page. The Markdown summary added passes
+  counted per page to findings counted once. The HTML header counted advisory
+  rules as failures, and a rule with two messages twice. Counts are now per rule
+  per page in every category, and the HTML header counts rules.
+- **Advisory findings say so** in the console, Markdown and LLM reports
+  (`advisory="true"`): they do not count in the score.
+- **A category has one name everywhere.** The dashboard and the desktop app said
+  "Core SEO", "JS Rendering", "AI/GEO" and "Legal" where the reports said "Core",
+  "JavaScript Rendering", "AI/GEO Readiness" and "Legal Compliance".
 - **Rules checked against real pages.** Findings from a crawl of four live
   sites, 100 pages each, were compared with the pages themselves. The verdicts
   below were wrong and changed; scores rise where a site was charged for them.
@@ -517,6 +528,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   issuer and the day the certificate expired, or the day it becomes valid, and
   the JSON error adds them as `details.certificate`. The page is still never
   fetched over a connection that does not verify.
+- **The LLM report starts each element on its own line**, so `grep`, `sed` and
+  `head` read it. The content is the same. `--compact` prints it on one line, as
+  before. The MCP tool `get_audit` returns the new layout.
 - **Five rules became advisory**: reported, not scored. Two repeat another
   scored rule (`url-http-https-duplicate`, `content-heading-hierarchy`), and three judge a choice no search engine asks for
   (`content-text-html-ratio`, `content-title-same-as-h1`, `schema-entity-id`).

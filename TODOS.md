@@ -42,12 +42,6 @@ subjects). These were seen and left.
 - **MCP `crawl-too-slow` rounds both durations to minutes.** With a limit of
   6 s and an estimate of 59 s the message reads "may take up to 1 min, past
   the 1 min limit". `projectedS` in the same error is exact.
-- **The LLM report lists a failing advisory rule as `severity="critical"`**,
-  with nothing to say it is not scored. The guide says these are unmarked, and
-  "Advisory and override marks on every surface" covers the terminal, HTML and
-  Markdown reports. The LLM report belongs in it too: 49 rules are advisory on
-  these branches, 25 in 8.1.1, and an agent told to fix from the top meets
-  them among the scored failures.
 - **The dashboard and the desktop app group history by hostname**, so two
   ports of one host are one site. Real sites rarely differ by port only.
 - **The audit page offers "Compare with previous" on the first audit of a
@@ -829,10 +823,9 @@ run, and a misspelled `[ci]` or custom-search key being ignored. What is left:
 
 **P2: PRD items built in part**
 
-- **Advisory and override marks on every surface (DS1, DS12, F17).** JSON marks
-  advisory results and overrides. The terminal, HTML and markdown reports show
-  no advisory chip, and the dashboard has no "Ignored by config" row or
-  override chip.
+- **Advisory and override marks on every surface (DS1, DS12, F17).** Every
+  report marks advisory findings. The dashboard has no "Ignored by config" row
+  or override chip.
 - **Group not-measured checks by reason in the reports (DS2).** The dashboard
   groups them; the console counts only the render and crawl groups; HTML and
   markdown list them flat.

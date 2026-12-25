@@ -35,7 +35,7 @@ neither side of the average.
 | `i18n` | Internationalization | 2% | 14 | hreflang validity, x-default, lang attributes |
 | `htmlval` | HTML Validation | 2% | 12 | Duplicate IDs, deprecated tags, DOCTYPE, encoding |
 | `geo` | AI/GEO Readiness | 2% | 13 | AI crawler access, llms.txt, citability structure |
-| `legal` | Legal Compliance | 1% | 1 | Privacy policy presence |
+| `legal` | Legal Compliance | 1% | 1 | Cookie consent |
 
 ## Rule ID Convention
 
@@ -59,7 +59,8 @@ The authoritative rule list lives in the installed package. To enumerate rules f
 category, run `seomator explain --list <category>` (`seomator explain <rule-id>`
 says what one rule checks), read the category's `index.ts` in the SEOmator source
 (`src/rules/<category>/index.ts`) or run an audit and inspect per-rule results in
-`--format json` output.
+`--format json` output: `categoryResults[].rules[]` has one entry per rule that ran,
+with the pages it passed, warned and failed on and took no reading on.
 
 ## Core Web Vitals Thresholds (used by `perf` rules)
 

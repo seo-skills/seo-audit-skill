@@ -173,8 +173,14 @@ jq '.categoryResults[].rules[] | select(.ruleId == "core-title-present") | .pass
 ```
 
 The library's `AuditResult` has the same shape; `new Auditor({
-includePassed: true })` lists the passes. The HTML, Markdown, LLM and
-console reports show what they showed before.
+includePassed: true })` lists the passes.
+
+## Reading the LLM report
+
+`--format llm` starts each element on its own line instead of printing the whole
+report on one. An XML parser sees no difference. A script that cuts issues out
+with a regular expression over a single line needs `--compact`, which prints the
+old layout. Findings from advisory rules carry `advisory="true"`.
 
 ## Rolling back
 

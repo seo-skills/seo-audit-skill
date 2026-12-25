@@ -18,6 +18,7 @@ When you ask Claude to audit a website, this skill:
 - **Core Web Vitals** measurement (LCP, CLS, FCP, TTFB, INP)
 - **Multi-page crawling** for site-wide audits
 - **Actionable fixes** for every issue found
+- **What changed** between two audits, page by page: titles, status codes, issues, page text
 
 ## Categories Analyzed
 

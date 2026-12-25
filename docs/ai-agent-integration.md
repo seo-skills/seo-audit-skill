@@ -12,7 +12,7 @@ The first four tasks go through the agent's shell tool, so they work in Claude C
 4. [Check what a deploy changed](#check-what-a-deploy-changed)
 5. [Use SEOmator as an MCP server](#use-seomator-as-an-mcp-server)
 
-For a program that parses `--format json`, the [JSON output reference](#json-output-schema-9) lists the fields to read.
+For a program that parses `--format json`, the [JSON output reference](#json-output-schema-10) lists the fields to read.
 
 ## Install the CLI and the skill
 
@@ -111,7 +111,7 @@ All 7 checks passed. Ready to audit!
 
 2. Read the exit code. `0` means the run passed its gates (by default a score of 70 or higher), `1` means a gate failed (a score below `--fail-under`, or a `fail_ci` rule), and both print the full report. On exit `1` the last line on stderr says which gate, for example `Exit 1: score 49 is below fail-under 70`. Any other code means the audit did not run. See [Handle a failed run](#handle-a-failed-run).
 
-3. Read the report from the top. This is the run above, trimmed, with line breaks added. The CLI prints it on one line.
+3. Read the report from the top. This is the run above, trimmed, and indented for reading. The CLI starts each element on a line of its own, without the indentation, and keeps a message or a detail on one line, so `grep`, `sed` and `head` work on it. `--compact` prints the same report on one line.
 
    ```xml
    <seo-audit schema="10" url="https://example.com" score="88" grade="B" pages="1" date="2026-11-18" nonce="eb0f132b8def2328f7301c50f52c11c4">
@@ -137,7 +137,7 @@ All 7 checks passed. Ready to audit!
    </seo-audit>
    ```
 
-   A crawl, a broken external link, custom checks or an ignored rule each add an element after `<issues>`. This excerpt is from `seomator audit http://127.0.0.1:8766/ --crawl --format llm --no-save`, run against a small test site served on that port: four pages, a link to a page that drops the connection, and a link to a domain that does not resolve. The directory's `seomator.toml` has two `[[custom.search]]` entries, one `[[custom.extract]]`, and `priority = "ignore"` for `links-localhost` and `security-https`. Trimmed, with line breaks added:
+   A crawl, a broken external link, custom checks or an ignored rule each add an element after `<issues>`. This excerpt is from `seomator audit http://127.0.0.1:8766/ --crawl --format llm --no-save`, run against a small test site served on that port: four pages, a link to a page that drops the connection, and a link to a domain that does not resolve. The directory's `seomator.toml` has two `[[custom.search]]` entries, one `[[custom.extract]]`, and `priority = "ignore"` for `links-localhost` and `security-https`. Trimmed and indented:
 
    ```xml
    <seo-audit schema="10" url="http://127.0.0.1:8766/" score="88" grade="B" pages="5" date="2026-11-18" nonce="d687047fdea1999b62f5e7e4f7684c43">
@@ -178,7 +178,7 @@ All 7 checks passed. Ready to audit!
    | `<score-cap>` | Present only when a cap holds the score down. See step 4. |
    | `<waived-caps reason="staging">` | Present only with `--staging`: the caps it waived. See step 5. |
    | `<cat>` | Category score with pass (`p`), warning (`w`) and failure (`f`) counts. `nm` is the unmeasured count, left out when it is 0. |
-   | `<issues>` | Failures (`severity="critical"`) first, then warnings (`severity="warning"`), each group ranked by impact. Fix from the top. At most 150 are listed; when some are cut, `omitted` says how many. `<on>` names up to five affected pages, and a finding on more than one page adds `pages="N" of="M"`. A rule appears more than once when its message differs between pages. Findings from advisory rules are listed too, unmarked; only `--format json` marks them, with `"advisory": true`. |
+   | `<issues>` | Failures (`severity="critical"`) first, then warnings (`severity="warning"`), each group ranked by impact. Fix from the top. At most 150 are listed; when some are cut, `omitted` says how many. `<on>` names up to five affected pages, and a finding on more than one page adds `pages="N" of="M"`. A rule appears more than once when its message differs between pages. Findings from advisory rules are listed too, with `advisory="true"`: fixing them does not raise the score. |
    | `<coverage>` | Present when a crawl measured fewer pages than it attempted (how many were measured, then how many were rate-limited, failed to load or were not fetched), and, even when every page was measured, when URLs redirect in a loop (`Redirect loops: 1`), when robots.txt kept the crawl from linked URLs (`Robots.txt: 3 linked URLs not crawled`), when pages linked a page in other forms (`Link forms: checked 23 of 31`, such as `/a` beside `/a/`), when the sitemap lists URLs the crawl did not reach (`Sitemap: checked 10 of 2,340 URLs the crawl did not reach (limit: max_pages)`), or when robots.txt could not be read (`robots.txt returned 503: crawled as if absent; robots checks not measured`). The score covers the measured pages. |
    | `<broken-external-links count>` | Present when an external link target is broken: a 404 or 410, a 5xx other than 503, a domain that does not resolve, or a refused connection. One `<link>` per target, up to 25, with `answer` saying what the target answered and up to three pages that link to it. `count` is every broken target. |
    | `<custom-checks scored="false">` | Present when `seomator.toml` has `[[custom.search]]` or `[[custom.extract]]` entries. One `<search>` per search, with `result` `pass`, `warn` or `fail` (the search's `severity`), `stopped` (the regular expression time limit cut it short) or `unchecked` (no page in its scope), followed by the failing pages. One `<extraction>` per extract, listing the values page by page, at most 20 pages and 5 values each. Custom checks never change the score. |
@@ -227,7 +227,7 @@ All 7 checks passed. Ready to audit!
 - **`cwv-*` and `js-rendered-*` checks are in `<not-measured>` although you passed `--cwv`.** No browser could start, and the audit carried on without one. Run `seomator self doctor`.
 - **Checks you need are in `<not-measured>`.** They need a flag. `--crawl` measures the link graph and cross-page checks, such as `links-depth`, `links-orphan-pages`, `core-title-unique`, `content-duplicate-exact` and `crawl-sitemap-orphan-urls`. `--mobile`, which implies `--cwv`, measures `mobile-parity-*`. `--cwv` measures `cwv-*`, `js-rendered-*`, `js-console-errors`, `js-failed-requests`, and the probes that run in the rendered page: `a11y-axe-*`, `perf-unused-js`, `perf-unused-css`, `images-oversized-delivery` and `images-loaded-not-shown`. In `--format json`, every check a render would measure has `"reason": "needs-render"`, and every check a crawl would measure has `"reason": "needs-crawl"`. `cwv-inp` is always unmeasured, because INP needs a real user's interaction; `--simulate-interaction` only adds an indicative lab value to its message.
 - **A crawl stops at 10 pages although `seomator.toml` sets `max_pages`.** The file you edited may not be the one in use: `seomator config path` names it. A typed `-m` also wins over the file.
-- **`<issues>` has an `omitted` attribute.** The report kept the 150 highest-impact issues. Fix those and audit again, or use `--format json`, which carries every result (see [JSON output](#json-output-schema-9)).
+- **`<issues>` has an `omitted` attribute.** The report kept the 150 highest-impact issues. Fix those and audit again, or use `--format json`, which carries every result (see [JSON output](#json-output-schema-10)).
 - **The score is 20 on a site you expect to rank.** The page, or a crawl's start page, is noindex or blocked by robots.txt, and `<score-cap>` says which. On a staging site, add `--staging`.
 
 ## Handle a failed run
@@ -250,7 +250,7 @@ All 7 checks passed. Ready to audit!
    | Exit | Meaning | stdout |
    |------|---------|--------|
    | `0` | Success | The report |
-   | `1` | The run worked and a gate failed: `audit` scored under `--fail-under` or `[ci] fail_under` (default 70), a `fail_ci` rule failed or could not be measured, a `fail_ci` custom search failed, a crawl measured fewer pages than `--min-coverage`, or `compare --fail-on-regression` found a regression. Read [`gate`](#json-output-schema-9) in the JSON, or the `Exit 1:` line on stderr, for which | The report or the diff |
+   | `1` | The run worked and a gate failed: `audit` scored under `--fail-under` or `[ci] fail_under` (default 70), a `fail_ci` rule failed or could not be measured, a `fail_ci` custom search failed, a crawl measured fewer pages than `--min-coverage`, or `compare --fail-on-regression` found a regression. Read [`gate`](#json-output-schema-10) in the JSON, or the `Exit 1:` line on stderr, for which | The report or the diff |
    | `2` | The command failed | An error document |
    | `2` | The command line was rejected before anything ran: a URL without a scheme, an unknown flag, a bad `--format` value | Empty. The reason is on stderr, starting `error:` |
    | `130` | Cancelled | An `aborted` error document, or nothing |
@@ -412,7 +412,7 @@ stdout holds a JSON object with `"code": "dns"`, followed by `exit=2`.
 5. Read the result:
    - Exit `0`: no regression. Exit `1`: the overall score dropped, or a rule measured in both audits got worse (pass to warn, pass to fail, warn to fail). `Regressed` names those rules.
    - `Improved` lists rules that got better. `New in this audit` and `No longer measured` list rules measured in only one of the two audits; they never fail the check.
-   - For a program, add `--json`. The diff is in `scoreDelta`, `comparable`, `runDifferences`, `categoryDeltas`, `regressed`, `improved`, `added` and `removed`; `current` and `previous` name the two audits, and `engineChanged` says whether different SEOmator versions stored them.
+   - For a program, add `--json`. The diff is in `scoreDelta`, `comparable`, `runDifferences`, `categoryDeltas`, `regressed`, `improved`, `added` and `removed`; `current` and `previous` name the two audits, and `engineChanged` says whether different SEOmator versions stored them. `changes` and `pages` hold the page-by-page comparison (see [What `compare --json` says about pages](#what-compare---json-says-about-pages)).
 
 6. Check that both audits were measured the same way. When they were not, `compare` says so, and `--fail-on-regression` exits `0` whatever changed. Here the second audit ran with `--cwv`, and the output is trimmed:
 
@@ -673,6 +673,32 @@ With `--min-coverage 90`, the same crawl exits `1`, and `gate` says why (`| jq .
   "reason": "measured 4 of 5 pages; min-coverage 90; score 88 passed fail-under 70"
 }
 ```
+
+### What `compare --json` says about pages
+
+Next to the rule-by-rule fields, `seomator compare <domain> --json` carries:
+
+| Field | What it holds |
+|---|---|
+| `notices` | What to know before reading the diff, `[{ code, material, message }]`, such as an earlier crawl that stopped at its page limit. |
+| `changes.pageFacts` | `false` when either audit was stored by 8.1.1 or earlier, which kept no page data. |
+| `changes.pages` | `before`, `after`, `both` and `changed` page counts, and `kinds`: how many pages have each kind of change (`new`, `gone`, `not-seen`, `status`, `redirect`, `indexability`, `canonical`, `title`, `description`, `h1`, `sitemap`, `words`, `content`, `vitals`, `numbers`, `issues-appeared`, `issues-resolved`, `issues-severity`). |
+| `changes.issues` | One entry per rule with an issue in either audit: pages `before` and `after`, and how many `appeared`, were `resolved`, `stayed`, or sit on new, gone or uncrawled pages. |
+| `changes.site` | `robots`: the changed lines of robots.txt. `sitemap`: the URLs added and removed. |
+| `pages` | `total`, and `pages`, one entry per changed page: `url`, `presence`, `kinds`, `statusBefore`, `statusAfter`, `facts` and `metrics` (both values of each), and `issues` (`[{ ruleId, change, before, after }]`). `--changed`, `--rule` and `--limit` narrow it. |
+
+### Pages, their HTML, and an interrupted crawl
+
+An audit is stored with what the crawl knew about each page and, by default, the page's HTML. These read it back without fetching anything:
+
+| Command | What it prints |
+|---|---|
+| `seomator pages <auditId or domain> --format json` | `{ auditId, stored, notice, total, columns, rows }`, one row per page. `--filter issue=<rule-id>` gives every page a rule fails or warns on, `--columns` picks the fields, `--list-fields` names them. `--format csv` writes a file for a spreadsheet. |
+| `seomator diff <url> --json` | What changed on one page between two audits that hold its HTML: `before`, `after`, `diff.summary` (lines added, removed and changed) and `diff.hunks`. `--html` compares the source instead of the text. |
+| `seomator db html <auditId> <url>` | The page's HTML as it was served. Without a URL, the list of pages stored. |
+
+- `--no-save-html`, or `save_html = false` under `[storage]` in `seomator.toml`, stores an audit without the HTML. `--no-save` stores nothing.
+- `seomator audit <url> --crawl --resume` continues the last interrupted crawl of that URL with the settings it started with, and does not fetch its pages again.
 
 ## Related
 

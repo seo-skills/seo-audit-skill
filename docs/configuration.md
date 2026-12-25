@@ -763,6 +763,7 @@ Local settings:
 | `-o, --output <path>` | `audit` | `output.path` | |
 | `--no-save` | `audit`, `analyze` | `output.save` | |
 | `--include-passed` | `audit`, `analyze` | `output.include_passed` | Sets it to `true` for this run. |
+| `--compact` | `audit` | None | With `--format llm`: the whole report on one line. |
 | `--config <path>` | `audit`, `analyze`, `mcp`, `config validate` | Which `seomator.toml` is read | |
 | `--staging` | `audit` | `crawler.respect_robots` | A crawl ignores robots.txt. Also waives the noindex and robots.txt score caps. No config key sets it. |
 | `-m, --max-pages <n>` | `crawl` | `crawler.max_pages` | Applied only when given. Range 1 to 10000, the same as the key. |

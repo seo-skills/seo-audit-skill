@@ -219,6 +219,7 @@ Run SEO audit on a URL.
 | `--min-coverage <pct>` | - | With `--crawl`: exit 1 when fewer than pct% of the attempted pages were measured | 0 |
 | `--max-duration <s>` | - | With `--crawl`: stop requesting pages after s seconds and score what was fetched | no limit |
 | `--resume` | - | With `--crawl`: continue the last interrupted crawl of this URL, with its settings and without fetching its pages again | off |
+| `--compact` | - | With `--format llm`: the whole report on one line instead of one line per element | off |
 | `--include-passed` | - | List every passing check page by page in the JSON report (about 170 KB a page) | off |
 | `--ignore-crawl-delay` | - | With `--crawl`: do not honour the site's robots.txt `Crawl-delay` | false |
 | `--no-check-sitemap-urls` | - | With `--crawl`: do not check the status of sitemap URLs the crawl did not reach (up to 500 or `--max-pages`) | checks on |

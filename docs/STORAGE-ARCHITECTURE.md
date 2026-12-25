@@ -571,7 +571,7 @@ The HTML of audited pages, for reading it later and for showing what changed on 
 
 What is stored:
 
-- For every page of a crawl run by `audit`, `seomator serve`, `seomator mcp` or the desktop app, and for a single-page audit: the HTML as served, decoded to text, before any script ran. With a browser render, the rendered DOM too. A URL that answered with a redirect or did not answer has none.
+- For every page of a crawl run by `audit`, `seomator serve`, `seomator mcp` or the desktop app, and for a single-page audit: the HTML as served, decoded to text, before any script ran. With a browser render, the rendered DOM too. A URL that redirected within the site has the document it led to, stored once with that page's. A URL that did not answer has none.
 - Not for `analyze`: the crawl file it reads holds the HTML already. Not for audits stored before 14.0.
 - Exactly as served, so an address with credentials or a token in the page's own markup stays in it. The file is readable by its owner only.
 

@@ -6,6 +6,7 @@
  */
 
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import type { RuleResult } from '../../src/types.js';
 import type { RuleMetadata } from '../../electron/shared/ipc-types.js';
 import { formatRuleIdAsName, safeHref } from '../lib/format.js';
@@ -20,6 +21,10 @@ interface RuleCardProps {
   metadata?: RuleMetadata;
   /** Show the page badge: only on a multi-page audit, where it says which page */
   showPage?: boolean;
+  /** The page list, filtered to the pages this check has an issue on */
+  pagesHref?: string;
+  /** Starts as what the check said; how to fix it and its details open on a press */
+  collapsed?: boolean;
 }
 
 /** Keys to skip when rendering details (already shown elsewhere or internal) */
@@ -71,7 +76,8 @@ function formatKey(key: string): string {
     .trim();
 }
 
-export function RuleCard({ rule, metadata, showPage = false }: RuleCardProps) {
+export function RuleCard({ rule, metadata, showPage = false, pagesHref, collapsed = false }: RuleCardProps) {
+  const [open, setOpen] = useState(!collapsed);
   const [showDetails, setShowDetails] = useState(false);
   // A fix only makes sense for a finding; a check that took no reading gets
   // its reason and the one thing to do about it instead
@@ -131,7 +137,7 @@ export function RuleCard({ rule, metadata, showPage = false }: RuleCardProps) {
           <span className="sr-only">{STATUS_WORDS[rule.status]}</span>
         </span>
 
-        <div className="flex-1 min-w-0">
+        <div className="flex-1 min-w-0 [overflow-wrap:anywhere]">
           {/* Title row: Rule name + Rule ID */}
           <div className="flex items-center gap-2 flex-wrap">
             <span className="text-sm font-semibold" style={{ color: 'var(--color-text)' }}>
@@ -157,7 +163,7 @@ export function RuleCard({ rule, metadata, showPage = false }: RuleCardProps) {
           </div>
 
           {/* Rule description (what this rule checks) */}
-          {showDescription && (
+          {open && showDescription && (
             <p className="text-xs mt-0.5" style={{ color: 'var(--color-text-muted)' }}>
               {ruleDescription}
             </p>
@@ -193,15 +199,23 @@ export function RuleCard({ rule, metadata, showPage = false }: RuleCardProps) {
             </div>
           )}
 
+          {open && pagesHref && (rule.status === 'warn' || rule.status === 'fail') && (
+            <p className="mt-1.5 text-[13px]">
+              <Link to={pagesHref} className="underline underline-offset-[3px]">
+                Every page with this issue
+              </Link>
+            </p>
+          )}
+
           {/* Suggestion from details */}
-          {suggestion && (
+          {open && suggestion && (
             <p className="text-xs mt-1.5" style={{ color: 'var(--color-text-muted)' }}>
               {suggestion}
             </p>
           )}
 
           {/* How to fix, for a warning or a failure: a label, not a coloured stripe */}
-          {fixText && (
+          {open && fixText && (
             <div className="mt-2.5">
               <div className="label">How to fix</div>
               <p className="text-[13px] mt-0.5" style={{ color: 'var(--color-text-secondary)' }}>
@@ -211,7 +225,7 @@ export function RuleCard({ rule, metadata, showPage = false }: RuleCardProps) {
           )}
 
           {/* Expandable details for affected items */}
-          {hasExtraDetails && (
+          {open && hasExtraDetails && (
             <div className="mt-2">
               {/* A real control, so it reads as one: it opens what the check found */}
               <button
@@ -286,6 +300,11 @@ export function RuleCard({ rule, metadata, showPage = false }: RuleCardProps) {
             </div>
           )}
         </div>
+        {collapsed && (
+          <button type="button" className="btn btn-ghost h-7 px-2 -my-1" aria-expanded={open} aria-label={`${open ? 'Less' : 'More'} about ${ruleName}`} onClick={() => setOpen(!open)}>
+            {open ? 'Less' : 'More'}
+          </button>
+        )}
       </div>
     </div>
   );

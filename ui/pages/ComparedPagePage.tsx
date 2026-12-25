@@ -1,10 +1,11 @@
 /** Everything that changed on one page between two audits. */
 
 import type { ReactNode } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { getReads } from '../lib/api-client.js';
 import { useAsync } from '../lib/hooks.js';
 import { safeHref } from '../lib/format.js';
+import { pageHref } from '../lib/page-links.js';
 import { PageError } from '../components/PageError.js';
 import { Status, type StatusKind } from '../components/Status.js';
 import { BackLink } from '../components/BackLink.js';
@@ -32,6 +33,7 @@ export function ComparedPagePage() {
       </nav>
       <PageComparisonView
         page={page.data}
+        audits={{ before: against, after: id }}
         content={
           <PageDiffView
             url={url}
@@ -47,7 +49,7 @@ export function ComparedPagePage() {
   );
 }
 
-export function PageComparisonView({ page, content }: { page: PageComparison; /** What changed in the page's text and HTML */ content?: ReactNode }) {
+export function PageComparisonView({ page, content, audits }: { page: PageComparison; /** Named to link to the page in each of them */ audits?: { before: string; after: string }; /** What changed in the page's text and HTML */ content?: ReactNode }) {
   const place = pagePlace(page);
   const changed = page.facts.filter((fact) => fact.state === 'changed');
   const same = page.facts.filter((fact) => fact.state === 'same');
@@ -67,6 +69,21 @@ export function PageComparisonView({ page, content }: { page: PageComparison; /*
           {place.text}
           {page.presence === 'not-requested' && ', which does not say that it is gone. What it had before is listed below.'}
           {page.after?.error && `: ${page.after.error}`}
+        </p>
+      )}
+
+      {audits && (page.before || page.after) && (
+        <p className="mt-2 flex flex-wrap gap-x-4 text-[13px]">
+          {page.after && (
+            <Link className="underline underline-offset-[3px]" to={pageHref(audits.after, page.url)}>
+              The page in the later audit
+            </Link>
+          )}
+          {page.before && (
+            <Link className="underline underline-offset-[3px]" to={pageHref(audits.before, page.url)}>
+              The page in the earlier audit
+            </Link>
+          )}
         </p>
       )}
 

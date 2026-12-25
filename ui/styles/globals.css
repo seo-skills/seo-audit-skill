@@ -342,15 +342,35 @@
   .tbl .num { text-align: right; white-space: nowrap; }
   .tbl th .status { font-size: inherit; color: inherit; }
 
-  /* A text field or a native select: 36px, ink ring on focus */
+  /* The page list: its address column stays while the others scroll by */
+  .tbl-pages :is(th, td) { padding-inline: 8px; }
+  .tbl-pages th { vertical-align: bottom; white-space: nowrap; }
+  .tbl-pages :is(th, td):first-child { position: sticky; left: 0; z-index: 1; background: var(--color-bg-elevated); box-shadow: 1px 0 0 var(--color-border); }
+  .tbl-pages tbody tr:hover > td:first-child { background: var(--color-bg-hover); }
+  .tbl-sort { display: inline-flex; align-items: center; vertical-align: bottom; gap: 4px; font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; cursor: pointer; }
+  .tbl-sort:hover, [aria-sort] > .tbl-sort { color: var(--color-text); }
+  .tbl-sort:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+  @media (max-width: 767px) {
+    .tbl-pages :is(th, td):first-child { position: static; box-shadow: none; }
+  }
+
+  /* A text field or a native select: 40px, ink ring on focus */
   .field {
-    height: 36px;
+    height: 40px;
     padding: 0 12px;
     border: 1px solid var(--color-border-strong);
     border-radius: 4px;
     background: var(--color-bg-elevated);
     color: var(--color-text);
     font-size: 13px;
+  }
+  select.field {
+    appearance: none;
+    padding-right: 32px;
+    background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
+    background-position: right 16px center, right 12px center;
+    background-size: 4px 4px;
+    background-repeat: no-repeat;
   }
   input.field { font-family: var(--font-mono); }
   .field:focus { outline: none; border-color: var(--color-text); box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-text) 12%, transparent); }

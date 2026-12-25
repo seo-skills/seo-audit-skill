@@ -11,6 +11,8 @@
 
 import { Fragment, useEffect, useState } from 'react';
 import type { AuditResult } from '../../src/types.js';
+import { Link } from 'react-router-dom';
+import { pagesHref } from '../lib/page-links.js';
 import { Agent } from './Logo.js';
 import { Status } from './Status.js';
 import { FixText } from './FixText.js';
@@ -28,6 +30,8 @@ interface FixQueueProps {
   /** For the agent's sentence, and the page a copied brief names */
   result: AuditResult;
   crawl: boolean;
+  /** For the links from a fix to its pages; absent when the audit is not stored */
+  auditId?: string;
   /** Points only count once a binding cap is lifted */
   capped: boolean;
   /** A category picked in "Where the points went" */
@@ -39,7 +43,7 @@ interface FixQueueProps {
   greet?: 'alert' | 'delighted';
 }
 
-export function FixQueue({ fixes, totalMissing, result, crawl, capped, category, onClearCategory, onReveal, greet }: FixQueueProps) {
+export function FixQueue({ fixes, totalMissing, result, crawl, auditId, capped, category, onClearCategory, onReveal, greet }: FixQueueProps) {
   const [filter, setFilter] = useState<StatusFilter>('all');
   const [open, setOpen] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
@@ -155,7 +159,7 @@ export function FixQueue({ fixes, totalMissing, result, crawl, capped, category,
                     {isOpen && (
                       <tr>
                         <td colSpan={columns} className="bg-[var(--color-bg)]">
-                          <Evidence fix={fix} url={result.url} onReveal={onReveal} />
+                          <Evidence fix={fix} url={result.url} pages={crawl && auditId ? pagesHref(auditId, `issue=${fix.ruleId}`) : null} onReveal={onReveal} />
                         </td>
                       </tr>
                     )}
@@ -223,7 +227,7 @@ function brief(fix: Fix, url: string): string {
 }
 
 /** What a fix rests on: what the check saw, why it matters, how to fix it */
-function Evidence({ fix, url, onReveal }: { fix: Fix; url: string; onReveal: (fix: Fix) => void }) {
+function Evidence({ fix, url, pages, onReveal }: { fix: Fix; url: string; pages: string | null; onReveal: (fix: Fix) => void }) {
   return (
     <div className="grid gap-x-8 gap-y-3 md:grid-cols-2 py-2 md:pl-[162px]">
       <div className="min-w-0">
@@ -233,6 +237,11 @@ function Evidence({ fix, url, onReveal }: { fix: Fix; url: string; onReveal: (fi
           <button type="button" className="btn btn-ghost" onClick={() => onReveal(fix)}>
             Every detail and page
           </button>
+          {pages && (
+            <Link to={pages} className="btn btn-ghost">
+              {fix.affectedPages === 1 ? 'The page it is on' : `The ${fix.affectedPages.toLocaleString()} pages it is on`}
+            </Link>
+          )}
           <CopyButton text={brief(fix, url)} />
         </div>
       </div>

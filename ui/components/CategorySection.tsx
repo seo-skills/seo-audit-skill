@@ -7,6 +7,7 @@ import type { CategoryResult } from '../../src/types.js';
 import type { RuleMetadata } from '../../electron/shared/ipc-types.js';
 import { getScoreColor } from '../lib/format.js';
 import { CATEGORY_NAMES } from '../lib/fixes.js';
+import { pagesHref } from '../lib/page-links.js';
 import { RuleCard } from './RuleCard.js';
 import { Status } from './Status.js';
 import { ScoreMeter } from './ScoreMeter.js';
@@ -19,11 +20,13 @@ interface CategorySectionProps {
   defaultExpanded?: boolean;
   /** Pages are named on each check only when the audit has more than one */
   multiPage?: boolean;
+  /** Given on an audit that keeps its pages: each issue then links to the pages it is on */
+  auditId?: string;
   /** "Expand all" / "Collapse all": applied once each time `nonce` changes */
   force?: { expanded: boolean; nonce: number };
 }
 
-export function CategorySection({ category, filter, ruleMetadata, defaultExpanded = false, multiPage = false, force }: CategorySectionProps) {
+export function CategorySection({ category, filter, ruleMetadata, defaultExpanded = false, multiPage = false, auditId, force }: CategorySectionProps) {
   // Expansion is derived, not copied.
   //
   // This was `useState(defaultExpanded)`, and `useState` reads its argument on
@@ -109,7 +112,7 @@ export function CategorySection({ category, filter, ruleMetadata, defaultExpande
       {expanded && (
         <div className="border-t border-[var(--color-border)]">
           {uniqueRules.map((rule) => (
-            <RuleCard key={rule.ruleId} rule={rule} metadata={ruleMetadata?.[rule.ruleId]} showPage={multiPage} />
+            <RuleCard key={rule.ruleId} rule={rule} metadata={ruleMetadata?.[rule.ruleId]} showPage={multiPage} pagesHref={auditId && pagesHref(auditId, `issue=${rule.ruleId}`)} />
           ))}
         </div>
       )}

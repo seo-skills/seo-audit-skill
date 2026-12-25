@@ -12,6 +12,8 @@ import { HomePage } from './pages/HomePage.js';
 import { AuditDetailPage } from './pages/AuditDetailPage.js';
 import { ComparePage } from './pages/ComparePage.js';
 import { ComparedPagePage } from './pages/ComparedPagePage.js';
+import { PagesPage } from './pages/PagesPage.js';
+import { PageDetailPage } from './pages/PageDetailPage.js';
 import { PageDiffPage } from './pages/PageDiffPage.js';
 import { StoredHtmlPage } from './pages/StoredHtmlPage.js';
 import { RunPage } from './pages/RunPage.js';
@@ -33,6 +35,8 @@ export function App() {
           {/* The old two-tab shell linked here; keep the URL working. */}
           <Route path="/history" element={<Navigate to="/" replace />} />
           <Route path="/audits/:id" element={<AuditDetailPage />} />
+          <Route path="/audits/:id/pages" element={<PagesPage />} />
+          <Route path="/audits/:id/page" element={<PageDetailPage />} />
           <Route path="/audits/:id/page/html" element={<StoredHtmlPage />} />
           <Route path="/audits/:id/page/diff" element={<PageDiffPage />} />
           <Route path="/compare/:id" element={<ComparePage />} />

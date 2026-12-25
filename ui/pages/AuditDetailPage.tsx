@@ -24,6 +24,7 @@ import { ScorePanel } from '../components/ScorePanel.js';
 import { FixQueue } from '../components/FixQueue.js';
 import { PointsStrip } from '../components/PointsStrip.js';
 import { MeasurementGaps, NumbersNote } from '../components/ReportNotes.js';
+import { pagesHref } from '../lib/page-links.js';
 import { Menu } from '../components/Menu.js';
 import { CATEGORY_NAMES, missingPoints, rankedFixes, type Fix } from '../lib/fixes.js';
 import { advisoryCount, completionLabel, coverageText, notMeasuredByReason, renderHint, rerunHref } from '../lib/audit-state.js';
@@ -237,6 +238,9 @@ export function AuditDetailPage() {
         >
           ← {audit.domain} history
         </Link>
+        <Link to={pagesHref(audit.auditId)} className="btn btn-ghost">
+          Pages
+        </Link>
         <Link to={`/compare/${audit.auditId}`} className="btn btn-ghost">
           Compare with previous
         </Link>
@@ -327,6 +331,7 @@ export function AuditDetailPage() {
         totalMissing={missing}
         result={result}
         crawl={crawl}
+        auditId={audit.auditId}
         capped={Boolean(result.scoreCap)}
         category={picked}
         onClearCategory={() => setStripCategory(null)}
@@ -382,6 +387,7 @@ export function AuditDetailPage() {
                 filter={filter}
                 ruleMetadata={ruleMetadata}
                 multiPage={crawl}
+                auditId={crawl ? audit.auditId : undefined}
                 force={force}
                 // A filter opens the categories that have what it shows
                 defaultExpanded={

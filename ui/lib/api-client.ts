@@ -8,7 +8,7 @@
 
 import { getAPI as getElectronAPI } from './ipc-client.js';
 import { httpApi, httpRuns, subscribeToRun } from './http-api.js';
-import type { AppInfoIpc, AuditDetail, AuditRunArgs, AuditSummaryDto, CrawlChanges, DbListAuditsArgs, DbScoreTrendArgs, DomainSummary, PageChange, PageChangeQuery, PageComparison, RunState, ScoreTrendPointDto, StoredComparison } from '../../electron/shared/ipc-types.js';
+import type { AppInfoIpc, AuditHtmlDto, AuditDetail, AuditRunArgs, AuditSummaryDto, CrawlChanges, DbListAuditsArgs, DbPageHtmlArgs, DbScoreTrendArgs, DomainSummary, PageChange, PageChangeQuery, PageComparison, PageHtmlDto, PageLinesDto, PageLinesQuery, RunState, ScoreTrendPointDto, StoredComparison, StoredPageDiff, StoredPageDiffOptions } from '../../electron/shared/ipc-types.js';
 
 export type Host = 'electron' | 'web';
 
@@ -33,6 +33,14 @@ export interface DashboardReads {
   comparePages(auditId: string, against?: string, query?: PageChangeQuery): Promise<{ total: number; pages: PageChange[] } | null>;
   /** Every change on one page; null when neither audit has it */
   comparePage(auditId: string, against: string | undefined, url: string): Promise<PageComparison | null>;
+  /** Whether an audit's HTML is stored; with `url`, also the audits that have that page */
+  getHtmlStatus(args: { auditId: string; url?: string; document?: DbPageHtmlArgs['document'] }): Promise<AuditHtmlDto | null>;
+  /** A page's stored HTML, whole; null when it is not stored */
+  getPageHtml(args: DbPageHtmlArgs): Promise<PageHtmlDto | null>;
+  /** A stored page's lines, a slice at a time, or why there are none */
+  getPageLines(query: PageLinesQuery): Promise<PageLinesDto | { unavailable: string } | null>;
+  /** What changed on a page between two audits; null when an audit does not exist */
+  diffPage(options: StoredPageDiffOptions): Promise<StoredPageDiff | null>;
   deleteAudit(auditId: string): Promise<void>;
   exportUrl(auditId: string, format: 'html' | 'markdown' | 'json' | 'llm'): string;
 }
@@ -96,6 +104,10 @@ export function getReads(): DashboardReads {
     compareChanges: (auditId, against, sitemapUrls) => electron.compareChanges(auditId, against, sitemapUrls),
     comparePages: (auditId, against, query) => electron.comparePages(auditId, against, query),
     comparePage: (auditId, against, url) => electron.comparePage(auditId, against, url),
+    getHtmlStatus: (args) => electron.getHtmlStatus(args),
+    getPageHtml: (args) => electron.getPageHtml(args),
+    getPageLines: (query) => electron.getPageLines(query),
+    diffPage: (options) => electron.diffPage(options),
     deleteAudit: (auditId) => electron.deleteAudit(auditId),
     exportUrl: (auditId, format) => `/api/audits/${auditId}/export?format=${format}`,
   };

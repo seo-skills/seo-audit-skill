@@ -81,7 +81,6 @@ describe('one page in full', () => {
   const view = (over: Partial<PageComparison>) =>
     draw(createElement(PageComparisonView, {
       page: { url: 'https://x.test/a', presence: 'both', kinds: [], before: null, after: null, contentEdited: false, facts: [], metrics: [], issues: [], ...over },
-      auditId: 'b', previousAuditId: 'a',
     }));
 
   it('says what is not compared and why, and never that it is the same', () => {

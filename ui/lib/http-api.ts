@@ -15,16 +15,23 @@ import type {
   RunState,
   AppInfoIpc,
   AuditDetail,
+  AuditHtmlDto,
   AuditSummaryDto,
   CrawlChanges,
   DbListAuditsArgs,
+  DbPageHtmlArgs,
   DbScoreTrendArgs,
   DomainSummary,
   PageChange,
   PageChangeQuery,
   PageComparison,
+  PageHtmlDto,
+  PageLinesDto,
+  PageLinesQuery,
   ScoreTrendPointDto,
   StoredComparison,
+  StoredPageDiff,
+  StoredPageDiffOptions,
 } from '../../electron/shared/ipc-types.js';
 
 /** What the API says when something goes wrong */
@@ -117,6 +124,15 @@ function queryString(params: Record<string, string | number | undefined>): strin
   return rendered ? `?${rendered}` : '';
 }
 
+/** A read where "not there" is an answer, not a failure */
+const orNull = <T>(read: Promise<T>): Promise<T | null> =>
+  read.catch((error: unknown) => {
+    if (error instanceof HttpApiError && error.status === 404) return null;
+    throw error;
+  });
+
+const auditPath = (auditId: string): string => `/api/audits/${encodeURIComponent(auditId)}`;
+
 /** The read half of the dashboard API, shaped like the Electron bridge */
 export const httpApi = {
   listAudits: (args: DbListAuditsArgs = {}): Promise<AuditSummaryDto[]> =>
@@ -168,6 +184,22 @@ export const httpApi = {
         if (error instanceof HttpApiError && error.status === 404) return null;
         throw error;
       }
+    ),
+
+  getHtmlStatus: ({ auditId, url, document }: { auditId: string; url?: string; document?: DbPageHtmlArgs['document'] }) =>
+    orNull(request<AuditHtmlDto>(`${auditPath(auditId)}/html${queryString({ url, document })}`)),
+
+  getPageHtml: ({ auditId, url, document }: DbPageHtmlArgs) =>
+    orNull(request<PageHtmlDto>(`${auditPath(auditId)}/html/page${queryString({ url, document })}`)),
+
+  getPageLines: ({ auditId, ...query }: PageLinesQuery) =>
+    orNull(request<PageLinesDto | { unavailable: string }>(`${auditPath(auditId)}/html/lines${queryString({ ...query })}`)),
+
+  diffPage: ({ auditId, url, against, document, view, raw, context, maxRows, range }: StoredPageDiffOptions) =>
+    orNull(
+      request<StoredPageDiff>(
+        `${auditPath(auditId)}/html/diff${queryString({ url, against, document, view, raw: raw ? 1 : undefined, context, maxRows, from: range?.from, rows: range?.count })}`
+      )
     ),
 
   deleteAudit: (auditId: string): Promise<void> =>

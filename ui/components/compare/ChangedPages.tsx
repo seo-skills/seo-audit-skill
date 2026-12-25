@@ -3,12 +3,12 @@
  * by URL. The filters live in the address, so coming back from a page keeps them.
  */
 
-import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { getReads } from '../../lib/api-client.js';
 import { useAsync } from '../../lib/hooks.js';
 import { CHANGE_KINDS, isChangeKind, type ChangeKind, type PageChange } from '../../../src/storage/audits-db/crawl-diff-model.js';
 import type { CrawlChanges } from '../../../electron/shared/ipc-types.js';
+import { SearchField } from '../SearchField.js';
 import { FactValue, Section, count, kindLabel, metricValue, pagePlace, pageViewHref } from './words.js';
 
 const PER_PAGE = 50;
@@ -35,14 +35,6 @@ export function ChangedPages({ changes }: { changes: CrawlChanges }) {
       },
       { replace: true, preventScrollReset: true }
     );
-
-  const [text, setText] = useState(search);
-  useEffect(() => setText(search), [search]);
-  useEffect(() => {
-    if (text === search) return;
-    const timer = setTimeout(() => set({ q: text }), 250);
-    return () => clearTimeout(timer);
-  });
 
   const listed = useAsync(
     () =>
@@ -80,14 +72,7 @@ export function ChangedPages({ changes }: { changes: CrawlChanges }) {
             </button>
           ))}
         </div>
-        <input
-          type="search"
-          value={text}
-          onChange={(event) => setText(event.target.value)}
-          placeholder="Filter by URL"
-          aria-label="Filter pages by URL"
-          className="h-9 w-64 max-w-full px-3 rounded-[4px] border border-[var(--color-border-strong)] bg-[var(--color-bg-elevated)] font-mono text-[13px] focus:outline-none focus:border-[var(--color-text)] focus:shadow-[0_0_0_3px_color-mix(in_srgb,var(--color-text)_12%,transparent)] placeholder:text-[var(--color-text-muted)]"
-        />
+        <SearchField value={search} onChange={(q) => set({ q })} placeholder="Filter by URL" label="Filter pages by URL" />
         {rule && (
           <button type="button" className="btn" onClick={() => set({ rule: null })} aria-label={`Stop filtering by ${rule}`}>
             <span className="text-[var(--color-text-muted)]">Issue</span>

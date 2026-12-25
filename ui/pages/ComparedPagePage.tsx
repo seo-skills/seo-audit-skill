@@ -1,13 +1,15 @@
 /** Everything that changed on one page between two audits. */
 
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import type { ReactNode } from 'react';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { getReads } from '../lib/api-client.js';
 import { useAsync } from '../lib/hooks.js';
 import { safeHref } from '../lib/format.js';
 import { PageError } from '../components/PageError.js';
 import { Status, type StatusKind } from '../components/Status.js';
-import { HtmlDiffSlot } from '../components/compare/HtmlDiffSlot.js';
-import { FactValue, Section, count, metricValue, pagePlace } from '../components/compare/words.js';
+import { BackLink } from '../components/BackLink.js';
+import { PageDiffView } from '../components/page/PageDiffView.js';
+import { FactValue, Section, count, metricValue, pagePlace, pageViewHref } from '../components/compare/words.js';
 import { ISSUE_CHANGES, type IssueChange, type PageComparison, type PageIssueRow } from '../../src/storage/audits-db/crawl-diff-model.js';
 
 export function ComparedPagePage() {
@@ -26,25 +28,26 @@ export function ComparedPagePage() {
   return (
     <div className="max-w-[var(--content-max-width)] mx-auto px-4 md:px-6 py-4">
       <nav className="text-[13px] text-[var(--color-text-muted)]">
-        {/* Back keeps the filters the list was left with; a page opened from a link has no list behind it */}
-        <Link
-          to={`/compare/${id}/${against}`}
-          className="hover:text-[var(--color-text)]"
-          onClick={(event) => {
-            if (event.metaKey || event.ctrlKey || event.shiftKey || !(window.history.state as { idx?: number } | null)?.idx) return;
-            event.preventDefault();
-            navigate(-1);
-          }}
-        >
-          ← all changes
-        </Link>
+        <BackLink to={`/compare/${id}/${against}`}>all changes</BackLink>
       </nav>
-      <PageComparisonView page={page.data} auditId={id} previousAuditId={against} />
+      <PageComparisonView
+        page={page.data}
+        content={
+          <PageDiffView
+            url={url}
+            auditId={id}
+            against={against}
+            onAgainst={(version, newer) =>
+              navigate(newer ? pageViewHref(version.auditId, id, url) : pageViewHref(id, version.auditId, url), { replace: true })
+            }
+          />
+        }
+      />
     </div>
   );
 }
 
-export function PageComparisonView({ page, auditId, previousAuditId }: { page: PageComparison; auditId: string; previousAuditId: string }) {
+export function PageComparisonView({ page, content }: { page: PageComparison; /** What changed in the page's text and HTML */ content?: ReactNode }) {
   const place = pagePlace(page);
   const changed = page.facts.filter((fact) => fact.state === 'changed');
   const same = page.facts.filter((fact) => fact.state === 'same');
@@ -112,14 +115,9 @@ export function PageComparisonView({ page, auditId, previousAuditId }: { page: P
             </div>
           </>
         )}
-        <HtmlDiffSlot
-          url={page.url}
-          auditId={auditId}
-          previousAuditId={previousAuditId}
-          pageId={page.after?.pageId ?? null}
-          previousPageId={page.before?.pageId ?? null}
-        />
       </Section>
+
+      {content && <Section title="Text and HTML">{content}</Section>}
 
       <Section title="Issues on this page">
         {page.issues.length === 0 ? (

@@ -92,6 +92,122 @@ describe('a page broken on purpose is still found', () => {
   });
 });
 
+/** Rules that never warned on the four sites and that no other test made warn */
+const alt = (lang: string, href: string) => `<link rel="alternate" hreflang="${lang}" href="${href}">`;
+const HEADED = doc('<h1>Page</h1>', '<meta name="description" content="About the page"><link rel="canonical" href="https://example.com/">');
+const EMPTY = doc('<div id="root"></div>').replace('<title>Example page</title>', '');
+/** What the browser made of a page the server sent empty, or the other way round */
+const rendered = (html: string): Extra => ({ context: { renderedHtml: html, rendered$: cheerio.load(html) } });
+const sitemap = (...urls: string[]): Extra => ({
+  context: {
+    sitemapContent: `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.map((loc) => `<url><loc>${loc}</loc></url>`).join('')}</urlset>`,
+    sitemapUrls: urls,
+  },
+});
+const robots = (robotsTxtContent: string): Extra => ({ context: { robotsTxtContent } });
+const at = (path: string): Extra => ({ url: `https://example.com${path}` });
+
+const SILENT: Array<[rule: string, what: string, html: string, extra?: Extra]> = [
+  ['core-viewport-present', 'no viewport', doc('')],
+  ['core-h1-present', 'no H1', doc('<p>Text</p>')],
+  ['core-h1-single', 'two H1s', doc('<h1>One</h1><h1>Two</h1>')],
+  ['core-canonical-to-homepage', 'an article canonical to the homepage', doc('', `<link rel="canonical" href="${HOME}">`), at('/blog/post')],
+  ['core-canonical-http-mismatch', 'an http canonical on an https page', doc('', '<link rel="canonical" href="http://example.com/">')],
+  ['technical-url-structure', 'underscores and capitals', doc(''), at('/My_Page_Name')],
+  ['technical-server-error', 'a 503 answer', doc(''), { context: { statusCode: 503 } }],
+  ['technical-4xx-non-404', 'a 403 answer', doc(''), { context: { statusCode: 403 } }],
+  ['technical-timeout', 'an answer after 20 seconds', doc(''), { context: { responseTime: 20_000 } }],
+  ['technical-bad-content-type', 'HTML sent as plain text', doc(''), { headers: { 'content-type': 'text/plain' } }],
+  ['perf-font-loading', 'a font face without font-display', doc('', '<style>@font-face{font-family:A;src:url(/a.woff2)}</style>')],
+  ['perf-text-compression', 'an uncompressed page', doc('<p>Text</p>'.repeat(500)), { headers: { 'content-type': 'text/html' } }],
+  ['perf-brotli', 'a page sent with gzip', doc('<p>Text</p>'.repeat(500)), { headers: { 'content-type': 'text/html', 'content-encoding': 'gzip' } }],
+  ['links-internal-present', 'no internal link', doc('<a href="https://example.net/">Elsewhere</a>')],
+  ['links-dead-end-pages', 'no link at all', doc('<p>Text</p>')],
+  ['links-tel-mailto', 'a mailto without an address', doc('<a href="mailto:nobody">Write</a><a href="tel:abc">Call</a>')],
+  ['links-local-file', 'a link to a local file', doc('<a href="file:///C:/a.doc">File</a>')],
+  ['links-whitespace-href', 'spaces around an href', doc('<a href=" /a ">A</a>')],
+  ['images-alt-present', 'an image without alt', doc('<img src="/a.jpg">')],
+  ['images-background-seo', 'a photo as a background', doc('<div style="background-image:url(/product-photo.jpg)"></div><div style="background-image:url(/hero.jpg)"></div><div style="background-image:url(/team.jpg)"></div>')],
+  ['security-form-https', 'a form sent over http', doc('<form action="http://example.com/send"></form>')],
+  ['security-leaked-secrets', 'a key in a script', doc(`<script>const key = "${['AKIA', 'QWERTYUIOPASDFGH'].join('')}";</script>`)],
+  ['security-password-http', 'a password field over http', doc('<input type="password">'), { url: 'http://example.com/login' }],
+  ['security-protocol-relative', 'a script from //', doc('<script src="//cdn.example.net/a.js"></script>')],
+  ['schema-valid', 'broken JSON-LD', doc('', '<script type="application/ld+json">{"@type":</script>')],
+  ['schema-faq', 'an FAQ without questions', ld({ '@context': 'https://schema.org', '@type': 'FAQPage' })],
+  ['schema-local-business', 'a restaurant without an address', ld({ '@context': 'https://schema.org', '@type': 'Restaurant', name: 'R' })],
+  ['social-og-title', 'no og:title', doc('')],
+  ['social-twitter-card', 'an unknown card type', doc('', '<meta name="twitter:card" content="huge">')],
+  ['a11y-zoom-disabled', 'zoom switched off', doc('', '<meta name="viewport" content="width=device-width, user-scalable=no">')],
+  ['i18n-lang-attribute', 'no lang', doc('').replace(' lang="en"', '')],
+  ['i18n-hreflang-return-links', 'annotations that leave the page itself out', doc('', alt('de', `${HOME}de`) + alt('fr', `${HOME}fr`))],
+  ['i18n-hreflang-to-non-canonical', 'annotations on a page canonical elsewhere', doc('', `<link rel="canonical" href="${HOME}other">${alt('en', HOME)}${alt('de', `${HOME}de`)}`)],
+  ['i18n-hreflang-lang-mismatch', 'a page that calls itself French in hreflang', doc('', alt('fr', HOME) + alt('de', `${HOME}de`))],
+  ['i18n-hreflang-multiple-methods', 'annotations in the HTML and the header', doc('', alt('en', HOME)), { headers: { link: `<${HOME}de>; rel="alternate"; hreflang="de"` } }],
+  ['crawl-sitemap-domain', 'a sitemap entry on another host', doc(''), sitemap(HOME, 'https://example.net/a')],
+  ['crawl-sitemap-size-limit', 'a sitemap over 50 MB', doc(''), { context: { sitemapContent: 'a'.repeat(51 * 1024 * 1024), sitemapUrls: [HOME] } }],
+  ['crawl-sitemap-duplicate-urls', 'one URL twice', doc(''), sitemap(`${HOME}a`, `${HOME}a`)],
+  ['crawl-blocked-resources', 'styles blocked by robots.txt', doc('', '<link rel="stylesheet" href="/css/a.css">'), robots('User-agent: *\nDisallow: /css/')],
+  ['js-blocked-resources', 'scripts blocked by robots.txt', doc('<script src="/js/a.js"></script>'), robots('User-agent: *\nDisallow: /js/')],
+  ['crawl-crawl-delay', 'a crawl delay of 30 seconds', doc(''), robots('User-agent: *\nCrawl-delay: 30')],
+  ['crawl-sitemap-in-robotstxt', 'robots.txt without a sitemap', doc(''), robots('User-agent: *\nDisallow:')],
+  ['crawl-pagination-broken', 'a next link that is no URL', doc('', '<link rel="next" href="http://">')],
+  ['crawl-pagination-loop', 'a next link to the page itself', doc('', '<link rel="next" href="https://example.com/list?page=2">'), at('/list?page=2')],
+  ['crawl-pagination-sequence', 'one URL as next and previous', doc('', '<link rel="next" href="/list?page=3"><link rel="prev" href="/list?page=3">'), at('/list?page=2')],
+  ['crawl-pagination-noindex', 'a noindex page 2', doc('', '<meta name="robots" content="noindex"><link rel="prev" href="/list?page=1">'), at('/list?page=2')],
+  ['crawl-pagination-orphaned', 'page 2 without next or previous', doc(''), at('/list?page=2')],
+  ['crawl-sitemap-lastmod', 'a lastmod that is no date', doc(''), { context: { sitemapEntries: [{ loc: HOME, lastmod: 'yesterday' }] } }],
+  ['url-uppercase', 'capitals', doc(''), at('/About')],
+  ['url-underscores', 'underscores', doc(''), at('/my_page')],
+  ['url-double-slash', 'two slashes', doc(''), at('/a//b')],
+  ['url-spaces', 'an encoded space', doc(''), at('/my%20page')],
+  ['url-non-ascii', 'letters outside ASCII', doc(''), at('/caf%C3%A9')],
+  ['url-repetitive-path', 'one folder twice', doc(''), at('/blog/blog/post')],
+  ['url-session-ids', 'a session in the URL', doc(''), at('/a?PHPSESSID=abcdef1234567890abcdef1234567890')],
+  ['url-internal-search', 'a search results page', doc(''), at('/search?q=shoes')],
+  ['redirect-javascript', 'a redirect by script', doc('<script>window.location.href = "https://example.com/new";</script>')],
+  ['htmlval-missing-doctype', 'no doctype', '<html><head><title>T</title></head><body></body></html>'],
+  ['htmlval-missing-charset', 'no charset', doc('')],
+  ['htmlval-lorem-ipsum', 'filler text', doc('<p>Lorem ipsum dolor sit amet, consectetur adipiscing elit.</p>')],
+  ['htmlval-multiple-titles', 'two titles', doc('', '<title>Second</title>')],
+  ['htmlval-multiple-descriptions', 'two descriptions', doc('', '<meta name="description" content="A"><meta name="description" content="B">')],
+  ['js-rendered-title', 'no title after the scripts ran', HEADED, rendered(EMPTY)],
+  ['js-rendered-description', 'no description after the scripts ran', HEADED, rendered(EMPTY)],
+  ['js-rendered-h1', 'no H1 after the scripts ran', HEADED, rendered(EMPTY)],
+  ['js-rendered-canonical', 'no canonical after the scripts ran', HEADED, rendered(EMPTY)],
+  ['js-canonical-mismatch', 'a canonical a script changed', HEADED, rendered(HEADED.replace('href="https://example.com/"', 'href="https://example.com/b"'))],
+  ['js-title-modified', 'a title a script changed', HEADED, rendered(HEADED.replace('Example page', 'Another name entirely'))],
+  ['js-description-modified', 'a description a script changed', HEADED, rendered(HEADED.replace('About the page', 'Something else entirely'))],
+  ['js-h1-modified', 'an H1 a script changed', HEADED, rendered(HEADED.replace('<h1>Page', '<h1>Another heading'))],
+  ['js-rendered-content', 'text only a script writes', EMPTY, rendered(doc(`<p>${words.repeat(20)}</p>`))],
+  ['js-rendered-links', 'links only a script writes', EMPTY, rendered(doc(Array.from({ length: 30 }, (_, i) => `<a href="/p${i}">Page ${i}</a>`).join('')))],
+  ['js-ssr-check', 'an empty application shell', EMPTY.replace('</body>', '<script src="/app.js"></script></body>'), rendered(doc(`<p>${words.repeat(20)}</p>`))],
+];
+
+describe('a rule that stayed silent on real sites still speaks', () => {
+  it.each(SILENT)('%s: %s', async (rule, _what, html, extra) => {
+    const result = await run(rule, html, extra);
+    expect(['warn', 'fail'], `${result.status}: ${result.message}`).toContain(result.status);
+  });
+});
+
+describe('a site that answers wrongly is still found', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each([
+    ['technical-robots-txt-exists', 'no robots.txt', 404, 'Not found', {}],
+    ['technical-robots-txt-valid', 'a robots.txt with no directive', 200, 'hello there', {}],
+    ['technical-sitemap-exists', 'no sitemap', 404, 'Not found', {}],
+    ['technical-sitemap-valid', 'a sitemap that is not XML', 200, 'hello there', {}],
+    ['technical-404-page', 'a missing page answered 200', 200, '<html><body>Welcome</body></html>', {}],
+    ['security-https-redirect', 'http that stays http', 200, 'ok', {}],
+    ['geo-rsl-license', 'a license that is missing', 404, 'Not found', robots('License: https://example.com/license.xml\nUser-agent: *').context],
+  ] as Array<[string, string, number, string, Partial<AuditContext>]>)('%s: %s', async (rule, _what, status, body, context) => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(body, { status, headers: { 'content-type': 'text/plain' } })));
+    const result = await run(rule, doc(''), { context });
+    expect(['warn', 'fail'], `${result.status}: ${result.message}`).toContain(result.status);
+  });
+});
+
 describe('whole-crawl rules answer on a crawl that read the site', () => {
   const orphans = async (linked: string[], extra: Partial<AuditContext> = {}) => {
     const { site, contexts } = await createTestSite([

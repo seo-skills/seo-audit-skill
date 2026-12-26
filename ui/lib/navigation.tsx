@@ -42,26 +42,42 @@ function floats(element: Element): boolean {
   return false;
 }
 
-/** What is in the window now: what was pressed, else what stands nearest to it, or to the top */
+/** What a place can be held by: a heading or a button says what it is with its words, where it has no id */
+const HOLDS = 'a[href], button, input[id], summary, h2, h3';
+
+const wordsOf = (element: Element): Pick<Mark, 'at' | 'text'> => ({ at: element.localName, text: element.textContent ?? '' });
+
+const found = ({ at, text }: Pick<Mark, 'at' | 'text'>): Element[] => [...(main()?.querySelectorAll(at) ?? [])].filter((one) => text === undefined || one.textContent === text);
+
+/**
+ * What the place is held by when the reader comes back: what was pressed, or stands nearest to it. When nothing on the
+ * screen was, the first thing under the app bar: what the bar covers nobody was looking at, and what comes in late may
+ * come in between the two.
+ */
 function markNow(pressed: Element | null): Mark | undefined {
-  const near = pressed?.getBoundingClientRect().top ?? 0;
-  const seen: Array<{ element: Element; top: number }> = [];
-  for (const element of main()?.querySelectorAll('a[href], button[id], input[id]') ?? []) {
+  const bar = document.querySelector('.toolbar')?.getBoundingClientRect().bottom ?? 0;
+  const place = pressed && main()?.contains(pressed) && !floats(pressed) ? pressed.getBoundingClientRect() : null;
+  // Pressed by a script or an assistive tool, it can be far outside the window
+  const near = place && place.bottom > bar && place.top < window.innerHeight ? place.top : null;
+  const seen: Array<{ element: Element; top: number; far: number }> = [];
+  for (const element of main()?.querySelectorAll(HOLDS) ?? []) {
     const { top, bottom, height } = element.getBoundingClientRect();
-    if (height > 0 && bottom > 0 && top < window.innerHeight) seen.push({ element, top });
+    if (height === 0 || bottom <= 0 || top >= window.innerHeight) continue;
+    seen.push({ element, top, far: near !== null ? Math.abs(top - near) : top >= bar ? top - bar : window.innerHeight + bar - top });
   }
-  seen.sort((a, b) => Math.abs(a.top - near) - Math.abs(b.top - near));
+  seen.sort((a, b) => a.far - b.far);
   for (const { element, top } of seen) {
     const at = describe(element);
-    // Two links to one address cannot be told apart later
-    if (at && main()!.querySelectorAll(at).length === 1 && !floats(element)) return { at, top };
+    const mark = at ? { at } : wordsOf(element);
+    // Two of one address or one text cannot be told apart later
+    if (found(mark).length === 1 && !floats(element)) return { ...mark, top };
   }
   return undefined;
 }
 
 /** How far to scroll so that a mark is where it was; null while it is not on the screen */
 function scrollOf(mark: Mark | undefined): number | null {
-  const rect = mark && main()?.querySelector(mark.at)?.getBoundingClientRect();
+  const rect = mark && found(mark)[0]?.getBoundingClientRect();
   return rect && rect.height > 0 ? window.scrollY + rect.top - mark.top : null;
 }
 
@@ -94,7 +110,9 @@ export function RouteEffects() {
   const returning = useRef(false);
   const turn = useRef(0);
 
-  useEffect(() => {
+  // A layout effect, because a child's runs before its parent's: `popstate` is heard here before the router hears it and
+  // puts another screen in place. Asking for the capture phase is no help: on `window` Chrome calls in the order of asking.
+  useLayoutEffect(() => {
     const before = window.history.scrollRestoration;
     window.history.scrollRestoration = 'manual';
     const onScroll = () => {
@@ -114,8 +132,7 @@ export function RouteEffects() {
     // Safari does not focus a link that is clicked
     document.addEventListener('click', onFocus, true);
     document.addEventListener('click', onLeave, true);
-    // Ahead of the router's own listener, after which the screen is another one
-    window.addEventListener('popstate', onLeave, true);
+    window.addEventListener('popstate', onLeave);
     window.addEventListener('pagehide', onLeave);
     window.addEventListener('pagehide', keepEntries);
     return () => {
@@ -124,7 +141,7 @@ export function RouteEffects() {
       document.removeEventListener('focusin', onFocus);
       document.removeEventListener('click', onFocus, true);
       document.removeEventListener('click', onLeave, true);
-      window.removeEventListener('popstate', onLeave, true);
+      window.removeEventListener('popstate', onLeave);
       window.removeEventListener('pagehide', onLeave);
       window.removeEventListener('pagehide', keepEntries);
     };

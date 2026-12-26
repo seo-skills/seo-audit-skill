@@ -98,7 +98,7 @@ export function ComparisonView({
   const runDifferences = comparison.data.runDifferences.filter((difference) => !scoringModelChanged || difference.option !== 'scoring model');
   const moved = categoryDeltas.filter((delta) => delta.delta !== 0);
   const fixed = rules.improved.filter((change) => change.fixed !== false);
-  const empty = [previous, current].find(nothingAudited);
+  const empty = [previous, current].filter(nothingAudited);
   const unseen = rules.improved.filter((change) => change.fixed === false);
 
   return (
@@ -118,15 +118,17 @@ export function ComparisonView({
           <Score audit={current} />
           {/* Across a change of scoring model the deltas are partly the model's,
               so they lose the colour that reads as better or worse */}
-          {!empty && scoreDelta !== null && <Delta value={scoreDelta} muted={scoringModelChanged || !comparable} />}
+          {empty.length === 0 && scoreDelta !== null && <Delta value={scoreDelta} muted={scoringModelChanged || !comparable} />}
         </div>
-        {empty && (
+        {empty.length > 0 && (
           <p className="mt-2 text-[13px] text-[var(--color-text-secondary)] max-w-[70ch]">
-            The audit of {formatDate(empty.startedAt)} ended before its first page, so it has no score, and there is nothing to compare it with. Choose another above.
+            {empty.length === 2
+              ? `The audits of ${formatDate(previous.startedAt)} and ${formatDate(current.startedAt)} both ended before their first page, so neither has a score, and there is nothing to compare. Choose others above.`
+              : `The audit of ${formatDate(empty[0]!.startedAt)} ended before its first page, so it has no score, and there is nothing to compare it with. Choose another above.`}
           </p>
         )}
 
-        {!empty && (
+        {empty.length === 0 && (
           <>
             <ScoringModelNote comparison={comparison.data} />
 
@@ -174,7 +176,7 @@ export function ComparisonView({
       </header>
 
       {/* What got worse first, then the pages it is on */}
-      {!empty && (
+      {empty.length === 0 && (
         <PageChanges
           auditId={current.auditId}
           previousAuditId={previous.auditId}

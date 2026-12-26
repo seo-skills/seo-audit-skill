@@ -8,6 +8,7 @@ import { makeAuditResult, tempDatabase } from '../src/storage/audits-db/test-fix
 import type { PageLink } from '../src/site/page-links.js';
 import type { PageRecord } from '../src/site/page-record.js';
 import { listAuditLinks } from '../src/dashboard/links.js';
+import { formatDate } from './lib/format.js';
 import { forgetEntries } from './lib/entry-store.js';
 import { $, back, click, close, control, failing, open, page, press, settle, text, until, useApp } from './test-app.js';
 
@@ -408,17 +409,65 @@ describe('Back', () => {
       expect(window.scrollY).toBe(500);
     });
 
-    it('does so for a screen that was left with the browser\'s own Back, too', async () => {
+    // The harness calls the listeners of `popstate` in Chrome's order, where the router's could come first
+    it('does so for a screen that was left with the browser\'s own Back and Forward, too', async () => {
       await open(`/audits/${second}`);
       await click(await until(() => control('Pages')));
       await until(() => row(`${SITE}p050`));
+      // The start of a screen has let go of the scroll
+      await settle();
       window.scrollTo({ top: 1700 });
       await back();
       await until(() => $('#fix-queue'));
+      expect(row(`${SITE}p050`)).toBeNull();
       above += 157;
       await act(async () => window.history.forward());
       await until(() => row(`${SITE}p050`));
       await until(() => window.scrollY === 1857);
+    });
+  });
+
+  describe('to a report whose top has grown', () => {
+    /** Where the named parts of the report stand in the document; everything else has no size */
+    let stands: Record<string, number> = {};
+    const real = Element.prototype.getBoundingClientRect;
+    const named = (name: string) => [...document.querySelectorAll('#main h2, #main summary, #main button, #main a')].find((one) => one.textContent === name) as HTMLElement;
+    beforeEach(() => {
+      Element.prototype.getBoundingClientRect = function (this: Element) {
+        // The bar covers the first 56 pixels of the window
+        if (this.classList.contains('toolbar')) return new DOMRect(0, 0, 1280, 56);
+        const at = this.closest('#main') && stands[this.textContent!];
+        return typeof at === 'number' ? new DOMRect(0, at - window.scrollY, 200, 20) : new DOMRect();
+      };
+    });
+    afterEach(() => void (Element.prototype.getBoundingClientRect = real));
+
+    it.each<[string, Record<string, number>, string, boolean?]>([
+      ['a heading', { 'Where the points went': 1900 }, 'Where the points went'],
+      ['a button without an id', { 'Expand all': 1900 }, 'Expand all'],
+      ['a summary', { 'Show as a table': 1900 }, 'Show as a table'],
+      ['what is under the bar rather than what it covers', { 'Where the points went': 1710, 'All checks': 1800 }, 'All checks'],
+      ['what the bar covers when there is nothing else', { 'Where the points went': 1710 }, 'Where the points went'],
+      ['the thing nearest to what was pressed', { 'Where the points went': 1800, 'Compare with previous': 2300, 'All checks': 2260 }, 'Compare with previous', true],
+      ['what is on the screen when what was pressed is above it', { 'All checks': 1800, 'Compare with previous': 900, 'Expand all': 1710 }, 'All checks', true],
+      ['what is on the screen when what was pressed is below it', { 'All checks': 1800, 'Compare with previous': 3900, 'Expand all': 2400 }, 'All checks', true],
+      ['the first of two things, in their order in the window and not in the page', { 'Where the points went': 2100, 'All checks': 1800 }, 'All checks'],
+    ])('holds the place by %s', async (_what, places, held, pressed) => {
+      stands = { ...places };
+      await open(`/audits/${second}`);
+      await until(() => $('#fix-queue') && named(held));
+      await settle();
+      window.scrollTo({ top: 1700 });
+      const was = named(held).getBoundingClientRect().top;
+      // The menu's links are in the bar, this one is on the report itself
+      await click(pressed ? named('Compare with previous') : control('Pages')!);
+      await until(() => !$('#fix-queue'));
+      // Something came in above what held the place, and under everything else
+      for (const name of Object.keys(stands)) if (stands[name]! >= places[held]!) stands[name]! += 157;
+      await back();
+      await until(() => $('#fix-queue') && named(held));
+      await until(() => window.scrollY === 1857);
+      expect(named(held).getBoundingClientRect().top).toBe(was);
     });
   });
 
@@ -497,6 +546,20 @@ describe('an audit without a page', () => {
       expect(text('#screen')).not.toMatch(/kept only|read one page|No check matches|Export CSV/);
       expect(control('How it ended')!.getAttribute('href')).toBe(`/audits/${empty}`);
     }
+  });
+
+  it('is neither of two with a score when both ended so, and the comparison says that of both', async () => {
+    const other = crawl(4, [], () => '', 'interrupted', 0);
+    const says = async (pair: string) => {
+      await open(`/compare/${pair}`);
+      await until(() => /before (its|their) first page/.test(text('#screen')!));
+      return [...document.querySelectorAll('#screen header p')].map((one) => one.textContent).find((one) => one!.includes('first page'))!;
+    };
+    const both = await says(`${other}/${empty}`);
+    const [earlier, later] = [3, 4].map((day) => formatDate(`2026-12-0${day}T10:00:00.000Z`));
+    expect(both).toBe(`The audits of ${earlier} and ${later} both ended before their first page, so neither has a score, and there is nothing to compare. Choose others above.`);
+    db.deleteAudit(other);
+    expect(await says(`${second}/${empty}`)).toBe(`The audit of ${earlier} ended before its first page, so it has no score, and there is nothing to compare it with. Choose another above.`);
   });
 });
 

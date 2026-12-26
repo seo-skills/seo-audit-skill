@@ -10,6 +10,8 @@
 /** Something on the screen that is found again after the screen was rebuilt, and how far below the window's top it stood */
 export interface Mark {
   at: string;
+  /** Its words, where the selector alone does not tell it */
+  text?: string;
   top: number;
 }
 

@@ -17,9 +17,10 @@ import type {
   CookieInfo,
   RedirectChainEntry,
 } from '../types.js';
-import { netFetch, readTextCapped, MAX_PAGE_BYTES } from '../net/fetch.js';
+import { netFetch, readBodyCapped, MAX_PAGE_BYTES } from '../net/fetch.js';
 import { imageSource } from './image-source.js';
 import { stripUserinfo } from './url-filter.js';
+import { decodeHtml, type PageEncoding } from '../net/decode.js';
 import { replayedResponseTime, replayScope } from '../net/replay.js';
 
 /**
@@ -30,6 +31,8 @@ export interface FetchResult {
   html: string;
   /** Cheerio instance for DOM querying */
   $: CheerioAPI;
+  /** The encoding the body was read in */
+  encoding?: PageEncoding;
   /** HTTP response headers */
   headers: Record<string, string>;
   /** HTTP status code */
@@ -322,7 +325,7 @@ async function fetchPageOnce(url: string, timeout: number, options: FetchPageOpt
     }
 
     const responseTime = performance.now() - startTime;
-    const html = await readTextCapped(response, MAX_PAGE_BYTES);
+    const { text: html, encoding } = decodeHtml(await readBodyCapped(response, MAX_PAGE_BYTES), response.headers.get('content-type'));
 
     const $ = cheerio.load(html);
 
@@ -335,6 +338,7 @@ async function fetchPageOnce(url: string, timeout: number, options: FetchPageOpt
     return {
       html,
       $,
+      encoding,
       headers,
       statusCode: response.status,
       responseTime: replayedResponseTime(url, Math.round(responseTime)),
@@ -881,7 +885,7 @@ export function createAuditContext(
   cwv: CoreWebVitals = {},
   options: AuditContextOptions = {}
 ): AuditContext {
-  const { html, $, headers, statusCode, responseTime, cookies, redirectChain } = fetchResult;
+  const { html, $, headers, statusCode, responseTime, cookies, redirectChain, encoding } = fetchResult;
   // Relative references resolve where the page was served from, after
   // redirects and any <base href>, as a browser resolves them
   const finalUrl = fetchResult.finalUrl ?? redirectChain?.at(-1)?.url ?? url;
@@ -926,6 +930,7 @@ export function createAuditContext(
     figures: extractFigures($),
     inlineSvgs: extractInlineSvgs($),
     pictureElements: extractPictureElements($),
+    ...(encoding && { encoding }),
     // Passed through as-is: undefined means unknown, [] means none were set.
     ...(cookies !== undefined && { cookies }),
     // Only present when the caller asked fetchPage to track redirects; the

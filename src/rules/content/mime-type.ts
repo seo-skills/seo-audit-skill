@@ -1,4 +1,5 @@
 import type { AuditContext } from '../../types.js';
+import { charsetOf, encodingOf, metaCharsetOf } from '../../net/decode.js';
 import { countedUnder, defineRule, pass, warn, fail } from '../define-rule.js';
 
 /**
@@ -14,14 +15,8 @@ import { countedUnder, defineRule, pass, warn, fail } from '../define-rule.js';
  * first 1,024 bytes, the window the HTML encoding sniffing algorithm scans.
  * A declaration further in is too late for the browser to use.
  */
-function prescanMetaCharset(html: string): string | undefined {
-  const head = Buffer.from(html, 'utf8').subarray(0, 1024).toString('latin1');
-  for (const tag of head.match(/<meta\b[^>]*>/gi) ?? []) {
-    const match = tag.match(/charset\s*=\s*["']?\s*([\w.:-]+)/i);
-    if (match) return match[1];
-  }
-  return undefined;
-}
+const prescanMetaCharset = (html: string): string | undefined =>
+  metaCharsetOf(Buffer.from(html, 'utf8').subarray(0, 1024).toString('latin1'));
 
 export const mimeTypeRule = defineRule({
   id: 'content-mime-type',
@@ -63,9 +58,9 @@ export const mimeTypeRule = defineRule({
 
     // Check for charset: the header, or failing that a <meta> declaration the
     // browser's encoding prescan reads (the first 1,024 bytes)
-    const charsetPart = parts.find((p) => p.startsWith('charset='));
-    const headerCharset = charsetPart?.replace('charset=', '').trim();
-    const metaCharset = headerCharset ? undefined : prescanMetaCharset(html);
+    const headerCharset = charsetOf(contentType);
+    const written = prescanMetaCharset(html);
+    const metaCharset = headerCharset ? undefined : written;
     const charset = headerCharset ?? metaCharset;
     const charsetSource = headerCharset ? 'header' : metaCharset ? 'meta' : null;
 
@@ -90,8 +85,19 @@ export const mimeTypeRule = defineRule({
     }
 
     // Check charset value
-    const normalizedCharset = charset.replace(/["']/g, '').toLowerCase();
-    const isUtf8 = normalizedCharset === 'utf-8' || normalizedCharset === 'utf8';
+    const encoding = encodingOf(charset);
+    if (encoding === null) {
+      return warn('content-mime-type', `Unknown charset "${charset}": no browser knows it, and the page was read as ${context.encoding?.name ?? 'utf-8'}`, {
+        header: contentType,
+        mimeType,
+        charset,
+        charsetSource,
+        readAs: context.encoding?.name ?? 'utf-8',
+        recommendation: 'Declare the encoding the page is saved in, best UTF-8: "text/html; charset=utf-8"',
+        impact: 'Browsers ignore the declaration and guess, so letters outside English may be garbled',
+      });
+    }
+    const isUtf8 = encoding === 'utf-8';
 
     if (!isUtf8) {
       return warn(
@@ -118,6 +124,8 @@ export const mimeTypeRule = defineRule({
         mimeType,
         charset,
         charsetSource,
+        // The header wins in every browser; a page saved in the other one is garbled
+        ...(headerCharset && written && encodingOf(written) !== encoding && { metaCharsetIgnored: written }),
       }
     );
   },

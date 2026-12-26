@@ -1,5 +1,6 @@
 import type { CheerioAPI } from 'cheerio';
 import type { RobotsSnapshot, RobotsTxtOutcome } from './crawler/robots.js';
+import type { PageEncoding } from './net/decode.js';
 import type { TlsReading } from './net/tls.js';
 import type { UrlService } from './net/url-service.js';
 import type { ExternalLinkCheck, ExternalLinksExtras } from './site/external-links.js';
@@ -844,6 +845,8 @@ export interface AuditContext {
   inlineSvgs: InlineSvgInfo[];
   /** Picture elements */
   pictureElements: PictureElementInfo[];
+  /** The encoding the page was read in; absent for a stored page, which is kept as text */
+  encoding?: PageEncoding;
   /**
    * Cookies set by the server on this response.
    *

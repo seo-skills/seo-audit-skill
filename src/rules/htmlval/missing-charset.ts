@@ -46,6 +46,15 @@ export const missingCharsetRule = defineRule({
       );
     }
 
+    // A byte order mark settles it for every browser, before header and <meta>
+    if (context.encoding?.source === 'bom') {
+      return warn(
+        'htmlval-missing-charset',
+        `Charset is only declared by the file's byte order mark (${context.encoding.name}). Save the page as UTF-8 and add <meta charset="utf-8"> to <head>`,
+        { method: 'bom', value: context.encoding.name }
+      );
+    }
+
     return fail(
       'htmlval-missing-charset',
       'No charset declaration found. Put <meta charset="utf-8"> at the very top of <head>',

@@ -1,6 +1,6 @@
 /** What the diff screen draws from: block kinds, link targets, places of changes, and that plain answers stay as they were */
 import { describe, expect, it } from 'vitest';
-import { diffPages, type DiffCell, type DiffRow, type PageDiff, type PageDiffOptions } from './page-diff.js';
+import { diffPages, pageLines, type DiffCell, type DiffRow, type PageDiff, type PageDiffOptions } from './page-diff.js';
 
 const URL_ = 'https://shop.test/a/page';
 const rich = (before: string, after: string, options: PageDiffOptions = {}) =>
@@ -69,6 +69,13 @@ describe('a change under the same words', () => {
   it('of a heading level is a change too', () => {
     const [row] = rowsOf(rich('<h2>Plans</h2>', '<h3>Plans</h3>'));
     expect(row).toMatchObject({ type: 'changed', differs: ['heading'], before: { block: { level: 2 } }, after: { block: { level: 3 } } });
+  });
+
+  it('of a main heading written anew stays one row, whatever else changed beside it', () => {
+    const page = (title: string, intro: string) => `<p>${intro}</p><h1>${title}</h1>`;
+    const [before, after] = [page('Product adoption software', 'Old words here'), page('Agentic onboarding', 'Nothing alike there')];
+    expect(rowsOf(rich(before, after)).filter((row) => row.before?.block?.level === 1)).toMatchObject([{ type: 'changed', after: { text: 'Agentic onboarding' } }]);
+    expect(diffPages(before, after).summary).toEqual({ added: 2, removed: 2, changed: 0, unchanged: 0 });
   });
 
   it('is counted where rich was not asked for, and the rows stay as they were', () => {
@@ -198,5 +205,44 @@ describe('an answer without rich', () => {
       notice: null,
     });
     expect({ totals, changes: changes.length, words, asked, notShown }).toEqual({ totals: { rows: 2, before: 2, after: 2 }, changes: 1, words: { added: 1, removed: 1 }, asked: false, notShown: 1 });
+  });
+});
+
+describe('the whole page at once', () => {
+  const long = 'x'.repeat(30_000);
+
+  it('is every row in one hunk, with the same changes', () => {
+    const [before, after] = [paragraphs(50), paragraphs(50, { 20: '<p>Another thing entirely</p>' })];
+    const [whole, folded] = [rich(before, after, { whole: true, context: 0, maxRows: 1 }), rich(before, after)];
+    expect(whole).toMatchObject({ omittedRows: 0, skippedAfter: 0, notice: null, changes: folded.changes, summary: folded.summary, hunks: [{ skipped: 0, from: 0 }] });
+    expect(rowsOf(whole)).toHaveLength(whole.totals.rows);
+  });
+
+  it('comes also when nothing changed', () => {
+    const [page, other] = [paragraphs(12), `${paragraphs(12)}<!-- built today -->`];
+    expect(rowsOf(rich(page, page, { whole: true }))).toHaveLength(12);
+    expect(rowsOf(rich(page, other, { whole: true }))).toHaveLength(12);
+    expect(rowsOf(rich(page, other))).toHaveLength(0);
+  });
+
+  it('has its lines uncut, and marks the change in a long one', () => {
+    const line = (word: string) => `<p data-x="${'a'.repeat(5000)}">${word}</p>`;
+    const [row] = rowsOf(diffPages(line('old'), line('new'), { view: 'html', whole: true }));
+    expect(row!.after!.text).toBe(line('new'));
+    expect(row!.after!.clipped).toBeUndefined();
+    expect(row!.after!.parts).toContainEqual({ text: 'new', changed: true });
+    expect(rowsOf(rich(`<p>${long}</p>`, `<p>${long}y</p>`, { whole: true }))[0]!.after!.text).toHaveLength(30_001);
+  });
+
+  it('is there for one page alone too: blocks, links and uncut lines', () => {
+    const html = `<h2>Plans</h2><p>See <a href="/all">all</a></p><img src="/a.png" alt="Logo"><p>${long}</p>`;
+    const { lines, total } = pageLines(html, { rich: true, address: URL_ });
+    expect(total).toBe(4);
+    expect(lines[0]).toMatchObject({ text: 'Plans', block: { kind: 'heading', level: 2 } });
+    expect(lines[1]!.spans).toEqual([{ text: 'See ' }, { text: 'all', href: 'https://shop.test/all' }]);
+    expect(lines[2]).toMatchObject({ text: 'Logo', block: { kind: 'image', src: 'https://shop.test/a.png' } });
+    expect(lines[3]!.text).toHaveLength(30_000);
+    expect(pageLines(html).lines[2]!.clipped).toBe(28_000);
+    expect(pageLines(`<p title="${long}">`, { view: 'html', rich: true }).lines[0]).toEqual({ line: 1, text: `<p title="${long}">` });
   });
 });

@@ -186,6 +186,13 @@ describe('the dashboard routes', () => {
     expect(rich).toMatchObject({ diff: { rich: true, changes: [{ id: 'row-1' }] } });
   });
 
+  it('give the whole page to a reader that folds and searches by itself', async () => {
+    const whole = (await get(`/api/audits/${ids[1]}/html/diff?url=${on}&rich=1&whole=1`)) as unknown as StoredPageDiff;
+    expect(whole).toEqual(diffStoredPages(db, { url: PAGE, auditId: ids[1]!, rich: true, whole: true }));
+    expect(whole.diff!.hunks[0]!.rows).toHaveLength(whole.diff!.totals.rows);
+    expect(await get(`/api/audits/${ids[0]}/html/lines?url=${on}&rich=1`)).toMatchObject({ lines: [{ text: 'Pricing', block: { kind: 'heading', level: 1 } }, {}] });
+  });
+
   it("return an audit's HTML state, a page's versions and its HTML", async () => {
     expect(await get(`/api/audits/${ids[0]}/html`)).toMatchObject({ auditId: ids[0], state: 'stored', pages: 1, message: null });
     expect(await get(`/api/audits/${ids[0]}/html?url=${on}`)).toMatchObject({ versions: [{ auditId: ids[1] }, { auditId: ids[0] }] });

@@ -45,6 +45,12 @@ export interface PageDiffOptions {
    * Without it such blocks are `same` rows, and `notShown` counts them.
    */
   rich?: boolean;
+  /**
+   * Every row of the page in one hunk, also when nothing changed, and every
+   * line uncut: for a reader that folds and searches on its own. Default
+   * false. `context` and `maxRows` then do not apply.
+   */
+  whole?: boolean;
   /** The two pages' addresses, to make their links absolute */
   addresses?: { before?: string; after?: string };
 }
@@ -209,7 +215,9 @@ export function diffPages(before: string, after: string, options: PageDiffOption
   const { view = 'text', raw = false, context = DEFAULT_CONTEXT } = options;
   const maxRows = options.maxRows === 0 ? Infinity : (options.maxRows ?? DEFAULT_MAX_ROWS);
   const rich = view === 'text' && options.rich === true;
-  const mode: Mode = { raw, rich };
+  const whole = options.whole === true && !options.range;
+  const mode: Mode = { raw, rich, whole };
+  const range = whole ? { from: 0, count: Infinity } : options.range;
   const result: PageDiff = {
     view,
     raw,
@@ -236,8 +244,8 @@ export function diffPages(before: string, after: string, options: PageDiffOption
   result.totals = { rows: old.length, before: old.length, after: now.length };
   if (before === after) {
     result.summary.unchanged = old.length;
-    if (options.range) {
-      const { from, count } = options.range;
+    if (range) {
+      const { from, count } = range;
       const rows = old.slice(from, from + count).map((line): DiffRow => ({ type: 'same', before: cell(line, mode), after: cell(line, mode) }));
       if (rows.length > 0) result.hunks.push({ skipped: 0, from, rows });
     } else result.skippedAfter = old.length;
@@ -277,7 +285,7 @@ export function diffPages(before: string, after: string, options: PageDiffOption
   result.changed = summary.added + summary.removed + summary.changed > 0;
   result.totals.rows = rows.length;
   result.changes = listChanges(rows, rich);
-  if (options.range) slice(result, rows, options.range);
+  if (range) slice(result, rows, range);
   else fold(result, rows, Math.max(0, context), maxRows);
 
   const notices: string[] = [];
@@ -299,6 +307,8 @@ export function diffPages(before: string, after: string, options: PageDiffOption
 interface Mode {
   raw: boolean;
   rich: boolean;
+  /** Lines are given uncut */
+  whole: boolean;
 }
 
 /** Which lines stayed. With `rich`, blocks that kept links and level too are matched before those that only kept their words. */
@@ -450,28 +460,38 @@ export interface PageLines {
   lines: DiffCell[];
 }
 
+export interface PageLinesOptions {
+  view?: DiffView;
+  from?: number;
+  count?: number;
+  search?: string;
+  /** Lines uncut; in the `text` view with what `rich` gives a diff: `block`, `spans`, and images by their text */
+  rich?: boolean;
+  /** The page's address, to make its links absolute */
+  address?: string;
+}
+
 /** One page cut into the lines a diff compares, a slice at a time; with `search`, the lines that hold that text */
-export function pageLines(html: string, options: { view?: DiffView; from?: number; count?: number; search?: string } = {}): PageLines {
-  const { view = 'text', from = 0, count = 1000 } = options;
+export function pageLines(html: string, options: PageLinesOptions = {}): PageLines {
+  const { view = 'text', from = 0, count = 1000, rich = false, address } = options;
   const wanted = options.search?.toLocaleLowerCase();
-  const lines = withoutBlanks((view === 'html' ? htmlLines : textLines)(html), false);
+  const mode: Mode = { raw: false, rich: rich && view === 'text', whole: rich };
+  const lines = withoutBlanks(view === 'html' ? htmlLines(html) : textLines(html, { images: rich, ...(address !== undefined && { url: address }) }), false);
   const found = wanted ? lines.filter((line) => line.raw.toLocaleLowerCase().includes(wanted)) : lines;
   return {
     view,
     total: found.length,
     from,
-    lines: found.slice(from, from + count).map((line) => cell(line, PLAIN, undefined, wanted ? line.raw.trim().toLocaleLowerCase().indexOf(wanted) : 0)),
+    lines: found.slice(from, from + count).map((line) => cell(line, mode, undefined, wanted ? line.raw.trim().toLocaleLowerCase().indexOf(wanted) : 0)),
   };
 }
 
-const PLAIN: Mode = { raw: false, rich: false };
-
 /** A line's text as shown, around `focus` when it is too long to show whole; `moved` are its links with a changed target */
-function cell(line: DiffLine, { rich }: Mode, parts?: DiffPart[], focus = 0, moved?: Set<number>): DiffCell {
+function cell(line: DiffLine, { rich, whole }: Mode, parts?: DiffPart[], focus = 0, moved?: Set<number>): DiffCell {
   const text = line.raw.trim();
-  const most = rich ? RICH_CELL : MAX_CELL;
+  const most = whole ? Infinity : rich ? RICH_CELL : MAX_CELL;
   const base = { line: line.number, ...(line.tag !== undefined && { tag: line.tag }) };
-  const from = Math.max(0, Math.min(focus - 200, text.length - most));
+  const from = whole ? 0 : Math.max(0, Math.min(focus - 200, text.length - most));
   const to = Math.min(text.length, from + most);
   const spans = rich ? spansOf(text, from, to, parts, line.links, moved) : undefined;
   const more = { ...(rich && { block: line.block! }), ...(spans && { spans }) };
@@ -511,7 +531,7 @@ function changedRows(removed: DiffLine[], added: DiffLine[], mode: Mode, targets
   const rows: DiffRow[] = [];
   let i = 0;
   let j = 0;
-  for (const [x, y] of [...pairs(removed, added), [removed.length, added.length] as const]) {
+  for (const [x, y] of [...pairs(removed, added, mode.rich), [removed.length, added.length] as const]) {
     while (i < x) {
       total.removed += countWords(removed[i]!.raw);
       rows.push({ type: 'removed', before: cell(removed[i++]!, mode) });
@@ -546,7 +566,7 @@ function changedRows(removed: DiffLine[], added: DiffLine[], mode: Mode, targets
 const words = (text: string): string[] => text.match(/[\p{L}\p{N}_]+|\s+|[^\p{L}\p{N}_\s]/gu) ?? [];
 
 /** Which removed line became which added one, in order on both sides */
-function pairs(removed: DiffLine[], added: DiffLine[]): Array<readonly [number, number]> {
+function pairs(removed: DiffLine[], added: DiffLine[], rich: boolean): Array<readonly [number, number]> {
   const [n, m] = [removed.length, added.length];
   if (n === 0 || m === 0) return [];
   if (n > MAX_PAIRING || m > MAX_PAIRING) {
@@ -560,7 +580,9 @@ function pairs(removed: DiffLine[], added: DiffLine[]): Array<readonly [number, 
     let shared = 0;
     for (const word of x) if (y.has(word)) shared++;
     const likeness = (2 * shared) / (x.size + y.size);
-    return likeness >= 0.3 ? likeness : 0;
+    if (likeness >= 0.3) return likeness;
+    // A page's main heading written anew is still its main heading
+    return rich && removed[i]!.block?.level === 1 && added[j]!.block?.level === 1 ? 0.01 : 0;
   };
   // The pairing with the most likeness in total, lines staying in order
   const best = Array.from({ length: n + 1 }, () => new Float64Array(m + 1));
@@ -583,6 +605,7 @@ function pairs(removed: DiffLine[], added: DiffLine[]): Array<readonly [number, 
 
 function changedRow(before: DiffLine, after: DiffLine, mode: Mode, targets?: TargetReader): DiffRow {
   const { raw, rich } = mode;
+  const long = rich || mode.whole;
   const [x, y] = [before.raw.trim(), after.raw.trim()];
   const focus = firstDifference(x, y);
   const moved = rich ? targets?.(before, after) : undefined;
@@ -605,8 +628,8 @@ function changedRow(before: DiffLine, after: DiffLine, mode: Mode, targets?: Tar
     return { type: 'changed', before: cell({ ...before, raw: visible(before.raw) }, mode), after: cell({ ...after, raw: visible(after.raw) }, mode) };
   }
   const [old, now] = [words(x), words(y)];
-  const most = rich ? RICH_WORDS : MAX_WORDS;
-  if (Math.max(x.length, y.length) > (rich ? RICH_CELL : MAX_CELL) || old.length > most || now.length > most) return row();
+  const most = long ? RICH_WORDS : MAX_WORDS;
+  if (Math.max(x.length, y.length) > (long ? RICH_CELL : MAX_CELL) || old.length > most || now.length > most) return row();
   return row(...changedParts(before, after, raw));
 }
 

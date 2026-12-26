@@ -44,6 +44,8 @@ export interface PageLinesQuery {
   count?: number;
   /** Only lines that hold this text, whatever its case */
   search?: string;
+  /** Lines uncut; in the text view also what each block is, its links, and images by their text */
+  rich?: boolean;
 }
 
 /** Most lines one request gives */
@@ -55,7 +57,7 @@ export function getPageLines(db: AuditsDatabase, query: PageLinesQuery): PageLin
   const page = readStoredPage(db, query.auditId, query.url, query.document);
   if (!page) return { unavailable: missingHtml(db, query.auditId, query.url, query.document) };
   const { html, ...rest } = page;
-  return { auditId: query.auditId, ...rest, ...pageLines(html, { ...query, count: Math.min(query.count ?? 1000, MAX_LINES) }) };
+  return { auditId: query.auditId, ...rest, ...pageLines(html, { ...query, address: page.url, count: Math.min(query.count ?? 1000, MAX_LINES) }) };
 }
 
 function choice<T extends string>(query: URLSearchParams, name: string, allowed: readonly [T, ...T[]]): T {
@@ -107,7 +109,7 @@ export function createHtmlRoutes(deps: { db: () => AuditsDatabase }): Route[] {
     {
       method: 'GET',
       path: '/api/audits/:id/html/lines',
-      purpose: "One page's stored HTML or text as lines: ?url=, ?view=text|html, ?document=source|rendered, ?search=, ?from=, ?count=",
+      purpose: "One page's stored HTML or text as lines: ?url=, ?view=text|html, ?document=source|rendered, ?rich=1 for whole lines, block kinds and links, ?search=, ?from=, ?count=",
       handler: (context) => {
         const id = known(context);
         const { query } = context;
@@ -116,6 +118,7 @@ export function createHtmlRoutes(deps: { db: () => AuditsDatabase }): Route[] {
           url: urlParam(query),
           document: documentParam(query),
           view: choice<DiffView>(query, 'view', ['text', 'html']),
+          rich: flag(query, 'rich'),
           ...(query.get('search') && { search: query.get('search')! }),
           from: intParam(query, 'from', { min: 0, max: 100_000_000, fallback: 0 }),
           count: intParam(query, 'count', { min: 1, max: MAX_LINES, fallback: 1000 }),
@@ -126,7 +129,7 @@ export function createHtmlRoutes(deps: { db: () => AuditsDatabase }): Route[] {
       method: 'GET',
       path: '/api/audits/:id/html/diff',
       purpose:
-        'What changed on ?url= since the audit before, or ?against=<id>: ?view=text|html, ?raw=1, ?rich=1 for block kinds, links and images, ?document=source|rendered, ?context=, ?maxRows=; ?from=&rows= for unchanged lines left out',
+        'What changed on ?url= since the audit before, or ?against=<id>: ?view=text|html, ?raw=1, ?rich=1 for block kinds, links and images, ?whole=1 for every row unfolded and uncut, ?document=source|rendered, ?context=, ?maxRows=; ?from=&rows= for unchanged lines left out',
       handler: (context) => {
         const id = known(context);
         const { query } = context;
@@ -140,6 +143,7 @@ export function createHtmlRoutes(deps: { db: () => AuditsDatabase }): Route[] {
           view: choice<DiffView>(query, 'view', ['text', 'html']),
           raw: flag(query, 'raw'),
           rich: flag(query, 'rich'),
+          whole: flag(query, 'whole'),
           context: intParam(query, 'context', { min: 0, max: 100_000, fallback: 3 }),
           maxRows: intParam(query, 'maxRows', { min: 0, max: 1_000_000, fallback: 5000 }),
           ...(query.has('from') && {

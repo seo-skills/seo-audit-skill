@@ -1288,9 +1288,24 @@ and so did the page snapshot and the duplicate checks.
   shows is in its address; and a new screen starts at its top, with keyboard
   focus on its heading. Every screen has a title of its own.
 - **The page list fits the window.** Its last columns were cut off at the right and
-  long URLs took several lines. It is as wide as the window, a URL is one line, cut
-  in the middle and whole on hover and when copied, and a view that would show
-  every page is left out.
+  long URLs took several lines. It is as wide as the window, a URL is one line,
+  and a view that would show every page is left out.
+- **Addresses can be read, and told apart.** `/%C3%A7anta` is shown as `/çanta`
+  in every list of the dashboard and the desktop app. A long address is cut where it
+  is like its neighbours, is whole on hover and on focus, and is copied whole
+  and unchanged. Searches of pages, links, changed pages and duplicate groups find it
+  by either spelling.
+- **An audit stopped before its first page has no score.** The dashboard called it
+  "0, Poor" with nothing left to fix. It says that no pages were audited, and has
+  a dash in the history, the trend and a comparison.
+- **A page that is new since the audit before says so**, in place of a count of
+  changes against nothing. "Links in" is the number of links everywhere in the page's
+  panel, with the pages they come from beside it.
+- **On a phone** a page's links show their status, and points no longer run
+  under the arrow in the fix queue. The toolbar of the desktop app stays whole
+  in a small window that is zoomed in.
+- **Something that does not exist is not offered a Retry**, and every screen of
+  an audit, a comparison too, has the same bar to the others.
 - **A running audit looks like one.** The toolbar counts it on every screen
   ("Running 23 / 60") and leads to it; the history and the audit's own page keep
   up with it; a crawl is measured against its page limit, so its bar never moves

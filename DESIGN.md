@@ -337,9 +337,21 @@ and not-crawled URLs are counted and left out of the list while they would crowd
 it.
 
 **The page list** takes the window's width, not the container's: its columns are
-the content. URLs are one line, without the host unless the crawl had several,
-cut in the middle, and whole on hover, on focus and when copied. When the chosen
-columns do not fit, the table scrolls inside a box and its URL column stays.
+the content. When the chosen columns do not fit, the table scrolls inside a box
+and its URL column stays.
+
+**URLs in a list** are one line, spelled with their letters (`/çanta`, not
+`/%C3%A7anta`), without the host unless the list has several. One that is too long
+is cut where it is like its neighbours, so what tells the rows apart stays, and two
+rows never read the same. The whole address is a tip on hover and on focus, and
+is what is copied. A character that cannot be seen or that turns the text around
+stays its escape.
+
+**Every screen of an audit**, a comparison too, starts with one bar: "← <site>
+history", then Report, Pages, By folder, Duplicates and Issue history. Under it the
+title and the audit it is of, with **Export CSV** at the right when the screen is
+one table. A pager stands above and below its table. An empty list says why inside the
+table's own box, with the way out of it.
 
 **The page panel:** one page of an audit, over the list it was opened from. It
 comes from the right, below the toolbar, as wide as the window less 400px
@@ -352,6 +364,8 @@ Expanded, it covers the window, "← Pages" stands at its left, and the choice i
 remembered. It opens in 240ms on the enter curve. Esc closes and gives focus back
 to the row; page, section and filters are in the address. A count nobody took is
 left out, never 0. The numbers are advisory-free; advisory is said beside them.
+A page only one of the two audits has is "New in this audit" or "Not in this
+audit": there is nothing to compare, so no changes are counted.
 
 **While a run is live** its segment in the toolbar reads "Running 23 / 60" with an
 orange dot, on every screen. A crawl shows no category scores until it is scored:
@@ -361,8 +375,16 @@ they would be the first page's.
 control that was left. A new screen starts at its top with focus on its heading.
 Long tables keep their header under the toolbar from 920px up.
 
+**Focus** is one 2px accent ring, 2px off the control, on everything the keyboard
+reaches. An address in a list has it around the row's link.
+
+**An audit without a page** (stopped before the first) says so in place of the score
+and the queue. It gets a dash for a score everywhere, never 0 and never a grade.
+
 **Under 768px** the page panel is the whole screen and a modal dialog: the list
-behind it is out of reach, and its sections run sideways under the header.
+behind it is out of reach, and its sections run sideways under the header. Its
+link lists are stacked, status first, with their filters behind one button. The
+line under the title wraps between its parts, never through one.
 
 **Under 900px:** the score, then its counts and since-last-run, then the queue as one block per fix (rank,
 status and points on the first line; fix and what we saw under it). Other

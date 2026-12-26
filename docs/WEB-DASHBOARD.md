@@ -44,7 +44,9 @@ audits of one site and draws its score over time. The count beside the title
 says how many of the stored audits are listed; **Show 50 older** adds more. A crawl that was stopped,
 failed or killed is listed as "Interrupted", with the pages it had; one that is
 going on is listed as "Running", with a page count that keeps up. With no audits it says "No audits yet",
-with a button to run the first one and the command that does the same. From a shell, the page answers without a
+with a button to run the first one and the command that does the same. A crawl
+stopped before its first page has a dash for a score; its report says that no
+pages were audited, and offers **Resume** and **Run again**. From a shell, the page answers without a
 token:
 
 ```bash
@@ -120,6 +122,9 @@ up in **History** and in `seomator compare <domain>`.
 2. Pick a ready-made view, such as **Non-indexable**, **Redirects**, **Not in
    sitemap**, **Thin content** or **Duplicate titles**. Each button counts its
    pages; a view with none is left out.
+   An address is shown with its letters, `/çanta` for `/%C3%A7anta`, and a long one
+   is cut where it is like the others. Point at it or move to it with the keyboard for the
+   whole address; copying gives the address as it is, whole. A search finds it either way.
 3. Narrow it with **Add filter**: any number or fact stored about a page, or the
    pages a check fails or warns on. Filters add up. In a crawl of several hosts, a
    menu beside the views keeps one host's pages. **Columns** picks what the
@@ -139,8 +144,8 @@ list stays as it was behind it. The sections, on the panel's left:
 |---|---|
 | **Overview** | Fails, warnings, links to the page and its response time (LCP when it was measured); what changed since the audit before; what to fix first; status, redirects, indexability and why, robots.txt, sitemap, title, description, H1 and canonical |
 | **Issues** | Fails first, then warnings, the check that weighs most on top. Advisory results and checks that were not measured are listed apart |
-| **Changes** | What is different from the audit before, or from any audit under **Compare with** |
-| **Links in**, **Links out** | Every link to the page and on it, with its anchor text, rel, kind and status; filters, a search and **Export CSV** |
+| **Changes** | What is different from the audit before, or from any audit under **Compare with**. A page that audit does not have is **New in this audit**: nothing is counted as a change, and its issues are listed |
+| **Links in**, **Links out** | Every link to the page and on it (the count is of links; the pages they come from are named beside it), with its anchor text, rel, kind and status; filters, a search and **Export CSV** |
 | **Images**, **Structured data** | What the stored HTML has. Without stored HTML the section says so |
 | **Measurements** | Every number measured, beside the limit the check uses |
 | **Source** | The stored HTML or the text a visitor reads, as served or as rendered, alone or beside another audit's |

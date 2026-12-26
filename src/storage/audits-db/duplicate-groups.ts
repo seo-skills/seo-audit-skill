@@ -16,7 +16,7 @@ import type Database from 'better-sqlite3';
 import { textKey } from '../../site/groups.js';
 import { hashUrl } from '../utils/hash.js';
 import { MEASURED } from './affected.js';
-import { foldText, hasPageRows } from './page-explorer.js';
+import { foldStored, foldText, hasPageRows } from './page-explorer.js';
 import { PageQueryError } from './page-explorer-model.js';
 import { pageKey } from './page-aliases.js';
 import { hasRuleCounts } from './page-store.js';
@@ -120,7 +120,7 @@ export function duplicateGroups(db: Database.Database, auditId: number, query: D
       (!query.state || states.get(group) === query.state) &&
       (query.group === undefined || idOf(group) === query.group) &&
       (asked === null || group.pages.some(({ key }) => key === asked)) &&
-      (search === null || foldText(group.value ?? '').includes(search) || group.pages.some(({ url }) => foldText(url).includes(search)))
+      (search === null || foldText(group.value ?? '').includes(search) || group.pages.some(({ url }) => foldStored(url).includes(search)))
   );
   if (query.group !== undefined && matching.length === 0) {
     throw new PageQueryError(`This audit has no duplicate group "${query.group}".`, 'Take the id from the list of groups of the same audit.');

@@ -20,6 +20,7 @@
  */
 import type Database from 'better-sqlite3';
 import { hashUrl } from '../utils/hash.js';
+import { extend, foldText } from './page-explorer.js';
 import {
   CHANGE_KINDS,
   COUNTED_METRICS,
@@ -464,6 +465,7 @@ export class CrawlDiff {
     private readonly was: AuditRef
   ) {
     this.hasFacts = now.counted && was.counted;
+    extend(db);
   }
 
   /** How many pages have each kind of change */
@@ -539,8 +541,9 @@ export class CrawlDiff {
       params.push(query.ruleId, ...(query.issue ? [query.issue] : []));
     }
     if (query.search) {
-      where.push("p.url LIKE ? ESCAPE '\\'");
-      params.push(`%${query.search.replace(/[\\%_]/g, (c) => `\\${c}`)}%`);
+      // As the page list searches: whatever the case, and an address also as it is shown
+      where.push('instr(fold_text(p.url), ?) > 0');
+      params.push(foldText(query.search));
     }
     const from = `FROM ${this.tables}_pages p${where.length ? ` WHERE ${where.join(' AND ')}` : ''}`;
     const total = this.db.prepare(`SELECT COUNT(*) ${from}`).pluck().get(...params) as number;

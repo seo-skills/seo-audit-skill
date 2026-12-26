@@ -6,6 +6,7 @@
  */
 import type Database from 'better-sqlite3';
 import { COLUMN_METRICS } from '../../page-metrics.js';
+import { readableUrl } from '../../readable-url.js';
 import { PAGE_FIELDS, resolvePageQuery, type PageField, type PageFilter, type PageQuery, type PageRow, type PageRows } from './page-explorer-model.js';
 import { inFolder, parseFolder } from './site-views-model.js';
 
@@ -60,7 +61,7 @@ const folderOf = (text: string) => (folder.text === text ? folder : (folder = { 
 export function extend(db: Database.Database): void {
   if (extended.has(db)) return;
   // SQLite's own LIKE ignores the case of ASCII letters only
-  db.function('fold_text', { deterministic: true }, (value) => (value === null ? null : foldText(String(value))));
+  db.function('fold_text', { deterministic: true }, (value) => (value === null ? null : foldStored(String(value))));
   db.function('url_host', { deterministic: true }, (value) => urlHost(String(value)));
   db.function('in_folder', { deterministic: true }, (url, folder) => (inFolder(String(url), folderOf(String(folder))) ? 1 : 0));
   extended.add(db);
@@ -69,6 +70,12 @@ export function extend(db: Database.Database): void {
 /** Text as a search compares it: `İSTANBUL`, `istanbul` and `ıstanbul` are one word, and so are `Ürün` and `urun` */
 export function foldText(text: string): string {
   return text.toLowerCase().normalize('NFKD').replace(/\p{M}/gu, '').replace(/ı/g, 'i');
+}
+
+/** Stored text as a search reads it: an address also as it is shown, so `çanta` finds `/%C3%A7anta` */
+export function foldStored(text: string): string {
+  const read = text.includes('%') ? readableUrl(text) : text;
+  return foldText(read === text ? text : `${text}\n${read}`);
 }
 
 /** Everything a query's SQL is put together from */

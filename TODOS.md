@@ -121,8 +121,6 @@ in their text.
 - **P3: The registrable domain comes from a short suffix table**
   (`src/crawler/scope.ts`), not the Public Suffix List. A rare suffix is read one
   label too short; naming the hosts in `crawler.hosts` avoids it.
-- **P3: The desktop app has no phone layout.** `--phone-layout` works in the CLI,
-  the web dashboard and MCP only.
 
 ## Rules
 

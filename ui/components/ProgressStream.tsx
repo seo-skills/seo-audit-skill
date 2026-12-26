@@ -13,6 +13,7 @@
 
 import { useEffect, useState } from 'react';
 import type { RunState } from '../../electron/shared/ipc-types.js';
+import { pageLabel } from '../../src/page-label.js';
 import { runTiming, formatDuration } from '../lib/eta.js';
 import { Agent } from './Logo.js';
 import { StatusShape } from './Status.js';
@@ -38,15 +39,6 @@ function hostOf(url: string | null): string {
   }
 }
 
-function pathOf(url: string): string {
-  try {
-    const { pathname, search } = new URL(url);
-    return pathname + search || '/';
-  } catch {
-    return url;
-  }
-}
-
 export function ProgressStream({ run, onStop }: ProgressStreamProps) {
   // Elapsed has to advance between server events, which arrive per page — on a
   // slow page that is tens of seconds of a frozen clock, which is exactly when
@@ -64,6 +56,7 @@ export function ProgressStream({ run, onStop }: ProgressStreamProps) {
   // done after the first page. One page counts the categories asked for.
   const args = run.args;
   const multiPage = Boolean(args?.crawl);
+  const severalHosts = Boolean(args?.includeSubdomains || args?.hosts?.length);
   const categories = args?.categories?.length ? ALL_CATEGORIES.filter((id) => args.categories.includes(id)) : ALL_CATEGORIES;
   const [value, total, unit] = crawling
     ? [run.crawl!.crawled, Math.max(run.crawl!.total, 1), 'pages']
@@ -86,7 +79,7 @@ export function ProgressStream({ run, onStop }: ProgressStreamProps) {
   const sentence = run.activity
     ? `${run.activity}.`.replace(/\.\.$/, '.')
     : currentUrl
-      ? `${multiPage && !crawling ? 'Scoring' : 'Reading'} ${pathOf(currentUrl)}. ${value.toLocaleString()} of ${total.toLocaleString()} ${unit} done.`
+      ? `${multiPage && !crawling ? 'Scoring' : 'Reading'} ${pageLabel(currentUrl, severalHosts, { query: true })}. ${value.toLocaleString()} of ${total.toLocaleString()} ${unit} done.`
       : multiPage && !crawling
         ? 'Scoring the pages.'
         : 'Starting the run.';

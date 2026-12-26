@@ -1186,6 +1186,11 @@ and so did the page snapshot and the duplicate checks.
 
 ### Fixed
 
+- **A crawl of several hosts names the host of every page.** The console and the
+  HTML report shortened a page to its path, so the Link Score list of a crawl
+  with subdomains read `/`, `/`, `/`. Their page lists, page filter and tables,
+  and the dashboard's check cards and progress line, now read
+  `docs.example.com/`. An audit of one host reads as before.
 - **A syntax error in `seomator.toml` names its line and column** in every
   command, with exit 2 and the code `config-syntax`. `crawl` and `config` printed
   a stack trace and exited 1; `audit` exited 2 with the code `unknown`.

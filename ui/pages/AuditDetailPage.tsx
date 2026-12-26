@@ -16,6 +16,7 @@ import { getAPI } from '../lib/ipc-client.js';
 import { useAsync } from '../lib/hooks.js';
 import { startFailure } from '../hooks/useAudit.js';
 import { PageError } from '../components/PageError.js';
+import { coversSeveralHosts } from '../../src/page-label.js';
 import { CategorySection } from '../components/CategorySection.js';
 import { FilterTabs, type FilterStatus } from '../components/FilterTabs.js';
 import { formatDate } from '../lib/format.js';
@@ -224,6 +225,7 @@ export function AuditDetailPage() {
   ).length;
   const missing = missingPoints(allFixes);
   const crawl = result.crawledPages > 1;
+  const severalHosts = coversSeveralHosts(result);
   // A stored audit keeps its run options on the audit row, not on the result;
   // reading only `result.run` lost them, so "Run again" dropped the render.
   const measured = result.run ? result : { ...result, ...(audit.run && { run: audit.run }) };
@@ -421,6 +423,7 @@ export function AuditDetailPage() {
                 filter={filter}
                 ruleMetadata={ruleMetadata}
                 multiPage={crawl}
+                severalHosts={severalHosts}
                 auditId={crawl ? audit.auditId : undefined}
                 force={force}
                 // A filter opens the categories that have what it shows

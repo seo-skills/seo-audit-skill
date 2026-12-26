@@ -6,6 +6,7 @@
 import type { AuditResult } from '../../src/types.js';
 import type { ExternalLinksExtras } from '../../src/site/external-links.js';
 import type { LinkScoreSummary } from '../../src/site/link-score.js';
+import { coversSeveralHosts, pageLabel } from '../../src/page-label.js';
 import { HostsCovered } from './HostsCovered.js';
 import { safeHref } from '../lib/format.js';
 
@@ -19,16 +20,6 @@ interface CrawlExtras {
   crawlDelayApplied?: { host: string; delayMs: number } | null;
   startUrlWarning?: string;
 }
-
-/** A page's path, after its host when the crawl covered several: "/" is a page of each */
-const place = (url: string, withHost: boolean) => {
-  try {
-    const { host, pathname } = new URL(url);
-    return withHost ? host + pathname : pathname;
-  } catch {
-    return url;
-  }
-};
 
 function UrlLink({ url }: { url: string }) {
   const href = safeHref(url);
@@ -56,7 +47,7 @@ export function SiteSection({ result }: { result: AuditResult }) {
   if (!crawl && !external && !links) return null;
 
   const coverage = result.coverage;
-  const severalHosts = (coverage?.hosts?.length ?? 0) > 1;
+  const severalHosts = coversSeveralHosts(result);
   const crawlNotes = [
     crawl?.startUrlWarning && `The ${crawl.startUrlWarning}.`,
     coverage?.redirected || coverage?.errorResponses
@@ -179,7 +170,7 @@ function ScoreList({ title, pages, withHost }: { title: string; pages: LinkScore
         {pages.map((page) => (
           <li key={page.url} className="flex gap-3">
             <span className="tabular-nums w-10 text-right" style={{ color: 'var(--color-text)' }}>{page.score.toFixed(1)}</span>
-            <span title={page.url} style={{ color: 'var(--color-text-secondary)', overflowWrap: 'anywhere' }}>{place(page.url, withHost)}</span>
+            <span title={page.url} style={{ color: 'var(--color-text-secondary)', overflowWrap: 'anywhere' }}>{pageLabel(page.url, withHost)}</span>
           </li>
         ))}
       </ol>

@@ -20,13 +20,15 @@ interface CategorySectionProps {
   defaultExpanded?: boolean;
   /** Pages are named on each check only when the audit has more than one */
   multiPage?: boolean;
+  /** With their host, when it has pages of several */
+  severalHosts?: boolean;
   /** Given on an audit that keeps its pages: each issue then links to the pages it is on */
   auditId?: string;
   /** "Expand all" / "Collapse all": applied once each time `nonce` changes */
   force?: { expanded: boolean; nonce: number };
 }
 
-export function CategorySection({ category, filter, ruleMetadata, defaultExpanded = false, multiPage = false, auditId, force }: CategorySectionProps) {
+export function CategorySection({ category, filter, ruleMetadata, defaultExpanded = false, multiPage = false, severalHosts = false, auditId, force }: CategorySectionProps) {
   // Expansion is derived, not copied.
   //
   // This was `useState(defaultExpanded)`, and `useState` reads its argument on
@@ -112,7 +114,7 @@ export function CategorySection({ category, filter, ruleMetadata, defaultExpande
       {expanded && (
         <div className="border-t border-[var(--color-border)]">
           {uniqueRules.map((rule) => (
-            <RuleCard key={rule.ruleId} rule={rule} metadata={ruleMetadata?.[rule.ruleId]} showPage={multiPage} pagesHref={auditId && pagesHref(auditId, `issue=${rule.ruleId}`)} />
+            <RuleCard key={rule.ruleId} rule={rule} metadata={ruleMetadata?.[rule.ruleId]} showPage={multiPage} withHost={severalHosts} pagesHref={auditId && pagesHref(auditId, `issue=${rule.ruleId}`)} />
           ))}
         </div>
       )}

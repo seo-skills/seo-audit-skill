@@ -11,6 +11,7 @@ import {
 import { isNotMeasured } from '../rules/define-rule.js';
 import { rulePriority } from '../rules/priority.js';
 import { collectIgnoredFindings, isIgnoredByConfig } from '../rules/overrides.js';
+import { coversSeveralHosts, pageLabel } from '../page-label.js';
 import { coverageLine } from './coverage-line.js';
 import { brokenExternalSection } from './external-links-section.js';
 import type { LinkScoreSummary } from '../site/link-score.js';
@@ -250,19 +251,11 @@ function groupIssuesByCategory(result: AuditResult): CategoryIssues[] {
 /**
  * Render pages list with "+N more" truncation
  */
-function renderPagesList(pages: string[], maxItems = 5, indent = '      ', total = pages.length): void {
+function renderPagesList(pages: string[], withHost: boolean, maxItems = 5, indent = '      ', total = pages.length): void {
   const displayPages = pages.slice(0, maxItems);
 
   for (const page of displayPages) {
-    // Simplify URL for display
-    let displayUrl = page;
-    try {
-      const url = new URL(page);
-      displayUrl = url.pathname || '/';
-    } catch {
-      // Keep original if not a valid URL
-    }
-    console.log(chalk.gray(`${indent}→ ${displayUrl}`));
+    console.log(chalk.gray(`${indent}→ ${pageLabel(page, withHost)}`));
   }
 
   if (total > displayPages.length) {
@@ -338,6 +331,7 @@ function withoutControlCharacters<T>(value: T, depth = 0): T {
  */
 export function renderTerminalReport(unsafeResult: AuditResult): void {
   const result = withoutControlCharacters(unsafeResult);
+  const severalHosts = coversSeveralHosts(result);
   console.log();
 
   // Report header
@@ -479,7 +473,7 @@ export function renderTerminalReport(unsafeResult: AuditResult): void {
 
         // Show affected pages
         if (issue.pages.length > 0) {
-          renderPagesList(issue.pages, 5, '      ', issue.pageCount);
+          renderPagesList(issue.pages, severalHosts, 5, '      ', issue.pageCount);
         }
 
         // Show other details
@@ -498,7 +492,7 @@ export function renderTerminalReport(unsafeResult: AuditResult): void {
     console.log(chalk.bold(`BROKEN EXTERNAL LINKS (${brokenExternal.targets.length + brokenExternal.moreTargets})`));
     for (const target of brokenExternal.targets) {
       console.log(`  ${chalk.yellow(target.reason)}  ${target.url}`);
-      renderPagesList(target.pages, target.pages.length);
+      renderPagesList(target.pages, severalHosts, target.pages.length);
       if (target.morePages > 0) console.log(chalk.gray(`      ... +${target.morePages} more`));
     }
     if (brokenExternal.moreTargets > 0) console.log(chalk.gray(`  ... +${brokenExternal.moreTargets} more`));
@@ -513,7 +507,7 @@ export function renderTerminalReport(unsafeResult: AuditResult): void {
     console.log(chalk.bold('CUSTOM CHECKS') + chalk.gray(' (not scored)'));
     for (const row of customSearchRows(custom)) {
       console.log(`  ${icon[row.outcome]} ${row.name}: ${chalk.gray(row.summary)}`);
-      renderPagesList(row.failingPages, 3);
+      renderPagesList(row.failingPages, severalHosts, 3);
     }
     for (const extraction of custom.extractions) {
       console.log(`  ${chalk.cyan('⇢')} ${extraction.name}: ${chalk.gray(`values from ${extraction.pages.length} page${extraction.pages.length === 1 ? '' : 's'}`)}`);
@@ -525,19 +519,12 @@ export function renderTerminalReport(unsafeResult: AuditResult): void {
   // A metric, not a finding: which pages the site's own links favour
   const linkSummary = result.extras?.linkScoreSummary as LinkScoreSummary | undefined;
   if (linkSummary && linkSummary.pages > 1) {
-    const path = (url: string) => {
-      try {
-        return new URL(url).pathname || '/';
-      } catch {
-        return url;
-      }
-    };
     console.log(chalk.bold('LINK SCORE') + chalk.gray(' (internal links, 0-100; changes no score)'));
     console.log(chalk.gray('  Best linked'));
-    for (const page of linkSummary.top) console.log(`    ${page.score.toFixed(1).padStart(5)}  ${path(page.url)}`);
+    for (const page of linkSummary.top) console.log(`    ${page.score.toFixed(1).padStart(5)}  ${pageLabel(page.url, severalHosts)}`);
     if (linkSummary.lowestIndexable.length > 0) {
       console.log(chalk.gray('  Weakest indexable pages'));
-      for (const page of linkSummary.lowestIndexable) console.log(`    ${page.score.toFixed(1).padStart(5)}  ${path(page.url)}`);
+      for (const page of linkSummary.lowestIndexable) console.log(`    ${page.score.toFixed(1).padStart(5)}  ${pageLabel(page.url, severalHosts)}`);
     }
     console.log();
   }

@@ -9,6 +9,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { RuleResult } from '../../src/types.js';
 import type { RuleMetadata } from '../../electron/shared/ipc-types.js';
+import { pageLabel } from '../../src/page-label.js';
 import { formatRuleIdAsName, safeHref } from '../lib/format.js';
 import { StatusShape } from './Status.js';
 
@@ -21,6 +22,8 @@ interface RuleCardProps {
   metadata?: RuleMetadata;
   /** Show the page badge: only on a multi-page audit, where it says which page */
   showPage?: boolean;
+  /** The badge names the host too: the audit covered several */
+  withHost?: boolean;
   /** The page list, filtered to the pages this check has an issue on */
   pagesHref?: string;
   /** Starts as what the check said; how to fix it and its details open on a press */
@@ -58,16 +61,6 @@ function formatItemForDisplay(item: unknown): string | null {
   return pairs.join(', ') || null;
 }
 
-/** Get short URL path for display (matches HTML report's getShortUrl) */
-function getShortUrl(url: string): string {
-  try {
-    const parsed = new URL(url);
-    return parsed.pathname === '/' ? '/' : parsed.pathname;
-  } catch {
-    return url;
-  }
-}
-
 /** Convert camelCase key to readable label */
 function formatKey(key: string): string {
   return key
@@ -76,7 +69,7 @@ function formatKey(key: string): string {
     .trim();
 }
 
-export function RuleCard({ rule, metadata, showPage = false, pagesHref, collapsed = false }: RuleCardProps) {
+export function RuleCard({ rule, metadata, showPage = false, withHost = false, pagesHref, collapsed = false }: RuleCardProps) {
   const [open, setOpen] = useState(!collapsed);
   const [showDetails, setShowDetails] = useState(false);
   // A fix only makes sense for a finding; a check that took no reading gets
@@ -194,7 +187,7 @@ export function RuleCard({ rule, metadata, showPage = false, pagesHref, collapse
                   backgroundColor: 'var(--color-accent-light)',
                 }}
               >
-                {getShortUrl(pageUrl)}
+                {pageLabel(pageUrl, withHost)}
               </a>
             </div>
           )}

@@ -20,6 +20,7 @@ import { measuredPages, pagesOfResult, passedPages, ruleTallies } from '../rule-
 import { getRuleById } from '../rules/registry.js';
 import { isNotMeasured } from '../rules/define-rule.js';
 import { brokenExternalSection } from './external-links-section.js';
+import { coversSeveralHosts, pageLabel } from '../page-label.js';
 import { coverageLine } from './coverage-line.js';
 import type { LinkScoreSummary } from '../site/link-score.js';
 import { customResults, customSearchRows } from './custom-section.js';
@@ -406,19 +407,16 @@ function extractUrlFromDetails(details: Record<string, unknown> | undefined): st
 }
 
 /**
- * Get short URL path for display.
+ * How this report shortens a page's URL: its path, after its host when the
+ * audit covered several.
  *
- * The site root renders as "Homepage" rather than "/". A lone slash is the
+ * The root of a single site renders as "Homepage" rather than "/". A lone slash is the
  * shortest possible label and the least readable one: readers scanning a
  * report could not tell that it meant the page they had just audited.
  */
-function getShortUrl(url: string): string {
-  try {
-    const parsed = new URL(url);
-    return parsed.pathname === '/' ? 'Homepage' : parsed.pathname;
-  } catch {
-    return url;
-  }
+function shortUrlsOf(result: AuditResult): (url: string) => string {
+  const withHost = coversSeveralHosts(result);
+  return (url) => pageLabel(url, withHost, { home: 'Homepage' });
 }
 
 /**
@@ -2250,6 +2248,7 @@ function renderPageSnapshot(page: PageSnapshot | undefined, url: string): string
 function renderCustomChecks(result: AuditResult): string {
   const custom = customResults(result);
   if (!custom) return '';
+  const getShortUrl = shortUrlsOf(result);
   const searches = customSearchRows(custom)
     .map(
       (row) => `<tr class="issue-row"><td>${escapeHtml(row.name)}</td><td>${row.outcome}</td><td>${escapeHtml(row.summary)}${
@@ -2271,6 +2270,7 @@ function renderCustomChecks(result: AuditResult): string {
 function renderLinkScores(result: AuditResult): string {
   const summary = result.extras?.linkScoreSummary as LinkScoreSummary | undefined;
   if (!summary || summary.pages <= 1) return '';
+  const getShortUrl = shortUrlsOf(result);
   const rows = (pages: LinkScoreSummary['top']) =>
     pages
       .map((p) => `<tr class="issue-row"><td><span class="issue-row-url" title="${escapeHtml(p.url)}">${escapeHtml(getShortUrl(p.url))}</span></td><td>${p.score.toFixed(1)}</td></tr>`)
@@ -2288,6 +2288,7 @@ function renderLinkScores(result: AuditResult): string {
 function renderBrokenExternal(result: AuditResult): string {
   const section = brokenExternalSection(result, 100, 5);
   if (!section) return '';
+  const getShortUrl = shortUrlsOf(result);
   const rows = section.targets
     .map(
       (t) => `<tr class="issue-row">
@@ -2309,6 +2310,7 @@ function renderBrokenExternal(result: AuditResult): string {
 }
 
 export function renderHtmlReport(result: AuditResult): string {
+  const getShortUrl = shortUrlsOf(result);
   const scoreColor = getScoreColor(result.overallScore);
   const scoreLabel = scoreToVerdict(result.overallScore).label;
   const timestamp = new Date(result.timestamp).toLocaleString();

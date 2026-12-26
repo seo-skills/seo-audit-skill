@@ -17,10 +17,11 @@ import { paginationIsolatedRule } from '../crawl/pagination-isolated.js';
 import { crawlIsolatedUrlRule } from '../crawl/isolated-url.js';
 import { createTestSite } from '../test-context.js';
 
-/** Three URLs lead to `/hub`, one after the other; `/only` is read through `/only-old` alone */
-const MOVED: Record<string, string> = { '/h1': '/hub', '/h2': '/h1', '/h3': '/h2', '/only-old': '/only' };
+/** Three URLs lead to `/hub`, one after the other; `/only` is linked by its old name alone; `/two` names its old one as canonical */
+const MOVED: Record<string, string> = { '/h1': '/hub', '/h2': '/h1', '/h3': '/h2', '/only-old': '/only', '/two-old': '/two' };
+const CANONICAL: Record<string, string> = { '/only': '/only', '/two': '/two-old' };
 const PAGES: Record<string, string> = {
-  '/': '<a href="/hub">The hub</a><a href="/h1">One hop</a><a href="/h2">Two hops</a><a href="/h3">Three hops</a><a href="/only-old">Only page</a><a href="/target" rel="nofollow">Target</a><a href="/two">Second</a>',
+  '/': '<a href="/hub">The hub</a><a href="/h1">One hop</a><a href="/h2">Two hops</a><a href="/h3">Three hops</a><a href="/only-old">Only page</a><a href="/target" rel="nofollow">Target</a><a href="/two">Second</a><a href="/two-old">Second, old name</a>',
   '/hub': '<nav><a href="/target">Target</a><a href="/foot">Imprint</a></nav><a href="/target">Target again</a><a href="/hub" rel="nofollow">Itself</a><a href="/leaf">Leaf</a>',
   '/two': '<a href="/leaf">Leaf</a><a href="/leaf">Leaf twice</a><a href="/target" rel="sponsored">Sponsored</a>',
   '/only': '<a href="/only">Itself</a><a href="/lone">Lone page</a>',
@@ -40,7 +41,7 @@ beforeAll(async () => {
     if (MOVED[url]) return void res.writeHead(301, { location: MOVED[url] }).end();
     const body = PAGES[url];
     res.writeHead(body === undefined ? 404 : 200, { 'content-type': 'text/html' }).end(
-      `<!doctype html><html lang="en"><head><title>${url}</title>${url === '/only' ? `<link rel="canonical" href="${at}/only">` : ''}</head><body>${body ?? ''}<p>Page ${url}</p></body></html>`
+      `<!doctype html><html lang="en"><head><title>${url}</title>${CANONICAL[url] ? `<link rel="canonical" href="${at}${CANONICAL[url]}">` : ''}</head><body>${body ?? ''}<p>Page ${url}</p></body></html>`
     );
   });
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
@@ -96,9 +97,11 @@ describe('the inbound rules', () => {
     expect(of('links-weak-inbound', '/leaf').details).not.toHaveProperty('throughRedirects');
   });
 
-  it('do not take a page read through its redirect for one canonicalised elsewhere', () => {
-    // "/lone" is linked by "/only", which the crawl has as "/only-old"
+  it('do not take a page for one canonicalised elsewhere because of a URL that redirects to it', () => {
+    // "/only-old" repeats the link of "/only", and names "/only" as canonical
     expect(of('links-inbound-low-quality', '/lone')).toMatchObject({ status: 'pass', details: { canonicalizedSourceCount: 0, equityPassingCount: 1 } });
+    // The canonical of "/two" is an address that leads back to it
+    expect(of('links-inbound-low-quality', '/leaf')).toMatchObject({ status: 'pass', details: { canonicalizedSourceCount: 0, equityPassingCount: 3 } });
   });
 });
 

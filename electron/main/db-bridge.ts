@@ -14,8 +14,12 @@ import {
   compareChanges,
   comparePage,
   compareStored,
+  pairOf,
 } from '@core/dashboard/comparison.js';
+import { comparisonCsv, comparisonFileName, type ComparisonCsvKind } from '@core/dashboard/comparison-csv.js';
+import { CSV_DELIMITERS, type CsvDelimiterName } from '@core/csv.js';
 import {
+  countAudits,
   getAuditDetail,
   getTrend,
   listAudits,
@@ -39,6 +43,7 @@ import {
   type PageComparison,
   type ReportFormat,
 } from '../shared/ipc-types.js';
+import { saveCsv } from './csv-file.js';
 import { saveReport } from './report-file.js';
 import { getRuleCount } from '@core/rules/registry.js';
 import { categories } from '@core/categories/index.js';
@@ -113,6 +118,17 @@ export function registerDbHandlers(): void {
     IPC_CHANNELS.DB_COMPARE_PAGE,
     (_event, auditId: string, against: string | undefined, url: string): PageComparison | null =>
       comparePage(AuditsDatabase.getInstance(), auditId, against, url)
+  );
+
+  ipcMain.handle(IPC_CHANNELS.DB_COUNT_AUDITS, (_event, domain?: string): number => countAudits(AuditsDatabase.getInstance(), domain));
+
+  ipcMain.handle(
+    IPC_CHANNELS.DB_EXPORT_COMPARISON,
+    async (_event, auditId: string, against: string, rows: ComparisonCsvKind, query: PageChangeQuery, delimiter: CsvDelimiterName): Promise<string | null> => {
+      const db = AuditsDatabase.getInstance();
+      const pair = pairOf(db, auditId, against);
+      return pair && saveCsv(comparisonFileName(pair, rows, delimiter), comparisonCsv(db, pair, rows, query, CSV_DELIMITERS[delimiter]));
+    }
   );
 
   ipcMain.handle(IPC_CHANNELS.DB_DELETE_AUDIT, (_event, auditId: string): boolean =>

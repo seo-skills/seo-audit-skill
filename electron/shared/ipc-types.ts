@@ -221,4 +221,16 @@ export const IPC_CHANNELS = {
   DB_RULE_HISTORY: 'db:rule-history',
   DB_DUPLICATES: 'db:duplicates',
   APP_GET_INFO: 'app:get-info',
+
+  /** How many audits are stored, for a list that shows a slice of them */
+  DB_COUNT_AUDITS: 'db:count-audits',
+  /** A comparison's issues or pages as CSV, through a save dialog */
+  DB_EXPORT_COMPARISON: 'db:export-comparison',
+  /** Main -> Renderer: a menu item the window carries out */
+  MENU_COMMAND: 'menu:command',
 } as const;
+
+/** What the application menu asks of the window */
+export type MenuCommand = 'new-audit' | 'history' | 'back' | 'forward' | 'find' | 'find-next' | 'find-previous';
+
+export type { ComparisonCsvKind } from '../../src/dashboard/comparison-csv.js';

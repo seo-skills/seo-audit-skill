@@ -24,6 +24,7 @@ import type {
   AuditDetail,
   AuditSummaryDto,
   AppInfoIpc,
+  ComparisonCsvKind,
   CrawlChanges,
   CsvDelimiterName,
   DbListAuditsArgs,
@@ -33,6 +34,8 @@ import type {
   DomainSummary,
   DuplicateQuery,
   FolderQuery,
+
+  MenuCommand,
   PageDetailDto,
   PageHtmlDto,
   PageLinesDto,
@@ -121,6 +124,13 @@ export interface ElectronAPI {
 
   // Build facts
   getAppInfo: () => Promise<AppInfoIpc>;
+
+  /** How many audits are stored, in every state */
+  countAudits: (domain?: string) => Promise<number>;
+  /** A comparison's issues or pages as CSV, through a save dialog; null if cancelled */
+  exportComparison: (auditId: string, against: string, rows: ComparisonCsvKind, query: PageChangeQuery, delimiter: CsvDelimiterName) => Promise<string | null>;
+  /** A menu item was chosen; returns unsubscribe */
+  onMenuCommand: (cb: (command: MenuCommand) => void) => () => void;
 }
 
 function createEventSubscriber<T>(channel: string) {
@@ -188,6 +198,11 @@ const electronAPI: ElectronAPI = {
 
   // Build facts
   getAppInfo: () => invoke(IPC_CHANNELS.APP_GET_INFO),
+
+  countAudits: (domain) => invoke(IPC_CHANNELS.DB_COUNT_AUDITS, domain),
+  exportComparison: (auditId, against, rows, query, delimiter) =>
+    invoke(IPC_CHANNELS.DB_EXPORT_COMPARISON, auditId, against, rows, query, delimiter),
+  onMenuCommand: createEventSubscriber(IPC_CHANNELS.MENU_COMMAND),
 };
 
 contextBridge.exposeInMainWorld('electronAPI', electronAPI);

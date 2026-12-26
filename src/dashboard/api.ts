@@ -21,9 +21,13 @@ import {
 } from '../reporters/index.js';
 import { ApiError, invalidId, notFound } from './errors.js';
 import { HANDLED, Responded, type RequestContext, type Route } from './server.js';
-import { compareChangedPages, compareChanges, comparePage, compareStored } from './comparison.js';
-import { CHANGE_KINDS, ISSUE_CHANGES, isChangeKind, type IssueChange, type PageChangeQuery } from '../storage/audits-db/crawl-diff-model.js';
+import { compareChangedPages, compareChanges, comparePage, compareStored, pairOf } from './comparison.js';
+import { comparisonCsv, comparisonFileName, isComparisonCsvKind } from './comparison-csv.js';
+import { delimiterParam, sendCsv } from './csv-response.js';
+import { CSV_DELIMITERS } from '../csv.js';
+import { CHANGE_KINDS, ISSUE_CHANGES, isChangeKind, type ChangeKind, type IssueChange, type PageChangeQuery } from '../storage/audits-db/crawl-diff-model.js';
 import {
+  countAudits,
   getAuditDetail,
   getRulePages,
   getTrend,
@@ -80,12 +84,17 @@ function noComparison(db: AuditsDatabase, id: string, against: string | undefine
 
 /** Which changed pages to list, off the query string */
 function pageChangeQuery(query: URLSearchParams): PageChangeQuery {
-  const kinds = (query.get('kind') ?? '').split(',').filter(Boolean);
-  if (!kinds.every(isChangeKind)) {
-    throw new ApiError(400, 'invalid-option', '"kind" names a kind of change that does not exist.', {
-      details: { option: 'kind', allowed: CHANGE_KINDS.map(({ kind }) => kind), received: query.get('kind') },
-    });
-  }
+  const kindsOf = (name: string): ChangeKind[] => {
+    const kinds = (query.get(name) ?? '').split(',').filter(Boolean);
+    if (!kinds.every(isChangeKind)) {
+      throw new ApiError(400, 'invalid-option', `"${name}" names a kind of change that does not exist.`, {
+        details: { option: name, allowed: CHANGE_KINDS.map(({ kind }) => kind), received: query.get(name) },
+      });
+    }
+    return kinds;
+  };
+  const kinds = kindsOf('kind');
+  const notKinds = kindsOf('not');
   const issue = query.get('issue') || undefined;
   if (issue && !ISSUE_CHANGES.some(({ change }) => change === issue)) {
     throw new ApiError(400, 'invalid-option', `"${issue}" is not something that happens to an issue.`, {
@@ -94,6 +103,7 @@ function pageChangeQuery(query: URLSearchParams): PageChangeQuery {
   }
   return {
     ...(kinds.length > 0 && { kinds }),
+    ...(notKinds.length > 0 && { notKinds }),
     ...(query.get('rule') && { ruleId: query.get('rule')! }),
     ...(issue && { issue: issue as IssueChange }),
     ...(query.get('search') && { search: query.get('search')! }),
@@ -200,6 +210,12 @@ export function createReadRoutes(deps: ApiDependencies): Route[] {
     },
     {
       method: 'GET',
+      path: '/api/audit-count',
+      purpose: 'How many audits are stored, in every state: { total }; ?domain=',
+      handler: ({ query }) => ({ total: countAudits(deps.db(), query.get('domain') || undefined) }),
+    },
+    {
+      method: 'GET',
       path: '/api/audits/:id',
       purpose: 'One stored audit, aggregated to one row per rule',
       handler: (context) => {
@@ -288,11 +304,31 @@ export function createReadRoutes(deps: ApiDependencies): Route[] {
     {
       method: 'GET',
       path: '/api/audits/:id/compare/pages',
-      purpose: 'The pages that changed; ?against=, ?kind=title,status, ?rule=, ?issue=, ?search=, ?unchanged=1, ?limit=, ?offset=',
+      purpose: 'The pages that changed; ?against=, ?kind=title,status, ?not=new (leave a kind out), ?rule=, ?issue=, ?search=, ?unchanged=1, ?limit=, ?offset=',
       handler: (context) => {
         const id = auditIdParam(context);
         const against = againstParam(context);
         return compareChangedPages(deps.db(), id, against, pageChangeQuery(context.query)) ?? noComparison(deps.db(), id, against);
+      },
+    },
+    {
+      method: 'GET',
+      path: '/api/audits/:id/compare/csv',
+      purpose: 'The comparison as CSV: ?rows=issues (each check, with its pages counted) or ?rows=pages (the parameters of /compare/pages, all rows); ?against=, ?delimiter=comma|semicolon|tab',
+      handler: async (context) => {
+        const id = auditIdParam(context);
+        const against = againstParam(context);
+        const rows = context.query.get('rows') || 'issues';
+        if (!isComparisonCsvKind(rows)) {
+          throw new ApiError(400, 'invalid-option', `"${rows}" is not something to export.`, { details: { option: 'rows', allowed: ['issues', 'pages'], received: rows } });
+        }
+        const delimiter = delimiterParam(context.query);
+        const { limit: _, offset: __, ...query } = pageChangeQuery(context.query);
+        const pair = pairOf(deps.db(), id, against);
+        if (!pair) return noComparison(deps.db(), id, against);
+        const pieces = comparisonCsv(deps.db(), pair, rows, query, CSV_DELIMITERS[delimiter]);
+        await sendCsv(context.res, comparisonFileName(pair, rows, delimiter), pieces.next(), pieces);
+        return HANDLED;
       },
     },
     {

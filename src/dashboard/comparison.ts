@@ -19,8 +19,13 @@ import { hasRuleCounts } from '../storage/audits-db/page-store.js';
 import { summaryOf } from './queries.js';
 import type { ComparisonNotice, CrawlChanges, StoredComparison } from './contract.js';
 
+export interface ComparedPair {
+  current: HydratedAudit;
+  previous: HydratedAudit;
+}
+
 /** The audit asked for, and the one named or the one before it */
-function pairOf(db: AuditsDatabase, auditId: string, against?: string): { current: HydratedAudit; previous: HydratedAudit } | null {
+export function pairOf(db: AuditsDatabase, auditId: string, against?: string): ComparedPair | null {
   const current = db.getAudit(auditId);
   if (!current) return null;
   const previous = against ? db.getAudit(against) : db.getPreviousAudit(current.domain, current.auditId);

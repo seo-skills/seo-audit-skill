@@ -10,6 +10,7 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { parse } from 'csv-parse/sync';
 import { join } from 'node:path';
 import '../rules/loader.js';
 import { Auditor } from '../auditor.js';
@@ -216,6 +217,36 @@ describe('one answer on every surface', () => {
     expect(rule.pages).toEqual((await get(`/api/audits/${after}/compare/pages?rule=core-description-present`)).body);
     const page = await cliJson({ page: `${base}canonical` });
     expect(page.page).toEqual((await get(`/api/audits/${after}/compare/page?url=${encodeURIComponent(`${base}canonical`)}`)).body);
+  });
+
+  it('leaves a kind of change out when asked, and exports the same rows as CSV', async () => {
+    const { body: all } = await get(`/api/audits/${after}/compare/pages?limit=200`);
+    const { body: fewer } = await get(`/api/audits/${after}/compare/pages?limit=200&not=new`);
+    expect(all.pages.map(path)).toContain('added');
+    expect(fewer.pages).toEqual(all.pages.filter((page: PageChange) => !page.kinds.includes('new')));
+    expect(await get(`/api/audits/${after}/compare/pages?not=colour`)).toMatchObject({ status: 400, body: { error: { code: 'invalid-option' } } });
+
+    const csv = async (query: string) => {
+      const { port } = api.address() as AddressInfo;
+      const response = await fetch(`http://127.0.0.1:${port}/api/audits/${after}/compare/csv${query}`, { headers: { 'X-SEOmator-Token': 'token-for-tests' } });
+      return { status: response.status, name: response.headers.get('content-disposition'), rows: response.ok ? (parse(await response.text(), { bom: true, columns: true, delimiter: query.includes('semicolon') ? ';' : ',' }) as Array<Record<string, string>>) : [] };
+    };
+    const pages = await csv('?rows=pages&not=new&delimiter=semicolon');
+    expect(pages.name).toMatch(/changed-pages.*\.csv/);
+    expect(pages.rows.map((row) => row['URL'])).toEqual(fewer.pages.map((page: PageChange) => page.url));
+    expect(pages.rows.find((row) => row['URL'] === `${base}title`)?.['What changed']).toContain('A different title for this page');
+    const { body: changes } = await get(`/api/audits/${after}/compare/changes`);
+    const issues = await csv('?rows=issues');
+    const moved = (changes as CrawlChanges).issues.filter((rule) => rule.before !== rule.stayed || rule.after !== rule.stayed || rule.worse + rule.lighter > 0);
+    expect(issues.rows.map((row) => row['Rule id']).sort()).toEqual(moved.map((rule) => rule.ruleId).sort());
+    expect((await csv('?rows=colours')).status).toBe(400);
+  });
+
+  it('says how many audits there are, not how many it listed', async () => {
+    const { body } = await get('/api/audits?status=all&limit=1');
+    expect(body).toHaveLength(1);
+    expect((await get('/api/audit-count')).body.total).toBeGreaterThanOrEqual(2);
+    expect((await get('/api/audit-count?domain=never.test')).body).toEqual({ total: 0 });
   });
 
   it('takes any two audits, in either order', async () => {

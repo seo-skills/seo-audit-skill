@@ -5,9 +5,7 @@
  * `seomator links`.
  */
 
-import { dialog, ipcMain } from 'electron';
-import * as fs from 'node:fs';
-import * as path from 'node:path';
+import { ipcMain } from 'electron';
 import { AuditsDatabase } from '@core/storage/audits-db/index.js';
 import { CSV_DELIMITERS } from '@core/csv.js';
 import {
@@ -23,8 +21,7 @@ import {
 import { listAuditLinks, listBrokenLinks, type AuditLinksDto, type BrokenLinksDto } from '@core/dashboard/links.js';
 import { IPC_CHANNELS, type CsvDelimiterName, type LinkQuery, type LinkTargetQuery, type PageQuery } from '../shared/ipc-types.js';
 
-/** Let the windows draw between two pieces of a long export */
-const breath = () => new Promise<void>((resume) => setImmediate(resume));
+import { saveCsv } from './csv-file.js';
 
 export function registerPageHandlers(): void {
   ipcMain.handle(
@@ -58,30 +55,7 @@ export function registerPageHandlers(): void {
       const db = AuditsDatabase.getInstance();
       const audit = db.getAudit(auditId);
       if (!audit) return null;
-      const pieces = pagesCsv(db, audit, query, CSV_DELIMITERS[delimiter]);
-      // Runs the query, so a filter that cannot be run is said before a file is asked for
-      const first = pieces.next();
-      const { canceled, filePath } = await dialog.showSaveDialog({ defaultPath: pagesFileName(audit, query.view, delimiter) });
-      if (canceled || !filePath) return null;
-
-      // Written beside the target and moved over it, so a failed export leaves the old file whole
-      const partial = path.join(path.dirname(filePath), `.${path.basename(filePath)}.partial`);
-      try {
-        const file = await fs.promises.open(partial, 'w');
-        try {
-          for (let piece = first; !piece.done; piece = pieces.next()) {
-            await file.write(piece.value);
-            await breath();
-          }
-        } finally {
-          await file.close();
-        }
-        await fs.promises.rename(partial, filePath);
-      } catch (error) {
-        await fs.promises.rm(partial, { force: true });
-        throw error;
-      }
-      return filePath;
+      return saveCsv(pagesFileName(audit, query.view, delimiter), pagesCsv(db, audit, query, CSV_DELIMITERS[delimiter]));
     }
   );
 }

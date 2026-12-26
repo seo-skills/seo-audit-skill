@@ -1,0 +1,80 @@
+/**
+ * A comparison as CSV: every check whose issue came, went or changed, and every
+ * page that changed. The same rows as the compare screen, all of them.
+ */
+import type { AuditsDatabase } from '../storage/audits-db/index.js';
+import { CHANGE_KINDS, issueCarried, issueMoved, type IssueChange, type PageChange, type PageChangeQuery } from '../storage/audits-db/crawl-diff-model.js';
+import { CSV_BOM, csvRecord, type CsvDelimiter, type CsvDelimiterName } from '../csv.js';
+import { compareChangedPages, compareChanges, type ComparedPair } from './comparison.js';
+
+/** Which of the two a client asks for */
+export type ComparisonCsvKind = 'issues' | 'pages';
+export const isComparisonCsvKind = (value: string): value is ComparisonCsvKind => value === 'issues' || value === 'pages';
+
+/** Pages described at once: enough to be quick, few enough not to hold the server */
+const BATCH = 500;
+
+type Cell = string | number | boolean | null;
+
+const ISSUE_COLUMNS = [
+  'Check', 'Rule id', 'Category', 'Advisory', 'Pages before', 'Pages after', 'Appeared', 'On new pages', 'On pages that broke', 'Resolved',
+  'On pages that are gone', 'On pages not crawled this time', 'Not measured this time', 'Not measured before', 'Now fails', 'Now only warns', 'Why not measured',
+];
+
+const PAGE_COLUMNS = [
+  'URL', 'Status before', 'Status after', 'Kinds of change', 'What changed', 'Issues appeared', 'Issues resolved', 'Checks that appeared', 'Checks that resolved',
+];
+
+const KIND_LABELS = new Map(CHANGE_KINDS.map(({ kind, label }) => [kind, label]));
+
+function pageCells(page: PageChange): Cell[] {
+  const of = (change: IssueChange) => page.issues.filter((issue) => issue.change === change).map(({ ruleId }) => ruleId);
+  const appeared = of('appeared');
+  const resolved = of('resolved');
+  const changes = [
+    ...page.facts.map((fact) => `${fact.label}: ${fact.before ?? 'none'} → ${fact.after ?? 'none'}`),
+    ...page.metrics.map((metric) => `${metric.label}: ${metric.before ?? 'not measured'} → ${metric.after ?? 'not measured'}`),
+  ];
+  return [
+    page.url, page.statusBefore, page.statusAfter, page.kinds.map((kind) => KIND_LABELS.get(kind) ?? kind).join(', '), changes.join('; '),
+    appeared.length, resolved.length, appeared.join(', '), resolved.join(', '),
+  ];
+}
+
+/** The rows of one kind, a piece at a time; the first piece reads the comparison */
+export function* comparisonCsv(
+  db: AuditsDatabase,
+  { current, previous }: ComparedPair,
+  kind: ComparisonCsvKind,
+  query: PageChangeQuery = {},
+  delimiter: CsvDelimiter = ','
+): Generator<string> {
+  if (kind === 'issues') {
+    const issues = compareChanges(db, current.auditId, previous.auditId)?.issues ?? [];
+    yield CSV_BOM + csvRecord(ISSUE_COLUMNS, delimiter);
+    yield issues
+      .filter((rule) => issueMoved(rule) || issueCarried(rule))
+      .map((rule) =>
+        csvRecord(
+          [
+            rule.ruleName, rule.ruleId, rule.categoryId, rule.advisory, rule.before, rule.after, rule.appeared, rule.onNewPages, rule.onBrokenPages, rule.resolved,
+            rule.onGonePages, rule.onUnseenPages, rule.notMeasuredNow, rule.newlyMeasured, rule.worse, rule.lighter, rule.whyNotMeasured,
+          ],
+          delimiter
+        )
+      )
+      .join('');
+    return;
+  }
+  yield CSV_BOM + csvRecord(PAGE_COLUMNS, delimiter);
+  for (let offset = 0; ; offset += BATCH) {
+    const found = compareChangedPages(db, current.auditId, previous.auditId, { ...query, limit: BATCH, offset });
+    // A file that silently lacks rows is worse than none
+    if (!found) throw new Error('An audit was deleted while the comparison was being exported.');
+    if (found.pages.length > 0) yield found.pages.map((page) => csvRecord(pageCells(page), delimiter)).join('');
+    if (offset + BATCH >= found.total) return;
+  }
+}
+
+export const comparisonFileName = ({ current, previous }: ComparedPair, kind: ComparisonCsvKind, delimiter?: CsvDelimiterName): string =>
+  `${current.domain.replace(/[^a-z0-9.-]/gi, '-')}-${kind === 'issues' ? 'issue-changes' : 'changed-pages'}-${previous.auditId}-${current.auditId}.${delimiter === 'tab' ? 'tsv' : 'csv'}`;

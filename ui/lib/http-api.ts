@@ -23,6 +23,7 @@ import type {
   BrokenLinksDto,
   CsvDelimiterName,
   AuditSummaryDto,
+  ComparisonCsvKind,
   CrawlChanges,
   DbListAuditsArgs,
   DbPageHtmlArgs,
@@ -154,6 +155,15 @@ function pageQueryString({ filters = [], view, search, columns, sort, limit, off
   return repeated ? `${rest || '?'}${rest ? '&' : ''}${repeated}` : rest;
 }
 
+const pageChangeParams = (query: PageChangeQuery) => ({
+  kind: query.kinds?.join(','),
+  not: query.notKinds?.join(','),
+  rule: query.ruleId,
+  issue: query.issue,
+  search: query.search,
+  unchanged: query.unchanged ? 1 : undefined,
+});
+
 /** The read half of the dashboard API, shaped like the Electron bridge */
 export const httpApi = {
   listAudits: (args: DbListAuditsArgs = {}): Promise<AuditSummaryDto[]> =>
@@ -189,11 +199,7 @@ export const httpApi = {
     request(
       `/api/audits/${encodeURIComponent(auditId)}/compare/pages${queryString({
         against,
-        kind: query.kinds?.join(','),
-        rule: query.ruleId,
-        issue: query.issue,
-        search: query.search,
-        unchanged: query.unchanged ? 1 : undefined,
+        ...pageChangeParams(query),
         limit: query.limit,
         offset: query.offset,
       })}`
@@ -265,6 +271,12 @@ export const httpApi = {
   /** Exports are a browser download, not a fetch — the server sets the filename */
   exportUrl: (auditId: string, format: 'html' | 'markdown' | 'json' | 'llm'): string =>
     `/api/audits/${encodeURIComponent(auditId)}/export?format=${format}`,
+
+  countAudits: async (domain?: string): Promise<number> => (await request<{ total: number }>(`/api/audit-count${queryString({ domain })}`)).total,
+
+  exportComparison: async (auditId: string, against: string, rows: ComparisonCsvKind, query: PageChangeQuery, delimiter: CsvDelimiterName): Promise<void> => {
+    window.location.href = `${auditPath(auditId)}/compare/csv${queryString({ against, rows, ...pageChangeParams(query), delimiter })}`;
+  },
 };
 
 export type HttpApi = typeof httpApi;

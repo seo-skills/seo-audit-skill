@@ -229,6 +229,8 @@ export interface PageComparison {
 export interface PageChangeQuery {
   /** Only pages with one of these changes; omitted: with any change */
   kinds?: readonly ChangeKind[];
+  /** Leave out pages with one of these changes: new URLs, when the later crawl simply went further */
+  notKinds?: readonly ChangeKind[];
   /** Pages without a change too */
   unchanged?: boolean;
   /** Pages this rule has an issue on, in either crawl */

@@ -515,6 +515,7 @@ export class CrawlDiff {
   /** The pages that changed, filtered and cut to a slice, with how many match */
   pages(query: PageChangeQuery = {}): { total: number; pages: PageChange[] } {
     const where = query.kinds?.length ? [`p.kinds & ${maskOf(query.kinds)} <> 0`] : query.unchanged || query.ruleId ? [] : ['p.kinds <> 0'];
+    if (query.notKinds?.length) where.push(`p.kinds & ${maskOf(query.notKinds)} = 0`);
     const params: unknown[] = [];
     if (query.ruleId) {
       where.push(

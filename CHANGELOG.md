@@ -195,7 +195,10 @@ steps during development; only the last step ships.
   still writes nothing.
 - **`seomator audit <url> --crawl --resume`** continues the last interrupted
   crawl of that URL with the settings it started with, and does not fetch
-  again the pages it had. The flag used to be accepted and ignored.
+  again the pages it had. The flag used to be accepted and ignored. It takes up
+  crawls of the dashboard, the desktop app and MCP too, and an interrupted audit
+  has a **Resume** button in the first two. New route:
+  `POST /api/audits/:id/resume`; an interrupted audit's detail has `resume`.
 - **`audits.db` keeps what a crawl knows about each page and the site**:
   `audit_pages` (status, redirects, indexability and why, title, description,
   H1, canonical, words, links, content hashes, whether a sitemap lists it),

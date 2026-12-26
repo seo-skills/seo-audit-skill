@@ -1055,7 +1055,7 @@ export class Auditor {
       timestamp,
       1,
       buildPageSnapshot(context),
-      this.runOptions(false, 1, 1),
+      this.runProfile(false, 1, 1),
       {
         pages: [stripUserinfo(url)],
         detail: 'per-page',
@@ -1362,7 +1362,7 @@ export class Auditor {
       timestamp,
       onSite.length,
       undefined,
-      this.runOptions(true, maxPages, concurrency),
+      this.runProfile(true, maxPages, concurrency),
       coverage
     );
     const gaps = coverage.rateLimited + coverage.failed + coverage.notFetched > 0 || report.stoppedByDeadline || report.stoppedByMemory === true;
@@ -1950,8 +1950,11 @@ export class Auditor {
    * surface now starts with the browser render off, but `--cwv` and the GUI's
    * Core Web Vitals toggle turn it on per run, and audits from before the
    * default changed were rendered. All of them write to the same history.
+   *
+   * Public so that a run stored while it runs has its whole profile from the
+   * start: one cut short never gets a result to read it from.
    */
-  private runOptions(crawl: boolean, maxPages: number, concurrency: number): AuditRunOptions {
+  runProfile(crawl: boolean, maxPages: number, concurrency: number): AuditRunOptions {
     return {
       crawl,
       maxPages,
@@ -1999,6 +2002,18 @@ export class Auditor {
  */
 export function createAuditor(options?: AuditorOptions): Auditor {
   return new Auditor(options);
+}
+
+/**
+ * How a run with these options is measured: what its result will carry in
+ * `run`, known before the run starts. Every surface stores this with the
+ * audit's row when it creates it.
+ */
+export function runProfileOf(
+  options: AuditorOptions,
+  run: { crawl: boolean; maxPages: number; concurrency: number }
+): AuditRunOptions {
+  return new Auditor(options).runProfile(run.crawl, run.maxPages, run.concurrency);
 }
 
 /** Every part of a crawl, a part that did not run read as taking nothing */

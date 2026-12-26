@@ -29,7 +29,8 @@ export {
   type HtmlStatus,
   type StoredPageHtml,
 } from './html-store.js';
-export { RunJournal, findInterrupted, pruneJournals } from './run-journal.js';
+export { RunJournal, findInterrupted, openInterrupted, pruneJournals, resumeCommand, type InterruptedCrawl } from './run-journal.js';
+export { storeCrawl, type OpenCrawl } from './stored-crawl.js';
 // =============================================================================
 
 // Types for database records

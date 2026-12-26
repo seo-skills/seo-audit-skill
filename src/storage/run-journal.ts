@@ -1,5 +1,6 @@
 /**
- * The answers a stored crawl has had from the site, for `audit --resume`.
+ * The answers a stored crawl has had from the site, for `audit --resume` and
+ * the Resume button of the dashboard and the desktop app.
  *
  * One SQLite file for each running crawl, `$SEOMATOR_HOME/runs/<audit id>.db`,
  * beside the audit's row in audits.db: the run's settings, and each page's
@@ -235,8 +236,15 @@ export class RunJournal implements PageAnswers {
   }
 }
 
-/** The last interrupted crawl of a start URL that can be continued */
-export function findInterrupted(audits: AuditsDatabase, startUrl: string): { id: number; auditId: string; journal: RunJournal } | null {
+/** An interrupted crawl with the journal to continue it from */
+export interface InterruptedCrawl {
+  id: number;
+  auditId: string;
+  journal: RunJournal;
+}
+
+/** The last interrupted crawl of a start URL that can be continued, whichever surface ran it */
+export function findInterrupted(audits: AuditsDatabase, startUrl: string): InterruptedCrawl | null {
   const same = (url: string) => {
     try {
       return new URL(url).href;
@@ -254,6 +262,32 @@ export function findInterrupted(audits: AuditsDatabase, startUrl: string): { id:
     if (journal) return { id: row.id, auditId: row.auditId, journal };
   }
   return null;
+}
+
+/** One interrupted crawl by its audit's id; null when it is not interrupted, or has no journal */
+export function openInterrupted(audits: AuditsDatabase, auditId: string): InterruptedCrawl | null {
+  const row = audits.getAudit(auditId);
+  if (row?.status !== 'interrupted') return null;
+  const journal = RunJournal.open(audits, auditId);
+  return journal && { id: row.id, auditId, journal };
+}
+
+/** How many pages an interrupted crawl can go on from; null when it cannot be continued */
+export function resumablePages(audits: AuditsDatabase, auditId: string): number | null {
+  const found = openInterrupted(audits, auditId);
+  if (!found) return null;
+  try {
+    return found.journal.pages;
+  } finally {
+    found.journal.close();
+  }
+}
+
+/** The command that continues an interrupted crawl from a terminal */
+export function resumeCommand(startUrl: string): string {
+  // Quoted when a shell would read something in it: `?` and `&` are ordinary in a URL
+  const url = /^[\w:/.,@%+~-]+$/.test(startUrl) ? startUrl : `'${startUrl.replace(/'/g, `'\\''`)}'`;
+  return `seomator audit ${url} --crawl --resume`;
 }
 
 /** Delete the journals no `--resume` will ask for: of audits that completed, are gone, or stopped over a week ago */

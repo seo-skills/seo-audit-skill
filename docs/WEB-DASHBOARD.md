@@ -74,7 +74,8 @@ curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:7360/
      choice and the same run as a `seomator audit` command.
 4. Click **Run audit**. A crawl shows pages being discovered, then each page as
    it is scored. **Stop** ends the run. The pages scored until then are kept as an
-   interrupted audit, and **Open what was audited** opens it.
+   interrupted audit, and **Open what was audited** opens it. **Resume** there, or on
+   the audit's page, goes on with the crawl without fetching its pages again.
 5. When the run finishes, the dashboard opens the stored audit. **Run again** on
    that page opens the form with the options that audit was run with.
 
@@ -520,6 +521,7 @@ id.
 | `GET` | `/api/domains` | | `200` [domain summaries](#domain-summary) |
 | `GET` | `/api/domains/:domain/trend` | `limit` (1 to 100, default 10) | `200` `[{ auditId, score, date, engineVersion, scoringVersion }]`, oldest first; `scoringVersion` is null for an audit that does not record its scoring model |
 | `POST` | `/api/runs` | JSON body, see [Run options](#run-options) | `202` `{ runId, run }` with `Location: /api/runs/current` |
+| `POST` | `/api/audits/:id/resume` | | `202` `{ runId, run }`: an interrupted crawl goes on, with its own settings |
 | `GET` | `/api/runs/current` | | `200` `{ run: RunState }`, or `{ run: null }` when nothing is running |
 | `DELETE` | `/api/runs/current` | | `202` `{ cancelled: true }`, or `204` when nothing is running |
 | `GET` | `/api/runs/:runId` | | `200` [RunState](#runstate) |
@@ -557,6 +559,9 @@ Route details:
 - `GET /api/audits/:id/html/diff`: without `against`, the last completed audit
   before this one that has the page. Missing HTML is not an error: `diff` is
   `null` and `unavailable` says why.
+- `POST /api/audits/:id/resume`: `409 not-resumable` when the audit is not
+  interrupted, or stopped over a week ago and its pages are gone; `409
+  run-in-progress` while a run is going. The body is empty.
 - `GET /api/runs/:runId`: answers for the current run or the most recent one;
   any other id is `404`.
 - `GET /api/runs/:runId/result` and `/export`: a finished run stays in memory
@@ -636,6 +641,7 @@ Failures: `400 invalid-option` with `details: { option, allowed, received }`;
 | `recentRules` | `[{ ruleId, ruleName, status, message }]` | The last 50 rule results |
 | `overallScore` | number or null | The score of a finished run, stored or not |
 | `auditId` | string or null | Set once the result is stored. A crawl that was cancelled or failed after its first scored page has the id of its interrupted audit. |
+| `resumable` | `true`, or absent | On a crawl that was cancelled or failed: `POST /api/audits/<auditId>/resume` continues it |
 | `saveError` | string or null | Why a finished run could not be stored |
 | `error` | `{ code, message, hint?, details? }` or null | `code` is one of `dns`, `unreachable`, `tls`, `timeout`, `http-error`, `non-html`, `rate-limited`, `redirect-loop`, `too-many-redirects`, `credentials-in-url`, `private-address`, `playwright-missing`, `no-pages`, `config`, `config-syntax`, `aborted`, `unknown`. For a certificate that expired or is not valid yet, `details.certificate` has `host`, `problem`, `validFrom`, `expires` and `issuer`. `redirect-loop` and `too-many-redirects` mean the start URL never reached a page; the message names the redirects and the hint is "Fix the redirect on the server, then rerun, or audit the URL the page should land on." |
 
@@ -677,6 +683,8 @@ audits stored before 3.4.0.
   up to 5 `samplePages`, and `reason`, `advisory` and `overridden` when set.
   `weight` is `0` for a rule that was not measured.
 - `ruleMetadata`: `{ "<ruleId>": { name, description, fix } }`.
+- `resume`: only on an interrupted crawl that can go on, `{ pages, command }`:
+  how many pages it has, and the `seomator audit` command that continues it.
 
 A stored audit's `overallScore` is the capped score; `scoreCap` holds the
 uncapped score and the reason. Audits stored before 8.0 have no `scoreCap`.
@@ -797,6 +805,7 @@ something to say.
 | `invalid-id` | 400 | A malformed audit id |
 | `invalid-option` | 400 | A bad query value, run option, URL, export format or JSON body |
 | `not-found` | 404 | The audit, a previous audit, the run or its retained result does not exist |
+| `not-resumable` | 409 | The audit has no interrupted crawl to continue |
 | `unsupported-media-type` | 415 | A `POST /api/runs` body that is not `application/json` |
 | `payload-too-large` | 413 | A body over 65536 bytes |
 | `run-in-progress` | 409 | An audit is already running |

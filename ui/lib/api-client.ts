@@ -8,7 +8,7 @@
 
 import { getAPI as getElectronAPI } from './ipc-client.js';
 import { httpApi, httpRuns, subscribeToRun } from './http-api.js';
-import type { AppInfoIpc, AuditHtmlDto, AuditPagesDto, CsvDelimiterName, PageDetailDto, PageQuery, PagesOverviewDto, AuditDetail, AuditRunArgs, AuditSummaryDto, CrawlChanges, DbListAuditsArgs, DbPageHtmlArgs, DbScoreTrendArgs, DomainSummary, PageChange, PageChangeQuery, PageComparison, PageHtmlDto, PageLinesDto, PageLinesQuery, RunState, ScoreTrendPointDto, StoredComparison, StoredPageDiff, StoredPageDiffOptions } from '../../electron/shared/ipc-types.js';
+import type { AppInfoIpc, AuditHtmlDto, AuditPagesDto, CsvDelimiterName, PageDetailDto, PageQuery, PagesOverviewDto, AuditDetail, AuditRunArgs, AuditStartResult, AuditSummaryDto, CrawlChanges, DbListAuditsArgs, DbPageHtmlArgs, DbScoreTrendArgs, DomainSummary, PageChange, PageChangeQuery, PageComparison, PageHtmlDto, PageLinesDto, PageLinesQuery, RunState, ScoreTrendPointDto, StoredComparison, StoredPageDiff, StoredPageDiffOptions } from '../../electron/shared/ipc-types.js';
 
 export type Host = 'electron' | 'web';
 
@@ -56,6 +56,8 @@ export interface DashboardReads {
 /** Starting and watching a run, in whichever transport this host provides */
 export interface DashboardRuns {
   start(args: AuditRunArgs): Promise<void>;
+  /** Continue an interrupted crawl; a rejection says why it cannot */
+  resume(auditId: string): Promise<void>;
   cancel(): Promise<void>;
   getState(): Promise<RunState | null>;
   /** Called with every state change; returns unsubscribe */
@@ -73,6 +75,9 @@ export function getRuns(): DashboardRuns {
       start: async (args) => {
         await httpRuns.start(args);
       },
+      resume: async (auditId) => {
+        await httpRuns.resume(auditId);
+      },
       cancel: () => httpRuns.cancel(),
       getState: () => httpRuns.getState(),
       subscribe: (onState) => subscribeToRun(onState),
@@ -81,13 +86,14 @@ export function getRuns(): DashboardRuns {
     };
   }
 
+  const started = (outcome: AuditStartResult): void => {
+    if (!outcome.started && outcome.error) {
+      throw Object.assign(new Error(outcome.error.message), { hint: outcome.error.hint });
+    }
+  };
   return {
-    start: async (args) => {
-      const outcome = await electron.runAudit(args);
-      if (!outcome.started && outcome.error) {
-        throw Object.assign(new Error(outcome.error.message), { hint: outcome.error.hint });
-      }
-    },
+    start: async (args) => started(await electron.runAudit(args)),
+    resume: async (auditId) => started(await electron.resumeAudit(auditId)),
     cancel: async () => {
       await electron.cancelAudit();
     },

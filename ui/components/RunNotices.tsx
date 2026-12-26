@@ -16,15 +16,28 @@ interface RunNoticesProps {
   /** Where to download an unsaved run; null where the host cannot */
   exportUrl: string | null;
   onSave: () => void;
+  /** Continue the interrupted crawl this run left behind */
+  onResume: (auditId: string) => void;
   onDismiss: () => void;
 }
 
-export function RunNotices({ run, saving, saveFailure, exportUrl, onSave, onDismiss }: RunNoticesProps) {
-  const kept = run.auditId && (
-    <Link to={`/audits/${run.auditId}`} className="btn">
-      Open what was audited
-    </Link>
+export function RunNotices({ run, saving, saveFailure, exportUrl, onSave, onResume, onDismiss }: RunNoticesProps) {
+  const { auditId } = run;
+  const kept = auditId && (
+    <>
+      {run.resumable && (
+        <button type="button" onClick={() => onResume(auditId)} className="btn">
+          Resume
+        </button>
+      )}
+      <Link to={`/audits/${auditId}`} className="btn">
+        Open what was audited
+      </Link>
+    </>
   );
+  const keptNote = `The pages scored until then are in your history, as an interrupted audit.${
+    run.resumable ? ' Resume goes on from the pages already fetched.' : ''
+  }`;
 
   if (run.status === 'cancelled') {
     return (
@@ -33,7 +46,7 @@ export function RunNotices({ run, saving, saveFailure, exportUrl, onSave, onDism
         title="Audit stopped"
         actions={<>{kept}<button type="button" onClick={onDismiss} className="btn">Dismiss</button></>}
       >
-        {run.auditId ? 'The pages scored until then are in your history, as an interrupted audit.' : 'Nothing was saved.'}
+        {auditId ? keptNote : 'Nothing was saved.'}
       </Notice>
     );
   }
@@ -47,7 +60,7 @@ export function RunNotices({ run, saving, saveFailure, exportUrl, onSave, onDism
       >
         {run.error.message}
         {run.error.hint && <span className="block mt-1 text-[var(--color-text-muted)]">{run.error.hint}</span>}
-        {run.auditId && <span className="block mt-1">The pages scored until then are in your history, as an interrupted audit.</span>}
+        {auditId && <span className="block mt-1">{keptNote}</span>}
       </Notice>
     );
   }

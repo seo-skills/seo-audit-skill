@@ -11,9 +11,10 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { getHost, getReads } from '../lib/api-client.js';
+import { getHost, getReads, getRuns } from '../lib/api-client.js';
 import { getAPI } from '../lib/ipc-client.js';
 import { useAsync } from '../lib/hooks.js';
+import { startFailure } from '../hooks/useAudit.js';
 import { PageError } from '../components/PageError.js';
 import { CategorySection } from '../components/CategorySection.js';
 import { FilterTabs, type FilterStatus } from '../components/FilterTabs.js';
@@ -159,6 +160,20 @@ export function AuditDetailPage() {
     },
     [id, reads]
   );
+
+  const handleResume = useCallback(async () => {
+    setBusy(true);
+    setActionError(null);
+    try {
+      await getRuns().resume(id);
+      navigate('/run');
+    } catch (cause) {
+      const { message, hint } = startFailure(cause);
+      setActionError([message, hint].filter(Boolean).join(' '));
+    } finally {
+      setBusy(false);
+    }
+  }, [id, navigate]);
 
   const handleDelete = useCallback(async () => {
     setBusy(true);
@@ -316,6 +331,17 @@ export function AuditDetailPage() {
             <Status status={audit.status === 'running' ? 'not-measured' : 'warn'} word={completionLabel(result, audit.status)} />
             <span className="text-[var(--color-text-secondary)]">{result.warnings?.[0]}</span>
           </p>
+        )}
+        {detail.data.resume && (
+          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 text-[13px]">
+            <button type="button" onClick={() => void handleResume()} disabled={busy} className="btn">
+              {busy ? 'Starting…' : 'Resume'}
+            </button>
+            <span className="min-w-0 text-[var(--color-text-secondary)] [overflow-wrap:anywhere]">
+              Goes on from the {detail.data.resume.pages.toLocaleString()} {detail.data.resume.pages === 1 ? 'page' : 'pages'} already
+              fetched, with the settings it started with. In a terminal: <code className="figure text-xs">{detail.data.resume.command}</code>
+            </span>
+          </div>
         )}
       </header>
 

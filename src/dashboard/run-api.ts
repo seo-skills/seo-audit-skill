@@ -13,6 +13,7 @@ import { classifyError } from '../errors.js';
 import { ApiError, notFound } from './errors.js';
 import { HANDLED, Responded, readJsonBody, type RequestContext, type Route } from './server.js';
 import { RUN_LIMITS, type AuditRunArgs, type AuditSession } from './audit-session.js';
+import { auditIdParam } from './api.js';
 import { aggregateResult } from './aggregate.js';
 import type { AuditMetaDto } from './contract.js';
 import type { EventHub } from './events.js';
@@ -205,6 +206,15 @@ function unsavedMeta(session: AuditSession, runId: string): AuditMetaDto {
   };
 }
 
+function runInProgress(session: AuditSession): ApiError {
+  const current = session.getState();
+  return new ApiError(409, 'run-in-progress', 'An audit is already running.', {
+    hint: 'Cancel it with DELETE /api/runs/current, or wait for it to finish.',
+    details: { currentRun: { runId: current.runId, url: current.url, phase: current.phase } },
+    headers: { Location: '/api/runs/current' },
+  });
+}
+
 export function createRunRoutes(deps: RunApiDependencies): Route[] {
   const { session, events } = deps;
 
@@ -228,12 +238,7 @@ export function createRunRoutes(deps: RunApiDependencies): Route[] {
           void state;
         } catch (error) {
           if (session.isRunning()) {
-            const current = session.getState();
-            throw new ApiError(409, 'run-in-progress', 'An audit is already running.', {
-              hint: 'Cancel it with DELETE /api/runs/current, or wait for it to finish.',
-              details: { currentRun: { runId: current.runId, url: current.url, phase: current.phase } },
-              headers: { Location: '/api/runs/current' },
-            });
+            throw runInProgress(session);
           }
           // A rejected request, not a busy server.
           const audited = classifyError(error);
@@ -248,6 +253,25 @@ export function createRunRoutes(deps: RunApiDependencies): Route[] {
           { runId: started.runId, run: started },
           { Location: '/api/runs/current' }
         );
+      },
+    },
+    {
+      method: 'POST',
+      path: '/api/audits/:id/resume',
+      purpose: 'Continue an interrupted crawl with its own settings; 409 when a run is in progress or it cannot be continued',
+      handler: (context: RequestContext) => {
+        const id = auditIdParam(context);
+        if (session.isRunning()) throw runInProgress(session);
+        try {
+          session.resume(id).catch(() => {
+            // In the run state, as for a run started above
+          });
+        } catch (error) {
+          const audited = classifyError(error);
+          throw new ApiError(409, 'not-resumable', audited.message, { ...(audited.hint && { hint: audited.hint }) });
+        }
+        const started = session.getState();
+        return new Responded(202, { runId: started.runId, run: started }, { Location: '/api/runs/current' });
       },
     },
     {

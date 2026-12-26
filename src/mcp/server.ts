@@ -39,7 +39,7 @@ import { AuditError, classifyError, refuseCredentialedUrl } from '../errors.js';
 import { explainRule, formatExplanation, formatUnknownRule, listRuleIds } from '../explain.js';
 import { collectFindings } from '../reporters/findings.js';
 import { renderLlmReport } from '../reporters/llm-reporter.js';
-import { getAuditsDatabase, getGlobalDir } from '../storage/index.js';
+import { getAuditsDatabase, getGlobalDir, resumeCommand } from '../storage/index.js';
 import { compareStored, getAuditDetail, listAudits } from '../dashboard/queries.js';
 import { proxyFor, proxyLabel, proxySettings } from '../net/proxy.js';
 import { policyForTarget, resolvesPublic, runWithNetPolicy } from '../net/policy.js';
@@ -545,7 +545,9 @@ export function createMcpServer(options: McpServerOptions): McpServer {
       ...(warnings.length > 0 && { warnings }),
     };
     if (record.outcome) return { ...base, summary: summarize(record.outcome) };
-    if (record.failure) return { ...base, error: record.failure };
+    // The pages a crawl scored before it ended early, and how to go on with it
+    const kept = state.auditId && { interruptedAuditId: state.auditId, ...(state.resumable && { resume: resumeCommand(state.url!) }) };
+    if (record.failure) return { ...base, ...kept, error: record.failure };
     if (state.status === 'error' && state.error) return { ...base, state: 'failed', error: state.error };
     return base;
   };
@@ -568,7 +570,7 @@ export function createMcpServer(options: McpServerOptions): McpServer {
     'cancel_run',
     {
       title: 'Cancel an audit run',
-      description: 'Cancel a running audit. Deletes nothing; a cancelled run is not stored.',
+      description: 'Cancel a running audit. A cancelled crawl keeps the pages it scored as an interrupted audit (interruptedAuditId); the resume command, run in a terminal, continues it. A cancelled single-page audit is not stored.',
       inputSchema: { runId: z.string() },
     },
     async ({ runId }) =>
@@ -577,7 +579,8 @@ export function createMcpServer(options: McpServerOptions): McpServer {
         if (!record) return runNotFound(runId);
         const cancelled = record.session.cancel();
         if (cancelled) await record.done;
-        return ok({ runId, cancelled, state: statusOf(runId, record).state });
+        const { state, interruptedAuditId, resume } = statusOf(runId, record) as Record<string, unknown>;
+        return ok({ runId, cancelled, state, ...(interruptedAuditId ? { interruptedAuditId } : {}), ...(resume ? { resume } : {}) });
       })
   );
 

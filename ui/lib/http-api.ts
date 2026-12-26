@@ -243,6 +243,9 @@ export const httpRuns = {
       body: JSON.stringify(args),
     }),
 
+  resume: async (auditId: string): Promise<{ runId: string; run: RunState }> =>
+    request(`${auditPath(auditId)}/resume`, { method: 'POST' }),
+
   cancel: async (): Promise<void> => {
     await request('/api/runs/current', { method: 'DELETE' });
   },

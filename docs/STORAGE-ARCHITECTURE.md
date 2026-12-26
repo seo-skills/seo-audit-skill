@@ -13,7 +13,7 @@ The data directory is `$SEOMATOR_HOME` when that variable holds a non-blank valu
 | `audits.db` | SQLite | `audit`, `analyze`, `seomator serve`, `seomator mcp` and the desktop app, unless saving is off (see [When an audit is stored](#when-an-audit-is-stored)); `db migrate` for legacy reports | `report`, `compare`, `seomator serve`, `seomator mcp`, the desktop app, `db stats` |
 | `audits.db-wal`, `audits.db-shm` | SQLite write-ahead log | SQLite, while a connection is open | SQLite |
 | `html.db` | SQLite, mode `0600` | `audit`, `seomator serve`, `seomator mcp` and the desktop app, unless `[storage] save_html = false`. See [Page HTML](#page-html-htmldb). | `diff`, `db html`, `db stats`, `seomator serve`, the desktop app |
-| `runs/<audit id>.db` | SQLite, mode `0600` | `audit --crawl`, while the crawl runs; removed when it completes. See [Interrupted crawls](#interrupted-crawls-and---resume). | `audit --crawl --resume` |
+| `runs/<audit id>.db` | SQLite, mode `0600` | Every stored crawl, while it runs; removed when it completes. See [Interrupted crawls](#interrupted-crawls-and---resume). | `audit --crawl --resume` |
 | `projects/<domain>/project.db` | SQLite | `db migrate` only | `db stats --verbose` only |
 | `link-cache.db` | SQLite | `audit`, `analyze` and `seomator mcp`, when they check external links. See [Link cache](#link-cache-link-cachedb). | The same commands; `db stats` prints its size if the file exists |
 | `settings.json` | JSON | `seomator config <key> <value> --global` | Every command that loads config |
@@ -69,7 +69,7 @@ A crawl that is cancelled, fails or is killed leaves an audit with `status = 'in
 
 A killed process cannot mark its own audit. Each running audit carries its writer (`writer_pid`, `writer_host`) and a `heartbeat_at` renewed at least every 30 seconds, and opening the database marks as interrupted any run whose process is gone on this machine, or that has been silent for ten minutes (`src/storage/audits-db/runs.ts`).
 
-`seomator audit <url> --crawl --resume` continues the last interrupted crawl of that URL. While a crawl started by `audit` runs, each page's response (and browser render) is kept in `runs/<audit id>.db`, with the settings the run started with. The resumed run is the same crawl run again from its start: pages in that file are answered from it, in the order they first arrived and without waiting out a delay, and everything else is requested. So there is no queue to restore, and on a site that did not change the result is the one an uninterrupted crawl gives.
+`seomator audit <url> --crawl --resume` continues the last interrupted crawl of that URL. While a crawl runs, each page's response (and browser render) is kept in `runs/<audit id>.db`, with the settings the run started with. The resumed run is the same crawl run again from its start: pages in that file are answered from it, in the order they first arrived and without waiting out a delay, and everything else is requested. So there is no queue to restore, and on a site that did not change the result is the one an uninterrupted crawl gives.
 
 - The audit keeps its id. Its pages are cleared and written again as they are scored.
 - The settings are the first run's: config and the flags that change what is crawled or checked are not read again. `--format`, `-o`, `[output]` and the `[ci]` gates are the new command's.
@@ -78,7 +78,8 @@ A killed process cannot mark its own audit. Each running audit carries its write
 - Its HTML is stored anew as well, every page once; the documents already there are reused. The HTML is stored when the first run and the resuming command both allow it.
 - With nothing to resume, it says so and starts a new crawl.
 - The file is removed when the crawl completes, and a week after an interrupted one last wrote to it. The next stored crawl does the removing.
-- Runs started from the dashboard, the desktop app or MCP are stored as they go, but keep no such file: they cannot be resumed.
+- It is the same for every surface: `audit --resume` continues a crawl the dashboard, the desktop app or MCP ran, and **Resume** on an interrupted audit there continues one that `audit` ran. The desktop app refuses a crawl started with `--mobile` or `--simulate-interaction`, which its renderer cannot do, and gives the command instead.
+- `run_json` is written whole when the row is created, so an interrupted audit says how it was measured. `compare` skips what an older row did not record.
 
 ## Audits database (`audits.db`)
 

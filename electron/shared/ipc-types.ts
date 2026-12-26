@@ -142,6 +142,8 @@ export interface AuditSaveResult {
 export const IPC_CHANNELS = {
   // Renderer <-> Main (invoke/handle)
   AUDIT_RUN: 'audit:run',
+  /** Continue an interrupted crawl */
+  AUDIT_RESUME: 'audit:resume',
   AUDIT_CANCEL: 'audit:cancel',
   AUDIT_GET_STATE: 'audit:get-state',
   /** Store the finished run that is not stored yet */

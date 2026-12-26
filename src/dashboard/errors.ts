@@ -18,6 +18,7 @@ export type ApiErrorCode =
   | 'unsupported-media-type'
   | 'payload-too-large'
   | 'run-in-progress'
+  | 'not-resumable'
   | 'too-many-streams'
   | 'internal';
 

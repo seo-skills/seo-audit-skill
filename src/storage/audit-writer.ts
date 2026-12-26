@@ -96,6 +96,11 @@ export class AuditWriter implements AuditRecorder {
   static resume(row: { id: number; auditId: string }, options: SaveAuditOptions = {}): AuditWriter | null {
     const db = options.db ?? getAuditsDatabase();
     if (!withBusyRetry(() => reclaimRun(db.getDb(), row.id), options.retry)) return null;
+    // A crawl an older version began may have part of its profile, or none
+    if (options.run) {
+      const run = JSON.stringify(options.run);
+      withBusyRetry(() => db.getDb().prepare('UPDATE audits SET run_json = ? WHERE id = ?').run(run, row.id), options.retry);
+    }
     return new AuditWriter(db, row, db.getAuditById(row.id)?.startUrl ?? '', options, true);
   }
 

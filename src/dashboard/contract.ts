@@ -107,6 +107,11 @@ export interface AuditDetail {
    * before 8.1.
    */
   categoryWeights?: Record<string, number>;
+  /**
+   * Set on an interrupted crawl that can go on from the pages it fetched, here
+   * or in a terminal. Absent on any other audit.
+   */
+  resume?: { pages: number; command: string };
 }
 
 /** One row of the domain overview */

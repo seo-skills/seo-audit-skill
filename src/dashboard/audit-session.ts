@@ -11,15 +11,20 @@
  * await, so two clicks arriving in the same tick cannot both win it.
  */
 
-import { Auditor, type AuditorOptions } from '../auditor.js';
+import { Auditor, runProfileOf, type AuditorOptions } from '../auditor.js';
 import { hostPatternProblem } from '../crawler/scope.js';
 import { countedChecks, type StatusCheckProgress } from '../crawler/crawler.js';
 import { resolveBrowserRender } from '../browser-render.js';
 import type { AuditResult, CategoryResult, RuleResult } from '../types.js';
 import { categories as categoryDefinitions, getCategoryById } from '../categories/index.js';
-import { AuditAbortedError, classifyError, refuseCredentialedUrl, type AuditErrorCode } from '../errors.js';
+import { AuditAbortedError, AuditError, classifyError, refuseCredentialedUrl, type AuditErrorCode } from '../errors.js';
 import { saveAuditToDatabase, stripUserinfo, type SaveAuditOptions, type SavedAudit } from '../storage/save-audit.js';
-import { AuditWriter } from '../storage/audit-writer.js';
+import type { AuditWriter } from '../storage/audit-writer.js';
+import { openInterrupted, resumeCommand, type InterruptedCrawl, type RunJournal } from '../storage/run-journal.js';
+import { storeCrawl } from '../storage/stored-crawl.js';
+import { getAuditsDatabase } from '../storage/audits-db/index.js';
+import { auditorOptionsOf, runSettingsOf, type RunSettings } from '../config/run-settings.js';
+import { getUserAgent, setUserAgent } from '../crawler/user-agent.js';
 import type { HtmlPolicy } from '../storage/html-store.js';
 import type { PageHtml } from '../audit-recorder.js';
 import { configuredHtmlPolicy } from '../config/storage-policy.js';
@@ -27,7 +32,6 @@ import { generateId } from '../storage/utils/hash.js';
 import type { AuditRunOptions, AuditSource } from '../storage/types.js';
 import { buildRuleMetadata } from './queries.js';
 import { applyRuleOverrides } from '../rules/overrides.js';
-import { SCORING_VERSION } from '../scoring.js';
 import { ruleTallies } from '../rule-tally.js';
 import { getDefaultConfig } from '../config/defaults.js';
 import type { RuleOverride } from '../config/schema.js';
@@ -197,6 +201,8 @@ export interface RunState {
    * crawl it is the interrupted audit holding the pages scored until then.
    */
   auditId: string | null;
+  /** Set on a cancelled or failed crawl that `resume(auditId)` can continue */
+  resumable?: boolean;
   /** The finished audit's score, so a run that was not stored still shows one */
   overallScore: number | null;
   /** Why a finished audit could not be stored; null when it was, or was not meant to be */
@@ -400,6 +406,16 @@ export interface RunOutcome {
   saveError?: string;
 }
 
+/** How a run is carried out, settled before it starts */
+interface RunPlan {
+  engine: AuditorOptions;
+  save: SaveAuditOptions & { run: AuditRunOptions };
+  ruleOverrides?: Record<string, RuleOverride> | undefined;
+  /** The crawl this run continues, and what it was started with */
+  interrupted?: InterruptedCrawl;
+  settings?: RunSettings;
+}
+
 export class AuditSession {
   private state: RunState = IDLE_STATE;
   private listeners = new Set<(state: RunState) => void>();
@@ -408,13 +424,14 @@ export class AuditSession {
   private lastOutcome: RunOutcome | null = null;
   /** When the retained outcome stops being available */
   private retainedUntil = 0;
-  /** The args the retained run used, so a save retry records the same thing */
-  private retainedArgs: NormalizedRunArgs | null = null;
+  /** What the retained run is stored with, so a save retry records the same thing */
+  private retainedSave: RunPlan['save'] | null = null;
   /** The retained run's page records, stored with it by a save retry */
   private retainedPages: PageRecord[] = [];
   private retainedSite: ReturnType<Auditor['getSiteFiles']>;
   /** What stored the retained run's pages; a save retry finishes its audit */
   private retainedWriter: AuditWriter | undefined;
+  private retainedJournal: RunJournal | null = null;
   private retainedHtml: PageHtml | undefined;
 
   readonly capabilities: Capabilities;
@@ -439,7 +456,7 @@ export class AuditSession {
   getLastOutcome(): RunOutcome | null {
     if (this.lastOutcome && this.now().getTime() > this.retainedUntil) {
       this.lastOutcome = null;
-      this.retainedArgs = null;
+      this.retainedSave = null;
       this.dropRetainedPages();
     }
     return this.lastOutcome;
@@ -473,7 +490,7 @@ export class AuditSession {
    */
   persist(runId: string): SavedAudit | null {
     const outcome = this.getResult(runId);
-    if (!outcome || outcome.saved || !this.retainedArgs) return null;
+    if (!outcome || outcome.saved || !this.retainedSave) return null;
 
     const save = this.options.saveAudit ?? saveAuditToDatabase;
     const pages = this.retainedPages;
@@ -481,7 +498,9 @@ export class AuditSession {
     const pageHtml = this.retainedHtml;
     const saved = this.retainedWriter
       ? this.retainedWriter.complete(outcome.result, { pages, site })
-      : save(outcome.result, { ...this.saveOptions(this.retainedArgs), pages, site, pageHtml });
+      : save(outcome.result, { ...this.retainedSave, pages, site, pageHtml });
+    this.retainedJournal?.remove();
+    this.retainedJournal = null;
 
     outcome.saved = saved;
     delete outcome.saveError;
@@ -495,44 +514,52 @@ export class AuditSession {
   private dropRetainedPages(): void {
     this.retainedWriter?.interrupt();
     this.retainedWriter = undefined;
+    this.retainedJournal?.close();
+    this.retainedJournal = null;
     this.retainedPages = [];
     this.retainedSite = undefined;
     this.retainedHtml = undefined;
   }
 
-  /** What is stored about how a run was asked for */
-  private saveOptions(args: NormalizedRunArgs): SaveAuditOptions {
+  /** The engine options of a run asked for here: the host's, with the run's own choices over them */
+  private engineOptions(args: NormalizedRunArgs): AuditorOptions {
     const host = this.options.auditorOptions;
-    const checkSitemapUrls = args.checkSitemapUrls ?? host?.checkSitemapUrls ?? true;
     return {
-      source: this.options.source,
-      run: {
-        crawl: args.crawl,
-        maxPages: args.maxPages,
-        concurrency: args.concurrency,
-        measureCwv: args.measureCwv,
-        mobile: args.mobile,
-        simulateInteraction: args.simulateInteraction,
-        categories: args.categories,
-        timeout: args.timeout,
-        // A finished run's result says the rest. One stopped early has no
-        // result, so what it covered and which model scored it are said here,
-        // as the auditor records them (`runOptions` in auditor.ts).
-        scoringVersion: SCORING_VERSION,
-        enableRules: host?.enableRules ?? [],
-        disableRules: host?.disableRules ?? [],
-        ...(args.staging && { staging: true }),
-        ...(args.crawl && {
-          checkSitemapUrls,
-          crawlSitemapUrls: checkSitemapUrls && (args.crawlSitemapUrls ?? host?.crawlSitemapUrls ?? true),
-          ...(args.includeSubdomains && { includeSubdomains: true }),
-          ...(args.hosts && { hosts: args.hosts }),
-          ...(args.excludeHosts && { excludeHosts: args.excludeHosts }),
-          ...(args.maxPagesPerHost && { maxPagesPerHost: args.maxPagesPerHost }),
-          ...(args.phoneLayout && { phoneLayout: true }),
-        }),
-      },
-      html: (this.options.htmlPolicy ?? configuredHtmlPolicy)(),
+      // A session run is unattended once started: without a limit, a site
+      // with a 10 s Crawl-delay or a host that rate-limits every page holds
+      // the run slot for hours. An hour, unless the caller says otherwise.
+      maxDurationMs: SESSION_MAX_DURATION_MS,
+      ...host,
+      staging: args.staging,
+      ...(args.maxDuration !== null && { maxDurationMs: Math.min(args.maxDuration * 1000, SESSION_MAX_DURATION_MS) }),
+      ...(args.ignoreCrawlDelay && { respectCrawlDelay: false }),
+      ...(args.checkSitemapUrls === false && { checkSitemapUrls: false }),
+      ...(args.crawlSitemapUrls === false && { crawlSitemapUrls: false }),
+      ...(args.includeSubdomains && { includeSubdomains: true }),
+      ...(args.hosts && { hosts: args.hosts }),
+      ...(args.excludeHosts && { excludeHosts: args.excludeHosts }),
+      ...(args.maxPagesPerHost && { maxPagesPerHost: args.maxPagesPerHost }),
+      ...(args.phoneLayout && { phoneLayout: true }),
+      perHostConcurrency: host?.perHostConcurrency ?? getDefaultConfig().crawler.per_host_concurrency,
+      ...(args.refresh && { externalLinks: { ...host?.externalLinks, refresh: true } }),
+      categories: args.categories,
+      timeout: args.timeout,
+      measureCwv: args.measureCwv,
+      mobileParity: args.mobile,
+      simulateInteraction: args.simulateInteraction,
+    };
+  }
+
+  private htmlPolicy(): HtmlPolicy {
+    return (this.options.htmlPolicy ?? configuredHtmlPolicy)();
+  }
+
+  private planOf(args: NormalizedRunArgs): RunPlan {
+    const engine = this.engineOptions(args);
+    return {
+      engine,
+      save: { source: this.options.source, run: runProfileOf(engine, args), html: this.htmlPolicy() },
+      ruleOverrides: this.options.ruleOverrides,
     };
   }
 
@@ -568,9 +595,94 @@ export class AuditSession {
     }
 
     const normalized = normalizeRunArgs(args, this.capabilities);
+    return this.begin(normalized, this.planOf(normalized));
+  }
+
+  /**
+   * Continue an interrupted crawl, whichever surface started it, with the
+   * settings it was started with: `audit --crawl --resume` from a button.
+   * The pages it had are not requested again, and its audit keeps its id.
+   *
+   * @throws AuditError when it cannot be continued here; the hint says how else
+   */
+  resume(auditId: string): Promise<RunOutcome> {
+    if (this.running) {
+      throw new Error('An audit is already running');
+    }
+    const db = getAuditsDatabase();
+    db.sweepInterrupted();
+    const audit = db.getAudit(auditId);
+    const interrupted = audit && openInterrupted(db, auditId);
+    if (!audit || !interrupted) {
+      throw new AuditError('run-not-found', `Audit ${auditId} has no interrupted crawl to resume.`, {
+        hint: 'It has finished, is running, or stopped more than a week ago. Run the audit again to start over.',
+      });
+    }
+    try {
+      const settings = interrupted.journal.settings as RunSettings;
+      const engine = auditorOptionsOf(settings);
+      const can = this.capabilities;
+      const missing = [
+        engine.measureCwv && !can.browserRender && 'the browser render',
+        engine.mobileParity && !can.mobileParity && 'the second render as a phone',
+        engine.simulateInteraction && !can.simulateInteraction && 'the simulated interaction',
+        engine.measureCwv && engine.phoneLayout && !can.phoneLayout && 'the phone layout',
+      ].filter(Boolean);
+      if (missing.length > 0) {
+        throw new AuditError('config', `This crawl was started with ${missing.join(' and ')}, which this app cannot do.`, {
+          hint: `Continue it from a terminal: ${resumeCommand(audit.startUrl)}`,
+        });
+      }
+      const { config, flags } = settings;
+      const args: NormalizedRunArgs = {
+        url: audit.startUrl,
+        maxPages: config.crawler.max_pages,
+        concurrency: config.crawler.concurrency,
+        crawl: true,
+        timeout: config.crawler.timeout_ms,
+        measureCwv: engine.measureCwv === true,
+        mobile: engine.mobileParity === true,
+        simulateInteraction: engine.simulateInteraction === true,
+        categories: engine.categories ?? [],
+        save: true,
+        staging: engine.staging === true,
+        refresh: false,
+        ignoreCrawlDelay: flags.ignoreCrawlDelay === true,
+        maxDuration: engine.maxDurationMs === undefined ? null : engine.maxDurationMs / 1000,
+        ...(engine.checkSitemapUrls === false && { checkSitemapUrls: false }),
+        ...(engine.crawlSitemapUrls === false && { crawlSitemapUrls: false }),
+        ...(engine.includeSubdomains && { includeSubdomains: true }),
+        ...(engine.hosts?.length && { hosts: engine.hosts }),
+        ...(engine.excludeHosts?.length && { excludeHosts: engine.excludeHosts }),
+        ...(engine.maxPagesPerHost && { maxPagesPerHost: engine.maxPagesPerHost }),
+        ...(engine.phoneLayout && { phoneLayout: true }),
+      };
+      const html = this.htmlPolicy();
+      // Kept only when the first run was to keep it as well
+      html.save &&= flags.saveHtml !== false && config.storage?.save_html !== false;
+      const host = this.options.auditorOptions;
+      return this.begin(args, {
+        engine: {
+          ...engine,
+          ...(host?.browserFetcher && { browserFetcher: host.browserFetcher }),
+          ...(host?.network && { network: host.network }),
+        },
+        save: { source: this.options.source, run: runProfileOf(engine, args), html },
+        ruleOverrides: config.rules.override,
+        interrupted,
+        settings,
+      });
+    } catch (error) {
+      interrupted.journal.close();
+      throw error;
+    }
+  }
+
+  /** Take the slot and start; synchronous up to the run's first await */
+  private begin(normalized: NormalizedRunArgs, plan: RunPlan): Promise<RunOutcome> {
     // A new run replaces whatever was being retained.
     this.lastOutcome = null;
-    this.retainedArgs = null;
+    this.retainedSave = null;
     this.dropRetainedPages();
     const runId = generateId();
     const controller = new AbortController();
@@ -600,7 +712,7 @@ export class AuditSession {
     });
 
     // Assigned before any await, so the slot is held from here on.
-    this.running = this.run(runId, normalized, controller).finally(() => {
+    this.running = this.run(runId, normalized, plan, controller).finally(() => {
       this.running = null;
       this.controller = null;
     });
@@ -657,46 +769,46 @@ export class AuditSession {
   private async run(
     runId: string,
     args: NormalizedRunArgs,
+    plan: RunPlan,
     controller: AbortController
   ): Promise<RunOutcome> {
     const makeAuditor = this.options.createAuditor ?? ((o: AuditorOptions) => new Auditor(o));
     const save = this.options.saveAudit ?? saveAuditToDatabase;
 
     let writer: AuditWriter | undefined;
+    // Keeps the pages the crawl gets, so that one cut short can go on
+    let journal: RunJournal | null = null;
+    let resumed = false;
+    const userAgent = getUserAgent();
     if (args.crawl && args.save && !this.options.saveAudit) {
+      const { interrupted } = plan;
+      const settings =
+        plan.settings ??
+        runSettingsOf(plan.engine, {
+          maxPages: args.maxPages,
+          concurrency: args.concurrency,
+          saveHtml: plan.save.html?.save ?? true,
+          ruleOverrides: plan.ruleOverrides,
+        });
       try {
-        writer = AuditWriter.begin(args.url, this.saveOptions(args));
+        ({ writer, journal, resumed } = storeCrawl(args.url, plan.save, settings, interrupted));
       } catch {
         // The run goes on; the save at its end reports what is wrong
+        journal = interrupted?.journal ?? null;
+      }
+      if (interrupted) {
+        // As the CLI does before its run: the site saw this crawl under one name
+        setUserAgent(settings.config.crawler.user_agent);
+        const pages = resumed ? journal!.pages : 0;
+        if (pages > 0) this.patch({ activity: `Continuing from the ${pages} ${pages === 1 ? 'page' : 'pages'} already fetched` });
       }
     }
 
     const auditor = makeAuditor({
-      // A session run is unattended once started: without a limit, a site
-      // with a 10 s Crawl-delay or a host that rate-limits every page holds
-      // the run slot for hours. An hour, unless the caller says otherwise.
-      maxDurationMs: SESSION_MAX_DURATION_MS,
-      ...this.options.auditorOptions,
-      // The run form's own choices win over the host's defaults
-      staging: args.staging,
-      ...(args.maxDuration !== null && { maxDurationMs: Math.min(args.maxDuration * 1000, SESSION_MAX_DURATION_MS) }),
-      ...(args.ignoreCrawlDelay && { respectCrawlDelay: false }),
-      ...(args.checkSitemapUrls === false && { checkSitemapUrls: false }),
-      ...(args.crawlSitemapUrls === false && { crawlSitemapUrls: false }),
-      ...(args.includeSubdomains && { includeSubdomains: true }),
-      ...(args.hosts && { hosts: args.hosts }),
-      ...(args.excludeHosts && { excludeHosts: args.excludeHosts }),
-      ...(args.maxPagesPerHost && { maxPagesPerHost: args.maxPagesPerHost }),
-      ...(args.phoneLayout && { phoneLayout: true }),
-      perHostConcurrency: this.options.auditorOptions?.perHostConcurrency ?? getDefaultConfig().crawler.per_host_concurrency,
-      ...(args.refresh && { externalLinks: { ...this.options.auditorOptions?.externalLinks, refresh: true } }),
-      categories: args.categories,
-      timeout: args.timeout,
-      measureCwv: args.measureCwv,
-      mobileParity: args.mobile,
-      simulateInteraction: args.simulateInteraction,
+      ...plan.engine,
       signal: controller.signal,
       ...(writer && { recorder: writer }),
+      ...(journal && { answers: journal, startedAt: journal.startedAt }),
       onCrawlProgress: (progress) => {
         this.patch({
           phase: progress.done ? 'auditing' : 'crawling',
@@ -767,7 +879,7 @@ export class AuditSession {
       const result = args.crawl
         ? await auditor.auditWithCrawl(args.url, args.maxPages, args.concurrency)
         : await auditor.audit(args.url);
-      if (this.options.ruleOverrides) applyRuleOverrides(result, this.options.ruleOverrides);
+      if (plan.ruleOverrides) applyRuleOverrides(result, plan.ruleOverrides);
 
       const outcome: RunOutcome = {
         runId,
@@ -786,7 +898,8 @@ export class AuditSession {
       if (args.save) {
         this.patch({ phase: 'saving' });
         try {
-          outcome.saved = writer ? writer.complete(result, { pages, site }) : save(result, { ...this.saveOptions(args), pages, site, pageHtml });
+          outcome.saved = writer ? writer.complete(result, { pages, site }) : save(result, { ...plan.save, pages, site, pageHtml });
+          journal?.remove();
         } catch (error) {
           // A finished audit is worth showing even when it could not be
           // stored; the client is told so it can offer to export instead.
@@ -795,12 +908,13 @@ export class AuditSession {
       }
 
       this.lastOutcome = outcome;
-      this.retainedArgs = args;
+      this.retainedSave = plan.save;
       this.retainedPages = pages;
       this.retainedSite = site;
       // Only a run whose save failed is saved again
       this.retainedHtml = outcome.saved ? undefined : pageHtml;
       this.retainedWriter = writer;
+      this.retainedJournal = outcome.saved ? null : journal;
       this.retainedUntil = this.now().getTime() + RUN_RETENTION_MS;
       this.patch({
         status: 'complete',
@@ -813,10 +927,13 @@ export class AuditSession {
       return outcome;
     } catch (error) {
       // The pages scored so far stay as an interrupted audit; clients are told which
-      const auditId = writer?.interrupt() ?? null;
+      const auditId = writer?.interrupt((journal?.pages ?? 0) > 0) ?? null;
+      const resumable = auditId !== null && journal !== null && journal.pages > 0;
+      if (auditId === null && !resumed) journal?.remove();
+      else journal?.close();
       const finishedAt = this.now().toISOString();
       if (error instanceof AuditAbortedError || controller.signal.aborted) {
-        this.patch({ status: 'cancelled', phase: 'done', finishedAt, auditId });
+        this.patch({ status: 'cancelled', phase: 'done', finishedAt, auditId, ...(resumable && { resumable }) });
       } else {
         const audited = classifyError(error);
         this.patch({
@@ -824,6 +941,7 @@ export class AuditSession {
           phase: 'done',
           finishedAt,
           auditId,
+          ...(resumable && { resumable }),
           error: {
             code: audited.code,
             message: audited.message,
@@ -833,6 +951,8 @@ export class AuditSession {
         });
       }
       throw error;
+    } finally {
+      if (plan.interrupted) setUserAgent(userAgent);
     }
   }
 }

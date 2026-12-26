@@ -9,6 +9,7 @@ import type { AuditsDatabase } from '../storage/audits-db/index.js';
 import type { AuditQueryOptions, AuditStatus, DbAudit, HydratedAudit } from '../storage/types.js';
 import { toAuditSummary } from '../storage/audits-db/audits.js';
 import { otherPasses, type DbAuditRule } from '../storage/audits-db/page-store.js';
+import { resumablePages, resumeCommand } from '../storage/run-journal.js';
 import { scoringModelDiffers, scoringVersionOfStoredRun } from '../storage/audits-db/scoring-model.js';
 import { categories as categoryDefinitions } from '../categories/index.js';
 import { getRuleById } from '../rules/registry.js';
@@ -83,6 +84,12 @@ function unfinishedNotice(audit: HydratedAudit): string | null {
   }
   if (audit.status === 'running') return 'This audit is still running: it has no scores yet, and its counts are still growing.';
   return null;
+}
+
+/** How an interrupted crawl can go on, when the pages it fetched are still here */
+function resumeOf(db: AuditsDatabase, audit: HydratedAudit): Pick<AuditDetail, 'resume'> {
+  const pages = resumablePages(db, audit.auditId);
+  return pages ? { resume: { pages, command: resumeCommand(audit.startUrl) } } : {};
 }
 
 /**
@@ -253,6 +260,7 @@ export function getAuditDetail(db: AuditsDatabase, auditId: string): AuditDetail
     result,
     ruleMetadata: buildRuleMetadata(summaries),
     categoryWeights: Object.fromEntries(categoryDefinitions.map((c) => [c.id, c.weight])),
+    ...(audit.status === 'interrupted' && resumeOf(db, audit)),
   };
 }
 

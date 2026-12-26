@@ -40,13 +40,19 @@ describe('a run in progress', () => {
 
 describe('what became of a run', () => {
   const notice = (over: Partial<RunState>, more: object = {}) =>
-    draw(createElement(RunNotices, { run: { ...IDLE_RUN_STATE, runId: 'r1', ...over }, saving: false, saveFailure: null, exportUrl: '/x', onSave: () => {}, onDismiss: () => {}, ...more }));
+    draw(createElement(RunNotices, { run: { ...IDLE_RUN_STATE, runId: 'r1', ...over }, saving: false, saveFailure: null, exportUrl: '/x', onSave: () => {}, onResume: () => {}, onDismiss: () => {}, ...more }));
 
   it('links to the pages a stopped crawl kept, and says nothing was saved only when nothing was', () => {
     const kept = notice({ status: 'cancelled', auditId: '2026-01-01-abc' });
     expect(kept).toContain('/audits/2026-01-01-abc');
     expect(kept).not.toContain('Nothing was saved');
     expect(notice({ status: 'cancelled' })).toContain('Nothing was saved');
+  });
+
+  it('offers to go on only with a crawl that can', () => {
+    expect(notice({ status: 'cancelled', auditId: '2026-01-01-abc' })).not.toContain('Resume');
+    expect(notice({ status: 'cancelled', auditId: '2026-01-01-abc', resumable: true })).toContain('>Resume</button>');
+    expect(notice({ status: 'error', error: { code: 'timeout', message: 'm' }, auditId: '2026-01-01-abc', resumable: true })).toContain('>Resume</button>');
   });
 
   it('shows the score of a run that was not stored, and offers to store it', () => {

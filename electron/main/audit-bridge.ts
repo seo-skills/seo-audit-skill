@@ -63,10 +63,11 @@ export function registerAuditHandlers(getWindow: () => BrowserWindow | null): vo
     getWindow()?.webContents.send(IPC_CHANNELS.AUDIT_STATE, state);
   });
 
-  ipcMain.handle(IPC_CHANNELS.AUDIT_RUN, async (_event, args: AuditRunArgs): Promise<AuditStartResult> => {
+  /** Start a run and answer at once; the renderer follows it through the state stream */
+  const follow = (start: () => ReturnType<AuditSession['start']>): AuditStartResult => {
     let run: ReturnType<AuditSession['start']>;
     try {
-      run = auditSession.start(args);
+      run = start();
     } catch (error) {
       // Rejected before the run began: already running, or a bad request.
       const audited = classifyError(error);
@@ -98,7 +99,10 @@ export function registerAuditHandlers(getWindow: () => BrowserWindow | null): vo
       });
 
     return { started: true };
-  });
+  };
+
+  ipcMain.handle(IPC_CHANNELS.AUDIT_RUN, (_event, args: AuditRunArgs) => follow(() => auditSession.start(args)));
+  ipcMain.handle(IPC_CHANNELS.AUDIT_RESUME, (_event, auditId: string) => follow(() => auditSession.resume(auditId)));
 
   ipcMain.handle(IPC_CHANNELS.AUDIT_CANCEL, (): boolean => auditSession.cancel());
 

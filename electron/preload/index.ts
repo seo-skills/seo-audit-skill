@@ -44,6 +44,8 @@ import type {
 export interface ElectronAPI {
   // Audit actions
   runAudit: (args: AuditRunArgs) => Promise<AuditStartResult>;
+  /** Continue an interrupted crawl with the settings it was started with */
+  resumeAudit: (auditId: string) => Promise<AuditStartResult>;
   cancelAudit: () => Promise<boolean>;
   /** The run state as it stands now, for a window that opened mid-run */
   getAuditState: () => Promise<RunState>;
@@ -115,6 +117,7 @@ const invoke = (channel: string, ...args: unknown[]) =>
 const electronAPI: ElectronAPI = {
   // Audit actions
   runAudit: (args) => invoke(IPC_CHANNELS.AUDIT_RUN, args),
+  resumeAudit: (auditId) => invoke(IPC_CHANNELS.AUDIT_RESUME, auditId),
   cancelAudit: () => invoke(IPC_CHANNELS.AUDIT_CANCEL),
   getAuditState: () => invoke(IPC_CHANNELS.AUDIT_GET_STATE),
   saveRun: (runId) => invoke(IPC_CHANNELS.AUDIT_SAVE, runId),

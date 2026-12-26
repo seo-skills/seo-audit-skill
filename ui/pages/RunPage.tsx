@@ -19,7 +19,7 @@ import { rerunOptions } from '../lib/audit-state.js';
 import type { AuditRunArgs } from '../../electron/shared/ipc-types.js';
 
 export function RunPage() {
-  const { status, run, runAudit, cancel, saveRun, reset } = useAudit();
+  const { status, run, runAudit, resumeAudit, cancel, saveRun, reset } = useAudit();
   const appInfo = useAppInfo();
   const navigate = useNavigate();
   const [params] = useSearchParams();
@@ -93,6 +93,7 @@ export function RunPage() {
         saveFailure={saveFailure}
         exportUrl={run.runId ? getRuns().exportUrl(run.runId, 'html') : null}
         onSave={() => void handleSave()}
+        onResume={(auditId) => void resumeAudit(auditId)}
         onDismiss={reset}
       />
 

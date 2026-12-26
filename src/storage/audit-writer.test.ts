@@ -24,6 +24,7 @@ import { AuditWriter } from './audit-writer.js';
 import { findInterrupted, pruneJournals, RunJournal } from './run-journal.js';
 import type { PageAnswers } from '../page-answers.js';
 import { saveAuditToDatabase } from './save-audit.js';
+import { SCORING_VERSION } from '../scoring.js';
 
 const PAGES = 24;
 let server: http.Server;
@@ -475,6 +476,10 @@ describe('the CLI', () => {
     expect(db.getDb().pragma('foreign_key_check')).toEqual([]);
     const [audit_] = listAudits(db, { status: 'all' });
     expect(audit_).toMatchObject({ status: 'interrupted' });
+    // How it was measured was written with the row, not at the end
+    expect(db.getAudit(audit_!.auditId)!.run).toMatchObject({
+      crawl: true, maxPages: PAGES, scoringVersion: SCORING_VERSION, enableRules: ['*'], disableRules: [], checkSitemapUrls: true, crawlSitemapUrls: true,
+    });
     expect(audit_!.pagesAudited).toBeGreaterThan(2);
     expect(audit_!.pagesAudited).toBeLessThan(PAGES);
     const { total } = db.listPages(audit_!.id);

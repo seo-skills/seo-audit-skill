@@ -11,7 +11,8 @@
 //
 // Asserted on the row a finished run leaves, whichever way it was stored.
 import { describe, it, expect, afterEach } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { auditorOptionsOf } from '../config/run-settings.js';
+import { getDefaultConfig } from '../config/defaults.js';
 import { AuditWriter } from '../storage/audit-writer.js';
 import { saveAuditToDatabase } from '../storage/save-audit.js';
 import { makeAuditResult, simpleSpec, tempDatabase } from '../storage/audits-db/test-fixtures.js';
@@ -35,7 +36,6 @@ describe('the run audit stores', () => {
   });
 
   it('passes --staging to the auditor', () => {
-    const source = readFileSync(new URL('./audit.ts', import.meta.url).pathname, 'utf8');
-    expect(source).toMatch(/staging:\s*flags\.staging/);
+    expect(auditorOptionsOf({ config: getDefaultConfig(), flags: { staging: true } }).staging).toBe(true);
   });
 });

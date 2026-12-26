@@ -66,6 +66,15 @@ export function useAudit() {
     }
   }, []);
 
+  /** Continue an interrupted crawl; what is wrong shows as a run that did not start */
+  const resume = useCallback(async (auditId: string) => {
+    try {
+      await getRuns().resume(auditId);
+    } catch (error) {
+      useAuditStore.getState().setError(startFailure(error));
+    }
+  }, []);
+
   const cancel = useCallback(async () => {
     // The cancellation comes back through the state stream, so the UI is not
     // reset here — a cancelled run stays visible.
@@ -89,6 +98,7 @@ export function useAudit() {
     ruleMetadata: store.ruleMetadata,
     error: store.run.error,
     runAudit: run,
+    resumeAudit: resume,
     cancel,
     saveRun,
     reset: store.reset,

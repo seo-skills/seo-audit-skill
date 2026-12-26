@@ -19,6 +19,8 @@
 .src-strip:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
 .src-scroll:focus-visible,
 .src-strip:focus-visible { outline-offset: -2px; }
+/* The date row stays above the scroll area's ring, so it draws its own part of it */
+.src-scroll:focus-visible .src-head { box-shadow: inset 2px 0 var(--color-accent), inset -2px 0 var(--color-accent), inset 0 2px var(--color-accent); }
 .src-muted { color: var(--color-text-muted); }
 
 /* ── Controls ── */

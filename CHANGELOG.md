@@ -898,8 +898,9 @@ and so did the page snapshot and the duplicate checks.
   does not warn while its renewal is on schedule. The options `warn_days` and
   `fail_days` change the days. TLS 1.2 and 1.3 pass, older fails. A certificate
   that cannot be read is not measured. Both rules count toward the score.
-  `security-ssl-protocol` no longer fails an HTTP page, which `security-https`
-  and `security-ssl-expiry` do. The number of days is stored for every page as
+  Neither fails a page served over HTTP, which has no certificate: that is one
+  fault, and `security-https` charges it. A `fail_ci` gate for it belongs on
+  `security-https`. The number of days is stored for every page as
   `cert_days_left`.
 - **What the two rules said about HSTS is still reported.** A missing header, an
   invalid `max-age` and one under a year are `security-hsts`'s findings. A header

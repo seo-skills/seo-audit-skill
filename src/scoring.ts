@@ -135,8 +135,9 @@ export function calculateCategoryScore(results: RuleResult[]): number {
  *     crawled host: it is recorded as a redirect, and the site graph keeps
  *     its first hop's 3xx instead of the other site's page.
  *     security-ssl-expiry and security-ssl-protocol score the host's real
- *     certificate and TLS version instead of its HSTS header. Otherwise
- *     single pages score as in 10.
+ *     certificate and TLS version instead of its HSTS header; a
+ *     page served without HTTPS is charged by security-https alone.
+ *     Otherwise single pages score as in 10.
  */
 export const SCORING_VERSION = 11;
 

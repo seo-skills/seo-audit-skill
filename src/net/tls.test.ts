@@ -196,8 +196,13 @@ describe('security-ssl-expiry', () => {
     expect(result).toMatchObject({ status: 'fail', details: { untrusted: 'DEPTH_ZERO_SELF_SIGNED_CERT' } });
   });
 
-  it('fails an HTTP page, and measures nothing when there is no reading', async () => {
-    expect(await sslExpiryRule.run(createTestContext(html, { url: 'http://example.com/' }))).toMatchObject({ status: 'fail', details: { isHttps: false } });
+  it('leaves an HTTP page to security-https, and measures nothing when there is no reading', async () => {
+    expect(await sslExpiryRule.run(createTestContext(html, { url: 'http://example.com/' }))).toMatchObject({
+      status: 'not-measured',
+      reason: 'not-applicable',
+      message: 'Page is served without HTTPS, so there is no certificate to check (counted under security-https)',
+      details: { isHttps: false, countedUnder: 'security-https' },
+    });
     for (const reading of [undefined, { host: 'example.com', checkedAt: 0, failure: 'timeout', message: 'slow' } as const]) {
       expect(await judge(reading)).toMatchObject({ status: 'not-measured', reason: 'could-not-verify', weight: 0 });
     }

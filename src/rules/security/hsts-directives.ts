@@ -20,7 +20,15 @@ export const hstsDirectivesRule = defineRule({
     const id = 'security-hsts-directives';
     const { headers } = context;
     const hstsHeader = headers['strict-transport-security'];
-    if (!finalUrlOf(context).startsWith('https://') || !hstsHeader) {
+    if (!finalUrlOf(context).startsWith('https://')) {
+      return notMeasured(
+        id,
+        'HSTS applies only to pages served over HTTPS; security-https reports this HTTP page',
+        undefined,
+        'not-applicable'
+      );
+    }
+    if (!hstsHeader) {
       return notMeasured(
         id,
         'No HSTS header on an HTTPS page to read directives from; security-hsts reports a missing one',

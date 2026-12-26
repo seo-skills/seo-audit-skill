@@ -141,7 +141,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'security-leaked-secrets': 'Remove exposed secrets immediately and rotate compromised credentials',
   'security-password-http': 'Never submit passwords over HTTP; ensure all login forms use HTTPS action URLs',
   'security-protocol-relative': 'Replace protocol-relative URLs (//example.com) with explicit https:// URLs',
-  'security-ssl-expiry': 'Renew the TLS certificate now, load the new one on every server or CDN that answers for this host, and turn on automatic renewal',
+  'security-ssl-expiry': 'Renew the TLS certificate now, load the new one on every server or CDN that answers for this host, and turn on automatic renewal. A page served without HTTPS has no certificate: fix security-https instead',
   'security-ssl-protocol': 'Turn on TLS 1.2 and 1.3 on the server or CDN, and turn off TLS 1.0 and 1.1',
   'security-hsts-directives': 'Add includeSubDomains and preload to Strict-Transport-Security once every subdomain works over HTTPS',
   'security-cookie-flags': 'Set Secure and SameSite on all cookies, and HttpOnly on session cookies',

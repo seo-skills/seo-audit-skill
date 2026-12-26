@@ -58,6 +58,12 @@ describe('security-hsts', () => {
 });
 
 describe('security-hsts-directives (advisory)', () => {
+  it('names security-https, not a missing header, on a page served over HTTP', async () => {
+    const result = await hstsDirectivesRule.run(createTestContext('<p>x</p>', { url: 'http://example.com/' }));
+    expect(result).toMatchObject({ status: 'not-measured', reason: 'not-applicable' });
+    expect(result.message).toContain('security-https');
+  });
+
   const judge = (hsts?: string, url = 'https://example.com/') =>
     hstsDirectivesRule.run(createTestContext('<p>x</p>', { url, headers: hsts ? { 'strict-transport-security': hsts } : {} }));
 

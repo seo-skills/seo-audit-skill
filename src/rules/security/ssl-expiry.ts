@@ -1,5 +1,5 @@
 import type { AuditContext, RuleOptionValues } from '../../types.js';
-import { defineRule, pass, warn, fail, readRuleOptions } from '../define-rule.js';
+import { countedUnder, defineRule, pass, warn, fail, readRuleOptions } from '../define-rule.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { certificateName, dateOf, daysOrHours, outsideItsDates } from '../../net/tls.js';
 import { certificateFor } from './tls-reading.js';
@@ -75,9 +75,10 @@ export const sslExpiryRule = defineRule({
     const id = 'security-ssl-expiry';
     // The certificate is the one of the host that served the page
     if (!finalUrlOf(context).startsWith('https://')) {
-      return fail(id, 'Page is served over HTTP; no SSL certificate in use', {
+      // One fault, one charge: security-https fails this page
+      return countedUnder(id, 'security-https', 'Page is served without HTTPS, so there is no certificate to check', {
         isHttps: false,
-        recommendation: 'Install an SSL certificate and serve the site over HTTPS',
+        recommendation: 'Serve the page over HTTPS; security-https reports it',
       });
     }
 

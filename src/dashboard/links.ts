@@ -80,6 +80,35 @@ export function listAuditLinks(db: AuditsDatabase, auditId: string, asked: strin
   return { ...answer, notice, url: linked.url, crawled, direction, ...readLinks(raw, audit.id, linked, query) };
 }
 
+/** An audit that links to a URL it is asked about from outside */
+export interface LinkingAudit {
+  auditId: string;
+  domain: string;
+  startedAt: string;
+}
+
+/**
+ * The stored audits that link to a URL, on whatever site it is: each site's
+ * latest completed audit when it does, newest first. When none does, `older`
+ * is the newest audit that did, a crawl that did not finish included.
+ */
+export function auditsLinkingTo(db: AuditsDatabase, asked: string): { latest: LinkingAudit[]; older: LinkingAudit | null } {
+  const forms = spellings(asked);
+  const linking = db
+    .getDb()
+    .prepare(
+      `SELECT a.audit_id AS auditId, a.domain, a.started_at AS startedAt,
+         a.id = (SELECT id FROM audits WHERE domain = a.domain AND status = 'completed' ORDER BY started_at DESC, id DESC LIMIT 1) AS isLatest
+       FROM audits a
+       WHERE EXISTS (SELECT 1 FROM audit_link_targets t WHERE t.audit_id = a.id AND t.url IN (${forms.map(() => '?').join(', ')}))
+       ORDER BY a.started_at DESC, a.id DESC`
+    )
+    .all(...forms) as Array<LinkingAudit & { isLatest: number | null }>;
+  const plain = ({ auditId, domain, startedAt }: LinkingAudit): LinkingAudit => ({ auditId, domain, startedAt });
+  const latest = linking.filter(({ isLatest }) => isLatest === 1).map(plain);
+  return { latest, older: latest.length === 0 && linking[0] ? plain(linking[0]) : null };
+}
+
 /**
  * The broken links of a whole audit: each URL with the pages that carry it.
  * Null when there is no such audit. `check` asks for the other linked URLs.

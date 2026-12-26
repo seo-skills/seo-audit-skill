@@ -465,6 +465,8 @@ seomator links example.com --broken                         # every broken URL o
 seomator links https://example.com/pricing --in --rel nofollow --search demo
 seomator links example.com --broken --format csv -o broken.csv   # one record per link; tsv and json too
 seomator links https://example.com/pricing --audit 2026-12-26-a1b2c3   # another audit than the latest
+seomator links https://partner.com/offer                    # links to another site: from the latest audit that has one
+seomator links https://partner.com/offer --audit example.com   # from the latest audit of that site
 ```
 
 Each row is one link, also a second one to the same page, with its place

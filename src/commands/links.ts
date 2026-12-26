@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import chalk from 'chalk';
 import Table from 'cli-table3';
 import { CSV_DELIMITERS, type CsvDelimiterName } from '../csv.js';
-import { linksCsv, linksToTargets, listAuditLinks, listBrokenLinks, type AuditLinksDto, type BrokenLinksDto } from '../dashboard/links.js';
+import { auditsLinkingTo, linksCsv, linksToTargets, listAuditLinks, listBrokenLinks, type AuditLinksDto, type BrokenLinksDto } from '../dashboard/links.js';
 import { getAuditsDatabase, closeAuditsDatabase } from '../storage/index.js';
 import { findSite, otherPorts } from '../storage/site.js';
 import type { LinkQuery, LinkRow, LinkTargetQuery } from '../storage/audits-db/links-model.js';
@@ -11,7 +11,7 @@ import { emitCommandError } from './machine-error.js';
 import { printable } from './pages.js';
 
 export interface LinksOptions {
-  /** Audit id; otherwise the latest audit of the URL's site */
+  /** Audit id, or a site for its latest audit; otherwise the latest audit of the URL's site, else the latest that links to it */
   audit?: string;
   in?: boolean;
   out?: boolean;
@@ -60,9 +60,35 @@ export async function runLinks(target: string | undefined, options: LinksOptions
   try {
     const db = getAuditsDatabase();
     const asUrl = (text: string) => (text.includes('://') ? text : `https://${text}`);
-    const site = options.audit ? null : findSite(db, target!);
-    const audit = options.audit ? db.getAudit(options.audit) : ((siteWide ? db.getAudit(target!) : null) ?? db.getLatestAudit(site!.domain));
-    if (!audit) return failed('audit-not-found', `No stored audit ${options.audit ? `"${options.audit}"` : `of "${target}"`}.`, (site && otherPorts(site)) ?? 'List them: seomator report --list');
+    const named = options.audit ?? (siteWide ? target : undefined);
+    // A site is a host with its port: a name without one also finds the one site stored on another port of it
+    const site = findSite(db, named ?? target!);
+    let audit = (named ? db.getAudit(named) : null) ?? db.getLatestAudit(site.domain);
+    // A link to another site is found in the audits of the sites that carry it
+    if (!options.audit && !siteWide && !options.out && (!audit || !listAuditLinks(db, audit.auditId, asUrl(target!), { limit: 1 }))) {
+      const { latest, older } = auditsLinkingTo(db, asUrl(target!));
+      const [found, ...others] = latest;
+      const example = `seomator links ${target} --audit example.com`;
+      if (found) {
+        audit = db.getAudit(found.auditId);
+        if (others.length > 0) console.error(chalk.dim(`Also linked from ${others.slice(0, 5).map(({ domain }) => domain).join(', ')}${others.length > 5 ? ` and ${others.length - 5} more sites` : ''}: --audit <site> shows those links.`));
+      } else if (older) {
+        return failed('page-not-found', `No latest audit links to ${target}. An earlier one of ${older.domain}, from ${older.startedAt.slice(0, 10)}, does.`, `Read it: seomator links ${target} --audit ${older.auditId}`);
+      } else {
+        return failed(
+          audit ? 'page-not-found' : 'audit-not-found',
+          audit ? `The latest audit of ${audit.domain} neither requested ${target} nor found a link to it, and no other stored audit links to it.` : `No stored audit of "${target}", and none that links to it.`,
+          `Name the site whose links to search, or an audit id: ${example}. List them: seomator report --list`
+        );
+      }
+    }
+    if (!audit) {
+      return failed(
+        'audit-not-found',
+        `No stored audit ${options.audit ? `"${options.audit}"` : `of "${target}"`}.`,
+        otherPorts(site) ?? `${siteWide ? '' : `Name the audit, or the site it is of: seomator links ${target} --audit example.com. `}List them: seomator report --list`
+      );
+    }
 
     const { scope, status, search, sort } = options;
     const slice = { limit: options.limit ?? (table ? TABLE_ROWS : -1), offset: options.offset ?? 0 };
@@ -97,7 +123,7 @@ export async function runLinks(target: string | undefined, options: LinksOptions
         ...(repeated && { repeated }),
         ...(sort && { sort: sort as LinkQuery['sort'] }),
       });
-      if (!links) return failed('page-not-found', `Audit ${audit.auditId} neither requested ${target} nor found a link to it.`, `List its pages: seomator pages ${audit.auditId}`);
+      if (!links) return failed('page-not-found', `Audit ${audit.auditId} neither requested ${target} nor found a link to it.`, `List its pages: seomator pages ${audit.auditId}. Another audit: --audit <id or site>`);
       answer = links;
       text = () => renderLinks(links, slice.offset, title);
       rows = () => links.rows;

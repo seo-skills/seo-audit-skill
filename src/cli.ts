@@ -343,7 +343,7 @@ program
 program
   .command('links [target]')
   .description("List the links to a page of a stored audit (--in) or on it (--out); with only --broken, a site's broken links and the pages that carry them")
-  .option('--audit <id>', "Audit to read (default: the latest one of the URL's site)")
+  .option('--audit <id>', "Audit to read, or a site for its latest one (default: the latest of the URL's own site, else the latest that links to it)")
   .option('--in', 'Links to the page (default)')
   .option('--out', 'Links on the page')
   .option('--broken', 'Only broken links; without --in or --out, those of the whole site')

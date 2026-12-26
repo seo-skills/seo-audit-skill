@@ -199,6 +199,8 @@ steps during development; only the last step ships.
     pages that carry them, each once. The page list's `inlinks` is that number of
     pages. Canonicals, redirects, links through a redirecting URL, links read
     twice and links to the page itself are counted apart, each under its own name.
+  - `seomator links <URL of another site>` finds the audits that link to it.
+    `--audit` takes a site as well as an audit id.
 
 #### Stored HTML
 

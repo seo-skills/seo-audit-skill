@@ -14,7 +14,7 @@ import { saveLinkedAudit, tempDatabase } from '../storage/audits-db/test-fixture
 import { computeLinkScores } from '../site/link-score.js';
 import { createTestSite } from '../rules/test-context.js';
 import { linkingPageCount, repeatedRecords } from '../site/redirect-aliases.js';
-import { listAuditLinks, listBrokenLinks } from './links.js';
+import { auditsLinkingTo, listAuditLinks, listBrokenLinks } from './links.js';
 import { getPageDetail, listAuditPages } from './pages.js';
 import { listDuplicateGroups } from './site-views.js';
 
@@ -178,5 +178,34 @@ describe('an audit whose inlinks were stored under the older count', () => {
     expect(listAuditLinks(db, id, `${at}/page`)).toMatchObject({ notice: null, counts: { links: 3, pages: 2 } });
     expect(listAuditPages(db, auditId)!.notice).toBeNull();
     db.deleteAudit(id);
+  });
+});
+
+describe('who links to a URL of another site', () => {
+  const dead = 'https://elsewhere.invalid/dead';
+
+  it('is answered from the latest audit that links to it', async () => {
+    const { out, code } = await cli(dead, {});
+    expect(code).toBeUndefined();
+    expect(out).toContain('1 link from 1 page');
+    expect(out).toContain('/blog');
+    expect(auditsLinkingTo(db, dead)).toMatchObject({ latest: [{ auditId, domain: '127.0.0.1' }], older: null });
+  });
+
+  it('can be asked of one site by name', async () => {
+    expect(JSON.parse((await cli(dead, { audit: '127.0.0.1', format: 'json' })).out)).toMatchObject({ auditId, counts: { links: 1, pages: 1 } });
+  });
+
+  it('names --audit when nothing stored links to it, and the older audit that did', async () => {
+    const never = await cli('https://nobody.invalid/x', {});
+    expect(never.code).toBe(2);
+    expect(never.err).toContain('none that links to it');
+    expect(never.err).toContain('--audit example.com');
+    const newer = saveLinkedAudit(db, `${at}/`);
+    db.getDb().prepare("UPDATE audits SET started_at = '2099-01-01T00:00:00.000Z' WHERE audit_id = ?").run(newer);
+    const before = await cli(dead, {});
+    expect(before.code).toBe(2);
+    expect(before.err).toContain(`--audit ${auditId}`);
+    db.deleteAudit(newer);
   });
 });

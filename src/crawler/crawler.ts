@@ -1,5 +1,5 @@
 import * as cheerio from 'cheerio';
-import { fetchPage as defaultFetchPage, createAuditContext, redirectFailureError, type FetchPageOptions, type FetchResult } from './fetcher.js';
+import { fetchPage as defaultFetchPage, createAuditContext, redirectFailureError, startPageProblem, type FetchPageOptions, type FetchResult } from './fetcher.js';
 import { AuditError, rethrowIfAborted, throwIfAborted, waitUnlessAborted } from '../errors.js';
 import type { AssetInfo, AuditContext, CoreWebVitals, DiscoverySource, InboundEdge, RenderDiagnostics, ResourceLedger, SiteContext, SitePageInfo, UrlObservation } from '../types.js';
 import { summarizeSchemaNodes } from '../rules/schema/utils.js';
@@ -1573,6 +1573,13 @@ export class Crawler {
           throw new AuditError('rate-limited', rateLimitedMessage(host, fetchResult.statusCode, state.lastRetryAfterS));
         }
         return;
+      }
+
+      // A crawl that starts at an error page, or at something that is not a
+      // page, has no site to judge: it ends as a single-page audit does
+      if (isEntry) {
+        const problem = startPageProblem(url, fetchResult);
+        if (problem) throw problem;
       }
 
       if (fetchResult.statusCode >= 500) this.noteFailure(host);

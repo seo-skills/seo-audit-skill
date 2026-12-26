@@ -20,7 +20,7 @@ import { categories as categoryDefinitions, getCategoryById } from '../categorie
 import { AuditAbortedError, AuditError, classifyError, refuseCredentialedUrl, type AuditErrorCode } from '../errors.js';
 import { saveAuditToDatabase, stripUserinfo, type SaveAuditOptions, type SavedAudit } from '../storage/save-audit.js';
 import type { AuditWriter } from '../storage/audit-writer.js';
-import { openInterrupted, resumeCommand, type InterruptedCrawl, type RunJournal } from '../storage/run-journal.js';
+import { canContinue, openInterrupted, resumeCommand, type InterruptedCrawl, type RunJournal } from '../storage/run-journal.js';
 import { storeCrawl } from '../storage/stored-crawl.js';
 import { getAuditsDatabase } from '../storage/audits-db/index.js';
 import { auditorOptionsOf, runSettingsOf, type RunSettings } from '../config/run-settings.js';
@@ -936,8 +936,8 @@ export class AuditSession {
       return outcome;
     } catch (error) {
       // The pages scored so far stay as an interrupted audit; clients are told which
-      const auditId = writer?.interrupt((journal?.pages ?? 0) > 0) ?? null;
-      const resumable = auditId !== null && journal !== null && journal.pages > 0;
+      const auditId = writer?.interrupt(canContinue(journal, error)) ?? null;
+      const resumable = auditId !== null && canContinue(journal, error);
       if (auditId === null && !resumed) journal?.remove();
       else journal?.close();
       const finishedAt = this.now().toISOString();

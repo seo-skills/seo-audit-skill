@@ -10,6 +10,7 @@
 import type { AuditResult, CategoryResult, RuleResult, RuleTally } from './types.js';
 import type { RuleSummary } from './dashboard/contract.js';
 import { isNotMeasured } from './rules/define-rule.js';
+import { ERROR_PAGE_RULES } from './error-pages.js';
 
 /** The page a result is about */
 export function pageUrlOf(result: Pick<RuleResult, 'details'>, fallback = ''): string {
@@ -154,10 +155,12 @@ export function passedPages(result: Pick<AuditResult, 'categoryResults' | 'cover
     }
   }
   const scored = (result.coverage?.pages ?? []).filter((page) => (rulesOn.get(page) ?? 0) > 1);
+  const errors = new Set(result.coverage?.errorPages);
   return (rule) => {
     if (rule.passed === 0) return [];
     const elsewhere = listed.get(rule.ruleId);
-    const pages = elsewhere ? scored.filter((page) => !elsewhere.has(page)) : scored;
+    const readsErrors = ERROR_PAGE_RULES.has(rule.ruleId);
+    const pages = scored.filter((page) => !elsewhere?.has(page) && (readsErrors || !errors.has(page)));
     if (pages.length === rule.passed) return pages;
     return rule.passSample?.pageUrl ? [rule.passSample.pageUrl] : [];
   };

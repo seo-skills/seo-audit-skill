@@ -25,6 +25,7 @@ import type { FetchResult } from '../crawler/fetcher.js';
 import type { PageRenderResult } from '../crawler/crawler.js';
 import { stripUserinfo } from '../crawler/url-filter.js';
 import type { PageAnswers } from '../page-answers.js';
+import { AuditError, type AuditErrorCode } from '../errors.js';
 import type { AuditsDatabase } from './audits-db/index.js';
 
 /** How long an interrupted crawl can be continued */
@@ -234,6 +235,19 @@ export class RunJournal implements PageAnswers {
     this.close();
     removeFile(this.file);
   }
+}
+
+/** Failures of the start page itself: asked again, it would end the run again */
+const START_PAGE_FAILURES: ReadonlySet<string> = new Set<AuditErrorCode>(['http-error', 'non-html', 'redirect-loop', 'too-many-redirects']);
+
+/**
+ * Whether a run that `error` ended can go on from the answers its journal
+ * kept. A start page with nothing to audit is an answer too: kept as an
+ * interrupted crawl, every `--resume` would read it back and fail on it.
+ */
+export function canContinue(journal: RunJournal | null | undefined, error: unknown): boolean {
+  if (error instanceof AuditError && START_PAGE_FAILURES.has(error.code)) return false;
+  return (journal?.pages ?? 0) > 0;
 }
 
 /** An interrupted crawl with the journal to continue it from */

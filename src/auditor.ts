@@ -15,7 +15,7 @@ import { isRuleEnabled } from './rules/pattern-matcher.js';
 import { loadAllRules } from './rules/loader.js';
 import {
   fetchPage,
-  unauditableReason,
+  startPageProblem,
   createAuditContext,
   fetchPageWithPlaywright,
   closeBrowser,
@@ -27,6 +27,7 @@ import {
 } from './crawler/index.js';
 import { buildPageSnapshot } from './page-snapshot.js';
 import { SCORING_VERSION } from './scoring.js';
+import { ERROR_PAGE_RULES, isErrorPage } from './error-pages.js';
 import { applyScoreCaps, pageCaps, readPageFacts, siteCaps, type PageFacts } from './score-caps.js';
 import { AuditError, classifyError, refuseCredentialedUrl, rethrowIfAborted, throwIfAborted, waitUnlessAborted } from './errors.js';
 import { finalUrlOf, redactUserinfo, redactUserinfoDeep, stripUserinfo, type UrlFilterOptions } from './crawler/url-filter.js';
@@ -940,35 +941,9 @@ export class Auditor {
       });
     }
 
-    // Refuse to score something that is not an auditable page. Most rules pass
-    // when the thing they check is absent, so an empty body used to score
-    // 84/100 and a JSON response 83 — confidently wrong is worse than an error.
-    const unauditable = unauditableReason(
-      url,
-      fetchResult.headers['content-type'] ?? null,
-      fetchResult.html
-    );
-    if (unauditable) {
-      throw new AuditError('non-html', unauditable);
-    }
-
-    // Same reasoning one step earlier: a 404 is not a page to score. It was
-    // fetched, parsed and audited like any other document, so a typo'd URL came
-    // back with a confident 87/100 for a page that does not exist — and most
-    // rules pass when the thing they check is absent, so the score reads
-    // healthy rather than obviously wrong.
-    //
-    // Reported with the final URL after redirects, because a 301 to a 404 is
-    // the case where the address the user typed is not the address that failed.
-    if (fetchResult.statusCode >= 400) {
-      const chain = fetchResult.redirectChain;
-      const finalUrl = chain && chain.length > 0 ? chain[chain.length - 1].url : url;
-      const via = finalUrl !== url ? ` (redirected to ${finalUrl})` : '';
-      throw new AuditError(
-        'http-error',
-        `The page returned HTTP ${fetchResult.statusCode}${via}.`
-      );
-    }
+    // Refuse to score something that is not an auditable page
+    const problem = startPageProblem(url, fetchResult);
+    if (problem) throw problem;
 
     // Get Core Web Vitals and rendered DOM if enabled
     let render: PlaywrightFetchResult | undefined;
@@ -1799,6 +1774,8 @@ export class Auditor {
       const enabled = getRulesByCategory(category.id).filter((rule) =>
         isRuleEnabled(rule.id, this.options.enableRules, this.options.disableRules)
       );
+      // An answer that is an error is judged as one, not as a page of content
+      const isError = isErrorPage(context);
 
       // A category with every rule filtered out is not a category that scored
       // zero. calculateCategoryScore([]) returns 0, so keeping it would drag
@@ -1816,13 +1793,14 @@ export class Auditor {
       if (!runs) continue;
 
       const rules = enabled.filter((rule) => {
+        if (isError && !ERROR_PAGE_RULES.has(rule.id)) return false;
         if (phase.kind === 'all') return true;
         if (phase.kind === 'site') return phase.left.has(rule.id);
         if (!SITE_RULES.has(rule.id)) return true;
         phase.left.add(rule.id);
         return false;
       });
-      if (rules.length === 0 && phase.kind === 'site') continue;
+      if (rules.length === 0 && (isError || phase.kind === 'site')) continue;
 
       // A category's rules run together: they read the context and never
       // write it, and their requests share the run's limits. Results keep
@@ -2103,15 +2081,15 @@ function sitemapCoverage(
  * ahead as if there were none, and the robots checks are not measured
  */
 /** How many measured URLs were redirected to a page, and how many answered with an error; absent when none */
-function answerCounts(pages: CrawledPage[]): Pick<AuditCoverage, 'redirected' | 'errorResponses'> {
+function answerCounts(pages: CrawledPage[]): Pick<AuditCoverage, 'redirected' | 'errorResponses' | 'errorPages'> {
   let redirected = 0;
-  let errorResponses = 0;
-  for (const { error, redirectLoop, context } of pages) {
+  const errorPages: string[] = [];
+  for (const { url, error, redirectLoop, context } of pages) {
     if (error || redirectLoop) continue;
-    if (context.statusCode >= 400) errorResponses++;
+    if (isErrorPage(context)) errorPages.push(stripUserinfo(url));
     else if ((context.redirectChain?.length ?? 0) > 1) redirected++;
   }
-  return { ...(redirected > 0 && { redirected }), ...(errorResponses > 0 && { errorResponses }) };
+  return { ...(redirected > 0 && { redirected }), ...(errorPages.length > 0 && { errorResponses: errorPages.length, errorPages }) };
 }
 
 function robotsCoverage(robots: RobotsSnapshot | undefined): Pick<AuditCoverage, 'robotsTxtProblem'> {

@@ -190,7 +190,7 @@ One row per URL a run requested, in crawl order. `id` is the page's identity wit
 | `skipped` | Nothing to render: no answer, a redirect loop, another site. |
 | NULL | Not stored. |
 
-A URL with no row was not requested. That is not a clean page and not a fixed one: "crawled and clean" is a row with `state = 'audited'`, a 2xx `status_code` and `fail_count + warn_count = 0`. `getRulePageChanges()` counts an issue as fixed only when its page is still such an answer; one whose URL is gone, unreachable or now a 404 goes to `onGonePages`.
+A URL with no row was not requested. That is not a clean page and not a fixed one: "crawled and clean" is a row with `state = 'audited'`, a 2xx `status_code` and `fail_count + warn_count = 0`. `getRulePageChanges()` counts an issue as fixed only when its page is still such an answer; one whose URL is gone, unreachable or now a 404 goes to `onGonePages`. An error page works the other way round: when `/x` answered 404 and is a page now, what was found on the 404 goes to `unclear`, except the findings about the answer itself (`src/error-pages.ts`), which are fixed.
 
 NULL in any of these columns means not stored or not known, never "empty". A row of an interrupted crawl has NULL for what only the finished crawl knows (`inlinks`, `outlinks`, `in_sitemap`).
 

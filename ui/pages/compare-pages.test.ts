@@ -55,7 +55,7 @@ describe('a changed page in the list', () => {
 
 const rule = (over: Partial<RuleIssueChange>): RuleIssueChange => ({
   ruleId: 'core-x', ruleName: 'X', categoryId: 'core', advisory: false, before: 0, after: 0, change: 0, appeared: 0, onNewPages: 0, onBrokenPages: 0, resolved: 0,
-  onGonePages: 0, onUnseenPages: 0, notMeasuredNow: 0, newlyMeasured: 0, stayed: 0, worse: 0, lighter: 0, whyNotMeasured: null, ...over,
+  onGonePages: 0, onErrorPages: 0, onUnseenPages: 0, notMeasuredNow: 0, newlyMeasured: 0, stayed: 0, worse: 0, lighter: 0, whyNotMeasured: null, ...over,
 });
 const issues = (...rules: RuleIssueChange[]) => draw(createElement(IssueChanges, { changes: { issues: rules } as CrawlChanges }));
 

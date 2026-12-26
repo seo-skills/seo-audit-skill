@@ -28,7 +28,7 @@ import { AuditAbortedError, classifyError, writeFailure } from '../errors.js';
 import { setUserAgent } from '../crawler/user-agent.js';
 import { stripUserinfo } from '../crawler/url-filter.js';
 import { countedChecks } from '../crawler/crawler.js';
-import { saveReport, createReport, saveAuditToDatabase, storeCrawl, getAuditsDbPath, getAuditsDatabase, findInterrupted, resumeCommand, htmlPolicy, type AuditWriter, type RunJournal } from '../storage/index.js';
+import { saveReport, createReport, saveAuditToDatabase, storeCrawl, getAuditsDbPath, getAuditsDatabase, findInterrupted, canContinue, resumeCommand, htmlPolicy, type AuditWriter, type RunJournal } from '../storage/index.js';
 import { resolvePersistence, SAVE_DEPRECATION_NOTICE } from './persistence.js';
 import { assertRunnableConfig, configFileWarnings } from './run-config.js';
 import { applyRuleOverrides } from '../rules/overrides.js';
@@ -789,10 +789,10 @@ export async function runAudit(url: string, options: AuditOptions): Promise<void
     }
   } catch (error) {
     progress.stop();
-    const kept = writer?.interrupt((journal?.pages ?? 0) > 0);
+    const kept = writer?.interrupt(canContinue(journal, error));
     if (kept) {
       console.error(chalk.yellow(`The pages scored so far are stored as an interrupted audit: seomator report ${kept}`));
-      if (journal) console.error(chalk.yellow(`Continue it with: ${resumeCommand(shownUrl)}`));
+      if (canContinue(journal, error)) console.error(chalk.yellow(`Continue it with: ${resumeCommand(shownUrl)}`));
     } else if (!resumed) {
       journal?.remove();
     }

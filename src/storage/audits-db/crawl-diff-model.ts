@@ -47,6 +47,7 @@ export const ISSUE_CHANGES = [
   { change: 'broken-page', label: 'On a page that broke' },
   { change: 'resolved', label: 'Resolved' },
   { change: 'gone', label: 'Page is gone' },
+  { change: 'was-error', label: 'On an error page or redirect before' },
   { change: 'not-seen', label: 'Page not crawled this time' },
   { change: 'not-measured-now', label: 'Not measured this time' },
   { change: 'measured-now', label: 'Not measured before' },
@@ -61,7 +62,7 @@ export type IssueChange = (typeof ISSUE_CHANGES)[number]['change'];
  *
  * Two sums always hold, so no page is unaccounted for:
  * `after = stayed + appeared + onNewPages + onBrokenPages + newlyMeasured` and
- * `before = stayed + resolved + onGonePages + onUnseenPages + notMeasuredNow`.
+ * `before = stayed + resolved + onGonePages + onErrorPages + onUnseenPages + notMeasuredNow`.
  */
 export interface RuleIssueChange {
   ruleId: string;
@@ -87,6 +88,12 @@ export interface RuleIssueChange {
   resolved: number;
   /** Had it, and now answers with an error or redirects elsewhere */
   onGonePages: number;
+  /**
+   * Had it when the URL answered with an error or redirected elsewhere: it was
+   * read from that answer, not from the page there now, so nothing was fixed.
+   * An error page that works again resolves its status, never a missing title.
+   */
+  onErrorPages: number;
   /** Had it, and was not requested or did not answer this time */
   onUnseenPages: number;
   /** Had it, on a page of both crawls where the check took no reading this time */

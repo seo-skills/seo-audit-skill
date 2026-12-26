@@ -42,7 +42,7 @@ export function IssueChanges({ changes }: { changes: CrawlChanges }) {
                 <th scope="col" className="num" title="On a page of both audits, only now">Appeared</th>
                 <th scope="col" className="num" title="On a URL the earlier audit did not have, or a page that now answers with an error or redirects">On new or broken</th>
                 <th scope="col" className="num" title="A page of both audits that had it and now passes">Resolved</th>
-                <th scope="col" className="num" title="Had it, and is no longer a page or was not crawled this time">Gone or not crawled</th>
+                <th scope="col" className="num" title="Had it, and is no longer a page or was not crawled this time; or had it only as an error page or redirect, and is a page now. None of these is a fix">Gone or not crawled</th>
                 <th scope="col" className="num" title="The check took no reading in one of the audits">Not measured</th>
               </tr>
             </thead>
@@ -79,7 +79,7 @@ export function IssueChanges({ changes }: { changes: CrawlChanges }) {
                   <Figure value={rule.appeared} color="var(--color-fail)" />
                   <Figure value={rule.onNewPages + rule.onBrokenPages} color="var(--color-fail)" />
                   <Figure value={rule.resolved} color="var(--color-pass)" />
-                  <Figure value={rule.onGonePages + rule.onUnseenPages} />
+                  <Figure value={rule.onGonePages + rule.onErrorPages + rule.onUnseenPages} />
                   <Figure value={rule.notMeasuredNow + rule.newlyMeasured} />
                 </tr>
               ))}

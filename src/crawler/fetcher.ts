@@ -128,6 +128,29 @@ export function unauditableReason(
   return null;
 }
 
+/**
+ * Why a run cannot start from this answer, or null when it can.
+ *
+ * Most rules pass when the thing they check is absent, so an error page or an
+ * empty body scored as a page reads healthy: a site answering 500 to every
+ * request came out at 89/100 and passed `--fail-under`. The status is named
+ * first, whatever the error's body holds, with where the start URL was
+ * redirected: after a 301 to a 404 the address that failed is not the one the
+ * user typed.
+ */
+export function startPageProblem(
+  url: string,
+  answer: Pick<FetchResult, 'statusCode' | 'headers' | 'html' | 'redirectChain' | 'finalUrl'>
+): AuditError | null {
+  if (answer.statusCode >= 400) {
+    const finalUrl = answer.finalUrl ?? answer.redirectChain?.at(-1)?.url ?? url;
+    const via = finalUrl !== url ? ` (redirected to ${finalUrl})` : '';
+    return new AuditError('http-error', `The page returned HTTP ${answer.statusCode}${via}.`);
+  }
+  const unauditable = unauditableReason(url, answer.headers['content-type'] ?? null, answer.html);
+  return unauditable ? new AuditError('non-html', unauditable) : null;
+}
+
 /** Hop limit when following redirects by hand, matching browser behaviour. */
 export const MAX_TRACKED_REDIRECTS = 20;
 

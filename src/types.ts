@@ -1321,7 +1321,8 @@ export interface PageSnapshot {
  * numbers measured on each page, passing or not. `--include-passed` lists the
  * passing checks again. `extras.crawl.phases` gained
  * `pageRules`, the time the per-page rules took while the crawl ran, and
- * `imageChecks`. `coverage.redirected`, `coverage.errorResponses` and
+ * `imageChecks`. `coverage.redirected`, `coverage.errorResponses`,
+ * `coverage.errorPages` and
  * `coverage.pageLimit` say what a crawl spent its `max_pages` on and what it
  * left out. `coverage.sitemapPages`, `coverage.hosts`, `coverage.outOfScope`
  * and `coverage.outOfScopeHosts` say how many pages came from the sitemap
@@ -1423,6 +1424,11 @@ export interface AuditCoverage {
    */
   redirected?: number;
   errorResponses?: number;
+  /**
+   * The URLs `errorResponses` counts, in crawl order. Only the rules that
+   * read the answer itself ran on them (`src/error-pages.ts`).
+   */
+  errorPages?: string[];
   /**
    * Set when the crawl stopped because it had requested `max_pages` URLs:
    * that limit, and how many URLs it had found by then and never requested.

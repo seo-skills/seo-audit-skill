@@ -865,7 +865,7 @@ and `notices` is `[{ code, material, message }]`.
 `compare/changes`: `pageFacts` (false when an audit has no page data stored),
 `pages: { before, after, both, changed, kinds }`, `issues` and `site`. Each issue
 is a rule with `before` and `after` (pages affected), `appeared`, `onNewPages`,
-`onBrokenPages`, `resolved`, `onGonePages`, `onUnseenPages`, `notMeasuredNow`,
+`onBrokenPages`, `resolved`, `onGonePages`, `onErrorPages`, `onUnseenPages`, `notMeasuredNow`,
 `newlyMeasured`, `stayed`, `worse` and `lighter`. `site.robots` has the diff as
 `lines`; `site.sitemap` has `added` and `removed`, each `{ total, urls }`.
 
@@ -873,7 +873,7 @@ is a rule with `before` and `after` (pages affected), `appeared`, `onNewPages`,
 `statusAfter`, `facts` and `metrics` (what changed, with `before` and `after`)
 and `issues` (`[{ ruleId, change, before, after }]`). A `kind` is one of `gone`, `not-seen`, `new`, `status`, `redirect`, `indexability`, `canonical`, `title`, `description`, `h1`, `sitemap`, `words`, `content`, `vitals`, `numbers`, `issues-appeared`, `issues-resolved`, `issues-severity`.
 `issue`, with `rule`, is one of `appeared`, `new-page`, `broken-page`,
-`resolved`, `gone`, `not-seen`, `not-measured-now`, `measured-now`, `worse`,
+`resolved`, `gone`, `was-error`, `not-seen`, `not-measured-now`, `measured-now`, `worse`,
 `lighter`, `stayed`.
 
 ### Page list

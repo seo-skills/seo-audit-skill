@@ -33,14 +33,14 @@ export function printIssues(changes: CrawlChanges): void {
       cell(rule.appeared, chalk.red),
       cell(rule.onNewPages + rule.onBrokenPages, chalk.red),
       cell(rule.resolved, chalk.green),
-      cell(rule.onGonePages + rule.onUnseenPages),
+      cell(rule.onGonePages + rule.onErrorPages + rule.onUnseenPages),
       cell(rule.notMeasuredNow + rule.newlyMeasured),
     ]);
   }
   if (moved.length > 0) console.log(table.toString());
   if (moved.length > LISTED_ISSUES) console.log(chalk.dim(`  …and ${moved.length - LISTED_ISSUES} more: --json lists them all`));
   if (carried > 0) console.log(chalk.dim(`  ${moved.length > 0 ? '…and ' : ''}${plural(carried, 'rule')} moved only because pages with the issue are new, gone or not crawled this time`));
-  console.log(chalk.dim('  * New/broken: a new URL, or a page that now answers with an error or redirects. Gone/not crawled: not fixes.'));
+  console.log(chalk.dim('  * New/broken: a new URL, or a page that now answers with an error or redirects. Gone/not crawled: not fixes, and neither is an issue read from an error page that works now.'));
   console.log();
 }
 

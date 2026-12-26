@@ -7,8 +7,10 @@
  * neither audit is loaded into memory, and a list can then be filtered and
  * paged without reading either audit again. `audits.db` itself is not written.
  *
- * Two rules everything here keeps:
+ * Three rules everything here keeps:
  * - a page that is gone, was not requested or gave no answer is never a fix;
+ * - a finding read from an error page, or from the page a URL redirected to,
+ *   is about that answer: it is not fixed by the page that is there now;
  * - a value that was not measured or not stored is never a change, and never
  *   "unchanged" either.
  *
@@ -40,6 +42,7 @@ import {
   type RuleIssueChange,
 } from './crawl-diff-model.js';
 import { hasRuleCounts } from './page-store.js';
+import { ERROR_PAGE_RULES } from '../../error-pages.js';
 import { PAGE_METRICS } from '../../page-metrics.js';
 import { METRICS, getPageFindings, getPageMetrics, getPagesById, type StoredPageRow } from './pages.js';
 
@@ -217,6 +220,7 @@ function pagesSql({ counted }: AuditRef): string {
 const SCORED = (p: string) => `${p}.state IN ('audited', 'redirect-loop')`;
 /** Answered, and stored as the crawl saw it rather than by its URL alone */
 const KNOWN = (p: string) => `(${p}.state = 'audited' AND ${p}.status_code IS NOT NULL)`;
+const ERRORED = (p: string) => `(${p}.state = 'audited' AND COALESCE(${p}.status_code, 0) >= 400)`;
 const ANSWERED = (p: string) => `${p}.state NOT IN ('error', 'rate-limited')`;
 /** `isItself()` above, for a page that may be missing from the other crawl */
 const ITSELF = (p: string, other: string) =>
@@ -232,22 +236,22 @@ function build(db: Database.Database, t: string, now: AuditRef, was: AuditRef): 
     now_status INTEGER, was_status INTEGER,
     now_there INTEGER NOT NULL, now_answered INTEGER NOT NULL, now_scored INTEGER NOT NULL, now_self INTEGER NOT NULL,
     was_there INTEGER NOT NULL, was_scored INTEGER NOT NULL, was_self INTEGER NOT NULL,
-    now_audited INTEGER NOT NULL, was_audited INTEGER NOT NULL,
+    now_audited INTEGER NOT NULL, was_audited INTEGER NOT NULL, now_error INTEGER NOT NULL, was_error INTEGER NOT NULL,
     kinds INTEGER NOT NULL DEFAULT 0
   )`);
-  const columns = `url, now_id, was_id, now_status, was_status, now_there, now_answered, now_scored, now_self, was_there, was_scored, was_self, now_audited, was_audited`;
+  const columns = `url, now_id, was_id, now_status, was_status, now_there, now_answered, now_scored, now_self, was_there, was_scored, was_self, now_audited, was_audited, now_error, was_error`;
   run(
     `INSERT INTO ${t}_pages (${columns})
      WITH n AS MATERIALIZED (${pagesSql(now)}), w AS MATERIALIZED (${pagesSql(was)})
      SELECT * FROM (
        SELECT n.url, n.id, w.id, n.first_status, w.first_status, 1, ${ANSWERED('n')}, ${SCORED('n')}, ${ITSELF('n', 'w')},
          w.url IS NOT NULL, COALESCE(${SCORED('w')}, 0), COALESCE(${ITSELF('w', 'n')}, 0),
-         ${KNOWN('n')}, COALESCE(${KNOWN('w')}, 0)
+         ${KNOWN('n')}, COALESCE(${KNOWN('w')}, 0), ${ERRORED('n')}, COALESCE(${ERRORED('w')}, 0)
        FROM n LEFT JOIN w ON w.url = n.url ORDER BY n.position
      )
      UNION ALL
      SELECT * FROM (
-       SELECT w.url, NULL, w.id, NULL, w.first_status, 0, 0, 0, 0, 1, ${SCORED('w')}, ${ITSELF('w', 'n')}, 0, ${KNOWN('w')}
+       SELECT w.url, NULL, w.id, NULL, w.first_status, 0, 0, 0, 0, 1, ${SCORED('w')}, ${ITSELF('w', 'n')}, 0, ${KNOWN('w')}, 0, ${ERRORED('w')}
        FROM w LEFT JOIN n ON n.url = w.url WHERE n.url IS NULL ORDER BY w.position
      )`,
     now.id,
@@ -260,7 +264,7 @@ function build(db: Database.Database, t: string, now: AuditRef, was: AuditRef): 
   // that, silence is "not measured", never a pass.
   run(`CREATE TEMP TABLE ${t}_rules (
     n INTEGER PRIMARY KEY, rule_id TEXT NOT NULL UNIQUE, name TEXT NOT NULL, category TEXT NOT NULL, advisory INTEGER NOT NULL,
-    now_ref INTEGER, was_ref INTEGER, now_quiet INTEGER NOT NULL DEFAULT 0, was_quiet INTEGER NOT NULL DEFAULT 0
+    on_errors INTEGER NOT NULL DEFAULT 0, now_ref INTEGER, was_ref INTEGER, now_quiet INTEGER NOT NULL DEFAULT 0, was_quiet INTEGER NOT NULL DEFAULT 0
   )`);
   const rulesSql = ({ counted }: AuditRef) =>
     counted
@@ -273,6 +277,8 @@ function build(db: Database.Database, t: string, now: AuditRef, was: AuditRef): 
       audit.id
     );
   }
+
+  run(`UPDATE ${t}_rules SET on_errors = 1 WHERE rule_id IN (SELECT value FROM json_each(?))`, JSON.stringify([...ERROR_PAGE_RULES]));
 
   // A page's result for each rule that did not pass it: 0 not measured, 1 warned, 2 failed
   for (const [side, audit] of [['now', now], ['was', was]] as const) {
@@ -289,11 +295,18 @@ function build(db: Database.Database, t: string, now: AuditRef, was: AuditRef): 
          GROUP BY r.n, a.pid`
       );
       run(`DROP TABLE ${t}_at`);
+      // Error pages answer to the rules in `error-pages.ts` alone. An audit from
+      // before that has findings of other rules on them, and counts them for all
+      const errorsRead = db
+        .prepare(`SELECT EXISTS (SELECT 1 FROM ${t}_${side} o JOIN ${t}_rules r ON r.n = o.n JOIN ${t}_pages p ON p.pid = o.pid WHERE p.${side}_error AND NOT r.on_errors)`)
+        .pluck()
+        .get() as number;
+      const ran = `p.${side}_audited AND (${errorsRead} OR NOT p.${side}_error OR ${t}_rules.on_errors)`;
       run(
         `UPDATE ${t}_rules SET ${side}_quiet = 1 WHERE EXISTS (
            SELECT 1 FROM audit_rules r WHERE r.id = ${side}_ref AND r.pass_pages + (
-               SELECT COUNT(*) FROM ${t}_${side} o JOIN ${t}_pages p ON p.pid = o.pid WHERE o.n = ${t}_rules.n AND p.${side}_audited
-             ) >= (SELECT COUNT(*) FROM ${t}_pages WHERE ${side}_audited)
+               SELECT COUNT(*) FROM ${t}_${side} o JOIN ${t}_pages p ON p.pid = o.pid WHERE o.n = ${t}_rules.n AND ${ran}
+             ) >= (SELECT COUNT(*) FROM ${t}_pages p WHERE ${ran})
          )`
       );
     } else {
@@ -333,6 +346,7 @@ function build(db: Database.Database, t: string, now: AuditRef, was: AuditRef): 
          ELSE CASE
            WHEN NOT p.now_there OR NOT p.now_answered THEN 'not-seen'
            WHEN NOT p.now_scored OR (p.was_self AND NOT p.now_self) THEN 'gone'
+           WHEN NOT p.was_self AND NOT r.on_errors THEN 'was-error'
            WHEN i.now = 0 OR NOT r.now_quiet THEN 'not-measured-now'
            ELSE 'resolved' END
        END,
@@ -478,7 +492,7 @@ export class CrawlDiff {
       .prepare(
         `SELECT r.rule_id AS ruleId, r.name AS ruleName, r.category AS categoryId, r.advisory, r.now_ref, r.n,
            SUM(i.was > 0) AS before, SUM(i.now > 0) AS after,
-           ${sum('appeared', 'appeared')}, ${sum('new-page', 'onNewPages')}, ${sum('broken-page', 'onBrokenPages')}, ${sum('resolved', 'resolved')}, ${sum('gone', 'onGonePages')},
+           ${sum('appeared', 'appeared')}, ${sum('new-page', 'onNewPages')}, ${sum('broken-page', 'onBrokenPages')}, ${sum('resolved', 'resolved')}, ${sum('gone', 'onGonePages')}, ${sum('was-error', 'onErrorPages')},
            ${sum('not-seen', 'onUnseenPages')}, ${sum('not-measured-now', 'notMeasuredNow')}, ${sum('measured-now', 'newlyMeasured')},
            SUM(i.change IN ('stayed', 'worse', 'lighter')) AS stayed, ${sum('worse', 'worse')}, ${sum('lighter', 'lighter')}
          FROM ${this.tables}_issues i JOIN ${this.tables}_rules r ON r.n = i.n
@@ -720,7 +734,7 @@ export interface RulePageChange {
    * requested, no answer, or an answer other than a 2xx. Not fixed.
    */
   onGonePages: number;
-  /** Affected in one audit and not measured in the other: neither new nor fixed */
+  /** Affected in one audit and not measured in the other, or read from an error page then: neither new nor fixed */
   unclear: number;
 }
 
@@ -737,7 +751,7 @@ export function getRulePageChanges(db: Database.Database, currentAuditId: number
       stayed: rule.stayed,
       onNewPages: rule.onNewPages,
       onGonePages: rule.onGonePages + rule.onUnseenPages,
-      unclear: rule.notMeasuredNow + rule.newlyMeasured,
+      unclear: rule.onErrorPages + rule.notMeasuredNow + rule.newlyMeasured,
     }))
     .sort((a, b) => a.ruleId.localeCompare(b.ruleId));
 }

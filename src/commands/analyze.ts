@@ -20,7 +20,7 @@ import { resolvePersistence, SAVE_DEPRECATION_NOTICE } from './persistence.js';
 import { ProgressReporter, renderTerminalReport, outputJsonReport } from '../reporters/index.js';
 import { buildAuditResult } from '../scoring.js';
 import { loadAllRules } from '../rules/loader.js';
-import { createAuditContext, type CrawledPage } from '../crawler/index.js';
+import { createAuditContext, startPageProblem, type CrawledPage } from '../crawler/index.js';
 import type { AuditContext } from '../types.js';
 import { emitCommandError } from './machine-error.js';
 import { SCORING_VERSION } from '../scoring.js';
@@ -268,6 +268,12 @@ export async function runAnalyze(crawlId: string | undefined, options: AnalyzeOp
         });
       }
     }
+
+    // A crawl an earlier version stored may start at an error page: it is
+    // refused as `audit` refuses one, never scored
+    const first = pages[0];
+    const problem = first && !first.error ? startPageProblem(first.url, first.context) : null;
+    if (problem) throw problem;
 
     // Score every stored page, not just the first
     const categoryResults = await auditor.auditPages(pages);

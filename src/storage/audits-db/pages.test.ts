@@ -201,7 +201,9 @@ describe('what changed between two audits', () => {
       // The site's 404 page has a title, so the rule passes there
       { 'core-title-present': ['fixed', 'now404', 'was404'].map((p) => outcome(p, 'pass')) }
     );
-    expect(db.getRulePageChanges(second.id, first.id)).toMatchObject([{ affected: 0, previouslyAffected: 6, fixed: 2, onGonePages: 4 }]);
+    expect(db.getRulePageChanges(second.id, first.id)).toMatchObject([{ affected: 0, previouslyAffected: 6, fixed: 1, onGonePages: 4, unclear: 1 }]);
+    // A 404 that is a page now never had a title of its own to fix
+    expect(db.crawlDiff(second.id, first.id).issues()).toMatchObject([{ resolved: 1, onErrorPages: 1 }]);
     expect(db.getPageByUrl(second.id, `${SITE}notasked`)).toBeNull();
     expect(db.getPageByUrl(second.id, `${SITE}nowdead`)).toMatchObject({ state: 'error', statusCode: null });
   });

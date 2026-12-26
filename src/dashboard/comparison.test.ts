@@ -167,13 +167,14 @@ describe('a site crawled before and after known edits', () => {
 
   it('calls nothing fixed on a page that went away', () => {
     const { issues } = compareChanges(getAuditsDatabase(), after, first)!;
-    // The page without a description was not crawled again, and another one broke
+    // The page without a description was not crawled again. Another one broke:
+    // its 404 has no description either, and that is not said of an error page
     expect(issues.find((rule) => rule.ruleId === 'core-description-present')).toMatchObject({
-      before: 1, after: 1, resolved: 0, onUnseenPages: 1, appeared: 0, onBrokenPages: 1,
+      before: 1, after: 0, resolved: 0, onUnseenPages: 1, appeared: 0, onBrokenPages: 0,
     });
     for (const rule of issues) {
       expect(rule.after, rule.ruleId).toBe(rule.stayed + rule.appeared + rule.onNewPages + rule.onBrokenPages + rule.newlyMeasured);
-      expect(rule.before, rule.ruleId).toBe(rule.stayed + rule.resolved + rule.onGonePages + rule.onUnseenPages + rule.notMeasuredNow);
+      expect(rule.before, rule.ruleId).toBe(rule.stayed + rule.resolved + rule.onGonePages + rule.onErrorPages + rule.onUnseenPages + rule.notMeasuredNow);
     }
     const { pages } = compareChangedPages(getAuditsDatabase(), after, first, { kinds: ['gone', 'not-seen'], limit: -1 })!;
     expect(pages.map(path).sort()).toEqual(['dropped', 'gone404', 'redirect']);
@@ -213,7 +214,7 @@ describe('one answer on every surface', () => {
     expect(kind.pages.pages.map(path)).toEqual(['title', 'canonical']);
     expect(kind.pages).toEqual((await get(`/api/audits/${after}/compare/pages?against=${first}&kind=title,canonical`)).body);
     const rule = await cliJson({ rule: 'core-description-present' });
-    expect(rule.pages.pages.map(path).sort()).toEqual(['dropped', 'gone404']);
+    expect(rule.pages.pages.map(path).sort()).toEqual(['dropped']);
     expect(rule.pages).toEqual((await get(`/api/audits/${after}/compare/pages?rule=core-description-present`)).body);
     const page = await cliJson({ page: `${base}canonical` });
     expect(page.page).toEqual((await get(`/api/audits/${after}/compare/page?url=${encodeURIComponent(`${base}canonical`)}`)).body);

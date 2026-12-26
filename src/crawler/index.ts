@@ -4,6 +4,7 @@ export {
   fetchUrl,
   fetchUrlWithRedirects,
   requestSignal,
+  startPageProblem,
   unauditableReason,
   createAuditContext,
   type FetchResult,

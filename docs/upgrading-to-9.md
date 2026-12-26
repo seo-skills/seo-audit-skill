@@ -489,12 +489,12 @@ Every export of 8.1.0 is still there. What behaves differently:
 
 ## Stored audits and crawls
 
-Opening an 8.1 `audits.db` with 9.0 adds tables, and three columns to `audits`. Old
+Opening an 8.1 `audits.db` with 9.0 adds tables, and four columns to `audits`. Old
 rows are not touched: audits stored by 8.x are listed, opened and compared as
 before.
 
-- **What 8.x audits do not have.** They kept no list of pages and no HTML, so
-  `seomator pages` says so and exits 2, `diff` and `db html` say no HTML was
+- **What 8.x audits do not have.** They kept no list of pages, no links and no HTML, so
+  `seomator pages` says so and exits 2, `seomator links` says so, `diff` and `db html` say no HTML was
   stored, and `compare` compares their issues only.
 - **New audits** keep each page's facts and numbers in `audit_pages`, counts per
   rule in `audit_rules`, and only what did not pass in `audit_findings` ([Storage

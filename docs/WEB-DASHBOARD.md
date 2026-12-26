@@ -513,6 +513,8 @@ id.
 | `GET` | `/api/audits/:id/pages/overview` | | `200` `{ audit, stored, notice, total, views, rules, fields }`: pages per view, the checks to filter by, the fields with values |
 | `GET` | `/api/audits/:id/pages.csv` | those of `/pages` except `limit` and `offset`; `delimiter`: `comma` (default), `semicolon` or `tab` | `200` file download, every matching page |
 | `GET` | `/api/audits/:id/page` | `url` (required) | `200` [one page](#one-page) |
+| `GET` | `/api/audits/:id/links` | `url` (required); `direction`: `in` (default) or `out`; `type`, `rel`, `scope`, `check`, `status`, `placement`, `search`, `self`, `sort`, `limit` (1 to 1000, default 100), `offset` | `200` [link list](#link-lists) |
+| `GET` | `/api/audits/:id/links/broken` | `check` (default `broken`), `scope`, `status`, `search`, `sort`, `sources` (0 to 100, default 10), `limit` (1 to 1000, default 100), `offset` | `200` [broken links](#link-lists) |
 | `GET` | `/api/audits/:id/html` | `url`: a page (optional); `document` | `200` `{ auditId, state, pages, renderedPages, rawBytes, storedBytes, removedReason, message }`; with `url` also `versions` |
 | `GET` | `/api/audits/:id/html/page` | `url` (required); `document`: `source` (default) or `rendered` | `200` `{ auditId, url, kind, html, hash, rawBytes, storedBytes }` |
 | `GET` | `/api/audits/:id/html/lines` | `url` (required); `view`; `document`; `search`; `from`; `count` (1 to 5000, default 1000) | `200` `{ auditId, url, kind, hash, rawBytes, storedBytes, view, total, from, lines }`, or `{ unavailable }` with the reason |
@@ -552,6 +554,9 @@ Route details:
   not-found` when there is none.
 - `GET /api/audits/:id/pages` and `pages.csv`: a filter, view, column or order
   that does not exist is `400 invalid-option`, with the closest names in `hint`.
+- `GET /api/audits/:id/links`: `404 not-found` for a URL the audit neither
+  requested nor found a link to. An audit without a link list answers `200` with
+  `"stored": false`.
 - `GET /api/audits/:id/html`: `state` is `stored`, `partial`, `removed` or
   `not-stored`; `message` says in a sentence what is missing and why. `versions`
   lists the audits that have the page, newest first, as `{ auditId, startedAt,
@@ -756,6 +761,44 @@ without case or accents. A page with no value for a field matches only `:empty`.
 checks are stored as a count per check, so `unknown` counts those that passed on
 some pages and did not run on others. `limit` is the check's own default; a limit
 set in `seomator.toml` is not read, but `past` follows what the check said.
+
+### Link lists
+
+`GET /api/audits/:id/links`, `seomator links --format json` and the desktop app's
+`db:list-links` run one query. `url` may be any URL the audit requested or found
+a link to, on another site too.
+
+```json
+{
+  "auditId": "2026-12-26-a1b2c3", "stored": true, "complete": true, "notice": null,
+  "url": "https://example.com/pricing", "crawled": true, "direction": "in", "total": 214,
+  "counts": { "links": 214, "pages": 120, "followed": 213, "nofollow": 1, "internal": 214, "external": 0, "broken": 0, "unverified": 0, "notChecked": 0, "redirected": 0, "self": 2 },
+  "rows": [{
+    "source": { "url": "https://example.com/", "status": 200, "redirectsTo": null },
+    "target": { "url": "https://example.com/pricing", "internal": true, "check": "ok", "status": 200, "redirectsTo": null, "reason": null, "page": "https://example.com/pricing" },
+    "anchor": "See prices", "type": "link", "nofollow": false, "sponsored": false, "ugc": false, "placement": "content"
+  }]
+}
+```
+
+- `total` counts the links that match the filters, `counts` all of them. A page's
+  links to itself are only in `counts.self`; `self=1` lists them.
+- `stored` is false for an audit that has no list of links, with the reason in
+  `notice`. `complete` is false for a crawl that is running or was interrupted.
+- `type` is `link`, `image`, `canonical` or `redirect`; `rel` is `followed` (none
+  of the three), `nofollow`, `sponsored` or `ugc`; `scope` is `internal` or
+  `external`; `placement` is `content` or `navigation`.
+- `check` is `ok`, `broken`, `unverified` or `not-checked` ([what each
+  means](../README.md#seomator-links-target)), or `redirect` for URLs that redirect.
+- `status` (`404`, `4xx`), `search`, and the orders `url` and `status` are about
+  the other end: the linking page with `direction=in`, the linked URL with `out`.
+  `search` reads the anchor text too. `sort` also takes `position` (the default:
+  crawl order, then order on the page), `anchor` and `type`.
+
+`/links/broken` lists URLs, not links: `{ auditId, stored, complete, notice, total,
+links, rows: [{ target, links, pages, sources }] }`. `links` and `pages` are exact;
+`sources` are the first pages that carry it, and `/links?url=` has them all. `sort`
+is `pages`, `links`, `url` or `status`; the default is `-pages`.
 
 ### Page diff
 

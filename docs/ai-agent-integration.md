@@ -513,6 +513,7 @@ rather call tools than parse CLI output.
 | `list_audits {domain?, limit?}` | Stored audits, newest first. `limit` defaults to 20. |
 | `get_audit {id, maxFindings?}` | A stored audit as the LLM report, with at most `maxFindings` issues (default 50, up to 500). |
 | `get_findings {id, ruleId?, url?, status?, limit?, cursor?}` | Ranked findings, paged: `total`, `truncated` and the next `cursor`. `status` is `fail`, `warn` or `not-measured`; `limit` defaults to 50, up to 200. Every finding has `advisory`: `true` for a rule that is reported but not counted in the score. A finding not measured for want of a render (`reason` `needs-render` or `not-requested`) adds a `hint`: on a server without `--allow-private` it says a person must re-register the server with that flag, since MCP refuses renders otherwise; on one with it, to run again with `render: true`. The `message` is the stored one, the same on every surface. |
+| `get_links {id, url?, direction?, check?, scope?, rel?, type?, search?, limit?, cursor?}` | With `url`, the links to that page (`direction` `in`, the default) or on it (`out`): anchor text, rel, type, and what the linked URL answered. Without `url`, the broken links of the whole audit, each URL with its first ten `sources` and an exact `pages` count. Paged like `get_findings`. `stored: false` is an audit without a link list. |
 | `compare_audits {a, b}` | Score and per-rule changes between two stored audits, `a` being the newer. Says when the two were measured differently. |
 | `list_rules {category?}` | Every rule id, with its name and category. |
 | `explain_rule {ruleId}` | What a rule checks and how to configure it, the same text as `seomator explain`. |
@@ -544,7 +545,8 @@ and `"error": { "code": "dns", "message": "Could not resolve the hostname: fetch
 | `redirect-loop`, `too-many-redirects` | In a failed run's `error`: the start URL redirects in a loop, or more than 20 times. Fix the redirect on the server, then rerun, or audit the URL the page should land on. A loop deeper in a crawl is a finding, not a failed run. |
 | `crawl-too-slow` | The site's `Crawl-delay` means `maxPages` pages, and the status checks after them (up to `maxPages` other linked forms and up to 500 or `maxPages` sitemap URLs), cannot finish within `maxDurationS`. Lower `maxPages`, raise `maxDurationS`, pass `respectCrawlDelay: false`, or pass `checkSitemapUrls: false`. `projectedS` says how long it would take. |
 | `run-not-found` | The server restarted or the id is wrong. Call `list_audits` with the domain and match `startedAt` before starting a new run. |
-| `audit-not-found` | `get_audit`, `get_findings` or `compare_audits` was given an id that is not stored. Call `list_audits` for the ids. |
+| `audit-not-found` | `get_audit`, `get_findings`, `get_links` or `compare_audits` was given an id that is not stored. Call `list_audits` for the ids. |
+| `page-not-found` | `get_links` was given a URL the audit neither requested nor found a link to. |
 | `unknown-rule` | `explain_rule` was given an id that is not a rule. `list_rules` has every id. |
 | `config`, `config-syntax` | `seomator.toml` has an error; the message names it. The config is read again at the start of every run. |
 | `tls` | In a failed run's `error`: the site's certificate was rejected. For one that expired or is not valid yet, `details.certificate` has the dates. |
@@ -717,6 +719,7 @@ An audit is stored with what the crawl knew about each page and, by default, the
 | Command | What it prints |
 |---|---|
 | `seomator pages <auditId or domain> --format json` | `{ auditId, stored, notice, total, columns, rows }`, one row per page. `--filter issue=<rule-id>` gives every page a rule fails or warns on, `--columns` picks the fields, `--list-fields` names them. `--format csv` writes a file for a spreadsheet. |
+| `seomator links <url> --format json` | The links to a page, or on it with `--out`. `seomator links <auditId or domain> --broken --format json` gives every broken URL with all the pages that link to it. [Fields](./WEB-DASHBOARD.md#link-lists). |
 | `seomator diff <url> --json` | What changed on one page between two audits that hold its HTML: `before`, `after`, `diff.summary` (lines added, removed and changed) and `diff.hunks`. `--html` compares the source instead of the text. `--rich` adds each block's kind and links, and counts a changed link target or heading level as a change. |
 | `seomator db html <auditId> <url>` | The page's HTML as it was served. Without a URL, the list of pages stored. |
 

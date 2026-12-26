@@ -248,7 +248,7 @@ claude mcp add seomator-audit -- npx -y @seomator/seo-audit mcp --allow-private 
 ```
 
 Tools: `audit_url` (returns a `runId` at once, `waitS` up to 25), `audit_status`,
-`cancel_run`, `list_audits`, `get_audit`, `get_findings` (paged), `compare_audits`,
+`cancel_run`, `list_audits`, `get_audit`, `get_findings` and `get_links` (paged), `compare_audits`,
 `list_rules`, `explain_rule`. Failures are `isError` with `{ code, message, hint }`.
 The full contract: [ai-agent-integration.md](https://github.com/seo-skills/seo-audit-skill/blob/main/docs/ai-agent-integration.md).
 
@@ -395,6 +395,8 @@ seomator report --list     # List stored audits with their IDs
 seomator report <auditId>  # One stored audit: score and counts per category
 seomator compare <domain>  # Diff the two most recent saved audits
 seomator pages <domain>    # Pages of the latest audit, filtered; --format csv exports them
+seomator links <url>       # Links to a page, or on it with --out: anchor, rel, status
+seomator links <domain> --broken  # Broken URLs and the pages that link to them
 seomator diff <url>        # What changed on one page between two stored audits
 seomator db html <auditId> <url>  # The page's HTML as it was audited
 seomator db stats          # Show database statistics

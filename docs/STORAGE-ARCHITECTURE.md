@@ -108,6 +108,7 @@ One row per stored audit.
 | `completed_at` | TEXT | | When the audit completed. On an interrupted one, the last sign of life. |
 | `status` | TEXT | DEFAULT `'running'` | `running`, `completed`, `interrupted` (see [Interrupted crawls](#interrupted-crawls-and---resume)) or `failed`, which is written only by `AuditsDatabase.failAudit()`, called by no command. `compare`, score trends, history lists and the domain list read `completed` rows only. |
 | `writer_pid`, `writer_host`, `heartbeat_at` | INTEGER, TEXT, TEXT | | The process writing a crawl, its machine, and when it last wrote. NULL on audits written in one transaction. |
+| `links_state` | TEXT | | What the audit has of its [links](#tables-audit_link_targets-audit_links-and-audit_link_edges): `complete`; `partial` while a crawl runs and when it was cut short; `missing` when it was stored without them. NULL when an older version stored it. |
 | `source` | TEXT | | The surface that saved the audit: `cli`, `dashboard`, `desktop`, `mcp` or `api`. `saveAuditToDatabase()` writes `cli` when the caller passes no source. No SEOmator surface writes `api`. NULL on rows written before 3.4.0 and on migrated rows. |
 | `engine_version` | TEXT | | SEOmator version that wrote the row, read from `package.json`. NULL on rows written before 3.4.0 and on migrated rows. |
 | `run_json` | TEXT | | The run profile. See [The run profile](#the-run-profile-run_json). NULL on rows written before 3.4.0 and on migrated rows. |
@@ -297,6 +298,20 @@ What a run read about the site as a whole, one row per audit. No row means not s
 
 The list is one compressed value because it is only ever read whole.
 
+### Tables `audit_link_targets`, `audit_links` and `audit_link_edges`
+
+Every link of every page, canonicals and redirects included. Links repeat (a menu puts the same few dozen on each page), so the text is stored once and an edge is three small numbers.
+
+| Table | Columns | Contents |
+|---|---|---|
+| `audit_link_targets` | `id`, `audit_id`, `url`, `internal`, `page_id`, `verdict`, `status`, `redirects_to`, `reason` | One row per linked URL, without fragment or credentials. `page_id` is the crawled page it is a form of. `verdict` is `ok`, `broken`, `unverified` or `not-checked`, NULL while the crawl runs; `status` its last response; `redirects_to` where its redirects end. |
+| `audit_links` | `id`, `audit_id`, `target_id`, `type`, `flags`, `anchor` | One row per distinct link. `type` is 0 link, 1 image, 2 canonical, 3 redirect. `flags` adds up 1 nofollow, 2 sponsored, 4 ugc, 8 inside nav, header or footer. |
+| `audit_link_edges` | `page_id`, `position`, `link_id` | One row per link on a page, in document order. |
+
+A crawl writes a page's links with the page. What came of each URL is written with the end of the run, from the pages and the checks the run made: nothing is requested for it. An interrupted crawl has the links of the pages it stored, and knows only the URLs that are exactly one of those pages. `--resume` clears the links with the pages and writes them again. All three are deleted with their audit.
+
+There is no limit on their number. The JSON reports do not carry the list: `seomator links`, `/api/audits/:id/links` and `listAuditLinks()` query it.
+
 ### Table `audit_results`
 
 One row per rule per page, passes included: how audits were stored through 8.1. Those audits are read from here, unchanged. New audits do not write to it; `db migrate` does. An audit is read from the new tables when it has `audit_rules` rows, and from this one when it has none.
@@ -384,6 +399,11 @@ The domain list in the dashboard and the desktop app (`listDomains()` in `src/da
 | `idx_pages_url` | `audit_pages(audit_id, url)` |
 | `idx_findings_rule` | `audit_findings(rule_ref, status, position)` |
 | `idx_findings_page` | `audit_findings(page_id)` |
+| `idx_link_targets_page` | `audit_link_targets(audit_id, page_id)` |
+| `idx_link_targets_verdict` | `audit_link_targets(audit_id, verdict)` |
+| `idx_links_audit` | `audit_links(audit_id)` |
+| `idx_links_target` | `audit_links(target_id)` |
+| `idx_link_edges_link` | `audit_link_edges(link_id)` |
 | `idx_comparisons_current` | `audit_comparisons(current_audit_id)` |
 | `idx_comparisons_domain` | `audit_comparisons(domain)` |
 | `idx_audit_link_scores_audit` | `audit_link_scores(audit_id)` |
@@ -403,6 +423,7 @@ There is no version table. Opening the database runs `CREATE TABLE IF NOT EXISTS
 | `audit_results.reason` | TEXT |
 | `audit_results.advisory` | INTEGER |
 | `audits.writer_pid`, `audits.writer_host`, `audits.heartbeat_at` | INTEGER, TEXT, TEXT |
+| `audits.links_state` | TEXT |
 | `audit_pages.redirect_target`, `audit_pages.in_sitemap` | TEXT, INTEGER |
 | `audit_pages.render_state`, the six vitals, `audit_pages.dom_nodes` | TEXT, REAL, INTEGER |
 
@@ -706,7 +727,7 @@ The package root (`@seomator/seo-audit`) exports these storage functions and typ
 
 | Export | Signature or shape |
 |---|---|
-| `saveAuditToDatabase` | `(result: AuditResult, options?: SaveAuditOptions) => { auditId, id, domain, previousAuditId }`. Options: `projectName`, `config`, `source` (default `'cli'`), `run`, `pages` and `site` (`Auditor.getPageRecords()` and `getSiteFiles()`; without them the stored pages have their URLs and findings only), `db` (default the shared instance) and `retry` (`attempts`, default 20; `delayMs`, default 500; `sleep`). All are optional. |
+| `saveAuditToDatabase` | `(result: AuditResult, options?: SaveAuditOptions) => { auditId, id, domain, previousAuditId }`. Options: `projectName`, `config`, `source` (default `'cli'`), `run`, `pages` and `site` (`Auditor.getPageRecords()` and `getSiteFiles()`; without them the stored pages have their URLs and findings only), `links` (`Auditor.getPageLinks()`; a crawl keeps them with `keepLinks: true`), `db` (default the shared instance) and `retry` (`attempts`, default 20; `delayMs`, default 500; `sleep`). All are optional. |
 | `getAuditsDatabase` | `() => AuditsDatabase`, the shared instance at `$SEOMATOR_HOME/audits.db`. |
 | `closeAuditsDatabase` | `() => void`, closes the shared instance. |
 | `AuditsDatabase` | Class. `AuditsDatabase.open(path)` opens a separate connection that the caller must `close()`. Methods cover audits (`createAudit`, `getAudit`, `getAuditById`, `getLatestAudit`, `getPreviousAudit`, `listAudits`, `completeAudit`, `failAudit`, `deleteAudit`, `getAuditCount`, `getAuditedDomains`), categories (`insertCategories`, `getCategories`, `getCategory`), results (`insertResults`, `getResults` (limit 1000 by default), `getAllResults`, `getRuleSummaries` (up to 5 sample pages per rule), `getAuditPages`, `getResultsByRule`, `getResultsByStatus`, `getResultsByPage`, `getFailedResults`, `getResultCounts`, `getFailedRules`), pages (`listPages`, `getPage`, `getPageByUrl`, `getPageFindings`, `getSiteFiles`, `getRulePageChanges`, `getPageFactChanges`, `getPageMetrics`, `getPageMetricChanges`; see [Reading pages](#reading-pages)), issues (`insertIssues`, `getIssues`, `getIssuesBySeverity`, `getCriticalIssues`, `getTopPriorityIssues`, `getIssueCounts`, `generateIssuesFromResults`), comparisons (`buildComparison`, `recordComparison`, `getComparison`, `getComparisonsByDomain`, `getScoreTrend`), plus `getStats()`, `getDb()` and `close()`. |
@@ -717,6 +738,7 @@ The package root (`@seomator/seo-audit`) exports these storage functions and typ
 | `diffPages` | `(before: string, after: string, { view?, raw?, rich?, addresses?, context?, maxRows?, range? }) => PageDiff`, for any two HTML strings. `addresses` (`{ before?, after? }`) makes the links absolute. |
 | `compareChanges`, `compareChangedPages`, `comparePage` | Two audits page by page, from `src/dashboard/comparison.ts`: the one read behind `compare`, the dashboard and the desktop app. See [Comparing two audits](#comparing-two-audits). |
 | `listAuditPages`, `getPagesOverview`, `getPageDetail`, `pagesCsv` | `(db, auditId, query)`: the page list behind `seomator pages`, the dashboard and the desktop app, from `src/dashboard/pages.ts`. `query` is `{ filters?, view?, search?, columns?, sort?, limit?, offset? }`; `PAGE_FIELDS` and `PAGE_VIEWS` list what it accepts, and a bad one throws `PageQueryError`. `getPageDetail(db, auditId, url)` is one page in full. |
+| `listAuditLinks`, `listBrokenLinks`, `linksCsv` | `(db, auditId, url, query)` and `(db, auditId, query)`, from `src/dashboard/links.ts`: the [link lists](./WEB-DASHBOARD.md#link-lists) behind `seomator links`, the dashboard, the desktop app and MCP. A bad query throws `PageQueryError`. |
 | `AuditRunOptions`, `AuditSource` | Types for `run_json` and `source`. |
 
 ### Reading pages

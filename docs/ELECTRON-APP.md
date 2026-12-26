@@ -343,6 +343,9 @@ store.setRunState ◄── 'audit:state' (the whole RunState) ◄─ session.su
   (`electron/main/pages-bridge.ts`) answer with the same objects as the web API's
   `/api/audits/:id/pages` routes. `db:export-pages` asks where to save, then
   writes the same CSV the browser downloads.
+- **Links.** `db:list-links` and `db:broken-links` (`listLinks` and
+  `listBrokenLinks` in the preload) answer with the same objects as the web API's
+  `/api/audits/:id/links` routes.
 - **Page HTML.** `db:html-status`, `db:page-html`, `db:page-lines` and
   `db:page-diff` (`electron/main/html-bridge.ts`; `getHtmlStatus`, `getPageHtml`,
   `getPageLines` and `diffPage` in the preload) answer with the same objects as the web API's

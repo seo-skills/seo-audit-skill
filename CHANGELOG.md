@@ -146,6 +146,15 @@ steps during development; only the last step ships.
 - **One page in full**: its status, redirects, indexability, robots.txt and
   sitemap state, every number beside its limit, every issue, and the same page
   in the site's other audits. What an audit did not store is said.
+- **Which pages link to a page, and what a page links to.** An audit now keeps
+  every link of every page: linking page and its status, anchor text, nofollow,
+  sponsored and ugc, whether it is text, an image, a canonical or a redirect, and
+  what the linked URL answered. The new `seomator links <url>` lists links to a
+  page, `--out` those on it, and `seomator links <site> --broken` each broken URL
+  with the pages that carry it, as a table, JSON, CSV or TSV. Also over
+  `/api/audits/:id/links` and `links/broken`, in the desktop app's API, as the MCP
+  tool `get_links`, and as `listAuditLinks()` and `listBrokenLinks()`. Audits
+  stored by an older version say they have no link list.
 
 #### Stored HTML
 

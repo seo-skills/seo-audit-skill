@@ -448,6 +448,40 @@ An audit stored by 8.1.0 or earlier has no list of pages: the command says so
 and exits 2. With `--format json` it exits 0 with `"stored": false` and the reason
 in `notice`.
 
+### `seomator links [target]`
+
+Which pages link to a page, what a page links to, and which pages carry a broken
+link, from a stored audit.
+
+```bash
+seomator links https://example.com/pricing                  # links to it: page, status, anchor text, rel
+seomator links https://example.com/pricing --out            # links on it, and what each URL answered
+seomator links https://example.com/pricing --out --broken   # only its broken ones
+seomator links example.com --broken                         # every broken URL of the site, with the pages that link to it
+seomator links https://example.com/pricing --in --rel nofollow --search demo
+seomator links example.com --broken --format csv -o broken.csv   # one record per link; tsv and json too
+seomator links https://example.com/pricing --audit 2026-12-26-a1b2c3   # another audit than the latest
+```
+
+Every link counts, also a second one to the same page, with its place
+(`content`, or `navigation` for nav, header and footer) and its type: `link`,
+`image` (an image is the link; its alt text is the anchor), `canonical` or
+`redirect`. A URL that redirects is listed as a linking page next to the page it
+leads to. The page's links to itself are counted and left out, unless you pass
+`--self`. `--type`, `--rel`, `--scope`, `--check`, `--placement` and `--status`
+narrow the list, `--sort`, `--limit` and `--offset` order and page it. The table
+shows 50 rows; CSV, TSV and JSON have them all.
+
+A linked URL is `ok`, `broken`, `unverified` or `not-checked`. On your site any
+4xx or 5xx is broken. On another site 404, 410, a 5xx other than 503, a domain
+that does not resolve and a refused connection are; a 403, 429 or timeout there
+is `unverified`, because it is often a bot wall. Listing asks no URL again: one
+the audit did not request is `not-checked`.
+
+An audit stored by an older version has no list of links. The command says so,
+JSON has `"stored": false` with the reason in `notice`, and both exit 0. CSV and
+TSV have no place to say it, so they write nothing and exit 2.
+
 ### `seomator db`
 
 Database management.

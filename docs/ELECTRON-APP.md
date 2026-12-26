@@ -241,14 +241,17 @@ need the signature; Electron does.
 ### Mobile parity and Simulate interaction never appear
 
 Expected. The desktop app renders pages in a hidden Electron window, which
-cannot emulate a mobile viewport or drive an interaction. With Core Web
+renders a page once, at desktop size, and does not drive an interaction. **Phone
+layout on every page** is offered for a crawl. With Core Web
 Vitals ticked, the form says so in one line instead of offering them. Use `seomator audit <url> --cwv --mobile --simulate-interaction` or the
 web dashboard.
 
-### "Retry save is not available in the desktop app yet."
+### An audit finished but was not saved
 
-The desktop app cannot retry a failed save or export an unsaved audit. Run the
-audit again. Audits run from the web dashboard have both actions.
+The form says so, with **Retry save** (**Save to history** when saving was turned
+off for that run). The result is held for 15 minutes, or until the next run. The
+desktop app exports stored audits only, so save it first, then export it. The web
+dashboard can also export an audit that is not stored.
 
 ---
 
@@ -323,7 +326,7 @@ store.setRunState ◄── 'audit:state' (the whole RunState) ◄─ session.su
                   ◄── 'audit:error' { code, message, hint? }
 ```
 
-- **Runs.** `audit:run`, `audit:cancel` and `audit:get-state` use
+- **Runs.** `audit:run`, `audit:cancel`, `audit:save` and `audit:get-state` use
   invoke/handle, so the renderer learns whether the run started. Progress
   arrives on one channel, `audit:state`, carrying the whole run state. The
   store in `ui/stores/audit-store.ts` mirrors that state instead of rebuilding
@@ -404,8 +407,8 @@ the LCP sub-parts and the layout-shift cause it stored matched a CLI render of
 the same pages, and so did the verdicts and messages of `cwv-lcp`, `cwv-cls`,
 `perf-lcp-subparts` and `perf-cls-unsized-image`.
 
-The trade-off is reach. A `BrowserWindow` cannot emulate a mobile viewport or
-drive a synthetic interaction, so the desktop build reports `mobileParity` and
+The trade-off is reach. The app does not render a page a second time as a phone,
+nor drive a synthetic interaction, so the desktop build reports `mobileParity` and
 `simulateInteraction` as unavailable and the form hides both, rather than
 offering settings that would do nothing. It does not collect script and
 stylesheet coverage yet (`codeCoverage: false`), so `perf-unused-js` and
@@ -415,10 +418,13 @@ arrived over, so the desktop app stores no `extras.resources`, `perf-http2`
 reads the `alt-svc` header, `perf-minify-js` and `perf-minify-css` judge
 inline code only (external files are not checked), and
 `perf-download-weight`, `perf-private-static-cache` and
-`perf-preconnect-unused` are not measured (`unsupported`). With no mobile render,
-the phone-layout probes never run either, and the crawl form does not offer the
-phone layout, so `mobile-font-size`,
-`mobile-horizontal-scroll` and `a11y-touch-targets` keep their source checks
+`perf-preconnect-unused` are not measured (`unsupported`).
+
+With **Phone layout on every page** ticked, a crawl gives the render window a
+phone's screen once the desktop checks of a page are done, through the DevTools
+protocol, and measures `mobile-font-size`, `mobile-horizontal-scroll` and
+`a11y-touch-targets` there, as the CLI's `--phone-layout` does
+(`electron/main/phone-layout.ts`). Without it those rules keep their source checks
 (touch targets use axe's `target-size` on the desktop render).
 
 One more difference from the CLI: a run started in the app does not read
@@ -469,7 +475,7 @@ without failing the rebuild, since only Electron needs the signature.
 
 | Choice | Gain | Cost |
 |---|---|---|
-| Shared `AuditSession` and queries | One run model and one history for every surface | One audit at a time; the desktop app has no retry save or unsaved export yet |
+| Shared `AuditSession` and queries | One run model and one history for every surface | One audit at a time; the desktop app cannot export an unsaved audit yet |
 | `ui/` shared with the web dashboard | One UI to build and fix | Every UI change has to be checked in two hosts |
 | Hidden `BrowserWindow` instead of Playwright | No Chromium binary for Gatekeeper to block | No mobile parity, no simulated interaction, no unused-code coverage or request sizes yet |
 | One `better-sqlite3` build in the checkout | A plain `npm install` works for the CLI | A rebuild on every switch between the CLI and the app |

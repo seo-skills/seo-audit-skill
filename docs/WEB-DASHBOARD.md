@@ -39,9 +39,11 @@ This page has two parts: four tasks, then the [Reference](#reference) for every
 2. Keep the terminal open while you use the dashboard. Press Ctrl-C to stop it.
    Stopping cancels any audit in progress and deletes `serve.json`.
 
-**Verification.** The **History** view lists your stored audits, newest first,
-under a strip of the sites you have audited. With no audits it says "No audits
-yet" and shows the command to run one. From a shell, the page answers without a
+**Verification.** The **History** view lists your stored audits, newest first. **Site** keeps the
+audits of one site and draws its score over time. A crawl that was stopped,
+failed or killed is listed as "Interrupted", with the pages it had; one that is
+going on is listed as "Still running". With no audits it says "No audits yet",
+with a button to run the first one and the command that does the same. From a shell, the page answers without a
 token:
 
 ```bash
@@ -71,8 +73,15 @@ curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:7360/
      current values; click one to change them. The right column lists every
      choice and the same run as a `seomator audit` command.
 4. Click **Run audit**. A crawl shows pages being discovered, then each page as
-   it is scored. **Cancel** stops the run.
-5. When the run finishes, the dashboard opens the stored audit.
+   it is scored. **Stop** ends the run. The pages scored until then are kept as an
+   interrupted audit, and **Open what was audited** opens it.
+5. When the run finishes, the dashboard opens the stored audit. **Run again** on
+   that page opens the form with the options that audit was run with.
+
+A run that fails says why above the form. A run with **Save to history** off, or
+one that could not be stored, says so there too, with its score, **Export HTML**
+and **Save to history** (**Retry save** after a failed save). Its result is held
+for 15 minutes, or until the next run.
 
 To start an audit as the server comes up, give `serve` the URL. The banner then
 prints the address to follow the run at, `http://127.0.0.1:7360/run`:
@@ -96,7 +105,7 @@ up in **History** and in `seomator compare <domain>`.
    menu beside the views keeps one host's pages. **Columns** picks what the
    table shows, and a click on a column's name sorts by it.
 4. **Export** saves every page the filters keep, not only the ones on screen,
-   with the columns chosen, as CSV or tab-separated text. **CSV for Excel in
+   with the columns chosen, as CSV or tab-separated text (a `.tsv` file). **CSV for Excel in
    Turkish** separates with semicolons and writes a decimal comma.
 
 The view, filters, columns and order are in the address, so a link opens the
@@ -552,7 +561,8 @@ Route details:
   any other id is `404`.
 - `GET /api/runs/:runId/result` and `/export`: a finished run stays in memory
   for 15 minutes after it ends, or until the next run starts. A cancelled or
-  failed run has no result. Both include `scoreCap` when a cap applied.
+  failed run has no result here; when it has an `auditId`, the pages it scored are
+  at `GET /api/audits/<auditId>`. Both include `scoreCap` when a cap applied.
 - `GET /api/runs/:runId/export`: `Content-Type: application/octet-stream`,
   saved as `seo-report-<runId>.<ext>`. `json` is the raw audit result, as
   [`--format json`](./ai-agent-integration.md#json-output-schema-10) prints it,
@@ -624,7 +634,9 @@ Failures: `400 invalid-option` with `details: { option, allowed, received }`;
 | `firstPageAt`, `lastPageAt` | ISO string or null | When the first and the latest page finished scoring |
 | `categories` | `[{ categoryId, categoryName, score, passCount, warnCount, failCount, notMeasuredCount, pages }]` | One row per category, however many pages it was scored on |
 | `recentRules` | `[{ ruleId, ruleName, status, message }]` | The last 50 rule results |
-| `auditId` | string or null | Set once the result is stored |
+| `overallScore` | number or null | The score of a finished run, stored or not |
+| `auditId` | string or null | Set once the result is stored. A crawl that was cancelled or failed after its first scored page has the id of its interrupted audit. |
+| `saveError` | string or null | Why a finished run could not be stored |
 | `error` | `{ code, message, hint?, details? }` or null | `code` is one of `dns`, `unreachable`, `tls`, `timeout`, `http-error`, `non-html`, `rate-limited`, `redirect-loop`, `too-many-redirects`, `credentials-in-url`, `private-address`, `playwright-missing`, `no-pages`, `config`, `config-syntax`, `aborted`, `unknown`. For a certificate that expired or is not valid yet, `details.certificate` has `host`, `problem`, `validFrom`, `expires` and `issuer`. `redirect-loop` and `too-many-redirects` mean the start URL never reached a page; the message names the redirects and the hint is "Fix the redirect on the server, then rerun, or audit the URL the page should land on." |
 
 ### Event stream

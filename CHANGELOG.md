@@ -1337,6 +1337,17 @@ and so did the page snapshot and the duplicate checks.
   the page was fetched, and measured a cookie's `Expires` date from today.
   They read the run's clock now; an audit judges every page against the time
   it started.
+- **The dashboard and the desktop app say what became of a run.** A stopped or
+  failed crawl names the pages it kept and opens them. A run that was not
+  stored, by choice or because the write failed, can be stored from the form in
+  both; the desktop app could not do that.
+- **History in the dashboard and the desktop app lists interrupted and running
+  audits**, marked as such.
+- **"Run again" carries every option the audit was run with.** The form also
+  refuses an address with another scheme, such as `ftp://`, by name instead of
+  putting `https://` in front of it.
+- **The desktop app measures the phone layout of crawled pages**, with the same
+  checks as `--phone-layout`.
 
 ### Measured on recorded sites, step by step
 

@@ -43,6 +43,10 @@ export const LIGHT = {
   'color-border-subtle': '#f4f4f4',
   // Control borders: buttons, fields. A step darker than a table line.
   'color-border-strong': '#d4d4d4',
+  // The edge of a field or a checkbox, which is all that shows it is one:
+  // 3:1 against the surface and the page (WCAG 1.4.11). `border-strong` is
+  // 1.5:1, enough for a button, whose label says what it is.
+  'color-border-control': '#8a8a8a',
 
   'color-text': '#171717',
   'color-text-secondary': '#525252',
@@ -96,7 +100,7 @@ export const LIGHT = {
   'shadow-md': '0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1)',
   'shadow-lg': '0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1)',
 
-  'toolbar-bg': 'rgba(255, 255, 255, 0.72)',
+  'toolbar-bg': '#ffffff',
   'toolbar-border': 'rgba(0, 0, 0, 0.10)',
   'segment-track': 'rgba(0, 0, 0, 0.05)',
   'segment-active': '#ffffff',
@@ -119,6 +123,7 @@ export const DARK = {
   'color-border': '#262626',
   'color-border-subtle': '#1f1f1f',
   'color-border-strong': '#404040',
+  'color-border-control': '#707070',
 
   'color-text': '#ededed',
   'color-text-secondary': '#a1a1a1',
@@ -154,7 +159,7 @@ export const DARK = {
   'shadow-md': '0 4px 8px rgba(0, 0, 0, 0.6)',
   'shadow-lg': '0 12px 24px rgba(0, 0, 0, 0.7)',
 
-  'toolbar-bg': 'rgba(23, 23, 23, 0.72)',
+  'toolbar-bg': '#171717',
   'toolbar-border': 'rgba(255, 255, 255, 0.10)',
   'segment-track': 'rgba(255, 255, 255, 0.06)',
   'segment-active': 'rgba(255, 255, 255, 0.16)',
@@ -213,6 +218,12 @@ export const TEXT_PAIRS: readonly TextPair[] = [
   // the dark theme's bright ones.
   { fg: 'color-on-accent', bg: 'color-warn' },
   { fg: 'color-on-accent', bg: 'color-fail' },
+];
+
+/** Edges that alone show where a control is: 3:1 against what they sit on (WCAG 1.4.11) */
+export const EDGE_PAIRS: readonly TextPair[] = [
+  { fg: 'color-border-control', bg: 'color-bg-elevated' },
+  { fg: 'color-border-control', bg: 'color-bg' },
 ];
 
 /** A pair held below AA on purpose: the ratio it must keep, and why */

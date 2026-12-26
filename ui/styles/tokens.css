@@ -15,6 +15,7 @@
   --color-border: #e5e5e5;
   --color-border-subtle: #f4f4f4;
   --color-border-strong: #d4d4d4;
+  --color-border-control: #8a8a8a;
   --color-text: #171717;
   --color-text-secondary: #525252;
   --color-text-muted: #5e5e5e;
@@ -42,7 +43,7 @@
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.05);
   --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1);
   --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1);
-  --toolbar-bg: rgba(255, 255, 255, 0.72);
+  --toolbar-bg: #ffffff;
   --toolbar-border: rgba(0, 0, 0, 0.10);
   --segment-track: rgba(0, 0, 0, 0.05);
   --segment-active: #ffffff;
@@ -66,6 +67,7 @@
   --color-border: #262626;
   --color-border-subtle: #1f1f1f;
   --color-border-strong: #404040;
+  --color-border-control: #707070;
   --color-text: #ededed;
   --color-text-secondary: #a1a1a1;
   --color-text-muted: #8b8b8b;
@@ -93,7 +95,7 @@
   --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.5);
   --shadow-md: 0 4px 8px rgba(0, 0, 0, 0.6);
   --shadow-lg: 0 12px 24px rgba(0, 0, 0, 0.7);
-  --toolbar-bg: rgba(23, 23, 23, 0.72);
+  --toolbar-bg: #171717;
   --toolbar-border: rgba(255, 255, 255, 0.10);
   --segment-track: rgba(255, 255, 255, 0.06);
   --segment-active: rgba(255, 255, 255, 0.16);
@@ -109,6 +111,7 @@
     --color-border: #262626;
     --color-border-subtle: #1f1f1f;
     --color-border-strong: #404040;
+    --color-border-control: #707070;
     --color-text: #ededed;
     --color-text-secondary: #a1a1a1;
     --color-text-muted: #8b8b8b;
@@ -136,7 +139,7 @@
     --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.5);
     --shadow-md: 0 4px 8px rgba(0, 0, 0, 0.6);
     --shadow-lg: 0 12px 24px rgba(0, 0, 0, 0.7);
-    --toolbar-bg: rgba(23, 23, 23, 0.72);
+    --toolbar-bg: #171717;
     --toolbar-border: rgba(255, 255, 255, 0.10);
     --segment-track: rgba(255, 255, 255, 0.06);
     --segment-active: rgba(255, 255, 255, 0.16);

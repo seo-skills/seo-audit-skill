@@ -336,6 +336,23 @@ that changed, robots.txt and sitemaps. A click on an issue goes to its pages. Ne
 and not-crawled URLs are counted and left out of the list while they would crowd
 it.
 
+**The page list** takes the window's width, not the container's: its columns are
+the content. URLs are one line, without the host unless the crawl had several,
+cut in the middle, and whole on hover, on focus and when copied. When the chosen
+columns do not fit, the table scrolls inside a box and its URL column stays.
+
+**The page panel:** one page of an audit, over the list it was opened from. It
+comes from the right, below the toolbar, as wide as the window less 400px
+(760px to 1120px), with a `line-strong` edge and the shadow of things that float.
+There is no scrim: the list stays readable, scrolls, and a click on another row
+changes the page. Header: title, then one mono line (URL · status · indexability ·
+audited when); right: place in the list, previous, Next page, Copy link, expand,
+close. Under it, a 204px list of sections with their counts, and the section.
+Expanded, it covers the window, "← Pages" stands at its left, and the choice is
+remembered. It opens in 240ms on the enter curve. Esc closes and gives focus back
+to the row; page, section and filters are in the address. A count nobody took is
+left out, never 0. The numbers are advisory-free; advisory is said beside them.
+
 **While a run is live** its segment in the toolbar reads "Running 23 / 60" with an
 orange dot, on every screen. A crawl shows no category scores until it is scored:
 they would be the first page's.
@@ -343,6 +360,9 @@ they would be the first page's.
 **Place and focus:** Back returns to the scroll position, the open rows and the
 control that was left. A new screen starts at its top with focus on its heading.
 Long tables keep their header under the toolbar from 920px up.
+
+**Under 768px** the page panel is the whole screen and a modal dialog: the list
+behind it is out of reach, and its sections run sideways under the header.
 
 **Under 900px:** the score, then its counts and since-last-run, then the queue as one block per fix (rank,
 status and points on the first line; fix and what we saw under it). Other
@@ -353,8 +373,8 @@ instead of pushing the page wide.
 
 ## Elevation & Depth
 
-Flat. Depth comes from the surface step (page → surface) and hairlines. Menus and
-dialogs, the only things that float, take `0 8px 24px rgba(0,0,0,.08)` in light
+Flat. Depth comes from the surface step (page → surface) and hairlines. Menus,
+dialogs and the page panel, the only things that float, take `0 8px 24px rgba(0,0,0,.08)` in light
 and nothing but the surface step in dark. No glow, no zero-offset halos, no
 frosted panels.
 
@@ -459,5 +479,6 @@ data, never a slogan, never a claim the numbers don't support. Examples:
 | 2026-11-18 | Advisory findings stay out of the fix queue | They score nothing yet, so they cannot be what to fix first; they are counted with the measurement gaps and remain in All checks |
 | 2026-12-26 | Fields and checkboxes get their own border, `line-control`, at 3:1 or more against page and surface in both themes; buttons keep `line-strong` | Usability audit: the run form's checkboxes were 1.5:1. A button is known by its label; an empty field or box only by its edge (WCAG 1.4.11). A token test holds the ratio |
 | 2026-12-26 | Compare puts issues and regressions before the page list, and leaves out new URLs when there are many | Usability audit: 681 new URLs, there only because the page limit had been raised, stood before the first regression |
+| 2026-12-26 | One page of an audit is a panel from the right, not a screen of its own; it can be expanded to the window | Owner picked it from three drawings. Four screens (page, stored HTML, page diff, compared page) each lost the list; the panel keeps it, and Next page goes through it. No scrim, against the drawing: the list beside it stays in use |
 | 2026-12-26 | The toolbar is solid, not blurred | "No frosted panels" already said so; what scrolled under it showed as smears |
 | 2026-12-26 | Two versions of a page are red and green rows with stronger words, and `−`/`+` on every changed row; the old view was grey | Owner: the grey diff could not be read. An exception to "green only for change since the previous run" in form, not in meaning: it is a change since another audit |

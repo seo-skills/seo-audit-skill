@@ -131,25 +131,46 @@ The view, filters, columns and order are in the address, so a link opens the
 same list. In a crawl's report, **All N pages, with what we saw on each** under a fix and **Every
 page with this issue** in the full report open the list filtered to that check.
 
-**Read one page.** Click a row. The page shows its status and redirects, its
-indexability and why, robots.txt and the sitemap, title, description, H1 and
-canonical; the issues found on it; every number measured, beside the limit the
-check uses; and the same page in the site's other audits. Pages that link to it
-are counted, not listed: which ones they are is not stored.
+**Read one page.** Click a row. The page opens in a panel from the right, and the
+list stays as it was behind it. The sections, on the panel's left:
 
-**Read its HTML.** **Stored HTML** shows the page an audit kept, under three
+| Section | What it has |
+|---|---|
+| **Overview** | Fails, warnings, links to the page and its response time (LCP when it was measured); what changed since the audit before; what to fix first; status, redirects, indexability and why, robots.txt, sitemap, title, description, H1 and canonical |
+| **Issues** | Fails first, then warnings, the check that weighs most on top. Advisory results and checks that were not measured are listed apart |
+| **Changes** | What is different from the audit before, or from any audit under **Compare with** |
+| **Links in**, **Links out** | Every link to the page and on it, with its anchor text, rel, kind and status; filters, a search and **Export CSV** |
+| **Images**, **Structured data** | What the stored HTML has. Without stored HTML the section says so |
+| **Measurements** | Every number measured, beside the limit the check uses |
+| **Source** | The stored HTML or the text a visitor reads, as served or as rendered, alone or beside another audit's |
+| **History** | The page in the site's last audits |
+
+- **Next page** and the arrow beside it go through the whole list, in its order
+  and with its filters, past the end of what is on screen too.
+- **Copy link** copies the address of the page, its section and the list.
+- The button with two arrows gives the panel the whole window; press it again to
+  put it back beside the list. The dashboard remembers which you chose.
+- **Esc** closes the panel, and focus returns to the row. Back does too, or goes to
+  the page you were on before.
+
+Fails and warnings in the list include advisory results; the panel shows those
+beside its own counts (`4 +3 advisory`). Audits stored before 9.0.0 have no link
+lists: the panel then gives only how many pages link to it.
+
+**Read its HTML.** **Source** shows the page an audit kept, under three
 tabs: **Page text** (what a visitor reads, with its headings, lists and links),
 **HTML**, and **Rendered HTML**, the page after its scripts ran, which only
 audits that open pages in a browser keep. A tab with nothing to show says so.
 
-**Against another crawl**, or an audit picked under **Compare with**, puts the
+The version of the crawl before stands beside it, when there is one, or that of
+any audit under **Compare with**. This puts the
 older version on the left in red (`−`) and the newer on the right in green (`+`),
 one under the other in a narrow window. The words that changed are marked, and a
 row says when only a link's target or a heading's level changed. Unchanged lines
 are folded; click a fold to open it, or **Show the whole page**. A line says how
 many differences were left out as build noise, with **Show everything** to see
-them. **✕** beside the date ends the comparison. The same view is on each page of
-a comparison.
+them. **✕** beside the date ends the comparison. The view
+opens the same from a comparison.
 
 The strip on the right shows where on the page the changes and the search matches
 are; click it to go there. The keys, while the viewer is in use:
@@ -159,7 +180,7 @@ are; click it to go there. The keys, while the viewer is in use:
 | `n`, `p` | Next and previous change |
 | `/` | Search, also in folded lines. `Ctrl+F` (`⌘F`) goes there too when the focus is in the viewer |
 | `Enter`, `Shift+Enter` | Next and previous match |
-| `Esc` | Clear the search |
+| `Esc` | Clear the search; pressed again, close the panel |
 
 The view, the comparison and the search are in the address, so a link opens the
 same thing.
@@ -189,8 +210,8 @@ from a link, with what the checks said and a note of what is missing.
    **Only changed** is on by default; the buttons under it keep one or more kinds
    of change, and the field filters by URL. When more than 20 URLs are new, or
    were not crawled this time, they are counted and left out until you ask for
-   them (**List them too**). Open a row for everything on that page: its facts,
-   its issues and its numbers. **robots.txt and sitemaps** shows the changed lines
+   them (**List them too**). Click a row for everything on that page: it opens in
+   the [page panel](#browse-the-pages-of-an-audit), at **Changes**. **robots.txt and sitemaps** shows the changed lines
    and the URLs added and removed.
 
 5. **Export CSV** over either list saves all of its rows, with the filters the
@@ -530,10 +551,12 @@ The server sends no CORS headers.
 - Any path outside `/api` is a file from `dist/web`.
 - A path with no file extension that matches no file returns `index.html`. The
   UI's own paths are `/`, `/run`, `/audits/<auditId>`, `/audits/<auditId>/pages`,
-  `/audits/<auditId>/page?url=<page>` (and `/page/html`, `/page/diff`),
-  `/compare/<auditId>`,
-  `/compare/<auditId>/<baselineAuditId>` and
-  `/compare/<auditId>/<baselineAuditId>/page?url=<page>`.
+  `/compare/<auditId>` and `/compare/<auditId>/<baselineAuditId>`. On the page
+  list and on a comparison, `page=<url>` opens the page panel, with `section`,
+  `against` (an audit id, or `none`) and `source` (`text`, `html` or `rendered`).
+  Addresses from before the panel, `/audits/<auditId>/page?url=<page>` (and
+  `/page/html`, `/page/diff`) and `/compare/<auditId>/<baselineAuditId>/page?url=<page>`,
+  lead to it.
 - A missing file with an extension, a `..` segment, an encoded separator (`%2e`,
   `%2f`, `%5c`) or a NUL byte returns `404`.
 - Without web assets, every static path returns `503` (plain text).
@@ -560,12 +583,15 @@ id.
 | `GET` | `/api/audits/:id/pages` | `filter` (repeat it), `view`, `search`, `columns` (comma-separated), `sort` (`-field` for the largest first), `limit` (1 to 1000, default 100), `offset` | `200` [page list](#page-list) |
 | `GET` | `/api/audits/:id/pages/overview` | | `200` `{ audit, stored, notice, total, views, rules, fields }`: pages per view, the checks to filter by, the fields with values |
 | `GET` | `/api/audits/:id/pages.csv` | those of `/pages` except `limit` and `offset`; `delimiter`: `comma` (default), `semicolon` or `tab` | `200` file download, every matching page |
+| `GET` | `/api/audits/:id/pages/place` | `url` (required); `filter`, `view`, `search` and `sort` of `/pages` | `200` `{ url, total, position, previous, next }`: where the page is in that list, from 0, and the pages beside it; `position` is null when the list does not have it |
 | `GET` | `/api/audits/:id/folders` | `folder` (`example.com/blog`), `depth` (1 to 20), `rule` and `category` (comma-separated), `affected` (`1`), `sort` (`affected`, `share`, `pages`, `fails`, `warnings`, `name`; `-` for the largest first), `limit` (1 to 500, default 50), `offset`, `rules` (0 to 50, default 5) | `200` [folders](#folders) |
 | `GET` | `/api/audits/:id/history` | `rule`, `category`, `affected` (`1`), `limit` (1 to 50 audits, default 10), `partial` (`0` leaves interrupted audits out), `all` (`1` takes crawls and single pages together) | `200` [issue history](#issue-history) up to this audit |
 | `GET` | `/api/domains/:domain/history` | the same | `200` the same, up to the latest completed audit |
 | `GET` | `/api/audits/:id/duplicates` | `kind` (`content`, `near`, `title`, `description`, `h1`; comma-separated), `state` (`open`, `canonicalised`, `not-competing`, `unknown`), `search`, `url`, `group`, `limit` (1 to 500, default 50), `offset`, `members` (1 to 1000 per group, default 10), `memberOffset` | `200` [duplicate groups](#duplicate-groups) |
 | `GET` | `/api/audits/:id/page` | `url` (required) | `200` [one page](#one-page) |
+| `GET` | `/api/audits/:id/page/contents` | `url` (required); `document`: `source` (default) or `rendered` | `200` `{ url, document, stored, message, removed, images: { total, inline, rows }, structured: { total, rows } }`, read from the stored HTML. `inline` counts images written into the HTML itself |
 | `GET` | `/api/audits/:id/links` | `url` (required); `direction`: `in` (default) or `out`; `type`, `rel`, `scope`, `check`, `status`, `placement`, `search`, `self`, `sort`, `limit` (1 to 1000, default 100), `offset` | `200` [link list](#link-lists) |
+| `GET` | `/api/audits/:id/links.csv` | those of `/links` except `limit` and `offset`; `delimiter`: `comma` (default), `semicolon` or `tab` | `200` file download, every matching link |
 | `GET` | `/api/audits/:id/links/broken` | `check` (default `broken`), `scope`, `status`, `search`, `sort`, `sources` (0 to 100, default 10), `limit` (1 to 1000, default 100), `offset` | `200` [broken links](#link-lists) |
 | `GET` | `/api/audits/:id/html` | `url`: a page (optional); `document` | `200` `{ auditId, state, pages, renderedPages, rawBytes, storedBytes, removedReason, message }`; with `url` also `versions` |
 | `GET` | `/api/audits/:id/html/page` | `url` (required); `document`: `source` (default) or `rendered` | `200` `{ auditId, url, kind, html, hash, rawBytes, storedBytes }` |

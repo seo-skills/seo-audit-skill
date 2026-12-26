@@ -159,6 +159,13 @@ steps during development; only the last step ships.
 - **One page in full**: its status, redirects, indexability, robots.txt and
   sitemap state, every number beside its limit, every issue, and the same page
   in the site's other audits. What an audit did not store is said.
+- **A page opens in a panel beside the list**, in the dashboard and the desktop
+  app, from the page list and from a comparison. Its sections: overview, issues,
+  changes, links in and out, images, structured data, measurements, source and
+  history, each with its count. **Next page** goes through the list in its order
+  and filters; the panel can take the whole window; the address opens the same
+  view, and addresses of the earlier page screens lead to it. New routes:
+  `pages/place`, `page/contents` and `links.csv` under `/api/audits/:id`.
 - **Which pages link to a page, and what a page links to.** An audit now keeps
   every link of every page: linking page and its status, anchor text, nofollow,
   sponsored and ugc, whether it is text, an image, a canonical or a redirect, and
@@ -1220,6 +1227,10 @@ and so did the page snapshot and the duplicate checks.
   the scroll position, the open rows and the control you left; what a report
   shows is in its address; and a new screen starts at its top, with keyboard
   focus on its heading. Every screen has a title of its own.
+- **The page list fits the window.** Its last columns were cut off at the right and
+  long URLs took several lines. It is as wide as the window, a URL is one line, cut
+  in the middle and whole on hover and when copied, and a view that would show
+  every page is left out.
 - **A running audit looks like one.** The toolbar counts it on every screen
   ("Running 23 / 60") and leads to it; the history and the audit's own page keep
   up with it; a crawl is measured against its page limit, so its bar never moves

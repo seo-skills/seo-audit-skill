@@ -89,6 +89,10 @@ ELECTRON_RUN_AS_NODE=1 npx electron -e "new (require('better-sqlite3'))(':memory
 On Windows and Linux ⌘ is Ctrl, and Back and Forward are Alt+Left and Alt+Right.
 A link to an audited page opens in your browser.
 
+A page of an audit opens in the same [panel](WEB-DASHBOARD.md#browse-the-pages-of-an-audit)
+as in the dashboard. Its **Copy URL** copies the page's own address, since a view of
+the app has none to share, and Find looks in the panel while it is open.
+
 ## Switch the native module between Electron and the CLI
 
 The checkout holds one compiled copy of `better-sqlite3`, built for either

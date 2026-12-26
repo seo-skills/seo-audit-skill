@@ -1,13 +1,13 @@
 /** The page list's table: any columns, ordered by a press on a header, a row per page that opens it in the panel */
 
-import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type MouseEvent } from 'react';
+import { useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
 import { Link, type LinkProps } from 'react-router-dom';
 import { pageField, type PageField } from '../../../src/storage/audits-db/page-explorer-model.js';
 import type { PageRow } from '../../../electron/shared/ipc-types.js';
 import { nextSort, pageValue, type PageListState } from '../../lib/page-list.js';
 import type { Panel } from '../page-panel/usePanel.js';
 import { StatusShape } from '../Status.js';
-import { UrlText, copyWholeUrl } from '../UrlText.js';
+import { UrlList, UrlText, UrlWords } from '../UrlText.js';
 
 /** Least width of a text column, px; what is left over is shared among them */
 const TEXT_WIDTH: Record<string, number> = { url: 250, title: 200, description: 260, finding: 260, host: 160 };
@@ -22,6 +22,8 @@ export function columnWidth({ name, type, label }: PageField): number {
   // 7.3px a letter in the headings, their padding, the order's arrow
   return Math.max(name === 'in_sitemap' ? 84 : type === 'choice' ? 132 : 68, Math.ceil(word * 7.3) + 28 + shape);
 }
+
+const shareOf = ({ name, type }: PageField): number => (type !== 'text' ? 0 : name === 'url' ? 2 : 1);
 
 export function PageTable({
   columns,
@@ -44,40 +46,21 @@ export function PageTable({
   const fields = columns.map((name) => pageField(name)!);
   const least = fields.reduce((sum, field) => sum + columnWidth(field), 0);
   const box = useRef<HTMLDivElement>(null);
-  // Columns that do not fit scroll inside a box of the window's height, where the header and the address stay; else the window scrolls
-  const [boxed, setBoxed] = useState(false);
+  const [room, setRoom] = useState<number | null>(null);
   useLayoutEffect(() => {
     const element = box.current;
     if (!element) return;
-    const measure = () => setBoxed(element.clientWidth < least);
+    const measure = () => setRoom(element.clientWidth);
     measure();
     const size = new ResizeObserver(measure);
     size.observe(element);
     return () => size.disconnect();
-  }, [least]);
-
-  const [tip, setTip] = useState<{ url: string; left: number; top: number } | null>(null);
-  const timer = useRef(0);
-  const hide = () => {
-    window.clearTimeout(timer.current);
-    setTip(null);
-  };
-  const show = (event: MouseEvent<HTMLElement> | FocusEvent<HTMLElement>, url: string, wait: number) => {
-    const target = event.currentTarget;
-    // A press gives focus too; only the keyboard's needs the address said
-    if (event.type === 'focus' && !target.matches(':focus-visible')) return;
-    window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => {
-      const place = target.getBoundingClientRect();
-      setTip({ url, left: place.left, top: place.bottom + 6 });
-    }, wait);
-  };
-  useEffect(() => {
-    if (!tip) return;
-    window.addEventListener('scroll', hide, { passive: true, capture: true });
-    return () => window.removeEventListener('scroll', hide, { capture: true });
-  }, [tip]);
-  useEffect(() => () => window.clearTimeout(timer.current), []);
+  }, []);
+  // Columns that do not fit scroll inside a box of the window's height, where the header and the address stay; else the window scrolls
+  const boxed = room !== null && room < least;
+  // The address is what a row is known by: of the width left over it takes two shares, any other text one
+  const shares = fields.reduce((sum, field) => sum + shareOf(field), 0);
+  const widthOf = (field: PageField) => (room === null && field.type === 'text' ? undefined : columnWidth(field) + (shares > 0 ? (Math.max(0, (room ?? 0) - least) * shareOf(field)) / shares : 0));
 
   const open = (event: MouseEvent<HTMLTableRowElement>, url: string) => {
     // The link does this for the keyboard; a press anywhere on the row does the same, unless text is being selected
@@ -86,11 +69,11 @@ export function PageTable({
     else panel.open(url);
   };
   return (
-    <div ref={box} className={boxed ? 'table-boxed' : 'table-sticky'} aria-busy={busy} {...(boxed && { tabIndex: 0, role: 'region', 'aria-label': 'Pages' })}>
+    <UrlList boxRef={box} urls={rows.map(({ url }) => url)} withHost={withHost} className={boxed ? 'table-boxed' : 'table-sticky'} aria-busy={busy} {...(boxed && { tabIndex: 0, role: 'region', 'aria-label': 'Pages' })}>
       <table className="tbl tbl-pages text-[13px]" style={{ minWidth: least }}>
         <colgroup>
           {fields.map((field) => (
-            <col key={field.name} style={field.type === 'text' ? undefined : { width: columnWidth(field) }} />
+            <col key={field.name} style={{ width: widthOf(field) }} />
           ))}
         </colgroup>
         <thead>
@@ -115,17 +98,9 @@ export function PageTable({
             <tr key={row.url} aria-current={panel.address?.url === row.url || undefined} className="cursor-pointer hover:bg-[var(--color-bg-hover)]" onClick={(event) => open(event, row.url)}>
               {fields.map((field) =>
                 field.name === 'url' ? (
-                  <td key="url" onCopy={(event) => copyWholeUrl(event, row.url)}>
-                    <Link
-                      {...(panel.to(row.url) as LinkProps)}
-                      data-page={row.url}
-                      className="block font-mono text-xs leading-5 underline-offset-[3px] hover:underline"
-                      onMouseEnter={(event) => show(event, row.url, 350)}
-                      onMouseLeave={hide}
-                      onFocus={(event) => show(event, row.url, 0)}
-                      onBlur={hide}
-                    >
-                      <UrlText url={row.url} withHost={withHost} />
+                  <td key="url">
+                    <Link {...(panel.to(row.url) as LinkProps)} data-page={row.url} className="block font-mono text-xs leading-5 underline-offset-[3px] hover:underline">
+                      <UrlText url={row.url} />
                     </Link>
                   </td>
                 ) : (
@@ -136,12 +111,7 @@ export function PageTable({
           ))}
         </tbody>
       </table>
-      {tip && (
-        <div className="url-tip" role="tooltip" style={{ left: tip.left, top: tip.top }}>
-          {tip.url}
-        </div>
-      )}
-    </div>
+    </UrlList>
   );
 }
 
@@ -165,7 +135,7 @@ function Cell({ field, value }: { field: PageField; value: PageRow[string] | und
       {field.type === 'text' ? (
         // Three lines say what it is; the panel has all of it
         <span className="line-clamp-3 [overflow-wrap:anywhere]" title={text.length > 60 ? text : undefined}>
-          {text}
+          {URL_FIELDS.has(field.name) ? <UrlWords url={text} /> : text}
         </span>
       ) : (
         text

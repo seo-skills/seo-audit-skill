@@ -3,6 +3,7 @@
  * broken external links by target, and which pages the internal links favour.
  * Crawl audits only; older audits without these extras show nothing.
  */
+import { UrlWords } from './UrlText.js';
 import { Link } from 'react-router-dom';
 import type { AuditResult } from '../../src/types.js';
 import type { ExternalLinksExtras } from '../../src/site/external-links.js';
@@ -29,10 +30,10 @@ function UrlLink({ url }: { url: string }) {
   const href = safeHref(url);
   return href ? (
     <a href={href} target="_blank" rel="noopener noreferrer" className="hover:underline" style={{ color: 'var(--color-accent)', overflowWrap: 'anywhere' }}>
-      {url}
+      <UrlWords url={url} />
     </a>
   ) : (
-    <span style={{ overflowWrap: 'anywhere' }}>{url}</span>
+    <span style={{ overflowWrap: 'anywhere' }}><UrlWords url={url} /></span>
   );
 }
 
@@ -42,7 +43,7 @@ function AuditedPage({ url, label, auditId }: { url: string; label?: string; aud
   return (
     <span className="inline-flex items-baseline gap-1 [overflow-wrap:anywhere]">
       <Link to={pageHref(auditId, url)} title={url} className="underline underline-offset-[3px]">
-        {label ?? url}
+        <UrlWords url={label ?? url} />
       </Link>
       <LivePage url={url} />
     </span>
@@ -198,7 +199,7 @@ function ScoreList({ title, pages, withHost, auditId }: { title: string; pages: 
             {auditId ? (
               <AuditedPage url={page.url} label={pageLabel(page.url, withHost)} auditId={auditId} />
             ) : (
-              <span title={page.url} style={{ color: 'var(--color-text-secondary)', overflowWrap: 'anywhere' }}>{pageLabel(page.url, withHost)}</span>
+              <span title={page.url} style={{ color: 'var(--color-text-secondary)', overflowWrap: 'anywhere' }}><UrlWords url={pageLabel(page.url, withHost)} /></span>
             )}
           </li>
         ))}

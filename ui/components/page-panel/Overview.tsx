@@ -6,11 +6,13 @@ import { splitFix } from '../../lib/fixes.js';
 import { htmlGone } from '../../lib/page-html.js';
 import type { PageRead } from '../../lib/usePageRead.js';
 import { Status } from '../Status.js';
+import { UrlWords } from '../UrlText.js';
 import { FactValue, count, metricValue } from '../compare/words.js';
 import { ISSUE_CHANGES, type PageComparison } from '../../../src/storage/audits-db/crawl-diff-model.js';
 import type { PageDetailDto, PageHistoryRow } from '../../../electron/shared/ipc-types.js';
 import type { AuditPair } from './Changes.js';
-import { changeCount } from './Changes.js';
+import { changeCount, onlyOnce } from './Changes.js';
+import { linksFrom, type LinkTotals } from './Links.js';
 import { groupIssues } from './Issues.js';
 import type { Panel } from './usePanel.js';
 import { PageDuplicates } from '../site-views/PageDuplicates.js';
@@ -32,7 +34,7 @@ export function Overview({
   comparison: PageRead<PageComparison>;
   pair: AuditPair | null;
   /** Links to the page, when the audit has its links */
-  linksIn: number | null;
+  linksIn: LinkTotals | null;
   linksStored: boolean | undefined;
 }) {
   const { page, notice, issues, ruleMetadata, history } = detail;
@@ -47,7 +49,11 @@ export function Overview({
       <dl className="panel-cells">
         <Cell label="Fails" color={fails.length > 0 ? 'var(--color-fail)' : undefined} value={count(fails.length)} delta={before && fails.length - (before.failCount - before.advisoryFails)} advisory={more('fail')} />
         <Cell label="Warnings" value={count(warns.length)} delta={before && warns.length - (before.warnCount - before.advisoryWarns)} advisory={more('warn')} />
-        <Cell label={linksIn === null && page?.inlinks != null ? 'Pages linking in' : 'Links in'} value={linksIn !== null ? count(linksIn) : page?.inlinks != null ? count(page.inlinks) : null} />
+        {linksStored === false && page?.inlinks != null ? (
+          <Cell label="Pages linking in" value={count(page.inlinks)} />
+        ) : (
+          <Cell label="Links in" value={linksIn ? count(linksIn.links) : null} waiting={linksStored === undefined} note={linksIn && linksIn.links > 0 && `from ${count(linksIn.pages)} ${linksIn.pages === 1 ? 'page' : 'pages'}`} />
+        )}
         {page?.lcpMs != null ? <Cell label="LCP" value={metricValue(page.lcpMs, 'ms')} /> : <Cell label="Response time" value={page?.responseMs != null ? metricValue(page.responseMs, 'ms') : null} />}
       </dl>
       {pair && <Changed panel={panel} comparison={comparison} pair={pair} history={history} source={detail.html.source} />}
@@ -82,17 +88,18 @@ export function Overview({
           <PageDuplicates auditId={detail.audit.auditId} url={detail.url} />
         </Block>
       )}
-      {page && <Facts detail={detail} panel={panel} linksStored={linksStored} />}
+      {page && <Facts detail={detail} panel={panel} linksStored={linksStored} linksIn={linksIn} />}
     </>
   );
 }
 
-function Cell({ label, value, color, delta, advisory = 0 }: { label: string; value: string | null; color?: string; /** Since the audit compared with; null when that is not known */ delta?: number | null; /** Results of checks that are never scored */ advisory?: number }) {
+function Cell({ label, value, color, delta, advisory = 0, note, waiting = false }: { label: string; value: string | null; /** Beside the number */ note?: string | false | null; /** Still being read */ waiting?: boolean; color?: string; /** Since the audit compared with; null when that is not known */ delta?: number | null; /** Results of checks that are never scored */ advisory?: number }) {
   return (
     <div>
       <dt className="label">{label}</dt>
       <dd className="figure text-xl leading-[30px]" style={color ? { color } : undefined}>
-        {value ?? <span className="font-sans text-[13px] text-[var(--color-text-muted)]">not known</span>}{' '}
+        {value ?? <span className="font-sans text-[13px] text-[var(--color-text-muted)]">{waiting ? '…' : 'not known'}</span>}{' '}
+        {note && <small className="font-sans text-xs text-[var(--color-text-muted)]">{note}</small>}
         {delta != null &&
           (delta === 0 ? (
             <small className="text-xs text-[var(--color-text-muted)]">same</small>
@@ -121,6 +128,14 @@ function Changed({ panel, comparison, pair, history, source }: { panel: Panel; c
     );
   }
   const facts = data.facts.filter((fact) => fact.state === 'changed').slice(0, FEW);
+  const once = onlyOnce(data, pair, history);
+  if (once) {
+    return (
+      <Block title={once.title} aside={source && <SectionLink panel={panel} change={{ section: 'source', against: 'none' }}>See its source</SectionLink>}>
+        <Sentence>{once.text}</Sentence>
+      </Block>
+    );
+  }
   const total = changeCount(data);
   const bothStored = source && Boolean(history.find(({ auditId }) => auditId === pair.other)?.html);
   const issues = ISSUE_CHANGES.filter(({ change }) => change !== 'stayed')
@@ -130,7 +145,7 @@ function Changed({ panel, comparison, pair, history, source }: { panel: Panel; c
   return (
     <Block title={since} aside={total > 0 && <SectionLink panel={panel} change={{ section: 'changes' }}>{total === 1 ? 'The change' : `All ${count(total)} changes`}</SectionLink>}>
       {total === 0 ? (
-        <Sentence>{data.facts.length > 0 ? 'Nothing on the page changed.' : data.presence === 'both' ? 'One of these audits has no page data stored, so there is nothing to compare.' : 'The other audit does not have this page.'}</Sentence>
+        <Sentence>{data.facts.length > 0 ? 'Nothing on the page changed.' : 'One of these audits has no page data stored, so there is nothing to compare.'}</Sentence>
       ) : (
         <TableBox label={since}>
           <table className="tbl text-[13px] md:min-w-[480px]">
@@ -193,18 +208,18 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
 
 const Outside = ({ url }: { url: string }) => (
   <a href={safeHref(url)} target="_blank" rel="noreferrer" className="font-mono underline-offset-[3px] hover:underline">
-    {url}
+    <UrlWords url={url} />
   </a>
 );
 
-function Facts({ detail, panel, linksStored }: { detail: PageDetailDto; panel: Panel; /** Undefined while it is not known */ linksStored: boolean | undefined }) {
+function Facts({ detail, panel, linksStored, linksIn }: { detail: PageDetailDto; panel: Panel; linksIn: LinkTotals | null; /** Undefined while it is not known */ linksStored: boolean | undefined }) {
   const { url, html, linkScore, robots, sitemap } = detail;
   const page = detail.page!;
   const redirected = page.redirects > 0;
   const read = page.state === 'audited';
   const written = (value: string | null) => (value ? value : read ? <Muted>none</Muted> : <Muted>not read</Muted>);
   const links = (value: number | null, one: string, many: string) => (value === null ? null : `${count(value)} ${value === 1 ? one : many}`);
-  const inlinks = links(page.inlinks, 'page of the site links here', 'pages of the site link here');
+  const inlinks = linksIn && linksIn.links > 0 ? linksFrom(linksIn) : links(page.inlinks, 'page of the site links here', 'pages of the site link here');
   const outlinks = [
     links(page.outlinks, 'page of the site', 'pages of the site'),
     links(page.externalLinks, 'link to another site', 'links to other sites'),
@@ -228,9 +243,11 @@ function Facts({ detail, panel, linksStored }: { detail: PageDetailDto; panel: P
                   </>
                 )}
                 .{' '}
-                <Muted>
-                  Everything below is of the page it ends at.{page.redirects > 1 && ' The addresses in between are not stored.'}
-                </Muted>
+                {(read || page.redirects > 1) && (
+                  <Muted>
+                    {[read && 'Everything below is of the page it ends at.', page.redirects > 1 && 'The addresses in between are not stored.'].filter(Boolean).join(' ')}
+                  </Muted>
+                )}
               </Fact>
             )}
             <Fact label="Indexability">

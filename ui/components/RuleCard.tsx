@@ -5,6 +5,7 @@
  * inline "How to Fix" (for warn/fail), and expandable affected-items details.
  */
 
+import { UrlWords } from './UrlText.js';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { RuleResult } from '../../src/types.js';
@@ -195,10 +196,10 @@ export function RuleCard({ rule, metadata, showPage = false, withHost = false, p
             <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs">
               {pageHref ? (
                 <Link to={pageHref(pageUrl)} className="font-mono px-2 py-0.5 rounded bg-[var(--color-accent-light)] hover:underline underline-offset-[3px]">
-                  {pageLabel(pageUrl, withHost)}
+                  <UrlWords url={pageLabel(pageUrl, withHost)} />
                 </Link>
               ) : (
-                <span className="font-mono px-2 py-0.5 rounded bg-[var(--color-accent-light)]">{pageLabel(pageUrl, withHost)}</span>
+                <span className="font-mono px-2 py-0.5 rounded bg-[var(--color-accent-light)]"><UrlWords url={pageLabel(pageUrl, withHost)} /></span>
               )}
               <LivePage url={pageUrl} />
             </div>

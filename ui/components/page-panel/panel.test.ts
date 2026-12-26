@@ -8,7 +8,6 @@ import { saveLinkedAudit, tempDatabase } from '../../../src/storage/audits-db/te
 import { SECTIONS, checkOfList, movedPageAddress, readPanel, withPage, withoutPanel } from '../../lib/panel-address.js';
 import { pageDiffHref, pageHref, pageHtmlHref } from '../../lib/page-links.js';
 import { htmlGone } from '../../lib/page-html.js';
-import { UrlText, urlParts } from '../UrlText.js';
 import { groupIssues } from './Issues.js';
 import { linkQueryOf, linkSentence } from './Links.js';
 import { PanelHeader, auditPair, sourceAgainst } from './PagePanel.js';
@@ -211,14 +210,4 @@ it('issues: fails first, the heaviest on top, advisory apart', () => {
   const issue = (ruleId: string, status: string, weight: number, advisory = false) => ({ ruleId, status, weight, advisory }) as unknown as Parameters<typeof groupIssues>[0][number];
   const { fails, warns, advisory } = groupIssues([issue('w', 'warn', 9), issue('f1', 'fail', 1), issue('adv', 'fail', 50, true), issue('f2', 'fail', 8)]);
   expect([fails, warns, advisory].map((group) => group.map(({ ruleId }) => ruleId))).toEqual([['f2', 'f1'], ['w'], ['adv']]);
-});
-
-it('a long URL is cut in the middle and still all there', () => {
-  const url = 'https://shop.test/a/very/long/path/that/does/not/fit/in/its/column';
-  const { head, tail } = urlParts(url);
-  expect(head + tail).toBe('/a/very/long/path/that/does/not/fit/in/its/column');
-  expect(tail).toHaveLength(16);
-  expect(urlParts('https://shop.test/')).toMatchObject({ head: '/', tail: '' });
-  expect(renderToStaticMarkup(createElement(UrlText, { url })).replace(/<[^>]+>/g, '')).toBe(url);
-  expect(urlParts('not a url')).toMatchObject({ head: 'not a url' });
 });

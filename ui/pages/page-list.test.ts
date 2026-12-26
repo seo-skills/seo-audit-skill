@@ -99,7 +99,7 @@ describe('the table and its controls', () => {
     // Over the same list: its order stays in the address
     expect(html).toContain(`href="/audits/${auditId}/pages?sort=-status&amp;page=${encodeURIComponent(`${SITE}gone`)}"`);
     // Shown as a path, with the whole address in the text
-    expect(html).toMatch(/<span class="sr-only">https:\/\/shop\.test<\/span>\/gone/);
+    expect(html).toMatch(/<span class="sr-only">https:\/\/shop\.test<\/span><span>\/gone/);
     expect(html.match(/--color-fail\)">404/g)).toHaveLength(1);
     expect(words(html)).toContain('404 none');
   });

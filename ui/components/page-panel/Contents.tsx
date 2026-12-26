@@ -2,13 +2,14 @@
 
 import { useState } from 'react';
 import { htmlGone } from '../../lib/page-html.js';
+import { readableUrl } from '../../lib/url-display.js';
 import type { PageRead } from '../../lib/usePageRead.js';
 import type { PageContentsDto, PageDetailDto, PageImage } from '../../../electron/shared/ipc-types.js';
 import { LivePage } from '../LivePage.js';
 import { SearchField } from '../SearchField.js';
 import { Segmented } from '../Segmented.js';
 import { Status } from '../Status.js';
-import { UrlText, copyWholeUrl } from '../UrlText.js';
+import { UrlList, UrlText } from '../UrlText.js';
 import { count } from '../compare/words.js';
 import { Block, Muted, Sentence, TableBox, pending } from './parts.js';
 
@@ -51,9 +52,8 @@ export function Images({ read, page }: { read: PageRead<PageContentsDto>; page: 
   if (images.total === 0) return <Sentence>This page has no images in its HTML.{inline}</Sentence>;
   const noAlt = images.rows.filter((image) => image.alt === null).length;
   const wanted = search.trim().toLowerCase();
-  const matching = images.rows.filter((image) => (which === 'all' || image.alt === null) && (!wanted || `${image.src} ${image.alt ?? ''}`.toLowerCase().includes(wanted)));
+  const matching = images.rows.filter((image) => (which === 'all' || image.alt === null) && (!wanted || `${image.src} ${readableUrl(image.src)} ${image.alt ?? ''}`.toLowerCase().includes(wanted)));
   const rows = whole ? matching : matching.slice(0, FIRST);
-  const siteHost = hostOf(url);
   return (
     <>
       <div className="flex flex-wrap items-center gap-2 mb-3">
@@ -77,7 +77,7 @@ export function Images({ read, page }: { read: PageRead<PageContentsDto>; page: 
       {rows.length === 0 ? (
         <Sentence>No image matches.</Sentence>
       ) : (
-        <div className="table-sticky">
+        <UrlList className="table-sticky links-box" urls={rows.map(({ src }) => src)} withHost={hostOf(url)}>
           <table className="tbl tbl-links text-[13px]">
             <thead>
               <tr>
@@ -89,11 +89,11 @@ export function Images({ read, page }: { read: PageRead<PageContentsDto>; page: 
             </thead>
             <tbody>
               {rows.map((image, i) => (
-                <ImageRow key={i} image={image} siteHost={siteHost} />
+                <ImageRow key={i} image={image} />
               ))}
             </tbody>
           </table>
-        </div>
+        </UrlList>
       )}
       {rows.length < matching.length && (
         <button type="button" className="btn mt-3" onClick={() => setWhole(true)}>
@@ -104,19 +104,19 @@ export function Images({ read, page }: { read: PageRead<PageContentsDto>; page: 
   );
 }
 
-function ImageRow({ image, siteHost }: { image: PageImage; siteHost: string }) {
+function ImageRow({ image }: { image: PageImage }) {
   const { src, alt, width, height, lazy } = image;
   return (
     <tr>
-      <td>
-        <span className="flex items-center gap-1 min-w-0" onCopy={(event) => copyWholeUrl(event, src)}>
-          <span title={src} className="min-w-0 flex-1 font-mono text-xs">
-            <UrlText url={src} withHost={hostOf(src) !== siteHost} />
+      <td data-cell="wide">
+        <span className="flex items-center gap-1 min-w-0">
+          <span className="min-w-0 flex-1 font-mono text-xs">
+            <UrlText url={src} />
           </span>
           <LivePage url={src} />
         </span>
       </td>
-      <td className="[overflow-wrap:anywhere]">{alt === null ? 'No alt attribute' : alt.trim() === '' ? <Muted>empty (decorative)</Muted> : alt}</td>
+      <td data-cell="wide" className="[overflow-wrap:anywhere]">{alt === null ? 'No alt attribute' : alt.trim() === '' ? <Muted>empty (decorative)</Muted> : alt}</td>
       <td className="figure">{width || height ? `${width ?? '?'} × ${height ?? '?'}` : <Muted>not set</Muted>}</td>
       <td className="text-[var(--color-text-secondary)]">{lazy ? 'lazy' : 'eager'}</td>
     </tr>

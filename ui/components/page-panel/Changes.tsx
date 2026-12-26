@@ -4,6 +4,7 @@
  * audit.
  */
 
+import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Status, type StatusKind } from '../Status.js';
 import { Menu } from '../Menu.js';
@@ -34,9 +35,27 @@ export const changeCount = (page: PageComparison): number =>
   page.metrics.filter((metric) => metric.state === 'changed').length +
   page.issues.filter((issue) => issue.change !== 'stayed').length;
 
+/**
+ * What to say of a page only one of the two audits has: nothing changed on it,
+ * and there is nothing to set it against. Null when both have it.
+ */
+export function onlyOnce(page: PageComparison | null | undefined, pair: AuditPair, history: readonly PageHistoryRow[]): { title: string; text: string; /** The panel's own audit has the page */ here: boolean } | null {
+  if (!page || page.presence === 'both') return null;
+  const lacking = page.presence === 'new' ? 'before' : 'after';
+  const here = pair[lacking] === pair.other;
+  const date = pair.dates[lacking];
+  const audit = here ? (date ? `The audit of ${formatDate(date)}` : lacking === 'before' ? 'The earlier audit' : 'The later audit') : 'This audit';
+  // An audit further back can have it: then it is not new, only missing from the one compared with
+  const older = history.some((row) => row.page !== null && pair.dates.after !== null && row.startedAt < pair.dates.after && row.auditId !== pair.after);
+  const title = !here ? 'Not in this audit' : lacking === 'after' ? 'Not in the later audit' : older ? 'Not in the audit it is compared with' : 'New in this audit';
+  const why = lacking === 'after' ? 'the page is gone, or that crawl did not reach it' : older ? 'that crawl did not reach it' : 'the page is new, or that crawl did not reach it';
+  return { title, text: `${audit} did not request this address: ${here ? why : why.replace('that crawl', 'this crawl')}. There is nothing to compare it with.`, here };
+}
+
 export function Changes({ read, pair, history, panel }: { read: PageRead<PageComparison>; pair: AuditPair | null; history: readonly PageHistoryRow[]; panel: Panel }) {
   const others = history.filter((row) => row.auditId !== (pair ? (pair.other === pair.before ? pair.after : pair.before) : null));
   const waiting = pending(read, 'The changes');
+  const once = pair && onlyOnce(read.data, pair, history);
   return (
     <>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mb-5 text-[13px]">
@@ -64,7 +83,7 @@ export function Changes({ read, pair, history, panel }: { read: PageRead<PageCom
             }))}
           />
         )}
-        {pair && read.data && (
+        {pair && read.data && !once && (
           <SectionLink panel={panel} change={{ section: 'source', against: pair.other }}>
             Text and HTML, side by side
           </SectionLink>
@@ -78,8 +97,30 @@ export function Changes({ read, pair, history, panel }: { read: PageRead<PageCom
       {!pair ? (
         <Sentence>{NO_EARLIER}</Sentence>
       ) : (
-        (waiting ?? (read.data ? <PageComparisonView page={read.data} /> : <Sentence>{history.length < 2 ? NO_EARLIER : 'These two audits cannot be compared for this page: neither has it stored.'}</Sentence>))
+        (waiting ?? (once ? <OnlyOnce page={read.data!} once={once} panel={panel} /> : read.data ? <PageComparisonView page={read.data} /> : <Sentence>{history.length < 2 ? NO_EARLIER : 'These two audits cannot be compared for this page: neither has it stored.'}</Sentence>))
       )}
+    </>
+  );
+}
+
+function OnlyOnce({ page, once, panel }: { page: PageComparison; once: NonNullable<ReturnType<typeof onlyOnce>>; panel: Panel }) {
+  return (
+    <>
+      {/* Without the page in its own audit the panel has said so already */}
+      {once.here && (
+        <Block title={once.title}>
+          <Sentence>
+            {once.text} <SectionLink panel={panel} change={{ section: 'source', against: 'none' }}>See the page’s source</SectionLink>
+          </Sentence>
+        </Block>
+      )}
+      <Block title={once.here ? 'What this audit found on it' : 'What the other audit found on it'}>
+        {page.issues.length === 0 ? (
+          <Sentence>No issue.</Sentence>
+        ) : (
+          <IssueList issues={page.issues} aside={(issue) => <Status status={(issue.after ?? issue.before)!} />} />
+        )}
+      </Block>
     </>
   );
 }
@@ -99,7 +140,6 @@ export function PageComparisonView({ page }: { page: PageComparison }) {
       {place && (
         <p className="mb-5 text-sm" style={{ color: place.broke ? 'var(--color-fail)' : 'var(--color-text-secondary)' }}>
           {place.text}
-          {page.presence === 'not-requested' && ', which does not say that it is gone. What it had before is listed below.'}
           {page.after?.error && `: ${page.after.error}`}
         </p>
       )}
@@ -107,9 +147,7 @@ export function PageComparisonView({ page }: { page: PageComparison }) {
       <Block title="The page">
         {page.facts.length === 0 ? (
           <p className="text-[13px] text-[var(--color-text-muted)]">
-            {page.presence === 'both'
-              ? 'One of these audits has no page data stored, so only its issues are compared.'
-              : 'Only one of the audits has this page, so there is nothing to set it against.'}
+            One of these audits has no page data stored, so only its issues are compared.
           </p>
         ) : (
           <>
@@ -136,7 +174,7 @@ export function PageComparisonView({ page }: { page: PageComparison }) {
               </TableBox>
             )}
             {page.contentEdited && <p className="mt-3 text-[13px]">The main content was edited.</p>}
-            {changed.length === 0 && !page.contentEdited && page.presence === 'both' && (
+            {changed.length === 0 && !page.contentEdited && (
               <p className="text-[13px]">Nothing on the page itself changed.</p>
             )}
             <div className="mt-3 space-y-1 text-[13px] text-[var(--color-text-muted)]">
@@ -209,27 +247,18 @@ function IssueGroup({ change, label, issues }: { change: IssueChange; label: str
   if (issues.length === 0) return null;
   const color = change === 'resolved' ? 'var(--color-pass)' : WORSE.includes(change) ? 'var(--color-fail)' : 'var(--color-text)';
   const list = (
-    <ul className="tbl mt-2 text-[13px]">
-      {issues.map((issue) => (
-        <li key={issue.ruleId} className="px-3 py-2 border-b border-[var(--color-border)] last:border-b-0">
-          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-            <span className="font-medium">{issue.ruleName}</span>
-            <code className="text-xs text-[var(--color-text-muted)]">
-              {issue.ruleId}
-              {issue.advisory && ' · advisory'}
-            </code>
-            <span className="ml-auto flex items-center gap-2">
-              <Side value={issue.before} change={change} side="before" />
-              <span aria-hidden="true">→</span>
-              <Side value={issue.after} change={change} side="after" />
-            </span>
-          </div>
-          {(issue.afterMessage ?? issue.beforeMessage) && (
-            <p className="mt-0.5 text-[var(--color-text-secondary)] [overflow-wrap:anywhere]">{issue.afterMessage ?? issue.beforeMessage}</p>
-          )}
-        </li>
-      ))}
-    </ul>
+    <div className="mt-2">
+      <IssueList
+        issues={issues}
+        aside={(issue) => (
+          <>
+            <Side value={issue.before} change={change} side="before" />
+            <span aria-hidden="true">→</span>
+            <Side value={issue.after} change={change} side="after" />
+          </>
+        )}
+      />
+    </div>
   );
   if (change === 'stayed') {
     return (
@@ -248,6 +277,28 @@ function IssueGroup({ change, label, issues }: { change: IssueChange; label: str
       </h4>
       {list}
     </div>
+  );
+}
+
+function IssueList({ issues, aside }: { issues: readonly PageIssueRow[]; /** What the check said, at the right of its name */ aside: (issue: PageIssueRow) => ReactNode }) {
+  return (
+    <ul className="tbl text-[13px]">
+      {issues.map((issue) => (
+        <li key={issue.ruleId} className="px-3 py-2 border-b border-[var(--color-border)] last:border-b-0">
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <span className="font-medium">{issue.ruleName}</span>
+            <code className="text-xs text-[var(--color-text-muted)]">
+              {issue.ruleId}
+              {issue.advisory && ' · advisory'}
+            </code>
+            <span className="ml-auto flex items-center gap-2">{aside(issue)}</span>
+          </div>
+          {(issue.afterMessage ?? issue.beforeMessage) && (
+            <p className="mt-0.5 text-[var(--color-text-secondary)] [overflow-wrap:anywhere]">{issue.afterMessage ?? issue.beforeMessage}</p>
+          )}
+        </li>
+      ))}
+    </ul>
   );
 }
 

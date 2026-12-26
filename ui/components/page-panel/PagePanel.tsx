@@ -11,20 +11,21 @@ import { getHost, getReads } from '../../lib/api-client.js';
 import { formatDate, safeHref } from '../../lib/format.js';
 import { pageHref } from '../../lib/page-links.js';
 import { SECTIONS, checkOfList, type SectionId } from '../../lib/panel-address.js';
+import { readableUrl } from '../../lib/url-display.js';
 import { usePageRead, type PageRead } from '../../lib/usePageRead.js';
 import type { PageContentsDto, PageDetailDto, PageHistoryRow } from '../../../electron/shared/ipc-types.js';
-import type { LinkCounts } from '../../../src/storage/audits-db/links-model.js';
 import type { PageComparison } from '../../../src/storage/audits-db/crawl-diff-model.js';
+import { UrlEnds, UrlWords } from '../UrlText.js';
 import { count } from '../compare/words.js';
 import { Changes, changeCount, type AuditPair } from './Changes.js';
 import { Images, StructuredData } from './Contents.js';
 import { History } from './History.js';
 import { Issues, groupIssues } from './Issues.js';
-import { Links } from './Links.js';
+import { Links, type LinkTotals } from './Links.js';
 import { Measurements } from './Measurements.js';
 import { Overview } from './Overview.js';
 import { SourceSlot } from './SourceSlot.js';
-import { LINK, Sentence, named, pending } from './parts.js';
+import { Block, LINK, Sentence, named, pending } from './parts.js';
 import { PanelContext, PanelListContext, neighboursIn, usePanel, type Neighbours, type Panel, type PanelList } from './usePanel.js';
 
 const EXPANDED = 'seomator-page-panel-expanded';
@@ -130,10 +131,14 @@ export function sourceAgainst(auditId: string, detail: PageDetailDto | null, ask
   const rows = detail?.history ?? [];
   const own = rows.find((row) => row.auditId === auditId)?.startedAt;
   const stored = rows.filter((row) => row.auditId !== auditId && row.html && own !== undefined && row.startedAt < own);
-  return (against && stored.find((row) => row.auditId === against)?.auditId) || stored[0]?.auditId || null;
+  const found = (against && stored.find((row) => row.auditId === against)?.auditId) || stored[0]?.auditId;
+  if (found) return found;
+  // With no earlier audit that has the page, the viewer says so and shows it alone
+  const before = rows.filter((row) => own !== undefined && row.startedAt < own);
+  return before.length > 0 && before.every((row) => row.page === null) ? before[0]!.auditId : null;
 }
 
-type LinkTotals = { stored: boolean; in: LinkCounts | null; out: LinkCounts | null };
+type PageLinks = { stored: boolean; in: LinkTotals | null; out: LinkTotals | null };
 
 function PagePanel({ panel, auditId, against, back, sectionFirst, list }: { panel: Panel; auditId: string; against?: string; back: string; sectionFirst: SectionId; list: PanelList | null }) {
   const { url, against: asked, source } = panel.address!;
@@ -141,7 +146,7 @@ function PagePanel({ panel, auditId, against, back, sectionFirst, list }: { pane
   const detail = usePageRead<PageDetailDto>(page, () => getReads().getPageDetail(auditId, url));
   const known = detail.data;
   // The page itself first; what the list of sections counts follows, one read at a time
-  const links = usePageRead<LinkTotals>(known ? page : null, async () => {
+  const links = usePageRead<PageLinks>(known ? page : null, async () => {
     const [to, from] = await Promise.all((['in', 'out'] as const).map((direction) => getReads().listLinks(auditId, url, { direction, limit: 1 })));
     return { stored: to?.stored ?? false, in: to?.counts ?? null, out: from?.crawled ? from.counts : null };
   });
@@ -199,7 +204,7 @@ export function PanelSection({
   url: string;
   section: SectionId;
   detail: PageRead<PageDetailDto>;
-  links: PageRead<LinkTotals>;
+  links: PageRead<PageLinks>;
   contents: PageRead<PageContentsDto>;
   comparison: PageRead<PageComparison>;
   pair: AuditPair | null;
@@ -215,9 +220,9 @@ export function PanelSection({
   if (!data) {
     return (
       <>
-        <div className="mb-5">
+        <Block title="Not in this audit">
           <Sentence>
-            This audit did not request {url}, or is not stored any more. A crawl leaves out what its page limit, robots.txt or its exclude patterns stop it from reaching; audit the site again to try the address once more.
+            This audit did not request <UrlWords url={url} />, or is not stored any more. A crawl leaves out what its page limit, robots.txt or its exclude patterns stop it from reaching; audit the site again to try the address once more.
             {pair && (
               <>
                 {' '}
@@ -227,14 +232,14 @@ export function PanelSection({
               </>
             )}
           </Sentence>
-        </div>
+        </Block>
         {pair && <Changes read={comparison} pair={pair} history={[]} panel={panel} />}
       </>
     );
   }
   switch (section) {
     case 'overview':
-      return <Overview detail={data} panel={panel} comparison={comparison} pair={pair} linksIn={links.data?.in?.links ?? null} linksStored={links.data?.stored} />;
+      return <Overview detail={data} panel={panel} comparison={comparison} pair={pair} linksIn={links.data?.in ?? null} linksStored={links.data === undefined && !links.error ? undefined : (links.data?.stored ?? false)} />;
     case 'issues':
       return <Issues detail={data} check={check} />;
     case 'changes':
@@ -258,7 +263,7 @@ export function PanelSection({
 /** The number beside each section; none where nothing is counted, or it is not known */
 export function sectionCounts(
   detail: PageDetailDto | null | undefined,
-  links: LinkTotals | null | undefined,
+  links: PageLinks | null | undefined,
   contents: PageContentsDto | null | undefined,
   comparison: PageComparison | null | undefined
 ): Partial<Record<SectionId, number>> {
@@ -266,14 +271,15 @@ export function sectionCounts(
   return {
     ...(detail && { issues: fails.length + warns.length, history: detail.history.filter((row) => row.page).length }),
     ...(detail?.page && { measurements: detail.numbers.length }),
-    ...(comparison && { changes: changeCount(comparison) }),
+    // A page only one of the audits has did not change: there is nothing to count
+    ...(comparison?.presence === 'both' && { changes: changeCount(comparison) }),
     ...(links?.in && { 'links-in': links.in.links }),
     ...(links?.out && { 'links-out': links.out.links }),
     ...(contents?.stored && { images: contents.images.total, 'structured-data': contents.structured.total }),
   };
 }
 
-function Rail({ panel, section, detail, links, contents, comparison, pair }: { panel: Panel; section: SectionId; detail: PageDetailDto | null | undefined; links: PageRead<LinkTotals>; contents: PageRead<PageContentsDto>; comparison: PageRead<PageComparison>; pair: AuditPair | null }) {
+function Rail({ panel, section, detail, links, contents, comparison, pair }: { panel: Panel; section: SectionId; detail: PageDetailDto | null | undefined; links: PageRead<PageLinks>; contents: PageRead<PageContentsDto>; comparison: PageRead<PageComparison>; pair: AuditPair | null }) {
   const counts = sectionCounts(detail, links.data, contents.data, pair ? comparison.data : null);
   const rail = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -408,7 +414,7 @@ export function PanelHeader({
   const page = detail?.page ?? null;
   const status = page?.firstStatus || page?.statusCode || null;
   const redirected = page !== null && page.redirects > 0 && page.state === 'audited';
-  const title = page?.title || url;
+  const title = page?.title || readableUrl(url);
   const place = neighbours?.position != null ? `${count(neighbours.position + 1)} of ${count(neighbours.total)}` : null;
   const stepButton = (to: string | null | undefined, by: 1 | -1, label: string, children: ReactNode, className: string) => (
     <button
@@ -417,7 +423,7 @@ export function PanelHeader({
       // Not `disabled`, which would drop the focus of a reader going through the pages with it
       aria-disabled={!to || undefined}
       aria-label={label}
-      title={to ?? (neighbours && neighbours.position === null ? 'This page is not in the list behind the panel' : `There is no ${by > 0 ? 'next' : 'previous'} page in this list`)}
+      title={(to && readableUrl(to)) ?? (neighbours && neighbours.position === null ? 'This page is not in the list behind the panel' : `There is no ${by > 0 ? 'next' : 'previous'} page in this list`)}
       onClick={() => to && onStep(to, by)}
     >
       {children}
@@ -434,21 +440,17 @@ export function PanelHeader({
         <h2 id="panel-title" ref={heading} tabIndex={-1} className="text-base leading-[22px] font-semibold truncate" title={title}>
           {title}
         </h2>
-        <p className="figure text-xs leading-5 text-[var(--color-text-secondary)] flex flex-wrap items-center gap-x-[calc(2ch+6px)] -ml-1 pl-1 overflow-x-clip">
-          <a href={safeHref(url)} target="_blank" rel="noopener noreferrer" title={`Open ${url}`} className="min-w-0 truncate underline underline-offset-[3px]">
-            {url} <span aria-hidden="true">↗</span>
-          </a>
-          {detail && (
-            // Its first dot is outside the box when this wraps to a line of its own
-            <span className="-ml-[2ch]">
-              {page && (
-                <>
-                  · <span style={status !== null && status >= 400 ? { color: 'var(--color-fail)' } : undefined}>{status ?? 'no answer'}</span> · {redirected ? 'redirects' : named('indexability', page.indexability).toLowerCase()}{' '}
-                </>
-              )}
-              · audited {formatDate(detail.audit.startedAt)}
+        <p className="dotted figure text-xs leading-5 text-[var(--color-text-secondary)]">
+          <span>
+            <span>
+              <a href={safeHref(url)} target="_blank" rel="noopener noreferrer" title={`Open ${url}`} className="flex min-w-0 underline underline-offset-[3px]">
+                <UrlEnds url={url} /> <span aria-hidden="true">&nbsp;↗</span>
+              </a>
             </span>
-          )}
+            {page && <span style={status !== null && status >= 400 ? { color: 'var(--color-fail)' } : undefined}>{status ?? 'no answer'}</span>}
+            {page && <span>{redirected ? 'redirects' : named('indexability', page.indexability).toLowerCase()}</span>}
+            {detail && <span>audited {formatDate(detail.audit.startedAt)}</span>}
+          </span>
         </p>
       </div>
       <div className="panel-actions">

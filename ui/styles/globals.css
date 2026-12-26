@@ -24,6 +24,9 @@
     -webkit-font-smoothing: antialiased;
   }
 
+  /* One focus ring for whatever takes the keyboard's focus; a class may move it inside its box */
+  :focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+
   /* A heading, a section or the main area that focus is moved to: it says where
      the reader is, and is not a control to be ringed */
   :is(h1, h2, h3, main, section):focus { outline: none; }
@@ -397,6 +400,8 @@
   .tbl.tbl-pages th { vertical-align: bottom; white-space: normal; }
   .tbl-tight :is(th, td) { padding-inline: 8px; }
   .tbl tr[aria-current='true'] > td { background: var(--color-bg-hover); }
+  /* Muted ink is too light on the grey of a current item */
+  .tbl tr[aria-current='true'], .panel-tab[aria-current] { --color-text-muted: var(--color-text-secondary); }
   /*
    * The line on the left of a selected or current item: one rule for all of
    * them. It is straight, so what carries it has square left corners
@@ -410,8 +415,22 @@
     border-bottom-left-radius: 0;
     box-shadow: inset var(--accent-line, 2px) 0 var(--color-text), var(--accent-beside, 0 0 transparent);
   }
-  .tbl-links { min-width: 630px; }
   .tbl-links :is(th, td) { padding-inline: 10px; }
+  /* Without room for its columns a link is a block: the address, what it answers and what it is, its text */
+  .links-box { container-type: inline-size; }
+  @container (max-width: 629px) {
+    .tbl-links, .tbl-links tbody { display: block; }
+    .tbl-links tr { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 10px 12px; border-bottom: 1px solid var(--color-border); }
+    .tbl-links tbody > tr:last-child { border-bottom: 0; }
+    .tbl-links thead { display: block; }
+    .links-box > .tbl-links > thead th { position: static; width: auto !important; padding: 0; border: 0; box-shadow: none; }
+    .tbl-links thead th:not(:has(button)) { display: none; }
+    .tbl-links tbody td { padding: 0; border: 0; }
+    .tbl-links td[data-cell='wide'] { flex: 1 0 100%; min-width: 0; order: 3; }
+    .tbl-links td[data-cell='wide']:first-child { order: 0; }
+    .tbl-links td[data-cell='first'] { order: 1; }
+    .tbl-links td:not([data-cell]) { order: 2; }
+  }
   /* More columns than fit: a box as high as the window, whose header and address column stay */
   .table-boxed { max-height: calc(100dvh - var(--header-height) - 24px); overflow: auto; border: 1px solid var(--color-border); overscroll-behavior-x: contain; }
   .table-boxed:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
@@ -429,13 +448,14 @@
     .table-boxed > .tbl :is(th, td):first-child { position: static; }
   }
 
-  /* A URL on one line, cut in the middle (see UrlText) */
-  .url-text { display: block; white-space: nowrap; }
-  .url-head { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
-  .url-tail { display: inline-block; vertical-align: bottom; }
+  /* An address on one line, cut to its column by UrlList; the last ellipsis is for one that was not */
+  .url-text { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; unicode-bidi: isolate; direction: ltr; }
+  .url-ends { display: flex; min-width: 0; white-space: pre; }
+  .url-ends > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .url-cut::before { content: '…'; color: var(--color-text-muted); }
   .url-tip {
     position: fixed;
-    z-index: 30;
+    z-index: 70;
     max-width: min(720px, calc(100vw - 32px));
     padding: 6px 8px;
     border: 1px solid var(--color-border);
@@ -468,6 +488,11 @@
   .page-panel[data-expanded] { width: 100%; border-left: 0; box-shadow: none; }
   .panel-header { display: flex; align-items: center; gap: 8px 16px; padding: 12px 20px; border-bottom: 1px solid var(--color-border); background: var(--color-bg-elevated); }
   .panel-title { flex: 1; min-width: 0; }
+  /* Facts on one line, or on as many as they need: the dot before each is out of the box at the start of a line */
+  .dotted { overflow: hidden; margin: -4px; padding: 4px; }
+  .dotted > * { display: flex; flex-wrap: wrap; margin-left: -20px; }
+  .dotted > * > * { position: relative; max-width: 100%; min-width: 0; padding-left: 20px; white-space: nowrap; }
+  .dotted > * > *::before { content: '·'; position: absolute; left: 6px; }
   .panel-actions { display: flex; align-items: center; gap: 8px; flex: none; }
   .btn[aria-disabled='true'] { opacity: 0.45; cursor: not-allowed; }
   .panel-body { display: flex; flex: 1; min-height: 0; }
@@ -487,7 +512,7 @@
   /* The source viewer fills the panel and scrolls inside */
   .panel-content[data-section='source'] { padding: 0; overflow: hidden; }
   .panel-content:focus-visible { outline: 2px solid var(--color-accent); outline-offset: -2px; }
-  .page-panel :is(.flex, .panel-title > p) > :is(a, button.underline, label) { min-height: 24px; align-content: center; }
+  .page-panel :is(.flex, .dotted > * > *) > :is(a, button.underline, label) { min-height: 24px; align-content: center; }
   .panel-pick { height: 32px; padding-block: 0; }
   .panel-cells { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom: 24px; border: 1px solid var(--color-border); background: var(--color-bg-elevated); }
   .panel-cells > div { padding: 12px 14px; border-right: 1px solid var(--color-border); }
@@ -496,7 +521,7 @@
     .page-panel { inset: 0; width: 100%; z-index: 60; border-left: 0; }
     .panel-header { flex-wrap: wrap; padding: 10px 16px; }
     .panel-title > h2 { margin-right: 44px; }
-    .panel-title a { max-width: calc(100% - 44px); }
+    .panel-title .dotted > * > :first-child { max-width: calc(100% - 44px); }
     .panel-actions { flex: 1 0 100%; }
     .panel-close { position: absolute; top: 10px; right: 12px; }
     .panel-body { flex-direction: column; }
@@ -528,6 +553,14 @@
       align-items: baseline;
       gap: 4px 12px;
       padding: 12px;
+    }
+    /* On a phone the three numbers of a large crawl do not fit on one line: the pages follow the fix */
+    @media (max-width: 599px) {
+      .tbl-queue tbody > tr:has(> [data-cell]) {
+        grid-template-columns: auto auto 1fr 10px;
+        grid-template-areas: 'rank status points chevron' 'fix fix fix fix' 'pages pages pages pages';
+      }
+      .tbl-queue tbody > tr > td[data-cell='pages'] { text-align: left; }
     }
     .tbl-queue tbody > tr > td[data-cell] { padding: 0; min-width: 0; }
     .tbl-queue [data-cell='rank'] { grid-area: rank; }

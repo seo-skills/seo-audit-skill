@@ -14,6 +14,7 @@
  * the first line, the fix under them.
  */
 
+import { UrlWords } from './UrlText.js';
 import { Fragment, useEffect, useState } from 'react';
 import type { AuditResult } from '../../src/types.js';
 import { Link } from 'react-router-dom';
@@ -25,7 +26,7 @@ import { Agent } from './Logo.js';
 import { Status } from './Status.js';
 import { FixText } from './FixText.js';
 import { IssueTrend, issueLinks, useIssueTrends } from './site-views/IssueTrends.js';
-import { agentLine, formatPoints, matchesFind, type Fix } from '../lib/fixes.js';
+import { agentLine, formatPoints, matchesFind, missingPoints, type Fix } from '../lib/fixes.js';
 
 /** Rows shown before "Show N more" */
 const VISIBLE = 8;
@@ -110,7 +111,7 @@ export function FixQueue({ fixes, totalMissing, result, crawl, auditId, capped, 
       <Dock
         state={result.scoreCap ? 'alert' : fixes.length === 0 ? 'idle' : 'focused'}
         greet={greet}
-        line={agentLine(fixes, result, totalMissing)}
+        line={!result.scoreCap && rows.length < fixes.length ? narrowedLine(rows.map(({ fix }) => fix), fixes.length, totalMissing, crawl) : agentLine(fixes, result, totalMissing)}
       />
 
       {category && (
@@ -221,6 +222,13 @@ export function FixQueue({ fixes, totalMissing, result, crawl, auditId, capped, 
   );
 }
 
+/** The agent speaks of the list under it: a queue narrowed to two rows has no "first five" */
+export function narrowedLine(shown: readonly Fix[], all: number, totalMissing: number, crawl: boolean): string {
+  const of = `${shown.length} of ${all} fixes shown.`;
+  if (shown.length === 0) return of;
+  return `${of} ${shown.length === 1 ? 'It returns' : 'They return'} ${missingPoints(shown).toFixed(1)} of the ${totalMissing.toFixed(1)} points ${crawl ? 'this site' : 'this page'} is missing.`;
+}
+
 function Dock({ state, line, greet }: { state: 'focused' | 'idle' | 'alert'; line: string; greet?: 'alert' | 'delighted' }) {
   // One reaction when a run hands over to its report, then the resting state:
   // the agent moves when something real happens, and only once.
@@ -281,7 +289,7 @@ function Evidence({ fix, url, auditId, severalHosts, onReveal }: { fix: Fix; url
             {pages.map((page) => (
               <li key={page.url} className="[overflow-wrap:anywhere]">
                 <Link to={pageHref(auditId!, page.url, { check: fix.ruleId })} className="figure text-[13px] underline underline-offset-[3px]">
-                  {pageLabel(page.url, severalHosts)}
+                  <UrlWords url={pageLabel(page.url, severalHosts)} />
                 </Link>
                 <span className="block text-[13px] text-[var(--color-text-secondary)]">{page.message}</span>
               </li>

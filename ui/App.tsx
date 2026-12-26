@@ -6,10 +6,12 @@
  * are what a user expects to be able to bookmark and share.
  */
 
+import { useEffect } from 'react';
 import { HashRouter, BrowserRouter, Routes, Route, Navigate, useParams, useSearchParams } from 'react-router-dom';
 import { Header } from './components/Header.js';
 import { JumpLink } from './components/JumpLink.js';
 import { PageError } from './components/PageError.js';
+import { copyWholeUrls } from './lib/copy-urls.js';
 import { RouteEffects } from './lib/navigation.js';
 import { movedPageAddress, type OLD_PAGE_VIEWS } from './lib/panel-address.js';
 import { HomePage } from './pages/HomePage.js';
@@ -29,6 +31,7 @@ import { MenuCommands } from './components/MenuCommands.js';
 export function App() {
   const host = getHost();
   useRunFeed();
+  useEffect(copyWholeUrls, []);
   const Router = host === 'electron' ? HashRouter : BrowserRouter;
 
   return (

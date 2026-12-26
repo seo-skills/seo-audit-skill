@@ -5,12 +5,13 @@ import { getReads } from '../../lib/api-client.js';
 import { LINK_PREFIX } from '../../lib/panel-address.js';
 import { usePageRead } from '../../lib/usePageRead.js';
 import { LINK_CHECKS, LINK_PLACEMENTS, LINK_RELS, LINK_SCOPES, LINK_TYPES, checkLinkQuery, type LinkCounts, type LinkQuery, type LinkRow } from '../../../src/storage/audits-db/links-model.js';
-import type { AuditLinksDto, CsvDelimiterName, PageDetailDto } from '../../../electron/shared/ipc-types.js';
-import { Menu } from '../Menu.js';
+import type { AuditLinksDto, PageDetailDto } from '../../../electron/shared/ipc-types.js';
+import { ExportCsv } from '../ExportCsv.js';
 import { Pager } from '../Pager.js';
 import { SearchField } from '../SearchField.js';
 import { Segmented } from '../Segmented.js';
 import { Caret } from '../Caret.js';
+import { UrlList, UrlWords } from '../UrlText.js';
 import { count } from '../compare/words.js';
 import type { Panel } from './usePanel.js';
 import { LINK, Muted, PageAddress, Sentence, pending } from './parts.js';
@@ -47,12 +48,30 @@ export function linkQueryOf(params: URLSearchParams, direction: 'in' | 'out'): L
   return { ...(Object.fromEntries(Object.entries(query).filter(([, value]) => value !== undefined)) as LinkQuery), limit: PER_PAGE, offset: Math.max(0, Number.parseInt(one('from') ?? '0', 10) || 0) };
 }
 
+/** Counts an audit can add to a page's links: what its list has beside them, and what arrives another way */
+export type LinkTotals = LinkCounts &
+  Partial<Record<'canonicals' | 'redirects' | 'repeated' | 'listed' | 'listedBroken', number>> & { viaRedirects?: { links: number; pages: number } };
+
+const n = (value: number, word: string) => `${count(value)} ${value === 1 ? word : `${word}s`}`;
+
+/** `530 links from 132 pages`: the two numbers of a page's links in, in the same words wherever they stand */
+export const linksFrom = ({ links, pages }: Pick<LinkCounts, 'links' | 'pages'>): string => `${n(links, 'link')} from ${n(pages, 'page')}`;
+
+/** What reaches a page beside the links counted; each only when there is some */
+function alsoIn({ canonicals = 0, redirects = 0, viaRedirects, repeated = 0 }: LinkTotals): string {
+  return [
+    canonicals > 0 && `${n(canonicals, 'page')} ${canonicals === 1 ? 'names' : 'name'} it as their canonical.`,
+    redirects > 0 && `${n(redirects, 'URL')} ${redirects === 1 ? 'redirects' : 'redirect'} here.`,
+    viaRedirects && viaRedirects.links > 0 && `${count(viaRedirects.links)} more ${viaRedirects.links === 1 ? 'link' : 'links'} from ${n(viaRedirects.pages, 'page')} arrive through a URL that redirects.`,
+    repeated > 0 && `${n(repeated, 'link')} read again on a URL that redirects to the same page ${repeated === 1 ? 'is' : 'are'} not counted.`,
+  ].filter(Boolean).map((one) => ` ${one}`).join('');
+}
+
 /** What a page's links come to, in a sentence */
-export function linkSentence(direction: 'in' | 'out', counts: LinkCounts): string {
-  const n = (value: number, word: string) => `${count(value)} ${value === 1 ? word : `${word}s`}`;
-  if (counts.links === 0) return direction === 'in' ? 'No other page of this crawl links here.' : 'This page links to no other page.';
+export function linkSentence(direction: 'in' | 'out', counts: LinkTotals): string {
+  if (counts.links === 0) return direction === 'in' ? `No other page of this crawl links here.${alsoIn(counts)}` : 'This page links to no other page.';
   const rel = counts.nofollow > 0 ? ` ${count(counts.nofollow)} ${counts.nofollow === 1 ? 'is' : 'are'} nofollow.` : '';
-  if (direction === 'in') return `${n(counts.links, 'link')} from ${n(counts.pages, 'page')}.${rel}`;
+  if (direction === 'in') return `${linksFrom(counts)}.${rel}${alsoIn(counts)}`;
   const checks = [
     counts.redirected > 0 && `${count(counts.redirected)} redirect`,
     counts.unverified > 0 && `${count(counts.unverified)} could not be verified`,
@@ -76,9 +95,10 @@ export function Links({ auditId, url, direction, panel, page }: { auditId: strin
 }
 
 export function LinksView({ data, query, panel, page, busy = false, auditId }: { data: AuditLinksDto; query: ReturnType<typeof linkQueryOf>; panel: Panel; page: PageDetailDto['page']; busy?: boolean; auditId: string }) {
-  const { direction, counts, rows, total, notice, url } = data;
+  const { direction, rows, total, notice, url } = data;
+  const counts: LinkTotals | null = data.counts;
   const out = direction === 'out';
-  const [failed, setFailed] = useState<string | null>(null);
+  const [filters, setFilters] = useState(false);
   if (!data.stored || !counts) {
     const known = out
       ? page?.outlinks != null && `The crawl counted ${count(page.outlinks)} ${page.outlinks === 1 ? 'page' : 'pages'} of the site linked from here${page.externalLinks != null ? `, and ${count(page.externalLinks)} ${page.externalLinks === 1 ? 'link' : 'links'} to other sites` : ''}.`
@@ -94,17 +114,9 @@ export function LinksView({ data, query, panel, page, busy = false, auditId }: {
   /** Any change but a move through the list starts it over */
   const set = (next: Record<string, string | null>) => panel.set(Object.fromEntries(Object.entries({ from: null, ...next }).map(([key, value]) => [LINK_PREFIX + key, value])));
   const filtered = Boolean(query.scope || query.check || query.rel || query.type || query.placement || query.status || query.search);
+  const picked = [query.scope, query.check, query.rel, query.type, query.placement, query.status, query.self].filter(Boolean).length;
   const clear = () => set({ scope: null, check: null, rel: null, type: null, place: null, status: null, q: null });
-  const save = async (delimiter: CsvDelimiterName) => {
-    setFailed(null);
-    try {
-      const { limit: _, offset: __, ...whole } = query;
-      await getReads().exportLinks(auditId, url, whole, delimiter);
-    } catch (cause) {
-      setFailed(cause instanceof Error ? cause.message : 'The export failed.');
-    }
-  };
-  const siteHost = hostOf(url);
+  const { limit: _slice, offset: _from, ...whole } = query;
   const head = (sort: 'url' | 'anchor' | 'type' | 'status', label: string, width: string) => {
     const on = query.sort?.replace('-', '') === sort;
     const down = query.sort?.startsWith('-') === true;
@@ -128,33 +140,24 @@ export function LinksView({ data, query, panel, page, busy = false, auditId }: {
             label="Which links"
             value={query.check === 'broken' ? 'broken' : 'all'}
             options={[
-              { value: 'all', label: `All ${count(counts.links)}` },
-              { value: 'broken', label: `Broken ${count(counts.broken)}` },
+              { value: 'all', label: `All ${count(counts.listed ?? counts.links)}` },
+              { value: 'broken', label: `Broken ${count(counts.listedBroken ?? counts.broken)}` },
             ]}
             onChange={(value) => set({ check: value === 'broken' ? 'broken' : null })}
           />
         )}
         <SearchField value={query.search ?? ''} onChange={(q) => set({ q })} placeholder="Find in URL or anchor" label="Find links by URL or anchor text" />
         <div className="ml-auto">
-          <Menu
-            label="Export CSV of these links"
-            button={
-              <>
-                Export CSV
-                <Caret />
-              </>
-            }
-            items={(
-              [
-                ['comma', 'CSV', 'commas'],
-                ['semicolon', 'CSV for Excel in Turkish', 'semicolons'],
-                ['tab', 'Tab-separated', 'tabs'],
-              ] as const
-            ).map(([delimiter, label, hint]) => ({ label, hint, disabled: total === 0, onSelect: () => void save(delimiter) }))}
-          />
+          <ExportCsv label="Export CSV of these links" disabled={total === 0} save={(delimiter) => getReads().exportLinks(auditId, url, whole, delimiter)} />
         </div>
       </div>
-      <div className="flex flex-wrap items-center gap-2 mb-3">
+      {/* On a narrow screen the filters would fill it before the first link: they are behind a button there */}
+      <button type="button" className="btn mb-3 md:hidden" aria-expanded={filters} onClick={() => setFilters(!filters)}>
+        Filters
+        {picked > 0 && <span className="figure opacity-70">{picked}</span>}
+        <Caret />
+      </button>
+      <div className={`${filters ? 'flex' : 'hidden md:flex'} flex-wrap items-center gap-2 mb-3`}>
         {out && <Pick label="Where it leads" any="This site and others" value={query.scope} options={{ internal: 'This site', external: 'Other sites' }} onPick={(scope) => set({ scope })} />}
         {out && <Pick label="What came of the check" any="Any check" value={query.check} options={CHECK_WORDS} onPick={(check) => set({ check })} />}
         <Pick label="Rel" any="Any rel" value={query.rel} options={{ followed: 'Followed', nofollow: 'Nofollow', sponsored: 'Sponsored', ugc: 'UGC' }} onPick={(rel) => set({ rel })} />
@@ -179,11 +182,6 @@ export function LinksView({ data, query, panel, page, busy = false, auditId }: {
           </button>
         )}
       </div>
-      {failed && (
-        <p role="alert" className="mb-3 text-[13px]" style={{ color: 'var(--color-fail)' }}>
-          The links could not be exported: {failed}
-        </p>
-      )}
       <p className="mb-2 text-[13px] text-[var(--color-text-secondary)]" aria-live="polite">
         {linkSentence(direction, counts)}
         {filtered && ` ${count(total)} ${total === 1 ? 'matches' : 'match'} these filters.`}
@@ -200,7 +198,7 @@ export function LinksView({ data, query, panel, page, busy = false, auditId }: {
       ) : (
         <>
           {total > PER_PAGE && <div className="-mt-1 mb-3">{pager}</div>}
-          <div id={TABLE} className="table-sticky" aria-busy={busy}>
+          <UrlList id={TABLE} className="table-sticky links-box" aria-busy={busy} urls={rows.map(({ source, target }) => (out ? target : source).url)} withHost={hostOf(url)}>
             <table className="tbl tbl-links text-[13px]">
               <thead>
                 <tr>
@@ -214,11 +212,11 @@ export function LinksView({ data, query, panel, page, busy = false, auditId }: {
               </thead>
               <tbody>
                 {rows.map((row, i) => (
-                  <Row key={`${query.offset + i}`} row={row} out={out} panel={panel} siteHost={siteHost} />
+                  <Row key={`${query.offset + i}`} row={row} out={out} panel={panel} />
                 ))}
               </tbody>
             </table>
-          </div>
+          </UrlList>
           {pager}
         </>
       )}
@@ -247,24 +245,24 @@ function Pick({ label, any, value, options, onPick }: { label: string; any: stri
   );
 }
 
-function Row({ row, out, panel, siteHost }: { row: LinkRow; out: boolean; panel: Panel; siteHost: string }) {
+function Row({ row, out, panel }: { row: LinkRow; out: boolean; panel: Panel }) {
   const { source, target, anchor, type } = row;
   const end = out ? target : source;
   const rel = [row.nofollow && 'nofollow', row.sponsored && 'sponsored', row.ugc && 'ugc'].filter(Boolean).join(' ');
   const bad = out ? target.check === 'broken' : (source.status ?? 0) >= 400;
   return (
     <tr>
-      <td>
-        <PageAddress url={end.url} page={out ? target.page : source.url} panel={panel} siteHost={siteHost} />
+      <td data-cell="wide">
+        <PageAddress url={end.url} page={out ? target.page : source.url} panel={panel} />
         {end.redirectsTo && (
-          <div className="mt-0.5 text-xs text-[var(--color-text-secondary)] [overflow-wrap:anywhere]">redirects to {end.redirectsTo}</div>
+          <div className="mt-0.5 text-xs text-[var(--color-text-secondary)] [overflow-wrap:anywhere]">redirects to <UrlWords url={end.redirectsTo} /></div>
         )}
       </td>
-      <td className="break-words">{anchor || <Muted>{type === 'image' ? 'image without alt text' : type === 'link' ? 'no text' : '–'}</Muted>}</td>
+      <td data-cell="wide" className="break-words">{anchor || <Muted>{type === 'image' ? 'image without alt text' : type === 'link' ? 'no text' : '–'}</Muted>}</td>
       <td className="text-[var(--color-text-secondary)]">{type === 'canonical' || type === 'redirect' ? '–' : WHERE_WORDS[row.placement]}</td>
       <td className="text-[var(--color-text-secondary)]">{rel || 'followed'}</td>
       <td className="text-[var(--color-text-secondary)]">{TYPE_WORDS[type]}</td>
-      <td className="[overflow-wrap:anywhere]">
+      <td data-cell="first" className="[overflow-wrap:anywhere]">
         <span className="figure" style={bad ? { color: 'var(--color-fail)' } : undefined}>{end.status ?? (out ? '' : '–')}</span>
         {out && target.check !== 'ok' && <span className="text-[var(--color-text-secondary)]">{end.status !== null && ' '}{CHECK_WORDS[target.check]}</span>}
         {out && target.reason && target.reason !== `HTTP ${target.status}` && <div className="text-xs text-[var(--color-text-secondary)]">{target.reason}</div>}

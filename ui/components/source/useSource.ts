@@ -127,8 +127,8 @@ export async function readSource(query: SourceQuery): Promise<SourceData> {
 
   // "Before" is always the older of the two, whichever one was opened
   const against = compareAuditId === PREVIOUS_CRAWL ? undefined : compareAuditId;
-  const later = against !== undefined && startedAt(auditId) !== '' && startedAt(against) > startedAt(auditId);
-  const [newer, older] = later ? [against, auditId] : [auditId, against];
+  const swapped = against !== undefined && startedAt(auditId) !== '' && startedAt(against) > startedAt(auditId);
+  const [newer, older] = swapped ? [against, auditId] : [auditId, against];
   const answer = await reads.diffPage({ auditId: newer, url, view: as, raw, document, rich: as === 'text', whole: true, ...(older !== undefined && { against: older }) });
   if (!answer) return data({ kind: 'none', reason: { text: 'One of these audits is no longer stored.', todo: PICK } });
   const { before, after } = answer;
@@ -136,11 +136,10 @@ export async function readSource(query: SourceQuery): Promise<SourceData> {
   const compared = other && { auditId: other.auditId, startedAt: other.startedAt };
   if (answer.diff) return data({ kind: 'diff', answer }, compared);
 
-  const lost = after.url === null ? after : before;
+  const [lost, there] = after.url === null ? [after, before] : [before, after];
   if (!lost) return data(await readPage(query, after.auditId, url, after.startedAt, FIRST_CRAWL));
   const [status, known] = await Promise.all([reads.getHtmlStatus({ auditId: lost.auditId }), reads.getPageDetail(lost.auditId, url)]);
-  const reason = whyMissing({ side: lost, removedReason: status?.removedReason ?? null, known: known !== null, which: lost === after ? 'after' : 'before', document });
-  const there = lost === after ? before : after;
+  const reason = whyMissing({ side: lost, removedReason: status?.removedReason ?? null, known: known !== null, which: there !== null && lost.startedAt > there.startedAt ? 'after' : 'before', document });
   if (!there?.url) return data({ kind: 'none', reason }, compared);
   return data(await readPage(query, there.auditId, there.url, there.startedAt, reason), compared);
 }

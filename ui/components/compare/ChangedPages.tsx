@@ -14,6 +14,7 @@ import { CHANGE_KINDS, ISSUE_CHANGES, isChangeKind, type ChangeKind, type IssueC
 import type { CrawlChanges } from '../../../electron/shared/ipc-types.js';
 import { Pager } from '../Pager.js';
 import { SearchField } from '../SearchField.js';
+import { UrlWords } from '../UrlText.js';
 import { ExportRows } from './ExportRows.js';
 import { FactValue, Section, count, metricValue, pagePlace } from './words.js';
 import { usePanel, usePanelList } from '../page-panel/usePanel.js';
@@ -218,7 +219,7 @@ export function PageRow({ page, link, current = false, rule }: { page: PageChang
     <tr aria-current={current || undefined} className="row-link hover:bg-[var(--color-bg-hover)]">
       <td className="[overflow-wrap:anywhere]">
         <Link {...link} data-page={page.url} className="row-link-target font-mono underline-offset-[3px] hover:underline">
-          {page.url}
+          <UrlWords url={page.url} />
         </Link>
       </td>
       <td className="[overflow-wrap:anywhere]">

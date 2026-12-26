@@ -2,7 +2,7 @@
 
 import type { ReactNode } from 'react';
 import { Link, type LinkProps } from 'react-router-dom';
-import { copyWholeUrl, UrlText } from '../UrlText.js';
+import { UrlText } from '../UrlText.js';
 import { LivePage } from '../LivePage.js';
 import { pageValue } from '../../lib/page-list.js';
 import { pageField } from '../../../src/storage/audits-db/page-explorer-model.js';
@@ -66,23 +66,17 @@ export function SectionLink({ panel, change, children, className = LINK }: { pan
   );
 }
 
-/** An address in a list: opens in the panel when the audit has its page, and on the site either way */
-export function PageAddress({ url, page, panel, siteHost }: { url: string; /** The address the audit has it under, when it has it */ page: string | null; panel: Panel; /** The page's own host, which need not be repeated */ siteHost: string }) {
-  let host = '';
-  try {
-    host = new URL(url).host;
-  } catch {
-    // Not a URL: written whole
-  }
-  const text = <UrlText url={url} withHost={host !== siteHost} />;
+/** An address in a `UrlList`: opens in the panel when the audit has its page, and on the site either way */
+export function PageAddress({ url, page, panel }: { url: string; /** The address the audit has it under, when it has it */ page: string | null; panel: Panel }) {
+  const text = <UrlText url={url} />;
   return (
-    <span className="flex items-center gap-1 min-w-0" onCopy={(event) => copyWholeUrl(event, url)}>
+    <span className="flex items-center gap-1 min-w-0">
       {page ? (
-        <Link {...(panel.to(page) as LinkProps)} title={url} className="min-w-0 flex-1 font-mono text-xs underline-offset-[3px] underline">
+        <Link {...(panel.to(page) as LinkProps)} className="min-w-0 flex-1 font-mono text-xs underline-offset-[3px] underline">
           {text}
         </Link>
       ) : (
-        <span title={url} className="min-w-0 flex-1 font-mono text-xs">
+        <span className="min-w-0 flex-1 font-mono text-xs">
           {text}
         </span>
       )}

@@ -13,6 +13,7 @@ import { pageValue } from '../../lib/page-list.js';
 import type { DuplicateGroup, DuplicateMember } from '../../../electron/shared/ipc-types.js';
 import { Pager } from '../Pager.js';
 import { Status } from '../Status.js';
+import { UrlWords } from '../UrlText.js';
 import { count } from '../compare/words.js';
 
 export function GroupTable({ auditId, groups, open, onOpen, busy = false }: { auditId: string; groups: readonly DuplicateGroup[]; open: string | null; onOpen: (id: string | null) => void; busy?: boolean }) {
@@ -52,12 +53,12 @@ export function GroupTable({ auditId, groups, open, onOpen, busy = false }: { au
                       className="text-left font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
                       aria-expanded={isOpen}
                     >
-                      {group.value ?? <span className="font-mono text-xs font-normal">{group.members[0]?.url}</span>}
+                      {group.value ?? <span className="font-mono text-xs font-normal">{group.members[0] && <UrlWords url={group.members[0].url} />}</span>}
                     </button>
                     {group.value === null && group.size > 1 && <span className="block text-[var(--color-text-muted)]">and {count(group.size - 1)} more</span>}
                     {group.state === 'canonicalised' && group.canonicalTarget && (
                       <span className="block font-mono text-xs text-[var(--color-text-muted)]">
-                        <span aria-label="canonical">→</span> {group.canonicalTarget}
+                        <span aria-label="canonical">→</span> <UrlWords url={group.canonicalTarget} />
                       </span>
                     )}
                   </td>
@@ -139,7 +140,7 @@ export function MemberTable({ auditId, members, near }: { auditId: string; membe
           <tr key={page.url}>
             <td className="min-w-[240px] [overflow-wrap:anywhere]">
               <Link to={pageHref(auditId, page.url)} className="font-mono text-xs hover:underline underline-offset-[3px]">
-                {page.url}
+                <UrlWords url={page.url} />
               </Link>
               {page.redirectsHere > 0 && (
                 <span className="block text-[var(--color-text-muted)]">
@@ -159,7 +160,7 @@ export function MemberTable({ auditId, members, near }: { auditId: string; membe
                 <span className="text-[var(--color-text-muted)]">itself</span>
               ) : (
                 <Link to={pageHref(auditId, page.canonical)} className="font-mono text-xs hover:underline underline-offset-[3px]">
-                  {page.canonical}
+                  <UrlWords url={page.canonical} />
                 </Link>
               )}
             </td>

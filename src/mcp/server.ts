@@ -43,6 +43,8 @@ import { getAuditsDatabase, getGlobalDir, resumeCommand } from '../storage/index
 import { compareStored, getAuditDetail, listAudits } from '../dashboard/queries.js';
 import { listAuditLinks, listBrokenLinks } from '../dashboard/links.js';
 import { LINK_CHECKS, LINK_RELS, LINK_SCOPES, LINK_TYPES } from '../storage/audits-db/links-model.js';
+import { getRuleHistory, listAuditFolders, listDuplicateGroups } from '../dashboard/site-views.js';
+import { PageQueryError } from '../storage/audits-db/page-explorer-model.js';
 import { proxyFor, proxyLabel, proxySettings } from '../net/proxy.js';
 import { policyForTarget, resolvesPublic, runWithNetPolicy } from '../net/policy.js';
 import { toUrlFilterOptions } from '../config/url-filter-options.js';
@@ -738,6 +740,108 @@ export function createMcpServer(options: McpServerOptions): McpServer {
           ? ok(comparison)
           : failure({ code: 'audit-not-found', message: `Could not compare ${a} with ${b}: one of them is not stored.` });
       })
+  );
+
+  /** A stored audit read another way: a missing audit and a query that cannot be run are the caller's to correct */
+  const readStored = (id: string, read: () => object | null): Promise<ToolResult> =>
+    guarded(() => {
+      try {
+        const answer = read();
+        return answer
+          ? ok({ ...answer, note: UNTRUSTED })
+          : failure({ code: 'audit-not-found', message: `No stored audit with id ${id}.`, hint: 'Call list_audits for the ids.' });
+      } catch (error) {
+        if (error instanceof PageQueryError) return failure({ code: 'usage', message: error.message, ...(error.hint && { hint: error.hint }) });
+        throw error;
+      }
+    });
+
+  server.registerTool(
+    'get_issues_by_folder',
+    {
+      title: 'Issues by folder of a stored audit',
+      description:
+        'Where the issues of an audit are: per host and URL folder, the pages, the pages with fails and warnings, and the checks on the most pages. Pass ruleId or category to see where one check fails, folder to open one. ' +
+        UNTRUSTED,
+      inputSchema: {
+        id: z.string(),
+        folder: z.string().optional().describe('Open this folder: example.com/blog, or /blog for an audit of one host'),
+        depth: z.number().int().min(1).max(5).optional().describe('Levels of folders (default 2 from the hosts, 1 in a folder)'),
+        ruleId: z.string().optional(),
+        category: z.string().optional(),
+        affected: z.boolean().optional().describe('Leave out folders without an issue'),
+        limit: z.number().int().min(1).max(100).optional().describe('Most folders in each list (default 20)'),
+        offset: z.number().int().min(0).optional(),
+      },
+    },
+    async ({ id, folder, depth, ruleId, category, affected, limit, offset }) =>
+      readStored(id, () =>
+        listAuditFolders(getAuditsDatabase(), id, {
+          ...(folder && { folder }),
+          ...(depth && { depth }),
+          ...(ruleId && { ruleIds: [ruleId] }),
+          ...(category && { categories: [category] }),
+          affected: affected ?? false,
+          limit: limit ?? 20,
+          offset: offset ?? 0,
+          rules: 3,
+        })
+      )
+  );
+
+  server.registerTool(
+    'get_issue_history',
+    {
+      title: 'History of an issue',
+      description:
+        "On how many pages a check failed or warned, and how many it measured, in the site's stored audits up to this one, oldest first. Null is no reading, not zero. " +
+        'Fewer pages is not the same as fixed (see missingPages); compare_audits tells what was fixed. ' +
+        UNTRUSTED,
+      inputSchema: {
+        id: z.string().describe('The latest audit to include'),
+        ruleId: z.string().optional().describe('One check; otherwise every check that had an issue'),
+        category: z.string().optional(),
+        limit: z.number().int().min(1).max(50).optional().describe('Most audits (default 10)'),
+      },
+    },
+    async ({ id, ruleId, category, limit }) =>
+      readStored(id, () =>
+        getRuleHistory(getAuditsDatabase(), id, { ...(ruleId && { ruleIds: [ruleId] }), ...(category && { categories: [category] }), affected: !ruleId, limit: limit ?? 10 })
+      )
+  );
+
+  server.registerTool(
+    'get_duplicate_groups',
+    {
+      title: 'Duplicate page groups of a stored audit',
+      description:
+        'Pages with the same content, title, meta description or H1, or similar content (kind near), as groups. state open means two or more of them can be indexed; canonicalised means they all name one canonical. ' +
+        UNTRUSTED,
+      inputSchema: {
+        id: z.string(),
+        kind: z.enum(['content', 'near', 'title', 'description', 'h1']).optional(),
+        state: z.enum(['open', 'canonicalised', 'not-competing', 'unknown']).optional(),
+        group: z.string().optional().describe('One group by its id, to read all its pages'),
+        url: z.string().optional().describe('Groups this page is in'),
+        limit: z.number().int().min(1).max(100).optional().describe('Most groups (default 20)'),
+        offset: z.number().int().min(0).optional(),
+        members: z.number().int().min(1).max(200).optional().describe('Most pages per group (default 5, 50 with group)'),
+        memberOffset: z.number().int().min(0).optional(),
+      },
+    },
+    async ({ id, kind, state, group, url, limit, offset, members, memberOffset }) =>
+      readStored(id, () =>
+        listDuplicateGroups(getAuditsDatabase(), id, {
+          ...(kind && { kinds: [kind] }),
+          ...(state && { state }),
+          ...(group && { group }),
+          ...(url && { url }),
+          limit: limit ?? 20,
+          offset: offset ?? 0,
+          members: members ?? (group ? 50 : 5),
+          memberOffset: memberOffset ?? 0,
+        })
+      )
   );
 
   server.registerTool(

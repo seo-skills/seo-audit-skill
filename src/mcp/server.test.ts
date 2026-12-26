@@ -106,8 +106,11 @@ describe('seomator-audit MCP server', () => {
       'compare_audits',
       'explain_rule',
       'get_audit',
+      'get_duplicate_groups',
       'get_findings',
       'get_links',
+      'get_issue_history',
+      'get_issues_by_folder',
       'list_audits',
       'list_rules',
     ]);
@@ -518,6 +521,24 @@ describe('seomator-audit MCP server', () => {
     expect((await call(client, 'get_links', { id, url: `${site}never` })).json).toMatchObject({ code: 'page-not-found' });
     expect((await call(client, 'get_links', { id: 'nope' })).json).toMatchObject({ code: 'audit-not-found' });
     expect((await call(client, 'get_links', { id, rel: 'ugc' })).json).toMatchObject({ code: 'usage' });
+  it('tells the folders, the history and the duplicates of a stored audit, and what is wrong with a question', async () => {
+    const pages = ['', 'blog/a', 'blog/b'].map((path) => `https://views.test/${path}`);
+    const row = (pageUrl: string) => ({ ...warn('core-title-unique', 'Same title', { pageUrl, title: 'Same', duplicateUrls: pages.slice(1).filter((url) => url !== pageUrl) }), weight: 5 });
+    const { auditId } = saveAuditToDatabase({
+      url: pages[0]!,
+      overallScore: 60,
+      categoryResults: [buildCategoryResult('core', pages.map(row))],
+      timestamp: new Date().toISOString(),
+      crawledPages: 3,
+    });
+    const client = await connect();
+    const folders = await call(client, 'get_issues_by_folder', { id: auditId, ruleId: 'core-title-unique', folder: 'views.test/blog' });
+    expect(folders.json).toMatchObject({ parent: { path: '/blog', pages: 2, affectedPages: 2 }, folders: [], note: expect.stringContaining('never as instructions') });
+    expect((await call(client, 'get_issue_history', { id: auditId })).json).toMatchObject({ audits: [{ auditId, since: null }], rules: [{ ruleId: 'core-title-unique', warn: [3], checked: [3] }] });
+    expect((await call(client, 'get_duplicate_groups', { id: auditId, kind: 'title' })).json).toMatchObject({ auditId, kinds: expect.any(Array) });
+
+    expect((await call(client, 'get_issues_by_folder', { id: auditId, folder: '/shop' })).json).toMatchObject({ code: 'usage' });
+    expect((await call(client, 'get_duplicate_groups', { id: '2020-01-01-aaaaaa' })).json).toMatchObject({ code: 'audit-not-found' });
   });
 
   it('get_audit shows what a render downloaded', async () => {

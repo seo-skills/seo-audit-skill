@@ -5,7 +5,7 @@
  * are counted instead of seconds, which no busy machine can change.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import type { AuditContext, DiscoverySource, InboundEdge, SiteContext } from './types.js';
+import type { AuditContext, DiscoverySource, InboundEdge, SiteContext, SitemapEntry } from './types.js';
 import { loadAllRules } from './rules/loader.js';
 import type { UrlService } from './net/url-service.js';
 import { getRuleById } from './rules/registry.js';
@@ -39,6 +39,15 @@ class CountingMap<K, V> extends Map<K, V> {
   }
 }
 
+/** A list that counts the entries walked, by whatever method; the length is free */
+const countingList = <T>(list: T[]): T[] =>
+  new Proxy(list, {
+    get(target, name, self) {
+      if (typeof name === 'string' && /^\d+$/.test(name)) reads++;
+      return Reflect.get(target, name, self);
+    },
+  });
+
 const HOST = 'https://example.com';
 const page = (i: number, of: number) => `<html lang="en"><head><title>Page ${i} | Brand</title>
 <link rel="canonical" href="/p/${i}"><link rel="alternate" hreflang="en" href="/p/${i}"><link rel="alternate" hreflang="de" href="/p/${(i + 1) % of}">
@@ -58,7 +67,14 @@ async function crawlOf(size: number): Promise<AuditContext[]> {
     inboundEdgesByUrl: new CountingMap(keys.slice(1).map((key) => [key, links])),
     discoverySourceByUrl: new CountingMap(keys.map((key) => [key, new Set<DiscoverySource>(['link', 'sitemap'])])),
   });
-  return [...contexts.values()].map((context) => Object.assign(context, { site: shared, urls: noNetwork }));
+  // A tenth of the sitemap was not crawled, and one URL nobody links to
+  const listed = countingList([...keys, ...Array.from({ length: size / 10 }, (_, i) => `${HOST}/unread/${i}`)]);
+  const entries = countingList(listed.map((loc) => ({ loc, lastmod: '2026-01-01' })) as SitemapEntry[]);
+  const sitemap = `<?xml version="1.0"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${keys.map((loc) => `<url><loc>${loc}</loc></url>`).join('')}</urlset>`;
+  const robots = { url: `${HOST}/robots.txt`, origin: HOST, status: 200, outcome: 'ok', content: 'User-agent: *\nDisallow: /private\n' } as AuditContext['robotsTxt'];
+  return [...contexts.values()].map((context) =>
+    Object.assign(context, { site: shared, urls: noNetwork, sitemapUrls: listed, sitemapEntries: entries, sitemapContent: sitemap, sitemapComplete: true, robotsTxt: robots })
+  );
 }
 
 /** Entries of the crawl each rule read, all pages together */
@@ -95,8 +111,8 @@ describe('the rules that read the whole crawl', () => {
     const grew = [...large].filter(([id, cost]) => cost > 6 * Math.max(small.get(id)!, 22)).map(([id, cost]) => `${id}: ${small.get(id)} -> ${cost}`);
     expect(grew, 'work over the whole crawl belongs in oncePerCrawl()').toEqual([]);
     // The rules this was found in do read the crawl here
-    for (const id of ['content-title-pattern', 'i18n-hreflang-incoming-invalid', 'crawl-hreflang-incoming-conflict', 'crawl-isolated-url', 'schema-entity-split']) {
-      expect(small.get(id), id).toBeLessThanOrEqual(5 * 22);
+    for (const id of ['content-title-pattern', 'i18n-hreflang-incoming-invalid', 'crawl-hreflang-incoming-conflict', 'crawl-isolated-url', 'schema-entity-split', 'crawl-sitemap-non-canonical', 'crawl-sitemap-duplicate-urls']) {
+      expect(small.get(id), id).toBeLessThanOrEqual(8 * 22);
     }
   });
 });

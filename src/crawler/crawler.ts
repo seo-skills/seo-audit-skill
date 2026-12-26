@@ -744,7 +744,7 @@ export class Crawler {
   }
 
   private newQueue(): Frontier {
-    return this.scope.wide ? new Frontier((url) => this.hostOf(url)) : new Frontier();
+    return new Frontier((url) => this.hostOf(url));
   }
 
   /**
@@ -1329,8 +1329,8 @@ export class Crawler {
     if (!this.scope.wide) {
       const limit = this.options.perHostConcurrency ?? Infinity;
       for (;;) {
-        const url = this.queue.takeFirst((candidate) => {
-          const state = this.hostState(this.hostOf(candidate));
+        const url = this.queue.takeFirst((host) => {
+          const state = this.hostState(host);
           return state.abandoned || state.inFlight < limit;
         });
         if (url === undefined) return null;

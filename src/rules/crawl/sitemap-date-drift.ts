@@ -1,4 +1,5 @@
-import type { AuditContext } from '../../types.js';
+import { oncePerList } from '../../site/groups.js';
+import type { AuditContext, SitemapEntry } from '../../types.js';
 import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
 import { extractJsonLdScripts, extractTypedItems } from '../schema/utils.js';
 
@@ -15,16 +16,25 @@ function utcDay(value: unknown): string | null {
   return Number.isNaN(time) ? null : new Date(time).toISOString().slice(0, 10);
 }
 
-function sameResource(left: string, right: string): boolean {
+/** One address however its last slash, query or fragment is written; what is no URL is only itself */
+function resourceKey(url: string): string {
   try {
-    const a = new URL(left);
-    const b = new URL(right);
-    const path = (value: string) => (value.length > 1 && value.endsWith('/') ? value.slice(0, -1) : value);
-    return a.origin === b.origin && path(a.pathname) === path(b.pathname);
+    const { origin, pathname } = new URL(url);
+    return origin + (pathname.length > 1 && pathname.endsWith('/') ? pathname.slice(0, -1) : pathname);
   } catch {
-    return left === right;
+    return `not a URL: ${url}`;
   }
 }
+
+/** The sitemap's first entry for each address, once for all the pages of a run */
+const entriesByResource = oncePerList((entries: SitemapEntry[], _: undefined) => {
+  const byResource = new Map<string, SitemapEntry>();
+  for (const entry of entries) {
+    const key = resourceKey(entry.loc);
+    if (!byResource.has(key)) byResource.set(key, entry);
+  }
+  return byResource;
+});
 
 /**
  * Rule: Sitemap lastmod versus schema dateModified
@@ -57,7 +67,7 @@ export const sitemapDateDriftRule = defineRule({
       if (modified) break;
     }
 
-    const entry = context.sitemapEntries.find((item) => sameResource(item.loc, context.url));
+    const entry = entriesByResource(context.sitemapEntries, undefined).get(resourceKey(context.url));
     const lastmod = day(entry?.lastmod);
 
     if (!modified || !lastmod) {

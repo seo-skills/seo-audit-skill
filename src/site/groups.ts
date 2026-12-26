@@ -134,6 +134,20 @@ export function oncePerCrawl<T>(compute: (site: SiteContext) => T): (site: SiteC
   };
 }
 
+/**
+ * Work over a list every page of a run shares, such as the sitemap's URLs,
+ * done once per list. `given` is what else the work reads: another one starts
+ * it over.
+ */
+export function oncePerList<L extends object, G, T>(compute: (list: L, given: G) => T): (list: L, given: G) => T {
+  const known = new WeakMap<L, { given: G; value: T }>();
+  return (list, given) => {
+    let entry = known.get(list);
+    if (!entry || entry.given !== given) known.set(list, (entry = { given, value: compute(list, given) }));
+    return entry.value;
+  };
+}
+
 /** Per-crawl memo: key → URLs, for each field and eligibility setting */
 const groupCache = new WeakMap<object, Map<string, Map<string, string[]>>>();
 

@@ -37,6 +37,8 @@ function sectionOf(url: string): string | null {
 interface SiteLengths {
   /** Word counts by kind, and by kind and section */
   samples: Map<string, number[]>;
+  /** The median of each of those, worked out when a page first asks */
+  medians: Map<string, number>;
   /** Crawled pages directly under each address */
   children: Map<string, number>;
 }
@@ -58,7 +60,7 @@ function listsItsChildren(context: AuditContext, url: string): boolean {
 function lengthsOf(site: SiteContext, pages: NonNullable<SiteContext['pages']>): SiteLengths {
   const cached = lengthsCache.get(pages);
   if (cached) return cached;
-  const lengths: SiteLengths = { samples: new Map(), children: new Map() };
+  const lengths: SiteLengths = { samples: new Map(), medians: new Map(), children: new Map() };
   for (const [url, info] of pages) {
     const parent = parentOf(url);
     lengths.children.set(parent, (lengths.children.get(parent) ?? 0) + 1);
@@ -121,12 +123,17 @@ export const thinVsSiteRule = defineRule({
     const kind: PageKind = own?.pageKind ?? pageKindFrom([], context.url);
     const words = own?.wordCount ?? countWords(extractMainContent(context.$));
 
-    const { samples, children } = lengthsOf(site, pages);
+    const { samples, medians, children } = lengthsOf(site, pages);
+    const medianOf = (group: string): number => {
+      let middle = medians.get(group);
+      if (middle === undefined) medians.set(group, (middle = median(samples.get(group) ?? [])));
+      return middle;
+    };
     const section = sectionOf(landingKey(site, key));
     const inSection = section === null ? [] : (samples.get(`${kind} ${section}`) ?? []);
     const ofKind = samples.get(kind) ?? [];
     // Held to its section only where that asks less than the whole site does
-    const bySection = inSection.length >= MIN_SAMPLE && median(inSection) < median(ofKind);
+    const bySection = inSection.length >= MIN_SAMPLE && medianOf(`${kind} ${section}`) < medianOf(kind);
     const sample = bySection ? inSection : ofKind;
     const group = bySection ? `/${section}/ ${kind}` : kind;
 
@@ -151,7 +158,7 @@ export const thinVsSiteRule = defineRule({
       return pass('content-thin-vs-site', 'A contact, demo, sign-in or legal page is not compared with the other pages', { kind, words });
     }
 
-    const typical = median(sample);
+    const typical = medianOf(bySection ? `${kind} ${section}` : kind);
     if (words >= typical * OUTLIER_RATIO) {
       return pass('content-thin-vs-site', `${words} words is within the ${group} median of ${Math.round(typical)}`, {
         kind,

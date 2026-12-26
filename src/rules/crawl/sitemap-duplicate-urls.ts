@@ -1,3 +1,4 @@
+import { oncePerList } from '../../site/groups.js';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 
@@ -17,6 +18,18 @@ function normalizeUrl(url: string): string {
     return url.toLowerCase().replace(/\/$/, '');
   }
 }
+
+/** The sitemap's URLs listed more than once, worked out once for all the pages of a run */
+const repeatedUrls = oncePerList((sitemapUrls: string[], _: undefined) => {
+  const seen = new Set<string>();
+  const duplicates = new Set<string>();
+  for (const url of sitemapUrls) {
+    const normalized = normalizeUrl(url);
+    if (seen.has(normalized)) duplicates.add(normalized);
+    else seen.add(normalized);
+  }
+  return { unique: seen.size, duplicates: [...duplicates] };
+});
 
 /**
  * Rule: Sitemap Duplicate URLs
@@ -42,23 +55,11 @@ export const sitemapDuplicateUrlsRule = defineRule({
       );
     }
 
-    const seen = new Set<string>();
-    const duplicates: string[] = [];
-
-    for (const url of sitemapUrls) {
-      const normalized = normalizeUrl(url);
-      if (seen.has(normalized)) {
-        if (!duplicates.includes(normalized)) {
-          duplicates.push(normalized);
-        }
-      } else {
-        seen.add(normalized);
-      }
-    }
+    const { unique, duplicates } = repeatedUrls(sitemapUrls, undefined);
 
     const details = {
       totalUrls: sitemapUrls.length,
-      uniqueUrls: seen.size,
+      uniqueUrls: unique,
       duplicateCount: duplicates.length,
       duplicates: duplicates.slice(0, 5),
     };

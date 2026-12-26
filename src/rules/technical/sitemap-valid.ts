@@ -1,3 +1,4 @@
+import { oncePerList } from '../../site/groups.js';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
 import { getText } from '../../net/url-service.js';
@@ -111,6 +112,8 @@ function validateSitemapXml(content: string): {
   };
 }
 
+const validatedOnce = oncePerList((_: string[], content: string) => validateSitemapXml(content));
+
 /**
  * Rule: Check that sitemap has valid XML structure
  */
@@ -167,7 +170,8 @@ export const sitemapValidRule = defineRule({
       );
     }
 
-    const validation = validateSitemapXml(sitemapContent);
+    // Every page of a run shares the list of URLs and the document it was read from
+    const validation = context.sitemapUrls ? validatedOnce(context.sitemapUrls, sitemapContent) : validateSitemapXml(sitemapContent);
 
     if (validation.isValid) {
       return pass(

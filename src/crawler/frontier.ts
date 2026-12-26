@@ -1,9 +1,7 @@
 /**
- * URLs waiting for their turn, kept apart by host when a crawl covers more
- * than one.
+ * URLs waiting for their turn, kept apart by host.
  *
- * With one lane this is a plain first-in first-out list. With a lane per host
- * the caller picks the host each time, so a host that is paused, slow by its
+ * The caller picks the host each time, so a host that is paused, slow by its
  * own Crawl-delay or already busy never stands in front of another one, and
  * no pick has to walk past thousands of URLs it cannot start.
  */
@@ -20,8 +18,8 @@ export class Frontier {
   private last = 0;
   private first = 0;
 
-  /** @param laneOf - The lane a URL waits in; omit for one lane */
-  constructor(private readonly laneOf: (url: string) => string = () => '') {}
+  /** @param laneOf - The lane a URL waits in */
+  constructor(private readonly laneOf: (url: string) => string) {}
 
   get length(): number {
     return this.size;
@@ -68,15 +66,13 @@ export class Frontier {
     return next?.url;
   }
 
-  /** Take the first URL, in order of arrival, that `test` accepts */
-  takeFirst(test: (url: string) => boolean): string | undefined {
-    for (const lane of this.lanes.values()) {
-      const at = lane.findIndex((entry) => test(entry.url));
-      if (at === -1) continue;
-      this.size--;
-      return lane.splice(at, 1)[0]!.url;
+  /** Take the first URL, in order of arrival, of the lanes `open` accepts */
+  takeFirst(open: (lane: string) => boolean): string | undefined {
+    let first: { lane: string; next: Waiting } | undefined;
+    for (const front of this.fronts()) {
+      if ((!first || front.next.order < first.next.order) && open(front.lane)) first = front;
     }
-    return undefined;
+    return first && this.take(first.lane);
   }
 
   /** Empty one lane, returning what waited in it */

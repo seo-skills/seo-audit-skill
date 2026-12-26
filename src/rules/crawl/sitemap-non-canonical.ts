@@ -1,4 +1,5 @@
-import type { AuditContext } from '../../types.js';
+import { oncePerList } from '../../site/groups.js';
+import type { AuditContext, SiteContext, SitePageInfo } from '../../types.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
 import { canonicalFromLinkHeader } from '../../indexability.js';
 
@@ -8,6 +9,41 @@ interface CanonicalisedEntry {
   url: string;
   canonical: string;
 }
+
+/** The sitemap's URLs against the canonicals of the crawl, once for all its pages */
+const crossReference = oncePerList((sitemapUrls: string[], site: SiteContext) => {
+  const pages = site.pages ?? new Map<string, SitePageInfo>();
+  const canonicalised: CanonicalisedEntry[] = [];
+  let checked = 0;
+  let notCrawled = 0;
+
+  let headersOnly = 0;
+
+  for (const url of sitemapUrls) {
+    const key = site.normalize(url);
+    const info = pages.get(key);
+    if (!info) {
+      const canonical = headerCanonical(site, url);
+      if (canonical !== undefined) headersOnly++;
+      if (canonical !== undefined && site.normalize(canonical) !== key) {
+        canonicalised.push({ url, canonical });
+        continue;
+      }
+      notCrawled++;
+      continue;
+    }
+    checked++;
+
+    if (typeof info.canonical !== 'string') {
+      continue;
+    }
+
+    if (site.normalize(info.canonical) !== key) {
+      canonicalised.push({ url, canonical: info.canonical });
+    }
+  }
+  return { canonicalised, checked, notCrawled, headersOnly };
+});
 
 /**
  * A sitemap URL the crawl only status-checked has no HTML to read, but its
@@ -41,35 +77,7 @@ export const sitemapNonCanonicalRule = defineRule({
       );
     }
 
-    const canonicalised: CanonicalisedEntry[] = [];
-    let checked = 0;
-    let notCrawled = 0;
-
-    let headersOnly = 0;
-
-    for (const url of sitemapUrls) {
-      const key = site.normalize(url);
-      const info = pages.get(key);
-      if (!info) {
-        const canonical = headerCanonical(context, url);
-        if (canonical !== undefined) headersOnly++;
-        if (canonical !== undefined && site.normalize(canonical) !== key) {
-          canonicalised.push({ url, canonical });
-          continue;
-        }
-        notCrawled++;
-        continue;
-      }
-      checked++;
-
-      if (typeof info.canonical !== 'string') {
-        continue;
-      }
-
-      if (site.normalize(info.canonical) !== key) {
-        canonicalised.push({ url, canonical: info.canonical });
-      }
-    }
+    const { canonicalised, checked, notCrawled, headersOnly } = crossReference(sitemapUrls, site);
 
     const details = {
       sitemapUrlCount: sitemapUrls.length,
@@ -107,8 +115,8 @@ export const sitemapNonCanonicalRule = defineRule({
  * when its first response was a 2xx (a redirect's headers say nothing about
  * a page)
  */
-function headerCanonical(context: AuditContext, url: string): string | undefined {
-  const observation = context.site?.sitemapStatusByUrl?.get(url);
+function headerCanonical(site: SiteContext, url: string): string | undefined {
+  const observation = site.sitemapStatusByUrl?.get(url);
   if (!observation || observation.status < 200 || observation.status >= 300) return undefined;
   return canonicalFromLinkHeader(observation.link, url);
 }

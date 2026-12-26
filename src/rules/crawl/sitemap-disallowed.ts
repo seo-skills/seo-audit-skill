@@ -1,8 +1,14 @@
+import { oncePerList } from '../../site/groups.js';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
-import { judgeRobotsTargets, STAGING_NOT_APPLICABLE, TARGET_AGENT } from '../../crawler/robots.js';
+import { judgeRobotsTargets, robotsSnapshotOf, STAGING_NOT_APPLICABLE, TARGET_AGENT } from '../../crawler/robots.js';
 
 const MAX_LISTED = 10;
+
+/** The sitemap's URLs against one robots.txt, once for all the pages that read both */
+const judgeSitemap = oncePerList((sitemapUrls: string[], robotsTxt: ReturnType<typeof robotsSnapshotOf>) =>
+  judgeRobotsTargets({ url: '', ...(robotsTxt && { robotsTxt }) }, sitemapUrls, TARGET_AGENT)
+);
 
 export const sitemapDisallowedRule = defineRule({
   id: 'crawl-sitemap-disallowed',
@@ -37,7 +43,7 @@ export const sitemapDisallowedRule = defineRule({
     // Every sitemap URL is judged against robots.txt as Googlebot reads it,
     // crawled or not: a disallowed URL is exactly the one the crawl never
     // fetched, so the crawl's records cannot show it
-    const robots = judgeRobotsTargets(context, sitemapUrls, TARGET_AGENT);
+    const robots = judgeSitemap(sitemapUrls, robotsSnapshotOf(context));
     if (robots.kind === 'unverified') {
       return notMeasured('crawl-sitemap-disallowed', robots.message, undefined, 'could-not-verify');
     }

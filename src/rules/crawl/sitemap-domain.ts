@@ -1,3 +1,4 @@
+import { oncePerList } from '../../site/groups.js';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
 import { getText } from '../../net/url-service.js';
@@ -14,6 +15,21 @@ function getHostname(url: string): string | null {
     return null;
   }
 }
+
+const MAX_LISTED = 10;
+
+/** The hosts a sitemap names, each with how many URLs and the first of them, once for all the pages of a run */
+const hostsOf = oncePerList((sitemapUrls: string[], _: undefined) => {
+  const hosts = new Map<string, { count: number; first: Array<{ url: string; at: number }> }>();
+  sitemapUrls.forEach((url, at) => {
+    const hostname = getHostname(url);
+    if (!hostname) return;
+    let host = hosts.get(hostname);
+    if (!host) hosts.set(hostname, (host = { count: 0, first: [] }));
+    if (++host.count <= MAX_LISTED) host.first.push({ url, at });
+  });
+  return hosts;
+});
 
 /**
  * Extracts sitemap URLs from robots.txt content
@@ -163,25 +179,25 @@ export const sitemapDomainRule = defineRule({
     }
 
     // Check each URL's domain
-    const invalidDomainUrls: { url: string; hostname: string }[] = [];
-
-    for (const url of sitemapUrls) {
-      const hostname = getHostname(url);
-      if (hostname && !acceptableHostnames.has(hostname) && !context.isInternalHost?.(hostname)) {
-        invalidDomainUrls.push({ url, hostname });
-      }
-    }
+    const foreign = [...hostsOf(sitemapUrls, undefined)].filter(
+      ([hostname]) => !acceptableHostnames.has(hostname) && !context.isInternalHost?.(hostname)
+    );
+    const invalidCount = foreign.reduce((sum, [, { count }]) => sum + count, 0);
 
     const details = {
       sitemapUrl: fetchedSitemapUrl,
       isSitemapIndex: isIndex,
       totalUrls: sitemapUrls.length,
       expectedHostnames: Array.from(acceptableHostnames),
-      invalidCount: invalidDomainUrls.length,
-      invalidDomainUrls: invalidDomainUrls.slice(0, 10), // Limit to first 10
+      invalidCount,
+      invalidDomainUrls: foreign
+        .flatMap(([hostname, { first }]) => first.map(({ url, at }) => ({ url, hostname, at })))
+        .sort((a, b) => a.at - b.at)
+        .slice(0, MAX_LISTED)
+        .map(({ url, hostname }) => ({ url, hostname })),
     };
 
-    if (invalidDomainUrls.length === 0) {
+    if (invalidCount === 0) {
       return pass(
         'crawl-sitemap-domain',
         `All ${sitemapUrls.length} sitemap URLs belong to the expected domain`,
@@ -190,12 +206,12 @@ export const sitemapDomainRule = defineRule({
     }
 
     // Calculate severity based on percentage
-    const invalidPercent = (invalidDomainUrls.length / sitemapUrls.length) * 100;
+    const invalidPercent = (invalidCount / sitemapUrls.length) * 100;
 
     if (invalidPercent > 10) {
       return fail(
         'crawl-sitemap-domain',
-        `${invalidDomainUrls.length} of ${sitemapUrls.length} sitemap URLs (${invalidPercent.toFixed(1)}%) have incorrect domain`,
+        `${invalidCount} of ${sitemapUrls.length} sitemap URLs (${invalidPercent.toFixed(1)}%) have incorrect domain`,
         {
           ...details,
           impact: 'Search engines will ignore URLs that do not match the sitemap domain',
@@ -206,7 +222,7 @@ export const sitemapDomainRule = defineRule({
 
     return warn(
       'crawl-sitemap-domain',
-      `${invalidDomainUrls.length} sitemap URL(s) have different domain than expected`,
+      `${invalidCount} sitemap URL(s) have different domain than expected`,
       {
         ...details,
         recommendation: 'Review and remove cross-domain URLs from the sitemap',

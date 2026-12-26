@@ -231,7 +231,8 @@ describe('verdict by the crawl', () => {
     const scored = await judge('crawl-sitemap-orphan-urls', contexts, HOME);
     expect(scored.status).toBe('warn');
     expect(scored.advisory).toBeUndefined();
-    site.inboundLinksByUrl.set('https://example.com/unread', new Set([HOME]));
+    // Another crawl: what one crawl left unread is counted once for all its pages
+    context.site = { ...site, inboundLinksByUrl: new Map([['https://example.com/unread', new Set([HOME])]]) };
     expect(await judge('crawl-sitemap-orphan-urls', contexts, HOME)).toMatchObject({ status: 'warn', advisory: true });
   });
 

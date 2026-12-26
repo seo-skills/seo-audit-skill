@@ -234,6 +234,8 @@ export interface DuplicateKindSummary {
   pages: number;
   openGroups: number;
   openPages: number;
+  /** Groups in each state; they add up to `groups` */
+  states: Record<DuplicateState, number>;
   /**
    * URLs the check reported that are not a page of their own: they redirect to
    * one. The check's page count includes them; no group does. 0 for audits

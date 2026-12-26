@@ -4,14 +4,15 @@
  * is replaced: only the handlers it is given matter here.
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+const save = vi.hoisted(() => vi.fn());
 const handlers = vi.hoisted(() => new Map<string, (event: unknown, ...args: any[]) => unknown>());
 vi.mock('electron', () => ({
   ipcMain: { handle: (channel: string, handler: (event: unknown, ...args: any[]) => unknown) => handlers.set(channel, handler) },
-  dialog: {},
+  dialog: { showSaveDialog: (options: { defaultPath: string }) => save(options) },
   app: { getPath: () => '', on: () => {} },
   BrowserWindow: class {},
   session: {},
@@ -26,7 +27,7 @@ import { registerDbHandlers } from './db-bridge.js';
 import { registerPageHandlers } from './pages-bridge.js';
 import { listAuditLinks, listBrokenLinks } from '@core/dashboard/links.js';
 import { registerSiteViewHandlers } from './site-views-bridge.js';
-import { getRuleHistory, getSiteRuleHistory, listAuditFolders, listDuplicateGroups } from '@core/dashboard/site-views.js';
+import { duplicatesCsv, foldersCsv, getRuleHistory, getSiteRuleHistory, listAuditFolders, listDuplicateGroups } from '@core/dashboard/site-views.js';
 
 const SITE = 'https://desktop.test/';
 let home: string;
@@ -106,5 +107,22 @@ describe('folders, histories and duplicates over IPC', () => {
     expect(invoke(IPC_CHANNELS.DB_RULE_HISTORY, {})).toBeNull();
     expect(invoke(IPC_CHANNELS.DB_DUPLICATES, '2020-01-01-aaaaaa')).toBeNull();
     expect(() => invoke(IPC_CHANNELS.DB_FOLDERS, ids[1], { folder: '/shop' })).toThrow('/shop');
+  });
+
+  it('are saved whole to the file the person chooses', async () => {
+    const db = AuditsDatabase.getInstance();
+    const id = ids[1]!;
+    const run = (channel: string, ...args: unknown[]) => handlers.get(channel)!({}, ...args);
+    const file = join(home, 'view.csv');
+    save.mockResolvedValue({ canceled: false, filePath: file });
+    expect(await run(IPC_CHANNELS.DB_EXPORT_FOLDERS, id, { limit: 1 }, 'comma')).toBe(file);
+    expect(save).toHaveBeenLastCalledWith({ defaultPath: `desktop.test-folders-${id}.csv` });
+    expect(readFileSync(file, 'utf8')).toBe(foldersCsv(listAuditFolders(db, id, { depth: 20, limit: -1 })!));
+    expect(await run(IPC_CHANNELS.DB_EXPORT_DUPLICATES, id, {}, 'tab')).toBe(file);
+    expect(save).toHaveBeenLastCalledWith({ defaultPath: `desktop.test-duplicates-${id}.tsv` });
+    expect(readFileSync(file, 'utf8')).toBe(duplicatesCsv(listDuplicateGroups(db, id, { limit: -1, members: -1 })!, '\t'));
+    save.mockResolvedValue({ canceled: true });
+    expect(await run(IPC_CHANNELS.DB_EXPORT_FOLDERS, id, {}, 'comma')).toBeNull();
+    expect(await run(IPC_CHANNELS.DB_EXPORT_FOLDERS, '2020-01-01-aaaaaa', {}, 'comma')).toBeNull();
   });
 });

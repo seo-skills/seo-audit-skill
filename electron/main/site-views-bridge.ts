@@ -6,16 +6,23 @@
 
 import { ipcMain } from 'electron';
 import { AuditsDatabase } from '@core/storage/audits-db/index.js';
+import { CSV_DELIMITERS } from '@core/csv.js';
 import {
+  duplicatesCsv,
+  foldersCsv,
   getRuleHistory,
   getSiteRuleHistory,
   listAuditFolders,
   listDuplicateGroups,
+  siteViewFileName,
+  wholeGroups,
+  wholeTree,
   type AuditDuplicatesDto,
   type AuditFoldersDto,
   type RuleHistoryDto,
 } from '@core/dashboard/site-views.js';
-import { IPC_CHANNELS, type DbRuleHistoryArgs, type DuplicateQuery, type FolderQuery } from '../shared/ipc-types.js';
+import { IPC_CHANNELS, type CsvDelimiterName, type DbRuleHistoryArgs, type DuplicateQuery, type FolderQuery } from '../shared/ipc-types.js';
+import { saveCsv } from './csv-file.js';
 
 export function registerSiteViewHandlers(): void {
   ipcMain.handle(
@@ -33,4 +40,16 @@ export function registerSiteViewHandlers(): void {
     IPC_CHANNELS.DB_DUPLICATES,
     (_event, auditId: string, query?: DuplicateQuery): AuditDuplicatesDto | null => listDuplicateGroups(AuditsDatabase.getInstance(), auditId, query)
   );
+
+  ipcMain.handle(IPC_CHANNELS.DB_EXPORT_FOLDERS, async (_event, auditId: string, query: FolderQuery, delimiter: CsvDelimiterName): Promise<string | null> => {
+    const db = AuditsDatabase.getInstance();
+    const answer = listAuditFolders(db, auditId, wholeTree(query));
+    return answer && saveCsv(siteViewFileName(db.getAudit(auditId)!, 'folders', delimiter), [foldersCsv(answer, CSV_DELIMITERS[delimiter])].values());
+  });
+
+  ipcMain.handle(IPC_CHANNELS.DB_EXPORT_DUPLICATES, async (_event, auditId: string, query: DuplicateQuery, delimiter: CsvDelimiterName): Promise<string | null> => {
+    const db = AuditsDatabase.getInstance();
+    const answer = listDuplicateGroups(db, auditId, wholeGroups(query));
+    return answer && saveCsv(siteViewFileName(db.getAudit(auditId)!, 'duplicates', delimiter), [duplicatesCsv(answer, CSV_DELIMITERS[delimiter])].values());
+  });
 }

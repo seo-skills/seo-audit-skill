@@ -8,7 +8,7 @@
  */
 import type { AuditsDatabase } from '../storage/audits-db/index.js';
 import type { HydratedAudit } from '../storage/types.js';
-import { CSV_BOM, csvRecord, type CsvDelimiter } from '../csv.js';
+import { CSV_BOM, csvRecord, type CsvDelimiter, type CsvDelimiterName } from '../csv.js';
 import { duplicateGroups, type DuplicateAnswer } from '../storage/audits-db/duplicate-groups.js';
 import { folderTree, type FolderAnswer } from '../storage/audits-db/folders.js';
 import { hasPageRows } from '../storage/audits-db/page-explorer.js';
@@ -73,6 +73,16 @@ export function foldersCsv(answer: FolderAnswer, delimiter: CsvDelimiter = ','):
       .join('')
   );
 }
+
+/** Every folder at every level: what the checks and the order leave of the tree, not the rows on a screen */
+export const wholeTree = ({ folder, ruleIds, categories, affected, sort }: FolderQuery): FolderQuery => ({ folder, ruleIds, categories, affected, sort, depth: 20, limit: -1 });
+
+/** Every page of every group that matches */
+export const wholeGroups = ({ kinds, state, url, search, group }: DuplicateQuery): DuplicateQuery => ({ kinds, state, url, search, group, limit: -1, members: -1 });
+
+/** What the file of a view is called. Excel opens a `.csv` by its commas, so one with tabs is a `.tsv`. */
+export const siteViewFileName = (audit: Pick<HydratedAudit, 'domain' | 'auditId'>, view: 'folders' | 'duplicates', delimiter: CsvDelimiterName): string =>
+  `${audit.domain.replace(/[^a-z0-9.-]/gi, '-')}-${view}-${audit.auditId}.${delimiter === 'tab' ? 'tsv' : 'csv'}`;
 
 // ─── History ────────────────────────────────────────────────────────────────
 

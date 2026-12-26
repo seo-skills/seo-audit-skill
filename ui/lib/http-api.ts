@@ -166,6 +166,15 @@ const pageChangeParams = (query: PageChangeQuery) => ({
   unchanged: query.unchanged ? 1 : undefined,
 });
 
+const folderParams = ({ ruleIds, categories, affected, ...query }: FolderQuery) => ({
+  ...query,
+  rule: ruleIds?.join(','),
+  category: categories?.join(','),
+  affected: affected ? 1 : undefined,
+});
+
+const duplicateParams = ({ kinds, ...query }: DuplicateQuery) => ({ kind: kinds?.join(','), ...query });
+
 /** The read half of the dashboard API, shaped like the Electron bridge */
 export const httpApi = {
   listAudits: (args: DbListAuditsArgs = {}): Promise<AuditSummaryDto[]> =>
@@ -257,8 +266,7 @@ export const httpApi = {
       )
     ),
 
-  listFolders: (auditId: string, { ruleIds, categories, affected, ...query }: FolderQuery = {}) =>
-    orNull(request<AuditFoldersDto>(`${auditPath(auditId)}/folders${queryString({ ...query, rule: ruleIds?.join(','), category: categories?.join(','), affected: affected ? 1 : undefined })}`)),
+  listFolders: (auditId: string, query: FolderQuery = {}) => orNull(request<AuditFoldersDto>(`${auditPath(auditId)}/folders${queryString(folderParams(query))}`)),
 
   getRuleHistory: ({ auditId, domain, ruleIds, categories, affected, partial, allKinds, limit }: DbRuleHistoryArgs) =>
     orNull(
@@ -274,8 +282,16 @@ export const httpApi = {
       )
     ),
 
-  listDuplicates: (auditId: string, { kinds, ...query }: DuplicateQuery = {}) =>
-    orNull(request<AuditDuplicatesDto>(`${auditPath(auditId)}/duplicates${queryString({ kind: kinds?.join(','), ...query })}`)),
+  listDuplicates: (auditId: string, query: DuplicateQuery = {}) =>
+    orNull(request<AuditDuplicatesDto>(`${auditPath(auditId)}/duplicates${queryString(duplicateParams(query))}`)),
+
+  exportFolders: async (auditId: string, query: FolderQuery, delimiter: CsvDelimiterName): Promise<void> => {
+    window.location.href = `${auditPath(auditId)}/folders.csv${queryString({ ...folderParams(query), delimiter })}`;
+  },
+
+  exportDuplicates: async (auditId: string, query: DuplicateQuery, delimiter: CsvDelimiterName): Promise<void> => {
+    window.location.href = `${auditPath(auditId)}/duplicates.csv${queryString({ ...duplicateParams(query), delimiter })}`;
+  },
 
   deleteAudit: (auditId: string): Promise<void> =>
     request(`/api/audits/${encodeURIComponent(auditId)}`, { method: 'DELETE' }),

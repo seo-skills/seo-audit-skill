@@ -220,6 +220,8 @@ export const IPC_CHANNELS = {
   DB_EXPORT_PAGES: 'db:export-pages',
   DB_LIST_LINKS: 'db:list-links',
   DB_BROKEN_LINKS: 'db:broken-links',
+  DB_EXPORT_FOLDERS: 'db:export-folders',
+  DB_EXPORT_DUPLICATES: 'db:export-duplicates',
   DB_HTML_STATUS: 'db:html-status',
   DB_PAGE_HTML: 'db:page-html',
   DB_PAGE_LINES: 'db:page-lines',

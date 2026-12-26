@@ -67,6 +67,8 @@ export interface DuplicateAnswer {
   groups: DuplicateGroup[];
 }
 
+const noStates = (): Record<DuplicateState, number> => ({ open: 0, canonicalised: 0, 'not-competing': 0, unknown: 0 });
+
 /** @throws {PageQueryError} */
 export function duplicateGroups(db: Database.Database, auditId: number, query: DuplicateQuery = {}): DuplicateAnswer {
   const facts = hasPageRows(db, auditId);
@@ -76,7 +78,7 @@ export function duplicateGroups(db: Database.Database, auditId: number, query: D
 
   const all: Group[] = [];
   const kinds = DUPLICATE_KINDS.map(({ kind, label, ruleId }): DuplicateKindSummary => {
-    const summary = { kind, label, ruleId, unavailable: null, groups: 0, pages: 0, openGroups: 0, openPages: 0, reportedRedirects: 0, reportedAlone: 0 };
+    const summary = { kind, label, ruleId, unavailable: null, groups: 0, pages: 0, openGroups: 0, openPages: 0, states: noStates(), reportedRedirects: 0, reportedAlone: 0 };
     const rule = rules.get(ruleId);
     const fromFindings = kind === 'near' || !facts;
     const unavailable = !many
@@ -95,6 +97,8 @@ export function duplicateGroups(db: Database.Database, auditId: number, query: D
     if (groups === null) return { ...summary, unavailable: `Not stored for this audit: its ${ruleId} findings do not name the other pages.` };
     all.push(...groups);
     const open = groups.filter((group) => stateOf(group) === 'open');
+    const states = noStates();
+    for (const group of groups) states[stateOf(group)]++;
     const size = (of: Group[]) => of.reduce((sum, group) => sum + group.pages.length, 0);
     return {
       ...summary,
@@ -102,6 +106,7 @@ export function duplicateGroups(db: Database.Database, auditId: number, query: D
       pages: size(groups),
       openGroups: open.length,
       openPages: size(open),
+      states,
       ...(facts && rule && reportedOutside(db, rule.id, groups, pages)),
     };
   });

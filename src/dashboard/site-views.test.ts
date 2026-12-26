@@ -292,6 +292,12 @@ describe('duplicate groups', () => {
     ]);
     expect(groups({ kinds: ['description'] }).groups).toMatchObject([{ state: 'not-competing', competing: 1, members: [{ url: `${HELP}/y` }, { url: `${HELP}/x`, outside: 'noindex' }] }]);
     expect(groups({ state: 'open' }).groups.map(({ kind }) => kind)).toEqual(['near', 'content', 'title']);
+    // Counted for each kind whatever is asked for, so that a filter can say how many are behind it
+    const { kinds } = groups({ kinds: ['title'], state: 'open' });
+    expect(Object.fromEntries(kinds.map(({ kind, states }) => [kind, Object.entries(states).filter(([, count]) => count > 0)]))).toEqual({
+      content: [['open', 1]], near: [['open', 1]], title: [['open', 1]], description: [['not-competing', 1]], h1: [['canonicalised', 1]],
+    });
+    for (const { states, groups: all } of kinds) expect(Object.values(states).reduce((sum, count) => sum + count, 0)).toBe(all);
   });
 
   it('join similar pages, each with how close its closest is', () => {
@@ -415,6 +421,22 @@ describe('the commands and the API', () => {
     const pages = rows(fs.readFileSync(file, 'utf8'));
     expect(pages).toHaveLength(2 + 3 + 2 + 2 + 2);
     expect(pages.find((row) => row['URL'] === `${HELP}/red-2`)).toMatchObject({ Canonical: `${HELP}/red`, 'Shared text': 'Shoe' });
+  });
+
+  it('give the whole view as a file, whatever part of it is on the screen', async () => {
+    const file = async (address: string) => {
+      const answer = await get(`/api/audits/${auditId}/${address}`);
+      return { name: answer.headers.get('content-disposition'), text: Buffer.from(await answer.arrayBuffer()).toString('utf8') };
+    };
+    const tree = await file('folders.csv?rule=core-title-unique&affected=1&limit=1');
+    expect(tree.name).toContain(`shop.test-folders-${auditId}.csv`);
+    expect(tree.text).toBe((await folders({ format: 'csv', depth: 20, rule: 'core-title-unique', affected: true })).out);
+    const pages = await file('duplicates.csv?kind=h1,title&members=1&limit=1&delimiter=tab');
+    expect(pages.name).toContain(`shop.test-duplicates-${auditId}.tsv`);
+    const rows = parse(pages.text, { bom: true, columns: true, delimiter: '\t', record_delimiter: '\r\n' }) as Array<Record<string, string>>;
+    expect(rows.map((row) => row['URL']).sort()).toEqual([`${HELP}/red`, `${HELP}/red-2`, `${SHOP}/blog/news/a`, `${SHOP}/blog/news/b`]);
+    for (const [address, status] of [['folders.csv?folder=nope.test', 400], ['duplicates.csv?delimiter=pipe', 400]] as const) expect((await get(`/api/audits/${auditId}/${address}`)).status, address).toBe(status);
+    expect((await get('/api/audits/2020-01-01-aaaaaa/folders.csv')).status).toBe(404);
   });
 
   it('print tables a terminal can show', async () => {

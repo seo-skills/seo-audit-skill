@@ -130,6 +130,9 @@ export interface ElectronAPI {
   getRuleHistory: (args: DbRuleHistoryArgs) => Promise<RuleHistoryDto | null>;
   /** Pages that are duplicates of each other, as groups */
   listDuplicates: (auditId: string, query?: DuplicateQuery) => Promise<AuditDuplicatesDto | null>;
+  /** The whole folder tree, or every page of every group, as CSV through a save dialog; null if cancelled */
+  exportFolders: (auditId: string, query: FolderQuery, delimiter: CsvDelimiterName) => Promise<string | null>;
+  exportDuplicates: (auditId: string, query: DuplicateQuery, delimiter: CsvDelimiterName) => Promise<string | null>;
 
   // Build facts
   getAppInfo: () => Promise<AppInfoIpc>;
@@ -207,6 +210,8 @@ const electronAPI: ElectronAPI = {
   listFolders: (auditId, query) => invoke(IPC_CHANNELS.DB_FOLDERS, auditId, query),
   getRuleHistory: (args) => invoke(IPC_CHANNELS.DB_RULE_HISTORY, args),
   listDuplicates: (auditId, query) => invoke(IPC_CHANNELS.DB_DUPLICATES, auditId, query),
+  exportFolders: (auditId, query, delimiter) => invoke(IPC_CHANNELS.DB_EXPORT_FOLDERS, auditId, query, delimiter),
+  exportDuplicates: (auditId, query, delimiter) => invoke(IPC_CHANNELS.DB_EXPORT_DUPLICATES, auditId, query, delimiter),
 
   // Build facts
   getAppInfo: () => invoke(IPC_CHANNELS.APP_GET_INFO),

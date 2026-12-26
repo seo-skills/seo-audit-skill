@@ -1,11 +1,13 @@
 /** Issues by folder, an issue's history and duplicate groups over HTTP */
 import type { AuditsDatabase } from '../storage/audits-db/index.js';
-import { DUPLICATE_KINDS, DUPLICATE_STATES, type DuplicateKind, type DuplicateState, type RuleHistoryQuery } from '../storage/audits-db/site-views-model.js';
+import { DUPLICATE_KINDS, DUPLICATE_STATES, type DuplicateKind, type DuplicateQuery, type DuplicateState, type FolderQuery, type RuleHistoryQuery } from '../storage/audits-db/site-views-model.js';
+import { CSV_DELIMITERS, type CsvDelimiter } from '../csv.js';
 import { auditIdParam, intParam } from './api.js';
+import { delimiterParam, sendCsv } from './csv-response.js';
 import { ApiError, notFound } from './errors.js';
 import { checked } from './pages-api.js';
-import type { Route } from './server.js';
-import { getRuleHistory, getSiteRuleHistory, listAuditFolders, listDuplicateGroups } from './site-views.js';
+import { HANDLED, type RequestContext, type Route } from './server.js';
+import { duplicatesCsv, foldersCsv, getRuleHistory, getSiteRuleHistory, listAuditFolders, listDuplicateGroups, siteViewFileName, wholeGroups, wholeTree } from './site-views.js';
 
 const list = (query: URLSearchParams, name: string): string[] => (query.get(name) ?? '').split(',').map((one) => one.trim()).filter(Boolean);
 
@@ -25,6 +27,34 @@ function oneOf<T extends string>(query: URLSearchParams, name: string, allowed: 
   return values as T[];
 }
 
+const folderQuery = (query: URLSearchParams): FolderQuery => ({
+  ...(query.get('folder') && { folder: query.get('folder')! }),
+  ...(query.get('depth') && { depth: intParam(query, 'depth', { min: 1, max: 20, fallback: 1 }) }),
+  ruleIds: list(query, 'rule'),
+  categories: list(query, 'category'),
+  affected: flag(query, 'affected', false),
+  ...(query.get('sort') && { sort: query.get('sort')! }),
+  limit: intParam(query, 'limit', { min: 1, max: 500, fallback: 50 }),
+  offset: intParam(query, 'offset', { min: 0, max: 10_000_000, fallback: 0 }),
+  rules: intParam(query, 'rules', { min: 0, max: 50, fallback: 5 }),
+});
+
+function duplicateQuery(query: URLSearchParams): DuplicateQuery {
+  const kinds = oneOf<DuplicateKind>(query, 'kind', DUPLICATE_KINDS.map(({ kind }) => kind));
+  const [state] = oneOf<DuplicateState>(query, 'state', Object.keys(DUPLICATE_STATES) as DuplicateState[]);
+  return {
+    kinds,
+    ...(state && { state }),
+    ...(query.get('group') && { group: query.get('group')! }),
+    ...(query.get('url') && { url: query.get('url')! }),
+    ...(query.get('search') && { search: query.get('search')! }),
+    limit: intParam(query, 'limit', { min: 1, max: 500, fallback: 50 }),
+    offset: intParam(query, 'offset', { min: 0, max: 10_000_000, fallback: 0 }),
+    members: intParam(query, 'members', { min: 1, max: 1000, fallback: 10 }),
+    memberOffset: intParam(query, 'memberOffset', { min: 0, max: 10_000_000, fallback: 0 }),
+  };
+}
+
 const historyQuery = (query: URLSearchParams): RuleHistoryQuery => ({
   ruleIds: list(query, 'rule'),
   categories: list(query, 'category'),
@@ -39,6 +69,12 @@ export function createSiteViewRoutes(deps: { db: () => AuditsDatabase }): Route[
     if (value === null) throw notFound(what);
     return value;
   };
+  const download = async (context: RequestContext, id: string, view: 'folders' | 'duplicates', csv: (delimiter: CsvDelimiter) => string): Promise<typeof HANDLED> => {
+    const delimiter = delimiterParam(context.query);
+    const pieces = [csv(CSV_DELIMITERS[delimiter])].values();
+    await sendCsv(context.res, siteViewFileName(deps.db().getAudit(id)!, view, delimiter), pieces.next(), pieces);
+    return HANDLED;
+  };
   return [
     {
       method: 'GET',
@@ -48,22 +84,7 @@ export function createSiteViewRoutes(deps: { db: () => AuditsDatabase }): Route[
       handler: (context) => {
         const id = auditIdParam(context);
         const { query } = context;
-        return found(
-          checked(() =>
-            listAuditFolders(deps.db(), id, {
-              ...(query.get('folder') && { folder: query.get('folder')! }),
-              ...(query.get('depth') && { depth: intParam(query, 'depth', { min: 1, max: 20, fallback: 1 }) }),
-              ruleIds: list(query, 'rule'),
-              categories: list(query, 'category'),
-              affected: flag(query, 'affected', false),
-              ...(query.get('sort') && { sort: query.get('sort')! }),
-              limit: intParam(query, 'limit', { min: 1, max: 500, fallback: 50 }),
-              offset: intParam(query, 'offset', { min: 0, max: 10_000_000, fallback: 0 }),
-              rules: intParam(query, 'rules', { min: 0, max: 50, fallback: 5 }),
-            })
-          ),
-          `Audit ${id}`
-        );
+        return found(checked(() => listAuditFolders(deps.db(), id, folderQuery(query))), `Audit ${id}`);
       },
     },
     {
@@ -93,24 +114,27 @@ export function createSiteViewRoutes(deps: { db: () => AuditsDatabase }): Route[
       handler: (context) => {
         const id = auditIdParam(context);
         const { query } = context;
-        const kinds = oneOf<DuplicateKind>(query, 'kind', DUPLICATE_KINDS.map(({ kind }) => kind));
-        const [state] = oneOf<DuplicateState>(query, 'state', Object.keys(DUPLICATE_STATES) as DuplicateState[]);
-        return found(
-          checked(() =>
-            listDuplicateGroups(deps.db(), id, {
-              kinds,
-              ...(state && { state }),
-              ...(query.get('group') && { group: query.get('group')! }),
-              ...(query.get('url') && { url: query.get('url')! }),
-              ...(query.get('search') && { search: query.get('search')! }),
-              limit: intParam(query, 'limit', { min: 1, max: 500, fallback: 50 }),
-              offset: intParam(query, 'offset', { min: 0, max: 10_000_000, fallback: 0 }),
-              members: intParam(query, 'members', { min: 1, max: 1000, fallback: 10 }),
-              memberOffset: intParam(query, 'memberOffset', { min: 0, max: 10_000_000, fallback: 0 }),
-            })
-          ),
-          `Audit ${id}`
-        );
+        return found(checked(() => listDuplicateGroups(deps.db(), id, duplicateQuery(query))), `Audit ${id}`);
+      },
+    },
+    {
+      method: 'GET',
+      path: '/api/audits/:id/folders.csv',
+      purpose: 'Every folder at every level as CSV: ?folder=, ?rule=, ?category=, ?affected=1 and ?sort= of /folders, and ?delimiter=comma|semicolon|tab',
+      handler: async (context) => {
+        const id = auditIdParam(context);
+        const answer = found(checked(() => listAuditFolders(deps.db(), id, wholeTree(folderQuery(context.query)))), `Audit ${id}`);
+        return download(context, id, 'folders', (delimiter) => foldersCsv(answer, delimiter));
+      },
+    },
+    {
+      method: 'GET',
+      path: '/api/audits/:id/duplicates.csv',
+      purpose: 'Every page of every duplicate group as CSV: ?kind=, ?state=, ?search=, ?url= and ?group= of /duplicates, and ?delimiter=comma|semicolon|tab',
+      handler: async (context) => {
+        const id = auditIdParam(context);
+        const answer = found(checked(() => listDuplicateGroups(deps.db(), id, wholeGroups(duplicateQuery(context.query)))), `Audit ${id}`);
+        return download(context, id, 'duplicates', (delimiter) => duplicatesCsv(answer, delimiter));
       },
     },
   ];

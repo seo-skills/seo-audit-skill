@@ -66,6 +66,10 @@ export interface DashboardReads {
   getRuleHistory(args: DbRuleHistoryArgs): Promise<RuleHistoryDto | null>;
   /** Pages that are duplicates of each other, as groups */
   listDuplicates(auditId: string, query?: DuplicateQuery): Promise<AuditDuplicatesDto | null>;
+  /** Save the whole folder tree as CSV, whatever is open on the screen */
+  exportFolders(auditId: string, query: FolderQuery, delimiter: CsvDelimiterName): Promise<void>;
+  /** Save every page of every group that matches as CSV */
+  exportDuplicates(auditId: string, query: DuplicateQuery, delimiter: CsvDelimiterName): Promise<void>;
   deleteAudit(auditId: string): Promise<void>;
   exportUrl(auditId: string, format: 'html' | 'markdown' | 'json' | 'llm'): string;
   /** How many audits are stored, in every state */
@@ -169,6 +173,12 @@ export function getReads(): DashboardReads {
     listFolders: (auditId, query) => electron.listFolders(auditId, query),
     getRuleHistory: (args) => electron.getRuleHistory(args),
     listDuplicates: (auditId, query) => electron.listDuplicates(auditId, query),
+    exportFolders: async (auditId, query, delimiter) => {
+      await electron.exportFolders(auditId, query, delimiter);
+    },
+    exportDuplicates: async (auditId, query, delimiter) => {
+      await electron.exportDuplicates(auditId, query, delimiter);
+    },
     deleteAudit: (auditId) => electron.deleteAudit(auditId),
     exportUrl: (auditId, format) => `/api/audits/${auditId}/export?format=${format}`,
     countAudits: (domain) => electron.countAudits(domain),

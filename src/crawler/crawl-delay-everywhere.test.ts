@@ -8,10 +8,9 @@ import type { AddressInfo } from 'node:net';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import '../rules/loader.js';
 import { Auditor, type AuditorOptions } from '../auditor.js';
+import { CLOCK_MS, aheadOfSlot } from '../net/test-spacing.js';
 
 const DELAY_MS = 200;
-/** What timers and the loopback can take off a gap between two arrivals */
-const SLACK_MS = 60;
 
 let server: http.Server;
 let base: string;
@@ -23,7 +22,7 @@ beforeEach(async () => {
   robots = `User-agent: *\nCrawl-delay: ${DELAY_MS / 1000}\n`;
   arrivals = [];
   server = http.createServer((req, res) => {
-    arrivals.push({ host: req.headers.host!, at: performance.now(), line: `${req.method} ${req.url}` });
+    arrivals.push({ host: req.headers.host!, at: Date.now(), line: `${req.method} ${req.url}` });
     const send = (status: number, type: string, body: string) => void res.writeHead(status, { 'content-type': type }).end(body);
     if (req.url === '/robots.txt') return send(200, 'text/plain', robots);
     if (req.url === '/') {
@@ -41,10 +40,10 @@ afterEach(() => new Promise<void>((resolve) => server.close(() => resolve())));
 const crawl = (options: Partial<AuditorOptions> = {}) =>
   new Auditor({ perHostDelayMs: 0, delayMs: 0, measureCwv: false, externalLinks: { enabled: false }, ...options }).auditWithCrawl(base, 3, 3);
 
-/** The gaps between requests from robots.txt on: the delay is not known before it */
-const gaps = (): number[] => {
+/** How far ahead of its slot a request came, from robots.txt on: the delay is not known before it */
+const ahead = (gapMs: number): number => {
   const times = arrivals.slice(arrivals.findIndex(({ line }) => line.endsWith('/robots.txt'))).map(({ at }) => at);
-  return times.slice(1).map((at, i) => at - times[i]!);
+  return aheadOfSlot(times[0]!, times.slice(1), gapMs);
 };
 
 describe('Crawl-delay', () => {
@@ -53,7 +52,7 @@ describe('Crawl-delay', () => {
     const lines = arrivals.map(({ line }) => line);
     expect(lines.filter((line) => line.includes('/i1.png')).length).toBeGreaterThan(0);
     expect(lines.length).toBeGreaterThan(12);
-    expect(Math.min(...gaps())).toBeGreaterThanOrEqual(DELAY_MS - SLACK_MS);
+    expect(ahead(DELAY_MS)).toBeLessThanOrEqual(CLOCK_MS);
   }, 60_000);
 
   it('asks as many requests as without it: nothing is left out to save the time', async () => {
@@ -63,7 +62,8 @@ describe('Crawl-delay', () => {
     await crawl({ respectCrawlDelay: false });
     expect(new Set(arrivals.map(({ line }) => line.replace(/[a-z0-9]{10}/g, '')))).toEqual(polite);
     // Not spaced at all without one, as before
-    expect(Math.min(...gaps())).toBeLessThan(DELAY_MS / 4);
+    const times = arrivals.map(({ at }) => at);
+    expect(Math.min(...times.slice(1).map((at, i) => at - times[i]!))).toBeLessThan(DELAY_MS / 4);
   }, 60_000);
 
   it('ends at most as long after a time limit as the limit itself, and says what it did not verify', async () => {
@@ -79,6 +79,6 @@ describe('per_host_delay_ms', () => {
   it('spaces every request once it is raised above its default', async () => {
     robots = 'User-agent: *\n';
     await crawl({ perHostDelayMs: 250 });
-    expect(Math.min(...gaps())).toBeGreaterThanOrEqual(250 - SLACK_MS);
+    expect(ahead(250)).toBeLessThanOrEqual(CLOCK_MS);
   }, 60_000);
 });

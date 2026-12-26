@@ -16,7 +16,7 @@
 // comparing it against now lets every worker read the same value and start
 // together, so a delay silently becomes no delay at concurrency > 1. Each
 // worker has to reserve its slot synchronously instead.
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import * as cheerio from 'cheerio';
 import { Crawler } from './crawler.js';
 
@@ -48,11 +48,28 @@ function minGap(times: number[]): number {
   return smallest;
 }
 
-// Real timers, real gaps. Kept small so the file stays quick.
 const GAP = 40;
-// Timer granularity and event-loop jitter mean the observed gap can land a few
-// ms under the requested one; the bug being caught is ~0ms, not 38ms.
-const TOLERANCE = 12;
+
+// A clock that moves only when nothing but a timer is left to wait for. With
+// the real one a busy machine starts one request late and the next on time,
+// and the gap between them falls short though both kept their slot.
+beforeEach(() => void vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] }));
+afterEach(() => void vi.useRealTimers());
+
+/** Run a crawl to its end, moving the clock from one timer to the next; returns how far it moved */
+async function crawlOnFakeClock(crawler: Crawler): Promise<number> {
+  const started = Date.now();
+  let over = false;
+  const crawl = crawler.crawl('https://example.test/').finally(() => (over = true));
+  crawl.catch(() => {});
+  while (!over) {
+    // What the crawl does without waiting for the clock comes first
+    for (let i = 0; i < 20 && !over; i++) await new Promise((resolve) => setImmediate(resolve));
+    if (!over) await vi.advanceTimersToNextTimerAsync();
+  }
+  await crawl;
+  return Date.now() - started;
+}
 
 describe('delay_ms puts a gap between requests', () => {
   it('spaces requests out when a delay is configured', async () => {
@@ -65,10 +82,10 @@ describe('delay_ms puts a gap between requests', () => {
       fetchPage: makeTimedFetcher(times),
     });
 
-    await crawler.crawl('https://example.test/');
+    await crawlOnFakeClock(crawler);
 
     expect(times.length).toBeGreaterThanOrEqual(3);
-    expect(minGap(times)).toBeGreaterThanOrEqual(GAP - TOLERANCE);
+    expect(minGap(times)).toBeGreaterThanOrEqual(GAP);
   });
 
   it('does not delay when nothing asks it to', async () => {
@@ -80,12 +97,12 @@ describe('delay_ms puts a gap between requests', () => {
       fetchPage: makeTimedFetcher(times),
     });
 
-    const started = Date.now();
-    await crawler.crawl('https://example.test/');
+    const took = await crawlOnFakeClock(crawler);
 
     // A Crawler built directly must keep its old speed: the config default of
     // 100ms belongs to the CLI, not to this constructor.
-    expect(Date.now() - started).toBeLessThan(GAP * 3);
+    expect(took).toBe(0);
+    expect(times.length).toBeGreaterThanOrEqual(3);
   });
 
   it('keeps the delay when the option is passed, rather than dropping it', async () => {
@@ -102,9 +119,9 @@ describe('delay_ms puts a gap between requests', () => {
       fetchPage: makeTimedFetcher(times),
     });
 
-    await crawler.crawl('https://example.test/');
+    await crawlOnFakeClock(crawler);
 
-    expect(minGap(times)).toBeGreaterThanOrEqual(GAP - TOLERANCE);
+    expect(minGap(times)).toBeGreaterThanOrEqual(GAP);
   });
 });
 
@@ -121,10 +138,10 @@ describe('the delay survives concurrency', () => {
       fetchPage: makeTimedFetcher(times),
     });
 
-    await crawler.crawl('https://example.test/');
+    await crawlOnFakeClock(crawler);
 
     expect(times.length).toBeGreaterThanOrEqual(4);
-    expect(minGap(times)).toBeGreaterThanOrEqual(GAP - TOLERANCE);
+    expect(minGap(times)).toBeGreaterThanOrEqual(GAP);
   });
 
   it('applies the per-host gap to requests for the same host', async () => {
@@ -137,8 +154,8 @@ describe('the delay survives concurrency', () => {
       fetchPage: makeTimedFetcher(times),
     });
 
-    await crawler.crawl('https://example.test/');
+    await crawlOnFakeClock(crawler);
 
-    expect(minGap(times)).toBeGreaterThanOrEqual(GAP - TOLERANCE);
+    expect(minGap(times)).toBeGreaterThanOrEqual(GAP);
   });
 });

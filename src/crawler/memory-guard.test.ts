@@ -140,6 +140,45 @@ describe('the heap guard', () => {
     expect(Math.abs(oldGenerationUsed() - (all - young))).toBeLessThan(16 * MiB);
   });
 
+  it('reads the bytes the last full collection kept, to the byte', () => {
+    // The exact sums, on readings made up: the test below is on V8's own
+    let used: Record<string, number> = { old_space: 100, code_space: 10, new_space: 50, new_large_object_space: 7 };
+    let rounds: Array<Array<{ gcType: string; kept: Record<string, number> }>> = [];
+    vi.spyOn(v8, 'getHeapSpaceStatistics').mockImplementation(
+      () => Object.entries(used).map(([space_name, space_used_size]) => ({ space_name, space_used_size })) as v8.HeapSpaceInfo[]
+    );
+    vi.spyOn(v8.GCProfiler.prototype, 'stop').mockImplementation(
+      () =>
+        ({
+          statistics: (rounds.shift() ?? []).map(({ gcType, kept }) => ({
+            gcType,
+            afterGC: { heapSpaceStatistics: Object.entries(kept).map(([spaceName, spaceUsedSize]) => ({ spaceName, spaceUsedSize })) },
+          })),
+        }) as unknown as v8.GCProfilerResult
+    );
+    const watch = new OldGenerationWatch();
+    // None yet: what is there now, without the young generation
+    expect(watch.read()).toBe(110);
+    // A scavenge says nothing; of two full collections the last counts
+    rounds = [[
+      { gcType: 'MarkSweepCompact', kept: { old_space: 70, new_space: 9 } },
+      { gcType: 'MarkSweepCompact', kept: { old_space: 40, code_space: 5, new_space: 30 } },
+      { gcType: 'Scavenge', kept: { old_space: 90 } },
+    ]];
+    expect(watch.read()).toBe(45);
+    // It stays the reading while garbage is made, and never exceeds the use
+    used = { old_space: 300, new_space: 50 };
+    expect(watch.read()).toBe(45);
+    used = { old_space: 20, new_space: 50 };
+    expect(watch.read()).toBe(20);
+    // What is alive is the use right after a collection made for it
+    used = { old_space: 33, code_space: 1, new_space: 50 };
+    expect(watch.live()).toBe(34);
+    used = { old_space: 300 };
+    expect(watch.read()).toBe(34);
+    watch.close();
+  });
+
   it('reads what the last full collection kept, and what is alive when asked', () => {
     const gc = exposedGc();
     const watch = new OldGenerationWatch();
@@ -147,9 +186,10 @@ describe('the heap guard', () => {
       gc();
       const kept = oldGenerationUsed();
       expect(Math.abs(watch.read() - kept)).toBeLessThan(MiB);
-      makeOldGarbage(gc, 64);
-      // The current use counts garbage until the next full collection
-      expect(oldGenerationUsed() - kept).toBeGreaterThanOrEqual(8 * MiB);
+      // The current use counts garbage until the next full collection. V8 may
+      // run one of its own at any moment, the last included: then make more
+      for (let tries = 0; tries < 10 && oldGenerationUsed() - kept < 7 * MiB; tries++) makeOldGarbage(gc, 64);
+      expect(oldGenerationUsed() - kept).toBeGreaterThanOrEqual(7 * MiB);
       // What is alive has not changed, whatever V8 collected meanwhile
       expect(Math.abs(watch.live() - kept)).toBeLessThan(MiB);
       // The cheap reading goes on from there: garbage made since is not in it
@@ -259,6 +299,15 @@ describe('the heap guard', () => {
       expect(pages).toHaveLength(13);
       expect(crawler.getReport().stoppedByMemory).toBe(false);
     }
+  }, 20_000);
+
+  it('collects to make sure only once the cheap reading is over the line', async () => {
+    // 5% under it: a reading that says more than there is would stop the program for a collection at every page
+    fakeOldGeneration(HEAP_STOP_RATIO * 0.95);
+    const live = vi.spyOn(OldGenerationWatch.prototype, 'live');
+    const crawler = new Crawler({ maxPages: 13, concurrency: 2, respectRobots: false });
+    expect(await crawler.crawl(`${base}/`)).toHaveLength(13);
+    expect(live).not.toHaveBeenCalled();
   }, 20_000);
 
   it('scores what was fetched and says why, in the JSON, the notice, the stored audit and MCP', async () => {

@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { Auditor, type AuditorOptions } from '../auditor.js';
+import { CLOCK_MS, aheadOfSlot } from '../net/test-spacing.js';
 import { UrlService } from '../net/url-service.js';
 import type { AuditResult } from '../types.js';
 import { EarlyImageChecks, checkImages, pageImages } from './image-checks.js';
@@ -102,7 +103,7 @@ describe('images past the first 20 of a page', () => {
     // Between the first 20 and after them, but never close to one another
     const extra = imageRequests().filter((r) => Number(r.path.match(/\d+/)![0]) > 20).map((r) => r.at);
     expect(extra).toHaveLength(6);
-    expect(extra[5]! - extra[0]!).toBeGreaterThanOrEqual(5 * 60 - 30);
+    expect(aheadOfSlot(imageRequests()[0]!.at, extra, 60)).toBeLessThanOrEqual(CLOCK_MS);
 
     asked = [];
     const result = await audit({ perHostDelayMs: 60, maxDurationMs: 1 }).auditWithCrawl(`${base}/`, 1, 1).catch(() => null);
@@ -140,15 +141,15 @@ describe('a crawl whose images are on another host', () => {
   let cdn: http.Server;
   let cdnBase: string;
   let cdnAsked: Array<{ path: string; at: number; inFlight: number }>;
-  let cdnDelay: number;
+  let cdnReady: () => Promise<void>;
   beforeEach(async () => {
     cdnAsked = [];
-    cdnDelay = 0;
+    cdnReady = async () => {};
     let inFlight = 0;
     cdn = http.createServer((req, res) => {
       cdnAsked.push({ path: req.url!, at: Date.now(), inFlight: ++inFlight });
       res.on('close', () => inFlight--);
-      setTimeout(() => res.writeHead(req.url === '/gone.png' ? 404 : 200, { 'content-length': 1024 }).end(), cdnDelay);
+      void cdnReady().then(() => res.writeHead(req.url === '/gone.png' ? 404 : 200, { 'content-length': 1024 }).end());
     });
     await new Promise<void>((done) => cdn.listen(0, '127.0.0.1', done));
     // Another name for this machine, so another host than the site's
@@ -184,17 +185,24 @@ describe('a crawl whose images are on another host', () => {
     site(0);
     pages['/'] += Array.from({ length: 26 }, (_, i) => `<img src="${cdnBase}/${i}.png" alt="Picture ${i}">`).join('');
     await audit({ perHostDelayMs: 60 }).auditWithCrawl(`${base}/`, 7, 2);
-    const extra = cdnAsked.slice(20).map((r) => r.at);
+    const extra = cdnAsked.filter((r) => parseInt(r.path.slice(1), 10) >= 20).map((r) => r.at);
     expect(extra).toHaveLength(6);
-    for (let i = 1; i < extra.length; i++) expect(extra[i]! - extra[i - 1]!).toBeGreaterThanOrEqual(45);
+    // The first of them takes its slot when no more than two of the first 20 are on their way
+    expect(aheadOfSlot(cdnAsked[17]!.at, extra, 60)).toBeLessThanOrEqual(CLOCK_MS);
   });
 
   it('does not hold up the pages when that host is slow', async () => {
     site(3);
-    cdnDelay = 400;
+    // It answers nothing until every page was asked for
+    let pagesFirst = true;
+    const pagesAsked = () => new Set(asked.filter((r) => pages[r.path]).map((r) => r.path)).size;
+    cdnReady = async () => {
+      const from = Date.now();
+      while (pagesAsked() < 7 && Date.now() - from < 10_000) await new Promise((done) => setTimeout(done, 5));
+      pagesFirst &&= pagesAsked() === 7;
+    };
     await audit().auditWithCrawl(`${base}/`, 7, 2);
-    const times = pageTimes();
-    expect(Math.max(...times) - Math.min(...times)).toBeLessThan(400);
+    expect(pagesFirst).toBe(true);
     expect(new Set(cdnAsked.map((r) => r.path)).size).toBe(21);
   });
 

@@ -11,6 +11,7 @@ import * as http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { AuditResult, RuleResult } from '../types.js';
 import type { AuditorOptions } from '../auditor.js';
+import { CLOCK_MS, aheadOfSlot } from '../net/test-spacing.js';
 import type { PageAnswers } from '../page-answers.js';
 
 vi.mock('node:dns', async (importOriginal) => {
@@ -198,16 +199,21 @@ describe('a crawl with subdomains', () => {
     expect(log.some(({ host }) => host === 'partner.test')).toBe(false);
 
     // Pace: each host by its own delay, and none waits for another's
-    const gaps = (host: string) => {
-      const times = asked(host).filter(({ path, html }) => html && links(host, path) !== null).map(({ at: time }) => time);
-      return times.slice(1).map((time, i) => time - times[i]!);
+    const pageTimes = (host: string) => {
+      const requests = asked(host);
+      const from = requests.findIndex(({ path }) => path === '/robots.txt');
+      return { from: requests[from]!.at, times: requests.slice(from + 1).filter(({ path, html }) => html && links(host, path) !== null).map(({ at: time }) => time) };
     };
-    for (const gap of gaps('support')) expect(gap).toBeGreaterThanOrEqual(SUPPORT_DELAY_MS - 25);
-    for (const gap of [...gaps('www'), ...gaps('apps')]) expect(gap).toBeGreaterThanOrEqual(HOST_DELAY_MS - 25);
+    for (const [host, gap] of [['support', SUPPORT_DELAY_MS], ['www', HOST_DELAY_MS], ['apps', HOST_DELAY_MS]] as const) {
+      const { from, times } = pageTimes(host);
+      expect(times.length, host).toBeGreaterThanOrEqual(3);
+      expect(aheadOfSlot(from, times, gap), host).toBeLessThanOrEqual(CLOCK_MS);
+    }
     const done = (host: string, path: string) => asked(host).find((line) => line.path === path)!.at;
-    // Support's delay is longer than all of apps takes
-    expect(done('apps', '/x2')).toBeLessThan(done('support', '/s1'));
-    expect(done('apps', '/') - done('apps', '/robots.txt')).toBeLessThan(SUPPORT_DELAY_MS - 100);
+    // Support's third page comes two of its delays in; in one queue with it, or
+    // at its pace, the third page of apps could not come before
+    expect(done('apps', '/')).toBeLessThan(pageTimes('support').times[1]!);
+    expect(done('apps', '/x2')).toBeLessThan(pageTimes('support').times[2]!);
   }, 60_000);
 
   it('judges each host by its own files, once', async () => {

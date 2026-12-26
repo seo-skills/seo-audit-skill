@@ -357,7 +357,7 @@ describe('a crawl continued after it was cut short', () => {
     const found = findInterrupted(db, base)!;
     const missing = 16 - found.journal.pages;
     const started = Date.now();
-    await run(db, AuditWriter.resume(found, { db })!, found.journal, undefined, { perHostDelayMs: 400, checkSitemapUrls: false });
+    await run(db, AuditWriter.resume(found, { db })!, found.journal, undefined, { delayMs: 400, checkSitemapUrls: false });
     // The missing pages and robots.txt, sitemap: not sixteen delays
     expect(Date.now() - started).toBeLessThan(400 * (missing + 6));
   }, 60_000);

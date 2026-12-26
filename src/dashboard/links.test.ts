@@ -275,6 +275,74 @@ describe('the command line and the API', () => {
   });
 });
 
+/** A site whose start page links to `/gone` (404) and `/members` (403), as `/a` does to the first */
+describe('links to pages of the site that answer 4xx', () => {
+  let host: http.Server;
+  let base: string;
+  const PAGES: Record<string, string> = {
+    '/': '<a href="/a">A</a><a href="/gone">Gone</a><a href="/members">Members</a><a href="/b">B</a><a href="/c">C</a><a href="/d">D</a>',
+    '/a': '<a href="/gone">Gone too</a>',
+    ...Object.fromEntries(['/b', '/c', '/d'].map((name) => [name, `<a href="/">Home</a><p>${name}</p>`])),
+  };
+  beforeAll(async () => {
+    host = http.createServer((req, res) => {
+      const body = PAGES[req.url ?? ''];
+      res.writeHead(body ? 200 : req.url === '/members' ? 403 : 404, { 'content-type': 'text/html' }).end(`<!doctype html><html lang="en"><title>${req.url}</title><body>${body ?? 'no'}</body></html>`);
+    });
+    base = `http://127.0.0.1:${await listen(host, '127.0.0.1')}`;
+  });
+  afterAll(() => void host.close());
+
+  const settings = { perHostDelayMs: 0, delayMs: 0, measureCwv: false, externalLinks: { enabled: false } } as const;
+  const short = (url: string) => url.slice(base.length);
+  const brokenOf = (id: string) =>
+    listBrokenLinks(db, id)!.rows.map(({ target, links: n, pages, sources }) => [short(target.url), target.check, target.status, target.reason, n, pages, sources.map(({ url }) => short(url)).sort()]);
+  const GONE = ['/gone', 'broken', 404, 'HTTP 404', 2, 2, ['/', '/a']];
+  const MEMBERS = ['/members', 'broken', 403, 'HTTP 403', 1, 1, ['/']];
+
+  /** @param stopAt - Cancel once this many pages are stored */
+  async function crawl(writer: AuditWriter, max: number, stopAt = Infinity) {
+    const controller = new AbortController();
+    let stored = 0;
+    const store = writer.page.bind(writer);
+    writer.page = (...args) => {
+      store(...args);
+      if (++stored === stopAt) controller.abort();
+    };
+    return new Auditor({ ...settings, recorder: writer, signal: controller.signal }).auditWithCrawl(`${base}/`, max, 1);
+  }
+
+  it('are broken when the crawl fetched them, and when it only checked them', async () => {
+    for (const max of [20, 2]) {
+      const writer = AuditWriter.begin(`${base}/`, { db });
+      const { auditId: id } = writer.complete(await crawl(writer, max));
+      // With 2 pages the crawl reads "/" and "/a": the other links get a status check each
+      expect(listAuditLinks(db, id, `${base}/gone`)!.crawled).toBe(max === 20);
+      expect(brokenOf(id).sort(), `${max} pages`).toEqual([GONE, MEMBERS]);
+      expect(listAuditLinks(db, id, `${base}/`, { direction: 'out', check: 'broken' })!.rows.map(({ target }) => [short(target.url), target.status])).toEqual([['/gone', 404], ['/members', 403]]);
+      expect(listAuditLinks(db, id, `${base}/gone`)).toMatchObject({ counts: { links: 2, pages: 2, broken: 2 } });
+    }
+  });
+
+  it('are broken in a crawl that was cut short, and the same once it is continued', async () => {
+    const first = AuditWriter.begin(`${base}/`, { db });
+    await expect(crawl(first, 20, 4)).rejects.toThrow();
+    first.interrupt(true);
+    expect(db.getAudit(first.auditId)).toMatchObject({ status: 'interrupted' });
+    // "/", "/a", "/gone" and "/members" were stored: both answers are known, and named as such
+    expect(brokenOf(first.auditId).sort()).toEqual([GONE, MEMBERS]);
+    expect(listAuditLinks(db, first.auditId, `${base}/gone`)).toMatchObject({ complete: false, counts: { links: 2, pages: 2, broken: 2, notChecked: 0 }, rows: [{ target: { check: 'broken', status: 404 } }, {}] });
+    // The page it never got to is not known to be anything
+    expect(listAuditLinks(db, first.auditId, `${base}/d`)!.rows[0]!.target).toMatchObject({ check: 'not-checked', status: null });
+
+    const again = AuditWriter.resume(db.getAudit(first.auditId)!, { db })!;
+    again.complete(await crawl(again, 20));
+    expect(brokenOf(first.auditId).sort()).toEqual([GONE, MEMBERS]);
+    expect(listAuditLinks(db, first.auditId, `${base}/gone`)).toMatchObject({ complete: true, notice: null, counts: { links: 2, pages: 2, broken: 2 } });
+    expect(listAuditLinks(db, first.auditId, `${base}/d`)!.rows[0]!.target).toMatchObject({ check: 'ok', status: 200 });
+  });
+});
+
 describe('an audit without a link list', () => {
   it('says so, everywhere, instead of listing nothing', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'seomator-old-links-'));

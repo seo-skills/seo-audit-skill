@@ -8,10 +8,12 @@
  * "history" screen — history is the home screen.
  */
 
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { getHost, getReads } from '../lib/api-client.js';
-import { useAsync, useRefreshOnFocus } from '../lib/hooks.js';
+import { useAsync, usePolling, useRefreshOnFocus } from '../lib/hooks.js';
+import { useEntryState } from '../lib/useEntryState.js';
+import { useAuditStore } from '../stores/audit-store.js';
 import { Menu } from '../components/Menu.js';
 import { TrendChart } from '../components/TrendChart.js';
 import { AuditList } from '../components/AuditList.js';
@@ -20,6 +22,13 @@ import type { DomainSummary } from '../../electron/shared/ipc-types.js';
 import emptyArtLight from '../assets/audit-history-empty-light.webp';
 import emptyArtDark from '../assets/audit-history-empty-dark.webp';
 
+/** Audits shown at first, and added by each "Show older" */
+const PER_STEP = 50;
+/** The most one read of the list may ask for */
+const MAX_READ = 200;
+/** How often the list is read again while an audit in it is still running */
+const RUNNING_REFRESH_MS = 3000;
+
 export function HomePage() {
   const [params, setParams] = useSearchParams();
   const domain = params.get('domain');
@@ -27,10 +36,17 @@ export function HomePage() {
   const [reloadNonce, setReloadNonce] = useState(0);
 
   const domains = useAsync(() => reads.listDomains(), [reloadNonce]);
-  const audits = useAsync(
-    () => reads.listAudits({ ...(domain ? { domain } : {}), status: 'all', limit: 50 }),
-    [domain, reloadNonce]
-  );
+  // How far down the list the reader went is part of the place Back returns to
+  const [shown, setShown] = useEntryState(`audits-shown ${domain ?? ''}`, PER_STEP);
+  const audits = useAsync(async () => {
+    const of = domain ? { domain } : {};
+    const parts = await Promise.all(
+      Array.from({ length: Math.ceil(shown / MAX_READ) }, (_, i) =>
+        reads.listAudits({ ...of, status: 'all', limit: Math.min(MAX_READ, shown - i * MAX_READ), offset: i * MAX_READ })
+      )
+    );
+    return { domain, rows: parts.flat(), total: await reads.countAudits(domain ?? undefined) };
+  }, [domain, reloadNonce, shown]);
   const trend = useAsync(
     () => (domain ? reads.getScoreTrend({ domain, limit: 20 }) : Promise.resolve([])),
     [domain, reloadNonce]
@@ -40,6 +56,14 @@ export function HomePage() {
   // user comes back to this window.
   const refresh = useCallback(() => setReloadNonce((n) => n + 1), []);
   useRefreshOnFocus(refresh);
+
+  // While something runs, here or in a terminal, the list keeps up with it;
+  // when this app's own run ends, its row gets its score at once
+  const runStatus = useAuditStore((state) => state.run.status);
+  usePolling(audits.reload, RUNNING_REFRESH_MS, runStatus === 'running' || (audits.data?.rows.some((audit) => audit.status === 'running') ?? false));
+  useEffect(() => {
+    if (runStatus !== 'running' && runStatus !== 'idle') refresh();
+  }, [runStatus, refresh]);
 
   const selectDomain = useCallback(
     (next: string | null) => {
@@ -62,16 +86,20 @@ export function HomePage() {
   // A failed read is not an empty database. Without this branch the page told a
   // user whose read had failed that they had no audits yet and invited them to
   // run their first one — while the audits they already had sat unread.
-  if (audits.error && !audits.data) {
-    return <PageError kind="read-failed" message={audits.error} onRetry={refresh} />;
+  if (audits.error && audits.data?.domain !== domain) {
+    return <PageError kind="read-failed" message={`The audits are still stored; reading them failed (${audits.error}). Retrying often works. If it does not, another process may be holding the database.`} onRetry={refresh} />;
   }
 
-  const hasAudits = (audits.data?.length ?? 0) > 0 || (domains.data?.length ?? 0) > 0;
+  // Another site's rows are not shown under this one's name while it loads
+  const list = audits.data?.domain === domain ? audits.data : null;
+  const rows = list?.rows ?? [];
+  const total = list?.total ?? 0;
+  const hasAudits = rows.length > 0 || (domains.data?.length ?? 0) > 0;
 
   // Filtering to a domain with no audits is not the same as having none at all,
   // and telling someone to run their first audit when they have twelve of
   // another site reads as if the dashboard lost them.
-  const filteredEmpty = Boolean(domain) && !audits.loading && (audits.data?.length ?? 0) === 0;
+  const filteredEmpty = Boolean(domain) && !audits.loading && rows.length === 0;
 
   const sites = domains.data ?? [];
 
@@ -98,12 +126,15 @@ export function HomePage() {
           <h1 id="audits-heading" className="text-xl leading-7 font-semibold tracking-[-0.01em] mr-auto" style={{ color: 'var(--color-text)' }}>
             {domain ? `Audits of ${domain}` : 'Recent audits'}
           </h1>
-          {audits.data && audits.data.length > 0 && (
-            <span className="figure text-xs text-[var(--color-text-muted)]">{audits.data.length} shown</span>
+          {rows.length > 0 && (
+            <span className="figure text-xs text-[var(--color-text-muted)]">
+              {rows.length < total ? `${rows.length.toLocaleString()} of ${total.toLocaleString()} audits` : `${total.toLocaleString()} ${total === 1 ? 'audit' : 'audits'}`}
+            </span>
           )}
           {sites.length > 1 && (
             <Menu
               label="Site"
+              filter={sites.length > 10 ? 'Find a site' : undefined}
               button={
                 <>
                   <span className="text-[var(--color-text-muted)]">Site</span>
@@ -131,11 +162,14 @@ export function HomePage() {
         ) : !audits.loading && !hasAudits ? (
           <EmptyHistory />
         ) : (
-          <AuditList
-            audits={audits.data ?? []}
-            loading={audits.loading}
-            linkTo={(auditId) => `/audits/${auditId}`}
-          />
+          <>
+            <AuditList audits={rows} loading={audits.loading && !list} linkTo={(auditId) => `/audits/${auditId}`} />
+            {rows.length < total && (
+              <button type="button" className="btn mt-3" disabled={audits.loading} onClick={() => setShown(shown + PER_STEP)}>
+                Show {Math.min(PER_STEP, total - rows.length)} older
+              </button>
+            )}
+          </>
         )}
       </section>
     </div>

@@ -7,17 +7,20 @@
  * The line breaks where the scoring model changes, with a dashed rule naming
  * both models and a sentence under the chart: a jump across a new model is
  * the model's doing, not the site's, and one unbroken line would say otherwise.
+ *
+ * Audits of one page and crawls are two lines, for the same reason: one page
+ * scoring 90 after a crawl scored 60 is not a site that got better. The scale
+ * covers the scores there are, so a few points of movement can be seen.
  */
 
-import { useId, useLayoutEffect, useState } from 'react';
+import { useLayoutEffect, useState, type ReactNode } from 'react';
+import { Link, useInRouterContext } from 'react-router-dom';
 import type { ScoreTrendPointDto } from '../../electron/shared/ipc-types.js';
 import { describeScoringModelChange, scoringModelChanges } from '../../src/storage/audits-db/scoring-model.js';
 
 interface TrendChartProps {
   points: ScoreTrendPointDto[];
   height?: number;
-  /** Called when a point is activated, so the chart can navigate */
-  onSelect?: (auditId: string) => void;
 }
 
 const PADDING = { top: 12, right: 12, bottom: 22, left: 30 };
@@ -29,8 +32,29 @@ const PADDING = { top: 12, right: 12, bottom: 22, left: 30 };
  */
 export const MIN_TREND_POINTS = 3;
 
-export function TrendChart({ points, height = 160, onSelect }: TrendChartProps) {
-  const gradientId = useId();
+/** The scale's two ends: tens around the scores, never less than 20 apart, so noise is not drawn as a cliff */
+export function scoreScale(scores: readonly number[]): [low: number, high: number] {
+  let low = Math.max(0, Math.floor((Math.min(...scores) - 2) / 10) * 10);
+  const high = Math.min(100, Math.max(Math.ceil((Math.max(...scores) + 2) / 10) * 10, low + 20));
+  low = Math.min(low, high - 20);
+  return [low, high];
+}
+
+const day = (date: string) => new Date(date).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+const pagesOf = ({ pagesAudited }: ScoreTrendPointDto) => (pagesAudited === undefined ? '' : ` · ${pagesAudited.toLocaleString()} ${pagesAudited === 1 ? 'page' : 'pages'}`);
+
+/** A point leads to its audit, wherever there is somewhere to lead */
+function Point({ to, label, children }: { to: string | null; label: string; children: ReactNode }) {
+  if (to === null) return <g>{children}</g>;
+  return (
+    <Link to={to} className="trend-point" aria-label={label}>
+      {children}
+    </Link>
+  );
+}
+
+export function TrendChart({ points, height = 180 }: TrendChartProps) {
+  const linked = useInRouterContext();
 
   // The chart draws in the pixels it is shown at. A fixed 600-wide space
   // scaled to fit drew every label at about 5px on a phone, and left the
@@ -67,7 +91,11 @@ export function TrendChart({ points, height = 160, onSelect }: TrendChartProps) 
   const plotHeight = height - PADDING.top - PADDING.bottom;
 
   const x = (index: number) => PADDING.left + (index / (points.length - 1)) * plotWidth;
-  const y = (score: number) => PADDING.top + (1 - score / 100) * plotHeight;
+  const [low, high] = scoreScale(points.map(({ score }) => score));
+  const y = (score: number) => PADDING.top + ((high - score) / (high - low)) * plotHeight;
+
+  const single = (point: ScoreTrendPointDto) => (point.pagesAudited ?? 2) <= 1;
+  const mixed = points.some(single) && !points.every(single);
 
   const bottom = PADDING.top + plotHeight;
 
@@ -118,7 +146,7 @@ export function TrendChart({ points, height = 160, onSelect }: TrendChartProps) 
   // Read aloud as "70, 72; scoring model 4 → 5; 85, 84"
   const spoken = segments
     .map((segment, i) => {
-      const scores = points.slice(segment.from, segment.to + 1).map((p) => p.score).join(', ');
+      const scores = points.slice(segment.from, segment.to + 1).map((p) => `${p.score}${mixed && single(p) ? ' (one page)' : ''}`).join(', ');
       return i === 0 ? scores : `scoring model ${describeScoringModelChange(modelChangeAt.get(segment.from)!)}; ${scores}`;
     })
     .join('; ');
@@ -130,17 +158,10 @@ export function TrendChart({ points, height = 160, onSelect }: TrendChartProps) 
         viewBox={`0 0 ${width} ${height}`}
         className="w-full"
         style={{ height }}
-        role="img"
+        role={linked ? 'group' : 'img'}
         aria-label={`Score history: ${spoken}`}
       >
-        <defs>
-          <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="var(--color-accent)" stopOpacity="0.18" />
-            <stop offset="100%" stopColor="var(--color-accent)" stopOpacity="0" />
-          </linearGradient>
-        </defs>
-
-        {[0, 50, 100].map((score) => (
+        {[low, (low + high) / 2, high].map((score) => (
           <g key={score}>
             <line
               x1={PADDING.left}
@@ -162,27 +183,33 @@ export function TrendChart({ points, height = 160, onSelect }: TrendChartProps) 
           </g>
         ))}
 
-        {segments.map((segment) => {
-          if (segment.to === segment.from) return null;
-          const line = points
-            .slice(segment.from, segment.to + 1)
-            .map((point, i) => `${x(segment.from + i)},${y(point.score)}`)
-            .join(' ');
-          const area = `${x(segment.from)},${bottom} ${line} ${x(segment.to)},${bottom}`;
-          return (
-            <g key={`segment-${segment.from}`} data-segment="">
-              <polygon points={area} fill={`url(#${gradientId})`} />
+        {segments.flatMap((segment) =>
+          [false, true].map((onePage) => {
+            const line = points
+              .slice(segment.from, segment.to + 1)
+              .flatMap((point, i) => (mixed && single(point) !== onePage ? [] : [`${x(segment.from + i)},${y(point.score)}`]));
+            if (line.length < 2 || (!mixed && onePage)) return null;
+            return (
               <polyline
-                points={line}
+                key={`segment-${segment.from}-${onePage}`}
+                data-segment=""
+                points={line.join(' ')}
                 fill="none"
-                stroke="var(--color-accent)"
-                strokeWidth="2"
+                stroke={onePage ? 'var(--color-text-muted)' : 'var(--color-accent)'}
+                strokeWidth={onePage ? 1.5 : 2}
+                strokeDasharray={onePage ? '2 4' : undefined}
                 strokeLinejoin="round"
                 strokeLinecap="round"
               />
-            </g>
-          );
-        })}
+            );
+          })
+        )}
+
+        {[points[0]!, points.at(-1)!].map((point, last) => (
+          <text key={last} x={last ? width - PADDING.right : PADDING.left} y={height - 4} textAnchor={last ? 'end' : 'start'} fontSize="11" fill="var(--color-text-muted)">
+            {day(point.date)}
+          </text>
+        ))}
 
         {boundaries.map((boundary) => (
           <g key={`model-${boundary.index}`} data-scoring-model-change="">
@@ -223,25 +250,28 @@ export function TrendChart({ points, height = 160, onSelect }: TrendChartProps) 
                 strokeDasharray="3 3"
               />
             )}
-            <circle
-              cx={x(index)}
-              cy={y(point.score)}
-              r="4"
-              fill="var(--color-bg-elevated)"
-              stroke="var(--color-accent)"
-              strokeWidth="2"
-              style={onSelect ? { cursor: 'pointer' } : undefined}
-              onClick={onSelect ? () => onSelect(point.auditId) : undefined}
-            >
+            <Point to={linked ? `/audits/${point.auditId}` : null} label={`Audit of ${new Date(point.date).toLocaleString()}: score ${point.score}${pagesOf(point)}`}>
+              {/* Room for a finger; the mark itself is 8px */}
+              <circle cx={x(index)} cy={y(point.score)} r="12" fill="transparent" />
+              {mixed && single(point) ? (
+                <rect className="trend-mark" x={x(index) - 3.5} y={y(point.score) - 3.5} width="7" height="7" fill="var(--color-bg-elevated)" stroke="var(--color-text-muted)" strokeWidth="2" />
+              ) : (
+                <circle className="trend-mark" cx={x(index)} cy={y(point.score)} r="4" fill="var(--color-bg-elevated)" stroke="var(--color-accent)" strokeWidth="2" />
+              )}
               <title>
-                {`${point.score}/100 · ${new Date(point.date).toLocaleString()}` +
+                {`${point.score}/100 · ${new Date(point.date).toLocaleString()}${pagesOf(point)}` +
                   (engineChangedAt.has(index) ? ` · engine ${point.engineVersion}` : '') +
                   (modelChangeAt.has(index) ? ` · scoring model ${describeScoringModelChange(modelChangeAt.get(index)!)}` : '')}
               </title>
-            </circle>
+            </Point>
           </g>
         ))}
       </svg>
+      {mixed && (
+        <p className="mt-2 text-[13px] text-[var(--color-text-muted)]">
+          Round points are crawls of several pages; square points, on the dotted line, are audits of one page. Compare each with its own kind.
+        </p>
+      )}
       {modelChanges.length > 0 && (
         <p className="mt-2 text-[13px] text-[var(--color-text-muted)]">
           The line breaks where the scoring model changed ({modelChanges.map(describeScoringModelChange).join(', ')}). The

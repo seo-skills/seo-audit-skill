@@ -64,25 +64,34 @@ export const linksFrom = ({ links, pages }: Pick<LinkCounts, 'links' | 'pages'>)
  */
 export const listedLinks = ({ links, canonicals = 0, redirects = 0, listed = links + canonicals + redirects }: LinkTotals): number => listed;
 
-const listHas = (rows: number) => `The list has all ${count(rows)}.`;
+/** Says what the number on the tab adds up to */
+function listHas({ links, canonicals = 0, redirects = 0 }: LinkTotals): string {
+  const parts = [n(links, 'link'), canonicals > 0 && n(canonicals, 'canonical'), redirects > 0 && n(redirects, 'redirect')].filter(Boolean);
+  return `The list has all ${count(links + canonicals + redirects)}: ${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}.`;
+}
 
 /** What a page leads to beside its links */
-function alsoOut({ links, canonicals = 0, redirects = 0 }: LinkTotals): string {
+function alsoOut(totals: LinkTotals): string {
+  const { links, canonicals = 0, redirects = 0 } = totals;
   return [
     canonicals > 0 && 'It names another address as its canonical.',
     redirects > 0 && 'Its own URL redirects.',
-    links > 0 && canonicals + redirects > 0 && listHas(links + canonicals + redirects),
+    links > 0 && canonicals + redirects > 0 && listHas(totals),
   ].filter(Boolean).map((one) => ` ${one}`).join('');
 }
 
 /** What reaches a page beside the links counted; each only when there is some */
-function alsoIn({ links, canonicals = 0, redirects = 0, viaRedirects, repeated = 0 }: LinkTotals): string {
+function alsoIn(totals: LinkTotals): string {
+  const { links, canonicals = 0, redirects = 0, viaRedirects, repeated = 0 } = totals;
   return [
-    canonicals > 0 && `${n(canonicals, 'page')} ${canonicals === 1 ? 'names it as its' : 'name it as their'} canonical.`,
+    canonicals > 0 && `${n(canonicals, 'page')} ${canonicals === 1 ? 'names this one as its' : 'name this one as their'} canonical.`,
     redirects > 0 && `${n(redirects, 'URL')} ${redirects === 1 ? 'redirects' : 'redirect'} here.`,
-    links > 0 && canonicals + redirects > 0 && listHas(links + canonicals + redirects),
-    viaRedirects && viaRedirects.links > 0 && `${count(viaRedirects.links)} more ${viaRedirects.links === 1 ? 'link' : 'links'} from ${n(viaRedirects.pages, 'page')} arrive through a URL that redirects.`,
-    repeated > 0 && `${n(repeated, 'link')} read again on a URL that redirects to the same page ${repeated === 1 ? 'is' : 'are'} not counted.`,
+    links > 0 && canonicals + redirects > 0 && listHas(totals),
+    viaRedirects && viaRedirects.links > 0 && `Not in the list: ${count(viaRedirects.links)} more ${viaRedirects.links === 1 ? 'link' : 'links'} from ${n(viaRedirects.pages, 'page')}, to a URL that redirects here.`,
+    repeated > 0 &&
+      (repeated === 1
+        ? '1 link is left out as a copy: the crawl read the page it is on again, through a URL that redirects there.'
+        : `${count(repeated)} links are left out as copies: the crawl read the pages they are on again, through URLs that redirect there.`),
   ].filter(Boolean).map((one) => ` ${one}`).join('');
 }
 

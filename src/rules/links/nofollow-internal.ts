@@ -17,7 +17,7 @@ function isInternalHref(href: string, context: AuditContext): boolean {
     const page = new URL(finalUrlOf(context));
     const target = new URL(trimmed, baseUrlOf(context));
     if (target.protocol !== 'http:' && target.protocol !== 'https:') return false;
-    return target.hostname === page.hostname || context.isInternalHost?.(target.hostname) === true;
+    return target.host === page.host || context.isInternalHost?.(target.host) === true;
   } catch {
     return false;
   }

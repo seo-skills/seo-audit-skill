@@ -4,7 +4,7 @@ import Table from 'cli-table3';
 import { CSV_DELIMITERS, type CsvDelimiterName } from '../csv.js';
 import { linksCsv, linksToTargets, listAuditLinks, listBrokenLinks, type AuditLinksDto, type BrokenLinksDto } from '../dashboard/links.js';
 import { getAuditsDatabase, closeAuditsDatabase } from '../storage/index.js';
-import { domainOf } from '../storage/save-audit.js';
+import { findSite, otherPorts } from '../storage/site.js';
 import type { LinkQuery, LinkRow, LinkTargetQuery } from '../storage/audits-db/links-model.js';
 import { PageQueryError } from '../storage/audits-db/page-explorer-model.js';
 import { emitCommandError } from './machine-error.js';
@@ -58,8 +58,9 @@ export async function runLinks(target: string | undefined, options: LinksOptions
   try {
     const db = getAuditsDatabase();
     const asUrl = (text: string) => (text.includes('://') ? text : `https://${text}`);
-    const audit = options.audit ? db.getAudit(options.audit) : ((siteWide ? db.getAudit(target!) : null) ?? db.getLatestAudit(domainOf(asUrl(target!))));
-    if (!audit) return failed('audit-not-found', `No stored audit ${options.audit ? `"${options.audit}"` : `of "${target}"`}.`, 'List them: seomator report --list');
+    const site = options.audit ? null : findSite(db, target!);
+    const audit = options.audit ? db.getAudit(options.audit) : ((siteWide ? db.getAudit(target!) : null) ?? db.getLatestAudit(site!.domain));
+    if (!audit) return failed('audit-not-found', `No stored audit ${options.audit ? `"${options.audit}"` : `of "${target}"`}.`, (site && otherPorts(site)) ?? 'List them: seomator report --list');
 
     const { scope, status, search, sort } = options;
     const slice = { limit: options.limit ?? (table ? TABLE_ROWS : -1), offset: options.offset ?? 0 };

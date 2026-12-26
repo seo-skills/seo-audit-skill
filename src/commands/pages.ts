@@ -4,7 +4,7 @@ import Table from 'cli-table3';
 import { CSV_DELIMITERS, type CsvDelimiterName } from '../csv.js';
 import { csvHeading, getPagesOverview, listAuditPages, pagesCsv, type AuditPagesDto } from '../dashboard/pages.js';
 import { getAuditsDatabase, closeAuditsDatabase } from '../storage/index.js';
-import { domainOf } from '../storage/save-audit.js';
+import { findSite, otherPorts } from '../storage/site.js';
 import {
   PAGE_FIELDS,
   PAGE_VIEWS,
@@ -54,8 +54,9 @@ export async function runPages(target: string | undefined, options: PagesOptions
 
   try {
     const db = getAuditsDatabase();
-    const audit = db.getAudit(target) ?? db.getLatestAudit(domainOf(target.includes('://') ? target : `https://${target}`));
-    if (!audit) return failed('audit-not-found', `No stored audit or site "${target}".`, 'List them: seomator report --list');
+    const site = findSite(db, target);
+    const audit = db.getAudit(target) ?? db.getLatestAudit(site.domain);
+    if (!audit) return failed('audit-not-found', `No stored audit or site "${target}".`, otherPorts(site) ?? 'List them: seomator report --list');
 
     const query: PageQuery = {
       filters: options.filter,

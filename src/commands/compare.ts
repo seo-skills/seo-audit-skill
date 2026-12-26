@@ -1,7 +1,10 @@
 import chalk from 'chalk';
 import { emitCommandError } from './machine-error.js';
 import Table from 'cli-table3';
-import { getAuditsDatabase, closeAuditsDatabase, domainOf } from '../storage/index.js';
+import { getAuditsDatabase, closeAuditsDatabase } from '../storage/index.js';
+import { findSite, otherPorts, type FoundSite } from '../storage/site.js';
+import { didYouMean } from '../config/suggest.js';
+import { ruleIdsOf } from '../storage/audits-db/rule-history.js';
 import { hasMaterialDifference } from '../storage/audits-db/run-profile.js';
 import { describeScoringModelChange, scoringModelChanges } from '../storage/audits-db/scoring-model.js';
 import { CHANGE_KINDS, isChangeKind, type ChangeKind } from '../storage/audits-db/crawl-diff-model.js';
@@ -93,8 +96,12 @@ export function formatDate(date: Date): string {
 }
 
 
-/** Print the score history for a domain */
-function renderTrend(domain: string, json: boolean): number {
+/** What to do about a site with no audits */
+const noAuditsHint = (site: FoundSite): string => otherPorts(site) ?? `Run: seomator audit https://${site.domain}`;
+
+/** Print the score history for a site */
+function renderTrend(site: FoundSite, json: boolean): number {
+  const { domain } = site;
   const db = getAuditsDatabase();
   const trend = db.getScoreTrend(domain, 20);
 
@@ -104,7 +111,7 @@ function renderTrend(domain: string, json: boolean): number {
       json,
       code: 'no-audits',
       message: `No stored audits for ${domain}.`,
-      hint: `Run: seomator audit https://${domain}`,
+      hint: noAuditsHint(site),
       exitCode: 2,
     });
     return 2;
@@ -158,7 +165,8 @@ function renderTrend(domain: string, json: boolean): number {
 const HISTORY_AUDITS = 20;
 
 /** Print on how many pages one check, or every check with an issue, had it in each audit */
-function renderIssueTrend(domain: string, options: CompareOptions): number {
+function renderIssueTrend(site: FoundSite, options: CompareOptions): number {
+  const { domain } = site;
   const { json } = options;
   const refuse = (code: string, message: string, hint?: string) => {
     emitCommandError({ json, code, message, ...(hint && { hint }), exitCode: 2 });
@@ -168,7 +176,7 @@ function renderIssueTrend(domain: string, options: CompareOptions): number {
     const ruleIds = (options.rule ?? '').split(',').map((id) => id.trim()).filter(Boolean);
     const one = ruleIds.length > 0;
     const history = getSiteRuleHistory(getAuditsDatabase(), domain, { ruleIds, affected: !one, limit: HISTORY_AUDITS });
-    if (!history) return refuse('no-audits', `No stored audits for ${domain}.`, `Run: seomator audit https://${domain}`);
+    if (!history) return refuse('no-audits', `No stored audits for ${domain}.`, noAuditsHint(site));
     if (json) console.log(JSON.stringify(history, null, 2));
     else printHistory(history, { one }, formatDate);
     return 0;
@@ -214,15 +222,17 @@ function chooseAudits(target: string | undefined, options: CompareOptions): { cu
     current = db.getAudit(options.to);
     if (!current) return notFound(options.to);
     domain = current.domain;
-    const asked = target && domainOf(target.includes('://') ? target : `https://${target}`);
-    if (asked && asked !== domain) {
+    const asked = target && findSite(db, target).domain;
+    // A host named without a port may mean any of its ports: the audit says which
+    if (asked && asked !== domain && !(!/:\d+$/.test(asked) && domain.startsWith(`${asked}:`))) {
       return { code: 'other-site', message: `Audit ${options.to} is of ${domain}, not ${asked}.`, hint: `seomator report --list shows the audits of each site` };
     }
   } else {
-    domain = domainOf(target!.includes('://') ? target! : `https://${target}`);
+    const site = findSite(db, target!);
+    domain = site.domain;
     current = db.getLatestAudit(domain);
     if (!current) {
-      return { code: 'no-audits', message: `No stored audits for ${domain}.`, hint: `Run: seomator audit https://${domain}` };
+      return { code: 'no-audits', message: `No stored audits for ${domain}.`, hint: noAuditsHint(site) };
     }
   }
 
@@ -275,8 +285,8 @@ export async function runCompare(
       }
       // Returning rather than exiting lets stdout drain and lets the finally
       // below actually close the database — process.exit() skips finally.
-      const domain = domainOf(target.includes('://') ? target : `https://${target}`);
-      process.exitCode = options.rule || options.issues ? renderIssueTrend(domain, options) : renderTrend(domain, options.json);
+      const site = findSite(getAuditsDatabase(), target);
+      process.exitCode = options.rule || options.issues ? renderIssueTrend(site, options) : renderTrend(site, options.json);
       return;
     }
 
@@ -290,6 +300,16 @@ export async function runCompare(
     // Reads only: a comparison is computed on demand here and stored once,
     // by the save path, when the audit is written.
     const db = getAuditsDatabase();
+    if (options.rule) {
+      const known = ruleIdsOf(db.getDb(), [previous.id, current.id]);
+      if (!known.includes(options.rule)) {
+        return refuse({
+          code: 'invalid-option',
+          message: `Neither audit ran a check "${options.rule}".${didYouMean(options.rule, known)}`,
+          hint: 'seomator explain lists every check by its id.',
+        });
+      }
+    }
     const comparison = compareStored(db, current.auditId, previous.auditId)!;
     const { regressed, improved, added, removed } = comparison.rules;
     const { scoreDelta, engineChanged, notices, runDifferences: profileDifferences } = comparison;

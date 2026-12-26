@@ -92,6 +92,11 @@ function countsOf(db: Database.Database, id: number): Counts[] {
   return rows;
 }
 
+/** The checks any of these audits ran */
+export function ruleIdsOf(db: Database.Database, ids: readonly number[]): string[] {
+  return [...new Set(ids.flatMap((id) => countsOf(db, id).map((row) => row.ruleId)))];
+}
+
 /**
  * A row per check, with a value per audit
  *

@@ -61,7 +61,7 @@ const targetUrl = (href: string): string => withoutFragment(href.includes('@') ?
 
 const hostOf = (url: string): string => {
   try {
-    return new URL(url).hostname;
+    return new URL(url).host;
   } catch {
     return '';
   }

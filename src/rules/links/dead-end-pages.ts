@@ -27,7 +27,7 @@ export const deadEndPagesRule = defineRule({
         const linkUrl = new URL(link.href);
         // Exclude links to the same page (only different by hash)
         if (
-          linkUrl.hostname === pageUrl.hostname &&
+          linkUrl.host === pageUrl.host &&
           linkUrl.pathname === pageUrl.pathname &&
           linkUrl.search === pageUrl.search
         ) {

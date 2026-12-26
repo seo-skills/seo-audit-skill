@@ -16,7 +16,7 @@ import {
 } from '../dashboard/site-views.js';
 import { closeAuditsDatabase, getAuditsDatabase } from '../storage/index.js';
 import type { AuditsDatabase } from '../storage/audits-db/index.js';
-import { domainOf } from '../storage/save-audit.js';
+import { findSite, otherPorts } from '../storage/site.js';
 import type { HydratedAudit } from '../storage/types.js';
 import { PageQueryError } from '../storage/audits-db/page-explorer-model.js';
 import { DUPLICATE_KINDS, DUPLICATE_STATES, type DuplicateKind, type DuplicateState, type RuleHistoryRow } from '../storage/audits-db/site-views-model.js';
@@ -82,8 +82,9 @@ function show<T>(
   if (!target) return failed('invalid-option', 'Name an audit or a site.', `seomator ${command} example.com, or seomator ${command} <audit id>. seomator report --list shows what is stored.`);
   try {
     const db = getAuditsDatabase();
-    const audit = db.getAudit(target) ?? db.getLatestAudit(domainOf(target.includes('://') ? target : `https://${target}`));
-    if (!audit) return failed('audit-not-found', `No stored audit or site "${target}".`, 'List them: seomator report --list');
+    const site = findSite(db, target);
+    const audit = db.getAudit(target) ?? db.getLatestAudit(site.domain);
+    if (!audit) return failed('audit-not-found', `No stored audit or site "${target}".`, otherPorts(site) ?? 'List them: seomator report --list');
     const answer = view.read(db, audit);
     const missing = json ? null : (view.missing?.(answer) ?? null);
     if (missing) return failed('no-page-data', missing);

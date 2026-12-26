@@ -463,10 +463,10 @@ function isMistypedHttp(protocol: string): boolean {
  * Extract links from parsed HTML
  * @param $ - Cheerio instance
  * @param baseUrl - What relative links resolve against: the final URL with `<base href>` applied
- * @param internalHosts - The hostnames a link must have to count as internal (see `createAuditContext`)
+ * @param internalHosts - The hosts a link must have to count as internal (see `createAuditContext`)
  * @returns Object with valid links and invalid links
  */
-function extractLinks($: CheerioAPI, baseUrl: string, internalHosts: { has(hostname: string): boolean }): LinkExtractionResult {
+function extractLinks($: CheerioAPI, baseUrl: string, internalHosts: { has(host: string): boolean }): LinkExtractionResult {
   const links: LinkInfo[] = [];
   const invalidLinks: InvalidLinkInfo[] = [];
 
@@ -514,7 +514,7 @@ function extractLinks($: CheerioAPI, baseUrl: string, internalHosts: { has(hostn
       }
 
       // Determine if internal: against the site, not wherever <base> points
-      const isInternal = internalHosts.has(resolvedUrl.hostname);
+      const isInternal = internalHosts.has(resolvedUrl.host);
 
       // Check for nofollow
       const rel = ($el.attr('rel') || '').toLowerCase();
@@ -848,19 +848,19 @@ export function documentBaseUrl($: CheerioAPI, finalUrl: string): string {
 /** Options for {@link createAuditContext} */
 export interface AuditContextOptions {
   /**
-   * The hostname links must have to count as internal: the crawl's own,
+   * The host, port included, links must have to count as internal: the crawl's own,
    * which may differ from the page's when the crawl did not follow a start
-   * URL that redirected elsewhere. Defaults to the final URL's hostname.
+   * URL that redirected elsewhere. Defaults to the final URL's host.
    */
   originHost?: string;
-  /** In a crawl that covers more hosts than that one: whether links to this hostname are internal */
-  isInternalHost?: (hostname: string) => boolean;
+  /** In a crawl that covers more hosts than that one: whether links to this host are internal */
+  isInternalHost?: (host: string) => boolean;
 }
 
-/** A URL's hostname, or '' when it does not parse */
-function hostnameOf(url: string): string {
+/** A URL's host with its port, or '' when it does not parse */
+function hostOf(url: string): string {
   try {
-    return new URL(url).hostname;
+    return new URL(url).host;
   } catch {
     return '';
   }
@@ -893,7 +893,7 @@ export function createAuditContext(
   let originHost = options.originHost;
   if (originHost === undefined) {
     try {
-      originHost = new URL(finalUrl).hostname;
+      originHost = new URL(finalUrl).host;
     } catch {
       originHost = '';
     }
@@ -903,7 +903,7 @@ export function createAuditContext(
   // so links to its own host count too, as when they resolved against the
   // requested URL
   const internalHosts = new Set([originHost]);
-  const servedHost = hostnameOf(finalUrl);
+  const servedHost = hostOf(finalUrl);
   if (servedHost && servedHost !== originHost && wwwTwins(servedHost, originHost)) internalHosts.add(servedHost);
   const { isInternalHost } = options;
   const { links, invalidLinks } = extractLinks(

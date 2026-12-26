@@ -22,7 +22,7 @@ import { mainContentHash } from '../site/stable-text.js';
 import { parkPage } from './park.js';
 import { OldGenerationWatch, processOldGenerationLimit } from './heap.js';
 import { Frontier } from './frontier.js';
-import { CrawlScope, bareHost } from './scope.js';
+import { CrawlScope, bareHost, withoutPort } from './scope.js';
 
 /**
  * Progress callback for reporting crawl status
@@ -731,13 +731,13 @@ export class Crawler {
     this.urlFilter = new UrlFilter(options.urlFilter);
   }
 
-  /** The crawl's own hostname, which its scope starts from */
-  private get hostname(): string {
+  /** The crawl's own host with its port, which its scope starts from */
+  private get ownHost(): string {
     return this.scope.start;
   }
 
-  private set hostname(hostname: string) {
-    this.scope.settle(hostname);
+  private set ownHost(host: string) {
+    this.scope.settle(host);
   }
 
   private newQueue(): Frontier {
@@ -757,7 +757,7 @@ export class Crawler {
   private async settleOrigin(startUrl: string, landed: string): Promise<void> {
     this.landing = crawlLanding(startUrl, landed);
     const { origin, adopted } = this.landing;
-    this.hostname = new URL(origin).hostname;
+    this.ownHost = new URL(origin).host;
     // The page the start URL landed on is the start page: a link to it is
     // not a new page to fetch, and it is where the crawl entered the site
     if (adopted) {
@@ -929,7 +929,7 @@ export class Crawler {
     // settles on where it landed (see settleOrigin)
     try {
       const url = new URL(startUrl);
-      this.hostname = url.hostname;
+      this.ownHost = url.host;
     } catch {
       throw new Error(`Invalid start URL: ${startUrl}`);
     }
@@ -1632,7 +1632,7 @@ export class Crawler {
       // Create audit context. Internal means the crawl's host, which is not
       // the page's own when the start URL redirected off the site.
       const context = createAuditContext(url, fetchResult, render?.cwv ?? {}, {
-        originHost: this.hostname,
+        originHost: this.ownHost,
         ...(this.scope.wide && { isInternalHost: this.isInternalHost }),
       });
       if (this.options.signal) {
@@ -1790,7 +1790,7 @@ export class Crawler {
     const origin = this.landing?.origin ?? (this.entryUrl ? new URL(this.entryUrl).origin : null);
     if (this.scope.wide) {
       // The same test, against the host's own origin
-      if (this.sites.get(parsed.host)?.origin !== parsed.origin || !this.scope.includes(parsed.hostname)) return false;
+      if (this.sites.get(parsed.host)?.origin !== parsed.origin || !this.scope.includes(parsed.host)) return false;
     } else if (parsed.origin !== origin) return false;
     // A listed URL carrying credentials is not sent them
     if (parsed.username || parsed.password) return false;
@@ -2214,7 +2214,7 @@ export class Crawler {
     }
     if (target.protocol !== 'http:' && target.protocol !== 'https:') return;
     const host = target.hostname;
-    if (!this.scope.underDomain(host) || this.scope.includes(host) || bareHost(host) === bareHost(this.hostname)) return;
+    if (!this.scope.underDomain(host) || this.scope.includes(target.host) || bareHost(host) === bareHost(withoutPort(this.ownHost))) return;
     let seen = this.outOfScope.get(host);
     if (!seen) this.outOfScope.set(host, (seen = { pages: 0, links: 0 }));
     seen.links++;
@@ -2313,8 +2313,8 @@ export class Crawler {
     });
   }
 
-  /** Links to this hostname are internal: the scope as a page's context carries it */
-  private readonly isInternalHost = (hostname: string): boolean => this.scope.includes(hostname);
+  /** Links to this host are internal: the scope as a page's context carries it */
+  private readonly isInternalHost = (host: string): boolean => this.scope.includes(host);
 
   /**
    * Check if a URL is http(s) and on a host the crawl covers
@@ -2322,7 +2322,7 @@ export class Crawler {
   private covers(url: string): boolean {
     try {
       const urlObj = new URL(url);
-      return (urlObj.protocol === 'http:' || urlObj.protocol === 'https:') && this.scope.includes(urlObj.hostname);
+      return (urlObj.protocol === 'http:' || urlObj.protocol === 'https:') && this.scope.includes(urlObj.host);
     } catch {
       return false;
     }
@@ -2343,7 +2343,7 @@ export class Crawler {
   /** Whether a URL is on the crawled host, its `www.` form or its bare name */
   private isSameSite(url: string): boolean {
     try {
-      return bareHost(new URL(url).hostname) === bareHost(this.hostname);
+      return bareHost(new URL(url).host) === bareHost(this.ownHost);
     } catch {
       return false;
     }

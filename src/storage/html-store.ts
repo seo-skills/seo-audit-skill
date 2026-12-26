@@ -440,10 +440,11 @@ export class HtmlStore {
       db.prepare('DELETE FROM crawls WHERE id = ?').run(crawl.id);
     }
     const seen = new Map<string, number>();
+    const sites = this.auditSites();
     for (const crawl of [...crawls].reverse()) {
       const status = statuses.get(crawl.auditId);
       if (status === undefined || status === 'running') continue;
-      const group = `${status === 'completed'} ${crawl.series}`;
+      const group = `${status === 'completed'} ${crawl.series.startsWith('site ') ? `site ${sites.get(crawl.auditId)}` : crawl.series}`;
       const rank = (seen.get(group) ?? 0) + 1;
       seen.set(group, rank);
       if (rank > policy.crawlsPerSite) this.remove(crawl.id, 'newer-crawls');
@@ -475,6 +476,12 @@ export class HtmlStore {
   private auditStatuses(): Map<string, string> {
     const rows = this.audits.prepare('SELECT audit_id, status FROM audits').all() as Array<{ audit_id: string; status: string }>;
     return new Map(rows.map((row) => [row.audit_id, row.status]));
+  }
+
+  /** The site of each audit; a crawl stored before 9.0 names its host without the port */
+  private auditSites(): Map<string, string> {
+    const rows = this.audits.prepare('SELECT audit_id, domain FROM audits').all() as Array<{ audit_id: string; domain: string }>;
+    return new Map(rows.map((row) => [row.audit_id, row.domain]));
   }
 
   private remove(crawlId: number, reason: HtmlRemovalReason): void {

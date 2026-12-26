@@ -31,7 +31,7 @@ interface WaitingPage {
 export function htmlSeries(url: string, crawl: boolean): string {
   try {
     const parsed = new URL(stripUserinfo(url));
-    return crawl ? `site ${parsed.hostname}` : `page ${parsed.href}`;
+    return crawl ? `site ${parsed.host}` : `page ${parsed.href}`;
   } catch {
     return `${crawl ? 'site' : 'page'} ${url}`;
   }

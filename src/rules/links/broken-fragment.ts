@@ -55,7 +55,7 @@ export const brokenFragmentRule = defineRule({
       try {
         const linkUrl = new URL(link.href);
         const isSamePage =
-          linkUrl.hostname === pageUrl.hostname &&
+          linkUrl.host === pageUrl.host &&
           linkUrl.pathname === pageUrl.pathname &&
           linkUrl.search === pageUrl.search;
 

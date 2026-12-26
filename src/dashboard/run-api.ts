@@ -8,6 +8,7 @@
  */
 
 import { getVersion } from '../version.js';
+import { domainOf } from '../storage/site.js';
 import { hostPatternProblem } from '../crawler/scope.js';
 import { classifyError } from '../errors.js';
 import { ApiError, notFound } from './errors.js';
@@ -162,17 +163,10 @@ function unsavedMeta(session: AuditSession, runId: string): AuditMetaDto {
   const state = session.getState();
   const outcome = session.getResult(runId);
   const url = outcome?.result.url ?? state.url ?? '';
-  let domain = url;
-  try {
-    domain = new URL(url).hostname;
-  } catch {
-    // A URL that will not parse cannot have been audited; leave it as-is.
-  }
-
   return {
     id: 0,
     auditId: runId,
-    domain,
+    domain: domainOf(url),
     projectName: null,
     startUrl: url,
     overallScore: outcome?.result.overallScore ?? 0,

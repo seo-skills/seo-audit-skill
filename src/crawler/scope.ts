@@ -57,6 +57,11 @@ export function plainHost(hostname: string): string {
   return hostname.toLowerCase().replace(/\.$/, '');
 }
 
+/** `localhost:3000` without its port; an IPv6 address keeps its colons */
+export function withoutPort(host: string): string {
+  return host.replace(/:\d*$/, '');
+}
+
 /** Whether a hostname is an IP address, which has no domain above it */
 function isAddress(hostname: string): boolean {
   return hostname.startsWith('[') || /^\d+(?:\.\d+){3}$/.test(hostname);
@@ -125,7 +130,7 @@ export class CrawlScope {
   readonly wide: boolean;
   /** The start host's registrable domain, or null when it has none */
   domain: string | null = null;
-  /** The crawl's own hostname */
+  /** The crawl's own host, with its port when that is not the scheme's default */
   start = '';
   private readonly listed: (host: string) => boolean;
   private readonly excluded: (host: string) => boolean;
@@ -137,22 +142,26 @@ export class CrawlScope {
     this.excluded = matcherOf(options.excludeHosts);
   }
 
-  /** The crawl's own hostname: the start URL's, then where it landed */
-  settle(hostname: string): void {
-    this.start = hostname;
-    this.domain = registrableDomain(hostname);
+  /** The crawl's own host: the start URL's, then where it landed */
+  settle(host: string): void {
+    this.start = host;
+    this.domain = registrableDomain(withoutPort(host));
     this.answers.clear();
   }
 
-  /** Whether the crawl covers this hostname, as `URL.hostname` gives it */
-  includes(hostname: string): boolean {
-    if (hostname === this.start) return true;
-    if (!this.wide || hostname === '') return false;
-    let answer = this.answers.get(hostname);
+  /**
+   * Whether the crawl covers this host, as `URL.host` gives it. Another port
+   * is another site, unless the options name the host: they name hosts
+   * without ports, so they mean every port.
+   */
+  includes(name: string): boolean {
+    if (name === this.start) return true;
+    if (!this.wide || name === '') return false;
+    let answer = this.answers.get(name);
     if (answer === undefined) {
-      const host = plainHost(hostname);
+      const host = plainHost(withoutPort(name));
       answer = !this.excluded(host) && (this.listed(host) || (this.options.includeSubdomains === true && this.underDomain(host)));
-      this.answers.set(hostname, answer);
+      this.answers.set(name, answer);
     }
     return answer;
   }

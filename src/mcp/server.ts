@@ -598,7 +598,7 @@ export function createMcpServer(options: McpServerOptions): McpServer {
       title: 'List stored audits',
       description: 'Stored audits, newest first, optionally for one domain.',
       inputSchema: {
-        domain: z.string().optional(),
+        domain: z.string().optional().describe('The site as its URL has it, with a port of its own: example.com, localhost:3000'),
         limit: z.number().int().min(1).max(100).optional().describe('Default 20'),
       },
     },

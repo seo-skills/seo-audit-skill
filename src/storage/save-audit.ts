@@ -13,6 +13,7 @@ import { isListed, pageUrlOf, pagesRun, ruleTallies } from '../rule-tally.js';
 import { withBusyRetry, type BusyRetryOptions } from './busy.js';
 import type { HtmlPolicy } from './html-store.js';
 import { HtmlRecorder } from './html-recorder.js';
+import { domainOf } from './site.js';
 import { generateId } from './utils/hash.js';
 import { getVersion } from '../version.js';
 import { stripUserinfo } from '../crawler/url-filter.js';
@@ -27,14 +28,7 @@ import { stripUserinfo } from '../crawler/url-filter.js';
  * `finishAudit`.
  */
 
-/** The domain an audit is filed under, used to group runs for comparison */
-export function domainOf(url: string): string {
-  try {
-    return new URL(url).hostname;
-  } catch {
-    return url;
-  }
-}
+export { domainOf } from './site.js';
 
 // Kept here as well, where callers have always imported them from
 export { stripUserinfo } from '../crawler/url-filter.js';

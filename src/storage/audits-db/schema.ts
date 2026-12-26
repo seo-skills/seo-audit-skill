@@ -1,4 +1,5 @@
 import type Database from 'better-sqlite3';
+import { domainOf } from '../site.js';
 
 /**
  * Initialize the audits database schema
@@ -382,6 +383,39 @@ export function initializeAuditsSchema(db: Database.Database): void {
   ensureColumn(db, 'audit_pages', 'ttfb_ms', 'REAL');
   ensureColumn(db, 'audit_pages', 'tbt_ms', 'REAL');
   ensureColumn(db, 'audit_pages', 'dom_nodes', 'INTEGER');
+
+  namePorts(db);
+}
+
+/**
+ * File audits of a site on its own port under that port.
+ *
+ * Until 9.0 an audit was filed under its hostname alone, so localhost:3000
+ * and localhost:4000 shared one history. The start URL has the port, so the
+ * name is mended from it. Looked for on every open, not once: an older CLI
+ * may still write to this file.
+ */
+function namePorts(db: Database.Database): void {
+  const rows = db
+    .prepare("SELECT id, audit_id, domain, start_url FROM audits WHERE start_url GLOB '*://*:[0-9]*'")
+    .all() as Array<{ id: number; audit_id: string; domain: string; start_url: string }>;
+  const wrong = rows
+    .map((row) => ({ ...row, site: domainOf(row.start_url) }))
+    .filter((row) => row.site.startsWith(`${row.domain}:`) && /^\d+$/.test(row.site.slice(row.domain.length + 1)));
+  if (wrong.length === 0) return;
+  try {
+    db.transaction(() => {
+      const audit = db.prepare('UPDATE audits SET domain = ? WHERE id = ?');
+      const comparison = db.prepare('UPDATE audit_comparisons SET domain = ? WHERE current_audit_id = ?');
+      for (const row of wrong) {
+        audit.run(row.site, row.id);
+        comparison.run(row.site, row.id);
+      }
+    })();
+  } catch (error) {
+    // Another process is writing: the next open mends them
+    if (!/SQLITE_BUSY|SQLITE_READONLY/.test((error as { code?: string }).code ?? '')) throw error;
+  }
 }
 
 /**

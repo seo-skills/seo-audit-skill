@@ -20,14 +20,14 @@ const MIN_WORDS_FOR_CHECK = 100; // Skip check for very short content
  */
 /** http(s) links outside the elements extractMainContent drops */
 function contentLinks({ $, isInternalHost }: AuditContext, pageUrl: string, baseUrl: string): Array<{ isInternal: boolean }> {
-  const host = new URL(pageUrl).hostname;
+  const host = new URL(pageUrl).host;
   const found: Array<{ isInternal: boolean }> = [];
   $('body a[href]').each((_, el) => {
     if ($(el).closest(NON_CONTENT_SELECTOR).length > 0) return;
     try {
       const target = new URL($(el).attr('href') ?? '', baseUrl);
       if (target.protocol !== 'http:' && target.protocol !== 'https:') return;
-      found.push({ isInternal: target.hostname === host || isInternalHost?.(target.hostname) === true });
+      found.push({ isInternal: target.host === host || isInternalHost?.(target.host) === true });
     } catch {
       // Malformed href: not a link a reader can follow
     }

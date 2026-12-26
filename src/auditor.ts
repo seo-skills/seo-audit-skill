@@ -1132,7 +1132,7 @@ export class Auditor {
       : undefined;
     const { includeSubdomains, hosts, excludeHosts } = this.options;
     const scope = new CrawlScope({ includeSubdomains, hosts, excludeHosts });
-    if (scope.wide && this.urls) this.urls.internalHost = (hostname) => scope.includes(hostname);
+    if (scope.wide && this.urls) this.urls.internalHost = (host) => scope.includes(host);
     // Each host's sitemaps, read once: before the crawl's last pages when it
     // has slots left for them, else after it
     const sitemaps = new Map<string, Promise<SitemapFetchResult>>();

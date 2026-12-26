@@ -870,10 +870,10 @@ export interface AuditContext {
   /** The run's one robots.txt reading, shared by every page (see `RobotsSnapshot`) */
   robotsTxt?: RobotsSnapshot;
   /**
-   * In a crawl that covers several hosts: whether links to a hostname are
+   * In a crawl that covers several hosts: whether links to a host are
    * internal. Absent otherwise, when internal means the page's own host.
    */
-  isInternalHost?: (hostname: string) => boolean;
+  isInternalHost?: (host: string) => boolean;
   /**
    * Audited as a staging site: a blocking robots.txt and noindex are
    * intended there. Absent on production runs.

@@ -5,6 +5,7 @@
  */
 import type Database from 'better-sqlite3';
 import { hasRuleCounts } from './page-store.js';
+import { didYouMean } from '../../config/suggest.js';
 import { PageQueryError } from './page-explorer-model.js';
 
 export interface AuditedPage {
@@ -156,7 +157,7 @@ export function chosenRules<T extends { ruleId: string; categoryId: string }>(
   { ruleIds = [], categories = [] }: { ruleIds?: readonly string[]; categories?: readonly string[] }
 ): T[] {
   for (const id of ruleIds) {
-    if (!rules.some((rule) => rule.ruleId === id)) throw new PageQueryError(`This audit did not run a check "${id}".`, 'seomator explain lists every check by its id.');
+    if (!rules.some((rule) => rule.ruleId === id)) throw new PageQueryError(`This audit did not run a check "${id}".${didYouMean(id, rules.map((rule) => rule.ruleId))}`, 'seomator explain lists every check by its id.');
   }
   const known = [...new Set(rules.map((rule) => rule.categoryId))];
   for (const id of categories) {

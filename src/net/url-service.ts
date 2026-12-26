@@ -194,7 +194,7 @@ export class UrlService {
    * Hosts a crawl covers besides the audited one. Their answers are the
    * site's own: never kept for another run, and never called external.
    */
-  internalHost: ((hostname: string) => boolean) | undefined;
+  internalHost: ((host: string) => boolean) | undefined;
   /** Network requests sent, HEAD and GET counted separately */
   requestCount = 0;
   /**
@@ -205,7 +205,7 @@ export class UrlService {
   private closed = false;
 
   constructor(private readonly options: UrlServiceOptions = {}) {
-    this.siteHost = options.siteUrl ? new URL(options.siteUrl).hostname : null;
+    this.siteHost = options.siteUrl ? new URL(options.siteUrl).host : null;
     this.timeoutMs = options.timeoutMs ?? 10000;
     this.global = new Slots(options.concurrency ?? 5);
     this.perHost = options.perHostConcurrency ?? 2;
@@ -222,23 +222,23 @@ export class UrlService {
     this.closed = true;
   }
 
-  /** Whether a URL is on a different host from the audited site, and on none the crawl covers */
+  /** Whether a URL is on a different host (or port) from the audited site, and on none the crawl covers */
   isExternal(url: string): boolean {
     if (this.siteHost === null) return false;
-    const { hostname } = new URL(url);
-    return hostname !== this.siteHost && this.internalHost?.(hostname) !== true;
+    const { host } = new URL(url);
+    return host !== this.siteHost && this.internalHost?.(host) !== true;
   }
 
   /** Whether a URL is the site's: {@link isOwn}, or on another host the crawl covers */
   isSite(url: string): boolean {
-    return this.isOwn(url) || this.internalHost?.(new URL(url).hostname) === true;
+    return this.isOwn(url) || this.internalHost?.(new URL(url).host) === true;
   }
 
   /** Whether a URL is on the audited site's host, or its `www.` form or bare name */
   isOwn(url: string): boolean {
     if (this.siteHost === null) return false;
-    const bare = (hostname: string) => hostname.toLowerCase().replace(/^www\./, '');
-    return bare(new URL(url).hostname) === bare(this.siteHost);
+    const bare = (host: string) => host.toLowerCase().replace(/^www\./, '');
+    return bare(new URL(url).host) === bare(this.siteHost);
   }
 
   /** A status check: HEAD, confirmed with GET when HEAD fails */

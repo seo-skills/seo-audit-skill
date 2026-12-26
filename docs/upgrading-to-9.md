@@ -197,6 +197,10 @@ section](#a-crawl-reads-the-sitemap-urls-no-link-led-to) below.
 | `content-duplicate-description` (its missing-description failure applied to single pages too) | Failed a missing description; also warned on a unique one under 50 characters | Judges uniqueness only; not measured on a page without a description | It warns at most now: gate `core-description-present` for a missing one |
 | `crawl-blocked-images`, `crawl-sitemap-disallowed`, when robots.txt answers 404 | Not measured, so a gate exited 1 | Measured: no robots.txt allows everything | Stops tripping on a site without a robots.txt |
 | A linked URL that redirects to another host (the host's `www.` form or bare name is the same site) | Scored as the site's page, with the other site's content | Recorded as a redirect in `coverage.offHost`; not scored, not read for links, and left out of `pages`, `attempted` and `measured`, though it still used one of the crawl's `max_pages` | A rule that failed only on such a page stops tripping. Cross-page rules (duplicates, hreflang and canonical targets) no longer compare that page, and read the URL as the redirect it is |
+| `core-title-unique`, `content-duplicate-exact`, `content-duplicate-near`, `content-duplicate-description`, `content-duplicate-h1`, `social-duplicate-og`, on a URL that only redirects | Compared as a page: it and the page it leads to were reported as duplicates of each other | Not compared, reason `not-compared`; the page it leads to is compared once. Two different pages with the same text are still flagged | The two content checks **stop failing** on redirects; the others warn at most. A page whose canonical names a URL that redirects back to it is compared now, so they **can start failing** on it when another page repeats it |
+| `content-title-pattern`, `content-thin-vs-site`, on a site with redirects | A page counted once for every URL that led to it | Counts once; the URL that redirects is not judged | None: they warn at most. A median can move, and a page near half of it with it |
+| `links-orphan-pages`, `links-weak-inbound`, on a site with redirects | A link to a URL that redirects did not count for the page; a linking page read under two URLs counted twice | Such a link counts, and a page counts once | `links-orphan-pages` **stops failing** a page linked through a redirect, and **can start failing** one linked only from its own old URL |
+| `crawl-indexable-not-in-sitemap`, `crawl-hreflang-incoming-conflict`, `i18n-hreflang-incoming-invalid`, on a site with redirects | Asked for old URLs in the sitemap; read a page's own hreflang, met again through a redirect, as another page's | The page is asked for once; its own annotations stay its own | The two hreflang rules **stop failing** on a page's own annotations; the sitemap one warns at most |
 | `security-https-redirect`, `technical-www-redirect` | Each page asked at its own path, so a missing page read its own 404 | The site asked once, at the start URL; every page reads that answer | A 404 page that warned now gets the site's own result, `fail` when http does not redirect |
 | `geo-markdown-page` in a crawl of more than 50 pages | Every page asked | The 50 pages nearest the start page asked; the rest are not measured. `max_pages` under `[rule_options."geo-markdown-page"]` raises it | A `fail_ci` gate on it cannot read the unasked pages |
 | A crawl near the heap limit | Died with no report | Stops starting pages and scores what it fetched; `completionState` is `completed-with-gaps` | `min_coverage` (`--min-coverage`) can trip where the run used to crash |
@@ -243,6 +247,15 @@ alarms that are gone.
   accepts `sponsored` and `ugc`. `a11y-button-name` accepts an input's `value`.
   `geo-llms-txt` finds a published `/llms.txt`. Author, date and citation checks
   are asked of articles, not of every page.
+- **A redirect is not a duplicate.** A URL that only redirects used to be compared
+  with the page it leads to, and both were reported. On a stored crawl of 5,000
+  URLs, 675 of them redirects, `content-duplicate-exact` goes from 513 pages to
+  the 27 that share their text with another page, `content` from 92 to 94, and the
+  overall score stays 93. The score of a site with many redirects rises more: on a
+  local site of 44 pages with 30 redirects, `content` went from 83 to 97 and the
+  overall score from 89 to 90. `links` can drop a point: the redirecting URLs that passed its
+  inbound rules are no longer in its average, and a page linked from one page
+  read under two URLs now warns.
 - **18 rules moved out of the score**: the [length, header and style
   hints](../CHANGELOG.md#rule-changes) no source sets a limit for, and rules that
   repeated another or could never fail.

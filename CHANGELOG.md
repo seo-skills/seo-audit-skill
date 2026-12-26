@@ -1249,6 +1249,33 @@ and so did the page snapshot and the duplicate checks.
   form shows its time limit in minutes and how many pages it will really read at
   once; fields and checkboxes have a border that can be seen; long tables keep
   their header in view.
+
+- **A URL that only redirects is no longer reported as a duplicate of the page it
+  leads to.** A crawl keeps the title and text of the final page for a URL that
+  redirects, and the checks that compare pages took that for a second page: a
+  redirect, which is the fix for a duplicate, was charged as one, on both URLs.
+  Now a page is compared once, whatever URLs lead to it; the redirecting URL is not
+  measured (`not-compared`, "redirects to …"). On a stored crawl of 5,000 URLs:
+  `content-duplicate-exact` 513 pages to 27, `content-duplicate-near` 1,067 to 581,
+  `core-title-unique` 899 to 442, `content-duplicate-description` 1,266 to 774,
+  `content-duplicate-h1` 910 to 463, and the advisory `social-duplicate-og` 1,241
+  to 866. Every page that repeats another page is still reported. The redirects
+  themselves, and the links to them, are reported by the redirect and link rules
+  as before.
+  - `content-title-pattern` and `content-thin-vs-site` count a page once in the
+    site's pattern and median, and `crawl-indexable-not-in-sitemap` no longer
+    asks for old URLs in the sitemap.
+  - `links-orphan-pages` and `links-weak-inbound` count a link to a redirecting URL
+    for the page it leads to, and a linking page once. The second can warn on
+    pages that passed: on the same crawl, 218 pages with one linking page had
+    passed because the crawl had read that page under two URLs.
+  - `crawl-hreflang-incoming-conflict` and `i18n-hreflang-incoming-invalid` no
+    longer read a page's own annotations, met again through a redirect, as
+    another page's.
+  - Scores of sites with many redirects rise. The scoring model stays 11: no
+    version with that number was published before this change.
+  - `seomator duplicates` still says how many redirecting URLs the checks of an
+    older audit counted; for a new audit there are none.
 - **Every category of "Where the points went" can be picked from a 24px target.**
   The narrowest columns were 11 to 22px across. A column that is too narrow keeps
   its width and its click, and its category is a named button under the strip.

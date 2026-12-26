@@ -203,7 +203,7 @@ describe('[external_links] keys, end to end', () => {
     }).audit(`${ORIGIN}/`);
     expect(external).toHaveLength(2);
     const redirect = allResults(result).find((r) => r.ruleId === 'links-external-redirect');
-    expect(redirect).toMatchObject({ status: 'pass', details: { totalExternal: 5, checked: 2, noAnswer: 3 } });
+    expect(redirect).toMatchObject({ status: 'not-measured', details: { totalExternal: 5, checked: 2, noAnswer: 3 } });
     // The broken-link list belongs to links-external-valid, which did not run
     expect(report(result)).toBeUndefined();
   });

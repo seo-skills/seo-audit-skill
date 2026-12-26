@@ -72,7 +72,7 @@ export const redirectChainsRule = defineRule({
         // that request ended says whether the link redirects, but not how often
         try {
           const info = await urlServiceFor(context).status(url);
-          if (info.status === 0 || info.cached || info.rateLimited) continue;
+          if (info.status === 0 || info.rateLimited) continue;
           sampleSize++;
           if (withoutHash(info.finalUrl) !== withoutHash(url)) {
             redirectingLinks.push({ url, finalUrl: info.finalUrl, redirectCount: 1, chain: [url, info.finalUrl] });

@@ -792,14 +792,22 @@ describe('links-external-redirect (advisory)', () => {
     ]);
   });
 
-  it('lists link-cache answers as not checked this run', async () => {
+  it('judges an answer from the link cache like a live one', async () => {
+    const links = [external('https://old.test/a'), external('https://live.test/')];
+    const judge = (cached: boolean) =>
+      run(links, checked(answer('https://old.test/a', 'https://new.test/a', cached ? { cached } : {}), answer('https://live.test/', undefined, cached ? { cached } : {})));
+    const live = await judge(false);
+    expect(live.status).toBe('warn');
+    expect(await judge(true)).toEqual(live);
+  });
+
+  it('does not pass a page with a link that gave no answer or was not asked', async () => {
     const result = await run(
-      [external('https://cached.test/'), external('https://live.test/')],
-      checked(answer('https://cached.test/', 'https://cached.test/', { cached: true }), answer('https://live.test/'))
+      [external('https://live.test/'), external('https://down.test/'), external('https://past-the-budget.test/')],
+      checked(answer('https://live.test/'), answer('https://down.test/', undefined, { status: 0, verdict: 'unknown' }))
     );
-    expect(result.status).toBe('pass');
-    expect(result.message).toBe('None of the 1 external link(s) checked this run redirects (1 answered from the link cache, not checked this run)');
-    expect(result.details?.notCheckedThisRunUrls).toEqual(['https://cached.test/']);
+    expect(result).toMatchObject({ status: 'not-measured', reason: 'could-not-verify', details: { totalExternal: 3, checked: 1, noAnswer: 2 } });
+    expect(result.message).toBe('None of the 1 external link(s) checked redirects, but 2 of 3 gave no answer or were not asked');
   });
 
   it('never repeats a credential from a link', async () => {
@@ -821,11 +829,9 @@ describe('links-external-redirect (advisory)', () => {
     expect(JSON.stringify(result)).not.toContain('secret');
   });
 
-  it('is not measured when checking is off, with no external links, or when only the cache answered', async () => {
+  it('is not measured when checking is off, with no external links, or when none answered', async () => {
     expect(await run([external('https://a.test/')], EXTERNAL_LINKS_DISABLED)).toMatchObject({ status: 'not-measured', reason: 'disabled' });
     expect(await run([], checked())).toMatchObject({ status: 'not-measured', reason: 'not-applicable' });
-    const cacheOnly = await run([external('https://cached.test/')], checked(answer('https://cached.test/', 'https://cached.test/', { cached: true })));
-    expect(cacheOnly).toMatchObject({ status: 'not-measured', reason: 'could-not-verify' });
     const silent = await run([external('https://down.test/')], checked(answer('https://down.test/', 'https://down.test/', { status: 0, verdict: 'unknown' })));
     expect(silent).toMatchObject({ status: 'not-measured', reason: 'could-not-verify' });
     expect(externalRedirectRule.advisory).toBe(true);

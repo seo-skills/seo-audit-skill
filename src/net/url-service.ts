@@ -71,7 +71,7 @@ export interface UrlInfo {
   /** Still 429 or 503 after the retries: could not verify, never broken */
   rateLimited?: boolean;
   failure?: UrlFailure;
-  /** Answered from the persisted link cache, not the network */
+  /** Answered from the persisted link cache, not the network: a status and a final URL, no headers and no size */
   cached?: boolean;
 }
 
@@ -91,10 +91,13 @@ export interface RequestPace {
   pause(url: string, until: number): void;
 }
 
-/** The persisted half: `LinkCache` satisfies it */
+/**
+ * The persisted half: `LinkCache` satisfies it. An entry without `finalUrl`
+ * does not say whether the URL redirects, so it is asked again.
+ */
 export interface StatusCache {
-  get(url: string): { statusCode: number; isValid: boolean } | null;
-  set(url: string, statusCode: number, error?: string): void;
+  get(url: string): { statusCode: number; isValid: boolean; finalUrl?: string } | null;
+  set(url: string, statusCode: number, error?: string, finalUrl?: string): void;
 }
 
 export interface UrlServiceOptions {
@@ -392,7 +395,10 @@ export class UrlService {
       request.followRedirects !== false &&
       request.headers === undefined &&
       request.needBytes === undefined &&
-      this.isExternal(url)
+      this.isExternal(url) &&
+      // The site's own `www.` form or bare name: its owner fixes a link and
+      // audits again, and must not read last week's answer
+      !this.isOwn(url)
     );
   }
 
@@ -409,9 +415,9 @@ export class UrlService {
     }
   }
 
-  private writeCache(url: string, status: number): void {
+  private writeCache(url: string, { status, finalUrl }: UrlInfo): void {
     try {
-      this.options.cache!.set(url, status);
+      this.options.cache!.set(url, status, undefined, finalUrl);
     } catch {
       // Not remembered; the answer itself stands
     }
@@ -421,11 +427,13 @@ export class UrlService {
     const persists = this.persists(url, request);
     if (persists && !this.options.refresh) {
       const hit = this.readCache(url);
-      if (hit?.isValid) {
+      // A row that does not say where the link ends (written before 9.0.0) is
+      // asked again: read as "no redirect", it would pass links that do
+      if (hit?.isValid && hit.finalUrl !== undefined) {
         const verdict = verdictFor(hit.statusCode);
         // Only settled answers are stored; anything else is asked again
         if (verdict === 'ok' || GONE_STATUSES.has(hit.statusCode)) {
-          return { url, status: hit.statusCode, headers: {}, contentType: null, contentLength: null, finalUrl: url, verdict, cached: true };
+          return { url, status: hit.statusCode, headers: {}, contentType: null, contentLength: null, finalUrl: hit.finalUrl, verdict, cached: true };
         }
       }
     }
@@ -434,7 +442,7 @@ export class UrlService {
     // A 5xx or DNS failure can be a short outage: remembered for this run
     // only, so it does not read as broken for the cache's whole lifetime.
     if (persists && !this.closed && (info.verdict === 'ok' || GONE_STATUSES.has(info.status))) {
-      this.writeCache(url, info.status);
+      this.writeCache(url, info);
     }
     // The URL a followed status check ended at answered without redirecting:
     // that is its first hop, and a redirect walk need not ask it again. A URL

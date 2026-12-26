@@ -21,10 +21,13 @@ function pdfUrl(href: string, pageUrl: string): string | null {
 /**
  * A PDF's advertised size; null when not advertised. Read from the run's
  * status check of the URL, which links-broken-internal asks too, so the PDF
- * is asked about once.
+ * is asked about once. An answer from the link cache (a site served from
+ * another domain than the audited address) has no size, so that one is asked.
  */
 async function contentLength(context: AuditContext, url: string): Promise<number | null> {
-  const info = await urlServiceFor(context).status(url);
+  const urls = urlServiceFor(context);
+  let info = await urls.status(url);
+  if (info.cached) info = await urls.get(url, { method: 'HEAD' });
   return info.status === 0 ? null : info.contentLength;
 }
 

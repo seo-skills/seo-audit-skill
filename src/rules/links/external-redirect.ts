@@ -18,9 +18,12 @@ const DEFAULT_MAX_URLS = 2000;
  * Search") describes redirects as a way to send visitors to a new URL; the
  * link itself can say the new URL. This reads the run's one check of each
  * external target (the one `links-external-valid` uses), so it asks nothing
- * new. An answer from the persisted link cache holds a status but no final
- * URL, so a target answered from the cache is listed as not checked this run
- * (`seomator audit --refresh` asks again).
+ * new. The persisted link cache keeps the final URL with the status, so a
+ * second audit reads the same answer as the first.
+ *
+ * A page passes only when every external link on it was answered. One that was
+ * not may be the link that redirected last time, and a pass would read as
+ * fixed.
  */
 export const externalRedirectRule = defineRule({
   id: ID,
@@ -53,13 +56,11 @@ export const externalRedirectRule = defineRule({
     }
 
     const redirecting: Array<{ url: string; finalUrl: string; status: number }> = [];
-    const fromCache: string[] = [];
     let checked = 0;
     let notChecked = 0;
     for (const target of targets) {
       const info = check.results.get(target);
       if (!info) notChecked++;
-      else if (info.cached) fromCache.push(stripUserinfo(target));
       else if (info.status > 0) {
         checked++;
         // Compared and listed without `user:password@`: a credential is
@@ -74,14 +75,12 @@ export const externalRedirectRule = defineRule({
     const details = {
       totalExternal: targets.length,
       checked,
-      ...(fromCache.length > 0 && { notCheckedThisRun: fromCache.length, notCheckedThisRunUrls: fromCache.slice(0, LISTED) }),
       ...(notChecked > 0 && { noAnswer: notChecked }),
     };
-    const aside = fromCache.length > 0 ? ` (${fromCache.length} answered from the link cache, not checked this run)` : '';
 
     if (redirecting.length > 0) {
       const first = redirecting[0];
-      return warn(ID, `${redirecting.length} external link(s) redirect; first, ${first.url} goes to ${first.finalUrl}${aside}`, {
+      return warn(ID, `${redirecting.length} external link(s) redirect; first, ${first.url} goes to ${first.finalUrl}`, {
         ...details,
         redirectCount: redirecting.length,
         redirects: redirecting.slice(0, LISTED),
@@ -89,8 +88,12 @@ export const externalRedirectRule = defineRule({
       });
     }
     if (checked === 0) {
-      return notMeasured(ID, `No external link was checked this run${aside}`, details, 'could-not-verify');
+      return notMeasured(ID, 'No external link was checked this run', details, 'could-not-verify');
     }
-    return pass(ID, `None of the ${checked} external link(s) checked this run redirects${aside}`, details);
+    if (notChecked > 0) {
+      const message = `None of the ${checked} external link(s) checked redirects, but ${notChecked} of ${targets.length} gave no answer or were not asked`;
+      return notMeasured(ID, message, details, 'could-not-verify');
+    }
+    return pass(ID, `None of the ${checked} external link(s) checked redirects`, details);
   },
 });

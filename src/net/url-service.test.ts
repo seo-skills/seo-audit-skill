@@ -179,12 +179,12 @@ describe('a followed status check answers the first-hop question too', () => {
 
   it('learns nothing from a link that did not answer or came from the link cache', async () => {
     const { calls } = stub({ [A]: 'network' });
-    const cache = { get: () => ({ statusCode: 200, isValid: true }), set: () => {} };
+    const cache = { get: () => ({ statusCode: 200, isValid: true, finalUrl: EXT }), set: () => {} };
     const service = new UrlService({ siteUrl: SITE, cache });
     await service.status(A);
     const before = calls.length;
     await service.firstHop(A);
-    await service.status(EXT); // from the cache, which does not say whether it redirected
+    await service.status(EXT); // from the cache, which keeps where the link ends and not its first answer
     await service.firstHop(EXT);
     expect(calls.slice(before).map((c) => c.url)).toContain(A);
     expect(calls.slice(before).map((c) => c.url)).toContain(EXT);
@@ -270,6 +270,28 @@ describe('the persisted link cache', () => {
     for (const url of ['https://down.test/', 'https://nxdomain.test/', 'https://walled.test/', 'https://site.test/internal', EXT]) {
       expect(cache.get(url), url).toBeNull();
     }
+  });
+
+  it('keeps where a redirecting link ends', async () => {
+    const cache = tempCache();
+    vi.stubGlobal('fetch', vi.fn(async () => Object.defineProperty(new Response(null, { status: 200 }), 'url', { value: 'https://other.test/new' })));
+    await new UrlService({ siteUrl: SITE, cache }).status(EXT);
+    expect(await new UrlService({ siteUrl: SITE, cache }).status(EXT)).toMatchObject({ status: 200, finalUrl: 'https://other.test/new', cached: true });
+  });
+
+  it('asks again for an entry that does not say where the link ends, then keeps the whole answer', async () => {
+    const cache = tempCache();
+    const { calls } = stub({ 'https://other.test/gone': 404 });
+    cache.set(EXT, 200);
+    cache.set('https://other.test/gone', 404);
+    const urls = new UrlService({ siteUrl: SITE, cache });
+    expect((await urls.status(EXT)).cached).toBeUndefined();
+    expect((await urls.status('https://other.test/gone')).cached).toBeUndefined();
+    expect(calls).toHaveLength(3); // HEAD each, plus GET confirming the 404
+    const next = new UrlService({ siteUrl: SITE, cache });
+    expect((await next.status(EXT)).cached).toBe(true);
+    expect((await next.status('https://other.test/gone')).cached).toBe(true);
+    expect(calls).toHaveLength(3);
   });
 
   it('asks again under refresh, and stores the fresh answer', async () => {

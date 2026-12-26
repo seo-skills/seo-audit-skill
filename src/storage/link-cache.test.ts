@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
+import Database from 'better-sqlite3';
 import { LinkCache, createLinkCache } from './link-cache.js';
 
 describe('LinkCache', () => {
@@ -154,6 +155,48 @@ describe('LinkCache', () => {
       if (resultA) {
         expect(resultA.isValid).toBe(false);
       }
+    });
+  });
+
+  describe('a file written before 9.0.0', () => {
+    const CHECKED_AT = new Date().toISOString();
+
+    beforeEach(() => {
+      cache.close();
+      fs.unlinkSync(testDbPath);
+      const old = new Database(testDbPath);
+      old.pragma('journal_mode = WAL');
+      old.exec(`
+        CREATE TABLE link_cache (url TEXT PRIMARY KEY, status_code INTEGER NOT NULL, error TEXT, checked_at TEXT NOT NULL);
+        CREATE INDEX idx_checked_at ON link_cache(checked_at);
+      `);
+      const add = old.prepare('INSERT INTO link_cache VALUES (?, ?, ?, ?)');
+      add.run('https://a.com', 200, null, CHECKED_AT);
+      add.run('https://b.com', 404, 'Gone', CHECKED_AT);
+      old.close();
+      cache = new LinkCache({ dbPath: testDbPath });
+    });
+
+    it('opens with its rows as they were, which do not say where the link ends', () => {
+      expect(cache.get('https://a.com')).toEqual({ url: 'https://a.com', statusCode: 200, error: undefined, checkedAt: CHECKED_AT, isValid: true });
+      expect(cache.getMany(['https://b.com']).get('https://b.com')).toEqual({
+        url: 'https://b.com', statusCode: 404, error: 'Gone', checkedAt: CHECKED_AT, isValid: true,
+      });
+      expect(cache.getStats().totalEntries).toBe(2);
+    });
+
+    it('keeps final URLs from then on, also for a second connection', () => {
+      const second = new LinkCache({ dbPath: testDbPath });
+      cache.set('https://a.com', 200, undefined, 'https://a.com/new');
+      expect(second.get('https://a.com')).toMatchObject({ statusCode: 200, finalUrl: 'https://a.com/new' });
+      second.close();
+    });
+
+    it('can still be read and written by the version that made it', () => {
+      const old = new Database(testDbPath);
+      old.prepare('INSERT OR REPLACE INTO link_cache (url, status_code, error, checked_at) VALUES (?, ?, ?, ?)').run('https://a.com', 200, null, CHECKED_AT);
+      old.close();
+      expect(cache.get('https://a.com')!.finalUrl).toBeUndefined();
     });
   });
 

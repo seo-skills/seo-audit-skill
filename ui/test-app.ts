@@ -1,0 +1,120 @@
+/**
+ * For tests: the whole app in a document, over the dashboard's real routes and
+ * a real database. The test file asks for the document itself, on its first
+ * line: `// @vitest-environment jsdom`.
+ *
+ * jsdom lays nothing out, so what depends on sizes is given some here: a
+ * window of 1280 by 800, a document of `page.height`, and boxes 600px high.
+ */
+import { act, createElement } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import type { Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { afterAll, beforeAll, vi } from 'vitest';
+import { createReadRoutes } from '../src/dashboard/api.js';
+import { createHtmlRoutes } from '../src/dashboard/html-api.js';
+import { createLinkRoutes } from '../src/dashboard/links-api.js';
+import { createPageRoutes } from '../src/dashboard/pages-api.js';
+import { createServer, type Route } from '../src/dashboard/server.js';
+import { createSiteViewRoutes } from '../src/dashboard/site-views-api.js';
+import type { AuditsDatabase } from '../src/storage/audits-db/index.js';
+import { App } from './App.js';
+
+/** What the layout would say; a test may change it */
+export const page = { height: 5000, narrow: false };
+/** Addresses whose reads fail, for as long as a test wants them to */
+export const failing: { path: RegExp | null } = { path: null };
+
+let root: Root | null = null;
+
+export function useApp(database: () => AuditsDatabase): void {
+  let server: Server;
+  beforeAll(async () => {
+    const routes: Route[] = [];
+    const db = database;
+    routes.push(
+      ...createReadRoutes({ db, capabilities: {} as never, startedAt: 0, invocation: 'npx', routes: () => routes }),
+      ...createHtmlRoutes({ db }), ...createPageRoutes({ db }), ...createLinkRoutes({ db }), ...createSiteViewRoutes({ db })
+    );
+    ({ server } = createServer({ routes, token: 'token' }));
+    await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const real = globalThis.fetch;
+    vi.stubGlobal('fetch', (path: string, init: RequestInit = {}) =>
+      failing.path?.test(path)
+        ? Promise.resolve(new Response(JSON.stringify({ error: { code: 'internal', message: 'database is locked' } }), { status: 500 }))
+        : real(base + path, { method: init.method, body: init.body, headers: { ...(init.headers as Record<string, string>), 'X-SEOmator-Token': 'token', connection: 'close' } })
+    );
+
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    // Newer versions of Node have a localStorage of their own, which is empty-handed without a file and hides the document's
+    vi.stubGlobal('localStorage', (globalThis as unknown as { jsdom: { window: Window } }).jsdom.window.localStorage);
+    vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
+    vi.stubGlobal('CSS', { escape: (text: string) => text.replace(/[^\w-]/g, (char) => `\\${char}`) });
+    window.matchMedia = ((query: string) => ({ matches: query.includes('max-width') && page.narrow, addEventListener() {}, removeEventListener() {} })) as never;
+    window.innerWidth = 1280;
+    window.innerHeight = 800;
+    window.scrollTo = ((to: ScrollToOptions) => {
+      const top = Math.min(to.top ?? 0, Math.max(0, page.height - window.innerHeight));
+      if (top === window.scrollY) return;
+      Object.defineProperty(window, 'scrollY', { value: top, configurable: true });
+      window.dispatchEvent(new Event('scroll'));
+    }) as never;
+    Element.prototype.scrollIntoView = () => {};
+    Element.prototype.scrollTo = () => {};
+    Object.defineProperty(Element.prototype, 'scrollHeight', { get: () => page.height, configurable: true });
+    Object.defineProperty(Element.prototype, 'clientHeight', { get: () => 600, configurable: true });
+    HTMLCanvasElement.prototype.getContext = () => null;
+  });
+  afterAll(async () => {
+    close();
+    vi.unstubAllGlobals();
+    server.closeAllConnections();
+    await new Promise((done) => server.close(done));
+  });
+}
+
+export function close(): void {
+  act(() => root?.unmount());
+  root = null;
+  document.body.innerHTML = '';
+}
+
+/** Opens the app anew at an address, as a reload does */
+export async function open(address: string): Promise<void> {
+  close();
+  window.history.pushState(null, '', address);
+  document.body.innerHTML = '<div id="root"></div>';
+  root = createRoot(document.getElementById('root')!);
+  await act(async () => root!.render(createElement(App)));
+}
+
+/** Waits, with everything the app does meanwhile, until `look` finds something */
+export async function until<T>(look: () => T, what = String(look)): Promise<NonNullable<T>> {
+  for (let i = 0; i < 300; i++) {
+    const found = look();
+    if (found) return found;
+    await act(() => new Promise((done) => setTimeout(done, 10)));
+  }
+  throw new Error(`Never came: ${what}\n${document.body.textContent?.replace(/\s+/g, ' ').slice(0, 600)}`);
+}
+/** Lets what was just done have its effects */
+export const settle = (ms = 60) => act(() => new Promise<void>((done) => setTimeout(done, ms)));
+
+export const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector);
+export const text = (selector: string) => $(selector)?.textContent?.replace(/\s+/g, ' ').trim() ?? null;
+/** A control by the words on it, or by its label */
+export const control = (name: string, within: ParentNode = document) =>
+  [...within.querySelectorAll<HTMLElement>('a, button, [role^=menuitem]')].find((one) => one.getAttribute('aria-label') === name || one.textContent?.replace(/\s+/g, ' ').trim() === name);
+
+export const click = (target: HTMLElement) =>
+  act(async () => {
+    // A browser focuses what is pressed
+    target.focus();
+    target.click();
+  });
+export const press = (key: string, on: Element = document.activeElement ?? document.body) => act(async () => void on.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })));
+export const back = async () => {
+  await act(async () => window.history.back());
+  await settle();
+};

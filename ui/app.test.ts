@@ -1,0 +1,392 @@
+// @vitest-environment jsdom
+/** The app as a reader uses it: keys, focus, Back, and numbers that agree from one place to the next */
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { HtmlRecorder } from '../src/storage/html-recorder.js';
+import { saveAuditToDatabase } from '../src/storage/save-audit.js';
+import { makeAuditResult, tempDatabase } from '../src/storage/audits-db/test-fixtures.js';
+import type { PageLink } from '../src/site/page-links.js';
+import type { PageRecord } from '../src/site/page-record.js';
+import { listAuditLinks } from '../src/dashboard/links.js';
+import { forgetEntries } from './lib/entry-store.js';
+import { $, back, click, close, control, failing, open, page, press, settle, text, until, useApp } from './test-app.js';
+
+const SITE = 'https://shop.test/';
+const { db, cleanup } = tempDatabase();
+afterAll(cleanup);
+useApp(() => db);
+
+const record = (position: number, url: string): PageRecord => ({
+  position, url, finalUrl: null, state: 'audited', statusCode: 200, firstStatus: 200, redirects: 0, redirectTarget: null, error: null, contentType: 'text/html', depth: position ? 1 : 0,
+  indexability: 'indexable', indexabilityReason: null, nofollow: false, title: `Page ${position}`, description: null, h1: null, canonical: null, lang: 'en', pageKind: null, wordCount: 100 + position,
+  responseMs: 1, sizeBytes: 1, images: 0, inlinks: 2, outlinks: 0, externalLinks: 0, inSitemap: null, contentHash: null, mainHash: null, render: 'off', lcpMs: null, cls: null, inpMs: null,
+  fcpMs: null, ttfbMs: null, tbtMs: null, domNodes: 1, metrics: {},
+});
+const link = (url: string, anchor: string): PageLink => ({ url, internal: true, type: 'link', anchor, nofollow: false, sponsored: false, ugc: false, navigation: false });
+
+/** 105 pages, each with three links to /a: more than one slice of the list, and more links than pages */
+function crawl(day: number, extra: string[], html: (url: string) => string, status: 'completed' | 'interrupted' = 'completed', count = 104): string {
+  const urls = [SITE, `${SITE}a`, ...extra, ...Array.from({ length: count - 2 }, (_, i) => `${SITE}p${String(i).padStart(3, '0')}`)].slice(0, count === 0 ? 0 : undefined);
+  const outcomes = (rule: string) => urls.map((pageUrl, i) => ({ pageUrl, status: i % 3 ? ('fail' as const) : ('pass' as const), message: `${rule} said ${i}` }));
+  const result = makeAuditResult(SITE, count === 0 ? {} : { core: { 'core-title-length': outcomes('length'), 'core-h1-present': outcomes('h1') }, links: { 'links-depth': outcomes('depth') } });
+  const { auditId } = saveAuditToDatabase(result, {
+    db,
+    pages: urls.map((url, i) => record(i, url)),
+    links: {
+      pages: new Map(urls.map((url, i) => [i, url === `${SITE}a` ? [] : [link(`${SITE}a`, 'One'), link(`${SITE}a`, 'Two'), link(`${SITE}a`, 'Three')]])),
+      targets: count === 0 ? [] : [{ url: `${SITE}a`, internal: true, page: 1, check: 'ok', status: 200, redirectsTo: null, reason: null }],
+    },
+  });
+  const recorder = HtmlRecorder.begin(db.html, { save: true, rendered: false, crawlsPerSite: 9, maxBytes: 1024 ** 3 }, { auditId, url: SITE, crawl: true })!;
+  for (const url of urls) recorder.add(url, () => ({ source: html(url) }));
+  recorder.finish();
+  db.getDb().prepare('UPDATE audits SET started_at = ?, status = ?, pages_audited = ? WHERE audit_id = ?').run(`2026-12-0${day}T10:00:00.000Z`, status, urls.length, auditId);
+  return auditId;
+}
+
+/** 1,200 paragraphs, three of them changed: the last is far below what is drawn */
+const paragraphs = (version: string) => Array.from({ length: 1200 }, (_, i) => `<p>Paragraph ${i}${[5, 600, 1190].includes(i) ? ` is ${version}` : ''}</p>`).join('');
+let first: string;
+let second: string;
+let empty: string;
+beforeAll(() => {
+  first = crawl(1, [`${SITE}leaving`], () => paragraphs('old'));
+  second = crawl(2, [`${SITE}fresh`], () => paragraphs('new'));
+  empty = crawl(3, [], () => '', 'interrupted', 0);
+});
+beforeEach(() => {
+  localStorage.clear();
+  forgetEntries();
+  page.height = 5000;
+  page.narrow = false;
+  failing.path = null;
+});
+afterEach(close);
+
+const list = (more = '') => `/audits/${second}/pages${more}`;
+const at = (url: string, more = '') => list(`?page=${encodeURIComponent(url)}${more}`);
+const row = (url: string) => $(`[data-page="${url}"]`);
+const panel = () => $('.page-panel');
+const tab = (label: string) => [...document.querySelectorAll<HTMLElement>('.panel-tab')].find((one) => one.firstElementChild!.textContent === label);
+const countOf = (label: string) => tab(label)?.querySelector('.figure')?.textContent ?? null;
+
+describe('the page panel', () => {
+  it('closes on Escape, and the row it was opened from has the focus again', async () => {
+    await open(list());
+    await click(await until(() => row(`${SITE}p003`)));
+    await until(panel);
+    expect(panel()!.contains(document.activeElement)).toBe(true);
+    await press('Escape');
+    await until(() => !panel());
+    await settle();
+    expect(document.activeElement).toBe(row(`${SITE}p003`));
+  });
+
+  it('returns the focus to the page the reader stepped to, not to the one it was opened at', async () => {
+    await open(list());
+    await click(await until(() => row(`${SITE}p003`)));
+    await click(await until(() => panel() && control('Next page')));
+    await until(() => text('#panel-title') === 'Page 7');
+    await press('Escape');
+    await until(() => !panel());
+    await settle();
+    expect(document.activeElement).toBe(row(`${SITE}p004`));
+  });
+
+  it('leaves Escape to a menu that is open, and to a search with text in it', async () => {
+    await open(at(`${SITE}a`, '&section=links-in&l.q=page'));
+    const field = await until(() => $<HTMLInputElement>('.panel-content [type=search]'));
+    field.focus();
+    await press('Escape');
+    expect(panel()).not.toBeNull();
+    await click(await until(() => control('Export CSV of these links')));
+    await press('Escape');
+    expect(panel()).not.toBeNull();
+    expect($('[role=menu]')).toBeNull();
+  });
+
+  it('remembers that it was expanded, for the next page and the next visit', async () => {
+    await open(at(`${SITE}a`));
+    await until(panel);
+    expect(panel()!.dataset.expanded).toBeUndefined();
+    await click(control('Expand to the whole window')!);
+    expect(panel()!.dataset.expanded).toBe('true');
+    // Covered by it, the list is out of reach
+    expect($('#screen')!.hasAttribute('inert')).toBe(true);
+    await open(at(`${SITE}p001`));
+    await until(panel);
+    expect(panel()!.dataset.expanded).toBe('true');
+    await click(control('Expand to the whole window')!);
+    expect($('#screen')!.hasAttribute('inert')).toBe(false);
+    await open(at(`${SITE}a`));
+    await until(panel);
+    expect(panel()!.dataset.expanded).toBeUndefined();
+  });
+
+  it('counts in its menu what the sections list', async () => {
+    await open(at(`${SITE}a`));
+    await until(() => countOf('Links in'));
+    const { counts, total } = listAuditLinks(db, second, `${SITE}a`, { direction: 'in' })!;
+    // Three links from each page, so the two numbers cannot be taken for each other
+    expect(counts!.links).toBe(counts!.pages * 3);
+    expect(countOf('Links in')).toBe(String(counts!.links));
+    const cell = [...document.querySelectorAll('.panel-cells > div')].find((one) => one.firstElementChild!.textContent === 'Links in')!;
+    expect(cell.querySelector('dd')!.textContent).toContain(`${counts!.links} from ${counts!.pages} pages`);
+    expect($('.panel-content')!.textContent).toContain(`${counts!.links} links from ${counts!.pages} pages.`);
+
+    await click(tab('Links in')!);
+    await until(() => $('.tbl-links'));
+    expect($('.panel-content')!.textContent).toContain(`${counts!.links} links from ${counts!.pages} pages.`);
+    expect($('.panel-content')!.textContent).toContain(`of ${total}`);
+    expect(countOf('Links in')).toBe(String(total));
+
+    await click(tab('Issues')!);
+    const issues = countOf('Issues');
+    await until(() => text('.panel-content')?.includes('core-h1-present'));
+    expect(String([...new Set($('.panel-content')!.innerHTML.match(/core-title-length|core-h1-present|links-depth/g))].length)).toBe(issues);
+  });
+
+  it('goes through the list in its own order, over the end of a slice', async () => {
+    await open(list('?q=p0&sort=-url'));
+    await click(await until(() => row(`${SITE}p098`)));
+    await until(() => text('.panel-actions')?.includes('2 of 100'));
+    await click(control('Next page')!);
+    await until(() => $('.panel-title a')?.getAttribute('href') === `${SITE}p097`);
+    await click(control('Previous page')!);
+    await click(control('Previous page')!);
+    await until(() => $('.panel-title a')?.getAttribute('href') === `${SITE}p099`);
+    expect(control('Previous page')!.getAttribute('aria-disabled')).toBe('true');
+    // The whole list has two slices: next at the end of one is the start of the other
+    await open(list('?sort=url'));
+    const last = await until(() => [...document.querySelectorAll<HTMLElement>('[data-page]')].at(99));
+    await click(last);
+    const beyond = await until(() => (control('Next page')?.getAttribute('aria-disabled') === 'true' ? undefined : control('Next page')));
+    await click(beyond);
+    await until(() => text('.panel-actions')?.includes('101 of 105'));
+    expect(row(last.dataset.page!)).toBeNull();
+  });
+});
+
+describe('a page only one of the audits has', () => {
+  const said = () => text('.panel-content')!;
+  it('is new, and has no changes to count', async () => {
+    await open(at(`${SITE}fresh`));
+    await until(() => said()?.includes('New in this audit'));
+    expect(said()).toContain('There is nothing to compare it with');
+    expect(said()).not.toMatch(/All \d+ changes|HTML of both audits/);
+    await until(() => countOf('Links out'));
+    expect(countOf('Changes')).toBeNull();
+
+    await click(tab('Changes')!);
+    await until(() => said().includes('What this audit found on it'));
+    expect(said()).toContain('New in this audit');
+    expect(said()).toMatch(/core-title-length|core-h1-present/);
+    expect(said()).not.toContain('→ Fails');
+
+    await click(tab('Source')!);
+    await until(() => said().includes('Paragraph 1'));
+    expect(said()).toContain('it is new, or that audit did not reach it');
+  });
+
+  it('is missing from the later audit when it is looked at from the earlier one', async () => {
+    await open(`/audits/${first}/pages?page=${encodeURIComponent(`${SITE}leaving`)}&against=${second}`);
+    await until(() => said()?.includes('Not in the later audit'));
+    expect(countOf('Changes')).toBeNull();
+    await click(tab('Source')!);
+    await until(() => said().includes('Paragraph 1'));
+    expect(said()).toContain('it is gone, or that audit did not reach it');
+  });
+
+  it('says so in a comparison too', async () => {
+    await open(`/compare/${second}/${first}?page=${encodeURIComponent(`${SITE}leaving`)}`);
+    await until(() => said()?.includes('What the other audit found on it'));
+    expect(said()).toContain('Not in this audit');
+    expect(countOf('Changes')).toBeNull();
+  });
+
+  it('is an ordinary page when both have it', async () => {
+    await open(at(`${SITE}a`));
+    await until(() => countOf('Changes'));
+    expect(said()).not.toMatch(/New in this audit|Not in the/);
+  });
+});
+
+describe('the source viewer', () => {
+  const now = () => $('.src-row.is-now')?.textContent ?? '';
+  it('goes to the next and the previous change with n and p, also to one that is not drawn yet', async () => {
+    await open(at(`${SITE}a`, `&section=source&against=${first}`));
+    await until(() => now().includes('Paragraph 5 is'));
+    // The whole page, so the changes further down are outside the rows that are drawn
+    await click(await until(() => control('Show the whole page')));
+    await until(() => document.querySelectorAll('.src-row').length > 20);
+    const drawn = (n: number) => [...document.querySelectorAll('.src-row')].some((one) => one.textContent!.includes(`Paragraph ${n} is`));
+    expect(drawn(600)).toBe(false);
+    await press('n');
+    await until(() => drawn(600));
+    expect(now()).toContain('Paragraph 600 is');
+    expect(text('.src-tools')).toContain('2 of 3');
+    await press('n');
+    await until(() => now().includes('Paragraph 1190 is'));
+    expect(drawn(600)).toBe(false);
+    await press('p');
+    await until(() => now().includes('Paragraph 600 is'));
+    // Around the end
+    await press('p');
+    await press('p');
+    await until(() => now().includes('Paragraph 1190 is'));
+  });
+
+  it('opens a fold on the way, and leaves the letters to a field that is written in', async () => {
+    await open(at(`${SITE}a`, `&section=source&against=${first}`));
+    await until(() => now().includes('Paragraph 5 is'));
+    const field = $<HTMLInputElement>('.src-search input')!;
+    field.focus();
+    await press('n');
+    expect(now()).toContain('Paragraph 5 is');
+    field.blur();
+    await press('n');
+    await until(() => now().includes('Paragraph 600 is'));
+  });
+});
+
+describe('Back', () => {
+  it('returns to where the list was left: its filter, how far it was scrolled, and the row', async () => {
+    await open(list('?q=p0&sort=-word_count'));
+    const link = await until(() => row(`${SITE}p050`));
+    window.scrollTo({ top: 1700 });
+    link.focus();
+    await click(control('Report')!);
+    await until(() => $('#fix-queue'));
+    expect(window.scrollY).toBe(0);
+    await back();
+    await until(() => row(`${SITE}p050`));
+    await until(() => window.scrollY === 1700);
+    expect($<HTMLInputElement>('#screen [type=search]')!.value).toBe('p0');
+    expect($('[aria-sort=descending]')!.textContent).toContain('Words');
+  });
+
+  it('waits for a page that is still too short, and lets go when the reader acts', async () => {
+    await open(list());
+    await until(() => row(`${SITE}p050`));
+    window.scrollTo({ top: 3000 });
+    await click(control('Report')!);
+    await until(() => $('#fix-queue'));
+    page.height = 1000;
+    await back();
+    await until(() => row(`${SITE}p050`));
+    expect(window.scrollY).toBe(200);
+    page.height = 5000;
+    // Something else on the screen came: the document is as high as it was
+    $('#screen')!.append(document.createElement('div'));
+    await until(() => window.scrollY === 3000);
+  });
+
+  it('finds the fix that was open, and the category opened by hand', async () => {
+    await open(`/audits/${second}`);
+    await click(await until(() => $('#fix-core-h1-present')));
+    await until(() => $('#fix-core-h1-present')!.getAttribute('aria-expanded') === 'true');
+    const category = [...document.querySelectorAll<HTMLElement>('#screen button[aria-expanded]')].find((one) => !one.id.startsWith('fix-') && one.textContent!.includes('Core'))!;
+    await click(category);
+    expect(category.getAttribute('aria-expanded')).toBe('true');
+    await click(control('Pages')!);
+    await until(() => $('.tbl-pages'));
+    await back();
+    await until(() => $('#fix-core-h1-present'));
+    expect($('#fix-core-h1-present')!.getAttribute('aria-expanded')).toBe('true');
+    expect([...document.querySelectorAll('#screen button[aria-expanded=true]')].some((one) => !one.id.startsWith('fix-') && one.textContent!.includes('Core'))).toBe(true);
+    // A visit of its own starts as new
+    await open(`/audits/${second}`);
+    await until(() => $('#fix-core-h1-present'));
+    expect($('#fix-core-h1-present')!.getAttribute('aria-expanded')).toBe('false');
+  });
+});
+
+describe('the question before an audit is deleted', () => {
+  it('is Keep on Escape: the audit stays, and the focus goes back to the menu that asked', async () => {
+    await open(`/audits/${second}`);
+    const more = await until(() => control('More actions'));
+    await click(more);
+    await click(control('Delete audit…')!);
+    const asks = await until(() => $('[role=alertdialog]'));
+    expect(document.activeElement!.textContent).toBe('Keep');
+    await press('Escape');
+    expect(asks.isConnected).toBe(false);
+    expect(document.activeElement).toBe(control('More actions'));
+    await settle();
+    expect(window.location.pathname).toBe(`/audits/${second}`);
+    expect(db.getAudit(second)).not.toBeNull();
+  });
+});
+
+describe('an audit without a page', () => {
+  it('says so, and claims no score, grade, fix or change', async () => {
+    await open(`/audits/${empty}`);
+    await until(() => $('#nothing-audited'));
+    const all = text('#screen')!;
+    expect(all).toContain('No pages were audited');
+    expect(all).toContain('stopped before the first page');
+    expect(all).not.toMatch(/\/100|Poor|Excellent|grade|Fix queue|Nothing to fix|Since |checks/i);
+    expect(control('Run again')).toBeTruthy();
+    expect(control('Export')).toBeTruthy();
+    expect(control('More actions')).toBeTruthy();
+  });
+
+  it('has a dash for a score in the history, and none in a comparison', async () => {
+    await open('/');
+    const mine = await until(() => $(`a[href="/audits/${empty}"]`));
+    expect(mine.getAttribute('aria-label')).toContain('no pages audited');
+    expect(mine.closest('tr')!.querySelector('.num')!.textContent).toBe('–');
+    await open(`/compare/${empty}/${second}`);
+    await until(() => text('#screen')?.includes('ended before its first page'));
+    expect($('[aria-label="no score"]')).not.toBeNull();
+    expect(text('#screen')).not.toMatch(/▼ ?\d/);
+  });
+});
+
+describe('what cannot be shown', () => {
+  it('is said the same way on every screen of an audit that does not exist', async () => {
+    for (const path of ['', '/pages', '/folders', '/duplicates', '/history']) {
+      for (const id of ['2020-01-01-aaaaaa', 'nonsense']) {
+        await open(`/audits/${id}${path}`);
+        await until(() => $('[role=alert]'));
+        expect(text('[role=alert] h1')).toBe('Not found');
+        expect(control('Retry')).toBeUndefined();
+        expect(control('Back to history')).toBeTruthy();
+      }
+    }
+  });
+
+  it('is not taken for lost when only the read failed', async () => {
+    failing.path = /\/api\/audits/;
+    await open(`/audits/${second}`);
+    await until(() => $('[role=alert]'));
+    expect(text('[role=alert]')).toContain('Could not load this audit');
+    expect(text('[role=alert]')).toContain('The audit is still stored; reading it failed (database is locked).');
+    failing.path = null;
+    await click(control('Retry')!);
+    await until(() => $('#fix-queue'));
+    failing.path = /\/api\/audits/;
+    await open('/');
+    await until(() => $('[role=alert]'));
+    expect(text('[role=alert]')).toContain('The audits are still stored; reading them failed');
+  });
+});
+
+it('every screen of an audit has the same bar: the way to its site, and its views', async () => {
+  const views = 'Report Pages By folder Duplicates Issue history';
+  for (const [path, current] of [['', 'Report'], ['/pages', 'Pages'], ['/folders', 'By folder'], ['/duplicates', 'Duplicates'], ['/history', 'Issue history']] as const) {
+    await open(`/audits/${second}${path}`);
+    const bar = await until(() => [...document.querySelectorAll('nav[aria-label="Views of this audit"]')].find((one) => one.parentElement!.textContent!.includes('shop.test history')));
+    expect([...bar.children].map((one) => one.textContent).join(' ')).toBe(views);
+    expect(bar.querySelector('[aria-current]')!.textContent).toBe(current);
+  }
+  await open(`/compare/${second}/${first}`);
+  const bar = await until(() => $('nav[aria-label="Views of this audit"]'));
+  expect(bar.querySelector('[aria-current]')).toBeNull();
+  expect(text('#screen')).toContain('← shop.test history');
+});
+
+it('a queue narrowed to fewer fixes is spoken of as that', async () => {
+  await open(`/audits/${second}?find=h1`);
+  await until(() => $('.agent-say'));
+  expect(text('.agent-say')).toMatch(/^\d+ of \d+ fixes shown\. (It returns|They return) [\d.]+ of the [\d.]+ points this site is missing\.$/);
+});

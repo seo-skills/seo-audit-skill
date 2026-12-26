@@ -43,9 +43,17 @@ describe('compare page with no comparison to show', () => {
     expect(html).not.toContain('Comparing…');
   });
 
-  it('keeps a failed read a failure, in the words it came with', () => {
-    const html = draw(read({ error: 'Audit 2026-12-01-abc123 not found' }));
-    expect(html).toContain('Not found');
+  it('keeps a failed read a failure, in the words it came with, and offers it again', () => {
+    const html = draw(read({ error: 'database is locked' }));
+    expect(html).toContain('Could not compare these audits');
+    expect(html).toContain('database is locked');
+    expect(html).toContain('>Retry</button>');
+    expect(html).not.toContain('Nothing to compare yet');
+  });
+
+  it('says when the audit does not exist', () => {
+    const html = draw(read({ error: 'Audit 2026-12-01-abc123 not found', notFound: true }));
+    expect(html).toContain('There is no such audit to compare');
     expect(html).toContain('Audit 2026-12-01-abc123 not found');
     expect(html).not.toContain('Nothing to compare yet');
   });

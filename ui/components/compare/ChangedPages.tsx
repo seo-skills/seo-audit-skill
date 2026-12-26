@@ -1,25 +1,45 @@
 /**
  * The pages that changed: one row each, filtered by kind of change, by rule and
  * by URL. The filters live in the address, so coming back from a page keeps them.
+ *
+ * URLs only one of the crawls asked for are counted and left out of the list
+ * until they are asked for: a crawl that went further has hundreds of them, and
+ * they stood in front of the pages that did change.
  */
 
 import { Link, useSearchParams } from 'react-router-dom';
 import { getReads } from '../../lib/api-client.js';
 import { useAsync } from '../../lib/hooks.js';
-import { CHANGE_KINDS, isChangeKind, type ChangeKind, type PageChange } from '../../../src/storage/audits-db/crawl-diff-model.js';
+import { CHANGE_KINDS, ISSUE_CHANGES, isChangeKind, type ChangeKind, type IssueChange, type PageChange, type PageChangeQuery } from '../../../src/storage/audits-db/crawl-diff-model.js';
 import type { CrawlChanges } from '../../../electron/shared/ipc-types.js';
+import { Pager } from '../Pager.js';
 import { SearchField } from '../SearchField.js';
+import { ExportRows } from './ExportRows.js';
 import { FactValue, Section, count, metricValue, pagePlace, pageViewHref } from './words.js';
 
 const PER_PAGE = 50;
 
-export function ChangedPages({ changes }: { changes: CrawlChanges }) {
+/** The section's place on the screen, for what jumps to it */
+export const CHANGED_PAGES = 'changed-pages';
+
+/** More of them than this are left out until asked for */
+const FEW = 20;
+
+/** The kinds that say which crawl asked for a URL, not what became of the page, when they would crowd out the rest */
+export function crowding(kinds: Record<ChangeKind, number>): ChangeKind[] {
+  return (['new', 'not-seen'] as const).filter((kind) => kinds[kind] > FEW);
+}
+
+export function ChangedPages({ changes, pageLimits }: { changes: CrawlChanges; /** The page limits of the two crawls, when they differ */ pageLimits?: { previous: string; current: string } }) {
   const { currentAuditId, previousAuditId, pages } = changes;
   const [params, setParams] = useSearchParams();
   const kinds = (params.get('kind') ?? '').split(',').filter(isChangeKind);
   const rule = params.get('rule') ?? '';
   const search = params.get('q') ?? '';
   const all = params.get('all') === '1';
+  const crowd = crowding(pages.kinds);
+  // Asking for a kind, a check or a URL is asking for all of it
+  const leftOut = all || kinds.length > 0 || rule || search || params.get('urls') === 'all' ? [] : crowd;
   const offset = Math.max(0, Number.parseInt(params.get('from') ?? '0', 10) || 0);
 
   /** Change some filters; any change but a move through the list starts it over */
@@ -36,25 +56,31 @@ export function ChangedPages({ changes }: { changes: CrawlChanges }) {
       { replace: true, preventScrollReset: true }
     );
 
+  const query: PageChangeQuery = {
+    ...(kinds.length > 0 && { kinds }),
+    ...(leftOut.length > 0 && { notKinds: leftOut }),
+    ...(rule && { ruleId: rule }),
+    ...(search && { search }),
+    unchanged: all,
+  };
   const listed = useAsync(
     () =>
       getReads().comparePages(currentAuditId, previousAuditId, {
-        ...(kinds.length > 0 && { kinds }),
-        ...(rule && { ruleId: rule }),
-        ...(search && { search }),
-        unchanged: all,
+        ...query,
         limit: PER_PAGE,
         offset,
       }),
-    [currentAuditId, previousAuditId, kinds.join(), rule, search, all, offset]
+    [currentAuditId, previousAuditId, kinds.join(), rule, search, all, leftOut.join(), offset]
   );
   const total = listed.data?.total ?? 0;
   const rows = listed.data?.pages ?? [];
+  const ruleName = changes.issues.find((issue) => issue.ruleId === rule)?.ruleName ?? rule;
   const toggle = (kind: ChangeKind) =>
     set({ kind: (kinds.includes(kind) ? kinds.filter((k) => k !== kind) : [...kinds, kind]).join(',') });
 
   return (
     <Section
+      id={CHANGED_PAGES}
       title="Pages that changed"
       note={`${count(pages.changed)} ${pages.changed === 1 ? 'URL' : 'URLs'} changed. ${count(pages.both)} are in both audits: ${count(pages.before)} before, ${count(pages.after)} after.`}
     >
@@ -74,12 +100,15 @@ export function ChangedPages({ changes }: { changes: CrawlChanges }) {
         </div>
         <SearchField value={search} onChange={(q) => set({ q })} placeholder="Filter by URL" label="Filter pages by URL" />
         {rule && (
-          <button type="button" className="btn" onClick={() => set({ rule: null })} aria-label={`Stop filtering by ${rule}`}>
+          <button type="button" className="btn" onClick={() => set({ rule: null })} aria-label={`Stop filtering by ${ruleName}`}>
             <span className="text-[var(--color-text-muted)]">Issue</span>
-            <span className="font-mono">{rule}</span>
+            <span className="truncate max-w-[40ch]">{ruleName}</span>
             <span aria-hidden="true">×</span>
           </button>
         )}
+        <div className="ml-auto">
+          <ExportRows changes={changes} rows="pages" query={query} label="Export these pages" disabled={total === 0} />
+        </div>
       </div>
 
       <div className="flex flex-wrap gap-1.5 mb-4" role="group" aria-label="Kind of change">
@@ -102,6 +131,17 @@ export function ChangedPages({ changes }: { changes: CrawlChanges }) {
         })}
       </div>
 
+      {crowd.length > 0 && !all && kinds.length === 0 && !rule && !search && (
+        <p className="mb-4 text-[13px] text-[var(--color-text-secondary)]">
+          {crowd.map((kind) => `${count(pages.kinds[kind])} ${kind === 'new' ? 'new URLs' : 'URLs not crawled this time'}`).join(' and ')}{' '}
+          {leftOut.length > 0 ? 'are left out of this list' : 'are in this list'}
+          {pageLimits && `: the page limit went from ${pageLimits.previous} to ${pageLimits.current}, so most of them say how far the crawl went, not what changed on the site`}.{' '}
+          <button type="button" className="underline underline-offset-[3px]" onClick={() => set({ urls: leftOut.length > 0 ? 'all' : null })}>
+            {leftOut.length > 0 ? 'List them too' : 'Leave them out'}
+          </button>
+        </p>
+      )}
+
       {listed.error ? (
         <p role="alert" className="text-[13px]" style={{ color: 'var(--color-fail)' }}>
           The pages could not be read: {listed.error}{' '}
@@ -114,7 +154,7 @@ export function ChangedPages({ changes }: { changes: CrawlChanges }) {
           {listed.loading ? 'Reading the pages…' : kinds.length > 0 || rule || search ? 'No page matches these filters.' : 'No page changed between these two audits.'}
         </p>
       ) : (
-        <div className="overflow-x-auto" aria-busy={listed.loading}>
+        <div id="changed-pages-table" className="table-sticky" aria-busy={listed.loading}>
           <table className="tbl text-[13px] min-w-[720px]">
             <thead>
               <tr>
@@ -126,32 +166,30 @@ export function ChangedPages({ changes }: { changes: CrawlChanges }) {
             </thead>
             <tbody>
               {rows.map((page) => (
-                <PageRow key={page.url} page={page} href={pageViewHref(currentAuditId, previousAuditId, page.url)} />
+                <PageRow key={page.url} page={page} href={pageViewHref(currentAuditId, previousAuditId, page.url)} rule={rule ? { id: rule, name: ruleName } : undefined} />
               ))}
             </tbody>
           </table>
         </div>
       )}
 
-      {total > PER_PAGE && (
-        <div className="flex items-center gap-2 mt-3 text-[13px]">
-          <span className="figure text-[var(--color-text-muted)] mr-auto">
-            {count(offset + 1)}–{count(offset + rows.length)} of {count(total)}
-          </span>
-          <button type="button" className="btn" disabled={offset === 0} onClick={() => set({ from: String(Math.max(0, offset - PER_PAGE)) })}>
-            Previous
-          </button>
-          <button type="button" className="btn" disabled={offset + rows.length >= total} onClick={() => set({ from: String(offset + PER_PAGE) })}>
-            Next
-          </button>
-        </div>
-      )}
+      <Pager offset={offset} shown={rows.length} total={total} size={PER_PAGE} top={CHANGED_PAGES} onMove={(to) => set({ from: String(to) })} />
     </Section>
   );
 }
 
+/** Only a fix is green, and only what got worse red */
+const ISSUE_COLORS: Partial<Record<IssueChange, string>> = {
+  resolved: 'var(--color-pass)',
+  appeared: 'var(--color-fail)',
+  'new-page': 'var(--color-fail)',
+  'broken-page': 'var(--color-fail)',
+  worse: 'var(--color-fail)',
+};
+
 /** One changed page. Its issues are counted here and named on its own view. */
-export function PageRow({ page, href }: { page: PageChange; href: string }) {
+export function PageRow({ page, href, rule }: { page: PageChange; href: string; /** The check the list is filtered by: the row says what became of it here */ rule?: { id: string; name: string } }) {
+  const issue = rule && page.issues.find(({ ruleId }) => ruleId === rule.id);
   const place = pagePlace(page);
   const of = (...changes: string[]) => page.issues.filter((issue) => changes.includes(issue.change)).length;
   const appeared = of('appeared');
@@ -167,6 +205,14 @@ export function PageRow({ page, href }: { page: PageChange; href: string }) {
       </td>
       <td className="[overflow-wrap:anywhere]">
         <ul className="space-y-1">
+          {rule && (
+            <li>
+              <span className="text-[var(--color-text-muted)]">{rule.name}: </span>
+              <span className="font-medium" style={issue && ISSUE_COLORS[issue.change] ? { color: ISSUE_COLORS[issue.change] } : undefined}>
+                {ISSUE_CHANGES.find(({ change }) => change === (issue?.change ?? 'stayed'))?.label}
+              </span>
+            </li>
+          )}
           {place && (
             <li style={place.broke ? { color: 'var(--color-fail)' } : { color: 'var(--color-text-secondary)' }}>
               {place.text}
@@ -188,7 +234,7 @@ export function PageRow({ page, href }: { page: PageChange; href: string }) {
               </span>
             </li>
           ))}
-          {nothing && (
+          {nothing && !rule && (
             <li className="text-[var(--color-text-muted)]">
               {page.kinds.length === 0 ? 'Nothing' : 'Only its issues'}
             </li>

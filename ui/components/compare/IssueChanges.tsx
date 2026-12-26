@@ -1,34 +1,39 @@
 /**
- * Every rule whose issue came, went or changed, counted page by page. Only
+ * Every rule whose issue came, went or changed, counted page by page; one leads to its pages in the
+ * list below. Only
  * "Resolved" is green: a page that is gone, was not crawled or was not measured
  * has fixed nothing.
  */
 
-import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
+import { STAY, jumpTo } from '../../lib/navigation.js';
+import { useEntryState } from '../../lib/useEntryState.js';
 import { issueCarried, issueMoved } from '../../../src/storage/audits-db/crawl-diff-model.js';
 import type { CrawlChanges } from '../../../electron/shared/ipc-types.js';
-import { Figure } from './ChangedPages.js';
+import { CHANGED_PAGES, Figure } from './ChangedPages.js';
+import { ExportRows } from './ExportRows.js';
 import { Section, count } from './words.js';
 
 const FIRST = 12;
 
 export function IssueChanges({ changes }: { changes: CrawlChanges }) {
-  const [all, setAll] = useState(false);
-  const [carriedToo, setCarriedToo] = useState(false);
+  const [all, setAll] = useEntryState('issues-all', false);
+  const [carriedToo, setCarriedToo] = useEntryState('issues-carried', false);
+  const picked = useSearchParams()[0].get('rule');
   const carried = changes.issues.filter(issueCarried);
   const moved = changes.issues.filter((rule) => issueMoved(rule) || (carriedToo && issueCarried(rule)));
   const rows = all ? moved : moved.slice(0, FIRST);
 
   return (
     <Section
+      id="issue-changes"
       title="Issues, page by page"
       note="Pages each check warns or fails on. Resolved means the page was crawled again and now passes. A page that is gone, was not crawled or was not measured this time counts as neither better nor worse."
     >
       {rows.length === 0 ? (
         <p className="text-[13px] text-[var(--color-text-muted)]">No issue came or went on a page of both audits.</p>
       ) : (
-        <div className="overflow-x-auto">
+        <div className="table-sticky">
           <table className="tbl text-[13px] min-w-[860px]">
             <thead>
               <tr>
@@ -43,9 +48,19 @@ export function IssueChanges({ changes }: { changes: CrawlChanges }) {
             </thead>
             <tbody>
               {rows.map((rule) => (
-                <tr key={rule.ruleId} className="row-link hover:bg-[var(--color-bg-hover)]">
+                <tr key={rule.ruleId} className={`row-link hover:bg-[var(--color-bg-hover)] ${rule.ruleId === picked ? 'bg-[var(--color-bg-hover)]' : ''}`}>
                   <td>
-                    <Link to={{ search: `?rule=${encodeURIComponent(rule.ruleId)}&all=1` }} preventScrollReset className="row-link-target underline-offset-[3px] hover:underline" title="Show the pages">
+                    <Link
+                      to={{ search: `?rule=${encodeURIComponent(rule.ruleId)}&all=1` }}
+                      state={STAY}
+                      onClick={(event) => {
+                        // The pages are in the list below: go to it, or a click here looks like nothing happened
+                        if (!event.metaKey && !event.ctrlKey && !event.shiftKey) jumpTo(CHANGED_PAGES);
+                      }}
+                      aria-current={rule.ruleId === picked || undefined}
+                      className={`row-link-target underline-offset-[3px] hover:underline ${rule.ruleId === picked ? 'font-semibold' : ''}`}
+                      title="Show these pages in the list below"
+                    >
                       {rule.ruleName}
                     </Link>
                     <span className="block font-mono text-xs text-[var(--color-text-muted)]">
@@ -73,6 +88,7 @@ export function IssueChanges({ changes }: { changes: CrawlChanges }) {
         </div>
       )}
       <div className="flex flex-wrap gap-2 mt-3">
+        {moved.length + carried.length > 0 && <ExportRows changes={changes} rows="issues" label="Export every issue that changed" />}
         {moved.length > FIRST && (
           <button type="button" className="btn" onClick={() => setAll(!all)}>
             {all ? 'Show fewer' : `Show ${count(moved.length - FIRST)} more`}

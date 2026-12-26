@@ -43,9 +43,9 @@ export function pagePlace(page: { presence: Presence; kinds: readonly ChangeKind
 export const pageViewHref = (auditId: string, previousAuditId: string, url: string): string =>
   `/compare/${auditId}/${previousAuditId}/page?url=${encodeURIComponent(url)}`;
 
-export function Section({ title, note, children }: { title: ReactNode; note?: ReactNode; children: ReactNode }) {
+export function Section({ id, title, note, children }: { /** Where a jump on the page lands */ id?: string; title: ReactNode; note?: ReactNode; children: ReactNode }) {
   return (
-    <section className="border-t border-[var(--color-border)] pt-6 mt-10">
+    <section id={id} className="border-t border-[var(--color-border)] pt-6 mt-10">
       <h2 className="text-xl leading-7 font-semibold tracking-[-0.01em]">{title}</h2>
       {note && <p className="mt-1 text-[13px] text-[var(--color-text-secondary)] max-w-[80ch]">{note}</p>}
       <div className="mt-4">{children}</div>

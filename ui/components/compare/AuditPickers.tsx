@@ -11,7 +11,8 @@ import { count } from './words.js';
 export function AuditPickers({ current, previous }: { current: AuditSummaryDto; previous: AuditSummaryDto }) {
   const navigate = useNavigate();
   const audits = useAsync(() => getReads().listAudits({ domain: current.domain, status: 'all', limit: 200 }), [current.domain]);
-  const go = (after: string, before: string) => navigate(`/compare/${after}/${before}`);
+  // Another pair is the same screen shown differently: Back still leads to the audit it was opened from
+  const go = (after: string, before: string) => navigate(`/compare/${after}/${before}`, { replace: true });
 
   const picker = (side: 'Before' | 'After', chosen: AuditSummaryDto, other: AuditSummaryDto, pick: (id: string) => void) => (
     <Menu

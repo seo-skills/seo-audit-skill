@@ -6,7 +6,7 @@ import { getReads } from '../lib/api-client.js';
 import { useAsync } from '../lib/hooks.js';
 import { safeHref } from '../lib/format.js';
 import { pageHref } from '../lib/page-links.js';
-import { PageError } from '../components/PageError.js';
+import { PageError, readFailure } from '../components/PageError.js';
 import { Status, type StatusKind } from '../components/Status.js';
 import { BackLink } from '../components/BackLink.js';
 import { PageDiffView } from '../components/page/PageDiffView.js';
@@ -20,9 +20,18 @@ export function ComparedPagePage() {
   const url = params.get('url') ?? '';
   const page = useAsync(() => getReads().comparePage(id, against, url), [id, against, url]);
 
-  if (page.serverGone) return <PageError kind="server-gone" onRetry={page.reload} />;
-  if (page.stale) return <PageError kind="stale-session" />;
-  if (page.error) return <PageError kind="not-found" message={page.error} />;
+  const failure = readFailure(page);
+  if (failure) {
+    return (
+      <PageError
+        kind={failure}
+        {...(failure === 'read-failed' && { title: 'Could not compare this page' })}
+        {...((failure === 'read-failed' || failure === 'not-found') && { message: page.error ?? undefined })}
+        onRetry={page.reload}
+        links={[{ to: `/compare/${id}/${against}`, label: 'All changes' }]}
+      />
+    );
+  }
   if (page.loading && !page.data) return <p className="max-w-[var(--content-max-width)] mx-auto p-6 text-sm text-[var(--color-text-muted)]">Comparing…</p>;
   if (!page.data) return <PageError kind="not-found" message={`Neither audit has the page ${url}.`} />;
 
@@ -97,7 +106,7 @@ export function PageComparisonView({ page, content, audits }: { page: PageCompar
         ) : (
           <>
             {changed.length > 0 && (
-              <div className="overflow-x-auto">
+              <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="What changed on the page">
                 <table className="tbl text-[13px] min-w-[640px]">
                   <thead>
                     <tr>
@@ -151,7 +160,7 @@ export function PageComparisonView({ page, content, audits }: { page: PageCompar
       {page.metrics.length > 0 && (
         <Section title="Numbers" note="A number that did not move further than it does by itself between two loads is muted, and does not make the page changed.">
           {numbers.length > 0 && (
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Numbers, before and after">
               <table className="tbl text-[13px] min-w-[640px]">
                 <thead>
                   <tr>

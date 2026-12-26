@@ -6,25 +6,29 @@
  * pages changed, how, and what became of each issue on them.
  */
 
-import { Link, useParams } from 'react-router-dom';
+import { useState, type ReactNode } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { getReads } from '../lib/api-client.js';
 import { useAsync, type AsyncState } from '../lib/hooks.js';
-import { PageError } from '../components/PageError.js';
+import { STAY, jumpTo } from '../lib/navigation.js';
+import { rerunHref } from '../lib/audit-state.js';
+import { BackLink } from '../components/BackLink.js';
+import { PageError, readFailure } from '../components/PageError.js';
 import { ScoringModelNote } from '../components/ScoringModelNote.js';
 import { getScoreColor } from '../lib/format.js';
 import { Status } from '../components/Status.js';
 import { AuditPickers } from '../components/compare/AuditPickers.js';
-import { ChangedPages } from '../components/compare/ChangedPages.js';
+import { CHANGED_PAGES, ChangedPages } from '../components/compare/ChangedPages.js';
 import { IssueChanges } from '../components/compare/IssueChanges.js';
 import { SiteFiles } from '../components/compare/SiteFiles.js';
-import { Section } from '../components/compare/words.js';
+import { Section, count } from '../components/compare/words.js';
 import type { CrawlChanges, RuleChange, StoredComparison } from '../../electron/shared/ipc-types.js';
 
 export function ComparePage() {
   const { id = '', against } = useParams();
   const reads = getReads();
   const comparison = useAsync(() => reads.compare(id, against), [id, against]);
-  return <ComparisonView comparison={comparison} against={against} />;
+  return <ComparisonView comparison={comparison} auditId={id} against={against} />;
 }
 
 /**
@@ -33,16 +37,36 @@ export function ComparePage() {
  */
 export function ComparisonView({
   comparison,
+  auditId,
   against,
 }: {
   comparison: AsyncState<StoredComparison | null>;
+  /** The later audit, for the way back when there is no comparison to read it from */
+  auditId?: string;
   against?: string;
 }) {
-  if (comparison.serverGone) return <PageError kind="server-gone" onRetry={comparison.reload} />;
-  if (comparison.stale) return <PageError kind="stale-session" />;
-  if (comparison.error) {
-    if (comparison.error.includes('previous')) return <NothingToCompare />;
-    return <PageError kind="not-found" message={comparison.error} />;
+  const back = auditId ? [{ to: `/audits/${auditId}`, label: 'Back to the audit' }] : [];
+  const failure = readFailure(comparison);
+  if (failure && comparison.error?.includes('previous')) return <NothingToCompare auditId={auditId} />;
+  if (failure === 'read-failed') {
+    return (
+      <PageError
+        kind="read-failed"
+        title="Could not compare these audits"
+        message={`Both audits are still stored; reading them failed (${comparison.error}). Retrying often works.`}
+        onRetry={comparison.reload}
+        links={back}
+      />
+    );
+  }
+  if (failure) {
+    return (
+      <PageError
+        kind={failure}
+        {...(failure === 'not-found' && { title: 'There is no such audit to compare', message: comparison.error ?? undefined })}
+        onRetry={failure === 'server-gone' ? comparison.reload : undefined}
+      />
+    );
   }
   if (!comparison.data) {
     if (comparison.loading) {
@@ -55,8 +79,8 @@ export function ComparisonView({
     // The read answered, and with no comparison: that is an answer, not a
     // read still on its way. With no audit named to compare against, the site
     // has no earlier audit.
-    if (against === undefined) return <NothingToCompare />;
-    return <PageError kind="not-found" message="Choose a stored audit of the same domain to compare against." />;
+    if (against === undefined) return <NothingToCompare auditId={auditId} />;
+    return <PageError kind="not-found" title="These two cannot be compared" message="Choose a stored audit of the same domain to compare against." links={back} />;
   }
 
   const { current, previous, scoreDelta, categoryDeltas, engineChanged, scoringModelChanged, comparable, notices, rules } = comparison.data;
@@ -68,14 +92,15 @@ export function ComparisonView({
 
   return (
     <div className="max-w-[var(--content-max-width)] mx-auto px-4 md:px-6 py-4">
-      <nav className="text-[13px] text-[var(--color-text-muted)]">
-        <Link to={`/audits/${current.auditId}`} className="hover:text-[var(--color-text)]">
-          ← back to the audit
-        </Link>
-      </nav>
+      <div className="flex flex-wrap items-center gap-2">
+        <nav className="mr-auto text-[13px] text-[var(--color-text-muted)]">
+          <BackLink to={`/audits/${current.auditId}`}>the audit</BackLink>
+        </nav>
+        <RunAgain auditId={current.auditId} startUrl={current.startUrl} />
+      </div>
 
       <header className="mt-4">
-        <h1 className="text-xl leading-7 font-semibold">{current.domain}</h1>
+        <h1 data-title={`Compare ${current.domain}`} className="text-xl leading-7 font-semibold">{current.domain}</h1>
         <div className="mt-3">
           <AuditPickers current={current} previous={previous} />
         </div>
@@ -135,84 +160,157 @@ export function ComparisonView({
         )}
       </header>
 
-      <PageChanges auditId={current.auditId} previousAuditId={previous.auditId} />
-
-      {moved.length > 0 && (
-        <Section title="Categories that moved">
-          <table className="tbl text-[13px] max-w-[640px]">
-            <thead>
-              <tr>
-                <th scope="col">Category</th>
-                <th scope="col" className="num">Before</th>
-                <th scope="col" className="num">After</th>
-                <th scope="col" className="num">Change</th>
-              </tr>
-            </thead>
-            <tbody>
-              {moved
-                .slice()
-                .sort((a, b) => a.delta - b.delta)
-                .map((delta) => (
-                  <tr key={delta.categoryId}>
-                    <td>{delta.categoryName}</td>
-                    <td className="num figure">{delta.previousScore}</td>
-                    <td className="num figure">{delta.currentScore}</td>
-                    <td className="num figure">
-                      <Delta value={delta.delta} muted={scoringModelChanged || !comparable} />
-                    </td>
-                  </tr>
-                ))}
-            </tbody>
-          </table>
+      {/* What got worse first, then the pages it is on */}
+      <PageChanges
+        auditId={current.auditId}
+        previousAuditId={previous.auditId}
+        pageLimits={runDifferences.find(({ option }) => option === 'page limit')}
+      >
+        <Section title="Checks that changed" note="Each check by its worst result on the site. A check that still fails somewhere is not listed, however many pages moved: those are counted above.">
+          <div className="space-y-6">
+            <RuleChangeList title="Regressed" tone="fail" changes={rules.regressed} />
+            <RuleChangeList title="Improved" tone="pass" changes={fixed} earlier />
+            <RuleChangeList
+              title="Not seen this time, not fixed"
+              tone="muted"
+              changes={unseen}
+              earlier
+              note="The pages that had these are gone, were not crawled or were not measured this time."
+            />
+            <RuleChangeList title="New in this audit" tone="muted" changes={rules.added} />
+            <RuleChangeList title="No longer measured" tone="muted" changes={rules.removed} note="Neither fixed nor worse." />
+            {rules.regressed.length === 0 && rules.improved.length === 0 && rules.added.length === 0 && rules.removed.length === 0 && (
+              <p className="text-[13px] text-[var(--color-text-muted)]">No rule changed status between these two audits.</p>
+            )}
+          </div>
         </Section>
-      )}
 
-      <Section title="Checks that changed" note="Each check by its worst result on the site. A check that still fails somewhere is not listed, however many pages moved: those are counted above.">
-        <div className="space-y-6">
-          <RuleChangeList title="Regressed" tone="fail" changes={rules.regressed} />
-          <RuleChangeList title="Improved" tone="pass" changes={fixed} earlier />
-          <RuleChangeList
-            title="Not seen this time, not fixed"
-            tone="muted"
-            changes={unseen}
-            earlier
-            note="The pages that had these are gone, were not crawled or were not measured this time."
-          />
-          <RuleChangeList title="New in this audit" tone="muted" changes={rules.added} />
-          <RuleChangeList title="No longer measured" tone="muted" changes={rules.removed} note="Neither fixed nor worse." />
-          {rules.regressed.length === 0 && rules.improved.length === 0 && rules.added.length === 0 && rules.removed.length === 0 && (
-            <p className="text-[13px] text-[var(--color-text-muted)]">No rule changed status between these two audits.</p>
-          )}
-        </div>
-      </Section>
+        {moved.length > 0 && (
+          <Section title="Categories that moved">
+            <table className="tbl text-[13px] max-w-[640px]" aria-label="Categories that moved">
+              <thead>
+                <tr>
+                  <th scope="col">Category</th>
+                  <th scope="col" className="num">Before</th>
+                  <th scope="col" className="num">After</th>
+                  <th scope="col" className="num">Change</th>
+                </tr>
+              </thead>
+              <tbody>
+                {moved
+                  .slice()
+                  .sort((a, b) => a.delta - b.delta)
+                  .map((delta) => (
+                    <tr key={delta.categoryId}>
+                      <td>{delta.categoryName}</td>
+                      <td className="num figure">{delta.previousScore}</td>
+                      <td className="num figure">{delta.currentScore}</td>
+                      <td className="num figure">
+                        <Delta value={delta.delta} muted={scoringModelChanged || !comparable} />
+                      </td>
+                    </tr>
+                  ))}
+              </tbody>
+            </table>
+          </Section>
+        )}
+      </PageChanges>
     </div>
   );
 }
 
-/** The page-level half, read by itself: it is the larger read, and the scores need not wait for it */
-function PageChanges({ auditId, previousAuditId }: { auditId: string; previousAuditId: string }) {
+/**
+ * The page-level half, read by itself: it is the larger read, and the scores
+ * need not wait for it. `children` is what the first read already has, shown
+ * between the issues and the pages they are on.
+ */
+function PageChanges({ auditId, previousAuditId, pageLimits, children }: { auditId: string; previousAuditId: string; pageLimits?: PageLimits; children: ReactNode }) {
   const changes = useAsync(() => getReads().compareChanges(auditId, previousAuditId), [auditId, previousAuditId]);
-  if (changes.error) {
+  if (changes.data) {
     return (
-      <p role="alert" className="mt-10 text-[13px]" style={{ color: 'var(--color-fail)' }}>
-        The page changes could not be read: {changes.error}{' '}
-        <button type="button" className="underline underline-offset-[3px]" onClick={changes.reload}>
-          Try again
-        </button>
-      </p>
+      <PageChangesView changes={changes.data} pageLimits={pageLimits}>
+        {children}
+      </PageChangesView>
     );
   }
-  if (!changes.data) return <p className="mt-10 text-[13px] text-[var(--color-text-muted)]">Comparing the pages…</p>;
-  return <PageChangesView changes={changes.data} />;
-}
-
-export function PageChangesView({ changes }: { changes: CrawlChanges }) {
   return (
     <>
-      <ChangedPages changes={changes} />
+      {changes.error ? (
+        <p role="alert" className="mt-10 text-[13px]" style={{ color: 'var(--color-fail)' }}>
+          The page changes could not be read: {changes.error}{' '}
+          <button type="button" className="underline underline-offset-[3px]" onClick={changes.reload}>
+            Try again
+          </button>
+        </p>
+      ) : (
+        <p className="mt-10 text-[13px] text-[var(--color-text-muted)]">Comparing the pages…</p>
+      )}
+      {children}
+    </>
+  );
+}
+
+type PageLimits = { previous: string; current: string };
+
+export function PageChangesView({ changes, pageLimits, children }: { changes: CrawlChanges; pageLimits?: PageLimits; children?: ReactNode }) {
+  return (
+    <>
+      <ChangeCounts changes={changes} />
       <IssueChanges changes={changes} />
+      {children}
+      <ChangedPages changes={changes} pageLimits={pageLimits} />
       {changes.pageFacts && <SiteFiles site={changes.site} />}
     </>
+  );
+}
+
+/** What there is to read below, in one line; each number leads to its pages */
+function ChangeCounts({ changes: { pages } }: { changes: CrawlChanges }) {
+  const { kinds } = pages;
+  const lines = [
+    { kind: 'issues-appeared', words: ['page with an issue that appeared', 'pages with an issue that appeared'] },
+    { kind: 'issues-resolved', words: ['page with an issue resolved', 'pages with an issue resolved'] },
+    { kind: 'gone', words: ['URL that is no longer a page', 'URLs that are no longer pages'] },
+    { kind: 'new', words: ['new URL', 'new URLs'] },
+    { kind: 'not-seen', words: ['URL not crawled this time', 'URLs not crawled this time'] },
+  ] as const;
+  const shown = lines.filter(({ kind }) => kinds[kind] > 0);
+  if (shown.length === 0) return null;
+  return (
+    <ul className="mt-5 flex flex-wrap gap-x-5 gap-y-1 text-[13px]" aria-label="What changed, in numbers">
+      {shown.map(({ kind, words }) => (
+        <li key={kind}>
+          <Link to={{ search: `?kind=${kind}` }} state={STAY} onClick={(event) => !event.metaKey && !event.ctrlKey && !event.shiftKey && jumpTo(CHANGED_PAGES)} className="underline-offset-[3px] hover:underline">
+            <span className="figure font-medium">{count(kinds[kind])}</span>{' '}
+            <span className="text-[var(--color-text-secondary)]">{words[kinds[kind] === 1 ? 0 : 1]}</span>
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Runs the later audit again with its own settings, which are on the audit and not in the comparison */
+function RunAgain({ auditId, startUrl }: { auditId: string; startUrl?: string }) {
+  const navigate = useNavigate();
+  const [busy, setBusy] = useState(false);
+  const go = async () => {
+    setBusy(true);
+    try {
+      const detail = await getReads().getAuditDetail(auditId);
+      if (detail) {
+        const { audit, result } = detail;
+        return void navigate(rerunHref(audit.startUrl, result.run ? result : { ...result, ...(audit.run && { run: audit.run }) }));
+      }
+    } catch {
+      // The form opens with the address alone; the reader sees what it is set to
+    }
+    void navigate(startUrl ? `/run?url=${encodeURIComponent(startUrl)}` : '/run');
+  };
+  return (
+    <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void go()}>
+      Run again
+    </button>
   );
 }
 
@@ -220,12 +318,14 @@ export function PageChangesView({ changes }: { changes: CrawlChanges }) {
  * The first audit of a site has nothing to compare against. That is not a
  * failure, so it does not get a failure's heading.
  */
-function NothingToCompare() {
+function NothingToCompare({ auditId }: { auditId?: string }) {
   return (
     <PageError
       kind="not-found"
       title="Nothing to compare yet"
       message="No audit of this site was stored before this one. Run it again after a change, then compare the new audit with it."
+      links={auditId ? [{ to: `/audits/${auditId}`, label: 'Back to the audit' }] : []}
+      actions={auditId ? <RunAgain auditId={auditId} /> : undefined}
     />
   );
 }

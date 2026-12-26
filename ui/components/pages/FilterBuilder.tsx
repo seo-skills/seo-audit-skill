@@ -15,6 +15,7 @@ import {
 import type { PagesOverviewDto } from '../../../electron/shared/ipc-types.js';
 import { Popover } from '../Popover.js';
 
+const isStatus = (name: string) => name === 'status' || name === 'final_status';
 const RULE_NAMES = Object.keys(RULE_FILTERS) as Array<keyof typeof RULE_FILTERS>;
 const COUNT = { issue: (r: Rule) => r.fail + r.warn, fail: (r: Rule) => r.fail, warn: (r: Rule) => r.warn, not_measured: (r: Rule) => r.notMeasured };
 type Rule = PagesOverviewDto['rules'][number];
@@ -49,7 +50,8 @@ export function FilterForm({ rules, fields, onAdd }: { rules: readonly Rule[]; f
     const nextField = pageField(next);
     setName(next);
     setProblem(null);
-    setOp(nextField ? operatorsOf(nextField)[0]! : '=');
+    // A status code is matched, not measured: "4xx" goes with "is"
+    setOp(nextField && !isStatus(next) ? operatorsOf(nextField)[0]! : '=');
     setValue(nextField?.type === 'yesno' ? 'yes' : (nextField?.choices?.[0]?.value ?? ''));
   };
   const submit = (event: FormEvent) => {
@@ -124,7 +126,7 @@ export function FilterForm({ rules, fields, onAdd }: { rules: readonly Rule[]; f
             className="field min-w-0 flex-1"
             aria-label="Value"
             inputMode={field?.type === 'number' ? 'decimal' : undefined}
-            placeholder={name === 'status' || name === 'final_status' ? '404 or 4xx,5xx' : field?.unit === 'ms' ? 'ms' : field?.unit === 'bytes' ? 'bytes' : ''}
+            placeholder={isStatus(name) ? (op === '=' || op === '!=' ? '404 or 4xx,5xx' : '400') : field?.unit === 'ms' ? 'ms' : field?.unit === 'bytes' ? 'bytes' : ''}
             value={value}
             onChange={(event) => setValue(event.target.value)}
           />

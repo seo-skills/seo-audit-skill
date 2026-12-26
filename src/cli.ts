@@ -306,6 +306,7 @@ program
   .option('--html', 'Compare the HTML source instead of the visible text', false)
   .option('--raw', 'Also show what a new build or request changes by itself: hashes, nonces, build ids, timestamps', false)
   .option('--rendered', 'Compare the browser-rendered DOM (audits with --render)', false)
+  .option('--rich', 'Mark headings, lists, links and image texts, and show links and heading levels that changed under the same words', false)
   .option('--context <n>', 'Unchanged lines around each change', (v) => parseIntValue(v, 'context', 0, 100000), 3)
   .option('-j, --json', 'Output the side-by-side diff as JSON', false)
   .action(runDiff);

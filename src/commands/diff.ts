@@ -1,5 +1,5 @@
 import chalk from 'chalk';
-import { diffStoredPages, listPageVersions, type DiffCell, type DiffRow, type PageDiff, type PageDocument, type StoredPageDiff } from '../diff/index.js';
+import { diffStoredPages, listPageVersions, type DiffCell, type DiffRow, type DiffSpan, type PageDiff, type PageDocument, type StoredPageDiff } from '../diff/index.js';
 import { getAuditsDatabase, closeAuditsDatabase } from '../storage/index.js';
 import { emitCommandError } from './machine-error.js';
 
@@ -8,6 +8,8 @@ export interface DiffOptions {
   html: boolean;
   /** Show what a build or a request changes too */
   raw: boolean;
+  /** Mark headings, lists, links and images, and show changed link targets and heading levels. Default false. */
+  rich?: boolean;
   /** Compare the browser-rendered DOM */
   rendered: boolean;
   json: boolean;
@@ -49,6 +51,7 @@ export async function runDiff(url: string, before: string | undefined, after: st
       document,
       view: options.html ? 'html' : 'text',
       raw: options.raw,
+      rich: options.rich === true,
       context: options.context,
       maxRows: 0,
     })!;
@@ -89,16 +92,36 @@ function render(result: StoredPageDiff, diff: PageDiff): string {
     const kinds = Object.entries(noise.kinds).map(([kind, count]) => `${kind} ${count}`);
     lines.push(chalk.dim(`${noise.hidden} ${noise.hidden === 1 ? 'line differs' : 'lines differ'} only by what a build or a request changes (${kinds.join(', ')}); --raw shows ${noise.hidden === 1 ? 'it' : 'them'}.`));
   }
+  if (diff.notShown > 0) {
+    lines.push(chalk.dim(`${diff.notShown} ${diff.notShown === 1 ? 'block has' : 'blocks have'} the same words but another link target or heading level; --rich shows ${diff.notShown === 1 ? 'it' : 'them'}.`));
+  }
   if (diff.notice) lines.push(chalk.yellow(diff.notice));
   return lines.join('\n');
 }
 
+/** With `--rich`: the mark a block carries in Markdown, and its place in a list */
+function blockMark({ tag, block }: DiffCell): string {
+  if (!block) return tag ? `${tag}: ` : '';
+  const { kind, level, list } = block;
+  const indent = list ? '  '.repeat(list.depth - 1) + (list.first ? (list.number !== undefined ? `${list.number}. ` : '- ') : '  ') : '';
+  const own = kind === 'heading' ? `${'#'.repeat(level!)} ` : kind === 'quote' ? '> ' : kind === 'image' ? '[image] ' : kind === 'table-cell' ? '| ' : '';
+  return indent + own;
+}
+
 function renderRow(row: DiffRow): string[] {
   const line = (sign: string, cell: DiffCell, paint: (text: string) => string) => {
-    const label = `${sign}${String(cell.line).padStart(5)}  ${cell.tag ? `${cell.tag}: ` : ''}`;
-    const text = cell.parts
-      ? cell.parts.map((part) => (part.changed ? paint(chalk.underline(printable(part.text))) : paint(printable(part.text)))).join('')
-      : paint(printable(cell.text));
+    const label = `${sign}${String(cell.line).padStart(5)}  ${blockMark(cell)}`;
+    const runs: DiffSpan[] = cell.spans ?? cell.parts?.map(({ text, changed }) => ({ text, ...(changed && { changed }) })) ?? [{ text: cell.text }];
+    const text = runs
+      .map((run, i) => {
+        const words = paint(run.changed ? chalk.underline(printable(run.text)) : printable(run.text));
+        // Unchanged rows stay short: a target is named where something changed, once, at the link's end
+        const next = runs[i + 1];
+        if (row.type === 'same' || run.href === undefined || (next?.href === run.href && next.hrefChanged === run.hrefChanged)) return words;
+        const target = printable(run.href);
+        return words + paint(` <${run.hrefChanged ? chalk.underline(target) : target}>`);
+      })
+      .join('');
     return paint(label) + text;
   };
   if (row.type === 'same') return [line(' ', row.after!, chalk.dim)];

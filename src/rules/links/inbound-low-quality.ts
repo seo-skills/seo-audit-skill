@@ -1,5 +1,6 @@
 import type { AuditContext, SiteContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
+import { noPageHere } from '../../site/groups.js';
 import { getInboundEdges, NEEDS_SITE_GRAPH_MESSAGE } from './inbound.js';
 
 function isCanonicalizedAway(site: SiteContext, from: string): boolean {
@@ -20,6 +21,9 @@ export const inboundLowQualityRule = defineRule({
     if (edges === null) {
       return notMeasured('links-inbound-low-quality', NEEDS_SITE_GRAPH_MESSAGE, undefined, 'needs-crawl');
     }
+
+    const missing = noPageHere(context.site!, context.url);
+    if (missing !== undefined) return notMeasured('links-inbound-low-quality', `Not judged: ${missing}`, undefined, 'not-compared');
 
     if (edges.length === 0) {
       return pass(

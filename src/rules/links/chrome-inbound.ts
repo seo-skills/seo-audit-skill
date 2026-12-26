@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
+import { noPageHere } from '../../site/groups.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { isHomepageUrl } from '../content/page-kind.js';
 import { getInboundEdges, NEEDS_SITE_GRAPH_MESSAGE } from './inbound.js';
@@ -22,6 +23,9 @@ export const chromeInboundRule = defineRule({
     if (!edges) {
       return notMeasured('links-chrome-inbound', NEEDS_SITE_GRAPH_MESSAGE, undefined, 'needs-crawl');
     }
+
+    const missing = noPageHere(context.site!, context.url);
+    if (missing !== undefined) return notMeasured('links-chrome-inbound', `Not judged: ${missing}`, undefined, 'not-compared');
 
     // The logo and the language menu are where a homepage is linked from
     if (isHomepageUrl(finalUrlOf(context))) {

@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
+import { noPageHere } from '../../site/groups.js';
 import { addressesOf, landingKey, redirectsTo } from '../../site/redirect-aliases.js';
 
 /**
@@ -36,6 +37,9 @@ export const orphanPagesRule = defineRule({
         'Inbound link counting needs the site-wide link graph - run with --crawl to build it', undefined, 'needs-crawl'
       );
     }
+
+    const missing = noPageHere(site, context.url);
+    if (missing !== undefined) return notMeasured('links-orphan-pages', `Not judged: ${missing}`, undefined, 'not-compared');
 
     const url = site.normalize(context.url);
     const own = landingKey(site, url);

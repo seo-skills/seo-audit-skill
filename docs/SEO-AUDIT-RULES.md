@@ -480,7 +480,7 @@ Analyzes internal and external links, anchor text, broken links, and link qualit
 - **Fix:** Decide whether internal links to this page should be nofollowed and apply it consistently
 
 #### links-orphan-pages / links-weak-inbound
-- **What they check:** How many pages link to this one. A link to a URL that redirects here counts, since it leads here. A URL that only redirects is not judged and is not another linking page: its record repeats the links of the page it leads to. `links-redirect-chains` reports the links that go through a redirect. Crawl mode only
+- **What they check:** How many pages link to this one. A link to a URL that redirects here counts, since it leads here. A URL that only redirects is not judged and is not another linking page: its record repeats the links of the page it leads to. `links-redirect-chains` reports the links that go through a redirect. Nor is a URL that answers 4xx or 5xx judged, by these or by the other inbound-link and depth rules: `links-broken-internal` names the links to it. Crawl mode only
 - **Fix:** Link to the page from relevant pages, by its final URL
 
 #### links-inbound-low-quality

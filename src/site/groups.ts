@@ -45,6 +45,22 @@ export function pageStatus(info: Pick<SitePageInfo, 'statusCode'> & { rateLimite
 }
 
 /**
+ * Why there is no page here to improve: the URL answered with an error, or the
+ * crawl never learned what it answers. `undefined` for a page, and for a URL
+ * the crawl has no record of.
+ *
+ * A check that asks for more links to a page, or for a better title than its
+ * neighbours', asks nobody for a 404: what is wrong there is the links that
+ * lead to it, which `links-broken-internal` names.
+ */
+export function noPageHere(site: SiteContext, url: string): string | undefined {
+  const info = site.pages?.get(site.normalize(url));
+  if (!info || pageOutcome(info) === 'ok') return undefined;
+  const status = pageStatus(info);
+  return status === null ? 'the page could not be fetched' : `the page returned HTTP ${status}`;
+}
+
+/**
  * Whether a page takes part in duplicate comparisons, and why not.
  *
  * Mirrors what a search engine would index: a page that returned 200, is not

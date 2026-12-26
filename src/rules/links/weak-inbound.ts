@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
+import { noPageHere } from '../../site/groups.js';
 import { redirectsTo } from '../../site/redirect-aliases.js';
 import { getInboundEdges, linkingPages, NEEDS_SITE_GRAPH_MESSAGE } from './inbound.js';
 
@@ -26,6 +27,9 @@ export const weakInboundRule = defineRule({
     if (!edges || !context.site) {
       return notMeasured('links-weak-inbound', NEEDS_SITE_GRAPH_MESSAGE, undefined, 'needs-crawl');
     }
+
+    const missing = noPageHere(context.site, context.url);
+    if (missing !== undefined) return notMeasured('links-weak-inbound', `Not judged: ${missing}`, undefined, 'not-compared');
 
     if (context.site.normalize(context.url) === context.site.normalize(context.site.entryUrl)) {
       return pass('links-weak-inbound', 'The crawl entry URL is not judged for a single inbound link', {

@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
+import { noPageHere } from '../../site/groups.js';
 import { annotationTargets, looksPaginated } from './site-page-utils.js';
 
 export const paginationIsolatedRule = defineRule({
@@ -16,6 +17,9 @@ export const paginationIsolatedRule = defineRule({
         'Counting incoming links needs the site-wide crawl graph - run with --crawl to build it', undefined, 'needs-crawl'
       );
     }
+
+    const missing = noPageHere(site, context.url);
+    if (missing !== undefined) return notMeasured('crawl-pagination-isolated', `Not judged: ${missing}`, undefined, 'not-compared');
 
     const url = site.normalize(context.url);
     const { paginated, label } = looksPaginated(context);

@@ -1,5 +1,6 @@
 import type { AuditContext, SiteContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
+import { pageOutcome } from '../../site/groups.js';
 import { judgeAgainstRobots, onOrigin, robotsSnapshotOf, type RobotsSnapshot } from '../../crawler/robots.js';
 import { getUserAgent } from '../../crawler/user-agent.js';
 import { describeSitemapGaps } from '../../crawler/sitemap.js';
@@ -8,6 +9,8 @@ interface OrphanAnalysis {
   reachedCount: number;
   sitemapCount: number;
   orphanUrls: string[];
+  /** Unlinked too, but the crawl got an error there: nothing to link to */
+  deadCount: number;
 }
 
 /**
@@ -41,8 +44,12 @@ function analyse(site: SiteContext, sitemapUrls: string[]): OrphanAnalysis {
       // A malformed sitemap URL is sitemap-valid's finding, not an orphan
     }
   }
-  const orphanUrls = [...listed].filter((url) => !reached.has(url));
-  const analysis = { reachedCount: reached.size, sitemapCount: listed.size, orphanUrls };
+  const unlinked = [...listed].filter((url) => !reached.has(url));
+  const orphanUrls = unlinked.filter((url) => {
+    const info = site.pages?.get(url);
+    return !info || pageOutcome(info) !== 'error';
+  });
+  const analysis = { reachedCount: reached.size, sitemapCount: listed.size, orphanUrls, deadCount: unlinked.length - orphanUrls.length };
   analyses.set(site, { sitemapUrls, analysis });
   return analysis;
 }
@@ -111,7 +118,7 @@ export const sitemapOrphanUrlsRule = defineRule({
       });
     }
 
-    const { reachedCount, sitemapCount, orphanUrls } = analyse(context.site, sitemapUrls);
+    const { reachedCount, sitemapCount, orphanUrls, deadCount } = analyse(context.site, sitemapUrls);
     // A partial sitemap can still show real orphans; it cannot show there are none
     const partial = context.sitemapComplete === false ? describeSitemapGaps(context.sitemapGaps ?? []) : '';
     const details = {
@@ -119,6 +126,7 @@ export const sitemapOrphanUrlsRule = defineRule({
       sitemapUrlCount: sitemapCount,
       orphanCount: orphanUrls.length,
       orphanUrls: orphanUrls.slice(0, 10),
+      ...(deadCount > 0 && { unlinkedErrorUrls: deadCount }),
       ...(partial && { sitemapIncomplete: partial }),
     };
 
@@ -160,6 +168,12 @@ export const sitemapOrphanUrlsRule = defineRule({
       );
     }
 
-    return pass('crawl-sitemap-orphan-urls', `All ${sitemapCount} sitemap URLs are linked from crawled pages`, details);
+    return pass(
+      'crawl-sitemap-orphan-urls',
+      deadCount > 0
+        ? `All sitemap URLs that answer are linked from crawled pages; ${deadCount} more answered an error (see crawl-sitemap-non-200)`
+        : `All ${sitemapCount} sitemap URLs are linked from crawled pages`,
+      details
+    );
   },
 });

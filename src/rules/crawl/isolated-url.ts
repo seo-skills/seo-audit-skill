@@ -1,5 +1,5 @@
 import type { AuditContext, DiscoverySource } from '../../types.js';
-import { oncePerCrawl } from '../../site/groups.js';
+import { noPageHere, oncePerCrawl } from '../../site/groups.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
 
 const SOURCE_LABELS: Record<DiscoverySource, string> = {
@@ -60,6 +60,9 @@ export const crawlIsolatedUrlRule = defineRule({
         'Checking how the URL was discovered needs the crawl\'s per-URL discovery records - run with --crawl to build them', undefined, 'needs-crawl'
       );
     }
+
+    const missing = noPageHere(site, context.url);
+    if (missing !== undefined) return notMeasured('crawl-isolated-url', `Not judged: ${missing}`, undefined, 'not-compared');
 
     const url = site.normalize(context.url);
     const sources = discovery.get(url);

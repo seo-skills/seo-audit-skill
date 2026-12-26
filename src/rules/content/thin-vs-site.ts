@@ -1,5 +1,6 @@
 import type { AuditContext, SiteContext } from '../../types.js';
 import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
+import { noPageHere } from '../../site/groups.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { landingKey, redirectsTo } from '../../site/redirect-aliases.js';
 import { countWords, extractMainContent } from './utils/text-extractor.js';
@@ -64,8 +65,8 @@ function lengthsOf(site: SiteContext, pages: NonNullable<SiteContext['pages']>):
   for (const [url, info] of pages) {
     const parent = parentOf(url);
     lengths.children.set(parent, (lengths.children.get(parent) ?? 0) + 1);
-    // The words of the page it leads to, counted there
-    if (typeof info.wordCount !== 'number' || redirectsTo(site, url) !== undefined) continue;
+    // The words of the page it leads to, counted there; an error page's are no page's length
+    if (typeof info.wordCount !== 'number' || redirectsTo(site, url) !== undefined || noPageHere(site, url) !== undefined) continue;
     const kind = info.pageKind ?? 'other';
     const section = sectionOf(landingKey(site, url));
     for (const key of section === null ? [kind] : [kind, `${kind} ${section}`]) {
@@ -112,6 +113,9 @@ export const thinVsSiteRule = defineRule({
         'Comparing length with the rest of the site needs a crawl of at least four pages', undefined, 'needs-crawl'
       );
     }
+
+    const missing = noPageHere(site, context.url);
+    if (missing !== undefined) return notMeasured('content-thin-vs-site', `Not judged: ${missing}`, undefined, 'not-compared');
 
     const page = redirectsTo(site, context.url);
     if (page !== undefined) {

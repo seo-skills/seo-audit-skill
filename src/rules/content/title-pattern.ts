@@ -3,7 +3,7 @@ import { isHomepageUrl } from './page-kind.js';
 import type { AuditContext } from '../../types.js';
 import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
 import { DOCUMENT_TITLE } from '../document-title.js';
-import { oncePerCrawl } from '../../site/groups.js';
+import { noPageHere, oncePerCrawl } from '../../site/groups.js';
 import { redirectsTo } from '../../site/redirect-aliases.js';
 
 const MIN_TITLES = 4;
@@ -23,8 +23,9 @@ const titleEndings = oncePerCrawl((site) => {
   let titles = 0;
   const counts = new Map<string, number>();
   for (const [url, info] of site.pages ?? []) {
-    // The title of a URL that redirects is that of the page it leads to, counted there
-    if (!info.title || redirectsTo(site, url) !== undefined) continue;
+    // The title of a URL that redirects is that of the page it leads to, counted there; an
+    // error page's is the server's
+    if (!info.title || redirectsTo(site, url) !== undefined || noPageHere(site, url) !== undefined) continue;
     titles++;
     const suffix = suffixOf(info.title);
     if (suffix) counts.set(suffix, (counts.get(suffix) ?? 0) + 1);
@@ -62,6 +63,9 @@ export const titlePatternRule = defineRule({
         'A title template needs a crawl of at least four titled pages', undefined, 'needs-crawl'
       );
     }
+
+    const missing = noPageHere(site, context.url);
+    if (missing !== undefined) return notMeasured('content-title-pattern', `Not judged: ${missing}`, undefined, 'not-compared');
 
     const page = redirectsTo(site, context.url);
     if (page !== undefined) {

@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
+import { noPageHere } from '../../site/groups.js';
 
 /**
  * Maximum recommended click depth from the entry point.
@@ -39,6 +40,9 @@ export const depthRule = defineRule({
         'Click depth needs the site-wide link graph - run with --crawl to measure it', undefined, 'needs-crawl'
       );
     }
+
+    const missing = noPageHere(site, context.url);
+    if (missing !== undefined) return notMeasured('links-depth', `Not judged: ${missing}`, undefined, 'not-compared');
 
     const url = site.normalize(context.url);
     const depth = site.depthByUrl.get(url);

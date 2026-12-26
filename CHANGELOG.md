@@ -1341,7 +1341,7 @@ and so did the page snapshot and the duplicate checks.
     asks for old URLs in the sitemap.
   - `links-orphan-pages` and `links-weak-inbound` count a link to a redirecting URL
     for the page it leads to, and a linking page once. The second can warn on
-    pages that passed: on the same crawl, 218 pages with one linking page had
+    pages that passed: on the same crawl, 209 pages with one linking page had
     passed because the crawl had read that page under two URLs.
   - `crawl-hreflang-incoming-conflict` and `i18n-hreflang-incoming-invalid` no
     longer read a page's own annotations, met again through a redirect, as
@@ -1350,6 +1350,16 @@ and so did the page snapshot and the duplicate checks.
     version with that number was published before this change.
   - `seomator duplicates` still says how many redirecting URLs the checks of an
     older audit counted; for a new audit there are none.
+- **A URL that answers 4xx or 5xx is no longer told to get more links.** The rules
+  that ask to improve a page's links or hold it to the rest of the site do not
+  measure an error page now: `links-orphan-pages`, `links-weak-inbound`,
+  `links-chrome-inbound`, `links-depth`, `links-inbound-*`, `crawl-isolated-url`,
+  `crawl-pagination-isolated`, `content-title-pattern` and `content-thin-vs-site`.
+  On the stored crawl of 5,000 URLs that is 58 of 610 warnings of
+  `links-weak-inbound` and 27 failures of `links-depth`. Error pages no longer
+  count in the site's title pattern and median length either: 12 more pages there
+  are under half the median. `crawl-sitemap-orphan-urls` leaves out sitemap URLs
+  that answered an error, which `crawl-sitemap-non-200` reports.
 - **Every category of "Where the points went" can be picked from a 24px target.**
   The narrowest columns were 11 to 22px across. A column that is too narrow keeps
   its width and its click, and its category is a named button under the strip.

@@ -46,6 +46,9 @@ const ahead = (gapMs: number): number => {
   return aheadOfSlot(times[0]!, times.slice(1), gapMs);
 };
 
+/** The requests seen, the probe for a missing page without its run's random name: that is 6 to 10 characters long */
+const asked = () => new Set(arrivals.map(({ line }) => line.replace(/(nonexistent-page-)[a-z0-9]+/, '$1')));
+
 describe('Crawl-delay', () => {
   it('spaces every request of a crawl, the ones after its pages too', async () => {
     await crawl();
@@ -57,10 +60,11 @@ describe('Crawl-delay', () => {
 
   it('asks as many requests as without it: nothing is left out to save the time', async () => {
     await crawl();
-    const polite = new Set(arrivals.map(({ line }) => line.replace(/[a-z0-9]{10}/g, '')));
+    const polite = asked();
     arrivals = [];
     await crawl({ respectCrawlDelay: false });
-    expect(new Set(arrivals.map(({ line }) => line.replace(/[a-z0-9]{10}/g, '')))).toEqual(polite);
+    expect(polite.size).toBeGreaterThan(8);
+    expect(asked()).toEqual(polite);
     // Not spaced at all without one, as before
     const times = arrivals.map(({ at }) => at);
     expect(Math.min(...times.slice(1).map((at, i) => at - times[i]!))).toBeLessThan(DELAY_MS / 4);

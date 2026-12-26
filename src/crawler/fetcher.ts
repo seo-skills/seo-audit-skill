@@ -18,6 +18,7 @@ import type {
   RedirectChainEntry,
 } from '../types.js';
 import { netFetch, readTextCapped, MAX_PAGE_BYTES } from '../net/fetch.js';
+import { imageSource } from './image-source.js';
 import { stripUserinfo } from './url-filter.js';
 import { replayedResponseTime, replayScope } from '../net/replay.js';
 
@@ -633,22 +634,19 @@ export function extractImages($: CheerioAPI, baseUrl: string): ImageInfo[] {
 
   $('img').each((_, element) => {
     const $el = $(element);
-    const src = $el.attr('src') || $el.attr('data-src') || '';
+    // An image drawn inline (a `data:` URI and no other address) has no file to judge
+    const source = imageSource($, element);
+    if (!source) return;
 
-    // Skip data URLs and empty sources
-    if (!src || src.startsWith('data:')) {
-      return;
-    }
-
-    let resolvedSrc = src;
+    let resolvedSrc = source.url;
     try {
-      resolvedSrc = new URL(src, baseUrl).href;
+      resolvedSrc = new URL(source.url, baseUrl).href;
     } catch {
       // Keep original if resolution fails
     }
 
     const alt = $el.attr('alt');
-    const loading = $el.attr('loading');
+    const loading = $el.attr('loading')?.trim().toLowerCase();
 
     images.push({
       src: resolvedSrc,
@@ -656,7 +654,7 @@ export function extractImages($: CheerioAPI, baseUrl: string): ImageInfo[] {
       hasAlt: alt !== undefined,
       width: $el.attr('width'),
       height: $el.attr('height'),
-      isLazyLoaded: loading === 'lazy' || $el.attr('data-src') !== undefined,
+      isLazyLoaded: loading === 'lazy' || source.lazy || $el.attr('data-src') !== undefined,
     });
   });
 

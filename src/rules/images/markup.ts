@@ -1,5 +1,9 @@
 import type { AuditContext } from '../../types.js';
+import { imageSource } from '../../crawler/image-source.js';
 import { baseUrlOf } from '../../crawler/url-filter.js';
+
+/** Images that list their sizes, in `srcset` or where a lazy loader keeps it */
+export const SRCSET_IMAGES = 'img[srcset], img[data-srcset], img[data-lazy-srcset]';
 
 /** What the `<img>` tags of one image URL say, where the image list says nothing */
 export interface ImageMarkup {
@@ -16,9 +20,10 @@ export function imageMarkup(context: AuditContext): Map<string, ImageMarkup> {
   const { $ } = context;
   const base = baseUrlOf(context);
   const found = new Map<string, ImageMarkup>();
-  $('img[src]').each((_, el) => {
+  $('img').each((_, el) => {
     const img = $(el);
-    let src = img.attr('src')!.trim();
+    let src = imageSource($, el)?.url;
+    if (!src) return;
     try {
       src = new URL(src, base).href;
     } catch {
@@ -29,7 +34,7 @@ export function imageMarkup(context: AuditContext): Map<string, ImageMarkup> {
       held:
         /(?:^|;)\s*position\s*:\s*(?:absolute|fixed)/i.test(style) ||
         (/(?:^|;)\s*width\s*:\s*[\d.]/i.test(style) && /(?:^|;)\s*(?:height\s*:\s*[\d.]|aspect-ratio\s*:)/i.test(style)),
-      responsive: img.attr('srcset') !== undefined || img.closest('picture').length > 0,
+      responsive: img.is(SRCSET_IMAGES) || img.closest('picture').length > 0,
       inChrome: img.closest('header, nav, [role="banner"], [role="navigation"]').length > 0,
     };
     const seen = found.get(src);

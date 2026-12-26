@@ -40,9 +40,10 @@ This page has two parts: four tasks, then the [Reference](#reference) for every
    Stopping cancels any audit in progress and deletes `serve.json`.
 
 **Verification.** The **History** view lists your stored audits, newest first. **Site** keeps the
-audits of one site and draws its score over time. A crawl that was stopped,
+audits of one site and draws its score over time. The count beside the title
+says how many of the stored audits are listed; **Show 50 older** adds more. A crawl that was stopped,
 failed or killed is listed as "Interrupted", with the pages it had; one that is
-going on is listed as "Still running". With no audits it says "No audits yet",
+going on is listed as "Running", with a page count that keeps up. With no audits it says "No audits yet",
 with a button to run the first one and the command that does the same. From a shell, the page answers without a
 token:
 
@@ -75,7 +76,8 @@ curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:7360/
      current values; click one to change them. The right column lists every
      choice and the same run as a `seomator audit` command.
 4. Click **Run audit**. A crawl shows pages being discovered, then each page as
-   it is scored. **Stop** ends the run. The pages scored until then are kept as an
+   it is scored. You can leave the screen: the bar at the top counts the run on
+   every other one (**Running 23 / 60**) and leads back to it. **Stop** ends the run. The pages scored until then are kept as an
    interrupted audit, and **Open what was audited** opens it. **Resume** there, or on
    the audit's page, goes on with the crawl without fetching its pages again.
 5. When the run finishes, the dashboard opens the stored audit. **Run again** on
@@ -93,9 +95,23 @@ prints the address to follow the run at, `http://127.0.0.1:7360/run`:
 seomator serve --audit https://example.com
 ```
 
-**Verification.** The audit page's subtitle lists the date, the number of
-categories, the source `dashboard` and the engine version. The audit also shows
+**Verification.** The audit page's subtitle lists the date, the pages, the
+engine version and the number of checks. The audit also shows
 up in **History** and in `seomator compare <domain>`.
+
+## Find a check in a report
+
+- **Find a check**, over the fix queue and over **All checks**, looks through
+  each check's name, id and message.
+- The tabs over **All checks** count checks, not page results: **Fails**,
+  **Warnings**, **Passes**, **Advisory** and **Not measured**. The numbers beside
+  the score lead to them.
+- A fix whose message is about one page says **On one page:** in front of it.
+  Open the fix for its first pages, each with what was seen there; **All N pages,
+  with what we saw on each** opens the page list, and its CSV has the same column.
+- What a report shows is in its address (`fixes`, `category`, `find`, `open`,
+  `checks`, `reason`), so a link opens the same view and Back returns to the
+  place you left.
 
 ## Browse the pages of an audit
 
@@ -112,7 +128,7 @@ up in **History** and in `seomator compare <domain>`.
    Turkish** separates with semicolons and writes a decimal comma.
 
 The view, filters, columns and order are in the address, so a link opens the
-same list. In a crawl's report, **The N pages it is on** under a fix and **Every
+same list. In a crawl's report, **All N pages, with what we saw on each** under a fix and **Every
 page with this issue** in the full report open the list filtered to that check.
 
 **Read one page.** Click a row. The page shows its status and redirects, its
@@ -136,20 +152,29 @@ from a link, with what the checks said and a note of what is missing.
 1. Audit the same site at least twice. Audits from the dashboard and from the
    CLI go into the same history.
 2. In **History**, open the newer audit.
-3. Click **Compare with previous**. It compares the audit with the most recent
+3. Click **Compare with previous** (a site's first audit has nothing to compare
+   with and says so). It compares the audit with the most recent
    earlier audit of the same domain. To compare any other two, pick them in the
    **Before** and **After** menus.
-4. Read the result: the score before and after, **Categories that moved**, then
-   the rules under **Regressed**, **Improved**, **New in this audit** and **No
-   longer measured**.
+4. Read the result, from the top: the score before and after, and how many pages
+   changed in which way.
 
-   Above them, **Pages that changed** lists one row per URL with each value before
-   and after. **Only changed** is on by default; the buttons under it keep one or
-   more kinds of change, and the field filters by URL. Open a row for everything
-   on that page: its facts, its issues and its numbers. **Issues, page by page**
-   counts the pages each check warns or fails on; click a check to list its
-   pages. **robots.txt and sitemaps** shows the changed lines and the URLs added
-   and removed.
+   **Issues, page by page** counts the pages each check warns or fails on. Click a
+   check to go to its pages in the list below, each saying what became of that
+   issue there. **Checks that changed** has the rules under **Regressed**,
+   **Improved**, **New in this audit** and **No longer measured**, and
+   **Categories that moved** their scores.
+
+   **Pages that changed** lists one row per URL with each value before and after.
+   **Only changed** is on by default; the buttons under it keep one or more kinds
+   of change, and the field filters by URL. When more than 20 URLs are new, or
+   were not crawled this time, they are counted and left out until you ask for
+   them (**List them too**). Open a row for everything on that page: its facts,
+   its issues and its numbers. **robots.txt and sitemaps** shows the changed lines
+   and the URLs added and removed.
+
+5. **Export CSV** over either list saves all of its rows, with the filters the
+   page list has. **Run again** opens the form with the later audit's settings.
 
 **What counts as fixed.** Only **Resolved**, in green: the page was crawled again
 and the check now passes. An issue on a page that is gone, was not crawled or
@@ -176,7 +201,9 @@ other, for example) it says the diff is not like-for-like and
 
 **Read a site's score trend.** In **History**, pick the site in the **Site**
 menu, or follow "← <domain> history" from one of its audits. The chart above
-the list draws its last 20 scores. Where the scoring model
+the list draws its last 20 scores, on a scale that covers them. Crawls and audits
+of one page are two lines, because their scores are not of the same thing; a
+point opens its audit. Where the scoring model
 changed, the line breaks under a dashed rule labelled with both models, and a
 sentence under the chart lists the changes. `seomator compare <domain> --trend`
 prints the same history in the terminal, with a line at each change of model.
@@ -503,6 +530,7 @@ id.
 | `GET` | `/api` | | `200` route index |
 | `GET` | `/api/info` | | `200` [build facts](#apiinfo) |
 | `GET` | `/api/audits` | `domain`, `status`, `limit` (1 to 200, default 50), `offset` (0 to 1000000, default 0) | `200` [audit summaries](#audit-summary), newest first |
+| `GET` | `/api/audit-count` | `domain` | `200` `{ total }`: stored audits, in every state |
 | `GET` | `/api/audits/:id` | | `200` [audit detail](#audit-detail) |
 | `DELETE` | `/api/audits/:id` | | `204`, no body |
 | `GET` | `/api/audits/:id/rules/:ruleId/pages` | `limit` (1 to 200, default 100), `offset` (0 to 1000000, default 0) | `200` `{ total, pages: [{ pageUrl, status, score, message, notMeasured }] }` |
@@ -524,10 +552,11 @@ id.
 | `GET` | `/api/audits/:id/html/lines` | `url` (required); `view`; `document`; `search`; `from`; `count` (1 to 5000, default 1000) | `200` `{ auditId, url, kind, hash, rawBytes, storedBytes, view, total, from, lines }`, or `{ unavailable }` with the reason |
 | `GET` | `/api/audits/:id/html/diff` | `url` (required); `against`: an audit id; `view`: `text` (default) or `html`; `raw`: `1`; `rich`: `1`; `document`; `context` (0 to 100000, default 3); `maxRows` (0 to 1000000, default 5000; 0 for all); `from` and `rows`: only that slice of rows (`rows` 1 to 5000, default 500), to unfold a gap | `200` [page diff](#page-diff) |
 | `GET` | `/api/audits/:id/compare/changes` | `against` (optional), `urls`: sitemap URLs listed (0 to 50000, default 100) | `200` [changes](#changes) |
-| `GET` | `/api/audits/:id/compare/pages` | `against`, `kind` (comma-separated), `rule`, `issue`, `search`, `unchanged` (`1` for every page), `limit` (1 to 200, default 100), `offset` | `200` `{ total, pages }`, see [Changes](#changes) |
+| `GET` | `/api/audits/:id/compare/pages` | `against`, `kind` (comma-separated), `not` (kinds to leave out, comma-separated), `rule`, `issue`, `search`, `unchanged` (`1` for every page), `limit` (1 to 200, default 100), `offset` | `200` `{ total, pages }`, see [Changes](#changes) |
+| `GET` | `/api/audits/:id/compare/csv` | `rows`: `issues` (default) or `pages`; `against`; `delimiter`: `comma` (default), `semicolon` or `tab`; with `rows=pages`, the filters of `compare/pages` | `200` file download, every row |
 | `GET` | `/api/audits/:id/compare/page` | `url` (required), `against` | `200` one page in full |
 | `GET` | `/api/domains` | | `200` [domain summaries](#domain-summary) |
-| `GET` | `/api/domains/:domain/trend` | `limit` (1 to 100, default 10) | `200` `[{ auditId, score, date, engineVersion, scoringVersion }]`, oldest first; `scoringVersion` is null for an audit that does not record its scoring model |
+| `GET` | `/api/domains/:domain/trend` | `limit` (1 to 100, default 10) | `200` `[{ auditId, score, date, engineVersion, scoringVersion, pagesAudited }]`, oldest first; `scoringVersion` is null for an audit that does not record its scoring model |
 | `POST` | `/api/runs` | JSON body, see [Run options](#run-options) | `202` `{ runId, run }` with `Location: /api/runs/current` |
 | `POST` | `/api/audits/:id/resume` | | `202` `{ runId, run }`: an interrupted crawl goes on, with its own settings |
 | `GET` | `/api/runs/current` | | `200` `{ run: RunState }`, or `{ run: null }` when nothing is running |

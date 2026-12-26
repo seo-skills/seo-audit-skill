@@ -1211,6 +1211,44 @@ and so did the page snapshot and the duplicate checks.
 
 ### Fixed
 
+- **The dashboard and the desktop app keep your place.** Back returned to the top
+  of the screen with every filter, opened row and search gone. It now returns to
+  the scroll position, the open rows and the control you left; what a report
+  shows is in its address; and a new screen starts at its top, with keyboard
+  focus on its heading. Every screen has a title of its own.
+- **A running audit looks like one.** The toolbar counts it on every screen
+  ("Running 23 / 60") and leads to it; the history and the audit's own page keep
+  up with it; a crawl is measured against its page limit, so its bar never moves
+  back; and the page of an unfinished audit no longer shows an empty fix queue, or
+  a comparison of its first pages with a whole crawl.
+- **The compare page answers a click, and puts what got worse first.** Clicking an
+  issue goes to its pages, each saying what became of the issue there. Issues and
+  changed checks come before the page list, which counts new and not-crawled URLs
+  and leaves them out when there are more than 20. Both lists export as CSV
+  (`GET /api/audits/:id/compare/csv`), and `compare/pages` takes `not=<kinds>`. A
+  site's first audit no longer offers "Compare with previous".
+- **A fix's pages say what was found on each.** A crawl showed one page's words
+  ("Page is 6 clicks from the entry point") as if they were of all 4,274. They are
+  now marked as one page's, the first pages are listed with their own, and the
+  page list and its CSV have a "What we saw" column when filtered by a check
+  (`finding`, also in `seomator pages --columns`).
+- **Checks can be searched** by name, id or message, in the fix queue and in All
+  checks, whose tabs now count checks instead of page results and have advisory
+  findings under a tab of their own.
+- **The history lists every audit.** It stopped at the newest 50 without saying
+  so. **Show 50 older** adds more, and the Site menu can be searched when there are
+  more than ten. A site's trend draws one-page audits and crawls as two lines, on a
+  scale the changes can be seen on, and each point opens its audit.
+- **A read that failed says so, with Retry.** A locked database was reported as an
+  audit that "may have been deleted".
+- **The desktop app has a menu of its own**: New Audit, Find, Back and Forward,
+  and Help that leads to SEOmator's documentation instead of Electron's. Links to
+  audited pages open in the browser, not in a second app window.
+- **Smaller things in both apps**: the theme follows the system until you pick
+  one; deleting an audit asks with focus on **Keep**, and Escape keeps it; the run
+  form shows its time limit in minutes and how many pages it will really read at
+  once; fields and checkboxes have a border that can be seen; long tables keep
+  their header in view.
 - **Every category of "Where the points went" can be picked from a 24px target.**
   The narrowest columns were 11 to 22px across. A column that is too narrow keeps
   its width and its click, and its category is a named button under the strip.

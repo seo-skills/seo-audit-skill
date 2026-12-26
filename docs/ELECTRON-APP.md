@@ -76,6 +76,19 @@ load it under Electron's own Node.js. No output means it loaded:
 ELECTRON_RUN_AS_NODE=1 npx electron -e "new (require('better-sqlite3'))(':memory:')"
 ```
 
+## Use the menu
+
+| Menu item | Shortcut (macOS) | What it does |
+|---|---|---|
+| File, New Audit | ⌘N | Opens the run form, or the run in progress |
+| Edit, Find… | ⌘F | Finds a text on the screen; ⌘G and ⇧⌘G move through the matches |
+| Go, Back and Forward | ⌘[ and ⌘] | The same as the arrows in the toolbar |
+| Go, History | ⇧⌘H | The list of audits |
+| Help | | SEOmator's documentation, the list of checks, what is new, and where to report a problem |
+
+On Windows and Linux ⌘ is Ctrl, and Back and Forward are Alt+Left and Alt+Right.
+A link to an audited page opens in your browser.
+
 ## Switch the native module between Electron and the CLI
 
 The checkout holds one compiled copy of `better-sqlite3`, built for either

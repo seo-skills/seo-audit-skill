@@ -54,7 +54,7 @@ used during development only and were never on npm.
 | The LLM report puts each element on its own line | A pattern that cuts issues out of one long line finds nothing | Pass `--compact`, or read it as XML |
 | New audits write no rows to the `audit_results` table | Your own SQL on `audits.db` finds nothing for new audits | Read `audit_rules` for counts and `audit_findings` for what did not pass |
 | `seomator crawl` writes `.seomator/crawls/<id>.jsonl` | No new `.json` file | Read it line by line: a header, one line per page, a closing line. `analyze` and `db migrate` read both formats |
-| `audit --crawl` or `crawl` on a start page that answers 4xx or 5xx | Exit 2 with code `http-error`, nothing stored. It scored the error page and could pass a gate | Fix the URL, or the site |
+| `audit --crawl` or `crawl` on a start page that answers 4xx or 5xx, an empty body, or something that is not HTML | Exit 2 (code `http-error` for a status, `non-html` for a file, API or feed), with no score, no report and nothing stored. It scored the error page and could pass a gate. There is no option to score it anyway | Fix the URL, or the site |
 | Audits of a host with a port, such as `localhost:3000` | `domain` in `report --list`, the API and MCP is `localhost:3000`, where it was `localhost` | Match on the host with its port. `compare localhost` still works while all its audits are of one port |
 | `compare --rule` with a rule that does not exist | Exit 2 naming the nearest one. It printed nothing and exited 0 | Correct the id |
 | `seomator config <key> <value>` with a value no audit would accept | Exit 2, nothing written. It was saved, and every later audit exited 2 | Correct the value |

@@ -76,6 +76,9 @@ steps during development; only the last step ships.
   redirect, as `audit` without `--crawl` did. It scored the error page (86 on a
   small site answering 500), stored that and passed `--fail-under`. The dashboard,
   the desktop app and MCP end the run as failed with the same message.
+  The same holds for a start page with an empty body or one that is not HTML:
+  no score, no report, and nothing is stored. No option scores it anyway.
+  [What to do](docs/upgrading-to-9.md#what-can-break-a-script).
 - **A port is part of a site's identity.** `localhost:3000` and `localhost:4000`
   are two sites in the history, trends, `compare`, `--resume` and the dashboard, and
   a crawl no longer follows links to another port of its host unless `--hosts`

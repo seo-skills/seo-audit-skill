@@ -115,7 +115,8 @@ up in **History** and in `seomator compare <domain>`.
 
 ## Browse the pages of an audit
 
-1. Open an audit and click **Pages**. The list has every URL the crawl requested.
+1. Open an audit and click **Pages** in the bar over it, beside **Report**,
+   **By folder**, **Duplicates** and **Issue history**. The list has every URL the crawl requested.
 2. Pick a ready-made view, such as **Non-indexable**, **Redirects**, **Not in
    sitemap**, **Thin content** or **Duplicate titles**. Each button counts its
    pages; a view with none is left out.
@@ -185,6 +186,58 @@ same thing.
 
 An audit stored by 8.1.0 or earlier has no list of pages. Its pages still open
 from a link, with what the checks said and a note of what is missing.
+
+## Find where an issue is
+
+1. Open the fix in the report and click **Where is this?**, or click **By folder**
+   over a crawl's report and choose a check. With every check counted nearly every
+   page has an issue, so the screen offers checks that are on a part of the site.
+2. The table has a row per host: its pages, the pages with an issue and their
+   share of the pages checked, fails and warnings. Open a row with its arrow for
+   the folders in it. **Directly here** counts the pages that are in no folder below.
+3. Click a folder for its pages, filtered to the check.
+
+Click a column's name to sort. **Only folders with an issue** leaves the clean
+ones out and says how many there were. **Export CSV** saves every folder at
+every level, not only the ones that are open.
+
+## Follow an issue over audits
+
+A site with two or more audits has a small line beside each fix and check: the
+pages with that issue in the last 10 audits. Click it, or **Its history** under
+the fix, for the chart.
+
+- The chart shows the pages that fail and warn in each audit, or their share of
+  the pages checked. Click an audit to open it.
+- An audit that did not run the check, or could measure no page, leaves a gap. It
+  is not 0.
+- An interrupted audit has a dashed mark beside the line. No later audit is held
+  against it.
+- The line breaks at a dashed rule where two audits ran with other settings or
+  another scoring model.
+- **Audit by audit** gives the numbers, and how many pages of the audit before
+  were not checked this time. Fewer pages with an issue is not proof of a fix:
+  **Compare** tells which pages were resolved and which were not crawled.
+
+**Issue history** over a report lists every check that had an issue, with this
+audit beside the one before it. Crawls and single pages have separate histories.
+
+## Work through duplicate pages
+
+1. Click **Duplicates** over a crawl's report. Groups that still need work come
+   first.
+2. Pick what is the same: content, similar content, title, meta description or
+   H1. Then pick a state:
+   - **Open**: two or more of the pages can be indexed.
+   - **Settled by a canonical**: every page names the same canonical.
+   - **Not competing**: at most one of them can be indexed.
+   - **Not known**: the audit did not store enough to tell.
+3. Open a group for its pages, with status, indexability, canonical, inlinks
+   and, for similar content, how close the closest page is.
+
+The search looks in URLs and in the text a group shares. **Export CSV** saves
+every page of the groups the filters keep. A note under the list says when a
+check counts more pages than its groups have: URLs that only redirect.
 
 ## Compare two runs of a site
 
@@ -555,6 +608,12 @@ The server sends no CORS headers.
   Addresses from before the panel, `/audits/<auditId>/page?url=<page>` (and
   `/page/html`, `/page/diff`) and `/compare/<auditId>/<baselineAuditId>/page?url=<page>`,
   lead to it.
+
+  `/audits/<auditId>/folders`, `/audits/<auditId>/duplicates`,
+  `/audits/<auditId>/history`, `/audits/<auditId>/page?url=<page>` (and `/page/html`, `/page/diff`),
+  `/compare/<auditId>`,
+  `/compare/<auditId>/<baselineAuditId>` and
+  `/compare/<auditId>/<baselineAuditId>/page?url=<page>`.
 - A missing file with an extension, a `..` segment, an encoded separator (`%2e`,
   `%2f`, `%5c`) or a NUL byte returns `404`.
 - Without web assets, every static path returns `503` (plain text).
@@ -583,9 +642,11 @@ id.
 | `GET` | `/api/audits/:id/pages.csv` | those of `/pages` except `limit` and `offset`; `delimiter`: `comma` (default), `semicolon` or `tab` | `200` file download, every matching page |
 | `GET` | `/api/audits/:id/pages/place` | `url` (required); `filter`, `view`, `search` and `sort` of `/pages` | `200` `{ url, total, position, previous, next }`: where the page is in that list, from 0, and the pages beside it; `position` is null when the list does not have it |
 | `GET` | `/api/audits/:id/folders` | `folder` (`example.com/blog`), `depth` (1 to 20), `rule` and `category` (comma-separated), `affected` (`1`), `sort` (`affected`, `share`, `pages`, `fails`, `warnings`, `name`; `-` for the largest first), `limit` (1 to 500, default 50), `offset`, `rules` (0 to 50, default 5) | `200` [folders](#folders) |
+| `GET` | `/api/audits/:id/folders.csv` | `folder`, `rule`, `category`, `affected` and `sort` of `/folders`; `delimiter`: `comma` (default), `semicolon` or `tab` | `200` file download, every folder at every level |
 | `GET` | `/api/audits/:id/history` | `rule`, `category`, `affected` (`1`), `limit` (1 to 50 audits, default 10), `partial` (`0` leaves interrupted audits out), `all` (`1` takes crawls and single pages together) | `200` [issue history](#issue-history) up to this audit |
 | `GET` | `/api/domains/:domain/history` | the same | `200` the same, up to the latest completed audit |
 | `GET` | `/api/audits/:id/duplicates` | `kind` (`content`, `near`, `title`, `description`, `h1`; comma-separated), `state` (`open`, `canonicalised`, `not-competing`, `unknown`), `search`, `url`, `group`, `limit` (1 to 500, default 50), `offset`, `members` (1 to 1000 per group, default 10), `memberOffset` | `200` [duplicate groups](#duplicate-groups) |
+| `GET` | `/api/audits/:id/duplicates.csv` | `kind`, `state`, `search`, `url` and `group` of `/duplicates`; `delimiter` as above | `200` file download, every page of every matching group |
 | `GET` | `/api/audits/:id/page` | `url` (required) | `200` [one page](#one-page) |
 | `GET` | `/api/audits/:id/page/contents` | `url` (required); `document`: `source` (default) or `rendered` | `200` `{ url, document, stored, message, removed, images: { total, inline, rows }, structured: { total, rows } }`, read from the stored HTML. `inline` counts images written into the HTML itself |
 | `GET` | `/api/audits/:id/links` | `url` (required); `direction`: `in` (default) or `out`; `type`, `rel`, `scope`, `check`, `status`, `placement`, `search`, `self`, `sort`, `limit` (1 to 1000, default 100), `offset` | `200` [link list](#link-lists) |
@@ -867,8 +928,9 @@ single page) and, with `partial=0`, interrupted ones.
 
 `GET /api/audits/:id/duplicates`, `seomator duplicates --format json` and
 `db:duplicates`. `kinds` always has all five, each with `groups`, `pages`,
-`openGroups`, `openPages`, and `unavailable`: `null`, or why this audit cannot
-tell. `stored` is false when it can tell none. `reportedRedirects` and
+`openGroups`, `openPages`, `states` (groups in each state), and `unavailable`:
+`null`, or why this audit cannot tell. These counts are of the whole audit,
+whatever the query asks for. `stored` is false when it can tell none. `reportedRedirects` and
 `reportedAlone` count pages the check reported that are in no group, because one
 of the two URLs only redirects to the other. Both are 0 for an audit whose checks
 compare a page once whatever URLs redirect to it, as 9.0.0 does; an audit stored

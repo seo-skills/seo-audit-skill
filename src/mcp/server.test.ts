@@ -13,6 +13,8 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import '../rules/loader.js';
 import { createMcpServer, type McpServerOptions } from './server.js';
 import { saveAuditToDatabase } from '../storage/save-audit.js';
+import { getAuditsDatabase } from '../storage/index.js';
+import { saveLinkedAudit } from '../storage/audits-db/test-fixtures.js';
 import { buildCategoryResult } from '../scoring.js';
 import { notMeasured, warn } from '../rules/define-rule.js';
 import { AuditSession } from '../dashboard/audit-session.js';
@@ -105,6 +107,7 @@ describe('seomator-audit MCP server', () => {
       'explain_rule',
       'get_audit',
       'get_findings',
+      'get_links',
       'list_audits',
       'list_rules',
     ]);
@@ -501,6 +504,20 @@ describe('seomator-audit MCP server', () => {
       expect(message('perf-cls-unsized-image')).toContain('article>img');
       expect(message('perf-cls-unsized-image')).toContain('p#para');
     });
+  });
+
+  it('get_links: the links of a page, or the broken ones of the site, a slice at a time', async () => {
+    const site = 'https://links.example/';
+    const id = saveLinkedAudit(getAuditsDatabase(), site);
+    const client = await connect();
+    expect((await call(client, 'get_links', { id, url: `${site}a` })).json).toMatchObject({ total: 1, truncated: false, rows: [{ source: { url: site }, anchor: 'Second' }] });
+    const first = (await call(client, 'get_links', { id, url: site, direction: 'out', limit: 1 })).json!;
+    expect(first).toMatchObject({ total: 2, truncated: true, cursor: '1', rows: [{ anchor: 'Second' }] });
+    expect((await call(client, 'get_links', { id, url: site, direction: 'out', limit: 1, cursor: '1' })).json).toMatchObject({ truncated: false, rows: [{ anchor: 'Gone', target: { check: 'broken', status: 404 } }] });
+    expect((await call(client, 'get_links', { id })).json).toMatchObject({ total: 1, rows: [{ target: { url: `${site}gone` }, pages: 2, sources: [{ url: site }, { url: `${site}a` }] }] });
+    expect((await call(client, 'get_links', { id, url: `${site}never` })).json).toMatchObject({ code: 'page-not-found' });
+    expect((await call(client, 'get_links', { id: 'nope' })).json).toMatchObject({ code: 'audit-not-found' });
+    expect((await call(client, 'get_links', { id, rel: 'ugc' })).json).toMatchObject({ code: 'usage' });
   });
 
   it('get_audit shows what a render downloaded', async () => {

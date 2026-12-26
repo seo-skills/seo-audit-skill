@@ -15,6 +15,7 @@ import { issueLinks } from '../components/site-views/IssueTrends.js';
 import { historyHref } from '../lib/site-view-links.js';
 import { apart, before, historyLines, noReading, readingsOf, signed, sortLines, whyApart, type HistoryLine, type Reading } from '../lib/issue-history.js';
 import { AuditScreen, ReadProblem, useAuditHead } from '../components/site-views/AuditScreen.js';
+import { ExportCsv } from '../components/ExportCsv.js';
 import { CheckPicker } from '../components/site-views/CheckPicker.js';
 import { HistoryChart } from '../components/site-views/HistoryChart.js';
 import { SortHead } from '../components/site-views/SortHead.js';
@@ -45,8 +46,22 @@ export function IssueHistoryPage() {
   const rule = check !== null && read.data?.check === check ? history?.rules[0] : undefined;
   const pick = (next: { check: string | null; category: string | null }) => setParams({ check: next.check, category: next.check ? null : next.category, from: null });
 
+  // What the list is narrowed to, every page of it; the readings of one check when one is open
+  const category = params.get('category');
+  const search = params.get('q')?.trim();
+  const newest = history?.audits.at(-1);
+  // An audit without a page lists no check, so there is no list to export
+  const listless = !check && newest !== undefined && nothingAudited({ status: newest.status, pagesAudited: newest.pages });
+  const exporting = !listless && (
+    <ExportCsv
+      label={check ? 'Export CSV of this check, audit by audit' : 'Export CSV of these checks, audit by audit'}
+      disabled={!history || (check ? !rule : linesFor(history, params).length === 0)}
+      save={(delimiter) => getReads().exportHistory(id, check ? { limit, ruleIds: [check] } : { limit, affected: true, ...(category && { categories: [category] }), ...(search && { search }) }, delimiter)}
+    />
+  );
+
   return (
-    <AuditScreen auditId={id} view="history" title={rule ? `History of ${rule.ruleName}` : 'Issue history'} head={head}>
+    <AuditScreen auditId={id} view="history" title={rule ? `History of ${rule.ruleName}` : 'Issue history'} head={head} action={exporting}>
       <div className="flex flex-wrap items-center gap-2 mb-4">
         <CheckPicker checks={head.data?.checks ?? []} check={check} category={params.get('category')} every="Every check" onPick={pick} />
         {!check && <SearchField value={params.get('q') ?? ''} onChange={(q) => setParams({ q, from: null })} placeholder="Find a check" label="Find a check by name or id" />}

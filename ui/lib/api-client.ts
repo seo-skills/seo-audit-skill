@@ -8,7 +8,7 @@
 
 import { getAPI as getElectronAPI } from './ipc-client.js';
 import { httpApi, httpRuns, subscribeToRun } from './http-api.js';
-import type { AppInfoIpc, AuditHtmlDto, AuditLinksDto, AuditPagesDto, BrokenLinksDto, CsvDelimiterName, PageContentsDto, PageDetailDto, PagePlaceDto, PageQuery, PagesOverviewDto, AuditDetail, AuditRunArgs, AuditStartResult, AuditSummaryDto, CrawlChanges, DbListAuditsArgs, DbPageHtmlArgs, DbScoreTrendArgs, DomainSummary, LinkQuery, LinkTargetQuery, PageChange, PageChangeQuery, PageComparison, PageHtmlDto, PageLinesDto, PageLinesQuery, ReportFormat, RunState, ScoreTrendPointDto, StoredComparison, StoredPageDiff, StoredPageDiffOptions, AuditDuplicatesDto, AuditFoldersDto, DbRuleHistoryArgs, DuplicateQuery, FolderQuery, RuleHistoryDto, ComparisonCsvKind } from '../../electron/shared/ipc-types.js';
+import type { AppInfoIpc, AuditHtmlDto, AuditLinksDto, AuditPagesDto, BrokenLinksDto, CsvDelimiterName, PageContentsDto, PageDetailDto, PagePlaceDto, PageQuery, PagesOverviewDto, AuditDetail, AuditRunArgs, AuditStartResult, AuditSummaryDto, CrawlChanges, DbListAuditsArgs, DbPageHtmlArgs, DbScoreTrendArgs, DomainSummary, LinkQuery, LinkTargetQuery, PageChange, PageChangeQuery, PageComparison, PageHtmlDto, PageLinesDto, PageLinesQuery, ReportFormat, RunState, ScoreTrendPointDto, StoredComparison, StoredPageDiff, StoredPageDiffOptions, AuditDuplicatesDto, AuditFoldersDto, DbRuleHistoryArgs, DuplicateQuery, FolderQuery, HistoryExportQuery, RuleHistoryDto, ComparisonCsvKind } from '../../electron/shared/ipc-types.js';
 
 
 export type Host = 'electron' | 'web';
@@ -70,6 +70,8 @@ export interface DashboardReads {
   exportFolders(auditId: string, query: FolderQuery, delimiter: CsvDelimiterName): Promise<void>;
   /** Save every page of every group that matches as CSV */
   exportDuplicates(auditId: string, query: DuplicateQuery, delimiter: CsvDelimiterName): Promise<void>;
+  /** Save a history of checks as CSV, a record for each check and audit */
+  exportHistory(auditId: string, query: HistoryExportQuery, delimiter: CsvDelimiterName): Promise<void>;
   deleteAudit(auditId: string): Promise<void>;
   exportUrl(auditId: string, format: ReportFormat): string;
   /** How many audits are stored, in every state */
@@ -175,6 +177,9 @@ export function getReads(): DashboardReads {
     listDuplicates: (auditId, query) => electron.listDuplicates(auditId, query),
     exportFolders: async (auditId, query, delimiter) => {
       await electron.exportFolders(auditId, query, delimiter);
+    },
+    exportHistory: async (auditId, query, delimiter) => {
+      await electron.exportHistory(auditId, query, delimiter);
     },
     exportDuplicates: async (auditId, query, delimiter) => {
       await electron.exportDuplicates(auditId, query, delimiter);

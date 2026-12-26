@@ -27,7 +27,7 @@ import { registerDbHandlers } from './db-bridge.js';
 import { registerPageHandlers } from './pages-bridge.js';
 import { listAuditLinks, listBrokenLinks } from '@core/dashboard/links.js';
 import { registerSiteViewHandlers } from './site-views-bridge.js';
-import { duplicatesCsv, foldersCsv, getRuleHistory, getSiteRuleHistory, listAuditFolders, listDuplicateGroups } from '@core/dashboard/site-views.js';
+import { duplicatesCsv, foldersCsv, getRuleHistory, getSiteRuleHistory, ruleHistoryCsv, listAuditFolders, listDuplicateGroups } from '@core/dashboard/site-views.js';
 
 const SITE = 'https://desktop.test/';
 let home: string;
@@ -121,6 +121,12 @@ describe('folders, histories and duplicates over IPC', () => {
     expect(await run(IPC_CHANNELS.DB_EXPORT_DUPLICATES, id, {}, 'tab')).toBe(file);
     expect(save).toHaveBeenLastCalledWith({ defaultPath: `desktop.test-duplicates-${id}.tsv` });
     expect(readFileSync(file, 'utf8')).toBe(duplicatesCsv(listDuplicateGroups(db, id, { limit: -1, members: -1 })!, '\t'));
+    const narrowed = { ruleIds: ['core-title-present'], limit: 10 };
+    expect(await run(IPC_CHANNELS.DB_EXPORT_HISTORY, id, narrowed, 'semicolon')).toBe(file);
+    expect(save).toHaveBeenLastCalledWith({ defaultPath: `desktop.test-history-${id}.csv` });
+    expect(readFileSync(file, 'utf8')).toBe(ruleHistoryCsv(getRuleHistory(db, id, narrowed)!, ';'));
+    await run(IPC_CHANNELS.DB_EXPORT_HISTORY, id, { search: 'nothing like it' }, 'comma');
+    expect(readFileSync(file, 'utf8').trim().split('\r\n')).toHaveLength(1);
     save.mockResolvedValue({ canceled: true });
     expect(await run(IPC_CHANNELS.DB_EXPORT_FOLDERS, id, {}, 'comma')).toBeNull();
     expect(await run(IPC_CHANNELS.DB_EXPORT_FOLDERS, '2020-01-01-aaaaaa', {}, 'comma')).toBeNull();

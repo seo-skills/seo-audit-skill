@@ -85,7 +85,7 @@ export const wholeTree = ({ folder, ruleIds, categories, affected, sort }: Folde
 export const wholeGroups = ({ kinds, state, url, search, group }: DuplicateQuery): DuplicateQuery => ({ kinds, state, url, search, group, limit: -1, members: -1 });
 
 /** What the file of a view is called. Excel opens a `.csv` by its commas, so one with tabs is a `.tsv`. */
-export const siteViewFileName = (audit: Pick<HydratedAudit, 'domain' | 'auditId'>, view: 'folders' | 'duplicates', delimiter: CsvDelimiterName): string =>
+export const siteViewFileName = (audit: Pick<HydratedAudit, 'domain' | 'auditId'>, view: 'folders' | 'duplicates' | 'history', delimiter: CsvDelimiterName): string =>
   `${audit.domain.replace(/[^a-z0-9.-]/gi, '-')}-${view}-${audit.auditId}.${delimiter === 'tab' ? 'tsv' : 'csv'}`;
 
 // ─── History ────────────────────────────────────────────────────────────────
@@ -173,6 +173,42 @@ export function getRuleHistory(db: AuditsDatabase, auditId: string, query: RuleH
 export function getSiteRuleHistory(db: AuditsDatabase, domain: string, query: RuleHistoryQuery = {}): RuleHistoryDto | null {
   const latest = db.getLatestAudit(domain);
   return latest && getRuleHistory(db, latest.auditId, query);
+}
+
+/**
+ * One record per check and audit, the newest audit of a check first. A number
+ * an audit does not have stays empty: 0 would say that nothing was wrong.
+ * `search` is text in a check's name or id, as the screen narrows by it.
+ */
+export function ruleHistoryCsv({ audits, rules }: RuleHistoryDto, delimiter: CsvDelimiter = ',', search = ''): string {
+  const head = ['Check', 'Rule ID', 'Category', 'Advisory', 'Audit', 'Started', 'Status', 'Pages in the audit', 'Pages checked', 'Pages with an issue', 'Fail', 'Warn', 'Share', 'Held against', 'Difference', 'Comparable', 'Engine'];
+  const find = search.trim().toLowerCase();
+  const place = new Map(audits.map((audit, index) => [audit.auditId, index]));
+  return (
+    CSV_BOM +
+    csvRecord(head, delimiter) +
+    rules
+      .filter((rule) => !find || rule.ruleName.toLowerCase().includes(find) || rule.ruleId.includes(find))
+      .flatMap((rule) => {
+        const affected = (index: number): number | null => {
+          const [fail, warn] = [rule.fail[index] ?? null, rule.warn[index] ?? null];
+          return fail === null && warn === null ? null : (fail ?? 0) + (warn ?? 0);
+        };
+        return audits
+          .map((audit, index) => {
+            const now = affected(index);
+            // As the screen: a part of the site is not fewer pages
+            const before = audit.since && !audit.partial ? affected(place.get(audit.since.auditId)!) : null;
+            return csvRecord(
+              [rule.ruleName, rule.ruleId, rule.categoryId, rule.advisory ? 'yes' : 'no', audit.auditId, audit.startedAt, audit.status, audit.pages, rule.checked[index] ?? null, now, rule.fail[index] ?? null, rule.warn[index] ?? null,
+                rule.share[index] ?? null, audit.partial ? null : (audit.since?.auditId ?? null), now === null || before === null ? null : now - before, audit.since && !audit.partial ? (audit.since.comparable && !audit.since.scoringModelChanged ? 'yes' : 'no') : null, audit.engineVersion],
+              delimiter
+            );
+          })
+          .reverse();
+      })
+      .join('')
+  );
 }
 
 // ─── Duplicates ─────────────────────────────────────────────────────────────

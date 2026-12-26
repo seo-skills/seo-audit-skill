@@ -45,7 +45,9 @@ import type {
   PagesOverviewDto,
   PageLinesDto,
   PageLinesQuery,
+  HistoryExportQuery,
   RuleHistoryDto,
+  RuleHistoryQuery,
   ScoreTrendPointDto,
   StoredComparison,
   StoredPageDiff,
@@ -161,6 +163,7 @@ function pageQueryString({ filters = [], view, search, columns, sort, limit, off
 const pageChangeParams = (query: PageChangeQuery) => ({
   kind: query.kinds?.join(','),
   not: query.notKinds?.join(','),
+  last: query.lastKinds?.join(','),
   rule: query.ruleId,
   issue: query.issue,
   search: query.search,
@@ -172,6 +175,15 @@ const folderParams = ({ ruleIds, categories, affected, ...query }: FolderQuery) 
   rule: ruleIds?.join(','),
   category: categories?.join(','),
   affected: affected ? 1 : undefined,
+});
+
+const historyParams = ({ ruleIds, categories, affected, partial, allKinds, limit }: RuleHistoryQuery) => ({
+  rule: ruleIds?.join(','),
+  category: categories?.join(','),
+  affected: affected ? 1 : undefined,
+  partial: partial === false ? 0 : undefined,
+  all: allKinds ? 1 : undefined,
+  limit,
 });
 
 const duplicateParams = ({ kinds, ...query }: DuplicateQuery) => ({ kind: kinds?.join(','), ...query });
@@ -269,25 +281,18 @@ export const httpApi = {
 
   listFolders: (auditId: string, query: FolderQuery = {}) => orNull(request<AuditFoldersDto>(`${auditPath(auditId)}/folders${queryString(folderParams(query))}`)),
 
-  getRuleHistory: ({ auditId, domain, ruleIds, categories, affected, partial, allKinds, limit }: DbRuleHistoryArgs) =>
-    orNull(
-      request<RuleHistoryDto>(
-        `${auditId === undefined ? `/api/domains/${encodeURIComponent(domain)}` : auditPath(auditId)}/history${queryString({
-          rule: ruleIds?.join(','),
-          category: categories?.join(','),
-          affected: affected ? 1 : undefined,
-          partial: partial === false ? 0 : undefined,
-          all: allKinds ? 1 : undefined,
-          limit,
-        })}`
-      )
-    ),
+  getRuleHistory: ({ auditId, domain, ...query }: DbRuleHistoryArgs) =>
+    orNull(request<RuleHistoryDto>(`${auditId === undefined ? `/api/domains/${encodeURIComponent(domain)}` : auditPath(auditId)}/history${queryString(historyParams(query))}`)),
 
   listDuplicates: (auditId: string, query: DuplicateQuery = {}) =>
     orNull(request<AuditDuplicatesDto>(`${auditPath(auditId)}/duplicates${queryString(duplicateParams(query))}`)),
 
   exportFolders: async (auditId: string, query: FolderQuery, delimiter: CsvDelimiterName): Promise<void> => {
     window.location.href = `${auditPath(auditId)}/folders.csv${queryString({ ...folderParams(query), delimiter })}`;
+  },
+
+  exportHistory: async (auditId: string, { search, ...query }: HistoryExportQuery, delimiter: CsvDelimiterName): Promise<void> => {
+    window.location.href = `${auditPath(auditId)}/history.csv${queryString({ ...historyParams(query), search, delimiter })}`;
   },
 
   exportDuplicates: async (auditId: string, query: DuplicateQuery, delimiter: CsvDelimiterName): Promise<void> => {

@@ -14,6 +14,7 @@ import {
   getSiteRuleHistory,
   listAuditFolders,
   listDuplicateGroups,
+  ruleHistoryCsv,
   siteViewFileName,
   wholeGroups,
   wholeTree,
@@ -21,7 +22,7 @@ import {
   type AuditFoldersDto,
   type RuleHistoryDto,
 } from '@core/dashboard/site-views.js';
-import { IPC_CHANNELS, type CsvDelimiterName, type DbRuleHistoryArgs, type DuplicateQuery, type FolderQuery } from '../shared/ipc-types.js';
+import { IPC_CHANNELS, type CsvDelimiterName, type DbRuleHistoryArgs, type DuplicateQuery, type FolderQuery, type HistoryExportQuery } from '../shared/ipc-types.js';
 import { saveCsv } from './csv-file.js';
 
 export function registerSiteViewHandlers(): void {
@@ -45,6 +46,12 @@ export function registerSiteViewHandlers(): void {
     const db = AuditsDatabase.getInstance();
     const answer = listAuditFolders(db, auditId, wholeTree(query));
     return answer && saveCsv(siteViewFileName(db.getAudit(auditId)!, 'folders', delimiter), [foldersCsv(answer, CSV_DELIMITERS[delimiter])].values());
+  });
+
+  ipcMain.handle(IPC_CHANNELS.DB_EXPORT_HISTORY, async (_event, auditId: string, { search, ...query }: HistoryExportQuery, delimiter: CsvDelimiterName): Promise<string | null> => {
+    const db = AuditsDatabase.getInstance();
+    const history = getRuleHistory(db, auditId, query);
+    return history && saveCsv(siteViewFileName(db.getAudit(auditId)!, 'history', delimiter), [ruleHistoryCsv(history, CSV_DELIMITERS[delimiter], search)].values());
   });
 
   ipcMain.handle(IPC_CHANNELS.DB_EXPORT_DUPLICATES, async (_event, auditId: string, query: DuplicateQuery, delimiter: CsvDelimiterName): Promise<string | null> => {

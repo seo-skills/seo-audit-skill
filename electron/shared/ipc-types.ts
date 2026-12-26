@@ -129,6 +129,9 @@ export interface DbPageHtmlArgs {
 /** A history of checks: up to an audit, or up to the latest one of a domain */
 export type DbRuleHistoryArgs = RuleHistoryQuery & ({ auditId: string; domain?: undefined } | { domain: string; auditId?: undefined });
 
+/** What of an audit's history is exported; `search` is text in the name or id of a check */
+export type HistoryExportQuery = RuleHistoryQuery & { search?: string };
+
 export interface DbScoreTrendArgs {
   domain: string;
   limit?: number;
@@ -222,6 +225,7 @@ export const IPC_CHANNELS = {
   DB_BROKEN_LINKS: 'db:broken-links',
   DB_EXPORT_FOLDERS: 'db:export-folders',
   DB_EXPORT_DUPLICATES: 'db:export-duplicates',
+  DB_EXPORT_HISTORY: 'db:export-history',
   DB_HTML_STATUS: 'db:html-status',
   DB_PAGE_HTML: 'db:page-html',
   DB_PAGE_LINES: 'db:page-lines',

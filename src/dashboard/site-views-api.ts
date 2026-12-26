@@ -7,7 +7,7 @@ import { delimiterParam, sendCsv } from './csv-response.js';
 import { ApiError, notFound } from './errors.js';
 import { checked } from './pages-api.js';
 import { HANDLED, type RequestContext, type Route } from './server.js';
-import { duplicatesCsv, foldersCsv, getRuleHistory, getSiteRuleHistory, listAuditFolders, listDuplicateGroups, siteViewFileName, wholeGroups, wholeTree } from './site-views.js';
+import { duplicatesCsv, foldersCsv, getRuleHistory, getSiteRuleHistory, listAuditFolders, listDuplicateGroups, ruleHistoryCsv, siteViewFileName, wholeGroups, wholeTree } from './site-views.js';
 
 const list = (query: URLSearchParams, name: string): string[] => (query.get(name) ?? '').split(',').map((one) => one.trim()).filter(Boolean);
 
@@ -69,7 +69,7 @@ export function createSiteViewRoutes(deps: { db: () => AuditsDatabase }): Route[
     if (value === null) throw notFound(what);
     return value;
   };
-  const download = async (context: RequestContext, id: string, view: 'folders' | 'duplicates', csv: (delimiter: CsvDelimiter) => string): Promise<typeof HANDLED> => {
+  const download = async (context: RequestContext, id: string, view: 'folders' | 'duplicates' | 'history', csv: (delimiter: CsvDelimiter) => string): Promise<typeof HANDLED> => {
     const delimiter = delimiterParam(context.query);
     const pieces = [csv(CSV_DELIMITERS[delimiter])].values();
     await sendCsv(context.res, siteViewFileName(deps.db().getAudit(id)!, view, delimiter), pieces.next(), pieces);
@@ -125,6 +125,16 @@ export function createSiteViewRoutes(deps: { db: () => AuditsDatabase }): Route[
         const id = auditIdParam(context);
         const answer = found(checked(() => listAuditFolders(deps.db(), id, wholeTree(folderQuery(context.query)))), `Audit ${id}`);
         return download(context, id, 'folders', (delimiter) => foldersCsv(answer, delimiter));
+      },
+    },
+    {
+      method: 'GET',
+      path: '/api/audits/:id/history.csv',
+      purpose: 'The history as CSV, a record for each check and audit: the parameters of /history, ?search= in the name or id of a check, and ?delimiter=comma|semicolon|tab',
+      handler: async (context) => {
+        const id = auditIdParam(context);
+        const history = found(checked(() => getRuleHistory(deps.db(), id, historyQuery(context.query))), `Audit ${id}`);
+        return download(context, id, 'history', (delimiter) => ruleHistoryCsv(history, delimiter, context.query.get('search') ?? ''));
       },
     },
     {

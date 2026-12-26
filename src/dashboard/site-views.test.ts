@@ -19,7 +19,7 @@ import type { AuditRunOptions } from '../storage/types.js';
 import type { PageRecord } from '../site/page-record.js';
 import { createServer } from './server.js';
 import { createSiteViewRoutes } from './site-views-api.js';
-import { flatFolders, getRuleHistory, getSiteRuleHistory, listAuditFolders, listDuplicateGroups } from './site-views.js';
+import { flatFolders, getRuleHistory, getSiteRuleHistory, listAuditFolders, listDuplicateGroups, ruleHistoryCsv, type HistoryAudit } from './site-views.js';
 import { listAuditPages } from './pages.js';
 
 const shared = vi.hoisted(() => ({ db: undefined as unknown }));
@@ -437,6 +437,48 @@ describe('the commands and the API', () => {
     expect(rows.map((row) => row['URL']).sort()).toEqual([`${HELP}/red`, `${HELP}/red-2`, `${SHOP}/blog/news/a`, `${SHOP}/blog/news/b`]);
     for (const [address, status] of [['folders.csv?folder=nope.test', 400], ['duplicates.csv?delimiter=pipe', 400]] as const) expect((await get(`/api/audits/${auditId}/${address}`)).status, address).toBe(status);
     expect((await get('/api/audits/2020-01-01-aaaaaa/folders.csv')).status).toBe(404);
+  });
+
+  it('give the history as a file: a record for each check and audit, and no number where there was no reading', async () => {
+    const file = async (address: string) => {
+      const answer = await get(`/api/audits/${auditId}/history.csv${address}`);
+      const text = Buffer.from(await answer.arrayBuffer()).toString('utf8');
+      return { name: answer.headers.get('content-disposition'), status: answer.status, rows: answer.ok ? (parse(text, { bom: true, columns: true, record_delimiter: '\r\n' }) as Array<Record<string, string>>) : [] };
+    };
+    const history = getRuleHistory(db, auditId)!;
+    const { name, rows } = await file('');
+    expect(name).toContain(`shop.test-history-${auditId}.csv`);
+    expect(rows).toHaveLength(history.rules.length * history.audits.length);
+    const number = (value: number | null | undefined) => (value === null || value === undefined ? '' : String(value));
+    for (const rule of history.rules) {
+      const mine = rows.filter((row) => row['Rule ID'] === rule.ruleId);
+      expect(mine.map((row) => row['Audit'])).toEqual(history.audits.map((audit) => audit.auditId).reverse());
+      mine.reverse().forEach((row, i) => {
+        expect([row['Fail'], row['Warn'], row['Pages checked']], `${rule.ruleId} ${i}`).toEqual([number(rule.fail[i]), number(rule.warn[i]), number(rule.checked[i])]);
+      });
+    }
+    expect(rows.find((row) => row['Rule ID'] === 'cwv-lcp')).toMatchObject({ Fail: '', Warn: '', 'Pages with an issue': '', Share: '', Difference: '' });
+    // Narrowed as the screen is
+    const ids = async (address: string) => [...new Set((await file(address)).rows.map((row) => row['Rule ID']))].sort();
+    expect(await ids('?affected=1')).toEqual(['content-duplicate-near', 'core-h1-present', 'core-title-unique']);
+    expect(await ids('?category=core&search=TITLE')).toEqual(['core-title-unique']);
+    expect(await ids('?rule=core-h1-present')).toEqual(['core-h1-present']);
+    expect((await file('?rule=core-nothing')).status).toBe(400);
+    expect((await get('/api/audits/2020-01-01-aaaaaa/history.csv')).status).toBe(404);
+  });
+
+  it('says in the file what each audit is held against, and nothing of an interrupted one', () => {
+    const audit = (id: string, since: string | null, partial = false) =>
+      ({ auditId: id, startedAt: '2026-01-01T00:00:00.000Z', status: partial ? 'interrupted' : 'completed', partial, crawl: true, pages: 9, score: 1, engineVersion: '9', scoringVersion: 5, since: since && { auditId: since, comparable: since !== 'b', scoringModelChanged: false } }) as unknown as HistoryAudit;
+    const text = ruleHistoryCsv({
+      domain: 'x', leftOut: { partial: 0, otherKind: 0 }, audits: [audit('a', null), audit('b', 'a'), audit('cut', 'b', true), audit('d', 'b')],
+      rules: [{ ruleId: 'core-x', ruleName: '=X', categoryId: 'core', advisory: true, fail: [4, 1, 0, 2], warn: [0, 1, 0, 2], checked: [8, 8, 1, 8], share: [0.5, 0.25, 0, 0.5] }],
+    });
+    const rows = parse(text, { bom: true, columns: true, record_delimiter: '\r\n' }) as Array<Record<string, string>>;
+    expect(rows.map((row) => [row['Audit'], row['Pages with an issue'], row['Held against'], row['Difference'], row['Comparable']])).toEqual([
+      ['d', '4', 'b', '2', 'no'], ['cut', '0', '', '', ''], ['b', '2', 'a', '-2', 'yes'], ['a', '4', '', '', ''],
+    ]);
+    expect(rows[0]).toMatchObject({ Check: "'=X", Advisory: 'yes', Share: '0.5' });
   });
 
   it('print tables a terminal can show', async () => {

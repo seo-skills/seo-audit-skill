@@ -1,4 +1,5 @@
-import type { AuditContext, InboundEdge } from '../../types.js';
+import type { AuditContext, InboundEdge, SiteContext } from '../../types.js';
+import { addressesOf, landingKey } from '../../site/redirect-aliases.js';
 
 /**
  * Reads the per-edge inbound link list for the audited URL from the site graph.
@@ -23,3 +24,30 @@ export function getInboundEdges(context: AuditContext): InboundEdge[] | null {
  */
 export const NEEDS_SITE_GRAPH_MESSAGE =
   'Inbound link analysis needs the site-wide link graph - run with --crawl to build it';
+
+/**
+ * The pages that link to a page, each with its links to it.
+ *
+ * A URL that redirects is not a page on either side. A link to it leads to
+ * the page, so it counts there. And its record repeats the links of the page
+ * it leads to: those are one page's links, read twice, and only one reading
+ * is kept. The page's own links to itself are left out.
+ */
+export function linkingPages(site: SiteContext, url: string): Map<string, InboundEdge[]> {
+  const page = landingKey(site, url);
+  /** Page → the record its links are taken from → the links */
+  const readings = new Map<string, Map<string, InboundEdge[]>>();
+  for (const address of addressesOf(site, url)) {
+    for (const edge of site.inboundEdgesByUrl?.get(address) ?? []) {
+      const from = landingKey(site, edge.from);
+      if (from === page) continue;
+      let records = readings.get(from);
+      if (!records) readings.set(from, (records = new Map()));
+      const source = site.normalize(edge.from);
+      const edges = records.get(source);
+      if (edges) edges.push(edge);
+      else records.set(source, [edge]);
+    }
+  }
+  return new Map([...readings].map(([from, records]) => [from, records.get(from) ?? [...records.values()][0]!]));
+}

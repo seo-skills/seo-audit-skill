@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
+import { redirectsTo } from '../../site/redirect-aliases.js';
 import { isHreflangCode } from './language-tag.js';
 
 export const hreflangIncomingInvalidRule = defineRule({
@@ -23,7 +24,8 @@ export const hreflangIncomingInvalidRule = defineRule({
     const invalid: Array<{ source: string; hreflang: string }> = [];
     let incomingCount = 0;
     for (const [sourceUrl, info] of site.pages) {
-      if (sourceUrl === ownKey) continue;
+      // A URL that redirects repeats the annotations of the page it leads to
+      if (sourceUrl === ownKey || redirectsTo(site, sourceUrl) !== undefined) continue;
       for (const [code, target] of Object.entries(info.hreflangOut)) {
         if (site.normalize(target) !== ownKey) continue;
         incomingCount++;

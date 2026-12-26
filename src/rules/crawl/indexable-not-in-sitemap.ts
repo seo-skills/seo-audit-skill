@@ -1,6 +1,7 @@
 import type { AuditContext, SiteContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 import { pageEligibility } from '../../site/groups.js';
+import { landingKey } from '../../site/redirect-aliases.js';
 import { describeSitemapGaps } from '../../crawler/sitemap.js';
 
 const ID = 'crawl-indexable-not-in-sitemap';
@@ -57,7 +58,9 @@ export const indexableNotInSitemapRule = defineRule({
       return notMeasured(ID, `Not checked: ${eligible.reason}`, undefined, 'not-compared');
     }
 
-    if (listed(site, sitemapUrls).has(site.normalize(context.url))) {
+    // Listed under the address that serves it, or the one asked for
+    const inSitemap = listed(site, sitemapUrls);
+    if (inSitemap.has(site.normalize(context.url)) || inSitemap.has(landingKey(site, context.url))) {
       return pass(ID, 'The page is listed in the sitemap');
     }
     return warn(ID, 'An indexable page is missing from the sitemap', {

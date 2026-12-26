@@ -1,6 +1,7 @@
 import type { AuditContext, SiteContext } from '../../types.js';
 import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
+import { landingKey, redirectsTo } from '../../site/redirect-aliases.js';
 import { countWords, extractMainContent } from './utils/text-extractor.js';
 import { isHomepageUrl, isListingUrl, pageKindFrom, type PageKind } from './page-kind.js';
 
@@ -40,7 +41,7 @@ interface SiteLengths {
   children: Map<string, number>;
 }
 
-/** Grouped once per crawl: every page asks */
+/** Grouped once per crawl: every page asks. A URL that redirects still counts as an address under its folder. */
 const lengthsCache = new WeakMap<NonNullable<SiteContext['pages']>, SiteLengths>();
 
 /** A URL without its query and closing slash */
@@ -54,16 +55,17 @@ function listsItsChildren(context: AuditContext, url: string): boolean {
   return new Set(listed).size >= MIN_LISTED;
 }
 
-function lengthsOf(pages: NonNullable<SiteContext['pages']>): SiteLengths {
+function lengthsOf(site: SiteContext, pages: NonNullable<SiteContext['pages']>): SiteLengths {
   const cached = lengthsCache.get(pages);
   if (cached) return cached;
   const lengths: SiteLengths = { samples: new Map(), children: new Map() };
   for (const [url, info] of pages) {
     const parent = parentOf(url);
     lengths.children.set(parent, (lengths.children.get(parent) ?? 0) + 1);
-    if (typeof info.wordCount !== 'number') continue;
+    // The words of the page it leads to, counted there
+    if (typeof info.wordCount !== 'number' || redirectsTo(site, url) !== undefined) continue;
     const kind = info.pageKind ?? 'other';
-    const section = sectionOf(url);
+    const section = sectionOf(landingKey(site, url));
     for (const key of section === null ? [kind] : [kind, `${kind} ${section}`]) {
       const sample = lengths.samples.get(key);
       if (sample) sample.push(info.wordCount);
@@ -100,21 +102,27 @@ export const thinVsSiteRule = defineRule({
   category: 'content',
   weight: 4,
   run: (context: AuditContext) => {
-    const pages = context.site?.pages;
-    if (!pages || (context.site?.pageCount ?? 0) < MIN_SAMPLE) {
+    const site = context.site;
+    const pages = site?.pages;
+    if (!pages || site.pageCount < MIN_SAMPLE) {
       return notMeasured(
         'content-thin-vs-site',
         'Comparing length with the rest of the site needs a crawl of at least four pages', undefined, 'needs-crawl'
       );
     }
 
-    const key = context.site!.normalize(context.url);
+    const page = redirectsTo(site, context.url);
+    if (page !== undefined) {
+      return notMeasured('content-thin-vs-site', `Not compared: redirects to ${page}`, undefined, 'not-compared');
+    }
+
+    const key = site.normalize(context.url);
     const own = pages.get(key);
     const kind: PageKind = own?.pageKind ?? pageKindFrom([], context.url);
     const words = own?.wordCount ?? countWords(extractMainContent(context.$));
 
-    const { samples, children } = lengthsOf(pages);
-    const section = sectionOf(key);
+    const { samples, children } = lengthsOf(site, pages);
+    const section = sectionOf(landingKey(site, key));
     const inSection = section === null ? [] : (samples.get(`${kind} ${section}`) ?? []);
     const ofKind = samples.get(kind) ?? [];
     // Held to its section only where that asks less than the whole site does

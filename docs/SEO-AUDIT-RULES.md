@@ -176,7 +176,7 @@ Essential SEO checks for meta tags, canonical URLs, H1 headings, and indexing di
 - **Fix:** Remove restrictive directives unless intentionally blocking search engines
 
 #### core-title-unique
-- **What it checks:** Duplicate titles across crawled pages, compared without case or extra whitespace. The first page with a title passes; each later page with the same title warns. A page with no title fails. A single-page audit reports it not measured.
+- **What it checks:** Duplicate titles across crawled pages, compared without case or extra whitespace. Every page of a group warns. A page with no title is `core-title-present`'s finding. A URL that only redirects is not compared: it is an address of the page it leads to, and that page is compared once. The same holds for the duplicate content, description, H1 and share-text checks. A single-page audit reports it not measured.
 - **Fix:** Create unique titles using pattern "Page Topic | Brand Name"
 
 #### core-canonical-conflicting
@@ -478,6 +478,10 @@ Analyzes internal and external links, anchor text, broken links, and link qualit
 #### links-inbound-all-nofollow / links-inbound-mixed-follow
 - **What it checks:** The nofollow state of each internal link pointing at this page, from the crawl's inbound link graph. links-inbound-all-nofollow warns when every inbound link is nofollow, so the page receives no link equity; it never fails. links-inbound-mixed-follow warns when the page receives both followed and nofollowed links. Pages with no inbound links pass; links-orphan-pages covers them. Crawl mode only; not measured in a single-page audit
 - **Fix:** Decide whether internal links to this page should be nofollowed and apply it consistently
+
+#### links-orphan-pages / links-weak-inbound
+- **What they check:** How many pages link to this one. A link to a URL that redirects here counts, since it leads here. A URL that only redirects is not judged and is not another linking page: its record repeats the links of the page it leads to. `links-redirect-chains` reports the links that go through a redirect. Crawl mode only
+- **Fix:** Link to the page from relevant pages, by its final URL
 
 #### links-inbound-low-quality
 - **What it checks:** Whether any inbound internal link passes link equity. A link passes equity only when it is followed and its source page is not canonicalized to another URL. Warns when no inbound link passes. Pages with no inbound links pass; links-orphan-pages covers them. Crawl mode only
@@ -908,7 +912,7 @@ The cross-page rules (`crawl-sitemap-orphan-urls`, `crawl-pagination-isolated`, 
 - **Fix:** Remove the robots.txt Disallow for this URL, or remove the hreflang annotations pointing at it
 
 #### crawl-hreflang-incoming-conflict
-- **What it checks:** The incoming side of hreflang conflicts: annotations from OTHER crawled pages that target this URL must agree on a single language/region code. The page's own annotations are excluded (i18n-hreflang-conflicting's job). x-default never conflicts, because it is a fallback, not a language claim
+- **What it checks:** The incoming side of hreflang conflicts: annotations from OTHER crawled pages that target this URL must agree on a single language/region code. The page's own annotations are excluded (i18n-hreflang-conflicting's job), also when the crawl read them again under a URL that redirects to the page. x-default never conflicts, because it is a fallback, not a language claim
 - **Fix:** Make every page in the hreflang cluster annotate each member URL with the same single language/region code
 
 #### crawl-hreflang-reciprocity
@@ -1073,6 +1077,7 @@ Analyzes text quality, readability, headings, and duplicate content.
 - **Fix:** Keep title under ~580px and description under ~920px to avoid SERP truncation.
 
 #### content-duplicate-exact / content-duplicate-near
+- **What they check:** Each page a search engine would index against every other. A URL that only redirects is not compared (`Not compared: redirects to …`), so a page is not a duplicate because an old address leads to it. When the crawl met a page only through URLs that redirect to it, one of them stands for the page.
 - **Fix:** Consolidate duplicate pages with canonical tags or 301 redirects. Rewrite near-duplicate content.
 
 #### content-broken-html
@@ -1119,10 +1124,10 @@ Analyzes text quality, readability, headings, and duplicate content.
 - **Warn:** 80 or more characters hidden by an inline style (`display:none`, `visibility:hidden`, `font-size:0`, a large negative `text-indent`, `opacity:0`). Navigation, dialogs, tab and accordion panels, elements a script fades in (`data-w-id`, `data-aos`, a `transform` beside `opacity:0`) and `sr-only` classes are ignored. Stylesheet-only hiding is not visible to this rule.
 
 #### content-thin-vs-site
-- **Warn:** The page has fewer than half the median word count of the crawled pages of the same kind (article, product, or other), this page included. When the first folder of its address (`/help/`) has four or more pages of that kind and a lower median, that median is used. The homepage, pages that list other pages, contact, demo, sign-in and legal pages pass. With fewer than four pages of that kind it passes. A single-page audit, or a crawl of fewer than four pages, is not measured.
+- **Warn:** The page has fewer than half the median word count of the crawled pages of the same kind (article, product, or other), this page included, each page counted once whatever URLs redirect to it. When the first folder of its address (`/help/`) has four or more pages of that kind and a lower median, that median is used. The homepage, pages that list other pages, contact, demo, sign-in and legal pages pass. With fewer than four pages of that kind it passes. A single-page audit, or a crawl of fewer than four pages, is not measured.
 
 #### content-title-pattern
-- **Warn:** The title does not end with the suffix used on at least 60% of crawled titles. A title that is exactly the brand passes. Needs at least four pages.
+- **Warn:** The title does not end with the suffix used on at least 60% of crawled titles, each page counted once whatever URLs redirect to it. A title that is exactly the brand passes. Needs at least four pages.
 
 ---
 

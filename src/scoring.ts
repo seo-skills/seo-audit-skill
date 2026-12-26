@@ -136,7 +136,10 @@ export function calculateCategoryScore(results: RuleResult[]): number {
  *     its first hop's 3xx instead of the other site's page.
  *     security-ssl-expiry and security-ssl-protocol score the host's real
  *     certificate and TLS version instead of its HSTS header; a
- *     page served without HTTPS is charged by security-https alone.
+ *     page served without HTTPS is charged by security-https alone. A URL that
+ *     only redirects is no longer compared with the page it leads to: the
+ *     duplicate, title-pattern, thin-vs-site and inbound-link rules judge that
+ *     page once.
  *     Otherwise single pages score as in 10.
  */
 export const SCORING_VERSION = 11;

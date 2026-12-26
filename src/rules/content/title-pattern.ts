@@ -3,6 +3,7 @@ import { isHomepageUrl } from './page-kind.js';
 import type { AuditContext } from '../../types.js';
 import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
 import { DOCUMENT_TITLE } from '../document-title.js';
+import { redirectsTo } from '../../site/redirect-aliases.js';
 
 const MIN_TITLES = 4;
 const DOMINANT_SHARE = 0.6;
@@ -30,16 +31,24 @@ export const titlePatternRule = defineRule({
   category: 'content',
   weight: 3,
   run: (context: AuditContext) => {
-    const pages = context.site?.pages;
-    if (!pages || (context.site?.pageCount ?? 0) < MIN_TITLES) {
+    const site = context.site;
+    const pages = site?.pages;
+    if (!pages || site.pageCount < MIN_TITLES) {
       return notMeasured(
         'content-title-pattern',
         'A title template needs a crawl of at least four titled pages', undefined, 'needs-crawl'
       );
     }
 
+    const page = redirectsTo(site, context.url);
+    if (page !== undefined) {
+      return notMeasured('content-title-pattern', `Not compared: redirects to ${page}`, undefined, 'not-compared');
+    }
+
     const titles: string[] = [];
-    for (const info of pages.values()) {
+    for (const [url, info] of pages) {
+      // The title of the page it leads to, counted there
+      if (redirectsTo(site, url) !== undefined) continue;
       if (info.title) titles.push(info.title);
     }
     if (titles.length < MIN_TITLES) {
@@ -70,7 +79,7 @@ export const titlePatternRule = defineRule({
       });
     }
 
-    const own = pages.get(context.site!.normalize(context.url))?.title
+    const own = pages.get(site.normalize(context.url))?.title
       ?? context.$(DOCUMENT_TITLE).first().text().replace(/\s+/g, ' ').trim();
     if (!own) {
       return pass('content-title-pattern', 'This page has no title to compare', { dominant });

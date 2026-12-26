@@ -1,0 +1,94 @@
+/**
+ * URLs of a crawl that only redirect to a page.
+ *
+ * A fetch follows redirects, so the record a crawl keeps for a URL that
+ * redirects holds the title, text and links of the page it leads to. The URL
+ * is an address of that page, not a page beside it: a check that compares
+ * pages with each other must meet each page once, whatever URLs lead to it.
+ *
+ * One record speaks for a page: its own, when the crawl fetched it and it
+ * answered 2xx, else that of one URL that redirects to it (the first by name),
+ * which is then the only copy of the page the crawl has.
+ */
+import type { SiteContext } from '../types.js';
+
+interface Aliases {
+  /** URL that redirects → the page it ends at, for the URLs in the crawl */
+  landing: Map<string, string>;
+  /** Page → the key of the record that speaks for it, for pages with such URLs */
+  speaker: Map<string, string>;
+  /** Page → the URLs that redirect to it */
+  leading: Map<string, string[]>;
+}
+
+/** Per crawl: the redirects are the same map for every host's view of it */
+const cache = new WeakMap<object, Aliases>();
+
+function aliasesOf(site: SiteContext): Aliases | undefined {
+  const redirects = site.redirectTargetByUrl;
+  if (!redirects || redirects.size === 0) return undefined;
+  const known = cache.get(redirects);
+  if (known) return known;
+
+  const landing = new Map<string, string>();
+  const leading = new Map<string, string[]>();
+  for (const url of redirects.keys()) {
+    const seen = [url];
+    let page = url;
+    for (let next = redirects.get(page); next !== undefined; next = redirects.get(page)) {
+      const back = seen.indexOf(next);
+      // URLs that lead to each other are one page: the first by name stands for it
+      if (back >= 0) {
+        page = seen.slice(back).sort()[0]!;
+        break;
+      }
+      seen.push(next);
+      page = next;
+    }
+    if (page === url) continue;
+    landing.set(url, page);
+    const urls = leading.get(page);
+    if (urls) urls.push(url);
+    else leading.set(page, [url]);
+  }
+
+  const answered = (key: string) => {
+    const info = site.pages?.get(key);
+    return info !== undefined && !info.rateLimited && info.statusCode >= 200 && info.statusCode < 300;
+  };
+  const speaker = new Map<string, string>();
+  for (const [page, urls] of leading) {
+    urls.sort();
+    const fetched = [page, ...urls].filter((key) => site.pages?.has(key));
+    speaker.set(page, fetched.find(answered) ?? fetched[0] ?? page);
+  }
+  const aliases = { landing, speaker, leading };
+  cache.set(redirects, aliases);
+  return aliases;
+}
+
+/** The key of the page a URL leads to: its own, unless the crawl saw it redirect */
+export function landingKey(site: SiteContext, url: string): string {
+  const key = site.normalize(url);
+  return aliasesOf(site)?.landing.get(key) ?? key;
+}
+
+/**
+ * The page a URL redirects to, when another record of the crawl speaks for
+ * that page; undefined for a page, and for the one URL that stands in for a
+ * page the crawl did not fetch itself.
+ */
+export function redirectsTo(site: SiteContext, url: string): string | undefined {
+  const aliases = aliasesOf(site);
+  if (!aliases) return undefined;
+  const key = site.normalize(url);
+  const page = aliases.landing.get(key) ?? key;
+  const speaker = aliases.speaker.get(page);
+  return speaker === undefined || speaker === key ? undefined : page;
+}
+
+/** Every key a page is reached under: the page's own, then the URLs that redirect to it */
+export function addressesOf(site: SiteContext, url: string): string[] {
+  const page = landingKey(site, url);
+  return [page, ...(aliasesOf(site)?.leading.get(page) ?? [])];
+}

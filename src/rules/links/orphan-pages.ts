@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
+import { addressesOf, landingKey, redirectsTo } from '../../site/redirect-aliases.js';
 
 /**
  * Rule: Inbound Internal Links
@@ -13,6 +14,9 @@ import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
  * none are those a crawl read from the sitemap (`crawler.crawl_sitemap_urls`,
  * on by default). `crawl-sitemap-orphan-urls` names every unlinked sitemap URL
  * once for the site, whether the crawl read it or not.
+ *
+ * A link to a URL that redirects here counts, and a URL that redirects is not
+ * judged: it is an address of the page it leads to, not a page.
  *
  * Requires the site-wide link graph, so it runs in crawl mode only.
  */
@@ -34,15 +38,19 @@ export const orphanPagesRule = defineRule({
     }
 
     const url = site.normalize(context.url);
-    const inbound = site.inboundLinksByUrl.get(url);
-    const inboundCount = inbound?.size ?? 0;
+    const own = landingKey(site, url);
+    const inbound = new Set(
+      addressesOf(site, url).flatMap((address) => [...(site.inboundLinksByUrl.get(address) ?? [])].map((from) => landingKey(site, from)))
+    );
+    inbound.delete(own);
+    const inboundCount = inbound.size;
     const outboundCount = site.outboundLinksByUrl.get(url)?.size ?? 0;
 
     const details = {
       inboundLinkCount: inboundCount,
       outboundInternalLinkCount: outboundCount,
       pagesCrawled: site.pageCount,
-      linkedFrom: inbound ? Array.from(inbound).slice(0, 5) : [],
+      linkedFrom: Array.from(inbound).slice(0, 5),
     };
 
     // The entry URL is where the crawl began; nothing inside the crawl is
@@ -62,6 +70,11 @@ export const orphanPagesRule = defineRule({
         'Only one page was crawled, which is too few to measure inbound linking',
         details
       );
+    }
+
+    const page = redirectsTo(site, url);
+    if (page !== undefined) {
+      return notMeasured('links-orphan-pages', `Not judged: redirects to ${page}, where links to this URL count`, details, 'not-compared');
     }
 
     if (inboundCount === 0) {

@@ -10,6 +10,7 @@
  */
 
 import type { RuleOptionSpec, RuleOptionValues, SiteContext, SitePageInfo } from '../types.js';
+import { landingKey, redirectsTo } from './redirect-aliases.js';
 import { findNearDuplicates, type NearDuplicateAnalysis } from './near-duplicates.js';
 
 /** Which pages a duplicate check compares */
@@ -48,7 +49,8 @@ export function pageStatus(info: Pick<SitePageInfo, 'statusCode'> & { rateLimite
  *
  * Mirrors what a search engine would index: a page that returned 200, is not
  * kept out of the index, names itself (or nothing) as canonical, and is not a
- * later page of a series. A page outside that set is not compared at all.
+ * later page of a series. A page outside that set is not compared at all. Nor
+ * is a URL that only redirects: its record repeats the page it leads to.
  */
 export function pageEligibility(site: SiteContext, url: string, options: EligibilityOptions = {}): Eligibility {
   const key = site.normalize(url);
@@ -59,10 +61,14 @@ export function pageEligibility(site: SiteContext, url: string, options: Eligibi
   if (outcome === 'unknown') return { eligible: false, reason: 'the page could not be fetched' };
   if (outcome === 'error') return { eligible: false, reason: `the page returned HTTP ${info.statusCode}` };
 
+  const page = redirectsTo(site, key);
+  if (page !== undefined) return { eligible: false, reason: `redirects to ${page}` };
+
   if (!options.includeNonIndexable) {
     if (info.noindex) return { eligible: false, reason: 'noindex' };
     if (info.disallowed) return { eligible: false, reason: 'blocked by robots.txt' };
-    if (info.canonical && site.normalize(info.canonical) !== key) {
+    // Named under a URL that redirects to it, the page still names itself
+    if (info.canonical && landingKey(site, info.canonical) !== landingKey(site, key)) {
       return { eligible: false, reason: `canonicalised to ${info.canonical}` };
     }
   }

@@ -43,6 +43,8 @@ export interface TestPage {
   html: string;
   statusCode?: number;
   headers?: Record<string, string>;
+  /** The URL answered a 301 to this one, which served `html` */
+  redirectsTo?: string;
 }
 
 /**
@@ -56,12 +58,21 @@ export async function createTestSite(pages: TestPage[]): Promise<{ site: SiteCon
   const normalize = (url: string) => new URL(url).href;
   const contexts = new Map<string, AuditContext>();
   const records = new Map<string, SitePageInfo>();
+  const redirects = new Map<string, string>();
   for (const page of pages) {
     const context = createTestContext(page.html, {
       url: page.url,
       statusCode: page.statusCode ?? 200,
       headers: page.headers ?? {},
+      ...(page.redirectsTo && {
+        finalUrl: page.redirectsTo,
+        redirectChain: [
+          { url: page.url, statusCode: 301 },
+          { url: page.redirectsTo, statusCode: page.statusCode ?? 200 },
+        ],
+      }),
     });
+    if (page.redirectsTo) redirects.set(normalize(page.url), normalize(page.redirectsTo));
     contexts.set(page.url, context);
     records.set(normalize(page.url), buildSitePageInfo({ url: page.url, context }, false));
   }
@@ -72,6 +83,7 @@ export async function createTestSite(pages: TestPage[]): Promise<{ site: SiteCon
     inboundLinksByUrl: new Map(),
     outboundLinksByUrl: new Map(),
     pages: records,
+    redirectTargetByUrl: redirects,
     normalize,
   } as unknown as SiteContext;
   // The link graph, as the crawler records it: internal, no self-links

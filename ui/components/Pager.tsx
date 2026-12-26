@@ -3,7 +3,7 @@
  * and under the last row, so a move brings the table's first row back into view.
  */
 
-import type { FormEvent, ReactNode } from 'react';
+import type { FocusEvent, FormEvent, ReactNode } from 'react';
 import { jumpTo } from '../lib/navigation.js';
 
 const n = (value: number) => value.toLocaleString('en-US');
@@ -42,24 +42,37 @@ export function Pager({ offset, shown, total, size, top, onMove }: PagerProps) {
   };
   const pages = Math.ceil(total / size);
   const page = Math.floor(offset / size) + 1;
-  const go = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const field = event.currentTarget.elements.namedItem('page') as HTMLInputElement;
+  const go = (field: HTMLInputElement) => {
     const wanted = Number.parseInt(field.value, 10);
     const to = Number.isNaN(wanted) ? page : Math.min(pages, Math.max(1, wanted));
     field.value = String(to);
     if (to !== page) move((to - 1) * size);
   };
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    go(event.currentTarget.elements.namedItem('page') as HTMLInputElement);
+  };
+  /**
+   * A number left in the field is gone to, as with Enter: a phone's number keys have only "Done", which leaves it.
+   * Where another control was pressed, that press is what was wanted, and the field says the page there is again.
+   */
+  const leave = ({ currentTarget: field, relatedTarget }: FocusEvent<HTMLInputElement>) => {
+    // Another window came to the front: the reader is still in the field
+    if (document.activeElement === field) return;
+    if (relatedTarget) field.value = String(page);
+    else go(field);
+  };
   return (
-    <div className="flex flex-wrap items-center gap-2 mt-3 text-[13px]">
-      <span className="figure text-[var(--color-text-muted)] mr-auto">
-        {n(offset + 1)}–{n(offset + shown)} of {n(total)}
+    // One line at any width: `.pager` in globals.css says what gives way where there is little room
+    <div className="pager">
+      <span className="pager-range figure">
+        <span>{n(offset + 1)}–{n(offset + shown)}</span> <span>of {n(total)}</span>
       </span>
       {/* Of two pages, the buttons say it all */}
       {pages > 2 && (
-        <form onSubmit={go} noValidate className="flex items-center gap-2 mr-1 text-[var(--color-text-secondary)]">
-          <label className="flex items-center gap-2">
-            Page
+        <form onSubmit={submit} noValidate className="pager-go">
+          <label className="pager-go">
+            <span className="pager-word">Page</span>
             <input
               key={page}
               name="page"
@@ -72,17 +85,28 @@ export function Pager({ offset, shown, total, size, top, onMove }: PagerProps) {
               title="Type a page and press Enter"
               defaultValue={page}
               onFocus={(event) => event.currentTarget.select()}
+              onKeyDown={(event) => event.key === 'Tab' && go(event.currentTarget)}
+              onBlur={leave}
             />
           </label>
-          of {n(pages)}
+          <span>of {n(pages)}</span>
         </form>
       )}
       <button type="button" className="btn" disabled={offset === 0} onClick={() => move(Math.max(0, offset - size))}>
-        Previous
+        <Arrow path="M6.5 2l-3 3 3 3" />
+        <span className="pager-word">Previous</span>
       </button>
       <button type="button" className="btn" disabled={offset + shown >= total} onClick={() => move(offset + size)}>
-        Next
+        <span className="pager-word">Next</span>
+        <Arrow path="M3.5 2l3 3-3 3" />
       </button>
     </div>
   );
 }
+
+/** Stands for the word on a button where the word does not fit; there it is still the button's name */
+const Arrow = ({ path }: { path: string }) => (
+  <svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true" className="pager-arrow">
+    <path d={path} fill="none" stroke="currentColor" strokeWidth="1.4" />
+  </svg>
+);

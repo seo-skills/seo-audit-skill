@@ -187,8 +187,8 @@ steps during development; only the last step ships.
   and filters; the panel can take the whole window; the address opens the same
   view, and addresses of the earlier page screens lead to it. New routes:
   `pages/place`, `page/contents` and `links.csv` under `/api/audits/:id`.
-- **Long lists go to any page by its number**, and the page list can write every
-  address out in full (**Whole addresses**).
+- **Long lists go to any page by its number**, with Enter or by leaving the field,
+  and the page list can write every address out in full (**Whole addresses**).
 - **Which pages link to a page, and what a page links to.** An audit now keeps
   every link of every page: linking page and its status, anchor text, nofollow,
   sponsored and ugc, whether it is text, an image, a canonical or a redirect, and
@@ -1295,7 +1295,8 @@ and so did the page snapshot and the duplicate checks.
 - **The desktop app's Edit menu has Substitutions and Speech again** on macOS.
 - **The dashboard and the desktop app keep your place.** Back returned to the top
   of the screen with every filter, opened row and search gone. It now returns to
-  the scroll position, the open rows and the control you left; what a report
+  what you were looking at, where it was in the window, the open rows and the
+  control you left; what a report
   shows is in its address; and a new screen starts at its top, with keyboard
   focus on its heading. Every screen has a title of its own.
 - **The page list fits the window.** Its last columns were cut off at the right and

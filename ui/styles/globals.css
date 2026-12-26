@@ -602,6 +602,25 @@
   }
   input.field { font-family: var(--font-mono); }
   .pager-field { width: 56px; height: 32px; padding: 0 6px; text-align: center; }
+
+  /* A pager is one line in whatever it stands in, a phone's window or a panel. With little room the buttons have
+     arrows for words, and the range may break before "of": two small lines are as high as a button. */
+  .pager { container: pager / inline-size; display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 13px; white-space: nowrap; }
+  .pager-range { min-width: 0; margin-right: auto; color: var(--color-text-muted); white-space: normal; }
+  .pager-range > span { white-space: nowrap; }
+  .pager-go { display: flex; align-items: center; gap: 8px; color: var(--color-text-secondary); }
+  form.pager-go { margin-right: 4px; }
+  .pager > .btn { flex: none; }
+  .pager-arrow { display: none; }
+  @container pager (max-width: 519px) {
+    .pager-range { font-size: 12px; line-height: 16px; }
+    .pager-go { gap: 6px; }
+    form.pager-go { margin-right: 0; }
+    .pager-field { width: 44px; }
+    .pager > .btn { width: 32px; padding: 0; justify-content: center; }
+    .pager-arrow { display: block; }
+    .pager-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  }
   .field:focus { outline: none; border-color: var(--color-text); box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-text) 12%, transparent); }
   .field::placeholder { color: var(--color-text-muted); }
 

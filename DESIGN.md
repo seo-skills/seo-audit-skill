@@ -353,7 +353,8 @@ history", then Report, Pages, By folder, Duplicates and Issue history. Under it 
 title and the audit it is of, with **Export CSV** at the right when the screen is
 one table. A pager stands above and below its table. An empty list says why inside the
 table's own box, with the way out of it. A pager of more than two pages has a field for
-the number of a page.
+the number of a page; Enter, Tab and a phone's "Done" go there. It is one line at any
+width: with little room its two buttons have arrows for words.
 
 **The page panel:** one page of an audit, over the list it was opened from. It
 comes from the right, below the toolbar, as wide as the window less 400px

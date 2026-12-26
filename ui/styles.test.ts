@@ -43,3 +43,20 @@ it('the close button of the panel has a corner of its own on a phone', () => {
 it('an address that is not cut takes as many lines as it needs', () => {
   for (const selector of ['.url-text.is-whole', '.urls-whole .url-text']) expect(styleOf(selector)).toMatchObject({ 'white-space': 'normal', 'overflow-wrap': 'anywhere', overflow: 'visible' });
 });
+
+it('a pager is one line on the narrowest phone, with everything it has on a wide window', () => {
+  expect(styleOf('.pager')).toMatchObject({ display: 'flex', 'white-space': 'nowrap', container: 'pager / inline-size' });
+  expect(styleOf('.pager')).not.toHaveProperty('flex-wrap');
+  const narrow = (selector: string) => {
+    const style: Record<string, string> = {};
+    for (const rule of rules) if (has(rule, selector) && rule.parent?.type === 'atrule' && (rule.parent as AtRule).params.startsWith('pager ')) rule.walkDecls(({ prop, value }) => void (style[prop] = value));
+    return style;
+  };
+  const px = (value: string | undefined) => Number.parseInt(value!, 10);
+  // The words are for who cannot see the arrows; nothing is taken out
+  expect(narrow('.pager-word')).toMatchObject({ position: 'absolute', width: '1px' });
+  expect(narrow('.pager-word')).not.toHaveProperty('display');
+  // "99,901–100,000" over "of 120,000" at 12px mono, the field, "of 1,200", two buttons and what is between them
+  const wide = 14 * 7.2 + px(narrow('.pager-field').width) + px(narrow('.pager-go').gap) + 8 * 7 + 2 * px(narrow('.pager > .btn').width) + 3 * px(styleOf('.pager').gap);
+  expect(wide).toBeLessThanOrEqual(320 - 2 * 16 + 8);
+});

@@ -8,7 +8,7 @@
  * keyboard the way a native menu does.
  */
 
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 
 export interface MenuItem {
   label: string;
@@ -60,6 +60,17 @@ export function Menu({
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const menuId = useId();
+  const menu = useRef<HTMLDivElement>(null);
+
+  // On a phone the button can stand at the edge its menu opens towards: the menu is moved back into the window
+  useLayoutEffect(() => {
+    if (!open || !menu.current || !root.current) return;
+    // By its layout, not by what is drawn: it is still growing
+    const { offsetLeft, offsetWidth, style } = menu.current;
+    const left = root.current.getBoundingClientRect().left + offsetLeft;
+    const by = Math.max(8, Math.min(left, document.documentElement.clientWidth - offsetWidth - 8)) - left;
+    if (by !== 0 && offsetWidth > 0) style.translate = `${by}px 0`;
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -136,6 +147,7 @@ export function Menu({
       </button>
       {open && (
         <div
+          ref={menu}
           id={menuId}
           role="menu"
           aria-label={label}

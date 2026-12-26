@@ -178,21 +178,35 @@ export function Counted({ auditId, checks, check, category, onPick }: { auditId:
     );
   }
   const suggested = check ? [] : worthPlacing(checks.filter(({ categoryId }) => category === null || categoryId === category));
-  if (suggested.length === 0) return null;
+  // One advisory check chosen says so itself; among many, how much of the numbers below it is
+  const advisory = check ? [] : checks.filter((one) => one.advisory && one.fail + one.warn > 0 && (category === null || one.categoryId === category));
+  const told = advisory.length > 0 && (
+    <p className="mb-3 text-[13px] text-[var(--color-text-secondary)]">
+      Advisory checks, which are never scored, are counted too: {count(sum(advisory, 'fail'))} of the fails and {count(sum(advisory, 'warn'))} of the warnings are theirs.
+    </p>
+  );
+  if (suggested.length === 0) return told || null;
   return (
-    <div className="mb-4 flex flex-wrap items-center gap-1.5 text-[13px] text-[var(--color-text-secondary)]">
-      <span className="mr-1">
-        {category ? `Every check of ${CATEGORY_NAMES[category] ?? category} is counted.` : 'Every check is counted, so nearly every folder has an issue.'} See where one is:
-      </span>
-      {suggested.map((one) => (
-        <button key={one.ruleId} type="button" className="btn" title={`On ${count(one.fail + one.warn)} of ${count(one.checked)} pages`} onClick={() => onPick(one.ruleId)}>
-          {one.ruleName}
-          <span className="figure opacity-70">{count(one.fail + one.warn)}</span>
-        </button>
-      ))}
-    </div>
+    <>
+      <div className="mb-3 flex flex-wrap items-center gap-1.5 text-[13px] text-[var(--color-text-secondary)]">
+        <span className="mr-1">
+          {category ? `Every check of ${CATEGORY_NAMES[category] ?? category} is counted.` : 'Every check is counted, so nearly every folder has an issue.'} See where one is:
+        </span>
+        {suggested.map((one) => (
+          <button key={one.ruleId} type="button" className="btn" title={`On ${count(one.fail + one.warn)} of ${count(one.checked)} pages`} onClick={() => onPick(one.ruleId)}>
+            {one.ruleName}
+            <span className="figure opacity-70">{count(one.fail + one.warn)}</span>
+          </button>
+        ))}
+      </div>
+      {told}
+    </>
   );
 }
+
+const sum = (checks: readonly AuditCheck[], status: 'fail' | 'warn') => checks.reduce((all, one) => all + one[status], 0);
+
+const ADVISORY_TOO = 'One for each check of each page. Advisory checks, which are never scored, are counted too';
 
 const INDENT = 22;
 /** Where an outermost folder's name starts: the cell's padding, the button that opens it, the gap */
@@ -237,8 +251,8 @@ export function FolderTable({
             {head('pages', 'Pages')}
             {head('affected', 'With an issue', 'Pages with a fail or a warning')}
             {head('share', 'Share', 'Of the pages that were checked')}
-            {head('fails', <><Shape status="fail" />Fails</>)}
-            {head('warnings', <><Shape status="warn" />Warnings</>)}
+            {head('fails', <><Shape status="fail" />Fails</>, one ? undefined : ADVISORY_TOO)}
+            {head('warnings', <><Shape status="warn" />Warnings</>, one ? undefined : ADVISORY_TOO)}
             {!one && <th scope="col">Checks on the most pages</th>}
           </tr>
         </thead>

@@ -112,6 +112,14 @@
   white-space: nowrap;
   transition: background-color 120ms ease, color 120ms ease, transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
 }
+/* A second count under the first: how often it is so page by page */
+.segment-under {
+  display: block;
+  font-size: 11px;
+  line-height: 14px;
+  text-align: right;
+  opacity: 0.8;
+}
 
 @media (hover: hover) and (pointer: fine) {
   .segment:hover:not(.segment-active) {
@@ -450,6 +458,7 @@
 
   /* An address on one line, cut to its column by UrlList; the last ellipsis is for one that was not */
   .url-text { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; unicode-bidi: isolate; direction: ltr; }
+  .url-text.is-whole, .urls-whole .url-text { overflow: visible; white-space: normal; overflow-wrap: anywhere; }
   .url-ends { display: flex; min-width: 0; white-space: pre; }
   .url-ends > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .url-cut::before { content: '…'; color: var(--color-text-muted); }
@@ -520,8 +529,8 @@
   @media (max-width: 767px) {
     .page-panel { inset: 0; width: 100%; z-index: 60; border-left: 0; }
     .panel-header { flex-wrap: wrap; padding: 10px 16px; }
-    .panel-title > h2 { margin-right: 44px; }
-    .panel-title .dotted > * > :first-child { max-width: calc(100% - 44px); }
+    /* The close button stands over this corner: no line of the title or of the facts runs under it */
+    .panel-title { margin-right: 44px; }
     .panel-actions { flex: 1 0 100%; }
     .panel-close { position: absolute; top: 10px; right: 12px; }
     .panel-body { flex-direction: column; }
@@ -592,6 +601,7 @@
     background-repeat: no-repeat;
   }
   input.field { font-family: var(--font-mono); }
+  .pager-field { width: 56px; height: 32px; padding: 0 6px; text-align: center; }
   .field:focus { outline: none; border-color: var(--color-text); box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-text) 12%, transparent); }
   .field::placeholder { color: var(--color-text-muted); }
 

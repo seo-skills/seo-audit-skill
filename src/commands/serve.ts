@@ -7,6 +7,7 @@ import { createServer, generateToken, type Route } from '../dashboard/server.js'
 import { createReadRoutes } from '../dashboard/api.js';
 import { createPageRoutes } from '../dashboard/pages-api.js';
 import { createLinkRoutes } from '../dashboard/links-api.js';
+import { createSiteViewRoutes } from '../dashboard/site-views-api.js';
 import { createHtmlRoutes } from '../dashboard/html-api.js';
 import { createRunRoutes } from '../dashboard/run-api.js';
 import { EventHub } from '../dashboard/events.js';
@@ -143,6 +144,7 @@ export async function runServe(options: ServeOptions): Promise<void> {
     ...createHtmlRoutes({ db: () => getAuditsDatabase() }),
     ...createPageRoutes({ db: () => getAuditsDatabase() }),
     ...createLinkRoutes({ db: () => getAuditsDatabase() }),
+    ...createSiteViewRoutes({ db: () => getAuditsDatabase() }),
     ...createRunRoutes({ session, events })
   );
 

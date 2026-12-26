@@ -9,6 +9,7 @@
 import { getAPI as getElectronAPI } from './ipc-client.js';
 import { httpApi, httpRuns, subscribeToRun } from './http-api.js';
 import type { AppInfoIpc, AuditHtmlDto, AuditLinksDto, AuditPagesDto, BrokenLinksDto, CsvDelimiterName, PageDetailDto, PageQuery, PagesOverviewDto, AuditDetail, AuditRunArgs, AuditStartResult, AuditSummaryDto, CrawlChanges, DbListAuditsArgs, DbPageHtmlArgs, DbScoreTrendArgs, DomainSummary, LinkQuery, LinkTargetQuery, PageChange, PageChangeQuery, PageComparison, PageHtmlDto, PageLinesDto, PageLinesQuery, ReportFormat, RunState, ScoreTrendPointDto, StoredComparison, StoredPageDiff, StoredPageDiffOptions } from '../../electron/shared/ipc-types.js';
+import type { AuditDuplicatesDto, AuditFoldersDto, DbRuleHistoryArgs, DuplicateQuery, FolderQuery, RuleHistoryDto, AppInfoIpc, AuditHtmlDto, AuditPagesDto, CsvDelimiterName, PageDetailDto, PageQuery, PagesOverviewDto, AuditDetail, AuditRunArgs, AuditStartResult, AuditSummaryDto, CrawlChanges, DbListAuditsArgs, DbPageHtmlArgs, DbScoreTrendArgs, DomainSummary, PageChange, PageChangeQuery, PageComparison, PageHtmlDto, PageLinesDto, PageLinesQuery, ReportFormat, RunState, ScoreTrendPointDto, StoredComparison, StoredPageDiff, StoredPageDiffOptions } from '../../electron/shared/ipc-types.js';
 
 export type Host = 'electron' | 'web';
 
@@ -53,6 +54,12 @@ export interface DashboardReads {
   getPageLines(query: PageLinesQuery): Promise<PageLinesDto | { unavailable: string } | null>;
   /** What changed on a page between two audits; null when an audit does not exist */
   diffPage(options: StoredPageDiffOptions): Promise<StoredPageDiff | null>;
+  /** Issues by host and folder, opened a level at a time */
+  listFolders(auditId: string, query?: FolderQuery): Promise<AuditFoldersDto | null>;
+  /** On how many pages each check had an issue, audit by audit: one check, or all in one call */
+  getRuleHistory(args: DbRuleHistoryArgs): Promise<RuleHistoryDto | null>;
+  /** Pages that are duplicates of each other, as groups */
+  listDuplicates(auditId: string, query?: DuplicateQuery): Promise<AuditDuplicatesDto | null>;
   deleteAudit(auditId: string): Promise<void>;
   exportUrl(auditId: string, format: 'html' | 'markdown' | 'json' | 'llm'): string;
 }
@@ -144,6 +151,9 @@ export function getReads(): DashboardReads {
     getPageHtml: (args) => electron.getPageHtml(args),
     getPageLines: (query) => electron.getPageLines(query),
     diffPage: (options) => electron.diffPage(options),
+    listFolders: (auditId, query) => electron.listFolders(auditId, query),
+    getRuleHistory: (args) => electron.getRuleHistory(args),
+    listDuplicates: (auditId, query) => electron.listDuplicates(auditId, query),
     deleteAudit: (auditId) => electron.deleteAudit(auditId),
     exportUrl: (auditId, format) => `/api/audits/${auditId}/export?format=${format}`,
   };

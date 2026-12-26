@@ -15,6 +15,8 @@ import type {
   RunState,
   AppInfoIpc,
   AuditDetail,
+  AuditDuplicatesDto,
+  AuditFoldersDto,
   AuditHtmlDto,
   AuditLinksDto,
   AuditPagesDto,
@@ -24,10 +26,13 @@ import type {
   CrawlChanges,
   DbListAuditsArgs,
   DbPageHtmlArgs,
+  DbRuleHistoryArgs,
   DbScoreTrendArgs,
   DomainSummary,
   LinkQuery,
   LinkTargetQuery,
+  DuplicateQuery,
+  FolderQuery,
   PageChange,
   PageChangeQuery,
   PageComparison,
@@ -37,6 +42,7 @@ import type {
   PagesOverviewDto,
   PageLinesDto,
   PageLinesQuery,
+  RuleHistoryDto,
   ScoreTrendPointDto,
   StoredComparison,
   StoredPageDiff,
@@ -232,6 +238,26 @@ export const httpApi = {
         `${auditPath(auditId)}/html/diff${queryString({ url, against, document, view, raw: raw ? 1 : undefined, rich: rich ? 1 : undefined, context, maxRows, from: range?.from, rows: range?.count })}`
       )
     ),
+
+  listFolders: (auditId: string, { ruleIds, categories, affected, ...query }: FolderQuery = {}) =>
+    orNull(request<AuditFoldersDto>(`${auditPath(auditId)}/folders${queryString({ ...query, rule: ruleIds?.join(','), category: categories?.join(','), affected: affected ? 1 : undefined })}`)),
+
+  getRuleHistory: ({ auditId, domain, ruleIds, categories, affected, partial, allKinds, limit }: DbRuleHistoryArgs) =>
+    orNull(
+      request<RuleHistoryDto>(
+        `${auditId === undefined ? `/api/domains/${encodeURIComponent(domain)}` : auditPath(auditId)}/history${queryString({
+          rule: ruleIds?.join(','),
+          category: categories?.join(','),
+          affected: affected ? 1 : undefined,
+          partial: partial === false ? 0 : undefined,
+          all: allKinds ? 1 : undefined,
+          limit,
+        })}`
+      )
+    ),
+
+  listDuplicates: (auditId: string, { kinds, ...query }: DuplicateQuery = {}) =>
+    orNull(request<AuditDuplicatesDto>(`${auditPath(auditId)}/duplicates${queryString({ kind: kinds?.join(','), ...query })}`)),
 
   deleteAudit: (auditId: string): Promise<void> =>
     request(`/api/audits/${encodeURIComponent(auditId)}`, { method: 'DELETE' }),

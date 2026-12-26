@@ -9,6 +9,8 @@ import { contextBridge, ipcRenderer } from 'electron';
 import { handlerError } from '../shared/ipc-error.js';
 import { IPC_CHANNELS } from '../shared/ipc-types.js';
 import type {
+  AuditDuplicatesDto,
+  AuditFoldersDto,
   AuditHtmlDto,
   AuditLinksDto,
   AuditPagesDto,
@@ -26,8 +28,11 @@ import type {
   CsvDelimiterName,
   DbListAuditsArgs,
   DbPageHtmlArgs,
+  DbRuleHistoryArgs,
   DbScoreTrendArgs,
   DomainSummary,
+  DuplicateQuery,
+  FolderQuery,
   PageDetailDto,
   PageHtmlDto,
   PageLinesDto,
@@ -38,6 +43,7 @@ import type {
   PageQuery,
   PagesOverviewDto,
   ReportFormat,
+  RuleHistoryDto,
   RunError,
   RunState,
   ScoreTrendPointDto,
@@ -105,6 +111,14 @@ export interface ElectronAPI {
   /** What changed on a page between two audits; null when an audit does not exist */
   diffPage: (options: StoredPageDiffOptions) => Promise<StoredPageDiff | null>;
 
+  // An audit's issues and pages, put together another way
+  /** Issues by host and folder, opened a level at a time */
+  listFolders: (auditId: string, query?: FolderQuery) => Promise<AuditFoldersDto | null>;
+  /** On how many pages each check had an issue, audit by audit: one check, or all in one call */
+  getRuleHistory: (args: DbRuleHistoryArgs) => Promise<RuleHistoryDto | null>;
+  /** Pages that are duplicates of each other, as groups */
+  listDuplicates: (auditId: string, query?: DuplicateQuery) => Promise<AuditDuplicatesDto | null>;
+
   // Build facts
   getAppInfo: () => Promise<AppInfoIpc>;
 }
@@ -166,6 +180,11 @@ const electronAPI: ElectronAPI = {
   getPageHtml: (args) => invoke(IPC_CHANNELS.DB_PAGE_HTML, args),
   getPageLines: (query) => invoke(IPC_CHANNELS.DB_PAGE_LINES, query),
   diffPage: (options) => invoke(IPC_CHANNELS.DB_PAGE_DIFF, options),
+
+  // An audit's issues and pages, put together another way
+  listFolders: (auditId, query) => invoke(IPC_CHANNELS.DB_FOLDERS, auditId, query),
+  getRuleHistory: (args) => invoke(IPC_CHANNELS.DB_RULE_HISTORY, args),
+  listDuplicates: (auditId, query) => invoke(IPC_CHANNELS.DB_DUPLICATES, auditId, query),
 
   // Build facts
   getAppInfo: () => invoke(IPC_CHANNELS.APP_GET_INFO),

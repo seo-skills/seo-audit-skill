@@ -25,6 +25,8 @@ import { IPC_CHANNELS } from '../shared/ipc-types.js';
 import { registerDbHandlers } from './db-bridge.js';
 import { registerPageHandlers } from './pages-bridge.js';
 import { listAuditLinks, listBrokenLinks } from '@core/dashboard/links.js';
+import { registerSiteViewHandlers } from './site-views-bridge.js';
+import { getRuleHistory, getSiteRuleHistory, listAuditFolders, listDuplicateGroups } from '@core/dashboard/site-views.js';
 
 const SITE = 'https://desktop.test/';
 let home: string;
@@ -41,6 +43,7 @@ beforeAll(() => {
   );
   registerDbHandlers();
   registerPageHandlers();
+  registerSiteViewHandlers();
 });
 afterAll(() => {
   AuditsDatabase.closeInstance();
@@ -82,5 +85,23 @@ describe('links over IPC', () => {
     // Stored without its links, and an audit that does not exist
     expect(invoke(IPC_CHANNELS.DB_LIST_LINKS, ids[0], SITE)).toMatchObject({ stored: false, total: 0, counts: null });
     expect(invoke(IPC_CHANNELS.DB_BROKEN_LINKS, 'nope')).toBeNull();
+describe('folders, histories and duplicates over IPC', () => {
+  it('answer with what the shared queries return', () => {
+    const db = AuditsDatabase.getInstance();
+    const last = ids[1]!;
+    const folders = { depth: 1, ruleIds: ['core-title-present'] };
+    expect(invoke(IPC_CHANNELS.DB_FOLDERS, last, folders)).toEqual(listAuditFolders(db, last, folders));
+    expect(invoke(IPC_CHANNELS.DB_RULE_HISTORY, { auditId: last, affected: true })).toEqual(getRuleHistory(db, last, { affected: true }));
+    expect(invoke(IPC_CHANNELS.DB_RULE_HISTORY, { domain: 'desktop.test' })).toEqual(getSiteRuleHistory(db, 'desktop.test'));
+    expect(getRuleHistory(db, last)!.rules[0]).toMatchObject({ fail: [1, 0], warn: [1, 1] });
+    expect(invoke(IPC_CHANNELS.DB_DUPLICATES, last, { kinds: ['title'] })).toEqual(listDuplicateGroups(db, last, { kinds: ['title'] }));
+  });
+
+  it('answer null for an audit that is not there, and say what is wrong with a query', () => {
+    expect(invoke(IPC_CHANNELS.DB_FOLDERS, '2020-01-01-aaaaaa')).toBeNull();
+    expect(invoke(IPC_CHANNELS.DB_RULE_HISTORY, { domain: 'nowhere.test' })).toBeNull();
+    expect(invoke(IPC_CHANNELS.DB_RULE_HISTORY, {})).toBeNull();
+    expect(invoke(IPC_CHANNELS.DB_DUPLICATES, '2020-01-01-aaaaaa')).toBeNull();
+    expect(() => invoke(IPC_CHANNELS.DB_FOLDERS, ids[1], { folder: '/shop' })).toThrow('/shop');
   });
 });

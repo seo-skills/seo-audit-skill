@@ -67,6 +67,21 @@ export type {
 } from '../../src/storage/audits-db/links-model.js';
 export type { CsvDelimiterName } from '../../src/csv.js';
 
+export type { AuditDuplicatesDto, AuditFoldersDto, HistoryAudit, RuleHistoryDto } from '../../src/dashboard/site-views.js';
+export type {
+  DuplicateGroup,
+  DuplicateKind,
+  DuplicateKindSummary,
+  DuplicateMember,
+  DuplicateQuery,
+  DuplicateState,
+  FolderQuery,
+  FolderRow,
+  FolderRule,
+  RuleHistoryQuery,
+  RuleHistoryRow,
+} from '../../src/storage/audits-db/site-views-model.js';
+
 export type { RuleChange, RuleDiff } from '../../src/storage/audits-db/rule-diff.js';
 
 export type {
@@ -79,6 +94,7 @@ export type {
   RunStatus,
 } from '../../src/dashboard/audit-session.js';
 
+import type { RuleHistoryQuery } from '../../src/storage/audits-db/site-views-model.js';
 import type { AuditResult } from '../../src/types.js';
 import type { RuleMetadata } from '../../src/dashboard/contract.js';
 import type { Capabilities, RunError } from '../../src/dashboard/audit-session.js';
@@ -108,6 +124,9 @@ export interface DbPageHtmlArgs {
   url: string;
   document?: PageDocument;
 }
+
+/** A history of checks: up to an audit, or up to the latest one of a domain */
+export type DbRuleHistoryArgs = RuleHistoryQuery & ({ auditId: string; domain?: undefined } | { domain: string; auditId?: undefined });
 
 export interface DbScoreTrendArgs {
   domain: string;
@@ -198,5 +217,8 @@ export const IPC_CHANNELS = {
   DB_PAGE_HTML: 'db:page-html',
   DB_PAGE_LINES: 'db:page-lines',
   DB_PAGE_DIFF: 'db:page-diff',
+  DB_FOLDERS: 'db:folders',
+  DB_RULE_HISTORY: 'db:rule-history',
+  DB_DUPLICATES: 'db:duplicates',
   APP_GET_INFO: 'app:get-info',
 } as const;

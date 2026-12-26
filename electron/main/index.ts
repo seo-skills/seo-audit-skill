@@ -12,6 +12,7 @@ import { registerAuditHandlers } from './audit-bridge.js';
 import { registerDbHandlers } from './db-bridge.js';
 import { registerHtmlHandlers } from './html-bridge.js';
 import { registerPageHandlers } from './pages-bridge.js';
+import { registerSiteViewHandlers } from './site-views-bridge.js';
 
 let mainWindow: BrowserWindow | null = null;
 
@@ -79,6 +80,7 @@ app.whenReady().then(() => {
   registerDbHandlers();
   registerHtmlHandlers();
   registerPageHandlers();
+  registerSiteViewHandlers();
   createWindow();
 
   app.on('activate', () => {

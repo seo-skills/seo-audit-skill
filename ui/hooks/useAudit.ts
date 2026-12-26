@@ -2,8 +2,8 @@
  * The run, in whichever host this is.
  *
  * The main process (Electron) or the server (web) owns the run and streams its
- * whole state; this mirrors it into the store. It also asks for the current
- * state on mount, which is what makes a tab opened — or reloaded — mid-run
+ * whole state; `useRunFeed` mirrors it into the store. It also asks for the
+ * current state on mount, which is what makes a tab opened — or reloaded — mid-run
  * show the run rather than an empty form.
  */
 
@@ -34,9 +34,12 @@ export function startFailure(error: unknown): RunError {
   };
 }
 
-export function useAudit() {
-  const store = useAuditStore();
-
+/**
+ * Follow the run for as long as the app is open. Once, in the shell: the
+ * header and the history say how far the run is on every screen, not only on
+ * the one that started it.
+ */
+export function useRunFeed(): void {
   useEffect(() => {
     const runs = getRuns();
     const { setRunState } = useAuditStore.getState();
@@ -57,6 +60,10 @@ export function useAudit() {
 
     return unsubscribe;
   }, []);
+}
+
+export function useAudit() {
+  const store = useAuditStore();
 
   const run = useCallback(async (url: string, options: Omit<AuditRunArgs, 'url'> = {}) => {
     try {

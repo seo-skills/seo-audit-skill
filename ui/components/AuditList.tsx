@@ -7,6 +7,8 @@ import type { AuditSummaryDto } from '../../electron/shared/ipc-types.js';
 import { formatDate, getScoreColor } from '../lib/format.js';
 import { Status, StatusShape } from './Status.js';
 import { ScoreMeter } from './ScoreMeter.js';
+import { useAuditStore } from '../stores/audit-store.js';
+import { isThisRun, runProgress } from '../lib/run-progress.js';
 
 interface AuditListProps {
   audits: AuditSummaryDto[];
@@ -16,6 +18,7 @@ interface AuditListProps {
 }
 
 export function AuditList({ audits, loading, linkTo }: AuditListProps) {
+  const run = useAuditStore((state) => state.run);
   if (loading) {
     return (
       <div className="text-center py-8 text-sm" style={{ color: 'var(--color-text-muted)' }}>
@@ -37,7 +40,7 @@ export function AuditList({ audits, loading, linkTo }: AuditListProps) {
     // headers, and colour on the score only when it is under 80. The table
     // keeps its column widths, so on a narrow screen it scrolls inside this
     // box rather than widening the page.
-    <div className="overflow-x-auto">
+    <div className="table-sticky">
       <table className="tbl text-sm [&_td]:align-middle">
         <thead>
           <tr>
@@ -59,6 +62,9 @@ export function AuditList({ audits, loading, linkTo }: AuditListProps) {
             // A crawl still being scored has no score yet; one stopped early has
             // the score of the pages it reached
             const running = audit.status === 'running';
+            // The run this app started has its own screen, and a count that moves as it does
+            const own = running && isThisRun(run, audit.auditId);
+            const progress = own ? runProgress(run) : null;
             const unfinished = running ? 'Running' : audit.status === 'interrupted' ? 'Interrupted' : null;
             return (
             <tr key={audit.auditId} className="row-link cursor-pointer hover:bg-[var(--color-bg-hover)] transition-colors">
@@ -67,8 +73,8 @@ export function AuditList({ audits, loading, linkTo }: AuditListProps) {
                     every part of the row navigates while keyboard focus stays
                     a single tab stop and cmd-click still opens a new tab. */}
                 <Link
-                  to={linkTo(audit.auditId)}
-                  aria-label={`Audit of ${audit.startUrl} on ${formatDate(audit.startedAt)}, ${running ? 'still running' : `score ${Math.round(audit.overallScore)}`}${unfinished && !running ? ', interrupted' : ''}`}
+                  to={own ? '/run' : linkTo(audit.auditId)}
+                  aria-label={`Audit of ${audit.startUrl} on ${formatDate(audit.startedAt)}, ${running ? `still running${progress ? `, ${progress.sentence}` : ''}` : `score ${Math.round(audit.overallScore)}`}${unfinished && !running ? ', interrupted' : ''}`}
                   className="row-link-target block px-3 py-2.5 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--color-accent)]"
                 >
                   {formatDate(audit.startedAt)}
@@ -92,7 +98,7 @@ export function AuditList({ audits, loading, linkTo }: AuditListProps) {
                   </span>
                 )}
               </td>
-              <td className="num figure text-[var(--color-text-secondary)]">{audit.pagesAudited.toLocaleString()}</td>
+              <td className="num figure text-[var(--color-text-secondary)]">{progress?.unit === 'pages' ? progress.short : audit.pagesAudited.toLocaleString()}</td>
               {/* A zero shows as a dash: absent is a result, and an empty cell
                   reads as missing data. */}
               <td className="num figure">{audit.failedCount > 0 ? audit.failedCount.toLocaleString() : '–'}</td>

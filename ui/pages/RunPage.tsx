@@ -6,7 +6,7 @@
  * both is what made the old display sit at 0% and then jump to done.
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAudit } from '../hooks/useAudit.js';
 import { useAppInfo } from '../hooks/useAppInfo.js';
@@ -47,21 +47,13 @@ export function RunPage() {
     navigate(`/audits/${run.auditId}`, { replace: true, state: { fromRun: true } });
   }, [status, run.auditId, run.runId, watching, navigate]);
 
-  // The document title carries progress, so a backgrounded tab still says how
-  // far along the audit is.
+  // Back at the form after a run that failed or was stopped, the keyboard
+  // continues at the address: the Stop button it was on is gone
+  const was = useRef(status);
   useEffect(() => {
-    if (status !== 'running') {
-      document.title = 'SEOmator';
-      return;
-    }
-    const crawling = run.phase === 'crawling' && run.crawl;
-    document.title = crawling
-      ? `Crawling ${run.crawl!.crawled}… · SEOmator`
-      : `Auditing ${run.pages.completed}/${run.pages.total || 1} · SEOmator`;
-    return () => {
-      document.title = 'SEOmator';
-    };
-  }, [status, run.phase, run.crawl, run.pages.completed, run.pages.total]);
+    if (was.current !== status && (status === 'error' || status === 'cancelled')) document.getElementById('audit-url')?.focus();
+    was.current = status;
+  }, [status]);
 
   const handleRun = useCallback(
     (url: string, options: Omit<AuditRunArgs, 'url'>) => {

@@ -1,16 +1,21 @@
 /**
  * The window toolbar: brand, view switcher, audited URL, appearance toggle.
  *
- * Shaped after a macOS unified toolbar rather than a web navbar — frosted
- * material over the scrolling content, a hairline separator instead of a drop
- * shadow, a segmented control for the view switch, and left padding that
- * clears the traffic lights.
+ * Shaped after a macOS unified toolbar rather than a web navbar: a hairline
+ * separator instead of a drop shadow, a segmented control for the view switch,
+ * and left padding that clears the traffic lights. The desktop app has no
+ * browser around it, so there it carries Back and Forward too.
+ *
+ * While a run is live, its segment counts it on every screen and leads to it.
  */
 
-import { NavLink, useLocation } from 'react-router-dom';
+import type { ReactNode } from 'react';
+import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useTheme } from '../hooks/useTheme.js';
 import { Logo } from './Logo.js';
 import { getHost } from '../lib/api-client.js';
+import { runProgress } from '../lib/run-progress.js';
+import { useAuditStore } from '../stores/audit-store.js';
 
 interface HeaderProps {
   /** Whether this host can start an audit; the web build cannot until Phase 3 */
@@ -21,6 +26,9 @@ export function Header({ canRunAudits }: HeaderProps) {
   const { theme, toggle } = useTheme();
   const { pathname } = useLocation();
   const desktop = getHost() === 'electron';
+  const run = useAuditStore((state) => state.run);
+  const running = run.status === 'running';
+  const navigate = useNavigate();
 
   return (
     <header
@@ -32,11 +40,34 @@ export function Header({ canRunAudits }: HeaderProps) {
         <Logo height={20} />
       </div>
 
+      {desktop && (
+        <div className="no-drag flex shrink-0">
+          <HistoryButton label="Back" onClick={() => navigate(-1)} path="M15 18l-6-6 6-6" />
+          <HistoryButton label="Forward" onClick={() => navigate(1)} path="M9 18l6-6-6-6" />
+        </div>
+      )}
+
       {/* View switcher. Real links, so the browser's back button and
           Cmd-click behave the way the URL bar promises they will. */}
       <nav className="segmented no-drag shrink-0 ml-1" aria-label="View">
         <Segment to="/" label="History" active={pathname === '/'} />
-        {canRunAudits && <Segment to="/run" label="New audit" active={pathname === '/run'} />}
+        {canRunAudits && (
+          <Segment
+            to="/run"
+            label={
+              running ? (
+                <>
+                  <span className="run-dot" aria-hidden="true" />
+                  <span>Running</span>
+                  <span className="figure max-sm:sr-only">{runProgress(run).short}</span>
+                </>
+              ) : (
+                'New audit'
+              )
+            }
+            active={pathname === '/run'}
+          />
+        )}
       </nav>
 
       <div className="flex-1 min-w-0 px-2" />
@@ -54,12 +85,12 @@ export function Header({ canRunAudits }: HeaderProps) {
   );
 }
 
-function Segment({ to, label, active }: { to: string; label: string; active: boolean }) {
+function Segment({ to, label, active }: { to: string; label: ReactNode; active: boolean }) {
   return (
     <NavLink
       to={to}
       aria-current={active ? 'page' : undefined}
-      className={`segment ${active ? 'segment-active' : ''}`}
+      className={`segment gap-1.5 ${active ? 'segment-active' : ''}`}
     >
       {label}
     </NavLink>
@@ -87,5 +118,15 @@ function SunIcon() {
       <circle cx="12" cy="12" r="4" />
       <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
     </svg>
+  );
+}
+
+function HistoryButton({ label, path, onClick }: { label: string; path: string; onClick: () => void }) {
+  return (
+    <button type="button" className="toolbar-button" aria-label={label} title={label} onClick={onClick}>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d={path} />
+      </svg>
+    </button>
   );
 }

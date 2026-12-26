@@ -26,6 +26,8 @@ export interface AsyncState<T> {
    * work.
    */
   stale: boolean;
+  /** The server answered that what was asked for does not exist: the one failure that is not worth a retry */
+  notFound?: boolean;
   loading: boolean;
   reload: () => void;
 }
@@ -38,6 +40,7 @@ export function useAsync<T>(load: () => Promise<T>, deps: unknown[]): AsyncState
   const [error, setError] = useState<string | null>(null);
   const [serverGone, setServerGone] = useState(false);
   const [stale, setStale] = useState(false);
+  const [notFound, setNotFound] = useState(false);
   const [loading, setLoading] = useState(true);
   const [nonce, setNonce] = useState(0);
 
@@ -53,11 +56,14 @@ export function useAsync<T>(load: () => Promise<T>, deps: unknown[]): AsyncState
         setError(null);
         setServerGone(false);
         setStale(false);
+        setNotFound(false);
       })
       .catch((cause: unknown) => {
         if (cancelled) return;
         setServerGone(cause instanceof ServerUnreachableError);
         setStale(cause instanceof HttpApiError && cause.status === 401);
+        // What is not an audit's id is the id of no audit
+        setNotFound(cause instanceof HttpApiError && (cause.status === 404 || cause.code === 'invalid-id'));
         // Never store an empty string: callers test `if (error)`, and a falsy
         // error is indistinguishable from no error at all.
         const message = cause instanceof Error ? cause.message.trim() : '';
@@ -72,7 +78,7 @@ export function useAsync<T>(load: () => Promise<T>, deps: unknown[]): AsyncState
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [...deps, nonce]);
 
-  return { data, error, serverGone, stale, loading, reload };
+  return { data, error, serverGone, stale, notFound, loading, reload };
 }
 
 /**
@@ -87,4 +93,15 @@ export function useRefreshOnFocus(refresh: () => void): void {
     window.addEventListener('focus', onFocus);
     return () => window.removeEventListener('focus', onFocus);
   }, [refresh]);
+}
+
+/** Re-run something every `ms` while `active`, except in a tab nobody is looking at */
+export function usePolling(run: () => void, ms: number, active: boolean): void {
+  useEffect(() => {
+    if (!active) return;
+    const timer = setInterval(() => {
+      if (document.visibilityState !== 'hidden') run();
+    }, ms);
+    return () => clearInterval(timer);
+  }, [run, ms, active]);
 }

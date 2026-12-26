@@ -19,6 +19,7 @@ import type { LinkScoreSummary } from '../site/link-score.js';
 import { customResults, customSearchRows } from './custom-section.js';
 import type { OverridePriority } from '../types.js';
 import { normalizeMessage } from './findings.js';
+import { imageNames } from './image-names.js';
 import { pagesOfResult } from '../rule-tally.js';
 import type { RuleSummary } from '../dashboard/contract.js';
 import { getRuleById } from '../rules/registry.js';
@@ -39,6 +40,8 @@ interface GroupedIssue {
   /** Reported, never counted in the score */
   advisory: boolean;
   details: Array<{ key: string; value: string }>;
+  /** What an image rule found, one line per image */
+  images: Set<string>;
   /** Set once grouping is done; see the sort in `groupIssuesByCategory`. */
   priority: number;
   /** Pages the rule could be measured on, for the priority share */
@@ -162,6 +165,7 @@ function groupIssuesByCategory(result: AuditResult): CategoryIssues[] {
           pageCount: 0,
           advisory: ruleResult.advisory === true,
           details: [],
+          images: new Set(),
           priority: 0,
           measuredPages: 0,
           ...(ruleResult.overridden?.priority && { override: ruleResult.overridden.priority }),
@@ -183,6 +187,8 @@ function groupIssuesByCategory(result: AuditResult): CategoryIssues[] {
       if (!isNotMeasured(ruleResult)) {
         existingIssue.measuredPages += (ruleResult as Partial<RuleSummary>).measuredPages ?? 1;
       }
+
+      for (const name of imageNames(ruleResult)) existingIssue.images.add(name);
 
       // Collect non-URL details
       if (ruleResult.details) {
@@ -486,6 +492,14 @@ export function renderTerminalReport(unsafeResult: StoredAuditResult): void {
         // Show affected pages
         if (issue.pages.length > 0) {
           renderPagesList(issue.pages, severalHosts, 5, '      ', issue.pageCount);
+        }
+
+        // Which images: one line each, those of the first pages first
+        if (issue.images.size > 0) {
+          const names = [...issue.images];
+          console.log(chalk.gray('      Images:'));
+          for (const name of names.slice(0, 5)) console.log(chalk.gray(`        ${name}`));
+          if (names.length > 5) console.log(chalk.gray(`        ... +${names.length - 5} more`));
         }
 
         // Show other details

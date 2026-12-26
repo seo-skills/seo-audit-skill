@@ -135,6 +135,7 @@ describe('the links of a crawl', () => {
     expect(listBrokenLinks(db, auditId, { sources: 1 })!.rows[0]).toMatchObject({ pages: 2, sources: { length: 1 } });
     expect(listBrokenLinks(db, auditId, { scope: 'external' })!.rows.map(({ target }) => path(target.url))).toEqual(['away:/dead']);
     expect(listBrokenLinks(db, auditId, { check: 'redirect' })!.rows.map(({ target }) => path(target.url))).toEqual(['/old']);
+    expect(listBrokenLinks(db, auditId, { offset: 50 })).toMatchObject({ total: 2, links: 4, rows: [] });
     expect(listBrokenLinks(db, auditId, { sort: 'pages', limit: 1, offset: 1 })).toMatchObject({ total: 2, rows: [{ pages: 2 }] });
   });
 

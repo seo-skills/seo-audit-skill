@@ -210,11 +210,14 @@ export function readLinkTargets(db: Database.Database, auditId: number, query: L
   const found = db
     .prepare(
       `WITH g AS MATERIALIZED (${grouped})
-       SELECT t.id, g.links, g.pages, ${TARGET} FROM g CROSS JOIN audit_link_targets t ON t.id = g.id
+       SELECT t.id, g.links, g.pages, (SELECT COUNT(*) FROM g) AS total, (SELECT SUM(links) FROM g) AS all_links, ${TARGET} FROM g CROSS JOIN audit_link_targets t ON t.id = g.id
        ORDER BY ${key} IS NULL, ${key} ${direction(sort)}, t.url LIMIT @limit OFFSET @offset`
     )
-    .all({ ...params, ...slice(query) }) as Array<TargetSql & { id: number; links: number; pages: number }>;
-  const { total, links } = db.prepare(`SELECT COUNT(*) AS total, COALESCE(SUM(links), 0) AS links FROM (${grouped})`).get(params) as { total: number; links: number };
+    .all({ ...params, ...slice(query) }) as Array<TargetSql & { id: number; links: number; pages: number; total: number; all_links: number }>;
+  // A slice past the end has no row to carry the totals
+  const { total, all_links: links } =
+    found[0] ??
+    (db.prepare(`SELECT COUNT(*) AS total, COALESCE(SUM(links), 0) AS all_links FROM (${grouped})`).get(params) as { total: number; all_links: number });
 
   // Which pages is settled on ids alone: joining each page first would read all of them for a link in every footer
   const sources = db.prepare(`

@@ -33,6 +33,7 @@ export function PageTable({
   busy = false,
   panel,
   withHost = false,
+  whole = false,
 }: {
   columns: readonly string[];
   rows: readonly PageRow[];
@@ -42,6 +43,8 @@ export function PageTable({
   panel: Pick<Panel, 'to' | 'open' | 'address'>;
   /** The crawl covered several hosts, so a path alone does not say the page */
   withHost?: boolean;
+  /** Addresses on as many lines as they need, not cut to one */
+  whole?: boolean;
 }) {
   const fields = columns.map((name) => pageField(name)!);
   const least = fields.reduce((sum, field) => sum + columnWidth(field), 0);
@@ -69,7 +72,7 @@ export function PageTable({
     else panel.open(url);
   };
   return (
-    <UrlList boxRef={box} urls={rows.map(({ url }) => url)} withHost={withHost} className={boxed ? 'table-boxed' : 'table-sticky'} aria-busy={busy} {...(boxed && { tabIndex: 0, role: 'region', 'aria-label': 'Pages' })}>
+    <UrlList boxRef={box} urls={rows.map(({ url }) => url)} withHost={withHost} whole={whole} className={boxed ? 'table-boxed' : 'table-sticky'} aria-busy={busy} {...(boxed && { tabIndex: 0, role: 'region', 'aria-label': 'Pages' })}>
       <table className="tbl tbl-pages text-[13px]" style={{ minWidth: least }}>
         <colgroup>
           {fields.map((field) => (

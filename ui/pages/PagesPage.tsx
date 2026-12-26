@@ -74,6 +74,7 @@ function PageList({ auditId, overview }: { auditId: string; overview: PagesOverv
   const [params, setParams] = useAddress();
   const { query, view, ownColumns, sort, problem } = pageListState(params);
   const listed = useAsync(async () => (problem ? null : getReads().listPages(auditId, query)), [auditId, JSON.stringify(query), problem]);
+  const wholeUrls = params.get('wrap') === '1';
   /** Any change but a move through the list starts it over */
   const set = (next: Parameters<typeof setParams>[0]) => setParams({ from: null, ...next });
 
@@ -149,6 +150,10 @@ function PageList({ auditId, overview }: { auditId: string; overview: PagesOverv
         )}
         <FilterBuilder rules={overview.rules} fields={fields} onAdd={(filter) => set({ f: [...query.filters.filter((one) => one !== filter), filter] })} />
         <ColumnChooser columns={query.columns} fields={fields} isDefault={ownColumns} onChange={(columns) => setParams({ cols: columns?.join(',') })} />
+        <label className="inline-flex items-center gap-2 px-1 min-h-8 text-[13px] cursor-pointer" title="Each address in full, on as many lines as it needs">
+          <input type="checkbox" className="accent-[var(--color-accent)]" checked={wholeUrls} onChange={(event) => setParams({ wrap: event.target.checked ? '1' : null })} />
+          Whole addresses
+        </label>
       </div>
 
       {query.filters.length > 0 && (
@@ -196,7 +201,7 @@ function PageList({ auditId, overview }: { auditId: string; overview: PagesOverv
         </p>
       ) : (
         <Paged offset={query.offset} shown={rows.length} total={total} size={PER_PAGE} top={LIST} onMove={(to) => setParams({ from: to > 0 ? String(to) : null })}>
-          <PageTable columns={listed.data!.columns} rows={rows} sort={sort} onSort={(next) => set({ sort: next })} busy={listed.loading} panel={panel} withHost={overview.hosts.length > 1} />
+          <PageTable columns={listed.data!.columns} rows={rows} sort={sort} onSort={(next) => set({ sort: next })} busy={listed.loading} panel={panel} withHost={overview.hosts.length > 1} whole={wholeUrls} />
         </Paged>
       )}
     </>

@@ -3,7 +3,7 @@
  * what is linked, copied, sent and stored is the one the audit has.
  *
  * `shortUrls` cuts the addresses of a list to a width so that no two of them
- * read the same.
+ * read the same; one that no cut of that width tells apart is not cut at all.
  */
 
 import { UNSEEN, escaped, readableUrl } from '../../src/readable-url.js';
@@ -22,6 +22,8 @@ export interface ShortUrl {
   pieces: UrlPiece[];
   /** Letters of the first piece that are the host */
   host: number;
+  /** Nothing is cut, though it is wider than its line: it takes as many lines as it needs */
+  wraps: boolean;
 }
 
 interface Line {
@@ -146,12 +148,66 @@ function toPieces(line: Line, kept: Kept): UrlPiece[] {
   return pieces;
 }
 
+/** What is seen of a line: what is kept, with an ellipsis for each stretch that is not */
+const seenOf = (line: Line, kept: Kept): string => toPieces(line, kept).map(({ text, cut }) => (cut ? '…' : text)).join('');
+
+/**
+ * The cut of each line, null for one that is left whole. A line is first cut
+ * for reading, so that no other could be meant. Where the width is too small
+ * for that, lines can come out the same: those are cut again, by where they
+ * part from one another, until each reads as itself. What is left then
+ * (they part twice, too far from each other) is shown whole.
+ */
+function cutLines(lines: readonly Line[], fit: number): Array<Kept | null> {
+  const kept = lines.map((line): Kept => {
+    if (line.width <= fit) return [[0, line.letters.length]];
+    let best: Kept = [];
+    let alike: Line[] = [];
+    let least = Infinity;
+    for (const cut of cuts(line, fit, () => alike)) {
+      const others = lines.filter((other) => other !== line && reads(line, cut, other.text));
+      if (alike.length === 0) alike = others;
+      if (others.length < least) [least, best] = [others.length, cut];
+      if (least === 0) break;
+    }
+    return best;
+  });
+
+  const seen = lines.map((line, i) => seenOf(line, kept[i]!));
+  const shown = new Map<string, number[]>();
+  seen.forEach((text, i) => shown.set(text, [...(shown.get(text) ?? []), i]));
+  const result: Array<Kept | null> = kept;
+  for (const [text, same] of [...shown]) {
+    if (same.length === 1) continue;
+    const group = same.map((i) => lines[i]!);
+    shown.delete(text);
+    for (const i of same) {
+      const line = lines[i]!;
+      if (line.width <= fit) {
+        shown.set(text, [i]);
+        continue;
+      }
+      const rest = group.filter((other) => other !== line);
+      // One that shows what this address has and the others of the group have not
+      const own = [...cuts(line, fit, () => rest)]
+        .filter((cut) => !rest.some((other) => reads(line, cut, other.text)))
+        .map((cut) => ({ cut, text: seenOf(line, cut) }))
+        .find((one) => !shown.has(one.text));
+      result[i] = own?.cut ?? null;
+      if (own) shown.set(own.text, [i]);
+    }
+  }
+  return result;
+}
+
 /**
  * The addresses of one list, each in `fit` cells of a monospaced line; null
  * leaves them whole. An address is cut where it stays readable, and never to
  * something another address of the list could be read as, while a cut of that
- * width can tell them apart. `withHost` puts the host before the path: of all
- * of them, or of those on another host than the one named.
+ * width can tell them apart. No two are ever shown as the same text: what no
+ * cut can tell apart is left whole, over several lines. `withHost` puts the
+ * host before the path: of all of them, or of those on another host than the
+ * one named.
  */
 export function shortUrls(urls: readonly string[], fit: number | null, withHost: boolean | string = false): Map<string, ShortUrl> {
   const all = [...new Set(urls)];
@@ -183,21 +239,11 @@ export function shortUrls(urls: readonly string[], fit: number | null, withHost:
     };
   });
 
+  const cut = fit === null ? null : cutLines(lines, Math.max(fit, 8));
   return new Map(
     lines.map((line, i) => {
-      let kept: Kept = [[0, line.letters.length]];
-      if (fit !== null && line.width > fit) {
-        const taken = (cut: Kept) => lines.filter((other) => other !== line && reads(line, cut, other.text));
-        let alike: Line[] = [];
-        let least = Infinity;
-        for (const cut of cuts(line, Math.max(fit, 8), () => alike)) {
-          const others = taken(cut);
-          if (alike.length === 0) alike = others;
-          if (others.length < least) [least, kept] = [others.length, cut];
-          if (least === 0) break;
-        }
-      }
-      return [all[i]!, { origin: line.origin, host: line.host, pieces: toPieces(line, kept) }];
+      const kept = cut === null ? undefined : cut[i];
+      return [all[i]!, { origin: line.origin, host: line.host, pieces: toPieces(line, kept ?? [[0, line.letters.length]]), wraps: kept === null }];
     })
   );
 }

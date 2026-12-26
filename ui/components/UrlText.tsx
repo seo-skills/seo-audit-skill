@@ -1,7 +1,8 @@
 /**
  * An address on one line, and the lists of them. In `UrlList` each address is
- * cut to its column by what tells it from the others there; the whole of it is
- * shown on hover and to the keyboard, and stays in the text for a screen
+ * cut to its column by what tells it from the others there, and takes several
+ * lines where nothing that short does, or where the reader asked for whole
+ * addresses; the whole of it is shown on hover and to the keyboard, and stays in the text for a screen
  * reader and for find. Copying gives the address itself (`lib/copy-urls.ts`).
  */
 
@@ -26,11 +27,11 @@ const Piece = ({ text, cut }: UrlPiece) =>
 
 export function UrlText({ url, withHost = false }: { url: string; /** Outside a `UrlList`: the host is part of what is shown */ withHost?: boolean | string }) {
   const listed = useContext(ListContext)?.get(url);
-  const { origin, pieces, host } = listed ?? shortUrls([url], null, withHost).get(url)!;
+  const { origin, pieces, host, wraps } = listed ?? shortUrls([url], null, withHost).get(url)!;
   const [first, ...rest] = pieces as [UrlPiece, ...UrlPiece[]];
   const named = Math.min(host, first.text.length);
   return (
-    <span className="url-text" data-url={url}>
+    <span className={wraps ? 'url-text is-whole' : 'url-text'} data-url={url}>
       {origin && <span className="sr-only">{origin}</span>}
       {named > 0 && <span className="text-[var(--color-text-muted)]">{first.text.slice(0, named)}</span>}
       {(first.cut || first.text.length > named) && <Piece text={first.text.slice(named)} cut={first.cut} />}
@@ -93,13 +94,13 @@ interface Tip {
 }
 
 /** What is around the addresses of one list. All of `urls` are told apart; a `UrlText` within shows one of them. */
-export function UrlList({ urls, withHost = false, children, boxRef, ...box }: { urls: readonly string[]; /** They are of several hosts, so a path alone does not say the page. A host given here is the one not to repeat. */ withHost?: boolean | string; boxRef?: React.RefObject<HTMLDivElement | null> } & HTMLAttributes<HTMLDivElement>) {
+export function UrlList({ urls, withHost = false, whole = false, children, boxRef, className = '', ...box }: { urls: readonly string[]; /** They are of several hosts, so a path alone does not say the page. A host given here is the one not to repeat. */ withHost?: boolean | string; /** Cut none of them: each takes as many lines as it needs */ whole?: boolean; boxRef?: React.RefObject<HTMLDivElement | null> } & HTMLAttributes<HTMLDivElement>) {
   const own = useRef<HTMLDivElement>(null);
   const ref = boxRef ?? own;
   const key = urls.join('\n');
   const fit = useFit(ref, key);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const shown = useMemo(() => shortUrls(urls, fit, withHost), [key, fit, withHost]);
+  const shown = useMemo(() => shortUrls(urls, whole ? null : fit, withHost), [key, whole ? null : fit, withHost]);
 
   const [tip, setTip] = useState<Tip | null>(null);
   const timer = useRef(0);
@@ -142,7 +143,7 @@ export function UrlList({ urls, withHost = false, children, boxRef, ...box }: { 
   const spelled = tip && readableUrl(tip.url);
   return (
     <ListContext.Provider value={shown}>
-      <div {...box} ref={ref} onMouseOver={onOver} onMouseLeave={hide} onFocus={onFocus} onBlur={hide}>
+      <div {...box} className={whole ? `urls-whole ${className}` : className || undefined} ref={ref} onMouseOver={onOver} onMouseLeave={hide} onFocus={onFocus} onBlur={hide}>
         {children}
         {tip &&
           createPortal(

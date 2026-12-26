@@ -88,6 +88,33 @@ describe('the addresses of a list', () => {
     expect(seen([`${SHOP}/${'👨\u{1f3fd}'.repeat(20)}`], 20)[0]).not.toMatch(/[\ud800-\udbff](?![\udc00-\udfff])/);
   });
 
+  // Real addresses of one crawl, which came out as the same text at the width of the list
+  it('are never two rows of the same text, whatever the width', () => {
+    const tech = (id: string) => `https://tech.shop.test/followers?source=post_page---post_publication_info--${id}------------------------------------------`;
+    const lists = [
+      [tech('6c311cd88e4d'), tech('6ee7727baab0'), tech('8a2f0040aed7'), tech('93fef28d05df')],
+      ['/how-to-create-a-filter-for-the-transfers', '/how-to-export-transfers', '/how-to-delete-transfers'].flatMap((path) => [`https://support.shop.test${path}`, `https://support.shop.test${path}?hsLang=en`]),
+      ['/docs/api/admin-api/webhooks/conditions', '/tr/docs/api/admin-api/webhooks/conditions', '/docs/api/storefront/webhooks/conditions'].map((path) => `https://builders.shop.test${path}`),
+      // They part twice, further from each other than the line is long
+      ['red', 'blue'].flatMap((first) => ['one', 'two'].map((last) => `${SHOP}/${first}/${'x'.repeat(60)}/${last}/${'y'.repeat(60)}`)),
+    ];
+    for (const urls of lists) {
+      for (const host of [true, false]) {
+        for (let fit = 8; fit <= 90; fit++) expect(new Set(seen(urls, fit, host)).size, `${fit} cells: ${urls[0]}`).toBe(urls.length);
+      }
+    }
+  });
+
+  it('are whole, over several lines, only where no cut that short tells them apart', () => {
+    const apart = ['38c552b6-6073-447c-a1ad-e53c31ee5724', '482fffab-c9c1-4cf7-88c3-057b83533783', '506d8580-ca1a-4497-b0c5-3679120fa2c6'].flatMap((category) =>
+      ['small', 'medium', 'large'].map((size) => `https://themes.shop.test/tr/temalar?category=${category}&catalogSize=${size}&price=paid`)
+    );
+    const shown = [...shortUrls(apart, 40, true).values()];
+    expect(shown.some(({ wraps }) => wraps)).toBe(true);
+    for (const { wraps, pieces } of shown) expect(pieces.some(({ cut }) => cut)).toBe(!wraps);
+    expect([...shortUrls(Array.from({ length: 30 }, (_, i) => `${SHOP}/p/a-name-that-is-longer-than-its-column-is-wide-${i}`), 32).values()].some(({ wraps }) => wraps)).toBe(false);
+  });
+
   it('are all there, in order, whatever is seen of them', () => {
     const urls = [`${SHOP}/a/very/long/path/that/does/not/fit/in/its/column`, `https://other.test/%C3%A7ok/uzun/bir/adres/ve/devam%C4%B1/ile`];
     for (const [url, { origin, pieces }] of shortUrls(urls, 20, true)) expect(origin + pieces.map(({ text }) => text).join('')).toBe(readableUrl(url));

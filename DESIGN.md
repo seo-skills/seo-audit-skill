@@ -313,7 +313,8 @@ columns.
 **Under 900px:** the score, then its counts and since-last-run, then the queue as one block per fix (rank,
 status and points on the first line; fix and what we saw under it). Other
 tables scroll inside their own box. The strip keeps proportions and drops its
-labels. Grid children set `min-width: 0`, so long URLs and selectors wrap
+labels; every category it cannot label or that is under 24px across is a named
+button under the strip, 24px at least. Grid children set `min-width: 0`, so long URLs and selectors wrap
 instead of pushing the page wide.
 
 ## Elevation & Depth

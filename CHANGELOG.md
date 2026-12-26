@@ -1184,6 +1184,9 @@ and so did the page snapshot and the duplicate checks.
 
 ### Fixed
 
+- **Every category of "Where the points went" can be picked from a 24px target.**
+  The narrowest columns were 11 to 22px across. A column that is too narrow keeps
+  its width and its click, and its category is a named button under the strip.
 - **A damaged settings file is not written over.** `seomator config <key> <value>`
   read a `settings.json` it could not parse as empty and replaced it, losing every
   setting in it. It now exits 2 (`config-syntax`), names the file and says how to

@@ -3,7 +3,9 @@
  *
  * Electron's default one is a developer's: it has no New Audit, no Find, no
  * Back, and its Help leads to electronjs.org. What the window has to carry out
- * goes to it as a command; the rest are the system's own roles.
+ * goes to it as a command; the rest are the system's own roles, all that the
+ * default menu has on that platform. macOS adds Writing Tools, AutoFill,
+ * Dictation and Emoji to the Edit menu by itself.
  *
  * Pure: `index.ts` gives it the platform and what to do, so the template can be
  * tested without Electron running.
@@ -27,6 +29,16 @@ interface MenuActions {
   openLink: (url: string) => void;
 }
 
+/** What macOS offers in any text field, in the default menu's own order */
+const MAC_TEXT_MENUS: MenuItemConstructorOptions[] = [
+  { type: 'separator' },
+  {
+    label: 'Substitutions',
+    submenu: [{ role: 'showSubstitutions' }, { type: 'separator' }, { role: 'toggleSmartQuotes' }, { role: 'toggleSmartDashes' }, { role: 'toggleTextReplacement' }],
+  },
+  { label: 'Speech', submenu: [{ role: 'startSpeaking' }, { role: 'stopSpeaking' }] },
+];
+
 export function menuTemplate({ mac, command, openLink }: MenuActions): MenuItemConstructorOptions[] {
   const item = (label: string, accelerator: string, what: MenuCommand): MenuItemConstructorOptions => ({ label, accelerator, click: () => command(what) });
   const separator: MenuItemConstructorOptions = { type: 'separator' };
@@ -45,6 +57,7 @@ export function menuTemplate({ mac, command, openLink }: MenuActions): MenuItemC
         { role: 'cut' },
         { role: 'copy' },
         { role: 'paste' },
+        // The default menu has this one on macOS only; it stays everywhere
         { role: 'pasteAndMatchStyle' },
         { role: 'delete' },
         { role: 'selectAll' },
@@ -52,6 +65,7 @@ export function menuTemplate({ mac, command, openLink }: MenuActions): MenuItemC
         item('Find…', 'CmdOrCtrl+F', 'find'),
         item('Find Next', 'CmdOrCtrl+G', 'find-next'),
         item('Find Previous', 'CmdOrCtrl+Shift+G', 'find-previous'),
+        ...(mac ? MAC_TEXT_MENUS : []),
       ],
     },
     {

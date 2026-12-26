@@ -25,6 +25,34 @@ describe('application menu', () => {
     expect(build().all.map((item) => item.role)).toEqual(expect.arrayContaining(['undo', 'cut', 'copy', 'paste', 'selectAll', 'close']));
   });
 
+  // Electron 40's default template, read from the installed framework. The
+  // app, Window and Help menus are whole roles Electron fills in.
+  const DEFAULT_ROLES = {
+    File: { mac: ['close'], other: ['quit'] },
+    Edit: {
+      mac: ['undo', 'redo', 'cut', 'copy', 'paste', 'pasteAndMatchStyle', 'delete', 'selectAll', 'showSubstitutions', 'toggleSmartQuotes', 'toggleSmartDashes', 'toggleTextReplacement', 'startSpeaking', 'stopSpeaking'],
+      other: ['undo', 'redo', 'cut', 'copy', 'paste', 'delete', 'selectAll'],
+    },
+    View: {
+      mac: ['reload', 'forceReload', 'toggleDevTools', 'resetZoom', 'zoomIn', 'zoomOut', 'togglefullscreen'],
+      other: ['reload', 'forceReload', 'toggleDevTools', 'resetZoom', 'zoomIn', 'zoomOut', 'togglefullscreen'],
+    },
+  };
+
+  it.each([true, false])('has every role of Electron’s default menu (macOS: %s)', (mac) => {
+    const { template } = build(mac);
+    const roles = (items: MenuItemConstructorOptions[]): unknown[] =>
+      items.flatMap((item) => (Array.isArray(item.submenu) ? roles(item.submenu) : item.role ? [item.role] : []));
+    for (const [label, wanted] of Object.entries(DEFAULT_ROLES)) {
+      const menu = template.find((one) => one.label === label)!;
+      expect(roles(menu.submenu as MenuItemConstructorOptions[]), label).toEqual(expect.arrayContaining(wanted[mac ? 'mac' : 'other']));
+    }
+    const whole = template.map((menu) => menu.role).filter(Boolean);
+    expect(whole).toEqual(mac ? ['appMenu', 'windowMenu', 'help'] : ['windowMenu', 'help']);
+    const edit = template.find((one) => one.label === 'Edit')!.submenu as MenuItemConstructorOptions[];
+    expect(edit.filter((item) => Array.isArray(item.submenu)).map((item) => item.label)).toEqual(mac ? ['Substitutions', 'Speech'] : []);
+  });
+
   it('leads Help to SEOmator and nowhere else', () => {
     const { template, press, openLink } = build();
     const help = template.find((menu) => menu.role === 'help')!.submenu as MenuItemConstructorOptions[];

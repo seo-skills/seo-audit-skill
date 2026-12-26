@@ -82,6 +82,7 @@ ELECTRON_RUN_AS_NODE=1 npx electron -e "new (require('better-sqlite3'))(':memory
 |---|---|---|
 | File, New Audit | ⌘N | Opens the run form, or the run in progress |
 | Edit, Find… | ⌘F | Finds a text on the screen; ⌘G and ⇧⌘G move through the matches |
+| Edit, Substitutions and Speech | | macOS only: smart quotes, dashes and text replacement in a field, and reading a selection aloud |
 | Go, Back and Forward | ⌘[ and ⌘] | The same as the arrows in the toolbar |
 | Go, History | ⇧⌘H | The list of audits |
 | Help | | SEOmator's documentation, the list of checks, what is new, and where to report a problem |

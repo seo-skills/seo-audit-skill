@@ -93,6 +93,8 @@ export const duplicateNearRule = defineRule({
       highestSimilarity: highest ? Math.round(highest.similarity * 100) / 100 : 0,
       mostSimilarUrl: highest?.url ?? null,
       similarUrls: listedUrls(similar.nearest.map((p) => p.url)).urls,
+      // One per URL above, in the same order
+      similarities: similar.nearest.map((p) => Math.round(p.similarity * 100) / 100),
       similarCount: similar.count,
       thresholds: { duplicate: failAbove, similar: warnAbove },
     };

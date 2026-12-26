@@ -65,6 +65,8 @@ describe('page text excludes code that never renders (ISSUE-006)', () => {
     ]);
     const result = await duplicateNearRule.run(contexts.get('https://example.com/b')!);
     expect(result.status).toBe('fail');
+    // How close each page named is, in the order they are named
+    expect(result.details).toMatchObject({ similarUrls: ['https://example.com/a'], similarities: [1] });
   });
 });
 

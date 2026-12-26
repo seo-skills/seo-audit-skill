@@ -8,12 +8,14 @@ import { imageCheckFor } from './broken.js';
  *
  * Reads the size each image's server states (`Content-Length`), from the
  * run's one status check of every image (see `site/image-checks.ts`), so it
- * adds no request. The file judged is `src`, unless it is over the limit and
- * its `srcset` or `<picture>` gives every common screen another one: then it is
- * the largest of those, whose size the check asked for. A name or a width attribute says nothing about bytes:
- * "hero-2x.webp" can be 30 KB. An image whose size is not stated is not
- * counted either way; a page with images past the check's budget does not
- * pass.
+ * adds no request. The file judged is the heaviest one common screens load:
+ * `src`, or what its `srcset` or `<picture>` gives them, whose widest file the
+ * check asks for. A name or a width attribute says nothing about bytes:
+ * "hero-2x.webp" can be 30 KB. A plain image whose size is not stated is not
+ * counted either way, and the result says how many there are. A page does not
+ * pass while the size of a file screens load in place of a `src` is not
+ * stated, or images are past the check's budget. Where only that other file is
+ * past it, `src` is judged and the result says for how many.
  */
 export const sizeRule = defineRule({
   id: 'images-size',
@@ -35,6 +37,8 @@ export const sizeRule = defineRule({
       totalImages: sources.length,
       measuredImages: known.length,
       notCheckedCount: notChecked,
+      ...(page.loadedNotChecked > 0 && { loadedNotCheckedCount: page.loadedNotChecked }),
+      ...(page.sizeNotStated > 0 && { sizeNotStatedCount: page.sizeNotStated }),
       ...(known.length > 0 && {
         largestBytes: Math.max(...known.map((image) => image.bytes)),
         statedBytes: known.reduce((sum, image) => sum + image.bytes, 0),
@@ -50,7 +54,7 @@ export const sizeRule = defineRule({
         {
           ...details,
           oversizedCount: oversized.length,
-          images: oversized.slice(0, 10).map(({ src, bytes }) => ({ src, sizeKB: Math.round(bytes / 1024) })),
+          images: oversized.slice(0, 10).map(({ src, bytes }) => ({ src, sizeKB: Math.round(bytes / 1024), ...(page.imageOf.has(src) && { loadedFor: page.imageOf.get(src) }) })),
           suggestion: 'Compress or resize large images, or serve them as WebP or AVIF',
         }
       );
@@ -66,6 +70,18 @@ export const sizeRule = defineRule({
     if (known.length === 0) {
       return notMeasured('images-size', 'No image server stated a file size', details, 'could-not-verify');
     }
-    return pass('images-size', `The ${known.length} image file(s) with a stated size are at most 200 KB`, details);
+    if (page.sizeNotStated > 0) {
+      return notMeasured(
+        'images-size',
+        `The server states no size for the file screens load for ${page.sizeNotStated} of ${page.total} image(s); the ${known.length} with a stated size are at most 200 KB`,
+        details,
+        'could-not-verify'
+      );
+    }
+    return pass(
+      'images-size',
+      `The ${known.length} image file(s) with a stated size are at most 200 KB${page.unsized > 0 ? `; ${page.unsized} state no size` : ''}${page.loadedNotChecked > 0 ? `; for ${page.loadedNotChecked} that is src, not the file screens load (request budget)` : ''}`,
+      details
+    );
   },
 });

@@ -1,5 +1,5 @@
 import type { AuditContext } from '../../types.js';
-import { imageMarkup, responsiveTechniques } from './markup.js';
+import { LISTED, imageMarkup, listed, responsiveTechniques } from './markup.js';
 import { imageTarget, pageImages } from '../../site/image-checks.js';
 import { imageCheckFor } from './broken.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
@@ -71,10 +71,11 @@ export const responsiveRule = defineRule({
       }
     }
     let unknown = 0;
+    let stated: ReadonlyMap<string, number> = new Map();
     if (unsized.length > 0) {
-      const { sizes } = pageImages(await imageCheckFor(context), context.images);
+      ({ stated } = pageImages(await imageCheckFor(context), context.images));
       for (const src of unsized) {
-        const bytes = sizes.get(imageTarget(src) ?? src);
+        const bytes = stated.get(imageTarget(src) ?? src);
         if (bytes === undefined) unknown++;
         else if (bytes >= LARGE_FILE_BYTES) nonResponsiveImages.push({ src, sizeKB: Math.round(bytes / 1024) });
       }
@@ -84,7 +85,13 @@ export const responsiveRule = defineRule({
       return notMeasured(
         'images-responsive',
         `${unknown} image(s) without srcset write no width or height, and their file size is not known, so whether they need one could not be told`,
-        { totalImages: images.length, unknownSizeCount: unknown, pictureElements, imagesWithSrcset },
+        {
+          totalImages: images.length,
+          unknownSizeCount: unknown,
+          pictureElements,
+          imagesWithSrcset,
+          images: unsized.filter((src) => stated.get(imageTarget(src) ?? src) === undefined).slice(0, LISTED).map((src) => ({ src })),
+        },
         'could-not-verify'
       );
     }
@@ -116,7 +123,7 @@ export const responsiveRule = defineRule({
           totalImages: images.length,
           pictureElements: 0,
           imagesWithSrcset: 0,
-          images: nonResponsiveImages.slice(0, 10),
+          images: listed(nonResponsiveImages),
           suggestion: 'Use srcset attribute or picture element to serve appropriately sized images for different screen sizes',
         }
       );
@@ -131,7 +138,7 @@ export const responsiveRule = defineRule({
         pictureElements,
         imagesWithSrcset,
         imagesWithSizes,
-        images: nonResponsiveImages.slice(0, 10),
+        images: listed(nonResponsiveImages),
         suggestion: 'Consider adding srcset or picture element for larger images to improve performance on various devices',
       }
     );

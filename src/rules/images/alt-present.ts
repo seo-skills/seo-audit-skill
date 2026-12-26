@@ -1,4 +1,5 @@
 import type { AuditContext } from '../../types.js';
+import { listed } from './markup.js';
 import { defineRule, pass, fail } from '../define-rule.js';
 
 /**
@@ -33,10 +34,8 @@ export const altPresentRule = defineRule({
         {
           missingCount: missingAlt.length,
           totalImages: images.length,
-          missingAltImages: missingAlt.slice(0, 10).map((img) => ({
-            src: img.src,
-          })),
-          suggestion: 'Add descriptive alt text to all images for accessibility and SEO benefits',
+          missingAltImages: listed(missingAlt.map((img) => ({ src: img.src }))),
+          suggestion: 'Add alt text that says what the image shows; one that only decorates gets alt=""',
         }
       );
     }

@@ -18,8 +18,8 @@ import type {
   RedirectChainEntry,
 } from '../types.js';
 import { netFetch, readBodyCapped, MAX_PAGE_BYTES } from '../net/fetch.js';
-import { imageAttribute, imageSource } from './image-source.js';
-import { loadedInstead } from './image-candidates.js';
+import { imageAttribute, imageSource, inTemplate, pageImgs, srcsetUrls } from './image-source.js';
+import { loadedFiles } from './image-candidates.js';
 import { stripUserinfo } from './url-filter.js';
 import { decodeHtml, type PageEncoding } from '../net/decode.js';
 import { replayedResponseTime, replayScope } from '../net/replay.js';
@@ -637,11 +637,11 @@ function extractSpecialLinks($: CheerioAPI): SpecialLinkInfo[] {
 export function extractImages($: CheerioAPI, baseUrl: string): ImageInfo[] {
   const images: ImageInfo[] = [];
 
-  $('img').each((_, element) => {
+  for (const element of pageImgs($)) {
     const $el = $(element);
     // An image drawn inline (a `data:` URI and no other address) has no file to judge
     const source = imageSource($, element);
-    if (!source) return;
+    if (!source) continue;
 
     let resolvedSrc = source.url;
     try {
@@ -653,7 +653,7 @@ export function extractImages($: CheerioAPI, baseUrl: string): ImageInfo[] {
     const alt = imageAttribute(element, source, 'alt');
     // The two sizes come from one tag: a placeholder's 1x1 beside the copy's width would describe neither
     const sized = 'width' in source.tag.attribs || 'height' in source.tag.attribs ? source.tag : element;
-    const loaded = loadedInstead(source, baseUrl);
+    const loaded = loadedFiles(source, baseUrl);
     const loading = $el.attr('loading')?.trim().toLowerCase();
 
     images.push({
@@ -665,7 +665,7 @@ export function extractImages($: CheerioAPI, baseUrl: string): ImageInfo[] {
       isLazyLoaded: loading === 'lazy' || source.lazy || $el.attr('data-src') !== undefined,
       ...(loaded !== null && { loaded }),
     });
-  });
+  }
 
   return images;
 }
@@ -673,19 +673,31 @@ export function extractImages($: CheerioAPI, baseUrl: string): ImageInfo[] {
 /**
  * Extract figure elements from parsed HTML
  * @param $ - Cheerio instance
+ * @param baseUrl - Base URL the figures' images resolve against
  * @returns Array of FigureInfo objects
  */
-function extractFigures($: CheerioAPI): FigureInfo[] {
+function extractFigures($: CheerioAPI, baseUrl: string): FigureInfo[] {
   const figures: FigureInfo[] = [];
 
   $('figure').each((_, element) => {
+    if (inTemplate(element)) return;
     const $el = $(element);
     const $figcaption = $el.find('figcaption');
+    const $images = $el.find('img');
+    const images = $images.toArray().flatMap((img) => {
+      const url = imageSource($, img)?.url;
+      try {
+        return url ? [new URL(url, baseUrl).href] : [];
+      } catch {
+        return [url!];
+      }
+    });
 
     figures.push({
       hasFigcaption: $figcaption.length > 0,
-      imageCount: $el.find('img').length,
+      imageCount: $images.length,
       captionText: $figcaption.text().trim().slice(0, 200) || undefined,
+      ...(images.length > 0 && { images }),
     });
   });
 
@@ -724,6 +736,7 @@ function extractPictureElements($: CheerioAPI): PictureElementInfo[] {
   const pictures: PictureElementInfo[] = [];
 
   $('picture').each((_, element) => {
+    if (inTemplate(element)) return;
     const $el = $(element);
     const $img = $el.find('img');
     const $sources = $el.find('source');
@@ -739,6 +752,7 @@ function extractPictureElements($: CheerioAPI): PictureElementInfo[] {
       sourceCount: $sources.length,
       imgSrc: $img.attr('src'),
       sourceTypes,
+      ...($img.length === 0 && { firstSource: $sources.toArray().flatMap((source) => srcsetUrls(source.attribs['srcset']))[0] }),
     });
   });
 
@@ -932,7 +946,7 @@ export function createAuditContext(
     images: extractImages($, baseUrl),
     invalidLinks,
     specialLinks,
-    figures: extractFigures($),
+    figures: extractFigures($, baseUrl),
     inlineSvgs: extractInlineSvgs($),
     pictureElements: extractPictureElements($),
     ...(encoding && { encoding }),

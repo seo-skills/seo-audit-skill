@@ -1,7 +1,10 @@
 import type { AuditContext } from '../../types.js';
-import type { Element } from 'domhandler';
-import { LAZY_SRCSET, imageAttribute, imageSource } from '../../crawler/image-source.js';
+import type { CheerioAPI } from 'cheerio';
+import { isTag, type Element } from 'domhandler';
+import { LAZY_SRCSET, imageAttribute, imageSource, inTemplate, pageImgs, srcsetUrls } from '../../crawler/image-source.js';
+import { imageFormat } from '../../crawler/image-proxy.js';
 import { baseUrlOf } from '../../crawler/url-filter.js';
+import { heldBy, type Held } from './css-box.js';
 
 /** Whether an `<img>` lists its sizes, in `srcset` or where a lazy loader keeps it */
 const hasSrcset = ({ attribs }: Element): boolean => ['srcset', ...LAZY_SRCSET].some((name) => name in attribs);
@@ -13,25 +16,48 @@ const inPicture = (tag: Element): boolean => {
 
 /** How many images of the page use each technique, a lazy image's `<noscript>` copy read as the image */
 export function responsiveTechniques({ $ }: AuditContext): { pictures: number; withSrcset: number; withSizes: number } {
-  const count = { pictures: $('picture').length, withSrcset: 0, withSizes: 0 };
-  $('img').each((_, el) => {
+  const count = { pictures: $('picture').toArray().filter((el) => !inTemplate(el)).length, withSrcset: 0, withSizes: 0 };
+  for (const el of pageImgs($)) {
     const tag = imageSource($, el)?.tag ?? el;
     if (hasSrcset(tag)) count.withSrcset++;
     if ('sizes' in tag.attribs) count.withSizes++;
     if (tag !== el && inPicture(tag)) count.pictures++;
-  });
+  }
   return count;
 }
 
+/** Formats smaller than a JPEG or PNG of the same picture; `auto` is a service choosing one of them */
+export const MODERN_FORMATS = ['webp', 'avif', 'svg', 'auto'];
+
+/** Whether a `<picture>` gives every browser that draws WebP or AVIF such a file, on every screen */
+function modernPicture(tag: Element): boolean {
+  if (!tag.parent || !isTag(tag.parent) || tag.parent.name !== 'picture') return false;
+  return tag.parent.children.some((source) => {
+    if (!isTag(source) || source.name !== 'source' || source.attribs['media']?.trim()) return false;
+    const files = ['srcset', ...LAZY_SRCSET].flatMap((name) => srcsetUrls(source.attribs[name]));
+    if (files.length === 0) return false;
+    return /^image\/(?:webp|avif)\b/i.test(source.attribs['type']?.trim() ?? '') || files.every((file) => MODERN_FORMATS.includes(imageFormat(file)));
+  });
+}
+
+const says = (value: string | undefined, word: string): boolean => value?.trim().toLowerCase() === word;
+
 /** What the `<img>` tags of one image URL say, where the image list says nothing */
 export interface ImageMarkup {
-  /** Sized or taken out of the flow by its own style, so its load moves nothing */
-  held: boolean;
+  /** What holds its place, so its load moves nothing: `css` for its attributes or the page's CSS, `class` for class names alone */
+  held: Held;
   /** `srcset`, or a `<picture>` around it, on the tag that names the file */
   responsive: boolean;
   /** Inside the page's header or navigation */
   inChrome: boolean;
+  /** Its author asked for it early: `loading="eager"` or `fetchpriority="high"` */
+  wantedEarly: boolean;
+  /** Its `<picture>` serves WebP or AVIF to every screen, whatever the fallback is */
+  modernSource: boolean;
 }
+
+/** Four rules read it, from the same parsed page */
+const read = new WeakMap<CheerioAPI, Map<string, ImageMarkup>>();
 
 /**
  * Tags by the resolved URL the image list uses. A URL used twice must hold in
@@ -40,32 +66,61 @@ export interface ImageMarkup {
  */
 export function imageMarkup(context: AuditContext): Map<string, ImageMarkup> {
   const { $ } = context;
-  const base = baseUrlOf(context);
+  let found = read.get($);
+  if (!found) read.set($, (found = readMarkup($, baseUrlOf(context))));
+  return found;
+}
+
+function readMarkup($: CheerioAPI, base: string): Map<string, ImageMarkup> {
   const found = new Map<string, ImageMarkup>();
-  $('img').each((_, el) => {
+  for (const el of pageImgs($)) {
     const img = $(el);
     const source = imageSource($, el);
-    if (!source) return;
+    if (!source) continue;
     let src = source.url;
     try {
       src = new URL(src, base).href;
     } catch {
-      return;
+      continue;
     }
     const style = imageAttribute(el, source, 'style') ?? '';
+    const heldByStyle =
+      /(?:^|;)\s*position\s*:\s*(?:absolute|fixed)/i.test(style) ||
+      (/(?:^|;)\s*width\s*:\s*[\d.]/i.test(style) && /(?:^|;)\s*(?:height\s*:\s*[\d.]|aspect-ratio\s*:)/i.test(style));
+    const attribute = (name: string) => imageAttribute(el, source, name);
+    // Both attributes hold it; the page's CSS is read only for an image that lacks one
+    const written = !!attribute('width')?.trim() && !!attribute('height')?.trim();
     const own: ImageMarkup = {
-      held:
-        /(?:^|;)\s*position\s*:\s*(?:absolute|fixed)/i.test(style) ||
-        (/(?:^|;)\s*width\s*:\s*[\d.]/i.test(style) && /(?:^|;)\s*(?:height\s*:\s*[\d.]|aspect-ratio\s*:)/i.test(style)),
+      held: heldByStyle || written ? 'css' : heldBy($, el, style),
       responsive: hasSrcset(source.tag) || inPicture(source.tag),
       inChrome: img.closest('header, nav, [role="banner"], [role="navigation"]').length > 0,
+      wantedEarly: says(attribute('loading'), 'eager') || says(attribute('fetchpriority'), 'high'),
+      modernSource: modernPicture(source.tag),
     };
     const seen = found.get(src);
     found.set(src, seen ? {
-      held: seen.held && own.held,
+      held: seen.held && own.held && (seen.held === 'class' ? 'class' : own.held),
       responsive: seen.responsive && own.responsive,
       inChrome: seen.inChrome && own.inChrome,
+      // Fetched early for one place, it is there for the other
+      wantedEarly: seen.wantedEarly || own.wantedEarly,
+      modernSource: seen.modernSource && own.modernSource,
     } : own);
-  });
+  }
   return found;
+}
+
+/** Images a result lists */
+export const LISTED = 10;
+
+/** The first images of a finding; an entry the page repeats takes one place, with its `count` */
+export function listed<T extends object>(entries: readonly T[], limit = LISTED): Array<T & { count?: number }> {
+  const counts = new Map<string, { entry: T; count: number }>();
+  for (const entry of entries) {
+    const key = JSON.stringify(entry);
+    const same = counts.get(key);
+    if (same) same.count++;
+    else counts.set(key, { entry, count: 1 });
+  }
+  return [...counts.values()].slice(0, limit).map(({ entry, count }) => (count > 1 ? { ...entry, count } : entry));
 }

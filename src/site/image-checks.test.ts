@@ -7,7 +7,7 @@ import * as http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { Auditor, type AuditorOptions } from '../auditor.js';
 import { CLOCK_MS, aheadOfSlot } from '../net/test-spacing.js';
-import { UrlService } from '../net/url-service.js';
+import { UrlService, type UrlInfo } from '../net/url-service.js';
 import type { AuditResult } from '../types.js';
 import { EarlyImageChecks, checkImages, pageImages } from './image-checks.js';
 
@@ -112,16 +112,16 @@ describe('images past the first 20 of a page', () => {
   });
 });
 
-describe('a heavy src no common screen loads', () => {
+describe('a file screens load in place of src', () => {
   const listed = (n: number) => `<img src="/img/${n}.png" sizes="200px" srcset="/img/${n}-s.png 800w, /img/${n}.png 3840w" alt="Picture ${n}">`;
 
-  it('costs one request for the file browsers load, and only then', async () => {
+  it('costs one request, once a run', async () => {
     pages['/'] = `${listed(1)}${listed(2)}${many(3, 29)}${listed(30)}<a href="/b">Next</a>`;
     pages['/b'] = listed(1);
     for (const n of [1, 30]) answers[`/img/${n}.png`] = { bytes: 300 * 1024 };
     answers['/img/30-s.png'] = { bytes: 250 * 1024 };
     const result = await audit().auditWithCrawl(`${base}/`, 2, 1);
-    expect(imageRequests().map((r) => r.path).filter((path) => path.includes('-s')).sort()).toEqual(['/img/1-s.png', '/img/30-s.png']);
+    expect(imageRequests().map((r) => r.path).filter((path) => path.includes('-s')).sort()).toEqual(['/img/1-s.png', '/img/2-s.png', '/img/30-s.png']);
     expect(verdict(result, 'images-size')).toMatchObject({ status: 'warn', details: { oversizedCount: 1, images: [{ src: `${base}/img/30-s.png`, sizeKB: 250 }] } });
     expect(verdict(result, 'images-size', '/b')).toBeUndefined();
   });
@@ -132,6 +132,66 @@ describe('a heavy src no common screen loads', () => {
     const result = await audit({ ruleOptions: { 'images-broken': { max_urls: 0, max_seconds: 0 } } }).auditWithCrawl(`${base}/`, 1, 1);
     expect(imageRequests()).toHaveLength(21);
     expect(verdict(result, 'images-size')).toBeUndefined();
+  });
+
+  it('asks for the narrower ones only when src is heavy and the widest is not', async () => {
+    const art = (n: number) => `<img src="/img/${n}.png" sizes="(max-width: 600px) 100vw, 200px" srcset="/img/${n}-s.png 800w, /img/${n}-m.png 1300w, /img/${n}.png 3840w" alt="Picture ${n}">`;
+    pages['/'] = art(1) + art(2) + art(3);
+    for (const n of [2, 3]) answers[`/img/${n}.png`] = { bytes: 900 * 1024 };
+    answers['/img/2-s.png'] = { bytes: 700 * 1024 };
+    answers['/img/3-m.png'] = { bytes: 300 * 1024 };
+    const result = await audit().audit(`${base}/`);
+    expect(imageRequests().map((r) => r.path).filter((path) => /-/.test(path)).sort()).toEqual(['/img/1-m.png', '/img/2-m.png', '/img/2-s.png', '/img/3-m.png']);
+    expect(verdict(result, 'images-size')).toMatchObject({ details: { images: [{ src: `${base}/img/2-s.png` }, { src: `${base}/img/3-m.png` }] } });
+  });
+
+  it('is asked after every image itself; past the budget src is judged, and the result says so', async () => {
+    pages['/'] = many(1, 20) + listed(21) + listed(22);
+    const result = await audit({ ruleOptions: { 'images-broken': { max_urls: 3 } } }).audit(`${base}/`);
+    const asked = new Set(imageRequests().map((r) => r.path));
+    expect(['/img/21.png', '/img/22.png', '/img/21-s.png', '/img/22-s.png'].map((path) => asked.has(path))).toEqual([true, true, true, false]);
+    expect(verdict(result, 'images-broken')).toBeUndefined();
+    expect(verdict(result, 'images-size')).toBeUndefined();
+    const passed = (id: string) => result.categoryResults.flatMap((c) => c.rules ?? []).find((rule) => rule.ruleId === id)?.passSample;
+    expect(passed('images-broken')).toMatchObject({ message: expect.stringContaining('for 1 only src was checked'), details: { loadedNotCheckedCount: 1, notCheckedCount: 0 } });
+    expect(passed('images-size')).toMatchObject({ message: expect.stringContaining('for 1 that is src'), details: { loadedNotCheckedCount: 1 } });
+  });
+
+  it('leaves the weight open where src is heavy, no screen loads it and time ran out before that file', () => {
+    const image = { src: 'https://cdn.test/1.png', loaded: ['https://cdn.test/1-s.png'] };
+    const read = (bytes: number) =>
+      pageImages({ results: new Map([[image.src, { url: image.src, status: 200, verdict: 'ok', contentLength: bytes } as UrlInfo]]), notChecked: new Set(image.loaded) }, [image]);
+    expect(read(300 * 1024)).toMatchObject({ checked: 1, notChecked: 0, sizeNotChecked: 1, loadedNotChecked: 1, sizes: new Map() });
+    expect(read(90 * 1024)).toMatchObject({ checked: 1, notChecked: 0, sizeNotChecked: 0, loadedNotChecked: 1, sizes: new Map([[image.src, 90 * 1024]]) });
+  });
+
+  it('waits for the images themselves while a crawl fetches its pages, and takes half the budget at most', async () => {
+    const order: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL) => {
+      order.push(new URL(String(input)).pathname);
+      return new Response(null, { status: 200 });
+    }));
+    const plain = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => ({ src: `https://cdn.test/${from + i}.png` }));
+    const other = (n: number) => ({ src: `https://cdn.test/${n}.png`, loaded: [`https://cdn.test/${n}-s.png`] });
+    const early = async (maxUrls: number, page: Array<{ src: string; loaded?: string[] }>) => {
+      order.length = 0;
+      const checks = new EarlyImageChecks(new UrlService({ siteUrl: 'https://example.com/' }), { maxPerPage: 200, maxUrls });
+      checks.add(page);
+      await vi.waitFor(() => expect((checks as unknown as { running: Set<unknown> }).running.size).toBe(0));
+      await checks.finish();
+      return order.filter((path) => Number(path.match(/\d+/)![0]) > 20);
+    };
+    const page = [...plain(1, 20), other(21), other(22), ...plain(23, 24)];
+    expect((await early(100, page)).slice(0, 4).sort()).toEqual(['/21.png', '/22.png', '/23.png', '/24.png']);
+    expect((await early(100, page)).slice(4).sort()).toEqual(['/21-s.png', '/22-s.png']);
+    expect(await early(8, page)).toHaveLength(4);
+    expect(await early(3, page)).toHaveLength(3);
+  });
+
+  it('is reported when it is gone', async () => {
+    pages['/'] = listed(1);
+    answers['/img/1-s.png'] = { status: 404 };
+    expect(verdict(await audit().audit(`${base}/`), 'images-broken')).toMatchObject({ status: 'fail', details: { brokenImages: [{ src: `${base}/img/1-s.png`, status: 404 }] } });
   });
 });
 

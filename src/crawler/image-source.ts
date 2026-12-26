@@ -7,7 +7,7 @@
  * is one image however many places name it, so it gives one address.
  */
 import * as cheerio from 'cheerio';
-import type { CheerioAPI } from 'cheerio';
+import type { Cheerio, CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
 
 /** Where lazy loaders keep the address: lazysizes, WP Rocket, Lozad, jQuery Lazy, Slick and Shopify's themes */
@@ -96,7 +96,38 @@ type Copy = { url: string; tag: Element };
 /** Several rules ask about the same images, and reading a copy means parsing it */
 const copies = new WeakMap<Element, Copy | null>();
 
-/** The `<img>` of the `<noscript>` right after or before a placeholder */
+/** Whether a parser keeps an element out of the page: `<template>` content is drawn only as a shadow root */
+export function inTemplate(el: Element): boolean {
+  for (let at = el.parent; at; at = at.parent) {
+    if ('name' in at && at.name === 'template' && !('shadowrootmode' in at.attribs)) return true;
+  }
+  return false;
+}
+
+/** Every `<img>` that is part of the page */
+export function pageImgs($: CheerioAPI): Element[] {
+  const imgs = $('img').toArray();
+  return $('template').length === 0 ? imgs : imgs.filter((el) => !inTemplate(el));
+}
+
+/** How many wrappers around a placeholder are looked past for its `<noscript>` */
+const MAX_WRAPPERS = 3;
+
+/** Boxes an image is alone in, from the inside out: `<div><span><img></span></div>` */
+function wrappers($: CheerioAPI, box: Cheerio<Element>): Array<Cheerio<Element>> {
+  const found: Array<Cheerio<Element>> = [];
+  for (let at = box.parent(); found.length < MAX_WRAPPERS && at.length > 0 && !at.is('body, main, article, section'); at = at.parent()) {
+    if (at.find('img').length !== 1 || at.text().trim() !== '') break;
+    found.push(at as Cheerio<Element>);
+  }
+  return found;
+}
+
+/** An `<img>` that counts a visit, not one that shows something */
+const isTrackingPixel = ({ attribs }: Element): boolean =>
+  (/^[01]$/.test(attribs['width'] ?? '') && /^[01]$/.test(attribs['height'] ?? '')) || /display\s*:\s*none/i.test(attribs['style'] ?? '');
+
+/** The `<img>` of the `<noscript>` right after or before a placeholder, or right after what wraps it alone */
 function noscriptCopy($: CheerioAPI, el: Element): Copy | null {
   let copy = copies.get(el);
   if (copy === undefined) copies.set(el, (copy = readCopy($, el)));
@@ -104,15 +135,15 @@ function noscriptCopy($: CheerioAPI, el: Element): Copy | null {
 }
 
 function readCopy($: CheerioAPI, el: Element): Copy | null {
-  const $box = $(el).parent('picture').length > 0 ? $(el).parent() : $(el);
-  for (const $noscript of [$box.next('noscript'), $box.prev('noscript')]) {
+  const $box = ($(el).parent('picture').length > 0 ? $(el).parent() : $(el)) as Cheerio<Element>;
+  for (const $noscript of [$box.next('noscript'), $box.prev('noscript'), ...wrappers($, $box).map((box) => box.next('noscript'))]) {
     if ($noscript.length === 0) continue;
     // Text to a parser with scripting on, elements to one without
     const copy = cheerio.load($noscript.html() ?? '', { scriptingEnabled: false });
     const img = copy('img').get(0) ?? cheerio.load($noscript.text())('img').get(0);
     const url = img && (address(img.attribs['src']) ?? fromSrcset(img, ['srcset']));
     // A page that alternates placeholder and noscript has another image's copy before this one
-    if (url && ($noscript.is($box.next()) || !$noscript.prev().is('img, picture'))) return { url, tag: img };
+    if (url && !isTrackingPixel(img) && (!$noscript.is($box.prev()) || !$noscript.prev().is('img, picture'))) return { url, tag: img };
   }
   return null;
 }

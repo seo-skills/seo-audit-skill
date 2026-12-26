@@ -16,9 +16,15 @@ interface Screen {
   pixelRatio: number;
 }
 
-/** A large phone, a laptop with a standard and a high-density display, and a desktop monitor */
+/**
+ * A large phone, a tablet, a laptop with a scaled, a standard and a
+ * high-density display, and a desktop monitor. Only the widest file they load
+ * is asked for, so one more screen here costs no request.
+ */
 const SCREENS: Screen[] = [
   { width: 430, height: 932, pixelRatio: 3 },
+  { width: 820, height: 1180, pixelRatio: 2 },
+  { width: 1536, height: 864, pixelRatio: 1.25 },
   { width: 1440, height: 900, pixelRatio: 1 },
   { width: 1440, height: 900, pixelRatio: 2 },
   { width: 1920, height: 1080, pixelRatio: 1 },
@@ -27,11 +33,69 @@ const SCREENS: Screen[] = [
 /** Formats every current browser draws; a `<source>` of another type is passed over */
 const DRAWN = /^image\/(?:avif|webp|jpe?g|png|apng|gif|svg\+xml)\s*(?:;|$)/i;
 
-function pixels(length: string, screen: Screen): number | null {
-  const match = /^\+?(\d+(?:\.\d+)?|\.\d+)(px|r?em|vw|vh)$/i.exec(length);
+const LENGTH = /^([+-]?(?:\d+(?:\.\d+)?|\.\d+))(px|r?em|[sld]?vw|[sld]?vh|cm|mm|in|pt|pc)?$/i;
+const PX: Record<string, number> = { px: 1, em: 16, rem: 16, in: 96, cm: 96 / 2.54, mm: 96 / 25.4, pt: 96 / 72, pc: 16 };
+
+/** A number, and whether it has a unit: `calc()` multiplies a length by a bare number only */
+interface Quantity {
+  value: number;
+  length: boolean;
+}
+
+function quantity(text: string, screen: Screen): Quantity | null {
+  const match = LENGTH.exec(text);
   if (!match) return null;
-  const unit = match[2].toLowerCase();
-  return Number(match[1]) * (unit === 'px' ? 1 : unit === 'vw' ? screen.width / 100 : unit === 'vh' ? screen.height / 100 : 16);
+  const unit = match[2]?.toLowerCase();
+  const value = Number(match[1]);
+  if (!unit) return { value, length: value === 0 };
+  const scale = unit.endsWith('vw') ? screen.width / 100 : unit.endsWith('vh') ? screen.height / 100 : PX[unit]!;
+  return { value: value * scale, length: true };
+}
+
+/** What a length comes to on a screen, `calc()`, `min()`, `max()` and `clamp()` worked out, or null */
+function pixels(text: string, screen: Screen): number | null {
+  const tokens = text.match(/(?:calc|min|max|clamp)?\(|[),*/]|[+-](?=\s)|[+-]?[\d.]+[a-z]*|\S/gi) ?? [];
+  let at = 0;
+  const factor = (): Quantity | null => {
+    const token = tokens[at++];
+    if (!token?.endsWith('(')) return token === undefined ? null : quantity(token, screen);
+    const parts: Quantity[] = [];
+    do {
+      const part = sum();
+      if (!part) return null;
+      parts.push(part);
+    } while (tokens[at] === ',' && at++);
+    if (tokens[at++] !== ')') return null;
+    const values = parts.map(({ value }) => value);
+    const name = token.slice(0, -1).toLowerCase();
+    const { length } = parts[0]!;
+    if (name === 'min') return { value: Math.min(...values), length };
+    if (name === 'max') return { value: Math.max(...values), length };
+    if (name === 'clamp') return values.length === 3 ? { value: Math.max(values[0]!, Math.min(values[1]!, values[2]!)), length } : null;
+    return parts.length === 1 ? parts[0]! : null;
+  };
+  const product = (): Quantity | null => {
+    let left = factor();
+    while (left && (tokens[at] === '*' || tokens[at] === '/')) {
+      const divide = tokens[at++] === '/';
+      const right = factor();
+      if (!right || (divide && right.value === 0)) return null;
+      left = { value: divide ? left.value / right.value : left.value * right.value, length: left.length || right.length };
+    }
+    return left;
+  };
+  const sum = (): Quantity | null => {
+    let left = product();
+    while (left && (tokens[at] === '+' || tokens[at] === '-')) {
+      const sign = tokens[at++] === '-' ? -1 : 1;
+      const right = product();
+      if (!right) return null;
+      left = { value: left.value + sign * right.value, length: left.length && right.length };
+    }
+    return left;
+  };
+  const result = sum();
+  return result && result.length && at === tokens.length && result.value >= 0 ? result.value : null;
 }
 
 /** Whether a media query holds; one that asks for more than the screen's size does not */
@@ -65,18 +129,21 @@ function splitOutside(text: string, separator: RegExp): string[] {
 }
 
 /**
- * How wide `sizes` says the image is, in CSS pixels. What cannot be worked
- * out from the attribute (`auto`, `calc()`) counts as the full screen, which
- * is also what no `sizes` means.
+ * How wide `sizes` says the image is, in CSS pixels. With `auto` a browser or
+ * a lazy loader measures the box: `written`, the `width` attribute, is what
+ * the page says of it. What cannot be worked out counts as the full screen,
+ * which is also what no `sizes` means.
  */
-function slotWidth(sizes: string | undefined, screen: Screen): number {
+function slotWidth(sizes: string | undefined, written: string | undefined, screen: Screen): number {
+  let auto = false;
   for (const entry of splitOutside(sizes ?? '', /,/)) {
     const words = splitOutside(entry, /\s/);
     const length = words.pop();
-    if (!length || /^auto$/i.test(length) || (words.length > 0 && !matches(words.join(' '), screen))) continue;
-    return pixels(length, screen) ?? screen.width;
+    if (length && /^auto$/i.test(length)) auto = true;
+    else if (length && (words.length === 0 || matches(words.join(' '), screen))) return pixels(length, screen) ?? screen.width;
   }
-  return screen.width;
+  const width = auto ? parseInt(written ?? '', 10) : NaN;
+  return width > 0 ? Math.min(width, screen.width) : screen.width;
 }
 
 interface Candidate {
@@ -90,11 +157,13 @@ interface Offer {
   candidates: Candidate[];
   widths: boolean;
   sizes: string | undefined;
+  /** The `width` attribute of the image */
+  written: string | undefined;
   media: string | undefined;
 }
 
 /** The files a tag's `srcset` lists, or null when it lists none; `src` is its 1x file when it has no other */
-function offerOf({ attribs }: Element, names: readonly string[], src?: string): Offer | null {
+function offerOf({ attribs }: Element, names: readonly string[], written: string | undefined, src?: string): Offer | null {
   for (const name of names) {
     const listed = srcsetCandidates(attribs[name]).filter(({ url }) => !/^(?:data:|about:|#)/i.test(url) && !/[{}]/.test(url));
     const widths = listed.some(({ descriptor }) => /\d+w/i.test(descriptor));
@@ -106,23 +175,22 @@ function offerOf({ attribs }: Element, names: readonly string[], src?: string): 
     if (candidates.length === 0) continue;
     if (!widths && src && !candidates.some(({ value }) => value === 1)) candidates.push({ url: src, value: 1 });
     candidates.sort((a, b) => a.value - b.value);
-    return { candidates, widths, sizes: attribs['sizes'] ?? attribs['data-sizes'], media: attribs['media'] };
+    return { candidates, widths, written, sizes: attribs['sizes'] ?? attribs['data-sizes'] ?? attribs['data-lazy-sizes'], media: attribs['media'] };
   }
   return null;
 }
 
 /** The smallest file that is sharp on a screen, else the largest */
-function choose({ candidates, widths, sizes }: Offer, screen: Screen): Candidate {
-  const needed = widths ? slotWidth(sizes, screen) * screen.pixelRatio : screen.pixelRatio;
+function choose({ candidates, widths, sizes, written }: Offer, screen: Screen): Candidate {
+  const needed = widths ? slotWidth(sizes, written, screen) * screen.pixelRatio : screen.pixelRatio;
   return candidates.find(({ value }) => value >= needed) ?? candidates[candidates.length - 1]!;
 }
 
 /**
- * The largest file common screens load instead of the image's address, or
- * null when one of them loads that address: it has no `srcset`, or is what
- * the `srcset` gives.
+ * The files common screens load for an image, the widest first, or null when
+ * its `srcset` and `<picture>` give them nothing but its own address.
  */
-export function loadedInstead({ url, lazy, tag }: ImageSource, baseUrl: string): string | null {
+export function loadedFiles({ url, lazy, tag }: ImageSource, baseUrl: string): string[] | null {
   const absolute = (address: string): string => {
     try {
       return new URL(address, baseUrl).href;
@@ -137,22 +205,23 @@ export function loadedInstead({ url, lazy, tag }: ImageSource, baseUrl: string):
   for (const child of picture?.children ?? []) {
     if (!isTag(child) || child.name !== 'source') continue;
     const type = child.attribs['type']?.trim();
-    const offer = type && !DRAWN.test(type) ? null : offerOf(child, names);
+    const offer = type && !DRAWN.test(type) ? null : offerOf(child, names, tag.attribs['width']);
     if (offer) offers.push(offer);
   }
-  const listed = offerOf(tag, names, url);
+  const listed = offerOf(tag, names, tag.attribs['width'], url);
   // `media` on an <img> means nothing
   if (listed) offers.push({ ...listed, media: undefined });
+  if (offers.length === 0) return null;
 
-  let largest: Candidate | null = null;
-  const files = new Set<string>();
+  // To how many image pixels wide each file is, as far as the markup says
+  const files = new Map<string, number>();
   for (const screen of SCREENS) {
     const offer = offers.find(({ media }) => !media || matches(media, screen));
     const file = offer && choose(offer, screen);
-    if (!file || file.url === url) return null;
-    files.add(file.url);
-    if (!largest || file.value > largest.value) largest = file;
+    const width = !file ? 0 : offer.widths ? file.value : file.value * screen.width;
+    const address = absolute(file ? file.url : url);
+    files.set(address, Math.max(files.get(address) ?? 0, width));
   }
-  const own = absolute(url);
-  return largest && ![...files].some((file) => absolute(file) === own) ? absolute(largest.url) : null;
+  const loaded = [...files].sort(([, a], [, b]) => b - a).map(([address]) => address);
+  return loaded.length === 1 && loaded[0] === absolute(url) ? null : loaded;
 }

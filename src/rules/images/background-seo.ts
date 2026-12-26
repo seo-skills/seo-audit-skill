@@ -1,4 +1,7 @@
+import type { Element } from 'domhandler';
 import type { AuditContext } from '../../types.js';
+import { inTemplate } from '../../crawler/image-source.js';
+import { listed } from './markup.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
 
 interface BackgroundImageItem {
@@ -24,6 +27,26 @@ const IMPORTANT_CONTAINERS = new Set([
 const WARN_THRESHOLD = 2;
 const FAIL_THRESHOLD = 5;
 
+/** The first file a style draws as a background; a `data:` URI and a gradient are not files */
+function backgroundUrl(style: string): string | null {
+  for (const [, value] of style.matchAll(/(?:^|;)\s*background(?:-image)?\s*:((?:\([^)]*\)|[^;(])*)/gi)) {
+    for (const [, quoted, plain] of value!.matchAll(/url\(\s*(?:["']([^"']*)["']|([^)]*?))\s*\)/gi)) {
+      const url = (quoted ?? plain ?? '').trim();
+      if (url && !/^(?:data:|#)/i.test(url)) return url;
+    }
+  }
+  return null;
+}
+
+/**
+ * The mark an editor leaves where a page can be linked to: an empty `<a id>`
+ * that goes nowhere, with an anchor icon as its background (HubSpot, TinyMCE).
+ */
+function isEditorAnchor({ name, attribs, children }: Element): boolean {
+  if (name !== 'a' || 'href' in attribs) return false;
+  return 'data-hs-anchor' in attribs || /\bmce-?item-?anchor\b/i.test(attribs['class'] ?? '') || (children.length === 0 && !attribs['class'] && ('id' in attribs || 'name' in attribs));
+}
+
 /**
  * Rule: Background Images SEO
  *
@@ -33,7 +56,7 @@ const FAIL_THRESHOLD = 5;
  * product photos, article illustrations) should use <img> tags with alt text
  * to be discoverable by search engines and accessible to screen readers.
  *
- * This rule checks inline style attributes for background-image declarations.
+ * This rule checks inline style attributes for `background-image` and `background`.
  * Note: External CSS background images cannot be detected through static HTML analysis.
  */
 export const backgroundSeoRule = defineRule({
@@ -47,24 +70,14 @@ export const backgroundSeoRule = defineRule({
 
     const found: BackgroundImageItem[] = [];
 
-    // Find all elements with inline background-image styles
-    $('[style*="background-image"]').each((_, el) => {
+    // `background-image`, and the `background` shorthand that sets it
+    $('[style*="background" i]').each((_, el) => {
       const $el = $(el);
-      const style = $el.attr('style') || '';
+      const bgUrl = backgroundUrl($el.attr('style') || '');
+      if (!bgUrl || isEditorAnchor(el) || inTemplate(el)) {
+        return;
+      }
       const tag = el.tagName?.toLowerCase() || 'unknown';
-
-      // Extract URL from background-image: url(...)
-      const urlMatch = style.match(/background-image\s*:\s*url\s*\(\s*['"]?([^'")]+)['"]?\s*\)/i);
-      if (!urlMatch) {
-        return;
-      }
-
-      const bgUrl = urlMatch[1].trim();
-
-      // Skip data URIs and gradients (not real image content)
-      if (bgUrl.startsWith('data:') || bgUrl.startsWith('linear-gradient') || bgUrl.startsWith('radial-gradient')) {
-        return;
-      }
 
       // Check if element is in an important container
       const isImportant =
@@ -88,11 +101,13 @@ export const backgroundSeoRule = defineRule({
     const details = {
       totalCount: found.length,
       importantCount,
-      examples: found.slice(0, 10).map((item) => ({
-        tag: item.tag,
-        url: item.url.length > 80 ? item.url.substring(0, 77) + '...' : item.url,
-        isImportant: item.isImportant,
-      })),
+      examples: listed(
+        found.map((item) => ({
+          tag: item.tag,
+          url: item.url.length > 80 ? item.url.substring(0, 77) + '...' : item.url,
+          isImportant: item.isImportant,
+        }))
+      ),
       recommendation: 'Use <img> tags with descriptive alt text for important visual content instead of CSS background-image',
     };
 

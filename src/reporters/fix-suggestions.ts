@@ -112,9 +112,9 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
 
   // ============ Images (14 rules) ============
   'images-alt-present': 'Add descriptive alt text to all images for accessibility and SEO',
-  'images-alt-quality': 'Write meaningful alt text describing image content, not just keywords',
-  'images-dimensions': 'Add width and height attributes to prevent layout shifts',
-  'images-lazy-loading': 'Add loading="lazy" to below-fold images',
+  'images-alt-quality': 'Say what each image shows; give arrows, icons and other decoration an empty alt (alt="")',
+  'images-dimensions': 'Add width and height attributes, or a fixed size or aspect-ratio in CSS, to prevent layout shifts',
+  'images-lazy-loading': 'Add loading="lazy" to below-fold images, never to the main image of the first screen',
   'images-modern-format': 'Convert images to WebP or AVIF for better compression',
   'images-size': 'Compress images to reduce file size while maintaining quality',
   'images-responsive': 'Use srcset and sizes for responsive images on different devices',
@@ -123,7 +123,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'images-filename-quality': 'Use descriptive filenames like "red-running-shoes.jpg" instead of "IMG_001.jpg"',
   'images-inline-svg-size': 'Move large SVGs (>5KB) to external files for better caching',
   'images-picture-element': 'Ensure every <picture> element contains an <img> fallback element',
-  'images-alt-length': 'Keep alt text between 5-125 characters; be descriptive but concise',
+  'images-alt-length': 'Keep alt text to 125 characters; put a longer description in the page text or a figcaption',
   'images-background-seo': 'Use <img> tags instead of CSS background-image for meaningful content images so search engines can index them',
 
   // ============ Security (24 rules) ============

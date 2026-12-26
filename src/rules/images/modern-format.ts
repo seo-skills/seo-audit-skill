@@ -1,10 +1,8 @@
 import type { AuditContext } from '../../types.js';
+import { imageFormat } from '../../crawler/image-proxy.js';
+import { inTemplate } from '../../crawler/image-source.js';
+import { MODERN_FORMATS, imageMarkup, listed } from './markup.js';
 import { defineRule, pass, warn } from '../define-rule.js';
-
-/**
- * Modern image formats that offer better compression
- */
-const MODERN_FORMATS = ['webp', 'avif', 'svg'];
 
 /**
  * Legacy image formats that should be converted
@@ -12,25 +10,13 @@ const MODERN_FORMATS = ['webp', 'avif', 'svg'];
 const LEGACY_FORMATS = ['jpg', 'jpeg', 'png', 'gif', 'bmp'];
 
 /**
- * Get the file extension from a URL/path
- */
-function getImageFormat(src: string): string {
-  try {
-    // Remove query string and hash
-    const cleanSrc = src.split('?')[0].split('#')[0];
-    const parts = cleanSrc.split('.');
-    if (parts.length > 1) {
-      return parts[parts.length - 1].toLowerCase();
-    }
-  } catch {
-    // Ignore parsing errors
-  }
-  return '';
-}
-
-/**
  * Rule: Check for modern image format usage
  * Warns if only legacy formats (jpg/png) are used instead of WebP/AVIF
+ *
+ * The format judged is that of the files browsers load. A JPEG that is only
+ * the fallback of a `<picture>` with a WebP or AVIF source, and a PNG an image
+ * service converts (`/format:webp/a.png`, `/_next/image?url=a.png`), are not
+ * old formats.
  */
 export const modernFormatRule = defineRule({
   id: 'images-modern-format',
@@ -50,16 +36,21 @@ export const modernFormatRule = defineRule({
     }
 
     // Check for picture elements with source elements (which often provide modern formats)
-    const pictureElements = $('picture').length;
-    const sourcesWithModernFormats = $('picture source[type*="webp"], picture source[type*="avif"]').length;
+    const pictureElements = $('picture').toArray().filter((el) => !inTemplate(el)).length;
+    const sourcesWithModernFormats = $('picture source[type*="webp" i], picture source[type*="avif" i]').length;
 
     // Analyze image formats
     const formatStats: Record<string, number> = {};
     const legacyImages: Array<{ src: string; format: string }> = [];
     const modernImages: Array<{ src: string; format: string }> = [];
 
+    const markup = imageMarkup(context);
     for (const img of images) {
-      const format = getImageFormat(img.src);
+      // Of the files screens load, an old one decides
+      const formats = (img.loaded ?? [img.src]).map(imageFormat);
+      const format = markup.get(img.src)?.modernSource
+        ? (formats.find((name) => MODERN_FORMATS.includes(name)) ?? 'webp')
+        : (formats.find((name) => LEGACY_FORMATS.includes(name)) ?? formats[0]!);
       if (format) {
         formatStats[format] = (formatStats[format] || 0) + 1;
 
@@ -87,7 +78,7 @@ export const modernFormatRule = defineRule({
           modernImageCount: 0,
           pictureElements,
           formatBreakdown: formatStats,
-          legacyImages: legacyImages.slice(0, 10),
+          legacyImages: listed(legacyImages),
           suggestion: 'Convert images to WebP or AVIF format for 25-50% smaller file sizes',
         }
       );
@@ -104,6 +95,7 @@ export const modernFormatRule = defineRule({
           pictureElements,
           pictureSourcesWithModernFormats: sourcesWithModernFormats,
           formatBreakdown: formatStats,
+          legacyImages: listed(legacyImages),
           suggestion: 'Consider converting remaining legacy images to WebP or AVIF',
         }
       );

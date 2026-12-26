@@ -30,7 +30,7 @@ const KB = 1024;
 function page(body: string, bytes: Record<string, number> = {}): AuditContext {
   const html = `<html><body><main>${body}</main></body></html>`;
   const context = createAuditContext('https://ikas.com/', { html, $: load(html), headers: {}, statusCode: 200, responseTime: 10 });
-  const files = context.images.flatMap(({ src, loaded }) => (loaded ? [src, loaded] : [src]));
+  const files = context.images.flatMap(({ src, loaded }) => [src, ...(loaded ?? [])]);
   const size = (url: string) => Object.entries(bytes).find(([end]) => url.endsWith(end))?.[1] ?? KB;
   context.imageCheck = {
     notChecked: new Set(),
@@ -61,7 +61,8 @@ describe('a next/image placeholder and its <noscript> copy', () => {
       'images-responsive': 'pass',
       'images-broken': 'pass',
       'images-figure-captions': 'pass',
-      'images-filename-quality': 'pass',
+      // Its file is the design tool's "Frame-427319542.png"
+      'images-filename-quality': 'warn',
       'images-inline-svg-size': 'pass',
       'images-picture-element': 'pass',
       'images-background-seo': 'pass',
@@ -130,7 +131,11 @@ describe('images-responsive', () => {
 });
 
 describe('the file images-size judges', () => {
-  const loaded = (body: string) => page(body).images[0].loaded?.replace('https://ikas.com', '') ?? 'src';
+  /** The widest file screens load, or `src` when one of them loads that */
+  const loaded = (body: string) => {
+    const [{ src, loaded: files = [src] }] = page(body).images;
+    return files.includes(src) ? 'src' : files[0].replace('https://ikas.com', '');
+  };
 
   it.each([
     ['no srcset', '<img src="/big.jpg">', 'src'],
@@ -138,6 +143,21 @@ describe('the file images-size judges', () => {
     ['a small slot', '<img src="/big.jpg" sizes="200px" srcset="/s.jpg 400w, /m.jpg 800w, /big.jpg 3840w">', '/m.jpg'],
     ['the largest of what a phone and a desktop load', '<img src="/big.jpg" sizes="(max-width: 600px) 100vw, 300px" srcset="/s.jpg 600w, /m.jpg 1300w, /big.jpg 3840w">', '/m.jpg'],
     ['a condition in em, and calc()', '<img src="/big.jpg" sizes="(min-width: 20em) calc(100vw - (2 * 10px)), 10px" srcset="/s.jpg 400w, /big.jpg 3840w">', 'src'],
+    // userguiding.com: 792 px at most, so 1656 px on the 2x laptop; read as the full screen it was 2880
+    ['calc() worked out', '<img src="/big.jpg" sizes="(min-width: 1025px) calc(800px - 8px), calc(100vw - 32px)" srcset="/m.jpg 1656w, /big.jpg 3840w">', '/m.jpg'],
+    ['calc() with a division', '<img src="/big.jpg" sizes="calc((100vw - 2rem) / 4)" srcset="/m.jpg 960w, /big.jpg 3840w">', '/m.jpg'],
+    ['min(), max() and clamp()', '<img src="/big.jpg" sizes="(max-width: 500px) max(100px, 10vw), (max-width: 900px) clamp(100px, 50vw, 300px), min(100vw, 400px)" srcset="/m.jpg 800w, /big.jpg 3840w">', '/m.jpg'],
+    ['calc() that is not valid fills the screen', '<img src="/big.jpg" sizes="calc(100px-20px)" srcset="/m.jpg 800w, /big.jpg 3840w">', 'src'],
+    ['the 2x laptop loads it', '<img src="/big.jpg" sizes="(min-width: 1500px) 10px, (min-width: 1100px) 1000px, 10px" srcset="/m.jpg 1000w, /big.jpg 2000w">', 'src'],
+    ['the monitor loads it', '<img src="/big.jpg" sizes="(min-width: 1900px) 1900px, 10px" srcset="/m.jpg 1000w, /big.jpg 2000w">', 'src'],
+    ['the tablet loads it', '<img src="/big.jpg" sizes="(max-width: 600px) 10px, (max-width: 1000px) 100vw, 10px" srcset="/m.jpg 1000w, /big.jpg 2000w">', 'src'],
+    ['the scaled laptop loads it', '<img src="/big.jpg" sizes="(min-width: 1500px) and (max-width: 1600px) 1500px, 10px" srcset="/m.jpg 1000w, /big.jpg 2000w">', 'src'],
+    ['a bound the screen meets exactly', '<img src="/big.jpg" sizes="(max-width: 430px) 1000px, (min-width: 1920px) 10px, 10px" srcset="/m.jpg 1000w, /big.jpg 3000w">', 'src'],
+    ['a lower bound the screen meets exactly', '<img src="/big.jpg" sizes="(min-width: 1920px) 1900px, 10px" srcset="/m.jpg 1000w, /big.jpg 3000w">', 'src'],
+    ['a height in vh', '<img src="/big.jpg" sizes="50vh" srcset="/m.jpg 1398w, /big.jpg 3840w">', '/m.jpg'],
+    ['data-sizes, where a loader keeps it', `<img src="${DOT}" data-src="/big.jpg" data-sizes="200px" data-srcset="/m.jpg 800w, /big.jpg 3840w">`, '/m.jpg'],
+    ['data-sizes="auto" and a width', `<img src="${DOT}" width="200" data-src="/big.jpg" data-sizes="auto" data-srcset="/m.jpg 800w, /big.jpg 3840w">`, '/m.jpg'],
+    ['a src written another way in the srcset', '<img src="https://ikas.com/big.jpg" srcset="/big.jpg 1x, /m.jpg 2x">', 'src'],
     ['auto before a length', '<img src="/big.jpg" sizes="auto, 200px" srcset="/m.jpg 800w, /big.jpg 3840w">', '/m.jpg'],
     ['WordPress: src is what a 1x laptop loads', '<img src="/a-1024.png" sizes="(max-width: 1024px) 100vw, 1024px" srcset="/a-1024.png 1024w, /a-300.png 300w, /a.png 2400w">', 'src'],
     ['densities', '<img src="/2x.jpg" srcset="/1x.jpg 1x, /2x.jpg 2x">', 'src'],
@@ -159,8 +179,8 @@ describe('the file images-size judges', () => {
     });
   });
 
-  it('stays src while src is within the limit, and where another use has no srcset', async () => {
-    expect(await sizeRule.run(page(small, { '/big.jpg': 150 * KB, '/m.jpg': 90 * KB }))).toMatchObject({ details: { largestBytes: 150 * KB } });
+  it('is that file whatever src weighs, and src where another use has no srcset', async () => {
+    expect(await sizeRule.run(page(small, { '/big.jpg': 150 * KB, '/m.jpg': 90 * KB }))).toMatchObject({ status: 'pass', details: { largestBytes: 90 * KB } });
     expect(await sizeRule.run(page(`${small}<img src="/big.jpg">`, { '/big.jpg': 900 * KB }))).toMatchObject({ status: 'warn', details: { oversizedCount: 1 } });
   });
 

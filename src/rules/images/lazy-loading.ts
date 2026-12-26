@@ -1,5 +1,8 @@
-import type { AuditContext } from '../../types.js';
-import { imageMarkup } from './markup.js';
+import type { AuditContext, ImageInfo } from '../../types.js';
+import { imageMarkup, listed } from './markup.js';
+import { imageSource, srcsetUrls } from '../../crawler/image-source.js';
+import { baseUrlOf } from '../../crawler/url-filter.js';
+import { firstLargeAfterH1 } from '../perf/lazy-hero.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 
 /**
@@ -9,8 +12,39 @@ import { defineRule, pass, warn } from '../define-rule.js';
 const ABOVE_FOLD_COUNT = 3;
 
 /**
+ * Images likely to be the largest thing on the first screen, wherever they
+ * come in the source: the one a render measured, one the page preloads
+ * at high priority, and the first large image right after the H1. Loading
+ * them late delays the page. A plain preload says nothing: React writes one
+ * for every image that is not lazy.
+ */
+function likelyLcp(context: AuditContext): Set<string> {
+  const { $, cwv } = context;
+  const hero = firstLargeAfterH1($);
+  const preloads = $('link[rel~="preload" i][as="image" i][fetchpriority="high" i]').toArray();
+  const addresses = [
+    cwv?.lcpResourceUrl,
+    cwv?.lcpNode?.currentSrc,
+    ...preloads.flatMap((el) => [el.attribs['href'], ...srcsetUrls(el.attribs['imagesrcset'])]),
+    hero ? imageSource($, hero)?.url : undefined,
+  ];
+  const found = new Set<string>();
+  for (const address of addresses) {
+    if (!address) continue;
+    try {
+      found.add(new URL(address, baseUrlOf(context)).href);
+    } catch {
+      // Names no file
+    }
+  }
+  return found;
+}
+
+/**
  * Rule: Check images below fold use lazy loading
- * Images below the initial viewport should use loading="lazy"
+ * Images below the initial viewport should use loading="lazy". One its author
+ * marked `loading="eager"` or `fetchpriority="high"`, and one likely to be the
+ * LCP image, is never told to be lazy.
  */
 export const lazyLoadingRule = defineRule({
   id: 'images-lazy-loading',
@@ -45,7 +79,9 @@ export const lazyLoadingRule = defineRule({
 
     // The header is on the first screen however late it comes in the source
     const markup = imageMarkup(context);
-    const notLazyLoaded = belowFoldImages.filter((img) => !img.isLazyLoaded && !markup.get(img.src)?.inChrome);
+    const lcp = likelyLcp(context);
+    const isWanted = (img: ImageInfo) => markup.get(img.src)?.wantedEarly || [img.src, ...(img.loaded ?? [])].some((file) => lcp.has(file));
+    const notLazyLoaded = belowFoldImages.filter((img) => !img.isLazyLoaded && !markup.get(img.src)?.inChrome && !isWanted(img));
 
     if (notLazyLoaded.length > 0) {
       const percentage = ((notLazyLoaded.length / belowFoldImages.length) * 100).toFixed(1);
@@ -57,9 +93,7 @@ export const lazyLoadingRule = defineRule({
           notLazyLoadedCount: notLazyLoaded.length,
           belowFoldCount: belowFoldImages.length,
           totalImages: images.length,
-          images: notLazyLoaded.slice(0, 10).map((img) => ({
-            src: img.src,
-          })),
+          images: listed(notLazyLoaded.map((img) => ({ src: img.src }))),
           suggestion: 'Set loading="lazy" on images outside the first screen so they load only when scrolled to',
         }
       );
@@ -67,7 +101,7 @@ export const lazyLoadingRule = defineRule({
 
     return pass(
       'images-lazy-loading',
-      `All ${belowFoldImages.length} below-fold image(s) use lazy loading`,
+      `All ${belowFoldImages.length} below-fold image(s) use lazy loading, or are needed early`,
       {
         belowFoldCount: belowFoldImages.length,
         totalImages: images.length,

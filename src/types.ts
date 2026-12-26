@@ -193,10 +193,11 @@ export interface ImageInfo {
   /** Whether image is lazy loaded */
   isLazyLoaded: boolean;
   /**
-   * The largest file common screens load instead of `src`, when its `srcset`
-   * or `<picture>` leaves `src` to browsers that read neither
+   * The files common screens load by its `srcset` or `<picture>`, the widest
+   * first; it names `src` too when one of them loads that. Absent when all
+   * of them load `src`.
    */
-  loaded?: string;
+  loaded?: string[];
 }
 
 /**
@@ -239,6 +240,8 @@ export interface FigureInfo {
   imageCount: number;
   /** The figcaption text (if present) */
   captionText?: string;
+  /** Addresses of those images */
+  images?: string[];
 }
 
 /**
@@ -267,6 +270,8 @@ export interface PictureElementInfo {
   imgSrc?: string;
   /** Source types defined (e.g., ['image/webp', 'image/avif']) */
   sourceTypes: string[];
+  /** The first file its sources list, which names a picture without an img */
+  firstSource?: string;
 }
 
 /**

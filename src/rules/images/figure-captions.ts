@@ -1,4 +1,5 @@
 import type { AuditContext } from '../../types.js';
+import { listed } from './markup.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 
 /**
@@ -32,6 +33,8 @@ export const figureCaptionsRule = defineRule({
         totalFigures: figures.length,
         withoutCaptions: withoutCaptions.length,
         withoutImages: withoutImages.length,
+        // An image drawn inline (`data:`) has no address to name
+        images: listed(withoutCaptions.flatMap((figure) => figure.images ?? []).map((src) => ({ src }))),
         suggestion:
           'Add figcaption elements to describe figure content for accessibility',
       });

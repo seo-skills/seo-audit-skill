@@ -23,9 +23,11 @@ export async function imageCheckFor(context: AuditContext, options?: RuleOptionV
  * The run asks each image URL once, before rules run (see
  * `site/image-checks.ts`); this rule reads its page's answers. An image that
  * is gone (404, 410, 5xx, a domain that does not resolve) or whose address
- * its server rejects (400) is broken. A refusal (401, 403, 429) or no answer
- * in time says nothing about visitors: it is counted and changes nothing. A
- * page with images past the budget does not pass.
+ * its server rejects (400) is broken, and so is one whose `srcset` or
+ * `<picture>` makes screens load such a file in place of a good `src`. A
+ * refusal (401, 403, 429) or no answer in time says nothing about visitors: it
+ * is counted and changes nothing. A page with images past the budget does not
+ * pass; where only the other file of an image is past it, the result says so.
  */
 export const brokenRule = defineRule({
   id: ID,
@@ -65,6 +67,7 @@ export const brokenRule = defineRule({
       checkedCount: page.checked,
       notCheckedCount: page.notChecked,
       unverifiedCount: page.unverified,
+      ...(page.loadedNotChecked > 0 && { loadedNotCheckedCount: page.loadedNotChecked }),
       totalImages: context.images.length,
     };
     const unread = page.notChecked > 0 ? `; ${page.notChecked} more were not checked (request budget)` : '';
@@ -72,7 +75,13 @@ export const brokenRule = defineRule({
     if (page.broken.length > 0) {
       return fail(ID, `Found ${page.broken.length} broken image(s) of ${page.checked} checked${unread}`, {
         ...details,
-        brokenImages: page.broken.slice(0, 10).map((info) => ({ src: info.url, status: info.status, ...(info.failure && { reason: info.failure }) })),
+        brokenImages: page.broken.slice(0, 10).map((info) => ({
+          src: info.url,
+          status: info.status,
+          ...(info.failure && { reason: info.failure }),
+          // Screens load `src` for this one, which the page names in a srcset or a <picture>
+          ...(page.imageOf.has(info.url) && { loadedFor: page.imageOf.get(info.url) }),
+        })),
         suggestion: 'Fix or remove broken image references',
       });
     }
@@ -89,7 +98,7 @@ export const brokenRule = defineRule({
     }
     return pass(
       ID,
-      `All ${page.checked} checked image(s) are accessible${page.unverified > 0 ? `; ${page.unverified} could not be verified` : ''}`,
+      `All ${page.checked} checked image(s) are accessible${page.unverified > 0 ? `; ${page.unverified} could not be verified` : ''}${page.loadedNotChecked > 0 ? `; for ${page.loadedNotChecked} only src was checked, not the file screens load (request budget)` : ''}`,
       details
     );
   },

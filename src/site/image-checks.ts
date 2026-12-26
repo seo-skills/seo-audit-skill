@@ -8,12 +8,17 @@
  *
  * The first {@link ALWAYS_CHECKED} images of each page are asked whatever the
  * budget. The rest are asked most shown first, spaced per host like page
- * requests, between the first ones and then for as long as the budget says. An image the budget did not reach is
- * listed as not checked and never makes a page pass.
+ * requests, between the first ones and then for as long as the budget says. An
+ * image the budget did not reach is listed as not checked and never makes a
+ * page pass.
  *
- * An image whose `src` is over {@link HEAVY_BYTES} but whose `srcset` gives
- * every common screen another file costs one more request, for the size of the
- * file they load instead (`ImageInfo.loaded`).
+ * An image whose `srcset` or `<picture>` gives a common screen another file
+ * than its `src` (`ImageInfo.loaded`) costs one more request, for the widest
+ * of them: that file can be gone, or heavy, while `src` is neither. Past the
+ * first {@link ALWAYS_CHECKED} it is asked after every image itself, and where
+ * the budget ends before it, the image is judged by `src` and counted. The
+ * narrower ones are asked only when `src` is over {@link HEAVY_BYTES}, no
+ * screen loads it and the widest is not over the limit itself.
  *
  * In a crawl, images on other hosts than the site's own (a CDN) are asked
  * while the pages are fetched: {@link EarlyImageChecks}. The site's own images
@@ -78,35 +83,53 @@ export function pageImageTargets(images: ReadonlyArray<Pick<ImageInfo, 'src'>>):
   return [...targets];
 }
 
-/**
- * For each image of a page that no common screen loads from its `src`, the
- * files they load instead. An address used twice counts only when that holds
- * in both places.
- */
-function loadedElsewhere(images: ReadonlyArray<ImageRef>): Map<string, Set<string>> {
-  const found = new Map<string, Set<string> | null>();
+interface Shown {
+  /** Every file common screens load for the image, `src` among them when one of them does */
+  files: Set<string>;
+  /** Of each place it is shown, the widest file that is not `src` */
+  widest: Set<string>;
+}
+
+/** What screens load for each image of a page. An address used twice is loaded as either place says */
+function shownFiles(images: ReadonlyArray<ImageRef>): Map<string, Shown> {
+  const found = new Map<string, Shown>();
   for (const { src, loaded } of images) {
     const target = imageTarget(src);
     if (!target) continue;
-    const file = loaded === undefined ? null : imageTarget(loaded);
-    const known = found.get(target);
-    if (!file || known === null) found.set(target, null);
-    else if (known) known.add(file);
-    else found.set(target, new Set([file]));
+    let shown = found.get(target);
+    if (!shown) found.set(target, (shown = { files: new Set(), widest: new Set() }));
+    const files = (loaded ?? []).map(imageTarget).filter((file): file is string => file !== null);
+    if (files.length === 0) files.push(target);
+    for (const file of files) shown.files.add(file);
+    if (files[0] !== target) shown.widest.add(files[0]!);
   }
-  return new Map([...found].filter((entry): entry is [string, Set<string>] => entry[1] !== null));
+  return found;
 }
 
 const statedSize = (info: UrlInfo | undefined): number | null => (info?.verdict === 'ok' && info.status === 200 ? info.contentLength : null);
 
+/** Whether an image's weight depends on its narrower files too; see the module comment */
+function narrowerCount(target: string, { files, widest }: Shown, results: ReadonlyMap<string, UrlInfo>): boolean {
+  if (files.has(target) || (statedSize(results.get(target)) ?? 0) <= HEAVY_BYTES) return false;
+  return [...widest].every((file) => (statedSize(results.get(file)) ?? 0) <= HEAVY_BYTES);
+}
+
 /** The link cache remembers that an image loads, not how large it is */
 const isUnsized = (info: UrlInfo) => info.cached === true && info.verdict === 'ok' && info.contentLength === null;
 
-/** Images one page asks for, split at {@link ALWAYS_CHECKED}; `past` is over the page's limit */
-function split(images: ReadonlyArray<Pick<ImageInfo, 'src'>>, maxPerPage: number): { first: string[]; rest: string[]; past: string[] } {
-  const targets = pageImageTargets(images);
+/**
+ * Files one page asks for, its images split at {@link ALWAYS_CHECKED}; `past`
+ * is over the page's limit. What screens load in place of one of the first is
+ * asked with it (`first`); of the others, after every image itself (`extra`).
+ */
+function split(images: ReadonlyArray<ImageRef>, maxPerPage: number): { first: string[]; rest: string[]; extra: string[]; past: string[] } {
+  const shown = shownFiles(images);
+  const targets = [...shown.keys()];
   const always = Math.min(ALWAYS_CHECKED, maxPerPage);
-  return { first: targets.slice(0, always), rest: targets.slice(always, maxPerPage), past: targets.slice(maxPerPage) };
+  const widest = (own: string[]) => own.flatMap((target) => [...shown.get(target)!.widest]);
+  const first = targets.slice(0, always);
+  const rest = targets.slice(always, maxPerPage);
+  return { first: [...first, ...widest(first)], rest, extra: widest(rest), past: targets.slice(maxPerPage) };
 }
 
 const delayFor = ({ hostDelayMs = 0 }: Pick<ImageBudget, 'hostDelayMs'>, host: string): number =>
@@ -124,6 +147,8 @@ interface EarlyHost {
   first: Set<string>;
   /** The others, to the number of pages showing them so far */
   rest: Map<string, number>;
+  /** The same for what screens load in their place: asked when no image waits */
+  instead: Map<string, number>;
   running: number;
   /** No spaced request to this host starts before this time */
   slot: number;
@@ -154,21 +179,28 @@ export class EarlyImageChecks {
   ) {}
 
   /** Queue a page's images that are not on a host the crawl fetches pages from */
-  add(images: ReadonlyArray<Pick<ImageInfo, 'src'>>): void {
+  add(images: ReadonlyArray<ImageRef>): void {
     if (this.over.signal.aborted) return;
-    const { first, rest } = split(images, this.budget.maxPerPage);
+    const { first, rest, extra } = split(images, this.budget.maxPerPage);
     for (const target of first) {
       const host = this.hostFor(target);
       if (!host) continue;
       host.rest.delete(target);
+      host.instead.delete(target);
       host.first.add(target);
     }
     for (const target of rest) {
       const host = this.hostFor(target);
-      if (host && !host.first.has(target)) host.rest.set(target, (host.rest.get(target) ?? 0) + 1);
+      if (!host || host.first.has(target)) continue;
+      host.instead.delete(target);
+      host.rest.set(target, (host.rest.get(target) ?? 0) + 1);
+    }
+    for (const target of extra) {
+      const host = this.hostFor(target);
+      if (host && !host.first.has(target) && !host.rest.has(target)) host.instead.set(target, (host.instead.get(target) ?? 0) + 1);
     }
     for (const host of this.hosts.values()) {
-      while (host.running < EARLY_PER_HOST && host.running < host.first.size + host.rest.size) this.start(host);
+      while (host.running < EARLY_PER_HOST && host.running < host.first.size + (this.nextRest(host)?.size ?? 0)) this.start(host);
     }
   }
 
@@ -187,10 +219,20 @@ export class EarlyImageChecks {
     const name = new URL(target).host;
     let host = this.hosts.get(name);
     if (!host) {
-      host = { name, first: new Set(), rest: new Map(), running: 0, slot: 0, rateLimited: false };
+      host = { name, first: new Set(), rest: new Map(), instead: new Map(), running: 0, slot: 0, rateLimited: false };
       this.hosts.set(name, host);
     }
     return host;
+  }
+
+  /**
+   * Which of a host's other files are next, null for none within the budget.
+   * Files loaded in place of an image take at most half of it: a page still to
+   * come may bring images, which count first.
+   */
+  private nextRest({ rest, instead }: EarlyHost): Map<string, number> | null {
+    if (rest.size > 0) return this.restAsked < this.budget.maxUrls ? rest : null;
+    return instead.size > 0 && this.restAsked * 2 < this.budget.maxUrls ? instead : null;
   }
 
   private start(host: EarlyHost): void {
@@ -218,18 +260,20 @@ export class EarlyImageChecks {
       let [target] = host.first;
       const spaced = target === undefined;
       if (target === undefined) {
-        if (host.rest.size === 0 || this.restAsked >= this.budget.maxUrls) return;
+        if (!this.nextRest(host)) return;
+        // Held during the wait, so that two hosts do not both take the last one
         this.restAsked++;
         await turn(over);
-        if (over.aborted || host.rest.size === 0) {
-          this.restAsked--;
-          return;
-        }
+        this.restAsked--;
         // Chosen after the wait: pages that came meanwhile count
-        [target] = [...host.rest].reduce((most, entry) => (entry[1] > most[1] ? entry : most));
+        const next = over.aborted ? null : this.nextRest(host);
+        if (!next) return;
+        this.restAsked++;
+        [target] = [...next].reduce((most, entry) => (entry[1] > most[1] ? entry : most));
       }
       host.first.delete(target);
       host.rest.delete(target);
+      host.instead.delete(target);
       this.seen.add(target);
       let info = await this.service.get(target, spaced ? { beforeFallback: () => turn(stop) } : {}, stop);
       this.results.set(target, info);
@@ -263,16 +307,20 @@ export async function checkImages(
   const first = new Set<string>();
   /** Every other image a page may ask for, to the number of pages showing it */
   const shown = new Map<string, number>();
+  /** The same for what screens load in their place, which waits for them */
+  const instead = new Map<string, number>();
   const notChecked = new Set<string>();
   for (const page of pages) {
-    const { first: always, rest, past } = split(page.images, budget.maxPerPage);
+    const { first: always, rest, extra, past } = split(page.images, budget.maxPerPage);
     for (const target of always) first.add(target);
     for (const target of rest) shown.set(target, (shown.get(target) ?? 0) + 1);
+    for (const target of extra) instead.set(target, (instead.get(target) ?? 0) + 1);
     for (const target of past) notChecked.add(target);
   }
   // Map order is page order, and the sort is stable
-  const rest = [...shown].filter(([target]) => !first.has(target));
-  const more = rest.filter(([target]) => !known.has(target)).sort(([, a], [, b]) => b - a).map(([target]) => target);
+  const byShown = (files: Map<string, number>) => [...files].sort(([, a], [, b]) => b - a).map(([target]) => target);
+  const rest = [...new Set([...byShown(shown), ...byShown(instead)])].filter((target) => !first.has(target));
+  const more = rest.filter((target) => !known.has(target));
   const queue = more.slice(0, Math.max(0, budget.maxUrls - (rest.length - more.length)));
   for (const target of more) notChecked.add(target);
 
@@ -312,13 +360,14 @@ export async function checkImages(
       if (info.status === 200) results.set(target, info);
       return info;
     });
-    // Images of `first` are asked whatever the budget, and so is what is loaded in their place
+    // The narrower files of an image whose `src` is heavy and loaded by no screen: a phone's can
+    // be another picture, heavier than the widest. Those of `first` are asked whatever the budget
     const always = new Set<string>();
     const others = new Set<string>();
     for (const page of pages) {
-      for (const [target, files] of loadedElsewhere(page.images)) {
-        if ((statedSize(results.get(target)) ?? 0) <= HEAVY_BYTES) continue;
-        for (const file of files) if (statedSize(results.get(file)) === null) (first.has(target) ? always : others).add(file);
+      for (const [target, shownAs] of shownFiles(page.images)) {
+        if (!narrowerCount(target, shownAs, results)) continue;
+        for (const file of shownAs.files) if (!results.has(file) || isUnsized(results.get(file)!)) (first.has(target) ? always : others).add(file);
       }
     }
     const askSize = async (target: string, stop?: AbortSignal, turn?: () => Promise<void>) => {
@@ -447,15 +496,26 @@ export interface PageImages {
   notChecked: number;
   /** Images whose server refused, or did not answer in time */
   unverified: number;
+  /** One answer for each image that does not load: its `src`, or else the file screens load in its place */
   broken: UrlInfo[];
+  /** The bytes the server states for each image's `src` */
+  stated: Map<string, number>;
   /**
-   * The bytes each image's server states, by address. Where `src` is over
-   * {@link HEAVY_BYTES} and no common screen loads it, the address and size
-   * of the file they load instead.
+   * The heaviest file common screens load for each image, by that file's
+   * address, with the bytes its server states: `src`, or one of its
+   * `srcset` or `<picture>`.
    */
   sizes: Map<string, number>;
-  /** Images over that size whose replacement was not asked */
+  /** The image each file of `broken` and `sizes` that is not a `src` belongs to */
+  imageOf: Map<string, string>;
+  /** Images with a `src` over the limit that no screen loads, and a file they load that was not asked */
   sizeNotChecked: number;
+  /** Images that answered, with a file screens load in their place that was not asked: judged by `src` */
+  loadedNotChecked: number;
+  /** Images whose server states no size for a file its `srcset` or `<picture>` makes screens load */
+  sizeNotStated: number;
+  /** Images that load, with no other file in play, whose server states no size */
+  unsized: number;
 }
 
 /**
@@ -467,37 +527,63 @@ export function isBrokenImage(info: UrlInfo): boolean {
   return info.verdict === 'broken' || info.status === 400;
 }
 
+/** A replayed run with no recording of an image, or one out of time, did not check it */
+const isUnread = (info: UrlInfo | undefined): boolean => !info || info.failure === 'replay-miss' || info.failure === 'time-limit';
+
 /** Read one page's images from the run's check */
 export function pageImages(check: ImageCheck, images: ReadonlyArray<ImageRef>): PageImages {
-  const targets = pageImageTargets(images);
-  const elsewhere = loadedElsewhere(images);
-  const page: PageImages = { total: targets.length, checked: 0, notChecked: 0, unverified: 0, broken: [], sizes: new Map(), sizeNotChecked: 0 };
-  for (const target of targets) {
-    const info = check.results.get(target);
-    // A replayed run with no recording of an image, or one out of time, did not check it
-    if (!info || info.failure === 'replay-miss' || info.failure === 'time-limit') page.notChecked++;
-    else if (isBrokenImage(info)) {
+  const shown = shownFiles(images);
+  const page: PageImages = {
+    total: shown.size, checked: 0, notChecked: 0, unverified: 0, broken: [],
+    stated: new Map(), sizes: new Map(), imageOf: new Map(), sizeNotChecked: 0, loadedNotChecked: 0, sizeNotStated: 0, unsized: 0,
+  };
+  const broken = new Set<string>();
+  for (const [target, shownAs] of shown) {
+    const { files, widest } = shownAs;
+    const own = check.results.get(target);
+    const asked = [own, ...[...widest].map((file) => check.results.get(file))];
+    const dead = asked.find((info) => info && !isUnread(info) && isBrokenImage(info));
+    if (dead) {
       page.checked++;
-      page.broken.push(info);
-    } else if (info.verdict !== 'ok') page.unverified++;
-    else {
-      page.checked++;
-      const bytes = statedSize(info);
-      if (bytes === null) continue;
-      const files = bytes > HEAVY_BYTES ? elsewhere.get(target) : undefined;
-      if (!files) {
-        page.sizes.set(target, bytes);
+      if (!broken.has(dead.url)) page.broken.push(dead);
+      broken.add(dead.url);
+      if (dead !== own && !shown.has(dead.url)) page.imageOf.set(dead.url, target);
+    } else if (isUnread(own)) page.notChecked++;
+    else if (asked.some((info) => !isUnread(info) && info!.verdict !== 'ok')) page.unverified++;
+    else page.checked++;
+
+    const unasked = !isUnread(own) && asked.some(isUnread);
+    if (unasked) page.loadedNotChecked++;
+
+    const bytes = statedSize(own);
+    if (bytes !== null) page.stated.set(target, bytes);
+    let heaviest: { file: string; bytes: number } | null = null;
+    for (const file of files) {
+      const size = statedSize(check.results.get(file));
+      if (size !== null && (!heaviest || size > heaviest.bytes)) heaviest = { file, bytes: size };
+    }
+    if (!heaviest || heaviest.bytes <= HEAVY_BYTES) {
+      const narrower = narrowerCount(target, shownAs, check.results);
+      const weighed = (narrower ? [...files] : [...widest]).filter((file) => narrower || !isUnread(check.results.get(file)));
+      if (isUnread(own)) continue;
+      if (weighed.some((file) => isUnread(check.results.get(file)))) {
+        page.sizeNotChecked++;
         continue;
       }
-      let unread = false;
-      for (const file of files) {
-        const answer = check.results.get(file);
-        const size = statedSize(answer);
-        if (size !== null) page.sizes.set(file, size);
-        else if (!answer) unread = true;
+      if (unasked && bytes !== null && (!heaviest || bytes > heaviest.bytes)) heaviest = { file: target, bytes };
+      const unsized = weighed.some((file) => {
+        const info = check.results.get(file)!;
+        return !isBrokenImage(info) && statedSize(info) === null;
+      });
+      if (unsized) {
+        page.sizeNotStated++;
+        continue;
       }
-      if (unread) page.sizeNotChecked++;
     }
+    if (heaviest) {
+      page.sizes.set(heaviest.file, heaviest.bytes);
+      if (!shown.has(heaviest.file)) page.imageOf.set(heaviest.file, target);
+    } else if (own?.verdict === 'ok') page.unsized++;
   }
   return page;
 }

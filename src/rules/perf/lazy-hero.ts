@@ -74,9 +74,17 @@ export function lazyHeroInHtml({ $ }: AuditContext): LazyHero | null {
     }
   }
 
+  const large = firstLargeAfterH1($);
+  return large && isLazy(large) ? { src: large.attribs['src'] ?? '', where: 'is the first large image after the H1' } : null;
+}
+
+/** The first large content image right after the H1, while text and images still share the screen, or null */
+export function firstLargeAfterH1($: AuditContext['$']): Element | null {
+  const body = $('body').get(0);
+  if (!body) return null;
   let seenH1 = false;
   let chars = 0;
-  let found: LazyHero | null = null;
+  let found: Element | null = null;
   // Returns false once the answer is known
   const walk = (el: Element): boolean => {
     for (const node of el.children) {
@@ -96,9 +104,7 @@ export function lazyHeroInHtml({ $ }: AuditContext): LazyHero | null {
       }
       if (seenH1 && OTHER_HERO.has(name)) return false;
       if (seenH1 && name === 'img' && isLarge(child)) {
-        if (isLazy(child)) {
-          found = { src: child.attribs['src'] ?? '', where: 'is the first large image after the H1' };
-        }
+        found = child;
         return false;
       }
       if (!walk(child)) return false;

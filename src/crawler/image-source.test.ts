@@ -8,6 +8,7 @@ import { sizeRule } from '../rules/images/size.js';
 import { modernFormatRule } from '../rules/images/modern-format.js';
 import type { UrlInfo } from '../net/url-service.js';
 import { createAuditContext } from './fetcher.js';
+import { srcsetUrls } from './image-source.js';
 
 const DOT = 'data:image/gif;base64,R0lGODlhAQABAAAAACw=';
 const URL_ = 'https://example.com/shop/';
@@ -50,6 +51,41 @@ describe('the file a lazy image shows', () => {
   it('fills a width template and passes over one it cannot fill', () => {
     expect(sources(`<img src="${DOT}" data-src="/a_{width}x.jpg" data-widths="[180, 360]">`)).toEqual(['/a_180x.jpg']);
     expect(sources(`<img src="${DOT}" data-src="{{ item.src }}">`)).toEqual([]);
+  });
+
+  it('fills a width template that names no widths with 640', () => {
+    expect(sources(`<img src="${DOT}" data-src="/a_{width}x.jpg">`)).toEqual(['/a_640x.jpg']);
+  });
+
+  it('is read from the noscript copy after what wraps the placeholder alone', () => {
+    const copy = (name: string) => `<noscript><img src="/${name}.jpg" alt="Red shoe" width="800" height="600"></noscript>`;
+    const wrapped = (name: string) => `<div class="ph"><span><img src="${DOT}" alt=""></span></div>${copy(name)}`;
+    expect(sources(wrapped('a') + wrapped('b'))).toEqual(['/a.jpg', '/b.jpg']);
+    expect(page(wrapped('a')).images[0]).toMatchObject({ alt: 'Red shoe', width: '800', isLazyLoaded: true });
+    // Not where the wrapper holds more than the image, and not a visit counter
+    expect(sources(`<div><img src="${DOT}"><p>Text</p></div>${copy('a')}`)).toEqual([]);
+    expect(sources(`<div><img src="${DOT}"></div><noscript><img height="1" width="1" style="display:none" src="https://www.facebook.com/tr?id=1"></noscript>`)).toEqual([]);
+  });
+
+  it('is not read from a <template>, unless the template is a shadow root', () => {
+    const { images, figures, pictureElements } = page('<template><figure><picture><img src="/t.jpg"></picture></figure></template><img src="/a.jpg">');
+    expect(images.map(({ src }) => src)).toEqual(['https://example.com/a.jpg']);
+    expect([figures, pictureElements]).toEqual([[], []]);
+    expect(sources('<x-card><template shadowrootmode="open"><img src="/s.jpg"></template></x-card>')).toEqual(['/s.jpg']);
+  });
+
+  it('keeps a comma inside the parentheses of a srcset descriptor', () => {
+    expect(srcsetUrls('/a.jpg (x, y) 1x, /b.jpg 2x')).toEqual(['/a.jpg', '/b.jpg']);
+  });
+
+  it('has no other file to name when every screen loads a relative src', () => {
+    expect(page('<img src="/a.jpg" srcset="/a.jpg 1x">').images[0].loaded).toBeUndefined();
+    expect(page('<img src="/a.jpg" srcset="/a.jpg 1x, /b.jpg 2x">').images[0].loaded).toEqual(['https://example.com/b.jpg', 'https://example.com/a.jpg']);
+  });
+
+  it('counts a real src with a data-src beside it as lazy', () => {
+    expect(page('<img src="/thumb.jpg" data-src="/full.jpg">').images[0].isLazyLoaded).toBe(true);
+    expect(page('<img src="/thumb.jpg">').images[0].isLazyLoaded).toBe(false);
   });
 
   it('leaves out an image drawn inline and a flag', () => {

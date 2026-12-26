@@ -1,4 +1,6 @@
 import type { AuditContext } from '../../types.js';
+import { imageFileName } from '../../crawler/image-proxy.js';
+import { listed } from './markup.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 
 /**
@@ -18,17 +20,37 @@ const BAD_FILENAME_PATTERNS = [
   /^[a-f0-9-]{36}\./i, // UUID filenames
 ];
 
-/**
- * Extract filename from URL
- */
-function getFilename(src: string): string {
-  try {
-    const url = new URL(src);
-    const path = url.pathname;
-    return path.split('/').pop() || '';
-  } catch {
-    return src.split('/').pop() || '';
-  }
+/** Words that name a kind of file and not what it shows: English, and Turkish and German for sites in those */
+const GENERIC_WORDS = new Set([
+  'image', 'images', 'img', 'photo', 'picture', 'pic', 'screenshot', 'untitled', 'unnamed',
+  'görsel', 'gorsel', 'görüntü', 'goruntu', 'görüntüsü', 'goruntusu', 'resim', 'resmi', 'foto', 'fotoğraf', 'fotograf', 'adsız', 'adsiz',
+  'bild', 'bildschirmfoto', 'unbenannt',
+]);
+/** Layer names a design tool numbers by itself; without the number one can be a real name (a photo frame) */
+const LAYER_WORDS = new Set(['frame', 'group', 'rectangle', 'vector', 'layer', 'artboard']);
+/** Words that add nothing beside one of those: "Screenshot 2025-05-29 at 16.19.png", "Adsız tasarım (3)" */
+const EMPTY_WORDS = new Set(['at', 'um', 'copy', 'kopya', 'kopyası', 'kopie', 'screen', 'shot', 'ekran', 'tasarım', 'tasarim', 'design', 'png', 'jpg', 'jpeg', 'webp']);
+
+const FILE_TYPE = /\.(?:jpe?g|png|gif|webp|avif|svg|bmp|tiff?|heic)$/i;
+/** An id a CMS puts before the uploaded name: "65ea489808fe9df99e9c2511_image 42.avif" */
+const ID_PREFIX = /^(?:[a-f0-9]{24}|[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})_(?=.)/i;
+/** What WordPress and others add to the uploaded name: "-1024x538", "-scaled", "-e1759837165339", "@2x" */
+const SIZE_SUFFIX = /(?:-\d+x\d+|-scaled|-e\d{13}|@\dx)$/i;
+/** A hash or an id on its own, 16 hexadecimal digits or more with a number among them; Medium writes "1*Ki4zTPyTqv2h6FnkzokfZw" */
+const HASH = /^(?=.*\d)[a-f0-9]{16,}$|^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$|^\d\*[\w-]{10,}$/i;
+
+/** Whether a name holds only generic words and numbers, or is a hash */
+function saysNothing(filename: string): boolean {
+  const typed = FILE_TYPE.test(filename);
+  let name = filename.normalize('NFC').replace(/\u00ad/g, '').replace(FILE_TYPE, '').replace(ID_PREFIX, '');
+  while (SIZE_SUFFIX.test(name)) name = name.replace(SIZE_SUFFIX, '');
+  if (HASH.test(name)) return true;
+  // Without a type it is an address, "/avatar/12", not a file someone named
+  if (!typed) return false;
+  const words = name.toLocaleLowerCase('en').replace(/\u0307/g, '').match(/\p{L}+|\d+/gu) ?? [];
+  const numbered = words.some((word) => /^\d/.test(word));
+  const isGeneric = (word: string) => GENERIC_WORDS.has(word) || (numbered && LAYER_WORDS.has(word));
+  return words.some(isGeneric) && words.every((word) => /^\d/.test(word) || isGeneric(word) || EMPTY_WORDS.has(word));
 }
 
 /**
@@ -47,13 +69,15 @@ function hasDescriptiveFilename(
     }
   }
 
-  return { isGood: true };
+  return saysNothing(filename) ? { isGood: false, issue: 'Non-descriptive filename pattern' } : { isGood: true };
 }
 
 /**
  * Rule: Check for descriptive image filenames
  *
- * A short name is not a vague one: `de.svg` is a flag and `x.svg` a logo.
+ * A short name is not a vague one: `de.svg` is a flag and `x.svg` a logo. The
+ * name judged is that of the file: an image service (`/_next/image?url=…`)
+ * is asked for one by its address.
  */
 export const filenameQualityRule = defineRule({
   id: 'images-filename-quality',
@@ -77,7 +101,7 @@ export const filenameQualityRule = defineRule({
     }> = [];
 
     for (const img of images) {
-      const filename = getFilename(img.src);
+      const filename = imageFileName(img.src);
       const { isGood, issue } = hasDescriptiveFilename(filename);
 
       if (!isGood && issue) {
@@ -95,7 +119,7 @@ export const filenameQualityRule = defineRule({
         {
           poorFilenameCount: poorFilenames.length,
           totalImages: images.length,
-          images: poorFilenames.slice(0, 10),
+          images: listed(poorFilenames),
           suggestion:
             'Use descriptive filenames like "red-running-shoes.jpg" instead of "IMG_001.jpg"',
         }

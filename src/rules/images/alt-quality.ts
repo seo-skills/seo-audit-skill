@@ -1,4 +1,5 @@
 import type { AuditContext } from '../../types.js';
+import { listed } from './markup.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 
 /**
@@ -30,6 +31,45 @@ export const GENERIC_ALT_PATTERNS = [
   '-',
   '_',
 ];
+
+/**
+ * The same in Turkish and German, for sites in those: "Görsel 1", "Vorschaubild 3".
+ * Apart from the list above, which also judges link text. Kept short: a word is
+ * here only when it names a kind of picture and never what one shows.
+ */
+const GENERIC_WORDS = new Set([
+  ...GENERIC_ALT_PATTERNS.filter((word) => /^\p{L}+$/u.test(word)),
+  'thumbnail', 'media', 'chevron',
+  'görsel', 'gorsel', 'resim', 'fotoğraf', 'fotograf', 'foto', 'ikon', 'simge', 'ok', 'önizleme', 'adsız',
+  'bild', 'medien', 'vorschaubild', 'symbol', 'pfeil',
+]);
+
+/** Which way an arrow points, which describes no more than "arrow" does; "rigth" is on real pages */
+const DIRECTIONS = new Set(['right', 'rigth', 'left', 'up', 'down', 'sağ', 'sol', 'yukarı', 'aşağı', 'rechts', 'links', 'oben', 'unten']);
+const ARROWS = new Set(['arrow', 'chevron', 'ok', 'pfeil']);
+/** Drawings that say nothing of their own; a logo or a photo does */
+const DECORATIVE = new Set([...ARROWS, 'icon', 'ikon', 'simge', 'symbol', 'spacer', 'blank']);
+
+const wordsOf = (alt: string): string[] => alt.normalize('NFC').replace(/\u0307/g, '').match(/\p{L}+|\d+/gu) ?? [];
+
+/** Whether an alt holds nothing but generic words, numbers and the way an arrow points: "Görsel 1", "arrow rigth", "image (116)" */
+function isOnlyGeneric(words: string[]): boolean {
+  const arrow = words.some((word) => ARROWS.has(word));
+  return (
+    words.some((word) => GENERIC_WORDS.has(word)) &&
+    words.every((word, i) => GENERIC_WORDS.has(word) || (i > 0 && /^\d+$/.test(word)) || (arrow && DIRECTIONS.has(word)))
+  );
+}
+
+/** A file name left as the alt: with its type ("hero.png"), or as a screenshot tool or a design tool writes it */
+const FILE_NAME = [
+  /[\p{L}\p{N})\]_-]\.(?:png|jpe?g|webp|gif|svg|avif|bmp|tiff?|heic)$/iu,
+  /^(img|dsc|pic|photo|image|screenshot)[_-]?\d+/i,
+  /^(?:screen ?shot|ekran (?:resmi|görüntüsü|alıntısı)|bildschirm\u00ad?foto)[\s_-]+\d/i,
+  /^adsız tasarım(?:[\s_-]*\(?\d+\)?)*$/i,
+];
+
+const EMPTY_ALT_ADVICE = 'Write alt="" if it only decorates. If it is all a link or button holds, say what that does instead';
 
 /**
  * One word this large a part of the alt is stuffing. A long description repeats
@@ -68,6 +108,7 @@ export const altQualityRule = defineRule({
       src: string;
       alt: string;
       issue: string;
+      fix?: string;
     }> = [];
 
     for (const img of imagesWithAlt) {
@@ -96,17 +137,19 @@ export const altQualityRule = defineRule({
         (pattern) => alt === pattern || new RegExp(`^${pattern.replace(/[.]/g, '\\.')} ?\\d+$`).test(alt)
       );
 
-      if (isGeneric) {
+      const words = wordsOf(alt);
+      if (isGeneric || isOnlyGeneric(words)) {
         issues.push({
           src: img.src,
           alt: img.alt,
           issue: 'Generic or non-descriptive alt text',
+          ...(words.some((word) => DECORATIVE.has(word)) && { fix: EMPTY_ALT_ADVICE }),
         });
         continue;
       }
 
       // Check for file name patterns (e.g., "IMG_1234.jpg", "DSC_0001")
-      if (/^(img|dsc|pic|photo|image|screenshot)[_-]?\d+/i.test(alt)) {
+      if (FILE_NAME.some((pattern) => pattern.test(alt))) {
         issues.push({
           src: img.src,
           alt: img.alt,
@@ -116,15 +159,15 @@ export const altQualityRule = defineRule({
       }
 
       // Check for keyword stuffing (repeated words)
-      const words = alt.split(/\s+/);
+      const written = alt.split(/\s+/);
       const wordCounts = new Map<string, number>();
-      for (const word of words) {
+      for (const word of written) {
         if (word.length > 2) {
           wordCounts.set(word, (wordCounts.get(word) || 0) + 1);
         }
       }
       const maxRepeat = Math.max(...Array.from(wordCounts.values()), 0);
-      if (maxRepeat > 3 && words.length > 5 && maxRepeat / words.length >= STUFFED_SHARE) {
+      if (maxRepeat > 3 && written.length > 5 && maxRepeat / written.length >= STUFFED_SHARE) {
         issues.push({
           src: img.src,
           alt: img.alt,
@@ -142,8 +185,9 @@ export const altQualityRule = defineRule({
         {
           issueCount: issues.length,
           totalImagesWithAlt: imagesWithAlt.length,
-          issues: issues.slice(0, 10),
-          suggestion: 'Write descriptive alt text that explains the content and context of each image',
+          issues: listed(issues),
+          suggestion:
+            'Say what each image shows. One that only decorates, such as an arrow or an icon beside its own label, gets an empty alt (alt=""), not a description',
         }
       );
     }

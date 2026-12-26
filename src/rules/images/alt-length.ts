@@ -1,4 +1,5 @@
 import type { AuditContext } from '../../types.js';
+import { listed } from './markup.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
 
 /** Maximum recommended alt text length */
@@ -93,8 +94,8 @@ export const altLengthRule = defineRule({
           totalImagesWithAlt: imagesWithAlt.length,
           excessiveCount,
           longCount,
-          issues: issues.slice(0, 10),
-          recommendation: `Keep alt text concise and under ${MAX_RECOMMENDED} characters; use longdesc or figcaption for detailed descriptions`,
+          issues: listed(issues),
+          recommendation: `Keep alt text concise and under ${MAX_RECOMMENDED} characters; put a detailed description in the text of the page or a figcaption`,
         }
       );
     }
@@ -106,7 +107,7 @@ export const altLengthRule = defineRule({
       {
         totalImagesWithAlt: imagesWithAlt.length,
         longCount,
-        issues: issues.slice(0, 10),
+        issues: listed(issues),
         recommendation: `Aim for alt text under ${MAX_RECOMMENDED} characters for optimal screen reader and SEO performance`,
       }
     );

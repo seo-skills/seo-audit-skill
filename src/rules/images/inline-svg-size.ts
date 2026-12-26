@@ -1,4 +1,5 @@
 import type { AuditContext } from '../../types.js';
+import { listed } from './markup.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 
 /**
@@ -46,11 +47,14 @@ export const inlineSvgSizeRule = defineRule({
           largeSvgCount: largeSvgs.length,
           totalSvgCount: inlineSvgs.length,
           totalSvgBytesKB: (totalSvgBytes / 1024).toFixed(1),
-          largeSvgs: largeSvgs.slice(0, 5).map((svg) => ({
-            sizeKB: (svg.sizeBytes / 1024).toFixed(1),
-            hasViewBox: svg.hasViewBox,
-            snippet: svg.snippet,
-          })),
+          largeSvgs: listed(
+            largeSvgs.map((svg) => ({
+              sizeKB: (svg.sizeBytes / 1024).toFixed(1),
+              hasViewBox: svg.hasViewBox,
+              snippet: svg.snippet,
+            })),
+            5
+          ),
           suggestion:
             'Move large SVGs to external files for better caching and smaller HTML payload',
         }

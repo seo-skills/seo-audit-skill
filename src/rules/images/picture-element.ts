@@ -1,4 +1,5 @@
 import type { AuditContext } from '../../types.js';
+import { listed } from './markup.js';
 import { defineRule, pass, fail } from '../define-rule.js';
 
 /**
@@ -33,6 +34,7 @@ export const pictureElementRule = defineRule({
         totalPictures: pictureElements.length,
         missingFallback: missingFallback.length,
         noSources: noSources.length,
+        images: listed(missingFallback.flatMap((picture) => (picture.firstSource ? [{ src: picture.firstSource }] : []))),
         suggestion:
           'Every <picture> element must contain an <img> element as fallback for browsers that do not support picture',
       });

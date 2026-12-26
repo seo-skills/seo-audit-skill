@@ -1,11 +1,16 @@
 import type { AuditContext } from '../../types.js';
-import { imageMarkup } from './markup.js';
+import { imageMarkup, listed } from './markup.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 
 /**
  * Rule: Check images have width and height attributes
  * Missing dimensions can cause Cumulative Layout Shift (CLS) issues. An image
- * that its own style positions or sizes (next/image `fill`) moves nothing.
+ * whose place CSS holds moves nothing: its own `style`, or a rule of the
+ * page's `<style>` blocks, that positions it or gives it both sizes, or one
+ * and an `aspect-ratio`. Class names of the Tailwind kind that say the same
+ * (`size-6`, `absolute inset-0`, `h-full w-full` in a box of known height)
+ * count too and are counted apart, for their stylesheet is not read. An image
+ * only such a stylesheet sizes, under names that do not say so, is reported.
  */
 export const dimensionsRule = defineRule({
   id: 'images-dimensions',
@@ -31,8 +36,11 @@ export const dimensionsRule = defineRule({
     }> = [];
 
     const markup = imageMarkup(context);
+    let heldByClassNames = 0;
     for (const img of images) {
-      if (markup.get(img.src)?.held) continue;
+      const held = markup.get(img.src)?.held;
+      if (held === 'class') heldByClassNames++;
+      if (held) continue;
       const hasWidth = !!img.width && img.width.trim() !== '';
       const hasHeight = !!img.height && img.height.trim() !== '';
 
@@ -62,16 +70,20 @@ export const dimensionsRule = defineRule({
           missingBothCount: missingBoth.length,
           missingWidthOnlyCount: missingWidth.length,
           missingHeightOnlyCount: missingHeight.length,
-          images: missingDimensions.slice(0, 10),
-          suggestion: 'Add explicit width and height attributes to images to prevent Cumulative Layout Shift (CLS)',
+          ...(heldByClassNames > 0 && { heldByClassNames }),
+          images: listed(missingDimensions),
+          suggestion:
+            'Add explicit width and height attributes to images to prevent Cumulative Layout Shift (CLS). External stylesheets are not read: an image one of them gives a fixed size does not move and needs nothing',
         }
       );
     }
 
     return pass(
       'images-dimensions',
-      `All ${images.length} image(s) have width and height attributes, or a style that holds their place`,
-      { totalImages: images.length }
+      `All ${images.length} image(s) have width and height attributes, or a style that holds their place${
+        heldByClassNames > 0 ? ` (${heldByClassNames} by class name alone: the stylesheet is not read)` : ''
+      }`,
+      { totalImages: images.length, ...(heldByClassNames > 0 && { heldByClassNames }) }
     );
   },
 });

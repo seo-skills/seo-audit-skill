@@ -118,7 +118,7 @@ export function ComparisonView({
           <Score audit={current} />
           {/* Across a change of scoring model the deltas are partly the model's,
               so they lose the colour that reads as better or worse */}
-          {!empty && <Delta value={scoreDelta} muted={scoringModelChanged || !comparable} />}
+          {!empty && scoreDelta !== null && <Delta value={scoreDelta} muted={scoringModelChanged || !comparable} />}
         </div>
         {empty && (
           <p className="mt-2 text-[13px] text-[var(--color-text-secondary)] max-w-[70ch]">

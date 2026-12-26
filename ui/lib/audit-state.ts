@@ -5,7 +5,7 @@
  * surfaces (desktop and web) say the same thing.
  */
 import type { RunFormOptions } from '../components/AuditRunner.js';
-import type { AuditResult, NotMeasuredReason, RuleResult } from '../../src/types.js';
+import type { AuditResult, NotMeasuredReason, RuleResult, StoredAuditResult } from '../../src/types.js';
 import type { AuditStatus } from '../../src/storage/types.js';
 import { coverageLine } from '../../src/reporters/coverage-line.js';
 import { isNotMeasured } from '../../src/rules/define-rule.js';
@@ -77,7 +77,7 @@ export function completionLabel(result: AuditResult, status: AuditStatus = 'comp
 }
 
 /** The coverage line: pages a crawl missed, redirect loops, URLs robots.txt kept out, an unreadable robots.txt */
-export function coverageText(result: AuditResult): string | null {
+export function coverageText(result: StoredAuditResult): string | null {
   return coverageLine(result);
 }
 

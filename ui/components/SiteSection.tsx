@@ -5,7 +5,7 @@
  */
 import { UrlWords } from './UrlText.js';
 import { Link } from 'react-router-dom';
-import type { AuditResult } from '../../src/types.js';
+import type { StoredAuditResult } from '../../src/types.js';
 import type { ExternalLinksExtras } from '../../src/site/external-links.js';
 import type { LinkScoreSummary } from '../../src/site/link-score.js';
 import { coversSeveralHosts, pageLabel } from '../../src/page-label.js';
@@ -58,7 +58,7 @@ function Subheading({ children }: { children: React.ReactNode }) {
   );
 }
 
-export function SiteSection({ result, auditId }: { result: AuditResult; /** Given when the audit keeps its pages */ auditId?: string }) {
+export function SiteSection({ result, auditId }: { result: StoredAuditResult; /** Given when the audit keeps its pages */ auditId?: string }) {
   const crawl = result.extras?.['crawl'] as CrawlExtras | undefined;
   const external = result.extras?.externalLinks as ExternalLinksExtras | undefined;
   const links = result.extras?.linkScoreSummary as LinkScoreSummary | undefined;

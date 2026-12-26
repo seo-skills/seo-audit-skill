@@ -189,7 +189,7 @@ describe('who links to a URL of another site', () => {
     expect(code).toBeUndefined();
     expect(out).toContain('1 link from 1 page');
     expect(out).toContain('/blog');
-    expect(auditsLinkingTo(db, dead)).toMatchObject({ latest: [{ auditId, domain: '127.0.0.1' }], older: null });
+    expect(auditsLinkingTo(db, dead)).toMatchObject({ latest: [{ auditId, domain: new URL(at).host }], older: null });
   });
 
   it('can be asked of one site by name', async () => {

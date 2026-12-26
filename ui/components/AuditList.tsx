@@ -67,7 +67,9 @@ export function AuditList({ audits, loading, linkTo }: AuditListProps) {
             // The run this app started has its own screen, and a count that moves as it does
             const own = running && isThisRun(run, audit.auditId);
             const progress = own ? runProgress(run) : null;
-            const empty = nothingAudited(audit);
+            // Without a page there is no score: the stored one is null
+            const score = nothingAudited(audit) ? null : audit.overallScore;
+            const empty = score === null;
             const unfinished = running ? 'Running' : audit.status === 'interrupted' ? 'Interrupted' : null;
             return (
             <tr key={audit.auditId} className="row-link cursor-pointer hover:bg-[var(--color-bg-hover)] transition-colors">
@@ -77,7 +79,7 @@ export function AuditList({ audits, loading, linkTo }: AuditListProps) {
                     a single tab stop and cmd-click still opens a new tab. */}
                 <Link
                   to={own ? '/run' : linkTo(audit.auditId)}
-                  aria-label={`Audit of ${audit.startUrl} on ${formatDate(audit.startedAt)}, ${running ? `still running${progress ? `, ${progress.sentence}` : ''}` : empty ? 'no pages audited' : `score ${Math.round(audit.overallScore)}`}${unfinished && !running ? ', interrupted' : ''}`}
+                  aria-label={`Audit of ${audit.startUrl} on ${formatDate(audit.startedAt)}, ${running ? `still running${progress ? `, ${progress.sentence}` : ''}` : score === null ? 'no pages audited' : `score ${Math.round(score)}`}${unfinished && !running ? ', interrupted' : ''}`}
                   className="row-link-target block px-3 py-2.5 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--color-accent)]"
                 >
                   {formatDate(audit.startedAt)}
@@ -94,10 +96,10 @@ export function AuditList({ audits, loading, linkTo }: AuditListProps) {
                 </span>
               </td>
               <td className="num figure font-medium whitespace-nowrap">
-                {running || empty ? '–' : (
+                {running || score === null ? '–' : (
                   <span className="inline-flex items-center gap-2 justify-end">
-                    <ScoreMeter value={audit.overallScore} score={Math.round(audit.overallScore)} />
-                    <span className="w-6 text-right" style={{ color: getScoreColor(audit.overallScore) }}>{Math.round(audit.overallScore)}</span>
+                    <ScoreMeter value={score} score={Math.round(score)} />
+                    <span className="w-6 text-right" style={{ color: getScoreColor(score) }}>{Math.round(score)}</span>
                   </span>
                 )}
               </td>

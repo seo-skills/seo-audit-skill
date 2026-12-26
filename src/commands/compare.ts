@@ -5,9 +5,12 @@ import { getAuditsDatabase, closeAuditsDatabase, domainOf } from '../storage/ind
 import { hasMaterialDifference } from '../storage/audits-db/run-profile.js';
 import { describeScoringModelChange, scoringModelChanges } from '../storage/audits-db/scoring-model.js';
 import { CHANGE_KINDS, isChangeKind, type ChangeKind } from '../storage/audits-db/crawl-diff-model.js';
+import { getSiteRuleHistory } from '../dashboard/site-views.js';
+import { PageQueryError } from '../storage/audits-db/page-explorer-model.js';
 import { compareChangedPages, compareChanges, comparePage, compareStored } from '../dashboard/comparison.js';
 import type { HydratedAudit } from '../storage/types.js';
 import type { RuleChange } from '../storage/index.js';
+import { printHistory } from './site-views.js';
 import { printIssues, printPage, printPages, printSite } from './compare-pages.js';
 
 export interface CompareOptions {
@@ -21,7 +24,7 @@ export interface CompareOptions {
   allowPartial?: boolean;
   /** Only pages with one of these kinds of change, comma-separated */
   changed?: string;
-  /** Only pages this rule has an issue on, in either audit */
+  /** Only pages this rule has an issue on, in either audit; with `trend`, this check's history */
   rule?: string;
   /** Everything that changed on this one page */
   page?: string;
@@ -29,6 +32,8 @@ export interface CompareOptions {
   limit?: string;
   /** Show the score history for the domain instead of a two-run diff */
   trend: boolean;
+  /** With `trend`: every check that had an issue, instead of the score */
+  issues?: boolean;
   /** Emit JSON rather than a table */
   json: boolean;
   /** Exit non-zero when the score dropped or new failures appeared */
@@ -149,6 +154,30 @@ function renderTrend(domain: string, json: boolean): number {
   return 0;
 }
 
+/** Audits in a history of checks */
+const HISTORY_AUDITS = 20;
+
+/** Print on how many pages one check, or every check with an issue, had it in each audit */
+function renderIssueTrend(domain: string, options: CompareOptions): number {
+  const { json } = options;
+  const refuse = (code: string, message: string, hint?: string) => {
+    emitCommandError({ json, code, message, ...(hint && { hint }), exitCode: 2 });
+    return 2;
+  };
+  try {
+    const ruleIds = (options.rule ?? '').split(',').map((id) => id.trim()).filter(Boolean);
+    const one = ruleIds.length > 0;
+    const history = getSiteRuleHistory(getAuditsDatabase(), domain, { ruleIds, affected: !one, limit: HISTORY_AUDITS });
+    if (!history) return refuse('no-audits', `No stored audits for ${domain}.`, `Run: seomator audit https://${domain}`);
+    if (json) console.log(JSON.stringify(history, null, 2));
+    else printHistory(history, { one }, formatDate);
+    return 0;
+  } catch (error) {
+    if (error instanceof PageQueryError) return refuse('invalid-option', error.message, error.hint);
+    throw error;
+  }
+}
+
 /** What is wrong with the request itself, or the two audits it means */
 type Failure = { code: string; message: string; hint?: string };
 
@@ -246,7 +275,8 @@ export async function runCompare(
       }
       // Returning rather than exiting lets stdout drain and lets the finally
       // below actually close the database — process.exit() skips finally.
-      process.exitCode = renderTrend(domainOf(target.includes('://') ? target : `https://${target}`), options.json);
+      const domain = domainOf(target.includes('://') ? target : `https://${target}`);
+      process.exitCode = options.rule || options.issues ? renderIssueTrend(domain, options) : renderTrend(domain, options.json);
       return;
     }
 

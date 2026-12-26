@@ -31,6 +31,8 @@ import {
   runDiff,
   runPages,
   runLinks,
+  runFolders,
+  runDuplicates,
   runSelfDoctor,
   runExplain,
 } from './commands/index.js';
@@ -291,11 +293,12 @@ program
   .option('--from <auditId>', 'The earlier audit (the same as --against)')
   .option('--to <auditId>', 'The later audit, instead of the latest one of the site')
   .option('--changed <kinds>', 'List only pages with these changes, comma-separated: title, status, indexability, issues-appeared, gone, new, …')
-  .option('--rule <ruleId>', 'List only pages this rule has an issue on, in either audit')
+  .option('--rule <ruleId>', 'List only pages this rule has an issue on, in either audit; with --trend, on how many pages it had one in each audit')
   .option('--page <url>', 'Everything that changed on one page')
   .option('--limit <n>', 'Most pages listed (default: 20; all with --json)')
   .option('--allow-partial', 'Compare an audit that was interrupted, with a warning', false)
   .option('--trend', 'Show the score history for the domain instead of a two-run diff', false)
+  .option('--issues', 'With --trend: the history of every check that had an issue, instead of the score', false)
   .option('-j, --json', 'Output as JSON', false)
   .option('--fail-on-regression', 'Exit 1 when the score dropped or new failures appeared', false)
   .option('--fail-on-new-issues', 'Exit 1 when an issue appeared on any page, or came with a new one', false)
@@ -358,6 +361,39 @@ program
   .option('--delimiter <name>', 'CSV delimiter: comma, semicolon (Excel with a decimal comma, as in Turkish), tab', (v) => parseEnum(v, 'delimiter', ['comma', 'semicolon', 'tab'] as const), 'comma')
   .option('-o, --output <path>', 'Write to a file')
   .action(runLinks);
+// Issues by folder
+program
+  .command('folders [target]')
+  .description('Where the issues of a stored audit are: pages, fails and top checks per host and folder (an audit id, or a site for its latest audit)')
+  .option('--folder <path>', 'Open one folder: example.com/blog, or /blog for an audit of one host')
+  .option('--depth <n>', 'Levels of folders shown (default: 2, hosts and their first folders; 1 with --folder)', (v) => parseIntValue(v, 'depth', 1, 20))
+  .option('--rule <ids>', 'Count only these checks, comma-separated')
+  .option('--category <ids>', 'Count only the checks of these categories, comma-separated')
+  .option('--affected', 'Leave out folders without an issue', false)
+  .option('--sort <field>', 'pages, affected, share, fails, warnings or name; a - before it puts the largest first, e.g. --sort=-share')
+  .option('--limit <n>', 'Most folders in each list (default: 20 in a table, all in csv and json)', (v) => parseIntValue(v, 'limit', 1, 10_000_000))
+  .option('--offset <n>', 'Folders to skip', (v) => parseIntValue(v, 'offset', 0, 10_000_000), 0)
+  .option('--format <format>', 'Output format: table, json, csv', (v) => parseEnum(v, 'format', ['table', 'json', 'csv'] as const), 'table')
+  .option('--delimiter <name>', 'CSV delimiter: comma, semicolon, tab', (v) => parseEnum(v, 'delimiter', ['comma', 'semicolon', 'tab'] as const), 'comma')
+  .option('-o, --output <path>', 'Write to a file')
+  .action(runFolders);
+
+// Duplicate groups
+program
+  .command('duplicates [target]')
+  .description('Groups of pages with the same or similar content, title, description or H1, and whether a canonical settles them (an audit id, or a site for its latest audit)')
+  .option('--kind <kinds>', 'Only these, comma-separated: content, near, title, description, h1')
+  .option('--state <state>', 'Only groups that are open, canonicalised or not-competing (unknown for old audits)')
+  .option('--group <id>', 'One group with all its pages')
+  .option('--page <url>', 'Groups this page is in')
+  .option('--search <text>', 'Only groups with this text in a URL or in what they share')
+  .option('--members <n>', 'Most pages listed per group (default: 5 in a table, all in csv and json)', (v) => parseIntValue(v, 'members', 1, 10_000_000))
+  .option('--limit <n>', 'Most groups listed (default: 20 in a table, all in csv and json)', (v) => parseIntValue(v, 'limit', 1, 10_000_000))
+  .option('--offset <n>', 'Groups to skip', (v) => parseIntValue(v, 'offset', 0, 10_000_000), 0)
+  .option('--format <format>', 'Output format: table, json, csv', (v) => parseEnum(v, 'format', ['table', 'json', 'csv'] as const), 'table')
+  .option('--delimiter <name>', 'CSV delimiter: comma, semicolon, tab', (v) => parseEnum(v, 'delimiter', ['comma', 'semicolon', 'tab'] as const), 'comma')
+  .option('-o, --output <path>', 'Write to a file')
+  .action(runDuplicates);
 
 // MCP server
 program

@@ -45,6 +45,9 @@ export interface RunFormOptions {
   /** Seconds; 0 means the session's own limit */
   maxDuration: number;
   ignoreCrawlDelay: boolean;
+  /** Ask for the status of sitemap URLs the crawl did not reach */
+  checkSitemapUrls: boolean;
+  /** Audit them as pages; needs `checkSitemapUrls` */
   crawlSitemapUrls: boolean;
   includeSubdomains: boolean;
   /** Other hosts to crawl, and hosts to leave out: of one site, so never remembered for the next */
@@ -71,6 +74,7 @@ const DEFAULTS: RunFormOptions = {
   concurrency: 3,
   maxDuration: 0,
   ignoreCrawlDelay: false,
+  checkSitemapUrls: true,
   crawlSitemapUrls: true,
   includeSubdomains: false,
   hosts: [],
@@ -111,7 +115,9 @@ function cliCommand(url: string, o: RunFormOptions, total: number): string[] {
     if (o.concurrency !== DEFAULTS.concurrency) parts.push(`--concurrency ${o.concurrency}`);
     if (o.maxDuration > 0) parts.push(`--max-duration ${o.maxDuration}`);
     if (o.ignoreCrawlDelay) parts.push('--ignore-crawl-delay');
-    if (!o.crawlSitemapUrls) parts.push('--no-crawl-sitemap-urls');
+    // Without the checks no sitemap URL is asked for, as a page or otherwise
+    if (!o.checkSitemapUrls) parts.push('--no-check-sitemap-urls');
+    else if (!o.crawlSitemapUrls) parts.push('--no-crawl-sitemap-urls');
     if (o.includeSubdomains) parts.push('--include-subdomains');
     if (o.hosts.length > 0) parts.push(`--hosts "${o.hosts.join(',')}"`);
     if (coversHosts(o) && o.excludeHosts.length > 0) parts.push(`--exclude-hosts "${o.excludeHosts.join(',')}"`);
@@ -209,7 +215,8 @@ export function AuditRunner({
         concurrency: o.concurrency,
         ignoreCrawlDelay: o.ignoreCrawlDelay,
         ...(o.maxDuration > 0 && { maxDuration: o.maxDuration }),
-        crawlSitemapUrls: o.crawlSitemapUrls,
+        checkSitemapUrls: o.checkSitemapUrls,
+        crawlSitemapUrls: o.checkSitemapUrls && o.crawlSitemapUrls,
         ...(o.includeSubdomains && { includeSubdomains: true }),
         ...(o.hosts.length > 0 && { hosts: o.hosts }),
         ...(coversHosts(o) && o.excludeHosts.length > 0 && { excludeHosts: o.excludeHosts }),
@@ -363,10 +370,18 @@ export function AuditRunner({
                 onChange={(value) => set('ignoreCrawlDelay', value)}
               />
               <Option
+                label="Check the URLs in the sitemap"
+                hint="Asks for the status of up to 500 sitemap URLs the crawl did not reach, so a listed redirect or error shows. Off: only the crawled ones are known."
+                checked={options.checkSitemapUrls}
+                disabled={isRunning}
+                onChange={(value) => set('checkSitemapUrls', value)}
+              />
+              <Option
                 label="Audit pages only the sitemap lists"
                 hint="Uses page slots the linked pages leave. Off: their status is checked and nothing else."
-                checked={options.crawlSitemapUrls}
-                disabled={isRunning}
+                checked={options.checkSitemapUrls && options.crawlSitemapUrls}
+                disabled={isRunning || !options.checkSitemapUrls}
+                disabledReason={options.checkSitemapUrls ? undefined : 'Needs the sitemap check above.'}
                 onChange={(value) => set('crawlSitemapUrls', value)}
               />
               <Option
@@ -491,7 +506,8 @@ export function AuditRunner({
             <Row term="Categories" value={`${chosen.length} of ${allCategories.length}`} />
             {options.crawl && <Row term="Time limit" value={options.maxDuration > 0 ? `${options.maxDuration} s` : '1 hour'} />}
             {options.crawl && coversHosts(options) && <Row term="Hosts" value={options.includeSubdomains ? 'every subdomain' : `${options.hosts.length + 1}`} />}
-            {options.crawl && !options.crawlSitemapUrls && <Row term="Sitemap pages" value="checked only" />}
+            {options.crawl && !options.checkSitemapUrls && <Row term="Sitemap URLs" value="not checked" />}
+            {options.crawl && options.checkSitemapUrls && !options.crawlSitemapUrls && <Row term="Sitemap pages" value="checked only" />}
             {options.crawl && options.ignoreCrawlDelay && <Row term="Crawl-delay" value="ignored" />}
             <Row term="Page timeout" value={`${options.timeout} s`} />
             {options.staging && <Row term="Staging" value="caps waived" />}

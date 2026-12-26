@@ -137,6 +137,9 @@ export interface AuditSaveResult {
   error?: string;
 }
 
+/** What a report can be exported as */
+export type ReportFormat = 'html' | 'markdown' | 'json' | 'llm';
+
 // ─── Channel Map ────────────────────────────────────────────────────────────
 
 export const IPC_CHANNELS = {
@@ -148,6 +151,8 @@ export const IPC_CHANNELS = {
   AUDIT_GET_STATE: 'audit:get-state',
   /** Store the finished run that is not stored yet */
   AUDIT_SAVE: 'audit:save',
+  /** Write the finished run to a file, stored or not */
+  AUDIT_EXPORT: 'audit:export',
 
   // Main -> Renderer (streaming events)
   /** The whole run state on every change; replaces the per-event channels */

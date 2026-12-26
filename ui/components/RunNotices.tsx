@@ -13,15 +13,19 @@ interface RunNoticesProps {
   saving: boolean;
   /** Why the last press of Save did not store it */
   saveFailure: string | null;
-  /** Where to download an unsaved run; null where the host cannot */
+  /** Why the last export was not written */
+  exportFailure?: string | null;
+  /** Where to download an unsaved run; null where the host writes the file itself */
   exportUrl: string | null;
+  /** Writes an unsaved run to a file the person chooses, in place of `exportUrl` */
+  onExport?: () => void;
   onSave: () => void;
   /** Continue the interrupted crawl this run left behind */
   onResume: (auditId: string) => void;
   onDismiss: () => void;
 }
 
-export function RunNotices({ run, saving, saveFailure, exportUrl, onSave, onResume, onDismiss }: RunNoticesProps) {
+export function RunNotices({ run, saving, saveFailure, exportFailure, exportUrl, onExport, onSave, onResume, onDismiss }: RunNoticesProps) {
   const { auditId } = run;
   const kept = auditId && (
     <>
@@ -74,7 +78,11 @@ export function RunNotices({ run, saving, saveFailure, exportUrl, onSave, onResu
           <>
             {/* The result exists now: it can be kept as a file while the
                 reason a save failed is worked out */}
-            {exportUrl && <a href={exportUrl} className="btn">Export HTML</a>}
+            {exportUrl ? (
+              <a href={exportUrl} className="btn">Export HTML</a>
+            ) : (
+              onExport && <button type="button" onClick={onExport} className="btn">Export HTML</button>
+            )}
             <button type="button" onClick={onSave} disabled={saving} className="btn">
               {saving ? 'Saving…' : run.saveError ? 'Retry save' : 'Save to history'}
             </button>
@@ -88,7 +96,9 @@ export function RunNotices({ run, saving, saveFailure, exportUrl, onSave, onResu
         )}
         {run.saveError && `${run.saveError} `}
         It is held for 15 minutes, or until the next run.
-        {saveFailure && <span className="block mt-1" style={{ color: 'var(--color-fail)' }}>{saveFailure}</span>}
+        {[saveFailure, exportFailure].map(
+          (failure) => failure && <span key={failure} className="block mt-1" style={{ color: 'var(--color-fail)' }}>{failure}</span>
+        )}
       </Notice>
     );
   }

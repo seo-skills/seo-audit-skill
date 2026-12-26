@@ -1184,6 +1184,12 @@ and so did the page snapshot and the duplicate checks.
 
 ### Fixed
 
+- **The run form offers the sitemap check, and the desktop app exports a run that
+  was not saved.** "Check the URLs in the sitemap" was only a flag
+  (`--no-check-sitemap-urls`) and a configuration key; the form of the dashboard
+  and of the desktop app now has it, next to auditing the pages only the sitemap
+  lists. **Export HTML** of a run not in the history works in the desktop app too,
+  from the result it still holds.
 - **The desktop app's render records what the CLI's does.** Script errors,
   console messages, failed requests, the files a page loads with their headers,
   sizes, protocol and redirects, and unused code were not collected there. So

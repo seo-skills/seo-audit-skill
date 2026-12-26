@@ -249,9 +249,9 @@ web dashboard.
 ### An audit finished but was not saved
 
 The form says so, with **Retry save** (**Save to history** when saving was turned
-off for that run). The result is held for 15 minutes, or until the next run. The
-desktop app exports stored audits only, so save it first, then export it. The web
-dashboard can also export an audit that is not stored.
+off for that run). The result is held for 15 minutes, or until the next run. **Export
+HTML** next to it writes the report from that held result, so an audit does not
+have to be saved to be exported. The web dashboard does the same.
 
 ---
 
@@ -326,7 +326,7 @@ store.setRunState ◄── 'audit:state' (the whole RunState) ◄─ session.su
                   ◄── 'audit:error' { code, message, hint? }
 ```
 
-- **Runs.** `audit:run`, `audit:cancel`, `audit:save` and `audit:get-state` use
+- **Runs.** `audit:run`, `audit:cancel`, `audit:save`, `audit:export` and `audit:get-state` use
   invoke/handle, so the renderer learns whether the run started. Progress
   arrives on one channel, `audit:state`, carrying the whole run state. The
   store in `ui/stores/audit-store.ts` mirrors that state instead of rebuilding
@@ -480,7 +480,7 @@ without failing the rebuild, since only Electron needs the signature.
 
 | Choice | Gain | Cost |
 |---|---|---|
-| Shared `AuditSession` and queries | One run model and one history for every surface | One audit at a time; the desktop app cannot export an unsaved audit yet |
+| Shared `AuditSession` and queries | One run model and one history for every surface | One audit at a time |
 | `ui/` shared with the web dashboard | One UI to build and fix | Every UI change has to be checked in two hosts |
 | Hidden `BrowserWindow` instead of Playwright | No Chromium binary for Gatekeeper to block | No mobile parity, no simulated interaction |
 | One `better-sqlite3` build in the checkout | A plain `npm install` works for the CLI | A rebuild on every switch between the CLI and the app |

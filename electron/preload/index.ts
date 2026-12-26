@@ -33,6 +33,7 @@ import type {
   PageComparison,
   PageQuery,
   PagesOverviewDto,
+  ReportFormat,
   RunError,
   RunState,
   ScoreTrendPointDto,
@@ -51,6 +52,8 @@ export interface ElectronAPI {
   getAuditState: () => Promise<RunState>;
   /** Store the finished run that is not stored: its save failed, or was turned off */
   saveRun: (runId: string) => Promise<AuditSaveResult>;
+  /** Write the finished run to a file the person chooses; null when they cancelled */
+  exportRun: (runId: string, format: ReportFormat) => Promise<string | null>;
 
   // Audit event listeners (returns unsubscribe function)
   /** Fires on every change with the whole run state */
@@ -73,7 +76,7 @@ export interface ElectronAPI {
   comparePage: (auditId: string, against: string | undefined, url: string) => Promise<PageComparison | null>;
   deleteAudit: (auditId: string) => Promise<void>;
   /** Opens a save dialog; resolves with the written path, or null if cancelled */
-  exportAudit: (auditId: string, format: 'html' | 'markdown' | 'json' | 'llm') => Promise<string | null>;
+  exportAudit: (auditId: string, format: ReportFormat) => Promise<string | null>;
 
   // The pages of one audit
   /** Filtered, sorted and cut to a slice */
@@ -121,6 +124,7 @@ const electronAPI: ElectronAPI = {
   cancelAudit: () => invoke(IPC_CHANNELS.AUDIT_CANCEL),
   getAuditState: () => invoke(IPC_CHANNELS.AUDIT_GET_STATE),
   saveRun: (runId) => invoke(IPC_CHANNELS.AUDIT_SAVE, runId),
+  exportRun: (runId, format) => invoke(IPC_CHANNELS.AUDIT_EXPORT, runId, format),
 
   // Audit event subscriptions
   onAuditState: createEventSubscriber(IPC_CHANNELS.AUDIT_STATE),

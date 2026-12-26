@@ -21,13 +21,6 @@ import {
   listAudits,
   listDomains,
 } from '@core/dashboard/queries.js';
-import {
-  renderHtmlReport,
-  renderMarkdownReport,
-  renderLlmReport,
-} from '@core/reporters/index.js';
-import { dialog } from 'electron';
-import * as fs from 'fs';
 import type {
   AuditDetail,
   AuditSummaryDto,
@@ -44,7 +37,9 @@ import {
   type PageChange,
   type PageChangeQuery,
   type PageComparison,
+  type ReportFormat,
 } from '../shared/ipc-types.js';
+import { saveReport } from './report-file.js';
 import { getRuleCount } from '@core/rules/registry.js';
 import { categories } from '@core/categories/index.js';
 import { getVersion } from '@core/version.js';
@@ -128,27 +123,11 @@ export function registerDbHandlers(): void {
   // export through a URL, while the desktop app has to ask where to put it.
   ipcMain.handle(
     IPC_CHANNELS.DB_EXPORT_AUDIT,
-    async (_event, auditId: string, format: 'html' | 'markdown' | 'json' | 'llm'): Promise<string | null> => {
+    async (_event, auditId: string, format: ReportFormat): Promise<string | null> => {
       const detail = getAuditDetail(AuditsDatabase.getInstance(), auditId);
       if (!detail) return null;
 
-      const extension = format === 'markdown' ? 'md' : format === 'llm' ? 'txt' : format;
-      const { canceled, filePath } = await dialog.showSaveDialog({
-        defaultPath: `seo-report-${auditId}.${extension}`,
-      });
-      if (canceled || !filePath) return null;
-
-      const body =
-        format === 'html'
-          ? renderHtmlReport(detail.result)
-          : format === 'markdown'
-            ? renderMarkdownReport(detail.result)
-            : format === 'llm'
-              ? renderLlmReport(detail.result)
-              : JSON.stringify(detail, null, 2);
-
-      fs.writeFileSync(filePath, body, 'utf8');
-      return filePath;
+      return saveReport(auditId, format, detail.result, () => JSON.stringify(detail, null, 2));
     }
   );
 }

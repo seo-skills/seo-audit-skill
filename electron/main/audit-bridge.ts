@@ -15,7 +15,10 @@ import {
   type AuditCompletePayload,
   type AuditSaveResult,
   type AuditStartResult,
+  type ReportFormat,
 } from '../shared/ipc-types.js';
+import { renderJsonReport } from '@core/reporters/json.js';
+import { saveReport } from './report-file.js';
 import { fetchPageWithBrowserWindow } from './electron-fetcher.js';
 
 /**
@@ -117,5 +120,12 @@ export function registerAuditHandlers(getWindow: () => BrowserWindow | null): vo
     } catch (error) {
       return { auditId: null, error: error instanceof Error ? error.message : String(error) };
     }
+  });
+
+  // The result held in memory: a run that was not saved has nothing else
+  ipcMain.handle(IPC_CHANNELS.AUDIT_EXPORT, async (_event, runId: string, format: ReportFormat): Promise<string | null> => {
+    const outcome = auditSession.getResult(runId);
+    if (!outcome) throw new Error('The app no longer holds this result. Finished runs are kept for 15 minutes, or until the next one.');
+    return saveReport(runId, format, outcome.result, () => renderJsonReport(outcome.result));
   });
 }

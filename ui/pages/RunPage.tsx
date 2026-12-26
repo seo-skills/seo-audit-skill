@@ -30,6 +30,7 @@ export function RunPage() {
   const [watching, setWatching] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveFailure, setSaveFailure] = useState<string | null>(null);
+  const [exportFailure, setExportFailure] = useState<string | null>(null);
 
   useEffect(() => {
     if (status === 'running' && run.runId && run.runId !== watching) {
@@ -83,6 +84,16 @@ export function RunPage() {
     }
   }, [saveRun, navigate]);
 
+  const { exportFile, exportUrl } = getRuns();
+  const handleExport = useCallback(async () => {
+    setExportFailure(null);
+    try {
+      if (run.runId) await exportFile?.(run.runId, 'html');
+    } catch (cause) {
+      setExportFailure(cause instanceof Error ? cause.message : 'The export failed.');
+    }
+  }, [exportFile, run.runId]);
+
   return (
     <div className="max-w-[var(--content-max-width)] mx-auto px-4 md:px-6">
       {/* Above the form: under it, the message was a screen away from the
@@ -91,7 +102,9 @@ export function RunPage() {
         run={run}
         saving={saving}
         saveFailure={saveFailure}
-        exportUrl={run.runId ? getRuns().exportUrl(run.runId, 'html') : null}
+        exportFailure={exportFailure}
+        exportUrl={run.runId ? exportUrl(run.runId, 'html') : null}
+        onExport={exportFile ? () => void handleExport() : undefined}
         onSave={() => void handleSave()}
         onResume={(auditId) => void resumeAudit(auditId)}
         onDismiss={reset}

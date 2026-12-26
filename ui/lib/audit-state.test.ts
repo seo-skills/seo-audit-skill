@@ -116,4 +116,13 @@ describe('advisory and rerun', () => {
     });
     expect(rerunOptions(new URLSearchParams('url=x'))).toEqual({});
   });
+
+  it('carries that the sitemap was not checked, apart from its pages not being audited', () => {
+    const back = (run: object) =>
+      rerunOptions(new URL(rerunHref('https://example.com/', audit([], { run: { crawl: true, ...run } as AuditResult['run'] })), 'https://x').searchParams);
+    // The engine stores both as off when the checks are
+    expect(back({ checkSitemapUrls: false, crawlSitemapUrls: false })).toMatchObject({ checkSitemapUrls: false, crawlSitemapUrls: true });
+    expect(back({ checkSitemapUrls: true, crawlSitemapUrls: false })).toMatchObject({ checkSitemapUrls: true, crawlSitemapUrls: false });
+    expect(back({})).toMatchObject({ checkSitemapUrls: true, crawlSitemapUrls: true });
+  });
 });

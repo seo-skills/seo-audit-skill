@@ -116,7 +116,9 @@ export function rerunHref(startUrl: string, result: AuditResult, render = false)
     if (run.hosts?.length) params.set('hosts', run.hosts.join(','));
     if (run.excludeHosts?.length) params.set('excludeHosts', run.excludeHosts.join(','));
     if (run.maxPagesPerHost) params.set('maxPagesPerHost', String(run.maxPagesPerHost));
-    if (run.crawlSitemapUrls === false) params.set('sitemapPages', '0');
+    if (run.checkSitemapUrls === false) params.set('sitemapChecks', '0');
+    // Checks turned off turn this off too: then it says nothing of its own
+    else if (run.crawlSitemapUrls === false) params.set('sitemapPages', '0');
     if (run.phoneLayout) params.set('phoneLayout', '1');
   }
   if (run.categories?.length) params.set('categories', run.categories.join(','));
@@ -154,6 +156,7 @@ export function rerunOptions(params: URLSearchParams): Partial<RunFormOptions> {
       hosts: list('hosts'),
       excludeHosts: list('excludeHosts'),
       maxPagesPerHost: number('maxPagesPerHost', 1000) ?? 0,
+      checkSitemapUrls: params.get('sitemapChecks') !== '0',
       crawlSitemapUrls: params.get('sitemapPages') !== '0',
       phoneLayout: on('phoneLayout'),
     }),

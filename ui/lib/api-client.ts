@@ -8,7 +8,7 @@
 
 import { getAPI as getElectronAPI } from './ipc-client.js';
 import { httpApi, httpRuns, subscribeToRun } from './http-api.js';
-import type { AppInfoIpc, AuditHtmlDto, AuditPagesDto, CsvDelimiterName, PageDetailDto, PageQuery, PagesOverviewDto, AuditDetail, AuditRunArgs, AuditStartResult, AuditSummaryDto, CrawlChanges, DbListAuditsArgs, DbPageHtmlArgs, DbScoreTrendArgs, DomainSummary, PageChange, PageChangeQuery, PageComparison, PageHtmlDto, PageLinesDto, PageLinesQuery, RunState, ScoreTrendPointDto, StoredComparison, StoredPageDiff, StoredPageDiffOptions } from '../../electron/shared/ipc-types.js';
+import type { AppInfoIpc, AuditHtmlDto, AuditPagesDto, CsvDelimiterName, PageDetailDto, PageQuery, PagesOverviewDto, AuditDetail, AuditRunArgs, AuditStartResult, AuditSummaryDto, CrawlChanges, DbListAuditsArgs, DbPageHtmlArgs, DbScoreTrendArgs, DomainSummary, PageChange, PageChangeQuery, PageComparison, PageHtmlDto, PageLinesDto, PageLinesQuery, ReportFormat, RunState, ScoreTrendPointDto, StoredComparison, StoredPageDiff, StoredPageDiffOptions } from '../../electron/shared/ipc-types.js';
 
 export type Host = 'electron' | 'web';
 
@@ -64,8 +64,10 @@ export interface DashboardRuns {
   subscribe(onState: (state: RunState) => void): () => void;
   /** Store a finished run that is not stored: its save failed, or was turned off */
   save(runId: string): Promise<{ auditId: string }>;
-  /** Where to download an unsaved run, or null when the host cannot */
+  /** Where to download an unsaved run, or null when the host writes the file itself (`exportFile`) */
   exportUrl(runId: string, format: string): string | null;
+  /** Ask where to put an unsaved run's report and write it; null in the browser, which downloads it */
+  exportFile: ((runId: string, format: ReportFormat) => Promise<void>) | null;
 }
 
 export function getRuns(): DashboardRuns {
@@ -83,6 +85,7 @@ export function getRuns(): DashboardRuns {
       subscribe: (onState) => subscribeToRun(onState),
       save: (runId) => httpRuns.save(runId),
       exportUrl: (runId, format) => httpRuns.exportUrl(runId, format),
+      exportFile: null,
     };
   }
 
@@ -104,8 +107,10 @@ export function getRuns(): DashboardRuns {
       if (!outcome.auditId) throw new Error(outcome.error ?? 'The audit could not be saved.');
       return { auditId: outcome.auditId };
     },
-    // Exports are written through a save dialog there, from a stored audit
     exportUrl: () => null,
+    exportFile: async (runId, format) => {
+      await electron.exportRun(runId, format);
+    },
   };
 }
 

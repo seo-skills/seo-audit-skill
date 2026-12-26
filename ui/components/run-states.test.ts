@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { createElement, type ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
+import { AuditRunner } from './AuditRunner.js';
 import { AuditList } from './AuditList.js';
 import { ProgressStream } from './ProgressStream.js';
 import { RunNotices } from './RunNotices.js';
@@ -64,6 +65,13 @@ describe('what became of a run', () => {
     expect(failed).toContain('Retry save');
   });
 
+  it('offers a file of a run that was not stored on both hosts', () => {
+    expect(notice({ status: 'complete' })).toContain('<a href="/x" class="btn">Export HTML</a>');
+    const desktop = notice({ status: 'complete' }, { exportUrl: null, onExport: () => {}, exportFailure: 'disk is full' });
+    expect(desktop).toContain('Export HTML</button>');
+    expect(desktop).toContain('disk is full');
+  });
+
   it('is silent about a stored run', () => {
     expect(notice({ status: 'complete', auditId: 'a', overallScore: 77 })).toBe('');
   });
@@ -72,6 +80,22 @@ describe('what became of a run', () => {
     useAuditStore.getState().setRunState({ ...IDLE_RUN_STATE, status: 'complete', runId: 'r1', auditId: 'old' });
     useAuditStore.getState().setError({ code: 'unknown', message: 'no' }, 'https://y.test/');
     expect(useAuditStore.getState().run).toMatchObject({ status: 'error', auditId: null, url: 'https://y.test/' });
+  });
+});
+
+describe('the run form', () => {
+  const form = (initialOptions: object) =>
+    draw(createElement(AuditRunner, { isRunning: false, capabilities: null, categories: null, initialUrl: 'https://x.test/', initialOptions: { crawl: true, ...initialOptions }, onRun: () => {}, onCancel: () => {} }));
+
+  it('has the sitemap check beside the sitemap pages, and prints the flag of each', () => {
+    const on = form({});
+    expect(on).toContain('Check the URLs in the sitemap');
+    expect(on).not.toContain('sitemap-urls');
+    expect(form({ crawlSitemapUrls: false })).toContain('--no-crawl-sitemap-urls');
+    const off = form({ checkSitemapUrls: false });
+    expect(off).toContain('--no-check-sitemap-urls');
+    expect(off).not.toContain('--no-crawl-sitemap-urls');
+    expect(off).toContain('Needs the sitemap check above.');
   });
 });
 

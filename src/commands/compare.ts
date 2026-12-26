@@ -384,7 +384,7 @@ export async function runCompare(
       console.log();
       console.log(
         scoreDelta === null
-          ? '  Overall  not comparable: no pages were audited in one of the two'
+          ? `  Overall  not comparable: no pages were audited in ${comparison.previous.overallScore === null && comparison.current.overallScore === null ? 'either' : 'one of the two'}`
           : `  Overall  ${previous.overallScore} → ${current.overallScore}  ${trendGlyph(scoreDelta)} ${formatDelta(scoreDelta)}`
       );
       if (engineChanged) {

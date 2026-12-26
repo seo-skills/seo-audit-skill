@@ -68,6 +68,10 @@ function noticesOf(db: AuditsDatabase, current: HydratedAudit, previous: Hydrate
     if (audit.status === 'completed') continue;
     if (endedWithoutPages(audit)) {
       const ended = audit.status === 'interrupted' ? 'was interrupted' : 'failed';
+      if (endedWithoutPages(previous) && endedWithoutPages(current)) {
+        add('partial', true, `The ${side} audit (${audit.auditId}) ${ended} before any page was audited.`);
+        continue;
+      }
       const meaning = side === 'earlier' ? 'Every page and issue looks new only because that crawl reached none.' : 'Every page is listed as not crawled this time, and nothing on them counts as resolved.';
       add('partial', true, `The ${side} audit (${audit.auditId}) ${ended} before any page was audited, so there is nothing to compare with. ${meaning}`);
       continue;
@@ -94,8 +98,11 @@ function noticesOf(db: AuditsDatabase, current: HydratedAudit, previous: Hydrate
   const bare = [previous, current].filter((audit) => !hasRuleCounts(db.getDb(), audit.id));
   const empty = bare.filter((audit) => endedWithoutPages(audit));
   if (empty.length > 0) {
-    const which = empty.length === 1 ? `The ${empty[0] === previous ? 'earlier' : 'later'} audit has` : 'Neither audit has';
-    add('no-page-data', false, `${which} no page data: no page was audited.`);
+    add(
+      'no-page-data',
+      false,
+      empty.length === 1 ? `The ${empty[0] === previous ? 'earlier' : 'later'} audit has no page data: no page was audited.` : 'Neither audit has any page data: no page was audited in either.'
+    );
   }
   const without = bare.filter((audit) => !empty.includes(audit));
   if (without.length > 0) {

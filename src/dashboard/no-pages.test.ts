@@ -112,6 +112,22 @@ describe('an audit of no page', () => {
     expect(compareStored(db, whole, empty)!.notices.find(({ code }) => code === 'no-page-data')!.message).toBe('The earlier audit has no page data: no page was audited.');
   });
 
+  it('beside another one is said to have nothing, on both sides', async () => {
+    const other = AuditWriter.begin(db.getAudit(whole)!.startUrl, { db }).interrupt(true)!;
+    const said = compareStored(db, other, empty)!.notices.map(({ message }) => message);
+    expect(said).toEqual([
+      `The earlier audit (${empty}) was interrupted before any page was audited.`,
+      `The later audit (${other}) was interrupted before any page was audited.`,
+      'Neither audit has any page data: no page was audited in either.',
+    ]);
+    const { runCompare } = await import('../commands/compare.js');
+    const text = await printed(() => runCompare(undefined, { from: empty, to: other, allowPartial: true } as never));
+    expect(text.replace(/\s+/g, ' ')).toContain('Neither audit has any page data: no page was audited in either.');
+    expect(text).toContain('not comparable: no pages were audited in either');
+    expect(text).not.toMatch(/Neither audit has no|looks new|not crawled this time/);
+    db.deleteAudit(other);
+  });
+
   it('is not what a crawl still running is, whose pages are counted as they come', () => {
     const writer = AuditWriter.begin('https://running.test/', { db });
     const id = writer.auditId;

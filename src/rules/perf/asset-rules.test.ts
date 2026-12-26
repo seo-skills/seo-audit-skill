@@ -354,6 +354,6 @@ describe('without a render', () => {
   ])('%s does not ask a render that reports no files (the desktop app) to render', async (_id, rule) => {
     const result = await rule.run({ ...createContext(), renderedHtml: HTML });
     expect(result.status).toBe('pass');
-    expect(result.details?.externalNotMeasured).toMatch(/this renderer does not report the files a page loads \(the desktop app cannot yet\)$/);
+    expect(result.details?.externalNotMeasured).toMatch(/did not record the files the page loads: not available in the desktop app's renderer$/);
   });
 });

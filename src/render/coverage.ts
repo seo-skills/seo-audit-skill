@@ -1,10 +1,13 @@
 /**
  * How much of each script and stylesheet a page used during load.
  *
- * Read from Chromium's coverage through Playwright. Only the per-resource
+ * Read from Chromium's coverage, through Playwright or by the desktop app's
+ * own render over the DevTools protocol. Only the per-resource
  * totals travel on: a page's script sources are large and nothing downstream
  * needs them.
  */
+
+import { minifiableChars } from './minify-estimate.js';
 
 export interface ResourceCoverage {
   url: string;
@@ -76,4 +79,29 @@ export function unusedFromCssRanges(text: string, ranges: Array<{ start: number;
     reached = Math.max(reached, range.end);
   }
   return Math.max(0, text.length - used);
+}
+
+/**
+ * One script's usage, or nothing for a script the page has inline: that is
+ * reported under the page's own URL, and the rules are about files the
+ * browser downloads.
+ *
+ * Minification is judged here, while the file's text is in memory, and only
+ * the count travels on: a crawl keeps every page until its rules have run.
+ */
+export function jsUsage(url: string, source: string, functions: Array<{ ranges: V8Range[] }>, pageUrl: string): ResourceCoverage[] {
+  if (!url || url === pageUrl) return [];
+  return [{ url, totalBytes: source.length, unusedBytes: unusedFromBlockCoverage(functions), ...minifiable(source, 'js') }];
+}
+
+/** One stylesheet's usage; `ranges` are the parts a rule on the page matched */
+export function cssUsage(url: string, text: string, ranges: Array<{ start: number; end: number }>, pageUrl: string): ResourceCoverage[] {
+  if (!url || url === pageUrl) return [];
+  return [{ url, totalBytes: text.length, unusedBytes: unusedFromCssRanges(text, ranges), ...minifiable(text, 'css') }];
+}
+
+/** The minification estimate for one file, left out when the file is too large to read */
+function minifiable(text: string, kind: 'js' | 'css'): { minifiableBytes?: number } {
+  const chars = minifiableChars(text, kind);
+  return chars === null ? {} : { minifiableBytes: chars };
 }

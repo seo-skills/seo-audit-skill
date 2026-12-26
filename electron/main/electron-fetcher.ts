@@ -17,6 +17,7 @@ import { vitalsInitScript, VITALS_READ_SCRIPT } from '@core/render/vitals.js';
 import type { CoreWebVitals } from '@core/types.js';
 import { boundedRender, loadWithin, type RenderProgress } from './bounded-render.js';
 import { installCollector } from './install-collector.js';
+import { captureRender } from './render-capture.js';
 import { readPhoneLayout } from './phone-layout.js';
 
 /** Numbers the render sessions: two renders can start in the same millisecond */
@@ -24,7 +25,8 @@ let renders = 0;
 
 /**
  * Fetch a page using a hidden Electron BrowserWindow.
- * Captures rendered HTML, HTTP status code, response time, and Core Web Vitals.
+ * Captures what the CLI's render does: rendered HTML, HTTP status code, response
+ * time, Core Web Vitals, script errors, requests and code use.
  *
  * The render has the CLI's time limit over all of its steps
  * (`render/time-limit.ts`), and its window is closed whether it finished, was
@@ -150,6 +152,9 @@ async function renderInWindow(
   // shifts and image loads happen during the load
   const collector = await installCollector(win.webContents.debugger, vitalsInitScript);
 
+  // Script errors, requests and code use, which also begin with the load
+  const capture = await captureRender(win.webContents.debugger);
+
   progress.step = 'loading the page';
   const startTime = performance.now();
 
@@ -177,6 +182,11 @@ async function renderInWindow(
   const evaluate = (script: string): Promise<unknown> => win.webContents.executeJavaScript(script);
   const probes = await runProbes(evaluate);
 
+  // Before the phone's screen: what the narrower layout loads or logs is not
+  // part of the render
+  progress.step = 'reading JavaScript and CSS coverage';
+  const captured = await capture?.result(win.webContents.getURL());
+
   let mobileProbes: Record<string, unknown> | undefined;
   if (phoneLayout) {
     progress.step = "reading the page at a phone's width";
@@ -190,6 +200,7 @@ async function renderInWindow(
     responseTime: Math.round(loadTime),
     cwv,
     probes,
+    ...captured,
     ...(mobileProbes && { mobileProbes }),
   };
 }

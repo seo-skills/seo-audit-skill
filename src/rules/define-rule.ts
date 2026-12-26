@@ -134,6 +134,28 @@ export function notMeasured(
   };
 }
 
+/** Why `what` is missing from a page that was rendered: no flag of the CLI brings it */
+export function notRecorded(what: string): string {
+  return `This page's render did not record ${what}: not available in the desktop app's renderer`;
+}
+
+/**
+ * A rule that reads something a render records, on a page without it. A page
+ * that was not rendered is told how to get one (`unrendered`); a page that was
+ * is not, since asking again would not help.
+ */
+export function renderRecordMissing(
+  ruleId: string,
+  context: Pick<import('../types.js').AuditContext, 'renderedHtml'>,
+  what: string,
+  unrendered: string,
+  details?: Record<string, unknown>
+): RuleResult {
+  return context.renderedHtml === undefined
+    ? notMeasured(ruleId, unrendered, details)
+    : notMeasured(ruleId, notRecorded(what), undefined, 'unsupported');
+}
+
 /**
  * A defect this rule sees and another one already scores. One fault costs once:
  * the other rule carries the finding, and this one says where to look.

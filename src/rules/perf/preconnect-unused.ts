@@ -1,5 +1,5 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
+import { defineRule, pass, warn, notMeasured, notRecorded } from '../define-rule.js';
 
 /**
  * Rule: Preconnect hints the page never uses (advisory)
@@ -31,7 +31,7 @@ export const preconnectUnusedRule = defineRule({
     if (!ledger) {
       return notMeasured(
         'perf-preconnect-unused',
-        'This renderer does not report the origins a page requests (the desktop app cannot yet)',
+        notRecorded('the origins the page requests'),
         undefined,
         'unsupported'
       );

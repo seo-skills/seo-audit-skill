@@ -1,5 +1,5 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
+import { defineRule, pass, warn, fail, renderRecordMissing } from '../define-rule.js';
 
 /**
  * Console noise that says nothing about the page's own health.
@@ -53,8 +53,10 @@ export const consoleErrorsRule = defineRule({
     const diagnostics = context.renderDiagnostics;
 
     if (!diagnostics) {
-      return notMeasured(
+      return renderRecordMissing(
         'js-console-errors',
+        context,
+        'console messages',
         'Rendered DOM not available - run with --cwv to capture JavaScript errors'
       );
     }

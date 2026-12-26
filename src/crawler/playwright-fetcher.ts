@@ -4,14 +4,14 @@ import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { chromium, type Browser, type BrowserContext, type Page, type Request, type Response } from 'playwright';
-import type { AssetInfo, CoreWebVitals, FailedRequestInfo, RenderDiagnostics, ResourceLedger } from '../types.js';
+import type { AssetInfo, CoreWebVitals, RenderDiagnostics, ResourceLedger } from '../types.js';
 import { getUserAgent, MOBILE_USER_AGENT } from './user-agent.js';
 import { AuditAbortedError, rethrowIfAborted, throwIfAborted } from '../errors.js';
 import { runProbes, MOBILE_RENDER_PROBES, RENDER_PROBES, type RenderProbe } from '../render/probes.js';
 import { PHONE_LAYOUT_PROBES } from '../render/phone-layout.js';
 import { vitalsInitScript, VITALS_READ_SCRIPT } from '../render/vitals.js';
-import { unusedFromBlockCoverage, unusedFromCssRanges, type CodeCoverage } from '../render/coverage.js';
-import { minifiableChars } from '../render/minify-estimate.js';
+import { cssUsage, jsUsage, type CodeCoverage } from '../render/coverage.js';
+import { assetRow, DiagnosticsLog, MAX_ASSETS } from '../render/capture.js';
 import { annotateAssets, attachNetworkLedger } from './network-ledger.js';
 import { browserProxy, proxySettings } from '../net/proxy.js';
 import { currentNetPolicy } from '../net/policy.js';
@@ -287,40 +287,6 @@ export interface PlaywrightFetchResult {
 }
 
 /**
- * Caps on collected diagnostics.
- *
- * A page stuck in an error loop can emit thousands of identical console
- * messages; the rules only need enough to characterise the problem, and the
- * arrays travel into stored audits and reports.
- */
-const MAX_PAGE_ERRORS = 25;
-const MAX_CONSOLE_MESSAGES = 50;
-const MAX_FAILED_REQUESTS = 50;
-/**
- * Cap on recorded subresources, on the same reasoning as the diagnostic caps:
- * asset-heavy pages can fire thousands of responses and the array travels into
- * stored audits and reports.
- */
-const MAX_ASSETS = 500;
-
-/**
- * Response headers worth keeping per asset. Bounded to the cache, encoding,
- * length and content-type facts rules actually score on, so an asset-heavy
- * page does not drag its full header set into stored audits.
- */
-const KEPT_ASSET_HEADERS = new Set([
-  'cache-control',
-  'content-encoding',
-  'content-length',
-  'content-type',
-  'expires',
-  // Expires is a date: its lifetime is Expires minus the response's Date
-  'date',
-  'age',
-  'etag',
-]);
-
-/**
  * Attach diagnostic listeners to a page before navigation.
  *
  * Must run before `page.goto`, since errors thrown during initial parse and
@@ -330,81 +296,19 @@ const KEPT_ASSET_HEADERS = new Set([
  * @returns The collector that fills as the page loads
  */
 function collectDiagnostics(page: Page): RenderDiagnostics {
-  const diagnostics: RenderDiagnostics = {
-    pageErrors: [],
-    consoleMessages: [],
-    failedRequests: [],
-  };
-
-  /**
-   * One broken resource surfaces on both listeners: a 404 script arrives as a
-   * `response` with status 404 and then as a `requestfailed` with
-   * `net::ERR_ABORTED`. Keyed by URL so it is reported once, and the HTTP
-   * status wins because it says what actually happened.
-   */
-  const failuresByUrl = new Map<string, FailedRequestInfo>();
-  const recordFailure = (info: FailedRequestInfo, authoritative: boolean): void => {
-    const existing = failuresByUrl.get(info.url);
-    if (existing && !authoritative) return;
-    if (!existing && failuresByUrl.size >= MAX_FAILED_REQUESTS) return;
-    failuresByUrl.set(info.url, existing && authoritative ? { ...existing, ...info } : info);
-    diagnostics.failedRequests = Array.from(failuresByUrl.values());
-  };
-
-  page.on('pageerror', (error) => {
-    if (diagnostics.pageErrors.length >= MAX_PAGE_ERRORS) return;
-    diagnostics.pageErrors.push(error.message);
+  const log = new DiagnosticsLog();
+  const facts = (request: Request) => ({
+    url: request.url(),
+    resourceType: request.resourceType(),
+    method: request.method(),
   });
 
-  page.on('console', (message) => {
-    const type = message.type();
-    if (type !== 'error' && type !== 'warning') return;
-    if (diagnostics.consoleMessages.length >= MAX_CONSOLE_MESSAGES) return;
+  page.on('pageerror', (error) => log.pageError(error.message));
+  page.on('console', (message) => log.consoleMessage(message.type(), message.text(), message.location()));
+  page.on('requestfailed', (request) => log.requestFailed(facts(request), request.failure()?.errorText));
+  page.on('response', (response) => log.response({ ...facts(response.request()), url: response.url() }, response.status()));
 
-    const location = message.location();
-    diagnostics.consoleMessages.push({
-      level: type,
-      text: message.text().slice(0, 500),
-      ...(location.url && { sourceUrl: location.url }),
-      ...(location.lineNumber !== undefined && { line: location.lineNumber }),
-    });
-  });
-
-  // Network-level failures: DNS, connection refused, blocked by the client.
-  page.on('requestfailed', (request) => {
-    recordFailure(
-      {
-        url: request.url(),
-        resourceType: request.resourceType(),
-        method: request.method(),
-        failure: request.failure()?.errorText ?? 'Request failed',
-      },
-      false
-    );
-  });
-
-  // Requests that completed with an error status. A 404 script is not a
-  // `requestfailed` as far as the browser is concerned, but it is just as
-  // broken for the page.
-  page.on('response', (response) => {
-    const status = response.status();
-    if (status < 400) return;
-    // The main document's own status is reported separately as statusCode.
-    if (response.request().resourceType() === 'document') return;
-
-    recordFailure(
-      {
-        url: response.url(),
-        resourceType: response.request().resourceType(),
-        method: response.request().method(),
-        failure: `HTTP ${status}`,
-        statusCode: status,
-      },
-      true
-    );
-  });
-
-  return diagnostics;
+  return log.diagnostics;
 }
 
 /**
@@ -420,40 +324,23 @@ function buildAssetInfo(
 ): AssetInfo {
   const request = response.request();
 
-  // Walk the chain backwards from the final request, unshifting so the
-  // recorded chain reads in chronological order (first request first).
-  const redirectChain: Array<{ url: string; statusCode: number }> = [];
-  const seenUrls = new Set([request.url()]);
-  let redirectLoop = false;
-  let hop = request.redirectedFrom();
-  while (hop) {
-    if (seenUrls.has(hop.url())) {
-      redirectLoop = true;
-      break;
-    }
-    seenUrls.add(hop.url());
-    redirectChain.unshift({
-      url: hop.url(),
+  const hops = function* () {
+    for (let hop = request.redirectedFrom(); hop; hop = hop.redirectedFrom()) {
       // A hop's own response event fired before the final one, so its status
       // is already recorded; 0 marks a hop whose response we never saw.
-      statusCode: statusByRequest.get(hop) ?? 0,
-    });
-    hop = hop.redirectedFrom();
-  }
-
-  const headers: Record<string, string> = {};
-  for (const [name, value] of Object.entries(response.headers())) {
-    if (KEPT_ASSET_HEADERS.has(name)) headers[name] = value;
-  }
-
-  return {
-    url: response.url(),
-    resourceType: request.resourceType(),
-    statusCode: response.status(),
-    headers,
-    redirectChain,
-    redirectLoop,
+      yield { url: hop.url(), statusCode: statusByRequest.get(hop) ?? 0 };
+    }
   };
+  return assetRow(
+    {
+      url: response.url(),
+      resourceType: request.resourceType(),
+      statusCode: response.status(),
+      headers: response.headers(),
+    },
+    request.url(),
+    hops()
+  );
 }
 
 /**
@@ -818,41 +705,14 @@ async function readPhoneLayout(page: Page): Promise<Record<string, unknown>> {
   return runProbes((script) => page.evaluate(script), PHONE_LAYOUT_PROBES);
 }
 
-/**
- * Per-resource usage from the coverage started before navigation. Inline
- * scripts and styles (reported under the page's own URL) are left out: the
- * rules are about files the browser downloads.
- *
- * Minification is judged here, while each file's text is in memory, and only
- * the count travels on: a crawl keeps every page until its rules have run.
- */
+/** Per-resource usage from the coverage started before navigation */
 async function collectCoverage(page: Page): Promise<CodeCoverage> {
   const pageUrl = page.url();
   const [js, css] = await Promise.all([page.coverage.stopJSCoverage(), page.coverage.stopCSSCoverage()]);
   return {
-    js: js
-      .filter((entry) => entry.url && entry.url !== pageUrl && entry.source !== undefined)
-      .map((entry) => ({
-        url: entry.url,
-        totalBytes: entry.source!.length,
-        unusedBytes: unusedFromBlockCoverage(entry.functions),
-        ...minifiable(entry.source!, 'js'),
-      })),
-    css: css
-      .filter((entry) => entry.url && entry.url !== pageUrl && entry.text !== undefined)
-      .map((entry) => ({
-        url: entry.url,
-        totalBytes: entry.text!.length,
-        unusedBytes: unusedFromCssRanges(entry.text!, entry.ranges),
-        ...minifiable(entry.text!, 'css'),
-      })),
+    js: js.filter((entry) => entry.source !== undefined).flatMap((entry) => jsUsage(entry.url, entry.source!, entry.functions, pageUrl)),
+    css: css.filter((entry) => entry.text !== undefined).flatMap((entry) => cssUsage(entry.url, entry.text!, entry.ranges, pageUrl)),
   };
-}
-
-/** The minification estimate for one file, left out when the file is too large to read */
-function minifiable(text: string, kind: 'js' | 'css'): { minifiableBytes?: number } {
-  const chars = minifiableChars(text, kind);
-  return chars === null ? {} : { minifiableBytes: chars };
 }
 
 /**

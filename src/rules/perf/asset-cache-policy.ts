@@ -1,5 +1,5 @@
 import type { AssetInfo, AuditContext } from '../../types.js';
-import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
+import { defineRule, pass, warn, renderRecordMissing } from '../define-rule.js';
 import {
   CACHEABLE_TYPES,
   cacheLifetimeSeconds,
@@ -48,8 +48,10 @@ export const assetCachePolicyRule = defineRule({
     const now = context.now ?? Date.now();
 
     if (!assets) {
-      return notMeasured(
+      return renderRecordMissing(
         'perf-asset-cache-policy',
+        context,
+        'the files the page loads',
         'Could not measure static asset cache policies — page was not rendered',
         { reason: 'Asset data not available' }
       );

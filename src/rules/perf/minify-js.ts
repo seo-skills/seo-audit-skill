@@ -1,5 +1,5 @@
 import type { AssetInfo, AuditContext, RuleResult } from '../../types.js';
-import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
+import { defineRule, pass, warn, notMeasured, notRecorded } from '../define-rule.js';
 import { assetContentLength, partitionBySizeKnown, unsizedReason } from './asset-size.js';
 import { judgeExternalFromText } from './minify-external.js';
 
@@ -143,7 +143,7 @@ export const minifyJsRule = defineRule({
           externalNotMeasured:
             context.renderedHtml === undefined
               ? 'External scripts were not measured: they are read from a browser render, and this page was not rendered'
-              : 'External scripts were not measured: this renderer does not report the files a page loads (the desktop app cannot yet)',
+              : `External scripts were not measured. ${notRecorded('the files the page loads')}`,
         },
       };
     }

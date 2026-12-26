@@ -919,7 +919,7 @@ export interface AuditContext {
   /**
    * Totals of every request the render made, counted before the row cap on
    * `assets`, and the origins it reached. Present only when a render ran and
-   * its engine reports network facts (not the desktop app's renderer).
+   * its engine reports network facts, as the CLI's and the desktop app's do.
    */
   resourceLedger?: ResourceLedger;
 

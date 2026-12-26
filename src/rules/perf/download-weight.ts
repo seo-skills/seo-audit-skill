@@ -1,5 +1,5 @@
 import type { AuditContext, ResourceTypeTotals } from '../../types.js';
-import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
+import { defineRule, pass, warn, notMeasured, notRecorded } from '../define-rule.js';
 import { decodedSize, GOOGLEBOT_FILE_LIMIT_BYTES, GOOGLEBOT_LIMITED_TYPES, isSuccess, seenByLedger } from '../../site/resources.js';
 
 /**
@@ -48,7 +48,7 @@ export const downloadWeightRule = defineRule({
     if (!ledger) {
       return notMeasured(
         'perf-download-weight',
-        'This renderer does not report request sizes (the desktop app cannot yet)',
+        notRecorded('request sizes'),
         undefined,
         'unsupported'
       );

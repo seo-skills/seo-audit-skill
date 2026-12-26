@@ -1,5 +1,5 @@
 import type { AssetInfo, AuditContext } from '../../types.js';
-import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
+import { defineRule, pass, warn, fail, notMeasured, renderRecordMissing } from '../define-rule.js';
 import { assetContentLength, partitionBySizeKnown, unsizedReason } from './asset-size.js';
 
 const THRESHOLDS = {
@@ -29,8 +29,10 @@ export const imageEncodingRule = defineRule({
     const { assets } = context;
 
     if (!assets) {
-      return notMeasured(
+      return renderRecordMissing(
         'perf-image-encoding',
+        context,
+        'the files the page loads',
         'Could not measure image encoding — page was not rendered',
         { reason: 'Asset data not available' }
       );

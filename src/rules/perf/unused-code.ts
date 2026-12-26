@@ -1,5 +1,5 @@
 import type { AuditContext, RuleResult } from '../../types.js';
-import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
+import { defineRule, pass, warn, fail, notMeasured, notRecorded } from '../define-rule.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 
 /** One resource wasting this much warns (the Lighthouse convention) */
@@ -24,7 +24,7 @@ function isFirstParty(resource: string, page: string): boolean {
 function judge(id: string, kind: 'js' | 'css', context: AuditContext): RuleResult {
   const label = kind === 'js' ? 'JavaScript' : 'CSS';
   if (!context.coverage) {
-    return notMeasured(id, 'This renderer does not collect code coverage (the desktop app cannot yet)', undefined, 'unsupported');
+    return notMeasured(id, notRecorded('code coverage'), undefined, 'unsupported');
   }
   const resources = context.coverage[kind];
   if (resources.length === 0) {

@@ -371,6 +371,19 @@ Core Web Vitals, and the render probes (axe-core and image sizing, run through
 `webContents.executeJavaScript`), in the same shape Playwright's fetcher
 returns, so the auditor cannot tell them apart.
 
+It also records what Playwright's events give the CLI: uncaught errors and
+console messages, failed requests, every file the page loads with its headers,
+sizes, protocol and redirects, and script and stylesheet coverage.
+`electron/main/render-capture.ts` reads them over the DevTools protocol, and
+`src/render/capture.ts`, `src/render/coverage.ts` and
+`src/crawler/network-ledger.ts` decide what is kept, for both engines, so a page
+gets the same verdicts in the app and from `seomator audit --render`. One gap is
+left: a frame of another site is listened to as soon as it exists, not before,
+because Electron never loads a frame that is made to wait. A request such a frame
+starts in that moment can be missed. If the recording cannot start within 5
+seconds, the rules that read it report not measured and say that the data is not
+available in the desktop app's renderer.
+
 Core Web Vitals come from the same collector the CLI uses
 (`src/render/vitals.ts`). It has to be in the page before the page's own
 scripts run, so the window attaches `webContents.debugger` and installs it
@@ -410,15 +423,7 @@ the same pages, and so did the verdicts and messages of `cwv-lcp`, `cwv-cls`,
 The trade-off is reach. The app does not render a page a second time as a phone,
 nor drive a synthetic interaction, so the desktop build reports `mobileParity` and
 `simulateInteraction` as unavailable and the form hides both, rather than
-offering settings that would do nothing. It does not collect script and
-stylesheet coverage yet (`codeCoverage: false`), so `perf-unused-js` and
-`perf-unused-css` are not measured in the desktop app. Nor does its window
-report the files a page loaded, or what each request transferred, decoded or
-arrived over, so the desktop app stores no `extras.resources`, `perf-http2`
-reads the `alt-svc` header, `perf-minify-js` and `perf-minify-css` judge
-inline code only (external files are not checked), and
-`perf-download-weight`, `perf-private-static-cache` and
-`perf-preconnect-unused` are not measured (`unsupported`).
+offering settings that would do nothing.
 
 With **Phone layout on every page** ticked, a crawl gives the render window a
 phone's screen once the desktop checks of a page are done, through the DevTools
@@ -477,7 +482,7 @@ without failing the rebuild, since only Electron needs the signature.
 |---|---|---|
 | Shared `AuditSession` and queries | One run model and one history for every surface | One audit at a time; the desktop app cannot export an unsaved audit yet |
 | `ui/` shared with the web dashboard | One UI to build and fix | Every UI change has to be checked in two hosts |
-| Hidden `BrowserWindow` instead of Playwright | No Chromium binary for Gatekeeper to block | No mobile parity, no simulated interaction, no unused-code coverage or request sizes yet |
+| Hidden `BrowserWindow` instead of Playwright | No Chromium binary for Gatekeeper to block | No mobile parity, no simulated interaction |
 | One `better-sqlite3` build in the checkout | A plain `npm install` works for the CLI | A rebuild on every switch between the CLI and the app |
 | Re-sign after every rebuild | No guessing which artifact is bad | A macOS-only step, and a dependency on `codesign` |
 | Preload emitted as an ES module, following the package's `"type": "module"` | No separate CommonJS build for one file | The app window runs with `sandbox: false` |

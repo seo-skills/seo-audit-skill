@@ -289,9 +289,8 @@ steps during development; only the last step ships.
   request of the page and the frames on its site, also past the 500 rows
   kept per page, and each kept row carries its sizes and protocol. Requests
   made inside a frame from another site or by a web worker are not counted,
-  and their rows carry no sizes. CLI and web dashboard; the desktop app's
-  renderer does not report them, and its rules keep their header-based
-  readings.
+  and their rows carry no sizes. CLI, web dashboard, MCP and
+  desktop app.
 - **`extras.resources`** in the JSON and the stored audit: the run's
   totals by resource type, each page's totals, and the files a resource rule
   would report (listed once with the number of pages that load them), within
@@ -309,7 +308,7 @@ steps during development; only the last step ships.
   second load: 34 ms a page on a 20-page local crawl (11.98 s to 12.66 s, average
   of three runs each). It does not fetch the page as a phone, so a site that
   serves phones other HTML still needs `--mobile`, and the `mobile-parity-*`
-  rules are not measured. CLI, web dashboard and MCP; not the desktop app.
+  rules are not measured. CLI, web dashboard, MCP and desktop app.
 - **The grouped axe rules show rendered violations an HTML check also
   covers.** With a render, the 47 axe rules a SEOmator rule also answers from
   the HTML used to be dropped; their violations now show in the `a11y-axe-*`
@@ -783,8 +782,7 @@ and so did the page snapshot and the duplicate checks.
   --json`, as `renderOptional`) says the rule is judged only with a render. With
   a render it judges the protocol the site's own static files arrived over: it
   warns when one origin serves 6 or more of them over HTTP/1.1, and passes
-  otherwise, where it used to warn on any page without an `alt-svc` header. The
-  desktop app still reads `alt-svc`.
+  otherwise, where it used to warn on any page without an `alt-svc` header.
 - **`perf-lcp-hints`** (render) judges the LCP element the browser reported
   instead of guessing it from the markup. A lazy LCP image fails even when a
   script inserted it; an LCP image the initial HTML neither shows nor preloads
@@ -1186,6 +1184,17 @@ and so did the page snapshot and the duplicate checks.
 
 ### Fixed
 
+- **The desktop app's render records what the CLI's does.** Script errors,
+  console messages, failed requests, the files a page loads with their headers,
+  sizes, protocol and redirects, and unused code were not collected there. So
+  `js-console-errors`, `js-failed-requests`, `perf-asset-cache-policy`,
+  `perf-asset-compression`, `perf-image-encoding` and the three
+  `redirect-resource-*` rules told a reader who had rendered the page to run with
+  `--cwv`, `perf-unused-*`, `perf-download-weight`, `perf-private-static-cache` and
+  `perf-preconnect-unused` were not measured, and `perf-http2` read a header. On
+  six test pages all 416 rules now give the desktop app and `audit --render` the
+  same verdict, so a rendered audit in the app can score lower or higher than
+  one an earlier version stored.
 - **A crawl of several hosts names the host of every page.** The console and the
   HTML report shortened a page to its path, so the Link Score list of a crawl
   with subdomains read `/`, `/`, `/`. Their page lists, page filter and tables,

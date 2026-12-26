@@ -1,5 +1,5 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
+import { defineRule, pass, warn, notMeasured, notRecorded } from '../define-rule.js';
 import { isOwnPrivateStaticFile, isSuccess, sameSite, STATIC_TYPES } from '../../site/resources.js';
 
 /** How many files to name */
@@ -34,7 +34,7 @@ export const privateStaticCacheRule = defineRule({
     if (!assets) {
       return notMeasured(
         'perf-private-static-cache',
-        'This renderer does not report the files a page loads (the desktop app cannot yet)',
+        notRecorded('the files the page loads'),
         undefined,
         'unsupported'
       );

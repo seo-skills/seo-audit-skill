@@ -1,6 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { uninspectedRows } from '../../site/resources.js';
-import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
+import { defineRule, pass, fail, renderRecordMissing } from '../define-rule.js';
 
 const MAX_LISTED = 20;
 
@@ -15,8 +15,10 @@ export const resourceLoopRedirectRule = defineRule({
     const assets = context.assets;
 
     if (!assets) {
-      return notMeasured(
+      return renderRecordMissing(
         'redirect-resource-loop',
+        context,
+        'the files the page loads',
         'Rendered page assets not captured - run with --cwv to measure resource redirects'
       );
     }

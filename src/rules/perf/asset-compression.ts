@@ -1,5 +1,5 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
+import { defineRule, pass, warn, notMeasured, renderRecordMissing } from '../define-rule.js';
 import { unsizedReason } from './asset-size.js';
 import { decodedSize, isCompressed, isTextAsset, MIN_COMPRESSIBLE_BYTES } from '../../site/resources.js';
 
@@ -28,8 +28,10 @@ export const assetCompressionRule = defineRule({
     const { assets } = context;
 
     if (!assets) {
-      return notMeasured(
+      return renderRecordMissing(
         'perf-asset-compression',
+        context,
+        'the files the page loads',
         'Could not measure text compression of assets — page was not rendered',
         { reason: 'Asset data not available' }
       );

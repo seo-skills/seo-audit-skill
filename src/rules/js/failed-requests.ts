@@ -1,5 +1,5 @@
 import type { AuditContext, FailedRequestInfo } from '../../types.js';
-import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
+import { defineRule, pass, warn, fail, renderRecordMissing } from '../define-rule.js';
 
 /**
  * Resource types whose failure can change what a crawler indexes.
@@ -50,8 +50,10 @@ export const failedRequestsRule = defineRule({
     const diagnostics = context.renderDiagnostics;
 
     if (!diagnostics) {
-      return notMeasured(
+      return renderRecordMissing(
         'js-failed-requests',
+        context,
+        'failed requests',
         'Rendered DOM not available - run with --cwv to capture failed resource requests'
       );
     }

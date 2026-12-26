@@ -34,8 +34,8 @@ export const DESKTOP_CAPABILITIES: Capabilities = {
   // Probes run through executeJavaScript, as on the CLI
   imageSizing: true,
   accessibilityEngine: true,
-  // Coverage needs the DevTools protocol through webContents.debugger: not yet
-  codeCoverage: false,
+  // Read over the DevTools protocol, with the page's requests (render-capture.ts)
+  codeCoverage: true,
   // The open window is given a phone's screen through the same protocol
   phoneLayout: true,
 };

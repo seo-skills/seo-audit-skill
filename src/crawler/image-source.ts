@@ -12,7 +12,7 @@ import type { Element } from 'domhandler';
 
 /** Where lazy loaders keep the address: lazysizes, WP Rocket, Lozad, jQuery Lazy, Slick and Shopify's themes */
 const LAZY_SRC = ['data-src', 'data-lazy-src', 'data-original', 'data-original-src', 'data-lazy', 'data-ll-src'];
-const LAZY_SRCSET = ['data-srcset', 'data-lazy-srcset', 'data-original-set', 'data-ll-srcset'];
+export const LAZY_SRCSET = ['data-srcset', 'data-lazy-srcset', 'data-original-set', 'data-ll-srcset'];
 
 /** A file whose name says it only holds the place, "/img/blank.gif" */
 const PLACEHOLDER_FILE = /(?:^|\/)(?:blank|spacer|placeholder|transparent|pixel|1x1|lazy(?:[-_]?load(?:er|ing)?)?|loading|loader)(?:[-_.][\w-]*)?\.(?:gif|png|svg|jpe?g|webp)(?:[?#]|$)/i;
@@ -25,30 +25,39 @@ const PLACEHOLDER_FILE = /(?:^|\/)(?:blank|spacer|placeholder|transparent|pixel|
  * after its descriptor.
  */
 export function srcsetUrls(srcset: string | undefined): string[] {
+  return srcsetCandidates(srcset).map(({ url }) => url);
+}
+
+/** The same with each URL's descriptor as written (`800w`, `2x`, or empty) */
+export function srcsetCandidates(srcset: string | undefined): Array<{ url: string; descriptor: string }> {
   if (!srcset) return [];
-  const urls: string[] = [];
+  const candidates: Array<{ url: string; descriptor: string }> = [];
   let at = 0;
   while (at < srcset.length) {
     // Separators before the candidate
     while (at < srcset.length && /[\s,]/.test(srcset[at])) at++;
     const start = at;
-    while (at < srcset.length && !/\s/.test(srcset[at])) at++;
+    const end = srcset.slice(start).search(/\s/);
+    at = end === -1 ? srcset.length : start + end;
     let url = srcset.slice(start, at);
+    let descriptor = '';
     if (url.endsWith(',')) {
       // A comma at the end of the URL ends the candidate, which has no descriptor
       url = url.replace(/,+$/, '');
     } else {
       // Skip the descriptor, up to a comma outside parentheses
       let depth = 0;
+      const from = at;
       while (at < srcset.length && (srcset[at] !== ',' || depth > 0)) {
         if (srcset[at] === '(') depth++;
         else if (srcset[at] === ')') depth = Math.max(0, depth - 1);
         at++;
       }
+      descriptor = srcset.slice(from, at).trim();
     }
-    if (url) urls.push(url);
+    if (url) candidates.push({ url, descriptor });
   }
-  return urls;
+  return candidates;
 }
 
 /** An attribute's value as an address, or null for none and for one that loads nothing (`data:`, `#`) */
@@ -82,8 +91,19 @@ function fromSrcset(el: Element, names: readonly string[]): string | null {
   return null;
 }
 
+type Copy = { url: string; tag: Element };
+
+/** Several rules ask about the same images, and reading a copy means parsing it */
+const copies = new WeakMap<Element, Copy | null>();
+
 /** The `<img>` of the `<noscript>` right after or before a placeholder */
-function noscriptSource($: CheerioAPI, el: Element): string | null {
+function noscriptCopy($: CheerioAPI, el: Element): Copy | null {
+  let copy = copies.get(el);
+  if (copy === undefined) copies.set(el, (copy = readCopy($, el)));
+  return copy;
+}
+
+function readCopy($: CheerioAPI, el: Element): Copy | null {
   const $box = $(el).parent('picture').length > 0 ? $(el).parent() : $(el);
   for (const $noscript of [$box.next('noscript'), $box.prev('noscript')]) {
     if ($noscript.length === 0) continue;
@@ -92,7 +112,7 @@ function noscriptSource($: CheerioAPI, el: Element): string | null {
     const img = copy('img').get(0) ?? cheerio.load($noscript.text())('img').get(0);
     const url = img && (address(img.attribs['src']) ?? fromSrcset(img, ['srcset']));
     // A page that alternates placeholder and noscript has another image's copy before this one
-    if (url && ($noscript.is($box.next()) || !$noscript.prev().is('img, picture'))) return url;
+    if (url && ($noscript.is($box.next()) || !$noscript.prev().is('img, picture'))) return { url, tag: img };
   }
   return null;
 }
@@ -102,24 +122,35 @@ export interface ImageSource {
   url: string;
   /** Read from where a lazy loader keeps it */
   lazy: boolean;
+  /**
+   * The `<img>` that describes the file: the element itself, or its copy in
+   * the `<noscript>` when the address came from there. Next.js writes
+   * `srcset`, `sizes` and `loading` on the copy alone.
+   */
+  tag: Element;
+}
+
+/** What the image says in `name`: its `<noscript>` copy first, then the placeholder */
+export function imageAttribute(el: Element, { tag }: ImageSource, name: string): string | undefined {
+  return tag.attribs[name] ?? el.attribs[name];
 }
 
 /** The file an `<img>` shows, or null when it is drawn inline or names none */
 export function imageSource($: CheerioAPI, el: Element): ImageSource | null {
   const src = written(el.attribs['src']);
-  if (src && !PLACEHOLDER_FILE.test(src)) return { url: src, lazy: false };
+  if (src && !PLACEHOLDER_FILE.test(src)) return { url: src, lazy: false, tag: el };
 
   const own = lazySource(el);
-  if (own) return { url: own, lazy: true };
+  if (own) return { url: own, lazy: true, tag: el };
   const listed = fromSrcset(el, ['srcset']);
-  if (listed) return { url: listed, lazy: false };
+  if (listed) return { url: listed, lazy: false, tag: el };
   const picture = $(el).parent('picture');
   for (const source of picture.children('source').toArray()) {
     const lazy = fromSrcset(source, LAZY_SRCSET);
     const url = lazy ?? fromSrcset(source, ['srcset']);
-    if (url) return { url, lazy: lazy !== null };
+    if (url) return { url, lazy: lazy !== null, tag: el };
   }
-  const copy = noscriptSource($, el);
-  if (copy) return { url: copy, lazy: true };
-  return src ? { url: src, lazy: false } : null;
+  const copy = noscriptCopy($, el);
+  if (copy) return { ...copy, lazy: true };
+  return src ? { url: src, lazy: false, tag: el } : null;
 }

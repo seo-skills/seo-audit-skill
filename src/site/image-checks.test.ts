@@ -112,6 +112,29 @@ describe('images past the first 20 of a page', () => {
   });
 });
 
+describe('a heavy src no common screen loads', () => {
+  const listed = (n: number) => `<img src="/img/${n}.png" sizes="200px" srcset="/img/${n}-s.png 800w, /img/${n}.png 3840w" alt="Picture ${n}">`;
+
+  it('costs one request for the file browsers load, and only then', async () => {
+    pages['/'] = `${listed(1)}${listed(2)}${many(3, 29)}${listed(30)}<a href="/b">Next</a>`;
+    pages['/b'] = listed(1);
+    for (const n of [1, 30]) answers[`/img/${n}.png`] = { bytes: 300 * 1024 };
+    answers['/img/30-s.png'] = { bytes: 250 * 1024 };
+    const result = await audit().auditWithCrawl(`${base}/`, 2, 1);
+    expect(imageRequests().map((r) => r.path).filter((path) => path.includes('-s')).sort()).toEqual(['/img/1-s.png', '/img/30-s.png']);
+    expect(verdict(result, 'images-size')).toMatchObject({ status: 'warn', details: { oversizedCount: 1, images: [{ src: `${base}/img/30-s.png`, sizeKB: 250 }] } });
+    expect(verdict(result, 'images-size', '/b')).toBeUndefined();
+  });
+
+  it('is asked for among the first 20 whatever the budget, and otherwise within it', async () => {
+    pages['/'] = `${listed(1)}${many(2, 20)}`;
+    answers['/img/1.png'] = { bytes: 300 * 1024 };
+    const result = await audit({ ruleOptions: { 'images-broken': { max_urls: 0, max_seconds: 0 } } }).auditWithCrawl(`${base}/`, 1, 1);
+    expect(imageRequests()).toHaveLength(21);
+    expect(verdict(result, 'images-size')).toBeUndefined();
+  });
+});
+
 describe('the images past the first 20 in time', () => {
   it('uses the turns between the first ones, within the same request slots', async () => {
     let inFlight = 0;

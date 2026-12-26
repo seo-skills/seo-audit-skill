@@ -11,6 +11,10 @@
  * requests, between the first ones and then for as long as the budget says. An image the budget did not reach is
  * listed as not checked and never makes a page pass.
  *
+ * An image whose `src` is over {@link HEAVY_BYTES} but whose `srcset` gives
+ * every common screen another file costs one more request, for the size of the
+ * file they load instead (`ImageInfo.loaded`).
+ *
  * In a crawl, images on other hosts than the site's own (a CDN) are asked
  * while the pages are fetched: {@link EarlyImageChecks}. The site's own images
  * wait for the pages: a page fetch takes every turn the site's limits give.
@@ -18,6 +22,12 @@
 import type { ImageInfo } from '../types.js';
 import { RequestAbandonedError, type UrlInfo, type UrlService } from '../net/url-service.js';
 import { waitUnlessAborted } from '../errors.js';
+
+/** A file larger than this is reported by `images-size` */
+export const HEAVY_BYTES = 200 * 1024;
+
+/** What the checks read of an image */
+type ImageRef = Pick<ImageInfo, 'src' | 'loaded'>;
 
 /** Images of a page asked before, and outside, the budget */
 export const ALWAYS_CHECKED = 20;
@@ -67,6 +77,27 @@ export function pageImageTargets(images: ReadonlyArray<Pick<ImageInfo, 'src'>>):
   }
   return [...targets];
 }
+
+/**
+ * For each image of a page that no common screen loads from its `src`, the
+ * files they load instead. An address used twice counts only when that holds
+ * in both places.
+ */
+function loadedElsewhere(images: ReadonlyArray<ImageRef>): Map<string, Set<string>> {
+  const found = new Map<string, Set<string> | null>();
+  for (const { src, loaded } of images) {
+    const target = imageTarget(src);
+    if (!target) continue;
+    const file = loaded === undefined ? null : imageTarget(loaded);
+    const known = found.get(target);
+    if (!file || known === null) found.set(target, null);
+    else if (known) known.add(file);
+    else found.set(target, new Set([file]));
+  }
+  return new Map([...found].filter((entry): entry is [string, Set<string>] => entry[1] !== null));
+}
+
+const statedSize = (info: UrlInfo | undefined): number | null => (info?.verdict === 'ok' && info.status === 200 ? info.contentLength : null);
 
 /** The link cache remembers that an image loads, not how large it is */
 const isUnsized = (info: UrlInfo) => info.cached === true && info.verdict === 'ok' && info.contentLength === null;
@@ -225,7 +256,7 @@ const FIRST_LANES = 8;
  */
 export async function checkImages(
   service: UrlService,
-  pages: ReadonlyArray<{ images: ReadonlyArray<Pick<ImageInfo, 'src'>> }>,
+  pages: ReadonlyArray<{ images: ReadonlyArray<ImageRef> }>,
   budget: ImageBudget,
   known: ReadonlyMap<string, UrlInfo> = new Map()
 ): Promise<ImageCheck> {
@@ -281,6 +312,31 @@ export async function checkImages(
       if (info.status === 200) results.set(target, info);
       return info;
     });
+    // Images of `first` are asked whatever the budget, and so is what is loaded in their place
+    const always = new Set<string>();
+    const others = new Set<string>();
+    for (const page of pages) {
+      for (const [target, files] of loadedElsewhere(page.images)) {
+        if ((statedSize(results.get(target)) ?? 0) <= HEAVY_BYTES) continue;
+        for (const file of files) if (statedSize(results.get(file)) === null) (first.has(target) ? always : others).add(file);
+      }
+    }
+    const askSize = async (target: string, stop?: AbortSignal, turn?: () => Promise<void>) => {
+      let info = results.get(target) ?? (await service.get(target, turn ? { beforeFallback: turn } : {}, stop));
+      if (isUnsized(info)) {
+        const sized = await service.get(target, { method: 'HEAD' }, stop);
+        if (sized.status === 200) info = sized;
+      }
+      results.set(target, info);
+      if (info.rateLimited) refusedBy.add(new URL(target).host);
+      return info;
+    };
+    await Promise.all(
+      [...byHost([...always])].map(async ([host, own]) => {
+        for (const target of own) if (!refusedBy.has(host)) await askSize(target);
+      })
+    );
+    await askWithin([...others].filter((target) => !always.has(target)), window, refusedBy, budget, askSize);
   } finally {
     window.close();
   }
@@ -392,8 +448,14 @@ export interface PageImages {
   /** Images whose server refused, or did not answer in time */
   unverified: number;
   broken: UrlInfo[];
-  /** The bytes each image's server states */
+  /**
+   * The bytes each image's server states, by address. Where `src` is over
+   * {@link HEAVY_BYTES} and no common screen loads it, the address and size
+   * of the file they load instead.
+   */
   sizes: Map<string, number>;
+  /** Images over that size whose replacement was not asked */
+  sizeNotChecked: number;
 }
 
 /**
@@ -406,9 +468,10 @@ export function isBrokenImage(info: UrlInfo): boolean {
 }
 
 /** Read one page's images from the run's check */
-export function pageImages(check: ImageCheck, images: ReadonlyArray<Pick<ImageInfo, 'src'>>): PageImages {
+export function pageImages(check: ImageCheck, images: ReadonlyArray<ImageRef>): PageImages {
   const targets = pageImageTargets(images);
-  const page: PageImages = { total: targets.length, checked: 0, notChecked: 0, unverified: 0, broken: [], sizes: new Map() };
+  const elsewhere = loadedElsewhere(images);
+  const page: PageImages = { total: targets.length, checked: 0, notChecked: 0, unverified: 0, broken: [], sizes: new Map(), sizeNotChecked: 0 };
   for (const target of targets) {
     const info = check.results.get(target);
     // A replayed run with no recording of an image, or one out of time, did not check it
@@ -419,7 +482,21 @@ export function pageImages(check: ImageCheck, images: ReadonlyArray<Pick<ImageIn
     } else if (info.verdict !== 'ok') page.unverified++;
     else {
       page.checked++;
-      if (info.status === 200 && info.contentLength !== null) page.sizes.set(target, info.contentLength);
+      const bytes = statedSize(info);
+      if (bytes === null) continue;
+      const files = bytes > HEAVY_BYTES ? elsewhere.get(target) : undefined;
+      if (!files) {
+        page.sizes.set(target, bytes);
+        continue;
+      }
+      let unread = false;
+      for (const file of files) {
+        const answer = check.results.get(file);
+        const size = statedSize(answer);
+        if (size !== null) page.sizes.set(file, size);
+        else if (!answer) unread = true;
+      }
+      if (unread) page.sizeNotChecked++;
     }
   }
   return page;

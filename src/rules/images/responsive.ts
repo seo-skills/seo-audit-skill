@@ -1,5 +1,5 @@
 import type { AuditContext } from '../../types.js';
-import { SRCSET_IMAGES, imageMarkup } from './markup.js';
+import { imageMarkup, responsiveTechniques } from './markup.js';
 import { imageTarget, pageImages } from '../../site/image-checks.js';
 import { imageCheckFor } from './broken.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
@@ -41,14 +41,7 @@ export const responsiveRule = defineRule({
       );
     }
 
-    // Count picture elements
-    const pictureElements = $('picture').length;
-
-    // Count images with srcset
-    const imagesWithSrcset = $(SRCSET_IMAGES).length;
-
-    // Count images with sizes attribute
-    const imagesWithSizes = $('img[sizes]').length;
+    const { pictures: pictureElements, withSrcset: imagesWithSrcset, withSizes: imagesWithSizes } = responsiveTechniques(context);
 
     // Count source elements within picture
     const sourceElements = $('picture source').length;

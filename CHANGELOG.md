@@ -954,7 +954,11 @@ and so did the page snapshot and the duplicate checks.
   files. `extras.crawl.phases` gains `imageChecks`, and three page metrics are
   new: `broken_images`, `largest_image_bytes` and `image_file_bytes`.
 - **`images-size`** reads the size the server states instead of guessing it from
-  the file name.
+  the file name. When `src` is over 200 KB but the `srcset` or `<picture>` gives
+  every common screen another file (Next.js puts its 3840 px file in `src`, even for
+  a picture 200 px wide), the rule judges the largest file those screens load, by
+  its address, and `largest_image_bytes` and `image_file_bytes` count that one. It
+  costs one request for each such file. Every other image is measured by its `src`.
 - **`images-responsive`** missed the `srcset` of every image with a relative
   `src`, and judges an image that writes no size by its file (100 KB or more), or
   says it could not tell.
@@ -1279,6 +1283,8 @@ and so did the page snapshot and the duplicate checks.
   `data-src`, `data-lazy-src`, `data-original`, `data-srcset`, a `<picture>` source or a
   `<noscript>` copy was left out: a page of them said "No images found on page" and
   passed. Alt, size, format, dimension and broken-image checks now read the real file.
+  An image described in its `<noscript>` copy, as Next.js writes it, is read with that
+  copy's `srcset`, `sizes`, alt, width and height, and counts once.
 - **Pages that are not UTF-8 are read right.** The encoding comes from the byte order
   mark, the `Content-Type` header, then `<meta charset>`, as in browsers. Titles in
   windows-1254 were stored with broken letters and a UTF-16 page had "no title".

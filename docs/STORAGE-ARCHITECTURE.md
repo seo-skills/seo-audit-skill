@@ -230,8 +230,8 @@ A page with no row for a metric was not measured on it: the check did not apply,
 | `inline_css_bytes` | bytes | Inline CSS | `perf-inline-css-size` |
 | `inline_svgs` | count | Inline SVGs | `images-inline-svg-size` |
 | `broken_images` | count | Images that do not load | `images-broken` |
-| `largest_image_bytes` | bytes | Largest image file, as its server states | `images-size` |
-| `image_file_bytes` | bytes | All image files, as their servers state | `images-size` |
+| `largest_image_bytes` | bytes | Largest image file, as its server states; for a `src` over 200 KB that no common screen loads, the file loaded instead | `images-size` |
+| `image_file_bytes` | bytes | All image files, as their servers state, read the same way | `images-size` |
 | `json_ld_blocks` | count | JSON-LD blocks | `schema-present` |
 | `cache_max_age_s` | seconds | Cache lifetime of the HTML | `perf-cache-policy` |
 | `cookies` | count | Cookies the response set | `security-cookie-flags` |

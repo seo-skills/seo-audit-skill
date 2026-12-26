@@ -506,7 +506,7 @@ Checks alt attributes, dimensions, lazy loading, optimization, and accessibility
 | `images-dimensions` | Image Dimensions | 15 | warn | Images have width and height attributes, or a style that holds their place |
 | `images-lazy-loading` | Image Lazy Loading | 10 | warn | Checks below-fold images use lazy loading |
 | `images-modern-format` | Modern Image Formats | 10 | warn | Suggests WebP/AVIF for images |
-| `images-size` | Image File Size | 10 | warn | Image files over 200 KB, by the size each image's server states. Not measured when no server states one, or when the request budget left images unread and none read was over |
+| `images-size` | Image File Size | 10 | warn | Image files over 200 KB, by the size each image's server states. Judges `src`, or the file browsers load instead when that is over the limit and no common screen loads it. Not measured when no server states one, or when the request budget left images unread and none read was over |
 | `images-responsive` | Responsive Images | 10 | warn | A large image, not a vector one, has a `srcset` or a `<picture>`: 300px or more in either written dimension, or 100 KB or more when it writes none |
 | `images-broken` | No Broken Images | 15 | fail | Every image loads: no 404, 410, 400, 5xx or dead domain. Not measured when the request budget left images unread and none read was broken |
 | `images-oversized-delivery` | Images Sized For Display | 5 (advisory) | warn/fail | Needs `--cwv`. Each image against the largest box it is shown in, at a 2x pixel ratio: waste over 4 KiB warns, over 200 KiB in total fails |
@@ -526,7 +526,7 @@ Checks alt attributes, dimensions, lazy loading, optimization, and accessibility
 - **Thresholds:** alt text over 125 characters warns, over 250 fails. There is no minimum length; images without alt text are left to images-alt-present.
 
 #### Lazy-loaded images
-- **What the image rules read:** When `src` is missing or a placeholder (a `data:` image, or a file such as `blank.gif` beside a lazy attribute), the address in `data-src`, `data-lazy-src`, `data-original`, `data-srcset` and similar attributes, a `<picture>` source, or the `<noscript>` copy next to it. An inline `data:` image with no other address is left out.
+- **What the image rules read:** When `src` is missing or a placeholder (a `data:` image, or a file such as `blank.gif` beside a lazy attribute), the address in `data-src`, `data-lazy-src`, `data-original`, `data-srcset` and similar attributes, a `<picture>` source, or the `<noscript>` copy next to it. An image found through that copy is described by it: its `srcset`, `sizes`, alt, width and height, with the placeholder's used for what the copy leaves out. The two tags are one image. An inline `data:` image with no other address is left out.
 
 #### images-dimensions
 - **Fix:** Add `width` and `height` attributes to all images.
@@ -537,8 +537,12 @@ Checks alt attributes, dimensions, lazy loading, optimization, and accessibility
 #### images-modern-format
 - **Fix:** Convert to WebP or AVIF (30-50% smaller than JPEG/PNG).
 
+#### images-size
+- **What it checks:** The file in `src`. When that is over 200 KB and the image's `srcset` or `<picture>` gives four common screens (a 430 px phone at 3x, a 1440 px laptop at 1x and 2x, a 1920 px monitor) other files, the largest of those is judged and listed instead, at the cost of one request. An address also used without `srcset` is judged as it is.
+- **Fix:** Compress or resize the image, or serve WebP or AVIF.
+
 #### images-responsive
-- **What it checks:** Images with neither `srcset` nor a `<picture>`. One of 300px or more in either written dimension warns. One that writes no size, outside the header and menu, is judged by the file size its server states: 100 KB or more warns. When that size is not known, the rule is not measured and never calls the image fine.
+- **What it checks:** Images with neither `srcset` nor a `<picture>`. An address used twice, once without either, still warns: every screen loads the one file there. One of 300px or more in either written dimension warns. One that writes no size, outside the header and menu, is judged by the file size its server states: 100 KB or more warns. When that size is not known, the rule is not measured and never calls the image fine.
 - **Fix:** Add `srcset` and `sizes` attributes for different screen sizes.
 
 #### images-broken

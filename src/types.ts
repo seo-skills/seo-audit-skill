@@ -192,6 +192,11 @@ export interface ImageInfo {
   height?: string;
   /** Whether image is lazy loaded */
   isLazyLoaded: boolean;
+  /**
+   * The largest file common screens load instead of `src`, when its `srcset`
+   * or `<picture>` leaves `src` to browsers that read neither
+   */
+  loaded?: string;
 }
 
 /**

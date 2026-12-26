@@ -18,7 +18,8 @@ import type {
   RedirectChainEntry,
 } from '../types.js';
 import { netFetch, readBodyCapped, MAX_PAGE_BYTES } from '../net/fetch.js';
-import { imageSource } from './image-source.js';
+import { imageAttribute, imageSource } from './image-source.js';
+import { loadedInstead } from './image-candidates.js';
 import { stripUserinfo } from './url-filter.js';
 import { decodeHtml, type PageEncoding } from '../net/decode.js';
 import { replayedResponseTime, replayScope } from '../net/replay.js';
@@ -649,16 +650,20 @@ export function extractImages($: CheerioAPI, baseUrl: string): ImageInfo[] {
       // Keep original if resolution fails
     }
 
-    const alt = $el.attr('alt');
+    const alt = imageAttribute(element, source, 'alt');
+    // The two sizes come from one tag: a placeholder's 1x1 beside the copy's width would describe neither
+    const sized = 'width' in source.tag.attribs || 'height' in source.tag.attribs ? source.tag : element;
+    const loaded = loadedInstead(source, baseUrl);
     const loading = $el.attr('loading')?.trim().toLowerCase();
 
     images.push({
       src: resolvedSrc,
       alt: alt ?? '',
       hasAlt: alt !== undefined,
-      width: $el.attr('width'),
-      height: $el.attr('height'),
+      width: sized.attribs['width'],
+      height: sized.attribs['height'],
       isLazyLoaded: loading === 'lazy' || source.lazy || $el.attr('data-src') !== undefined,
+      ...(loaded !== null && { loaded }),
     });
   });
 

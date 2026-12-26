@@ -382,7 +382,8 @@ frosted panels.
 
 0 for tables, rows, bands and the strip; 4px for controls; 6px is the cap, for
 menus, dialogs and popovers. No pills, including the grade word, which is plain
-text. The emblem keeps its own squircle and is never redrawn.
+text. The emblem keeps its own squircle and is never redrawn. An item with an
+accent line on its left has square left corners: the line is straight, end to end.
 
 **Status shapes** (10px SVG, colour only on the shape, always beside its word):
 fails ■ filled square · warning ◧ half-filled square · passes □ open square ·

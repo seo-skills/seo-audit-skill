@@ -76,8 +76,8 @@
 .src-cell.is-after { background: var(--color-diff-added); }
 .src-cell:is(.is-before, .is-after) :is(.src-place, .src-muted, .src-kind, .src-bullet, .src-noise, .src-comment) { color: var(--color-text-secondary); }
 .src-cell.is-none { background: repeating-linear-gradient(135deg, var(--color-diff-hatch) 0 2px, transparent 2px 8px); }
-/* The change the reader is at */
-.src-row.is-now > .src-cell { box-shadow: inset 3px 0 var(--color-text); }
+/* The change the reader is at: the shared line of globals.css, a little wider */
+.src-row.is-now > .src-cell { --accent-line: 3px; }
 .src-word { border-radius: 2px; text-decoration: none; }
 del.src-word { background: var(--color-diff-removed-word); box-shadow: inset 0 -1px var(--color-diff-removed-mark); }
 ins.src-word { background: var(--color-diff-added-word); box-shadow: inset 0 -1px var(--color-diff-added-mark); }

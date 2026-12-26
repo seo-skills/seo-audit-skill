@@ -8,7 +8,7 @@ import { didYouMeanKey, refuseKey, UPDATE_KEY } from '../config/known-keys.js';
 import { classifyError, writeFailure } from '../errors.js';
 import { configFileWarnings, registryValidationContext } from './run-config.js';
 import { emitCommandError } from './machine-error.js';
-import type { LoadedConfig } from '../config/loader.js';
+import { readSettingsFile, type LoadedConfig } from '../config/loader.js';
 
 export interface ConfigOptions {
   global: boolean;
@@ -18,6 +18,8 @@ export interface ConfigOptions {
   config?: string;
   /** `validate` only: print the result as JSON on stdout */
   json?: boolean;
+  /** Setting a value: replace a settings file that cannot be read, keeping it as a .bak */
+  force?: boolean;
 }
 
 function getNestedValue(obj: Record<string, unknown>, path: string): unknown {
@@ -49,7 +51,15 @@ function setNestedValue(obj: Record<string, unknown>, path: string, value: unkno
   current[parts[parts.length - 1]] = value;
 }
 
-/** The merged config, with the keys nothing reads named on stderr */
+/** Move a file aside as `<file>.bak`, or the first free `.bak2`, `.bak3`: an earlier backup is somebody's too */
+function keepBackup(file: string): string {
+  let backup = `${file}.bak`;
+  for (let i = 2; fs.existsSync(backup); i++) backup = `${file}.bak${i}`;
+  fs.renameSync(file, backup);
+  return backup;
+}
+
+/** The merged config, with the keys nothing reads and damaged settings files named on stderr */
 function loadAndWarn(baseDir: string): LoadedConfig {
   const loaded = loadConfig(baseDir);
   for (const warning of configFileWarnings(loaded)) console.error(chalk.yellow(`Config warning: ${warning}`));
@@ -313,13 +323,26 @@ export async function runConfig(key: string | undefined, value: string | undefin
       : getProjectSettingsPath(baseDir);
 
     // Load existing settings
-    let settings: Record<string, unknown> = {};
-    try {
-      if (fs.existsSync(settingsPath)) {
-        settings = JSON.parse(fs.readFileSync(settingsPath, 'utf-8'));
+    const existing = readSettingsFile(settingsPath);
+    const settings = existing.settings as Record<string, unknown>;
+    let backup: string | null = null;
+    if (existing.problem) {
+      // Writing now would replace whatever the file holds with this one key
+      if (!options.force) {
+        emitCommandError({
+          json: options.json === true,
+          code: 'config-syntax',
+          message: `${settingsPath} ${existing.problem}.`,
+          hint: 'Nothing was written. Fix the file or delete it, or add --force to start a new one and keep this one as a .bak.',
+          exitCode: 2,
+        });
+        return;
       }
-    } catch {
-      // Start fresh
+      try {
+        backup = keepBackup(settingsPath);
+      } catch (error) {
+        throw writeFailure(settingsPath, error);
+      }
     }
 
     // Set the value
@@ -332,6 +355,7 @@ export async function runConfig(key: string | undefined, value: string | undefin
       throw writeFailure(settingsPath, error);
     }
 
+    if (backup) console.error(chalk.yellow(`The damaged file is kept as ${backup}`));
     const scope = options.global ? 'global' : 'local';
     console.log(chalk.green(`Set ${key} = ${JSON.stringify(parsedValue)} (${scope})`));
   }

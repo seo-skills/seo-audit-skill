@@ -1184,6 +1184,11 @@ and so did the page snapshot and the duplicate checks.
 
 ### Fixed
 
+- **A damaged settings file is not written over.** `seomator config <key> <value>`
+  read a `settings.json` it could not parse as empty and replaced it, losing every
+  setting in it. It now exits 2 (`config-syntax`), names the file and says how to
+  fix it; `--force` starts a new file and keeps the old one as `settings.json.bak`.
+  Commands that read configuration warn that the file is not used.
 - **The run form offers the sitemap check, and the desktop app exports a run that
   was not saved.** "Check the URLs in the sitemap" was only a flag
   (`--no-check-sitemap-urls`) and a configuration key; the form of the dashboard

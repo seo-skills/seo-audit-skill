@@ -28,8 +28,6 @@ in their text.
   such as `10.0.0.0/8` matches nothing, and the desktop app's browser window has
   no answer for a proxy that asks for a password. `ALL_PROXY` is not read, and
   the certificate is not read through a SOCKS proxy.
-- **P3: A damaged `.seomator/settings.json` is ignored without a word**, and the
-  next `seomator config <key> <value>` overwrites it (run).
 - **P3: Node.js 20 compiles the SQLite module.** `better-sqlite3` has no
   prebuilt binary for it, so an install needs Python and a C++ compiler. Raising
   `engines` to 22 would end that and drop Node.js 20 users.

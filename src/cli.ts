@@ -371,6 +371,7 @@ program
   .option('--list', 'Show all config values', false)
   .option('--config <path>', 'With validate: check this file instead of searching for seomator.toml')
   .option('--json', 'With validate: print the result as JSON', false)
+  .option('--force', 'When setting a value: replace a settings file that is damaged, and keep it as a .bak', false)
   .action(runConfig);
 
 // Database management command

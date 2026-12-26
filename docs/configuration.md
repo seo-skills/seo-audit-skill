@@ -31,6 +31,9 @@ source overrides an earlier one.
 - Tables merge key by key. Any other value, a list included, replaces the
   earlier one whole: an `exclude` list in local settings replaces the list in
   `seomator.toml`.
+- A settings file that is not valid JSON is not used, and every command that
+  reads configuration says so in a warning that names the file. An empty file
+  counts as no settings.
 - `.seomator/settings.json` and `[output] path` are relative to the current
   directory, not to the directory that holds `seomator.toml`.
 - `seomator config validate`, `audit`, `analyze` and `mcp` check types and
@@ -756,7 +759,8 @@ Options:
 | `seomator config path` | Prints the global directory, the global settings file, the `seomator.toml` the search finds, and the local settings file, each with whether it exists. Parses nothing. | 0 |
 | `seomator config validate [--config <path>] [--json]` | Runs the checks `audit` and `analyze` run before they start, rule ids in `[rules.override]` included, then prints errors and warnings to stderr. `--config` checks that file instead of searching for `seomator.toml`. `--json` prints `{ valid, configPath, errors, warnings }` to stdout. | 0 with no errors (warnings allowed), 2 with errors |
 | `seomator config <key>` | Prints one merged value as JSON. `<key>` is a dotted path such as `crawler.max_pages`. | 0, or 1 with `Key not found: <key>` and the nearest key |
-| `seomator config <key> <value>` | Writes the value to `.seomator/settings.json` in the current directory, or with `--global` to `$SEOMATOR_HOME/settings.json`. Never edits `seomator.toml`. | 0, or 2 when the key does not exist or the file cannot be written; nothing is written then |
+| `seomator config <key> <value>` | Writes the value to `.seomator/settings.json` in the current directory, or with `--global` to `$SEOMATOR_HOME/settings.json`. Never edits `seomator.toml`. | 0, or 2 when the key does not exist, the file cannot be written, or the file is there but is not valid JSON (error code `config-syntax`); nothing is written then |
+| `seomator config <key> <value> --force` | Writes even when the settings file is not valid JSON: the damaged file is kept beside it as `settings.json.bak` (`.bak2` and so on when that exists) and a new one is started. | As above |
 
 - `<value>` is parsed as JSON when it parses: `50` is a number, `true` a
   boolean, `'["cwv-*"]'` a list. Anything else is stored as a string. The key

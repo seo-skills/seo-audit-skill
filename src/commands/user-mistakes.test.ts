@@ -27,7 +27,12 @@ afterAll(() => {
 });
 
 /** Run `seomator <args>` in `cwd`; the program's own exit is a code, not the end of the test */
-async function run(cwd: string, ...args: string[]): Promise<{ code: number; out: string; err: string }> {
+const run = (cwd: string, ...args: string[]) => launch(cwd, args, () => false);
+
+/** The same for a command that works: it is done once it has printed its answer */
+const works = (cwd: string, ...args: string[]) => launch(cwd, args, (out) => out.length > 0);
+
+async function launch(cwd: string, args: string[], done: (out: string[]) => boolean): Promise<{ code: number; out: string; err: string }> {
   const out: string[] = [];
   const err: string[] = [];
   let code: number | undefined;
@@ -42,8 +47,8 @@ async function run(cwd: string, ...args: string[]): Promise<{ code: number; out:
   process.argv = ['node', 'seomator', ...args];
   vi.resetModules();
   await import('../cli.js');
-  await vi.waitFor(() => expect(code ?? process.exitCode).toBeDefined(), { timeout: 10_000 });
-  return { code: code ?? Number(process.exitCode), out: out.join('\n'), err: err.join('\n') };
+  await vi.waitFor(() => expect(done(out) || (code ?? process.exitCode) !== undefined).toBe(true), { timeout: 10_000 });
+  return { code: code ?? Number(process.exitCode ?? 0), out: out.join('\n'), err: err.join('\n') };
 }
 
 const folder = (name: string, toml?: string): string => {
@@ -153,5 +158,47 @@ describe('files and folders that cannot be used', { timeout: 60_000 }, () => {
     expect(() => writeReport(target, 'x', 'Report')).toThrow(
       expect.objectContaining({ code: 'write-failed', message: expect.stringContaining(`Could not write ${target}`) })
     );
+  });
+});
+
+describe('a damaged settings file', { timeout: 60_000 }, () => {
+  const broken = '{ "crawler": { "max_pages": 50, } ';
+  const damaged = (name: string): { dir: string; file: string } => {
+    const dir = folder(name);
+    const file = path.join(dir, '.seomator', 'settings.json');
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, broken);
+    return { dir, file };
+  };
+
+  it('is not written over: config names it, says what to do and exits 2', async () => {
+    const { dir, file } = damaged('settings-refused');
+    const { code, err } = await run(dir, 'config', 'crawler.max_pages', '20');
+    expect(code).toBe(2);
+    expect(err).toContain(`${file} is not valid JSON`);
+    expect(err).toContain('--force');
+    expect(fs.readFileSync(file, 'utf8')).toBe(broken);
+  });
+
+  it('is kept as a .bak when forced, beside an earlier one', async () => {
+    const { dir, file } = damaged('settings-forced');
+    fs.writeFileSync(`${file}.bak`, 'an earlier one');
+    const { code, err } = await works(dir, 'config', 'crawler.max_pages', '20', '--force');
+    expect(code).toBe(0);
+    expect(err).toContain(`${file}.bak2`);
+    expect(JSON.parse(fs.readFileSync(file, 'utf8'))).toEqual({ crawler: { max_pages: 20 } });
+    expect(fs.readFileSync(`${file}.bak2`, 'utf8')).toBe(broken);
+    expect(fs.readFileSync(`${file}.bak`, 'utf8')).toBe('an earlier one');
+  });
+
+  it('is named by every command that reads the config', async () => {
+    const { dir, file } = damaged('settings-named');
+    expect((await works(dir, 'config', 'crawler.max_pages')).err).toContain(`${file}: is not valid JSON`);
+  });
+
+  it('that is empty has nothing to lose', async () => {
+    const { dir, file } = damaged('settings-empty');
+    fs.writeFileSync(file, '\n');
+    expect((await works(dir, 'config', 'crawler.max_pages', '20')).code).toBe(0);
   });
 });

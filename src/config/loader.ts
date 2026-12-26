@@ -104,18 +104,27 @@ export function parseConfigFile(filePath: string): PartialSeomatorConfig {
 }
 
 /**
- * Load JSON settings file
+ * Read a JSON settings file. One that is missing or empty has no settings; one
+ * that cannot be read as settings says why in `problem`, so that nobody takes
+ * it for an empty one and writes over it.
  */
-function loadJsonSettings(filePath: string): PartialSeomatorConfig {
-  if (!fs.existsSync(filePath)) {
-    return {};
-  }
-
+export function readSettingsFile(filePath: string): { settings: PartialSeomatorConfig; problem?: string } {
+  let content: string;
   try {
-    const content = fs.readFileSync(filePath, 'utf-8');
-    return JSON.parse(content);
-  } catch {
-    return {};
+    content = fs.readFileSync(filePath, 'utf-8');
+  } catch (error) {
+    if (['ENOENT', 'ENOTDIR'].includes((error as NodeJS.ErrnoException).code ?? '')) return { settings: {} };
+    return { settings: {}, problem: `cannot be read (${error instanceof Error ? error.message : String(error)})` };
+  }
+  if (content.trim() === '') return { settings: {} };
+  try {
+    const settings: unknown = JSON.parse(content);
+    if (typeof settings === 'object' && settings !== null && !Array.isArray(settings)) return { settings };
+    return { settings: {}, problem: 'does not hold a JSON object' };
+  } catch (error) {
+    // The parser quotes the file in its message, which can be all of it
+    const why = (error instanceof Error ? error.message : String(error)).split('\n')[0]!.slice(0, 160);
+    return { settings: {}, problem: `is not valid JSON (${why})` };
   }
 }
 
@@ -128,7 +137,7 @@ function unknownKeyWarnings(config: PartialSeomatorConfig, filePath: string): Va
 export interface LoadedConfig {
   config: SeomatorConfig;
   configPath: string | null;
-  /** Keys the files set that nothing reads. The run goes on; it says so once. */
+  /** Keys the files set that nothing reads, and settings files that are damaged. The run goes on; it says so once. */
   warnings: ValidationError[];
 }
 
@@ -153,8 +162,14 @@ export function loadConfig(
     config = mergeConfigs(config, settings);
   };
 
+  const mergeSettings = (file: string) => {
+    const { settings, problem } = readSettingsFile(file);
+    if (problem) warnings.push({ path: file, message: `${problem}, so none of its settings are used. Fix it, or delete it to start over` });
+    merge(file, settings);
+  };
+
   // Merge global settings
-  merge(getGlobalSettingsPath(), loadJsonSettings(getGlobalSettingsPath()));
+  mergeSettings(getGlobalSettingsPath());
 
   // `--config <path>` names a file instead of searching for one. A path that
   // does not exist is an error rather than a silent fall back to the search:
@@ -166,7 +181,7 @@ export function loadConfig(
       throw new AuditError('config', `Config file not found: ${explicitConfigPath}`);
     }
     merge(resolved, parseConfigFile(resolved));
-    merge(getProjectSettingsPath(startDir), loadJsonSettings(getProjectSettingsPath(startDir)));
+    mergeSettings(getProjectSettingsPath(startDir));
     config = mergeConfigs(config, cliOverrides);
     return { config, configPath: resolved, warnings };
   }
@@ -178,7 +193,7 @@ export function loadConfig(
   }
 
   // Merge local project settings
-  merge(getProjectSettingsPath(startDir), loadJsonSettings(getProjectSettingsPath(startDir)));
+  mergeSettings(getProjectSettingsPath(startDir));
 
   // Merge CLI overrides
   config = mergeConfigs(config, cliOverrides);

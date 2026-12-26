@@ -53,7 +53,9 @@ function Point({ to, label, children }: { to: string | null; label: string; chil
   );
 }
 
-export function TrendChart({ points, height = 180 }: TrendChartProps) {
+export function TrendChart({ points: all, height = 180 }: TrendChartProps) {
+  // An audit that ended before its first page has a zero, and no score
+  const points = all.filter(({ pagesAudited }) => pagesAudited !== 0);
   const linked = useInRouterContext();
 
   // The chart draws in the pixels it is shown at. A fixed 600-wide space
@@ -81,7 +83,7 @@ export function TrendChart({ points, height = 180 }: TrendChartProps) {
     return (
       <p className="text-sm py-6 text-center" style={{ color: 'var(--color-text-muted)' }}>
         {points.length === 0
-          ? 'No audits of this site yet.'
+          ? all.length > 0 ? 'No audit of this site has a score yet.' : 'No audits of this site yet.'
           : `${remaining} more ${remaining === 1 ? 'audit' : 'audits'} of this site and the trend will mean something.`}
       </p>
     );

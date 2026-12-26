@@ -3,6 +3,7 @@
  * issues by folder, its duplicate groups and each issue over the site's audits.
  */
 
+import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { pagesHref } from '../../lib/page-links.js';
 import { duplicatesHref, foldersHref, historyHref } from '../../lib/site-view-links.js';
@@ -18,7 +19,7 @@ const VIEWS: ReadonlyArray<{ view: AuditView; label: string; to: (auditId: strin
   { view: 'history', label: 'Issue history', to: (id) => historyHref(id) },
 ];
 
-export function AuditNav({ auditId, current, crawl = true }: { auditId: string; current: AuditView; /** The audit read more than one page */ crawl?: boolean }) {
+export function AuditNav({ auditId, current, crawl = true }: { auditId: string; /** Null on a screen that is none of them, like the comparison of two audits */ current: AuditView | null; /** The audit read more than one page */ crawl?: boolean }) {
   return (
     <nav className="segmented flex-wrap" aria-label="Views of this audit">
       {VIEWS.filter((one) => crawl || !one.crawl || one.view === current).map(({ view, label, to }) => (
@@ -27,5 +28,18 @@ export function AuditNav({ auditId, current, crawl = true }: { auditId: string; 
         </Link>
       ))}
     </nav>
+  );
+}
+
+/** The bar on top of every screen about an audit: the way up to the site's audits, the audit's views, and what can be done here */
+export function AuditBar({ domain, children, ...nav }: { /** Undefined while it is read */ domain: string | undefined; children?: ReactNode } & Parameters<typeof AuditNav>[0]) {
+  return (
+    <div className="flex flex-wrap items-center gap-2 py-4">
+      <Link to={domain ? `/?domain=${encodeURIComponent(domain)}` : '/'} className="text-[13px] text-[var(--color-text-muted)] hover:text-[var(--color-text)] mr-auto">
+        ← {domain && `${domain} `}history
+      </Link>
+      <AuditNav {...nav} />
+      {children}
+    </div>
   );
 }

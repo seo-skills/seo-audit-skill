@@ -6,6 +6,7 @@ import { useAsync } from '../../lib/hooks.js';
 import { formatDate } from '../../lib/format.js';
 import { Menu } from '../Menu.js';
 import type { AuditSummaryDto } from '../../../electron/shared/ipc-types.js';
+import { nothingAudited } from '../NothingAudited.js';
 import { count } from './words.js';
 
 export function AuditPickers({ current, previous }: { current: AuditSummaryDto; previous: AuditSummaryDto }) {
@@ -30,7 +31,7 @@ export function AuditPickers({ current, previous }: { current: AuditSummaryDto; 
       items={(audits.data ?? [chosen]).filter((audit) => audit.status !== 'running').map((audit) => ({
         id: audit.auditId,
         label: formatDate(audit.startedAt),
-        hint: `${audit.overallScore ?? 'no score'} · ${count(audit.pagesAudited)} ${audit.pagesAudited === 1 ? 'page' : 'pages'}${audit.status === 'interrupted' ? ' · interrupted' : ''}`,
+        hint: `${nothingAudited(audit) ? '' : `${audit.overallScore} · `}${count(audit.pagesAudited)} ${audit.pagesAudited === 1 ? 'page' : 'pages'}${audit.status === 'interrupted' ? ' · interrupted' : ''}`,
         checked: audit.auditId === chosen.auditId,
         disabled: audit.auditId === other.auditId,
         onSelect: () => pick(audit.auditId),

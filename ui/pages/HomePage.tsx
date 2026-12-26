@@ -17,6 +17,7 @@ import { useAuditStore } from '../stores/audit-store.js';
 import { Menu } from '../components/Menu.js';
 import { TrendChart } from '../components/TrendChart.js';
 import { AuditList } from '../components/AuditList.js';
+import { nothingAudited } from '../components/NothingAudited.js';
 import { PageError } from '../components/PageError.js';
 import type { DomainSummary } from '../../electron/shared/ipc-types.js';
 import emptyArtLight from '../assets/audit-history-empty-light.webp';
@@ -186,6 +187,7 @@ export function HomePage() {
 export function siteMenuHint(
   site: Pick<DomainSummary, 'latest' | 'scoreDelta' | 'scoringModelChanged'>
 ): string {
+  if (nothingAudited(site.latest)) return 'no pages audited';
   const score = String(site.latest.overallScore);
   if (site.scoringModelChanged) return `${score} · scoring model changed`;
   if (!site.scoreDelta) return score;

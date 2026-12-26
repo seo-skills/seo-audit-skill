@@ -28,6 +28,7 @@ import { CategorySection } from '../components/CategorySection.js';
 import { FilterTabs } from '../components/FilterTabs.js';
 import { SearchField } from '../components/SearchField.js';
 import { ConfirmDelete } from '../components/ConfirmDelete.js';
+import { NothingAudited, nothingAudited } from '../components/NothingAudited.js';
 import { RunningAudit } from '../components/RunningAudit.js';
 import { formatDate } from '../lib/format.js';
 import { SiteSection } from '../components/SiteSection.js';
@@ -36,7 +37,7 @@ import { ScorePanel } from '../components/ScorePanel.js';
 import { FixQueue } from '../components/FixQueue.js';
 import { PointsStrip } from '../components/PointsStrip.js';
 import { MeasurementGaps, NumbersNote } from '../components/ReportNotes.js';
-import { AuditNav } from '../components/site-views/AuditNav.js';
+import { AuditBar } from '../components/site-views/AuditNav.js';
 import { IssueTrends, useIssueHistory } from '../components/site-views/IssueTrends.js';
 import { Menu } from '../components/Menu.js';
 import { Status } from '../components/Status.js';
@@ -231,7 +232,7 @@ export function AuditDetailPage() {
           title: 'Could not load this audit',
           message: `The audit is still stored; reading it failed (${detail.error}). Retrying often works. If it does not, another process may be holding the database.`,
         })}
-        onRetry={detail.reload}
+        onRetry={failure === 'not-found' ? undefined : detail.reload}
       />
     );
   }
@@ -275,6 +276,44 @@ export function AuditDetailPage() {
       <RunningAudit audit={audit} more={more}>
         {alerts}
       </RunningAudit>
+    );
+  }
+
+  const exports = (
+    <Menu
+      label="Export"
+      button={
+        <>
+          {busyFormat ? 'Preparing…' : 'Export'}
+          <svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true">
+            <path d="M2 4l3 3 3-3" fill="none" stroke="currentColor" strokeWidth="1.4" />
+          </svg>
+        </>
+      }
+      items={EXPORT_FORMATS.map(({ format, label, hint: ext }) => ({
+        label,
+        hint: ext,
+        disabled: busyFormat !== null,
+        onSelect: () => void handleExport(format),
+      }))}
+    />
+  );
+  const resume = detail.data.resume && (
+    <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 text-[13px]">
+      <button type="button" onClick={() => void handleResume()} disabled={busy} className="btn">
+        {busy ? 'Starting…' : 'Resume'}
+      </button>
+      <span className="min-w-0 text-[var(--color-text-secondary)] [overflow-wrap:anywhere]">
+        Goes on from the {detail.data.resume.pages.toLocaleString()} {detail.data.resume.pages === 1 ? 'page' : 'pages'} already
+        fetched, with the settings it started with. In a terminal: <code className="figure text-xs">{detail.data.resume.command}</code>
+      </span>
+    </div>
+  );
+  if (nothingAudited(audit)) {
+    return (
+      <NothingAudited detail={detail.data} resume={resume} actions={<>{exports}{more}</>}>
+        {alerts}
+      </NothingAudited>
     );
   }
 
@@ -338,14 +377,7 @@ export function AuditDetailPage() {
   return (
     <IssueTrends auditId={audit.auditId} crawl={crawl} history={history.data}>
     <div className="max-w-[var(--content-max-width)] mx-auto px-4 md:px-6">
-      <div className="flex flex-wrap items-center gap-2 py-4">
-        <Link
-          to={`/?domain=${encodeURIComponent(audit.domain)}`}
-          className="text-[13px] text-[var(--color-text-muted)] hover:text-[var(--color-text)] mr-auto"
-        >
-          ← {audit.domain} history
-        </Link>
-        <AuditNav auditId={audit.auditId} current="report" crawl={crawl} />
+      <AuditBar auditId={audit.auditId} domain={audit.domain} current="report" crawl={crawl}>
         {comparison.data === null && !comparison.loading && !comparison.error ? (
           <span className="px-3 text-[13px] text-[var(--color-text-muted)]">First audit of this site</span>
         ) : (
@@ -353,28 +385,12 @@ export function AuditDetailPage() {
             Compare with previous
           </Link>
         )}
-        <Menu
-          label="Export"
-          button={
-            <>
-              {busyFormat ? 'Preparing…' : 'Export'}
-              <svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true">
-                <path d="M2 4l3 3 3-3" fill="none" stroke="currentColor" strokeWidth="1.4" />
-              </svg>
-            </>
-          }
-          items={EXPORT_FORMATS.map(({ format, label, hint: ext }) => ({
-            label,
-            hint: ext,
-            disabled: busyFormat !== null,
-            onSelect: () => void handleExport(format),
-          }))}
-        />
+        {exports}
         {more}
         <Link to={rerunHref(audit.startUrl, measured)} className="btn btn-primary">
           Run again
         </Link>
-      </div>
+      </AuditBar>
 
       {alerts}
 
@@ -394,17 +410,7 @@ export function AuditDetailPage() {
             <span className="text-[var(--color-text-secondary)]">{result.warnings?.[0]}</span>
           </p>
         )}
-        {detail.data.resume && (
-          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 text-[13px]">
-            <button type="button" onClick={() => void handleResume()} disabled={busy} className="btn">
-              {busy ? 'Starting…' : 'Resume'}
-            </button>
-            <span className="min-w-0 text-[var(--color-text-secondary)] [overflow-wrap:anywhere]">
-              Goes on from the {detail.data.resume.pages.toLocaleString()} {detail.data.resume.pages === 1 ? 'page' : 'pages'} already
-              fetched, with the settings it started with. In a terminal: <code className="figure text-xs">{detail.data.resume.command}</code>
-            </span>
-          </div>
-        )}
+        {resume}
       </header>
 
       <ScorePanel
@@ -414,7 +420,7 @@ export function AuditDetailPage() {
         scored={scoredRules}
         notMeasured={notMeasuredRules}
         advisory={advisory}
-        comparison={comparison.data ?? null}
+        comparison={comparison.data && !nothingAudited(comparison.data.previous) ? comparison.data : null}
         completion={runSummary(result, audit.status)}
         coverageBelow={coverage !== null}
         onReveal={reveal}

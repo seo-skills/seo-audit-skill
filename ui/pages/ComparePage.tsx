@@ -12,10 +12,11 @@ import { getReads } from '../lib/api-client.js';
 import { useAsync, type AsyncState } from '../lib/hooks.js';
 import { STAY, jumpTo } from '../lib/navigation.js';
 import { rerunHref } from '../lib/audit-state.js';
-import { BackLink } from '../components/BackLink.js';
+import { AuditBar } from '../components/site-views/AuditNav.js';
+import { nothingAudited } from '../components/NothingAudited.js';
 import { PageError, readFailure } from '../components/PageError.js';
 import { ScoringModelNote } from '../components/ScoringModelNote.js';
-import { getScoreColor } from '../lib/format.js';
+import { formatDate, getScoreColor } from '../lib/format.js';
 import { Status } from '../components/Status.js';
 import { AuditPickers } from '../components/compare/AuditPickers.js';
 import { CHANGED_PAGES, ChangedPages } from '../components/compare/ChangedPages.js';
@@ -23,7 +24,7 @@ import { IssueChanges } from '../components/compare/IssueChanges.js';
 import { PanelHost } from '../components/page-panel/PagePanel.js';
 import { SiteFiles } from '../components/compare/SiteFiles.js';
 import { Section, count } from '../components/compare/words.js';
-import type { CrawlChanges, RuleChange, StoredComparison } from '../../electron/shared/ipc-types.js';
+import type { AuditSummaryDto, CrawlChanges, RuleChange, StoredComparison } from '../../electron/shared/ipc-types.js';
 
 export function ComparePage() {
   const { id = '', against } = useParams();
@@ -97,34 +98,33 @@ export function ComparisonView({
   const runDifferences = comparison.data.runDifferences.filter((difference) => !scoringModelChanged || difference.option !== 'scoring model');
   const moved = categoryDeltas.filter((delta) => delta.delta !== 0);
   const fixed = rules.improved.filter((change) => change.fixed !== false);
+  const empty = [previous, current].find(nothingAudited);
   const unseen = rules.improved.filter((change) => change.fixed === false);
 
   return (
-    <div className="max-w-[var(--content-max-width)] mx-auto px-4 md:px-6 py-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <nav className="mr-auto text-[13px] text-[var(--color-text-muted)]">
-          <BackLink to={`/audits/${current.auditId}`}>the audit</BackLink>
-        </nav>
+    <div className="max-w-[var(--content-max-width)] mx-auto px-4 md:px-6 pb-10">
+      <AuditBar auditId={current.auditId} domain={current.domain} current={null} crawl={current.pagesAudited > 1}>
         <RunAgain auditId={current.auditId} startUrl={current.startUrl} />
-      </div>
+      </AuditBar>
 
-      <header className="mt-4">
-        <h1 data-title={`Compare ${current.domain}`} className="text-xl leading-7 font-semibold">{current.domain}</h1>
+      <header className="pt-1">
+        <h1 data-title={`Compare ${current.domain}`} className="text-xl leading-7 font-semibold">Compare two audits of {current.domain}</h1>
         <div className="mt-3">
           <AuditPickers current={current} previous={previous} />
         </div>
         <div className="flex items-baseline gap-3 mt-4 figure">
-          <span className="text-3xl font-medium" style={{ color: getScoreColor(previous.overallScore) }}>
-            {previous.overallScore ?? '–'}
-          </span>
+          <Score audit={previous} />
           <span className="text-[var(--color-text-muted)]">→</span>
-          <span className="text-3xl font-medium" style={{ color: getScoreColor(current.overallScore) }}>
-            {current.overallScore ?? '–'}
-          </span>
+          <Score audit={current} />
           {/* Across a change of scoring model the deltas are partly the model's,
               so they lose the colour that reads as better or worse */}
-          {scoreDelta !== null && <Delta value={scoreDelta} muted={scoringModelChanged || !comparable} />}
+          {!empty && <Delta value={scoreDelta} muted={scoringModelChanged || !comparable} />}
         </div>
+        {empty && (
+          <p className="mt-2 text-[13px] text-[var(--color-text-secondary)] max-w-[70ch]">
+            The audit of {formatDate(empty.startedAt)} ended before its first page, so it has no score, and there is nothing to compare it with. Choose another above.
+          </p>
+        )}
 
         <ScoringModelNote comparison={comparison.data} />
 
@@ -341,6 +341,15 @@ function NothingToCompare({ auditId }: { auditId?: string }) {
 
 /** A setting that is on or off, in the run form's words rather than JavaScript's */
 const settingValue = (value: string): string => (value === 'true' ? 'on' : value === 'false' ? 'off' : value);
+
+const Score = ({ audit }: { audit: AuditSummaryDto }) =>
+  nothingAudited(audit) ? (
+    <span className="text-3xl font-medium text-[var(--color-text-muted)]" aria-label="no score">–</span>
+  ) : (
+    <span className="text-3xl font-medium" style={{ color: getScoreColor(audit.overallScore) }}>
+      {audit.overallScore}
+    </span>
+  );
 
 /** A score change; `muted` drops the better/worse colour when the change is not the site's alone */
 export function Delta({ value, muted = false }: { value: number; muted?: boolean }) {

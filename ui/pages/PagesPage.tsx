@@ -4,27 +4,25 @@
  * shared, reloaded and come back to.
  */
 
-import { AuditNav } from '../components/site-views/AuditNav.js';
-import { useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { AuditBar } from '../components/site-views/AuditNav.js';
+import { useParams } from 'react-router-dom';
 import { getReads } from '../lib/api-client.js';
 import { useAsync } from '../lib/hooks.js';
 import { useAddress } from '../lib/useAddress.js';
 import { formatDate } from '../lib/format.js';
 import { PER_PAGE, filterWords, pageListState } from '../lib/page-list.js';
 import { PAGE_VIEWS } from '../../src/storage/audits-db/page-explorer-model.js';
-import { Menu } from '../components/Menu.js';
-import { PageError } from '../components/PageError.js';
+import { PageError, readFailure } from '../components/PageError.js';
 import { Pager } from '../components/Pager.js';
 import { PanelHost } from '../components/page-panel/PagePanel.js';
 import { usePanel, usePanelList } from '../components/page-panel/usePanel.js';
 import { SearchField } from '../components/SearchField.js';
 import { count } from '../components/compare/words.js';
-import { Caret } from '../components/Caret.js';
+import { ExportCsv } from '../components/ExportCsv.js';
 import { ColumnChooser } from '../components/pages/ColumnChooser.js';
 import { FilterBuilder } from '../components/pages/FilterBuilder.js';
 import { PageTable } from '../components/pages/PageTable.js';
-import type { CsvDelimiterName, PagesOverviewDto } from '../../electron/shared/ipc-types.js';
+import type { PagesOverviewDto } from '../../electron/shared/ipc-types.js';
 
 const HOST_FILTER = 'host=';
 const LIST = 'page-list';
@@ -34,10 +32,16 @@ export function PagesPage() {
   const { id = '' } = useParams();
   const overview = useAsync(() => getReads().getPagesOverview(id), [id]);
 
-  if (overview.serverGone) return <PageError kind="server-gone" onRetry={overview.reload} />;
-  if (overview.stale) return <PageError kind="stale-session" />;
-  if (overview.error) return <PageError kind="read-failed" title="The pages could not be read" message={overview.error} onRetry={overview.reload} />;
-  if (!overview.data && !overview.loading) return <PageError kind="not-found" />;
+  const failure = readFailure(overview) ?? (!overview.data && !overview.loading ? 'not-found' : null);
+  if (failure) {
+    return (
+      <PageError
+        kind={failure}
+        {...(failure === 'read-failed' && { title: 'The pages could not be read', message: overview.error! })}
+        onRetry={failure === 'not-found' ? undefined : overview.reload}
+      />
+    );
+  }
   // The panel reads its page by itself, so a page opened from a link does not wait for the list
   return (
     <PanelHost auditId={id} back="Pages">
@@ -52,20 +56,11 @@ function PagesScreen({ auditId, overview }: { auditId: string; overview: PagesOv
   }
   const { audit, stored, notice, total } = overview;
   return (
-    <div className="px-4 md:px-6 py-4">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <nav className="text-[13px] text-[var(--color-text-muted)]" aria-label="Up">
-          <Link to={`/audits/${auditId}`} className="hover:text-[var(--color-text)]">
-            ← the audit
-          </Link>
-        </nav>
-        <div className="ml-auto">
-          <AuditNav auditId={auditId} current="pages" />
-        </div>
-      </div>
-      <h1 className="mt-4 text-xl leading-7 font-semibold">Pages of {audit.domain}</h1>
-      <p className="mt-1 figure text-xs text-[var(--color-text-muted)]">
-        {formatDate(audit.startedAt)}
+    <div className="px-4 md:px-6 pb-10">
+      <AuditBar auditId={auditId} domain={audit.domain} current="pages" crawl={audit.pagesAudited !== 1} />
+      <h1 data-title={`Pages · ${audit.domain}`} className="pt-1 text-xl leading-7 font-semibold">Pages</h1>
+      <p className="mt-1 figure text-xs text-[var(--color-text-muted)] [overflow-wrap:anywhere]">
+        {audit.domain} · {formatDate(audit.startedAt)}
         {stored && ` · ${count(total)} ${total === 1 ? 'URL' : 'URLs'}`}
       </p>
       {notice && <p className="mt-4 text-[13px] text-[var(--color-text-secondary)] max-w-[80ch]">{notice}</p>}
@@ -78,7 +73,6 @@ function PageList({ auditId, overview }: { auditId: string; overview: PagesOverv
   const [params, setParams] = useAddress();
   const { query, view, ownColumns, sort, problem } = pageListState(params);
   const listed = useAsync(async () => (problem ? null : getReads().listPages(auditId, query)), [auditId, JSON.stringify(query), problem]);
-  const [exported, setExported] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
   /** Any change but a move through the list starts it over */
   const set = (next: Parameters<typeof setParams>[0]) => setParams({ from: null, ...next });
 
@@ -102,16 +96,6 @@ function PageList({ auditId, overview }: { auditId: string; overview: PagesOverv
         }
   );
   const narrowed = view.id !== 'all' || query.filters.length > 0 || Boolean(query.search);
-
-  const save = async (delimiter: CsvDelimiterName) => {
-    setExported({ busy: true, error: null });
-    try {
-      await getReads().exportPages(auditId, whole, delimiter);
-      setExported({ busy: false, error: null });
-    } catch (cause) {
-      setExported({ busy: false, error: cause instanceof Error ? cause.message : 'The export failed.' });
-    }
-  };
 
   const pager = <Pager offset={query.offset} shown={rows.length} total={total} size={PER_PAGE} top={LIST} onMove={(to) => setParams({ from: to > 0 ? String(to) : null })} />;
 
@@ -160,22 +144,7 @@ function PageList({ auditId, overview }: { auditId: string; overview: PagesOverv
         <FilterBuilder rules={overview.rules} fields={fields} onAdd={(filter) => set({ f: [...query.filters.filter((one) => one !== filter), filter] })} />
         <ColumnChooser columns={query.columns} fields={fields} isDefault={ownColumns} onChange={(columns) => setParams({ cols: columns?.join(',') })} />
         <div className="md:ml-auto">
-          <Menu
-            label="Export these pages"
-            button={
-              <>
-                {exported.busy ? 'Preparing…' : 'Export'}
-                <Caret />
-              </>
-            }
-            items={(
-              [
-                ['comma', 'CSV', 'commas'],
-                ['semicolon', 'CSV for Excel in Turkish', 'semicolons'],
-                ['tab', 'Tab-separated', 'tabs'],
-              ] as const
-            ).map(([delimiter, label, hint]) => ({ label, hint, disabled: exported.busy || Boolean(problem) || total === 0, onSelect: () => void save(delimiter) }))}
-          />
+          <ExportCsv label="Export CSV of these pages" disabled={Boolean(problem) || total === 0} save={(delimiter) => getReads().exportPages(auditId, whole, delimiter)} />
         </div>
       </div>
 
@@ -197,12 +166,6 @@ function PageList({ auditId, overview }: { auditId: string; overview: PagesOverv
             Clear filters
           </button>
         </div>
-      )}
-
-      {exported.error && (
-        <p role="alert" className="mb-3 text-[13px]" style={{ color: 'var(--color-fail)' }}>
-          The pages could not be exported: {exported.error}
-        </p>
       )}
 
       <p className="mb-2 text-[13px] text-[var(--color-text-secondary)]" aria-live="polite">

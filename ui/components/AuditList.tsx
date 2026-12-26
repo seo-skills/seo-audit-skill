@@ -5,8 +5,10 @@
 import { Link } from 'react-router-dom';
 import type { AuditSummaryDto } from '../../electron/shared/ipc-types.js';
 import { formatDate, getScoreColor } from '../lib/format.js';
+import { nothingAudited } from './NothingAudited.js';
 import { Status, StatusShape } from './Status.js';
 import { ScoreMeter } from './ScoreMeter.js';
+import { UrlWords } from './UrlText.js';
 import { useAuditStore } from '../stores/audit-store.js';
 import { isThisRun, runProgress } from '../lib/run-progress.js';
 
@@ -65,6 +67,7 @@ export function AuditList({ audits, loading, linkTo }: AuditListProps) {
             // The run this app started has its own screen, and a count that moves as it does
             const own = running && isThisRun(run, audit.auditId);
             const progress = own ? runProgress(run) : null;
+            const empty = nothingAudited(audit);
             const unfinished = running ? 'Running' : audit.status === 'interrupted' ? 'Interrupted' : null;
             return (
             <tr key={audit.auditId} className="row-link cursor-pointer hover:bg-[var(--color-bg-hover)] transition-colors">
@@ -74,7 +77,7 @@ export function AuditList({ audits, loading, linkTo }: AuditListProps) {
                     a single tab stop and cmd-click still opens a new tab. */}
                 <Link
                   to={own ? '/run' : linkTo(audit.auditId)}
-                  aria-label={`Audit of ${audit.startUrl} on ${formatDate(audit.startedAt)}, ${running ? `still running${progress ? `, ${progress.sentence}` : ''}` : audit.overallScore === null ? 'no pages audited' : `score ${Math.round(audit.overallScore)}`}${unfinished && !running ? ', interrupted' : ''}`}
+                  aria-label={`Audit of ${audit.startUrl} on ${formatDate(audit.startedAt)}, ${running ? `still running${progress ? `, ${progress.sentence}` : ''}` : empty ? 'no pages audited' : `score ${Math.round(audit.overallScore)}`}${unfinished && !running ? ', interrupted' : ''}`}
                   className="row-link-target block px-3 py-2.5 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--color-accent)]"
                 >
                   {formatDate(audit.startedAt)}
@@ -82,7 +85,7 @@ export function AuditList({ audits, loading, linkTo }: AuditListProps) {
               </td>
               <td className="max-w-md">
                 <span className="flex items-center gap-3 min-w-0">
-                  <span className="truncate">{audit.startUrl.replace(/^https?:\/\//, '').replace(/\/$/, '')}</span>
+                  <span className="truncate"><UrlWords url={audit.startUrl.replace(/^https?:\/\//, '').replace(/\/$/, '')} /></span>
                   {unfinished && (
                     <span className="shrink-0 text-xs text-[var(--color-text-secondary)]">
                       <Status status={running ? 'not-measured' : 'warn'} word={unfinished} />
@@ -91,7 +94,7 @@ export function AuditList({ audits, loading, linkTo }: AuditListProps) {
                 </span>
               </td>
               <td className="num figure font-medium whitespace-nowrap">
-                {running || audit.overallScore === null ? '–' : (
+                {running || empty ? '–' : (
                   <span className="inline-flex items-center gap-2 justify-end">
                     <ScoreMeter value={audit.overallScore} score={Math.round(audit.overallScore)} />
                     <span className="w-6 text-right" style={{ color: getScoreColor(audit.overallScore) }}>{Math.round(audit.overallScore)}</span>

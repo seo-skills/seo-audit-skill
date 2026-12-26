@@ -205,13 +205,13 @@ function AuditReadings({ auditId, readings, ruleId }: { auditId: string; reading
 
 function Against({ reading, last, ruleId }: { reading: Reading; last: Reading | null; ruleId: string }) {
   const { audit, affected } = reading;
-  if (audit.partial) return <>Interrupted after {count(audit.pages)} pages: a part of the site, and never what a later audit is held against.</>;
+  if (audit.partial) return <>Interrupted after {count(audit.pages)} {audit.pages === 1 ? 'page' : 'pages'}: a part of the site, and never what a later audit is held against.</>;
   if (!audit.since) return <span className="text-[var(--color-text-muted)]">The first in this list</span>;
   const { since } = audit;
   return (
     <>
       <span className="text-[var(--color-text)]">
-        {affected === null || last === null ? 'No number to hold it against' : affected === last.affected ? 'As many pages' : <><span className="figure">{signed(affected - last.affected!)}</span> pages</>}
+        {affected === null || last === null ? 'No number to hold it against' : affected === last.affected ? 'As many pages' : <><span className="figure">{signed(affected - last.affected!)}</span> {Math.abs(affected - last.affected!) === 1 ? 'page' : 'pages'}</>}
       </span>
       {since.missingPages > 0 && ` · ${count(since.missingPages)} of its pages not checked this time`}
       {since.newPages > 0 && ` · ${count(since.newPages)} checked for the first time`}

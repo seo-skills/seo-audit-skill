@@ -24,14 +24,16 @@ const COLOR: Record<Series, string> = { fail: 'var(--color-fail)', warn: 'var(--
 
 const day = (date: string) => new Date(date).toLocaleDateString('en-US', { day: 'numeric', month: 'short' });
 
+const of = (number: number, thing: string) => `${count(number)} ${thing}${number === 1 ? '' : 's'}`;
+
 /** Read aloud, and shown over the point: everything the audit says about the check */
 function words(reading: Reading): string {
   const { audit, affected, fail, warn, checked, share } = reading;
   const what =
     affected === null
       ? noReading(reading).toLowerCase()
-      : `${count(fail ?? 0)} fails, ${count(warn ?? 0)} warnings, ${percent(share ?? 0)} of ${count(checked!)} pages checked`;
-  return `${new Date(audit.startedAt).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })}: ${what}${audit.partial ? `. Interrupted after ${count(audit.pages)} pages` : ''}`;
+      : `${of(fail ?? 0, 'fail')}, ${of(warn ?? 0, 'warning')}, ${percent(share ?? 0)} of ${of(checked!, 'page')} checked`;
+  return `${new Date(audit.startedAt).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })}: ${what}${audit.partial ? `. Interrupted after ${of(audit.pages, 'page')}` : ''}`;
 }
 
 export function HistoryChart({ readings, by, height = 240 }: { readings: readonly Reading[]; by: 'pages' | 'share'; height?: number }) {

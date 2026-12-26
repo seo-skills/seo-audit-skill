@@ -102,10 +102,10 @@ export async function until<T>(look: () => T, what = String(look)): Promise<NonN
   }
   throw new Error(`Never came: ${what}\n${document.body.textContent?.replace(/\s+/g, ' ').slice(0, 600)}`);
 }
-/** Opens an export's menu, takes its first format, and reads the file the browser would download */
-export async function exported(label: string): Promise<string> {
+/** Opens an export's menu, takes a format, and reads the file the browser would download */
+export async function exported(label: string, format = 'CSV'): Promise<string> {
   await click(await until(() => control(label)));
-  const item = $<HTMLButtonElement>('[role=menuitem]')!;
+  const item = [...document.querySelectorAll<HTMLButtonElement>('[role=menuitem]')].find((one) => one.dataset.label === format)!;
   if (item.disabled) throw new Error(`${label}: there is nothing to export`);
   // jsdom does not leave the document, and lets nobody see where it was sent
   const real = window;

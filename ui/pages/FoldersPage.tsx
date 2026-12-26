@@ -164,11 +164,11 @@ export function Counted({ auditId, checks, check, category, onPick }: { auditId:
     return (
       <p className="mb-4 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-[13px] text-[var(--color-text-secondary)]">
         <span>
-          {picked.ruleName} has an issue on {count(pages)} of the {count(picked.checked)} pages it measured{picked.advisory && '. It is advisory, and moves no score'}.
+          {picked.ruleName} has an issue on {count(pages)} of the {count(picked.checked)} {picked.checked === 1 ? 'page' : 'pages'} it measured{picked.advisory && '. It is advisory, and moves no score'}.
         </span>
         {pages > 0 && (
           <Link to={pagesHref(auditId, `issue=${picked.ruleId}`)} className="underline underline-offset-[3px]">
-            All {count(pages)} pages
+            {pages === 1 ? 'The page' : `All ${count(pages)} pages`}
           </Link>
         )}
         <Link to={historyHref(auditId, picked.ruleId)} className="underline underline-offset-[3px]">

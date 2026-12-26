@@ -21,7 +21,7 @@ export const electron = {
 };
 
 /** The file the desktop app writes, from what its screen asks for */
-export async function saved(label: string, db: Database): Promise<string> {
+export async function saved(label: string, db: Database, format = 'CSV'): Promise<string> {
   const { AuditsDatabase } = await import('../src/storage/audits-db/index.js');
   const { registerSiteViewHandlers } = await import('../electron/main/site-views-bridge.js');
   const { registerPageHandlers } = await import('../electron/main/pages-bridge.js');
@@ -40,7 +40,7 @@ export async function saved(label: string, db: Database): Promise<string> {
     exportDuplicates: through(IPC_CHANNELS.DB_EXPORT_DUPLICATES), exportLinks: through(IPC_CHANNELS.DB_EXPORT_LINKS),
   } as never;
   try {
-    const item = $<HTMLButtonElement>('[role=menuitem]')!;
+    const item = [...document.querySelectorAll<HTMLButtonElement>('[role=menuitem]')].find((one) => one.dataset.label === format)!;
     if (item.disabled) throw new Error(`${label}: there is nothing to export`);
     await click(item);
     await written;
@@ -55,7 +55,7 @@ export async function saved(label: string, db: Database): Promise<string> {
 export const offered = () => basename(file.offered);
 
 /** Both ways a list is saved: the browser's download and the desktop app's file */
-export const surfaces = (db: Database): Array<[string, (label: string) => Promise<string>]> => [
+export const surfaces = (db: Database): Array<[string, (label: string, format?: string) => Promise<string>]> => [
   ['the browser', exported],
-  ['the desktop app', (label) => saved(label, db)],
+  ['the desktop app', (label, format) => saved(label, db, format)],
 ];

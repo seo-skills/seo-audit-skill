@@ -9,6 +9,7 @@ import type { PageRecord } from '../src/site/page-record.js';
 import type { SiteFiles } from '../src/storage/audits-db/site-files.js';
 import { HtmlRecorder } from '../src/storage/html-recorder.js';
 import { saveAuditToDatabase } from '../src/storage/save-audit.js';
+import type { AuditRunOptions } from '../src/storage/types.js';
 import type { AuditsDatabase } from '../src/storage/audits-db/index.js';
 import { makeAuditResult, type RuleSpec } from '../src/storage/audits-db/test-fixtures.js';
 
@@ -38,15 +39,21 @@ export interface StoredSite {
   html?: Record<string, { source: string; rendered?: string }>;
   files?: SiteFiles;
   linkScores?: Record<string, number>;
-  status?: 'completed' | 'interrupted';
+  /** What a check found on a page, beside its message: by the check's id, then the page */
+  details?: Record<string, Record<string, Record<string, unknown>>>;
+  run?: AuditRunOptions;
+  engine?: string;
+  status?: 'completed' | 'interrupted' | 'running';
 }
 
 /** Stores an audit as a crawl does, and gives its id */
-export function store(db: AuditsDatabase, { site, day, pages, rules, advisory = [], weights = {}, links, targets = [], html, files, linkScores, status = 'completed' }: StoredSite): string {
+export function store(db: AuditsDatabase, { site, day, pages, rules, advisory = [], weights = {}, links, targets = [], html, files, linkScores, details = {}, run, engine, status = 'completed' }: StoredSite): string {
   const result = makeAuditResult(site, rules);
   for (const category of result.categoryResults) {
     for (const one of category.results) {
       if (advisory.includes(one.ruleId)) one.advisory = true;
+      const found = details[one.ruleId]?.[(one.details as { pageUrl: string }).pageUrl];
+      if (found) one.details = { ...one.details, ...found };
       if (one.weight !== 0) one.weight = weights[one.ruleId] ?? 1;
     }
   }
@@ -56,6 +63,7 @@ export function store(db: AuditsDatabase, { site, day, pages, rules, advisory = 
     db,
     pages: pages.map(([url, more], i) => pageRecord(i, url, more)),
     ...(files && { site: files }),
+    ...(run && { run }),
     ...(links && {
       links: {
         pages: new Map(pages.map(([url], i) => [i, links[url] ?? []])),
@@ -69,6 +77,7 @@ export function store(db: AuditsDatabase, { site, day, pages, rules, advisory = 
     recorder.finish();
   }
   db.getDb().prepare('UPDATE audits SET started_at = ?, status = ?, pages_audited = ? WHERE audit_id = ?').run(startOf(day), status, pages.length, auditId);
+  if (engine) db.getDb().prepare('UPDATE audits SET engine_version = ? WHERE audit_id = ?').run(engine, auditId);
   return auditId;
 }
 export const startOf = (day: number) => `2026-11-${String(day).padStart(2, '0')}T10:00:00.000Z`;

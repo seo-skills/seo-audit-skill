@@ -47,20 +47,25 @@ export const weakInboundRule = defineRule({
       .map(([from, links]) => ({ from, links: links.filter((edge) => !edge.nofollow) }))
       .filter(({ links }) => links.length > 0);
     const followed = linking.flatMap(({ links }) => links);
+    // Beside the links that name this address itself, which are the page's links in
+    const throughRedirects = followed.length - edges.filter((edge) => !edge.nofollow).length;
+    const through = throughRedirects > 0 && { throughRedirects };
     if (linking.length !== 1) {
       return pass(
         'links-weak-inbound',
         linking.length === 0
           ? 'No dofollow inbound links (orphan rules cover that case)'
           : `${linking.length} pages link here with followed links`,
-        { followed: followed.length, linkingPages: linking.length }
+        { followed: followed.length, linkingPages: linking.length, ...through }
       );
     }
 
-    return warn('links-weak-inbound', 'Only one page links here with a followed internal link', {
+    const redirected = throughRedirects === followed.length ? ', through a URL that redirects here' : '';
+    return warn('links-weak-inbound', `Only one page links here with a followed internal link${redirected}`, {
       from: linking[0].from,
       anchor: followed[0].anchor,
       followed: followed.length,
+      ...through,
       recommendation: 'Add a followed internal link from another relevant page.',
     });
   },

@@ -1,7 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
 import { noPageHere } from '../../site/groups.js';
-import { addressesOf, landingKey, redirectsTo } from '../../site/redirect-aliases.js';
+import { addressesOf, landingKey, linkingPageCount, redirectsTo } from '../../site/redirect-aliases.js';
 
 /**
  * Rule: Inbound Internal Links
@@ -50,8 +50,12 @@ export const orphanPagesRule = defineRule({
     const inboundCount = inbound.size;
     const outboundCount = site.outboundLinksByUrl.get(url)?.size ?? 0;
 
+    // The rest are the page's `inlinks`: pages that name this address itself
+    const throughRedirects = inboundCount - linkingPageCount(site, url);
+
     const details = {
       inboundLinkCount: inboundCount,
+      ...(throughRedirects > 0 && { throughRedirects }),
       outboundInternalLinkCount: outboundCount,
       pagesCrawled: site.pageCount,
       linkedFrom: Array.from(inbound).slice(0, 5),
@@ -103,7 +107,7 @@ export const orphanPagesRule = defineRule({
 
     return pass(
       'links-orphan-pages',
-      `${inboundCount} internal link(s) point to this page`,
+      `${inboundCount} internal pages link here${throughRedirects > 0 ? `, ${throughRedirects} of them only through a URL that redirects here` : ''}`,
       details
     );
   },

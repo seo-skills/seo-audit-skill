@@ -1,11 +1,13 @@
 import type { AuditContext, SiteContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 import { noPageHere } from '../../site/groups.js';
+import { landingKey } from '../../site/redirect-aliases.js';
 import { getInboundEdges, NEEDS_SITE_GRAPH_MESSAGE } from './inbound.js';
 
+/** Named under a URL that redirects to it, a page still names itself */
 function isCanonicalizedAway(site: SiteContext, from: string): boolean {
   const canonical = site.pages?.get(from)?.canonical;
-  return typeof canonical === 'string' && canonical.length > 0 && site.normalize(canonical) !== from;
+  return typeof canonical === 'string' && canonical.length > 0 && landingKey(site, canonical) !== landingKey(site, from);
 }
 
 export const inboundLowQualityRule = defineRule({

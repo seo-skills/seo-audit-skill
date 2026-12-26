@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
 import { noPageHere } from '../../site/groups.js';
+import { linkingPageCount } from '../../site/redirect-aliases.js';
 import { annotationTargets, looksPaginated } from './site-page-utils.js';
 
 export const paginationIsolatedRule = defineRule({
@@ -40,8 +41,7 @@ export const paginationIsolatedRule = defineRule({
       });
     }
 
-    const inboundCount = site.inboundLinksByUrl.get(url)?.size ?? 0;
-    if (inboundCount === 0) {
+    if (!site.inboundLinksByUrl.get(url)?.size) {
       return fail(
         'crawl-pagination-isolated',
         `Paginated URL (${label}) has no incoming internal links`,
@@ -58,9 +58,11 @@ export const paginationIsolatedRule = defineRule({
       );
     }
 
+    // Each page once, whatever URLs redirect to it
+    const inboundCount = linkingPageCount(site, url);
     return pass(
       'crawl-pagination-isolated',
-      `Paginated URL has ${inboundCount} incoming internal link(s)`,
+      inboundCount > 0 ? `${inboundCount} internal page(s) link to this paginated URL` : 'Paginated URL is linked under a URL that redirects to it',
       { isPaginated: true, matchedPattern: label, inboundLinkCount: inboundCount, ...paginationTargets }
     );
   },

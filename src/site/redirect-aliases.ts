@@ -106,6 +106,19 @@ export function repeatedRecords(site: SiteContext): ReadonlySet<string> {
 }
 
 /**
+ * Tells the records whose links to a URL count as links in from those that do
+ * not: a record that repeats another's page, and the one that is the page the
+ * URL names. The same reading as `linkingPageCount`, for whoever needs the
+ * links themselves.
+ */
+export function linksInFrom(site: SiteContext, key: string): (from: string) => boolean {
+  const aliases = aliasesOf(site);
+  if (!aliases) return () => true;
+  const speaker = aliases.speaker.get(key);
+  return (from) => from !== speaker && !aliases.repeated.has(from);
+}
+
+/**
  * How many other pages link straight to a URL, each once however many URLs
  * redirect to it. Links to a URL that redirects here are not among them.
  */

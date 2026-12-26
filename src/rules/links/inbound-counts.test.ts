@@ -1,0 +1,124 @@
+/**
+ * One meaning for "links in": what the inbound rules count on a page is what
+ * its link list and the page list's `inlinks` count, on a site with redirect
+ * chains, followed and nofollow links side by side and links repeated on a page.
+ */
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import * as http from 'node:http';
+import type { AddressInfo } from 'node:net';
+import '../loader.js';
+import { Auditor } from '../../auditor.js';
+import { AuditWriter } from '../../storage/audit-writer.js';
+import type { AuditsDatabase } from '../../storage/audits-db/index.js';
+import { tempDatabase } from '../../storage/audits-db/test-fixtures.js';
+import { listAuditLinks } from '../../dashboard/links.js';
+import type { RuleResult } from '../../types.js';
+import { paginationIsolatedRule } from '../crawl/pagination-isolated.js';
+import { crawlIsolatedUrlRule } from '../crawl/isolated-url.js';
+import { createTestSite } from '../test-context.js';
+
+/** Three URLs lead to `/hub`, one after the other; `/only` is read through `/only-old` alone */
+const MOVED: Record<string, string> = { '/h1': '/hub', '/h2': '/h1', '/h3': '/h2', '/only-old': '/only' };
+const PAGES: Record<string, string> = {
+  '/': '<a href="/hub">The hub</a><a href="/h1">One hop</a><a href="/h2">Two hops</a><a href="/h3">Three hops</a><a href="/only-old">Only page</a><a href="/target" rel="nofollow">Target</a><a href="/two">Second</a>',
+  '/hub': '<nav><a href="/target">Target</a><a href="/foot">Imprint</a></nav><a href="/target">Target again</a><a href="/hub" rel="nofollow">Itself</a><a href="/leaf">Leaf</a>',
+  '/two': '<a href="/leaf">Leaf</a><a href="/leaf">Leaf twice</a><a href="/target" rel="sponsored">Sponsored</a>',
+  '/only': '<a href="/only">Itself</a><a href="/lone">Lone page</a>',
+  '/target': '', '/foot': '', '/leaf': '', '/lone': '',
+};
+
+let server: http.Server;
+let db: AuditsDatabase;
+let cleanup: () => void;
+let at: string;
+let auditId: string;
+let results: RuleResult[];
+
+beforeAll(async () => {
+  server = http.createServer((req, res) => {
+    const url = req.url ?? '';
+    if (MOVED[url]) return void res.writeHead(301, { location: MOVED[url] }).end();
+    const body = PAGES[url];
+    res.writeHead(body === undefined ? 404 : 200, { 'content-type': 'text/html' }).end(
+      `<!doctype html><html lang="en"><head><title>${url}</title>${url === '/only' ? `<link rel="canonical" href="${at}/only">` : ''}</head><body>${body ?? ''}<p>Page ${url}</p></body></html>`
+    );
+  });
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+  at = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  ({ db, cleanup } = tempDatabase());
+  const writer = AuditWriter.begin(`${at}/`, { db });
+  const auditor = new Auditor({ perHostDelayMs: 0, delayMs: 0, measureCwv: false, externalLinks: { enabled: false }, includePassed: true, recorder: writer });
+  const result = await auditor.auditWithCrawl(`${at}/`, 30, 1);
+  results = result.categoryResults.flatMap((category) => category.results);
+  auditId = writer.complete(result).auditId;
+}, 60_000);
+afterAll(() => {
+  server?.close();
+  cleanup?.();
+});
+
+const of = (ruleId: string, path: string) => results.find((result) => result.ruleId === ruleId && result.details?.pageUrl === at + path)!;
+
+describe('the inbound rules', () => {
+  it('count a link once, however many URLs redirect to the page that carries it', () => {
+    // One nofollow on "/", two on "/hub", one sponsored on "/two"
+    expect(of('links-inbound-mixed-follow', '/target')).toMatchObject({ status: 'warn', message: 'Receives both followed (3) and nofollowed (1) internal links' });
+    expect(of('links-chrome-inbound', '/foot')).toMatchObject({ status: 'warn', details: { inbound: 1 } });
+    expect(of('links-inbound-anchor-text', '/leaf').details).toMatchObject({ followedInboundCount: 3 });
+    expect(of('links-orphan-pages', '/leaf').message).toBe('2 internal pages link here');
+    // A page's own link, read again under its old names, is no link in
+    expect(of('links-inbound-mixed-follow', '/hub')).toMatchObject({ status: 'pass', details: { inboundEdgeCount: 1, nofollowCount: 0 } });
+  });
+
+  it('count what the link list and the page list count, on every page', () => {
+    const { pages } = db.listPages(db.getAudit(auditId)!.id, { limit: -1 });
+    let checked = 0;
+    for (const { url, inlinks, statusCode } of pages) {
+      if (statusCode !== 200) continue;
+      const path = url.slice(at.length);
+      const { links, pages: linking, nofollow } = listAuditLinks(db, auditId, url)!.counts!;
+      expect(inlinks, path).toBe(linking);
+      if (path === '/') continue;
+      for (const id of ['links-inbound-all-nofollow', 'links-inbound-mixed-follow', 'links-inbound-low-quality']) {
+        const { inboundEdgeCount = 0, nofollowCount = 0 } = of(id, path).details as Record<string, number>;
+        expect([inboundEdgeCount, nofollowCount], `${id} ${path}`).toEqual([links, nofollow]);
+      }
+      expect(of('links-inbound-anchor-text', path).details!.followedInboundCount ?? 0, path).toBe(links - nofollow);
+      expect(of('links-chrome-inbound', path).details!.inbound, path).toBe(links);
+      expect(of('crawl-isolated-url', path).details!.inboundLinkerCount, path).toBe(linking);
+      checked++;
+    }
+    expect(checked).toBeGreaterThanOrEqual(10);
+  });
+
+  it('say how many links arrive through a redirect, where those are judged too', () => {
+    expect(of('links-weak-inbound', '/hub')).toMatchObject({ status: 'warn', message: 'Only one page links here with a followed internal link', details: { followed: 4, throughRedirects: 3 } });
+    expect(of('links-weak-inbound', '/leaf').details).not.toHaveProperty('throughRedirects');
+  });
+
+  it('do not take a page read through its redirect for one canonicalised elsewhere', () => {
+    // "/lone" is linked by "/only", which the crawl has as "/only-old"
+    expect(of('links-inbound-low-quality', '/lone')).toMatchObject({ status: 'pass', details: { canonicalizedSourceCount: 0, equityPassingCount: 1 } });
+  });
+});
+
+describe('on a page linked only under a URL that redirects to it', () => {
+  const page = 'https://x.test/list?page=2';
+  const old = 'https://x.test/old?page=2';
+  async function contextOf() {
+    const { site, contexts } = await createTestSite([
+      { url: 'https://x.test/', html: '' },
+      { url: page, html: '' },
+      { url: old, html: '', redirectsTo: page },
+    ]);
+    site.inboundLinksByUrl = new Map([[page, new Set([old])], [old, new Set(['https://x.test/'])]]);
+    site.discoverySourceByUrl = new Map([[page, new Set(['link'] as const)], [old, new Set(['link'] as const)]]);
+    return contexts.get(page)!;
+  }
+
+  it('the pagination and isolation checks keep their verdict and count no page', async () => {
+    const context = await contextOf();
+    expect(await paginationIsolatedRule.run(context)).toMatchObject({ status: 'pass', message: 'Paginated URL is linked under a URL that redirects to it', details: { inboundLinkCount: 0 } });
+    expect(await crawlIsolatedUrlRule.run(context)).toMatchObject({ status: 'pass', details: { inboundLinkerCount: 0 } });
+  });
+});

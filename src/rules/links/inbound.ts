@@ -1,8 +1,12 @@
 import type { AuditContext, InboundEdge, SiteContext } from '../../types.js';
-import { addressesOf, landingKey } from '../../site/redirect-aliases.js';
+import { addressesOf, landingKey, linksInFrom } from '../../site/redirect-aliases.js';
 
 /**
- * Reads the per-edge inbound link list for the audited URL from the site graph.
+ * The links in of the audited URL, from the site graph: the links on other
+ * pages that name this address, each once. A URL that redirects repeats the
+ * links of the page it leads to, and those are left out, so this is the list
+ * `seomator links` counts and its pages are the page list's `inlinks`. Links
+ * to a URL that redirects here are not in it: see `linkingPages`.
  *
  * Shared prelude for the inbound-link-quality rules: returns null when the
  * crawl-time graph (or its per-edge data) is absent, in which case the rule
@@ -16,7 +20,9 @@ import { addressesOf, landingKey } from '../../site/redirect-aliases.js';
 export function getInboundEdges(context: AuditContext): InboundEdge[] | null {
   const site = context.site;
   if (!site?.inboundEdgesByUrl) return null;
-  return site.inboundEdgesByUrl.get(site.normalize(context.url)) ?? [];
+  const key = site.normalize(context.url);
+  const counts = linksInFrom(site, key);
+  return (site.inboundEdgesByUrl.get(key) ?? []).filter((edge) => counts(edge.from));
 }
 
 /**

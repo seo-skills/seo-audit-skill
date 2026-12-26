@@ -199,8 +199,16 @@ steps during development; only the last step ships.
     pages that carry them, each once. The page list's `inlinks` is that number of
     pages. Canonicals, redirects, links through a redirecting URL, links read
     twice and links to the page itself are counted apart, each under its own name.
+    The checks count the same way: `links-inbound-*`, `links-chrome-inbound`,
+    `crawl-isolated-url` and `crawl-pagination-isolated` counted a link again for
+    every URL that redirects to the linking page, and `links-inbound-low-quality`
+    could warn on a page because of such a copy. `links-orphan-pages` and
+    `links-weak-inbound` also judge links through a redirecting URL, and give
+    their number as `throughRedirects`.
   - `seomator links <URL of another site>` finds the audits that link to it.
     `--audit` takes a site as well as an audit id.
+  - A page can be named without its scheme (`seomator links localhost:3000/a`),
+    and is found under either. A port with no audit names the ports that have one.
 
 #### Stored HTML
 

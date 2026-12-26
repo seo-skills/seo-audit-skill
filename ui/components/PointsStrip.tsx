@@ -178,7 +178,7 @@ export function PointsStrip({ categories, weights, fixes, active, onPick }: Poin
 
       <p className="mt-3 text-xs text-[var(--color-text-muted)]">
         The empty top of a column is what that category costs the score: hatched red where it has failures, amber where it
-        only warns. Pick a column to filter the fix queue.
+        only warns. Pick a column or a name to filter the fix queue.
       </p>
       {narrow.length > 0 && (
         <div role="group" aria-label="Categories with a narrow column" className="mt-1 flex flex-wrap items-center gap-x-3 text-xs text-[var(--color-text-muted)]">

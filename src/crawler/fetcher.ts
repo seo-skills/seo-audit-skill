@@ -605,7 +605,7 @@ function extractSpecialLinks($: CheerioAPI): SpecialLinkInfo[] {
  * @param baseUrl - Base URL for resolving relative image sources
  * @returns Array of ImageInfo objects
  */
-function extractImages($: CheerioAPI, baseUrl: string): ImageInfo[] {
+export function extractImages($: CheerioAPI, baseUrl: string): ImageInfo[] {
   const images: ImageInfo[] = [];
 
   $('img').each((_, element) => {

@@ -53,7 +53,8 @@ export type {
   PageComparison,
 } from '../../src/storage/audits-db/crawl-diff-model.js';
 
-export type { AuditPagesDto, PageDetailDto, PageHistoryRow, PageNumber, PagesOverviewDto } from '../../src/dashboard/pages.js';
+export type { PageContentsDto, PageImage, StructuredItem } from '../../src/dashboard/page-contents.js';
+export type { AuditPagesDto, PageDetailDto, PageHistoryRow, PageNumber, PagePlaceDto, PagesOverviewDto } from '../../src/dashboard/pages.js';
 export type { PageQuery, PageRow, PageValue } from '../../src/storage/audits-db/page-explorer-model.js';
 export type { AuditLinksDto, BrokenLinksDto } from '../../src/dashboard/links.js';
 export type {
@@ -210,6 +211,12 @@ export const IPC_CHANNELS = {
   DB_LIST_PAGES: 'db:list-pages',
   DB_PAGES_OVERVIEW: 'db:pages-overview',
   DB_PAGE_DETAIL: 'db:page-detail',
+  /** Where a page is in a filtered list, and the pages beside it */
+  DB_PAGE_PLACE: 'db:page-place',
+  /** The images and structured data in a page's stored HTML */
+  DB_PAGE_CONTENTS: 'db:page-contents',
+  /** A page's links as CSV, through a save dialog */
+  DB_EXPORT_LINKS: 'db:export-links',
   DB_EXPORT_PAGES: 'db:export-pages',
   DB_LIST_LINKS: 'db:list-links',
   DB_BROKEN_LINKS: 'db:broken-links',

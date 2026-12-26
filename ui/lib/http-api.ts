@@ -37,8 +37,10 @@ import type {
   PageChange,
   PageChangeQuery,
   PageComparison,
+  PageContentsDto,
   PageDetailDto,
   PageHtmlDto,
+  PagePlaceDto,
   PageQuery,
   PagesOverviewDto,
   PageLinesDto,
@@ -218,6 +220,16 @@ export const httpApi = {
   getPagesOverview: (auditId: string) => orNull(request<PagesOverviewDto>(`${auditPath(auditId)}/pages/overview`)),
 
   getPageDetail: (auditId: string, url: string) => orNull(request<PageDetailDto>(`${auditPath(auditId)}/page${queryString({ url })}`)),
+
+  getPagePlace: (auditId: string, url: string, { limit: _, offset: __, ...query }: PageQuery = {}) =>
+    orNull(request<PagePlaceDto>(`${auditPath(auditId)}/pages/place${pageQueryString(query, { url })}`)),
+
+  getPageContents: (auditId: string, url: string, document?: DbPageHtmlArgs['document']) =>
+    orNull(request<PageContentsDto>(`${auditPath(auditId)}/page/contents${queryString({ url, document })}`)),
+
+  exportLinks: async (auditId: string, url: string, { self, limit: _, offset: __, ...query }: LinkQuery, delimiter: CsvDelimiterName): Promise<void> => {
+    window.location.href = `${auditPath(auditId)}/links.csv${queryString({ url, ...query, self: self ? 1 : undefined, delimiter })}`;
+  },
 
   exportPages: async (auditId: string, query: PageQuery, delimiter: CsvDelimiterName): Promise<void> => {
     // A download, not a fetch: the browser writes it to disk as it arrives

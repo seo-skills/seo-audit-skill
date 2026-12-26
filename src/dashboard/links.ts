@@ -5,7 +5,7 @@
  *
  * Reads only. The SQL is in `storage/audits-db/links.ts`.
  */
-import { CSV_BOM, csvRecord, type CsvDelimiter } from '../csv.js';
+import { CSV_BOM, csvRecord, type CsvDelimiter, type CsvDelimiterName } from '../csv.js';
 import { spellings } from '../diff/stored.js';
 import type { AuditsDatabase } from '../storage/audits-db/index.js';
 import type { LinksState } from '../storage/audits-db/link-store.js';
@@ -113,6 +113,20 @@ export function* linksCsv(rows: Iterable<LinkRow>, delimiter: CsvDelimiter = ','
   yield CSV_BOM + csvRecord(CSV_COLUMNS, delimiter);
   for (const row of rows) yield csvLine(row, delimiter);
 }
+
+/**
+ * Every link that matches, as CSV; null when {@link listAuditLinks} has nothing to list.
+ *
+ * @throws {PageQueryError} When the query names a value that does not exist
+ */
+export function auditLinksCsv(db: AuditsDatabase, auditId: string, url: string, query: LinkQuery = {}, delimiter: CsvDelimiter = ','): Generator<string> | null {
+  const links = listAuditLinks(db, auditId, url, { ...query, limit: -1, offset: 0 });
+  return links && links.stored ? linksCsv(links.rows, delimiter) : null;
+}
+
+/** What a file of one page's links is called */
+export const linksFileName = (auditId: string, direction: LinkQuery['direction'], delimiter?: CsvDelimiterName): string =>
+  `links-${direction ?? 'in'}-${auditId}.${delimiter === 'tab' ? 'tsv' : 'csv'}`;
 
 /** Every link to the URLs of a broken-link list, one by one */
 export function* linksToTargets(db: AuditsDatabase, auditId: string, rows: readonly LinkTargetRow[]): Generator<LinkRow> {

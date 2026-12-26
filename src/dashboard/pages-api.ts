@@ -6,7 +6,8 @@ import { auditIdParam, intParam } from './api.js';
 import { delimiterParam, sendCsv } from './csv-response.js';
 import { ApiError, notFound } from './errors.js';
 import { HANDLED, type RequestContext, type Route } from './server.js';
-import { getPageDetail, getPagesOverview, listAuditPages, pagesCsv, pagesFileName } from './pages.js';
+import { getPageContents } from './page-contents.js';
+import { getPageDetail, getPagePlace, getPagesOverview, listAuditPages, pagesCsv, pagesFileName } from './pages.js';
 
 /** Most pages in one answer; the CSV has them all */
 const MAX_PAGES = 1000;
@@ -18,6 +19,12 @@ const queryOf = (query: URLSearchParams): PageQuery => ({
   ...(query.get('columns') && { columns: query.get('columns')!.split(',').map((name) => name.trim()).filter(Boolean) }),
   ...(query.get('sort') && { sort: query.get('sort')! }),
 });
+
+function urlParam({ query }: RequestContext): string {
+  const url = query.get('url');
+  if (!url) throw new ApiError(400, 'invalid-option', '"url" is required: the page to read.', { details: { option: 'url' } });
+  return url;
+}
 
 /** A query that cannot be run is the caller's to correct, with the reason */
 export function checked<T>(read: () => T): T {
@@ -80,12 +87,35 @@ export function createPageRoutes(deps: { db: () => AuditsDatabase }): Route[] {
       purpose: 'Everything stored about ?url=: facts, numbers with their limits, issues, robots.txt, and the page in earlier audits',
       handler: (context) => {
         const id = auditIdParam(context);
-        const url = context.query.get('url');
-        if (!url) throw new ApiError(400, 'invalid-option', '"url" is required: the page to read.', { details: { option: 'url' } });
+        const url = urlParam(context);
         found(deps.db().getAudit(id), id);
         const page = getPageDetail(deps.db(), id, url);
         if (!page) throw notFound(`The page ${url}`, `Audit ${id} did not request this URL. List its pages with /api/audits/${id}/pages.`);
         return page;
+      },
+    },
+    {
+      method: 'GET',
+      path: '/api/audits/:id/pages/place',
+      purpose: 'Where ?url= is in the list the other parameters of /pages ask for, and the pages before and after it',
+      handler: (context) => {
+        const id = auditIdParam(context);
+        const url = urlParam(context);
+        return found(checked(() => getPagePlace(deps.db(), id, url, queryOf(context.query))), id);
+      },
+    },
+    {
+      method: 'GET',
+      path: '/api/audits/:id/page/contents',
+      purpose: "The images and the structured data in ?url='s stored HTML; ?document=source|rendered. \"stored\": false means the HTML is not there, not that the page has none",
+      handler: (context) => {
+        const id = auditIdParam(context);
+        const url = urlParam(context);
+        const document = context.query.get('document') || 'source';
+        if (document !== 'source' && document !== 'rendered') {
+          throw new ApiError(400, 'invalid-option', '"document" must be source or rendered.', { details: { option: 'document', allowed: ['source', 'rendered'], received: document } });
+        }
+        return found(getPageContents(deps.db(), id, url, document), id);
       },
     },
   ];

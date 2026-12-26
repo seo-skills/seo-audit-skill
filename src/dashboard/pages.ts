@@ -7,7 +7,7 @@
  */
 import type { AuditsDatabase } from '../storage/audits-db/index.js';
 import type { HydratedAudit } from '../storage/types.js';
-import { countPages, explorePages, findPages, hasPageRows, hostCounts, urlHost, measuredFields, readPages } from '../storage/audits-db/page-explorer.js';
+import { countPages, explorePages, findPages, placeOfPage, hasPageRows, hostCounts, urlHost, measuredFields, readPages } from '../storage/audits-db/page-explorer.js';
 import { PAGE_VIEWS, resolvePageQuery, type PageField, type PageQuery, type PageRows } from '../storage/audits-db/page-explorer-model.js';
 import { getPageByUrl, getPageFindings, getPageMetrics, METRICS, type MetricInfo, type PageFinding, type StoredPageRow } from '../storage/audits-db/pages.js';
 import { hasRuleCounts, otherPasses, type DbAuditRule } from '../storage/audits-db/page-store.js';
@@ -16,6 +16,7 @@ import { PAGE_LIMITS, isPastLimit, type PageLimit } from '../page-limits.js';
 import { judgeAgainstRobots } from '../crawler/robots.js';
 import { listPageVersions, missingHtml, spellings } from '../diff/stored.js';
 import { CSV_BOM, csvRecord, type CsvDelimiter, type CsvDelimiterName } from '../csv.js';
+import type { HtmlRemovalReason } from '../storage/html-store.js';
 import { buildRuleMetadata, summaryOf } from './queries.js';
 import type { AuditSummaryDto, RuleMetadata } from './contract.js';
 
@@ -91,6 +92,27 @@ export function getPagesOverview(db: AuditsDatabase, auditId: string): PagesOver
   };
 }
 
+/** `GET /api/audits/:id/pages/place`, and the desktop app's `db:page-place`: where a page is in a list, and what is beside it */
+export interface PagePlaceDto {
+  url: string;
+  /** Pages in the list */
+  total: number;
+  /** From 0; null when the list does not have the page */
+  position: number | null;
+  previous: string | null;
+  next: string | null;
+}
+
+/**
+ * The page before and after one in a list, across its slices; null when there is no such audit
+ *
+ * @throws {PageQueryError} When the query names a field, view or value that does not exist
+ */
+export function getPagePlace(db: AuditsDatabase, auditId: string, url: string, query: PageQuery = {}): PagePlaceDto | null {
+  const audit = db.getAudit(auditId);
+  return audit && { url, ...placeOfPage(db.getDb(), audit.id, query, spellings(url)) };
+}
+
 const UNIT_WORDS: Partial<Record<NonNullable<PageField['unit']>, string>> = { ms: 'ms', seconds: 's', px: 'px', bytes: 'bytes', percent: '%' };
 /** A column's heading in a file, which has no other place for its unit */
 export const csvHeading = ({ label, unit }: PageField): string => (unit && UNIT_WORDS[unit] ? `${label} (${UNIT_WORDS[unit]})` : label);
@@ -138,7 +160,13 @@ export interface PageHistoryRow {
   auditId: string;
   startedAt: string;
   /** Null when this audit has no row for the page; `why` says what that means */
-  page: Pick<StoredPageRow, 'statusCode' | 'firstStatus' | 'indexability' | 'title' | 'wordCount' | 'responseMs' | 'lcpMs' | 'failCount' | 'warnCount'> | null;
+  page:
+    | (Pick<StoredPageRow, 'statusCode' | 'firstStatus' | 'redirects' | 'state' | 'indexability' | 'title' | 'wordCount' | 'responseMs' | 'lcpMs' | 'failCount' | 'warnCount'> & {
+        /** Of the two counts, those of checks that are reported and never scored */
+        advisoryFails: number;
+        advisoryWarns: number;
+      })
+    | null;
   why: string | null;
   /** Its HTML is stored in that audit */
   html: boolean;
@@ -166,7 +194,13 @@ export interface PageDetailDto {
   robots: { state: 'allowed' | 'disallowed' | 'no-file' | 'unreadable' | 'not-stored'; pattern: string | null };
   /** `complete` is false when a sitemap could not be read in full, so "not listed" is not certain */
   sitemap: { listed: boolean | null; complete: boolean | null; found: boolean | null };
-  html: { source: boolean; rendered: boolean; message: string | null };
+  html: {
+    source: boolean;
+    rendered: boolean;
+    message: string | null;
+    /** Why it is no longer there, when it was stored once */
+    removed: HtmlRemovalReason | null;
+  };
   /** The site's completed audits, newest first */
   history: PageHistoryRow[];
 }
@@ -226,6 +260,7 @@ export function getPageDetail(db: AuditsDatabase, auditId: string, asked: string
       source: own,
       rendered: own && listPageVersions(db, url, 'rendered').some((version) => version.auditId === auditId),
       message: own ? null : missingHtml(db, auditId, url),
+      removed: own ? null : db.html.status(auditId).removedReason,
     },
     history: historyOf(db, audit, spellings(url), new Set(versions.map((version) => version.auditId))),
   };
@@ -283,14 +318,21 @@ function historyOf(db: AuditsDatabase, audit: HydratedAudit, urls: string[], wit
        WHERE domain = @domain AND (status = 'completed' OR id = @id) ORDER BY started_at DESC, id DESC LIMIT ${HISTORY}`
     )
     .all({ domain: audit.domain, id: audit.id }) as Array<{ id: number; auditId: string }>;
+  const advisory = raw.prepare(
+    `SELECT f.status, COUNT(*) FROM audit_findings f JOIN audit_rules r ON r.id = f.rule_ref
+     WHERE f.page_id = ? AND r.advisory = 1 AND f.status IN ('fail', 'warn') GROUP BY f.status`
+  );
   return audits.map(({ id, auditId }) => {
     const page = urls.map((url) => getPageByUrl(raw, id, url)).find(Boolean) ?? null;
+    const unscored = new Map(page ? (advisory.raw().all(page.id) as Array<[string, number]>) : []);
     return {
       auditId,
       startedAt: db.getAudit(auditId)!.startedAt.toISOString(),
       page: page && {
         statusCode: page.statusCode,
         firstStatus: page.firstStatus,
+        redirects: page.redirects,
+        state: page.state,
         indexability: page.indexability,
         title: page.title,
         wordCount: page.wordCount,
@@ -298,6 +340,8 @@ function historyOf(db: AuditsDatabase, audit: HydratedAudit, urls: string[], wit
         lcpMs: page.lcpMs,
         failCount: page.failCount,
         warnCount: page.warnCount,
+        advisoryFails: unscored.get('fail') ?? 0,
+        advisoryWarns: unscored.get('warn') ?? 0,
       },
       why: page ? null : hasPageRows(raw, id) ? 'Not crawled in this audit' : 'This audit kept no list of pages',
       html: withHtml.has(auditId),

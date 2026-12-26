@@ -8,7 +8,7 @@
 
 import { getAPI as getElectronAPI } from './ipc-client.js';
 import { httpApi, httpRuns, subscribeToRun } from './http-api.js';
-import type { AppInfoIpc, AuditHtmlDto, AuditLinksDto, AuditPagesDto, BrokenLinksDto, CsvDelimiterName, PageDetailDto, PageQuery, PagesOverviewDto, AuditDetail, AuditRunArgs, AuditStartResult, AuditSummaryDto, CrawlChanges, DbListAuditsArgs, DbPageHtmlArgs, DbScoreTrendArgs, DomainSummary, LinkQuery, LinkTargetQuery, PageChange, PageChangeQuery, PageComparison, PageHtmlDto, PageLinesDto, PageLinesQuery, ReportFormat, RunState, ScoreTrendPointDto, StoredComparison, StoredPageDiff, StoredPageDiffOptions, AuditDuplicatesDto, AuditFoldersDto, DbRuleHistoryArgs, DuplicateQuery, FolderQuery, RuleHistoryDto, ComparisonCsvKind } from '../../electron/shared/ipc-types.js';
+import type { AppInfoIpc, AuditHtmlDto, AuditLinksDto, AuditPagesDto, BrokenLinksDto, CsvDelimiterName, PageContentsDto, PageDetailDto, PagePlaceDto, PageQuery, PagesOverviewDto, AuditDetail, AuditRunArgs, AuditStartResult, AuditSummaryDto, CrawlChanges, DbListAuditsArgs, DbPageHtmlArgs, DbScoreTrendArgs, DomainSummary, LinkQuery, LinkTargetQuery, PageChange, PageChangeQuery, PageComparison, PageHtmlDto, PageLinesDto, PageLinesQuery, ReportFormat, RunState, ScoreTrendPointDto, StoredComparison, StoredPageDiff, StoredPageDiffOptions, AuditDuplicatesDto, AuditFoldersDto, DbRuleHistoryArgs, DuplicateQuery, FolderQuery, RuleHistoryDto, ComparisonCsvKind } from '../../electron/shared/ipc-types.js';
 
 
 export type Host = 'electron' | 'web';
@@ -40,6 +40,12 @@ export interface DashboardReads {
   getPagesOverview(auditId: string): Promise<PagesOverviewDto | null>;
   /** Everything stored about one page; null when the audit has nothing on it */
   getPageDetail(auditId: string, url: string): Promise<PageDetailDto | null>;
+  /** Where a page is in the list `query` asks for, and the pages before and after it, across its slices */
+  getPagePlace(auditId: string, url: string, query?: PageQuery): Promise<PagePlaceDto | null>;
+  /** The images and structured data in a page's stored HTML; `stored: false` says why there is none to read */
+  getPageContents(auditId: string, url: string, document?: DbPageHtmlArgs['document']): Promise<PageContentsDto | null>;
+  /** Save the links of a page that match as CSV */
+  exportLinks(auditId: string, url: string, query: LinkQuery, delimiter: CsvDelimiterName): Promise<void>;
   /** Save every matching page as CSV: a download in the browser, a save dialog in the desktop app */
   exportPages(auditId: string, query: PageQuery, delimiter: CsvDelimiterName): Promise<void>;
   /** The links to a URL (`direction: 'in'`) or on its page (`'out'`), a slice at a time. `stored: false` is an audit without a link list; null, a URL the audit does not know. */
@@ -146,6 +152,11 @@ export function getReads(): DashboardReads {
     listPages: (auditId, query) => electron.listPages(auditId, query),
     getPagesOverview: (auditId) => electron.getPagesOverview(auditId),
     getPageDetail: (auditId, url) => electron.getPageDetail(auditId, url),
+    getPagePlace: (auditId, url, query) => electron.getPagePlace(auditId, url, query),
+    getPageContents: (auditId, url, document) => electron.getPageContents(auditId, url, document),
+    exportLinks: async (auditId, url, query, delimiter) => {
+      await electron.exportLinks(auditId, url, query, delimiter);
+    },
     exportPages: async (auditId, query, delimiter) => {
       await electron.exportPages(auditId, query, delimiter);
     },

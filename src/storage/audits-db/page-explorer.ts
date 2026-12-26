@@ -226,6 +226,23 @@ export function explorePages(db: Database.Database, auditId: number, request: Pa
   return { total: ids.length, columns: columns.map(({ name }) => name), rows: readPages(db, auditId, slice, columns, filters) };
 }
 
+/** Where a page is in a list of pages, and what is before and after it; `urls` are the ways its address is written */
+export function placeOfPage(
+  db: Database.Database,
+  auditId: number,
+  request: PageQuery,
+  urls: readonly string[]
+): { total: number; position: number | null; previous: string | null; next: string | null } {
+  const ids = findPages(db, auditId, request);
+  const idOf = db.prepare('SELECT id FROM audit_pages WHERE audit_id = ? AND url = ?').pluck();
+  const own = urls.map((url) => idOf.get(auditId, url) as number | undefined).find((id) => id !== undefined);
+  const position = own === undefined ? -1 : ids.indexOf(own);
+  const urlAt = (at: number) => (ids[at] === undefined ? null : (db.prepare('SELECT url FROM audit_pages WHERE id = ?').pluck().get(ids[at]) as string));
+  return position < 0
+    ? { total: ids.length, position: null, previous: null, next: null }
+    : { total: ids.length, position, previous: urlAt(position - 1), next: urlAt(position + 1) };
+}
+
 /** How many pages match, without reading one */
 export function countPages(db: Database.Database, auditId: number, request: PageQuery): number {
   const { filters, search } = resolvePageQuery(request);

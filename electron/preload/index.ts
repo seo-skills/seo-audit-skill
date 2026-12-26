@@ -36,7 +36,10 @@ import type {
   FolderQuery,
 
   MenuCommand,
+  PageContentsDto,
   PageDetailDto,
+  PageDocument,
+  PagePlaceDto,
   PageHtmlDto,
   PageLinesDto,
   PageLinesQuery,
@@ -98,6 +101,12 @@ export interface ElectronAPI {
   getPagesOverview: (auditId: string) => Promise<PagesOverviewDto | null>;
   /** Everything stored about one page; null when the audit has nothing on it */
   getPageDetail: (auditId: string, url: string) => Promise<PageDetailDto | null>;
+  /** Where a page is in the list `query` asks for, and the pages before and after it */
+  getPagePlace: (auditId: string, url: string, query?: PageQuery) => Promise<PagePlaceDto | null>;
+  /** The images and structured data in a page's stored HTML, or why there are none to read */
+  getPageContents: (auditId: string, url: string, document?: PageDocument) => Promise<PageContentsDto | null>;
+  /** A page's links as CSV, through a save dialog; null if cancelled */
+  exportLinks: (auditId: string, url: string, query: LinkQuery, delimiter: CsvDelimiterName) => Promise<string | null>;
   /** Every matching page as CSV, through a save dialog; resolves with the written path, or null if cancelled */
   exportPages: (auditId: string, query: PageQuery, delimiter: CsvDelimiterName) => Promise<string | null>;
   /** The links to a URL or on its page; null when the audit has neither the page nor a link to it */
@@ -181,6 +190,9 @@ const electronAPI: ElectronAPI = {
   listPages: (auditId, query) => invoke(IPC_CHANNELS.DB_LIST_PAGES, auditId, query),
   getPagesOverview: (auditId) => invoke(IPC_CHANNELS.DB_PAGES_OVERVIEW, auditId),
   getPageDetail: (auditId, url) => invoke(IPC_CHANNELS.DB_PAGE_DETAIL, auditId, url),
+  getPagePlace: (auditId, url, query) => invoke(IPC_CHANNELS.DB_PAGE_PLACE, auditId, url, query),
+  getPageContents: (auditId, url, document) => invoke(IPC_CHANNELS.DB_PAGE_CONTENTS, auditId, url, document),
+  exportLinks: (auditId, url, query, delimiter) => invoke(IPC_CHANNELS.DB_EXPORT_LINKS, auditId, url, query, delimiter),
   exportPages: (auditId, query, delimiter) => invoke(IPC_CHANNELS.DB_EXPORT_PAGES, auditId, query, delimiter),
   listLinks: (auditId, url, query) => invoke(IPC_CHANNELS.DB_LIST_LINKS, auditId, url, query),
   listBrokenLinks: (auditId, query) => invoke(IPC_CHANNELS.DB_BROKEN_LINKS, auditId, query),

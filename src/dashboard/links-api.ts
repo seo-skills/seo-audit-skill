@@ -1,11 +1,13 @@
 /** One audit's links over HTTP: those to or on a page, and the broken ones of the whole site */
 import type { AuditsDatabase } from '../storage/audits-db/index.js';
 import type { LinkQuery, LinkTargetQuery } from '../storage/audits-db/links-model.js';
+import { CSV_DELIMITERS } from '../csv.js';
 import { auditIdParam, intParam } from './api.js';
+import { delimiterParam, sendCsv } from './csv-response.js';
 import { ApiError, notFound } from './errors.js';
-import { listAuditLinks, listBrokenLinks } from './links.js';
+import { auditLinksCsv, linksFileName, listAuditLinks, listBrokenLinks } from './links.js';
 import { checked } from './pages-api.js';
-import type { Route } from './server.js';
+import { HANDLED, type Route } from './server.js';
 
 /** Most links, or linked URLs, in one answer; `offset` moves through the rest */
 const MAX_LINKS = 1000;
@@ -22,6 +24,12 @@ const sliceOf = (query: URLSearchParams) => ({
   offset: intParam(query, 'offset', { min: 0, max: 100_000_000, fallback: 0 }),
 });
 
+/** Everything a list of links is asked for but its slice */
+const linkQueryOf = (query: URLSearchParams): LinkQuery => ({
+  ...given(query, ['direction', 'type', 'rel', 'scope', 'check', 'status', 'placement', 'search', 'sort']),
+  ...(query.get('self') === '1' && { self: true }),
+});
+
 export function createLinkRoutes(deps: { db: () => AuditsDatabase }): Route[] {
   return [
     {
@@ -34,15 +42,27 @@ export function createLinkRoutes(deps: { db: () => AuditsDatabase }): Route[] {
         const { query } = context;
         const url = query.get('url');
         if (!url) throw new ApiError(400, 'invalid-option', '"url" is required: the page to read the links of.', { details: { option: 'url' } });
-        const request = {
-          ...given(query, ['direction', 'type', 'rel', 'scope', 'check', 'status', 'placement', 'search', 'sort']),
-          ...(query.get('self') === '1' && { self: true }),
-          ...sliceOf(query),
-        } as LinkQuery;
-        const links = checked(() => listAuditLinks(deps.db(), id, url, request));
+        const links = checked(() => listAuditLinks(deps.db(), id, url, { ...linkQueryOf(query), ...sliceOf(query) }));
         if (links) return links;
         if (!deps.db().getAudit(id)) throw notFound(`Audit ${id}`);
         throw notFound(`The URL ${url}`, `Audit ${id} neither requested this URL nor found a link to it. List its pages with /api/audits/${id}/pages.`);
+      },
+    },
+    {
+      method: 'GET',
+      path: '/api/audits/:id/links.csv',
+      purpose: 'Every matching link as CSV: the parameters of /links, all rows, and ?delimiter=comma|semicolon|tab',
+      handler: async (context) => {
+        const id = auditIdParam(context);
+        const { query } = context;
+        const url = query.get('url');
+        if (!url) throw new ApiError(400, 'invalid-option', '"url" is required: the page to read the links of.', { details: { option: 'url' } });
+        const delimiter = delimiterParam(query);
+        const request = linkQueryOf(query);
+        const pieces = checked(() => auditLinksCsv(deps.db(), id, url, request, CSV_DELIMITERS[delimiter]));
+        if (!pieces) throw notFound(`A link list for ${url}`, `/api/audits/${id}/links?url= says why.`);
+        await sendCsv(context.res, linksFileName(id, request.direction, delimiter), pieces.next(), pieces);
+        return HANDLED;
       },
     },
     {

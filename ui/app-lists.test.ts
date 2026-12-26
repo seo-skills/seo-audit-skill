@@ -1,8 +1,5 @@
 // @vitest-environment jsdom
 /** The lists of an audit as a reader uses them: numbers that agree with their lists, and every way in and out of them */
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { act } from 'react';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PageLink } from '../src/site/page-links.js';
@@ -10,24 +7,12 @@ import type { PageRecord } from '../src/site/page-record.js';
 import { listAuditLinks } from '../src/dashboard/links.js';
 import { saveAuditToDatabase } from '../src/storage/save-audit.js';
 import { makeAuditResult, saveLinkedAudit, tempDatabase } from '../src/storage/audits-db/test-fixtures.js';
-import { registerSiteViewHandlers } from '../electron/main/site-views-bridge.js';
-import { IPC_CHANNELS } from '../electron/shared/ipc-types.js';
 import { forgetEntries } from './lib/entry-store.js';
 import { hashUrl } from '../src/storage/utils/hash.js';
-import { AuditsDatabase } from '../src/storage/audits-db/index.js';
 import { $, click, close, control, csvColumn, exported, failing, open, page, press, settle, text, type, until, useApp } from './test-app.js';
+import { surfaces } from './test-desktop.js';
 
-/** The desktop app's side of an export: its handlers, and a dialog that always answers with one file */
-const desktop = vi.hoisted(() => {
-  const handlers = new Map<string, (event: unknown, ...args: unknown[]) => Promise<unknown>>();
-  const file = { path: '' };
-  const electron = {
-    ipcMain: { handle: (channel: string, handler: (event: unknown, ...args: unknown[]) => Promise<unknown>) => handlers.set(channel, handler) },
-    dialog: { showSaveDialog: async () => ({ canceled: false, filePath: file.path }) },
-  };
-  return { handlers, file, electron };
-});
-vi.mock('electron', () => desktop.electron);
+vi.mock('electron', async () => (await import('./test-desktop.js')).electron);
 
 const SITE = 'https://shop.test/';
 const RULE = 'core-title-length';
@@ -524,32 +509,13 @@ describe('the other views', () => {
 describe('the history of issues', () => {
   const [ALL, ONE] = ['Export CSV of these checks, audit by audit', 'Export CSV of this check, audit by audit'];
   const checks = () => [...document.querySelectorAll('#history-table tbody tr td:first-child .figure')].map((one) => one.textContent!.split(' ')[0]!).sort();
-  /** The checks of the file the desktop app writes, from what its screen asks for */
-  async function saved(label: string): Promise<string> {
-    const dir = mkdtempSync(join(tmpdir(), 'seomator-history-'));
-    desktop.file.path = join(dir, 'history.csv');
-    vi.spyOn(AuditsDatabase, 'getInstance').mockReturnValue(db);
-    registerSiteViewHandlers();
-    await click(await until(() => control(label)));
-    window.electronAPI = { exportHistory: (...args: unknown[]) => desktop.handlers.get(IPC_CHANNELS.DB_EXPORT_HISTORY)!({}, ...structuredClone(args)) } as never;
-    try {
-      await click($('[role=menuitem]')!);
-      await settle();
-      return readFileSync(desktop.file.path, 'utf8');
-    } finally {
-      delete window.electronAPI;
-      vi.restoreAllMocks();
-      rmSync(dir, { recursive: true, force: true });
-    }
-  }
-
   it.each([
     ['nothing', '', [RULE, NOTE]],
     ['a category', '?category=geo', [NOTE]],
     ['a search', '?q=title', [RULE]],
     ['a search within a category', '?category=core&q=length', [RULE]],
   ])('is saved as it is narrowed by %s, in the browser and in the desktop app', async (_by, narrowed, expected) => {
-    for (const save of [exported, saved]) {
+    for (const [, save] of surfaces(db)) {
       await open(`/audits/${id}/history${narrowed}`);
       await until(() => $('#history-table'));
       expect(checks()).toEqual(expected);
@@ -558,7 +524,7 @@ describe('the history of issues', () => {
   });
 
   it('is saved for the one check that is open, in the browser and in the desktop app', async () => {
-    for (const save of [exported, saved]) {
+    for (const [, save] of surfaces(db)) {
       await open(`/audits/${id}/history?check=${RULE}`);
       await until(() => $('[aria-label=Chart]'));
       expect(csvColumn(await save(ONE), 'Rule ID')).toEqual([RULE]);

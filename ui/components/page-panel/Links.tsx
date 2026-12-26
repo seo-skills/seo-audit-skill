@@ -64,29 +64,32 @@ export const linksFrom = ({ links, pages }: Pick<LinkCounts, 'links' | 'pages'>)
  */
 export const listedLinks = ({ links, canonicals = 0, redirects = 0, listed = links + canonicals + redirects }: LinkTotals): number => listed;
 
-/** Says what the number on the tab adds up to */
-function listHas({ links, canonicals = 0, redirects = 0 }: LinkTotals): string {
-  const parts = [n(links, 'link'), canonicals > 0 && n(canonicals, 'canonical'), redirects > 0 && n(redirects, 'redirect')].filter(Boolean);
-  return `The list has all ${count(links + canonicals + redirects)}: ${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}.`;
+/** Says what the number on the tab and the pager adds up to, where that is more than the links. `self`: the page's links to itself are in the list. */
+function listHas({ links, canonicals = 0, redirects = 0, self: own }: LinkTotals, self: boolean): string | false {
+  const itself = self ? own : 0;
+  if (links === 0 ? itself === 0 : canonicals + redirects + itself === 0) return false;
+  const parts = [links > 0 && n(links, 'link'), canonicals > 0 && n(canonicals, 'canonical'), redirects > 0 && n(redirects, 'redirect'), itself > 0 && `${n(itself, 'link')} to itself`].filter(Boolean);
+  if (parts.length === 1) return `The list has ${parts[0]}.`;
+  return `The list has all ${count(links + canonicals + redirects + itself)}: ${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}.`;
 }
 
 /** What a page leads to beside its links */
-function alsoOut(totals: LinkTotals): string {
-  const { links, canonicals = 0, redirects = 0 } = totals;
+function alsoOut(totals: LinkTotals, self: boolean): string {
+  const { canonicals = 0, redirects = 0 } = totals;
   return [
     canonicals > 0 && 'It names another address as its canonical.',
     redirects > 0 && 'Its own URL redirects.',
-    links > 0 && canonicals + redirects > 0 && listHas(totals),
+    listHas(totals, self),
   ].filter(Boolean).map((one) => ` ${one}`).join('');
 }
 
 /** What reaches a page beside the links counted; each only when there is some */
-function alsoIn(totals: LinkTotals): string {
-  const { links, canonicals = 0, redirects = 0, viaRedirects, repeated = 0 } = totals;
+function alsoIn(totals: LinkTotals, self: boolean): string {
+  const { canonicals = 0, redirects = 0, viaRedirects, repeated = 0 } = totals;
   return [
     canonicals > 0 && `${n(canonicals, 'page')} ${canonicals === 1 ? 'names this one as its' : 'name this one as their'} canonical.`,
     redirects > 0 && `${n(redirects, 'URL')} ${redirects === 1 ? 'redirects' : 'redirect'} here.`,
-    links > 0 && canonicals + redirects > 0 && listHas(totals),
+    listHas(totals, self),
     viaRedirects && viaRedirects.links > 0 && `Not in the list: ${count(viaRedirects.links)} more ${viaRedirects.links === 1 ? 'link' : 'links'} from ${n(viaRedirects.pages, 'page')}, to a URL that redirects here.`,
     repeated > 0 &&
       (repeated === 1
@@ -95,17 +98,17 @@ function alsoIn(totals: LinkTotals): string {
   ].filter(Boolean).map((one) => ` ${one}`).join('');
 }
 
-/** What a page's links come to, in a sentence */
-export function linkSentence(direction: 'in' | 'out', counts: LinkTotals): string {
-  if (counts.links === 0) return direction === 'in' ? `No other page of this crawl links here.${alsoIn(counts)}` : `This page has no link to another page.${alsoOut(counts)}`;
+/** What a page's links come to, in a sentence. `self`: the list has those to itself too. */
+export function linkSentence(direction: 'in' | 'out', counts: LinkTotals, self = false): string {
+  if (counts.links === 0) return direction === 'in' ? `No other page of this crawl links here.${alsoIn(counts, self)}` : `This page has no link to another page.${alsoOut(counts, self)}`;
   const rel = counts.nofollow > 0 ? ` ${count(counts.nofollow)} ${counts.nofollow === 1 ? 'is' : 'are'} nofollow.` : '';
-  if (direction === 'in') return `${linksFrom(counts)}.${rel}${alsoIn(counts)}`;
+  if (direction === 'in') return `${linksFrom(counts)}.${rel}${alsoIn(counts, self)}`;
   const checks = [
     counts.redirected > 0 && `${count(counts.redirected)} redirect`,
     counts.unverified > 0 && `${count(counts.unverified)} could not be verified`,
     counts.notChecked > 0 && `${count(counts.notChecked)} ${counts.notChecked === 1 ? 'was' : 'were'} not checked`,
   ].filter(Boolean);
-  return `${n(counts.links, 'link')} to ${n(counts.pages, 'address').replace('addresss', 'addresses')}: ${count(counts.internal)} on this site, ${count(counts.external)} on others.${rel}${checks.length > 0 ? ` ${checks.join(', ')}.` : ''}${alsoOut(counts)}`;
+  return `${n(counts.links, 'link')} to ${n(counts.pages, 'address').replace('addresss', 'addresses')}: ${count(counts.internal)} on this site, ${count(counts.external)} on others.${rel}${checks.length > 0 ? ` ${checks.join(', ')}.` : ''}${alsoOut(counts, self)}`;
 }
 
 export function Links({ auditId, url, direction, panel, page }: { auditId: string; url: string; direction: 'in' | 'out'; panel: Panel; page: PageDetailDto['page'] }) {
@@ -167,7 +170,7 @@ export function LinksView({ data, query, panel, page, busy = false, auditId }: {
             label="Which links"
             value={query.check === 'broken' ? 'broken' : 'all'}
             options={[
-              { value: 'all', label: `All ${count(listedLinks(counts))}` },
+              { value: 'all', label: `All ${count(listedLinks(counts) + (query.self ? counts.self : 0))}` },
               { value: 'broken', label: `Broken ${count(counts.listedBroken ?? counts.broken)}` },
             ]}
             onChange={(value) => set({ check: value === 'broken' ? 'broken' : null })}
@@ -210,7 +213,7 @@ export function LinksView({ data, query, panel, page, busy = false, auditId }: {
         )}
       </div>
       <p className="mb-2 text-[13px] text-[var(--color-text-secondary)]" aria-live="polite">
-        {linkSentence(direction, counts)}
+        {linkSentence(direction, counts, query.self)}
         {filtered && ` ${count(total)} ${total === 1 ? 'matches' : 'match'} these filters.`}
       </p>
       {rows.length === 0 ? (

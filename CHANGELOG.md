@@ -71,6 +71,20 @@ steps during development; only the last step ships.
 - **Scores and gates move on sites that did not change.** Scores use scoring
   model 11; `compare` reads an 8.x audit (model 5) as measured differently, not
   as a regression. [Which gates change](docs/upgrading-to-9.md#what-can-change-a-ci-gate).
+- **A crawl of a dead site fails.** `audit --crawl` and `crawl` exit 2 with code
+  `http-error` when the start page answers 4xx or 5xx, itself or through a
+  redirect, as `audit` without `--crawl` did. It scored the error page (86 on a
+  small site answering 500), stored that and passed `--fail-under`. The dashboard,
+  the desktop app and MCP end the run as failed with the same message.
+- **A port is part of a site's identity.** `localhost:3000` and `localhost:4000`
+  are two sites in the history, trends, `compare`, `--resume` and the dashboard, and
+  a crawl no longer follows links to another port of its host unless `--hosts`
+  names it. Default ports are left out, so ordinary sites keep their name. Audits
+  already stored with a port are renamed from their start URL when the database is
+  opened. A bare host still finds its audits when they are all of one port, and is
+  refused, naming the ports, when they are not.
+- **`compare --rule` refuses a rule that does not exist** and
+  **`config <key> <value>` a value no audit would accept**, both with exit 2.
 - **A start URL that carries `user:password@` is refused** before any request,
   with the error code `credentials-in-url` (see "No credentials in output"
   below).
@@ -468,6 +482,9 @@ All are advisory: reported in every format, never scored.
 
 #### For contributors
 
+- `npm run check:docs` also checks that relative links and their headings exist, and
+  that every flag the docs name is one the built CLI takes
+  (`scripts/check-doc-refs.mjs`).
 - **Recorded runs and a verdict diff** (contributors) for checking that a
   change moves only the verdicts it means to: record a site's responses once,
   replay them through two builds with no network, and compare the two
@@ -1228,6 +1245,36 @@ and so did the page snapshot and the duplicate checks.
 
 ### Fixed
 
+- **An error page is not judged as content.** Pages of a crawl that answer 4xx or 5xx
+  no longer collect "missing H1" or "thin content": the seven rules about the answer
+  itself judge them (`technical-4xx-non-404`, `technical-server-error`,
+  `technical-timeout`, `redirect-broken`, `redirect-loop`, `redirect-type`,
+  `geo-pay-per-crawl`), and link checks report the links that lead to them. The
+  coverage counts them in `errorPages`. On a six-page site with three error pages the
+  findings on those pages went from 146 to 2 and the score from 86 to 88. `compare`
+  does not call their old findings resolved when the page starts working, nor new
+  when it stops: they are marked `onErrorPages`, and the page `was-error`.
+- **Lazy-loaded images are seen.** An image with a placeholder in `src` and its file in
+  `data-src`, `data-lazy-src`, `data-original`, `data-srcset`, a `<picture>` source or a
+  `<noscript>` copy was left out: a page of them said "No images found on page" and
+  passed. Alt, size, format, dimension and broken-image checks now read the real file.
+- **Pages that are not UTF-8 are read right.** The encoding comes from the byte order
+  mark, the `Content-Type` header, then `<meta charset>`, as in browsers. Titles in
+  windows-1254 were stored with broken letters and a UTF-16 page had "no title".
+  An encoding name no browser knows is read as UTF-8, and `content-mime-type` warns.
+- **`Crawl-delay` holds for the whole run.** The sitemap, link, image and rule requests
+  after the pages ignored it, on every host of a crawl. They now wait for the same
+  turns as the pages, and so does a `per_host_delay_ms` above its default. A site
+  without either takes as long as before (450 pages: 95 s and 94 s); 20 pages under
+  `Crawl-delay: 1` take 86 s instead of 22. Under `--max-duration`, what follows
+  the pages may take as long again; what is left is reported as not verified.
+- **`seomator diff` says when a page redirects or answers an error** in one of the two
+  audits, instead of showing an empty or bare diff.
+- **Export has every finding.** JSON exported from a stored audit had one entry per
+  check and did not say so. The Export menu now offers "JSON, every finding" and "JSON
+  summary, one entry per check", whose `contents` field says what it is. In a
+  terminal: `seomator report <id> --format json --all-findings`.
+- **The desktop app's Edit menu has Substitutions and Speech again** on macOS.
 - **The dashboard and the desktop app keep your place.** Back returned to the top
   of the screen with every filter, opened row and search gone. It now returns to
   the scroll position, the open rows and the control you left; what a report
@@ -1926,7 +1973,10 @@ held after the crawl, 1,558 MiB of heap at most while scoring, and a peak
 RSS of 3,992 MiB.
 
 The false-alarm fixes, the certificate rules and the image checks came after this
-last measurement, still under model 11.
+last measurement, still under model 11. So did three more: error pages judged by their
+answer alone, lazy-loaded images read by their real file, and pages read in their own
+encoding. On the local sites made for them the first moved a score from 86 to 88; the
+other two cancelled out at 87, with `images` lower and the garbled titles right.
 
 ## [8.1.0] - 2026-12-10
 

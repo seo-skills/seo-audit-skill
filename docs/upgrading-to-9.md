@@ -54,6 +54,10 @@ used during development only and were never on npm.
 | The LLM report puts each element on its own line | A pattern that cuts issues out of one long line finds nothing | Pass `--compact`, or read it as XML |
 | New audits write no rows to the `audit_results` table | Your own SQL on `audits.db` finds nothing for new audits | Read `audit_rules` for counts and `audit_findings` for what did not pass |
 | `seomator crawl` writes `.seomator/crawls/<id>.jsonl` | No new `.json` file | Read it line by line: a header, one line per page, a closing line. `analyze` and `db migrate` read both formats |
+| `audit --crawl` or `crawl` on a start page that answers 4xx or 5xx | Exit 2 with code `http-error`, nothing stored. It scored the error page and could pass a gate | Fix the URL, or the site |
+| Audits of a host with a port, such as `localhost:3000` | `domain` in `report --list`, the API and MCP is `localhost:3000`, where it was `localhost` | Match on the host with its port. `compare localhost` still works while all its audits are of one port |
+| `compare --rule` with a rule that does not exist | Exit 2 naming the nearest one. It printed nothing and exited 0 | Correct the id |
+| `seomator config <key> <value>` with a value no audit would accept | Exit 2, nothing written. It was saved, and every later audit exited 2 | Correct the value |
 | A start URL that redirects in a loop, or more than 20 times | Exit 2 as before, now with code `redirect-loop` or `too-many-redirects` and the cycle in the message | Nothing, unless you match on `code` |
 | A start URL with `user:password@` in it | Exit 2 before any request, now with code `credentials-in-url` and a fixed message | Nothing, unless you match on `code` |
 | `report`, `compare` and the other history commands without a working SQLite module | Exit 2 with code `database-module` and the reinstall command, where a stack trace ended with exit 1 | Run the command it prints. `self doctor` checks the module too |
@@ -110,6 +114,9 @@ A gate, a `rule_options` entry or a `disable` on a rule below needs a look. The
 | `perf-lcp-hints`, `mobile-font-size`, `mobile-horizontal-scroll`, `a11y-touch-targets`, without the render that measures them | Guessed from the source, and passed when they found nothing | Judge what the HTML and CSS prove, and are otherwise not measured, reason `needs-render` | **A gate on one of them exits 1 on most pages**: see [below](#gates-that-now-need-a-render) |
 | `perf-lazy-above-fold`, without a render | Failed a lazy first image | Fails a lazy image right after the H1, or a tall one across the top; not measured when only a render could tell | A gate on it **can exit 1** on a page it could not judge: gate it on render runs |
 | `images-broken`, `images-size`, `images-responsive` | The first 20 images; only 404 and 410 were broken | Every image, up to 200 a page. A 400, a 5xx and a domain that does not resolve are broken. A page with images left unchecked is not measured, and neither is `images-size` when no server states a file size | **Can start failing** on an image after the 20th. A gate on them **exits 1** on a crawl whose time budget for images ran out: raise `max_seconds` ([below](#image-checks)) |
+| The image rules, on a page whose images load lazily | Left out images with a placeholder in `src`; a page with no others passed | Read the real file from `data-src`, `data-srcset`, `<picture>` or `<noscript>` | **Can start failing**: `images-alt-present`, `images-broken` |
+| `content-mime-type` | Accepted any charset name | Warns on one no browser knows | None: it warns |
+| `htmlval-missing-charset` | Failed a page whose only sign of its encoding is a byte order mark | Warns | Stops failing there |
 | `links-onclick` | Failed an `<a>` whose onclick navigates, whatever its href | An `<a>` with an href a crawler can follow passes | Trips on fewer pages |
 | `links-local-file` | Failed any `href` or `src` starting with `/home/` or `/Users/` | Fails `file:` URLs, Windows drive paths and Windows network paths only | Stops failing sites with such routes |
 | `links-localhost` | Failed "localhost" or "127.0.0.1" anywhere in a URL | Matches the host and port only | Stops failing on words in a path |
@@ -179,6 +186,7 @@ section](#a-crawl-reads-the-sitemap-urls-no-link-led-to) below.
 
 | Rule or case | 8.1 | 9.0 | Gate effect |
 |---|---|---|---|
+| Every rule but `technical-4xx-non-404`, `technical-server-error`, `technical-timeout`, `redirect-broken`, `redirect-loop`, `redirect-type` and `geo-pay-per-crawl`, on a page that answered 4xx or 5xx | Judged the error page as content | Does not run on it; `coverage.errorPages` counts such pages | Stops failing on the content of error pages |
 | `redirect-loop` | A linked URL that redirects in a loop failed to load, and the crawl ended `completed-with-gaps` | The looping URL is scored by `redirect-loop` alone, and counted in `coverage.loops` | **Can start failing** a crawl that links to a loop |
 | `crawl-sitemap-disallowed`, `crawl-canonical-to-disallowed`, `crawl-hreflang-to-disallowed`, `crawl-hreflang-disallowed-target` | Looked a target up among the crawled pages, so a target robots.txt kept the crawl from was unknown | Judge every target on the site's origin against robots.txt as Googlebot reads it, crawled or not; a target on another host is skipped | **Can start failing** on targets the crawl never fetched |
 | The same four, when robots.txt could not be read | Read as allowed | Not measured, reason `could-not-verify`, naming the robots.txt URL and its status | A gate on one of them **exits 1** until robots.txt answers again |
@@ -274,6 +282,10 @@ delayed meta refresh fails a weight-15 rule, `frame-ancestors *` fails, a
 certificate about to expire warns or fails, sitemap URLs that answer 404 fail even
 when no page links to them, and with a render static files cached for under 30 days
 warn and axe-core's serious findings fail rules that passed the HTML check.
+
+Lazy-loaded images are judged now, so a page whose images hid behind a placeholder can
+lose points in `images`. A crawl with error pages gains some: on a six-page site with three
+of them the score went from 86 to 88.
 
 **A category can fall with no verdict getting worse.** A category score is the
 weighted average of the rules that count in it. Rules such as
@@ -502,8 +514,8 @@ Every export of 8.1.0 is still there. What behaves differently:
 
 ## Stored audits and crawls
 
-Opening an 8.1 `audits.db` with 9.0 adds tables, and four columns to `audits`. Old
-rows are not touched: audits stored by 8.x are listed, opened and compared as
+Opening an 8.1 `audits.db` with 9.0 adds tables, and four columns to `audits`. Of the old
+rows, only the `domain` of an audit whose start URL names a port changes, to include it: audits stored by 8.x are listed, opened and compared as
 before.
 
 - **What 8.x audits do not have.** They kept no list of pages, no links and no HTML, so
@@ -560,7 +572,10 @@ before.
   each (GET when HEAD fails), and sitemap URLs the same way, each request spaced like
   page requests. With a time limit, the crawl keeps part of it (never more than
   half) for these checks. The `Crawl-delay` estimate counts both, so it can be up to
-  three times the page-only estimate of 8.1; the MCP server's `crawl-too-slow`
+  three times the page-only estimate of 8.1. Under a `Crawl-delay`, or a
+  `per_host_delay_ms` above its default, link checks, image checks and what the rules ask
+  take turns too, so such a crawl is slower than the estimate: 20 pages at one second took
+  86 s on a local site, where they took 22 s with those requests unspaced; the MCP server's `crawl-too-slow`
   refusal reads the same estimate and names `checkSitemapUrls: false` as a way out.
 - **A redirect walk asks again with GET when HEAD fails.** A server that refuses
   HEAD no longer ends a link's redirect chain early, so `links-redirect-chains` can

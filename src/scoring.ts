@@ -140,7 +140,9 @@ export function calculateCategoryScore(results: RuleResult[]): number {
  *     only redirects is no longer compared with the page it leads to: the
  *     duplicate, title-pattern, thin-vs-site and inbound-link rules judge that
  *     page once.
- *     Otherwise single pages score as in 10.
+ *     An error page of a crawl is judged by its answer alone, a lazy-loaded
+ *     image by its real file, and a page is read in the encoding it is
+ *     written in. Otherwise single pages score as in 10.
  */
 export const SCORING_VERSION = 11;
 

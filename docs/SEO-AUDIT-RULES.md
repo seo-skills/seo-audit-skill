@@ -525,6 +525,9 @@ Checks alt attributes, dimensions, lazy loading, optimization, and accessibility
 #### images-alt-length
 - **Thresholds:** alt text over 125 characters warns, over 250 fails. There is no minimum length; images without alt text are left to images-alt-present.
 
+#### Lazy-loaded images
+- **What the image rules read:** When `src` is missing or a placeholder (a `data:` image, or a file such as `blank.gif` beside a lazy attribute), the address in `data-src`, `data-lazy-src`, `data-original`, `data-srcset` and similar attributes, a `<picture>` source, or the `<noscript>` copy next to it. An inline `data:` image with no other address is left out.
+
 #### images-dimensions
 - **Fix:** Add `width` and `height` attributes to all images.
 
@@ -1089,7 +1092,7 @@ Analyzes text quality, readability, headings, and duplicate content.
 - **Fix:** Move document `<meta>` and `<title>` tags to `<head>`.
 
 #### content-mime-type
-- **Fix:** Configure server to send `Content-Type: text/html; charset=utf-8`. With no charset in the header or the HTML, `htmlval-missing-charset` scores it alone.
+- **Fix:** Configure server to send `Content-Type: text/html; charset=utf-8`. With no charset in the header or the HTML, `htmlval-missing-charset` scores it alone. A charset name no browser knows warns, and the page is read as UTF-8.
 
 #### content-duplicate-description
 - **Fix:** Write a description for each page that summarizes it and differs from the other pages. No length is required: `core-description-length` notes one over 160 characters as a hint.
@@ -1786,6 +1789,7 @@ Validates HTML document structure, DOCTYPE, charset, and common markup issues.
 - **Fix:** Add `<!DOCTYPE html>` as the first line of every HTML document.
 
 #### htmlval-missing-charset
+- **What it checks:** A charset in the `Content-Type` header or in the HTML. A page whose only sign is a byte order mark warns.
 - **Fix:** Put `<meta charset="utf-8">` at the very top of `<head>`.
 
 #### htmlval-invalid-head

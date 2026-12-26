@@ -21,7 +21,7 @@ import { pageTitle } from './page-title.js';
 /** State of a pushed navigation that stays on the same screen: `<Link state={STAY}>` */
 export const STAY = { stay: true } as const;
 
-/** Data that has not come by then is not waited for */
+/** Data that has not come by then is not waited for, and the place returned to is not held any longer */
 const GIVE_UP_MS = 4000;
 
 const main = () => document.getElementById('main');
@@ -110,6 +110,12 @@ export function RouteEffects() {
     // Not on the first load: the browser puts focus at the top of the document, where it belongs
     let focusing = last !== null && !placed && !main()?.contains(document.activeElement);
     let scrolling = !placed && (type !== 'POP' || wanted > 0 || last !== null);
+    // The page is tall enough before it is whole: what is read apart, such as the comparison over the fix queue, still
+    // comes in above the place, and the browser would keep what is on the screen by scrolling on. So the place is held.
+    const holding = scrolling && wanted > 0;
+    if (holding) document.documentElement.style.overflowAnchor = 'none';
+    /** Where the last step put the page: a scroll to anywhere else is the reader's */
+    let put: number | null = null;
     returning.current = scrolling;
     const mine = ++turn.current;
 
@@ -119,7 +125,8 @@ export function RouteEffects() {
       if (scrolling) {
         const room = document.documentElement.scrollHeight - window.innerHeight;
         window.scrollTo({ top: Math.min(wanted, Math.max(0, room)), behavior: 'instant' });
-        if (room >= wanted) scrolling = false;
+        put = window.scrollY;
+        if (room >= wanted && !holding) scrolling = false;
       }
       if (focusing) {
         const old = saved.focus ? main()?.querySelector<HTMLElement>(saved.focus) : null;
@@ -136,6 +143,8 @@ export function RouteEffects() {
       size.disconnect();
       window.clearTimeout(timer);
       for (const kind of ['wheel', 'touchstart', 'keydown', 'pointerdown']) window.removeEventListener(kind, taken);
+      window.removeEventListener('scroll', moved);
+      if (holding) document.documentElement.style.overflowAnchor = '';
       // The scroll event of the last step comes after this
       requestAnimationFrame(() =>
         requestAnimationFrame(() => {
@@ -149,6 +158,15 @@ export function RouteEffects() {
       focusing = false;
       stop();
     };
+    /** A scroll with no key, wheel or press before it: the browser's own find, or an assistive tool */
+    const moved = () => {
+      const room = document.documentElement.scrollHeight - window.innerHeight;
+      // A page that got shorter is scrolled back by the browser, not by the reader
+      if (put === null || Math.abs(window.scrollY - Math.min(put, Math.max(0, room))) < 2) return;
+      taken();
+      returning.current = false;
+      writeEntry(entry, { scroll: window.scrollY });
+    };
     const changes = new MutationObserver(step);
     const size = new ResizeObserver(step);
     const timer = window.setTimeout(() => {
@@ -156,6 +174,7 @@ export function RouteEffects() {
       stop();
     }, GIVE_UP_MS);
     for (const kind of ['wheel', 'touchstart', 'keydown', 'pointerdown']) window.addEventListener(kind, taken, { passive: true });
+    if (holding) window.addEventListener('scroll', moved, { passive: true });
     changes.observe(main() ?? document.body, { childList: true, subtree: true });
     size.observe(document.body);
     step();

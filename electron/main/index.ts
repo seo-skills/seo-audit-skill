@@ -34,9 +34,9 @@ function devBrandIcon(): Electron.NativeImage | undefined {
   return image.isEmpty() ? undefined : image;
 }
 
-/** Opens a web page in the reader's own browser, which has an address bar and their sign-ins */
+/** Opens a web page in the reader's own browser, which has an address bar and their sign-ins; a mail or phone link in the app for it */
 function openLink(url: string): void {
-  if (/^https?:\/\//i.test(url)) void shell.openExternal(url);
+  if (/^(?:https?:\/\/|mailto:|tel:)/i.test(url)) void shell.openExternal(url);
 }
 
 /** The window carries out a menu command. With every window closed, New Audit opens one on the form. */

@@ -441,35 +441,6 @@
   .field:focus { outline: none; border-color: var(--color-text); box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-text) 12%, transparent); }
   .field::placeholder { color: var(--color-text-muted); }
 
-  /* Two versions of a page side by side. A change is neither good nor bad, so
-     it is marked in ink: a sign, a tint, an underline or a line through. */
-  .diff { border: 1px solid var(--color-border); background: var(--color-bg-elevated); font-size: 13px; line-height: 20px; }
-  .diff[data-view='html'] { font-family: var(--font-mono); font-size: 12px; }
-  .diff-chunk { content-visibility: auto; }
-  .diff-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); border-bottom: 1px solid var(--color-border-subtle); }
-  .diff-row.is-single { grid-template-columns: minmax(0, 1fr); }
-  .diff-head { border-bottom-color: var(--color-border); }
-  .diff-title { padding: 10px 12px; font-size: 12px; }
-  .diff-title + .diff-title, .diff-cell + .diff-cell { border-left: 1px solid var(--color-border); }
-  .diff-cell { display: grid; grid-template-columns: 56px 16px minmax(0, 1fr); padding: 3px 12px 3px 0; color: var(--color-text-secondary); }
-  .diff-cell.is-changed { background: color-mix(in srgb, var(--color-text) 5%, transparent); color: var(--color-text); }
-  .diff-cell.is-empty { background: var(--color-bg); }
-  .diff-line { padding-right: 8px; overflow: hidden; text-align: right; font-family: var(--font-mono); font-size: 11px; color: var(--color-text-muted); user-select: none; }
-  .diff-sign { font-family: var(--font-mono); user-select: none; }
-  .diff-text { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-  .diff-text ins, .diff-text del { background: color-mix(in srgb, var(--color-text) 16%, transparent); text-decoration-thickness: 1px; }
-  .diff-text mark { background: color-mix(in srgb, var(--color-text) 16%, transparent); color: inherit; }
-  .diff-text ins { text-decoration-line: underline; text-underline-offset: 3px; }
-  .diff-text del { text-decoration-line: line-through; }
-  .diff-noise { color: var(--color-text-muted); }
-  .diff-gap { display: flex; justify-content: center; padding: 2px; background: var(--color-bg); border-bottom: 1px solid var(--color-border-subtle); }
-  /* Too narrow for two columns: the old line above the new one */
-  @media (max-width: 767px) {
-    .diff-row { grid-template-columns: minmax(0, 1fr); }
-    .diff-title + .diff-title, .diff-cell + .diff-cell { border-left: 0; }
-    .diff-row[data-type='same'] > [data-side='before'], .diff-cell.is-empty { display: none; }
-  }
-
   /* The status shape sits beside its word; colour lives only on the shape. */
   .status { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--color-text-secondary); white-space: nowrap; }
   .status svg { width: 10px; height: 10px; flex: none; }

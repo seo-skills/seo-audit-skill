@@ -10,6 +10,7 @@ import { getReads } from '../lib/api-client.js';
 import { useAsync } from '../lib/hooks.js';
 import { formatDate, safeHref } from '../lib/format.js';
 import { pageDiffHref, pageHref, pageHtmlHref, pagesHref } from '../lib/page-links.js';
+import { plainMessage } from '../components/source/model.js';
 import { pageValue } from '../lib/page-list.js';
 import { PageError } from '../components/PageError.js';
 import { RuleCard } from '../components/RuleCard.js';
@@ -180,7 +181,7 @@ function Facts({ detail }: { detail: PageDetailDto }) {
                   </Link>
                 </span>
               ) : (
-                <Muted>{html.message}</Muted>
+                <Muted>{html.message && plainMessage(html.message)}</Muted>
               )}
             </Fact>
           </tbody>

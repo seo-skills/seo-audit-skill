@@ -9,6 +9,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { getAPI } from '../lib/ipc-client.js';
 import { rangesOf } from '../lib/find-text.js';
+import { takeFind } from './source/find-target.js';
 
 const ALL = 'find';
 const CURRENT = 'find-current';
@@ -41,6 +42,7 @@ export function FindBar() {
     () =>
       getAPI()?.onMenuCommand((command) => {
         if (command !== 'find' && command !== 'find-next' && command !== 'find-previous') return;
+        if (!open && takeFind(command)) return;
         if (!open) {
           before.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
           setOpen(true);

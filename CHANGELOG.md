@@ -954,11 +954,17 @@ and so did the page snapshot and the duplicate checks.
   files. `extras.crawl.phases` gains `imageChecks`, and three page metrics are
   new: `broken_images`, `largest_image_bytes` and `image_file_bytes`.
 - **`images-size`** reads the size the server states instead of guessing it from
-  the file name. When `src` is over 200 KB but the `srcset` or `<picture>` gives
-  every common screen another file (Next.js puts its 3840 px file in `src`, even for
-  a picture 200 px wide), the rule judges the largest file those screens load, by
-  its address, and `largest_image_bytes` and `image_file_bytes` count that one. It
-  costs one request for each such file. Every other image is measured by its `src`.
+  the file name, of the file browsers load. Where the `srcset` or `<picture>` gives
+  one of six common screens another file than `src` (Next.js puts its 3840 px file
+  in `src`, even for a picture 200 px wide), the heaviest file they load is judged,
+  by its address, and `largest_image_bytes` and `image_file_bytes` count that one.
+  So a heavy file behind a light `src` is found too, and `calc()` in `sizes` is
+  worked out. It costs one request for each such image. When the server states no
+  size for that file, the rule is not measured instead of passing.
+- **`images-broken` finds an image whose `src` loads but whose `srcset` file is
+  gone**, from the same request. Past a page's first 20 images that file is asked
+  after every image itself; where the budget ends first, `src` decides as before
+  and the result says for how many images.
 - **`images-responsive`** missed the `srcset` of every image with a relative
   `src`, and judges an image that writes no size by its file (100 KB or more), or
   says it could not tell.
@@ -966,9 +972,33 @@ and so did the page snapshot and the duplicate checks.
   `images-filename-quality`, `images-figure-captions` and
   `images-picture-element`, no longer flags short names, figures without an image,
   or a `<picture>` without `<source>`.
-- **`images-dimensions`** accepts an image its own style holds in place;
-  **`images-lazy-loading`** leaves the header out; **`images-broken`** lists its
-  images in page order.
+- **`images-dimensions`** accepts an image that CSS holds in place: its own style,
+  the page's `<style>` blocks (both sizes, or one and an `aspect-ratio`, on every
+  screen), or, on a page with an external stylesheet, the class names Tailwind uses
+  for them. External stylesheets are not read; the message says how many images
+  pass by class name alone. On 5,314 stored pages 1,903 warn, against 3,392 when
+  only attributes and the image's own style are read.
+- **`images-lazy-loading`** leaves out the header, an image with `loading="eager"`
+  or `fetchpriority="high"`, and the likely LCP image.
+- **`images-filename-quality` reads names it missed**: `image_540.webp`, a bare
+  hash or UUID, a screenshot's name in English, Turkish or German, a design tool's
+  `Frame-427319542.png`, and the file behind `/_next/image?url=…` and other image
+  services. 3,589 of the same 5,314 pages warn.
+- **`images-alt-quality` finds numbered and translated generic alts** ("Görsel 1",
+  "Vorschaubild 3", "arrow right") and a screenshot's file name. For
+  an arrow or an icon it now advises `alt=""`.
+- **`images-modern-format`** judges the format browsers get: the JPEG fallback of a
+  `<picture>` with a WebP or AVIF source, and a PNG an image service converts, are
+  not old formats.
+- **`images-background-seo`** reads the `background` shorthand, and no longer counts
+  the anchor marks of an editor.
+- **The image rules find a lazy image's `<noscript>` copy after the element that
+  wraps the placeholder**, and leave out an `<img>` inside a `<template>`.
+- **Every image finding names its images**, in the console too (the first five), with
+  `images-figure-captions` and `images-picture-element` now among them. An image a
+  page repeats takes one of the ten places, with its `count`. **`images-broken`**
+  lists its images in page order, and **`images-alt-length`** no longer recommends
+  `longdesc`, which HTML dropped.
 
 #### Security
 

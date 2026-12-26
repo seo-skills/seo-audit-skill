@@ -115,6 +115,9 @@ A gate, a `rule_options` entry or a `disable` on a rule below needs a look. The
 | `perf-lazy-above-fold`, without a render | Failed a lazy first image | Fails a lazy image right after the H1, or a tall one across the top; not measured when only a render could tell | A gate on it **can exit 1** on a page it could not judge: gate it on render runs |
 | `images-broken`, `images-size`, `images-responsive` | The first 20 images; only 404 and 410 were broken | Every image, up to 200 a page. A 400, a 5xx and a domain that does not resolve are broken. A page with images left unchecked is not measured, and neither is `images-size` when no server states a file size | **Can start failing** on an image after the 20th. A gate on them **exits 1** on a crawl whose time budget for images ran out: raise `max_seconds` ([below](#image-checks)) |
 | The image rules, on a page whose images load lazily | Left out images with a placeholder in `src`; a page with no others passed | Read the real file from `data-src`, `data-srcset`, `<picture>` or `<noscript>` | **Can start failing**: `images-alt-present`, `images-broken` |
+| `images-broken`, `images-size`, on an image with a `srcset` or a `<picture>` | Read `src` only | Read the file common screens load too. `images-size` is not measured when the server states no size for it | **Can start failing** on such a file that is gone, while `src` loads |
+| `images-filename-quality`, `images-alt-quality` | Missed `image_540.webp`, bare hashes, names behind `/_next/image`, "Görsel 1" | Warn on them | None: they warn |
+| `images-dimensions`, `images-lazy-loading` | Warned on images the page's CSS sizes, and on images marked `eager` or high priority | Leave them out | None: they warn |
 | `content-mime-type` | Accepted any charset name | Warns on one no browser knows | None: it warns |
 | `htmlval-missing-charset` | Failed a page whose only sign of its encoding is a byte order mark | Warns | Stops failing there |
 | `links-onclick` | Failed an `<a>` whose onclick navigates, whatever its href | An `<a>` with an href a crawler can follow passes | Trips on fewer pages |
@@ -400,6 +403,12 @@ measured. To check every image of a large site, raise `max_seconds` under
 `[rule_options."images-broken"]` (at 300, the same crawl took 177 s: five requests a
 second is what `per_host_delay_ms = 200` allows one host). With `max_per_page = 20`
 the images asked for are as before.
+
+An image whose `srcset` or `<picture>` makes common screens load another file than
+`src` costs one more request, for that file. On a site that serves every image
+through `/_next/image` this can double the image requests: 3,320 images of a stored
+1,246-page crawl name 3,140 such files. Past a page's first
+20 images they come after every image itself, so they take no image's turn.
 
 ### Other limits
 

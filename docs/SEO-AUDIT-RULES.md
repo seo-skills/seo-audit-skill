@@ -502,43 +502,54 @@ Checks alt attributes, dimensions, lazy loading, optimization, and accessibility
 | Rule ID | Name | Weight | Severity | Description |
 |---------|------|-------:|----------|-------------|
 | `images-alt-present` | Image Alt Attribute Present | 20 | fail | Checks all images have alt attribute |
-| `images-alt-quality` | Image Alt Text Quality | 15 | warn | Alt text that is a generic word ("image", "arrow"), a file name, a bare number, punctuation only, or one word repeated |
-| `images-dimensions` | Image Dimensions | 15 | warn | Images have width and height attributes, or a style that holds their place |
-| `images-lazy-loading` | Image Lazy Loading | 10 | warn | Checks below-fold images use lazy loading |
-| `images-modern-format` | Modern Image Formats | 10 | warn | Suggests WebP/AVIF for images |
-| `images-size` | Image File Size | 10 | warn | Image files over 200 KB, by the size each image's server states. Judges `src`, or the file browsers load instead when that is over the limit and no common screen loads it. Not measured when no server states one, or when the request budget left images unread and none read was over |
+| `images-alt-quality` | Image Alt Text Quality | 15 | warn | Alt text that is a generic word, numbered or not, in English, Turkish or German ("image", "Görsel 1", "arrow right"), a file name, a bare number, punctuation only, or one word repeated |
+| `images-dimensions` | Image Dimensions | 15 | warn | Images have width and height attributes, or CSS on the page that holds their place |
+| `images-lazy-loading` | Image Lazy Loading | 10 | warn | Below-fold images use lazy loading, except one its author asked for early and the likely LCP image |
+| `images-modern-format` | Modern Image Formats | 10 | warn | Suggests WebP/AVIF for images, by the format browsers get: a `<picture>` source and an image service's conversion count |
+| `images-size` | Image File Size | 10 | warn | Image files over 200 KB, by the size each image's server states. Judges the file common screens load: `src`, or one of the `srcset` or `<picture>`. Not measured when no server states a size, when one states none for a file loaded in place of `src`, or when the request budget left images unread, and none read was over |
 | `images-responsive` | Responsive Images | 10 | warn | A large image, not a vector one, has a `srcset` or a `<picture>`: 300px or more in either written dimension, or 100 KB or more when it writes none |
-| `images-broken` | No Broken Images | 15 | fail | Every image loads: no 404, 410, 400, 5xx or dead domain. Not measured when the request budget left images unread and none read was broken |
+| `images-broken` | No Broken Images | 15 | fail | Every image loads, and so does the `srcset` or `<picture>` file screens load in its place: no 404, 410, 400, 5xx or dead domain. Not measured when the request budget left images unread and none read was broken |
 | `images-oversized-delivery` | Images Sized For Display | 5 (advisory) | warn/fail | Needs `--cwv`. Each image against the largest box it is shown in, at a 2x pixel ratio: waste over 4 KiB warns, over 200 KiB in total fails |
 | `images-loaded-not-shown` | Images Downloaded but Not Shown | 3 (advisory) | warn | Loaded images that are hidden or have no box once the page settled (requires render; not measured without --render) |
 | `images-figure-captions` | Figure Captions | 5 | warn | Checks figure elements have figcaption |
-| `images-filename-quality` | Image Filename Quality | 5 | warn | Checks for descriptive image filenames |
+| `images-filename-quality` | Image Filename Quality | 5 | warn | Names that say nothing: `IMG_001.jpg`, `image_540.webp`, a screenshot's, a bare hash or id. The file behind an image service is judged |
 | `images-inline-svg-size` | Inline SVG Size | 5 | warn | Checks inline SVGs aren't too large (>5KB) |
 | `images-picture-element` | Picture Element Validation | 10 | fail | Validates picture elements have img fallback |
 | `images-alt-length` | Image Alt Text Length | 6 | warn/fail | Alt text over 125 characters warns; over 250 fails |
-| `images-background-seo` | Background Images SEO | 5 | warn/fail | Counts inline-style CSS background images: 2 to 5 warn, more than 5 fail |
+| `images-background-seo` | Background Images SEO | 5 | warn/fail | Counts CSS background images (`background` or `background-image`) in inline styles: 2 to 5 warn, more than 5 fail |
 
 #### images-alt-present / images-alt-quality
 - **Fix:** Add descriptive alt text to all images: `<img alt="Red running shoes on white background">`
 - **Bad:** "image", "photo", filename. **Good:** Descriptive explanation of image content.
+- **What counts as generic:** An alt made only of words that name a kind of picture, with or without a number: "image", "thumbnail", "media", "logo", "icon" and the like, the Turkish "görsel", "resim", "fotoğraf", "ikon", "önizleme" and the German "Bild", "Medien", "Vorschaubild", "Symbol". An arrow with its direction ("arrow right", "Pfeil rechts", "sağ ok") counts too. Beside any other word they are fine: "Görsel arama sonuçları", "Facebook icon".
+- **Decoration:** For an arrow, a chevron or an icon the finding advises `alt=""`, or, when it is all a link or button holds, saying what that does. An empty alt passes both rules.
 
 #### images-alt-length
 - **Thresholds:** alt text over 125 characters warns, over 250 fails. There is no minimum length; images without alt text are left to images-alt-present.
+- **Fix:** Shorten it, and put a longer description in the page's text or a `<figcaption>`. HTML has dropped `longdesc`.
+
+#### What a finding lists
+Each finding names up to ten images in the JSON report and up to five in the console, `images-figure-captions` and `images-picture-element` included. An image the page repeats takes one place, with a `count`. The console shows the file behind an image service: `arrow.svg`, not `/_next/image?url=…`.
 
 #### Lazy-loaded images
-- **What the image rules read:** When `src` is missing or a placeholder (a `data:` image, or a file such as `blank.gif` beside a lazy attribute), the address in `data-src`, `data-lazy-src`, `data-original`, `data-srcset` and similar attributes, a `<picture>` source, or the `<noscript>` copy next to it. An image found through that copy is described by it: its `srcset`, `sizes`, alt, width and height, with the placeholder's used for what the copy leaves out. The two tags are one image. An inline `data:` image with no other address is left out.
+- **What the image rules read:** When `src` is missing or a placeholder (a `data:` image, or a file such as `blank.gif` beside a lazy attribute), the address in `data-src`, `data-lazy-src`, `data-original`, `data-srcset` and similar attributes, a `<picture>` source, or the `<noscript>` copy next to it, or right after up to three elements that hold nothing but the placeholder. An image found through that copy is described by it: its `srcset`, `sizes`, alt, width and height, with the placeholder's used for what the copy leaves out. The two tags are one image. An inline `data:` image with no other address is left out, and so is an `<img>` inside a `<template>`, which the page does not show; a declarative shadow root (`shadowrootmode`) is part of the page.
 
 #### images-dimensions
-- **Fix:** Add `width` and `height` attributes to all images.
+- **What it checks:** Whether anything the HTML holds keeps the image's place while it loads: both attributes, or, in its `style` or the page's `<style>` blocks, a width and a height, one of them with an `aspect-ratio`, `position: absolute` or `fixed`, or a full height in a parent whose own height is set. What a media query changes counts: a size only some screens get holds nothing.
+- **External stylesheets are not read.** When the page has one, class names that mean a size or a position in Tailwind and frameworks like it are taken at their word: `h-6 w-6`, `size-16`, `aspect-video w-full`, `absolute inset-0`, `h-full w-full` inside `aspect-video`. The message says how many images pass by class name alone (`heldByClassNames`). An image sized by any other class of an external stylesheet still warns, although it may not move: put the two attributes on it, which is right either way.
+- **Fix:** Add `width` and `height` attributes to all images, or give them a fixed size or an `aspect-ratio` in CSS.
 
 #### images-lazy-loading
+- **What it checks:** Images after the first three, outside the header and menu, without `loading="lazy"` or a lazy loader's attributes. Left out: an image with `loading="eager"` or `fetchpriority="high"`, one the page preloads with high priority, the LCP image a render measured, and without a render the first large image right after the H1.
 - **Fix:** Add `loading="lazy"` to images below the initial viewport. Never on above-fold images.
 
 #### images-modern-format
+- **What it checks:** The files browsers load. A JPEG or PNG is not counted as old when it is the fallback of a `<picture>` with a WebP or AVIF source for every screen, or when an image service converts it: `/_next/image`, Vercel, Netlify, `format:webp`, `f_auto`, `auto=format` and similar.
 - **Fix:** Convert to WebP or AVIF (30-50% smaller than JPEG/PNG).
 
 #### images-size
-- **What it checks:** The file in `src`. When that is over 200 KB and the image's `srcset` or `<picture>` gives four common screens (a 430 px phone at 3x, a 1440 px laptop at 1x and 2x, a 1920 px monitor) other files, the largest of those is judged and listed instead, at the cost of one request. An address also used without `srcset` is judged as it is.
+- **What it checks:** The heaviest file that six common screens load for each image: a 430 px phone at 3x, an 820 px tablet at 2x, a 1536 px laptop at 1.25x, a 1440 px laptop at 1x and 2x, and a 1920 px monitor. That is `src`, or what `srcset`, `sizes` (`calc()`, `min()`, `max()` and `clamp()` included) or a `<picture>` gives them. The widest such file costs one request when it is not `src`; narrower ones are asked only when `src` is over 200 KB, no screen loads it and the widest is not over. An address also used without `srcset` is judged as it is.
+- **What it does not know:** A plain image whose server states no size is left out, and the message says how many there are. When the server states none for a file loaded in place of `src`, the rule is not measured. Past the first 20 images of a page, that file is asked after every image itself; where the request budget ends first, `src` is judged and the message says for how many.
 - **Fix:** Compress or resize the image, or serve WebP or AVIF.
 
 #### images-responsive
@@ -546,7 +557,7 @@ Checks alt attributes, dimensions, lazy loading, optimization, and accessibility
 - **Fix:** Add `srcset` and `sizes` attributes for different screen sizes.
 
 #### images-broken
-- **What it checks:** Every image on the page. The run asks each image URL once, before rules run (HEAD, then GET when HEAD fails), so a logo on every page is one request; `images-size` and `images-responsive` read the same answers. An image that is gone (404, 410, 5xx, a domain that does not resolve) or whose address its server rejects (400) fails. A refusal (401, 403, 429) or no answer in time is counted as could not verify and changes nothing. In a crawl, images on another host are asked while the pages are fetched, the site's own after them. The first 20 images of a page are always asked. The rest, most shown first, go between those and after them at the crawl's own pace for each host (`per_host_delay_ms` and Crawl-delay), and stop when `max_seconds` has passed, the crawl's time limit ends or a host keeps rate-limiting. A page with images left unread is not measured unless one that was read is broken, and the result says how many were not checked.
+- **What it checks:** Every image on the page. The run asks each image URL once, before rules run (HEAD, then GET when HEAD fails), so a logo on every page is one request; `images-size` and `images-responsive` read the same answers. An image that is gone (404, 410, 5xx, a domain that does not resolve) or whose address its server rejects (400) fails. So does an image whose `src` loads but whose `srcset` or `<picture>` makes screens load a file that does not; the finding names that file and the image it is loaded for. A refusal (401, 403, 429) or no answer in time is counted as could not verify and changes nothing. In a crawl, images on another host are asked while the pages are fetched, the site's own after them. The first 20 images of a page are always asked. The rest, most shown first, go between those and after them at the crawl's own pace for each host (`per_host_delay_ms` and Crawl-delay), and stop when `max_seconds` has passed, the crawl's time limit ends or a host keeps rate-limiting. A page with images left unread is not measured unless one that was read is broken, and the result says how many were not checked.
 - **Configure:** `[rule_options."images-broken"]` `max_per_page` (200 images of one page), `max_urls` (5000 unique images past the first 20 of each page, per crawl) and `max_seconds` (10, how long a crawl goes on asking for those once the first 20 of every page are done; raise it to check every image of a large site). A single page gives them 30 seconds.
 - **Fix:** Fix or remove image references that do not load.
 
@@ -554,7 +565,8 @@ Checks alt attributes, dimensions, lazy loading, optimization, and accessibility
 - **Fix:** Add `<figcaption>` inside `<figure>` elements to describe the content.
 
 #### images-filename-quality
-- **Bad:** `IMG_001.jpg`, `DSC1234.png`. **Good:** `red-running-shoes.jpg`, `team-photo.webp`
+- **What it checks:** The name of the file, read through an image service (`/_next/image?url=…`, Cloudflare, Notion and others). It says nothing when it holds only words like "image", "screenshot", "untitled", "görsel" or "Bildschirmfoto" and numbers, a layer name with its number (`Frame-427319542.png`), or a hash, UUID or id. An id before a real name, or a size after it, changes nothing: `659415b4…_Linkedin.svg` passes and `65ea4898…_image 42.avif` does not.
+- **Bad:** `IMG_001.jpg`, `DSC1234.png`, `image_540.webp`. **Good:** `red-running-shoes.jpg`, `team-photo.webp`
 
 #### images-inline-svg-size
 - **Threshold:** >5KB should be external files. **Fix:** Move large SVGs to external files for caching.
@@ -563,7 +575,7 @@ Checks alt attributes, dimensions, lazy loading, optimization, and accessibility
 - **Fix:** Every `<picture>` must contain an `<img>` element as fallback.
 
 #### images-background-seo
-- **What it checks:** Elements whose inline `style` sets `background-image: url(...)`, excluding data URLs and gradients. One passes, 2 to 5 warn, more than 5 fail. Backgrounds set in stylesheets are not seen.
+- **What it checks:** Elements whose inline `style` sets an image with `background-image` or the `background` shorthand, excluding data URLs, gradients and the marks some editors put on a page's anchors (an empty `<a>` with an id and no `href`). One passes, 2 to 5 warn, more than 5 fail. Backgrounds set in stylesheets are not seen.
 - **Fix:** Use `<img>` tags instead of CSS `background-image` for content-relevant images so search engines can index them.
 
 #### images-loaded-not-shown

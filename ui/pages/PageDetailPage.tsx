@@ -336,7 +336,7 @@ function History({ detail }: { detail: PageDetailDto }) {
                 <tr key={auditId} aria-current={own ? 'true' : undefined} className={own ? 'bg-[var(--color-bg-hover)]' : undefined}>
                   <td className="whitespace-nowrap">
                     {own || !page ? formatDate(startedAt) : <Link className="underline underline-offset-[3px]" to={pageHref(auditId, url)}>{formatDate(startedAt)}</Link>}
-                    {own && <div className="text-[var(--color-text-muted)]">this audit</div>}
+                    {own && <div className="text-[var(--color-text-secondary)]">this audit</div>}
                   </td>
                   {page ? (
                     <>

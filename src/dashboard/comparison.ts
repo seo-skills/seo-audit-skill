@@ -27,6 +27,17 @@ function pairOf(db: AuditsDatabase, auditId: string, against?: string): { curren
   return previous ? { current, previous } : null;
 }
 
+/**
+ * An audit's run options. A crawl stopped early may not record which scoring
+ * model its pages were scored with; the same engine version is the same model,
+ * so it is read off the other audit rather than shown as a change of model.
+ */
+function runOf(audit: HydratedAudit, other: HydratedAudit): HydratedAudit['run'] {
+  const known = scoringVersionOf(other.run);
+  if (audit.status === 'completed' || !audit.run || scoringVersionOf(audit.run) !== null || known === null) return audit.run;
+  return audit.engineVersion && audit.engineVersion === other.engineVersion ? { ...audit.run, scoringVersion: known } : audit.run;
+}
+
 const pagesOf = (audit: HydratedAudit) => `${audit.pagesAudited.toLocaleString('en-US')} ${audit.pagesAudited === 1 ? 'page' : 'pages'}`;
 
 /** How a crawl ended: URLs it knew of and did not fetch, and whether it used up its page limit */
@@ -117,8 +128,9 @@ export function compareStored(db: AuditsDatabase, auditId: string, againstAuditI
   const comparison = db.buildComparison(current.id, previous.id);
   if (!comparison) return null;
 
-  const scoringVersions = { previous: scoringVersionOf(previous.run), current: scoringVersionOf(current.run) };
-  const runDifferences = compareRunProfiles(previous.run, current.run);
+  const runs = { previous: runOf(previous, current), current: runOf(current, previous) };
+  const scoringVersions = { previous: scoringVersionOf(runs.previous), current: scoringVersionOf(runs.current) };
+  const runDifferences = compareRunProfiles(runs.previous, runs.current);
   const notices = noticesOf(db, current, previous);
   const summaries = db.getRuleSummaries(current.id);
   const unmeasured = new Map(summaries.filter((rule) => rule.notMeasured).map((rule) => [rule.ruleId, rule.message]));

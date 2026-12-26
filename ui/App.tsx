@@ -6,7 +6,7 @@
  * are what a user expects to be able to bookmark and share.
  */
 
-import { HashRouter, BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { HashRouter, BrowserRouter, Link, Routes, Route, Navigate } from 'react-router-dom';
 import { Header } from './components/Header.js';
 import { HomePage } from './pages/HomePage.js';
 import { AuditDetailPage } from './pages/AuditDetailPage.js';
@@ -56,9 +56,9 @@ function NotFound() {
       <p className="text-base font-medium mb-1" style={{ color: 'var(--color-text)' }}>
         That page does not exist
       </p>
-      <a href="/" className="text-sm underline" style={{ color: 'var(--color-accent)' }}>
+      <Link to="/" className="text-sm underline underline-offset-[3px]">
         Back to history
-      </a>
+      </Link>
     </div>
   );
 }

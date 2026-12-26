@@ -20,9 +20,11 @@ interface CrawlExtras {
   startUrlWarning?: string;
 }
 
-const path = (url: string) => {
+/** A page's path, after its host when the crawl covered several: "/" is a page of each */
+const place = (url: string, withHost: boolean) => {
   try {
-    return new URL(url).pathname || '/';
+    const { host, pathname } = new URL(url);
+    return withHost ? host + pathname : pathname;
   } catch {
     return url;
   }
@@ -54,6 +56,7 @@ export function SiteSection({ result }: { result: AuditResult }) {
   if (!crawl && !external && !links) return null;
 
   const coverage = result.coverage;
+  const severalHosts = (coverage?.hosts?.length ?? 0) > 1;
   const crawlNotes = [
     crawl?.startUrlWarning && `The ${crawl.startUrlWarning}.`,
     coverage?.redirected || coverage?.errorResponses
@@ -113,20 +116,20 @@ export function SiteSection({ result }: { result: AuditResult }) {
             </p>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+              <table className="tbl text-[13px]">
                 <thead>
-                  <tr style={{ color: 'var(--color-text-muted)' }}>
-                    <th className="text-left font-medium py-1 pr-3">Target</th>
-                    <th className="text-left font-medium py-1 pr-3">Answer</th>
-                    <th className="text-left font-medium py-1">Linked from</th>
+                  <tr>
+                    <th scope="col">Target</th>
+                    <th scope="col">Answer</th>
+                    <th scope="col">Linked from</th>
                   </tr>
                 </thead>
                 <tbody>
                   {external.brokenTargets.slice(0, 50).map((target) => (
-                    <tr key={target.url} className="border-t" style={{ borderColor: 'var(--color-border-subtle)' }}>
-                      <td className="py-1.5 pr-3 align-top"><UrlLink url={target.url} /></td>
-                      <td className="py-1.5 pr-3 align-top" style={{ color: 'var(--color-fail)' }}>{target.reason}</td>
-                      <td className="py-1.5 align-top" style={{ color: 'var(--color-text-secondary)' }}>
+                    <tr key={target.url}>
+                      <td><UrlLink url={target.url} /></td>
+                      <td style={{ color: 'var(--color-fail)' }}>{target.reason}</td>
+                      <td style={{ color: 'var(--color-text-secondary)' }}>
                         <details>
                           <summary className="cursor-pointer">{target.linkedFromCount} page{target.linkedFromCount === 1 ? '' : 's'}</summary>
                           <ul className="mt-1 space-y-0.5">
@@ -157,9 +160,9 @@ export function SiteSection({ result }: { result: AuditResult }) {
             100 = the most strongly linked page in this crawl. A measure, not a score: it changes nothing above.
           </p>
           <div className="grid gap-4 md:grid-cols-2">
-            <ScoreList title="Best linked" pages={links.top} />
+            <ScoreList title="Best linked" pages={links.top} withHost={severalHosts} />
             {links.lowestIndexable.length > 0 && (
-              <ScoreList title="Link to these pages from stronger ones" pages={links.lowestIndexable} />
+              <ScoreList title="Link to these pages from stronger ones" pages={links.lowestIndexable} withHost={severalHosts} />
             )}
           </div>
         </>
@@ -168,7 +171,7 @@ export function SiteSection({ result }: { result: AuditResult }) {
   );
 }
 
-function ScoreList({ title, pages }: { title: string; pages: LinkScoreSummary['top'] }) {
+function ScoreList({ title, pages, withHost }: { title: string; pages: LinkScoreSummary['top']; withHost: boolean }) {
   return (
     <div>
       <p className="text-xs font-medium mb-1" style={{ color: 'var(--color-text-secondary)' }}>{title}</p>
@@ -176,7 +179,7 @@ function ScoreList({ title, pages }: { title: string; pages: LinkScoreSummary['t
         {pages.map((page) => (
           <li key={page.url} className="flex gap-3">
             <span className="tabular-nums w-10 text-right" style={{ color: 'var(--color-text)' }}>{page.score.toFixed(1)}</span>
-            <span title={page.url} style={{ color: 'var(--color-text-secondary)', overflowWrap: 'anywhere' }}>{path(page.url)}</span>
+            <span title={page.url} style={{ color: 'var(--color-text-secondary)', overflowWrap: 'anywhere' }}>{place(page.url, withHost)}</span>
           </li>
         ))}
       </ol>

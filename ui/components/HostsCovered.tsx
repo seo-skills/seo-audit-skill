@@ -23,12 +23,12 @@ export function HostsCovered({ hosts, outOfScope, outOfScopeHosts }: HostsCovere
         Hosts
       </h4>
       <div className="overflow-x-auto">
-        <table className="w-full text-sm">
+        <table className="tbl text-[13px]">
           <thead>
-            <tr style={{ color: 'var(--color-text-muted)' }}>
-              <th className="text-left font-medium py-1 pr-3">Host</th>
-              <th className="text-right font-medium py-1 pr-3">Pages</th>
-              <th className="text-left font-medium py-1">In this crawl</th>
+            <tr>
+              <th scope="col">Host</th>
+              <th scope="col" className="num">Pages</th>
+              <th scope="col">In this crawl</th>
             </tr>
           </thead>
           <tbody>
@@ -72,10 +72,10 @@ export function HostsCovered({ hosts, outOfScope, outOfScopeHosts }: HostsCovere
 
 function HostRow({ host, pages, note }: { host: string; pages: string; note: string }) {
   return (
-    <tr className="border-t" style={{ borderColor: 'var(--color-border-subtle)' }}>
-      <td className="py-1.5 pr-3 align-top" style={{ overflowWrap: 'anywhere' }}>{host}</td>
-      <td className="py-1.5 pr-3 align-top text-right tabular-nums">{pages}</td>
-      <td className="py-1.5 align-top" style={{ color: 'var(--color-text-secondary)' }}>{note}</td>
+    <tr>
+      <td style={{ overflowWrap: 'anywhere' }}>{host}</td>
+      <td className="num figure">{pages}</td>
+      <td style={{ color: 'var(--color-text-secondary)' }}>{note}</td>
     </tr>
   );
 }

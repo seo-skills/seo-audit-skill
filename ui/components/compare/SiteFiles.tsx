@@ -26,7 +26,7 @@ export function SiteFiles({ site: { robots, sitemap } }: { site: SiteChanges }) 
             {robots.why && robots.state !== 'not-compared' && ` ${robots.why}.`}
           </p>
           {robots.lines.length > 0 && (
-            <div className="border border-[var(--color-border)] bg-[var(--color-bg-elevated)] py-1 mt-3 overflow-auto max-h-[420px]">
+            <div className="border border-[var(--color-border)] bg-[var(--color-bg-elevated)] py-1 mt-3 overflow-auto max-h-[420px]" tabIndex={0} role="region" aria-label="robots.txt changes">
               <table className="w-full font-mono text-xs leading-5" aria-label="robots.txt, before and after">
                 <tbody>
                   {robots.lines.map((line, index) => (
@@ -79,7 +79,7 @@ function UrlList({ sign, word, list }: { sign: string; word: string; list: Sitem
         {count(list.total)} {word}
       </h4>
       {list.uncertain && <p className="text-xs text-[var(--color-text-muted)]">{list.uncertain}</p>}
-      <ul className="tbl mt-1 max-h-[240px] overflow-y-auto font-mono text-xs leading-5 py-1">
+      <ul className="tbl mt-1 max-h-[240px] overflow-y-auto font-mono text-xs leading-5 py-1" tabIndex={0} aria-label={`Sitemap URLs ${word}`}>
         {list.urls.map((url) => (
           <li key={url} className="px-3 [overflow-wrap:anywhere]">
             <span aria-hidden="true">{sign} </span>

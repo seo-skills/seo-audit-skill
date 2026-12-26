@@ -2,14 +2,7 @@
 
 import type { ReactNode } from 'react';
 import type { MetricUnit } from '../../../src/page-metrics.js';
-import {
-  CHANGE_KINDS,
-  type ChangeKind,
-  type FactChange,
-  type Presence,
-} from '../../../src/storage/audits-db/crawl-diff-model.js';
-
-export const kindLabel = (kind: ChangeKind): string => CHANGE_KINDS.find((k) => k.kind === kind)!.label;
+import type { ChangeKind, FactChange, Presence } from '../../../src/storage/audits-db/crawl-diff-model.js';
 
 export const count = (value: number): string => value.toLocaleString('en-US');
 

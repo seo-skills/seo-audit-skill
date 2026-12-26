@@ -344,10 +344,10 @@
 
   /* The page list: its address column stays while the others scroll by */
   .tbl-pages :is(th, td) { padding-inline: 8px; }
-  .tbl-pages th { vertical-align: bottom; white-space: nowrap; }
+  .tbl-pages th { vertical-align: bottom; white-space: normal; }
   .tbl-pages :is(th, td):first-child { position: sticky; left: 0; z-index: 1; background: var(--color-bg-elevated); box-shadow: 1px 0 0 var(--color-border); }
   .tbl-pages tbody tr:hover > td:first-child { background: var(--color-bg-hover); }
-  .tbl-sort { display: inline-flex; align-items: center; vertical-align: bottom; gap: 4px; font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; cursor: pointer; }
+  .tbl-sort { display: inline-flex; align-items: center; vertical-align: bottom; gap: 4px; font: inherit; text-align: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; cursor: pointer; }
   .tbl-sort:hover, [aria-sort] > .tbl-sort { color: var(--color-text); }
   .tbl-sort:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
   @media (max-width: 767px) {

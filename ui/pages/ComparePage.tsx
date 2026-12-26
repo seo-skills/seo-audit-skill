@@ -59,8 +59,9 @@ export function ComparisonView({
     return <PageError kind="not-found" message="Choose a stored audit of the same domain to compare against." />;
   }
 
-  const { current, previous, scoreDelta, categoryDeltas, engineChanged, scoringModelChanged, comparable, runDifferences, notices, rules } =
-    comparison.data;
+  const { current, previous, scoreDelta, categoryDeltas, engineChanged, scoringModelChanged, comparable, notices, rules } = comparison.data;
+  // The scoring model has a note of its own, which says what it means
+  const runDifferences = comparison.data.runDifferences.filter((difference) => !scoringModelChanged || difference.option !== 'scoring model');
   const moved = categoryDeltas.filter((delta) => delta.delta !== 0);
   const fixed = rules.improved.filter((change) => change.fixed !== false);
   const unseen = rules.improved.filter((change) => change.fixed === false);
@@ -114,7 +115,7 @@ export function ComparisonView({
             <ul className="mt-1 text-[var(--color-text-secondary)]">
               {runDifferences.map((difference) => (
                 <li key={difference.option}>
-                  {difference.option}: <span className="figure">{difference.previous} → {difference.current}</span>
+                  {difference.option}: <span className="figure">{settingValue(difference.previous)} → {settingValue(difference.current)}</span>
                 </li>
               ))}
             </ul>
@@ -122,13 +123,15 @@ export function ComparisonView({
         )}
 
         {notices.length > 0 && (
-          <ul className="mt-4 space-y-1 text-[13px] text-[var(--color-text-secondary)] max-w-[80ch]" role="note">
-            {notices.map((notice) => (
-              <li key={notice.message}>
-                {notice.material && <Status status="warn" word="Not like for like" />} {notice.message}
-              </li>
-            ))}
-          </ul>
+          <div role="note" className="mt-4 text-[13px] text-[var(--color-text-secondary)] max-w-[80ch]">
+            <ul className="space-y-1">
+              {notices.map((notice) => (
+                <li key={notice.message}>
+                  {notice.material && <Status status="warn" word="Not like for like" />} {notice.message}
+                </li>
+              ))}
+            </ul>
+          </div>
         )}
       </header>
 
@@ -167,11 +170,12 @@ export function ComparisonView({
       <Section title="Checks that changed" note="Each check by its worst result on the site. A check that still fails somewhere is not listed, however many pages moved: those are counted above.">
         <div className="space-y-6">
           <RuleChangeList title="Regressed" tone="fail" changes={rules.regressed} />
-          <RuleChangeList title="Improved" tone="pass" changes={fixed} />
+          <RuleChangeList title="Improved" tone="pass" changes={fixed} earlier />
           <RuleChangeList
             title="Not seen this time, not fixed"
             tone="muted"
             changes={unseen}
+            earlier
             note="The pages that had these are gone, were not crawled or were not measured this time."
           />
           <RuleChangeList title="New in this audit" tone="muted" changes={rules.added} />
@@ -226,6 +230,9 @@ function NothingToCompare() {
   );
 }
 
+/** A setting that is on or off, in the run form's words rather than JavaScript's */
+const settingValue = (value: string): string => (value === 'true' ? 'on' : value === 'false' ? 'off' : value);
+
 /** A score change; `muted` drops the better/worse colour when the change is not the site's alone */
 export function Delta({ value, muted = false }: { value: number; muted?: boolean }) {
   if (value === 0) return <span style={{ color: 'var(--color-text-muted)' }}>no change</span>;
@@ -242,11 +249,14 @@ function RuleChangeList({
   tone,
   changes,
   note,
+  earlier = false,
 }: {
   title: string;
   tone: 'pass' | 'fail' | 'muted';
   changes: RuleChange[];
   note?: string;
+  /** The messages are what the earlier audit found, so they are said to be */
+  earlier?: boolean;
 }) {
   if (changes.length === 0) return null;
 
@@ -266,11 +276,14 @@ function RuleChangeList({
               <code className="text-xs text-[var(--color-text-muted)]">{change.ruleId}</code>
               <span className="text-xs text-[var(--color-text-muted)]">
                 {change.from ?? '—'} → {change.to ?? '—'}
-                {change.totalPages > 1 && ` · ${change.affectedPages} of ${change.totalPages} pages`}
+                {change.totalPages > 1 && change.affectedPages > 0 && ` · ${change.affectedPages} of ${change.totalPages} pages`}
               </span>
             </div>
             {(change.whyNotMeasured ?? change.message) && (
-              <p className="mt-0.5 text-[var(--color-text-secondary)] [overflow-wrap:anywhere]">{change.whyNotMeasured ?? change.message}</p>
+              <p className="mt-0.5 text-[var(--color-text-secondary)] [overflow-wrap:anywhere]">
+                {earlier && !change.whyNotMeasured && <span className="text-[var(--color-text-muted)]">Before: </span>}
+                {change.whyNotMeasured ?? change.message}
+              </p>
             )}
           </li>
         ))}

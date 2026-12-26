@@ -260,18 +260,21 @@ function DiffRows({ url, answer, diff, onMore, more }: { url: string; answer: St
     if (size <= 0) return null;
     const rows = opened[start] ?? [];
     const left = size - rows.length;
+    const unit = diff.view === 'text' ? (left === 1 ? 'block of text' : 'blocks of text') : left === 1 ? 'line' : 'lines';
     return (
       <>
         <Rows rows={rows} view={diff.view} />
         {left > 0 && (
-          <div className="diff-gap">
+          <div role="row" className="diff-gap">
+            <div role="cell" aria-colspan={2}>
             <button type="button" className="btn btn-ghost h-7 text-[13px]" disabled={reading !== null} onClick={() => void open(start, size)}>
               {reading === start
                 ? 'Reading…'
                 : left > GAP_ROWS
-                  ? `Show ${count(GAP_ROWS)} of ${count(left)} unchanged lines`
-                  : `Show ${count(left)} unchanged ${left === 1 ? 'line' : 'lines'}`}
+                  ? `Show ${count(GAP_ROWS)} of ${count(left)} unchanged ${unit}`
+                  : `Show ${count(left)} unchanged ${unit}`}
             </button>
+            </div>
           </div>
         )}
       </>

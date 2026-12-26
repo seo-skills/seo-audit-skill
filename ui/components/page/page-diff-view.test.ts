@@ -24,8 +24,8 @@ describe('two versions side by side', () => {
     expect(page).toContain('<del>Old</del>');
     expect(page).toContain('<ins>New</ins>');
     expect(page).toContain('1 block of text changed. 709 the same.');
-    expect(page).toContain('Show 500 of 697 unchanged lines');
-    expect(page).toContain('Show 6 unchanged lines');
+    expect(page).toContain('Show 500 of 697 unchanged blocks of text');
+    expect(page).toContain('Show 6 unchanged blocks of text');
     expect(page).not.toMatch(/--color-(pass|fail)/);
   });
 
@@ -45,7 +45,7 @@ describe('two versions side by side', () => {
   it('counts the rows it does not draw, and never shows a false gap for them', () => {
     const page = view({ maxRows: 2 });
     expect(page).toContain('Show more rows');
-    expect(page).not.toContain('Show 6 unchanged lines');
+    expect(page).not.toContain('Show 6 unchanged blocks of text');
   });
 
   it('says why a side is missing, and links to the side that is there', () => {

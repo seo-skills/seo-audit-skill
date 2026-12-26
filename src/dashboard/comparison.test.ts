@@ -277,6 +277,25 @@ describe('audits that are not alike', () => {
     expect(compareStored(getAuditsDatabase(), after, first)!.notices.map((notice) => notice.code)).toContain('partial');
   });
 
+  it('does not call a crawl stopped early a change of scoring model', () => {
+    // Such a crawl's run options are the ones it started with, without the model
+    const db = getAuditsDatabase().getDb();
+    const stored = db.prepare('SELECT run_json FROM audits WHERE audit_id = ?').get(first) as { run_json: string };
+    const set = (status: string, run: string) => db.prepare('UPDATE audits SET status = ?, run_json = ? WHERE audit_id = ?').run(status, run, first);
+    const { scoringVersion: _dropped, ...started } = JSON.parse(stored.run_json);
+    try {
+      set('interrupted', JSON.stringify(started));
+      const told = compareStored(getAuditsDatabase(), after, first)!;
+      expect(told.scoringModelChanged).toBe(false);
+      expect(told.runDifferences).toEqual([]);
+      // A finished audit without one is an old audit, and stays unrecorded
+      set('completed', JSON.stringify(started));
+      expect(compareStored(getAuditsDatabase(), after, first)!.scoringModelChanged).toBe(true);
+    } finally {
+      set('completed', stored.run_json);
+    }
+  });
+
   it('says that a page limit left URLs out', async () => {
     const small = await crawl(5);
     settle.push(() => void getAuditsDatabase().deleteAudit(small));

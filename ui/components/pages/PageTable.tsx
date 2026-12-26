@@ -8,7 +8,7 @@ import { nextSort, pageValue, type PageListState } from '../../lib/page-list.js'
 import { pageHref } from '../../lib/page-links.js';
 import { StatusShape } from '../Status.js';
 
-const WIDTH: Record<string, string> = { url: 'min-w-[240px] max-w-[340px]', title: 'min-w-[200px] max-w-[320px]', description: 'min-w-[260px] max-w-[360px]' };
+const WIDTH: Record<string, string> = { url: 'min-w-[220px] max-w-[340px]', title: 'min-w-[160px] max-w-[320px]', description: 'min-w-[260px] max-w-[360px]' };
 
 export function PageTable({
   auditId,

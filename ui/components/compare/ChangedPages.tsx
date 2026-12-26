@@ -9,7 +9,7 @@ import { useAsync } from '../../lib/hooks.js';
 import { CHANGE_KINDS, isChangeKind, type ChangeKind, type PageChange } from '../../../src/storage/audits-db/crawl-diff-model.js';
 import type { CrawlChanges } from '../../../electron/shared/ipc-types.js';
 import { SearchField } from '../SearchField.js';
-import { FactValue, Section, count, kindLabel, metricValue, pagePlace, pageViewHref } from './words.js';
+import { FactValue, Section, count, metricValue, pagePlace, pageViewHref } from './words.js';
 
 const PER_PAGE = 50;
 
@@ -190,7 +190,7 @@ export function PageRow({ page, href }: { page: PageChange; href: string }) {
           ))}
           {nothing && (
             <li className="text-[var(--color-text-muted)]">
-              {page.kinds.length === 0 ? 'Nothing' : `Only its issues: ${page.kinds.map((kind) => kindLabel(kind).toLowerCase()).join(', ')}`}
+              {page.kinds.length === 0 ? 'Nothing' : 'Only its issues'}
             </li>
           )}
         </ul>

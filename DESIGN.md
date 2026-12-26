@@ -154,7 +154,7 @@ one queue of fixes, ranked by score points the engine can prove, with no fix
 singled out above it; colour marks only what is wrong, what got better, and
 where the agent is pointing.
 
-**Product context:** `@seomator/seo-audit`, a local SEO audit engine (398 rules,
+**Product context:** `@seomator/seo-audit`, a local SEO audit engine (416 rules,
 20 weighted categories). Readers are SEO practitioners, technical marketers and
 developers deciding what to fix first. Peers: Ahrefs and Semrush Site Audit,
 Lighthouse/PageSpeed Insights, Screaming Frog and other desktop audit crawlers.

@@ -129,7 +129,7 @@ retrying the same fetch can never pick up a new cookie.
 ### Docs and token drift
 
 ```bash
-npm run check:docs     # Rule/category totals and version across the docs
+npm run check:docs     # Rule/category totals, version, relative links and CLI flags across the docs
 npm run check:tokens   # ui/styles/tokens.css matches src/design/tokens.ts
 ```
 
@@ -213,7 +213,7 @@ field it names is no longer returned.
 
 ### Key Directories
 
-- `src/rules/` - 414 audit rules in 20 category subdirectories
+- `src/rules/` - 416 audit rules in 20 category subdirectories
 - `src/categories/` - Category definitions with weights
 - `src/commands/` - CLI command handlers (audit, crawl, init, config, db, etc.)
 - `src/crawler/` - HTTP fetcher, queue-based crawler, URL normalization

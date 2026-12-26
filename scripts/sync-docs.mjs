@@ -48,6 +48,8 @@ if (!Number.isInteger(ruleCount) || ruleCount === 0) {
  * the total, so every pattern here is anchored on surrounding words that only
  * ever appear next to a total.
  */
+const anyTotal = [/(?<![\w/.-])\d{3}(?= (?:SEO )?(?:audit )?rules\b)/gi, String(ruleCount)];
+
 const rewrites = [
   // "across 316 rules and 20 categories", "against 316 rules across 20 categories"
   [/\b(across|against|with) \d+ rules (and|across) \d+ categories/g,
@@ -70,6 +72,10 @@ const rewrites = [
   // "Runs 261 audit rules against each page" — the phrasing that drifted to 261
   // while every other total tracked, because no pattern here matched it.
   [/\bRuns \d+ audit rules\b/g, `Runs ${ruleCount} audit rules`],
+  // Any other total: "- `src/rules/` - 414 audit rules in 20 category
+  // subdirectories" and "(398 rules," both went stale beside the patterns
+  // above. No category comes near 100 rules, so three digits are a total.
+  anyTotal,
   // "Current version: **3.5.0**." in CLAUDE.md. Hand-corrected on 2026-09-04
   // and stale again the same day, because the version rewrite only ever
   // reached the skill frontmatter.
@@ -130,6 +136,10 @@ const targets = [
   { file: 'skill/references/rules.md', rules: rewrites },
   // The one-line description npm shows
   { file: 'package.json', rules: rewrites },
+  { file: 'DESIGN.md', rules: [anyTotal] },
+  // These name the oldest version they hold for, which is not the current one
+  { file: 'docs/custom-checks.md', rules: [anyTotal] },
+  { file: 'docs/ci-gates.md', rules: [anyTotal] },
 ];
 
 const changed = [];

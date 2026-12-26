@@ -162,15 +162,13 @@ tabs: **Page text** (what a visitor reads, with its headings, lists and links),
 **HTML**, and **Rendered HTML**, the page after its scripts ran, which only
 audits that open pages in a browser keep. A tab with nothing to show says so.
 
-The version of the crawl before stands beside it, when there is one, or that of
-any audit under **Compare with**. This puts the
-older version on the left in red (`−`) and the newer on the right in green (`+`),
-one under the other in a narrow window. The words that changed are marked, and a
+The version of the crawl before stands beside it, when there is one; **Compare
+with** picks another. The older version is on the left in red (`−`), the newer on
+the right in green (`+`), one under the other in a narrow window. The words that changed are marked, and a
 row says when only a link's target or a heading's level changed. Unchanged lines
 are folded; click a fold to open it, or **Show the whole page**. A line says how
 many differences were left out as build noise, with **Show everything** to see
-them. **✕** beside the date ends the comparison. The view
-opens the same from a comparison.
+them. **✕** beside the date ends the comparison.
 
 The strip on the right shows where on the page the changes and the search matches
 are; click it to go there. The keys, while the viewer is in use:

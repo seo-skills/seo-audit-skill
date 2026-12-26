@@ -280,7 +280,8 @@ function Rail({ panel, section, detail, links, contents, comparison, pair }: { p
     // On a narrow screen the list runs sideways, and the current one can be out of it
     const [bar, current] = [rail.current, rail.current?.querySelector<HTMLElement>('[aria-current]')];
     if (bar && current && bar.scrollWidth > bar.clientWidth) bar.scrollTo({ left: current.offsetLeft - 24, behavior: 'instant' });
-  }, [section]);
+    // The counts arrive later, and make it wider
+  }, [section, Object.keys(counts).length]);
   // A page this audit does not have has nothing but what became of it
   const shown = detail === null ? SECTIONS.filter(({ id }) => id === 'changes' && pair) : SECTIONS;
   if (shown.length === 0) return null;

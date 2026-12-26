@@ -3,6 +3,7 @@ import { isHomepageUrl } from './page-kind.js';
 import type { AuditContext } from '../../types.js';
 import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
 import { DOCUMENT_TITLE } from '../document-title.js';
+import { oncePerCrawl } from '../../site/groups.js';
 import { redirectsTo } from '../../site/redirect-aliases.js';
 
 const MIN_TITLES = 4;
@@ -16,6 +17,28 @@ function suffixOf(title: string): string | null {
   if (tail.length < 2 || tail.length > 40) return null;
   return tail.toLowerCase();
 }
+
+/** How the crawl's titles end: how many there are, and the most common suffix */
+const titleEndings = oncePerCrawl((site) => {
+  let titles = 0;
+  const counts = new Map<string, number>();
+  for (const [url, info] of site.pages ?? []) {
+    // The title of a URL that redirects is that of the page it leads to, counted there
+    if (!info.title || redirectsTo(site, url) !== undefined) continue;
+    titles++;
+    const suffix = suffixOf(info.title);
+    if (suffix) counts.set(suffix, (counts.get(suffix) ?? 0) + 1);
+  }
+  let dominant: string | null = null;
+  let dominantCount = 0;
+  for (const [suffix, count] of counts) {
+    if (count > dominantCount) {
+      dominant = suffix;
+      dominantCount = count;
+    }
+  }
+  return { titles, dominant, dominantCount };
+});
 
 /**
  * Rule: Title template outlier
@@ -45,38 +68,12 @@ export const titlePatternRule = defineRule({
       return notMeasured('content-title-pattern', `Not compared: redirects to ${page}`, undefined, 'not-compared');
     }
 
-    const titles: string[] = [];
-    for (const [url, info] of pages) {
-      // The title of the page it leads to, counted there
-      if (redirectsTo(site, url) !== undefined) continue;
-      if (info.title) titles.push(info.title);
+    const { titles, dominant, dominantCount } = titleEndings(site);
+    if (titles < MIN_TITLES) {
+      return pass('content-title-pattern', 'Fewer than four titles to infer a template', { titles });
     }
-    if (titles.length < MIN_TITLES) {
-      return pass('content-title-pattern', 'Fewer than four titles to infer a template', {
-        titles: titles.length,
-      });
-    }
-
-    const counts = new Map<string, number>();
-    for (const title of titles) {
-      const suffix = suffixOf(title);
-      if (!suffix) continue;
-      counts.set(suffix, (counts.get(suffix) ?? 0) + 1);
-    }
-
-    let dominant: string | null = null;
-    let dominantCount = 0;
-    for (const [suffix, count] of counts) {
-      if (count > dominantCount) {
-        dominant = suffix;
-        dominantCount = count;
-      }
-    }
-
-    if (!dominant || dominantCount / titles.length < DOMINANT_SHARE) {
-      return pass('content-title-pattern', 'Titles do not share one suffix', {
-        titles: titles.length,
-      });
+    if (!dominant || dominantCount / titles < DOMINANT_SHARE) {
+      return pass('content-title-pattern', 'Titles do not share one suffix', { titles });
     }
 
     const own = pages.get(site.normalize(context.url))?.title

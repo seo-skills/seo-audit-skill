@@ -1,6 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
-import { isAbsoluteId, loadSchemaNodes, NEEDS_ENTITY_CRAWL, NO_SCHEMA_NODES, ownSchemaNodes } from './entity-graph.js';
+import { isAbsoluteId, fromSchemaNodes, loadSchemaNodes, NEEDS_ENTITY_CRAWL, NO_SCHEMA_NODES, ownSchemaNodes } from './entity-graph.js';
 
 /** What the crawl knows about the page an @id lives on */
 function pageState(context: AuditContext, id: string): 'page' | 'unread' | 'missing' {
@@ -10,6 +10,11 @@ function pageState(context: AuditContext, id: string): 'page' | 'unread' | 'miss
   if (site.pages.has(key)) return id.includes('#') ? 'missing' : 'page';
   return site.inboundLinksByUrl.has(key) ? 'unread' : 'missing';
 }
+
+/** Every absolute @id the crawl declares */
+const declaredIds = fromSchemaNodes(
+  (nodes) => new Set(nodes.flatMap((node) => (node.id && isAbsoluteId(node.id) ? [node.id] : [])))
+);
 
 /**
  * Rule: Dangling schema @id references
@@ -32,9 +37,7 @@ export const entityDanglingRule = defineRule({
       return notMeasured('schema-entity-dangling', NO_SCHEMA_NODES);
     }
 
-    const declared = new Set(
-      nodes.flatMap((node) => (node.id && isAbsoluteId(node.id) ? [node.id] : []))
-    );
+    const declared = declaredIds(nodes);
     const missing = new Set<string>();
     const unread = new Set<string>();
     for (const node of ownSchemaNodes(context) ?? nodes) {

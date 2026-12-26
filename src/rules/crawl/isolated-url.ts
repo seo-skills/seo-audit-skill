@@ -1,4 +1,5 @@
 import type { AuditContext, DiscoverySource } from '../../types.js';
+import { oncePerCrawl } from '../../site/groups.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
 
 const SOURCE_LABELS: Record<DiscoverySource, string> = {
@@ -12,6 +13,37 @@ const SOURCE_LABELS: Record<DiscoverySource, string> = {
 };
 
 const REPORTABLE_SOURCES: DiscoverySource[] = ['canonical', 'redirect', 'sitemap', 'hreflang', 'pagination'];
+
+/** URLs no link leads to, and those only such URLs link to */
+const isolatedUrls = oncePerCrawl((site): ReadonlySet<string> => {
+  const discovery = site.discoverySourceByUrl ?? new Map<string, Set<DiscoverySource>>();
+  const isolatedBase = new Set<string>();
+  for (const [u, s] of discovery) {
+    if (!s.has('link') && !s.has('entry')) {
+      isolatedBase.add(u);
+    }
+  }
+
+  const isolatedPropagated = new Set<string>(isolatedBase);
+  for (const [u, s] of discovery) {
+    if (isolatedBase.has(u) || !s.has('link') || s.has('entry')) continue;
+    const linkers = site.inboundLinksByUrl.get(u);
+    if (!linkers || linkers.size === 0) continue;
+    let allIsolated = true;
+    for (const from of linkers) {
+      if (!isolatedBase.has(from)) {
+        allIsolated = false;
+        break;
+      }
+    }
+    if (allIsolated) {
+      isolatedPropagated.add(u);
+    }
+  }
+  // However long the chain from a sitemap page nothing links to
+  for (const u of site.unreached ?? []) isolatedPropagated.add(u);
+  return isolatedPropagated;
+});
 
 export const crawlIsolatedUrlRule = defineRule({
   id: 'crawl-isolated-url',
@@ -39,31 +71,7 @@ export const crawlIsolatedUrlRule = defineRule({
       );
     }
 
-    const isolatedBase = new Set<string>();
-    for (const [u, s] of discovery) {
-      if (!s.has('link') && !s.has('entry')) {
-        isolatedBase.add(u);
-      }
-    }
-
-    const isolatedPropagated = new Set<string>(isolatedBase);
-    for (const [u, s] of discovery) {
-      if (isolatedBase.has(u) || !s.has('link') || s.has('entry')) continue;
-      const linkers = site.inboundLinksByUrl.get(u);
-      if (!linkers || linkers.size === 0) continue;
-      let allIsolated = true;
-      for (const from of linkers) {
-        if (!isolatedBase.has(from)) {
-          allIsolated = false;
-          break;
-        }
-      }
-      if (allIsolated) {
-        isolatedPropagated.add(u);
-      }
-    }
-    // However long the chain from a sitemap page nothing links to
-    for (const u of site.unreached ?? []) isolatedPropagated.add(u);
+    const isolatedPropagated = isolatedUrls(site);
 
     if (sources.has('entry') || url === site.entryUrl) {
       return pass('crawl-isolated-url', 'Crawl entry point', {

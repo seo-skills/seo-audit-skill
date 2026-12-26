@@ -1,6 +1,6 @@
 import type { AuditContext, SchemaNodeSummary } from '../../types.js';
 import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
-import { loadSchemaNodes, NEEDS_ENTITY_CRAWL, NO_SCHEMA_NODES } from '../schema/entity-graph.js';
+import { fromSchemaNodes, loadSchemaNodes, NEEDS_ENTITY_CRAWL, NO_SCHEMA_NODES } from '../schema/entity-graph.js';
 
 function isIdentity(node: SchemaNodeSummary): boolean {
   return node.types.some(
@@ -20,6 +20,45 @@ function addressKey(value: string): string {
 function nameKey(value: string): string {
   return value.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 }
+
+/** Organization names with more than one phone number or address */
+const disagreements = fromSchemaNodes((nodes) => {
+  const phones = new Map<string, Set<string>>();
+  const addresses = new Map<string, Set<string>>();
+  const labels = new Map<string, string>();
+
+  for (const node of nodes) {
+    if (!isIdentity(node) || !node.name) continue;
+    const key = nameKey(node.name);
+    if (!key) continue;
+    labels.set(key, node.name);
+    if (node.telephone) {
+      const phone = phoneKey(node.telephone);
+      if (phone) {
+        const set = phones.get(key) ?? new Set<string>();
+        set.add(phone);
+        phones.set(key, set);
+      }
+    }
+    if (node.address) {
+      const address = addressKey(node.address);
+      if (address) {
+        const set = addresses.get(key) ?? new Set<string>();
+        set.add(address);
+        addresses.set(key, set);
+      }
+    }
+  }
+
+  const issues: string[] = [];
+  for (const [key, values] of phones) {
+    if (values.size > 1) issues.push(`${labels.get(key)} has ${values.size} phone numbers`);
+  }
+  for (const [key, values] of addresses) {
+    if (values.size > 1) issues.push(`${labels.get(key)} has ${values.size} addresses`);
+  }
+  return issues;
+});
 
 /**
  * Rule: NAP consistency
@@ -42,40 +81,7 @@ export const napConsistencyRule = defineRule({
       return notMeasured('eeat-nap-consistency', NO_SCHEMA_NODES);
     }
 
-    const phones = new Map<string, Set<string>>();
-    const addresses = new Map<string, Set<string>>();
-    const labels = new Map<string, string>();
-
-    for (const node of nodes) {
-      if (!isIdentity(node) || !node.name) continue;
-      const key = nameKey(node.name);
-      if (!key) continue;
-      labels.set(key, node.name);
-      if (node.telephone) {
-        const phone = phoneKey(node.telephone);
-        if (phone) {
-          const set = phones.get(key) ?? new Set<string>();
-          set.add(phone);
-          phones.set(key, set);
-        }
-      }
-      if (node.address) {
-        const address = addressKey(node.address);
-        if (address) {
-          const set = addresses.get(key) ?? new Set<string>();
-          set.add(address);
-          addresses.set(key, set);
-        }
-      }
-    }
-
-    const issues: string[] = [];
-    for (const [key, values] of phones) {
-      if (values.size > 1) issues.push(`${labels.get(key)} has ${values.size} phone numbers`);
-    }
-    for (const [key, values] of addresses) {
-      if (values.size > 1) issues.push(`${labels.get(key)} has ${values.size} addresses`);
-    }
+    const issues = disagreements(nodes);
 
     if (issues.length === 0) {
       return pass('eeat-nap-consistency', 'Organization names agree on phone and address', { issues: [] });

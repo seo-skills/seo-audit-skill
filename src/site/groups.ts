@@ -119,6 +119,21 @@ export function crawlOf(site: SiteContext): object {
   return site.pages ?? site;
 }
 
+/**
+ * Work over the whole crawl, done when the first page asks and shared by the
+ * rest. A rule runs once a page: whatever it reads of every other page goes
+ * through this, or the cost of a crawl grows with the square of its pages.
+ * The result is shared, so callers must not change it.
+ */
+export function oncePerCrawl<T>(compute: (site: SiteContext) => T): (site: SiteContext) => T {
+  const known = new WeakMap<object, { value: T }>();
+  return (site) => {
+    let entry = known.get(crawlOf(site));
+    if (!entry) known.set(crawlOf(site), (entry = { value: compute(site) }));
+    return entry.value;
+  };
+}
+
 /** Per-crawl memo: key → URLs, for each field and eligibility setting */
 const groupCache = new WeakMap<object, Map<string, Map<string, string[]>>>();
 

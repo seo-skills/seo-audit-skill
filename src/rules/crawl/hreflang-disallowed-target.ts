@@ -1,6 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
-import { getOwnPageInfo } from './site-page-utils.js';
+import { getOwnPageInfo, incomingHreflang } from './site-page-utils.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { judgeRobotsTargets, STAGING_NOT_APPLICABLE, TARGET_AGENT } from '../../crawler/robots.js';
 
@@ -66,16 +66,8 @@ export const hreflangDisallowedTargetRule = defineRule({
 
     // Annotations may name the URL requested or the one that served it
     const ownKeys = new Set([site.normalize(context.url), site.normalize(finalUrlOf(context))]);
-    const referring: string[] = [];
-    for (const [pageUrl, info] of site.pages) {
-      if (ownKeys.has(pageUrl)) continue;
-      for (const targetUrl of Object.values(info.hreflangOut)) {
-        if (ownKeys.has(site.normalize(targetUrl))) {
-          referring.push(pageUrl);
-          break;
-        }
-      }
-    }
+    const sources = new Set([...ownKeys].flatMap((key) => incomingHreflang(site, key).map(({ source }) => source)));
+    const referring = [...sources].filter((source) => !ownKeys.has(source));
 
     if (referring.length > 0) {
       return fail(

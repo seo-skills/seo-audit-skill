@@ -1,6 +1,28 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
-import { isAbsoluteId, loadSchemaNodes, NEEDS_ENTITY_CRAWL, NO_SCHEMA_NODES, declaresId } from './entity-graph.js';
+import { isAbsoluteId, fromSchemaNodes, loadSchemaNodes, NEEDS_ENTITY_CRAWL, NO_SCHEMA_NODES, declaresId } from './entity-graph.js';
+
+/** Every logo and telephone published under each absolute @id */
+const valuesById = fromSchemaNodes((nodes) => {
+  const logos = new Map<string, Set<string>>();
+  const phones = new Map<string, Set<string>>();
+  const add = (map: Map<string, Set<string>>, id: string, value: string | undefined) => {
+    if (!value) return;
+    let set = map.get(id);
+    if (!set) {
+      set = new Set();
+      map.set(id, set);
+    }
+    set.add(value);
+  };
+
+  for (const node of nodes) {
+    if (!node.id || !isAbsoluteId(node.id)) continue;
+    add(logos, node.id, node.logo);
+    add(phones, node.id, node.telephone);
+  }
+  return { logos, phones };
+});
 
 /**
  * Rule: Same @id, conflicting fields
@@ -24,23 +46,7 @@ export const entityConflictRule = defineRule({
       return notMeasured('schema-entity-conflict', NO_SCHEMA_NODES);
     }
 
-    const logos = new Map<string, Set<string>>();
-    const phones = new Map<string, Set<string>>();
-    const add = (map: Map<string, Set<string>>, id: string, value: string | undefined) => {
-      if (!value) return;
-      let set = map.get(id);
-      if (!set) {
-        set = new Set();
-        map.set(id, set);
-      }
-      set.add(value);
-    };
-
-    for (const node of nodes) {
-      if (!node.id || !isAbsoluteId(node.id)) continue;
-      add(logos, node.id, node.logo);
-      add(phones, node.id, node.telephone);
-    }
+    const { logos, phones } = valuesById(nodes);
 
     const conflicts: string[] = [];
     for (const [id, values] of logos) {

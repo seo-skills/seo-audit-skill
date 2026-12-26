@@ -1,6 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
-import { redirectsTo } from '../../site/redirect-aliases.js';
+import { incomingHreflang } from './site-page-utils.js';
 
 export const hreflangIncomingConflictRule = defineRule({
   id: 'crawl-hreflang-incoming-conflict',
@@ -21,15 +21,11 @@ export const hreflangIncomingConflictRule = defineRule({
     const ownKey = site.normalize(context.url);
 
     const sourcesByCode = new Map<string, Set<string>>();
-    for (const [sourceUrl, info] of site.pages) {
-      // A URL that redirects repeats the annotations of the page it leads to
-      if (sourceUrl === ownKey || redirectsTo(site, sourceUrl) !== undefined) continue;
-      for (const [code, target] of Object.entries(info.hreflangOut)) {
-        if (site.normalize(target) !== ownKey) continue;
-        const normalizedCode = code.trim().toLowerCase();
-        if (!sourcesByCode.has(normalizedCode)) sourcesByCode.set(normalizedCode, new Set());
-        sourcesByCode.get(normalizedCode)!.add(sourceUrl);
-      }
+    for (const { source, code, repeated } of incomingHreflang(site, ownKey)) {
+      if (source === ownKey || repeated) continue;
+      const normalizedCode = code.trim().toLowerCase();
+      if (!sourcesByCode.has(normalizedCode)) sourcesByCode.set(normalizedCode, new Set());
+      sourcesByCode.get(normalizedCode)!.add(source);
     }
 
     sourcesByCode.delete('x-default');

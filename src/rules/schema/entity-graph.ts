@@ -1,3 +1,4 @@
+import { oncePerCrawl } from '../../site/groups.js';
 import type { AuditContext, SchemaNodeSummary } from '../../types.js';
 
 /** A crawl of one page cannot show whether entities agree with each other. */
@@ -7,21 +8,34 @@ export const NEEDS_ENTITY_CRAWL =
 /** A crawl whose pages carry no JSON-LD gives the entity checks nothing to compare. */
 export const NO_SCHEMA_NODES = 'No structured data on the crawled pages to compare';
 
+const schemaNodesOf = oncePerCrawl((site) => {
+  const nodes: SchemaNodeSummary[] = [];
+  for (const info of site.pages?.values() ?? []) {
+    for (const node of info.schemaNodes ?? []) nodes.push(node);
+  }
+  return nodes;
+});
+
+/** What a check works out from every page's JSON-LD, once a crawl */
+export const fromSchemaNodes = <T>(compute: (nodes: readonly SchemaNodeSummary[]) => T) => {
+  const known = new WeakMap<readonly SchemaNodeSummary[], { value: T }>();
+  return (nodes: readonly SchemaNodeSummary[]): T => {
+    let entry = known.get(nodes);
+    if (!entry) known.set(nodes, (entry = { value: compute(nodes) }));
+    return entry.value;
+  };
+};
+
 /**
  * Every JSON-LD summary recorded for the crawl.
  *
  * @param context - The audit context
  * @returns The nodes, or null when the crawl graph is absent or too small
  */
-export function loadSchemaNodes(context: AuditContext): SchemaNodeSummary[] | null {
+export function loadSchemaNodes(context: AuditContext): readonly SchemaNodeSummary[] | null {
   const site = context.site;
   if (!site?.pages || site.pageCount < 2) return null;
-
-  const nodes: SchemaNodeSummary[] = [];
-  for (const info of site.pages.values()) {
-    if (info.schemaNodes) nodes.push(...info.schemaNodes);
-  }
-  return nodes;
+  return schemaNodesOf(site);
 }
 
 /** True when the value is an absolute http(s) URL. */

@@ -1,4 +1,5 @@
-import type { AuditContext } from '../../types.js';
+import { oncePerCrawl } from '../../site/groups.js';
+import type { AuditContext, SitePageInfo } from '../../types.js';
 import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
 
 interface CanonicalForm {
@@ -19,6 +20,42 @@ function formOf(canonical: string): CanonicalForm | null {
     return null;
   }
 }
+
+/** Every form the crawl's canonicals take, and where those disagree */
+const canonicalForms = oncePerCrawl((site) => {
+  const pages = site.pages ?? new Map<string, SitePageInfo>();
+  const forms: CanonicalForm[] = [];
+  for (const info of pages.values()) {
+    if (typeof info.canonical !== 'string') continue;
+    const form = formOf(info.canonical);
+    if (form) forms.push(form);
+  }
+
+  const issues: string[] = [];
+  const protocols = new Set(forms.map((form) => form.protocol));
+  if (protocols.size > 1) issues.push(`schemes ${[...protocols].join(' and ')}`);
+
+  const hosts = new Set<string>();
+  let sawWww = false;
+  let sawApex = false;
+  for (const info of pages.values()) {
+    if (typeof info.canonical !== 'string') continue;
+    try {
+      const host = new URL(info.canonical).hostname.toLowerCase();
+      hosts.add(host.replace(/^www\./, ''));
+      if (host.startsWith('www.')) sawWww = true;
+      else sawApex = true;
+    } catch {
+      // formOf already skipped unparseable values
+    }
+  }
+  if (sawWww && sawApex) issues.push('www and apex hosts');
+  if (hosts.size > 1) issues.push(`hostnames ${[...hosts].join(', ')}`);
+
+  const slashes = new Set(forms.map((form) => form.slash));
+  if (slashes.size > 1) issues.push('trailing-slash and no-trailing-slash paths');
+  return { canonicals: forms.length, issues };
+});
 
 /**
  * Rule: Canonical form drift
@@ -42,51 +79,21 @@ export const canonicalFormDriftRule = defineRule({
       );
     }
 
-    const forms: CanonicalForm[] = [];
-    for (const info of pages.values()) {
-      if (typeof info.canonical !== 'string') continue;
-      const form = formOf(info.canonical);
-      if (form) forms.push(form);
-    }
-
-    if (forms.length < 2) {
+    const { canonicals, issues } = canonicalForms(context.site!);
+    if (canonicals < 2) {
       return pass('crawl-canonical-form-drift', 'Fewer than two canonicals to compare', {
-        canonicals: forms.length,
+        canonicals,
       });
     }
 
-    const issues: string[] = [];
-    const protocols = new Set(forms.map((form) => form.protocol));
-    if (protocols.size > 1) issues.push(`schemes ${[...protocols].join(' and ')}`);
-
-    const hosts = new Set<string>();
-    let sawWww = false;
-    let sawApex = false;
-    for (const info of pages.values()) {
-      if (typeof info.canonical !== 'string') continue;
-      try {
-        const host = new URL(info.canonical).hostname.toLowerCase();
-        hosts.add(host.replace(/^www\./, ''));
-        if (host.startsWith('www.')) sawWww = true;
-        else sawApex = true;
-      } catch {
-        // formOf already skipped unparseable values
-      }
-    }
-    if (sawWww && sawApex) issues.push('www and apex hosts');
-    if (hosts.size > 1) issues.push(`hostnames ${[...hosts].join(', ')}`);
-
-    const slashes = new Set(forms.map((form) => form.slash));
-    if (slashes.size > 1) issues.push('trailing-slash and no-trailing-slash paths');
-
     if (issues.length === 0) {
       return pass('crawl-canonical-form-drift', 'Canonicals use one host, scheme, and slash form', {
-        canonicals: forms.length,
+        canonicals,
       });
     }
 
     return warn('crawl-canonical-form-drift', `Canonicals disagree on ${issues.join('; ')}`, {
-      canonicals: forms.length,
+      canonicals,
       issues,
       recommendation:
         'Pick one canonical form — https, one host, and one trailing-slash rule — and use it on every page.',

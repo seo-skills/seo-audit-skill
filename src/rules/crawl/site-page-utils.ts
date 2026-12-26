@@ -1,4 +1,5 @@
-import { crawlOf } from '../../site/groups.js';
+import { crawlOf, oncePerCrawl } from '../../site/groups.js';
+import { redirectsTo } from '../../site/redirect-aliases.js';
 import type { AuditContext, SiteContext, SitePageInfo } from '../../types.js';
 import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
 
@@ -60,6 +61,37 @@ export function resolveHreflangOut(context: AuditContext): Record<string, string
     }
   });
   return out;
+}
+
+/** An hreflang annotation, seen from the page it names */
+export interface IncomingHreflang {
+  /** Key of the page that carries it */
+  source: string;
+  /** As written there */
+  code: string;
+  /** The source only redirects: its record repeats the annotations of the page it leads to */
+  repeated: boolean;
+}
+
+const hreflangByTarget = oncePerCrawl((site) => {
+  const incoming = new Map<string, IncomingHreflang[]>();
+  for (const [source, info] of site.pages ?? []) {
+    const annotations = Object.entries(info.hreflangOut);
+    if (annotations.length === 0) continue;
+    const repeated = redirectsTo(site, source) !== undefined;
+    for (const [code, url] of annotations) {
+      const target = site.normalize(url);
+      const known = incoming.get(target);
+      if (known) known.push({ source, code, repeated });
+      else incoming.set(target, [{ source, code, repeated }]);
+    }
+  }
+  return incoming;
+});
+
+/** The hreflang annotations of the crawl's pages that name a URL, its own included, in crawl order */
+export function incomingHreflang(site: SiteContext, url: string): readonly IncomingHreflang[] {
+  return hreflangByTarget(site).get(site.normalize(url)) ?? [];
 }
 
 /**

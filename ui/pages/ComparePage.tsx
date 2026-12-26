@@ -225,7 +225,7 @@ function NothingToCompare() {
     <PageError
       kind="not-found"
       title="Nothing to compare yet"
-      message="This is the only audit of this site so far. Run it again after a change and the difference will show up here."
+      message="No audit of this site was stored before this one. Run it again after a change, then compare the new audit with it."
     />
   );
 }

@@ -10,7 +10,29 @@
 import { useCallback, useEffect } from 'react';
 import { getRuns } from '../lib/api-client.js';
 import { useAuditStore } from '../stores/audit-store.js';
-import type { AuditRunArgs } from '../../electron/shared/ipc-types.js';
+import { HttpApiError, ServerUnreachableError } from '../lib/http-api.js';
+import type { AuditRunArgs, RunError } from '../../electron/shared/ipc-types.js';
+
+/** Why a run did not start, for the person at the form */
+export function startFailure(error: unknown): RunError {
+  // The API's own words are for a program that holds the token
+  if (error instanceof HttpApiError && error.status === 401) {
+    return {
+      code: 'unknown',
+      message: 'The dashboard was restarted, and this tab is holding the previous session.',
+      hint: 'Reload the page, then run the audit.',
+    };
+  }
+  if (error instanceof ServerUnreachableError) {
+    return { code: 'unknown', message: error.message, hint: 'Start it again with `seomator serve`, then run the audit.' };
+  }
+  const hint = (error as { hint?: unknown } | null)?.hint;
+  return {
+    code: 'unknown',
+    message: error instanceof Error ? error.message : 'The audit could not be started.',
+    ...(typeof hint === 'string' && { hint }),
+  };
+}
 
 export function useAudit() {
   const store = useAuditStore();
@@ -40,15 +62,7 @@ export function useAudit() {
     try {
       await getRuns().start({ url, ...options });
     } catch (error) {
-      const hint = (error as { hint?: unknown } | null)?.hint;
-      useAuditStore.getState().setError(
-        {
-          code: 'unknown',
-          message: error instanceof Error ? error.message : 'The audit could not be started.',
-          ...(typeof hint === 'string' && { hint }),
-        },
-        url
-      );
+      useAuditStore.getState().setError(startFailure(error), url);
     }
   }, []);
 

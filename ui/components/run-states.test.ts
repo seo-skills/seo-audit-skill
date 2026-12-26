@@ -7,6 +7,8 @@ import { AuditList } from './AuditList.js';
 import { ProgressStream } from './ProgressStream.js';
 import { RunNotices } from './RunNotices.js';
 import { IDLE_RUN_STATE, useAuditStore } from '../stores/audit-store.js';
+import { startFailure } from '../hooks/useAudit.js';
+import { HttpApiError } from '../lib/http-api.js';
 import type { AuditSummaryDto, RunState } from '../../electron/shared/ipc-types.js';
 
 const draw = (element: ReactElement) => renderToStaticMarkup(createElement(MemoryRouter, null, element));
@@ -64,6 +66,18 @@ describe('what became of a run', () => {
     useAuditStore.getState().setRunState({ ...IDLE_RUN_STATE, status: 'complete', runId: 'r1', auditId: 'old' });
     useAuditStore.getState().setError({ code: 'unknown', message: 'no' }, 'https://y.test/');
     expect(useAuditStore.getState().run).toMatchObject({ status: 'error', auditId: null, url: 'https://y.test/' });
+  });
+});
+
+describe('a run that could not be started', () => {
+  it('asks for a reload after a restart, not for a header', () => {
+    const said = startFailure(new HttpApiError(401, { code: 'unauthorized', message: 'no valid dashboard token', hint: 'send X-SEOmator-Token' }));
+    expect(`${said.message} ${said.hint}`).toContain('Reload the page');
+    expect(`${said.message} ${said.hint}`).not.toMatch(/token/i);
+  });
+
+  it('keeps the hint of any other refusal', () => {
+    expect(startFailure(new HttpApiError(409, { message: 'busy', hint: 'wait' }))).toMatchObject({ message: 'busy', hint: 'wait' });
   });
 });
 

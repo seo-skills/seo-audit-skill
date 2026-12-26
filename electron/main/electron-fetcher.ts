@@ -17,6 +17,7 @@ import { vitalsInitScript, VITALS_READ_SCRIPT } from '@core/render/vitals.js';
 import type { CoreWebVitals } from '@core/types.js';
 import { boundedRender, loadWithin, type RenderProgress } from './bounded-render.js';
 import { installCollector } from './install-collector.js';
+import { readPhoneLayout } from './phone-layout.js';
 
 /** Numbers the render sessions: two renders can start in the same millisecond */
 let renders = 0;
@@ -31,8 +32,8 @@ let renders = 0;
  *
  * @param url - URL to fetch
  * @param timeout - Navigation timeout in milliseconds
- * @param options - `timeLimitMs` and `signal`; this engine has no mobile render
- *   and drives no interaction (`DESKTOP_CAPABILITIES`)
+ * @param options - `timeLimitMs`, `signal` and `phoneLayout`; this engine has no
+ *   mobile render and drives no interaction (`DESKTOP_CAPABILITIES`)
  */
 export async function fetchPageWithBrowserWindow(
   url: string,
@@ -43,7 +44,7 @@ export async function fetchPageWithBrowserWindow(
   return boundedRender(
     (progress) => {
       win = openRenderWindow();
-      return renderInWindow(win, progress, url, timeout);
+      return renderInWindow(win, progress, url, timeout, options.phoneLayout === true);
     },
     {
       limitMs: renderLimitMs(options.timeLimitMs, timeout),
@@ -100,6 +101,7 @@ async function renderInWindow(
   progress: RenderProgress,
   url: string,
   timeout: number,
+  phoneLayout: boolean,
 ): Promise<PlaywrightFetchResult> {
   win.webContents.on('render-process-gone', () => progress.crashed());
 
@@ -172,7 +174,15 @@ async function renderInWindow(
 
   // The same probe scripts the CLI runs through Playwright
   progress.step = 'running the in-page checks';
-  const probes = await runProbes((script) => win.webContents.executeJavaScript(script));
+  const evaluate = (script: string): Promise<unknown> => win.webContents.executeJavaScript(script);
+  const probes = await runProbes(evaluate);
+
+  let mobileProbes: Record<string, unknown> | undefined;
+  if (phoneLayout) {
+    progress.step = "reading the page at a phone's width";
+    // Without it the page keeps its other readings
+    mobileProbes = await readPhoneLayout(win.webContents.debugger, evaluate).catch(() => undefined);
+  }
 
   return {
     html,
@@ -180,6 +190,7 @@ async function renderInWindow(
     responseTime: Math.round(loadTime),
     cwv,
     probes,
+    ...(mobileProbes && { mobileProbes }),
   };
 }
 

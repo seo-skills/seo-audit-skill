@@ -1,7 +1,7 @@
 /**
  * A button that opens a small menu: Export, and the ⋯ overflow.
  *
- * Closes on Escape, on a click outside, and after a choice. Focus moves to the
+ * Closes on Escape, on Tab, on a click outside, and after a choice. Focus moves to the
  * first item on open and back to the button on close, so it works from the
  * keyboard the way a native menu does.
  */
@@ -53,6 +53,12 @@ export function Menu({
       if (event.key === 'Escape') {
         setOpen(false);
         trigger.current?.focus();
+        return;
+      }
+      // Tab leaves the menu, which closes behind it rather than staying over the page
+      if (event.key === 'Tab') {
+        trigger.current?.focus();
+        setOpen(false);
         return;
       }
       // Arrow keys move through the items, Home and End jump, as a native menu does

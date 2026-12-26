@@ -278,11 +278,11 @@ describe('audits that are not alike', () => {
   });
 
   it('does not call a crawl stopped early a change of scoring model', () => {
-    // Such a crawl's run options are the ones it started with, without the model
+    // A crawl the CLI stopped keeps the options it started with, without these
     const db = getAuditsDatabase().getDb();
     const stored = db.prepare('SELECT run_json FROM audits WHERE audit_id = ?').get(first) as { run_json: string };
     const set = (status: string, run: string) => db.prepare('UPDATE audits SET status = ?, run_json = ? WHERE audit_id = ?').run(status, run, first);
-    const { scoringVersion: _dropped, ...started } = JSON.parse(stored.run_json);
+    const { scoringVersion: _model, enableRules: _enabled, disableRules: _disabled, checkSitemapUrls: _checked, crawlSitemapUrls: _crawled, ...started } = JSON.parse(stored.run_json);
     try {
       set('interrupted', JSON.stringify(started));
       const told = compareStored(getAuditsDatabase(), after, first)!;

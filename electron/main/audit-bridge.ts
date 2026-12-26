@@ -22,8 +22,8 @@ import { fetchPageWithBrowserWindow } from './electron-fetcher.js';
  * What the desktop build can do.
  *
  * Pages render in a BrowserWindow rather than under Playwright: that gives
- * Core Web Vitals and a rendered DOM, but it has no mobile emulation and no
- * synthetic interaction, so those two are reported as unavailable rather than
+ * Core Web Vitals, a rendered DOM and a crawled page's phone layout, but it has
+ * no second render as a phone and no synthetic interaction, so those two are reported as unavailable rather than
  * offered as settings that would quietly do nothing.
  */
 export const DESKTOP_CAPABILITIES: Capabilities = {
@@ -36,8 +36,8 @@ export const DESKTOP_CAPABILITIES: Capabilities = {
   accessibilityEngine: true,
   // Coverage needs the DevTools protocol through webContents.debugger: not yet
   codeCoverage: false,
-  // Needs a phone's viewport in the open window, through the same protocol
-  phoneLayout: false,
+  // The open window is given a phone's screen through the same protocol
+  phoneLayout: true,
 };
 
 let session: AuditSession | null = null;

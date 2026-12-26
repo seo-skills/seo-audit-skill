@@ -32,7 +32,7 @@ describe('compare page with no comparison to show', () => {
   it('says there is nothing to compare yet once the read has answered with no comparison', () => {
     const html = draw(read());
     expect(html).toContain('Nothing to compare yet');
-    expect(html).toContain('This is the only audit of this site so far.');
+    expect(html).toContain('No audit of this site was stored before this one.');
     expect(html).not.toContain('Comparing…');
   });
 

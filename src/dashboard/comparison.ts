@@ -28,14 +28,15 @@ function pairOf(db: AuditsDatabase, auditId: string, against?: string): { curren
 }
 
 /**
- * An audit's run options. A crawl stopped early may not record which scoring
- * model its pages were scored with; the same engine version is the same model,
- * so it is read off the other audit rather than shown as a change of model.
+ * An audit's run options. A crawl the CLI stopped early keeps the few it
+ * started with and not the scoring model, the rule filters or what the crawl
+ * covered. Next to an audit by the same engine those are left out of the
+ * comparison: "not recorded" would read as a change of model, and an absent
+ * switch as one that was off. The notice that the crawl is partial stays.
  */
 function runOf(audit: HydratedAudit, other: HydratedAudit): HydratedAudit['run'] {
-  const known = scoringVersionOf(other.run);
-  if (audit.status === 'completed' || !audit.run || scoringVersionOf(audit.run) !== null || known === null) return audit.run;
-  return audit.engineVersion && audit.engineVersion === other.engineVersion ? { ...audit.run, scoringVersion: known } : audit.run;
+  if (audit.status === 'completed' || !audit.run || !other.run || scoringVersionOf(audit.run) !== null) return audit.run;
+  return audit.engineVersion && audit.engineVersion === other.engineVersion ? { ...other.run, ...audit.run } : audit.run;
 }
 
 const pagesOf = (audit: HydratedAudit) => `${audit.pagesAudited.toLocaleString('en-US')} ${audit.pagesAudited === 1 ? 'page' : 'pages'}`;

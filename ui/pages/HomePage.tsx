@@ -194,22 +194,21 @@ function EmptyHistory() {
         <p className="text-sm mb-4" style={{ color: 'var(--color-text-secondary)' }}>
           Every audit you run is stored here automatically.
         </p>
-        {getHost() === 'electron' ? (
-          // The desktop app does not come with the CLI
-          <Link to="/run" className="btn btn-primary self-start">
-            Run your first audit
-          </Link>
-        ) : (
+        <Link to="/run" className="btn btn-primary self-start">
+          Run your first audit
+        </Link>
+        {/* The desktop app does not come with the CLI */}
+        {getHost() === 'web' && (
           <>
+            <p className="text-xs mt-4 mb-2" style={{ color: 'var(--color-text-muted)' }}>
+              Or from the terminal, then come back to this page:
+            </p>
             <code
-              className="self-start text-sm px-3 py-2 rounded-lg"
+              className="self-start figure text-xs px-3 py-2 rounded-[4px]"
               style={{ backgroundColor: 'var(--color-bg-hover)', color: 'var(--color-text)' }}
             >
               seomator audit https://example.com
             </code>
-            <p className="text-xs mt-4" style={{ color: 'var(--color-text-muted)' }}>
-              Then come back to this page, or press <Link to="/" className="underline">reload</Link>.
-            </p>
           </>
         )}
       </div>

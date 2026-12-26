@@ -15,7 +15,7 @@ import { PAGE_METRICS } from '../page-metrics.js';
 import { PAGE_LIMITS, isPastLimit, type PageLimit } from '../page-limits.js';
 import { judgeAgainstRobots } from '../crawler/robots.js';
 import { listPageVersions, missingHtml, spellings } from '../diff/stored.js';
-import { CSV_BOM, csvRecord, type CsvDelimiter } from '../csv.js';
+import { CSV_BOM, csvRecord, type CsvDelimiter, type CsvDelimiterName } from '../csv.js';
 import { buildRuleMetadata, summaryOf } from './queries.js';
 import type { AuditSummaryDto, RuleMetadata } from './contract.js';
 
@@ -119,9 +119,9 @@ export function* pagesCsv(db: AuditsDatabase, audit: Pick<HydratedAudit, 'id'>, 
   }
 }
 
-/** What a page list's file is called */
-export const pagesFileName = (audit: Pick<HydratedAudit, 'domain' | 'auditId'>, view?: string): string =>
-  `${audit.domain.replace(/[^a-z0-9.-]/gi, '-')}-pages-${view && view !== 'all' ? `${view}-` : ''}${audit.auditId}.csv`;
+/** What a page list's file is called. Excel opens a `.csv` by its commas, so one with tabs is a `.tsv`. */
+export const pagesFileName = (audit: Pick<HydratedAudit, 'domain' | 'auditId'>, view?: string, delimiter?: CsvDelimiterName): string =>
+  `${audit.domain.replace(/[^a-z0-9.-]/gi, '-')}-pages-${view && view !== 'all' ? `${view}-` : ''}${audit.auditId}.${delimiter === 'tab' ? 'tsv' : 'csv'}`;
 
 /** One number of a page, with the limit a check holds it to */
 export interface PageNumber extends MetricInfo {

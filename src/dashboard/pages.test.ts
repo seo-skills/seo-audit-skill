@@ -279,6 +279,9 @@ describe('the command and the API', () => {
     const response = await get(`/api/audits/${auditId}/pages.csv?filter=status%3D200&sort=title&delimiter=semicolon`);
     expect(response.headers.get('content-type')).toBe('text/csv; charset=utf-8');
     expect(response.headers.get('content-disposition')).toBe(`attachment; filename="shop.test-pages-${auditId}.csv"`);
+    const tabs = await get(`/api/audits/${auditId}/pages.csv?delimiter=tab`);
+    expect(tabs.headers.get('content-disposition')).toContain('.tsv"');
+    await tabs.arrayBuffer();
     const body = Buffer.from(await response.arrayBuffer()).toString('utf8');
     expect((await cli(auditId, { format: 'csv', filter: ['status=200'], sort: 'title', delimiter: 'semicolon' })).out).toBe(body);
     const file = path.join(path.dirname(db.path), 'pages.csv');

@@ -118,7 +118,7 @@ async function sendCsv(db: AuditsDatabase, context: RequestContext): Promise<voi
   const { res } = context;
   res.writeHead(200, {
     'Content-Type': 'text/csv; charset=utf-8',
-    'Content-Disposition': `attachment; filename="${pagesFileName(audit, query.view)}"`,
+    'Content-Disposition': `attachment; filename="${pagesFileName(audit, query.view, name as CsvDelimiterName)}"`,
     'Cache-Control': 'no-store',
     'X-Content-Type-Options': 'nosniff',
   });

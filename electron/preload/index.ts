@@ -6,6 +6,7 @@
  */
 
 import { contextBridge, ipcRenderer } from 'electron';
+import { handlerError } from '../shared/ipc-error.js';
 import { IPC_CHANNELS } from '../shared/ipc-types.js';
 import type {
   AuditHtmlDto,
@@ -105,12 +106,18 @@ function createEventSubscriber<T>(channel: string) {
   };
 }
 
+/** Ask the main process; a refusal comes back in its own words */
+const invoke = (channel: string, ...args: unknown[]) =>
+  ipcRenderer.invoke(channel, ...args).catch((error: unknown) => {
+    throw handlerError(error);
+  });
+
 const electronAPI: ElectronAPI = {
   // Audit actions
-  runAudit: (args) => ipcRenderer.invoke(IPC_CHANNELS.AUDIT_RUN, args),
-  cancelAudit: () => ipcRenderer.invoke(IPC_CHANNELS.AUDIT_CANCEL),
-  getAuditState: () => ipcRenderer.invoke(IPC_CHANNELS.AUDIT_GET_STATE),
-  saveRun: (runId) => ipcRenderer.invoke(IPC_CHANNELS.AUDIT_SAVE, runId),
+  runAudit: (args) => invoke(IPC_CHANNELS.AUDIT_RUN, args),
+  cancelAudit: () => invoke(IPC_CHANNELS.AUDIT_CANCEL),
+  getAuditState: () => invoke(IPC_CHANNELS.AUDIT_GET_STATE),
+  saveRun: (runId) => invoke(IPC_CHANNELS.AUDIT_SAVE, runId),
 
   // Audit event subscriptions
   onAuditState: createEventSubscriber(IPC_CHANNELS.AUDIT_STATE),
@@ -118,33 +125,33 @@ const electronAPI: ElectronAPI = {
   onAuditError: createEventSubscriber(IPC_CHANNELS.AUDIT_ERROR),
 
   // Database queries
-  listAudits: (args) => ipcRenderer.invoke(IPC_CHANNELS.DB_LIST_AUDITS, args),
-  getScoreTrend: (args) => ipcRenderer.invoke(IPC_CHANNELS.DB_GET_SCORE_TREND, args),
-  getAuditedDomains: () => ipcRenderer.invoke(IPC_CHANNELS.DB_GET_AUDITED_DOMAINS),
-  listDomains: () => ipcRenderer.invoke(IPC_CHANNELS.DB_LIST_DOMAINS),
-  getAuditDetail: (auditId) => ipcRenderer.invoke(IPC_CHANNELS.DB_GET_AUDIT_DETAIL, auditId),
-  compare: (auditId, against) => ipcRenderer.invoke(IPC_CHANNELS.DB_COMPARE, auditId, against),
+  listAudits: (args) => invoke(IPC_CHANNELS.DB_LIST_AUDITS, args),
+  getScoreTrend: (args) => invoke(IPC_CHANNELS.DB_GET_SCORE_TREND, args),
+  getAuditedDomains: () => invoke(IPC_CHANNELS.DB_GET_AUDITED_DOMAINS),
+  listDomains: () => invoke(IPC_CHANNELS.DB_LIST_DOMAINS),
+  getAuditDetail: (auditId) => invoke(IPC_CHANNELS.DB_GET_AUDIT_DETAIL, auditId),
+  compare: (auditId, against) => invoke(IPC_CHANNELS.DB_COMPARE, auditId, against),
   compareChanges: (auditId, against, sitemapUrls) =>
-    ipcRenderer.invoke(IPC_CHANNELS.DB_COMPARE_CHANGES, auditId, against, sitemapUrls),
-  comparePages: (auditId, against, query) => ipcRenderer.invoke(IPC_CHANNELS.DB_COMPARE_PAGES, auditId, against, query),
-  comparePage: (auditId, against, url) => ipcRenderer.invoke(IPC_CHANNELS.DB_COMPARE_PAGE, auditId, against, url),
-  deleteAudit: (auditId) => ipcRenderer.invoke(IPC_CHANNELS.DB_DELETE_AUDIT, auditId),
-  exportAudit: (auditId, format) => ipcRenderer.invoke(IPC_CHANNELS.DB_EXPORT_AUDIT, auditId, format),
+    invoke(IPC_CHANNELS.DB_COMPARE_CHANGES, auditId, against, sitemapUrls),
+  comparePages: (auditId, against, query) => invoke(IPC_CHANNELS.DB_COMPARE_PAGES, auditId, against, query),
+  comparePage: (auditId, against, url) => invoke(IPC_CHANNELS.DB_COMPARE_PAGE, auditId, against, url),
+  deleteAudit: (auditId) => invoke(IPC_CHANNELS.DB_DELETE_AUDIT, auditId),
+  exportAudit: (auditId, format) => invoke(IPC_CHANNELS.DB_EXPORT_AUDIT, auditId, format),
 
   // The pages of one audit
-  listPages: (auditId, query) => ipcRenderer.invoke(IPC_CHANNELS.DB_LIST_PAGES, auditId, query),
-  getPagesOverview: (auditId) => ipcRenderer.invoke(IPC_CHANNELS.DB_PAGES_OVERVIEW, auditId),
-  getPageDetail: (auditId, url) => ipcRenderer.invoke(IPC_CHANNELS.DB_PAGE_DETAIL, auditId, url),
-  exportPages: (auditId, query, delimiter) => ipcRenderer.invoke(IPC_CHANNELS.DB_EXPORT_PAGES, auditId, query, delimiter),
+  listPages: (auditId, query) => invoke(IPC_CHANNELS.DB_LIST_PAGES, auditId, query),
+  getPagesOverview: (auditId) => invoke(IPC_CHANNELS.DB_PAGES_OVERVIEW, auditId),
+  getPageDetail: (auditId, url) => invoke(IPC_CHANNELS.DB_PAGE_DETAIL, auditId, url),
+  exportPages: (auditId, query, delimiter) => invoke(IPC_CHANNELS.DB_EXPORT_PAGES, auditId, query, delimiter),
 
   // Stored page HTML
-  getHtmlStatus: (args) => ipcRenderer.invoke(IPC_CHANNELS.DB_HTML_STATUS, args),
-  getPageHtml: (args) => ipcRenderer.invoke(IPC_CHANNELS.DB_PAGE_HTML, args),
-  getPageLines: (query) => ipcRenderer.invoke(IPC_CHANNELS.DB_PAGE_LINES, query),
-  diffPage: (options) => ipcRenderer.invoke(IPC_CHANNELS.DB_PAGE_DIFF, options),
+  getHtmlStatus: (args) => invoke(IPC_CHANNELS.DB_HTML_STATUS, args),
+  getPageHtml: (args) => invoke(IPC_CHANNELS.DB_PAGE_HTML, args),
+  getPageLines: (query) => invoke(IPC_CHANNELS.DB_PAGE_LINES, query),
+  diffPage: (options) => invoke(IPC_CHANNELS.DB_PAGE_DIFF, options),
 
   // Build facts
-  getAppInfo: () => ipcRenderer.invoke(IPC_CHANNELS.APP_GET_INFO),
+  getAppInfo: () => invoke(IPC_CHANNELS.APP_GET_INFO),
 };
 
 contextBridge.exposeInMainWorld('electronAPI', electronAPI);

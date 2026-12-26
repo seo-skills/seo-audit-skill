@@ -49,7 +49,7 @@ export function registerPageHandlers(): void {
       const pieces = pagesCsv(db, audit, query, CSV_DELIMITERS[delimiter]);
       // Runs the query, so a filter that cannot be run is said before a file is asked for
       const first = pieces.next();
-      const { canceled, filePath } = await dialog.showSaveDialog({ defaultPath: pagesFileName(audit, query.view) });
+      const { canceled, filePath } = await dialog.showSaveDialog({ defaultPath: pagesFileName(audit, query.view, delimiter) });
       if (canceled || !filePath) return null;
 
       // Written beside the target and moved over it, so a failed export leaves the old file whole

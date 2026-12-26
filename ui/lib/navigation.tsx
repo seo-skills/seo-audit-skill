@@ -1,0 +1,175 @@
+/**
+ * What the browser does for a page load and a component router does not:
+ *
+ * - Back and Forward return to the place that was left, once the data that
+ *   makes the page tall enough has arrived;
+ * - a new screen starts at its top, with focus on its main heading, so a
+ *   keyboard or screen reader user starts at the content and not at "Skip to
+ *   content" again;
+ * - each screen has its own title.
+ *
+ * `<RouteEffects>` sits once inside the router. A navigation that only changes
+ * what a screen shows (a filter, an opened row) either replaces the entry or
+ * carries `STAY` as its state; both leave the scroll and the focus alone.
+ */
+
+import { useEffect, useLayoutEffect, useRef } from 'react';
+import { useLocation, useNavigationType } from 'react-router-dom';
+import { entryName, keepEntries, readEntry, writeEntry } from './entry-store.js';
+import { pageTitle } from './page-title.js';
+
+/** State of a pushed navigation that stays on the same screen: `<Link state={STAY}>` */
+export const STAY = { stay: true } as const;
+
+/** Data that has not come by then is not waited for */
+const GIVE_UP_MS = 4000;
+
+const main = () => document.getElementById('main');
+const heading = () => main()?.querySelector<HTMLElement>('h1') ?? null;
+
+/** An element said in a way that finds it again after the screen was rebuilt */
+function describe(element: Element | null): string | undefined {
+  const target = element?.closest<HTMLElement>('a[href], button[id], input[id]');
+  if (!target || !main()?.contains(target)) return undefined;
+  if (target.id) return `#${CSS.escape(target.id)}`;
+  const href = target.getAttribute('href');
+  return href ? `a[href="${CSS.escape(href)}"]` : undefined;
+}
+
+function focusHeading(): boolean {
+  const target = heading();
+  if (!target) return false;
+  if (!target.hasAttribute('tabindex')) target.tabIndex = -1;
+  target.focus({ preventScroll: true });
+  return true;
+}
+
+/** Puts an element under the app bar in view and gives it focus */
+export function jumpTo(target: string | HTMLElement | null, options: { block?: ScrollLogicalPosition; smooth?: boolean } = {}): boolean {
+  const element = typeof target === 'string' ? document.getElementById(target) : target;
+  if (!element) return false;
+  const still = options.smooth === false || (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false);
+  element.scrollIntoView({ block: options.block ?? 'start', behavior: still ? 'instant' : 'smooth' });
+  if (!element.matches('a[href], button, input, select, textarea, [tabindex]')) element.tabIndex = -1;
+  element.focus({ preventScroll: true });
+  return true;
+}
+
+export function RouteEffects() {
+  const { key, pathname, search, hash, state } = useLocation();
+  const type = useNavigationType();
+  const entry = entryName(key, pathname);
+  const now = useRef(entry);
+  const seen = useRef<{ entry: string; pathname: string } | null>(null);
+  /** While the old place is being returned to, the scroll is ours and not the reader's */
+  const returning = useRef(false);
+  const turn = useRef(0);
+
+  useEffect(() => {
+    const before = window.history.scrollRestoration;
+    window.history.scrollRestoration = 'manual';
+    const onScroll = () => {
+      if (!returning.current) writeEntry(now.current, { scroll: window.scrollY });
+    };
+    const onFocus = (event: Event) => {
+      const focus = describe(event.target as Element);
+      if (focus) writeEntry(now.current, { focus });
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    document.addEventListener('focusin', onFocus);
+    // Safari does not focus a link that is clicked
+    document.addEventListener('click', onFocus, true);
+    window.addEventListener('pagehide', keepEntries);
+    return () => {
+      window.history.scrollRestoration = before;
+      window.removeEventListener('scroll', onScroll);
+      document.removeEventListener('focusin', onFocus);
+      document.removeEventListener('click', onFocus, true);
+      window.removeEventListener('pagehide', keepEntries);
+    };
+  }, []);
+
+  useLayoutEffect(() => {
+    const last = seen.current;
+    // React runs an effect twice in development; the second is not a navigation
+    if (last?.entry === entry) return;
+    seen.current = { entry, pathname };
+    now.current = entry;
+
+    const stays = (state as { stay?: boolean } | null)?.stay === true;
+    if (last && type !== 'POP' && last.pathname === pathname && (type === 'REPLACE' || stays)) {
+      const { scroll, focus } = readEntry(last.entry);
+      writeEntry(entry, { scroll, focus });
+      return;
+    }
+
+    const saved = type === 'POP' ? readEntry(entry) : {};
+    const wanted = saved.scroll ?? 0;
+    // A link to a place on the screen is the screen's own to follow, unless the reader had moved on
+    const placed = hash !== '' && saved.scroll === undefined;
+    // Not on the first load: the browser puts focus at the top of the document, where it belongs
+    let focusing = last !== null && !placed && !main()?.contains(document.activeElement);
+    let scrolling = !placed && (type !== 'POP' || wanted > 0 || last !== null);
+    returning.current = scrolling;
+    const mine = ++turn.current;
+
+    const step = () => {
+      if (scrolling) {
+        const room = document.documentElement.scrollHeight - window.innerHeight;
+        window.scrollTo({ top: Math.min(wanted, Math.max(0, room)), behavior: 'instant' });
+        if (room >= wanted) scrolling = false;
+      }
+      if (focusing) {
+        const old = saved.focus ? main()?.querySelector<HTMLElement>(saved.focus) : null;
+        // The heading waits for the row that was left, which may still be loading
+        if (old) {
+          old.focus({ preventScroll: true });
+          focusing = false;
+        } else if (!saved.focus && focusHeading()) focusing = false;
+      }
+      if (!scrolling && !focusing) stop();
+    };
+    const stop = () => {
+      changes.disconnect();
+      size.disconnect();
+      window.clearTimeout(timer);
+      for (const kind of ['wheel', 'touchstart', 'keydown', 'pointerdown']) window.removeEventListener(kind, taken);
+      // The scroll event of the last step comes after this
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          if (turn.current === mine) returning.current = false;
+        })
+      );
+    };
+    /** The reader acted first: the page is theirs */
+    const taken = () => {
+      scrolling = false;
+      focusing = false;
+      stop();
+    };
+    const changes = new MutationObserver(step);
+    const size = new ResizeObserver(step);
+    const timer = window.setTimeout(() => {
+      if (focusing) focusHeading();
+      stop();
+    }, GIVE_UP_MS);
+    for (const kind of ['wheel', 'touchstart', 'keydown', 'pointerdown']) window.addEventListener(kind, taken, { passive: true });
+    changes.observe(main() ?? document.body, { childList: true, subtree: true });
+    size.observe(document.body);
+    step();
+    return stop;
+  }, [entry, pathname, type, state, hash]);
+
+  useEffect(() => {
+    const name = () => {
+      const h1 = heading();
+      document.title = pageTitle(pathname, search, h1?.dataset.title ?? h1?.textContent ?? null);
+    };
+    name();
+    const watch = new MutationObserver(name);
+    watch.observe(main() ?? document.body, { childList: true, subtree: true, characterData: true, attributeFilter: ['data-title'] });
+    return () => watch.disconnect();
+  }, [pathname, search]);
+
+  return null;
+}

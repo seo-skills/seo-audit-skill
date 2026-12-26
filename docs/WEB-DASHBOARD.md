@@ -137,12 +137,32 @@ canonical; the issues found on it; every number measured, beside the limit the
 check uses; and the same page in the site's other audits. Pages that link to it
 are counted, not listed: which ones they are is not stored.
 
-**Read its HTML.** **Stored HTML** shows the source or the text a visitor reads,
-as served or as rendered, with a search. **Against another crawl** puts it beside
-the version of the crawl before, or any crawl under **Compare with**: changed
-words are marked, unchanged lines are folded, and a line says how many
-differences were left out as build noise, with **Show everything** to see them.
-The same view is on each page of a comparison.
+**Read its HTML.** **Stored HTML** shows the page an audit kept, under three
+tabs: **Page text** (what a visitor reads, with its headings, lists and links),
+**HTML**, and **Rendered HTML**, the page after its scripts ran, which only
+audits that open pages in a browser keep. A tab with nothing to show says so.
+
+**Against another crawl**, or an audit picked under **Compare with**, puts the
+older version on the left in red (`−`) and the newer on the right in green (`+`),
+one under the other in a narrow window. The words that changed are marked, and a
+row says when only a link's target or a heading's level changed. Unchanged lines
+are folded; click a fold to open it, or **Show the whole page**. A line says how
+many differences were left out as build noise, with **Show everything** to see
+them. **✕** beside the date ends the comparison. The same view is on each page of
+a comparison.
+
+The strip on the right shows where on the page the changes and the search matches
+are; click it to go there. The keys, while the viewer is in use:
+
+| Key | Does |
+|---|---|
+| `n`, `p` | Next and previous change |
+| `/` | Search, also in folded lines. `Ctrl+F` (`⌘F`) goes there too when the focus is in the viewer |
+| `Enter`, `Shift+Enter` | Next and previous match |
+| `Esc` | Clear the search |
+
+The view, the comparison and the search are in the address, so a link opens the
+same thing.
 
 An audit stored by 8.1.0 or earlier has no list of pages. Its pages still open
 from a link, with what the checks said and a note of what is missing.
@@ -549,8 +569,8 @@ id.
 | `GET` | `/api/audits/:id/links/broken` | `check` (default `broken`), `scope`, `status`, `search`, `sort`, `sources` (0 to 100, default 10), `limit` (1 to 1000, default 100), `offset` | `200` [broken links](#link-lists) |
 | `GET` | `/api/audits/:id/html` | `url`: a page (optional); `document` | `200` `{ auditId, state, pages, renderedPages, rawBytes, storedBytes, removedReason, message }`; with `url` also `versions` |
 | `GET` | `/api/audits/:id/html/page` | `url` (required); `document`: `source` (default) or `rendered` | `200` `{ auditId, url, kind, html, hash, rawBytes, storedBytes }` |
-| `GET` | `/api/audits/:id/html/lines` | `url` (required); `view`; `document`; `search`; `from`; `count` (1 to 5000, default 1000) | `200` `{ auditId, url, kind, hash, rawBytes, storedBytes, view, total, from, lines }`, or `{ unavailable }` with the reason |
-| `GET` | `/api/audits/:id/html/diff` | `url` (required); `against`: an audit id; `view`: `text` (default) or `html`; `raw`: `1`; `rich`: `1`; `document`; `context` (0 to 100000, default 3); `maxRows` (0 to 1000000, default 5000; 0 for all); `from` and `rows`: only that slice of rows (`rows` 1 to 5000, default 500), to unfold a gap | `200` [page diff](#page-diff) |
+| `GET` | `/api/audits/:id/html/lines` | `url` (required); `view`; `document`; `rich`: `1`, for whole lines with block kinds and links; `search`; `from`; `count` (1 to 5000, default 1000) | `200` `{ auditId, url, kind, hash, rawBytes, storedBytes, view, total, from, lines }`, or `{ unavailable }` with the reason |
+| `GET` | `/api/audits/:id/html/diff` | `url` (required); `against`: an audit id; `view`: `text` (default) or `html`; `raw`: `1`; `rich`: `1`; `whole`: `1`, for every row of the page, unfolded and uncut; `document`; `context` (0 to 100000, default 3); `maxRows` (0 to 1000000, default 5000; 0 for all); `from` and `rows`: only that slice of rows (`rows` 1 to 5000, default 500), to unfold a gap | `200` [page diff](#page-diff) |
 | `GET` | `/api/audits/:id/compare/changes` | `against` (optional), `urls`: sitemap URLs listed (0 to 50000, default 100) | `200` [changes](#changes) |
 | `GET` | `/api/audits/:id/compare/pages` | `against`, `kind` (comma-separated), `not` (kinds to leave out, comma-separated), `rule`, `issue`, `search`, `unchanged` (`1` for every page), `limit` (1 to 200, default 100), `offset` | `200` `{ total, pages }`, see [Changes](#changes) |
 | `GET` | `/api/audits/:id/compare/csv` | `rows`: `issues` (default) or `pages`; `against`; `delimiter`: `comma` (default), `semicolon` or `tab`; with `rows=pages`, the filters of `compare/pages` | `200` file download, every row |

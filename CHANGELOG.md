@@ -189,12 +189,16 @@ steps during development; only the last step ships.
   or prints one page's.
 - **Stored HTML and page changes, side by side.** Read a page's stored HTML or
   its text, with a search, and put it beside any other crawl of the page:
-  changed words marked, unchanged lines folded, build noise left out with its
-  count and a way to show it. In the dashboard and the desktop app, from a page
-  or a comparison. New route: `/api/audits/:id/html/lines`; `html/diff` takes
+  removed in red, added in green, each with its sign, and the changed words
+  marked. It says when only a link's target or a heading's level changed. Next
+  and previous change (`n`, `p`), a strip that shows where on the page they are,
+  and a search that also finds folded lines. Build noise is left out with its
+  count and a way to show it. A page of 1 MB opens at once. In the dashboard and
+  the desktop app, from a page or a comparison. New route: `/api/audits/:id/html/lines`; `html/diff` takes
   `from` and `rows`, and its hunks have `from`. It also gives every change's place
   on the page (`changes`, `totals`) and the words added and removed, and with
-  `rich=1` each block's kind, its links and its changed words as runs to draw.
+  `rich=1` each block's kind, its links and its changed words as runs to draw;
+  `whole=1` gives every row, unfolded and uncut.
 
 #### Large and interrupted crawls
 

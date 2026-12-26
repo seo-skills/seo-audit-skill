@@ -12,7 +12,7 @@
 import type { ReactNode } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useTheme } from '../hooks/useTheme.js';
-import { Logo } from './Logo.js';
+import { Logo, LogoMark } from './Logo.js';
 import { getHost } from '../lib/api-client.js';
 import { runProgress } from '../lib/run-progress.js';
 import { useAuditStore } from '../stores/audit-store.js';
@@ -37,7 +37,9 @@ export function Header({ canRunAudits }: HeaderProps) {
       {/* Brand. The lockup names the product, so no text beside it; its
           wordmark is painted in currentColor and follows the theme. */}
       <div className="flex items-center shrink-0" style={{ color: 'var(--color-text)' }}>
-        <Logo height={20} />
+        {/* Without room for the wordmark, the emblem: a small desktop window zoomed in is 450px wide */}
+        <Logo height={20} className={desktop ? 'max-[560px]:hidden!' : 'max-[340px]:hidden!'} />
+        <LogoMark size={20} className={desktop ? 'min-[560px]:hidden!' : 'min-[340px]:hidden!'} />
       </div>
 
       {desktop && (

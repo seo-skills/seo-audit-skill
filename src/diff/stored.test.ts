@@ -117,6 +117,21 @@ describe('seomator diff', () => {
     expect(result).toMatchObject({ before: { auditId: ids[0] }, after: { auditId: ids[1] }, diff: { raw: true, summary: { changed: 2 } } });
   });
 
+  it('marks blocks and names changed link targets with --rich, and says without it that there are some', async () => {
+    const guide = (level: number, href: string) => ({ source: `<h${level}>Guide</h${level}><ol><li>Read <a href="${href}">this</a></li></ol><p>Same</p>` });
+    const [old, now] = [audit({ [PAGE]: guide(2, 'old') }), audit({ [PAGE]: guide(3, '/new') })];
+    await runDiff(PAGE, old, now, options);
+    expect(out.join('\n')).toContain('No change.');
+    expect(out.join('\n')).toContain('2 blocks have the same words but another link target or heading level; --rich shows them.');
+    out = [];
+    await runDiff(PAGE, old, now, { ...options, rich: true });
+    expect(out.join('\n')).toContain('-    1  ## Guide\n+    1  ### Guide');
+    expect(out.join('\n')).toContain(`-    2  1. Read this <${SITE}old>\n+    2  1. Read this <${SITE}new>`);
+    out = [];
+    await runDiff(PAGE, old, now, { ...options, rich: true, json: true });
+    expect(JSON.parse(out.join(''))).toMatchObject({ diff: { rich: true, changes: [{ ordinal: 1, rows: 2 }], hunks: [{ rows: { 0: { after: { block: { kind: 'heading', level: 3 } } } } }] } });
+  });
+
   it('fails in words, or as JSON', async () => {
     await runDiff(`${SITE}none`, undefined, undefined, options);
     expect(process.exitCode).toBe(2);
@@ -166,6 +181,9 @@ describe('the dashboard routes', () => {
       diffStoredPages(db, { url: PAGE, auditId: ids[1]!, view: 'html', raw: true, context: 1 })
     );
     expect(await get(`/api/audits/${ids[1]}/html/diff?url=${on}&against=${ids[0]}`)).toEqual(diffStoredPages(db, { url: PAGE, auditId: ids[1]! }));
+    const rich = await get(`/api/audits/${ids[1]}/html/diff?url=${on}&rich=1`);
+    expect(rich).toEqual(diffStoredPages(db, { url: PAGE, auditId: ids[1]!, rich: true }));
+    expect(rich).toMatchObject({ diff: { rich: true, changes: [{ id: 'row-1' }] } });
   });
 
   it("return an audit's HTML state, a page's versions and its HTML", async () => {
@@ -188,6 +206,7 @@ describe('the dashboard routes', () => {
     ['ID/html/page?url=https://shop.test/none', 'not-found'],
     ['ID/html/lines?url=x&count=9999999', 'invalid-option'],
     ['ID/html/diff?url=x&view=pdf', 'invalid-option'],
+    ['ID/html/diff?url=x&rich=yes', 'invalid-option'],
     ['ID/html/diff?url=x&against=nope', 'invalid-id'],
     ['ID/html/diff?url=x&against=2020-01-01-aaaaaa', 'not-found'],
   ])('refuse %s with %s', async (address, code) => {

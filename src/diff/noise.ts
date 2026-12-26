@@ -295,13 +295,18 @@ function plainTag(tag: string, note: NoiseListener): string {
         .join(' ')}"`;
     }
     const spaced = value.replace(/\s+/g, ' ').trim();
-    const ids = spaced.replace(RENDER_ID, (id) => {
-      note('generated-name', id);
-      return '[id]';
-    });
-    return `${name}="${plainAddress(ids, note)}"`;
+    return `${name}="${plainHref(spaced, note)}"`;
   });
   return `${tag.startsWith('</') ? '</' : '<'}${head[1]!.toLowerCase()}${plain.sort().map((one) => ` ${one}`).join('')}>`;
+}
+
+/** An address, or any other attribute value, with its noise replaced */
+export function plainHref(value: string, note: NoiseListener = ignore): string {
+  const ids = value.replace(RENDER_ID, (id) => {
+    note('generated-name', id);
+    return '[id]';
+  });
+  return plainAddress(ids, note);
 }
 
 function plainAddress(value: string, note: NoiseListener): string {

@@ -9,11 +9,12 @@
  * The result is plain data. The CLI prints it, the dashboard and the desktop
  * app draw it.
  */
-import { htmlLines, lineKey, textLines, type DiffLine } from './lines.js';
-import { normalForm, tagParts, type NoiseKind } from './noise.js';
-import { diffSequence, intern } from './sequence.js';
+import { htmlLines, lineKey, textLines, type DiffLine, type TextBlock, type TextLink } from './lines.js';
+import { normalForm, plainHref, tagParts, type NoiseKind, type NoiseListener } from './noise.js';
+import { diffSequence, intern, type SequenceDiff } from './sequence.js';
 
 export type { NoiseKind } from './noise.js';
+export type { BlockKind, TextBlock } from './lines.js';
 
 export type DiffView = 'text' | 'html';
 
@@ -32,6 +33,20 @@ export interface PageDiffOptions {
    * `maxRows` then do not apply; the counts are of the whole page as ever.
    */
   range?: { from: number; count: number };
+  /**
+   * `text` view, for drawing the page as a page. Default false. With it
+   * - cells have `block` (heading, list item, …) and `spans` (links, changed words),
+   *   rows have `change` and `differs`;
+   * - a block whose words stayed but whose link targets or heading level did not
+   *   is a `changed` row, and counted as one;
+   * - the alternative text of each image is a block of its own;
+   * - a cell holds up to 20,000 characters instead of 2,000.
+   *
+   * Without it such blocks are `same` rows, and `notShown` counts them.
+   */
+  rich?: boolean;
+  /** The two pages' addresses, to make their links absolute */
+  addresses?: { before?: string; after?: string };
 }
 
 /** A run of characters in a changed line, and whether the other side lacks it */
@@ -40,6 +55,22 @@ export interface DiffPart {
   changed: boolean;
   /** Differs from the other side, but by noise only (never with `raw`) */
   noise?: true;
+}
+
+/**
+ * A run of characters in a block of text, to draw as it is. Page content is
+ * untrusted: make a link only of an `http:`, `https:`, `mailto:` or `tel:` target.
+ */
+export interface DiffSpan {
+  text: string;
+  /** The target of the link it is part of, absolute; the link may go on in the next span */
+  href?: string;
+  /** Words the other side lacks */
+  changed?: true;
+  /** Differs from the other side, but by noise only */
+  noise?: true;
+  /** The other side does not link here at this place: a new, removed or altered target */
+  hrefChanged?: true;
 }
 
 /** One side of a row */
@@ -53,6 +84,10 @@ export interface DiffCell {
   parts?: DiffPart[];
   /** Characters left out of a very long line; `…` marks where */
   clipped?: number;
+  /** With `rich`: what the block is. The two sides of a row can differ in it. */
+  block?: TextBlock;
+  /** With `rich`: `text` in runs, joined they are `text`. Absent when it is one plain run. */
+  spans?: DiffSpan[];
 }
 
 /** A row of the side-by-side view; a side without a cell is empty */
@@ -62,6 +97,44 @@ export interface DiffRow {
   after?: DiffCell;
   /** On a `same` row: the two sides differ by noise only */
   noise?: true;
+  /** With `rich`, on every row that is not `same`: the `ordinal` of its change */
+  change?: number;
+  /** With `rich`, on a `changed` row: in what the two sides differ */
+  differs?: DiffAspect[];
+}
+
+/** `text`: the words. `link`: a link's target. `heading`: the level, or whether it is a heading at all. */
+export type DiffAspect = 'text' | 'link' | 'heading';
+
+/** Where a change stands on one side */
+export interface ChangeSide {
+  /** `line` of its first cell; with `count` 0, of the last cell before the change, 0 at the page's start */
+  line: number;
+  /** Cells it takes up on this side */
+  count: number;
+}
+
+/**
+ * One stop of "next change": neighbouring rows that are not `same`. All of a
+ * page's changes are given, also those in rows past `maxRows`.
+ */
+export interface DiffChange {
+  /** The same in every answer about one pair of pages with one `view`, `raw` and `rich`, whatever is folded */
+  id: string;
+  /** From 1, in the order of the page */
+  ordinal: number;
+  /** `changed` also when it has rows of more than one type; see the counts */
+  type: 'changed' | 'added' | 'removed';
+  /** Place of its first row among all rows of the page, from 0, as in `DiffHunk.from` */
+  from: number;
+  /** Rows it takes up */
+  rows: number;
+  /** Rows by type; their sum is `rows` */
+  added: number;
+  removed: number;
+  changed: number;
+  before: ChangeSide;
+  after: ChangeSide;
 }
 
 export interface DiffHunk {
@@ -87,6 +160,18 @@ export interface PageDiff {
   changed: boolean;
   /** Lines */
   summary: { added: number; removed: number; changed: number; unchanged: number };
+  /** The page's size: `rows` in the side-by-side view, folded ones too, and cells on each side */
+  totals: { rows: number; before: number; after: number };
+  /** Words on one side only, in all changed, added and removed rows */
+  words: { added: number; removed: number };
+  changes: DiffChange[];
+  /** Whether `rich` applied: always false in the `html` view */
+  rich: boolean;
+  /**
+   * `text` view without `rich`: blocks among the `same` ones whose link targets
+   * or heading level changed. With `rich` they are changes, and this is 0.
+   */
+  notShown: number;
   /** Differences left out because a build or a request makes them; always 0 with `raw` */
   noise: {
     hidden: number;
@@ -114,18 +199,28 @@ const MAX_SAMPLES = 10;
 const MAX_CELL = 2000;
 /** Words compared inside one changed line */
 const MAX_WORDS = 3000;
+/** The same two limits with `rich`, whose reader searches and reads whole blocks */
+const RICH_CELL = 20_000;
+const RICH_WORDS = 10_000;
 /** Largest block of removed and added lines paired by likeness; a larger one is paired in order */
 const MAX_PAIRING = 60;
 
 export function diffPages(before: string, after: string, options: PageDiffOptions = {}): PageDiff {
   const { view = 'text', raw = false, context = DEFAULT_CONTEXT } = options;
   const maxRows = options.maxRows === 0 ? Infinity : (options.maxRows ?? DEFAULT_MAX_ROWS);
+  const rich = view === 'text' && options.rich === true;
+  const mode: Mode = { raw, rich };
   const result: PageDiff = {
     view,
     raw,
     identical: before === after,
     changed: false,
     summary: { added: 0, removed: 0, changed: 0, unchanged: 0 },
+    totals: { rows: 0, before: 0, after: 0 },
+    words: { added: 0, removed: 0 },
+    changes: [],
+    rich,
+    notShown: 0,
     noise: { hidden: 0, kinds: {}, samples: [] },
     hunks: [],
     skippedAfter: 0,
@@ -133,40 +228,55 @@ export function diffPages(before: string, after: string, options: PageDiffOption
     granularity: 'line',
     notice: null,
   };
-  const cut = view === 'html' ? htmlLines : textLines;
-  const old = withoutBlanks(cut(before), raw);
-  const now = before === after ? old : withoutBlanks(cut(after), raw);
+  const { addresses = {} } = options;
+  const cut = (html: string, url: string | undefined) =>
+    withoutBlanks(view === 'html' ? htmlLines(html) : textLines(html, { images: rich, ...(url !== undefined && { url }) }), raw);
+  const old = cut(before, addresses.before);
+  const now = before === after ? old : cut(after, addresses.after);
+  result.totals = { rows: old.length, before: old.length, after: now.length };
   if (before === after) {
     result.summary.unchanged = old.length;
-    if (options.range) slice(result, old.map((line) => ({ type: 'same', before: cell(line), after: cell(line) })), options.range);
-    else result.skippedAfter = old.length;
+    if (options.range) {
+      const { from, count } = options.range;
+      const rows = old.slice(from, from + count).map((line): DiffRow => ({ type: 'same', before: cell(line, mode), after: cell(line, mode) }));
+      if (rows.length > 0) result.hunks.push({ skipped: 0, from, rows });
+    } else result.skippedAfter = old.length;
     return result;
   }
 
-  const keyOf = (line: DiffLine) => (raw ? line.raw : lineKey(line));
-  const [a, b] = intern(old.map(keyOf), now.map(keyOf)) as [Int32Array, Int32Array];
-  const { matches, coarseGaps } = diffSequence(a, b);
+  const { matches, coarseGaps } = align(old, now, mode);
 
   const rows: DiffRow[] = [];
   const { summary } = result;
+  const targets = view === 'text' ? targetReader(raw) : undefined;
   let i = 0;
   let j = 0;
   for (const match of [...matches, { before: old.length, after: now.length, length: 0 }]) {
-    for (const row of changedRows(old.slice(i, match.before), now.slice(j, match.after), raw)) {
+    for (const row of changedRows(old.slice(i, match.before), now.slice(j, match.after), mode, targets, result.words)) {
       summary[row.type as 'added' | 'removed' | 'changed']++;
       rows.push(row);
     }
     for (let n = 0; n < match.length; n++) {
       const [x, y] = [old[match.before + n]!, now[match.after + n]!];
-      const noise = x.raw !== y.raw;
+      const moved = targets?.(x, y);
+      const releveled = x.block?.level !== y.block?.level;
+      if ((moved?.changed || releveled) && rich) {
+        summary.changed++;
+        rows.push(changedRow(x, y, mode, targets));
+        continue;
+      }
+      if (moved?.changed || releveled) result.notShown++;
+      const noise = x.raw !== y.raw || (rich && moved?.noise === true);
       if (noise) countNoise(result, x, y);
       summary.unchanged++;
-      rows.push({ type: 'same', before: cell(x), after: cell(y), ...(noise && { noise: true as const }) });
+      rows.push({ type: 'same', before: cell(x, mode), after: cell(y, mode), ...(noise && { noise: true as const }) });
     }
     i = match.before + match.length;
     j = match.after + match.length;
   }
   result.changed = summary.added + summary.removed + summary.changed > 0;
+  result.totals.rows = rows.length;
+  result.changes = listChanges(rows, rich);
   if (options.range) slice(result, rows, options.range);
   else fold(result, rows, Math.max(0, context), maxRows);
 
@@ -180,11 +290,115 @@ export function diffPages(before: string, after: string, options: PageDiffOption
   if (result.omittedRows > 0) notices.push(`${result.omittedRows} more rows are not shown.`);
   if (!result.changed) {
     if (result.noise.hidden > 0) notices.push('Only values that change with every build or request differ.');
-    else if (view === 'text') notices.push('The visible text is the same; the HTML differs.');
+    else if (view === 'text') notices.push(`The visible text is the same${rich ? ', and so are its links and headings' : ''}; the HTML differs.`);
   }
   result.notice = notices.length > 0 ? notices.join(' ') : null;
   return result;
 }
+
+interface Mode {
+  raw: boolean;
+  rich: boolean;
+}
+
+/** Which lines stayed. With `rich`, blocks that kept links and level too are matched before those that only kept their words. */
+function align(old: DiffLine[], now: DiffLine[], { raw, rich }: Mode): SequenceDiff {
+  const keyOf = (line: DiffLine) => (raw ? line.raw : lineKey(line));
+  if (!rich) {
+    const [a, b] = intern(old.map(keyOf), now.map(keyOf)) as [Int32Array, Int32Array];
+    return diffSequence(a, b);
+  }
+  // An image's text is never the same as text on the page
+  const wordsOf = (line: DiffLine) => (line.block!.kind === 'image' ? `\u0001${keyOf(line)}` : keyOf(line));
+  const [oldWords, nowWords] = [old.map(wordsOf), now.map(wordsOf)];
+  const whole = (lines: DiffLine[], keys: string[]) =>
+    lines.map(({ block, links }, i) => (links || block!.level ? `${keys[i]}\u0002${block!.level ?? ''}\u0002${links?.map((link) => link.href).join('\u0002') ?? ''}` : keys[i]!));
+  const [a, b] = intern(oldWords, nowWords) as [Int32Array, Int32Array];
+  const [x, y] = intern(whole(old, oldWords), whole(now, nowWords)) as [Int32Array, Int32Array];
+
+  const matches: SequenceDiff['matches'] = [];
+  let coarseGaps = 0;
+  let i = 0;
+  let j = 0;
+  for (const match of [...diffSequence(x, y).matches, { before: old.length, after: now.length, length: 0 }]) {
+    if (match.before > i && match.after > j) {
+      const inner = diffSequence(a.subarray(i, match.before), b.subarray(j, match.after));
+      coarseGaps += inner.coarseGaps;
+      for (const one of inner.matches) matches.push({ before: i + one.before, after: j + one.after, length: one.length });
+    }
+    if (match.length > 0) matches.push(match);
+    i = match.before + match.length;
+    j = match.after + match.length;
+  }
+  return { matches, coarseGaps };
+}
+
+/** What became of the link targets between two forms of a block */
+interface Targets {
+  changed: boolean;
+  /** They differ, but by noise only */
+  noise: boolean;
+  /** Links whose target the other side lacks, by their place in `links` */
+  before: Set<number>;
+  after: Set<number>;
+}
+
+const NO_LINKS: TextLink[] = [];
+
+/** Compares the link targets of two blocks; undefined when they are the same */
+function targetReader(raw: boolean): (before: DiffLine, after: DiffLine) => Targets | undefined {
+  const plain = new Map<string, string>();
+  const keyOf = ({ href }: TextLink) => {
+    if (raw) return href;
+    let key = plain.get(href);
+    if (key === undefined) plain.set(href, (key = plainHref(href)));
+    return key;
+  };
+  return ({ links: old = NO_LINKS }, { links: now = NO_LINKS }) => {
+    if (old.length === now.length && old.every((link, i) => link.href === now[i]!.href)) return undefined;
+    const [a, b] = intern(old.map(keyOf), now.map(keyOf)) as [Int32Array, Int32Array];
+    const [before, after] = [new Set(old.keys()), new Set(now.keys())];
+    for (const match of diffSequence(a, b, 2_000_000).matches) {
+      for (let n = 0; n < match.length; n++) {
+        before.delete(match.before + n);
+        after.delete(match.after + n);
+      }
+    }
+    const changed = before.size + after.size > 0;
+    return { changed, noise: !changed, before, after };
+  };
+}
+
+type TargetReader = ReturnType<typeof targetReader>;
+
+/** Runs of rows that are not `same`, numbered; with `mark` each row is told its number */
+function listChanges(rows: DiffRow[], mark: boolean): DiffChange[] {
+  const changes: DiffChange[] = [];
+  let open: DiffChange | undefined;
+  let [before, after] = [0, 0];
+  rows.forEach((row, i) => {
+    if (row.type === 'same') open = undefined;
+    else {
+      if (!open) {
+        const ordinal = changes.length + 1;
+        open = { id: `row-${i}`, ordinal, type: row.type, from: i, rows: 0, added: 0, removed: 0, changed: 0, before: { line: before, count: 0 }, after: { line: after, count: 0 } };
+        changes.push(open);
+      }
+      if (row.before && open.before.count++ === 0) open.before.line = row.before.line;
+      if (row.after && open.after.count++ === 0) open.after.line = row.after.line;
+      open.rows++;
+      open[row.type]++;
+      if (row.type !== open.type) open.type = 'changed';
+      if (mark) row.change = open.ordinal;
+    }
+    before = row.before?.line ?? before;
+    after = row.after?.line ?? after;
+  });
+  return changes;
+}
+
+const wordsIn = (text: string): string[] => text.match(/[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*/gu) ?? [];
+const countWords = (text: string): number => wordsIn(text).length;
 
 /** Blank lines between elements are layout; only `raw` compares them */
 function withoutBlanks(lines: DiffLine[], raw: boolean): DiffLine[] {
@@ -199,7 +413,9 @@ function countNoise(result: PageDiff, before: DiffLine, after: DiffLine): void {
   const { samples } = result.noise;
   const known = kinds.every((kind) => samples.some((sample) => sample.kinds.includes(kind)));
   if (samples.length >= MAX_SAMPLES || (known && samples.length >= MAX_SAMPLES / 2)) return;
-  const [x, y] = [before.raw.trim(), after.raw.trim()];
+  // Blocks with the same words differ in their links
+  const whole = (line: DiffLine) => (before.raw === after.raw ? [line.raw, ...(line.links ?? NO_LINKS).map((link) => link.href)].join(' ') : line.raw).trim();
+  const [x, y] = [whole(before), whole(after)];
   const from = Math.max(0, firstDifference(x, y) - 100);
   const clip = (text: string) => (from > 0 ? '…' : '') + text.slice(from, from + 300) + (text.length > from + 300 ? '…' : '');
   samples.push({ kinds, before: clip(x), after: clip(y) });
@@ -209,7 +425,9 @@ function countNoise(result: PageDiff, before: DiffLine, after: DiffLine): void {
 function noiseKinds(before: DiffLine, after: DiffLine): NoiseKind[] {
   const values = (line: DiffLine) => {
     const found = new Map<NoiseKind, string>();
-    lineKey(line, (kind, value) => found.set(kind, `${found.get(kind) ?? ''}\n${value}`));
+    const note: NoiseListener = (kind, value) => found.set(kind, `${found.get(kind) ?? ''}\n${value}`);
+    lineKey(line, note);
+    if (before.raw === after.raw) for (const { href } of line.links ?? NO_LINKS) plainHref(href, note);
     return found;
   };
   const [x, y] = [values(before), values(after)];
@@ -242,30 +460,85 @@ export function pageLines(html: string, options: { view?: DiffView; from?: numbe
     view,
     total: found.length,
     from,
-    lines: found.slice(from, from + count).map((line) => cell(line, undefined, wanted ? line.raw.trim().toLocaleLowerCase().indexOf(wanted) : 0)),
+    lines: found.slice(from, from + count).map((line) => cell(line, PLAIN, undefined, wanted ? line.raw.trim().toLocaleLowerCase().indexOf(wanted) : 0)),
   };
 }
 
-/** A line's text as shown, around `focus` when it is too long to show whole */
-function cell(line: DiffLine, parts?: DiffPart[], focus = 0): DiffCell {
+const PLAIN: Mode = { raw: false, rich: false };
+
+/** A line's text as shown, around `focus` when it is too long to show whole; `moved` are its links with a changed target */
+function cell(line: DiffLine, { rich }: Mode, parts?: DiffPart[], focus = 0, moved?: Set<number>): DiffCell {
   const text = line.raw.trim();
+  const most = rich ? RICH_CELL : MAX_CELL;
   const base = { line: line.number, ...(line.tag !== undefined && { tag: line.tag }) };
-  if (text.length <= MAX_CELL) return { ...base, text, ...(parts && { parts }) };
-  const from = Math.max(0, Math.min(focus - 200, text.length - MAX_CELL));
-  const shown = text.slice(from, from + MAX_CELL);
-  return { ...base, text: `${from > 0 ? '…' : ''}${shown}${from + MAX_CELL < text.length ? '…' : ''}`, clipped: text.length - MAX_CELL };
+  const from = Math.max(0, Math.min(focus - 200, text.length - most));
+  const to = Math.min(text.length, from + most);
+  const spans = rich ? spansOf(text, from, to, parts, line.links, moved) : undefined;
+  const more = { ...(rich && { block: line.block! }), ...(spans && { spans }) };
+  if (text.length <= most) return { ...base, text, ...(parts && { parts }), ...more };
+  return { ...base, text: `${from > 0 ? '…' : ''}${text.slice(from, to)}${to < text.length ? '…' : ''}`, clipped: text.length - most, ...more };
+}
+
+/** The characters `from` to `to` of a block, cut wherever a link or a change starts or ends; undefined for one plain run */
+function spansOf(text: string, from: number, to: number, parts: DiffPart[] = [], links: TextLink[] = NO_LINKS, moved?: Set<number>): DiffSpan[] | undefined {
+  if (links.length === 0 && !parts.some((part) => part.changed || part.noise)) return undefined;
+  const spans: DiffSpan[] = [];
+  let part = 0;
+  let partEnd = parts[0]?.text.length ?? text.length;
+  let link = 0;
+  for (let at = from; at < to; ) {
+    while (partEnd <= at && part < parts.length - 1) partEnd += parts[++part]!.text.length;
+    while (link < links.length && links[link]!.to <= at) link++;
+    const next = links[link];
+    const inside = next !== undefined && next.from <= at;
+    const end = Math.min(to, partEnd > at ? partEnd : to, next ? (inside ? next.to : next.from) : to);
+    spans.push({
+      text: text.slice(at, end),
+      ...(inside && { href: next.href }),
+      ...(parts[part]?.changed && { changed: true as const }),
+      ...(parts[part]?.noise && { noise: true as const }),
+      ...(inside && moved?.has(link) && { hrefChanged: true as const }),
+    });
+    at = end;
+  }
+  if (from > 0) spans.unshift({ text: '…' });
+  if (to < text.length) spans.push({ text: '…' });
+  return spans;
 }
 
 /** Removed and added lines side by side: a line and its edited form share a row */
-function changedRows(removed: DiffLine[], added: DiffLine[], raw: boolean): DiffRow[] {
+function changedRows(removed: DiffLine[], added: DiffLine[], mode: Mode, targets: TargetReader | undefined, total: PageDiff['words']): DiffRow[] {
   const rows: DiffRow[] = [];
   let i = 0;
   let j = 0;
   for (const [x, y] of [...pairs(removed, added), [removed.length, added.length] as const]) {
-    while (i < x) rows.push({ type: 'removed', before: cell(removed[i++]!) });
-    while (j < y) rows.push({ type: 'added', after: cell(added[j++]!) });
+    while (i < x) {
+      total.removed += countWords(removed[i]!.raw);
+      rows.push({ type: 'removed', before: cell(removed[i++]!, mode) });
+    }
+    while (j < y) {
+      total.added += countWords(added[j]!.raw);
+      rows.push({ type: 'added', after: cell(added[j++]!, mode) });
+    }
     if (i === removed.length && j === added.length) break;
-    rows.push(changedRow(removed[i++]!, added[j++]!, raw));
+    const [old, now] = [removed[i++]!, added[j++]!];
+    const row = changedRow(old, now, mode, targets);
+    const edited = (parts: DiffPart[]) => parts.reduce((n, part) => n + (part.changed ? countWords(part.text) : 0), 0);
+    if (row.before!.parts && row.after!.parts) {
+      total.removed += edited(row.before!.parts);
+      total.added += edited(row.after!.parts);
+    } else {
+      // Too long to compare word by word: the words each side has more of
+      const left = new Map<string, number>();
+      for (const word of wordsIn(old.raw)) left.set(word, (left.get(word) ?? 0) + 1);
+      for (const word of wordsIn(now.raw)) {
+        const n = left.get(word) ?? 0;
+        if (n > 0) left.set(word, n - 1);
+        else total.added++;
+      }
+      for (const n of left.values()) total.removed += n;
+    }
+    rows.push(row);
   }
   return rows;
 }
@@ -282,6 +555,7 @@ function pairs(removed: DiffLine[], added: DiffLine[]): Array<readonly [number, 
   const bags = [removed, added].map((lines) => lines.map((line) => new Set(words(line.raw.slice(0, MAX_CELL)).filter((word) => /[\p{L}\p{N}]/u.test(word)))));
   const alike = (i: number, j: number): number => {
     const [x, y] = [bags[0]![i]!, bags[1]![j]!];
+    if ((removed[i]!.block?.kind === 'image') !== (added[j]!.block?.kind === 'image')) return 0;
     if (x.size + y.size === 0) return removed[i]!.raw.trim() === added[j]!.raw.trim() ? 1 : 0;
     let shared = 0;
     for (const word of x) if (y.has(word)) shared++;
@@ -307,17 +581,33 @@ function pairs(removed: DiffLine[], added: DiffLine[]): Array<readonly [number, 
   return found.length === 0 && n === 1 && m === 1 && removed[0]!.tag === added[0]!.tag && removed[0]!.tag !== undefined ? [[0, 0]] : found;
 }
 
-function changedRow(before: DiffLine, after: DiffLine, raw: boolean): DiffRow {
+function changedRow(before: DiffLine, after: DiffLine, mode: Mode, targets?: TargetReader): DiffRow {
+  const { raw, rich } = mode;
   const [x, y] = [before.raw.trim(), after.raw.trim()];
   const focus = firstDifference(x, y);
-  // `raw` can find two lines different by the space around them alone
-  if (x === y) return { type: 'changed', before: cell({ ...before, raw: visible(before.raw) }), after: cell({ ...after, raw: visible(after.raw) }) };
-  const [old, now] = [words(x), words(y)];
-  if (Math.max(x.length, y.length) > MAX_CELL || old.length > MAX_WORDS || now.length > MAX_WORDS) {
-    return { type: 'changed', before: cell(before, undefined, focus), after: cell(after, undefined, focus) };
+  const moved = rich ? targets?.(before, after) : undefined;
+  const reworded = raw ? x !== y : lineKey(before) !== lineKey(after);
+  const row = (left?: DiffPart[], right?: DiffPart[]): DiffRow => ({
+    type: 'changed',
+    before: cell(before, mode, left, focus, moved?.before),
+    after: cell(after, mode, right, focus, moved?.after),
+    ...(rich && {
+      differs: [
+        ...(reworded ? (['text'] as const) : []),
+        ...(moved?.changed ? (['link'] as const) : []),
+        ...(before.block?.level !== after.block?.level ? (['heading'] as const) : []),
+      ],
+    }),
+  });
+  if (rich && !reworded) return row();
+  if (x === y) {
+    // `raw` can find two lines different by the space around them alone
+    return { type: 'changed', before: cell({ ...before, raw: visible(before.raw) }, mode), after: cell({ ...after, raw: visible(after.raw) }, mode) };
   }
-  const [left, right] = changedParts(before, after, raw);
-  return { type: 'changed', before: cell(before, left), after: cell(after, right) };
+  const [old, now] = [words(x), words(y)];
+  const most = rich ? RICH_WORDS : MAX_WORDS;
+  if (Math.max(x.length, y.length) > (rich ? RICH_CELL : MAX_CELL) || old.length > most || now.length > most) return row();
+  return row(...changedParts(before, after, raw));
 }
 
 interface Token {

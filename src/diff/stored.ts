@@ -47,7 +47,7 @@ export interface StoredPageDiff {
   unavailable: string | null;
 }
 
-export interface StoredPageDiffOptions extends PageDiffOptions {
+export interface StoredPageDiffOptions extends Omit<PageDiffOptions, 'addresses'> {
   url: string;
   /** The newer audit */
   auditId: string;
@@ -142,7 +142,7 @@ export function diffStoredPages(db: AuditsDatabase, options: StoredPageDiffOptio
     document,
     before: previous && side(previous, before),
     after: side(current, after),
-    diff: before && after ? diffPages(before.html, after.html, options) : null,
+    diff: before && after ? diffPages(before.html, after.html, { ...options, addresses: { before: before.url, after: after.url } }) : null,
     unavailable: !after
       ? missingHtml(db, auditId, url, document)
       : !previous

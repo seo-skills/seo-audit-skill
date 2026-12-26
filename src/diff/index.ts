@@ -1,16 +1,22 @@
 export {
   diffPages,
   pageLines,
+  type BlockKind,
+  type ChangeSide,
+  type DiffAspect,
   type DiffCell,
+  type DiffChange,
   type DiffHunk,
   type DiffPart,
   type DiffRow,
+  type DiffSpan,
   type DiffView,
   type NoiseKind,
   type NoiseSample,
   type PageDiff,
   type PageDiffOptions,
   type PageLines,
+  type TextBlock,
 } from './page-diff.js';
 export {
   diffStoredPages,

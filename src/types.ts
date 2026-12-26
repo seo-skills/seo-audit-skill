@@ -160,6 +160,12 @@ export interface LinkInfo {
   isInternal: boolean;
   /** Whether the link has nofollow rel attribute */
   isNoFollow: boolean;
+  /** `rel` says `sponsored`; absent when it does not */
+  isSponsored?: true;
+  /** `rel` says `ugc`; absent when it does not */
+  isUgc?: true;
+  /** The link has no text of its own and holds an image; absent otherwise */
+  isImage?: true;
   /**
    * Whether the anchor sits in site chrome (nav, header, footer) rather than
    * body copy. Absent on links built before this field existed.

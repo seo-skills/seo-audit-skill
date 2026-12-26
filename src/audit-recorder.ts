@@ -8,6 +8,7 @@
  */
 import type { RuleResult, RuleTally } from './types.js';
 import type { PageRecord } from './site/page-record.js';
+import type { LinkTarget, PageLink } from './site/page-links.js';
 
 /** One category's results for a page, with the category's counts so far */
 export interface PageCategory {
@@ -31,8 +32,16 @@ export interface AuditRecorder {
    * with the rules that read the page alone, then with the rest. The second
    * call's `page` replaces the first's; its results and `page.metrics` are
    * added to them.
+   *
+   * `links` are the links the page carries, in document order, given with one
+   * of its calls only.
    */
-  page(page: PageRecord, categories: PageCategory[]): void;
+  page(page: PageRecord, categories: PageCategory[], links?: PageLink[]): void;
+  /**
+   * Every distinct URL those links name, with what the run learned about it.
+   * Called once, when the crawl is over and nothing more is asked.
+   */
+  linkTargets?(targets: LinkTarget[]): void;
   /**
    * A page's HTML, once per scored page, while its document is open. `read`
    * gives it: a recorder that keeps no HTML does not call it.

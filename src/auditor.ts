@@ -38,6 +38,7 @@ import { ResultLedger } from './result-ledger.js';
 import { SITE_RULES, pageOnlyViews } from './site-rules.js';
 import { isListed } from './rule-tally.js';
 import { pageRecord, type PageRecord } from './site/page-record.js';
+import { linksOfPage, resolveLinkTargets, type AuditLinks, type PageLink } from './site/page-links.js';
 import type { AuditRecorder, PageHtml } from './audit-recorder.js';
 import { collectMetrics, pageMetricsOf } from './page-metrics.js';
 import { explainCertificateError } from './net/certificate-error.js';
@@ -310,6 +311,12 @@ export interface AuditorOptions {
    */
   recorder?: AuditRecorder;
   /**
+   * Keep the links of every page of a crawl in memory for
+   * `Auditor.getPageLinks()`, to store with an audit that is saved in one go.
+   * A recorder gets them page by page and needs none of it. Default false.
+   */
+  keepLinks?: boolean;
+  /**
    * List passing checks page by page in `categoryResults[].results`, as
    * results did before schema 10, instead of only counting them. A crawl then
    * keeps about four times as much in memory. Default false. Stored audits
@@ -469,6 +476,11 @@ export class Auditor {
   private scoredEarly = new WeakMap<AuditContext, ReadonlySet<string>>();
   /** What the current run recorded about each page, by position */
   private pageRecords: PageRecord[] = [];
+  /** Every distinct URL the current run's pages link to, and whether it is the site's own */
+  private linkedUrls = new Map<string, boolean>();
+  /** The last run's links, when it kept them; see `getPageLinks` */
+  private pageLinks: AuditLinks | undefined;
+  private keptLinks = new Map<number, PageLink[]>();
   /** The last single-page audit's HTML; see `getPageHtml` */
   private pageHtml: PageHtml | undefined;
   /** The last replayed run's manifest; see `getReplayManifest` */
@@ -513,6 +525,7 @@ export class Auditor {
       maxPagesPerHost: options.maxPagesPerHost ?? 0,
       phoneLayout: options.phoneLayout ?? false,
       includePassed: options.includePassed ?? false,
+      keepLinks: options.keepLinks ?? false,
       maxRetryAfterMs: options.maxRetryAfterMs ?? 120_000,
       maxDurationMs: options.maxDurationMs,
       renderTimeoutMs: options.renderTimeoutMs,
@@ -693,6 +706,9 @@ export class Auditor {
     this.earlyImages = undefined;
     this.earlyImageRequests = { requests: 0 };
     this.pageRecords = [];
+    this.linkedUrls = new Map();
+    this.keptLinks = new Map();
+    this.pageLinks = undefined;
     this.siteFiles = undefined;
     this.runStartedAt = currentReplay()?.startedAt ?? this.options.startedAt ?? Date.now();
     this.custom = new CustomRunner(this.options.custom ?? {});
@@ -1044,6 +1060,8 @@ export class Auditor {
         metrics,
       },
     ];
+    this.keptLinks.set(0, this.takeLinks(crawled, this.pageRecords[0]!));
+    await this.settleLinks(undefined, context.externalLinks);
 
     // Build the final result, then hold the score down for any condition the
     // category average cannot express (see score-caps.ts)
@@ -1305,12 +1323,15 @@ export class Auditor {
         waitForEarly: early.finish,
         position: (page) => position.get(page)!,
         describe,
+        settle: async () => {
+          for (const page of crawledPages) if (page.offHost) this.recordPage(describe(page), [], page);
+          await this.settleLinks(site, onSite.find((page) => page.context?.externalLinks)?.context.externalLinks);
+        },
       },
       (page) => {
         if (page === start && !startFacts.has(page)) startFacts.set(page, readPageFacts(page.context));
       }
     ).catch(stopEarly);
-    for (const page of crawledPages) if (page.offHost) this.recordPage(describe(page), []);
 
     // Build the final result, then cap it if search engines cannot index the
     // start page. A site-wide block always reaches it; averaged with the
@@ -1521,7 +1542,8 @@ export class Auditor {
       // The start page is the first result; its cap reads the open document
       if (index === 0) facts.set(page, readPageFacts(context));
       this.keepResults(ledger, index, results, () =>
-        pageRecord(page, index, { info: crawler.infoOf(page), depth: crawler.depthOf(page.url), render: this.options.measureCwv })
+        pageRecord(page, index, { info: crawler.infoOf(page), depth: crawler.depthOf(page.url), render: this.options.measureCwv }),
+        page
       );
       this.recordHtml(page);
       this.scoredEarly.set(context, left);
@@ -1534,8 +1556,12 @@ export class Auditor {
     return new ResultLedger(this.categoriesToAudit.map((category) => category.id), this.options.includePassed);
   }
 
-  /** Count a page's results, and hand the page to the recorder when there is one */
-  private keepResults(ledger: ResultLedger, position: number, results: CategoryResult[], describe: () => PageRecord): void {
+  /**
+   * Count a page's results, and hand the page to the recorder when there is one.
+   *
+   * @param first - The page, on the first of its visits: its links go with it
+   */
+  private keepResults(ledger: ResultLedger, position: number, results: CategoryResult[], describe: () => PageRecord, first?: CrawledPage): void {
     for (const category of results) ledger.add(position, category.categoryId, category.results);
     this.recordPage(
       { ...describe(), metrics: collectMetrics(results.flatMap((category) => category.results)) },
@@ -1543,16 +1569,41 @@ export class Auditor {
         categoryId,
         results: ran.filter(isListed),
         tallies: ran.map((result) => ledger.tally(categoryId, result.ruleId)!),
-      }))
+      })),
+      first
     );
   }
 
-  private recordPage(page: PageRecord, categories: Parameters<AuditRecorder['page']>[1]): void {
+  private recordPage(page: PageRecord, categories: Parameters<AuditRecorder['page']>[1], first?: CrawledPage): void {
     // A page scored during the crawl comes twice; its second visit adds readings
     const metrics = { ...this.pageRecords[page.position]?.metrics, ...page.metrics };
     const described = { ...page, domNodes: metrics['dom_nodes'] ?? null };
     this.pageRecords[page.position] = { ...described, metrics };
-    this.options.recorder?.page(described, categories);
+    const { recorder, keepLinks } = this.options;
+    const links = first && (recorder || keepLinks) ? this.takeLinks(first, described) : undefined;
+    if (links && keepLinks) this.keptLinks.set(page.position, links);
+    recorder?.page(described, categories, links);
+  }
+
+  /** The links of a page read for the first time, their URLs noted for `settleLinks` */
+  private takeLinks(page: CrawledPage, record: PageRecord): PageLink[] {
+    const links = linksOfPage(page.error || page.offHost ? undefined : page.context, record);
+    for (const { url, internal } of links) if (!this.linkedUrls.has(url)) this.linkedUrls.set(url, internal);
+    return links;
+  }
+
+  /** Once nothing more is asked: what came of every linked URL, for the recorder or for `getPageLinks` */
+  private async settleLinks(site: SiteContext | undefined, external: AuditContext['externalLinks']): Promise<void> {
+    const { recorder } = this.options;
+    if (!recorder?.linkTargets && this.keptLinks.size === 0) return;
+    const targets = await resolveLinkTargets(this.linkedUrls, { pages: this.getPageRecords(), site, service: this.urls, external });
+    recorder?.linkTargets?.(targets);
+    if (this.keptLinks.size > 0) this.pageLinks = { pages: this.keptLinks, targets };
+  }
+
+  /** The links of a single-page audit, or of a crawl run with `keepLinks`; a recorder gets a crawl's instead */
+  getPageLinks(): AuditLinks | undefined {
+    return this.pageLinks;
   }
 
   /** Hand a page's HTML to the recorder, while the page is open */
@@ -1606,6 +1657,10 @@ export class Auditor {
         ledger: this.newLedger(),
         position: (page) => position.get(page)!,
         describe: (page) => pageRecord(page, position.get(page)!, page.context?.site && { site: page.context.site }),
+        settle: () => {
+          const read = pages.find((page) => page.context?.site)?.context;
+          return this.settleLinks(read?.site, read?.externalLinks);
+        },
       },
       afterPage
     );
@@ -1623,6 +1678,8 @@ export class Auditor {
       waitForEarly?: () => Promise<void>;
       position: (page: CrawledPage) => number;
       describe: (page: CrawledPage) => PageRecord;
+      /** Runs last, while the run can still say what its requests answered */
+      settle: () => Promise<void>;
     },
     afterPage?: (page: CrawledPage) => void
   ): Promise<CategoryResult[]> {
@@ -1664,7 +1721,7 @@ export class Auditor {
         // Skip pages with errors; a URL that redirects in a loop has no page,
         // only the loop, so only the loop rule reads it
         if (page.redirectLoop) {
-          this.keepResults(run.ledger, run.position(page), await this.runLoopRule(page.context), () => run.describe(page));
+          this.keepResults(run.ledger, run.position(page), await this.runLoopRule(page.context), () => run.describe(page), page);
         } else if (!page.error && !page.offHost) {
           const left = this.scoredEarly.get(page.context);
           if (!left) await this.applyCertificate(page.context);
@@ -1673,13 +1730,13 @@ export class Auditor {
             const results = await this.runCategories(page.context, left ? { kind: 'site', left } : { kind: 'all' });
             if (!left) this.custom.runPage(page.context, run.position(page));
             afterPage?.(page);
-            this.keepResults(run.ledger, run.position(page), results, () => run.describe(page));
+            this.keepResults(run.ledger, run.position(page), results, () => run.describe(page), left ? undefined : page);
             if (!left) this.recordHtml(page);
           } finally {
             releasePage(page.context);
           }
         } else {
-          this.recordPage(run.describe(page), []);
+          this.recordPage(run.describe(page), [], page);
         }
         completed++;
         this.options.onPageComplete(stripUserinfo(page.url), completed, pages.length);
@@ -1690,6 +1747,7 @@ export class Auditor {
       await Promise.all(Array.from({ length: Math.min(PAGE_SCORING_CONCURRENCY, pages.length) }, worker));
     });
 
+    await run.settle();
     return run.ledger.categoryResults();
   }
 

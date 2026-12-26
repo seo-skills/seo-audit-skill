@@ -12,6 +12,7 @@ import * as os from 'node:os';
 import type Database from 'better-sqlite3';
 import { categories as categoryDefinitions, getCategoryById } from '../../categories/index.js';
 import { calculateOverallScore, categoryFromTallies } from '../../scoring.js';
+import { clearLinks, matchTargetsToPages, setLinksState } from './link-store.js';
 import { readTallies } from './page-store.js';
 
 /** How often a running audit says it is alive */
@@ -56,6 +57,8 @@ export function reclaimRun(db: Database.Database, auditId: number): boolean {
       for (const table of ['audit_categories', 'audit_rules', 'audit_pages', 'audit_site']) {
         db.prepare(`DELETE FROM ${table} WHERE audit_id = ?`).run(auditId);
       }
+      clearLinks(db, auditId);
+      setLinksState(db, auditId, 'partial');
       claimRun(db, auditId);
       return true;
     })
@@ -89,6 +92,7 @@ export function markInterrupted(db: Database.Database, auditId: number): void {
     const { pages } = db
       .prepare("SELECT COUNT(*) AS pages FROM audit_pages WHERE audit_id = ? AND state <> 'off-host'")
       .get(auditId) as { pages: number };
+    matchTargetsToPages(db, auditId);
     db.prepare('DELETE FROM audit_categories WHERE audit_id = ?').run(auditId);
     const insert = db.prepare(`
       INSERT INTO audit_categories (audit_id, category_id, category_name, score, weight, pass_count, warn_count, fail_count)

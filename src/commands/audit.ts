@@ -630,7 +630,7 @@ export async function runAudit(url: string, options: AuditOptions): Promise<void
       },
       includePassed: options.includePassed || config.output.include_passed === true,
       signal: controller.signal,
-      ...(writer && { recorder: writer }),
+      ...(writer ? { recorder: writer } : { keepLinks: persistence.database }),
       ...(journal && { answers: journal, startedAt: journal.startedAt }),
     });
 
@@ -692,7 +692,7 @@ export async function runAudit(url: string, options: AuditOptions): Promise<void
         const site = auditor.getSiteFiles();
         const saved = writer
           ? writer.complete(result, { pages, site })
-          : saveAuditToDatabase(result, { ...saveOptions, pages, site, ...(!isCrawlMode && { pageHtml: auditor.getPageHtml() }) });
+          : saveAuditToDatabase(result, { ...saveOptions, pages, site, links: auditor.getPageLinks(), ...(!isCrawlMode && { pageHtml: auditor.getPageHtml() }) });
         if (writer?.htmlProblem) {
           console.error(chalk.yellow(`  The HTML of some pages was not stored: ${writer.htmlProblem}. The audit itself is complete.`));
         }

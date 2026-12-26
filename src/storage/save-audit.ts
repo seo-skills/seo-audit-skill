@@ -5,6 +5,8 @@ import type { PageCategory, PageHtml } from '../audit-recorder.js';
 import type { PageRecord } from '../site/page-record.js';
 import { getAuditsDatabase, type AuditsDatabase } from './audits-db/index.js';
 import { PageStore, type PageBatchEntry } from './audits-db/page-store.js';
+import { writeAuditLinks } from './audits-db/link-store.js';
+import type { AuditLinks } from '../site/page-links.js';
 import { writeSiteFiles, type SiteFiles } from './audits-db/site-files.js';
 import { getCategoryById } from '../categories/index.js';
 import { isListed, pageUrlOf, pagesRun, ruleTallies } from '../rule-tally.js';
@@ -67,6 +69,8 @@ export interface SaveAuditOptions {
   pages?: readonly PageRecord[];
   /** The robots.txt and sitemaps the run read (`Auditor.getSiteFiles()`) */
   site?: SiteFiles | undefined;
+  /** Every page's links (`Auditor.getPageLinks()`); a crawl stored while it runs has them already */
+  links?: AuditLinks | undefined;
   /**
    * How page HTML is kept (`[storage]`, see `html-store.ts`). Without it a
    * crawl stored while it runs keeps none, and neither does any other audit.
@@ -247,6 +251,7 @@ export function saveAuditToDatabase(result: AuditResult, options: SaveAuditOptio
   const write = db.getDb().transaction((): SavedAudit => {
     const { id, auditId } = createAuditRow(db, result.url, options);
     new PageStore(db.getDb(), id).write(pages);
+    writeAuditLinks(db.getDb(), id, options.pages && options.links);
     return finishAudit(db, id, auditId, result, options);
   });
   const saved = withBusyRetry(() => write(), options.retry);

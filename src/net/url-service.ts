@@ -258,6 +258,17 @@ export class UrlService {
   }
 
   /**
+   * What this run already learned about a URL, asking nothing: where a status
+   * check ended (`end`) and what it answered first (`first`). Call it when no
+   * request is in flight, or it waits for those about this URL.
+   */
+  async known(url: string): Promise<{ end?: UrlInfo; first?: UrlInfo }> {
+    const read = (request: UrlRequest) => this.memo.get(memoKey(url, request))?.catch(() => undefined);
+    const [end, first] = await Promise.all([read({}), read({ followRedirects: false })]);
+    return { ...(end && { end }), ...(first && { first }) };
+  }
+
+  /**
    * Remember what a URL answered first when a request made elsewhere saw it
    * (a crawl's page fetch passing through `/a` on its way to `/a/`), so a
    * later {@link firstHop} reads that answer instead of asking again. An

@@ -489,8 +489,9 @@ function extractLinks($: CheerioAPI, baseUrl: string, internalHosts: { has(hostn
       const isInternal = internalHosts.has(resolvedUrl.hostname);
 
       // Check for nofollow
-      const rel = $el.attr('rel') || '';
-      const isNoFollow = rel.toLowerCase().includes('nofollow');
+      const rel = ($el.attr('rel') || '').toLowerCase();
+      const isNoFollow = rel.includes('nofollow');
+      const isImage = !ownText && $el.find('img, svg').length > 0;
 
       const inChrome =
         $el.closest('nav, header, footer, [role="navigation"], [role="banner"], [role="contentinfo"]').length > 0;
@@ -501,6 +502,9 @@ function extractLinks($: CheerioAPI, baseUrl: string, internalHosts: { has(hostn
         ...(imageAlt && { imageAlt }),
         isInternal,
         isNoFollow,
+        ...(/\bsponsored\b/.test(rel) && { isSponsored: true as const }),
+        ...(/\bugc\b/.test(rel) && { isUgc: true as const }),
+        ...(isImage && { isImage: true as const }),
         inChrome,
       });
     } catch {

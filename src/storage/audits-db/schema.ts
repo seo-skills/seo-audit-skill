@@ -229,6 +229,46 @@ export function initializeAuditsSchema(db: Database.Database): void {
     )
   `).run();
 
+  // The links of each page, one by one (see `link-store.ts`): every linked URL
+  // once with what came of it, every distinct link once, and which page
+  // carries which, in document order. `verdict` is ok, broken, unverified or
+  // not-checked, NULL while the crawl runs. `target_id`, `link_id` and
+  // `page_id` of a target name rows of the same audit, which are only ever
+  // deleted with it, so they carry no foreign key: checking one per edge
+  // would cost a lookup for each of a crawl's hundreds of thousands.
+  db.prepare(`
+    CREATE TABLE IF NOT EXISTS audit_link_targets (
+      id INTEGER PRIMARY KEY,
+      audit_id INTEGER NOT NULL REFERENCES audits(id) ON DELETE CASCADE,
+      url TEXT NOT NULL,
+      internal INTEGER NOT NULL,
+      page_id INTEGER,
+      verdict TEXT,
+      status INTEGER,
+      redirects_to TEXT,
+      reason TEXT,
+      UNIQUE(audit_id, url)
+    )
+  `).run();
+  db.prepare(`
+    CREATE TABLE IF NOT EXISTS audit_links (
+      id INTEGER PRIMARY KEY,
+      audit_id INTEGER NOT NULL REFERENCES audits(id) ON DELETE CASCADE,
+      target_id INTEGER NOT NULL,
+      type INTEGER NOT NULL,
+      flags INTEGER NOT NULL,
+      anchor TEXT NOT NULL
+    )
+  `).run();
+  db.prepare(`
+    CREATE TABLE IF NOT EXISTS audit_link_edges (
+      page_id INTEGER NOT NULL REFERENCES audit_pages(id) ON DELETE CASCADE,
+      position INTEGER NOT NULL,
+      link_id INTEGER NOT NULL,
+      PRIMARY KEY (page_id, position)
+    ) WITHOUT ROWID
+  `).run();
+
   // Internal Link Score per page of a crawl: too many rows for extras_json
   db.prepare(`
     CREATE TABLE IF NOT EXISTS audit_link_scores (
@@ -301,6 +341,11 @@ export function initializeAuditsSchema(db: Database.Database): void {
     'CREATE INDEX IF NOT EXISTS idx_pages_url ON audit_pages(audit_id, url)',
     'CREATE INDEX IF NOT EXISTS idx_findings_rule ON audit_findings(rule_ref, status, position)',
     'CREATE INDEX IF NOT EXISTS idx_findings_page ON audit_findings(page_id)',
+    'CREATE INDEX IF NOT EXISTS idx_link_targets_page ON audit_link_targets(audit_id, page_id)',
+    'CREATE INDEX IF NOT EXISTS idx_link_targets_verdict ON audit_link_targets(audit_id, verdict)',
+    'CREATE INDEX IF NOT EXISTS idx_links_audit ON audit_links(audit_id)',
+    'CREATE INDEX IF NOT EXISTS idx_links_target ON audit_links(target_id)',
+    'CREATE INDEX IF NOT EXISTS idx_link_edges_link ON audit_link_edges(link_id)',
     'CREATE INDEX IF NOT EXISTS idx_comparisons_current ON audit_comparisons(current_audit_id)',
     'CREATE INDEX IF NOT EXISTS idx_comparisons_domain ON audit_comparisons(domain)',
   ];
@@ -323,6 +368,8 @@ export function initializeAuditsSchema(db: Database.Database): void {
   ensureColumn(db, 'audits', 'writer_pid', 'INTEGER');
   ensureColumn(db, 'audits', 'writer_host', 'TEXT');
   ensureColumn(db, 'audits', 'heartbeat_at', 'TEXT');
+  // What the audit has of its pages' links; NULL: stored by a version without them
+  ensureColumn(db, 'audits', 'links_state', 'TEXT');
   // NULL on a page stored before the column: not stored, not "none" or "no"
   ensureColumn(db, 'audit_rules', 'pass_more_json', 'TEXT');
   ensureColumn(db, 'audit_pages', 'redirect_target', 'TEXT');

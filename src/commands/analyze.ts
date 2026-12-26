@@ -223,6 +223,7 @@ export async function runAnalyze(crawlId: string | undefined, options: AnalyzeOp
     custom: config.custom,
     includePassed: options.includePassed || config.output.include_passed === true,
     measureCwv: false, // CWV already measured during crawl
+    keepLinks: persistence.database,
     onCategoryStart: (id, name) => progress.onCategoryStart(id, name),
     onCategoryComplete: (id, name, result) => progress.onCategoryComplete(id, name, result),
     onRuleComplete: (id, name, result) => progress.onRuleComplete(id, name, result),
@@ -325,6 +326,7 @@ export async function runAnalyze(crawlId: string | undefined, options: AnalyzeOp
       try {
         const saved = saveAuditToDatabase(result, {
           pages: auditor.getPageRecords(),
+          links: auditor.getPageLinks(),
           projectName: crawl.project || config.project.name || 'default',
           config,
           source: 'cli',

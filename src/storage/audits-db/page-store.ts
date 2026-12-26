@@ -1,7 +1,7 @@
 /**
  * Writing an audit's pages, and what its rules found on them.
  *
- * Four tables: `audit_pages` (one row per URL), `audit_rules` (one row per
+ * Its links go to `link-store.ts`. Four tables: `audit_pages` (one row per URL), `audit_rules` (one row per
  * rule, with the counts), `audit_findings` (one row per page a rule did not
  * pass on) and `audit_page_metrics` (the numbers rules read, pass or not). A crawl adds pages while it runs, a few per transaction, so the
  * rows on disk agree with each other whenever the process stops.
@@ -10,6 +10,8 @@ import type Database from 'better-sqlite3';
 import type { RuleResult, RuleTally } from '../../types.js';
 import type { PageCategory } from '../../audit-recorder.js';
 import type { PageRecord } from '../../site/page-record.js';
+import type { PageLink } from '../../site/page-links.js';
+import { LinkStore } from './link-store.js';
 import { getRuleById, getRulesByCategory } from '../../rules/registry.js';
 import { categories as categoryDefinitions } from '../../categories/index.js';
 import { PAGE_METRICS } from '../../page-metrics.js';
@@ -19,6 +21,8 @@ import { isNotMeasured } from '../../rules/define-rule.js';
 export interface PageBatchEntry {
   page: PageRecord;
   categories: PageCategory[];
+  /** The links it carries, on one of its visits only */
+  links?: PageLink[] | undefined;
 }
 
 /** `audit_pages` columns filled from a {@link PageRecord}, in table order */
@@ -89,12 +93,14 @@ export class PageStore {
   /** Row ids of the metric names seen so far */
   private metrics = new Map<string, number>();
   private readonly statements;
+  readonly links: LinkStore;
 
   constructor(
     private readonly db: Database.Database,
     /** `audits.id` */
     private readonly auditId: number
   ) {
+    this.links = new LinkStore(db, auditId);
     const names = PAGE_COLUMNS.map(([name]) => name);
     this.statements = {
       page: db.prepare(`
@@ -140,7 +146,7 @@ export class PageStore {
    */
   write(batch: readonly PageBatchEntry[]): void {
     const touched = new Map<string, { categoryId: string; tally: RuleTally }>();
-    for (const { page, categories } of batch) {
+    for (const { page, categories, links } of batch) {
       const listed = categories.flatMap((category) => category.results);
       const count = (status: RuleResult['status']) =>
         listed.filter((result) => (isNotMeasured(result) ? 'not-measured' : result.status) === status).length;
@@ -153,6 +159,7 @@ export class PageStore {
         count('not-measured')
       ) as { id: number };
 
+      if (links) this.links.writePage(pageId, links);
       for (const [name, value] of Object.entries(page.metrics)) {
         // Its column above holds it
         if (name !== 'dom_nodes') this.statements.metric.run(pageId, this.metric(name), value);
@@ -180,6 +187,7 @@ export class PageStore {
   forget(): void {
     this.rules.clear();
     this.metrics.clear();
+    this.links.forget();
   }
 
   /** Store a rule's counts, replacing what the row held */

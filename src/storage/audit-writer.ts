@@ -15,10 +15,12 @@
  */
 import type { AuditRecorder, PageCategory, PageHtml } from '../audit-recorder.js';
 import type { PageRecord } from '../site/page-record.js';
+import type { LinkTarget, PageLink } from '../site/page-links.js';
 import type { AuditResult } from '../types.js';
 import { getAuditsDatabase, type AuditsDatabase } from './audits-db/index.js';
 import { HtmlRecorder } from './html-recorder.js';
 import { PageStore, type PageBatchEntry } from './audits-db/page-store.js';
+import { setLinksState } from './audits-db/link-store.js';
 import { beat, claimRun, HEARTBEAT_MS, markInterrupted, reclaimRun } from './audits-db/runs.js';
 import {
   createAuditRow,
@@ -45,6 +47,8 @@ export class AuditWriter implements AuditRecorder {
   private readonly store: PageStore;
   private queue: PageBatchEntry[] = [];
   private pages = 0;
+  /** What came of every linked URL; written with the end of the run */
+  private targets: LinkTarget[] | undefined;
   private timer: NodeJS.Timeout | undefined;
   private readonly heartbeat: NodeJS.Timeout;
   private closed = false;
@@ -82,6 +86,7 @@ export class AuditWriter implements AuditRecorder {
     const create = db.getDb().transaction(() => {
       const created = createAuditRow(db, startUrl, options);
       claimRun(db.getDb(), created.id);
+      setLinksState(db.getDb(), created.id, 'partial');
       return created;
     });
     return new AuditWriter(db, withBusyRetry(() => create.immediate(), options.retry), startUrl, options);
@@ -104,15 +109,19 @@ export class AuditWriter implements AuditRecorder {
     return new AuditWriter(db, row, db.getAuditById(row.id)?.startUrl ?? '', options, true);
   }
 
-  page(page: PageRecord, categories: PageCategory[]): void {
+  page(page: PageRecord, categories: PageCategory[], links?: PageLink[]): void {
     if (this.closed || this.failure !== undefined) return;
-    this.queue.push({ page, categories });
+    this.queue.push({ page, categories, links });
     this.pages++;
     if (this.queue.length >= PAGES_PER_WRITE) this.flush();
     else if (!this.timer) {
       this.timer = setTimeout(() => this.flush(), WRITE_AFTER_MS);
       this.timer.unref();
     }
+  }
+
+  linkTargets(targets: LinkTarget[]): void {
+    this.targets = targets;
   }
 
   html(url: string, read: () => PageHtml): void {
@@ -181,6 +190,10 @@ export class AuditWriter implements AuditRecorder {
           .transaction(() => {
             if (!beat(this.db.getDb(), this.id)) throw new RowTakenError();
             this.store.write(this.queue);
+            if (this.targets) {
+              this.store.links.settle(this.targets);
+              setLinksState(this.db.getDb(), this.id, 'complete');
+            }
             return finishAudit(this.db, this.id, this.auditId, result, all);
           })
           .immediate();
@@ -247,6 +260,7 @@ export class AuditWriter implements AuditRecorder {
   private close(): void {
     this.closed = true;
     this.queue = [];
+    this.targets = undefined;
     clearTimeout(this.timer);
     clearInterval(this.heartbeat);
   }

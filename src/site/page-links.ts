@@ -1,0 +1,187 @@
+/**
+ * The links a run found, one by one: what each page links to, and what came
+ * of every URL they name. The site graph (`SiteContext`) keeps what the rules
+ * need of them; this is the list a person reads, stored with the audit
+ * (`storage/audits-db/link-store.ts`).
+ *
+ * Nothing here makes a request. A URL no check asked is `not-checked`.
+ */
+import type { AuditContext, LinkInfo, SiteContext, UrlObservation } from '../types.js';
+import type { PageRecord } from './page-record.js';
+import { verdictFor, type UrlFailure, type UrlInfo, type UrlService } from '../net/url-service.js';
+import { redactUserinfo, stripUserinfo } from '../crawler/url-filter.js';
+import { brokenReason, externalTarget, unverifiedReason, type ExternalLinkCheck } from './external-links.js';
+import { observedRedirectEnd } from './first-hops.js';
+import type { LinkCheck, LinkType } from '../storage/audits-db/links-model.js';
+
+/** One link as it stands on a page */
+export interface PageLink {
+  /** As linked, resolved; without its fragment or any credentials */
+  url: string;
+  internal: boolean;
+  type: LinkType;
+  /** Its text, or the alt text of its image; empty when it has neither */
+  anchor: string;
+  nofollow: boolean;
+  sponsored: boolean;
+  ugc: boolean;
+  /** Inside the page's nav, header or footer */
+  navigation: boolean;
+}
+
+/** One distinct linked URL */
+export interface LinkTarget {
+  url: string;
+  internal: boolean;
+  /** Position of the crawled page it is a form of; null when the run has none */
+  page: number | null;
+  check: LinkCheck;
+  /** Status its last response gave; null when there was none, or it was not asked */
+  status: number | null;
+  /** Where its redirects end; null without any, or when that is not known */
+  redirectsTo: string | null;
+  /** Why it is broken or unverified, in words */
+  reason: string | null;
+}
+
+/** The links of an audit stored in one go */
+export interface AuditLinks {
+  /** By the page's position */
+  pages: ReadonlyMap<number, PageLink[]>;
+  targets: readonly LinkTarget[];
+}
+
+function withoutFragment(url: string): string {
+  const hash = url.indexOf('#');
+  return hash === -1 ? url : url.slice(0, hash);
+}
+
+/** Links repeat across pages; parsing each once for credentials is the only cost worth avoiding */
+const targetUrl = (href: string): string => withoutFragment(href.includes('@') ? stripUserinfo(href) : href);
+
+const hostOf = (url: string): string => {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return '';
+  }
+};
+
+const isWebUrl = (url: string): boolean => /^https?:/i.test(url);
+
+/** The links on a page, in document order, then its canonical and its redirect when they lead elsewhere */
+export function linksOfPage(context: Pick<AuditContext, 'links' | 'isInternalHost'> | undefined, record: PageRecord): PageLink[] {
+  const found: PageLink[] = (context?.links ?? []).map((link: LinkInfo) => ({
+    url: targetUrl(link.href),
+    internal: link.isInternal,
+    type: link.isImage ? 'image' : 'link',
+    anchor: redactUserinfo(link.text.trim() || (link.imageAlt ?? '')),
+    nofollow: link.isNoFollow,
+    sponsored: link.isSponsored === true,
+    ugc: link.isUgc === true,
+    navigation: link.inChrome === true,
+  }));
+  const own = new Set([hostOf(record.url), ...(record.state === 'off-host' || !record.finalUrl ? [] : [hostOf(record.finalUrl)])]);
+  const declared = (url: string, type: LinkType): PageLink => {
+    const host = hostOf(url);
+    const internal = own.has(host) || context?.isInternalHost?.(host) === true;
+    return { url: withoutFragment(url), internal, type, anchor: '', nofollow: false, sponsored: false, ugc: false, navigation: false };
+  };
+  const { canonical, redirectTarget } = record;
+  if (canonical && isWebUrl(canonical) && canonical !== record.url && canonical !== record.finalUrl) found.push(declared(canonical, 'canonical'));
+  if (redirectTarget) found.push(declared(redirectTarget, 'redirect'));
+  return found;
+}
+
+type Answer = Pick<LinkTarget, 'check' | 'status' | 'redirectsTo' | 'reason'>;
+
+const NOT_CHECKED: Answer = { check: 'not-checked', status: null, redirectsTo: null, reason: null };
+
+/** What the crawl recorded of a page is what its URL answered */
+function answerOfPage(page: PageRecord, observed: UrlObservation | undefined): Answer {
+  const status = page.statusCode || null;
+  const redirectsTo = page.redirects > 0 ? page.finalUrl : null;
+  switch (page.state) {
+    case 'rate-limited':
+      return { check: 'unverified', status, redirectsTo: null, reason: 'rate-limited' };
+    case 'redirect-loop':
+      return { check: 'broken', status: null, redirectsTo: null, reason: 'redirects in a loop' };
+    case 'error': {
+      const broken = verdictFor(0, observed?.failure as UrlFailure | undefined) === 'broken';
+      return { check: broken ? 'broken' : 'unverified', status, redirectsTo: null, reason: page.error ?? 'no response' };
+    }
+    default:
+      return status === null || status < 400
+        ? { check: status === null ? 'unverified' : 'ok', status, redirectsTo, reason: status === null ? 'no response' : null }
+        : { check: 'broken', status, redirectsTo, reason: `HTTP ${status}` };
+  }
+}
+
+function answerOf({ end, first }: { end?: UrlInfo; first?: UrlInfo }, internal: boolean): Answer {
+  const info = end ?? (first && !(first.status >= 300 && first.status < 400) ? first : undefined);
+  if (!info) return NOT_CHECKED;
+  const broken = info.verdict === 'broken' || (internal && info.status >= 400 && !info.rateLimited);
+  const check = broken ? 'broken' : info.verdict === 'ok' ? 'ok' : 'unverified';
+  const redirected = info.finalUrl !== info.url && withoutFragment(info.finalUrl) !== info.url;
+  return {
+    check,
+    status: info.status || null,
+    redirectsTo: redirected ? stripUserinfo(info.finalUrl) : null,
+    reason: check === 'ok' ? null : broken ? brokenReason(info) : unverifiedReason(info),
+  };
+}
+
+/**
+ * What the run learned about each linked URL: from the page the crawl
+ * fetched for it, else from its redirects and status checks.
+ *
+ * @param urls - The distinct linked URLs, and whether each is the site's own
+ */
+export async function resolveLinkTargets(
+  urls: ReadonlyMap<string, boolean>,
+  known: { pages: readonly PageRecord[]; site?: SiteContext | undefined; service?: UrlService | undefined; external?: ExternalLinkCheck | undefined }
+): Promise<LinkTarget[]> {
+  const { pages, site, service, external } = known;
+  const keyOf = (url: string): string => {
+    try {
+      return site?.normalize(url) ?? url;
+    } catch {
+      return url;
+    }
+  };
+  const byKey = new Map<string, PageRecord>();
+  for (const page of pages) {
+    const key = keyOf(page.url);
+    const standing = byKey.get(key);
+    if (!standing || (standing.state !== 'audited' && page.state === 'audited')) byKey.set(key, page);
+  }
+
+  const targets: LinkTarget[] = [];
+  for (const [url, internal] of urls) {
+    const page = byKey.get(keyOf(url));
+    let answer: Answer | undefined;
+    if (page && page.url === url) answer = answerOfPage(page, site?.formStatus?.get(url));
+    if (!answer) {
+      const end = observedRedirectEnd(site, url);
+      if (end?.loop) answer = { check: 'broken', status: null, redirectsTo: null, reason: 'redirects in a loop' };
+      else if (end) {
+        const { status } = end;
+        answer = {
+          check: status < 400 ? 'ok' : 'broken',
+          status,
+          redirectsTo: end.hops > 0 ? stripUserinfo(end.finalUrl) : null,
+          reason: status < 400 ? null : `HTTP ${status}`,
+        };
+      }
+    }
+    if (!answer && !internal) {
+      const target = externalTarget(url);
+      const end = target ? external?.results.get(target) : undefined;
+      if (end) answer = answerOf({ end }, false);
+    }
+    if (!answer && service && isWebUrl(url)) answer = answerOf(await service.known(url), internal);
+    if (page && (!answer || answer.check === 'not-checked')) answer = answerOfPage(page, undefined);
+    targets.push({ url, internal, page: page?.position ?? null, ...(answer ?? NOT_CHECKED) });
+  }
+  return targets;
+}

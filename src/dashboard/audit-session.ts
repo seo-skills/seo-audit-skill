@@ -27,6 +27,7 @@ import { auditorOptionsOf, runSettingsOf, type RunSettings } from '../config/run
 import { getUserAgent, setUserAgent } from '../crawler/user-agent.js';
 import type { HtmlPolicy } from '../storage/html-store.js';
 import type { PageHtml } from '../audit-recorder.js';
+import type { AuditLinks } from '../site/page-links.js';
 import { configuredHtmlPolicy } from '../config/storage-policy.js';
 import { generateId } from '../storage/utils/hash.js';
 import type { AuditRunOptions, AuditSource } from '../storage/types.js';
@@ -433,6 +434,7 @@ export class AuditSession {
   private retainedWriter: AuditWriter | undefined;
   private retainedJournal: RunJournal | null = null;
   private retainedHtml: PageHtml | undefined;
+  private retainedLinks: AuditLinks | undefined;
 
   readonly capabilities: Capabilities;
   private readonly options: Required<Pick<AuditSessionOptions, 'source'>> & AuditSessionOptions;
@@ -496,9 +498,10 @@ export class AuditSession {
     const pages = this.retainedPages;
     const site = this.retainedSite;
     const pageHtml = this.retainedHtml;
+    const links = this.retainedLinks;
     const saved = this.retainedWriter
       ? this.retainedWriter.complete(outcome.result, { pages, site })
-      : save(outcome.result, { ...this.retainedSave, pages, site, pageHtml });
+      : save(outcome.result, { ...this.retainedSave, pages, site, pageHtml, links });
     this.retainedJournal?.remove();
     this.retainedJournal = null;
 
@@ -519,6 +522,7 @@ export class AuditSession {
     this.retainedPages = [];
     this.retainedSite = undefined;
     this.retainedHtml = undefined;
+    this.retainedLinks = undefined;
   }
 
   /** The engine options of a run asked for here: the host's, with the run's own choices over them */
@@ -807,7 +811,7 @@ export class AuditSession {
     const auditor = makeAuditor({
       ...plan.engine,
       signal: controller.signal,
-      ...(writer && { recorder: writer }),
+      ...(writer ? { recorder: writer } : { keepLinks: args.save }),
       ...(journal && { answers: journal, startedAt: journal.startedAt }),
       onCrawlProgress: (progress) => {
         this.patch({
@@ -895,10 +899,11 @@ export class AuditSession {
       const pages = auditor.getPageRecords?.() ?? [];
       const site = auditor.getSiteFiles?.();
       const pageHtml = args.crawl ? undefined : auditor.getPageHtml?.();
+      const links = auditor.getPageLinks?.();
       if (args.save) {
         this.patch({ phase: 'saving' });
         try {
-          outcome.saved = writer ? writer.complete(result, { pages, site }) : save(result, { ...plan.save, pages, site, pageHtml });
+          outcome.saved = writer ? writer.complete(result, { pages, site }) : save(result, { ...plan.save, pages, site, pageHtml, links });
           journal?.remove();
         } catch (error) {
           // A finished audit is worth showing even when it could not be
@@ -913,6 +918,7 @@ export class AuditSession {
       this.retainedSite = site;
       // Only a run whose save failed is saved again
       this.retainedHtml = outcome.saved ? undefined : pageHtml;
+      this.retainedLinks = outcome.saved ? undefined : links;
       this.retainedWriter = writer;
       this.retainedJournal = outcome.saved ? null : journal;
       this.retainedUntil = this.now().getTime() + RUN_RETENTION_MS;

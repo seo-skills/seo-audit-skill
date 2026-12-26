@@ -107,6 +107,19 @@ export function missingHtml(db: AuditsDatabase, auditId: string, url: string, do
   return `Audit ${auditId} has no HTML of ${url}${message ? `. ${message}` : ''}.`;
 }
 
+/** What an audit got at this address when that was not the page itself: a redirect, an error, no answer */
+export function notAPage(db: AuditsDatabase, audit: HydratedAudit, url: string): string | null {
+  let page = null;
+  for (const form of spellings(url)) if ((page = db.getPageByUrl(audit.id, form))) break;
+  if (!page) return null;
+  const { statusCode, redirects, redirectTarget, finalUrl, state, error } = page;
+  const target = finalUrl ?? redirectTarget;
+  const moved = redirects > 0 && target && !spellings(url).includes(target) ? `redirected to ${target}` : null;
+  const failed = state === 'rate-limited' ? 'was refused by a rate limit' : statusCode && statusCode >= 400 ? `answered HTTP ${statusCode}` : !statusCode ? `gave no answer${error ? ` (${error})` : ''}` : null;
+  if (!moved && !failed) return null;
+  return `In audit ${audit.auditId} this address ${[moved, failed].filter(Boolean).join(' and ')}.`;
+}
+
 /**
  * Compare a page in one audit with the same page in an older one
  *
@@ -137,18 +150,23 @@ export function diffStoredPages(db: AuditsDatabase, options: StoredPageDiffOptio
     url: page?.url ?? null,
     html: db.html.status(audit.auditId).state,
   });
+  const diff = before && after ? diffPages(before.html, after.html, { ...options, addresses: { before: before.url, after: after.url } }) : null;
+  // A redirect's text is another page's, and an error's is no page's: said, or the diff reads as an edit
+  const answers = [previous, current].flatMap((audit) => (audit && notAPage(db, audit, url)) || []).join(' ');
+  if (diff && answers) diff.notice = diff.notice ? `${answers} ${diff.notice}` : answers;
+  const why = (reason: string) => (answers ? `${answers} ${reason}` : reason);
   return {
     url,
     document,
     before: previous && side(previous, before),
     after: side(current, after),
-    diff: before && after ? diffPages(before.html, after.html, { ...options, addresses: { before: before.url, after: after.url } }) : null,
+    diff,
     unavailable: !after
-      ? missingHtml(db, auditId, url, document)
+      ? why(missingHtml(db, auditId, url, document))
       : !previous
         ? 'There is no earlier audit of this site to compare with.'
         : !before
-          ? missingHtml(db, previous.auditId, url, document)
+          ? why(missingHtml(db, previous.auditId, url, document))
           : null,
   };
 }

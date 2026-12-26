@@ -67,6 +67,36 @@ afterEach(() => {
   cleanup();
 });
 
+describe('a page that is no longer one', () => {
+  /** What the crawl of audit `id` got at the page's address */
+  const got = (id: string, row: Record<string, unknown>) => {
+    const values = { audit_id: db.getAudit(id)!.id, position: 99, url: PAGE, state: 'audited', status_code: 200, redirects: 0, ...row };
+    const names = Object.keys(values);
+    db.getDb().prepare(`INSERT INTO audit_pages (${names.join(', ')}) VALUES (${names.map((name) => `@${name}`).join(', ')})`).run(values);
+  };
+
+  it('says that the address redirects now, and where to', async () => {
+    got(ids[0]!, {});
+    got(ids[1]!, { redirects: 1, final_url: `${SITE}plans`, redirect_target: `${SITE}plans` });
+    await runDiff(PAGE, undefined, undefined, { html: false, raw: false, rendered: false, json: false, context: 3 });
+    expect(out.join('\n')).toContain(`In audit ${ids[1]} this address redirected to ${SITE}plans.`);
+    expect(diffStoredPages(db, { url: PAGE, auditId: ids[1]! })!.diff!.notice).toContain('redirected to');
+  });
+
+  it('says that it answers an error, also when the last audit kept no HTML of it', async () => {
+    const last = audit({});
+    got(last, { status_code: 404 });
+    await runDiff(PAGE, undefined, undefined, { html: false, raw: false, rendered: false, json: false, context: 3 });
+    expect(out.join('\n')).toContain(`In audit ${last} this address answered HTTP 404.`);
+    expect(diffStoredPages(db, { url: PAGE, auditId: last })!.unavailable).toContain('answered HTTP 404');
+  });
+
+  it('says nothing of a page that answered both times', () => {
+    for (const id of ids) got(id, { final_url: PAGE });
+    expect(diffStoredPages(db, { url: PAGE, auditId: ids[1]! })!.diff!.notice).toBeNull();
+  });
+});
+
 describe('a page between two audits', () => {
   it('is compared with the last completed audit before that has it', () => {
     const third = audit({ [`${SITE}other`]: { source: 'x' } });

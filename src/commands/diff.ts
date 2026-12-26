@@ -1,5 +1,7 @@
 import chalk from 'chalk';
 import { diffStoredPages, listPageVersions, type DiffCell, type DiffRow, type DiffSpan, type PageDiff, type PageDocument, type StoredPageDiff } from '../diff/index.js';
+import { notAPage } from '../diff/stored.js';
+import { domainOf } from '../storage/site.js';
 import { getAuditsDatabase, closeAuditsDatabase } from '../storage/index.js';
 import { emitCommandError } from './machine-error.js';
 
@@ -55,6 +57,10 @@ export async function runDiff(url: string, before: string | undefined, after: st
       context: options.context,
       maxRows: 0,
     })!;
+    // The site's last audit may have no HTML of a page that went away: said, or the two before it read as the last word
+    const latest = after === undefined ? db.getLatestAudit(domainOf(url)) : null;
+    const since = latest && latest.auditId !== result.after.auditId && latest.auditId !== result.before?.auditId ? notAPage(db, latest, url) : null;
+    if (since && result.diff) result.diff.notice = [result.diff.notice, since].filter(Boolean).join(' ');
     if (!result.diff) return failed('no-html', result.unavailable!, undefined, { before: result.before, after: result.after });
     console.log(options.json ? JSON.stringify(result, null, 2) : render(result, result.diff));
   } finally {

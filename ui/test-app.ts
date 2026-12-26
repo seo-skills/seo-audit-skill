@@ -98,6 +98,43 @@ export async function until<T>(look: () => T, what = String(look)): Promise<NonN
   }
   throw new Error(`Never came: ${what}\n${document.body.textContent?.replace(/\s+/g, ' ').slice(0, 600)}`);
 }
+/** Opens an export's menu, takes its first format, and reads the file the browser would download */
+export async function exported(label: string): Promise<string> {
+  await click(await until(() => control(label)));
+  const item = $<HTMLButtonElement>('[role=menuitem]')!;
+  if (item.disabled) throw new Error(`${label}: there is nothing to export`);
+  // jsdom does not leave the document, and lets nobody see where it was sent
+  const real = window;
+  let to = '';
+  const location = { set href(address: string) { to = address; } };
+  vi.stubGlobal('window', new Proxy(real, { get: (target, name) => {
+    if (name === 'location') return location;
+    const value: unknown = Reflect.get(target, name);
+    // Its methods want the window itself; its classes are left as they are
+    return typeof value === 'function' && !Object.hasOwn(value, 'prototype') ? (value as () => void).bind(target) : value;
+  } }));
+  try {
+    await click(item);
+  } finally {
+    vi.stubGlobal('window', real);
+  }
+  const answer = await fetch(to);
+  if (!answer.ok) throw new Error(`${to}: ${answer.status}`);
+  return answer.text();
+}
+/** The records of a CSV without quoted commas in the columns asked for */
+export function csvColumn(file: string, name: string): string[] {
+  const [head, ...rows] = file.replace(/^\uFEFF/, '').trimEnd().split('\r\n').map((line) => [...line.matchAll(/("(?:[^"]|"")*"|[^,]*)(?:,|$)/g)].map(([, cell]) => cell!.replace(/^"|"$/g, '').replaceAll('""', '"')));
+  const at = head!.indexOf(name);
+  if (at < 0) throw new Error(`No column ${name} in ${head!.join(', ')}`);
+  return rows.map((row) => row[at]!);
+}
+/** Types into a field as a person does; what searches while one types answers a moment later */
+export const type = (field: HTMLInputElement, value: string) =>
+  act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, value);
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  });
 /** Lets what was just done have its effects */
 export const settle = (ms = 60) => act(() => new Promise<void>((done) => setTimeout(done, ms)));
 

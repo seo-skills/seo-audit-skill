@@ -15,7 +15,7 @@ import { createTestContext, createTestSite, type TestPage } from '../rules/test-
 import { saveAuditToDatabase } from '../storage/save-audit.js';
 import { tempDatabase } from '../storage/audits-db/test-fixtures.js';
 import type { InboundEdge, RuleResult, SiteContext } from '../types.js';
-import { landingKey, redirectsTo } from './redirect-aliases.js';
+import { landingKey, linkingPageCount, linksInFrom, redirectsTo } from './redirect-aliases.js';
 
 const HOST = 'https://example.com';
 const DUPLICATE_RULES = ['core-title-unique', 'content-duplicate-description', 'content-duplicate-h1', 'content-duplicate-exact', 'content-duplicate-near', 'social-duplicate-og'];
@@ -238,4 +238,14 @@ describe('a crawl of a site that redirects', () => {
       cleanup();
     }
   }, 30_000);
+});
+
+it('the links in and the number of linking pages leave out the same records', async () => {
+  const [home, page, first, second] = [`${HOST}/`, `${HOST}/page`, `${HOST}/old-1`, `${HOST}/old-2`];
+  // The page was not fetched under its own name: one URL that leads to it stands for it, and its link there is the page's own
+  const { site } = await createTestSite([{ url: home, html: '' }, { url: first, html: '', redirectsTo: page }, { url: second, html: '', redirectsTo: page }]);
+  const linkers = [home, first, second];
+  site.inboundLinksByUrl = new Map([[page, new Set(linkers)]]);
+  expect(linkers.filter(linksInFrom(site, page))).toEqual([home]);
+  expect(linkingPageCount(site, page)).toBe(1);
 });

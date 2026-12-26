@@ -1,13 +1,32 @@
 // @vitest-environment jsdom
 /** The lists of an audit as a reader uses them: numbers that agree with their lists, and every way in and out of them */
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PageLink } from '../src/site/page-links.js';
 import type { PageRecord } from '../src/site/page-record.js';
 import { listAuditLinks } from '../src/dashboard/links.js';
 import { saveAuditToDatabase } from '../src/storage/save-audit.js';
-import { makeAuditResult, tempDatabase } from '../src/storage/audits-db/test-fixtures.js';
+import { makeAuditResult, saveLinkedAudit, tempDatabase } from '../src/storage/audits-db/test-fixtures.js';
+import { registerSiteViewHandlers } from '../electron/main/site-views-bridge.js';
+import { IPC_CHANNELS } from '../electron/shared/ipc-types.js';
 import { forgetEntries } from './lib/entry-store.js';
-import { $, click, close, control, failing, open, page, press, settle, text, until, useApp } from './test-app.js';
+import { hashUrl } from '../src/storage/utils/hash.js';
+import { AuditsDatabase } from '../src/storage/audits-db/index.js';
+import { $, click, close, control, csvColumn, exported, failing, open, page, press, settle, text, type, until, useApp } from './test-app.js';
+
+/** The desktop app's side of an export: its handlers, and a dialog that always answers with one file */
+const desktop = vi.hoisted(() => {
+  const handlers = new Map<string, (event: unknown, ...args: unknown[]) => Promise<unknown>>();
+  const file = { path: '' };
+  const electron = {
+    ipcMain: { handle: (channel: string, handler: (event: unknown, ...args: unknown[]) => Promise<unknown>) => handlers.set(channel, handler) },
+    dialog: { showSaveDialog: async () => ({ canceled: false, filePath: file.path }) },
+  };
+  return { handlers, file, electron };
+});
+vi.mock('electron', () => desktop.electron);
 
 const SITE = 'https://shop.test/';
 const RULE = 'core-title-length';
@@ -24,8 +43,8 @@ const record = (position: number, url: string, title: string): PageRecord => ({
 });
 const link = (url: string, type: PageLink['type'] = 'link'): PageLink => ({ url, internal: true, type, anchor: type === 'link' ? 'Words' : '', nofollow: false, sponsored: false, ugc: false, navigation: false });
 
-// /moved has no link and is redirected; /variant names /target as its canonical; the others link to it
-const [TARGET, VARIANT, MOVED] = [`${SITE}target`, `${SITE}variant`, `${SITE}moved`];
+// /moved has no link and is redirected; /variant names /target as its canonical; the others link to it, and the first to a page that is gone
+const [TARGET, VARIANT, MOVED, GONE] = [`${SITE}target`, `${SITE}variant`, `${SITE}moved`, `${SITE}gone`];
 const LONG = Array.from({ length: 247 }, (_, i) => `${SITE}catalogue/${i % 2 ? 'summer' : 'winter'}/a-name-that-is-longer-than-its-column-${String(i).padStart(3, '0')}-by-far`);
 const URLS = [SITE, TARGET, VARIANT, MOVED, ...LONG];
 
@@ -41,10 +60,14 @@ beforeAll(() => {
   }
   ({ auditId: id } = saveAuditToDatabase(result, {
     db,
-    pages: URLS.map((url, i) => record(i, url, `Title ${Math.floor(i / 2)}`)),
+    // One pair with the same title is settled: the second names the first as its canonical
+    pages: URLS.map((url, i) => ({ ...record(i, url, `Title ${Math.floor(i / 2)}`), ...(i === 5 && { canonical: URLS[4]!, indexability: 'canonicalised' as const }) })),
     links: {
-      pages: new Map(URLS.map((url, i) => [i, url === MOVED ? [link(TARGET, 'redirect')] : url === VARIANT ? [link(TARGET), link(TARGET, 'canonical')] : url === TARGET ? [] : [link(TARGET)]])),
-      targets: [{ url: TARGET, internal: true, page: 1, check: 'ok', status: 200, redirectsTo: null, reason: null }],
+      pages: new Map(URLS.map((url, i) => [i, url === MOVED ? [link(TARGET, 'redirect')] : url === VARIANT ? [link(TARGET), link(TARGET, 'canonical')] : url === TARGET ? [] : url === SITE ? [link(TARGET), link(GONE)] : [link(TARGET)]])),
+      targets: [
+        { url: TARGET, internal: true, page: 1, check: 'ok', status: 200, redirectsTo: null, reason: null },
+        { url: GONE, internal: true, page: null, check: 'broken', status: 404, redirectsTo: null, reason: 'HTTP 404' },
+      ],
     },
   }));
 });
@@ -55,6 +78,13 @@ beforeEach(() => {
   page.narrow = false;
 });
 afterEach(close);
+
+/** An audit of its own, for what the first one is too small or too simple to have */
+function audited(site: string, urls: readonly string[], fail: (url: string) => boolean = () => true, title = (url: string) => url): string {
+  const outcomes = urls.map((pageUrl) => ({ pageUrl, status: fail(pageUrl) ? ('fail' as const) : ('pass' as const) }));
+  return saveAuditToDatabase(makeAuditResult(site, { core: { [RULE]: outcomes } }), { db, pages: urls.map((url, i) => record(i, url, title(url))) }).auditId;
+}
+const move = async (name: 'Next' | 'Previous') => click(await until(() => control(name)));
 
 const here = () => new URLSearchParams(window.location.search);
 const at = (url: string, more = '') => `/audits/${id}/pages?page=${encodeURIComponent(url)}${more}`;
@@ -74,7 +104,7 @@ describe('links that are not links', () => {
     expect(total).toBe(counts!.links + 2);
     expect(countOf('Links in')).toBe(String(total));
     expect(said()).toContain(`of ${total}`);
-    expect(said()).toContain(`${counts!.links} links from ${counts!.pages} pages. 1 page names it as its canonical. 1 URL redirects here. The list has all ${total}.`);
+    expect(said()).toContain(`${counts!.links} links from ${counts!.pages} pages. 1 page names this one as its canonical. 1 URL redirects here. The list has all ${total}: ${counts!.links} links, 1 canonical and 1 redirect.`);
   });
 
   it('are in the number of the menu, of the list and of the sentence alike: links out', async () => {
@@ -83,7 +113,7 @@ describe('links that are not links', () => {
     expect(countOf('Links out')).toBe('2');
     expect(document.querySelectorAll('.tbl-links tbody tr')).toHaveLength(2);
     expect(control('All 2')).toBeTruthy();
-    expect(said()).toMatch(/1 link to 1 address: .* It names another address as its canonical\. The list has all 2\./);
+    expect(said()).toMatch(/1 link to 1 address: .* It names another address as its canonical\. The list has all 2: 1 link and 1 canonical\./);
   });
 
   it('are said where a page has no other', async () => {
@@ -137,6 +167,86 @@ describe('the page panel', () => {
     expect(filters.classList.contains('hidden')).toBe(true);
   });
 
+  it('says in the overview what its list has beside links', async () => {
+    await open(at(TARGET));
+    const cell = await until(() => [...document.querySelectorAll('.panel-cells > div')].find((one) => one.firstElementChild!.textContent === 'Links in' && /\d/.test(one.textContent!)));
+    expect(cell.querySelector('dd')!.textContent).toContain('+2 canonical or redirect');
+    expect(countOf('Links in')).toBe(String(listAuditLinks(db, id, TARGET, { direction: 'in' })!.total));
+  });
+
+  it('starts the list of links over when it is filtered', async () => {
+    await open(at(TARGET, '&section=links-in&l.from=100'));
+    await until(() => said()?.includes('101–200 of'));
+    const kind = $<HTMLSelectElement>('select[aria-label="Kind of link"]')!;
+    const { act } = await import('react');
+    await act(async () => {
+      kind.value = 'canonical';
+      kind.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await until(() => said()?.includes('1 matches these filters'));
+    // The one link there is, and not the empty place 100 rows further on
+    expect([...document.querySelectorAll('.tbl-links tbody tr')].map((one) => one.textContent)).toEqual([expect.stringContaining('Canonical')]);
+    expect(here().has('l.from')).toBe(false);
+  });
+
+  it('has the broken links of a page behind their tab', async () => {
+    await open(at(SITE, '&section=links-out'));
+    await until(() => $('.tbl-links'));
+    const listed = () => [...document.querySelectorAll('.tbl-links tbody tr')].map((one) => one.lastElementChild!.textContent);
+    expect(listed()).toHaveLength(2);
+    await click(control('Broken 1')!);
+    await until(() => listed().length === 1);
+    expect(listed()).toEqual(['404 Broken']);
+    expect(control('Broken 1')!.getAttribute('aria-pressed')).toBe('true');
+    await click(control('All 2')!);
+    await until(() => listed().length === 2);
+  });
+
+  it('saves the links it shows, not all of them', async () => {
+    const label = 'Export CSV of these links';
+    const { total } = listAuditLinks(db, id, TARGET, { direction: 'in' })!;
+    await open(at(TARGET, '&section=links-in'));
+    await until(() => $('.tbl-links'));
+    // Every one of them, not the hundred on the screen
+    expect(csvColumn(await exported(label), 'Source URL')).toHaveLength(total);
+    await open(at(TARGET, '&section=links-in&l.type=canonical'));
+    await until(() => said()?.includes('matches these filters'));
+    expect(csvColumn(await exported(label), 'Source URL')).toEqual([VARIANT]);
+  });
+
+  it('does not count the links on a page that was not requested: they are not known, which is not none', async () => {
+    const part = 'https://part.test/';
+    const auditId = saveLinkedAudit(db, part);
+    // No crawl stores this any more: a page with results, as older versions kept them, and no record of the page
+    db.getDb().prepare('DELETE FROM audit_rules WHERE audit_id = (SELECT id FROM audits WHERE audit_id = ?)').run(auditId);
+    db.getDb().prepare(`INSERT INTO audit_results (audit_id, category_id, rule_id, rule_name, page_url, page_url_hash, status, score, message)
+      SELECT id, 'core', '${RULE}', 'Title', ?, ?, 'fail', 0, 'Was seen' FROM audits WHERE audit_id = ?`).run(`${part}gone`, hashUrl(`${part}gone`), auditId);
+    await open(`/audits/${auditId}/pages?page=${encodeURIComponent(`${part}gone`)}&section=links-out`);
+    await until(() => said()?.includes('did not request this URL'));
+    await until(() => countOf('Links in'));
+    expect([countOf('Links in'), countOf('Links out')]).toEqual(['2', null]);
+  });
+
+  it('brings the row of its page into view when it closes', async () => {
+    const real = Element.prototype.scrollIntoView;
+    const brought: Array<string | null> = [];
+    Element.prototype.scrollIntoView = function (this: Element) {
+      brought.push(this.getAttribute('data-page'));
+    };
+    try {
+      // Not opened from its row: from a link someone sent, whose list is at its top
+      await open(at(LONG[60]!));
+      await until(() => $('.page-panel') && $(`[data-page="${LONG[60]}"]`));
+      brought.length = 0;
+      await press('Escape');
+      await until(() => !$('.page-panel'));
+      await settle();
+      expect(brought).toEqual([LONG[60]]);
+    } finally {
+      Element.prototype.scrollIntoView = real;
+    }
+  });
+
   it('opens at the issues from the pages of an issue, and at the overview from any other list', async () => {
     for (const [filter, section] of [[`?f=${encodeURIComponent(`issue=${RULE}`)}`, 'Issues'], ['', 'Overview']] as const) {
       await open(`/audits/${id}/pages${filter}`);
@@ -174,6 +284,15 @@ describe('the page list', () => {
     expect(here().has('wrap')).toBe(false);
   });
 
+  it('stays where it is in the list when its addresses are written out', async () => {
+    await open(`/audits/${id}/pages?from=100`);
+    await until(() => text('#screen')!.includes('101–200 of 251'));
+    await click($<HTMLInputElement>('label[title^="Each address"] input')!);
+    await until(() => $('.urls-whole'));
+    expect(here().get('from')).toBe('100');
+    expect(text('#screen')).toContain('101–200 of 251');
+  });
+
   it('can be opened at any of its pages by the number', async () => {
     await open(`/audits/${id}/pages`);
     const field = () => $<HTMLInputElement>('#screen input[name=page]');
@@ -195,6 +314,40 @@ describe('the page list', () => {
     await go('0');
     await until(() => text('#screen')!.includes('1–100 of 251'));
     expect(here().has('from')).toBe(false);
+    // Already at the start: the field does not keep a page there is none of
+    await go('0');
+    expect([here().has('from'), field()!.value]).toEqual([false, '1']);
+  });
+
+  it('goes to a number that is typed and left, and forgets one when something else is pressed', async () => {
+    await open(`/audits/${id}/pages`);
+    const field = () => $<HTMLInputElement>('#screen input[name=page]')!;
+    const { act } = await import('react');
+    const write = async (value: string) => {
+      await act(async () => field().focus());
+      field().value = value;
+    };
+    await until(field);
+    await write('2');
+    await press('Tab');
+    await until(() => text('#screen')!.includes('101–200 of 251'));
+    expect(field().value).toBe('2');
+    // "Done" on a phone's number keys, or a press beside the field
+    await write('3');
+    await act(async () => field().blur());
+    await until(() => text('#screen')!.includes('201–251 of 251'));
+    expect(field().value).toBe('3');
+    await write('x');
+    await act(async () => field().blur());
+    expect([here().get('from'), field().value]).toEqual(['200', '3']);
+    // Previous is a page before this one, whatever was typed
+    await write('1');
+    await click(control('Previous')!);
+    await until(() => text('#screen')!.includes('101–200 of 251'));
+    expect(field().value).toBe('2');
+    await write('3');
+    await act(async () => control('Report')!.focus());
+    expect([here().get('from'), field().value]).toEqual(['100', '2']);
   });
 });
 
@@ -265,12 +418,149 @@ describe('the other views', () => {
     expect([here().get('kind'), here().has('from'), here().has('open')]).toEqual(['title', false, false]);
   });
 
-  it('save the history of issues as it is narrowed', async () => {
-    await open(`/audits/${id}/history`);
-    await click(await until(() => control('Export CSV of these checks, audit by audit')));
-    expect(document.querySelectorAll('[role=menuitem]')).toHaveLength(3);
-    await open(`/audits/${id}/history?check=${RULE}`);
-    await until(() => control('Export CSV of this check, audit by audit'));
+  it('go through more folders and more groups than one page holds', async () => {
+    const hosts = Array.from({ length: 60 }, (_, i) => `https://h${String(i).padStart(2, '0')}.wide.test/`);
+    const wide = audited(hosts[0]!, hosts);
+    await open(`/audits/${wide}/folders?sort=name`);
+    await until(() => text('#screen')!.includes('1–50 of 60'));
+    await move('Next');
+    await until(() => text('#screen')!.includes('51–60 of 60'));
+    expect([...document.querySelectorAll('#folder-table tbody tr')].map((one) => one.querySelector('a')!.textContent)).toEqual(hosts.slice(50).map((url) => new URL(url).host));
+    expect(here().get('from')).toBe('50');
+
+    const groups = () => [...document.querySelectorAll('#groups [aria-expanded]')].map((one) => one.textContent);
+    await open(`/audits/${id}/duplicates?kind=title`);
+    await until(() => text('#screen')!.includes('1–50 of 125'));
+    const first = groups();
+    await move('Next');
+    await until(() => text('#screen')!.includes('51–100 of 125') && groups()[0] !== first[0]);
+    expect(groups()).toHaveLength(50);
+    expect(groups().filter((one) => first.includes(one))).toEqual([]);
+    expect(here().get('from')).toBe('50');
+  });
+
+  it('keep the groups of the state that is chosen', async () => {
+    await open(`/audits/${id}/duplicates?kind=title`);
+    await until(() => text('#screen')!.includes('125 groups'));
+    const state = (name: string) => [...document.querySelectorAll<HTMLElement>('[role=group][aria-label=State] button')].find((one) => one.textContent!.startsWith(name))!;
+    await click(state('Settled by a canonical'));
+    await until(() => text('#screen')!.includes('1 group'));
+    expect([...document.querySelectorAll('#groups [aria-expanded]')].map((one) => one.textContent)).toEqual([expect.stringContaining('Title 2')]);
+    expect(state('Settled by a canonical').getAttribute('aria-pressed')).toBe('true');
+    await click(state('Open'));
+    await until(() => text('#screen')!.includes('124 groups'));
+  });
+});
+
+describe('the history of issues', () => {
+  const [ALL, ONE] = ['Export CSV of these checks, audit by audit', 'Export CSV of this check, audit by audit'];
+  const checks = () => [...document.querySelectorAll('#history-table tbody tr td:first-child .figure')].map((one) => one.textContent!.split(' ')[0]!).sort();
+  /** The checks of the file the desktop app writes, from what its screen asks for */
+  async function saved(label: string): Promise<string> {
+    const dir = mkdtempSync(join(tmpdir(), 'seomator-history-'));
+    desktop.file.path = join(dir, 'history.csv');
+    vi.spyOn(AuditsDatabase, 'getInstance').mockReturnValue(db);
+    registerSiteViewHandlers();
+    await click(await until(() => control(label)));
+    window.electronAPI = { exportHistory: (...args: unknown[]) => desktop.handlers.get(IPC_CHANNELS.DB_EXPORT_HISTORY)!({}, ...structuredClone(args)) } as never;
+    try {
+      await click($('[role=menuitem]')!);
+      await settle();
+      return readFileSync(desktop.file.path, 'utf8');
+    } finally {
+      delete window.electronAPI;
+      vi.restoreAllMocks();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  it.each([
+    ['nothing', '', [RULE, NOTE]],
+    ['a category', '?category=geo', [NOTE]],
+    ['a search', '?q=title', [RULE]],
+    ['a search within a category', '?category=core&q=length', [RULE]],
+  ])('is saved as it is narrowed by %s, in the browser and in the desktop app', async (_by, narrowed, expected) => {
+    for (const save of [exported, saved]) {
+      await open(`/audits/${id}/history${narrowed}`);
+      await until(() => $('#history-table'));
+      expect(checks()).toEqual(expected);
+      expect(csvColumn(await save(ALL), 'Rule ID').sort()).toEqual(expected);
+    }
+  });
+
+  it('is saved for the one check that is open, in the browser and in the desktop app', async () => {
+    for (const save of [exported, saved]) {
+      await open(`/audits/${id}/history?check=${RULE}`);
+      await until(() => $('[aria-label=Chart]'));
+      expect(csvColumn(await save(ONE), 'Rule ID')).toEqual([RULE]);
+    }
+  });
+
+  it('has nothing to save when no check matches', async () => {
+    await open(`/audits/${id}/history?q=no-such-check`);
+    await until(() => text('#screen')!.includes('No check matches.'));
+    await click(control(ALL)!);
+    const items = [...document.querySelectorAll<HTMLButtonElement>('[role=menuitem]')];
+    expect(items.map((item) => item.disabled)).toEqual([true, true, true]);
+    // The list has something again, and so has the file
+    await press('Escape');
+    await click(control('Show every check')!);
+    expect(csvColumn(await exported(ALL), 'Rule ID')).toHaveLength(2);
+  });
+
+  it('shows the matches of a search from the first, wherever the list was', async () => {
+    await open(`/audits/${id}/history?from=1`);
+    await until(() => $('#history-table'));
+    expect(checks()).toHaveLength(1);
+    // Both ids have a hyphen, so the search leaves both
+    await type($<HTMLInputElement>('#screen [type=search]')!, '-');
+    await until(() => here().get('q') === '-');
+    expect(checks()).toEqual([RULE, NOTE]);
+    expect(here().has('from')).toBe(false);
+  });
+
+  it('goes back 50 audits on request, on the screen and in the file', async () => {
+    const old = 'https://old.test/';
+    const runs = Array.from({ length: 12 }, (_, i) => {
+      const auditId = audited(old, [old, `${old}a`]);
+      db.getDb().prepare('UPDATE audits SET started_at = ? WHERE audit_id = ?').run(`2026-11-${String(i + 10)}T10:00:00.000Z`, auditId);
+      return auditId;
+    });
+    await open(`/audits/${runs.at(-1)}/history`);
+    await until(() => text('#screen')!.includes('in the last 10 audits'));
+    expect(csvColumn(await exported(ALL), 'Audit')).toEqual(runs.slice(2).reverse());
+    await click(control('Last 50')!);
+    await until(() => text('#screen')!.includes('in the last 12 audits'));
+    expect(here().get('audits')).toBe('50');
+    expect(csvColumn(await exported(ALL), 'Audit')).toEqual([...runs].reverse());
+  });
+});
+
+describe('a comparison with a crawl that went further', () => {
+  const site = 'https://grown.test/';
+  const urls = [site, `${site}about`];
+  const more = Array.from({ length: 25 }, (_, i) => `${site}new-${String(i).padStart(2, '0')}`);
+  let pair: string;
+  beforeAll(() => {
+    // An issue that appeared: on its own it is listed after new URLs
+    const before = audited(site, urls, () => false);
+    pair = `${audited(site, [...urls, ...more], (url) => url.endsWith('about'))}/${before}`;
+  });
+  const LABEL = 'Export these pages';
+  const pages = () => [...document.querySelectorAll('#changed-pages-table [data-page]')].map((one) => one.getAttribute('data-page'));
+
+  it('lists what changed before the URLs that are only new, and saves it in that order', async () => {
+    await open(`/compare/${pair}`);
+    await until(() => pages().length === 26);
+    expect(pages()[0]).toBe(`${site}about`);
+    expect(csvColumn(await exported(LABEL), 'URL')).toEqual(pages());
+  });
+
+  it('leaves the new ones out of the file when they are left out of the list', async () => {
+    await open(`/compare/${pair}`);
+    await click(await until(() => control('Leave them out')));
+    await until(() => pages().length === 1);
+    expect(csvColumn(await exported(LABEL), 'URL')).toEqual([`${site}about`]);
   });
 });
 

@@ -165,6 +165,23 @@ describe('seomator links', () => {
     expect((await links('http://shop.example/a')).answer.url).toBe('https://shop.example/a');
   });
 
+  it('takes an address without its scheme for the page of the site, when a link names the other one too', async () => {
+    const pages: string[] = [];
+    for (const [own, other] of [['http', 'https'], ['https', 'http']] as const) {
+      const site = `${own}://${own}.example/`;
+      const { auditId } = saveAuditToDatabase(makeAuditResult(site, simpleSpec(site)), {
+        db: getAuditsDatabase(),
+        links: {
+          pages: new Map(),
+          targets: [other, own].map((scheme) => ({ url: `${scheme}://${own}.example/a`, internal: true, page: null, check: 'ok' as const, status: 200, redirectsTo: null, reason: null })),
+        },
+      });
+      expect(auditId).toBeTruthy();
+      pages.push((await links(`${own}.example/a`)).answer.url);
+    }
+    expect(pages).toEqual(['http://http.example/a', 'https://https.example/a']);
+  });
+
   it('names the ports that are stored when the one typed is not', async () => {
     saveLinkedAudit(getAuditsDatabase(), A);
     const stored = { code: 2, answer: { code: 'audit-not-found', hint: 'Stored on this host: localhost:3000. Name one with its port.' } };

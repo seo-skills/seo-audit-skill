@@ -12,7 +12,8 @@ import { AuditWriter } from '../../storage/audit-writer.js';
 import type { AuditsDatabase } from '../../storage/audits-db/index.js';
 import { tempDatabase } from '../../storage/audits-db/test-fixtures.js';
 import { listAuditLinks } from '../../dashboard/links.js';
-import type { RuleResult } from '../../types.js';
+import type { DiscoverySource, RuleResult } from '../../types.js';
+import { orphanPagesRule } from './orphan-pages.js';
 import { paginationIsolatedRule } from '../crawl/pagination-isolated.js';
 import { crawlIsolatedUrlRule } from '../crawl/isolated-url.js';
 import { createTestSite } from '../test-context.js';
@@ -95,6 +96,8 @@ describe('the inbound rules', () => {
   it('say how many links arrive through a redirect, where those are judged too', () => {
     expect(of('links-weak-inbound', '/hub')).toMatchObject({ status: 'warn', message: 'Only one page links here with a followed internal link', details: { followed: 4, throughRedirects: 3 } });
     expect(of('links-weak-inbound', '/leaf').details).not.toHaveProperty('throughRedirects');
+    // Linked by its old name alone: the one link there is names another address, which is worth saying
+    expect(of('links-weak-inbound', '/only')).toMatchObject({ status: 'warn', message: 'Only one page links here with a followed internal link, through a URL that redirects here', details: { followed: 1, throughRedirects: 1 } });
   });
 
   it('do not take a page for one canonicalised elsewhere because of a URL that redirects to it', () => {
@@ -102,6 +105,30 @@ describe('the inbound rules', () => {
     expect(of('links-inbound-low-quality', '/lone')).toMatchObject({ status: 'pass', details: { canonicalizedSourceCount: 0, equityPassingCount: 1 } });
     // The canonical of "/two" is an address that leads back to it
     expect(of('links-inbound-low-quality', '/leaf')).toMatchObject({ status: 'pass', details: { canonicalizedSourceCount: 0, equityPassingCount: 3 } });
+  });
+});
+
+describe('on a page with links under its own address and under an old one', () => {
+  const [home, page, old, away] = ['https://x.test/', 'https://x.test/new', 'https://x.test/old', 'https://x.test/away'];
+  it('the count of linking pages says how many come only through the redirect', async () => {
+    const { site, contexts } = await createTestSite([{ url: home, html: '' }, { url: page, html: '' }, { url: old, html: '', redirectsTo: page }, { url: away, html: '' }]);
+    const linked = async (byItsOwn: string[], byItsOld: string[]) => {
+      site.inboundLinksByUrl = new Map([[page, new Set(byItsOwn)], [old, new Set(byItsOld)]]);
+      return orphanPagesRule.run(contexts.get(page)!);
+    };
+    // The first page names both addresses, so only the other depends on the redirect
+    expect(await linked([home], [home, away])).toMatchObject({ status: 'pass', message: '2 internal pages link here, 1 of them only through a URL that redirects here', details: { inboundLinkCount: 2, throughRedirects: 1 } });
+    expect((await linked([home, away], [away])).message).toBe('2 internal pages link here');
+  });
+});
+
+describe('on a page only an isolated page links to', () => {
+  it('the isolation check names that page once, and not the URLs that redirect to it', async () => {
+    const [home, lonely, alias, leaf] = ['https://x.test/', 'https://x.test/lonely', 'https://x.test/lonely-old', 'https://x.test/leaf'];
+    const { site, contexts } = await createTestSite([{ url: home, html: '' }, { url: alias, html: '', redirectsTo: lonely }, { url: lonely, html: '' }, { url: leaf, html: '' }]);
+    site.inboundLinksByUrl = new Map([[leaf, new Set([alias, lonely])]]);
+    site.discoverySourceByUrl = new Map<string, Set<DiscoverySource>>([[home, new Set(['entry'] as const)], [alias, new Set(['sitemap'] as const)], [lonely, new Set(['sitemap'] as const)], [leaf, new Set(['link'] as const)]]);
+    expect(await crawlIsolatedUrlRule.run(contexts.get(leaf)!)).toMatchObject({ status: 'fail', message: `URL is only linked from other isolated URLs: ${lonely}`, details: { inboundLinkers: [lonely] } });
   });
 });
 

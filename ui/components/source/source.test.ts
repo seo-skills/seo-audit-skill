@@ -114,6 +114,15 @@ describe('a page alone', () => {
     expect(alone('<p>One</p>\n<p>Two</p>', { view: 'text' })).not.toContain('shown in parts');
   });
 
+  it('as HTML has a column as wide as its longest line number', () => {
+    const wide = (lines: number) => Number(alone('<br>\n'.repeat(lines), { view: 'html' }).match(/--src-place:(\d+)px/)![1]);
+    // A mono figure of 11px is 6.6px wide
+    for (const lines of [9, 12_345]) expect(wide(lines)).toBeGreaterThanOrEqual(String(lines).length * 6.6);
+    const parts = alone(`${'\n'.repeat(1233)}${'<b>x</b>'.repeat(120)}`, { view: 'html' });
+    const longest = Math.max(...[...parts.matchAll(/<span class="src-place"[^>]*>([^<]*)</g)].map(([, said]) => said!.length));
+    expect(Number(parts.match(/--src-place:(\d+)px/)![1])).toBeGreaterThanOrEqual(longest * 6.6);
+  });
+
   it('counts the parts on each side by itself, and leaves the number of the line as it is', () => {
     const cell = (line: number) => ({ line, text: 'x' });
     const rows: DiffRow[] = [

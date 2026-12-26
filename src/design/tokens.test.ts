@@ -69,7 +69,7 @@ describe('token contrast', () => {
       expect(failures).toEqual([]);
     });
 
-    it(`draws the edge of every field and checkbox at 3:1 or more in the ${themeName} theme`, () => {
+    it(`draws the edge of every field and checkbox, and every mark of a change, at 3:1 or more in the ${themeName} theme`, () => {
       for (const { fg, bg } of EDGE_PAIRS) {
         const ratio = contrast(theme[fg as keyof typeof theme], theme[bg as keyof typeof theme], backdrop as [number, number, number]);
         expect(ratio, `${fg} on ${bg}`).toBeGreaterThanOrEqual(3);

@@ -208,6 +208,23 @@ line while a run is live; the one primary action on a screen ("Run again", "Run 
 - `improved` (green) appears only for change since the previous run: "fixed", "▲5", a score that went up. Regressions use `fail`.
 - No score ring, gauge or donut on any surface.
 
+**Diff colours** (the source viewer only). Red is what a page said before, green
+what it says now. They are not a verdict, and never the only sign: a removed row
+has `−`, an added row `+`, a changed word a 1px underline, and the side with
+nothing there is hatched.
+
+| Token (`color-…`) | Light | Dark | On |
+|---|---|---|---|
+| diff-removed / -word / -mark | `#FEE2E2` / `#F9B4B4` / `#BE1212` | `#371E1E` / `#7D2C2C` / `#F87171` | the row; the words in it; the underline and the strip |
+| diff-added / -word / -mark | `#DCFCE7` / `#98E4B2` / `#167A34` | `#162E26` / `#14604A` / `#34D399` | the same, for what is new |
+| diff-hatch | black at 9% | white at 9% | the side with nothing there |
+| match / -mark | `#FDE047` / `#A16207` | `#6B5300` / `#EAB308` | a search match; its line in the strip |
+| match-current / on-match-current | `#171717` / `#FFFFFF` | `#EDEDED` / `#0A0A0A` | the match the reader is at: ink, not orange |
+| code-tag / -attribute / -value | `#1E3A8A` / `#525252` / `#6B21A8` | `#93C5FD` / `#B4B4B4` / `#D8B4FE` | names, attributes and values in HTML |
+
+Text on every one of these grounds is held to AA, and the marks to 3:1, by the
+token test. The change the reader is at has an ink bar on its left edge.
+
 **Dark overrides** (same roles, the same orange):
 
 | Token | Light | Dark |
@@ -443,3 +460,4 @@ data, never a slogan, never a claim the numbers don't support. Examples:
 | 2026-12-26 | Fields and checkboxes get their own border, `line-control`, at 3:1 or more against page and surface in both themes; buttons keep `line-strong` | Usability audit: the run form's checkboxes were 1.5:1. A button is known by its label; an empty field or box only by its edge (WCAG 1.4.11). A token test holds the ratio |
 | 2026-12-26 | Compare puts issues and regressions before the page list, and leaves out new URLs when there are many | Usability audit: 681 new URLs, there only because the page limit had been raised, stood before the first regression |
 | 2026-12-26 | The toolbar is solid, not blurred | "No frosted panels" already said so; what scrolled under it showed as smears |
+| 2026-12-26 | Two versions of a page are red and green rows with stronger words, and `−`/`+` on every changed row; the old view was grey | Owner: the grey diff could not be read. An exception to "green only for change since the previous run" in form, not in meaning: it is a change since another audit |

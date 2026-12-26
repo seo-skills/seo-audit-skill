@@ -250,6 +250,8 @@ claude mcp add seomator-audit -- npx -y @seomator/seo-audit mcp --allow-private 
 Tools: `audit_url` (returns a `runId` at once, `waitS` up to 25), `audit_status`,
 `cancel_run`, `list_audits`, `get_audit`, `get_findings` and `get_links` (paged), `compare_audits`,
 `list_rules`, `explain_rule`. Failures are `isError` with `{ code, message, hint }`.
+`cancel_run`, `list_audits`, `get_audit`, `get_findings` (paged), `compare_audits`,
+`get_issues_by_folder`, `get_issue_history`, `get_duplicate_groups`, `list_rules`, `explain_rule`. Failures are `isError` with `{ code, message, hint }`.
 The full contract: [ai-agent-integration.md](https://github.com/seo-skills/seo-audit-skill/blob/main/docs/ai-agent-integration.md).
 
 ## Exit codes
@@ -358,6 +360,7 @@ newest first, with `domain`, `startUrl` and `auditId`.
 | `--fail-on-new-issues` | Exit 1 when an issue appeared on any page | false |
 | `--allow-partial` | Compare an audit that was interrupted, with a warning; without it, the command refuses | false |
 | `--trend` | Show score history for the domain instead of a two-run diff. A line marks each change of scoring model, with no delta across it; with `--json`, each point has `scoringVersion` and `scoringModelChanges` lists the changes | false |
+| `--trend --rule <id>` / `--trend --issues` | On how many pages one check, or every check, had an issue in each audit. Fewer pages is not proof of a fix: the diff without `--trend` tells | |
 | `--json` / `-j` | Machine-readable diff | false |
 | `--fail-on-regression` | Exit 1 when the score dropped or any rule's status got worse. Two audits measured differently (Core Web Vitals, scoring model, rule filters, rule options, staging) are reported as not like-for-like and never fail | false |
 
@@ -397,6 +400,8 @@ seomator compare <domain>  # Diff the two most recent saved audits
 seomator pages <domain>    # Pages of the latest audit, filtered; --format csv exports them
 seomator links <url>       # Links to a page, or on it with --out: anchor, rel, status
 seomator links <domain> --broken  # Broken URLs and the pages that link to them
+seomator folders <domain>  # Which folders the issues are in; --rule for one check
+seomator duplicates <domain>  # Groups of duplicate pages; --state open for those to fix
 seomator diff <url>        # What changed on one page between two stored audits
 seomator db html <auditId> <url>  # The page's HTML as it was audited
 seomator db stats          # Show database statistics

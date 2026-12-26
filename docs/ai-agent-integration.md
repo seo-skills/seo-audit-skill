@@ -515,6 +515,9 @@ rather call tools than parse CLI output.
 | `get_findings {id, ruleId?, url?, status?, limit?, cursor?}` | Ranked findings, paged: `total`, `truncated` and the next `cursor`. `status` is `fail`, `warn` or `not-measured`; `limit` defaults to 50, up to 200. Every finding has `advisory`: `true` for a rule that is reported but not counted in the score. A finding not measured for want of a render (`reason` `needs-render` or `not-requested`) adds a `hint`: on a server without `--allow-private` it says a person must re-register the server with that flag, since MCP refuses renders otherwise; on one with it, to run again with `render: true`. The `message` is the stored one, the same on every surface. |
 | `get_links {id, url?, direction?, check?, scope?, rel?, type?, search?, limit?, cursor?}` | With `url`, the links to that page (`direction` `in`, the default) or on it (`out`): anchor text, rel, type, and what the linked URL answered. Without `url`, the broken links of the whole audit, each URL with its first ten `sources` and an exact `pages` count. Paged like `get_findings`. `stored: false` is an audit without a link list. |
 | `compare_audits {a, b}` | Score and per-rule changes between two stored audits, `a` being the newer. Says when the two were measured differently. |
+| `get_issues_by_folder {id, folder?, depth?, ruleId?, category?, affected?, limit?, offset?}` | Which hosts and URL folders the issues are in: pages, affected pages, fails, warnings and the top three checks of each. `folder` (`example.com/blog`) opens one. `limit` is per list, default 20. |
+| `get_issue_history {id, ruleId?, category?, limit?}` | On how many pages a check failed or warned in each stored audit up to `id`, oldest first; without `ruleId`, every check that had an issue. `null` is no reading. A lower count is not proof of a fix. `limit` is audits, default 10. |
+| `get_duplicate_groups {id, kind?, state?, group?, url?, limit?, offset?, members?, memberOffset?}` | Groups of pages with the same content, title, description or H1, or similar content. `state: "open"` has those where two or more pages can be indexed. |
 | `list_rules {category?}` | Every rule id, with its name and category. |
 | `explain_rule {ruleId}` | What a rule checks and how to configure it, the same text as `seomator explain`. |
 
@@ -547,6 +550,7 @@ and `"error": { "code": "dns", "message": "Could not resolve the hostname: fetch
 | `run-not-found` | The server restarted or the id is wrong. Call `list_audits` with the domain and match `startedAt` before starting a new run. |
 | `audit-not-found` | `get_audit`, `get_findings`, `get_links` or `compare_audits` was given an id that is not stored. Call `list_audits` for the ids. |
 | `page-not-found` | `get_links` was given a URL the audit neither requested nor found a link to. |
+| `audit-not-found` | `get_audit`, `get_findings`, `compare_audits` or another tool that takes an `id` was given an id that is not stored. Call `list_audits` for the ids. |
 | `unknown-rule` | `explain_rule` was given an id that is not a rule. `list_rules` has every id. |
 | `config`, `config-syntax` | `seomator.toml` has an error; the message names it. The config is read again at the start of every run. |
 | `tls` | In a failed run's `error`: the site's certificate was rejected. For one that expired or is not valid yet, `details.certificate` has the dates. |
@@ -721,6 +725,10 @@ An audit is stored with what the crawl knew about each page and, by default, the
 | `seomator pages <auditId or domain> --format json` | `{ auditId, stored, notice, total, columns, rows }`, one row per page. `--filter issue=<rule-id>` gives every page a rule fails or warns on, `--columns` picks the fields, `--list-fields` names them. `--format csv` writes a file for a spreadsheet. |
 | `seomator links <url> --format json` | The links to a page, or on it with `--out`. `seomator links <auditId or domain> --broken --format json` gives every broken URL with all the pages that link to it. [Fields](./WEB-DASHBOARD.md#link-lists). |
 | `seomator diff <url> --json` | What changed on one page between two audits that hold its HTML: `before`, `after`, `diff.summary` (lines added, removed and changed) and `diff.hunks`. `--html` compares the source instead of the text. `--rich` adds each block's kind and links, and counts a changed link target or heading level as a change. |
+| `seomator folders <auditId or domain> --format json` | Issues by host and folder, with the top checks of each. `--folder`, `--rule`, `--category` and `--depth` narrow it. |
+| `seomator duplicates <auditId or domain> --format json` | Groups of duplicate pages, by kind and state. |
+| `seomator compare <domain> --trend --rule <rule-id> --json` | On how many pages a check had an issue, audit by audit. `--issues` instead of `--rule` has every check. |
+| `seomator diff <url> --json` | What changed on one page between two audits that hold its HTML: `before`, `after`, `diff.summary` (lines added, removed and changed) and `diff.hunks`. `--html` compares the source instead of the text. |
 | `seomator db html <auditId> <url>` | The page's HTML as it was served. Without a URL, the list of pages stored. |
 
 - `--no-save-html`, or `save_html = false` under `[storage]` in `seomator.toml`, stores an audit without the HTML. `--no-save` stores nothing.

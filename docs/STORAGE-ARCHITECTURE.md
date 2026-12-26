@@ -739,6 +739,7 @@ The package root (`@seomator/seo-audit`) exports these storage functions and typ
 | `compareChanges`, `compareChangedPages`, `comparePage` | Two audits page by page, from `src/dashboard/comparison.ts`: the one read behind `compare`, the dashboard and the desktop app. See [Comparing two audits](#comparing-two-audits). |
 | `listAuditPages`, `getPagesOverview`, `getPageDetail`, `pagesCsv` | `(db, auditId, query)`: the page list behind `seomator pages`, the dashboard and the desktop app, from `src/dashboard/pages.ts`. `query` is `{ filters?, view?, search?, columns?, sort?, limit?, offset? }`; `PAGE_FIELDS` and `PAGE_VIEWS` list what it accepts, and a bad one throws `PageQueryError`. `getPageDetail(db, auditId, url)` is one page in full. |
 | `listAuditLinks`, `listBrokenLinks`, `linksCsv` | `(db, auditId, url, query)` and `(db, auditId, query)`, from `src/dashboard/links.ts`: the [link lists](./WEB-DASHBOARD.md#link-lists) behind `seomator links`, the dashboard, the desktop app and MCP. A bad query throws `PageQueryError`. |
+| `listAuditFolders`, `getRuleHistory`, `getSiteRuleHistory`, `listDuplicateGroups` | `(db, auditId, query?)`, or a domain for `getSiteRuleHistory`: issues by folder, an issue's history and duplicate groups, from `src/dashboard/site-views.ts`. See [Folders, histories and duplicates](#folders-histories-and-duplicates). |
 | `AuditRunOptions`, `AuditSource` | Types for `run_json` and `source`. |
 
 ### Reading pages
@@ -765,6 +766,15 @@ The package root (`@seomator/seo-audit`) exports these storage functions and typ
 - **Numbers need to move far enough.** `COUNTED_METRICS` in `crawl-diff-model.ts` holds the least difference per number: 20% and a floor for Core Web Vitals (500 ms for LCP), 5% for DOM nodes, 10% for sizes, any difference for counts. Others, such as response time, are shown and never counted.
 - **A check with no reading is neither fixed nor new.** An issue from before counts as resolved only when the check ran on that page again and passed.
 - **Audits stored by 8.1 or earlier** have no page rows. Their issues are compared page by page and the rest is reported as not stored.
+
+### Folders, histories and duplicates
+
+These are read from the tables above when asked for: no table, column or index was added for them. The one addition to stored data is `similarities` in the details of `content-duplicate-near`, one number per entry of `similarUrls`; for older audits only the closest page's similarity is known.
+
+- **Folders** come from the URLs of `audit_pages` and the fails and warnings of `audit_findings`. No score is stored per page, so there is none per folder.
+- **A history** is the counts of `audit_rules`, audit by audit.
+- **Groups of the same content, title, description or H1** come from `audit_pages`; groups of similar content are joined from the pages each finding names, so two members need not be similar to each other.
+- **Audits stored by 8.1 or earlier** are answered from `audit_results`, where a check that listed no other page has no groups to give.
 
 `listAudits()` in `src/dashboard/queries.ts` returns completed audits only, unless asked for a `status` (`'all'` for every one). `AuditsDatabase.listAudits()` returns 50 rows by default, newest first, and filters on `domain`, `projectName`, `minScore`, `maxScore`, `since`, `until`, `status`, `limit` and `offset`.
 

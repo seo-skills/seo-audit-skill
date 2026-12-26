@@ -512,6 +512,10 @@ id.
 | `GET` | `/api/audits/:id/pages` | `filter` (repeat it), `view`, `search`, `columns` (comma-separated), `sort` (`-field` for the largest first), `limit` (1 to 1000, default 100), `offset` | `200` [page list](#page-list) |
 | `GET` | `/api/audits/:id/pages/overview` | | `200` `{ audit, stored, notice, total, views, rules, fields }`: pages per view, the checks to filter by, the fields with values |
 | `GET` | `/api/audits/:id/pages.csv` | those of `/pages` except `limit` and `offset`; `delimiter`: `comma` (default), `semicolon` or `tab` | `200` file download, every matching page |
+| `GET` | `/api/audits/:id/folders` | `folder` (`example.com/blog`), `depth` (1 to 20), `rule` and `category` (comma-separated), `affected` (`1`), `sort` (`affected`, `share`, `pages`, `fails`, `warnings`, `name`; `-` for the largest first), `limit` (1 to 500, default 50), `offset`, `rules` (0 to 50, default 5) | `200` [folders](#folders) |
+| `GET` | `/api/audits/:id/history` | `rule`, `category`, `affected` (`1`), `limit` (1 to 50 audits, default 10), `partial` (`0` leaves interrupted audits out), `all` (`1` takes crawls and single pages together) | `200` [issue history](#issue-history) up to this audit |
+| `GET` | `/api/domains/:domain/history` | the same | `200` the same, up to the latest completed audit |
+| `GET` | `/api/audits/:id/duplicates` | `kind` (`content`, `near`, `title`, `description`, `h1`; comma-separated), `state` (`open`, `canonicalised`, `not-competing`, `unknown`), `search`, `url`, `group`, `limit` (1 to 500, default 50), `offset`, `members` (1 to 1000 per group, default 10), `memberOffset` | `200` [duplicate groups](#duplicate-groups) |
 | `GET` | `/api/audits/:id/page` | `url` (required) | `200` [one page](#one-page) |
 | `GET` | `/api/audits/:id/links` | `url` (required); `direction`: `in` (default) or `out`; `type`, `rel`, `scope`, `check`, `status`, `placement`, `search`, `self`, `sort`, `limit` (1 to 1000, default 100), `offset` | `200` [link list](#link-lists) |
 | `GET` | `/api/audits/:id/links/broken` | `check` (default `broken`), `scope`, `status`, `search`, `sort`, `sources` (0 to 100, default 10), `limit` (1 to 1000, default 100), `offset` | `200` [broken links](#link-lists) |
@@ -557,6 +561,8 @@ Route details:
 - `GET /api/audits/:id/links`: `404 not-found` for a URL the audit neither
   requested nor found a link to. An audit without a link list answers `200` with
   `"stored": false`.
+- `folders`, `history` and `duplicates`: a folder, check, category, order or
+  group that does not exist is `400 invalid-option`.
 - `GET /api/audits/:id/html`: `state` is `stored`, `partial`, `removed` or
   `not-stored`; `message` says in a sentence what is missing and why. `versions`
   lists the audits that have the page, newest first, as `{ auditId, startedAt,
@@ -751,6 +757,52 @@ false, and `notice` says why, for an audit that kept no list of pages.
 `word_count<300`, `title~price`, `host=support.example.com`, `title:empty`, `status=4xx,5xx`,
 `issue=<rule id>` (also `fail`, `warn` and `not_measured`). Text is compared
 without case or accents. A page with no value for a field matches only `:empty`.
+
+`folder=example.com/blog` keeps the pages of a folder, `folder=/blog` those of
+that folder on any host.
+
+### Folders
+
+`GET /api/audits/:id/folders`, `seomator folders --format json` and `db:folders`.
+`folders` has a row per host with its first folders in `children`, or what is in
+`folder`, whose own row is `parent`. `total` counts the outermost list; `limit`
+cuts every list, `offset` moves through the outermost.
+
+A row has `host`, `path`, `name`, `level`, `pages`, `checkedPages`,
+`directPages`, `folders` (directly below), `affectedPages`, `failPages`,
+`warnPages`, `fails`, `warnings`, `topRules` (`[{ ruleId, ruleName, categoryId,
+advisory, failPages, warnPages }]`) and `children`. `children` is `null` when
+that level was not asked for: open it with `folder`. `unmeasured` names the
+checks asked for that took no reading, where no issue does not mean none.
+
+### Issue history
+
+`GET /api/audits/:id/history`, `seomator compare --trend --rule <id> --json` and
+`db:rule-history`. `audits` is oldest first. Each entry of `rules` has the lists
+`fail`, `warn`, `checked` and `share`, one value per audit in that order. `null`
+is no reading: `checked` is `null` when the audit did not run the check and `0`
+when it could measure no page. One call without `rule` has every check.
+
+An audit's `since` holds it against the last completed audit before it:
+`missingPages` (checked then, not now), `newPages`, `runDifferences`,
+`scoringModel` and `engineChanged`. `partial` marks an audit that did not
+finish; nothing is held against one. A lower count is not proof of a fix: [`compare/changes`](#changes) has
+`resolved`, page by page. `leftOut` counts audits of the other kind (crawl or
+single page) and, with `partial=0`, interrupted ones.
+
+### Duplicate groups
+
+`GET /api/audits/:id/duplicates`, `seomator duplicates --format json` and
+`db:duplicates`. `kinds` always has all five, each with `groups`, `pages`,
+`openGroups`, `openPages`, and `unavailable`: `null`, or why this audit cannot
+tell. `stored` is false when it can tell none. `reportedRedirects` and
+`reportedAlone` count pages the check reported that are in no group, because one
+of the two URLs only redirects to the other.
+
+A group has `id`, `kind`, `value` (the shared text), `size`, `competing`,
+`state`, `canonicalTarget`, `identical` and `members`, a slice of `{ url,
+statusCode, indexability, canonical, outside, inlinks, redirectsHere, similarity
+}`. `group=<id>` with `members` and `memberOffset` pages through one.
 
 ### One page
 

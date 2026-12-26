@@ -333,6 +333,8 @@ seomator audit https://example.com           # run after
 
 seomator compare example.com                 # diff the two most recent runs
 seomator compare example.com --trend         # score history; marks each scoring model change
+seomator compare example.com --trend --issues   # on how many pages each issue was, audit by audit
+seomator compare example.com --trend --rule core-title-present   # one issue's history
 seomator compare example.com --against 2026-08-31-a1b2c3
 seomator compare example.com --json          # machine-readable diff
 seomator compare --from 2026-08-31-a1b2c3 --to 2026-09-14-d4e5f6   # any two
@@ -481,6 +483,48 @@ the audit did not request is `not-checked`.
 An audit stored by an older version has no list of links. The command says so,
 JSON has `"stored": false` with the reason in `notice`, and both exit 0. CSV and
 TSV have no place to say it, so they write nothing and exit 2.
+### `seomator folders [target]`
+
+Where the issues of a stored audit are: for each host and URL folder its pages,
+the pages with an issue, fails, warnings, and the checks on the most pages.
+`target` is an audit id, or a site for its latest audit.
+
+```bash
+seomator folders example.com                                # hosts and their first folders
+seomator folders example.com --folder example.com/blog      # what is in one folder
+seomator folders example.com --rule core-title-present --affected   # where one check has issues
+seomator folders example.com --category images --sort=-share
+seomator folders example.com --depth 5 --format csv -o folders.csv
+seomator pages example.com --filter folder=/blog            # the pages of a folder
+```
+
+A path is a folder when the audit has a URL below it: `/blog/post` makes `/blog`
+one. A folder's own address counts as a page in it, and a slash at the end or a
+query makes no other folder. Percentages are of the pages the checks ran on.
+There is no score per folder: an audit does not store a score per page.
+
+### `seomator duplicates [target]`
+
+Pages of a stored crawl that are duplicates of each other, as groups: the same
+content, similar content (with how similar), the same title, meta description or
+H1.
+
+```bash
+seomator duplicates example.com                             # every kind, open groups first
+seomator duplicates example.com --kind title --state open
+seomator duplicates example.com --page https://example.com/pricing
+seomator duplicates example.com --group <id>                # one group with all its pages
+seomator duplicates example.com --format csv -o duplicates.csv      # a row per page
+```
+
+A group is `open` when two or more of its pages can be indexed, `canonicalised`
+when its pages all name one canonical, and `not-competing` when at most one can
+be indexed otherwise, such as with `noindex`. A URL that redirects counts as the
+page it leads to, so the groups can hold fewer pages than the check reports; the
+table says how many were left out.
+
+For an audit stored by 8.1.0 or earlier the groups come from what its checks
+reported, their state is `unknown`, and a kind it did not store says so.
 
 ### `seomator db`
 

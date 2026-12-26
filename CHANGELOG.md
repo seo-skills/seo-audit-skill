@@ -143,6 +143,19 @@ steps during development; only the last step ships.
   filters are in the address, and each issue in a crawl's report links to its
   pages. New routes: `/api/page-fields`, `/api/audits/:id/pages`,
   `pages/overview`, `pages.csv` and `page`.
+- **Issues by folder**: `seomator folders`, the web API, the desktop app's API
+  and the MCP tool `get_issues_by_folder` give, for each host and URL folder, its
+  pages, the pages with an issue and the checks on the most of them, for all
+  checks or one. The page list has a filter for it: `folder=/blog`.
+- **The history of an issue**: `seomator compare <site> --trend --rule <id>`
+  shows on how many pages a check had an issue in each audit, and `--trend
+  --issues` every check at once. It marks interrupted audits, changed settings
+  and pages an audit did not check. Also in both APIs and as the MCP tool
+  `get_issue_history`. `--trend` alone still shows the score.
+- **Duplicate pages as groups**: `seomator duplicates`, both APIs and the MCP
+  tool `get_duplicate_groups` list pages with the same or similar content, title,
+  description or H1 together, and say which groups a canonical already settles.
+  A URL that redirects is not counted as a duplicate of its target.
 - **One page in full**: its status, redirects, indexability, robots.txt and
   sitemap state, every number beside its limit, every issue, and the same page
   in the site's other audits. What an audit did not store is said.

@@ -346,6 +346,10 @@ store.setRunState ◄── 'audit:state' (the whole RunState) ◄─ session.su
 - **Links.** `db:list-links` and `db:broken-links` (`listLinks` and
   `listBrokenLinks` in the preload) answer with the same objects as the web API's
   `/api/audits/:id/links` routes.
+- **Folders, history, duplicates.** `db:folders`, `db:rule-history` and
+  `db:duplicates` (`electron/main/site-views-bridge.ts`; `listFolders`,
+  `getRuleHistory` and `listDuplicates` in the preload) answer with the same
+  objects as `/api/audits/:id/folders`, `/history` and `/duplicates`.
 - **Page HTML.** `db:html-status`, `db:page-html`, `db:page-lines` and
   `db:page-diff` (`electron/main/html-bridge.ts`; `getHtmlStatus`, `getPageHtml`,
   `getPageLines` and `diffPage` in the preload) answer with the same objects as the web API's

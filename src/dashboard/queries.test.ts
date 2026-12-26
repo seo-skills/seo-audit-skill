@@ -1,7 +1,7 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { saveAuditToDatabase } from '../storage/save-audit.js';
 import { makeAuditResult, simpleSpec, tempDatabase } from '../storage/audits-db/test-fixtures.js';
-import { compareStored, getAuditDetail, getTrend, listDomains } from './queries.js';
+import { compareStored, countAudits, getAuditDetail, getTrend, listAudits, listDomains } from './queries.js';
 import type { RuleSummary } from './contract.js';
 import type { AuditRunOptions } from '../types.js';
 
@@ -105,6 +105,19 @@ describe('dashboard queries', () => {
     expect(beta.sparkline).toEqual([95]);
 
     expect(getTrend(db, 'alpha.test').map((p) => p.score)).toEqual([40, 70, 60]);
+    expect(getTrend(db, 'alpha.test').every((p) => p.pagesAudited === 1)).toBe(true);
+  });
+
+  it('counts the pages of an audit that is still running', () => {
+    const db = open();
+    const { auditId } = saveAuditToDatabase(makeAuditResult('https://live.test/', simpleSpec('https://live.test/')), { db });
+    // As a crawl leaves it until its end: the pages stored, the count not yet
+    db.getDb().prepare("UPDATE audits SET status = 'running', pages_audited = 0 WHERE audit_id = ?").run(auditId);
+    const pages = db.getDb().prepare('SELECT COUNT(*) FROM audit_pages').pluck().get() as number;
+    expect(pages).toBeGreaterThan(0);
+    expect(listAudits(db, { status: 'all' })[0]!.pagesAudited).toBe(pages);
+    expect(countAudits(db)).toBe(1);
+    expect(countAudits(db, 'other.test')).toBe(0);
   });
 
   it('compareStored diffs against the previous run or a named one', () => {

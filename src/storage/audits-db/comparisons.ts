@@ -252,6 +252,8 @@ export interface ScoreTrendPoint {
    * `scoring-model.ts`.
    */
   scoringVersion: number | null;
+  /** How many pages the score is of */
+  pagesAudited: number;
 }
 
 /**
@@ -273,7 +275,7 @@ export function getScoreTrend(
   const rows = db
     .prepare(
       `
-    SELECT audit_id, overall_score, started_at, engine_version, run_json
+    SELECT audit_id, overall_score, started_at, engine_version, run_json, pages_audited
     FROM audits
     WHERE domain = ? AND status = 'completed'
     ORDER BY started_at DESC, id DESC
@@ -286,6 +288,7 @@ export function getScoreTrend(
     started_at: string;
     engine_version: string | null;
     run_json: string | null;
+    pages_audited: number;
   }>;
 
   return rows
@@ -295,6 +298,7 @@ export function getScoreTrend(
       date: parseSqliteUtc(r.started_at),
       engineVersion: r.engine_version ?? null,
       scoringVersion: scoringVersionOfStoredRun(r.run_json),
+      pagesAudited: r.pages_audited,
     }))
     .reverse();
 }

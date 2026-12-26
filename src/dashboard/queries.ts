@@ -73,7 +73,19 @@ export function listAudits(
 ): AuditSummaryDto[] {
   const { status = 'completed', ...rest } = options;
   if (status !== 'completed') db.sweepInterrupted();
-  return db.listAudits({ ...rest, ...(status !== 'all' && { status }) }).map(toAuditSummaryDto);
+  return db.listAudits({ ...rest, ...(status !== 'all' && { status }) }).map((audit) => toAuditSummaryDto(withPagesSoFar(db, audit)));
+}
+
+/** How many audits there are, of every state: what a list cut to a slice is a slice of */
+export function countAudits(db: AuditsDatabase, domain?: string): number {
+  return db.getAuditCount(domain);
+}
+
+/** A crawl writes its page count at its end; until then it is the pages it has stored */
+function withPagesSoFar<T extends { id: number; status: AuditStatus; pagesAudited: number }>(db: AuditsDatabase, audit: T): T {
+  if (audit.status !== 'running') return audit;
+  const pages = db.getDb().prepare('SELECT COUNT(*) FROM audit_pages WHERE audit_id = ?').pluck().get(audit.id) as number;
+  return { ...audit, pagesAudited: pages };
 }
 
 /** What to say about an audit that did not finish; null for one that did */
@@ -128,6 +140,7 @@ export function getAuditDetail(db: AuditsDatabase, auditId: string): AuditDetail
   // page say "interrupted" and offer to resume
   if (audit?.status === 'running' && db.sweepInterrupted() > 0) audit = db.getAudit(auditId);
   if (!audit) return null;
+  audit = withPagesSoFar(db, audit);
 
   const storedCategories = db.getCategories(audit.id);
   const summaries = db.getRuleSummaries(audit.id);
@@ -354,6 +367,7 @@ export function getTrend(db: AuditsDatabase, domain: string, limit = SPARKLINE_P
     date: p.date.toISOString(),
     engineVersion: p.engineVersion,
     scoringVersion: p.scoringVersion,
+    pagesAudited: p.pagesAudited,
   }));
 }
 

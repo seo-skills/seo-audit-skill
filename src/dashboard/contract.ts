@@ -54,6 +54,8 @@ export interface ScoreTrendPointDto {
   engineVersion: string | null;
   /** The scoring model behind `score`; null when the audit does not record one */
   scoringVersion: number | null;
+  /** How many pages the score is of: one page and a crawl are not one trend */
+  pagesAudited?: number;
 }
 
 /** Display metadata for a rule, resolved from the registry at read time */

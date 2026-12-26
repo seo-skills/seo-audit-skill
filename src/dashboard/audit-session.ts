@@ -202,6 +202,8 @@ export interface RunState {
    * crawl it is the interrupted audit holding the pages scored until then.
    */
   auditId: string | null;
+  /** The stored audit a crawl is being written to while it runs, so a list of audits can tell which one is this run */
+  storedAs?: string;
   /** Set on a cancelled or failed crawl that `resume(auditId)` can continue */
   resumable?: boolean;
   /** The finished audit's score, so a run that was not stored still shows one */
@@ -796,6 +798,7 @@ export class AuditSession {
         });
       try {
         ({ writer, journal, resumed } = storeCrawl(args.url, plan.save, settings, interrupted));
+        if (writer) this.patch({ storedAs: writer.auditId });
       } catch {
         // The run goes on; the save at its end reports what is wrong
         journal = interrupted?.journal ?? null;

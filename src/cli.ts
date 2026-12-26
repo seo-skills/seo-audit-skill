@@ -283,6 +283,7 @@ program
     (v) => parseEnum(v, 'format', REPORT_FORMATS),
     'table'
   )
+  .option('--all-findings', 'With --format json: every finding on every page, not one entry per check', false)
   .action(runReport);
 
 // Compare command

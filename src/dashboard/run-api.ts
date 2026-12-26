@@ -316,7 +316,7 @@ export function createRunRoutes(deps: RunApiDependencies): Route[] {
         if (!outcome) throw notFound(`The result of run ${runId}`);
 
         const format = context.query.get('format') ?? 'html';
-        const formats = ['html', 'markdown', 'json', 'llm'];
+        const formats = ['html', 'markdown', 'json', 'json-full', 'llm'];
         if (!formats.includes(format)) throw invalidOption('format', formats, format);
 
         const body =
@@ -326,9 +326,10 @@ export function createRunRoutes(deps: RunApiDependencies): Route[] {
               ? renderMarkdownReport(outcome.result)
               : format === 'llm'
                 ? renderLlmReport(outcome.result)
-                : jsonBytes(outcome.result);
+                : // A run still in memory has every finding in its result
+                  jsonBytes(outcome.result);
 
-        const extension = format === 'markdown' ? 'md' : format === 'llm' ? 'txt' : format;
+        const extension = format === 'markdown' ? 'md' : format === 'llm' ? 'txt' : format === 'json-full' ? 'json' : format;
         context.res.writeHead(200, {
           'Content-Type': 'application/octet-stream',
           'Content-Length': String(Buffer.byteLength(body)),

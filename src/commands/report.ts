@@ -8,6 +8,7 @@ import {
   closeAuditsDatabase,
 } from '../storage/index.js';
 import { getAuditDetail, listAudits } from '../dashboard/queries.js';
+import { fullJson, summaryDocument } from '../dashboard/audit-json.js';
 import { renderTerminalReport, outputJsonReport } from '../reporters/index.js';
 
 export interface ReportOptions {
@@ -15,6 +16,8 @@ export interface ReportOptions {
   project?: string;
   since?: string;
   format: 'table' | 'json';
+  /** With `json`: every finding of the audit, not one entry per check */
+  allFindings?: boolean;
 }
 
 /** Local wall-clock rendering, the same as `compare` and the reports */
@@ -34,6 +37,17 @@ export async function runReport(query: string | undefined, options: ReportOption
   const baseDir = process.cwd();
 
   try {
+    if (options.allFindings && (options.format !== 'json' || options.list || !query)) {
+      emitCommandError({
+        json: options.format === 'json',
+        code: 'invalid-option',
+        message: '--all-findings needs one audit and --format json.',
+        hint: 'Run: seomator report <audit id> --format json --all-findings',
+        exitCode: 2,
+      });
+      return;
+    }
+
     if (options.list || !query) {
       const since = options.since ? new Date(options.since) : undefined;
       if (since && Number.isNaN(since.getTime())) {
@@ -132,8 +146,10 @@ export async function runReport(query: string | undefined, options: ReportOption
     const db = getAuditsDatabase();
     const detail = getAuditDetail(db, query);
     if (detail) {
-      if (options.format === 'json') {
-        outputJsonReport(detail);
+      if (options.allFindings) {
+        for (const chunk of fullJson(db, detail)) process.stdout.write(chunk);
+      } else if (options.format === 'json') {
+        outputJsonReport(summaryDocument(detail));
       } else {
         renderTerminalReport(detail.result);
         for (const warning of detail.result.warnings ?? []) console.error(chalk.yellow(warning));

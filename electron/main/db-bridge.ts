@@ -44,6 +44,7 @@ import {
   type ReportFormat,
 } from '../shared/ipc-types.js';
 import { saveCsv } from './csv-file.js';
+import { fullJson, summaryDocument } from '@core/dashboard/audit-json.js';
 import { saveReport } from './report-file.js';
 import { getRuleCount } from '@core/rules/registry.js';
 import { categories } from '@core/categories/index.js';
@@ -143,7 +144,9 @@ export function registerDbHandlers(): void {
       const detail = getAuditDetail(AuditsDatabase.getInstance(), auditId);
       if (!detail) return null;
 
-      return saveReport(auditId, format, detail.result, () => JSON.stringify(detail, null, 2));
+      return saveReport(auditId, format, detail.result, () =>
+        format === 'json-full' ? fullJson(AuditsDatabase.getInstance(), detail) : [JSON.stringify(summaryDocument(detail), null, 2)]
+      );
     }
   );
 }

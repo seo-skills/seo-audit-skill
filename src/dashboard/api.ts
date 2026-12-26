@@ -7,6 +7,8 @@
  */
 
 import * as os from 'os';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import type { AuditsDatabase } from '../storage/audits-db/index.js';
 import type { AuditStatus } from '../storage/types.js';
 import { getAuditsDbPath } from '../storage/paths.js';
@@ -19,6 +21,7 @@ import {
   jsonBytes,
   renderLlmReport,
 } from '../reporters/index.js';
+import { fullJson, summaryDocument } from './audit-json.js';
 import { ApiError, invalidId, notFound } from './errors.js';
 import { HANDLED, Responded, type RequestContext, type Route } from './server.js';
 import { compareChangedPages, compareChanges, comparePage, compareStored, pairOf } from './comparison.js';
@@ -138,13 +141,14 @@ export function tildePath(absolute: string): string {
   return absolute.startsWith(home) ? `~${absolute.slice(home.length)}` : absolute;
 }
 
-const EXPORT_FORMATS = ['html', 'markdown', 'json', 'llm'] as const;
+const EXPORT_FORMATS = ['html', 'markdown', 'json', 'json-full', 'llm'] as const;
 type ExportFormat = (typeof EXPORT_FORMATS)[number];
 
 const EXPORT_EXTENSIONS: Record<ExportFormat, string> = {
   html: 'html',
   markdown: 'md',
   json: 'json',
+  'json-full': 'json',
   llm: 'txt',
 };
 
@@ -152,6 +156,7 @@ const EXPORT_TYPES: Record<ExportFormat, string> = {
   html: 'text/html; charset=utf-8',
   markdown: 'text/markdown; charset=utf-8',
   json: 'application/json; charset=utf-8',
+  'json-full': 'application/json; charset=utf-8',
   llm: 'text/plain; charset=utf-8',
 };
 
@@ -251,12 +256,30 @@ export function createReadRoutes(deps: ApiDependencies): Route[] {
     {
       method: 'GET',
       path: '/api/audits/:id/export',
-      purpose: 'Download an audit as html, markdown, json or llm text',
-      handler: (context) => {
+      purpose: 'Download an audit as html, markdown, llm text, json (a summary: one entry per check) or json-full (every finding)',
+      handler: async (context) => {
         const id = auditIdParam(context);
         const format = exportFormat(context.query);
         const detail = getAuditDetail(deps.db(), id);
         if (!detail) throw notFound(`Audit ${id}`);
+
+        // The filename is built from the validated id alone, so nothing a
+        // caller sends can shape the Content-Disposition header.
+        const headers = {
+          'Content-Type': EXPORT_TYPES[format],
+          'Content-Disposition': `attachment; filename="seo-report-${id}${format === 'json-full' ? '-full' : ''}.${EXPORT_EXTENSIONS[format]}"`,
+          'Cache-Control': 'no-store',
+          'X-Content-Type-Options': 'nosniff',
+        };
+
+        if (format === 'json-full') {
+          context.res.writeHead(200, headers);
+          // A download given up half way is the reader's choice, not a failure
+          await pipeline(Readable.from(fullJson(deps.db(), detail)), context.res).catch((error: NodeJS.ErrnoException) => {
+            if (error.code !== 'ERR_STREAM_PREMATURE_CLOSE') throw error;
+          });
+          return HANDLED;
+        }
 
         const body =
           format === 'html'
@@ -265,16 +288,11 @@ export function createReadRoutes(deps: ApiDependencies): Route[] {
               ? renderMarkdownReport(detail.result)
               : format === 'llm'
                 ? renderLlmReport(detail.result)
-                : jsonBytes(detail);
+                : jsonBytes(summaryDocument(detail));
 
-        // The filename is built from the validated id alone, so nothing a
-        // caller sends can shape the Content-Disposition header.
         context.res.writeHead(200, {
-          'Content-Type': EXPORT_TYPES[format],
+          ...headers,
           'Content-Length': String(Buffer.byteLength(body)),
-          'Content-Disposition': `attachment; filename="seo-report-${id}.${EXPORT_EXTENSIONS[format]}"`,
-          'Cache-Control': 'no-store',
-          'X-Content-Type-Options': 'nosniff',
         });
         context.res.end(body);
         return HANDLED;

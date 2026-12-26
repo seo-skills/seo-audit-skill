@@ -50,6 +50,7 @@ import type {
   StoredComparison,
   StoredPageDiff,
   StoredPageDiffOptions,
+  ReportFormat,
 } from '../../electron/shared/ipc-types.js';
 
 /** What the API says when something goes wrong */
@@ -297,7 +298,7 @@ export const httpApi = {
     request(`/api/audits/${encodeURIComponent(auditId)}`, { method: 'DELETE' }),
 
   /** Exports are a browser download, not a fetch — the server sets the filename */
-  exportUrl: (auditId: string, format: 'html' | 'markdown' | 'json' | 'llm'): string =>
+  exportUrl: (auditId: string, format: ReportFormat): string =>
     `/api/audits/${encodeURIComponent(auditId)}/export?format=${format}`,
 
   countAudits: async (domain?: string): Promise<number> => (await request<{ total: number }>(`/api/audit-count${queryString({ domain })}`)).total,

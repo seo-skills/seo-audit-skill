@@ -559,7 +559,7 @@ export function getResultsByRule(
   auditId: number,
   ruleId: string
 ): HydratedAuditResult[] {
-  return getResults(db, auditId, { ruleId });
+  return getResults(db, auditId, { ruleId, limit: -1 });
 }
 
 /**

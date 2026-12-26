@@ -126,6 +126,6 @@ export function registerAuditHandlers(getWindow: () => BrowserWindow | null): vo
   ipcMain.handle(IPC_CHANNELS.AUDIT_EXPORT, async (_event, runId: string, format: ReportFormat): Promise<string | null> => {
     const outcome = auditSession.getResult(runId);
     if (!outcome) throw new Error('The app no longer holds this result. Finished runs are kept for 15 minutes, or until the next one.');
-    return saveReport(runId, format, outcome.result, () => renderJsonReport(outcome.result));
+    return saveReport(runId, format, outcome.result, () => [renderJsonReport(outcome.result)]);
   });
 }

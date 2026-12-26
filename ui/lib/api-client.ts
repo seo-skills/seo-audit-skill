@@ -71,7 +71,7 @@ export interface DashboardReads {
   /** Save every page of every group that matches as CSV */
   exportDuplicates(auditId: string, query: DuplicateQuery, delimiter: CsvDelimiterName): Promise<void>;
   deleteAudit(auditId: string): Promise<void>;
-  exportUrl(auditId: string, format: 'html' | 'markdown' | 'json' | 'llm'): string;
+  exportUrl(auditId: string, format: ReportFormat): string;
   /** How many audits are stored, in every state */
   countAudits(domain?: string): Promise<number>;
   /** Save a comparison's issues or changed pages as CSV, every row of them */

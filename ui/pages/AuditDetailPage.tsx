@@ -44,7 +44,8 @@ import { advisoryCount, completionLabel, coverageText, notMeasuredByReason, reas
 const EXPORT_FORMATS = [
   { format: 'html', label: 'HTML report', hint: '.html' },
   { format: 'markdown', label: 'Markdown', hint: '.md' },
-  { format: 'json', label: 'JSON', hint: '.json' },
+  { format: 'json-full', label: 'JSON, every finding', hint: '.json' },
+  { format: 'json', label: 'JSON summary, one entry per check', hint: '.json' },
   { format: 'llm', label: 'LLM text', hint: '.txt' },
 ] as const;
 
@@ -156,7 +157,7 @@ export function AuditDetailPage() {
   }, [detail.data, location.hash, comingBack, reveal]);
 
   const handleExport = useCallback(
-    async (format: 'html' | 'markdown' | 'json' | 'llm') => {
+    async (format: (typeof EXPORT_FORMATS)[number]['format']) => {
       setActionError(null);
       if (getHost() === 'electron') {
         // The desktop app has no download; it asks where to save instead, and

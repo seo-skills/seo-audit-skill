@@ -173,8 +173,8 @@ export interface AuditSaveResult {
   error?: string;
 }
 
-/** What a report can be exported as */
-export type ReportFormat = 'html' | 'markdown' | 'json' | 'llm';
+/** What a report can be exported as; `json` of a stored audit is a summary, `json-full` holds every finding */
+export type ReportFormat = 'html' | 'markdown' | 'json' | 'json-full' | 'llm';
 
 // ─── Channel Map ────────────────────────────────────────────────────────────
 

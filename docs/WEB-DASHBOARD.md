@@ -630,7 +630,7 @@ id.
 | `GET` | `/api/audits/:id` | | `200` [audit detail](#audit-detail) |
 | `DELETE` | `/api/audits/:id` | | `204`, no body |
 | `GET` | `/api/audits/:id/rules/:ruleId/pages` | `limit` (1 to 200, default 100), `offset` (0 to 1000000, default 0) | `200` `{ total, pages: [{ pageUrl, status, score, message, notMeasured }] }` |
-| `GET` | `/api/audits/:id/export` | `format`: `html` (default), `markdown`, `json`, `llm` | `200` file download |
+| `GET` | `/api/audits/:id/export` | `format`: `html` (default), `markdown`, `llm`, `json` (a summary: one entry per check, and its `contents` field says so), `json-full` (the same document plus `findings`: every check and page that did not pass) | `200` file download |
 | `GET` | `/api/audits/:id/compare` | `against`: an audit id (optional) | `200` [comparison](#comparison) |
 | `GET` | `/api/page-fields` | | `200` `{ fields, views }`: every column of the page list and every ready-made view |
 | `GET` | `/api/audits/:id/pages` | `filter` (repeat it), `view`, `search`, `columns` (comma-separated), `sort` (`-field` for the largest first), `limit` (1 to 1000, default 100), `offset` | `200` [page list](#page-list) |
@@ -679,7 +679,7 @@ Route details:
   malformed id, `404 not-found` when the audit does not exist.
 - `GET /api/audits/:id/rules/:ruleId/pages`: a rule the audit does not have
   returns `{ "total": 0, "pages": [] }`.
-- `GET /api/audits/:id/export`: saved as `seo-report-<id>.<html|md|json|txt>`
+- `GET /api/audits/:id/export`: saved as `seo-report-<id>.<html|md|json|txt>`, `json-full` as `seo-report-<id>-full.json`
   with `Content-Type` `text/html`, `text/markdown`, `application/json` or
   `text/plain`. `json` is the audit detail, the same object
   `GET /api/audits/:id` returns.

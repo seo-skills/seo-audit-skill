@@ -5,6 +5,7 @@ import { getReads } from '../../lib/api-client.js';
 import { useAsync, type AsyncState } from '../../lib/hooks.js';
 import { formatDate } from '../../lib/format.js';
 import type { HistoryAudit, RuleHistoryDto } from '../../../electron/shared/ipc-types.js';
+import { NoPages, nothingAudited } from '../NothingAudited.js';
 import { PageError, readFailure } from '../PageError.js';
 import { AuditBar, type AuditView } from './AuditNav.js';
 
@@ -71,22 +72,29 @@ export function AuditScreen({
     );
   }
   const { audit, domain } = head.data ?? {};
+  // The history of the site's checks goes on without it
+  const empty = view !== 'history' && audit !== undefined && nothingAudited({ status: audit.status, pagesAudited: audit.pages });
   return (
     <div className="max-w-[var(--content-max-width)] mx-auto px-4 md:px-6 pb-10">
       <AuditBar auditId={auditId} domain={domain} current={view} crawl={audit?.crawl ?? true} />
-      <header className="flex flex-wrap items-end gap-x-4 gap-y-3 pt-1 pb-5">
-        <div className="mr-auto min-w-0">
-          <h1 data-title={domain ? `${title} · ${domain}` : title} className="text-xl leading-7 font-semibold">
-            {title}
-          </h1>
-          <p className="mt-1 min-h-4 figure text-xs text-[var(--color-text-muted)] [overflow-wrap:anywhere]">
-            {audit && `${domain} · ${formatDate(audit.startedAt)} · ${audit.pages.toLocaleString('en-US')} ${audit.pages === 1 ? 'page' : 'pages'}`}
-          </p>
-        </div>
-        {action}
-      </header>
-      {children}
+      <ScreenHead title={title} domain={domain} facts={audit && `${formatDate(audit.startedAt)} · ${audit.pages.toLocaleString('en-US')} ${audit.pages === 1 ? 'page' : 'pages'}`} action={!empty && action} />
+      {empty ? <NoPages auditId={auditId} /> : children}
     </div>
+  );
+}
+
+/** The heading of a view: what it is, of which audit, and its export */
+export function ScreenHead({ title, domain, facts, action }: { title: string; domain?: string; facts?: string; action?: ReactNode }) {
+  return (
+    <header className="flex flex-wrap items-end gap-x-4 gap-y-3 pt-1 pb-5">
+      <div className="mr-auto min-w-0">
+        <h1 data-title={domain ? `${title} · ${domain}` : title} className="text-xl leading-7 font-semibold">
+          {title}
+        </h1>
+        <p className="mt-1 min-h-4 figure text-xs text-[var(--color-text-muted)] [overflow-wrap:anywhere]">{facts && `${domain} · ${facts}`}</p>
+      </div>
+      {action}
+    </header>
   );
 }
 

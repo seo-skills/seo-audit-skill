@@ -16,6 +16,16 @@ import { UrlWords } from './UrlText.js';
 /** Its score is a number nothing stands behind */
 export const nothingAudited = ({ status, pagesAudited }: Pick<AuditSummaryDto, 'status' | 'pagesAudited'>): boolean => status !== 'running' && pagesAudited === 0;
 
+/** In place of what a view of the audit would list */
+export const NoPages = ({ auditId }: { auditId: string }) => (
+  <p className="tbl p-4 text-[13px] text-[var(--color-text-secondary)]">
+    No pages were audited, so there is nothing to list here.{' '}
+    <Link to={`/audits/${auditId}`} className="underline underline-offset-[3px]">
+      How it ended
+    </Link>
+  </p>
+);
+
 const ENDED = {
   interrupted: 'The run was stopped before the first page was audited.',
   failed: 'The run failed before the first page was audited.',

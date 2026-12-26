@@ -11,6 +11,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { getReads } from '../lib/api-client.js';
+import { readableUrl } from '../lib/url-display.js';
 import { useAsync } from '../lib/hooks.js';
 import { useAddress } from '../lib/useAddress.js';
 import { useEntryState } from '../lib/useEntryState.js';
@@ -23,7 +24,7 @@ import { AuditScreen, Notice, ReadProblem, useAuditHead, type AuditCheck } from 
 import { CheckPicker, withIssue, worthPlacing } from '../components/site-views/CheckPicker.js';
 import { SortHead } from '../components/site-views/SortHead.js';
 import { ExportCsv } from '../components/ExportCsv.js';
-import { Pager } from '../components/Pager.js';
+import { Paged } from '../components/Pager.js';
 import { StatusShape } from '../components/Status.js';
 import { count } from '../components/compare/words.js';
 
@@ -83,28 +84,33 @@ export function FoldersPage() {
         <p className="tbl p-4 text-[13px] text-[var(--color-text-secondary)]">Reading the folders…</p>
       ) : rows.length === 0 ? (
         <p className="tbl p-4 text-[13px] text-[var(--color-text-secondary)]">
-          {affected ? 'No folder has a page with this issue.' : 'This audit has no pages to put in folders.'}{' '}
-          {affected && (
+          {answer.total > 0 ? 'The list ends before this place.' : affected ? 'No folder has a page with this issue.' : 'This audit has no pages to put in folders.'}{' '}
+          {answer.total > 0 ? (
+            <button type="button" className="underline underline-offset-[3px]" onClick={() => setParams({ from: null })}>
+              Go to its start
+            </button>
+          ) : affected && (
             <button type="button" className="underline underline-offset-[3px]" onClick={() => set({ affected: null })}>
               Show every folder
             </button>
           )}
         </p>
       ) : (
-        <FolderTable
-          auditId={id}
-          rows={rows}
-          sort={sort}
-          one={check !== null}
-          issue={check ? [check] : category ? withIssue(checks).filter((one) => one.categoryId === category).map(({ ruleId }) => ruleId) : []}
-          busy={read.loading}
-          onSort={(column) => set({ sort: nextFolderSort(column, sort) })}
-          onToggle={(row) => setToggled((old) => ({ ...old, [folderKey(row)]: !isOpen(row) }))}
-          onMore={readMore}
-          onPick={(ruleId) => set({ check: ruleId, sort: null })}
-        />
+        <Paged offset={offset} shown={answer.folders.length} total={answer.total} size={FOLDERS_PER_LIST} top={TABLE} onMove={(from) => setParams({ from: from ? String(from) : null })}>
+          <FolderTable
+            auditId={id}
+            rows={rows}
+            sort={sort}
+            one={check !== null}
+            issue={check ? [check] : category ? withIssue(checks).filter((one) => one.categoryId === category).map(({ ruleId }) => ruleId) : []}
+            busy={read.loading}
+            onSort={(column) => set({ sort: nextFolderSort(column, sort) })}
+            onToggle={(row) => setToggled((old) => ({ ...old, [folderKey(row)]: !isOpen(row) }))}
+            onMore={readMore}
+            onPick={(ruleId) => set({ check: ruleId, sort: null })}
+          />
+        </Paged>
       )}
-      {answer && <Pager offset={offset} shown={answer.folders.length} total={answer.total} size={FOLDERS_PER_LIST} top={TABLE} onMove={(from) => setParams({ from: from ? String(from) : null })} />}
     </AuditScreen>
   );
 }
@@ -309,7 +315,7 @@ function Folder({
               id={`folder-${key}`}
               className="toolbar-button -my-1.5 shrink-0"
               aria-expanded={open}
-              aria-label={`Folders in ${key}`}
+              aria-label={`Folders in ${readableUrl(key)}`}
               onClick={() => onToggle(row)}
             >
               <svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true" style={{ transform: open ? 'rotate(90deg)' : undefined, transition: 'transform 160ms cubic-bezier(0.23, 1, 0.32, 1)' }}>

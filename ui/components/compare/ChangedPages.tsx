@@ -12,9 +12,10 @@ import { getReads } from '../../lib/api-client.js';
 import { useAsync } from '../../lib/hooks.js';
 import { CHANGE_KINDS, ISSUE_CHANGES, isChangeKind, type ChangeKind, type IssueChange, type PageChange, type PageChangeQuery } from '../../../src/storage/audits-db/crawl-diff-model.js';
 import type { CrawlChanges } from '../../../electron/shared/ipc-types.js';
-import { Pager } from '../Pager.js';
+import { Paged } from '../Pager.js';
 import { SearchField } from '../SearchField.js';
 import { UrlWords } from '../UrlText.js';
+import { ReadProblem } from '../site-views/AuditScreen.js';
 import { ExportRows } from './ExportRows.js';
 import { FactValue, Section, count, metricValue, pagePlace } from './words.js';
 import { usePanel, usePanelList } from '../page-panel/usePanel.js';
@@ -117,7 +118,7 @@ export function ChangedPages({ changes, pageLimits }: { changes: CrawlChanges; /
             </button>
           ))}
         </div>
-        <SearchField value={search} onChange={(q) => set({ q })} placeholder="Filter by URL" label="Filter pages by URL" />
+        <SearchField value={search} onChange={(q) => set({ q })} placeholder="Find in URL" label="Find pages by URL" />
         {rule && (
           <button type="button" className="btn" onClick={() => set({ rule: null })} aria-label={`Stop filtering by ${ruleName}`}>
             <span className="text-[var(--color-text-muted)]">Issue</span>
@@ -162,37 +163,42 @@ export function ChangedPages({ changes, pageLimits }: { changes: CrawlChanges; /
       )}
 
       {listed.error ? (
-        <p role="alert" className="text-[13px]" style={{ color: 'var(--color-fail)' }}>
-          The pages could not be read: {listed.error}{' '}
-          <button type="button" className="underline underline-offset-[3px]" onClick={listed.reload}>
-            Try again
-          </button>
-        </p>
+        <ReadProblem action="Try again" onAction={listed.reload}>
+          The pages could not be read: {listed.error}
+        </ReadProblem>
       ) : rows.length === 0 ? (
-        <p className="text-[13px] text-[var(--color-text-muted)]">
-          {listed.loading ? 'Reading the pages…' : kinds.length > 0 || rule || search ? 'No page matches these filters.' : 'No page changed between these two audits.'}
+        <p className="tbl p-4 text-[13px] text-[var(--color-text-secondary)]">
+          {listed.loading ? 'Reading the pages…' : total > 0 ? 'The list ends before this place.' : kinds.length > 0 || rule || search ? 'No page matches these filters.' : 'No page changed between these two audits.'}
+          {!listed.loading && total > 0 && (
+            <>
+              {' '}
+              <button type="button" className="underline underline-offset-[3px]" onClick={() => set({ from: null })}>
+                Go to its start
+              </button>
+            </>
+          )}
         </p>
       ) : (
-        <div id="changed-pages-table" className="table-sticky" aria-busy={listed.loading}>
-          <table className="tbl text-[13px] min-w-[720px]">
-            <thead>
-              <tr>
-                <th scope="col" className="w-[36%]">Page</th>
-                <th scope="col">What changed</th>
-                <th scope="col" className="num">Appeared</th>
-                <th scope="col" className="num">Resolved</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((page) => (
-                <PageRow key={page.url} page={page} link={panel.to(page.url) as LinkProps} current={page.url === panel.address?.url} rule={rule ? { id: rule, name: ruleName } : undefined} />
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <Paged offset={offset} shown={rows.length} total={total} size={PER_PAGE} top={CHANGED_PAGES} onMove={(to) => set({ from: String(to) })}>
+          <div id="changed-pages-table" className="table-sticky" aria-busy={listed.loading}>
+            <table className="tbl text-[13px] min-w-[720px]">
+              <thead>
+                <tr>
+                  <th scope="col" className="w-[36%]">Page</th>
+                  <th scope="col">What changed</th>
+                  <th scope="col" className="num">Appeared</th>
+                  <th scope="col" className="num">Resolved</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((page) => (
+                  <PageRow key={page.url} page={page} link={panel.to(page.url) as LinkProps} current={page.url === panel.address?.url} rule={rule ? { id: rule, name: ruleName } : undefined} />
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Paged>
       )}
-
-      <Pager offset={offset} shown={rows.length} total={total} size={PER_PAGE} top={CHANGED_PAGES} onMove={(to) => set({ from: String(to) })} />
     </Section>
   );
 }

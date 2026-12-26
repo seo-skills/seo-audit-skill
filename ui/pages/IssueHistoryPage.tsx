@@ -19,7 +19,8 @@ import { CheckPicker } from '../components/site-views/CheckPicker.js';
 import { HistoryChart } from '../components/site-views/HistoryChart.js';
 import { SortHead } from '../components/site-views/SortHead.js';
 import { Sparkline } from '../components/site-views/Sparkline.js';
-import { Pager } from '../components/Pager.js';
+import { Paged } from '../components/Pager.js';
+import { NoPages, nothingAudited } from '../components/NothingAudited.js';
 import { SearchField } from '../components/SearchField.js';
 import { Segmented } from '../components/Segmented.js';
 import { count } from '../components/compare/words.js';
@@ -227,6 +228,7 @@ export function EveryCheck({ auditId, history, params, onChange }: { auditId: st
   const shown = lines.slice(from, from + PER_PAGE);
   const last = history.audits.at(-1)!;
   const since = history.audits.find((audit) => audit.auditId === last.since?.auditId);
+  const none = nothingAudited({ status: last.status, pagesAudited: last.pages });
   const press = (name: string) => {
     const first = name === 'name' ? 'name' : `-${name}`;
     onChange({ sort: sort === first ? (name === 'name' ? '-name' : name) : first, from: null });
@@ -239,11 +241,15 @@ export function EveryCheck({ auditId, history, params, onChange }: { auditId: st
   return (
     <>
       <p className="mb-2 text-[13px] text-[var(--color-text-secondary)]" aria-live="polite">
-        {history.audits.length === 1
+        {none
+          ? 'Checks are listed by what this audit found. A check chosen above has its history in the audits before.'
+          : history.audits.length === 1
           ? `${firstOf(history)} The next one gives its issues a history.`
           : `${count(lines.length)} ${lines.length === 1 ? 'check' : 'checks'} with an issue in the last ${history.audits.length} audits${last.partial ? '. This audit was interrupted, so its numbers are of a part of the site' : ''}.`}
       </p>
-      {lines.length === 0 ? (
+      {none ? (
+        <NoPages auditId={auditId} />
+      ) : lines.length === 0 ? (
         <p className="tbl p-4 text-[13px] text-[var(--color-text-secondary)]">
           No check matches.{' '}
           <button type="button" className="underline underline-offset-[3px]" onClick={() => onChange({ q: null, category: null })}>
@@ -251,53 +257,54 @@ export function EveryCheck({ auditId, history, params, onChange }: { auditId: st
           </button>
         </p>
       ) : (
-        <div className="table-sticky">
-          <table id={TABLE} className="tbl text-[13px] min-w-[820px] max-[919px]:min-w-[940px] scroll-mt-[calc(var(--header-height)+16px)]">
-            <thead>
-              <tr>
-                {head('name', 'Check')}
-                <th scope="col">Pages with it, by audit</th>
-                {head('before', since ? new Date(since.startedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : 'Before', 'Pages with it in the completed audit before this one')}
-                {head('now', 'This audit', 'Pages with it in this audit')}
-                {head('change', 'Difference', 'Pages more or fewer. Fewer is not the same as fixed.')}
-                {head('share', 'Share', 'Of the pages it measured in this audit')}
-                <th scope="col">Category</th>
-              </tr>
-            </thead>
-            <tbody>
-              {shown.map(({ rule, readings, now, before: held, change }) => (
-                <tr
-                  key={rule.ruleId}
-                  className="cursor-pointer hover:bg-[var(--color-bg-hover)]"
-                  onClick={(event) => {
-                    if ((event.target as HTMLElement).closest('a') || window.getSelection()?.toString()) return;
-                    navigate(historyHref(auditId, rule.ruleId));
-                  }}
-                >
-                  <td className="min-w-[220px]">
-                    <Link to={historyHref(auditId, rule.ruleId)} className="font-medium hover:underline underline-offset-[3px]">
-                      {rule.ruleName}
-                    </Link>
-                    <span className="block figure text-xs text-[var(--color-text-muted)]">
-                      {rule.ruleId}
-                      {rule.advisory && ' · advisory'}
-                    </span>
-                  </td>
-                  <td>
-                    <Sparkline readings={readings} width={150} height={24} />
-                  </td>
-                  <td className="num figure text-[var(--color-text-secondary)]">{held ? count(held.affected!) : '–'}</td>
-                  <td className="num figure" title={now.affected === null ? noReading(now) : undefined}>{now.affected === null ? '–' : count(now.affected)}</td>
-                  <td className={`num figure ${change ? '' : 'text-[var(--color-text-muted)]'}`}>{change === null ? '–' : signed(change)}</td>
-                  <td className="num figure">{now.share === null ? '–' : percent(now.share)}</td>
-                  <td className="label whitespace-nowrap">{CATEGORY_NAMES[rule.categoryId] ?? rule.categoryId}</td>
+        <Paged offset={from} shown={shown.length} total={lines.length} size={PER_PAGE} top={TABLE} onMove={(next) => onChange({ from: next ? String(next) : null })}>
+          <div className="table-sticky">
+            <table id={TABLE} className="tbl text-[13px] min-w-[820px] max-[919px]:min-w-[940px] scroll-mt-[calc(var(--header-height)+16px)]">
+              <thead>
+                <tr>
+                  {head('name', 'Check')}
+                  <th scope="col">Pages with it, by audit</th>
+                  {head('before', since ? new Date(since.startedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : 'Before', 'Pages with it in the completed audit before this one')}
+                  {head('now', 'This audit', 'Pages with it in this audit')}
+                  {head('change', 'Difference', 'Pages more or fewer. Fewer is not the same as fixed.')}
+                  {head('share', 'Share', 'Of the pages it measured in this audit')}
+                  <th scope="col">Category</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {shown.map(({ rule, readings, now, before: held, change }) => (
+                  <tr
+                    key={rule.ruleId}
+                    className="cursor-pointer hover:bg-[var(--color-bg-hover)]"
+                    onClick={(event) => {
+                      if ((event.target as HTMLElement).closest('a') || window.getSelection()?.toString()) return;
+                      navigate(historyHref(auditId, rule.ruleId));
+                    }}
+                  >
+                    <td className="min-w-[220px]">
+                      <Link to={historyHref(auditId, rule.ruleId)} className="font-medium hover:underline underline-offset-[3px]">
+                        {rule.ruleName}
+                      </Link>
+                      <span className="block figure text-xs text-[var(--color-text-muted)]">
+                        {rule.ruleId}
+                        {rule.advisory && ' · advisory'}
+                      </span>
+                    </td>
+                    <td>
+                      <Sparkline readings={readings} width={150} height={24} />
+                    </td>
+                    <td className="num figure text-[var(--color-text-secondary)]">{held ? count(held.affected!) : '–'}</td>
+                    <td className="num figure" title={now.affected === null ? noReading(now) : undefined}>{now.affected === null ? '–' : count(now.affected)}</td>
+                    <td className={`num figure ${change ? '' : 'text-[var(--color-text-muted)]'}`}>{change === null ? '–' : signed(change)}</td>
+                    <td className="num figure">{now.share === null ? '–' : percent(now.share)}</td>
+                    <td className="label whitespace-nowrap">{CATEGORY_NAMES[rule.categoryId] ?? rule.categoryId}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Paged>
       )}
-      <Pager offset={from} shown={shown.length} total={lines.length} size={PER_PAGE} top={TABLE} onMove={(next) => onChange({ from: next ? String(next) : null })} />
       <HistoryNotes history={history} />
     </>
   );

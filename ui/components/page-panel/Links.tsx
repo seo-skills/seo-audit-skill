@@ -7,7 +7,7 @@ import { usePageRead } from '../../lib/usePageRead.js';
 import { LINK_CHECKS, LINK_PLACEMENTS, LINK_RELS, LINK_SCOPES, LINK_TYPES, checkLinkQuery, type LinkCounts, type LinkQuery, type LinkRow } from '../../../src/storage/audits-db/links-model.js';
 import type { AuditLinksDto, PageDetailDto } from '../../../electron/shared/ipc-types.js';
 import { ExportCsv } from '../ExportCsv.js';
-import { Pager } from '../Pager.js';
+import { Paged } from '../Pager.js';
 import { SearchField } from '../SearchField.js';
 import { Segmented } from '../Segmented.js';
 import { Caret } from '../Caret.js';
@@ -129,7 +129,6 @@ export function LinksView({ data, query, panel, page, busy = false, auditId }: {
       </th>
     );
   };
-  const pager = <Pager offset={query.offset} shown={rows.length} total={total} size={PER_PAGE} top={TABLE} onMove={(to) => set({ from: to > 0 ? String(to) : null })} />;
 
   return (
     <>
@@ -196,8 +195,7 @@ export function LinksView({ data, query, panel, page, busy = false, auditId }: {
           </p>
         )
       ) : (
-        <>
-          {total > PER_PAGE && <div className="-mt-1 mb-3">{pager}</div>}
+        <Paged offset={query.offset} shown={rows.length} total={total} size={PER_PAGE} top={TABLE} onMove={(to) => set({ from: to > 0 ? String(to) : null })}>
           <UrlList id={TABLE} className="table-sticky links-box" aria-busy={busy} urls={rows.map(({ source, target }) => (out ? target : source).url)} withHost={hostOf(url)}>
             <table className="tbl tbl-links text-[13px]">
               <thead>
@@ -217,8 +215,7 @@ export function LinksView({ data, query, panel, page, busy = false, auditId }: {
               </tbody>
             </table>
           </UrlList>
-          {pager}
-        </>
+        </Paged>
       )}
     </>
   );

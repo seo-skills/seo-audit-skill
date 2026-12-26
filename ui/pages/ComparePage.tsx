@@ -126,104 +126,110 @@ export function ComparisonView({
           </p>
         )}
 
-        <ScoringModelNote comparison={comparison.data} />
+        {!empty && (
+          <>
+            <ScoringModelNote comparison={comparison.data} />
 
-        {/* A model change names the engines too, so this note would repeat it */}
-        {engineChanged && !scoringModelChanged && (
-          <div role="note" className="mt-4 text-[13px]">
-            <Status status="warn" word="Different engine versions" />
-            <p className="mt-1 text-[var(--color-text-secondary)] max-w-[70ch]">
-              These audits ran on different engine versions ({previous.engineVersion} → {current.engineVersion}). Some of what changed may
-              be rule updates rather than the site.
-            </p>
-          </div>
-        )}
-
-        {runDifferences.length > 0 && (
-          <div role="note" className="mt-4 text-[13px]">
-            {runDifferences.some((difference) => difference.material) ? (
-              <Status status="warn" word="Not measured the same way" />
-            ) : (
-              <span className="text-[var(--color-text-secondary)]">These audits covered different amounts of the site</span>
+            {/* A model change names the engines too, so this note would repeat it */}
+            {engineChanged && !scoringModelChanged && (
+              <div role="note" className="mt-4 text-[13px]">
+                <Status status="warn" word="Different engine versions" />
+                <p className="mt-1 text-[var(--color-text-secondary)] max-w-[70ch]">
+                  These audits ran on different engine versions ({previous.engineVersion} → {current.engineVersion}). Some of what changed may
+                  be rule updates rather than the site.
+                </p>
+              </div>
             )}
-            <ul className="mt-1 text-[var(--color-text-secondary)]">
-              {runDifferences.map((difference) => (
-                <li key={difference.option}>
-                  {difference.option}: <span className="figure">{settingValue(difference.previous)} → {settingValue(difference.current)}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
 
-        {notices.length > 0 && (
-          <div role="note" className="mt-4 text-[13px] text-[var(--color-text-secondary)] max-w-[80ch]">
-            <ul className="space-y-1">
-              {notices.map((notice) => (
-                <li key={notice.message}>
-                  {notice.material && <Status status="warn" word="Not like for like" />} {notice.message}
-                </li>
-              ))}
-            </ul>
-          </div>
+            {runDifferences.length > 0 && (
+              <div role="note" className="mt-4 text-[13px]">
+                {runDifferences.some((difference) => difference.material) ? (
+                  <Status status="warn" word="Not measured the same way" />
+                ) : (
+                  <span className="text-[var(--color-text-secondary)]">These audits covered different amounts of the site</span>
+                )}
+                <ul className="mt-1 text-[var(--color-text-secondary)]">
+                  {runDifferences.map((difference) => (
+                    <li key={difference.option}>
+                      {difference.option}: <span className="figure">{settingValue(difference.previous)} → {settingValue(difference.current)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {notices.length > 0 && (
+              <div role="note" className="mt-4 text-[13px] text-[var(--color-text-secondary)] max-w-[80ch]">
+                <ul className="space-y-1">
+                  {notices.map((notice) => (
+                    <li key={notice.message}>
+                      {notice.material && <Status status="warn" word="Not like for like" />} {notice.message}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </>
         )}
       </header>
 
       {/* What got worse first, then the pages it is on */}
-      <PageChanges
-        auditId={current.auditId}
-        previousAuditId={previous.auditId}
-        pageLimits={runDifferences.find(({ option }) => option === 'page limit')}
-      >
-        <Section title="Checks that changed" note="Each check by its worst result on the site. A check that still fails somewhere is not listed, however many pages moved: those are counted above.">
-          <div className="space-y-6">
-            <RuleChangeList title="Regressed" tone="fail" changes={rules.regressed} />
-            <RuleChangeList title="Improved" tone="pass" changes={fixed} earlier />
-            <RuleChangeList
-              title="Not seen this time, not fixed"
-              tone="muted"
-              changes={unseen}
-              earlier
-              note="The pages that had these are gone, were not crawled or were not measured this time."
-            />
-            <RuleChangeList title="New in this audit" tone="muted" changes={rules.added} />
-            <RuleChangeList title="No longer measured" tone="muted" changes={rules.removed} note="Neither fixed nor worse." />
-            {rules.regressed.length === 0 && rules.improved.length === 0 && rules.added.length === 0 && rules.removed.length === 0 && (
-              <p className="text-[13px] text-[var(--color-text-muted)]">No rule changed status between these two audits.</p>
-            )}
-          </div>
-        </Section>
-
-        {moved.length > 0 && (
-          <Section title="Categories that moved">
-            <table className="tbl text-[13px] max-w-[640px]" aria-label="Categories that moved">
-              <thead>
-                <tr>
-                  <th scope="col">Category</th>
-                  <th scope="col" className="num">Before</th>
-                  <th scope="col" className="num">After</th>
-                  <th scope="col" className="num">Change</th>
-                </tr>
-              </thead>
-              <tbody>
-                {moved
-                  .slice()
-                  .sort((a, b) => a.delta - b.delta)
-                  .map((delta) => (
-                    <tr key={delta.categoryId}>
-                      <td>{delta.categoryName}</td>
-                      <td className="num figure">{delta.previousScore}</td>
-                      <td className="num figure">{delta.currentScore}</td>
-                      <td className="num figure">
-                        <Delta value={delta.delta} muted={scoringModelChanged || !comparable} />
-                      </td>
-                    </tr>
-                  ))}
-              </tbody>
-            </table>
+      {!empty && (
+        <PageChanges
+          auditId={current.auditId}
+          previousAuditId={previous.auditId}
+          pageLimits={runDifferences.find(({ option }) => option === 'page limit')}
+        >
+          <Section title="Checks that changed" note="Each check by its worst result on the site. A check that still fails somewhere is not listed, however many pages moved: those are counted above.">
+            <div className="space-y-6">
+              <RuleChangeList title="Regressed" tone="fail" changes={rules.regressed} />
+              <RuleChangeList title="Improved" tone="pass" changes={fixed} earlier />
+              <RuleChangeList
+                title="Not seen this time, not fixed"
+                tone="muted"
+                changes={unseen}
+                earlier
+                note="The pages that had these are gone, were not crawled or were not measured this time."
+              />
+              <RuleChangeList title="New in this audit" tone="muted" changes={rules.added} />
+              <RuleChangeList title="No longer measured" tone="muted" changes={rules.removed} note="Neither fixed nor worse." />
+              {rules.regressed.length === 0 && rules.improved.length === 0 && rules.added.length === 0 && rules.removed.length === 0 && (
+                <p className="text-[13px] text-[var(--color-text-muted)]">No rule changed status between these two audits.</p>
+              )}
+            </div>
           </Section>
-        )}
-      </PageChanges>
+
+          {moved.length > 0 && (
+            <Section title="Categories that moved">
+              <table className="tbl text-[13px] max-w-[640px]" aria-label="Categories that moved">
+                <thead>
+                  <tr>
+                    <th scope="col">Category</th>
+                    <th scope="col" className="num">Before</th>
+                    <th scope="col" className="num">After</th>
+                    <th scope="col" className="num">Change</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {moved
+                    .slice()
+                    .sort((a, b) => a.delta - b.delta)
+                    .map((delta) => (
+                      <tr key={delta.categoryId}>
+                        <td>{delta.categoryName}</td>
+                        <td className="num figure">{delta.previousScore}</td>
+                        <td className="num figure">{delta.currentScore}</td>
+                        <td className="num figure">
+                          <Delta value={delta.delta} muted={scoringModelChanged || !comparable} />
+                        </td>
+                      </tr>
+                    ))}
+                </tbody>
+              </table>
+            </Section>
+          )}
+        </PageChanges>
+      )}
     </div>
   );
 }

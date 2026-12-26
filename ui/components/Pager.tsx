@@ -1,20 +1,14 @@
 /**
- * Moves through a long table a page at a time. Its buttons are under the last
- * row, so a move brings the table's first row back into view.
+ * Moves through a long table a page at a time. Its buttons are above the table
+ * and under the last row, so a move brings the table's first row back into view.
  */
 
+import type { ReactNode } from 'react';
 import { jumpTo } from '../lib/navigation.js';
 
 const n = (value: number) => value.toLocaleString('en-US');
 
-export function Pager({
-  offset,
-  shown,
-  total,
-  size,
-  top,
-  onMove,
-}: {
+interface PagerProps {
   offset: number;
   /** Rows on this page */
   shown: number;
@@ -23,7 +17,24 @@ export function Pager({
   /** The id of the element a move goes back to */
   top: string;
   onMove: (offset: number) => void;
-}) {
+}
+
+/** A table with its pager on both ends */
+export function Paged({ children, ...pager }: PagerProps & { children: ReactNode }) {
+  return (
+    <>
+      {pager.shown > 0 && pager.total > pager.size && (
+        <div className="-mt-3 mb-3">
+          <Pager {...pager} />
+        </div>
+      )}
+      {children}
+      <Pager {...pager} />
+    </>
+  );
+}
+
+export function Pager({ offset, shown, total, size, top, onMove }: PagerProps) {
   if (total <= size) return null;
   const move = (to: number) => {
     onMove(to);

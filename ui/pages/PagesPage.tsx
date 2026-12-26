@@ -5,6 +5,7 @@
  */
 
 import { AuditBar } from '../components/site-views/AuditNav.js';
+import { Notice, ReadProblem, ScreenHead } from '../components/site-views/AuditScreen.js';
 import { useParams } from 'react-router-dom';
 import { getReads } from '../lib/api-client.js';
 import { useAsync } from '../lib/hooks.js';
@@ -12,8 +13,9 @@ import { useAddress } from '../lib/useAddress.js';
 import { formatDate } from '../lib/format.js';
 import { PER_PAGE, filterWords, pageListState } from '../lib/page-list.js';
 import { PAGE_VIEWS } from '../../src/storage/audits-db/page-explorer-model.js';
+import { NoPages, nothingAudited } from '../components/NothingAudited.js';
 import { PageError, readFailure } from '../components/PageError.js';
-import { Pager } from '../components/Pager.js';
+import { Paged } from '../components/Pager.js';
 import { PanelHost } from '../components/page-panel/PagePanel.js';
 import { usePanel, usePanelList } from '../components/page-panel/usePanel.js';
 import { SearchField } from '../components/SearchField.js';
@@ -54,17 +56,16 @@ function PagesScreen({ auditId, overview }: { auditId: string; overview: PagesOv
   if (!overview) {
     return <p className="max-w-[var(--content-max-width)] mx-auto p-6 text-sm text-[var(--color-text-muted)]">Reading the pages…</p>;
   }
-  const { audit, stored, notice, total } = overview;
+  const { audit, stored, notice } = overview;
   return (
     <div className="px-4 md:px-6 pb-10">
       <AuditBar auditId={auditId} domain={audit.domain} current="pages" crawl={audit.pagesAudited !== 1} />
-      <h1 data-title={`Pages · ${audit.domain}`} className="pt-1 text-xl leading-7 font-semibold">Pages</h1>
-      <p className="mt-1 figure text-xs text-[var(--color-text-muted)] [overflow-wrap:anywhere]">
-        {audit.domain} · {formatDate(audit.startedAt)}
-        {stored && ` · ${count(total)} ${total === 1 ? 'URL' : 'URLs'}`}
-      </p>
-      {notice && <p className="mt-4 text-[13px] text-[var(--color-text-secondary)] max-w-[80ch]">{notice}</p>}
-      {stored && <PageList auditId={auditId} overview={overview} />}
+      {stored ? (
+        <PageList auditId={auditId} overview={overview} />
+      ) : (
+        <ScreenHead title="Pages" domain={audit.domain} facts={formatDate(audit.startedAt)} />
+      )}
+      {!stored && (nothingAudited(audit) ? <NoPages auditId={auditId} /> : notice && <Notice>{notice}</Notice>)}
     </div>
   );
 }
@@ -97,11 +98,16 @@ function PageList({ auditId, overview }: { auditId: string; overview: PagesOverv
   );
   const narrowed = view.id !== 'all' || query.filters.length > 0 || Boolean(query.search);
 
-  const pager = <Pager offset={query.offset} shown={rows.length} total={total} size={PER_PAGE} top={LIST} onMove={(to) => setParams({ from: to > 0 ? String(to) : null })} />;
-
   return (
     <>
-      <div id={LIST} className="flex flex-wrap gap-1.5 mt-5 mb-4" role="group" aria-label="Views">
+      <ScreenHead
+        title="Pages"
+        domain={overview.audit.domain}
+        facts={`${formatDate(overview.audit.startedAt)} · ${count(overview.total)} ${overview.total === 1 ? 'URL' : 'URLs'}`}
+        action={<ExportCsv label="Export CSV of these pages" disabled={Boolean(problem) || total === 0} save={(delimiter) => getReads().exportPages(auditId, whole, delimiter)} />}
+      />
+      {overview.notice && <Notice>{overview.notice}</Notice>}
+      <div id={LIST} className="flex flex-wrap gap-1.5 mb-4" role="group" aria-label="Views">
         {/* A view that holds every page, or none, narrows nothing */}
         {PAGE_VIEWS.filter(({ id }) => id === view.id || id === 'all' || ((counts.get(id) ?? 0) > 0 && counts.get(id) !== overview.total)).map((one) => {
           const on = one.id === view.id && (one.id !== 'all' || !narrowed);
@@ -143,9 +149,6 @@ function PageList({ auditId, overview }: { auditId: string; overview: PagesOverv
         )}
         <FilterBuilder rules={overview.rules} fields={fields} onAdd={(filter) => set({ f: [...query.filters.filter((one) => one !== filter), filter] })} />
         <ColumnChooser columns={query.columns} fields={fields} isDefault={ownColumns} onChange={(columns) => setParams({ cols: columns?.join(',') })} />
-        <div className="md:ml-auto">
-          <ExportCsv label="Export CSV of these pages" disabled={Boolean(problem) || total === 0} save={(delimiter) => getReads().exportPages(auditId, whole, delimiter)} />
-        </div>
       </div>
 
       {query.filters.length > 0 && (
@@ -173,12 +176,9 @@ function PageList({ auditId, overview }: { auditId: string; overview: PagesOverv
       </p>
 
       {problem || listed.error ? (
-        <p role="alert" className="text-[13px]" style={{ color: 'var(--color-fail)' }}>
-          {problem ?? `The pages could not be read: ${listed.error}`}{' '}
-          <button type="button" className="underline underline-offset-[3px]" onClick={problem ? () => set({ f: null, view: null, sort: null }) : listed.reload}>
-            {problem ? 'Clear filters' : 'Try again'}
-          </button>
-        </p>
+        <ReadProblem action={problem ? 'Clear filters' : 'Try again'} onAction={problem ? () => set({ f: null, view: null, sort: null }) : listed.reload}>
+          {problem ?? `The pages could not be read: ${listed.error}`}
+        </ReadProblem>
       ) : rows.length === 0 ? (
         <p className="tbl p-4 text-[13px] text-[var(--color-text-secondary)]">
           {listed.loading ? (
@@ -195,11 +195,9 @@ function PageList({ auditId, overview }: { auditId: string; overview: PagesOverv
           )}
         </p>
       ) : (
-        <>
-          {total > PER_PAGE && <div className="-mt-3 mb-3">{pager}</div>}
+        <Paged offset={query.offset} shown={rows.length} total={total} size={PER_PAGE} top={LIST} onMove={(to) => setParams({ from: to > 0 ? String(to) : null })}>
           <PageTable columns={listed.data!.columns} rows={rows} sort={sort} onSort={(next) => set({ sort: next })} busy={listed.loading} panel={panel} withHost={overview.hosts.length > 1} />
-          {pager}
-        </>
+        </Paged>
       )}
     </>
   );

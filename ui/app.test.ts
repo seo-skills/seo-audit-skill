@@ -338,7 +338,19 @@ describe('an audit without a page', () => {
     await open(`/compare/${empty}/${second}`);
     await until(() => text('#screen')?.includes('ended before its first page'));
     expect($('[aria-label="no score"]')).not.toBeNull();
-    expect(text('#screen')).not.toMatch(/▼ ?\d/);
+    // Every check would be "changed" against nothing
+    expect(text('#screen')).not.toMatch(/▼ ?\d|not crawled|Checks that changed|Pages that changed/);
+    expect(document.querySelector('#screen table')).toBeNull();
+  });
+
+  it('is said the same way by every view of it', async () => {
+    for (const path of ['pages', 'folders', 'duplicates', 'history']) {
+      await open(`/audits/${empty}/${path}`);
+      await until(() => text('#screen')?.includes('No pages were audited'));
+      await settle();
+      expect(text('#screen')).not.toMatch(/kept only|read one page|No check matches|Export CSV/);
+      expect(control('How it ended')!.getAttribute('href')).toBe(`/audits/${empty}`);
+    }
   });
 });
 
@@ -384,6 +396,19 @@ it('every screen of an audit has the same bar: the way to its site, and its view
   expect(bar.querySelector('[aria-current]')).toBeNull();
   expect(text('#screen')).toContain('← shop.test history');
 });
+
+it('a list longer than a screenful can be paged from both of its ends, and exported from its heading', async () => {
+  await open(list());
+  const next = await until(() => [...document.querySelectorAll<HTMLButtonElement>('#screen button')].filter((one) => one.textContent === 'Next').at(1) && [...document.querySelectorAll<HTMLButtonElement>('#screen button')].filter((one) => one.textContent === 'Next'));
+  const table = $('.tbl-pages')!;
+  const isAfter = (one: Element) => Boolean(table.compareDocumentPosition(one) & Node.DOCUMENT_POSITION_FOLLOWING);
+  expect((next as HTMLButtonElement[]).map(isAfter)).toEqual([false, true]);
+  expect($('#screen header')!.textContent).toContain('Export CSV');
+  // An address past the end has a way back
+  await open(list('?from=900'));
+  await click(await until(() => control('Go to its start')));
+  await until(() => row(SITE));
+}, 15_000);
 
 it('a queue narrowed to fewer fixes is spoken of as that', async () => {
   await open(`/audits/${second}?find=h1`);

@@ -8,13 +8,14 @@
 import { useParams } from 'react-router-dom';
 import { getReads } from '../lib/api-client.js';
 import { useAsync } from '../lib/hooks.js';
+import { readableUrl } from '../lib/url-display.js';
 import { useAddress } from '../lib/useAddress.js';
 import { GROUPS_PER_PAGE, STATE_WORDS, duplicatesAddress, kindCounts, reportedNotes, stateCounts } from '../lib/duplicates.js';
 import type { AuditDuplicatesDto } from '../../electron/shared/ipc-types.js';
 import { AuditScreen, Notice, ReadProblem, useAuditHead } from '../components/site-views/AuditScreen.js';
 import { GroupTable } from '../components/site-views/GroupTable.js';
 import { ExportCsv } from '../components/ExportCsv.js';
-import { Pager } from '../components/Pager.js';
+import { Paged } from '../components/Pager.js';
 import { SearchField } from '../components/SearchField.js';
 import { count } from '../components/compare/words.js';
 
@@ -112,8 +113,8 @@ export function Groups({ answer, busy = false }: { answer: AuditDuplicatesDto; b
       </div>
       {url && (
         <div className="mb-3">
-          <button type="button" className="btn max-w-full" aria-label={`Remove the filter: groups with ${url}`} onClick={() => set({ url: null })}>
-            <span className="truncate leading-normal">With {url}</span>
+          <button type="button" className="btn max-w-full" aria-label={`Remove the filter: groups with ${readableUrl(url)}`} title={url} onClick={() => set({ url: null })}>
+            <span className="truncate leading-normal">With {readableUrl(url)}</span>
             <span aria-hidden="true">×</span>
           </button>
         </div>
@@ -141,9 +142,10 @@ export function Groups({ answer, busy = false }: { answer: AuditDuplicatesDto; b
           </p>
         )
       ) : (
-        <GroupTable auditId={answer.auditId} groups={answer.groups} open={open} onOpen={(next) => setParams({ open: next })} busy={busy} />
+        <Paged offset={offset} shown={answer.groups.length} total={answer.total} size={GROUPS_PER_PAGE} top="groups" onMove={(from) => set({ from: from ? String(from) : null })}>
+          <GroupTable auditId={answer.auditId} groups={answer.groups} open={open} onOpen={(next) => setParams({ open: next })} busy={busy} />
+        </Paged>
       )}
-      <Pager offset={offset} shown={answer.groups.length} total={answer.total} size={GROUPS_PER_PAGE} top="groups" onMove={(from) => set({ from: from ? String(from) : null })} />
       {counted && notes.length > 0 && (
         <details className="mt-3 text-[13px] text-[var(--color-text-muted)] max-w-[80ch]" open={notes.length === 1}>
           <summary className="cursor-pointer w-fit">Why {notes.length > 1 ? 'these checks count' : 'this check counts'} more pages than the groups have</summary>

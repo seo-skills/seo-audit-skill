@@ -3,7 +3,7 @@
  * and under the last row, so a move brings the table's first row back into view.
  */
 
-import type { FocusEvent, FormEvent, ReactNode } from 'react';
+import { useEffect, useRef, type FocusEvent, type FormEvent, type ReactNode } from 'react';
 import { jumpTo } from '../lib/navigation.js';
 
 const n = (value: number) => value.toLocaleString('en-US');
@@ -34,8 +34,37 @@ export function Paged({ children, ...pager }: PagerProps & { children: ReactNode
   );
 }
 
+/** What a press does something with. A table row that opens something has the hand and no role. */
+const CONTROLS = 'a[href], button:not(:disabled), input, select, textarea, summary, label, [role="button"], [role="slider"], [role^="menuitem"], .cursor-pointer';
+
 export function Pager({ offset, shown, total, size, top, onMove }: PagerProps) {
-  if (total <= size) return null;
+  const form = useRef<HTMLFormElement>(null);
+  /** The control the mouse or finger is down on: it is why the field is left, whatever gets the focus */
+  const pressed = useRef(false);
+  /** The field got the focus, and nothing was done in it yet */
+  const entered = useRef(false);
+  const several = total > size;
+  useEffect(() => {
+    if (!several) return;
+    const field = () => form.current?.elements.namedItem('page') as HTMLInputElement | null | undefined;
+    const elsewhere = ({ target }: Event) => target instanceof Element && target.closest(CONTROLS) !== null && !form.current?.contains(target);
+    const down = (event: Event) => void (pressed.current = elsewhere(event));
+    const up = () => void (pressed.current = false);
+    // A phone, or a screen reader, can press without the field being left: what the press moves would then leave it
+    const click = (event: Event) => {
+      const left = field();
+      if (left && elsewhere(event)) left.value = left.defaultValue;
+    };
+    document.addEventListener('mousedown', down, true);
+    document.addEventListener('mouseup', up, true);
+    document.addEventListener('click', click, true);
+    return () => {
+      document.removeEventListener('mousedown', down, true);
+      document.removeEventListener('mouseup', up, true);
+      document.removeEventListener('click', click, true);
+    };
+  }, [several]);
+  if (!several) return null;
   const move = (to: number) => {
     onMove(to);
     jumpTo(top, { smooth: false });
@@ -55,11 +84,13 @@ export function Pager({ offset, shown, total, size, top, onMove }: PagerProps) {
   /**
    * A number left in the field is gone to, as with Enter: a phone's number keys have only "Done", which leaves it.
    * Where another control was pressed, that press is what was wanted, and the field says the page there is again.
+   * What gets the focus does not tell: a row or a label takes none, Safari gives a button none, and a press on
+   * nothing can give it to the panel around.
    */
-  const leave = ({ currentTarget: field, relatedTarget }: FocusEvent<HTMLInputElement>) => {
+  const leave = ({ currentTarget: field }: FocusEvent<HTMLInputElement>) => {
     // Another window came to the front: the reader is still in the field
     if (document.activeElement === field) return;
-    if (relatedTarget) field.value = String(page);
+    if (pressed.current) field.value = String(page);
     else go(field);
   };
   return (
@@ -70,7 +101,7 @@ export function Pager({ offset, shown, total, size, top, onMove }: PagerProps) {
       </span>
       {/* Of two pages, the buttons say it all */}
       {pages > 2 && (
-        <form onSubmit={submit} noValidate className="pager-go">
+        <form ref={form} onSubmit={submit} noValidate className="pager-go">
           <label className="pager-go">
             <span className="pager-word">Page</span>
             <input
@@ -84,8 +115,19 @@ export function Pager({ offset, shown, total, size, top, onMove }: PagerProps) {
               aria-label={`Page, of ${n(pages)}`}
               title="Type a page and press Enter"
               defaultValue={page}
-              onFocus={(event) => event.currentTarget.select()}
-              onKeyDown={(event) => event.key === 'Tab' && go(event.currentTarget)}
+              onFocus={(event) => {
+                entered.current = true;
+                event.currentTarget.select();
+              }}
+              // Safari drops the selection at the end of the press that gave the focus: a 5 typed over "1" was page 15
+              onMouseUp={(event) => {
+                if (entered.current) event.preventDefault();
+                entered.current = false;
+              }}
+              onKeyDown={(event) => {
+                entered.current = false;
+                if (event.key === 'Tab') go(event.currentTarget);
+              }}
               onBlur={leave}
             />
           </label>

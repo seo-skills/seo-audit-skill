@@ -60,6 +60,10 @@ export function useApp(database: () => AuditsDatabase): void {
       Object.defineProperty(window, 'scrollY', { value: top, configurable: true });
       window.dispatchEvent(new Event('scroll'));
     }) as never;
+    // On the window itself Chrome calls the listeners of `popstate` in the order they were added, capture or not; jsdom
+    // calls the capturing ones first, which hid that a place was measured on the screen after the one that was left
+    const listen = window.addEventListener.bind(window);
+    window.addEventListener = ((kind: string, listener: EventListener, options?: AddEventListenerOptions | boolean) => listen(kind, listener, kind === 'popstate' ? undefined : options)) as never;
     Element.prototype.scrollIntoView = () => {};
     Element.prototype.scrollTo = () => {};
     Object.defineProperty(Element.prototype, 'scrollHeight', { get: () => page.height, configurable: true });
@@ -144,11 +148,24 @@ export const text = (selector: string) => $(selector)?.textContent?.replace(/\s+
 export const control = (name: string, within: ParentNode = document) =>
   [...within.querySelectorAll<HTMLElement>('a, button, [role^=menuitem]')].find((one) => one.getAttribute('aria-label') === name || one.textContent?.replace(/\s+/g, ' ').trim() === name);
 
-export const click = (target: HTMLElement) =>
+const mouse = (kind: string, on: Element) => on.dispatchEvent(new MouseEvent(kind, { bubbles: true, cancelable: true }));
+/** What a browser does for a press, in its order. Safari gives a button or a link no focus, but what had it loses it. */
+export const click = (target: HTMLElement, { safari = false } = {}) =>
   act(async () => {
-    // A browser focuses what is pressed
-    target.focus();
+    if (mouse('mousedown', target)) {
+      const takes = target.closest<HTMLElement>(safari ? 'input, select, textarea, [tabindex]' : 'a[href], button:not(:disabled), input, select, textarea, summary, [tabindex]');
+      if (takes) takes.focus();
+      else (document.activeElement as HTMLElement | null)?.blur();
+    }
+    mouse('mouseup', target);
     target.click();
+  });
+/** Takes an option of a menu, as a person does */
+export const choose = (field: HTMLSelectElement, value: string) =>
+  act(async () => {
+    if (![...field.options].some((one) => one.value === value)) throw new Error(`No option ${value} in ${[...field.options].map((one) => one.value).join(', ')}`);
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(field, value);
+    field.dispatchEvent(new Event('change', { bubbles: true }));
   });
 export const press = (key: string, on: Element = document.activeElement ?? document.body) => act(async () => void on.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })));
 export const back = async () => {

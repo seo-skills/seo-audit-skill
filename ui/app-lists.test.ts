@@ -3,6 +3,7 @@
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { act } from 'react';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PageLink } from '../src/site/page-links.js';
 import type { PageRecord } from '../src/site/page-record.js';
@@ -178,7 +179,6 @@ describe('the page panel', () => {
     await open(at(TARGET, '&section=links-in&l.from=100'));
     await until(() => said()?.includes('101–200 of'));
     const kind = $<HTMLSelectElement>('select[aria-label="Kind of link"]')!;
-    const { act } = await import('react');
     await act(async () => {
       kind.value = 'canonical';
       kind.dispatchEvent(new Event('change', { bubbles: true }));
@@ -298,7 +298,6 @@ describe('the page list', () => {
     const field = () => $<HTMLInputElement>('#screen input[name=page]');
     expect((await until(field)).getAttribute('aria-label')).toBe('Page, of 3');
     const go = async (value: string) => {
-      const { act } = await import('react');
       await act(async () => enter(field()!, value));
       await settle();
     };
@@ -319,35 +318,105 @@ describe('the page list', () => {
     expect([here().has('from'), field()!.value]).toEqual([false, '1']);
   });
 
-  it('goes to a number that is typed and left, and forgets one when something else is pressed', async () => {
-    await open(`/audits/${id}/pages`);
+  describe('a number typed in the field for the page', () => {
     const field = () => $<HTMLInputElement>('#screen input[name=page]')!;
-    const { act } = await import('react');
     const write = async (value: string) => {
       await act(async () => field().focus());
       field().value = value;
     };
-    await until(field);
-    await write('2');
-    await press('Tab');
-    await until(() => text('#screen')!.includes('101–200 of 251'));
-    expect(field().value).toBe('2');
-    // "Done" on a phone's number keys, or a press beside the field
-    await write('3');
-    await act(async () => field().blur());
-    await until(() => text('#screen')!.includes('201–251 of 251'));
-    expect(field().value).toBe('3');
-    await write('x');
-    await act(async () => field().blur());
-    expect([here().get('from'), field().value]).toEqual(['200', '3']);
-    // Previous is a page before this one, whatever was typed
-    await write('1');
-    await click(control('Previous')!);
-    await until(() => text('#screen')!.includes('101–200 of 251'));
-    expect(field().value).toBe('2');
-    await write('3');
-    await act(async () => control('Report')!.focus());
-    expect([here().get('from'), field().value]).toEqual(['100', '2']);
+    const start = async () => {
+      await open(`/audits/${id}/pages?from=100`);
+      await until(() => text('#screen')!.includes('101–200 of 251'));
+    };
+
+    it.each<[string, () => unknown]>([
+      ['Enter', () => act(async () => field().form!.requestSubmit())],
+      ['Tab', () => press('Tab')],
+      ['"Done" on the keys of a phone', () => act(async () => field().blur())],
+      ['a press on nothing', () => click($('#screen')!)],
+      ['a press on words', () => click($('#screen .pager-range')!)],
+    ])('is gone to on %s', async (_what, leave) => {
+      await start();
+      await write('3');
+      await leave();
+      await until(() => text('#screen')!.includes('201–251 of 251'));
+      expect([here().get('from'), field().value]).toEqual(['200', '3']);
+    });
+
+    it('stays the page it was when it is no number', async () => {
+      await start();
+      await write('x');
+      await act(async () => field().blur());
+      expect([here().get('from'), field().value]).toEqual(['100', '2']);
+    });
+
+    // Where the press is what was wanted: the list is moved by it or not at all, and never by the number too
+    it.each<[string, () => HTMLElement | undefined | null, () => unknown]>([
+      ['a row', () => $('.tbl-pages tbody tr:nth-child(4) .cursor-pointer, .tbl-pages tbody tr.cursor-pointer:nth-child(4)'), () => $('.page-panel')],
+      ['a label', () => $('label[title^="Each address"]'), () => $('.urls-whole')],
+      ['a checkbox', () => $('label[title^="Each address"] input'), () => $('.urls-whole')],
+      ['a link', () => $(`#screen a[data-page], #screen [data-page]`), () => $('.page-panel')],
+      ['a button', () => [...document.querySelectorAll<HTMLElement>('#screen button')].find((one) => /^Columns/.test(one.textContent!)), () => $('[aria-expanded=true]')],
+    ])('is let go of by a press on %s, in Chrome and in Safari', async (_what, target, done) => {
+      for (const safari of [false, true]) {
+        await start();
+        await write('3');
+        await click((await until(target)) as HTMLElement, { safari });
+        await until(done);
+        await settle();
+        expect([text('#screen')!.includes('101–200 of 251'), here().get('from'), field().value]).toEqual([true, '100', '2']);
+        close();
+        localStorage.clear();
+      }
+    });
+
+    it('is let go of by Next and Previous, which count from the page on the screen', async () => {
+      for (const safari of [false, true]) {
+        await start();
+        await write('3');
+        await click(control('Previous')!, { safari });
+        await until(() => text('#screen')!.includes('1–100 of 251'));
+        expect([here().has('from'), field().value]).toEqual([false, '1']);
+        await write('3');
+        await click(control('Next')!, { safari });
+        await until(() => text('#screen')!.includes('101–200 of 251'));
+        expect(field().value).toBe('2');
+      }
+    });
+
+    it('is not gone to later when a press did not take the focus out of the field', async () => {
+      await start();
+      await write('3');
+      // As a screen reader presses: a click, and nothing before it
+      await act(async () => control('Report')!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true })));
+      expect(field().value).toBe('2');
+      await act(async () => field().blur());
+      expect(here().get('from')).toBe('100');
+    });
+
+    it('is still being typed when another window comes to the front', async () => {
+      await start();
+      await write('3');
+      await act(async () => void field().dispatchEvent(new FocusEvent('focusout', { bubbles: true })));
+      expect([here().get('from'), field().value, document.activeElement === field()]).toEqual(['100', '3', true]);
+    });
+
+    it('replaces the one that is there: the press that enters the field selects it, the next one places the cursor', async () => {
+      await start();
+      const up = async () => {
+        const event = new MouseEvent('mouseup', { bubbles: true, cancelable: true });
+        await act(async () => void field().dispatchEvent(event));
+        return event.defaultPrevented;
+      };
+      await act(async () => field().focus());
+      expect([field().selectionStart, field().selectionEnd]).toEqual([0, 1]);
+      // Safari drops the selection when the first press ends, unless it is told not to
+      expect([await up(), await up()]).toEqual([true, false]);
+      await act(async () => field().blur());
+      await act(async () => field().focus());
+      await press('ArrowRight', field());
+      expect(await up()).toBe(false);
+    });
   });
 });
 

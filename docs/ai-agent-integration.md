@@ -717,7 +717,7 @@ An audit is stored with what the crawl knew about each page and, by default, the
 | Command | What it prints |
 |---|---|
 | `seomator pages <auditId or domain> --format json` | `{ auditId, stored, notice, total, columns, rows }`, one row per page. `--filter issue=<rule-id>` gives every page a rule fails or warns on, `--columns` picks the fields, `--list-fields` names them. `--format csv` writes a file for a spreadsheet. |
-| `seomator diff <url> --json` | What changed on one page between two audits that hold its HTML: `before`, `after`, `diff.summary` (lines added, removed and changed) and `diff.hunks`. `--html` compares the source instead of the text. |
+| `seomator diff <url> --json` | What changed on one page between two audits that hold its HTML: `before`, `after`, `diff.summary` (lines added, removed and changed) and `diff.hunks`. `--html` compares the source instead of the text. `--rich` adds each block's kind and links, and counts a changed link target or heading level as a change. |
 | `seomator db html <auditId> <url>` | The page's HTML as it was served. Without a URL, the list of pages stored. |
 
 - `--no-save-html`, or `save_html = false` under `[storage]` in `seomator.toml`, stores an audit without the HTML. `--no-save` stores nothing.

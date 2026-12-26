@@ -159,7 +159,10 @@ steps during development; only the last step ships.
   between two stored audits: the text a visitor reads, or the source with
   `--html`, or the browser-rendered DOM with `--rendered`. Differences a build
   makes by itself (hashed file names, nonces, build ids) are left out and
-  counted; `--raw` shows them. `--json` gives the two sides as data.
+  counted; `--raw` shows them. `--json` gives the two sides as data. `--rich`
+  marks headings, lists, links and image texts, and shows a link target or a
+  heading level that changed under the same words; without it such blocks are
+  counted.
 - **`seomator db html <audit> [url]`** lists the pages whose HTML an audit has,
   or prints one page's.
 - **Stored HTML and page changes, side by side.** Read a page's stored HTML or
@@ -167,7 +170,9 @@ steps during development; only the last step ships.
   changed words marked, unchanged lines folded, build noise left out with its
   count and a way to show it. In the dashboard and the desktop app, from a page
   or a comparison. New route: `/api/audits/:id/html/lines`; `html/diff` takes
-  `from` and `rows`, and its hunks have `from`.
+  `from` and `rows`, and its hunks have `from`. It also gives every change's place
+  on the page (`changes`, `totals`) and the words added and removed, and with
+  `rich=1` each block's kind, its links and its changed words as runs to draw.
 
 #### Large and interrupted crawls
 

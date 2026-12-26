@@ -406,12 +406,15 @@ seomator diff https://example.com/pricing --html          # the HTML source
 seomator diff https://example.com/pricing 2026-08-31-a1b2c3 2026-09-07-d4e5f6
 seomator diff https://example.com/pricing --html --raw    # also hashes, nonces, build ids
 seomator diff https://example.com/pricing --context 10    # more unchanged lines around each change (default 3)
+seomator diff https://example.com/pricing --rich          # headings, lists and link targets marked
 seomator diff https://example.com/pricing --json          # side by side, as JSON
 ```
 
 What a new build or request changes by itself (hashed file names, nonces, build
 ids, tokens, timestamps, generated class names) is left out, and the last lines
-say how many such differences there were. `--rendered` compares the
+say how many such differences there were. A link that points elsewhere, or a
+heading of another level, under the same words is counted in the last lines and
+shown with `--rich`, as are the alternative texts of images. `--rendered` compares the
 browser-rendered DOM of audits run with `--render`.
 
 ### `seomator pages [target]`

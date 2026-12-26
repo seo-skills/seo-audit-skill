@@ -516,7 +516,7 @@ id.
 | `GET` | `/api/audits/:id/html` | `url`: a page (optional); `document` | `200` `{ auditId, state, pages, renderedPages, rawBytes, storedBytes, removedReason, message }`; with `url` also `versions` |
 | `GET` | `/api/audits/:id/html/page` | `url` (required); `document`: `source` (default) or `rendered` | `200` `{ auditId, url, kind, html, hash, rawBytes, storedBytes }` |
 | `GET` | `/api/audits/:id/html/lines` | `url` (required); `view`; `document`; `search`; `from`; `count` (1 to 5000, default 1000) | `200` `{ auditId, url, kind, hash, rawBytes, storedBytes, view, total, from, lines }`, or `{ unavailable }` with the reason |
-| `GET` | `/api/audits/:id/html/diff` | `url` (required); `against`: an audit id; `view`: `text` (default) or `html`; `raw`: `1`; `document`; `context` (0 to 100000, default 3); `maxRows` (0 to 1000000, default 5000; 0 for all); `from` and `rows`: only that slice of unchanged lines, to unfold a gap | `200` [page diff](#page-diff) |
+| `GET` | `/api/audits/:id/html/diff` | `url` (required); `against`: an audit id; `view`: `text` (default) or `html`; `raw`: `1`; `rich`: `1`; `document`; `context` (0 to 100000, default 3); `maxRows` (0 to 1000000, default 5000; 0 for all); `from` and `rows`: only that slice of rows (`rows` 1 to 5000, default 500), to unfold a gap | `200` [page diff](#page-diff) |
 | `GET` | `/api/audits/:id/compare/changes` | `against` (optional), `urls`: sitemap URLs listed (0 to 50000, default 100) | `200` [changes](#changes) |
 | `GET` | `/api/audits/:id/compare/pages` | `against`, `kind` (comma-separated), `rule`, `issue`, `search`, `unchanged` (`1` for every page), `limit` (1 to 200, default 100), `offset` | `200` `{ total, pages }`, see [Changes](#changes) |
 | `GET` | `/api/audits/:id/compare/page` | `url` (required), `against` | `200` one page in full |
@@ -771,11 +771,31 @@ set in `seomator.toml` is not read, but `past` follows what the check said.
 | `diff.identical` | The two documents are the same, byte for byte |
 | `diff.changed` | Something other than noise changed |
 | `diff.summary` | `{ added, removed, changed, unchanged }`, in lines |
+| `diff.totals` | `{ rows, before, after }`: rows on the page, folded ones too, and lines on each side |
+| `diff.words` | `{ added, removed }`: words only one side has |
+| `diff.changes` | Every change of the page in order, neighbouring rows as one: `{ id, ordinal, type, from, rows, added, removed, changed, before, after }`. `from` and `rows` are places among `totals.rows`; `before` and `after` are `{ line, count }`. The same whatever `context`, `maxRows` or slice is asked for. |
+| `diff.rich`, `diff.notShown` | Whether `rich` applied; without it, how many blocks of text kept their words but not a link target or heading level |
 | `diff.noise` | `{ hidden, kinds, samples }`: lines that differ only by what a build or a request changes, their number by kind, and up to ten examples |
 | `diff.hunks` | `[{ skipped, from, rows }]`: `skipped` is the number of unchanged lines folded away before the hunk, `from` the place of its first row, to ask for the folded ones |
 | `diff.hunks[].rows` | `{ type, before?, after?, noise? }`, `type` being `same`, `changed`, `added` or `removed`. A side is `{ line, text, tag?, parts?, clipped? }`; `parts` cuts a changed line into `{ text, changed, noise? }`. |
 | `diff.skippedAfter`, `diff.omittedRows` | Unchanged lines after the last hunk; rows past `maxRows` |
 | `diff.granularity`, `diff.notice` | `block` when part of the page changed too much to compare line by line; a sentence for the reader, or `null` |
+
+With `rich=1` the text view describes the page and not only its words:
+
+- A side also has `block`: its `kind` (`heading`, `paragraph`, `list-item`,
+  `table-cell`, `quote`, `code`, `image`, `link` or `text`), a heading's `level`,
+  its place in a `list` (`ordered`, `depth`, `number`, `first`) or `table`
+  (`table`, `row`, `column`, `header`), and an image's `src`.
+- `spans` cuts a side with links or edits into
+  `{ text, href?, changed?, noise?, hrefChanged? }`. Links are absolute. They come
+  from the audited page: link only to `http:`, `https:`, `mailto:` and `tel:`.
+- A block whose words stayed, but whose link target or heading level changed, is a
+  `changed` row. `differs` on such a row names `text`, `link` and `heading`.
+- Each image with an alternative text is a block, so the numbers in `line` differ
+  from those without `rich`. A new picture under the same text is not a change here.
+- Every changed row has `change`, the `ordinal` of its change. A side holds up to
+  20,000 characters instead of 2,000.
 
 The kinds of noise are `formatting`, `asset-hash`, `build-id`, `nonce`, `token`,
 `cache-buster`, `timestamp` and `generated-name`. Names of pictures, dates in the

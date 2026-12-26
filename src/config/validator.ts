@@ -134,7 +134,7 @@ function validateNumber(
   if (typeof value !== 'number' || isNaN(value)) {
     errors.push({
       path,
-      message: `${path} must be a number`,
+      message: `${path} must be a number from ${rules.min} to ${rules.max}`,
       value,
     });
     return;
@@ -173,7 +173,7 @@ function validateStringArray(
   if (!Array.isArray(value)) {
     errors.push({
       path,
-      message: `${path} must be an array`,
+      message: `${path} must be an array of strings, such as ["one", "two"]`,
       value,
     });
     return;
@@ -275,7 +275,7 @@ function validateBoolean(
   if (typeof value !== 'boolean') {
     errors.push({
       path,
-      message: `${path} must be a boolean`,
+      message: `${path} must be a boolean, true or false`,
       value,
     });
   }

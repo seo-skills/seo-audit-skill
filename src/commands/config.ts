@@ -2,6 +2,8 @@ import chalk from 'chalk';
 import * as fs from 'fs';
 import { loadConfig, findConfigFile, writeSettingsFile, validateConfig } from '../config/index.js';
 import { getGlobalSettingsPath, getProjectSettingsPath, getGlobalDir } from '../storage/index.js';
+import { getDefaultConfig } from '../config/defaults.js';
+import type { PartialSeomatorConfig } from '../config/schema.js';
 import { loadAllRules } from '../rules/loader.js';
 import { getAllRules, getRuleById } from '../rules/registry.js';
 import { didYouMeanKey, refuseKey, UPDATE_KEY } from '../config/known-keys.js';
@@ -298,7 +300,11 @@ export async function runConfig(key: string | undefined, value: string | undefin
       }
     }
 
-    const parsedValue = parseValue(value);
+    let parsedValue = parseValue(value);
+    // `project.name 2026` is a name, not a number
+    if (typeof parsedValue !== 'string' && typeof getNestedValue(getDefaultConfig() as unknown as Record<string, unknown>, key) === 'string') {
+      parsedValue = value;
+    }
     if (key !== UPDATE_KEY) {
       await loadAllRules();
       const refused = refuseKey(key, parsedValue, {
@@ -311,6 +317,21 @@ export async function runConfig(key: string | undefined, value: string | undefin
           code: 'unknown-key',
           message: refused,
           hint: 'Nothing was written. `seomator config` lists every key.',
+          exitCode: 2,
+        });
+        return;
+      }
+
+      // A value no run would accept is refused here, not at the next audit
+      const alone: Record<string, unknown> = {};
+      setNestedValue(alone, key, parsedValue);
+      const { errors } = validateConfig(alone as PartialSeomatorConfig, registryValidationContext('error'));
+      if (errors.length > 0) {
+        emitCommandError({
+          json: options.json === true,
+          code: 'config-invalid',
+          message: `${errors.map((error) => error.message).join('; ')}. Got ${JSON.stringify(parsedValue)}.`,
+          hint: `Nothing was written.${Array.isArray(getNestedValue(getDefaultConfig() as unknown as Record<string, unknown>, key)) ? ` A list is written in quotes: seomator config ${key} '["one", "two"]'` : ''}`,
           exitCode: 2,
         });
         return;

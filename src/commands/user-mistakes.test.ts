@@ -107,6 +107,30 @@ describe('seomator config', { timeout: 60_000 }, () => {
     expect(fs.existsSync(path.join(dir, '.seomator'))).toBe(false);
   });
 
+  it.each([
+    ['crawler.max_pages', 'many', 'crawler.max_pages'],
+    ['crawler.max_pages', '0', 'crawler.max_pages'],
+    ['crawler.respect_robots', 'maybe', 'true or false'],
+    ['output.format', 'pdf', 'output.format'],
+    ['crawler.exclude', '/tag/*', 'array of strings'],
+  ])('refuses %s = %s, which no audit would accept, and leaves the file as it was', async (key, value, said) => {
+    const dir = folder(`value-${key}-${value.replace(/\W/g, '')}`);
+    const before = fs.readdirSync(dir, { recursive: true });
+    const { code, err } = await run(dir, 'config', key, value);
+    expect(code).toBe(2);
+    expect(err).toContain(said);
+    expect(err).toContain('Nothing was written.');
+    expect(fs.readdirSync(dir, { recursive: true })).toEqual(before);
+  });
+
+  it('writes a value an audit accepts, a name made of digits as text', async () => {
+    const dir = folder('good-value');
+    const settings = () => JSON.parse(fs.readFileSync(path.join(dir, '.seomator', 'settings.json'), 'utf8'));
+    await works(dir, 'config', 'crawler.max_pages', '5');
+    await works(dir, 'config', 'project.name', '2026');
+    expect(settings()).toEqual({ crawler: { max_pages: 5 }, project: { name: '2026' } });
+  });
+
   it('names unknown keys already in the file', async () => {
     const { code, out } = await run(folder('unknown', '[crawler]\nmax_pagez = 5\n[project]\ndomains = ["a.com"]\n'), 'config', 'validate', '--config', 'nope.toml');
     expect(code).toBe(2);
@@ -134,6 +158,14 @@ describe('files and folders that cannot be used', { timeout: 60_000 }, () => {
     const { code, err } = await run(folder('since'), 'report', '--list', '--since', 'notadate');
     expect(code).toBe(2);
     expect(err).toContain('--since must be a date, not "notadate"');
+  });
+
+  it('report --all-findings without an audit or without JSON', async () => {
+    for (const args of [['--format', 'json'], ['2026-01-01-abc123']]) {
+      const { code, err, out } = await run(folder('findings'), 'report', ...args, '--all-findings');
+      expect(code).toBe(2);
+      expect(err + out).toContain('--all-findings needs one audit and --format json');
+    }
   });
 
   it('a data directory that is a file', async () => {

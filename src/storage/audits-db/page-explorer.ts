@@ -77,11 +77,15 @@ class Query {
   private readonly metricIds: Map<string, number>;
   readonly params: Record<string, unknown>;
   private where: string[] = ['p.audit_id = @audit'];
+  /** The checks the pages are filtered by: what `finding` is the words of */
+  private readonly rules: string[];
 
   constructor(
     private readonly db: Database.Database,
-    auditId: number
+    auditId: number,
+    filters: readonly PageFilter[] = []
   ) {
+    this.rules = filters.flatMap((filter) => (filter.kind === 'rule' ? filter.values : []));
     this.params = { audit: auditId };
     this.metricIds = new Map(db.prepare('SELECT name, id FROM metrics').raw().all() as Array<[string, number]>);
     extend(db);
@@ -98,6 +102,11 @@ class Query {
     const { name } = field;
     if (name === 'link_score') {
       this.joins.set('ls', 'LEFT JOIN (SELECT url, MAX(score) AS score FROM audit_link_scores WHERE audit_id = @audit GROUP BY url) ls ON ls.url = p.url');
+    }
+    if (name === 'finding') {
+      if (this.rules.length === 0) return 'NULL';
+      return `(SELECT group_concat(f.message, ' · ') FROM audit_findings f JOIN audit_rules r ON r.id = f.rule_ref
+        WHERE f.page_id = p.id AND f.status <> 'pass' AND r.rule_id IN (SELECT value FROM json_each(${this.param(JSON.stringify(this.rules))})))`;
     }
     const same = DUPLICATES[name];
     if (same) {
@@ -174,7 +183,7 @@ class Query {
 /** The ids of the matching pages, in order: small even for the largest crawl */
 export function findPages(db: Database.Database, auditId: number, request: PageQuery): number[] {
   const { filters, search, sort } = resolvePageQuery(request);
-  const query = new Query(db, auditId);
+  const query = new Query(db, auditId, filters);
   for (const filter of filters) query.filter(filter);
   if (search) query.search(search);
   let order = 'p.position';
@@ -186,9 +195,9 @@ export function findPages(db: Database.Database, auditId: number, request: PageQ
   return query.pluck<number>(`SELECT p.id ${query.from} ORDER BY ${order}`);
 }
 
-/** The asked columns of the pages with these ids, in the ids' order */
-export function readPages(db: Database.Database, auditId: number, ids: readonly number[], columns: readonly PageField[]): PageRow[] {
-  const query = new Query(db, auditId);
+/** The asked columns of the pages with these ids, in the ids' order. `filters` are the ones the pages were found by. */
+export function readPages(db: Database.Database, auditId: number, ids: readonly number[], columns: readonly PageField[], filters: readonly PageFilter[] = []): PageRow[] {
+  const query = new Query(db, auditId, filters);
   const wanted = columns.some(({ name }) => name === 'url') ? columns : [PAGE_FIELDS.find(({ name }) => name === 'url')!, ...columns];
   const select = wanted.map((field) => `${query.expression(field)} AS "${field.name}"`).join(', ');
   query.only(`p.id IN (SELECT value FROM json_each(${query.param(JSON.stringify(ids))}))`);
@@ -210,17 +219,17 @@ export function readPages(db: Database.Database, auditId: number, ids: readonly 
  * @throws {PageQueryError} When the query names a field, view or value that does not exist
  */
 export function explorePages(db: Database.Database, auditId: number, request: PageQuery = {}): PageRows {
-  const { columns } = resolvePageQuery(request);
+  const { columns, filters } = resolvePageQuery(request);
   const ids = findPages(db, auditId, request);
   const { limit = 100, offset = 0 } = request;
   const slice = ids.slice(offset, limit < 0 ? undefined : offset + limit);
-  return { total: ids.length, columns: columns.map(({ name }) => name), rows: readPages(db, auditId, slice, columns) };
+  return { total: ids.length, columns: columns.map(({ name }) => name), rows: readPages(db, auditId, slice, columns, filters) };
 }
 
 /** How many pages match, without reading one */
 export function countPages(db: Database.Database, auditId: number, request: PageQuery): number {
   const { filters, search } = resolvePageQuery(request);
-  const query = new Query(db, auditId);
+  const query = new Query(db, auditId, filters);
   for (const filter of filters) query.filter(filter);
   if (search) query.search(search);
   return query.pluck<number>(`SELECT COUNT(*) ${query.from}`)[0]!;
@@ -248,5 +257,5 @@ export function measuredFields(db: Database.Database, auditId: number): string[]
   );
   const own = PAGE_FIELDS.filter((field) => field.type !== 'number' || COLUMN_NAMES.has(field.name) || EXPRESSIONS[field.name]);
   const counts = db.prepare(`SELECT ${own.map((field) => `COUNT(${query.expression(field)}) AS "${field.name}"`).join(', ')} ${query.from}`).get(query.params) as Record<string, number>;
-  return PAGE_FIELDS.filter(({ name }) => (counts[name] ?? 0) > 0 || stored.has(name) || name in DUPLICATES).map(({ name }) => name);
+  return PAGE_FIELDS.filter(({ name }) => (counts[name] ?? 0) > 0 || stored.has(name) || name in DUPLICATES || name === 'finding').map(({ name }) => name);
 }

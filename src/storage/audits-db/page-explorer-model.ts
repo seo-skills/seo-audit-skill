@@ -144,6 +144,7 @@ const FIELDS: PageField[] = [
   { name: 'h1_duplicates', type: 'number', label: 'Same H1', hint: 'Other indexable pages with the same H1', group: 'Content' },
   { name: 'content_hash', type: 'text', label: 'Content hash', hint: 'Equal on pages with the same content', group: 'Content' },
   { name: 'link_score', type: 'number', unit: 'score', label: 'Link Score', hint: 'How much of the site’s internal links lead here, 0 to 100', group: 'Links and URL' },
+  { name: 'finding', type: 'text', label: 'What we saw', hint: 'What the checks filtered by said on this page: set with an issue=, fail=, warn= or not_measured= filter', group: 'Issues' },
   { name: 'fails', type: 'number', label: 'Fails', hint: 'Checks that failed on this page', group: 'Issues' },
   { name: 'warnings', type: 'number', label: 'Warnings', hint: 'Checks that warned on this page', group: 'Issues' },
   { name: 'unmeasured', type: 'number', label: 'Not measured', hint: 'Checks that took no reading on this page', group: 'Issues' },

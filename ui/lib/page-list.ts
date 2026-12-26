@@ -31,11 +31,12 @@ export interface PageListState {
 export function pageListState(params: URLSearchParams): PageListState {
   const view = PAGE_VIEWS.find(({ id }) => id === (params.get('view') ?? 'all'));
   const chosen = (params.get('cols') ?? '').split(',').filter((name) => pageField(name));
-  const own = viewColumns(view);
+  const filters = params.getAll('f');
+  const own = withFinding(viewColumns(view), filters);
   const sort = params.get('sort') ?? view?.sort ?? '';
   const query = {
     ...(params.get('view') && { view: params.get('view')! }),
-    filters: params.getAll('f'),
+    filters,
     ...(params.get('q') && { search: params.get('q')! }),
     // The address is the row's link, so its column is always there
     columns: chosen.length > 0 ? ['url', ...chosen.filter((name) => name !== 'url')] : own,
@@ -57,6 +58,22 @@ export function pageListState(params: URLSearchParams): PageListState {
     sort: sort ? { name: sort.replace(/^-/, ''), descending: sort.startsWith('-') } : null,
     problem,
   };
+}
+
+/**
+ * The columns with what the check saw after the address, when the list is the
+ * pages of a check: without it the list of a fix's pages does not say the fix.
+ * The CSV has the columns of the list, so it has it too.
+ */
+function withFinding(columns: readonly string[], filters: readonly string[]): string[] {
+  const ofCheck = filters.some((filter) => {
+    try {
+      return parsePageFilter(filter).kind === 'rule';
+    } catch {
+      return false;
+    }
+  });
+  return ofCheck && !columns.includes('finding') ? [...columns.slice(0, 1), 'finding', ...columns.slice(1)] : [...columns];
 }
 
 /** The next order of a column: numbers start at the largest, text at A, and a third press gives the order back */

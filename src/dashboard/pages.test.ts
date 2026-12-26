@@ -209,6 +209,14 @@ describe('CSV', () => {
     expect(rows.at(-1)).toEqual([`${SITE}slow`, '', '409', 'yes', '3120.457']);
   });
 
+  it('has what a check saw on each page, when the pages are that check’s', () => {
+    const query = { columns: ['url', 'finding'], filters: ['issue=cwv-lcp'] };
+    expect(listAuditPages(db, auditId, query)!.rows).toEqual([{ url: `${SITE}slow`, finding: 'LCP is 3.12s' }]);
+    expect(read(query).rows[1]).toEqual([`${SITE}slow`, 'LCP is 3.12s']);
+    // With no check asked for there is nothing for it to say
+    expect(listAuditPages(db, auditId, { columns: ['finding'], limit: 1 })!.rows[0]).toMatchObject({ finding: null });
+  });
+
   it('has no cell a spreadsheet would run', () => {
     const { rows } = read({ filters: ['url~formula'], columns: ['title', 'h1', 'description'] });
     expect(rows[1]).toEqual(["'=cmd|' /C calc'!A0", "' +1", "'-2+3"]);

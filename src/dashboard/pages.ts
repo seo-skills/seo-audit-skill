@@ -106,13 +106,13 @@ const CSV_BATCH = 500;
  */
 export function* pagesCsv(db: AuditsDatabase, audit: Pick<HydratedAudit, 'id'>, query: PageQuery = {}, delimiter: CsvDelimiter = ','): Generator<string> {
   const raw = db.getDb();
-  const { columns } = resolvePageQuery(query);
+  const { columns, filters } = resolvePageQuery(query);
   const { limit = -1, offset = 0 } = query;
   const ids = findPages(raw, audit.id, query).slice(offset, limit < 0 ? undefined : offset + limit);
   yield CSV_BOM + csvRecord(columns.map(csvHeading), delimiter);
   for (let at = 0; at < ids.length; at += CSV_BATCH) {
     const batch = ids.slice(at, at + CSV_BATCH);
-    const rows = readPages(raw, audit.id, batch, columns);
+    const rows = readPages(raw, audit.id, batch, columns, filters);
     // A file that silently lacks rows is worse than none
     if (rows.length < batch.length) throw new Error('The audit was deleted while its pages were being exported.');
     yield rows.map((row) => csvRecord(columns.map(({ name }) => row[name]), delimiter)).join('');

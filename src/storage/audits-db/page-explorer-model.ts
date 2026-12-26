@@ -316,7 +316,7 @@ export const PAGE_VIEWS: readonly PageView[] = [
   { id: 'missing-h1', label: 'No H1', filters: ['h1:empty', INDEXABLE], hint: 'Indexable pages without an H1', columns: ['h1'] },
   { id: 'duplicate-content', label: 'Duplicate content', filters: ['duplicates>0'], hint: 'Indexable pages whose content another indexable page has too', sort: 'content_hash', columns: ['duplicates'] },
   { id: 'duplicate-title', label: 'Duplicate titles', filters: ['title_duplicates>0'], hint: 'Indexable pages whose title another indexable page has too', sort: 'title', columns: ['title_duplicates'] },
-  { id: 'no-inlinks', label: 'No links to it', filters: ['inlinks=0', INDEXABLE], hint: 'Indexable pages that no crawled page links to' },
+  { id: 'no-inlinks', label: 'No links to it', filters: ['inlinks=0', INDEXABLE], hint: 'Indexable pages that no crawled page links to at their own address' },
   { id: 'slow', label: 'Slow to answer', filters: ['response_ms>800'], hint: 'URLs that took more than 800 ms to answer', sort: '-response_ms' },
   { id: 'slow-lcp', label: 'Slow LCP', filters: ['lcp_ms>2500'], hint: 'Pages whose largest content took more than 2.5 s to show', sort: '-lcp_ms', columns: ['lcp_ms'] },
   { id: 'failing', label: 'With failures', filters: ['fails>0'], hint: 'Pages with a failed check', sort: '-fails' },

@@ -28,7 +28,8 @@ export const LINK_FLAGS = { nofollow: 1, sponsored: 2, ugc: 4, navigation: 8 } a
 const REMEMBERED = 50_000;
 
 export function setLinksState(db: Database.Database, auditId: number, state: LinksState | null): void {
-  db.prepare('UPDATE audits SET links_state = ? WHERE id = ?').run(state, auditId);
+  // Whoever stores an audit's links now counts them the way `linkingPageCount` does
+  db.prepare('UPDATE audits SET links_state = ?, link_counts = 1 WHERE id = ?').run(state, auditId);
 }
 
 export class LinkStore {

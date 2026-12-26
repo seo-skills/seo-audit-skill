@@ -355,6 +355,8 @@ program
   .option('--status <code>', 'Only this status, 404 or 4xx: of the linking page with --in, else of the linked URL')
   .option('--search <text>', 'Only links with this text in the URL or the anchor text')
   .option('--self', "Include the page's links to itself")
+  .option('--via-redirects', 'Include, among the links to a page, those to a URL that redirects to it')
+  .option('--repeated', 'Include links read again on a URL that only redirects to the page carrying them')
   .option('--sort <field>', 'position, url, anchor, status or type; with only --broken: pages, links, url or status. A - before it puts the largest first, e.g. --sort=-status')
   .option('--limit <n>', 'Most rows listed (default: 50 in a table, all in csv, tsv and json)', (v) => parseIntValue(v, 'limit', 1, 100_000_000))
   .option('--offset <n>', 'Rows to skip', (v) => parseIntValue(v, 'offset', 0, 100_000_000), 0)

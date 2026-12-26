@@ -109,6 +109,7 @@ One row per stored audit.
 | `status` | TEXT | DEFAULT `'running'` | `running`, `completed`, `interrupted` (see [Interrupted crawls](#interrupted-crawls-and---resume)) or `failed`, which is written only by `AuditsDatabase.failAudit()`, called by no command. `compare`, score trends, history lists and the domain list read `completed` rows only. |
 | `writer_pid`, `writer_host`, `heartbeat_at` | INTEGER, TEXT, TEXT | | The process writing a crawl, its machine, and when it last wrote. NULL on audits written in one transaction. |
 | `links_state` | TEXT | | What the audit has of its [links](#tables-audit_link_targets-audit_links-and-audit_link_edges): `complete`; `partial` while a crawl runs and when it was cut short; `missing` when it was stored without them. NULL when an older version stored it. |
+| `link_counts` | INTEGER | | `1` when `audit_pages.inlinks` counts each linking page once. NULL when the audit was stored before that, and a page and each URL redirecting to it were counted separately; the readers say so. |
 | `source` | TEXT | | The surface that saved the audit: `cli`, `dashboard`, `desktop`, `mcp` or `api`. `saveAuditToDatabase()` writes `cli` when the caller passes no source. No SEOmator surface writes `api`. NULL on rows written before 3.4.0 and on migrated rows. |
 | `engine_version` | TEXT | | SEOmator version that wrote the row, read from `package.json`. NULL on rows written before 3.4.0 and on migrated rows. |
 | `run_json` | TEXT | | The run profile. See [The run profile](#the-run-profile-run_json). NULL on rows written before 3.4.0 and on migrated rows. |
@@ -165,7 +166,7 @@ One row per URL a run requested, in crawl order. `id` is the page's identity wit
 | `nofollow` | INTEGER | `1` when a robots directive says nofollow. |
 | `title`, `description`, `h1`, `canonical` | TEXT | From the served HTML. |
 | `word_count`, `response_ms`, `size_bytes`, `images` | INTEGER | Words of main content, time to the response, size of the HTML, images. |
-| `inlinks`, `outlinks`, `external_links` | INTEGER | Pages of the site linking here, pages of the site linked from here, links to other sites. |
+| `inlinks`, `outlinks`, `external_links` | INTEGER | Pages of the site with an `<a>` link here, each counted once whatever URLs redirect to it (see `audits.link_counts`); pages of the site linked from here; links to other sites. |
 | `in_sitemap` | INTEGER | `1` or `0`: listed in a sitemap the run read. NULL when that is not known. |
 | `content_hash` | TEXT | Hash of the visible text. |
 | `main_hash` | TEXT | Hash of the main content without what changes on every load (build ids, relative dates, counters): it differs between two audits when the content was edited. |
@@ -423,7 +424,7 @@ There is no version table. Opening the database runs `CREATE TABLE IF NOT EXISTS
 | `audit_results.reason` | TEXT |
 | `audit_results.advisory` | INTEGER |
 | `audits.writer_pid`, `audits.writer_host`, `audits.heartbeat_at` | INTEGER, TEXT, TEXT |
-| `audits.links_state` | TEXT |
+| `audits.links_state`, `audits.link_counts` | TEXT, INTEGER |
 | `audit_pages.redirect_target`, `audit_pages.in_sitemap` | TEXT, INTEGER |
 | `audit_pages.render_state`, the six vitals, `audit_pages.dom_nodes` | TEXT, REAL, INTEGER |
 

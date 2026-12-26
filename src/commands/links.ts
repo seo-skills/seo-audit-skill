@@ -25,6 +25,8 @@ export interface LinksOptions {
   status?: string;
   search?: string;
   self?: boolean;
+  viaRedirects?: boolean;
+  repeated?: boolean;
   sort?: string;
   limit?: number;
   offset?: number;
@@ -51,8 +53,8 @@ export async function runLinks(target: string | undefined, options: LinksOptions
     return failed('invalid-option', 'Name a page, or a site with --broken.', 'seomator links https://example.com/page --in, or seomator links example.com --broken');
   }
   if (siteWide) {
-    const unused = (['type', 'rel', 'placement', 'self'] as const).find((name) => options[name]);
-    if (unused) return failed('invalid-option', `--${unused} is for the links of one page.`, `Add --in or --out to use it.`);
+    const unused = (['type', 'rel', 'placement', 'self', 'viaRedirects', 'repeated'] as const).find((name) => options[name]);
+    if (unused) return failed('invalid-option', `--${unused === 'viaRedirects' ? 'via-redirects' : unused} is for the links of one page.`, `Add --in or --out to use it.`);
   }
 
   try {
@@ -83,7 +85,7 @@ export async function runLinks(target: string | undefined, options: LinksOptions
       text = () => renderBroken(broken, slice.offset, title);
       rows = () => linksToTargets(db, audit.auditId, broken.rows);
     } else {
-      const { type, rel, placement, self } = options;
+      const { type, rel, placement, self, viaRedirects, repeated } = options;
       const links = listAuditLinks(db, audit.auditId, asUrl(target!), {
         ...shared,
         direction: options.out ? 'out' : 'in',
@@ -91,6 +93,8 @@ export async function runLinks(target: string | undefined, options: LinksOptions
         ...(rel && { rel }),
         ...(placement && { placement }),
         ...(self && { self }),
+        ...(viaRedirects && { viaRedirects }),
+        ...(repeated && { repeated }),
         ...(sort && { sort: sort as LinkQuery['sort'] }),
       });
       if (!links) return failed('page-not-found', `Audit ${audit.auditId} neither requested ${target} nor found a link to it.`, `List its pages: seomator pages ${audit.auditId}`);
@@ -171,6 +175,15 @@ function renderLinks(answer: AuditLinksDto, offset: number, title: string): stri
     const more = parts.filter(([n]) => n > 0).map(([n, name]) => `${n.toLocaleString('en-US')} ${name}`);
     if (counts.self > 0) more.push(`${count(counts.self, 'link')} to itself left out (--self)`);
     lines.push(chalk.dim([`${count(counts.links, 'link')} ${incoming ? 'from' : 'to'} ${count(counts.pages, incoming ? 'page' : 'URL')}`, ...more].join(' · ')));
+    // What else leads here, or from here, and is not a link
+    const { canonicals, redirects, viaRedirects, repeated } = counts;
+    const besides = [
+      canonicals > 0 && (incoming ? `${count(canonicals, 'page')} ${canonicals === 1 ? 'names' : 'name'} it as canonical` : 'its canonical is another URL'),
+      redirects > 0 && (incoming ? `${count(redirects, 'URL')} ${redirects === 1 ? 'redirects' : 'redirect'} here` : 'it redirects'),
+      viaRedirects.links > 0 && `${count(viaRedirects.links, 'link')} from ${count(viaRedirects.pages, 'page')} to a URL that redirects here (--via-redirects)`,
+      repeated > 0 && `${count(repeated, 'link')} read again under a URL that redirects to the linking page left out (--repeated)`,
+    ].filter(Boolean);
+    if (besides.length > 0) lines.push(chalk.dim(`Besides: ${besides.join(' · ')}`));
   }
   if (rows.length === 0) return [...lines, total > 0 ? `There are ${count(total, 'matching link')}, none past ${offset}.` : 'No link matches.'].join('\n');
   const table = new Table({
@@ -196,10 +209,14 @@ function renderBroken({ notice, rows, total, links }: BrokenLinksDto, offset: nu
   if (notice) lines.push(chalk.yellow(notice));
   if (rows.length === 0) return [...lines, total > 0 ? `There are ${count(total, 'matching URL')}, none past ${offset}.` : 'No broken link was found.'].join('\n');
   lines.push(`${count(total, 'broken URL')}, ${count(links, 'link')} to them`);
-  for (const { target, pages, links: own, sources } of rows) {
-    lines.push('', `${outcome(target)}  ${printable(target.url)}`, chalk.dim(`  ${count(own, 'link')} on ${count(pages, 'page')}`));
-    for (const { url, anchor } of sources) lines.push(`  ${printable(url)}${anchor ? chalk.dim(`  "${shortText(anchor)}"`) : ''}`);
-    if (pages > sources.length) lines.push(chalk.dim(`  and ${count(pages - sources.length, 'more page')}`));
+  for (const { target, pages, links: own, canonicals, redirects, carriers, sources } of rows) {
+    const named = [canonicals > 0 && `the canonical of ${count(canonicals, 'page')}`, redirects > 0 && `where ${count(redirects, 'URL')} ${redirects === 1 ? 'redirects' : 'redirect'}`].filter(Boolean);
+    lines.push('', `${outcome(target)}  ${printable(target.url)}`, chalk.dim(`  ${[`${count(own, 'link')} on ${count(pages, 'page')}`, ...named].join(' · ')}`));
+    for (const { url, anchor, type } of sources) {
+      const what = type === 'canonical' || type === 'redirect' ? `(${type})` : anchor ? `"${shortText(anchor)}"` : '';
+      lines.push(`  ${printable(url)}${what ? chalk.dim(`  ${what}`) : ''}`);
+    }
+    if (carriers > sources.length) lines.push(chalk.dim(`  and ${count(carriers - sources.length, 'more page')}`));
   }
   return [...lines, '', footer(rows.length, total, offset, 'URL')].join('\n');
 }

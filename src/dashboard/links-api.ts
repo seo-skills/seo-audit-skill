@@ -28,6 +28,8 @@ const sliceOf = (query: URLSearchParams) => ({
 const linkQueryOf = (query: URLSearchParams): LinkQuery => ({
   ...given(query, ['direction', 'type', 'rel', 'scope', 'check', 'status', 'placement', 'search', 'sort']),
   ...(query.get('self') === '1' && { self: true }),
+  ...(query.get('viaRedirects') === '1' && { viaRedirects: true }),
+  ...(query.get('repeated') === '1' && { repeated: true }),
 });
 
 export function createLinkRoutes(deps: { db: () => AuditsDatabase }): Route[] {
@@ -36,7 +38,7 @@ export function createLinkRoutes(deps: { db: () => AuditsDatabase }): Route[] {
       method: 'GET',
       path: '/api/audits/:id/links',
       purpose:
-        'The links to ?url= (?direction=in, the default) or on it (out): ?type=link|image|canonical|redirect, ?rel=followed|nofollow|sponsored|ugc, ?scope=internal|external, ?check=ok|broken|unverified|not-checked|redirect, ?status=404 or 4xx (of the other end), ?placement=content|navigation, ?search=, ?self=1, ?sort=position|url|anchor|status|type (-field for largest first), ?limit=, ?offset=. "stored": false means the audit has no link list, not that there are no links',
+        'The links to ?url= (?direction=in, the default) or on it (out): ?type=link|image|canonical|redirect, ?rel=followed|nofollow|sponsored|ugc, ?scope=internal|external, ?check=ok|broken|unverified|not-checked|redirect, ?status=404 or 4xx (of the other end), ?placement=content|navigation, ?search=, ?self=1, ?viaRedirects=1, ?repeated=1, ?sort=position|url|anchor|status|type (-field for largest first), ?limit=, ?offset=. "stored": false means the audit has no link list, not that there are no links',
       handler: (context) => {
         const id = auditIdParam(context);
         const { query } = context;

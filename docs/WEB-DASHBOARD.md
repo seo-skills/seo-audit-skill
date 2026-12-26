@@ -645,7 +645,7 @@ id.
 | `GET` | `/api/audits/:id/duplicates.csv` | `kind`, `state`, `search`, `url` and `group` of `/duplicates`; `delimiter` as above | `200` file download, every page of every matching group |
 | `GET` | `/api/audits/:id/page` | `url` (required) | `200` [one page](#one-page) |
 | `GET` | `/api/audits/:id/page/contents` | `url` (required); `document`: `source` (default) or `rendered` | `200` `{ url, document, stored, message, removed, images: { total, inline, rows }, structured: { total, rows } }`, read from the stored HTML. `inline` counts images written into the HTML itself |
-| `GET` | `/api/audits/:id/links` | `url` (required); `direction`: `in` (default) or `out`; `type`, `rel`, `scope`, `check`, `status`, `placement`, `search`, `self`, `sort`, `limit` (1 to 1000, default 100), `offset` | `200` [link list](#link-lists) |
+| `GET` | `/api/audits/:id/links` | `url` (required); `direction`: `in` (default) or `out`; `type`, `rel`, `scope`, `check`, `status`, `placement`, `search`, `self`, `viaRedirects`, `repeated`, `sort`, `limit` (1 to 1000, default 100), `offset` | `200` [link list](#link-lists) |
 | `GET` | `/api/audits/:id/links.csv` | those of `/links` except `limit` and `offset`; `delimiter`: `comma` (default), `semicolon` or `tab` | `200` file download, every matching link |
 | `GET` | `/api/audits/:id/links/broken` | `check` (default `broken`), `scope`, `status`, `search`, `sort`, `sources` (0 to 100, default 10), `limit` (1 to 1000, default 100), `offset` | `200` [broken links](#link-lists) |
 | `GET` | `/api/audits/:id/html` | `url`: a page (optional); `document` | `200` `{ auditId, state, pages, renderedPages, rawBytes, storedBytes, removedReason, message }`; with `url` also `versions` |
@@ -957,7 +957,10 @@ a link to, on another site too.
 {
   "auditId": "2026-12-26-a1b2c3", "stored": true, "complete": true, "notice": null,
   "url": "https://example.com/pricing", "crawled": true, "direction": "in", "total": 214,
-  "counts": { "links": 214, "pages": 120, "followed": 213, "nofollow": 1, "internal": 214, "external": 0, "broken": 0, "unverified": 0, "notChecked": 0, "redirected": 0, "self": 2 },
+  "counts": {
+    "links": 213, "pages": 120, "followed": 212, "nofollow": 1, "internal": 213, "external": 0, "broken": 0, "unverified": 0, "notChecked": 0, "redirected": 0,
+    "canonicals": 1, "redirects": 0, "viaRedirects": { "links": 3, "pages": 2 }, "repeated": 0, "self": 2, "listed": 214, "listedBroken": 0
+  },
   "rows": [{
     "source": { "url": "https://example.com/", "status": 200, "redirectsTo": null },
     "target": { "url": "https://example.com/pricing", "internal": true, "check": "ok", "status": 200, "redirectsTo": null, "reason": null, "page": "https://example.com/pricing" },
@@ -966,8 +969,23 @@ a link to, on another site too.
 }
 ```
 
-- `total` counts the links that match the filters, `counts` all of them. A page's
-  links to itself are only in `counts.self`; `self=1` lists them.
+- `total` counts the rows that match the filters, `counts` all of them. What each
+  number means, for `direction=in` (for `out` read "on this page" and "addresses"):
+
+  | Field | Meaning |
+  |---|---|
+  | `links` | Links on other pages to this address: `<a>` with a text or an image. |
+  | `pages` | The pages that carry those links, each once. It is `inlinks` in the page list, `seomator pages` and duplicate groups. |
+  | `followed`, `nofollow`, `internal`, `external`, `broken`, `unverified`, `notChecked`, `redirected` | How many of `links` are so. |
+  | `canonicals` | Pages that name this address as their canonical. |
+  | `redirects` | URLs that redirect straight here. |
+  | `viaRedirects` | `{ links, pages }`: links on other pages to a URL that redirects here. `viaRedirects=1` lists them. |
+  | `repeated` | Links read again on a URL that only redirects to the page carrying them. `repeated=1` lists them. |
+  | `self` | The page's links to itself. `self=1` lists them. |
+  | `listed`, `listedBroken` | Rows without a filter (`links` + `canonicals` + `redirects`), and those whose linked URL is broken. |
+
+- `notice` says so when the audit was stored while `inlinks` still counted a page
+  and each URL redirecting to it separately.
 - `stored` is false for an audit that has no list of links, with the reason in
   `notice`. `complete` is false for a crawl that is running or was interrupted.
 - `type` is `link`, `image`, `canonical` or `redirect`; `rel` is `followed` (none
@@ -981,8 +999,10 @@ a link to, on another site too.
   crawl order, then order on the page), `anchor` and `type`.
 
 `/links/broken` lists URLs, not links: `{ auditId, stored, complete, notice, total,
-links, rows: [{ target, links, pages, sources }] }`. `links` and `pages` are exact;
-`sources` are the first pages that carry it, and `/links?url=` has them all. `sort`
+links, rows: [{ target, links, pages, canonicals, redirects, self, repeated,
+carriers, sources }] }`. The counts mean what they do above, for that spelling of the
+URL. `carriers` counts the pages that link it, name it as canonical or redirect to
+it; `sources` are the first of those, and `/links?url=` has them all. `sort`
 is `pages`, `links`, `url` or `status`; the default is `-pages`.
 
 ### Page diff

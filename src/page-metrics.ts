@@ -52,7 +52,7 @@ export const COLUMN_METRICS = [
   { name: 'images', field: 'images', unit: 'count', label: 'Images' },
   { name: 'depth', field: 'depth', unit: 'count', label: 'Clicks from the start page' },
   { name: 'redirects', field: 'redirects', unit: 'count', label: 'Redirects followed' },
-  { name: 'inlinks', field: 'inlinks', unit: 'count', label: 'Pages of the site that link here' },
+  { name: 'inlinks', field: 'inlinks', unit: 'count', label: 'Pages of the site that link here, each once' },
   { name: 'outlinks', field: 'outlinks', unit: 'count', label: 'Pages of the site it links to' },
   { name: 'external_links', field: 'externalLinks', unit: 'count', label: 'Links to other sites' },
 ] as const satisfies ReadonlyArray<{ name: string; field: keyof PageRecord; unit: MetricUnit; label: string }>;

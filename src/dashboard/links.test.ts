@@ -82,16 +82,19 @@ const seen = (rows: LinkRow[]) => rows.map(({ source, target, anchor, type }) =>
 describe('the links of a crawl', () => {
   it('to a page: who links, with which text and rel', () => {
     const answer = links('/b');
-    expect(answer).toMatchObject({ stored: true, complete: true, notice: null, crawled: true, direction: 'in', total: 4 });
-    expect(seen(answer.rows).sort()).toEqual([
+    expect(answer).toMatchObject({ stored: true, complete: true, notice: null, crawled: true, direction: 'in', total: 3 });
+    const own = [
       ['/', '/b', 'Page B', 'link'],
       ['/a', '/b', 'Picture of B', 'image'],
       ['/new', '/b', 'From new', 'link'],
-      ['/old', '/b', 'From new', 'link'],
-    ]);
+    ];
+    expect(seen(answer.rows).sort()).toEqual(own);
+    // "/old" redirects to "/new": its copy of that page's links is no second page
+    const all = links('/b', { repeated: true });
+    expect(seen(all.rows).sort()).toEqual([...own, ['/old', '/b', 'From new', 'link']]);
     expect(answer.rows[0]).toMatchObject({ nofollow: true, sponsored: false, ugc: false, placement: 'content', source: { status: 200, redirectsTo: null } });
-    expect(answer.rows.find(({ source }) => source.url === `${at}/old`)!.source).toEqual({ url: `${at}/old`, status: 301, redirectsTo: `${at}/new` });
-    expect(answer.counts).toMatchObject({ links: 4, pages: 4, nofollow: 1, followed: 3, self: 0 });
+    expect(all.rows.find(({ source }) => source.url === `${at}/old`)!.source).toEqual({ url: `${at}/old`, status: 301, redirectsTo: `${at}/new` });
+    expect(answer.counts).toMatchObject({ links: 3, pages: 3, nofollow: 1, followed: 2, self: 0, repeated: 1, listed: 3 });
   });
 
   it('on a page: every target with what came of it, and its canonical and redirect', () => {
@@ -108,7 +111,7 @@ describe('the links of a crawl', () => {
     expect(rows.slice(-2)).toMatchObject([{ ugc: true, sponsored: false }, { ugc: false, sponsored: true }]);
     expect(rows[0]!.placement).toBe('navigation');
     // The menu's link to the page itself is counted, and listed when asked
-    expect(counts).toEqual({ links: 7, pages: 6, followed: 4, nofollow: 1, internal: 5, external: 2, broken: 2, unverified: 0, notChecked: 0, redirected: 1, self: 1 });
+    expect(counts).toEqual({ links: 7, pages: 6, followed: 4, nofollow: 1, internal: 5, external: 2, broken: 2, unverified: 0, notChecked: 0, redirected: 1, self: 1, canonicals: 0, redirects: 0, viaRedirects: { links: 0, pages: 0 }, repeated: 0, listed: 7, listedBroken: 2 });
     expect(links('/', { direction: 'out', self: true }).total).toBe(8);
     expect(seen(links('/b', { direction: 'out', type: 'canonical' }).rows)).toEqual([['/b', '/a', '', 'canonical']]);
     expect(seen(links('/new', { type: 'redirect' }).rows)).toEqual([['/old', '/new', '', 'redirect']]);
@@ -162,7 +165,7 @@ describe('the links of a crawl', () => {
     expect(total({ search: 'urun' })).toBe(1);
     expect(total({ search: '/DEAD' })).toBe(1);
     // For links to a page, the status is that of the page they are on
-    expect(links('/b', { status: '301' }).total).toBe(1);
+    expect(links('/b', { status: '301', repeated: true }).total).toBe(1);
 
     const anchors = (query: LinkQuery) => links('/', { direction: 'out', ...query }).rows.map(({ anchor }) => anchor);
     const inOrder = ['Broken one', 'Dead partner', 'Moved', 'Page A', 'Page B', 'Partner', 'Ürünler'];

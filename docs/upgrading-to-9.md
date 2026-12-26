@@ -514,7 +514,7 @@ Every export of 8.1.0 is still there. What behaves differently:
 
 ## Stored audits and crawls
 
-Opening an 8.1 `audits.db` with 9.0 adds tables, and four columns to `audits`. Of the old
+Opening an 8.1 `audits.db` with 9.0 adds tables, and five columns to `audits`. Of the old
 rows, only the `domain` of an audit whose start URL names a port changes, to include it: audits stored by 8.x are listed, opened and compared as
 before.
 

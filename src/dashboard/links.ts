@@ -9,7 +9,7 @@ import { CSV_BOM, csvRecord, type CsvDelimiter, type CsvDelimiterName } from '..
 import { spellings } from '../diff/stored.js';
 import type { AuditsDatabase } from '../storage/audits-db/index.js';
 import type { LinksState } from '../storage/audits-db/link-store.js';
-import { findLinkedUrl, getLinksState, readLinks, readLinkTargets } from '../storage/audits-db/links.js';
+import { findLinkedUrl, getLinksState, linkedSpelling, readLinks, readLinkTargets } from '../storage/audits-db/links.js';
 import { checkLinkQuery, checkLinkTargetQuery, type LinkCounts, type LinkQuery, type LinkRow, type LinkTargetQuery, type LinkTargetRow } from '../storage/audits-db/links-model.js';
 import type { HydratedAudit } from '../storage/types.js';
 
@@ -77,7 +77,7 @@ export function listAuditLinks(db: AuditsDatabase, auditId: string, asked: strin
   if (!linked) return null;
   const crawled = linked.pageId !== null;
   const notice = direction === 'out' && !crawled ? 'This audit did not request this URL, so the links on it are not known.' : answer.notice;
-  return { ...answer, notice, url: linked.url, crawled, direction, ...readLinks(raw, linked, query) };
+  return { ...answer, notice, url: linked.url, crawled, direction, ...readLinks(raw, audit.id, linked, query) };
 }
 
 /**
@@ -134,6 +134,6 @@ export function* linksToTargets(db: AuditsDatabase, auditId: string, rows: reado
   for (const { target } of rows) {
     // This spelling alone, as the list counts it
     const id = db.getDb().prepare('SELECT id FROM audit_link_targets WHERE audit_id = ? AND url = ?').pluck().get(audit.id, target.url) as number;
-    yield* readLinks(db.getDb(), { url: target.url, pageId: null, targetIds: [id] }, { direction: 'in', self: true, limit: -1 }).rows;
+    yield* readLinks(db.getDb(), audit.id, linkedSpelling(target.url, id), { direction: 'in', limit: -1 }).rows;
   }
 }

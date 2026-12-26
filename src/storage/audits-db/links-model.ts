@@ -50,6 +50,13 @@ export interface LinkQuery extends TargetFilters {
   search?: string;
   /** Include links of the page to itself; they are counted either way */
   self?: boolean;
+  /** Include, among the links to a page, those to a URL that redirects to it; they are counted either way */
+  viaRedirects?: boolean;
+  /**
+   * Include the links read again on a URL that only redirects to the page
+   * carrying them; they are counted either way
+   */
+  repeated?: boolean;
   /** `-` in front sorts from the largest. `url` and `status` are the other end's. Default `position`: crawl order, then page order. */
   sort?: Sort<(typeof LINK_SORTS)[number]>;
 }
@@ -98,10 +105,17 @@ export interface LinkRow {
   placement: (typeof LINK_PLACEMENTS)[number];
 }
 
-/** Counts over the whole list, before any filter. A page's links to itself are only in `self`. */
+/**
+ * Counts over the whole list, before any filter.
+ *
+ * A link is an `<a>`, with text or an image, on another page. A canonical, a
+ * redirect, a link that arrives through a redirect and a page's links to
+ * itself are not in `links`, nor in what is counted of them; each has its own
+ * number. A page is counted once, whatever URLs redirect to it.
+ */
 export interface LinkCounts {
   links: number;
-  /** Distinct URLs at the other end */
+  /** Distinct pages the links are on, or for those on a page the distinct URLs they name. For links in: `audit_pages.inlinks`. */
   pages: number;
   followed: number;
   nofollow: number;
@@ -111,15 +125,39 @@ export interface LinkCounts {
   unverified: number;
   notChecked: number;
   redirected: number;
+  /** The page's links to itself */
   self: number;
+  /** Pages that name this address as their canonical; for links out, 1 when the page's canonical is another address */
+  canonicals: number;
+  /** URLs that redirect straight here; for links out, 1 when the URL itself redirects */
+  redirects: number;
+  /** Links on other pages to a URL that redirects here */
+  viaRedirects: { links: number; pages: number };
+  /** Links read again on a URL that only redirects to the page carrying them */
+  repeated: number;
+  /** Rows of the list without a filter: links, canonicals and redirects */
+  listed: number;
+  /** Of those, the ones whose target is broken */
+  listedBroken: number;
 }
 
 export interface LinkTargetRow {
   target: LinkRow['target'];
+  /** Links to it on other pages, as in {@link LinkCounts} */
   links: number;
-  /** Pages that carry it */
+  /** Distinct pages those are on */
   pages: number;
-  /** The first of them, each with its first link to this URL */
+  /** Pages that name it as their canonical */
+  canonicals: number;
+  /** URLs that redirect straight to it */
+  redirects: number;
+  /** Its own page's links to it */
+  self: number;
+  /** Links read again on a URL that only redirects to the page carrying them */
+  repeated: number;
+  /** Pages that name it in any of the first three ways */
+  carriers: number;
+  /** The first of the carriers, each with its first link to this URL */
   sources: Array<LinkRow['source'] & Pick<LinkRow, 'anchor' | 'type' | 'placement'>>;
 }
 

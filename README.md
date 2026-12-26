@@ -467,12 +467,23 @@ seomator links example.com --broken --format csv -o broken.csv   # one record pe
 seomator links https://example.com/pricing --audit 2026-12-26-a1b2c3   # another audit than the latest
 ```
 
-Every link counts, also a second one to the same page, with its place
+Each row is one link, also a second one to the same page, with its place
 (`content`, or `navigation` for nav, header and footer) and its type: `link`,
 `image` (an image is the link; its alt text is the anchor), `canonical` or
-`redirect`. A URL that redirects is listed as a linking page next to the page it
-leads to. The page's links to itself are counted and left out, unless you pass
-`--self`. `--type`, `--rel`, `--scope`, `--check`, `--placement` and `--status`
+`redirect`. The line above the table counts them:
+
+- **links** are the `<a>` links on other pages to this address, and **pages** the
+  pages that carry them, each once. `seomator pages` shows that second number as
+  `inlinks`.
+- **Canonicals** and **redirects** that name the address are listed and counted
+  apart: they are not links.
+- **Links to a URL that redirects here** are counted apart; `--via-redirects` lists
+  them.
+- **Links read again** on a URL that only redirects to the page carrying them are
+  left out; `--repeated` lists them.
+- **The page's links to itself** are left out; `--self` lists them.
+
+`--type`, `--rel`, `--scope`, `--check`, `--placement` and `--status`
 narrow the list, `--sort`, `--limit` and `--offset` order and page it. The table
 shows 50 rows; CSV, TSV and JSON have them all.
 
@@ -485,6 +496,7 @@ the audit did not request is `not-checked`.
 An audit stored by an older version has no list of links. The command says so,
 JSON has `"stored": false` with the reason in `notice`, and both exit 0. CSV and
 TSV have no place to say it, so they write nothing and exit 2.
+
 ### `seomator folders [target]`
 
 Where the issues of a stored audit are: for each host and URL folder its pages,

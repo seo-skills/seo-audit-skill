@@ -19,6 +19,8 @@ interface Aliases {
   speaker: Map<string, string>;
   /** Page → the URLs that redirect to it */
   leading: Map<string, string[]>;
+  /** Records that repeat a page another record speaks for */
+  repeated: Set<string>;
 }
 
 /** Per crawl: the redirects are the same map for every host's view of it */
@@ -57,12 +59,15 @@ function aliasesOf(site: SiteContext): Aliases | undefined {
     return info !== undefined && !info.rateLimited && info.statusCode >= 200 && info.statusCode < 300;
   };
   const speaker = new Map<string, string>();
+  const repeated = new Set<string>();
   for (const [page, urls] of leading) {
     urls.sort();
     const fetched = [page, ...urls].filter((key) => site.pages?.has(key));
-    speaker.set(page, fetched.find(answered) ?? fetched[0] ?? page);
+    const speaks = fetched.find(answered) ?? fetched[0] ?? page;
+    speaker.set(page, speaks);
+    for (const key of [page, ...urls]) if (key !== speaks) repeated.add(key);
   }
-  const aliases = { landing, speaker, leading };
+  const aliases = { landing, speaker, leading, repeated };
   cache.set(redirects, aliases);
   return aliases;
 }
@@ -91,4 +96,29 @@ export function redirectsTo(site: SiteContext, url: string): string | undefined 
 export function addressesOf(site: SiteContext, url: string): string[] {
   const page = landingKey(site, url);
   return [page, ...(aliasesOf(site)?.leading.get(page) ?? [])];
+}
+
+const NONE: ReadonlySet<string> = new Set();
+
+/** Keys of the records that repeat a page another record speaks for: their links are that page's, read again */
+export function repeatedRecords(site: SiteContext): ReadonlySet<string> {
+  return aliasesOf(site)?.repeated ?? NONE;
+}
+
+/**
+ * How many other pages link straight to a URL, each once however many URLs
+ * redirect to it. Links to a URL that redirects here are not among them.
+ */
+export function linkingPageCount(site: SiteContext, key: string): number {
+  const linkers = site.inboundLinksByUrl.get(key);
+  if (!linkers) return 0;
+  const aliases = aliasesOf(site);
+  if (!aliases) return linkers.size;
+  let count = linkers.size;
+  const [few, many] = linkers.size < aliases.repeated.size ? [linkers, aliases.repeated] : [aliases.repeated, linkers];
+  for (const from of few) if (many.has(from)) count--;
+  // The one URL that stands in for the page itself is not another page
+  const speaker = aliases.speaker.get(key);
+  if (speaker !== undefined && speaker !== key && linkers.has(speaker)) count--;
+  return count;
 }

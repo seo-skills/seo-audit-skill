@@ -371,6 +371,9 @@ export function initializeAuditsSchema(db: Database.Database): void {
   ensureColumn(db, 'audits', 'heartbeat_at', 'TEXT');
   // What the audit has of its pages' links; NULL: stored by a version without them
   ensureColumn(db, 'audits', 'links_state', 'TEXT');
+  // 1: `audit_pages.inlinks` counts each linking page once. NULL: stored when a
+  // page and every URL that redirects to it still counted as pages of their own
+  ensureColumn(db, 'audits', 'link_counts', 'INTEGER');
   // NULL on a page stored before the column: not stored, not "none" or "no"
   ensureColumn(db, 'audit_rules', 'pass_more_json', 'TEXT');
   ensureColumn(db, 'audit_pages', 'redirect_target', 'TEXT');

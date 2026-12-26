@@ -195,6 +195,10 @@ steps during development; only the last step ships.
   `/api/audits/:id/links` and `links/broken`, in the desktop app's API, as the MCP
   tool `get_links`, and as `listAuditLinks()` and `listBrokenLinks()`. Audits
   stored by an older version say they have no link list.
+  - **One meaning for "links in" everywhere**: `<a>` links on other pages, and the
+    pages that carry them, each once. The page list's `inlinks` is that number of
+    pages. Canonicals, redirects, links through a redirecting URL, links read
+    twice and links to the page itself are counted apart, each under its own name.
 
 #### Stored HTML
 

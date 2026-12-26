@@ -13,12 +13,12 @@
  * `reportedRedirects` and `reportedAlone`, both 0 for a later audit.
  */
 import type Database from 'better-sqlite3';
-import { UrlFilter } from '../../crawler/url-filter.js';
 import { textKey } from '../../site/groups.js';
 import { hashUrl } from '../utils/hash.js';
 import { MEASURED } from './affected.js';
 import { foldText, hasPageRows } from './page-explorer.js';
 import { PageQueryError } from './page-explorer-model.js';
+import { pageKey } from './page-aliases.js';
 import { hasRuleCounts } from './page-store.js';
 import {
   DUPLICATE_KINDS,
@@ -57,9 +57,7 @@ interface Group {
   similarity: Map<Page, number>;
 }
 
-/** How a crawl keys its URLs: no fragment, no slash at the end, no campaign parameters, the rest in order */
-const urls = new UrlFilter();
-const keyOf = (url: string) => urls.normalizeUrl(url);
+const keyOf = pageKey;
 
 export interface DuplicateAnswer {
   kinds: DuplicateKindSummary[];

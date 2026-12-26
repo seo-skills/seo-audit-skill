@@ -16,6 +16,7 @@ import { checkedUrls, historyAudits, pageOverlap, ruleHistory } from '../storage
 import { scoringVersionOf } from '../storage/audits-db/scoring-model.js';
 import { DUPLICATE_STATES, type DuplicateQuery, type FolderQuery, type FolderRow, type RuleHistoryQuery, type RuleHistoryRow } from '../storage/audits-db/site-views-model.js';
 import { comparabilityOf, type Comparability } from './comparison.js';
+import { inlinksNotice } from './pages.js';
 
 /** What to know about an audit that did not finish; null for one that did */
 function unfinished(audit: HydratedAudit, what: string): string | null {
@@ -197,7 +198,8 @@ export function listDuplicateGroups(db: AuditsDatabase, auditId: string, query: 
       unfinished(audit, 'groups are among the pages it stored, and similar content was not compared.'),
       hasPageRows(db.getDb(), audit.id) || !stored
         ? null
-        : 'This audit kept only the results of its checks: groups are read from those, without status, canonical or links. Which are open is not known, and a URL that redirects counts as a page.'
+        : 'This audit kept only the results of its checks: groups are read from those, without status, canonical or links. Which are open is not known, and a URL that redirects counts as a page.',
+      inlinksNotice(db, audit)
     ),
     ...answer,
   };

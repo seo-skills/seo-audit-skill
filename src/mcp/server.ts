@@ -691,6 +691,7 @@ export function createMcpServer(options: McpServerOptions): McpServer {
       title: 'Links of a stored audit',
       description:
         'With url: the links to that page (direction in, the default) or on it (out), with anchor text, rel, type and what the linked URL answered. ' +
+        'counts.links are <a> links on other pages, counts.pages the distinct pages they are on; canonicals, redirects, links arriving through a redirect and links to itself are counted apart. ' +
         'Without url: the broken links of the whole audit, each URL with the pages that carry it. Paged: pass cursor from the previous page to continue. ' +
         'stored: false means the audit has no link list (notice says why), not that there are no links. ' +
         UNTRUSTED,
@@ -702,20 +703,21 @@ export function createMcpServer(options: McpServerOptions): McpServer {
         scope: z.enum(LINK_SCOPES).optional(),
         rel: z.enum(LINK_RELS).optional().describe('With url'),
         type: z.enum(LINK_TYPES).optional().describe('With url'),
+        viaRedirects: z.boolean().optional().describe('With url: include links to a URL that redirects to it'),
         search: z.string().optional().describe('Text in the URL or the anchor text'),
         limit: z.number().int().min(1).max(200).optional().describe('Default 50'),
         cursor: z.string().optional(),
       },
     },
-    async ({ id, url, direction, rel, type, limit, cursor, ...filters }) =>
+    async ({ id, url, direction, rel, type, viaRedirects, limit, cursor, ...filters }) =>
       guarded(() => {
         const db = getAuditsDatabase();
-        if (url === undefined && (direction ?? rel ?? type)) {
-          return failure({ code: 'usage', message: 'direction, rel and type are for the links of one page.', hint: 'Pass url with them.' });
+        if (url === undefined && (direction ?? rel ?? type ?? viaRedirects)) {
+          return failure({ code: 'usage', message: 'direction, rel, type and viaRedirects are for the links of one page.', hint: 'Pass url with them.' });
         }
         const offset = cursor ? Number.parseInt(cursor, 10) || 0 : 0;
         const query = { ...defined(filters), limit: limit ?? 50, offset };
-        const links = url === undefined ? listBrokenLinks(db, id, query) : listAuditLinks(db, id, url, { ...query, ...defined({ direction, rel, type }) });
+        const links = url === undefined ? listBrokenLinks(db, id, query) : listAuditLinks(db, id, url, { ...query, ...defined({ direction, rel, type, viaRedirects }) });
         if (!links) {
           return url !== undefined && db.getAudit(id)
             ? failure({ code: 'page-not-found', message: `Audit ${id} neither requested ${url} nor found a link to it.` })

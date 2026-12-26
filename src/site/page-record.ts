@@ -11,6 +11,7 @@ import type { AuditContext, SiteContext, SitePageInfo } from '../types.js';
 import type { CrawledPage } from '../crawler/crawler.js';
 import { redactUserinfo, stripUserinfo } from '../crawler/url-filter.js';
 import { buildSitePageInfo } from '../crawler/crawler.js';
+import { linkingPageCount } from './redirect-aliases.js';
 import type { PageMetricValues } from '../page-metrics.js';
 
 /** How the page's fetch ended */
@@ -188,7 +189,7 @@ export function pageRecord(
     responseMs: read ? Math.round(context!.responseTime) : null,
     sizeBytes: info.sizeBytes ?? null,
     images: context?.images?.length ?? 0,
-    inlinks: key !== undefined ? (site!.inboundLinksByUrl.get(key)?.size ?? 0) : null,
+    inlinks: key !== undefined ? linkingPageCount(site!, key) : null,
     outlinks: key !== undefined ? (site!.outboundLinksByUrl?.get(key)?.size ?? 0) : null,
     externalLinks: context?.links?.filter((link) => !link.isInternal).length ?? 0,
     inSitemap: options.inSitemap ?? null,

@@ -8,6 +8,7 @@
  */
 import type Database from 'better-sqlite3';
 import { LINK_FLAGS, type LinksState } from './link-store.js';
+import { pageAliases, pageKey } from './page-aliases.js';
 import { extend, foldText } from './page-explorer.js';
 import {
   checkLinkQuery,
@@ -33,7 +34,14 @@ export interface LinkedUrl {
   pageId: number | null;
   /** `audit_link_targets.id` of every form of it that is linked */
   targetIds: number[];
+  /** `audit_link_targets.id` of the URLs that redirect to it */
+  viaIds: number[];
+  /** `audit_pages.id` of the rows that are this page: its own, or that of a URL redirecting to it when the audit has no other */
+  ownIds: number[];
 }
+
+/** One linked URL as it is spelled, and nothing of the page behind it */
+export const linkedSpelling = (url: string, targetId: number): LinkedUrl => ({ url, pageId: null, targetIds: [targetId], viaIds: [], ownIds: [] });
 
 /** @param forms - Spellings of one address; the first the audit knows is taken */
 export function findLinkedUrl(db: Database.Database, auditId: number, forms: readonly string[]): LinkedUrl | null {
@@ -42,15 +50,38 @@ export function findLinkedUrl(db: Database.Database, auditId: number, forms: rea
   for (const url of forms) {
     const pageId = (pageAt.get(auditId, url) as number | undefined) ?? null;
     const targetIds = targets.all({ audit: auditId, url, page: pageId }) as number[];
-    if (pageId !== null || targetIds.length > 0) return { url, pageId, targetIds };
+    if (pageId === null && targetIds.length === 0) continue;
+    const { leading, repeated } = pageAliases(db, auditId);
+    const aliases = leading.get(pageKey(url)) ?? [];
+    const via = db
+      .prepare(
+        `SELECT id FROM audit_link_targets WHERE audit_id = @audit AND page_id IN (SELECT value FROM json_each(@aliases))
+         UNION SELECT id FROM audit_link_targets WHERE audit_id = @audit AND page_id IS NULL AND redirects_to IN (SELECT value FROM json_each(@forms))`
+      )
+      .pluck()
+      .all({ audit: auditId, aliases: JSON.stringify(aliases), forms: JSON.stringify(forms) }) as number[];
+    const direct = new Set(targetIds);
+    return {
+      url,
+      pageId,
+      targetIds,
+      viaIds: via.filter((id) => !direct.has(id)),
+      ownIds: [...(pageId === null ? [] : [pageId]), ...aliases.filter((id) => !repeated.has(id))],
+    };
   }
   return null;
 }
 
 const NOT_FOLLOWED = LINK_FLAGS.nofollow | LINK_FLAGS.sponsored | LINK_FLAGS.ugc;
 const REDIRECT = LINK_TYPES.indexOf('redirect');
+const CANONICAL = LINK_TYPES.indexOf('canonical');
+/** An `<a>`, with text or an image */
+const ANCHOR = `l.type NOT IN (${CANONICAL}, ${REDIRECT})`;
 /** A page that redirects to another form of itself still leads somewhere */
 const SELF = `(t.page_id IS e.page_id AND l.type <> ${REDIRECT})`;
+const isIn = (column: string, list: string) => `${column} IN (SELECT value FROM json_each(@${list}))`;
+/** What a URL that only redirects says is said by the page it leads to; that it redirects is its own */
+const REPEATED = `(l.type <> ${REDIRECT} AND ${isIn('e.page_id', 'repeated')})`;
 const VERDICT = "COALESCE(t.verdict, 'not-checked')";
 const SOURCE_STATUS = 'COALESCE(NULLIF(s.first_status, 0), NULLIF(s.status_code, 0))';
 const SOURCE = `s.url AS source_url, ${SOURCE_STATUS} AS source_status,
@@ -122,32 +153,53 @@ const slice = ({ limit = 100, offset = 0 }: { limit?: number; offset?: number })
  *
  * @throws {PageQueryError} When the query names a value that does not exist
  */
-export function readLinks(db: Database.Database, linked: LinkedUrl, query: LinkQuery): { total: number; counts: LinkCounts; rows: LinkRow[] } {
+export function readLinks(db: Database.Database, auditId: number, linked: LinkedUrl, query: LinkQuery): { total: number; counts: LinkCounts; rows: LinkRow[] } {
   checkLinkQuery(query);
   extend(db);
   const incoming = (query.direction ?? 'in') === 'in';
-  const params: Record<string, unknown> = incoming ? { targets: JSON.stringify(linked.targetIds) } : { page: linked.pageId };
+  const params: Record<string, unknown> = incoming
+    ? {
+        targets: JSON.stringify([...linked.targetIds, ...linked.viaIds]),
+        via: JSON.stringify(linked.viaIds),
+        own: JSON.stringify(linked.ownIds),
+        repeated: JSON.stringify([...pageAliases(db, auditId).repeated]),
+      }
+    : { page: linked.pageId };
   const from = incoming
     ? `FROM audit_link_targets t CROSS JOIN audit_links l ON l.target_id = t.id CROSS JOIN audit_link_edges e ON e.link_id = l.id
-       CROSS JOIN audit_pages s ON s.id = e.page_id WHERE t.id IN (SELECT value FROM json_each(@targets))`
+       CROSS JOIN audit_pages s ON s.id = e.page_id WHERE ${isIn('t.id', 'targets')}`
     : `FROM audit_link_edges e CROSS JOIN audit_links l ON l.id = e.link_id CROSS JOIN audit_link_targets t ON t.id = l.target_id
        CROSS JOIN audit_pages s ON s.id = e.page_id WHERE e.page_id = @page`;
-  const sum = (condition: string) => `COALESCE(SUM(NOT ${SELF} AND ${condition}), 0)`;
-  const counts = db
+  // Which of its kinds a row is. Asked for the links on a URL that redirects, there is no other page to leave them to.
+  const repeated = incoming ? REPEATED : '0';
+  const self = incoming ? `(${SELF} OR (l.type <> ${REDIRECT} AND ${isIn('e.page_id', 'own')}))` : SELF;
+  const via = incoming ? isIn('t.id', 'via') : '0';
+  // Settled once a row, in this order: a repeat is only that, whatever it links to
+  const kinds = `CASE WHEN ${repeated} THEN CASE WHEN ${via} THEN 'other' ELSE 'repeated' END WHEN ${self} THEN CASE WHEN ${via} THEN 'other' ELSE 'self' END
+    WHEN ${via} THEN CASE WHEN ${ANCHOR} THEN 'via' ELSE 'other' END WHEN l.type = ${CANONICAL} THEN 'canonical' WHEN l.type = ${REDIRECT} THEN 'redirect' ELSE 'link' END`;
+  const link = "kind = 'link'";
+  const sum = (condition: string, of = link) => `COALESCE(SUM(${of} AND ${condition}), 0)`;
+  const listed = "kind IN ('link', 'canonical', 'redirect')";
+  const { viaLinks, viaPages, ...counted } = db
     .prepare(
-      `SELECT ${sum('1')} AS links, COUNT(DISTINCT CASE WHEN NOT ${SELF} THEN ${incoming ? 'e.page_id' : 't.id'} END) AS pages,
-        ${sum(`l.flags & ${NOT_FOLLOWED} = 0`)} AS followed, ${sum(`l.flags & ${LINK_FLAGS.nofollow} <> 0`)} AS nofollow,
-        ${sum('t.internal')} AS internal, ${sum('NOT t.internal')} AS external,
-        ${sum("t.verdict IS 'broken'")} AS broken, ${sum("t.verdict IS 'unverified'")} AS unverified,
-        ${sum(`${VERDICT} = 'not-checked'`)} AS notChecked, ${sum('t.redirects_to IS NOT NULL')} AS redirected,
-        COALESCE(SUM(${SELF}), 0) AS self ${from}`
+      `SELECT ${sum('1')} AS links, COUNT(DISTINCT CASE WHEN ${link} THEN other END) AS pages,
+        ${sum(`flags & ${NOT_FOLLOWED} = 0`)} AS followed, ${sum(`flags & ${LINK_FLAGS.nofollow} <> 0`)} AS nofollow,
+        ${sum('internal')} AS internal, ${sum('NOT internal')} AS external,
+        ${sum("verdict = 'broken'")} AS broken, ${sum("verdict = 'unverified'")} AS unverified,
+        ${sum("verdict = 'not-checked'")} AS notChecked, ${sum('redirects_to IS NOT NULL')} AS redirected,
+        ${sum('1', "kind = 'self'")} AS self, ${sum('1', "kind = 'canonical'")} AS canonicals, ${sum('1', "kind = 'redirect'")} AS redirects,
+        ${sum('1', "kind = 'repeated'")} AS repeated, ${sum('1', listed)} AS listed, ${sum("verdict = 'broken'", listed)} AS listedBroken,
+        ${sum('1', "kind = 'via'")} AS viaLinks, COUNT(DISTINCT CASE WHEN kind = 'via' THEN other END) AS viaPages
+       FROM (SELECT ${kinds} AS kind, l.flags, t.internal, ${VERDICT} AS verdict, t.redirects_to, ${incoming ? 'e.page_id' : 't.id'} AS other ${from})`
     )
-    .get(params) as LinkCounts;
+    .get(params) as Omit<LinkCounts, 'viaRedirects'> & { viaLinks: number; viaPages: number };
+  const counts: LinkCounts = { ...counted, viaRedirects: { links: viaLinks, pages: viaPages } };
 
   const otherUrl = incoming ? 's.url' : 't.url';
   const otherStatus = incoming ? SOURCE_STATUS : 't.status';
   const where = targetConditions(query, params);
-  if (!query.self) where.push(`NOT ${SELF}`);
+  const shown = ['link', 'canonical', 'redirect', ...(query.self ? ['self'] : []), ...(query.viaRedirects ? ['via'] : []), ...(query.repeated ? ['repeated'] : [])];
+  where.push(`${kinds} IN (${shown.map((kind) => `'${kind}'`).join(', ')})`);
   if (query.type) where.push(`l.type = ${LINK_TYPES.indexOf(query.type)}`);
   if (query.rel) where.push(query.rel === 'followed' ? `l.flags & ${NOT_FOLLOWED} = 0` : `l.flags & ${LINK_FLAGS[query.rel]} <> 0`);
   if (query.placement) where.push(`l.flags & ${LINK_FLAGS.navigation} ${query.placement === 'navigation' ? '<>' : '='} 0`);
@@ -195,14 +247,18 @@ export function readLinks(db: Database.Database, linked: LinkedUrl, query: LinkQ
 export function readLinkTargets(db: Database.Database, auditId: number, query: LinkTargetQuery): { total: number; links: number; rows: LinkTargetRow[] } {
   checkLinkTargetQuery(query);
   extend(db);
-  const params: Record<string, unknown> = { audit: auditId };
+  const params: Record<string, unknown> = { audit: auditId, repeated: JSON.stringify([...pageAliases(db, auditId).repeated]) };
   const where = ['t.audit_id = @audit', ...targetConditions({ ...query, check: query.check ?? 'broken' }, params)];
   if (query.status) where.push(statusCondition('t.status', query.status, params));
   if (query.search) {
     params['search'] = foldText(query.search);
     where.push('instr(fold_text(t.url), @search) > 0');
   }
-  const grouped = `SELECT t.id, COUNT(*) AS links, COUNT(DISTINCT e.page_id) AS pages
+  const other = `NOT ${REPEATED} AND NOT ${SELF}`;
+  const sum = (condition: string) => `SUM(${condition})`;
+  const grouped = `SELECT t.id, ${sum(`${other} AND ${ANCHOR}`)} AS links, COUNT(DISTINCT CASE WHEN ${other} AND ${ANCHOR} THEN e.page_id END) AS pages,
+      ${sum(`${other} AND l.type = ${CANONICAL}`)} AS canonicals, ${sum(`${other} AND l.type = ${REDIRECT}`)} AS redirects,
+      ${sum(`${SELF} AND NOT ${REPEATED}`)} AS self, ${sum(REPEATED)} AS repeated, COUNT(DISTINCT CASE WHEN ${other} THEN e.page_id END) AS carriers
     FROM audit_link_targets t CROSS JOIN audit_links l ON l.target_id = t.id CROSS JOIN audit_link_edges e ON e.link_id = l.id
     WHERE ${where.join(' AND ')} GROUP BY t.id`;
   const sort = query.sort ?? '-pages';
@@ -210,10 +266,12 @@ export function readLinkTargets(db: Database.Database, auditId: number, query: L
   const found = db
     .prepare(
       `WITH g AS MATERIALIZED (${grouped})
-       SELECT t.id, g.links, g.pages, (SELECT COUNT(*) FROM g) AS total, (SELECT SUM(links) FROM g) AS all_links, ${TARGET} FROM g CROSS JOIN audit_link_targets t ON t.id = g.id
+       SELECT t.id, g.links, g.pages, g.canonicals, g.redirects, g.self, g.repeated, g.carriers, (SELECT COUNT(*) FROM g) AS total, (SELECT SUM(links) FROM g) AS all_links, ${TARGET} FROM g CROSS JOIN audit_link_targets t ON t.id = g.id
        ORDER BY ${key} IS NULL, ${key} ${direction(sort)}, t.url LIMIT @limit OFFSET @offset`
     )
-    .all({ ...params, ...slice(query) }) as Array<TargetSql & { id: number; links: number; pages: number; total: number; all_links: number }>;
+    .all({ ...params, ...slice(query) }) as Array<
+    TargetSql & Omit<LinkTargetRow, 'target' | 'sources'> & { id: number; total: number; all_links: number }
+  >;
   // A slice past the end has no row to carry the totals
   const { total, all_links: links } =
     found[0] ??
@@ -223,8 +281,8 @@ export function readLinkTargets(db: Database.Database, auditId: number, query: L
   const sources = db.prepare(`
     SELECT ${SOURCE}, ${LINK}
     FROM (SELECT e.page_id, MIN(e.position) AS position, e.link_id
-          FROM audit_links l CROSS JOIN audit_link_edges e ON e.link_id = l.id
-          WHERE l.target_id = ? GROUP BY e.page_id ORDER BY e.page_id LIMIT ?) e
+          FROM audit_link_targets t CROSS JOIN audit_links l ON l.target_id = t.id CROSS JOIN audit_link_edges e ON e.link_id = l.id
+          WHERE t.id = @target AND ${other} GROUP BY e.page_id ORDER BY e.page_id LIMIT @most) e
     CROSS JOIN audit_pages s ON s.id = e.page_id CROSS JOIN audit_links l ON l.id = e.link_id
     ORDER BY e.page_id
   `);
@@ -236,7 +294,12 @@ export function readLinkTargets(db: Database.Database, auditId: number, query: L
       target: targetOf(row),
       links: row.links,
       pages: row.pages,
-      sources: (sources.all(row.id, perTarget < 0 ? -1 : perTarget) as Array<SourceSql & LinkSql>).map((source) => ({ ...sourceOf(source), ...linkOf(source) })),
+      canonicals: row.canonicals,
+      redirects: row.redirects,
+      self: row.self,
+      repeated: row.repeated,
+      carriers: row.carriers,
+      sources: (sources.all({ target: row.id, most: perTarget < 0 ? -1 : perTarget, repeated: params['repeated'] }) as Array<SourceSql & LinkSql>).map((source) => ({ ...sourceOf(source), ...linkOf(source) })),
     })),
   };
 }

@@ -204,7 +204,7 @@ function groupsTable(answer: AuditDuplicatesDto, offset: number): string {
     const note = group.canonicalTarget && group.state === 'canonicalised' ? chalk.dim(` → ${printable(group.canonicalTarget)}`) : '';
     lines.push(`${chalk.bold(labels.get(group.kind)!)}${group.value ? ` “${cut(printable(group.value), 70)}”` : ''} · ${count(group.size)} pages · ${state}${note}  ${chalk.dim(group.id)}`);
     for (const page of group.members) {
-      const facts = [page.outside, page.similarity !== null && `${Math.round(page.similarity * 100)}% similar`, page.inlinks !== null && counted(page.inlinks, 'inlink')].filter(Boolean).join(', ');
+      const facts = [page.outside, page.similarity !== null && `${Math.round(page.similarity * 100)}% similar`, page.inlinks !== null && `linked from ${counted(page.inlinks, 'page')}`].filter(Boolean).join(', ');
       lines.push(`  ${cutUrl(printable(page.url), 90)}${facts ? `  ${chalk.dim(facts)}` : ''}`);
     }
     if (group.members.length < group.size) lines.push(chalk.dim(`  …and ${count(group.size - group.members.length)} more: --group ${group.id}`));

@@ -10,6 +10,7 @@ import type { HydratedAudit } from '../storage/types.js';
 import { countPages, explorePages, findPages, placeOfPage, hasPageRows, hostCounts, urlHost, measuredFields, readPages } from '../storage/audits-db/page-explorer.js';
 import { PAGE_VIEWS, resolvePageQuery, type PageField, type PageQuery, type PageRows } from '../storage/audits-db/page-explorer-model.js';
 import { getPageByUrl, getPageFindings, getPageMetrics, METRICS, type MetricInfo, type PageFinding, type StoredPageRow } from '../storage/audits-db/pages.js';
+import { hasOlderInlinks } from '../storage/audits-db/page-aliases.js';
 import { hasRuleCounts, otherPasses, type DbAuditRule } from '../storage/audits-db/page-store.js';
 import { PAGE_METRICS } from '../page-metrics.js';
 import { PAGE_LIMITS, isPastLimit, type PageLimit } from '../page-limits.js';
@@ -20,14 +21,20 @@ import type { HtmlRemovalReason } from '../storage/html-store.js';
 import { buildRuleMetadata, summaryOf } from './queries.js';
 import type { AuditSummaryDto, RuleMetadata } from './contract.js';
 
+/** What to know about an older audit's `inlinks`; null when they mean what they do now */
+export const inlinksNotice = (db: AuditsDatabase, audit: HydratedAudit): string | null =>
+  hasOlderInlinks(db.getDb(), audit.id)
+    ? 'The inlinks of this audit can be too high: it was stored by a version that counted a page again for every URL that redirects to it. Audit the site again to correct them.'
+    : null;
+
 /** Why an audit has no pages to list, or what to know about those it has; null when there is nothing to say */
-function pagesNotice(audit: HydratedAudit, stored: boolean): string | null {
+function pagesNotice(db: AuditsDatabase, audit: HydratedAudit, stored: boolean): string | null {
   if (!stored) {
     return audit.status === 'running'
       ? 'This audit has only just started and has stored no page yet.'
       : `This audit has no list of pages${audit.engineVersion ? `: it was stored by SEOmator ${audit.engineVersion}, which kept only the results of its checks` : ', only the results of its checks'}. Audit the site again to get one.`;
   }
-  if (audit.status === 'completed') return null;
+  if (audit.status === 'completed') return inlinksNotice(db, audit);
   const how = audit.status === 'running' ? 'is still running' : audit.status === 'interrupted' ? 'was interrupted' : 'failed';
   return `This audit ${how}. These are the pages it stored; depth, inlinks, the sitemap and duplicate checks are worked out at the end of a crawl, so they can be missing.`;
 }
@@ -49,7 +56,7 @@ export function listAuditPages(db: AuditsDatabase, auditId: string, query: PageQ
   const audit = db.getAudit(auditId);
   if (!audit) return null;
   const stored = hasPageRows(db.getDb(), audit.id);
-  return { auditId, stored, notice: pagesNotice(audit, stored), ...explorePages(db.getDb(), audit.id, query) };
+  return { auditId, stored, notice: pagesNotice(db, audit, stored), ...explorePages(db.getDb(), audit.id, query) };
 }
 
 /** `GET /api/audits/:id/pages/overview`, and the desktop app's `db:pages-overview`: what a page list can be asked */
@@ -77,7 +84,7 @@ export function getPagesOverview(db: AuditsDatabase, auditId: string): PagesOver
   return {
     audit: summaryOf(audit),
     stored,
-    notice: pagesNotice(audit, stored),
+    notice: pagesNotice(db, audit, stored),
     total: views[0]!.count,
     views,
     hosts: stored ? hostCounts(raw, audit.id) : [],
@@ -247,7 +254,7 @@ export function getPageDetail(db: AuditsDatabase, auditId: string, asked: string
     url,
     page,
     notice: page
-      ? null
+      ? inlinksNotice(db, audit)
       : `Only the results of the checks are stored for this page${audit.engineVersion ? `: SEOmator ${audit.engineVersion} kept nothing else` : ''}. Its status, title, numbers and links are not known. Audit the site again to store them.`,
     numbers: page ? numbersOf(getPageMetrics(raw, page.id), issues) : [],
     linkScore: scores.get(audit.id, url) as number | null,

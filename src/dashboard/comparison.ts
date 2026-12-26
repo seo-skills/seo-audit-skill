@@ -118,6 +118,23 @@ function withPages(rules: RuleDiff, diff: CrawlDiff, unmeasured: Map<string, str
   };
 }
 
+/** How far two audits can be compared, whatever is compared of them */
+export type Comparability = Pick<StoredComparison, 'scoringVersions' | 'scoringModelChanged' | 'comparable' | 'runDifferences' | 'notices'>;
+
+export function comparabilityOf(db: AuditsDatabase, current: HydratedAudit, previous: HydratedAudit): Comparability {
+  const runs = { previous: runOf(previous, current), current: runOf(current, previous) };
+  const scoringVersions = { previous: scoringVersionOf(runs.previous), current: scoringVersionOf(runs.current) };
+  const runDifferences = compareRunProfiles(runs.previous, runs.current);
+  const notices = noticesOf(db, current, previous);
+  return {
+    scoringVersions,
+    scoringModelChanged: scoringModelDiffers(scoringVersions.previous, scoringVersions.current),
+    comparable: !hasMaterialDifference(runDifferences) && !notices.some((notice) => notice.material),
+    runDifferences,
+    notices,
+  };
+}
+
 /**
  * Compare a stored audit with the one before it, or with a named one: scores,
  * categories, rules, and how far the two can be compared.
@@ -129,10 +146,6 @@ export function compareStored(db: AuditsDatabase, auditId: string, againstAuditI
   const comparison = db.buildComparison(current.id, previous.id);
   if (!comparison) return null;
 
-  const runs = { previous: runOf(previous, current), current: runOf(current, previous) };
-  const scoringVersions = { previous: scoringVersionOf(runs.previous), current: scoringVersionOf(runs.current) };
-  const runDifferences = compareRunProfiles(runs.previous, runs.current);
-  const notices = noticesOf(db, current, previous);
   const summaries = db.getRuleSummaries(current.id);
   const unmeasured = new Map(summaries.filter((rule) => rule.notMeasured).map((rule) => [rule.ruleId, rule.message]));
 
@@ -142,11 +155,7 @@ export function compareStored(db: AuditsDatabase, auditId: string, againstAuditI
     scoreDelta: comparison.scoreDelta,
     categoryDeltas: comparison.categoryDeltas,
     engineChanged: comparison.engineChanged,
-    scoringVersions,
-    scoringModelChanged: scoringModelDiffers(scoringVersions.previous, scoringVersions.current),
-    comparable: !hasMaterialDifference(runDifferences) && !notices.some((notice) => notice.material),
-    runDifferences,
-    notices,
+    ...comparabilityOf(db, current, previous),
     rules: withPages(diffRuleSummaries(db.getRuleSummaries(previous.id), summaries), db.crawlDiff(current.id, previous.id), unmeasured),
   };
 }

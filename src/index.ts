@@ -103,6 +103,9 @@ export { compareChangedPages, compareChanges, comparePage } from './dashboard/co
 export { CHANGE_KINDS, COUNTED_METRICS, ISSUE_CHANGES } from './storage/audits-db/crawl-diff-model.js';
 export type * from './storage/audits-db/crawl-diff-model.js';
 export { getPageDetail, getPagesOverview, listAuditPages, pagesCsv } from './dashboard/pages.js';
+export { getRuleHistory, getSiteRuleHistory, listAuditFolders, listDuplicateGroups } from './dashboard/site-views.js';
+export type { AuditDuplicatesDto, AuditFoldersDto, HistoryAudit, RuleHistoryDto } from './dashboard/site-views.js';
+export type * from './storage/audits-db/site-views-model.js';
 export type { AuditPagesDto, PageDetailDto, PageHistoryRow, PageNumber, PagesOverviewDto } from './dashboard/pages.js';
 export { PAGE_FIELDS, PAGE_VIEWS, PageQueryError } from './storage/audits-db/page-explorer-model.js';
 export type { PageField, PageQuery, PageRow, PageRows, PageView } from './storage/audits-db/page-explorer-model.js';

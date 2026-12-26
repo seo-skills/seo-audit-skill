@@ -1,0 +1,214 @@
+/**
+ * Issues by folder, an issue's history and duplicate groups of stored audits,
+ * for every surface: the commands, the dashboard's routes, the desktop app's
+ * IPC handlers and MCP call these and nothing else, so they cannot answer
+ * differently.
+ *
+ * Reads only. The queries are in `storage/audits-db/`.
+ */
+import type { AuditsDatabase } from '../storage/audits-db/index.js';
+import type { HydratedAudit } from '../storage/types.js';
+import { CSV_BOM, csvRecord, type CsvDelimiter } from '../csv.js';
+import { duplicateGroups, type DuplicateAnswer } from '../storage/audits-db/duplicate-groups.js';
+import { folderTree, type FolderAnswer } from '../storage/audits-db/folders.js';
+import { hasPageRows } from '../storage/audits-db/page-explorer.js';
+import { checkedUrls, historyAudits, pageOverlap, ruleHistory } from '../storage/audits-db/rule-history.js';
+import { scoringVersionOf } from '../storage/audits-db/scoring-model.js';
+import { DUPLICATE_STATES, type DuplicateQuery, type FolderQuery, type FolderRow, type RuleHistoryQuery, type RuleHistoryRow } from '../storage/audits-db/site-views-model.js';
+import { comparabilityOf, type Comparability } from './comparison.js';
+
+/** What to know about an audit that did not finish; null for one that did */
+function unfinished(audit: HydratedAudit, what: string): string | null {
+  if (audit.status === 'completed') return null;
+  const how = audit.status === 'running' ? 'is still running' : audit.status === 'interrupted' ? 'was interrupted' : 'failed';
+  return `This audit ${how}: ${what}`;
+}
+
+const sentences = (...parts: Array<string | null>): string | null => parts.filter(Boolean).join(' ') || null;
+
+// ─── Folders ────────────────────────────────────────────────────────────────
+
+/** `GET /api/audits/:id/folders`, the desktop app's `db:folders`, and `seomator folders --format json` */
+export interface AuditFoldersDto extends FolderAnswer {
+  auditId: string;
+  notice: string | null;
+}
+
+/**
+ * An audit's issues by host and folder; null when there is no such audit
+ *
+ * @throws {PageQueryError} When the query names a folder, check or order that does not exist
+ */
+export function listAuditFolders(db: AuditsDatabase, auditId: string, query: FolderQuery = {}): AuditFoldersDto | null {
+  const audit = db.getAudit(auditId);
+  if (!audit) return null;
+  const answer = folderTree(db.getDb(), audit.id, query);
+  return {
+    auditId,
+    notice: sentences(
+      unfinished(audit, 'these are the pages it stored, without the checks that need the whole site.'),
+      hasPageRows(db.getDb(), audit.id) ? null : 'This audit kept only the results of its checks: a URL that gave no answer is not counted.',
+      answer.unmeasured.length > 0 ? `No page was measured by ${answer.unmeasured.slice(0, 5).join(', ')}${answer.unmeasured.length > 5 ? ` and ${answer.unmeasured.length - 5} more` : ''}: no issue there does not mean the pages are fine.` : null
+    ),
+    ...answer,
+  };
+}
+
+/** Folders as rows, each before the ones in it */
+export const flatFolders = (rows: readonly FolderRow[]): FolderRow[] => rows.flatMap((row) => [row, ...flatFolders(row.children ?? [])]);
+
+export function foldersCsv(answer: FolderAnswer, delimiter: CsvDelimiter = ','): string {
+  const head = ['Host', 'Folder', 'Level', 'Pages', 'Checked pages', 'Pages directly in it', 'Folders in it', 'Pages with an issue', 'Pages with fails', 'Pages with warnings', 'Fails', 'Warnings', 'Top checks'];
+  return (
+    CSV_BOM +
+    csvRecord(head, delimiter) +
+    flatFolders(answer.folders)
+      .map((row) =>
+        csvRecord(
+          [row.host, row.path, row.level, row.pages, row.checkedPages, row.directPages, row.folders, row.affectedPages, row.failPages, row.warnPages, row.fails, row.warnings,
+            row.topRules.map((rule) => `${rule.ruleId} (${rule.failPages + rule.warnPages})`).join(', ')],
+          delimiter
+        )
+      )
+      .join('')
+  );
+}
+
+// ─── History ────────────────────────────────────────────────────────────────
+
+/** An audit of a history, and how far the one before it can be held against it */
+export interface HistoryAudit {
+  auditId: string;
+  startedAt: string;
+  status: HydratedAudit['status'];
+  /** It did not finish: it covers part of the site, without the checks that need all of it */
+  partial: boolean;
+  crawl: boolean;
+  pages: number;
+  score: number;
+  engineVersion: string | null;
+  scoringVersion: number | null;
+  /**
+   * Against the last completed audit before it in this list; null for the
+   * first. A partial audit is never what a later one is held against.
+   */
+  since:
+    | (Comparability & {
+        auditId: string;
+        engineChanged: boolean;
+        /** Pages that audit checked and this one did not: an issue on them is not fixed, it was not looked at */
+        missingPages: number;
+        /** Pages only this one checked */
+        newPages: number;
+      })
+    | null;
+}
+
+/** `GET /api/audits/:id/history`, the desktop app's `db:rule-history`, and `seomator compare --trend --rule <id> --json` */
+export interface RuleHistoryDto {
+  domain: string;
+  /** Oldest first; the lists of every check follow this order */
+  audits: HistoryAudit[];
+  rules: RuleHistoryRow[];
+  /** Audits of the site not taken in, by why */
+  leftOut: { partial: number; otherKind: number };
+}
+
+/**
+ * On how many pages each check had an issue, over the site's audits up to
+ * this one; null when there is no such audit
+ *
+ * @throws {PageQueryError} When it names a check none of the audits ran
+ */
+export function getRuleHistory(db: AuditsDatabase, auditId: string, query: RuleHistoryQuery = {}): RuleHistoryDto | null {
+  const asked = db.getAudit(auditId);
+  if (!asked) return null;
+  const raw = db.getDb();
+  const { ids, leftOut } = historyAudits(raw, asked.id, query);
+  const rules = ruleHistory(raw, ids, query);
+
+  let baseline: { audit: HydratedAudit; urls: Set<string> } | null = null;
+  const audits = ids.map((id): HistoryAudit => {
+    const audit = db.getAuditById(id)!;
+    const urls = ids.length > 1 ? checkedUrls(raw, id) : new Set<string>();
+    const since = baseline && {
+      auditId: baseline.audit.auditId,
+      engineChanged: audit.engineVersion !== null && baseline.audit.engineVersion !== null && audit.engineVersion !== baseline.audit.engineVersion,
+      ...comparabilityOf(db, audit, baseline.audit),
+      ...pageOverlap(baseline.urls, urls),
+    };
+    if (audit.status === 'completed') baseline = { audit, urls };
+    return {
+      auditId: audit.auditId,
+      startedAt: audit.startedAt.toISOString(),
+      status: audit.status,
+      partial: audit.status !== 'completed',
+      crawl: audit.run?.crawl ?? audit.pagesAudited > 1,
+      pages: audit.pagesAudited,
+      score: audit.overallScore,
+      engineVersion: audit.engineVersion,
+      scoringVersion: scoringVersionOf(audit.run),
+      since,
+    };
+  });
+  return { domain: asked.domain, audits, rules, leftOut };
+}
+
+/** The same for a site, up to its latest completed audit; null when it has none */
+export function getSiteRuleHistory(db: AuditsDatabase, domain: string, query: RuleHistoryQuery = {}): RuleHistoryDto | null {
+  const latest = db.getLatestAudit(domain);
+  return latest && getRuleHistory(db, latest.auditId, query);
+}
+
+// ─── Duplicates ─────────────────────────────────────────────────────────────
+
+/** `GET /api/audits/:id/duplicates`, the desktop app's `db:duplicates`, and `seomator duplicates --format json` */
+export interface AuditDuplicatesDto extends DuplicateAnswer {
+  auditId: string;
+  /** False when no kind of group can be told for this audit; each kind's `unavailable` says why */
+  stored: boolean;
+  notice: string | null;
+}
+
+/**
+ * Pages of an audit that are duplicates of each other, as groups; null when there is no such audit
+ *
+ * @throws {PageQueryError} When it names a group the audit does not have
+ */
+export function listDuplicateGroups(db: AuditsDatabase, auditId: string, query: DuplicateQuery = {}): AuditDuplicatesDto | null {
+  const audit = db.getAudit(auditId);
+  if (!audit) return null;
+  const answer = duplicateGroups(db.getDb(), audit.id, query);
+  const stored = answer.kinds.some((kind) => kind.unavailable === null);
+  return {
+    auditId,
+    stored,
+    notice: sentences(
+      unfinished(audit, 'groups are among the pages it stored, and similar content was not compared.'),
+      hasPageRows(db.getDb(), audit.id) || !stored
+        ? null
+        : 'This audit kept only the results of its checks: groups are read from those, without status, canonical or links. Which are open is not known, and a URL that redirects counts as a page.'
+    ),
+    ...answer,
+  };
+}
+
+/** One record per page of a group */
+export function duplicatesCsv(answer: DuplicateAnswer, delimiter: CsvDelimiter = ','): string {
+  const head = ['Group', 'Kind', 'Shared text', 'Pages in group', 'State', 'Canonical of the group', 'URL', 'Status', 'Indexability', 'Canonical', 'Inlinks', 'URLs redirecting here', 'Similarity'];
+  const label = new Map(answer.kinds.map((kind) => [kind.kind, kind.label]));
+  return (
+    CSV_BOM +
+    csvRecord(head, delimiter) +
+    answer.groups
+      .flatMap((group) =>
+        group.members.map((page) =>
+          csvRecord(
+            [group.id, label.get(group.kind), group.value, group.size, DUPLICATE_STATES[group.state], group.canonicalTarget, page.url, page.statusCode, page.indexability, page.canonical, page.inlinks, page.redirectsHere, page.similarity],
+            delimiter
+          )
+        )
+      )
+      .join('')
+  );
+}

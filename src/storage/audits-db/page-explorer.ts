@@ -7,6 +7,7 @@
 import type Database from 'better-sqlite3';
 import { COLUMN_METRICS } from '../../page-metrics.js';
 import { PAGE_FIELDS, resolvePageQuery, type PageField, type PageFilter, type PageQuery, type PageRow, type PageRows } from './page-explorer-model.js';
+import { inFolder, parseFolder } from './site-views-model.js';
 
 /** Whether an audit keeps a row per page: those stored since schema 10 */
 export function hasPageRows(db: Database.Database, auditId: number): boolean {
@@ -51,12 +52,17 @@ export function urlHost(url: string): string | null {
   }
 }
 
+/** The folder a query names, read once and not for every page */
+let folder = { text: '', is: parseFolder('') };
+const folderOf = (text: string) => (folder.text === text ? folder : (folder = { text, is: parseFolder(text) })).is;
+
 /** The functions these queries use that SQLite does not have */
 export function extend(db: Database.Database): void {
   if (extended.has(db)) return;
   // SQLite's own LIKE ignores the case of ASCII letters only
   db.function('fold_text', { deterministic: true }, (value) => (value === null ? null : foldText(String(value))));
   db.function('url_host', { deterministic: true }, (value) => urlHost(String(value)));
+  db.function('in_folder', { deterministic: true }, (url, folder) => (inFolder(String(url), folderOf(String(folder))) ? 1 : 0));
   extended.add(db);
 }
 
@@ -116,6 +122,10 @@ class Query {
         `p.id IN (SELECT f.page_id FROM audit_rules r JOIN audit_findings f ON f.rule_ref = r.id AND f.status IN (${status})
           WHERE r.audit_id = @audit AND r.rule_id IN (SELECT value FROM json_each(${this.param(JSON.stringify(filter.values))})))`
       );
+      return;
+    }
+    if (filter.kind === 'folder') {
+      this.where.push(`in_folder(p.url, ${this.param(filter.values[0])})`);
       return;
     }
     const { field, op, values } = filter;

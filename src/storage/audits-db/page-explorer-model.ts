@@ -9,6 +9,7 @@
  * them freely; never rename one.
  */
 import { COLUMN_METRICS, PAGE_METRICS, type MetricUnit } from '../../page-metrics.js';
+import { parseFolder } from './site-views-model.js';
 import type { Indexability, PageState, RenderState } from '../../site/page-record.js';
 
 export type PageFieldType = 'text' | 'number' | 'choice' | 'yesno';
@@ -193,7 +194,9 @@ export const operatorsOf = (field: PageField): readonly PageOperator[] => OPERAT
 /** One condition. `values` are alternatives; a `rule` filter's are rule ids. */
 export type PageFilter =
   | { kind: 'field'; field: PageField; op: PageOperator; values: string[] }
-  | { kind: 'rule'; name: RuleFilterName; values: string[] };
+  | { kind: 'rule'; name: RuleFilterName; values: string[] }
+  /** The pages of a folder: its own address and everything under it */
+  | { kind: 'folder'; values: string[] };
 
 /** A query a user wrote that cannot be run: the message says what is wrong, `hint` what is possible */
 export class PageQueryError extends Error {
@@ -230,6 +233,11 @@ export function parsePageFilter(text: string): PageFilter {
   if (Object.hasOwn(RULE_FILTERS, name)) {
     if (op !== '=' || !value) throw new PageQueryError(`"${name}" takes a rule id: ${name}=core-title-present.`);
     return { kind: 'rule', name: name as RuleFilterName, values: list(value) };
+  }
+  if (name === 'folder') {
+    const { host, segments } = parseFolder(value);
+    if (op !== '=' || (!host && segments.length === 0)) throw new PageQueryError('"folder" takes a folder: folder=/blog or folder=example.com/blog.');
+    return { kind: 'folder', values: [value] };
   }
   const field = pageField(name);
   if (!field) throw new PageQueryError(`There is no field "${name}".`, suggestion(name));
@@ -272,6 +280,7 @@ function suggestion(name: string): string {
 /** A filter in words, for a chip a reader can take away */
 export function describePageFilter(filter: PageFilter): string {
   if (filter.kind === 'rule') return `${RULE_FILTERS[filter.name]} ${filter.values.join(' or ')}`;
+  if (filter.kind === 'folder') return `In ${filter.values[0]}`;
   const { field, op, values } = filter;
   const words = values.map((value) => field.choices?.find((choice) => choice.value === value)?.label ?? value);
   return [field.label, PAGE_OPERATORS[op], words.join(' or ')].filter(Boolean).join(' ');

@@ -16,7 +16,9 @@ import type {
   AppInfoIpc,
   AuditDetail,
   AuditHtmlDto,
+  AuditLinksDto,
   AuditPagesDto,
+  BrokenLinksDto,
   CsvDelimiterName,
   AuditSummaryDto,
   CrawlChanges,
@@ -24,6 +26,8 @@ import type {
   DbPageHtmlArgs,
   DbScoreTrendArgs,
   DomainSummary,
+  LinkQuery,
+  LinkTargetQuery,
   PageChange,
   PageChangeQuery,
   PageComparison,
@@ -207,6 +211,11 @@ export const httpApi = {
     // A download, not a fetch: the browser writes it to disk as it arrives
     window.location.href = `${auditPath(auditId)}/pages.csv${pageQueryString(query, { delimiter })}`;
   },
+
+  listLinks: (auditId: string, url: string, { self, ...query }: LinkQuery = {}) =>
+    orNull(request<AuditLinksDto>(`${auditPath(auditId)}/links${queryString({ url, ...query, self: self ? 1 : undefined })}`)),
+
+  listBrokenLinks: (auditId: string, query: LinkTargetQuery = {}) => orNull(request<BrokenLinksDto>(`${auditPath(auditId)}/links/broken${queryString({ ...query })}`)),
 
   getHtmlStatus: ({ auditId, url, document }: { auditId: string; url?: string; document?: DbPageHtmlArgs['document'] }) =>
     orNull(request<AuditHtmlDto>(`${auditPath(auditId)}/html${queryString({ url, document })}`)),

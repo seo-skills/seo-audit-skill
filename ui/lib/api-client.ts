@@ -8,7 +8,7 @@
 
 import { getAPI as getElectronAPI } from './ipc-client.js';
 import { httpApi, httpRuns, subscribeToRun } from './http-api.js';
-import type { AppInfoIpc, AuditHtmlDto, AuditPagesDto, CsvDelimiterName, PageDetailDto, PageQuery, PagesOverviewDto, AuditDetail, AuditRunArgs, AuditStartResult, AuditSummaryDto, CrawlChanges, DbListAuditsArgs, DbPageHtmlArgs, DbScoreTrendArgs, DomainSummary, PageChange, PageChangeQuery, PageComparison, PageHtmlDto, PageLinesDto, PageLinesQuery, ReportFormat, RunState, ScoreTrendPointDto, StoredComparison, StoredPageDiff, StoredPageDiffOptions } from '../../electron/shared/ipc-types.js';
+import type { AppInfoIpc, AuditHtmlDto, AuditLinksDto, AuditPagesDto, BrokenLinksDto, CsvDelimiterName, PageDetailDto, PageQuery, PagesOverviewDto, AuditDetail, AuditRunArgs, AuditStartResult, AuditSummaryDto, CrawlChanges, DbListAuditsArgs, DbPageHtmlArgs, DbScoreTrendArgs, DomainSummary, LinkQuery, LinkTargetQuery, PageChange, PageChangeQuery, PageComparison, PageHtmlDto, PageLinesDto, PageLinesQuery, ReportFormat, RunState, ScoreTrendPointDto, StoredComparison, StoredPageDiff, StoredPageDiffOptions } from '../../electron/shared/ipc-types.js';
 
 export type Host = 'electron' | 'web';
 
@@ -41,6 +41,10 @@ export interface DashboardReads {
   getPageDetail(auditId: string, url: string): Promise<PageDetailDto | null>;
   /** Save every matching page as CSV: a download in the browser, a save dialog in the desktop app */
   exportPages(auditId: string, query: PageQuery, delimiter: CsvDelimiterName): Promise<void>;
+  /** The links to a URL (`direction: 'in'`) or on its page (`'out'`), a slice at a time. `stored: false` is an audit without a link list; null, a URL the audit does not know. */
+  listLinks(auditId: string, url: string, query?: LinkQuery): Promise<AuditLinksDto | null>;
+  /** The audit's broken links, each URL with the pages that carry it */
+  listBrokenLinks(auditId: string, query?: LinkTargetQuery): Promise<BrokenLinksDto | null>;
   /** Whether an audit's HTML is stored; with `url`, also the audits that have that page */
   getHtmlStatus(args: { auditId: string; url?: string; document?: DbPageHtmlArgs['document'] }): Promise<AuditHtmlDto | null>;
   /** A page's stored HTML, whole; null when it is not stored */
@@ -134,6 +138,8 @@ export function getReads(): DashboardReads {
     exportPages: async (auditId, query, delimiter) => {
       await electron.exportPages(auditId, query, delimiter);
     },
+    listLinks: (auditId, url, query) => electron.listLinks(auditId, url, query),
+    listBrokenLinks: (auditId, query) => electron.listBrokenLinks(auditId, query),
     getHtmlStatus: (args) => electron.getHtmlStatus(args),
     getPageHtml: (args) => electron.getPageHtml(args),
     getPageLines: (query) => electron.getPageLines(query),

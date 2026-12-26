@@ -55,6 +55,16 @@ export type {
 
 export type { AuditPagesDto, PageDetailDto, PageHistoryRow, PageNumber, PagesOverviewDto } from '../../src/dashboard/pages.js';
 export type { PageQuery, PageRow, PageValue } from '../../src/storage/audits-db/page-explorer-model.js';
+export type { AuditLinksDto, BrokenLinksDto } from '../../src/dashboard/links.js';
+export type {
+  LinkCheck,
+  LinkCounts,
+  LinkQuery,
+  LinkRow,
+  LinkTargetQuery,
+  LinkTargetRow,
+  LinkType,
+} from '../../src/storage/audits-db/links-model.js';
 export type { CsvDelimiterName } from '../../src/csv.js';
 
 export type { RuleChange, RuleDiff } from '../../src/storage/audits-db/rule-diff.js';
@@ -182,6 +192,8 @@ export const IPC_CHANNELS = {
   DB_PAGES_OVERVIEW: 'db:pages-overview',
   DB_PAGE_DETAIL: 'db:page-detail',
   DB_EXPORT_PAGES: 'db:export-pages',
+  DB_LIST_LINKS: 'db:list-links',
+  DB_BROKEN_LINKS: 'db:broken-links',
   DB_HTML_STATUS: 'db:html-status',
   DB_PAGE_HTML: 'db:page-html',
   DB_PAGE_LINES: 'db:page-lines',

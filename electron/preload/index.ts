@@ -10,7 +10,11 @@ import { handlerError } from '../shared/ipc-error.js';
 import { IPC_CHANNELS } from '../shared/ipc-types.js';
 import type {
   AuditHtmlDto,
+  AuditLinksDto,
   AuditPagesDto,
+  BrokenLinksDto,
+  LinkQuery,
+  LinkTargetQuery,
   AuditRunArgs,
   AuditStartResult,
   AuditSaveResult,
@@ -87,6 +91,10 @@ export interface ElectronAPI {
   getPageDetail: (auditId: string, url: string) => Promise<PageDetailDto | null>;
   /** Every matching page as CSV, through a save dialog; resolves with the written path, or null if cancelled */
   exportPages: (auditId: string, query: PageQuery, delimiter: CsvDelimiterName) => Promise<string | null>;
+  /** The links to a URL or on its page; null when the audit has neither the page nor a link to it */
+  listLinks: (auditId: string, url: string, query?: LinkQuery) => Promise<AuditLinksDto | null>;
+  /** The audit's broken links, each URL with the pages that carry it */
+  listBrokenLinks: (auditId: string, query?: LinkTargetQuery) => Promise<BrokenLinksDto | null>;
 
   // Stored page HTML
   /** Whether an audit's HTML is stored; with `url`, also the audits that have that page */
@@ -150,6 +158,8 @@ const electronAPI: ElectronAPI = {
   getPagesOverview: (auditId) => invoke(IPC_CHANNELS.DB_PAGES_OVERVIEW, auditId),
   getPageDetail: (auditId, url) => invoke(IPC_CHANNELS.DB_PAGE_DETAIL, auditId, url),
   exportPages: (auditId, query, delimiter) => invoke(IPC_CHANNELS.DB_EXPORT_PAGES, auditId, query, delimiter),
+  listLinks: (auditId, url, query) => invoke(IPC_CHANNELS.DB_LIST_LINKS, auditId, url, query),
+  listBrokenLinks: (auditId, query) => invoke(IPC_CHANNELS.DB_BROKEN_LINKS, auditId, query),
 
   // Stored page HTML
   getHtmlStatus: (args) => invoke(IPC_CHANNELS.DB_HTML_STATUS, args),

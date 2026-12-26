@@ -14,6 +14,7 @@ import { formatRuleIdAsName } from '../lib/format.js';
 import { StatusShape } from './Status.js';
 import { useEntryState } from '../lib/useEntryState.js';
 import { LivePage } from './LivePage.js';
+import { IssueTrend, issueLinks, useIssueTrends } from './site-views/IssueTrends.js';
 
 const STATUS_WORDS = { pass: 'Passes', warn: 'Warning', fail: 'Fails', 'not-measured': 'Not measured' } as const;
 import { getFixSuggestion } from '../lib/fix-suggestions.js';
@@ -83,6 +84,10 @@ export function RuleCard({ rule, metadata, showPage = false, withHost = false, p
     setOpen(true);
     card.current?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
   }, [wanted]);
+
+export function RuleCard({ rule, metadata, showPage = false, withHost = false, pagesHref, pageHref, collapsed = false }: RuleCardProps) {
+  const [open, setOpen] = useState(!collapsed);
+  const trends = useIssueTrends();
   const [showDetails, setShowDetails] = useEntryState(`details ${rule.ruleId}`, false);
   // A fix only makes sense for a finding; a check that took no reading gets
   // its reason and the one thing to do about it instead
@@ -202,10 +207,12 @@ export function RuleCard({ rule, metadata, showPage = false, withHost = false, p
           )}
 
           {open && pagesHref && (rule.status === 'warn' || rule.status === 'fail') && (
-            <p className="mt-1.5 text-[13px]">
-              <Link to={pagesHref} className="underline underline-offset-[3px]">
-                Every page with this issue
-              </Link>
+            <p className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-[13px]">
+              {[{ to: pagesHref, label: 'Every page with this issue' }, ...issueLinks(trends, rule.ruleId)].map(({ to, label }) => (
+                <Link key={to} to={to} className="underline underline-offset-[3px]">
+                  {label}
+                </Link>
+              ))}
             </p>
           )}
 
@@ -302,6 +309,7 @@ export function RuleCard({ rule, metadata, showPage = false, withHost = false, p
             </div>
           )}
         </div>
+        <IssueTrend ruleId={rule.ruleId} name={ruleName} width={96} />
         {collapsed && (
           <button type="button" className="btn btn-ghost h-7 px-2 -my-1" aria-expanded={open} aria-label={`${open ? 'Less' : 'More'} about ${ruleName}`} onClick={() => setOpen(!open)}>
             {open ? 'Less' : 'More'}

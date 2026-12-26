@@ -34,7 +34,8 @@ import { ScorePanel } from '../components/ScorePanel.js';
 import { FixQueue } from '../components/FixQueue.js';
 import { PointsStrip } from '../components/PointsStrip.js';
 import { MeasurementGaps, NumbersNote } from '../components/ReportNotes.js';
-import { pagesHref } from '../lib/page-links.js';
+import { AuditNav } from '../components/site-views/AuditNav.js';
+import { IssueTrends, useIssueHistory } from '../components/site-views/IssueTrends.js';
 import { Menu } from '../components/Menu.js';
 import { Status } from '../components/Status.js';
 import { CATEGORY_NAMES, missingPoints, rankedFixes } from '../lib/fixes.js';
@@ -85,6 +86,8 @@ export function AuditDetailPage() {
     () => (status === undefined || running ? Promise.resolve(undefined) : reads.compare(id)),
     [id, status]
   );
+  // Every check over the site's audits, in one read. Asked for beside the report, not after it.
+  const history = useIssueHistory(id, !running);
   const allFixes = useMemo(
     () => (detail.data ? rankedFixes(detail.data.result, detail.data.ruleMetadata, { includeIgnored: true }) : []),
     [detail.data]
@@ -326,6 +329,7 @@ export function AuditDetailPage() {
         : undefined;
 
   return (
+    <IssueTrends auditId={audit.auditId} crawl={crawl} history={history.data}>
     <div className="max-w-[var(--content-max-width)] mx-auto px-4 md:px-6">
       <div className="flex flex-wrap items-center gap-2 py-4">
         <Link
@@ -334,9 +338,7 @@ export function AuditDetailPage() {
         >
           ← {audit.domain} history
         </Link>
-        <Link to={pagesHref(audit.auditId)} className="btn btn-ghost">
-          Pages
-        </Link>
+        <AuditNav auditId={audit.auditId} current="report" crawl={crawl} />
         {comparison.data === null && !comparison.loading && !comparison.error ? (
           <span className="px-3 text-[13px] text-[var(--color-text-muted)]">First audit of this site</span>
         ) : (
@@ -509,6 +511,7 @@ export function AuditDetailPage() {
 
       <NumbersNote result={measured} missing={missing} fixCount={fixes.length} engineVersion={audit.engineVersion} />
     </div>
+    </IssueTrends>
   );
 }
 

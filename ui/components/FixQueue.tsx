@@ -24,6 +24,7 @@ import { SearchField } from './SearchField.js';
 import { Agent } from './Logo.js';
 import { Status } from './Status.js';
 import { FixText } from './FixText.js';
+import { IssueTrend, issueLinks, useIssueTrends } from './site-views/IssueTrends.js';
 import { agentLine, formatPoints, matchesFind, type Fix } from '../lib/fixes.js';
 
 /** Rows shown before "Show N more" */
@@ -70,7 +71,8 @@ export function FixQueue({ fixes, totalMissing, result, crawl, auditId, capped, 
   if (openRow && !shown.includes(openRow)) shown.push(openRow);
   const fails = inView.filter(({ fix }) => fix.status === 'fail').length;
   const warns = inView.length - fails;
-  const columns = crawl ? 7 : 6;
+  const trends = useIssueTrends();
+  const columns = 6 + Number(crawl) + Number(trends?.drawn ?? false);
   const narrowed = category !== null || find !== '';
 
   return (
@@ -141,6 +143,7 @@ export function FixQueue({ fixes, totalMissing, result, crawl, auditId, capped, 
                 <th>Fix</th>
                 <th>Category</th>
                 {crawl && <th className="num">Pages</th>}
+                {trends?.drawn && <th title="Pages with the issue, audit by audit">Trend</th>}
                 <th className="num">Points</th>
                 <th className="w-8" aria-hidden="true"></th>
               </tr>
@@ -178,6 +181,11 @@ export function FixQueue({ fixes, totalMissing, result, crawl, auditId, capped, 
                         <td data-cell="pages" className="num figure">
                           {fix.affectedPages.toLocaleString()} / {fix.measuredPages.toLocaleString()}
                           <span className="queue-unit"> {fix.measuredPages === 1 ? 'page' : 'pages'}</span>
+                        </td>
+                      )}
+                      {trends?.drawn && (
+                        <td data-cell="trend">
+                          <IssueTrend ruleId={fix.ruleId} name={fix.name} />
                         </td>
                       )}
                       <td data-cell="points" className="num figure" title={capped ? 'Once the cap is lifted' : undefined}>
@@ -263,6 +271,7 @@ function brief(fix: Fix, url: string): string {
 function Evidence({ fix, url, auditId, severalHosts, onReveal }: { fix: Fix; url: string; auditId: string | undefined; severalHosts: boolean; onReveal: (fix: Fix) => void }) {
   const pages = auditId ? fix.samples : [];
   const more = fix.affectedPages - pages.length;
+  const trends = useIssueTrends();
   return (
     <div className="grid gap-x-8 gap-y-3 min-[900px]:grid-cols-2 py-2 min-[900px]:pl-[162px]">
       <div className="min-w-0">
@@ -290,8 +299,18 @@ function Evidence({ fix, url, auditId, severalHosts, onReveal }: { fix: Fix; url
           <button type="button" className="btn btn-ghost" onClick={() => onReveal(fix)}>
             Full check result
           </button>
+          {issueLinks(trends, fix.ruleId).map(({ to, label }) => (
+            <Link key={to} to={to} className="btn btn-ghost">
+              {label}
+            </Link>
+          ))}
           <CopyButton text={brief(fix, url)} />
         </div>
+        {trends?.drawn && (
+          <p className="mt-2 min-[900px]:hidden">
+            <IssueTrend ruleId={fix.ruleId} name={fix.name} width={160} />
+          </p>
+        )}
       </div>
       <div className="min-w-0">
         {fix.description && (

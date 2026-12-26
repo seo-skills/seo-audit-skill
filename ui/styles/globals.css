@@ -350,6 +350,18 @@
   .trend-point:focus-visible { outline: none; }
   .trend-point:focus-visible .trend-mark { stroke-width: 4; }
 
+  .history-point:focus-visible { outline: none; }
+  .history-point:focus-visible .history-column { stroke: var(--color-accent); stroke-width: 2; }
+  @media (hover: hover) and (pointer: fine) {
+    .history-point:hover .history-column { fill: color-mix(in srgb, var(--color-text) 5%, transparent); }
+  }
+  /* A sparkline is a way to its check's history: taller than its line, so it can be hit */
+  .trend-link { display: inline-flex; align-items: center; min-height: 24px; padding: 2px 4px; margin: -2px -4px; border-radius: 4px; }
+  .trend-link:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+  @media (hover: hover) and (pointer: fine) {
+    .trend-link:hover { background: var(--color-bg-active); }
+  }
+
   /* A long table under a sticky header: below 920px the box scrolls
      sideways, and a header cannot stick to the window from inside one. */
   .table-sticky { overflow-x: clip; }
@@ -524,7 +536,7 @@
     .tbl-queue [data-cell='points'] { grid-area: points; }
     .tbl-queue [data-cell='chevron'] { grid-area: chevron; }
     .tbl-queue [data-cell='fix'] { grid-area: fix; }
-    .tbl-queue tbody > tr > td[data-cell='category'] { display: none; }
+    .tbl-queue tbody > tr > td:is([data-cell='category'], [data-cell='trend']) { display: none; }
     .tbl-queue .queue-unit { display: inline; color: var(--color-text-muted); }
   }
 

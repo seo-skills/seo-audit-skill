@@ -25,6 +25,7 @@ import { coversSeveralHosts } from '../../src/page-label.js';
 import type { AuditDetail } from '../../src/dashboard/contract.js';
 import type { AuditResult } from '../../src/types.js';
 import { CategorySection } from '../components/CategorySection.js';
+import { advisoryReadings } from '../../src/rule-tally.js';
 import { FilterTabs } from '../components/FilterTabs.js';
 import { SearchField } from '../components/SearchField.js';
 import { ConfirmDelete } from '../components/ConfirmDelete.js';
@@ -351,6 +352,15 @@ export function AuditDetailPage() {
     }),
     { pass: 0, warn: 0, fail: 0, notMeasured: 0 }
   );
+  const advisoryResults = result.categoryResults.reduce((sum, category) => sum + advisoryReadings(category), 0);
+  const onPages = {
+    all: pageResults.fail + pageResults.warn + pageResults.pass + advisoryResults + pageResults.notMeasured,
+    fail: pageResults.fail,
+    warn: pageResults.warn,
+    pass: pageResults.pass,
+    advisory: advisoryResults,
+    notmeasured: pageResults.notMeasured,
+  };
   const missing = missingPoints(allFixes);
   const crawl = result.crawledPages > 1;
   const severalHosts = coversSeveralHosts(result);
@@ -476,7 +486,7 @@ export function AuditDetailPage() {
           <div className="w-52 [&_input]:w-full">
             <SearchField value={find} onChange={(next) => show({ find: next })} placeholder="Find a check" label="Find a check by name, id or message" />
           </div>
-          <FilterTabs active={filter} counts={counts} onChange={(next) => show({ checks: next === 'all' ? null : next, reason: null })} />
+          <FilterTabs active={filter} counts={counts} onPages={crawl && find === '' && gapReason === null ? onPages : undefined} onChange={(next) => show({ checks: next === 'all' ? null : next, reason: null })} />
           <button
             type="button"
             className="btn"
@@ -495,7 +505,7 @@ export function AuditDetailPage() {
         )}
         {crawl && (
           <p className="mb-3 figure text-xs text-[var(--color-text-muted)]">
-            Counted once per check. Page by page, over {result.crawledPages.toLocaleString()} pages: {pageResults.fail.toLocaleString()} fails ·{' '}
+            Counted once per check; the small numbers count it on each page. Page by page, over {result.crawledPages.toLocaleString()} pages: {pageResults.fail.toLocaleString()} fails ·{' '}
             {pageResults.warn.toLocaleString()} warnings · {pageResults.pass.toLocaleString()} passes · {pageResults.notMeasured.toLocaleString()} not measured
           </p>
         )}
@@ -548,13 +558,13 @@ function ReportSkeleton() {
         <span className={`${bar} w-24 h-8`} /><span className={`${bar} w-24 h-8`} />
       </div>
       <div className="pb-5 border-b border-[var(--color-border)] space-y-2">
-        <span className={`${bar} w-48 h-6`} /><span className={`${bar} w-96 h-3`} />
+        <span className={`${bar} w-48 h-6`} /><span className={`${bar} w-96 max-w-full h-3`} />
       </div>
       <div className="grid lg:grid-cols-[8fr_4fr] border-b border-[var(--color-border)]">
-        <div className="py-7 lg:pr-12 space-y-4">
+        <div className="min-w-0 py-7 lg:pr-12 space-y-4">
           <span className={`${bar} w-16 h-3`} /><span className={`${bar} w-48 h-14`} /><span className={`${bar} w-[560px] max-w-full h-2`} /><span className={`${bar} w-80 max-w-full h-4`} />
         </div>
-        <div className="py-7 lg:pl-8 space-y-2">
+        <div className="min-w-0 py-7 lg:pl-8 space-y-2">
           {[0, 1, 2, 3].map((i) => <span key={i} className={`${bar} w-full h-4`} />)}
         </div>
       </div>

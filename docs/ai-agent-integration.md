@@ -728,7 +728,6 @@ An audit is stored with what the crawl knew about each page and, by default, the
 | `seomator folders <auditId or domain> --format json` | Issues by host and folder, with the top checks of each. `--folder`, `--rule`, `--category` and `--depth` narrow it. |
 | `seomator duplicates <auditId or domain> --format json` | Groups of duplicate pages, by kind and state. |
 | `seomator compare <domain> --trend --rule <rule-id> --json` | On how many pages a check had an issue, audit by audit. `--issues` instead of `--rule` has every check. |
-| `seomator diff <url> --json` | What changed on one page between two audits that hold its HTML: `before`, `after`, `diff.summary` (lines added, removed and changed) and `diff.hunks`. `--html` compares the source instead of the text. |
 | `seomator db html <auditId> <url>` | The page's HTML as it was served. Without a URL, the list of pages stored. |
 
 - `--no-save-html`, or `save_html = false` under `[storage]` in `seomator.toml`, stores an audit without the HTML. `--no-save` stores nothing.

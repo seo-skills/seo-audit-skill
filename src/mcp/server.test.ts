@@ -108,9 +108,9 @@ describe('seomator-audit MCP server', () => {
       'get_audit',
       'get_duplicate_groups',
       'get_findings',
-      'get_links',
       'get_issue_history',
       'get_issues_by_folder',
+      'get_links',
       'list_audits',
       'list_rules',
     ]);
@@ -521,6 +521,8 @@ describe('seomator-audit MCP server', () => {
     expect((await call(client, 'get_links', { id, url: `${site}never` })).json).toMatchObject({ code: 'page-not-found' });
     expect((await call(client, 'get_links', { id: 'nope' })).json).toMatchObject({ code: 'audit-not-found' });
     expect((await call(client, 'get_links', { id, rel: 'ugc' })).json).toMatchObject({ code: 'usage' });
+  });
+
   it('tells the folders, the history and the duplicates of a stored audit, and what is wrong with a question', async () => {
     const pages = ['', 'blog/a', 'blog/b'].map((path) => `https://views.test/${path}`);
     const row = (pageUrl: string) => ({ ...warn('core-title-unique', 'Same title', { pageUrl, title: 'Same', duplicateUrls: pages.slice(1).filter((url) => url !== pageUrl) }), weight: 5 });

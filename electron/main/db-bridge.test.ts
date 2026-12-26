@@ -85,6 +85,9 @@ describe('links over IPC', () => {
     // Stored without its links, and an audit that does not exist
     expect(invoke(IPC_CHANNELS.DB_LIST_LINKS, ids[0], SITE)).toMatchObject({ stored: false, total: 0, counts: null });
     expect(invoke(IPC_CHANNELS.DB_BROKEN_LINKS, 'nope')).toBeNull();
+  });
+});
+
 describe('folders, histories and duplicates over IPC', () => {
   it('answer with what the shared queries return', () => {
     const db = AuditsDatabase.getInstance();

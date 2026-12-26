@@ -1,4 +1,5 @@
-import type { AuditResult, CategoryResult, RuleResult } from '../types.js';
+import type { AuditResult, CategoryResult, RuleResult, StoredAuditResult } from '../types.js';
+import { hasScore } from '../types.js';
 import { advisoryReadings } from '../rule-tally.js';
 import { collectFindings, type Finding } from './findings.js';
 import { collectIgnoredFindings } from '../rules/overrides.js';
@@ -84,7 +85,7 @@ function pageAttribution(finding: Finding): string {
   return `- **Affects:** ${scope} — ${where}`;
 }
 
-export function renderMarkdownReport(result: AuditResult): string {
+export function renderMarkdownReport(result: StoredAuditResult): string {
   const lines: string[] = [];
   const timestamp = new Date(result.timestamp).toLocaleString();
 
@@ -101,6 +102,11 @@ export function renderMarkdownReport(result: AuditResult): string {
   // Overall Score
   lines.push('## Overall Score');
   lines.push('');
+  if (!hasScore(result)) {
+    lines.push('No pages were audited, so there is no score.');
+    lines.push('');
+    return lines.join('\n');
+  }
   lines.push(`| Score | Rating |`);
   lines.push(`|-------|--------|`);
   lines.push(`| **${result.overallScore}/100** ${getScoreEmoji(result.overallScore)} | ${scoreToVerdict(result.overallScore).label} |`);

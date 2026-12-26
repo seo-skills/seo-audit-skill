@@ -371,17 +371,19 @@ export async function runCompare(
       console.log(chalk.bold(`Comparing ${domain}`));
       console.log(
         chalk.dim(
-          `  previous  ${previous.auditId}  ${formatDate(previous.startedAt)}  score ${previous.overallScore}`
+          `  previous  ${previous.auditId}  ${formatDate(previous.startedAt)}  score ${previous.overallScore ?? 'none (no pages were audited)'}`
         )
       );
       console.log(
         chalk.dim(
-          `  current   ${current.auditId}  ${formatDate(current.startedAt)}  score ${current.overallScore}`
+          `  current   ${current.auditId}  ${formatDate(current.startedAt)}  score ${current.overallScore ?? 'none (no pages were audited)'}`
         )
       );
       console.log();
       console.log(
-        `  Overall  ${previous.overallScore} → ${current.overallScore}  ${trendGlyph(scoreDelta)} ${formatDelta(scoreDelta)}`
+        scoreDelta === null
+          ? '  Overall  not comparable: no pages were audited in one of the two'
+          : `  Overall  ${previous.overallScore} → ${current.overallScore}  ${trendGlyph(scoreDelta)} ${formatDelta(scoreDelta)}`
       );
       if (engineChanged) {
         console.log(
@@ -507,7 +509,7 @@ export async function runCompare(
     // baseline came from a surface with different defaults is the bug this
     // check exists to avoid, not a signal worth acting on.
     const notComparable = !comparison.comparable;
-    const regressionFound = !notComparable && (scoreDelta < 0 || regressed.length > 0);
+    const regressionFound = !notComparable && ((scoreDelta ?? 0) < 0 || regressed.length > 0);
     const newIssues = !notComparable && changes.issues.some((rule) => !rule.advisory && rule.appeared + rule.onNewPages + rule.onBrokenPages > 0);
     if ((options.failOnRegression || options.failOnNewIssues) && notComparable) {
       // With --json, stdout is the JSON document alone (it already says

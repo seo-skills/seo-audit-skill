@@ -829,6 +829,10 @@ audits stored before 3.4.0.
 - `resume`: only on an interrupted crawl that can go on, `{ pages, command }`:
   how many pages it has, and the `seomator audit` command that continues it.
 
+An audit of no page, a crawl cut short before its first one, has `overallScore: null`
+and `noPages: true`, in the summary and in `result`: there is no score and no grade to
+show. A comparison with one has `scoreDelta: null`.
+
 A stored audit's `overallScore` is the capped score; `scoreCap` holds the
 uncapped score and the reason. Audits stored before 8.0 have no `scoreCap`.
 

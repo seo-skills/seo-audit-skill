@@ -155,7 +155,7 @@ function SinceLastRun({ comparison, auditId, onReveal }: { comparison: StoredCom
     <div className="mt-5 pt-4 border-t border-[var(--color-border)]">
       <div className="label">
         Since {when(comparison.previous.startedAt, comparison.current.startedAt)} ·{' '}
-        {delta === 0 ? 'score unchanged' : (
+        {delta === null ? 'no score to compare' : delta === 0 ? 'score unchanged' : (
           // Across a new scoring model the change is not the site's alone, so
           // it is neither green nor red, and the models are named.
           <span

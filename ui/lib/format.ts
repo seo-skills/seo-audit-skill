@@ -8,7 +8,8 @@
 
 import { scoreToVerdict, verdictCssVar } from '@core/verdict.js';
 
-export function getScoreColor(score: number): string {
+export function getScoreColor(score: number | null): string {
+  if (score === null) return 'var(--color-text-muted)';
   // Derived from the shared verdict, so a score cannot be one colour here and
   // another in the report: ink at 80 and above, amber below, red under 70.
   // Returns a CSS var, never a literal.

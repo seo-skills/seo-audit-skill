@@ -157,7 +157,7 @@ export function compareStored(db: AuditsDatabase, auditId: string, againstAuditI
   return {
     current: summaryOf(current),
     previous: summaryOf(previous),
-    scoreDelta: comparison.scoreDelta,
+    scoreDelta: current.pagesAudited > 0 && previous.pagesAudited > 0 ? comparison.scoreDelta : null,
     categoryDeltas: comparison.categoryDeltas,
     engineChanged: comparison.engineChanged,
     ...comparabilityOf(db, current, previous),

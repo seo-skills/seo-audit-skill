@@ -1,4 +1,4 @@
-import type { AuditCoverage, AuditResult } from '../types.js';
+import type { AuditCoverage, AuditResult, StoredAuditResult } from '../types.js';
 import { MAX_SITEMAP_CHECKS } from '../crawler/sitemap-checks.js';
 
 /**
@@ -13,7 +13,7 @@ import { MAX_SITEMAP_CHECKS } from '../crawler/sitemap-checks.js';
  * robots.txt that could not be read are said even
  * when every page was measured: each changes what the score covers.
  */
-export function coverageLine(result: AuditResult): string | null {
+export function coverageLine(result: StoredAuditResult): string | null {
   const coverage = result.coverage;
   if (!coverage) return null;
   const parts: string[] = [];

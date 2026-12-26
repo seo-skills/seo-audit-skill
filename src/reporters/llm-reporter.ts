@@ -25,8 +25,7 @@ import { brokenExternalSection } from './external-links-section.js';
 import type { LinkScoreSummary } from '../site/link-score.js';
 import type { StoredResources } from '../site/resources.js';
 import { customResults, customSearchRows } from './custom-section.js';
-import { AUDIT_SCHEMA_VERSION } from '../types.js';
-import type { AuditResult } from '../types.js';
+import { AUDIT_SCHEMA_VERSION, hasScore, type AuditResult, type StoredAuditResult } from '../types.js';
 import { getFixSuggestion } from './fix-suggestions.js';
 
 /**
@@ -191,7 +190,7 @@ function idList(ids: string[], nl: string): string {
  * @param layout - See {@link LlmLayout} (default: one element per line)
  * @returns XML string
  */
-export function renderLlmReport(result: AuditResult, layout: LlmLayout = 'lines', maxIssues = MAX_ISSUES): string {
+export function renderLlmReport(result: StoredAuditResult, layout: LlmLayout = 'lines', maxIssues = MAX_ISSUES): string {
   const nl = layout === 'compact' ? '' : '\n';
   const indent = layout === 'indented' ? '  ' : '';
   const t1 = indent;
@@ -206,6 +205,11 @@ export function renderLlmReport(result: AuditResult, layout: LlmLayout = 'lines'
 
   const lines: string[] = [];
   const date = new Date(result.timestamp).toISOString().split('T')[0];
+
+  if (!hasScore(result)) {
+    const root = `<seo-audit schema="${result.schemaVersion ?? AUDIT_SCHEMA_VERSION}" url="${escapeXml(result.url)}" pages="0" date="${date}" nonce="${nonce}">`;
+    return `${root}${nl}${t1}<notice>No pages were audited, so there is no score, no grade and no finding.</notice>${nl}</seo-audit>`;
+  }
 
   // Root element with summary attributes + nonce
   lines.push(

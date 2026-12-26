@@ -1,10 +1,5 @@
-import type {
-  PageSnapshot,
-  AuditResult,
-  CategoryResult,
-  RuleResult,
-  RuleStatus,
-} from '../types.js';
+import type { AuditResult, CategoryResult, PageSnapshot, RuleResult, RuleStatus, StoredAuditResult } from '../types.js';
+import { hasScore } from '../types.js';
 import type { RuleSummary } from '../dashboard/contract.js';
 import { scoreToVerdict, verdictStyle } from '../verdict.js';
 import { rulePriority } from '../rules/priority.js';
@@ -2309,7 +2304,29 @@ function renderBrokenExternal(result: AuditResult): string {
       </section>`;
 }
 
-export function renderHtmlReport(result: AuditResult): string {
+/** The report of a crawl cut short before its first page: where it stood, and no score */
+function renderNoPages(result: StoredAuditResult): string {
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SEO Audit Report - ${escapeHtml(result.url)}</title>
+  <link rel="icon" type="image/svg+xml" href="${SEOMATOR_FAVICON}">
+  <style>${generateStyles()}</style>
+</head>
+<body>
+  <main class="content">
+    <h1>${escapeHtml(result.url)}</h1>
+    <p>${new Date(result.timestamp).toLocaleString()}</p>
+    <p><strong>No pages were audited, so there is no score.</strong></p>
+  </main>
+</body>
+</html>`;
+}
+
+export function renderHtmlReport(result: StoredAuditResult): string {
+  if (!hasScore(result)) return renderNoPages(result);
   const getShortUrl = shortUrlsOf(result);
   const scoreColor = getScoreColor(result.overallScore);
   const scoreLabel = scoreToVerdict(result.overallScore).label;

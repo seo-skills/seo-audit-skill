@@ -255,8 +255,9 @@ steps during development; only the last step ships.
   pages are written to `audits.db` as they are scored. A crawl that is
   cancelled or killed stays as an audit marked `interrupted`, with the scores
   of the pages it had: `seomator report <id>` opens it, `report --list` shows
-  it, and comparisons, trends and history lists leave it out. `--no-save`
-  still writes nothing.
+  it, and comparisons, trends and history lists leave it out. One cut short
+  before its first page says "No pages were audited" and has no score and no
+  grade (`overallScore: null`, `noPages: true`). `--no-save` still writes nothing.
 - **`seomator audit <url> --crawl --resume`** continues the last interrupted
   crawl of that URL with the settings it started with, and does not fetch
   again the pages it had. The flag used to be accepted and ignored. It takes up

@@ -96,7 +96,8 @@ export interface HistoryAudit {
   partial: boolean;
   crawl: boolean;
   pages: number;
-  score: number;
+  /** null when no page was audited */
+  score: number | null;
   engineVersion: string | null;
   scoringVersion: number | null;
   /**
@@ -156,7 +157,7 @@ export function getRuleHistory(db: AuditsDatabase, auditId: string, query: RuleH
       partial: audit.status !== 'completed',
       crawl: audit.run?.crawl ?? audit.pagesAudited > 1,
       pages: audit.pagesAudited,
-      score: audit.overallScore,
+      score: audit.pagesAudited > 0 ? audit.overallScore : null,
       engineVersion: audit.engineVersion,
       scoringVersion: scoringVersionOf(audit.run),
       since,

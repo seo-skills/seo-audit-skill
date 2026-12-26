@@ -15,7 +15,7 @@
  * should use this one.
  */
 
-import type { AuditResult, RuleResult, RuleStatus } from '../types.js';
+import type { RuleResult, RuleStatus, StoredAuditResult } from '../types.js';
 import type { RuleSummary } from '../dashboard/contract.js';
 import { getCategoryById } from '../categories/index.js';
 import { getRuleById } from '../rules/registry.js';
@@ -98,7 +98,7 @@ function statusOf(result: RuleResult): RuleStatus {
  * Passes are excluded: every caller wants the things to act on, and a passing
  * check has no page attribution worth keeping.
  */
-export function collectFindings(result: AuditResult): Finding[] {
+export function collectFindings(result: StoredAuditResult): Finding[] {
   const byKey = new Map<string, Grouping>();
 
   for (const category of result.categoryResults) {

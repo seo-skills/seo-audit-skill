@@ -19,7 +19,7 @@ import { lcpSubpartsRule } from '../rules/perf/lcp-subparts.js';
 import { clsUnsizedImageRule } from '../rules/perf/cls-unsized-image.js';
 import { fontSizeRule } from '../rules/mobile/font-size.js';
 import { axeGroupRules } from '../rules/a11y/axe-rules.js';
-import type { AuditResult, CoreWebVitals, RuleResult } from '../types.js';
+import type { AuditResult, StoredAuditResult, CoreWebVitals, RuleResult } from '../types.js';
 
 const PAGE_URL = 'https://example.com/page';
 
@@ -81,7 +81,7 @@ describe('render measurements in stored audits', () => {
     const saved = saveAuditToDatabase(audit, { db: temp.db });
     const loaded = getAuditDetail(temp.db, saved.auditId)!.result;
 
-    const rows = (result: AuditResult) =>
+    const rows = (result: StoredAuditResult) =>
       new Map(result.categoryResults.flatMap((c) => c.results).map((r) => [r.ruleId, r]));
     const before = rows(audit);
     const after = rows(loaded);

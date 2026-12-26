@@ -20,7 +20,7 @@ import { renderTerminalReport } from './terminal.js';
 import { renderMarkdownReport } from './markdown-reporter.js';
 import { renderLlmReport } from './llm-reporter.js';
 import { renderHtmlReport } from './html-reporter.js';
-import type { AuditResult, CategoryResult, RuleResult } from '../types.js';
+import type { AuditResult, StoredAuditResult, CategoryResult, RuleResult } from '../types.js';
 
 const ANSI = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g');
 const PAGES = Array.from({ length: 12 }, (_, i) => `https://site.test/p/${i}`);
@@ -180,7 +180,7 @@ afterEach(() => {
   while (cleanups.length) cleanups.pop()!();
 });
 
-function stored(result: AuditResult): AuditResult {
+function stored(result: AuditResult): StoredAuditResult {
   const temp = tempDatabase();
   cleanups.push(temp.cleanup);
   const saved = saveAuditToDatabase(result, { db: temp.db });
@@ -199,6 +199,6 @@ describe.each([
   it.each(Object.entries(SURFACES))('reads the same in the %s report, live, stored and with the passes listed', (_surface, read) => {
     expect(read(live)).toEqual(numbers);
     expect(read(audit(pages, true))).toEqual(numbers);
-    expect(read(stored(live))).toEqual(numbers);
+    expect(read(stored(live) as AuditResult)).toEqual(numbers);
   });
 });

@@ -74,7 +74,7 @@ export function AuditList({ audits, loading, linkTo }: AuditListProps) {
                     a single tab stop and cmd-click still opens a new tab. */}
                 <Link
                   to={own ? '/run' : linkTo(audit.auditId)}
-                  aria-label={`Audit of ${audit.startUrl} on ${formatDate(audit.startedAt)}, ${running ? `still running${progress ? `, ${progress.sentence}` : ''}` : `score ${Math.round(audit.overallScore)}`}${unfinished && !running ? ', interrupted' : ''}`}
+                  aria-label={`Audit of ${audit.startUrl} on ${formatDate(audit.startedAt)}, ${running ? `still running${progress ? `, ${progress.sentence}` : ''}` : audit.overallScore === null ? 'no pages audited' : `score ${Math.round(audit.overallScore)}`}${unfinished && !running ? ', interrupted' : ''}`}
                   className="row-link-target block px-3 py-2.5 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--color-accent)]"
                 >
                   {formatDate(audit.startedAt)}
@@ -91,7 +91,7 @@ export function AuditList({ audits, loading, linkTo }: AuditListProps) {
                 </span>
               </td>
               <td className="num figure font-medium whitespace-nowrap">
-                {running ? '–' : (
+                {running || audit.overallScore === null ? '–' : (
                   <span className="inline-flex items-center gap-2 justify-end">
                     <ScoreMeter value={audit.overallScore} score={Math.round(audit.overallScore)} />
                     <span className="w-6 text-right" style={{ color: getScoreColor(audit.overallScore) }}>{Math.round(audit.overallScore)}</span>

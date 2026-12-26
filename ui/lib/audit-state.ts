@@ -118,7 +118,7 @@ export function advisoryCount(result: AuditResult): number {
  * run does not come back on. An audit stored without its options (before
  * 3.4.0) says nothing, and the form keeps what it remembers.
  */
-export function rerunHref(startUrl: string, result: AuditResult, render = false): string {
+export function rerunHref(startUrl: string, result: Pick<AuditResult, 'run'>, render = false): string {
   const params = new URLSearchParams({ url: startUrl });
   const { run } = result;
   if (render) params.set('render', '1');

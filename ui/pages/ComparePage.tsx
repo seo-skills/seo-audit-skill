@@ -115,15 +115,15 @@ export function ComparisonView({
         </div>
         <div className="flex items-baseline gap-3 mt-4 figure">
           <span className="text-3xl font-medium" style={{ color: getScoreColor(previous.overallScore) }}>
-            {previous.overallScore}
+            {previous.overallScore ?? '–'}
           </span>
           <span className="text-[var(--color-text-muted)]">→</span>
           <span className="text-3xl font-medium" style={{ color: getScoreColor(current.overallScore) }}>
-            {current.overallScore}
+            {current.overallScore ?? '–'}
           </span>
           {/* Across a change of scoring model the deltas are partly the model's,
               so they lose the colour that reads as better or worse */}
-          <Delta value={scoreDelta} muted={scoringModelChanged || !comparable} />
+          {scoreDelta !== null && <Delta value={scoreDelta} muted={scoringModelChanged || !comparable} />}
         </div>
 
         <ScoringModelNote comparison={comparison.data} />

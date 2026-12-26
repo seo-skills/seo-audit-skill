@@ -22,6 +22,8 @@ import { checksOf, checkState, countChecks, isFilterStatus, matchesCheck, type F
 import { startFailure } from '../hooks/useAudit.js';
 import { PageError, readFailure } from '../components/PageError.js';
 import { coversSeveralHosts } from '../../src/page-label.js';
+import type { AuditDetail } from '../../src/dashboard/contract.js';
+import type { AuditResult } from '../../src/types.js';
 import { CategorySection } from '../components/CategorySection.js';
 import { FilterTabs } from '../components/FilterTabs.js';
 import { SearchField } from '../components/SearchField.js';
@@ -53,6 +55,9 @@ const EXPORT_FORMATS = [
 const RUNNING_REFRESH_MS = 3000;
 
 const NO_SECTIONS: Record<string, boolean> = {};
+
+/** `audit.noPages` says there is no score; until this page has words for that, the sections below read a 0 */
+const resultOf = ({ result }: AuditDetail): AuditResult => ({ ...result, overallScore: result.overallScore ?? 0 });
 
 export function AuditDetailPage() {
   const { id = '' } = useParams();
@@ -90,7 +95,7 @@ export function AuditDetailPage() {
   // Every check over the site's audits, in one read. Asked for beside the report, not after it.
   const history = useIssueHistory(id, !running);
   const allFixes = useMemo(
-    () => (detail.data ? rankedFixes(detail.data.result, detail.data.ruleMetadata, { includeIgnored: true }) : []),
+    () => (detail.data ? rankedFixes(resultOf(detail.data), detail.data.ruleMetadata, { includeIgnored: true }) : []),
     [detail.data]
   );
   const fixes = useMemo(() => allFixes.filter((fix) => fix.override !== 'ignore'), [allFixes]);
@@ -233,7 +238,8 @@ export function AuditDetailPage() {
   if (!detail.loading && !detail.data) return <PageError kind="not-found" />;
   if (!detail.data) return <ReportSkeleton />;
 
-  const { audit, result, ruleMetadata } = detail.data;
+  const { audit, ruleMetadata } = detail.data;
+  const result = resultOf(detail.data);
   const askDelete = () => setConfirmingDelete(true);
   const keep = () => {
     setConfirmingDelete(false);

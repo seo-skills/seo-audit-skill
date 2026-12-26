@@ -277,7 +277,7 @@ export function getScoreTrend(
       `
     SELECT audit_id, overall_score, started_at, engine_version, run_json, pages_audited
     FROM audits
-    WHERE domain = ? AND status = 'completed'
+    WHERE domain = ? AND status = 'completed' AND pages_audited > 0
     ORDER BY started_at DESC, id DESC
     LIMIT ?
   `

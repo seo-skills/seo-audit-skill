@@ -510,6 +510,11 @@ Every export of 8.1.0 is still there. What behaves differently:
   runs, so the history also holds running and interrupted ones: ask for them with
   `status`, or `status: 'all'`. The method `AuditsDatabase.listAudits()` returns
   every audit unless you give it a `status`.
+- **A stored audit can be without a score.** `getAuditDetail()` returns its result as
+  a `StoredAuditResult`, whose `overallScore` is `null` and `noPages` is `true` when a
+  crawl was cut short before its first page. `hasScore(result)` narrows it to an
+  `AuditResult`. `listAudits()` rows, and `scoreDelta` of `compareStored()`, can be
+  `null` the same way. The result of a run always has a number.
 - **`CoreWebVitals` has more fields**: `context.cwv` adds `lcpParts`,
   `lcpResourceUrl`, `lcpNode` and `clsShift`.
 - **Types** still need `@types/better-sqlite3` when `skipLibCheck` is `false`.

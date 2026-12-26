@@ -5,7 +5,7 @@
  * structured-clone boundary or a JSON one unchanged.
  */
 
-import type { AuditResult, RuleResult } from '../types.js';
+import type { RuleResult, StoredAuditResult } from '../types.js';
 import type {
   AuditRunOptions,
   AuditSource,
@@ -25,7 +25,10 @@ export interface AuditSummaryDto {
   domain: string;
   projectName: string | null;
   startUrl: string;
-  overallScore: number;
+  /** null when no page was audited: there is nothing to score, and 0 would read as the worst score */
+  overallScore: number | null;
+  /** Set when no page was audited: a crawl cut short before its first page */
+  noPages?: true;
   pagesAudited: number;
   passedCount: number;
   warningCount: number;
@@ -101,7 +104,7 @@ export interface RuleSummary extends RuleResult {
 export interface AuditDetail {
   audit: AuditMetaDto;
   /** `categoryResults[].results` entries are `RuleSummary` objects */
-  result: AuditResult;
+  result: StoredAuditResult;
   ruleMetadata: Record<string, RuleMetadata>;
   /**
    * Category weights (summing to 100), so the report can draw each category
@@ -150,7 +153,8 @@ export interface ComparisonNotice {
 export interface StoredComparison {
   current: AuditSummaryDto;
   previous: AuditSummaryDto;
-  scoreDelta: number;
+  /** null when one of the two has no score, because no page was audited */
+  scoreDelta: number | null;
   categoryDeltas: CategoryDelta[];
   /** True when both engine versions are known and differ */
   engineChanged: boolean;
@@ -182,6 +186,11 @@ export interface CrawlChanges {
   site: SiteChanges;
 }
 
+/** An audit's score, or that no page was audited: its row then holds a 0 nobody measured */
+export function scoreOf(audit: { overallScore: number; pagesAudited: number }): Pick<AuditSummaryDto, 'overallScore' | 'noPages'> {
+  return audit.pagesAudited > 0 ? { overallScore: audit.overallScore } : { overallScore: null, noPages: true };
+}
+
 /** Serialize a storage summary for transport */
 export function toAuditSummaryDto(summary: AuditSummary): AuditSummaryDto {
   return {
@@ -190,7 +199,7 @@ export function toAuditSummaryDto(summary: AuditSummary): AuditSummaryDto {
     domain: summary.domain,
     projectName: summary.projectName,
     startUrl: summary.startUrl,
-    overallScore: summary.overallScore,
+    ...scoreOf(summary),
     pagesAudited: summary.pagesAudited,
     passedCount: summary.passedCount,
     warningCount: summary.warningCount,

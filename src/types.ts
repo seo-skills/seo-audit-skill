@@ -1630,6 +1630,23 @@ export interface AuditResult {
 }
 
 /**
+ * An audit read back from storage. A crawl that was cut short before its first
+ * page is stored too, so `--resume` can go on with it: no page was audited,
+ * and there is no score to give.
+ */
+export type StoredAuditResult = Omit<AuditResult, 'overallScore'> & {
+  /** null when no page was audited */
+  overallScore: number | null;
+  /** Set when no page was audited */
+  noPages?: true;
+};
+
+/** Whether a stored audit has a score: true for every audit of at least one page */
+export function hasScore(result: StoredAuditResult): result is AuditResult {
+  return result.overallScore !== null;
+}
+
+/**
  * Run-level data stored with an audit. Each section is optional; an audit
  * stored before a section existed simply lacks it.
  */

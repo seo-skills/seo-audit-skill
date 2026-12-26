@@ -1,5 +1,6 @@
 import chalk from 'chalk';
-import type { AuditResult, CategoryResult, RuleResult, RuleStatus } from '../types.js';
+import type { AuditResult, CategoryResult, RuleResult, RuleStatus, StoredAuditResult } from '../types.js';
+import { hasScore } from '../types.js';
 import { getCategoryById } from '../categories/index.js';
 import {
   getLetterGrade,
@@ -329,8 +330,19 @@ function withoutControlCharacters<T>(value: T, depth = 0): T {
  * Render the terminal report for an audit result
  * @param unsafeResult - The audit result to render; site text in it is cleaned first
  */
-export function renderTerminalReport(unsafeResult: AuditResult): void {
+export function renderTerminalReport(unsafeResult: StoredAuditResult): void {
   const result = withoutControlCharacters(unsafeResult);
+  if (!hasScore(result)) {
+    console.log();
+    console.log(renderSeparator(50));
+    console.log(chalk.bold('SEOMATOR REPORT'));
+    console.log(`${chalk.white(extractDomain(result.url))} ${chalk.gray('•')} ${chalk.gray('0 pages')}`);
+    console.log(renderSeparator(50));
+    console.log();
+    console.log(`${chalk.bold('Health Score:')} ${chalk.yellow('none. No pages were audited.')}`);
+    console.log();
+    return;
+  }
   const severalHosts = coversSeveralHosts(result);
   console.log();
 

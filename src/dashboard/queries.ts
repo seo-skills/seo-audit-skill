@@ -17,8 +17,9 @@ import { PASSED_MESSAGE } from '../rule-tally.js';
 import { rulePriority } from '../rules/priority.js';
 import { attachPoints } from '../rules/points.js';
 import { getFixSuggestion } from '../reporters/fix-suggestions.js';
-import type { AuditCoverage, AuditResult, CategoryResult, CompletionState } from '../types.js';
+import type { AuditCoverage, AuditResult, CategoryResult, CompletionState, StoredAuditResult } from '../types.js';
 import {
+  scoreOf,
   toAuditSummaryDto,
   type AuditDetail,
   type AuditMetaDto,
@@ -41,7 +42,7 @@ function toMeta(audit: HydratedAudit): AuditMetaDto {
     domain: audit.domain,
     projectName: audit.projectName,
     startUrl: audit.startUrl,
-    overallScore: audit.overallScore,
+    ...scoreOf(audit),
     pagesAudited: audit.pagesAudited,
     passedCount: audit.passedCount,
     warningCount: audit.warningCount,
@@ -92,10 +93,11 @@ function withPagesSoFar<T extends { id: number; status: AuditStatus; pagesAudite
 function unfinishedNotice(audit: HydratedAudit): string | null {
   const pages = `${audit.pagesAudited} ${audit.pagesAudited === 1 ? 'page' : 'pages'}`;
   if (audit.status === 'interrupted') {
+    if (audit.pagesAudited === 0) return 'This audit was interrupted before any page was audited, so it has no score.';
     return `This audit was interrupted after ${pages}. Its scores cover those pages, without the checks that need the whole site.`;
   }
   if (audit.status === 'running') return 'This audit is still running: it has no scores yet, and its counts are still growing.';
-  return null;
+  return audit.pagesAudited === 0 ? 'No page was audited, so this audit has no score.' : null;
 }
 
 /** How an interrupted crawl can go on, when the pages it fetched are still here */
@@ -257,9 +259,9 @@ export function getAuditDetail(db: AuditsDatabase, auditId: string): AuditDetail
 
   const notice = unfinishedNotice(audit);
 
-  const result: AuditResult = {
+  const result: StoredAuditResult = {
     url: audit.startUrl,
-    overallScore: audit.overallScore,
+    ...scoreOf(audit),
     categoryResults,
     timestamp: audit.startedAt.toISOString(),
     crawledPages: audit.pagesAudited,
@@ -416,7 +418,7 @@ export function listDomains(db: AuditsDatabase): DomainSummary[] {
       SELECT domain, overall_score,
         ROW_NUMBER() OVER (PARTITION BY domain ORDER BY started_at DESC, id DESC) AS rn
       FROM audits
-      WHERE status = 'completed'
+      WHERE status = 'completed' AND pages_audited > 0
     )
     WHERE rn <= ?
     ORDER BY domain, rn DESC

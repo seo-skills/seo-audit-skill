@@ -15,7 +15,7 @@ import { getAuditDetail } from '../dashboard/queries.js';
 import { pageRecord } from '../site/page-record.js';
 import { coverageLine } from '../reporters/coverage-line.js';
 import { renderLlmReport } from '../reporters/llm-reporter.js';
-import type { AuditCoverage, AuditResult, CompletionState } from '../types.js';
+import type { AuditCoverage, AuditResult, StoredAuditResult, CompletionState } from '../types.js';
 
 const cleanups: Array<() => void> = [];
 afterEach(() => {
@@ -52,7 +52,7 @@ function crawl(completionState: CompletionState, counts: Omit<AuditCoverage, 'pa
   };
 }
 
-function storedCopy(result: AuditResult): AuditResult {
+function storedCopy(result: AuditResult): StoredAuditResult {
   const temp = tempDatabase();
   cleanups.push(temp.cleanup);
   const saved = saveAuditToDatabase(result, { db: temp.db });

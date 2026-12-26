@@ -80,13 +80,13 @@ export async function runReport(query: string | undefined, options: ReportOption
           colWidths: [20, 40, 15, unfinished ? 13 : 8, 7, 22],
         });
         for (const audit of audits) {
-          const scoreColor = audit.overallScore >= 70 ? chalk.green : chalk.red;
+          const score = audit.overallScore;
           table.push([
             audit.auditId,
             audit.startUrl.slice(0, 38),
             audit.projectName || '-',
             // Part of a site has no score to set beside a whole one's
-            audit.status === 'completed' ? scoreColor(String(audit.overallScore)) : chalk.yellow(audit.status),
+            audit.status !== 'completed' ? chalk.yellow(audit.status) : score === null ? chalk.yellow('–') : (score >= 70 ? chalk.green : chalk.red)(String(score)),
             String(audit.pagesAudited),
             formatLocal(audit.startedAt),
           ]);

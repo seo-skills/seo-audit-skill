@@ -623,7 +623,7 @@ It is a file of its own because page HTML is most of the bytes and the least nee
 
 ## Link cache (`link-cache.db`)
 
-`src/storage/link-cache.ts` keeps settled external link answers between runs. `audit`, `analyze` and `seomator mcp` open it for each run that checks external links, unless `[external_links] enabled = false` or `cache_ttl_days = 0`; the dashboard and the desktop app do not use it. Only answers for external URLs are kept, and only `ok` answers, 404 and 410: a 5xx or a DNS failure can be a short outage, so it is remembered for the run only. An entry older than `cache_ttl_days` (default 7) is asked again. `audit --refresh` ignores what the cache holds and stores the fresh answers. A cache that cannot open or fails mid-run costs speed, not correctness: the links are checked over the network.
+`src/storage/link-cache.ts` keeps settled external link answers between runs. `audit`, `analyze` and `seomator mcp` open it for each run that checks external links, unless `[external_links] enabled = false` or `cache_ttl_days = 0`; the dashboard and the desktop app do not use it. Only answers for external URLs are kept (the audited site under its `www.` or bare name is not external), and only `ok` answers, 404 and 410: a 5xx or a DNS failure can be a short outage, so it is remembered for the run only. An entry older than `cache_ttl_days` (default 7) is asked again. `audit --refresh` ignores what the cache holds and stores the fresh answers. A cache that cannot open or fails mid-run costs speed, not correctness: the links are checked over the network.
 
 | Column | Type | Constraint | Contents |
 |---|---|---|---|
@@ -631,6 +631,11 @@ It is a file of its own because page HTML is most of the bytes and the least nee
 | `status_code` | INTEGER | NOT NULL | HTTP status, `0` on error. |
 | `error` | TEXT | | Error message. |
 | `checked_at` | TEXT | NOT NULL | ISO 8601 time of the check. Indexed as `idx_checked_at`. |
+| `final_url` | TEXT | | Where the check ended after its redirects; the URL itself when there were none. NULL on a row written before 9.0.0. |
+
+A file written before 9.0.0 gets `final_url` when it is opened, and its rows stay as they are. A row without it does not say whether the link redirects, so the link is asked again the first time a run needs it, and the row replaced. The earlier version can go on using the file: the rows it writes have no `final_url`, and are asked again the same way.
+
+The size of a file is not kept: `images-size` and `crawl-pdf-size` ask for it in every run, so a file made smaller is seen at once.
 
 `LinkCache` options: `ttlDays` (default 7), after which an entry reads as expired, and `dbPath` (default `$SEOMATOR_HOME/link-cache.db`). The connection sets `journal_mode = WAL`.
 

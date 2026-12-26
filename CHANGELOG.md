@@ -465,8 +465,9 @@ All are advisory: reported in every format, never scored.
   the first one really leads.
 - **`links-external-redirect`**: external links that redirect. It reads the run's
   one check of each external target and lists the links whose address redirects,
-  with the URL each ends at; the message names the first. Targets answered from
-  the link cache carry no final URL and are listed as not checked this run.
+  with the URL each ends at; the message names the first. Answers from the link
+  cache carry that URL too. A page where nothing redirects, but a link gave no
+  answer or was past the budget, is not measured.
 - **`images-loaded-not-shown`** (render): images downloaded but not shown. The
   render's image-sizing probe now also counts images that finished loading but
   are hidden or have no size on screen (closed tabs, later carousel slides),
@@ -1309,6 +1310,20 @@ and so did the page snapshot and the duplicate checks.
   findings on those pages went from 146 to 2 and the score from 86 to 88. `compare`
   does not call their old findings resolved when the page starts working, nor new
   when it stops: they are marked `onErrorPages`, and the page `was-error`.
+- **A second crawl finds the redirecting links the first one found.** The link cache
+  kept a link's status but not where its redirects end, so within `cache_ttl_days`
+  `links-external-redirect` passed links that redirect, the link list lost their
+  targets, and `compare` called the pages resolved: three crawls of one site warned on
+  475, 411 and 6 pages, and one without the cache on 1,241. The cache now keeps the
+  final URL. A `link-cache.db` of an earlier version gets the new column when it is
+  opened; its rows stay, and each link is asked again the first time a run needs it,
+  once. Later runs ask external sites no more than before.
+- **The site's own links are never answered from the link cache.** On a site audited as
+  `example.com` that answers as `www.example.com`, the links past the crawl's reach
+  were kept for a week like external ones, so `links-broken-internal` missed a page
+  that broke since the last audit, and still reported one that was fixed.
+  Where a site answers from another domain altogether, `links-redirect-chains` and
+  `crawl-pdf-size` no longer skip what the cache answered.
 - **Lazy-loaded images are seen.** An image with a placeholder in `src` and its file in
   `data-src`, `data-lazy-src`, `data-original`, `data-srcset`, a `<picture>` source or a
   `<noscript>` copy was left out: a page of them said "No images found on page" and

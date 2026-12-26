@@ -396,7 +396,7 @@ Analyzes internal and external links, anchor text, broken links, and link qualit
 |---------|------|-------:|----------|-------------|
 | `links-broken-internal` | No Broken Internal Links | 1 | warn/fail | Fails on internal links that return 404, 410 or 5xx; warns when some links got no answer and could not be checked |
 | `links-external-valid` | External Links Valid | 1 | warn | Checks external links are accessible |
-| `links-external-redirect` | External Links That Redirect | 2 (advisory) | warn | External links whose address redirects, listed with the URL each ends at; link-cache answers are not checked this run |
+| `links-external-redirect` | External Links That Redirect | 2 (advisory) | warn | External links whose address redirects, listed with the URL each ends at |
 | `links-internal-present` | Internal Links Present | 1 | warn | Checks page has internal links |
 | `links-nofollow-appropriate` | Nofollow Used Appropriately | 1 | warn | Paid and user-content links carry `sponsored`, `ugc` or `nofollow` |
 | `links-anchor-text` | Descriptive Anchor Text | 1 | warn | Checks for descriptive anchor text; an image link's alt text is its text |
@@ -434,7 +434,7 @@ Analyzes internal and external links, anchor text, broken links, and link qualit
 - **Fix:** Fix or remove dead external links.
 
 #### links-external-redirect
-- **What it checks:** The same run-wide check of each external target that `links-external-valid` reads, so it sends no request of its own. A target whose answer came from a different URL than the one linked (the request followed one or more redirects) warns, and the details list each link with the URL it ends at and that URL's status; the message names the first. An answer from the link cache has a status but no final URL, so those targets are counted and listed as not checked this run (`audit --refresh` checks again). No external links, checking turned off, or no live answer: not measured. Credentials in a link are left out of the report. Advisory
+- **What it checks:** The same run-wide check of each external target that `links-external-valid` reads, so it sends no request of its own. A target whose answer came from a different URL than the one linked (the request followed one or more redirects) warns, and the details list each link with the URL it ends at and that URL's status; the message names the first. An answer from the link cache says where the link ends too, and counts like a fresh one; `audit --refresh` checks again. When no link redirects, a page passes only if every external link on it was answered. Otherwise it is not measured, and `noAnswer` counts the links that gave no answer or were past the budget. No external links, or checking turned off: not measured. Credentials in a link are left out of the report. Advisory
 - **Fix:** Point each link at the URL it ends at, after checking that page is still the one you meant
 
 #### links-anchor-text

@@ -408,8 +408,9 @@ one request. `links-external-valid` reads the answers.
 - **Could not verify** means the server refused the check (401, 403, 429,
   999, other 4xx) or did not answer. It is listed and never changes the
   status.
-- **Cached** are only `ok` answers and 404 or 410. A 5xx or a DNS failure can be
-  a short outage, so it is remembered for the run only.
+- **Cached** are only `ok` answers and 404 or 410, with the URL each link ends at.
+  A 5xx or a DNS failure can be a short outage, so it is remembered for the run
+  only. So are the answers of the audited site, under its `www.` and bare name.
 - **Budget.** A single-page audit checks every external link on the page within
   30 seconds. A crawl checks up to `max_urls` (2000) unique targets within
   `max_seconds` (300), most-linked first; both are `[rule_options]` of

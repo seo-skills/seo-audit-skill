@@ -175,7 +175,8 @@ steps during development; only the last step ships.
   description or H1 together, and say which groups a canonical already settles.
   A URL that redirects is not counted as a duplicate of its target. **Duplicates**
   in the dashboard and the desktop app filters them by kind and state and opens
-  each to its pages. New downloads: `folders.csv` and `duplicates.csv`.
+  each to its pages. New downloads: `folders.csv`, `history.csv` and
+  `duplicates.csv`.
 - **One page in full**: its status, redirects, indexability, robots.txt and
   sitemap state, every number beside its limit, every issue, and the same page
   in the site's other audits. What an audit did not store is said.
@@ -186,6 +187,8 @@ steps during development; only the last step ships.
   and filters; the panel can take the whole window; the address opens the same
   view, and addresses of the earlier page screens lead to it. New routes:
   `pages/place`, `page/contents` and `links.csv` under `/api/audits/:id`.
+- **Long lists go to any page by its number**, and the page list can write every
+  address out in full (**Whole addresses**).
 - **Which pages link to a page, and what a page links to.** An audit now keeps
   every link of every page: linking page and its status, anchor text, nofollow,
   sponsored and ugc, whether it is text, an image, a canonical or a redirect, and

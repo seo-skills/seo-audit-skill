@@ -107,7 +107,8 @@ up in **History** and in `seomator compare <domain>`.
   each check's name, id and message.
 - The tabs over **All checks** count checks, not page results: **Fails**,
   **Warnings**, **Passes**, **Advisory** and **Not measured**. The numbers beside
-  the score lead to them.
+  the score lead to them. In a crawl, the small number under a tab counts its
+  results on every page, and each category says its own **Page by page**.
 - A fix whose message is about one page says **On one page:** in front of it.
   Open the fix for its first pages, each with what was seen there; **All N pages,
   with what we saw on each** opens the page list, and its CSV has the same column.
@@ -125,6 +126,8 @@ up in **History** and in `seomator compare <domain>`.
    An address is shown with its letters, `/çanta` for `/%C3%A7anta`, and a long one
    is cut where it is like the others. Point at it or move to it with the keyboard for the
    whole address; copying gives the address as it is, whole. A search finds it either way.
+   Two rows never read the same: an address that no cut tells from another is written
+   out over several lines. **Whole addresses** writes them all out.
 3. Narrow it with **Add filter**: any number or fact stored about a page, or the
    pages a check fails or warns on. Filters add up. In a crawl of several hosts, a
    menu beside the views keeps one host's pages. **Columns** picks what the
@@ -132,6 +135,9 @@ up in **History** and in `seomator compare <domain>`.
 4. **Export** saves every page the filters keep, not only the ones on screen,
    with the columns chosen, as CSV or tab-separated text (a `.tsv` file). **CSV for Excel in
    Turkish** separates with semicolons and writes a decimal comma.
+
+**Previous** and **Next** go through a long list, here and on every other screen; to
+go further, type a number after **Page** and press Enter.
 
 The view, filters, columns and order are in the address, so a link opens the
 same list. In a crawl's report, **All N pages, with what we saw on each** under a fix and **Every
@@ -145,7 +151,7 @@ list stays as it was behind it. The sections, on the panel's left:
 | **Overview** | Fails, warnings, links to the page and its response time (LCP when it was measured); what changed since the audit before; what to fix first; status, redirects, indexability and why, robots.txt, sitemap, title, description, H1 and canonical |
 | **Issues** | Fails first, then warnings, the check that weighs most on top. Advisory results and checks that were not measured are listed apart |
 | **Changes** | What is different from the audit before, or from any audit under **Compare with**. A page that audit does not have is **New in this audit**: nothing is counted as a change, and its issues are listed |
-| **Links in**, **Links out** | Every link to the page and on it (the count is of links; the pages they come from are named beside it), with its anchor text, rel, kind and status; filters, a search and **Export CSV** |
+| **Links in**, **Links out** | Every link to the page and on it (the canonicals and redirects among them are counted in the list, and named in the sentence over it), with its anchor text, rel, kind and status; filters, a search and **Export CSV** |
 | **Images**, **Structured data** | What the stored HTML has. Without stored HTML the section says so |
 | **Measurements** | Every number measured, beside the limit the check uses |
 | **Source** | The stored HTML or the text a visitor reads, as served or as rendered, alone or beside another audit's |
@@ -171,7 +177,9 @@ audits that open pages in a browser keep. A tab with nothing to show says so.
 The version of the crawl before stands beside it, when there is one; **Compare
 with** picks another. The older version is on the left in red (`−`), the newer on
 the right in green (`+`), one under the other in a narrow window. The words that changed are marked, and a
-row says when only a link's target or a heading's level changed. Unchanged lines
+row says when only a link's target or a heading's level changed. In **HTML**, a
+minified page is a few very long lines: each is shown in parts, broken at its tags
+and numbered `1`, `1.2`, `1.3`. Unchanged lines
 are folded; click a fold to open it, or **Show the whole page**. A line says how
 many differences were left out as build noise, with **Show everything** to see
 them. **✕** beside the date ends the comparison.
@@ -206,6 +214,9 @@ Click a column's name to sort. **Only folders with an issue** leaves the clean
 ones out and says how many there were. **Export CSV** saves every folder at
 every level, not only the ones that are open.
 
+With every check counted, the fails and warnings include advisory checks, which
+are never scored. A line over the table says how many are theirs.
+
 ## Follow an issue over audits
 
 A site with two or more audits has a small line beside each fix and check: the
@@ -226,6 +237,9 @@ the fix, for the chart.
 
 **Issue history** over a report lists every check that had an issue, with this
 audit beside the one before it. Crawls and single pages have separate histories.
+**Export CSV** saves a row for each check and audit, of the checks the search and
+the category keep, or of the one check that is open. A number an audit does not
+have is empty, not 0.
 
 ## Work through duplicate pages
 
@@ -265,8 +279,8 @@ check counts more pages than its groups have: URLs that only redirect.
    **Pages that changed** lists one row per URL with each value before and after.
    **Only changed** is on by default; the buttons under it keep one or more kinds
    of change, and the field filters by URL. When more than 20 URLs are new, or
-   were not crawled this time, they are counted and left out until you ask for
-   them (**List them too**). Click a row for everything on that page: it opens in
+   were not crawled this time, they come after the pages that changed; **Leave them
+   out** takes them off the list. Click a row for everything on that page: it opens in
    the [page panel](#browse-the-pages-of-an-audit), at **Changes**. **robots.txt and sitemaps** shows the changed lines
    and the URLs added and removed.
 
@@ -645,7 +659,8 @@ id.
 | `GET` | `/api/audits/:id/folders` | `folder` (`example.com/blog`), `depth` (1 to 20), `rule` and `category` (comma-separated), `affected` (`1`), `sort` (`affected`, `share`, `pages`, `fails`, `warnings`, `name`; `-` for the largest first), `limit` (1 to 500, default 50), `offset`, `rules` (0 to 50, default 5) | `200` [folders](#folders) |
 | `GET` | `/api/audits/:id/folders.csv` | `folder`, `rule`, `category`, `affected` and `sort` of `/folders`; `delimiter`: `comma` (default), `semicolon` or `tab` | `200` file download, every folder at every level |
 | `GET` | `/api/audits/:id/history` | `rule`, `category`, `affected` (`1`), `limit` (1 to 50 audits, default 10), `partial` (`0` leaves interrupted audits out), `all` (`1` takes crawls and single pages together) | `200` [issue history](#issue-history) up to this audit |
-| `GET` | `/api/domains/:domain/history` | the same | `200` the same, up to the latest completed audit |
+| `GET` | `/api/audits/:id/history.csv` | those of `/history`; `search` (text in a check's name or id); `delimiter` as above | `200` file download, a row for each check and audit |
+| `GET` | `/api/domains/:domain/history` | those of `/api/audits/:id/history` | `200` the same, up to the latest completed audit |
 | `GET` | `/api/audits/:id/duplicates` | `kind` (`content`, `near`, `title`, `description`, `h1`; comma-separated), `state` (`open`, `canonicalised`, `not-competing`, `unknown`), `search`, `url`, `group`, `limit` (1 to 500, default 50), `offset`, `members` (1 to 1000 per group, default 10), `memberOffset` | `200` [duplicate groups](#duplicate-groups) |
 | `GET` | `/api/audits/:id/duplicates.csv` | `kind`, `state`, `search`, `url` and `group` of `/duplicates`; `delimiter` as above | `200` file download, every page of every matching group |
 | `GET` | `/api/audits/:id/page` | `url` (required) | `200` [one page](#one-page) |
@@ -658,7 +673,7 @@ id.
 | `GET` | `/api/audits/:id/html/lines` | `url` (required); `view`; `document`; `rich`: `1`, for whole lines with block kinds and links; `search`; `from`; `count` (1 to 5000, default 1000) | `200` `{ auditId, url, kind, hash, rawBytes, storedBytes, view, total, from, lines }`, or `{ unavailable }` with the reason |
 | `GET` | `/api/audits/:id/html/diff` | `url` (required); `against`: an audit id; `view`: `text` (default) or `html`; `raw`: `1`; `rich`: `1`; `whole`: `1`, for every row of the page, unfolded and uncut; `document`; `context` (0 to 100000, default 3); `maxRows` (0 to 1000000, default 5000; 0 for all); `from` and `rows`: only that slice of rows (`rows` 1 to 5000, default 500), to unfold a gap | `200` [page diff](#page-diff) |
 | `GET` | `/api/audits/:id/compare/changes` | `against` (optional), `urls`: sitemap URLs listed (0 to 50000, default 100) | `200` [changes](#changes) |
-| `GET` | `/api/audits/:id/compare/pages` | `against`, `kind` (comma-separated), `not` (kinds to leave out, comma-separated), `rule`, `issue`, `search`, `unchanged` (`1` for every page), `limit` (1 to 200, default 100), `offset` | `200` `{ total, pages }`, see [Changes](#changes) |
+| `GET` | `/api/audits/:id/compare/pages` | `against`, `kind` (comma-separated), `not` (kinds to leave out, comma-separated), `last` (kinds to list after all others, comma-separated), `rule`, `issue`, `search`, `unchanged` (`1` for every page), `limit` (1 to 200, default 100), `offset` | `200` `{ total, pages }`, see [Changes](#changes) |
 | `GET` | `/api/audits/:id/compare/csv` | `rows`: `issues` (default) or `pages`; `against`; `delimiter`: `comma` (default), `semicolon` or `tab`; with `rows=pages`, the filters of `compare/pages` | `200` file download, every row |
 | `GET` | `/api/audits/:id/compare/page` | `url` (required), `against` | `200` one page in full |
 | `GET` | `/api/domains` | | `200` [domain summaries](#domain-summary) |

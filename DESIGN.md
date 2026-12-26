@@ -288,7 +288,7 @@ is a table, a field or a menu, never a box around a section.
 4. **Fix queue** (rank · status · fix + what we saw · category · pages on a crawl only · points), from 01, with no fix singled out above it. The docked agent (`focused`, 28px) introduces it with its one sentence. Eight rows, then "Show N more". A row opens in place to evidence (what we saw, Full check result, Copy for a developer | why it matters, how to fix, the rule id and its points). Filter: All / Fails / Warnings.
 5. **Where the points went.** The points strip (below), and "Show as a table".
 6. **What we could not measure.** Reasons with counts: needs a crawl, needs a mobile render, does not apply, could not check; then advisory. Site findings sit here as one quiet line.
-7. **All checks.** Filters and search over every result, grouped by category, collapsed.
+7. **All checks.** Filters and search over every result, grouped by category, collapsed. Tabs and categories count checks; a crawl's results page by page are the small number under a tab and the second line of a category.
 8. **Where the numbers come from.** How the score, the points and caps are computed, and the engine and scoring versions.
 
 The report page has no category sidebar: the strip and the table replace it.
@@ -333,8 +333,8 @@ columns.
 **Compare:** what got worse comes first. The two scores and one line of counts,
 then issues page by page, checks that changed, categories that moved, the pages
 that changed, robots.txt and sitemaps. A click on an issue goes to its pages. New
-and not-crawled URLs are counted and left out of the list while they would crowd
-it.
+and not-crawled URLs are counted, and stand after the pages that changed when they
+would crowd them; a link leaves them out.
 
 **The page list** takes the window's width, not the container's: its columns are
 the content. When the chosen columns do not fit, the table scrolls inside a box
@@ -343,15 +343,17 @@ and its URL column stays.
 **URLs in a list** are one line, spelled with their letters (`/çanta`, not
 `/%C3%A7anta`), without the host unless the list has several. One that is too long
 is cut where it is like its neighbours, so what tells the rows apart stays, and two
-rows never read the same. The whole address is a tip on hover and on focus, and
-is what is copied. A character that cannot be seen or that turns the text around
+rows never read the same: where no cut that short tells two apart, they are whole,
+over several lines. The page list writes them all out on request. The whole address
+is a tip on hover and on focus, and is what is copied. A character that cannot be seen or that turns the text around
 stays its escape.
 
 **Every screen of an audit**, a comparison too, starts with one bar: "← <site>
 history", then Report, Pages, By folder, Duplicates and Issue history. Under it the
 title and the audit it is of, with **Export CSV** at the right when the screen is
 one table. A pager stands above and below its table. An empty list says why inside the
-table's own box, with the way out of it.
+table's own box, with the way out of it. A pager of more than two pages has a field for
+the number of a page.
 
 **The page panel:** one page of an audit, over the list it was opened from. It
 comes from the right, below the toolbar, as wide as the window less 400px

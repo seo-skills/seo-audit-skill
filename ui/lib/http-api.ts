@@ -217,10 +217,10 @@ export const httpApi = {
   getPageLines: ({ auditId, ...query }: PageLinesQuery) =>
     orNull(request<PageLinesDto | { unavailable: string }>(`${auditPath(auditId)}/html/lines${queryString({ ...query })}`)),
 
-  diffPage: ({ auditId, url, against, document, view, raw, context, maxRows, range }: StoredPageDiffOptions) =>
+  diffPage: ({ auditId, url, against, document, view, raw, rich, context, maxRows, range }: StoredPageDiffOptions) =>
     orNull(
       request<StoredPageDiff>(
-        `${auditPath(auditId)}/html/diff${queryString({ url, against, document, view, raw: raw ? 1 : undefined, context, maxRows, from: range?.from, rows: range?.count })}`
+        `${auditPath(auditId)}/html/diff${queryString({ url, against, document, view, raw: raw ? 1 : undefined, rich: rich ? 1 : undefined, context, maxRows, from: range?.from, rows: range?.count })}`
       )
     ),
 

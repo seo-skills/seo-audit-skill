@@ -66,6 +66,8 @@ function choice<T extends string>(query: URLSearchParams, name: string, allowed:
   });
 }
 
+const flag = (query: URLSearchParams, name: string): boolean => /1|true/.test(choice(query, name, ['0', '1', 'false', 'true']));
+
 const documentParam = (query: URLSearchParams) => choice(query, 'document', ['source', 'rendered']);
 
 function urlParam(query: URLSearchParams): string {
@@ -124,7 +126,7 @@ export function createHtmlRoutes(deps: { db: () => AuditsDatabase }): Route[] {
       method: 'GET',
       path: '/api/audits/:id/html/diff',
       purpose:
-        'What changed on ?url= since the audit before, or ?against=<id>: ?view=text|html, ?raw=1, ?document=source|rendered, ?context=, ?maxRows=; ?from=&rows= for unchanged lines left out',
+        'What changed on ?url= since the audit before, or ?against=<id>: ?view=text|html, ?raw=1, ?rich=1 for block kinds, links and images, ?document=source|rendered, ?context=, ?maxRows=; ?from=&rows= for unchanged lines left out',
       handler: (context) => {
         const id = known(context);
         const { query } = context;
@@ -136,7 +138,8 @@ export function createHtmlRoutes(deps: { db: () => AuditsDatabase }): Route[] {
           ...(against !== undefined && { against }),
           document: documentParam(query),
           view: choice<DiffView>(query, 'view', ['text', 'html']),
-          raw: choice(query, 'raw', ['0', '1', 'false', 'true']).match(/1|true/) !== null,
+          raw: flag(query, 'raw'),
+          rich: flag(query, 'rich'),
           context: intParam(query, 'context', { min: 0, max: 100_000, fallback: 3 }),
           maxRows: intParam(query, 'maxRows', { min: 0, max: 1_000_000, fallback: 5000 }),
           ...(query.has('from') && {

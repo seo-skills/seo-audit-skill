@@ -28,10 +28,15 @@ export type {
 
 export type { AuditHtmlDto, PageHtmlDto, PageLinesDto, PageLinesQuery } from '../../src/dashboard/html-api.js';
 export type {
+  BlockKind,
+  ChangeSide,
+  DiffAspect,
   DiffCell,
+  DiffChange,
   DiffHunk,
   DiffPart,
   DiffRow,
+  DiffSpan,
   DiffView,
   NoiseKind,
   PageDiff,
@@ -39,6 +44,7 @@ export type {
   PageVersion,
   StoredPageDiff,
   StoredPageDiffOptions,
+  TextBlock,
 } from '../../src/diff/index.js';
 export type {
   ChangeKind,

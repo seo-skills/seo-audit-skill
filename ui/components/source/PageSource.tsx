@@ -7,7 +7,7 @@
  * whether build noise is shown it keeps itself, and reports with `onSettings`.
  */
 import './source.css';
-import { useCallback, useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { type CSSProperties, useCallback, useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { PageError, readFailure } from '../PageError.js';
 import { Segmented } from '../Segmented.js';
 import { count, metricValue } from '../compare/words.js';
@@ -28,6 +28,7 @@ import {
   stripMarks,
   summaryOf,
   unitsOf,
+  lineParts,
   type Item,
   type Range,
 } from './model.js';
@@ -114,6 +115,7 @@ interface Reading {
 }
 
 const NO_CHANGES: DiffChange[] = [];
+const NO_PARTS: ReturnType<typeof lineParts> = { of: [], split: false, letters: 1 };
 
 export function SourceViewer({
   auditId,
@@ -176,12 +178,15 @@ export function SourceViewer({
   const marks = useMemo(() => stripMarks(changes, rows.length), [changes, rows]);
   const hitMarks = useMemo(() => matchMarks(matches, Math.max(1, rows.length)), [matches, rows]);
 
+  const parts = useMemo(() => (as === 'html' ? lineParts(rows) : NO_PARTS), [as, rows]);
+  // 11px mono is 6.6px a letter
+  const place = Math.max(40, Math.ceil(parts.letters * 6.6) + 6);
   const pane = Math.max(200, width - STRIP);
   const layout: Layout = !diff ? 'one' : pane >= BESIDE[as] ? 'beside' : 'under';
-  const guess = useMemo(() => guesser(rows, as, layout, pane), [rows, as, layout, pane]);
+  const guess = useMemo(() => guesser(rows, as, layout, pane, place), [rows, as, layout, pane, place]);
   const virtual = useVirtualRows(items, {
     guess,
-    layout: `${as} ${layout} ${pane} ${url}`,
+    layout: `${as} ${layout} ${pane} ${place} ${url}`,
     head: diff ? HEAD : 0,
     onReader: (top, bottom) => {
       if (changes.length > 0) read({ change: changeInView(changes, top, bottom) });
@@ -304,6 +309,7 @@ export function SourceViewer({
         match={current?.place === place ? current : null}
         current={ordinal > 0 && ordinal === now.change}
         changeId={change?.from === place ? change.id : undefined}
+        part={parts.of[place]}
         long={now.long.has(place)}
         onLong={openLong}
       />
@@ -341,7 +347,7 @@ export function SourceViewer({
           <div className="min-w-0">
             {reason && <ReasonText reason={reason} />}
             <p>
-              {diff ? summaryOf(diff) : content?.kind === 'page' && pageFacts(content.page, content.startedAt, reason !== null)}
+              {diff ? summaryOf(diff) : content?.kind === 'page' && pageFacts(content.page, content.startedAt, reason !== null, parts.split)}
               {wanted !== '' && matches.length > 0 && (
                 <>
                   {' '}
@@ -367,13 +373,19 @@ export function SourceViewer({
                 onRaw={(raw) => onSettings({ raw })}
               />
             )}
+            {parts.split && (
+              <p>
+                {!diff && rows.length === source.total && `The file has ${count(rows.at(-1)!.after!.line)} ${unitsOf('html', rows.at(-1)!.after!.line)}. `}
+                A long line is shown in parts, broken at its tags: 1, 1.2, 1.3.
+              </p>
+            )}
             {diff && diff.changed && diff.granularity === 'block' && <p>{diff.notice}</p>}
           </div>
           {copies.length > 0 && <CopyHtml versions={copies} />}
         </div>
       )}
 
-      <div id={panelId} role="tabpanel" aria-labelledby={`${panelId}-${view}`} aria-busy={source.loading} className="src-pane" data-as={as} data-waiting={(source.loading && data !== null) || undefined}>
+      <div id={panelId} role="tabpanel" aria-labelledby={`${panelId}-${view}`} aria-busy={source.loading} className="src-pane" data-as={as} data-waiting={(source.loading && data !== null) || undefined} style={{ '--src-place': `${place}px` } as CSSProperties}>
         {failure ? (
           <div className="src-word-pane">
             <PageError kind={failure} {...(failure === 'read-failed' && { title: comparing ? 'The two versions could not be compared' : 'The stored page could not be read', message: source.error ?? '' })} onRetry={source.reload} />
@@ -446,8 +458,9 @@ const fresh = (content: SourceContent | undefined): Reading => ({
   hit: 0,
 });
 
-function pageFacts(page: Extract<SourceContent, { kind: 'page' }>['page'], startedAt: string | null, dated: boolean): string {
-  const size = `${count(page.total)} ${unitsOf(page.view, page.total)} · ${metricValue(page.rawBytes, 'bytes')}, stored in ${metricValue(page.storedBytes, 'bytes')}`;
+function pageFacts(page: Extract<SourceContent, { kind: 'page' }>['page'], startedAt: string | null, dated: boolean, split: boolean): string {
+  // Of a page broken at its tags the rows are counted, and its lines are said on their own
+  const size = `${count(page.total)} ${split ? 'rows' : unitsOf(page.view, page.total)} · ${metricValue(page.rawBytes, 'bytes')}, stored in ${metricValue(page.storedBytes, 'bytes')}`;
   return dated && startedAt ? `The version of ${formatDate(startedAt)}: ${size}.` : `${size}.`;
 }
 
@@ -501,8 +514,8 @@ function Fold({ item, index, as, onOpen }: { item: Extract<Item, { fold: true }>
 }
 
 /** A row's height before it was drawn, from the characters that fit on a line */
-function guesser(rows: readonly DiffRow[], as: 'text' | 'html', layout: Layout, pane: number): (item: Item) => number {
-  const room = (layout === 'beside' ? pane / 2 : pane) - 72;
+function guesser(rows: readonly DiffRow[], as: 'text' | 'html', layout: Layout, pane: number, place: number): (item: Item) => number {
+  const room = (layout === 'beside' ? pane / 2 : pane) - place - 32;
   const [letter, line, padding] = as === 'html' ? [7.2, 19, 4] : [7, 20, 6];
   const tall = (cell: DiffRow['before']) => {
     if (!cell) return 0;

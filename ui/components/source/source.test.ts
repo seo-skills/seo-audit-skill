@@ -15,6 +15,7 @@ import {
   drawnPart,
   findMatches,
   itemAt,
+  lineParts,
   listItems,
   matchMarks,
   piecesOf,
@@ -100,6 +101,30 @@ describe('a page alone', () => {
     expect(html).toContain('<span class="src-value">&quot;a&quot;</span>');
     expect(html).toContain('<span class="src-comment">&lt;!-- note --&gt;</span>');
     expect(html).toContain('<span class="src-place" aria-hidden="true">2</span>');
+  });
+
+  it('as HTML numbers the parts of a line that is broken at its tags, and says that it is one line', () => {
+    const html = alone('<!doctype html>\n<div><p>One</p><p>Two</p></div>\n<p>Last</p>', { view: 'html' });
+    const places = [...html.matchAll(/<span class="src-place" aria-hidden="true"(?: title="([^"]+)")?>([^<]*)</g)].map(([, title, said]) => [said, title]);
+    expect(places[0]).toEqual(['1', undefined]);
+    expect(places.slice(1, 3)).toEqual([['2', undefined], ['2.2', 'Line 2, part 2']]);
+    expect(places.at(-1)![0]).toMatch(/^3/);
+    expect(new Set(places.map(([said]) => said)).size).toBe(places.length);
+    expect(html).toContain('The file has 3 lines. A long line is shown in parts');
+    expect(alone('<p>One</p>\n<p>Two</p>', { view: 'text' })).not.toContain('shown in parts');
+  });
+
+  it('counts the parts on each side by itself, and leaves the number of the line as it is', () => {
+    const cell = (line: number) => ({ line, text: 'x' });
+    const rows: DiffRow[] = [
+      { type: 'same', before: cell(1), after: cell(1) },
+      { type: 'removed', before: cell(1) },
+      { type: 'added', after: cell(1) },
+      { type: 'added', after: cell(1) },
+      { type: 'same', before: cell(2), after: cell(1) },
+    ];
+    expect(lineParts(rows)).toEqual({ split: true, letters: 3, of: [{ before: 1, after: 1 }, { before: 2 }, { after: 2 }, { after: 3 }, { before: 1, after: 4 }] });
+    expect(lineParts(rows.slice(0, 1)).split).toBe(false);
   });
 
   it('says that no rendered page is stored on the tab, and that there is nothing to compare with', () => {

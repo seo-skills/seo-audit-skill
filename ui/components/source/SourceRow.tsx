@@ -3,7 +3,7 @@
 import { memo, type ReactNode } from 'react';
 import type { DiffCell, DiffRow } from '../../../electron/shared/ipc-types.js';
 import { count } from '../compare/words.js';
-import { changeNotes, drawnPart, occurrences, piecesOf, safeTarget, shortTarget, type Match, type Piece, type Range, type SideName } from './model.js';
+import { changeNotes, drawnPart, occurrences, piecesOf, placeOfPart, safeTarget, shortTarget, type LineParts, type Match, type Piece, type Range, type SideName } from './model.js';
 
 /** `one`: a page alone. `beside`: two columns. `under`: one column, the old line above the new. */
 export type Layout = 'one' | 'beside' | 'under';
@@ -26,6 +26,8 @@ export interface RowProps {
   current: boolean;
   /** First row of a change: its id, to link and scroll to */
   changeId: string | undefined;
+  /** Which part of its line a row of HTML is, on each side */
+  part?: LineParts | undefined;
   /** Its very long lines are drawn whole */
   long: boolean;
   onLong: (place: number) => void;
@@ -61,7 +63,7 @@ function Notes({ row }: { row: DiffRow }) {
   );
 }
 
-function Side({ row, side, layout, as, url, query, match, long, onLong, place }: RowProps & { side: SideName }) {
+function Side({ row, side, layout, as, url, query, match, part, long, onLong, place }: RowProps & { side: SideName }) {
   const cell = row[side];
   const role = layout === 'one' ? undefined : 'cell';
   if (!cell) {
@@ -74,10 +76,11 @@ function Side({ row, side, layout, as, url, query, match, long, onLong, place }:
     );
   }
   const changed = row.type !== 'same';
+  const nth = part?.[side] ?? 1;
   return (
     <div role={role} className={`src-cell ${blockClass(cell, as)}${changed ? ` is-${side}` : ''}`} data-side={side}>
-      <span className="src-place" aria-hidden={as === 'text' ? undefined : true} title={as === 'text' ? `Stands in <${cell.tag ?? 'body'}>` : undefined}>
-        {as === 'text' ? cell.tag : cell.line}
+      <span className="src-place" aria-hidden={as === 'text' ? undefined : true} title={as === 'text' ? `Stands in <${cell.tag ?? 'body'}>` : nth > 1 ? `Line ${count(cell.line)}, part ${count(nth)}` : undefined}>
+        {as === 'text' ? cell.tag : placeOfPart(cell.line, nth)}
       </span>
       <span className="src-sign" aria-hidden="true">
         {changed ? SIGN[side].sign : ''}

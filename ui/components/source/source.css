@@ -67,7 +67,7 @@
 .src-row { display: grid; grid-template-columns: minmax(0, 1fr); }
 .src-row.is-beside { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .src-row.is-beside > .src-cell + .src-cell { border-left: 1px solid var(--color-border); }
-.src-cell { position: relative; display: grid; grid-template-columns: 40px 20px minmax(0, 1fr); padding: 3px 12px 3px 0; min-width: 0; }
+.src-cell { position: relative; display: grid; grid-template-columns: var(--src-place, 40px) 20px minmax(0, 1fr); padding: 3px 12px 3px 0; min-width: 0; }
 .src-place { overflow: hidden; text-align: right; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); font-size: 11px; color: var(--color-text-muted); user-select: none; }
 .src-sign { text-align: center; font-family: var(--font-mono); font-weight: 500; user-select: none; }
 .src-text { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }

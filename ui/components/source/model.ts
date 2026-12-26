@@ -321,6 +321,37 @@ export function changeNotes(row: DiffRow): string[] {
   ];
 }
 
+/** Which part of its line a row is on each side, from 1; nothing on a side that is not there */
+export type LineParts = Partial<Record<SideName, number>>;
+
+/** `12`, and `12.2` for what comes after the first part of a line */
+export const placeOfPart = (line: number, part: number): string => (part > 1 ? `${line}.${part}` : String(line));
+
+/**
+ * A minified page is a line or two, shown in rows broken at its tags: without
+ * their part every row would have the number 1. Neighbours of one line count
+ * on; the number of the line itself stays what the file has.
+ */
+export function lineParts(rows: readonly DiffRow[]): { of: LineParts[]; split: boolean; /** Letters of the longest number */ letters: number } {
+  const last: Record<SideName, { line: number; part: number }> = { before: { line: 0, part: 0 }, after: { line: 0, part: 0 } };
+  let split = false;
+  let letters = 1;
+  const of = rows.map((row) => {
+    const parts: LineParts = {};
+    for (const side of ['before', 'after'] as const) {
+      const cell = row[side];
+      if (!cell) continue;
+      const part = last[side].line === cell.line ? last[side].part + 1 : 1;
+      last[side] = { line: cell.line, part };
+      parts[side] = part;
+      split ||= part > 1;
+      letters = Math.max(letters, placeOfPart(cell.line, part).length);
+    }
+    return parts;
+  });
+  return { of, split, letters };
+}
+
 /** A storage message without what only a config file or the command line can use */
 export const plainMessage = (message: string): string =>
   message.replace(/ \(\[storage\] \w+\)/g, '').replace(/ \(\d{4}-\d{2}-\d{2}-[0-9a-f]+\)/g, '');

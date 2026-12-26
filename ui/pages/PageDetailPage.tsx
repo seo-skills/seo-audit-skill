@@ -166,7 +166,7 @@ function Facts({ detail }: { detail: PageDetailDto }) {
             <Fact label="Browser render">{page.render ? named('render_state', page.render) : <Muted>not stored</Muted>}</Fact>
             <Fact label="Stored HTML">
               {html.source ? (
-                <span className="flex flex-wrap gap-x-4">
+                <span className="flex flex-wrap gap-x-4 gap-y-1.5">
                   <Link className="underline underline-offset-[3px]" to={pageHtmlHref(audit.auditId, url)}>
                     View stored HTML
                   </Link>

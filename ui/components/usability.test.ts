@@ -132,12 +132,12 @@ describe('compare', () => {
   const rule = { ruleId: 'core-title', ruleName: 'Title present', before: 1, after: 2, appeared: 1, resolved: 0, onNewPages: 0, onBrokenPages: 0, onGonePages: 0, onErrorPages: 0, onUnseenPages: 0, notMeasuredNow: 0, newlyMeasured: 0, stayed: 1, worse: 0, lighter: 0, advisory: false, categoryId: 'core', change: 1, whyNotMeasured: null } as RuleIssueChange;
   const changes = { currentAuditId: 'b', previousAuditId: 'a', issues: [rule], pages: { before: 500, after: 1181, both: 500, changed: 700, kinds: kinds({ new: 681, title: 19 }) } } as unknown as CrawlChanges;
 
-  it('leaves a long list of new URLs out, counts it and says why', () => {
+  it('lists many new URLs after the pages that changed, counts them, says why, and can leave them out', () => {
     expect(crowding(changes.pages.kinds)).toEqual(['new']);
     expect(crowding(kinds({ new: 3 }))).toEqual([]);
     const list = (at: string) => draw(createElement(ChangedPages, { changes, pageLimits: { previous: '500', current: '1200' } }), at);
-    expect(list('/compare/b/a')).toContain('681 new URLs are left out of this list: the page limit went from 500 to 1200');
-    expect(list('/compare/b/a?urls=all')).toContain('Leave them out');
+    expect(list('/compare/b/a')).toMatch(/681 new URLs are at the end of this list, after the pages that changed: the page limit went from 500 to 1200.*Leave them out/);
+    expect(list('/compare/b/a?urls=changed')).toMatch(/681 new URLs are left out of this list.*List them too/);
     expect(list('/compare/b/a?rule=core-title&all=1')).toContain('>Title present</span>');
   });
 

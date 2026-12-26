@@ -548,7 +548,7 @@ export class CrawlDiff {
     const from = `FROM ${this.tables}_pages p${where.length ? ` WHERE ${where.join(' AND ')}` : ''}`;
     const total = this.db.prepare(`SELECT COUNT(*) ${from}`).pluck().get(...params) as number;
     const rows = this.db
-      .prepare(`SELECT p.* ${from} ORDER BY ${TIER_SQL}, p.pid LIMIT ? OFFSET ?`)
+      .prepare(`SELECT p.* ${from} ORDER BY ${query.lastKinds?.length ? `p.kinds & ${maskOf(query.lastKinds)} <> 0, ` : ''}${TIER_SQL}, p.pid LIMIT ? OFFSET ?`)
       .all(...params, query.limit ?? 100, query.offset ?? 0) as DiffPageRow[];
     return { total, pages: this.describe(rows) };
   }

@@ -98,6 +98,7 @@ function pageChangeQuery(query: URLSearchParams): PageChangeQuery {
   };
   const kinds = kindsOf('kind');
   const notKinds = kindsOf('not');
+  const lastKinds = kindsOf('last');
   const issue = query.get('issue') || undefined;
   if (issue && !ISSUE_CHANGES.some(({ change }) => change === issue)) {
     throw new ApiError(400, 'invalid-option', `"${issue}" is not something that happens to an issue.`, {
@@ -107,6 +108,7 @@ function pageChangeQuery(query: URLSearchParams): PageChangeQuery {
   return {
     ...(kinds.length > 0 && { kinds }),
     ...(notKinds.length > 0 && { notKinds }),
+    ...(lastKinds.length > 0 && { lastKinds }),
     ...(query.get('rule') && { ruleId: query.get('rule')! }),
     ...(issue && { issue: issue as IssueChange }),
     ...(query.get('search') && { search: query.get('search')! }),
@@ -322,7 +324,7 @@ export function createReadRoutes(deps: ApiDependencies): Route[] {
     {
       method: 'GET',
       path: '/api/audits/:id/compare/pages',
-      purpose: 'The pages that changed; ?against=, ?kind=title,status, ?not=new (leave a kind out), ?rule=, ?issue=, ?search=, ?unchanged=1, ?limit=, ?offset=',
+      purpose: 'The pages that changed; ?against=, ?kind=title,status, ?not=new (leave a kind out), ?last=new (list a kind after the others), ?rule=, ?issue=, ?search=, ?unchanged=1, ?limit=, ?offset=',
       handler: (context) => {
         const id = auditIdParam(context);
         const against = againstParam(context);

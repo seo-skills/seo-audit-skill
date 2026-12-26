@@ -238,6 +238,8 @@ export interface PageChangeQuery {
   kinds?: readonly ChangeKind[];
   /** Leave out pages with one of these changes: new URLs, when the later crawl simply went further */
   notKinds?: readonly ChangeKind[];
+  /** List pages with one of these changes after all the others, so hundreds of new URLs do not stand before what changed */
+  lastKinds?: readonly ChangeKind[];
   /** Pages without a change too */
   unchanged?: boolean;
   /** Pages this rule has an issue on, in either crawl */

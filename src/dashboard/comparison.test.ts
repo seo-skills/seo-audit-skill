@@ -227,12 +227,20 @@ describe('one answer on every surface', () => {
     expect(fewer.pages).toEqual(all.pages.filter((page: PageChange) => !page.kinds.includes('new')));
     expect(await get(`/api/audits/${after}/compare/pages?not=colour`)).toMatchObject({ status: 400, body: { error: { code: 'invalid-option' } } });
 
+    // Or it is listed after the rest, and all of it is still there
+    const { body: last } = await get(`/api/audits/${after}/compare/pages?limit=200&last=new`);
+    const isNew = (page: PageChange) => page.kinds.includes('new');
+    expect(last.pages).toEqual([...all.pages.filter((page: PageChange) => !isNew(page)), ...all.pages.filter(isNew)]);
+    expect(last.pages).not.toEqual(all.pages);
+    expect((await get(`/api/audits/${after}/compare/pages?last=colour`)).status).toBe(400);
+
     const csv = async (query: string) => {
       const { port } = api.address() as AddressInfo;
       const response = await fetch(`http://127.0.0.1:${port}/api/audits/${after}/compare/csv${query}`, { headers: { 'X-SEOmator-Token': 'token-for-tests' } });
       return { status: response.status, name: response.headers.get('content-disposition'), rows: response.ok ? (parse(await response.text(), { bom: true, columns: true, delimiter: query.includes('semicolon') ? ';' : ',' }) as Array<Record<string, string>>) : [] };
     };
     const pages = await csv('?rows=pages&not=new&delimiter=semicolon');
+    expect((await csv('?rows=pages&last=new')).rows.map((row) => row['URL'])).toEqual(last.pages.map((page: PageChange) => page.url));
     expect(pages.name).toMatch(/changed-pages.*\.csv/);
     expect(pages.rows.map((row) => row['URL'])).toEqual(fewer.pages.map((page: PageChange) => page.url));
     expect(pages.rows.find((row) => row['URL'] === `${base}title`)?.['What changed']).toContain('A different title for this page');

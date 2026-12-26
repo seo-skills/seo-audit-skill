@@ -2,9 +2,9 @@
  * The pages that changed: one row each, filtered by kind of change, by rule and
  * by URL. The filters live in the address, so coming back from a page keeps them.
  *
- * URLs only one of the crawls asked for are counted and left out of the list
- * until they are asked for: a crawl that went further has hundreds of them, and
- * they stood in front of the pages that did change.
+ * URLs only one of the crawls asked for come after the pages that did change
+ * when there are many of them: a crawl that went further has hundreds, and they
+ * stood in front. They can also be left out.
  */
 
 import { Link, useSearchParams, type LinkProps } from 'react-router-dom';
@@ -25,7 +25,7 @@ const PER_PAGE = 50;
 /** The section's place on the screen, for what jumps to it */
 export const CHANGED_PAGES = 'changed-pages';
 
-/** More of them than this are left out until asked for */
+/** More of them than this go to the end of the list */
 const FEW = 20;
 
 /** The kinds that say which crawl asked for a URL, not what became of the page, when they would crowd out the rest */
@@ -42,7 +42,8 @@ export function ChangedPages({ changes, pageLimits }: { changes: CrawlChanges; /
   const all = params.get('all') === '1';
   const crowd = crowding(pages.kinds);
   // Asking for a kind, a check or a URL is asking for all of it
-  const leftOut = all || kinds.length > 0 || rule || search || params.get('urls') === 'all' ? [] : crowd;
+  const atEnd = all || kinds.length > 0 || rule || search ? [] : crowd;
+  const leaveOut = atEnd.length > 0 && params.get('urls') === 'changed';
   const offset = Math.max(0, Number.parseInt(params.get('from') ?? '0', 10) || 0);
 
   /** Change some filters; any change but a move through the list starts it over */
@@ -61,7 +62,7 @@ export function ChangedPages({ changes, pageLimits }: { changes: CrawlChanges; /
 
   const query: PageChangeQuery = {
     ...(kinds.length > 0 && { kinds }),
-    ...(leftOut.length > 0 && { notKinds: leftOut }),
+    ...(atEnd.length > 0 && (leaveOut ? { notKinds: atEnd } : { lastKinds: atEnd })),
     ...(rule && { ruleId: rule }),
     ...(search && { search }),
     unchanged: all,
@@ -73,7 +74,7 @@ export function ChangedPages({ changes, pageLimits }: { changes: CrawlChanges; /
         limit: PER_PAGE,
         offset,
       }),
-    [currentAuditId, previousAuditId, kinds.join(), rule, search, all, leftOut.join(), offset]
+    [currentAuditId, previousAuditId, kinds.join(), rule, search, all, atEnd.join(), leaveOut, offset]
   );
   const total = listed.data?.total ?? 0;
   const panel = usePanel();
@@ -151,13 +152,13 @@ export function ChangedPages({ changes, pageLimits }: { changes: CrawlChanges; /
         })}
       </div>
 
-      {crowd.length > 0 && !all && kinds.length === 0 && !rule && !search && (
+      {atEnd.length > 0 && (
         <p className="mb-4 text-[13px] text-[var(--color-text-secondary)]">
-          {crowd.map((kind) => `${count(pages.kinds[kind])} ${kind === 'new' ? 'new URLs' : 'URLs not crawled this time'}`).join(' and ')}{' '}
-          {leftOut.length > 0 ? 'are left out of this list' : 'are in this list'}
+          {atEnd.map((kind) => `${count(pages.kinds[kind])} ${kind === 'new' ? 'new URLs' : 'URLs not crawled this time'}`).join(' and ')}{' '}
+          {leaveOut ? 'are left out of this list' : 'are at the end of this list, after the pages that changed'}
           {pageLimits && `: the page limit went from ${pageLimits.previous} to ${pageLimits.current}, so most of them say how far the crawl went, not what changed on the site`}.{' '}
-          <button type="button" className="underline underline-offset-[3px]" onClick={() => set({ urls: leftOut.length > 0 ? 'all' : null })}>
-            {leftOut.length > 0 ? 'List them too' : 'Leave them out'}
+          <button type="button" className="underline underline-offset-[3px]" onClick={() => set({ urls: leaveOut ? null : 'changed' })}>
+            {leaveOut ? 'List them too' : 'Leave them out'}
           </button>
         </p>
       )}

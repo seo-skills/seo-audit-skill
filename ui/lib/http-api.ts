@@ -237,8 +237,8 @@ export const httpApi = {
   getPageContents: (auditId: string, url: string, document?: DbPageHtmlArgs['document']) =>
     orNull(request<PageContentsDto>(`${auditPath(auditId)}/page/contents${queryString({ url, document })}`)),
 
-  exportLinks: async (auditId: string, url: string, { self, limit: _, offset: __, ...query }: LinkQuery, delimiter: CsvDelimiterName): Promise<void> => {
-    window.location.href = `${auditPath(auditId)}/links.csv${queryString({ url, ...query, self: self ? 1 : undefined, delimiter })}`;
+  exportLinks: async (auditId: string, url: string, { self, viaRedirects, repeated, limit: _, offset: __, ...query }: LinkQuery, delimiter: CsvDelimiterName): Promise<void> => {
+    window.location.href = `${auditPath(auditId)}/links.csv${queryString({ url, ...query, self: self ? 1 : undefined, viaRedirects: viaRedirects ? 1 : undefined, repeated: repeated ? 1 : undefined, delimiter })}`;
   },
 
   exportPages: async (auditId: string, query: PageQuery, delimiter: CsvDelimiterName): Promise<void> => {
@@ -246,8 +246,8 @@ export const httpApi = {
     window.location.href = `${auditPath(auditId)}/pages.csv${pageQueryString(query, { delimiter })}`;
   },
 
-  listLinks: (auditId: string, url: string, { self, ...query }: LinkQuery = {}) =>
-    orNull(request<AuditLinksDto>(`${auditPath(auditId)}/links${queryString({ url, ...query, self: self ? 1 : undefined })}`)),
+  listLinks: (auditId: string, url: string, { self, viaRedirects, repeated, ...query }: LinkQuery = {}) =>
+    orNull(request<AuditLinksDto>(`${auditPath(auditId)}/links${queryString({ url, ...query, self: self ? 1 : undefined, viaRedirects: viaRedirects ? 1 : undefined, repeated: repeated ? 1 : undefined })}`)),
 
   listBrokenLinks: (auditId: string, query: LinkTargetQuery = {}) => orNull(request<BrokenLinksDto>(`${auditPath(auditId)}/links/broken${queryString({ ...query })}`)),
 

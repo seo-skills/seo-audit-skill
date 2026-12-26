@@ -5,7 +5,7 @@
  * the existing Node.js audit engine to the React renderer.
  */
 
-import { app, BrowserWindow, nativeImage } from 'electron';
+import { app, BrowserWindow, Menu, nativeImage, shell } from 'electron';
 import { existsSync } from 'fs';
 import { join } from 'path';
 import { registerAuditHandlers } from './audit-bridge.js';
@@ -13,6 +13,9 @@ import { registerDbHandlers } from './db-bridge.js';
 import { registerHtmlHandlers } from './html-bridge.js';
 import { registerPageHandlers } from './pages-bridge.js';
 import { registerSiteViewHandlers } from './site-views-bridge.js';
+
+import { menuTemplate } from './menu.js';
+import { IPC_CHANNELS, type MenuCommand } from '../shared/ipc-types.js';
 
 let mainWindow: BrowserWindow | null = null;
 
@@ -31,7 +34,18 @@ function devBrandIcon(): Electron.NativeImage | undefined {
   return image.isEmpty() ? undefined : image;
 }
 
-function createWindow(): void {
+/** Opens a web page in the reader's own browser, which has an address bar and their sign-ins */
+function openLink(url: string): void {
+  if (/^https?:\/\//i.test(url)) void shell.openExternal(url);
+}
+
+/** The window carries out a menu command. With every window closed, New Audit opens one on the form. */
+function sendCommand(command: MenuCommand): void {
+  if (mainWindow) mainWindow.webContents.send(IPC_CHANNELS.MENU_COMMAND, command);
+  else if (command === 'new-audit' || command === 'history') createWindow(command === 'new-audit' ? '/run' : '/');
+}
+
+function createWindow(route = '/'): void {
   const devIcon = devBrandIcon();
 
   mainWindow = new BrowserWindow({
@@ -58,11 +72,17 @@ function createWindow(): void {
 
   // In dev, load the Vite dev server; in production, load the built files
   if (process.env.ELECTRON_RENDERER_URL) {
-    mainWindow.loadURL(process.env.ELECTRON_RENDERER_URL);
+    mainWindow.loadURL(`${process.env.ELECTRON_RENDERER_URL}#${route}`);
     mainWindow.webContents.openDevTools();
   } else {
-    mainWindow.loadFile(join(__dirname, '../renderer/index.html'));
+    mainWindow.loadFile(join(__dirname, '../renderer/index.html'), { hash: route });
   }
+
+  // A link to an audited page opened a second, bare Electron window on that site
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    openLink(url);
+    return { action: 'deny' };
+  });
 
   mainWindow.on('closed', () => {
     mainWindow = null;
@@ -81,6 +101,8 @@ app.whenReady().then(() => {
   registerHtmlHandlers();
   registerPageHandlers();
   registerSiteViewHandlers();
+
+  Menu.setApplicationMenu(Menu.buildFromTemplate(menuTemplate({ mac: process.platform === 'darwin', command: sendCommand, openLink })));
   createWindow();
 
   app.on('activate', () => {

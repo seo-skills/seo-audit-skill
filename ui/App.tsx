@@ -6,8 +6,11 @@
  * are what a user expects to be able to bookmark and share.
  */
 
-import { HashRouter, BrowserRouter, Link, Routes, Route, Navigate } from 'react-router-dom';
+import { HashRouter, BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { Header } from './components/Header.js';
+import { JumpLink } from './components/JumpLink.js';
+import { PageError } from './components/PageError.js';
+import { RouteEffects } from './lib/navigation.js';
 import { HomePage } from './pages/HomePage.js';
 import { AuditDetailPage } from './pages/AuditDetailPage.js';
 import { ComparePage } from './pages/ComparePage.js';
@@ -18,16 +21,22 @@ import { PageDiffPage } from './pages/PageDiffPage.js';
 import { StoredHtmlPage } from './pages/StoredHtmlPage.js';
 import { RunPage } from './pages/RunPage.js';
 import { getHost } from './lib/api-client.js';
+import { useRunFeed } from './hooks/useAudit.js';
+import { FindBar } from './components/FindBar.js';
+import { MenuCommands } from './components/MenuCommands.js';
 
 export function App() {
   const host = getHost();
+  useRunFeed();
   const Router = host === 'electron' ? HashRouter : BrowserRouter;
 
   return (
     <Router>
-      <a href="#main" className="skip-link">
+      <RouteEffects />
+      {host === 'electron' && <MenuCommands />}
+      <JumpLink to="main" className="skip-link">
         Skip to content
-      </a>
+      </JumpLink>
       <Header canRunAudits />
       <main id="main" className="pt-[var(--header-height)]">
         <Routes>
@@ -46,19 +55,11 @@ export function App() {
           <Route path="*" element={<NotFound />} />
         </Routes>
       </main>
+      {host === 'electron' && <FindBar />}
     </Router>
   );
 }
 
 function NotFound() {
-  return (
-    <div className="max-w-[var(--content-max-width)] mx-auto p-6 text-center py-16">
-      <p className="text-base font-medium mb-1" style={{ color: 'var(--color-text)' }}>
-        That page does not exist
-      </p>
-      <Link to="/" className="text-sm underline underline-offset-[3px]">
-        Back to history
-      </Link>
-    </div>
-  );
+  return <PageError kind="not-found" title="That page does not exist" message="The address may be mistyped, or from an older version of the dashboard." />;
 }

@@ -7,8 +7,16 @@
  * Pure storage, no React: `navigation.tsx` and `useEntryState` read it.
  */
 
+/** Something on the screen that is found again after the screen was rebuilt, and how far below the window's top it stood */
+export interface Mark {
+  at: string;
+  top: number;
+}
+
 export interface EntryRecord {
   scroll?: number;
+  /** What the reader was looking at. The scroll alone is another place once the page is not as high above it as it was. */
+  mark?: Mark;
   /** What was focused last: an element's id, or a link's address */
   focus?: string;
   values?: Record<string, unknown>;

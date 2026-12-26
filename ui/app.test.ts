@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 /** The app as a reader uses it: keys, focus, Back, and numbers that agree from one place to the next */
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { act } from 'react';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HtmlRecorder } from '../src/storage/html-recorder.js';
 import { saveAuditToDatabase } from '../src/storage/save-audit.js';
 import { makeAuditResult, tempDatabase } from '../src/storage/audits-db/test-fixtures.js';
@@ -252,6 +253,22 @@ describe('the source viewer', () => {
 });
 
 describe('Back', () => {
+  /** The page list, scrolled that far and left for the report */
+  async function leftAt(top: number) {
+    await open(list());
+    await until(() => row(`${SITE}p050`));
+    window.scrollTo({ top });
+    // As long as the last return takes to let go of the scroll
+    await settle();
+    await click(control('Report')!);
+    await until(() => $('#fix-queue'));
+  }
+  /** Something that was read apart is on the screen */
+  const comes = async () => {
+    $('#screen')!.append(document.createElement('div'));
+    await settle();
+  };
+
   it('returns to where the list was left: its filter, how far it was scrolled, and the row', async () => {
     await open(list('?q=p0&sort=-word_count'));
     const link = await until(() => row(`${SITE}p050`));
@@ -307,6 +324,102 @@ describe('Back', () => {
     expect(document.documentElement.style.overflowAnchor).toBe('');
     // Back in the browser's hands, which keeps what is on the screen
     expect(window.scrollY).toBe(557);
+  });
+
+  it('takes a page that got shorter for what it is, and not for a reader who scrolled', async () => {
+    await leftAt(1700);
+    await back();
+    await until(() => window.scrollY === 1700);
+    // The browser scrolls a page back to its new end by itself
+    page.height = 1500;
+    window.scrollTo({ top: 1700 });
+    expect(window.scrollY).toBe(700);
+    page.height = 5000;
+    await comes();
+    expect(window.scrollY).toBe(1700);
+  });
+
+  it.each(['wheel', 'touchstart', 'keydown', 'pointerdown'])('leaves the page to the reader from the first %s on', async (kind) => {
+    await leftAt(3000);
+    // Too short yet for the place that was left, and to be scrolled much
+    page.height = 1000;
+    await back();
+    await until(() => row(`${SITE}p050`));
+    expect(window.scrollY).toBe(200);
+    window.dispatchEvent(new Event(kind));
+    page.height = 5000;
+    await comes();
+    expect(window.scrollY).toBe(200);
+  });
+
+  it('holds the place for a few seconds, not for as long as the reader looks at it', async () => {
+    await leftAt(1700);
+    // A second passes in 25 ms
+    const real = globalThis.setTimeout;
+    vi.spyOn(globalThis, 'setTimeout').mockImplementation(((run: () => void, ms = 0) => real(run, ms < 1000 ? ms : ms / 40)) as never);
+    try {
+      await back();
+      await until(() => window.scrollY === 1700);
+      await settle(200);
+    } finally {
+      vi.restoreAllMocks();
+    }
+    // What comes in now moves the page as on any other: the browser keeps what is on the screen
+    expect(document.documentElement.style.overflowAnchor).toBe('');
+    window.scrollTo({ top: 1857 });
+    page.height += 157;
+    await comes();
+    expect(window.scrollY).toBe(1857);
+  });
+
+  describe('to a page that is not as high as it was above the place', () => {
+    /** What stands above the list, which a comparison that is read apart adds to */
+    let above = 0;
+    const real = Element.prototype.getBoundingClientRect;
+    beforeEach(() => {
+      above = 300;
+      Element.prototype.getBoundingClientRect = function (this: Element) {
+        const index = [...document.querySelectorAll('[data-page]')].indexOf(this);
+        if (index < 0) return new DOMRect();
+        return new DOMRect(0, above + index * 40 - window.scrollY, 200, 20);
+      };
+    });
+    afterEach(() => void (Element.prototype.getBoundingClientRect = real));
+    const topOf = (url: string) => row(url)!.getBoundingClientRect().top;
+
+    it('shows what was being looked at where it was, at once and while more comes in', async () => {
+      await leftAt(1700);
+      // It was left before what comes in above it had come
+      above += 100;
+      await back();
+      await until(() => $('[data-page]'));
+      // The 36th row was at the top of the window
+      const url = [...document.querySelectorAll('[data-page]')][(1700 - 300) / 40]!.getAttribute('data-page')!;
+      expect([topOf(url), window.scrollY]).toEqual([0, 1800]);
+      for (const more of [157, 44]) {
+        above += more;
+        await comes();
+        expect([topOf(url), window.scrollY]).toEqual([0, 1400 + above]);
+      }
+      // And not against a reader who scrolls
+      window.scrollTo({ top: 500 });
+      above += 20;
+      await comes();
+      expect(window.scrollY).toBe(500);
+    });
+
+    it('does so for a screen that was left with the browser\'s own Back, too', async () => {
+      await open(`/audits/${second}`);
+      await click(await until(() => control('Pages')));
+      await until(() => row(`${SITE}p050`));
+      window.scrollTo({ top: 1700 });
+      await back();
+      await until(() => $('#fix-queue'));
+      above += 157;
+      await act(async () => window.history.forward());
+      await until(() => row(`${SITE}p050`));
+      await until(() => window.scrollY === 1857);
+    });
   });
 
   it('finds the fix that was open, and the category opened by hand', async () => {

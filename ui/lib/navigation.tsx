@@ -15,7 +15,7 @@
 
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useLocation, useNavigationType } from 'react-router-dom';
-import { entryName, keepEntries, readEntry, writeEntry } from './entry-store.js';
+import { entryName, keepEntries, readEntry, writeEntry, type Mark } from './entry-store.js';
 import { pageTitle } from './page-title.js';
 
 /** State of a pushed navigation that stays on the same screen: `<Link state={STAY}>` */
@@ -34,6 +34,35 @@ function describe(element: Element | null): string | undefined {
   if (target.id) return `#${CSS.escape(target.id)}`;
   const href = target.getAttribute('href');
   return href ? `a[href="${CSS.escape(href)}"]` : undefined;
+}
+
+/** Stays where it is in the window however far the page is scrolled, so it does not tell where the page is */
+function floats(element: Element): boolean {
+  for (let one: Element | null = element; one && one !== main(); one = one.parentElement) if (/fixed|sticky/.test(getComputedStyle(one).position)) return true;
+  return false;
+}
+
+/** What is in the window now: what was pressed, else what stands nearest to it, or to the top */
+function markNow(pressed: Element | null): Mark | undefined {
+  const near = pressed?.getBoundingClientRect().top ?? 0;
+  const seen: Array<{ element: Element; top: number }> = [];
+  for (const element of main()?.querySelectorAll('a[href], button[id], input[id]') ?? []) {
+    const { top, bottom, height } = element.getBoundingClientRect();
+    if (height > 0 && bottom > 0 && top < window.innerHeight) seen.push({ element, top });
+  }
+  seen.sort((a, b) => Math.abs(a.top - near) - Math.abs(b.top - near));
+  for (const { element, top } of seen) {
+    const at = describe(element);
+    // Two links to one address cannot be told apart later
+    if (at && main()!.querySelectorAll(at).length === 1 && !floats(element)) return { at, top };
+  }
+  return undefined;
+}
+
+/** How far to scroll so that a mark is where it was; null while it is not on the screen */
+function scrollOf(mark: Mark | undefined): number | null {
+  const rect = mark && main()?.querySelector(mark.at)?.getBoundingClientRect();
+  return rect && rect.height > 0 ? window.scrollY + rect.top - mark.top : null;
 }
 
 function focusHeading(): boolean {
@@ -69,7 +98,12 @@ export function RouteEffects() {
     const before = window.history.scrollRestoration;
     window.history.scrollRestoration = 'manual';
     const onScroll = () => {
-      if (!returning.current) writeEntry(now.current, { scroll: window.scrollY });
+      if (!returning.current) writeEntry(now.current, { scroll: window.scrollY, mark: undefined });
+    };
+    /** Before anything that can leave the screen, while it is still there to be measured */
+    const onLeave = (event: Event) => {
+      // At its top there is nothing to find again
+      if (!returning.current && window.scrollY > 0) writeEntry(now.current, { scroll: window.scrollY, mark: markNow(event.type === 'click' ? (event.target as Element) : null) });
     };
     const onFocus = (event: Event) => {
       const focus = describe(event.target as Element);
@@ -79,12 +113,19 @@ export function RouteEffects() {
     document.addEventListener('focusin', onFocus);
     // Safari does not focus a link that is clicked
     document.addEventListener('click', onFocus, true);
+    document.addEventListener('click', onLeave, true);
+    // Ahead of the router's own listener, after which the screen is another one
+    window.addEventListener('popstate', onLeave, true);
+    window.addEventListener('pagehide', onLeave);
     window.addEventListener('pagehide', keepEntries);
     return () => {
       window.history.scrollRestoration = before;
       window.removeEventListener('scroll', onScroll);
       document.removeEventListener('focusin', onFocus);
       document.removeEventListener('click', onFocus, true);
+      document.removeEventListener('click', onLeave, true);
+      window.removeEventListener('popstate', onLeave, true);
+      window.removeEventListener('pagehide', onLeave);
       window.removeEventListener('pagehide', keepEntries);
     };
   }, []);
@@ -111,7 +152,8 @@ export function RouteEffects() {
     let focusing = last !== null && !placed && !main()?.contains(document.activeElement);
     let scrolling = !placed && (type !== 'POP' || wanted > 0 || last !== null);
     // The page is tall enough before it is whole: what is read apart, such as the comparison over the fix queue, still
-    // comes in above the place, and the browser would keep what is on the screen by scrolling on. So the place is held.
+    // comes in above the place, or had not come yet when it was left. So what the reader was looking at is held where it
+    // was, and the scroll only until that is there; the browser's own keeping of what is on the screen would be a second hand.
     const holding = scrolling && wanted > 0;
     if (holding) document.documentElement.style.overflowAnchor = 'none';
     /** Where the last step put the page: a scroll to anywhere else is the reader's */
@@ -124,7 +166,10 @@ export function RouteEffects() {
       if (focusing && main()?.contains(document.activeElement)) focusing = false;
       if (scrolling) {
         const room = document.documentElement.scrollHeight - window.innerHeight;
-        window.scrollTo({ top: Math.min(wanted, Math.max(0, room)), behavior: 'instant' });
+        const top = (wanted > 0 ? scrollOf(saved.mark) : null) ?? wanted;
+        put = Math.min(Math.max(0, top), Math.max(0, room));
+        window.scrollTo({ top: put, behavior: 'instant' });
+        // Whole device pixels, which the number asked for need not be
         put = window.scrollY;
         if (room >= wanted && !holding) scrolling = false;
       }
@@ -165,7 +210,7 @@ export function RouteEffects() {
       if (put === null || Math.abs(window.scrollY - Math.min(put, Math.max(0, room))) < 2) return;
       taken();
       returning.current = false;
-      writeEntry(entry, { scroll: window.scrollY });
+      writeEntry(entry, { scroll: window.scrollY, mark: undefined });
     };
     const changes = new MutationObserver(step);
     const size = new ResizeObserver(step);

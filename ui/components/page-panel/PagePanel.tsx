@@ -21,7 +21,7 @@ import { Changes, changeCount, type AuditPair } from './Changes.js';
 import { Images, StructuredData } from './Contents.js';
 import { History } from './History.js';
 import { Issues, groupIssues } from './Issues.js';
-import { Links, type LinkTotals } from './Links.js';
+import { Links, listedLinks, type LinkTotals } from './Links.js';
 import { Measurements } from './Measurements.js';
 import { Overview } from './Overview.js';
 import { SourceSlot } from './SourceSlot.js';
@@ -273,8 +273,8 @@ export function sectionCounts(
     ...(detail?.page && { measurements: detail.numbers.length }),
     // A page only one of the audits has did not change: there is nothing to count
     ...(comparison?.presence === 'both' && { changes: changeCount(comparison) }),
-    ...(links?.in && { 'links-in': links.in.links }),
-    ...(links?.out && { 'links-out': links.out.links }),
+    ...(links?.in && { 'links-in': listedLinks(links.in) }),
+    ...(links?.out && { 'links-out': listedLinks(links.out) }),
     ...(contents?.stored && { images: contents.images.total, 'structured-data': contents.structured.total }),
   };
 }

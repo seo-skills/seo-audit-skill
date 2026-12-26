@@ -12,7 +12,7 @@ import { ISSUE_CHANGES, type PageComparison } from '../../../src/storage/audits-
 import type { PageDetailDto, PageHistoryRow } from '../../../electron/shared/ipc-types.js';
 import type { AuditPair } from './Changes.js';
 import { changeCount, onlyOnce } from './Changes.js';
-import { linksFrom, type LinkTotals } from './Links.js';
+import { linksFrom, listedLinks, type LinkTotals } from './Links.js';
 import { groupIssues } from './Issues.js';
 import type { Panel } from './usePanel.js';
 import { PageDuplicates } from '../site-views/PageDuplicates.js';
@@ -52,7 +52,7 @@ export function Overview({
         {linksStored === false && page?.inlinks != null ? (
           <Cell label="Pages linking in" value={count(page.inlinks)} />
         ) : (
-          <Cell label="Links in" value={linksIn ? count(linksIn.links) : null} waiting={linksStored === undefined} note={linksIn && linksIn.links > 0 && `from ${count(linksIn.pages)} ${linksIn.pages === 1 ? 'page' : 'pages'}`} />
+          <Cell label="Links in" value={linksIn ? count(linksIn.links) : null} waiting={linksStored === undefined} note={linksIn && [linksIn.links > 0 && `from ${count(linksIn.pages)} ${linksIn.pages === 1 ? 'page' : 'pages'}`, listedLinks(linksIn) > linksIn.links && `+${count(listedLinks(linksIn) - linksIn.links)} canonical or redirect`].filter(Boolean).join(' ')} />
         )}
         {page?.lcpMs != null ? <Cell label="LCP" value={metricValue(page.lcpMs, 'ms')} /> : <Cell label="Response time" value={page?.responseMs != null ? metricValue(page.responseMs, 'ms') : null} />}
       </dl>

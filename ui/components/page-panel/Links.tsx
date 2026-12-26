@@ -57,11 +57,30 @@ const n = (value: number, word: string) => `${count(value)} ${value === 1 ? word
 /** `530 links from 132 pages`: the two numbers of a page's links in, in the same words wherever they stand */
 export const linksFrom = ({ links, pages }: Pick<LinkCounts, 'links' | 'pages'>): string => `${n(links, 'link')} from ${n(pages, 'page')}`;
 
-/** What reaches a page beside the links counted; each only when there is some */
-function alsoIn({ canonicals = 0, redirects = 0, viaRedirects, repeated = 0 }: LinkTotals): string {
+/**
+ * How many rows a page's list has when nothing filters it: its links, and the
+ * canonicals and redirects listed with them. The menu, the "All" tab and the
+ * pager all say this number; the sentence says what it is made of.
+ */
+export const listedLinks = ({ links, canonicals = 0, redirects = 0, listed = links + canonicals + redirects }: LinkTotals): number => listed;
+
+const listHas = (rows: number) => `The list has all ${count(rows)}.`;
+
+/** What a page leads to beside its links */
+function alsoOut({ links, canonicals = 0, redirects = 0 }: LinkTotals): string {
   return [
-    canonicals > 0 && `${n(canonicals, 'page')} ${canonicals === 1 ? 'names' : 'name'} it as their canonical.`,
+    canonicals > 0 && 'It names another address as its canonical.',
+    redirects > 0 && 'Its own URL redirects.',
+    links > 0 && canonicals + redirects > 0 && listHas(links + canonicals + redirects),
+  ].filter(Boolean).map((one) => ` ${one}`).join('');
+}
+
+/** What reaches a page beside the links counted; each only when there is some */
+function alsoIn({ links, canonicals = 0, redirects = 0, viaRedirects, repeated = 0 }: LinkTotals): string {
+  return [
+    canonicals > 0 && `${n(canonicals, 'page')} ${canonicals === 1 ? 'names it as its' : 'name it as their'} canonical.`,
     redirects > 0 && `${n(redirects, 'URL')} ${redirects === 1 ? 'redirects' : 'redirect'} here.`,
+    links > 0 && canonicals + redirects > 0 && listHas(links + canonicals + redirects),
     viaRedirects && viaRedirects.links > 0 && `${count(viaRedirects.links)} more ${viaRedirects.links === 1 ? 'link' : 'links'} from ${n(viaRedirects.pages, 'page')} arrive through a URL that redirects.`,
     repeated > 0 && `${n(repeated, 'link')} read again on a URL that redirects to the same page ${repeated === 1 ? 'is' : 'are'} not counted.`,
   ].filter(Boolean).map((one) => ` ${one}`).join('');
@@ -69,7 +88,7 @@ function alsoIn({ canonicals = 0, redirects = 0, viaRedirects, repeated = 0 }: L
 
 /** What a page's links come to, in a sentence */
 export function linkSentence(direction: 'in' | 'out', counts: LinkTotals): string {
-  if (counts.links === 0) return direction === 'in' ? `No other page of this crawl links here.${alsoIn(counts)}` : 'This page links to no other page.';
+  if (counts.links === 0) return direction === 'in' ? `No other page of this crawl links here.${alsoIn(counts)}` : `This page has no link to another page.${alsoOut(counts)}`;
   const rel = counts.nofollow > 0 ? ` ${count(counts.nofollow)} ${counts.nofollow === 1 ? 'is' : 'are'} nofollow.` : '';
   if (direction === 'in') return `${linksFrom(counts)}.${rel}${alsoIn(counts)}`;
   const checks = [
@@ -77,7 +96,7 @@ export function linkSentence(direction: 'in' | 'out', counts: LinkTotals): strin
     counts.unverified > 0 && `${count(counts.unverified)} could not be verified`,
     counts.notChecked > 0 && `${count(counts.notChecked)} ${counts.notChecked === 1 ? 'was' : 'were'} not checked`,
   ].filter(Boolean);
-  return `${n(counts.links, 'link')} to ${n(counts.pages, 'address').replace('addresss', 'addresses')}: ${count(counts.internal)} on this site, ${count(counts.external)} on others.${rel}${checks.length > 0 ? ` ${checks.join(', ')}.` : ''}`;
+  return `${n(counts.links, 'link')} to ${n(counts.pages, 'address').replace('addresss', 'addresses')}: ${count(counts.internal)} on this site, ${count(counts.external)} on others.${rel}${checks.length > 0 ? ` ${checks.join(', ')}.` : ''}${alsoOut(counts)}`;
 }
 
 export function Links({ auditId, url, direction, panel, page }: { auditId: string; url: string; direction: 'in' | 'out'; panel: Panel; page: PageDetailDto['page'] }) {
@@ -139,7 +158,7 @@ export function LinksView({ data, query, panel, page, busy = false, auditId }: {
             label="Which links"
             value={query.check === 'broken' ? 'broken' : 'all'}
             options={[
-              { value: 'all', label: `All ${count(counts.listed ?? counts.links)}` },
+              { value: 'all', label: `All ${count(listedLinks(counts))}` },
               { value: 'broken', label: `Broken ${count(counts.listedBroken ?? counts.broken)}` },
             ]}
             onChange={(value) => set({ check: value === 'broken' ? 'broken' : null })}

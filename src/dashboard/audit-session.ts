@@ -866,7 +866,8 @@ export class AuditSession {
         this.patch({
           activity:
             `${notice.host} asks for ${notice.delayMs / 1000} s between requests; this crawl may take up to ${Math.ceil(notice.projectedMs / 60000)} min` +
-            (countedChecks(notice) ? `, with up to ${countedChecks(notice)}` : ''),
+            (countedChecks(notice) ? `, with up to ${countedChecks(notice)}` : '') +
+            '. Link, image and rule requests wait too, and come on top',
         });
       },
       onPageComplete: (pageUrl, pageNumber, totalPages) => {

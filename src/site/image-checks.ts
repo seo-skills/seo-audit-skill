@@ -411,8 +411,8 @@ export function pageImages(check: ImageCheck, images: ReadonlyArray<Pick<ImageIn
   const page: PageImages = { total: targets.length, checked: 0, notChecked: 0, unverified: 0, broken: [], sizes: new Map() };
   for (const target of targets) {
     const info = check.results.get(target);
-    // A replayed run with no recording of an image did not check it
-    if (!info || info.failure === 'replay-miss') page.notChecked++;
+    // A replayed run with no recording of an image, or one out of time, did not check it
+    if (!info || info.failure === 'replay-miss' || info.failure === 'time-limit') page.notChecked++;
     else if (isBrokenImage(info)) {
       page.checked++;
       page.broken.push(info);

@@ -603,7 +603,8 @@ export async function runAudit(url: string, options: AuditOptions): Promise<void
         console.error(
           chalk.yellow(
             `${notice.host} asks for ${notice.delayMs / 1000} s between requests${capped}. ` +
-              `This crawl may take up to ${formatDuration(notice.projectedMs)}. Pass --ignore-crawl-delay to skip the delay.${sitemap}`
+              `This crawl may take up to ${formatDuration(notice.projectedMs)}. Pass --ignore-crawl-delay to skip the delay.${sitemap}` +
+              ' Link, image and rule requests wait for the delay too, and come on top.'
           )
         );
       },

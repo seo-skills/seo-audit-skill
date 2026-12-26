@@ -610,9 +610,10 @@ export class Auditor {
    */
   private async fetchSitemap(
     url: string,
-    robotsTxtContent?: string
+    robotsTxtContent?: string,
+    turn?: (url: string) => Promise<boolean>
   ): Promise<SitemapFetchResult> {
-    return fetchSitemap(url, robotsTxtContent, this.options.signal);
+    return fetchSitemap(url, robotsTxtContent, this.options.signal, turn);
   }
 
   /**
@@ -1110,6 +1111,7 @@ export class Auditor {
     const askImages = this.checkImagesDuringCrawl();
     // A run that fails leaves no page being scored, and no image asked, behind it
     const stopEarly = async (error: unknown): Promise<never> => {
+      crawler.releaseRest();
       await Promise.all([early.stop(), this.earlyImages?.finish()]);
       throw error;
     };
@@ -1139,7 +1141,7 @@ export class Auditor {
     const sitemapOf = ({ origin, robots }: Pick<CrawledHost, 'origin' | 'robots'>): Promise<SitemapFetchResult> => {
       let reading = sitemaps.get(origin);
       if (!reading) {
-        reading = this.fetchSitemap(origin, robots?.outcome === 'ok' ? robots.content : undefined);
+        reading = this.fetchSitemap(origin, robots?.outcome === 'ok' ? robots.content : undefined, (asked) => crawler.pace.turn(asked));
         sitemaps.set(origin, reading);
       }
       return reading;
@@ -1199,6 +1201,8 @@ export class Auditor {
       renderPage: render && (answers ? (pageUrl) => answers.render(pageUrl, () => render(pageUrl)) : render),
     });
 
+    if (this.urls) this.urls.pace = crawler.pace;
+
     const { crawledPages, landing, robots, sitemapData, site, hostSites } = await this.phase('crawl', async () => {
       // Crawl the site. The browser is closed whatever happens, including a
       // cancellation: a leaked Chromium outlives the process that started it.
@@ -1249,6 +1253,7 @@ export class Auditor {
       }
       return { crawledPages, landing, robots, sitemapData, site, hostSites };
     }, trace).catch(stopEarly);
+    crawler.releaseRest();
 
     // A URL that redirected off the crawl's host landed on another site's
     // page: counted in the coverage, never scored

@@ -10,7 +10,7 @@ import { RobotsMatcher, loadRobotsSnapshot, robotsMatcherFor, robotsUrl, type Ro
 import { getUserAgent } from './user-agent.js';
 import { DOCUMENT_TITLE } from '../rules/document-title.js';
 import { netFetch } from '../net/fetch.js';
-import type { UrlFailure, UrlInfo, UrlService } from '../net/url-service.js';
+import type { RequestPace, UrlFailure, UrlInfo, UrlService } from '../net/url-service.js';
 import { KeyOutcomes } from './key-outcomes.js';
 import { createHash } from 'node:crypto';
 import { isNoindex, isNofollow, isPaginatedPage, readCanonical } from '../indexability.js';
@@ -381,6 +381,9 @@ export interface StatusCheckProgress {
 
 /** Retries per URL on 429 and 503 before it is recorded as rate-limited */
 export const MAX_RATE_LIMIT_RETRIES = 3;
+/** `crawler.per_host_delay_ms` when nobody set it: it spaces pages. A larger one was asked for, and spaces every request. */
+const DEFAULT_PER_HOST_DELAY_MS = 200;
+
 /** Most a robots.txt Crawl-delay is honoured for */
 export const MAX_CRAWL_DELAY_MS = 10_000;
 /** What one status check is assumed to take when no delay sets the pace */
@@ -2454,6 +2457,69 @@ export class Crawler {
       throwIfAborted(this.options.signal);
       await this.sleep(state.pausedUntil - Date.now(), stop);
     }
+  }
+
+  /**
+   * The turns of the requests that are not pages: link checks, what rules
+   * ask, sitemaps. They share each host's queue with its pages. A host that
+   * asks for no gap has them limited by the requests in flight alone.
+   */
+  readonly pace: RequestPace = {
+    gapMs: (url) => this.restGapMs(this.paceHost(url)),
+    pause: (url, until) => {
+      const state = this.hostState(this.paceHost(url));
+      state.pausedUntil = Math.max(state.pausedUntil, until);
+    },
+    ready: async (url, stop) => {
+      const { deadline } = this.options;
+      if (deadline === undefined || this.restGapMs(this.paceHost(url)) === 0) return;
+      const wait = new AbortController();
+      const over = stop ? AbortSignal.any([wait.signal, stop]) : wait.signal;
+      void this.pagesOver.then(() => wait.abort());
+      if (Date.now() < deadline) await this.sleep(deadline - Date.now(), over);
+    },
+    turn: async (url, stop) => {
+      const host = this.paceHost(url);
+      const state = this.hostState(host);
+      const gap = this.restGapMs(host);
+      if (gap > 0) {
+        const start = Math.max(Date.now(), this.nextHostSlot.get(host) ?? 0);
+        // The time limit is the pages'. What follows them may take as long again
+        const { deadline } = this.options;
+        if (deadline !== undefined && start >= deadline + (deadline - this.startedAt)) return false;
+        this.nextHostSlot.set(host, start + gap);
+        await this.sleep(start - Date.now(), stop);
+      }
+      while (state.pausedUntil > Date.now() && !stop?.aborted) await this.sleep(state.pausedUntil - Date.now(), stop);
+      throwIfAborted(this.options.signal);
+      return true;
+    },
+  };
+
+  private endPages!: () => void;
+  private readonly pagesOver = new Promise<void>((resolve) => (this.endPages = resolve));
+
+  /**
+   * The pages and the status checks that follow them are over, or the crawl
+   * failed. Under a time limit, requests to a host that asks for a gap start
+   * only now: each would take a page's turn.
+   */
+  releaseRest(): void {
+    this.endPages();
+  }
+
+  /** Whose queue a URL waits in: the site's own for its `www.` form, bare name and other scheme */
+  private paceHost(url: string): string {
+    return this.landing && this.isSameSite(url) ? this.hostOf(this.landing.origin) : this.hostOf(url);
+  }
+
+  /** The host's Crawl-delay, what its rate limits added, and `per_host_delay_ms` when it was raised */
+  private restGapMs(host: string): number {
+    const state = this.hosts.get(host);
+    const isOwn = this.landing !== null && host === this.hostOf(this.landing.origin);
+    if (!isOwn && !this.sites.has(host)) return state?.extraDelayMs ?? 0;
+    const raised = (this.options.perHostDelayMs ?? 0) > DEFAULT_PER_HOST_DELAY_MS ? this.options.perHostDelayMs! : 0;
+    return Math.max(raised, isOwn ? this.crawlDelayMs : (state?.crawlDelayMs ?? 0)) + (state?.extraDelayMs ?? 0);
   }
 
   /** Reserve this request's start time, synchronously, then wait for it */

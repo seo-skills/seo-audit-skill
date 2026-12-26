@@ -203,7 +203,9 @@ export function parseSitemapDeclarations(robotsTxtContent: string): string[] {
 export async function fetchSitemap(
   siteUrl: string,
   robotsTxtContent?: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  /** Wait for the host's turn before each document; false when the run's time limit comes first */
+  turn?: (url: string) => Promise<boolean>
 ): Promise<SitemapFetchResult> {
   const empty: SitemapFetchResult = {
     urls: [],
@@ -242,7 +244,7 @@ export async function fetchSitemap(
 
   /** The document's XML, or null with the reason recorded */
   const read = async (url: string): Promise<string | null> => {
-    const fetched = await fetchSitemapDocument(url, signal);
+    const fetched = turn && !(await turn(url)) ? {} : await fetchSitemapDocument(url, signal);
     if (!('xml' in fetched)) {
       gaps.push({ kind: 'fetch-failed', url, ...(fetched.status !== undefined && { status: fetched.status }) });
       return null;

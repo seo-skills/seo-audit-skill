@@ -111,6 +111,7 @@ export function unverifiedReason(info: UrlInfo): string {
   if (info.failure === 'timeout') return 'timed out';
   if (info.failure === 'private-address') return 'private address';
   if (info.failure === 'replay-miss') return 'not recorded (replay-miss)';
+  if (info.failure === 'time-limit') return 'not asked: the time limit came first';
   return 'no response';
 }
 

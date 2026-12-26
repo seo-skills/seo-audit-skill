@@ -30,7 +30,7 @@ export type UrlVerdict = 'ok' | 'broken' | 'blocked' | 'unknown';
  * Why a request got no HTTP status. `replay-miss`: a run replaying
  * recordings had none for this request (developer tooling; `replay.ts`).
  */
-export type UrlFailure = 'timeout' | 'dns' | 'refused' | 'network' | 'private-address' | 'too-large' | 'replay-miss';
+export type UrlFailure = 'timeout' | 'dns' | 'refused' | 'network' | 'private-address' | 'too-large' | 'replay-miss' | 'time-limit';
 
 export interface UrlRequest {
   /** Omit for a status check: HEAD, confirmed with GET when HEAD fails */
@@ -51,6 +51,8 @@ export interface UrlRequest {
    * memo key
    */
   beforeFallback?: () => Promise<void>;
+  /** The caller already waited for the crawl's turn, and `beforeFallback` waits for the next; not part of the memo key */
+  hasTurn?: boolean;
 }
 
 export interface UrlInfo {
@@ -71,6 +73,22 @@ export interface UrlInfo {
   failure?: UrlFailure;
   /** Answered from the persisted link cache, not the network */
   cached?: boolean;
+}
+
+/**
+ * When the hosts of a crawl may be asked again: the crawl's own turns, which
+ * its pages wait for too, so pages, link checks and rule requests to one
+ * host are one queue.
+ */
+export interface RequestPace {
+  /** The gap a host asks for between two requests, in ms; 0 for a host that asks for none */
+  gapMs(url: string): number;
+  /** Wait, holding nothing, while the pages have the host to themselves (a crawl with a time limit) */
+  ready(url: string, stop?: AbortSignal): Promise<void>;
+  /** Wait for a turn; false when the run's time limit comes first */
+  turn(url: string, stop?: AbortSignal): Promise<boolean>;
+  /** The host said to stay away until then (epoch ms) */
+  pause(url: string, until: number): void;
 }
 
 /** The persisted half: `LinkCache` satisfies it */
@@ -171,6 +189,9 @@ export class RequestAbandonedError extends Error {
   }
 }
 
+/** The run's time limit ends before the host may be asked */
+class TimeLimitError extends Error {}
+
 function throwIfAbandoned(signal?: AbortSignal): void {
   if (signal?.aborted) throw new RequestAbandonedError();
 }
@@ -195,6 +216,8 @@ export class UrlService {
    * site's own: never kept for another run, and never called external.
    */
   internalHost: ((host: string) => boolean) | undefined;
+  /** The crawl's turns, once there is a crawl: every request but the ones that took theirs waits for one */
+  pace: RequestPace | undefined;
   /** Network requests sent, HEAD and GET counted separately */
   requestCount = 0;
   /**
@@ -251,10 +274,10 @@ export class UrlService {
    * status, `Location` and headers. A status check (HEAD, confirmed with GET
    * when HEAD fails), asked once per run whoever asks: crawl link-form checks,
    * sitemap checks and redirect walks share it. `beforeFallback` is as in
-   * {@link UrlRequest}.
+   * {@link UrlRequest}; a caller that passes it has taken the crawl's turn.
    */
   firstHop(url: string, signal?: AbortSignal, beforeFallback?: () => Promise<void>): Promise<UrlInfo> {
-    return this.get(url, { followRedirects: false, ...(beforeFallback && { beforeFallback }) }, signal);
+    return this.get(url, { followRedirects: false, ...(beforeFallback && { beforeFallback, hasTurn: true }) }, signal);
   }
 
   /**
@@ -430,12 +453,23 @@ export class UrlService {
     const host = new URL(url).host;
     const own = this.isOwn(url);
     for (let attempt = 1; ; attempt++) {
-      const info = await this.limited(host, own, () => this.attempt(url, request, signal), signal);
+      let info: UrlInfo;
+      try {
+        // The caller's turn is for its first request; a retry takes its own
+        const paced = request.hasTurn && attempt === 1 ? undefined : url;
+        if (paced !== undefined) await this.pace?.ready(paced, signal);
+        info = await this.limited(host, own, () => this.attempt(url, request, signal), signal, paced);
+      } catch (error) {
+        if (!(error instanceof TimeLimitError)) throw error;
+        return { url, status: 0, headers: {}, contentType: null, contentLength: null, finalUrl: url, verdict: 'unknown', failure: 'time-limit' };
+      }
       if (info.status !== 429 && info.status !== 503) return info;
       if (attempt > MAX_RATE_LIMIT_RETRIES) return { ...info, rateLimited: true, verdict: 'blocked' };
       const requested = parseRetryAfter(info.headers['retry-after']);
       const wait = Math.min(requested ?? this.backoffBaseMs * 2 ** (attempt - 1), this.maxRetryAfterMs);
-      this.pausedUntil.set(host, Math.max(this.pausedUntil.get(host) ?? 0, Date.now() + wait));
+      const until = Math.max(this.pausedUntil.get(host) ?? 0, Date.now() + wait);
+      this.pausedUntil.set(host, until);
+      this.pace?.pause(url, until);
     }
   }
 
@@ -443,8 +477,12 @@ export class UrlService {
    * Run one request inside its limits: the global and per-host ones, or,
    * for the audited site's own host, its own pool. The site's link checks
    * then never queue behind slow external hosts, nor theirs behind the site.
+   * `paced` is the URL to take the crawl's turn for. A host that asks for a
+   * gap takes no global slot: it starts one request a gap, and would hold the
+   * slot while it waits.
    */
-  private async limited<T>(host: string, own: boolean, run: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+  private async limited<T>(host: string, own: boolean, run: () => Promise<T>, signal?: AbortSignal, paced?: string): Promise<T> {
+    const shared = !own && !(paced !== undefined && this.pace && this.pace.gapMs(paced) > 0);
     let slots = own ? this.own : this.hosts.get(host);
     if (!slots) {
       slots = new Slots(this.perHost);
@@ -458,20 +496,29 @@ export class UrlService {
       for (;;) {
         const paused = (this.pausedUntil.get(host) ?? 0) - Date.now();
         if (paused > 0) await waitUnlessAborted(paused, this.options.signal, signal);
+        if (paced !== undefined) await this.takeTurn(paced, signal);
         throwIfAborted(this.options.signal);
         throwIfAbandoned(signal);
-        if (!own) await this.global.take();
+        if (shared) await this.global.take();
         if ((this.pausedUntil.get(host) ?? 0) <= Date.now()) break;
-        if (!own) this.global.give();
+        if (shared) this.global.give();
       }
       try {
         return await run();
       } finally {
-        if (!own) this.global.give();
+        if (shared) this.global.give();
       }
     } finally {
       slots.give();
     }
+  }
+
+  /** @throws {TimeLimitError} When the turn comes after the run's time limit */
+  private async takeTurn(url: string, signal?: AbortSignal): Promise<void> {
+    if (!this.pace || (await this.pace.turn(url, signal))) return;
+    throwIfAborted(this.options.signal);
+    throwIfAbandoned(signal);
+    throw new TimeLimitError();
   }
 
   /** One status check or one plain request, without rate-limit retries */
@@ -484,6 +531,7 @@ export class UrlService {
         throwIfAborted(this.options.signal);
         throwIfAbandoned(signal);
       }
+      if (!request.hasTurn) await this.takeTurn(url, signal);
       const get = await this.send(url, { ...request, method: 'GET' }, signal);
       return get.status === 0 ? head : get;
     }

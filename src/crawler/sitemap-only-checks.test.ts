@@ -227,7 +227,8 @@ describe('sitemap URLs the crawl did not reach', () => {
     for (const i of [0, 1, 2, 3, 4]) routes[`/p${i}`] = {};
     for (const i of [0, 1, 2]) routes[`/s${i}`] = {};
     sitemaps['/sitemap.xml'] = urlset(['/s0', '/s1', '/s2']);
-    const limitMs = 3000;
+    // Room for a page or two, then the sitemap file and a check, each a second apart
+    const limitMs = 5000;
     const startedAt = Date.now();
     const result = await new Auditor({ measureCwv: false, crawlSitemapUrls: false, externalLinks: { enabled: false }, maxDurationMs: limitMs })
       .auditWithCrawl(`${base}/`, 10, 2);

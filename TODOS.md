@@ -40,20 +40,6 @@ in their text.
 
 ## Crawling and requests
 
-- **P2: The site's own requests after the crawl do not wait a turn.** The status
-  checks of internal link targets, and what rules ask the crawled host while
-  scoring (first-hop checks, the redirect walk, `.md`, agent-file and
-  `.well-known` probes), go out as fast as the site's pool allows
-  (`per_host_concurrency`, 2 by default), `Crawl-delay` or not. Under
-  `Crawl-delay: 1` a 9-page crawl sent 46 of them in about 0.1 s, while
-  `docs/configuration.md` says a crawl waits at least the delay "between
-  requests to its host". Spacing the link checks like page requests was
-  measured on 27 recorded sites crawled to 10 pages: a wiki with 4,405 link
-  targets took 15 minutes instead of 9 s, and a site with a 10 s delay 58
-  minutes instead of 203 s. Spacing needs a bound first (a time budget, or a
-  cap with the rest not measured), and the crawl's time estimate would have to
-  count them. A turn hook on the run's `UrlService` would then cover every such
-  request.
 - **P2: A crawl checks every internal link of every page.** One 40-page crawl of
   a link-heavy test site sent about 450 extra requests. The external links' cap
   (2,000 within 300 s, most-linked first) is a model.

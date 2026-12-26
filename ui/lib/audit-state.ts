@@ -4,16 +4,17 @@
  * site was measured. Pure functions, so the wording is tested once and both
  * surfaces (desktop and web) say the same thing.
  */
-import type { AuditRunArgs } from '../../electron/shared/ipc-types.js';
+import type { RunFormOptions } from '../components/AuditRunner.js';
 import type { AuditResult, NotMeasuredReason, RuleResult } from '../../src/types.js';
+import type { AuditStatus } from '../../src/storage/types.js';
 import { coverageLine } from '../../src/reporters/coverage-line.js';
 import { isNotMeasured } from '../../src/rules/define-rule.js';
 
 /** Each reason's label, and the one thing to do about it */
 export const NOT_MEASURED_REASONS: Record<NotMeasuredReason, { label: string; action?: string }> = {
   'not-applicable': { label: 'did not apply' },
-  'needs-render': { label: 'needs a browser render', action: 'Run again with "Render in a browser" on' },
-  'not-requested': { label: 'not asked for in this run', action: 'Run again with "Render in a browser" on to read it' },
+  'needs-render': { label: 'needs a browser render', action: 'Run again with "Core Web Vitals and the rendered page" on' },
+  'not-requested': { label: 'not asked for in this run', action: 'Run again with "Core Web Vitals and the rendered page" on to read it' },
   'needs-crawl': { label: 'needs a crawl', action: 'Run again with "Crawl linked pages" on' },
   'could-not-verify': { label: 'could not verify', action: 'Run again later; the site or a third party did not answer' },
   'not-compared': { label: 'not compared', action: 'Only indexable, self-canonical pages are compared' },
@@ -65,8 +66,10 @@ export function renderHint(result: AuditResult, browserRender: boolean): string 
   return browserRender ? `${checks} · Run again with rendering` : `${checks}, which this build cannot do`;
 }
 
-/** How the run ended: every page measured, or some not */
-export function completionLabel(result: AuditResult): 'Completed' | 'Completed with gaps' {
+/** How the run ended: every page measured, some not, or stopped before its end */
+export function completionLabel(result: AuditResult, status: AuditStatus = 'completed'): string {
+  if (status === 'interrupted') return 'Interrupted';
+  if (status === 'running') return 'Still running';
   if (result.completionState === 'completed-with-gaps') return 'Completed with gaps';
   const coverage = result.coverage;
   const gaps = (coverage?.rateLimited ?? 0) + (coverage?.failed ?? 0) + (coverage?.notFetched ?? 0);
@@ -89,14 +92,26 @@ export function advisoryCount(result: AuditResult): number {
   return allResults(result).filter((rule) => rule.advisory && !isNotMeasured(rule)).length;
 }
 
-/** The run page link for "Run again", carrying the stored run options */
+/**
+ * The run page link for "Run again", carrying the stored run options. What the
+ * run left off is written as 0, so a choice the form remembers from another
+ * run does not come back on. An audit stored without its options (before
+ * 3.4.0) says nothing, and the form keeps what it remembers.
+ */
 export function rerunHref(startUrl: string, result: AuditResult, render = false): string {
   const params = new URLSearchParams({ url: startUrl });
   const { run } = result;
-  if (render || run?.measureCwv) params.set('render', '1');
-  if (run?.crawl) params.set('crawl', '1');
-  if (run?.crawl && run.maxPages) params.set('maxPages', String(run.maxPages));
-  if (run?.crawl) {
+  if (render) params.set('render', '1');
+  if (!run) return `/run?${params.toString()}`;
+  if (!render) params.set('render', run.measureCwv ? '1' : '0');
+  if (run.measureCwv) {
+    if (run.mobile) params.set('mobile', '1');
+    if (run.simulateInteraction) params.set('interaction', '1');
+  }
+  params.set('crawl', run.crawl ? '1' : '0');
+  if (run.crawl) {
+    if (run.maxPages) params.set('maxPages', String(run.maxPages));
+    if (run.concurrency) params.set('concurrency', String(run.concurrency));
     if (run.includeSubdomains) params.set('subdomains', '1');
     if (run.hosts?.length) params.set('hosts', run.hosts.join(','));
     if (run.excludeHosts?.length) params.set('excludeHosts', run.excludeHosts.join(','));
@@ -104,19 +119,43 @@ export function rerunHref(startUrl: string, result: AuditResult, render = false)
     if (run.crawlSitemapUrls === false) params.set('sitemapPages', '0');
     if (run.phoneLayout) params.set('phoneLayout', '1');
   }
+  if (run.categories?.length) params.set('categories', run.categories.join(','));
+  if (run.staging) params.set('staging', '1');
+  if (run.timeout) params.set('timeout', String(Math.round(run.timeout / 1000)));
   return `/run?${params.toString()}`;
 }
 
-/** What {@link rerunHref} carried about the crawl's reach. Written out in full, so a choice remembered from another site is not mixed in. */
-export function rerunReach(params: URLSearchParams): Partial<AuditRunArgs> {
-  if (params.get('crawl') !== '1') return {};
+/** What {@link rerunHref} carried, as the form's own options; empty for a plain link to the form */
+export function rerunOptions(params: URLSearchParams): Partial<RunFormOptions> {
+  const on = (name: string) => params.get(name) === '1';
   const list = (name: string) => (params.get(name) ?? '').split(',').filter(Boolean);
+  // A number the form's own field would take, or none
+  const number = (name: string, max: number) => {
+    const value = Number(params.get(name));
+    return Number.isInteger(value) && value > 0 ? Math.min(value, max) : null;
+  };
+  const maxPages = number('maxPages', 1000);
+  const concurrency = number('concurrency', 20);
+  const timeout = number('timeout', 120);
   return {
-    includeSubdomains: params.get('subdomains') === '1',
-    hosts: list('hosts'),
-    excludeHosts: list('excludeHosts'),
-    maxPagesPerHost: Number(params.get('maxPagesPerHost')) || 0,
-    crawlSitemapUrls: params.get('sitemapPages') !== '0',
-    phoneLayout: params.get('phoneLayout') === '1',
+    ...(params.has('render') && { measureCwv: on('render') }),
+    ...(maxPages !== null && { maxPages }),
+    ...(concurrency !== null && { concurrency }),
+    ...(timeout !== null && { timeout }),
+    ...(params.has('crawl') && {
+      crawl: on('crawl'),
+      mobile: on('mobile'),
+      simulateInteraction: on('interaction'),
+      categories: list('categories'),
+      staging: on('staging'),
+    }),
+    ...(on('crawl') && {
+      includeSubdomains: on('subdomains'),
+      hosts: list('hosts'),
+      excludeHosts: list('excludeHosts'),
+      maxPagesPerHost: number('maxPagesPerHost', 1000) ?? 0,
+      crawlSitemapUrls: params.get('sitemapPages') !== '0',
+      phoneLayout: on('phoneLayout'),
+    }),
   };
 }

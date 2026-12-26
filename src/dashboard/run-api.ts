@@ -70,8 +70,8 @@ const BOOLEAN_OPTIONS = [
   'phoneLayout',
 ] as const;
 
-function invalidOption(option: string, allowed: unknown, received: unknown): ApiError {
-  return new ApiError(400, 'invalid-option', `"${option}" is not valid.`, {
+function invalidOption(option: string, allowed: unknown, received: unknown, message = `"${option}" is not valid.`): ApiError {
+  return new ApiError(400, 'invalid-option', message, {
     details: { option, allowed, received },
   });
 }
@@ -136,8 +136,14 @@ export function parseRunArgs(body: Record<string, unknown>): AuditRunArgs {
   for (const key of ['hosts', 'excludeHosts'] as const) {
     const value = rawOptions[key];
     if (value === undefined) continue;
-    if (!Array.isArray(value) || value.length > 100 || value.some((h) => typeof h !== 'string' || hostPatternProblem(h) !== null)) {
-      throw invalidOption(key, 'up to 100 hostnames, such as support.example.com or *.example.com', value);
+    const allowed = 'up to 100 hostnames, such as support.example.com or *.example.com';
+    if (!Array.isArray(value) || value.length > 100 || value.some((h) => typeof h !== 'string')) {
+      throw invalidOption(key, allowed, value);
+    }
+    // Which entry and why: a form shows the message, not the details
+    for (const host of value as string[]) {
+      const problem = hostPatternProblem(host);
+      if (problem !== null) throw invalidOption(key, allowed, value, `${key}: "${host}" ${problem}`);
     }
     args[key] = value as string[];
   }

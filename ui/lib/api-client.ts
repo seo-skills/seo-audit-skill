@@ -60,8 +60,8 @@ export interface DashboardRuns {
   getState(): Promise<RunState | null>;
   /** Called with every state change; returns unsubscribe */
   subscribe(onState: (state: RunState) => void): () => void;
-  /** Store a finished run whose first save failed */
-  retrySave(runId: string): Promise<{ auditId: string }>;
+  /** Store a finished run that is not stored: its save failed, or was turned off */
+  save(runId: string): Promise<{ auditId: string }>;
   /** Where to download an unsaved run, or null when the host cannot */
   exportUrl(runId: string, format: string): string | null;
 }
@@ -76,7 +76,7 @@ export function getRuns(): DashboardRuns {
       cancel: () => httpRuns.cancel(),
       getState: () => httpRuns.getState(),
       subscribe: (onState) => subscribeToRun(onState),
-      retrySave: (runId) => httpRuns.retrySave(runId),
+      save: (runId) => httpRuns.save(runId),
       exportUrl: (runId, format) => httpRuns.exportUrl(runId, format),
     };
   }
@@ -84,16 +84,21 @@ export function getRuns(): DashboardRuns {
   return {
     start: async (args) => {
       const outcome = await electron.runAudit(args);
-      if (!outcome.started && outcome.error) throw new Error(outcome.error.message);
+      if (!outcome.started && outcome.error) {
+        throw Object.assign(new Error(outcome.error.message), { hint: outcome.error.hint });
+      }
     },
     cancel: async () => {
       await electron.cancelAudit();
     },
     getState: () => electron.getAuditState(),
     subscribe: (onState) => electron.onAuditState(onState),
-    // The desktop app saves through its own bridge, and has no unsaved-run
-    // export: it writes the file with a save dialog instead.
-    retrySave: () => Promise.reject(new Error('Retry save is not available in the desktop app yet.')),
+    save: async (runId) => {
+      const outcome = await electron.saveRun(runId);
+      if (!outcome.auditId) throw new Error(outcome.error ?? 'The audit could not be saved.');
+      return { auditId: outcome.auditId };
+    },
+    // Exports are written through a save dialog there, from a stored audit
     exportUrl: () => null,
   };
 }

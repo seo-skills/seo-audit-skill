@@ -1,0 +1,98 @@
+/**
+ * What became of the last run, above the form: stopped, failed, finished but
+ * not stored. A run that was stored has its own page, so it shows nothing here.
+ */
+
+import type { ReactNode } from 'react';
+import { Link } from 'react-router-dom';
+import type { RunState } from '../../electron/shared/ipc-types.js';
+import { Status, type StatusKind } from './Status.js';
+
+interface RunNoticesProps {
+  run: RunState;
+  saving: boolean;
+  /** Why the last press of Save did not store it */
+  saveFailure: string | null;
+  /** Where to download an unsaved run; null where the host cannot */
+  exportUrl: string | null;
+  onSave: () => void;
+  onDismiss: () => void;
+}
+
+export function RunNotices({ run, saving, saveFailure, exportUrl, onSave, onDismiss }: RunNoticesProps) {
+  const kept = run.auditId && (
+    <Link to={`/audits/${run.auditId}`} className="btn">
+      Open what was audited
+    </Link>
+  );
+
+  if (run.status === 'cancelled') {
+    return (
+      <Notice
+        status="warn"
+        title="Audit stopped"
+        actions={<>{kept}<button type="button" onClick={onDismiss} className="btn">Dismiss</button></>}
+      >
+        {run.auditId ? 'The pages scored until then are in your history, as an interrupted audit.' : 'Nothing was saved.'}
+      </Notice>
+    );
+  }
+
+  if (run.status === 'error' && run.error) {
+    return (
+      <Notice
+        status="fail"
+        title="Audit failed"
+        actions={<>{kept}<button type="button" onClick={onDismiss} className="btn">Dismiss</button></>}
+      >
+        {run.error.message}
+        {run.error.hint && <span className="block mt-1 text-[var(--color-text-muted)]">{run.error.hint}</span>}
+        {run.auditId && <span className="block mt-1">The pages scored until then are in your history, as an interrupted audit.</span>}
+      </Notice>
+    );
+  }
+
+  if (run.status === 'complete' && run.runId && !run.auditId) {
+    return (
+      <Notice
+        status="warn"
+        title={run.saveError ? 'This audit finished but could not be saved' : 'This audit finished and was not saved'}
+        actions={
+          <>
+            {/* The result exists now: it can be kept as a file while the
+                reason a save failed is worked out */}
+            {exportUrl && <a href={exportUrl} className="btn">Export HTML</a>}
+            <button type="button" onClick={onSave} disabled={saving} className="btn">
+              {saving ? 'Saving…' : run.saveError ? 'Retry save' : 'Save to history'}
+            </button>
+          </>
+        }
+      >
+        {run.overallScore !== null && (
+          <>
+            Score <span className="figure font-medium text-[var(--color-text)]">{run.overallScore}</span>/100.{' '}
+          </>
+        )}
+        {run.saveError && `${run.saveError} `}
+        It is held for 15 minutes, or until the next run.
+        {saveFailure && <span className="block mt-1" style={{ color: 'var(--color-fail)' }}>{saveFailure}</span>}
+      </Notice>
+    );
+  }
+
+  return null;
+}
+
+function Notice({ status, title, actions, children }: { status: StatusKind; title: string; actions: ReactNode; children: ReactNode }) {
+  return (
+    <div role={status === 'fail' ? 'alert' : 'status'} className="tbl mt-6 px-4 py-3 flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
+      <div className="min-w-0 max-w-[72ch] text-[13px] [overflow-wrap:anywhere]">
+        <p className="font-medium text-sm">
+          <Status status={status} word={title} />
+        </p>
+        <div className="mt-1 text-[var(--color-text-secondary)]">{children}</div>
+      </div>
+      <div className="flex items-center gap-2">{actions}</div>
+    </div>
+  );
+}

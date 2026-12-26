@@ -13,6 +13,7 @@ import { classifyError } from '@core/errors.js';
 import {
   IPC_CHANNELS,
   type AuditCompletePayload,
+  type AuditSaveResult,
   type AuditStartResult,
 } from '../shared/ipc-types.js';
 import { fetchPageWithBrowserWindow } from './electron-fetcher.js';
@@ -102,4 +103,15 @@ export function registerAuditHandlers(getWindow: () => BrowserWindow | null): vo
   ipcMain.handle(IPC_CHANNELS.AUDIT_CANCEL, (): boolean => auditSession.cancel());
 
   ipcMain.handle(IPC_CHANNELS.AUDIT_GET_STATE, () => auditSession.getState());
+
+  ipcMain.handle(IPC_CHANNELS.AUDIT_SAVE, (_event, runId: string): AuditSaveResult => {
+    try {
+      const saved = auditSession.persist(runId);
+      return saved
+        ? { auditId: saved.auditId }
+        : { auditId: null, error: 'It was already saved, or the app no longer holds it.' };
+    } catch (error) {
+      return { auditId: null, error: error instanceof Error ? error.message : String(error) };
+    }
+  });
 }

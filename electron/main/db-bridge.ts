@@ -70,6 +70,7 @@ export function registerDbHandlers(): void {
     (_event, args?: DbListAuditsArgs): AuditSummaryDto[] =>
       listAudits(AuditsDatabase.getInstance(), {
         ...(args?.domain && { domain: args.domain }),
+        ...(args?.status && { status: args.status }),
         limit: args?.limit ?? 50,
         offset: args?.offset ?? 0,
       })

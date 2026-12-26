@@ -147,7 +147,7 @@ function pageQueryString({ filters = [], view, search, columns, sort, limit, off
 /** The read half of the dashboard API, shaped like the Electron bridge */
 export const httpApi = {
   listAudits: (args: DbListAuditsArgs = {}): Promise<AuditSummaryDto[]> =>
-    request(`/api/audits${queryString({ domain: args.domain, limit: args.limit, offset: args.offset })}`),
+    request(`/api/audits${queryString({ domain: args.domain, status: args.status, limit: args.limit, offset: args.offset })}`),
 
   getAuditDetail: (auditId: string): Promise<AuditDetail | null> =>
     request<AuditDetail>(`/api/audits/${encodeURIComponent(auditId)}`).catch((error: unknown) => {
@@ -255,7 +255,7 @@ export const httpRuns = {
   /** A finished run's detail, for a result the server could not store */
   getResult: (runId: string) => request<unknown>(`/api/runs/${encodeURIComponent(runId)}/result`),
 
-  retrySave: (runId: string): Promise<{ auditId: string }> =>
+  save: (runId: string): Promise<{ auditId: string }> =>
     request(`/api/runs/${encodeURIComponent(runId)}/save`, { method: 'POST' }),
 
   exportUrl: (runId: string, format: string): string =>

@@ -93,6 +93,8 @@ describe('parseRunArgs: what a crawl covers', () => {
     const body = { url: 'https://example.com', crawl: true, includeSubdomains: true, hosts: ['*.docs.test'], excludeHosts: ['old.example.com'], maxPagesPerHost: 5, phoneLayout: true };
     expect(parseRunArgs(body)).toEqual(body);
     expect(reject({ url: 'https://example.com', hosts: ['https://docs.test/'] }).details).toMatchObject({ option: 'hosts' });
+    // The form shows the message alone, so it names the entry and what is wrong with it
+    expect(reject({ url: 'https://example.com', hosts: ['a.test', 'b.test/x'] }).message).toMatch(/^hosts: "b\.test\/x" must be a hostname/);
     expect(reject({ url: 'https://example.com', excludeHosts: 'old.example.com' }).details).toMatchObject({ option: 'excludeHosts' });
     expect(reject({ url: 'https://example.com', maxPagesPerHost: -1 }).details).toMatchObject({ option: 'maxPagesPerHost' });
   });

@@ -3,7 +3,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import type { AuditResult, RuleResult } from '../../src/types.js';
-import { NOT_MEASURED_REASONS, advisoryCount, reasonInfo, completionLabel, coverageText, notMeasuredByReason, renderHint, rerunHref, rerunReach } from './audit-state.js';
+import { NOT_MEASURED_REASONS, advisoryCount, reasonInfo, completionLabel, coverageText, notMeasuredByReason, renderHint, rerunHref, rerunOptions } from './audit-state.js';
 
 const rule = (ruleId: string, status: RuleResult['status'], extra: Partial<RuleResult> = {}): RuleResult =>
   ({ ruleId, status, message: '', score: 0, ...extra }) as RuleResult;
@@ -48,7 +48,7 @@ describe('not-measured reasons', () => {
   });
 
   it('labels every reason, and gives the actionable ones an action', () => {
-    expect(NOT_MEASURED_REASONS['needs-render'].action).toContain('Render in a browser');
+    expect(NOT_MEASURED_REASONS['needs-render'].action).toContain('Core Web Vitals and the rendered page');
     expect(NOT_MEASURED_REASONS['not-applicable'].action).toBeUndefined();
   });
 });
@@ -88,10 +88,25 @@ describe('advisory and rerun', () => {
     expect(rerunHref('https://example.com/', audit([]), true)).toBe('/run?url=https%3A%2F%2Fexample.com%2F&render=1');
   });
 
+  it('says what the run left off, so a remembered choice does not come back on', () => {
+    const run = { crawl: false, measureCwv: false, categories: ['core', 'links'], staging: true, timeout: 45_000 } as AuditResult['run'];
+    const back = rerunOptions(new URL(rerunHref('https://example.com/', audit([], { run })), 'https://x').searchParams);
+    expect(back).toEqual({
+      measureCwv: false, crawl: false, mobile: false, simulateInteraction: false, categories: ['core', 'links'], staging: true, timeout: 45,
+    });
+    // Asked for with rendering: that wins over what the run did
+    expect(rerunHref('https://example.com/', audit([], { run }), true)).toContain('render=1&crawl=0');
+  });
+
+  it('names an audit that did not finish', () => {
+    expect(completionLabel(audit([]), 'interrupted')).toBe('Interrupted');
+    expect(completionLabel(audit([]), 'running')).toBe('Still running');
+  });
+
   it('carries which hosts the crawl covered, and reads them back whole', () => {
     const run = { crawl: true, includeSubdomains: true, excludeHosts: ['old.example.com'], maxPagesPerHost: 50 } as AuditResult['run'];
-    const back = rerunReach(new URL(rerunHref('https://example.com/', audit([], { run })), 'https://x').searchParams);
-    expect(back).toEqual({
+    const back = rerunOptions(new URL(rerunHref('https://example.com/', audit([], { run })), 'https://x').searchParams);
+    expect(back).toMatchObject({
       includeSubdomains: true,
       hosts: [],
       excludeHosts: ['old.example.com'],
@@ -99,6 +114,6 @@ describe('advisory and rerun', () => {
       crawlSitemapUrls: true,
       phoneLayout: false,
     });
-    expect(rerunReach(new URLSearchParams('url=x'))).toEqual({});
+    expect(rerunOptions(new URLSearchParams('url=x'))).toEqual({});
   });
 });

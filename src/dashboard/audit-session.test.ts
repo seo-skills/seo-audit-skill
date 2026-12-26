@@ -367,8 +367,8 @@ describe('AuditSession', () => {
 
     expect(outcome.saveError).toBe('disk is full');
     expect(outcome.saved).toBeNull();
-    expect(session.getState().status).toBe('complete');
-    expect(session.getState().auditId).toBeNull();
+    // The state is all a client sees: the score, and why there is no audit to open
+    expect(session.getState()).toMatchObject({ status: 'complete', auditId: null, overallScore: 77, saveError: 'disk is full' });
   });
 
   it('reports a cancellation as cancelled, not as an error', async () => {
@@ -474,7 +474,7 @@ describe('AuditSession', () => {
     const saved = session.persist(runId);
 
     expect(saved?.auditId).toBe('2026-09-03-retry1');
-    expect(session.getState().auditId).toBe('2026-09-03-retry1');
+    expect(session.getState()).toMatchObject({ auditId: '2026-09-03-retry1', saveError: null });
     expect(session.getResult(runId)?.saveError).toBeUndefined();
     // The retry records what the run actually did, not a default
     expect(vi.mocked(saveAudit).mock.calls[1]?.[1]).toMatchObject({

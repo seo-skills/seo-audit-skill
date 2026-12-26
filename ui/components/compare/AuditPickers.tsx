@@ -10,7 +10,7 @@ import { count } from './words.js';
 
 export function AuditPickers({ current, previous }: { current: AuditSummaryDto; previous: AuditSummaryDto }) {
   const navigate = useNavigate();
-  const audits = useAsync(() => getReads().listAudits({ domain: current.domain, limit: 200 }), [current.domain]);
+  const audits = useAsync(() => getReads().listAudits({ domain: current.domain, status: 'all', limit: 200 }), [current.domain]);
   const go = (after: string, before: string) => navigate(`/compare/${after}/${before}`);
 
   const picker = (side: 'Before' | 'After', chosen: AuditSummaryDto, other: AuditSummaryDto, pick: (id: string) => void) => (
@@ -26,10 +26,10 @@ export function AuditPickers({ current, previous }: { current: AuditSummaryDto; 
           </svg>
         </>
       }
-      items={(audits.data ?? [chosen]).map((audit) => ({
+      items={(audits.data ?? [chosen]).filter((audit) => audit.status !== 'running').map((audit) => ({
         id: audit.auditId,
         label: formatDate(audit.startedAt),
-        hint: `${audit.overallScore} · ${count(audit.pagesAudited)} ${audit.pagesAudited === 1 ? 'page' : 'pages'}`,
+        hint: `${audit.overallScore} · ${count(audit.pagesAudited)} ${audit.pagesAudited === 1 ? 'page' : 'pages'}${audit.status === 'interrupted' ? ' · interrupted' : ''}`,
         checked: audit.auditId === chosen.auditId,
         disabled: audit.auditId === other.auditId,
         onSelect: () => pick(audit.auditId),

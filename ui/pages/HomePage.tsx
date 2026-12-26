@@ -28,7 +28,7 @@ export function HomePage() {
 
   const domains = useAsync(() => reads.listDomains(), [reloadNonce]);
   const audits = useAsync(
-    () => reads.listAudits({ ...(domain ? { domain } : {}), limit: 50 }),
+    () => reads.listAudits({ ...(domain ? { domain } : {}), status: 'all', limit: 50 }),
     [domain, reloadNonce]
   );
   const trend = useAsync(

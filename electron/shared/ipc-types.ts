@@ -11,7 +11,7 @@
  */
 
 import type { PageDocument } from '../../src/diff/index.js';
-import type { AuditQueryOptions } from '../../src/storage/types.js';
+import type { AuditQueryOptions, AuditStatus } from '../../src/storage/types.js';
 
 export type {
   AuditSummaryDto,
@@ -81,7 +81,10 @@ export interface AuditCompletePayload {
 
 // ─── Database Query Types ───────────────────────────────────────────────────
 
-export type DbListAuditsArgs = Pick<AuditQueryOptions, 'domain' | 'limit' | 'offset'>;
+export type DbListAuditsArgs = Pick<AuditQueryOptions, 'domain' | 'limit' | 'offset'> & {
+  /** Completed audits unless said otherwise; `all` adds the interrupted and the running */
+  status?: AuditStatus | 'all';
+};
 
 /** One page of an audit, for its HTML */
 export interface DbPageHtmlArgs {
@@ -128,6 +131,12 @@ export interface AuditStartResult {
   error?: RunError;
 }
 
+/** What `audit:save` answers with: the stored audit, or why there is none */
+export interface AuditSaveResult {
+  auditId: string | null;
+  error?: string;
+}
+
 // ─── Channel Map ────────────────────────────────────────────────────────────
 
 export const IPC_CHANNELS = {
@@ -135,6 +144,8 @@ export const IPC_CHANNELS = {
   AUDIT_RUN: 'audit:run',
   AUDIT_CANCEL: 'audit:cancel',
   AUDIT_GET_STATE: 'audit:get-state',
+  /** Store the finished run that is not stored yet */
+  AUDIT_SAVE: 'audit:save',
 
   // Main -> Renderer (streaming events)
   /** The whole run state on every change; replaces the per-event channels */

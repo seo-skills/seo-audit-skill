@@ -12,6 +12,7 @@ import type {
   AuditPagesDto,
   AuditRunArgs,
   AuditStartResult,
+  AuditSaveResult,
   AuditCompletePayload,
   AuditDetail,
   AuditSummaryDto,
@@ -45,6 +46,8 @@ export interface ElectronAPI {
   cancelAudit: () => Promise<boolean>;
   /** The run state as it stands now, for a window that opened mid-run */
   getAuditState: () => Promise<RunState>;
+  /** Store the finished run that is not stored: its save failed, or was turned off */
+  saveRun: (runId: string) => Promise<AuditSaveResult>;
 
   // Audit event listeners (returns unsubscribe function)
   /** Fires on every change with the whole run state */
@@ -107,6 +110,7 @@ const electronAPI: ElectronAPI = {
   runAudit: (args) => ipcRenderer.invoke(IPC_CHANNELS.AUDIT_RUN, args),
   cancelAudit: () => ipcRenderer.invoke(IPC_CHANNELS.AUDIT_CANCEL),
   getAuditState: () => ipcRenderer.invoke(IPC_CHANNELS.AUDIT_GET_STATE),
+  saveRun: (runId) => ipcRenderer.invoke(IPC_CHANNELS.AUDIT_SAVE, runId),
 
   // Audit event subscriptions
   onAuditState: createEventSubscriber(IPC_CHANNELS.AUDIT_STATE),

@@ -27,6 +27,7 @@ import { generateId } from '../storage/utils/hash.js';
 import type { AuditRunOptions, AuditSource } from '../storage/types.js';
 import { buildRuleMetadata } from './queries.js';
 import { applyRuleOverrides } from '../rules/overrides.js';
+import { SCORING_VERSION } from '../scoring.js';
 import { ruleTallies } from '../rule-tally.js';
 import { getDefaultConfig } from '../config/defaults.js';
 import type { RuleOverride } from '../config/schema.js';
@@ -191,8 +192,15 @@ export interface RunState {
    * sitemap URLs it did not reach), while they run; absent otherwise
    */
   checks?: StatusCheckProgress;
-  /** Set once the finished audit has been stored */
+  /**
+   * Set once the finished audit has been stored. On a cancelled or failed
+   * crawl it is the interrupted audit holding the pages scored until then.
+   */
   auditId: string | null;
+  /** The finished audit's score, so a run that was not stored still shows one */
+  overallScore: number | null;
+  /** Why a finished audit could not be stored; null when it was, or was not meant to be */
+  saveError: string | null;
   error: RunError | null;
 }
 
@@ -377,6 +385,8 @@ const IDLE_STATE: RunState = {
   recentRules: [],
   activity: null,
   auditId: null,
+  overallScore: null,
+  saveError: null,
   error: null,
 };
 
@@ -476,7 +486,7 @@ export class AuditSession {
     outcome.saved = saved;
     delete outcome.saveError;
     if (this.state.runId === runId) {
-      this.patch({ auditId: saved.auditId });
+      this.patch({ auditId: saved.auditId, saveError: null });
     }
     return saved;
   }
@@ -492,6 +502,8 @@ export class AuditSession {
 
   /** What is stored about how a run was asked for */
   private saveOptions(args: NormalizedRunArgs): SaveAuditOptions {
+    const host = this.options.auditorOptions;
+    const checkSitemapUrls = args.checkSitemapUrls ?? host?.checkSitemapUrls ?? true;
     return {
       source: this.options.source,
       run: {
@@ -503,6 +515,22 @@ export class AuditSession {
         simulateInteraction: args.simulateInteraction,
         categories: args.categories,
         timeout: args.timeout,
+        // A finished run's result says the rest. One stopped early has no
+        // result, so what it covered and which model scored it are said here,
+        // as the auditor records them (`runOptions` in auditor.ts).
+        scoringVersion: SCORING_VERSION,
+        enableRules: host?.enableRules ?? [],
+        disableRules: host?.disableRules ?? [],
+        ...(args.staging && { staging: true }),
+        ...(args.crawl && {
+          checkSitemapUrls,
+          crawlSitemapUrls: checkSitemapUrls && (args.crawlSitemapUrls ?? host?.crawlSitemapUrls ?? true),
+          ...(args.includeSubdomains && { includeSubdomains: true }),
+          ...(args.hosts && { hosts: args.hosts }),
+          ...(args.excludeHosts && { excludeHosts: args.excludeHosts }),
+          ...(args.maxPagesPerHost && { maxPagesPerHost: args.maxPagesPerHost }),
+          ...(args.phoneLayout && { phoneLayout: true }),
+        }),
       },
       html: (this.options.htmlPolicy ?? configuredHtmlPolicy)(),
     };
@@ -779,19 +807,23 @@ export class AuditSession {
         phase: 'done',
         finishedAt: this.now().toISOString(),
         auditId: outcome.saved?.auditId ?? null,
+        overallScore: result.overallScore,
+        saveError: outcome.saveError ?? null,
       });
       return outcome;
     } catch (error) {
-      writer?.interrupt();
+      // The pages scored so far stay as an interrupted audit; clients are told which
+      const auditId = writer?.interrupt() ?? null;
       const finishedAt = this.now().toISOString();
       if (error instanceof AuditAbortedError || controller.signal.aborted) {
-        this.patch({ status: 'cancelled', phase: 'done', finishedAt });
+        this.patch({ status: 'cancelled', phase: 'done', finishedAt, auditId });
       } else {
         const audited = classifyError(error);
         this.patch({
           status: 'error',
           phase: 'done',
           finishedAt,
+          auditId,
           error: {
             code: audited.code,
             message: audited.message,

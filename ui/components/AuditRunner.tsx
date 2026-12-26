@@ -26,7 +26,7 @@ interface AuditRunnerProps {
   categories: Array<{ id: string; name: string; weight: number }> | null;
   /** Pre-fills the form, for re-running an audit with the options it used */
   initialUrl?: string;
-  initialOptions?: Partial<AuditRunArgs>;
+  initialOptions?: Partial<RunFormOptions>;
   /** The agent and the headline, above the form */
   header?: ReactNode;
   onRun: (url: string, options: Omit<AuditRunArgs, 'url'>) => void;
@@ -35,7 +35,7 @@ interface AuditRunnerProps {
 
 const STORAGE_KEY = 'seomator:run-options';
 
-interface StoredOptions {
+export interface RunFormOptions {
   measureCwv: boolean;
   mobile: boolean;
   simulateInteraction: boolean;
@@ -62,7 +62,7 @@ interface StoredOptions {
   save: boolean;
 }
 
-const DEFAULTS: StoredOptions = {
+const DEFAULTS: RunFormOptions = {
   measureCwv: false,
   mobile: false,
   simulateInteraction: false,
@@ -84,10 +84,10 @@ const DEFAULTS: StoredOptions = {
   save: true,
 };
 
-function loadOptions(): StoredOptions {
+function loadOptions(): RunFormOptions {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? { ...DEFAULTS, ...(JSON.parse(raw) as Partial<StoredOptions>) } : DEFAULTS;
+    return raw ? { ...DEFAULTS, ...(JSON.parse(raw) as Partial<RunFormOptions>) } : DEFAULTS;
   } catch {
     // Private windows and cleared site data both land here.
     return DEFAULTS;
@@ -98,10 +98,10 @@ const clampInt = (value: number, min: number, max: number) =>
   Number.isFinite(value) ? Math.min(max, Math.max(min, Math.round(value))) : min;
 
 /** The crawl may leave the start host */
-const coversHosts = (o: StoredOptions): boolean => o.includeSubdomains || o.hosts.length > 0;
+const coversHosts = (o: RunFormOptions): boolean => o.includeSubdomains || o.hosts.length > 0;
 
 /** The same run as a `seomator audit` command, one entry per word or flag */
-function cliCommand(url: string, o: StoredOptions, total: number): string[] {
+function cliCommand(url: string, o: RunFormOptions, total: number): string[] {
   const parts = ['seomator audit', url || 'https://example.com'];
   if (o.measureCwv) parts.push('--render');
   if (o.measureCwv && o.mobile) parts.push('--mobile');
@@ -137,9 +137,9 @@ export function AuditRunner({
   onCancel,
 }: AuditRunnerProps) {
   const [url, setUrl] = useState(initialUrl ?? '');
-  const [options, setOptions] = useState<StoredOptions>(() => ({
+  const [options, setOptions] = useState<RunFormOptions>(() => ({
     ...loadOptions(),
-    ...(initialOptions as Partial<StoredOptions> | undefined),
+    ...initialOptions,
   }));
   const [copied, setCopied] = useState(false);
 
@@ -156,7 +156,7 @@ export function AuditRunner({
     }
   }, [options]);
 
-  const set = <K extends keyof StoredOptions>(key: K, value: StoredOptions[K]): void =>
+  const set = <K extends keyof RunFormOptions>(key: K, value: RunFormOptions[K]): void =>
     setOptions((current) => ({ ...current, [key]: value }));
 
   const canRender = capabilities?.browserRender !== false;
@@ -184,7 +184,9 @@ export function AuditRunner({
     .filter(Boolean)
     .join(' · ');
   const trimmed = url.trim();
-  const normalizedUrl = trimmed && !/^https?:\/\//i.test(trimmed) ? `https://${trimmed}` : trimmed;
+  // "example.com" gets https; "ftp://example.com" is sent as typed, so the
+  // refusal names it instead of a host called "ftp"
+  const normalizedUrl = trimmed && !/^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed) ? `https://${trimmed}` : trimmed;
 
   const toggleCategory = (id: string) => {
     const next = chosen.includes(id) ? chosen.filter((c) => c !== id) : [...chosen, id];

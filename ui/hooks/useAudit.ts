@@ -40,10 +40,15 @@ export function useAudit() {
     try {
       await getRuns().start({ url, ...options });
     } catch (error) {
-      useAuditStore.getState().setError({
-        code: 'unknown',
-        message: error instanceof Error ? error.message : 'The audit could not be started.',
-      });
+      const hint = (error as { hint?: unknown } | null)?.hint;
+      useAuditStore.getState().setError(
+        {
+          code: 'unknown',
+          message: error instanceof Error ? error.message : 'The audit could not be started.',
+          ...(typeof hint === 'string' && { hint }),
+        },
+        url
+      );
     }
   }, []);
 
@@ -53,14 +58,13 @@ export function useAudit() {
     await getRuns().cancel();
   }, []);
 
-  const retrySave = useCallback(async () => {
+  /** Store a finished run that is not stored; the audit's id, or a rejection saying why not */
+  const saveRun = useCallback(async (): Promise<string | null> => {
     const { run: state } = useAuditStore.getState();
-    if (!state.runId) return;
-    const { auditId } = await getRuns().retrySave(state.runId);
-    useAuditStore.setState((current) => ({
-      run: { ...current.run, auditId },
-      saveError: null,
-    }));
+    if (!state.runId) return null;
+    const { auditId } = await getRuns().save(state.runId);
+    useAuditStore.setState((current) => ({ run: { ...current.run, auditId, saveError: null } }));
+    return auditId;
   }, []);
 
   return {
@@ -69,11 +73,10 @@ export function useAudit() {
     run: store.run,
     result: store.result,
     ruleMetadata: store.ruleMetadata,
-    saveError: store.saveError,
     error: store.run.error,
     runAudit: run,
     cancel,
-    retrySave,
+    saveRun,
     reset: store.reset,
   };
 }

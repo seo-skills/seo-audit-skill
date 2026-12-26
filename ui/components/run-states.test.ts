@@ -1,0 +1,83 @@
+/** The run screen says what a run is doing and what became of it, in numbers that belong to it. */
+import { describe, expect, it } from 'vitest';
+import { createElement, type ReactElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { MemoryRouter } from 'react-router-dom';
+import { AuditList } from './AuditList.js';
+import { ProgressStream } from './ProgressStream.js';
+import { RunNotices } from './RunNotices.js';
+import { IDLE_RUN_STATE, useAuditStore } from '../stores/audit-store.js';
+import type { AuditSummaryDto, RunState } from '../../electron/shared/ipc-types.js';
+
+const draw = (element: ReactElement) => renderToStaticMarkup(createElement(MemoryRouter, null, element));
+const args = (over: object) => ({ url: 'https://x.test/', crawl: true, maxPages: 300, categories: [], ...over }) as unknown as RunState['args'];
+const running = (over: Partial<RunState>): RunState => ({
+  ...IDLE_RUN_STATE, status: 'running', runId: 'r1', url: 'https://x.test/', startedAt: new Date().toISOString(), ...over,
+});
+const progress = (run: RunState) => draw(createElement(ProgressStream, { run, onStop: () => {} }));
+const category = (categoryId: string) => ({ categoryId, categoryName: categoryId, score: 90, passCount: 1, warnCount: 0, failCount: 0, notMeasuredCount: 0, pages: 1 });
+
+describe('a run in progress', () => {
+  it('counts a crawl in pages while they are scored, not in categories done once', () => {
+    const html = progress(running({
+      phase: 'auditing', args: args({}), categories: [category('core'), category('links')],
+      crawl: { crawled: 290, total: 290, discovered: 290, maxPages: 300, currentUrl: '', done: true },
+      pages: { completed: 29, total: 290, currentUrl: 'https://x.test/a' },
+    }));
+    expect(html).toContain('29 of 290 pages scored');
+    expect(html).toContain('scaleX(0.1)');
+    expect(html).not.toContain('categories ·');
+  });
+
+  it('counts one page in the categories asked for', () => {
+    const html = progress(running({ phase: 'auditing', args: args({ crawl: false, categories: ['core', 'links'] }), categories: [category('core')] }));
+    expect(html).toContain('1 of 2 categories');
+    expect(html).not.toContain('Accessibility');
+  });
+});
+
+describe('what became of a run', () => {
+  const notice = (over: Partial<RunState>, more: object = {}) =>
+    draw(createElement(RunNotices, { run: { ...IDLE_RUN_STATE, runId: 'r1', ...over }, saving: false, saveFailure: null, exportUrl: '/x', onSave: () => {}, onDismiss: () => {}, ...more }));
+
+  it('links to the pages a stopped crawl kept, and says nothing was saved only when nothing was', () => {
+    const kept = notice({ status: 'cancelled', auditId: '2026-01-01-abc' });
+    expect(kept).toContain('/audits/2026-01-01-abc');
+    expect(kept).not.toContain('Nothing was saved');
+    expect(notice({ status: 'cancelled' })).toContain('Nothing was saved');
+  });
+
+  it('shows the score of a run that was not stored, and offers to store it', () => {
+    const html = notice({ status: 'complete', overallScore: 77 });
+    expect(html).toContain('>77<');
+    expect(html).toContain('Save to history');
+    const failed = notice({ status: 'complete', overallScore: 77, saveError: 'disk is full' });
+    expect(failed).toContain('disk is full');
+    expect(failed).toContain('Retry save');
+  });
+
+  it('is silent about a stored run', () => {
+    expect(notice({ status: 'complete', auditId: 'a', overallScore: 77 })).toBe('');
+  });
+
+  it('does not offer the last audit as the one a refused start produced', () => {
+    useAuditStore.getState().setRunState({ ...IDLE_RUN_STATE, status: 'complete', runId: 'r1', auditId: 'old' });
+    useAuditStore.getState().setError({ code: 'unknown', message: 'no' }, 'https://y.test/');
+    expect(useAuditStore.getState().run).toMatchObject({ status: 'error', auditId: null, url: 'https://y.test/' });
+  });
+});
+
+describe('the history', () => {
+  const audit = (over: Partial<AuditSummaryDto>) => ({
+    auditId: 'a', startUrl: 'https://x.test/', overallScore: 92, pagesAudited: 71, failedCount: 1, warningCount: 1, startedAt: '2026-01-01T00:00:00Z', status: 'completed', ...over,
+  }) as AuditSummaryDto;
+  const list = (...audits: AuditSummaryDto[]) => draw(createElement(AuditList, { audits, loading: false, linkTo: (id: string) => `/audits/${id}` }));
+
+  it('names an audit that did not finish, and gives a running one no score', () => {
+    expect(list(audit({}))).not.toContain('Interrupted');
+    expect(list(audit({ status: 'interrupted' }))).toContain('Interrupted');
+    const html = list(audit({ status: 'running', overallScore: 0 }));
+    expect(html).toContain('Running');
+    expect(html).not.toContain('>0<');
+  });
+});

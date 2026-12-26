@@ -26,6 +26,7 @@ import { PointsStrip } from '../components/PointsStrip.js';
 import { MeasurementGaps, NumbersNote } from '../components/ReportNotes.js';
 import { pagesHref } from '../lib/page-links.js';
 import { Menu } from '../components/Menu.js';
+import { Status } from '../components/Status.js';
 import { CATEGORY_NAMES, missingPoints, rankedFixes, type Fix } from '../lib/fixes.js';
 import { advisoryCount, completionLabel, coverageText, notMeasuredByReason, renderHint, rerunHref } from '../lib/audit-state.js';
 
@@ -310,6 +311,12 @@ export function AuditDetailPage() {
           {rendered ? 'rendered in a browser' : 'not rendered'} · engine {audit.engineVersion ?? 'unknown'} ·{' '}
           {(scoredRules + notMeasuredRules).toLocaleString()} checks
         </p>
+        {audit.status !== 'completed' && (
+          <p className="mt-3 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-[13px] max-w-[72ch]">
+            <Status status={audit.status === 'running' ? 'not-measured' : 'warn'} word={completionLabel(result, audit.status)} />
+            <span className="text-[var(--color-text-secondary)]">{result.warnings?.[0]}</span>
+          </p>
+        )}
       </header>
 
       <ScorePanel
@@ -320,7 +327,8 @@ export function AuditDetailPage() {
         notMeasured={notMeasuredRules}
         advisory={advisory}
         comparison={comparison.data ?? null}
-        completion={coverage ? `${completionLabel(result)} · ${coverage}` : completionLabel(result)}
+        completion={[completionLabel(result, audit.status), coverage].filter(Boolean).join(' · ')}
+        running={audit.status === 'running'}
         hint={hint}
         fixes={fixes}
         arriving={fromRun}

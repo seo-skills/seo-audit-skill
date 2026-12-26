@@ -60,11 +60,16 @@ export function ProgressStream({ run, onStop }: ProgressStreamProps) {
   const scores = new Map(run.categories.map((c) => [c.categoryId, c.score]));
   const crawling = run.phase === 'crawling' && run.crawl !== null;
 
-  // During the crawl the meaningful number is pages found; during scoring it
-  // is categories finished.
+  // A crawl counts pages, first read and then scored: its categories are all
+  // done after the first page. One page counts the categories asked for.
+  const args = run.args;
+  const multiPage = Boolean(args?.crawl);
+  const categories = args?.categories?.length ? ALL_CATEGORIES.filter((id) => args.categories.includes(id)) : ALL_CATEGORIES;
   const [value, total, unit] = crawling
     ? [run.crawl!.crawled, Math.max(run.crawl!.total, 1), 'pages']
-    : [scores.size, ALL_CATEGORIES.length, 'categories'];
+    : multiPage
+      ? [run.pages.completed, Math.max(run.pages.total, 1), 'pages']
+      : [scores.size, categories.length, 'categories'];
   const currentUrl = crawling ? run.crawl?.currentUrl : run.pages.currentUrl;
   const host = hostOf(run.url);
 
@@ -81,10 +86,10 @@ export function ProgressStream({ run, onStop }: ProgressStreamProps) {
   const sentence = run.activity
     ? `${run.activity}.`.replace(/\.\.$/, '.')
     : currentUrl
-      ? `Reading ${pathOf(currentUrl)}. ${value} of ${total} ${unit} done.`
-      : 'Starting the run.';
-  const args = run.args;
-  const multiPage = Boolean(args?.crawl);
+      ? `${multiPage && !crawling ? 'Scoring' : 'Reading'} ${pathOf(currentUrl)}. ${value.toLocaleString()} of ${total.toLocaleString()} ${unit} done.`
+      : multiPage && !crawling
+        ? 'Scoring the pages.'
+        : 'Starting the run.';
 
   return (
     <div className="grid lg:grid-cols-[8fr_4fr] min-h-[440px]">
@@ -96,7 +101,7 @@ export function ProgressStream({ run, onStop }: ProgressStreamProps) {
           is hundreds of times. This text changes only when the count does.
         */}
         <p className="sr-only" aria-live="polite">
-          {crawling ? `Crawling, ${value} of ${total} pages found` : `Auditing, ${value} of ${total} categories complete`}
+          {crawling ? `Crawling, ${value} of ${total} pages found` : `Auditing, ${value} of ${total} ${unit} complete`}
         </p>
 
         <div className="flex items-center gap-2.5 mb-6">
@@ -109,7 +114,7 @@ export function ProgressStream({ run, onStop }: ProgressStreamProps) {
         <div
           className="track mt-7"
           role="progressbar"
-          aria-label={crawling ? 'Pages crawled' : 'Categories complete'}
+          aria-label={crawling ? 'Pages crawled' : multiPage ? 'Pages scored' : 'Categories complete'}
           aria-valuemin={0}
           aria-valuemax={total}
           aria-valuenow={value}
@@ -117,9 +122,8 @@ export function ProgressStream({ run, onStop }: ProgressStreamProps) {
           <span style={{ transform: `scaleX(${Math.min(1, value / total)})` }} />
         </div>
         <p className="mt-4 figure text-xs text-[var(--color-text-muted)]">
-          {value.toLocaleString()} of {total.toLocaleString()} {unit} · {formatDuration(timing.elapsedSeconds)} elapsed
+          {value.toLocaleString()} of {total.toLocaleString()} {unit}{multiPage && (crawling ? ' read' : ' scored')} · {formatDuration(timing.elapsedSeconds)} elapsed
           {timing.remainingSeconds !== null && ` · about ${formatDuration(timing.remainingSeconds)} left`}
-          {!crawling && run.pages.total > 1 && ` · page ${run.pages.completed} of ${run.pages.total}`}
         </p>
         {currentUrl && (
           <p className="mt-1 figure text-xs text-[var(--color-text-secondary)] truncate">{currentUrl}</p>
@@ -145,7 +149,7 @@ export function ProgressStream({ run, onStop }: ProgressStreamProps) {
         <div className="mt-8">
           <div className="label mb-2">Categories</div>
           <ul className="grid grid-cols-2 gap-x-6">
-            {ALL_CATEGORIES.map((id) => {
+            {categories.map((id) => {
               const score = scores.get(id);
               const done = score !== undefined;
               return (

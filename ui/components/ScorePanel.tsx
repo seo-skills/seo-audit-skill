@@ -36,6 +36,8 @@ interface ScorePanelProps {
   fixes: Fix[];
   /** Straight from a run: the meter fills once */
   arriving?: boolean;
+  /** Its crawl is still going: there is no score to show */
+  running?: boolean;
 }
 
 /** "14:41" on the same day, "Nov 17" otherwise */
@@ -48,7 +50,7 @@ function when(iso: string, reference: string): string {
 }
 
 export function ScorePanel(props: ScorePanelProps) {
-  const { result, auditId, missing, scored, notMeasured, advisory, comparison, completion, hint, fixes, arriving } = props;
+  const { result, auditId, missing, scored, notMeasured, advisory, comparison, completion, hint, fixes, arriving, running } = props;
   const cap = result.scoreCap;
   const binding = cap?.caps[0];
   // The bar shows the exact score; under a cap it shows the score that holds
@@ -60,17 +62,19 @@ export function ScorePanel(props: ScorePanelProps) {
         <div className="label">Score</div>
         <div className="mt-2 flex flex-wrap items-baseline gap-x-4 gap-y-1">
           <span className="flex items-baseline gap-1">
-            <span className="figure text-[56px] leading-[56px] font-medium tracking-[-0.03em]" style={{ color: getScoreColor(result.overallScore) }}>
-              {result.overallScore}
+            <span className="figure text-[56px] leading-[56px] font-medium tracking-[-0.03em]" style={running ? undefined : { color: getScoreColor(result.overallScore) }}>
+              {running ? '–' : result.overallScore}
             </span>
             <span className="figure text-lg text-[var(--color-text-muted)]">/100</span>
           </span>
-          <span className="text-xl leading-7 font-semibold">{getScoreLabel(result.overallScore)}</span>
+          {!running && <span className="text-xl leading-7 font-semibold">{getScoreLabel(result.overallScore)}</span>}
         </div>
-        <div className="mt-5 max-w-[560px]">
-          <ScoreMeter value={exact} score={result.overallScore} size="lg" animate={arriving} />
-        </div>
-        {!cap && <p className="mt-3 text-base leading-6 text-[var(--color-text-secondary)] max-w-[60ch]">{nextGradeLine(exact, fixes)}</p>}
+        {!running && (
+          <div className="mt-5 max-w-[560px]">
+            <ScoreMeter value={exact} score={result.overallScore} size="lg" animate={arriving} />
+          </div>
+        )}
+        {!cap && !running && <p className="mt-3 text-base leading-6 text-[var(--color-text-secondary)] max-w-[60ch]">{nextGradeLine(exact, fixes)}</p>}
         {cap && binding && (
           <div className="mt-5 max-w-[60ch]">
             <div className="flex flex-wrap items-center gap-3">
@@ -135,7 +139,8 @@ function SinceLastRun({ comparison, auditId }: { comparison: StoredComparison; a
           // it is neither green nor red, and the models are named.
           <span
             style={{
-              color: comparison.scoringModelChanged
+              // Two runs measured differently are not one better than the other
+              color: comparison.scoringModelChanged || !comparison.comparable
                 ? 'var(--color-text-muted)'
                 : delta > 0
                   ? 'var(--color-pass)'

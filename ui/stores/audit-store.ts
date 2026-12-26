@@ -31,6 +31,8 @@ export const IDLE_RUN_STATE: RunState = {
   recentRules: [],
   activity: null,
   auditId: null,
+  overallScore: null,
+  saveError: null,
   error: null,
 };
 
@@ -39,18 +41,11 @@ interface AuditState {
   run: RunState;
   result: AuditResult | null;
   ruleMetadata: Record<string, RuleMetadata>;
-  /** Set when a finished audit could not be stored */
-  saveError: string | null;
 
   // Actions
   setRunState: (state: RunState) => void;
-  setSaveError: (saveError: string | null) => void;
-  setComplete: (
-    result: AuditResult,
-    ruleMetadata: Record<string, RuleMetadata>,
-    saveError?: string
-  ) => void;
-  setError: (error: RunError) => void;
+  /** A run that never started: `url` is what was asked for */
+  setError: (error: RunError, url?: string) => void;
   loadHistorical: (url: string, result: AuditResult, ruleMetadata: Record<string, RuleMetadata>) => void;
   reset: () => void;
 }
@@ -59,31 +54,25 @@ export const useAuditStore = create<AuditState>((set) => ({
   run: IDLE_RUN_STATE,
   result: null,
   ruleMetadata: {},
-  saveError: null,
 
   setRunState: (state) =>
     set((current) =>
       // A fresh run clears the previous result so the page cannot show an old
       // score beside a running audit.
       state.status === 'running' && state.runId !== current.run.runId
-        ? { run: state, result: null, saveError: null }
+        ? { run: state, result: null }
         : { run: state }
     ),
 
-  setSaveError: (saveError) => set({ saveError }),
-
-  setComplete: (result, ruleMetadata, saveError) =>
-    set({ result, ruleMetadata, saveError: saveError ?? null }),
-
-  setError: (error) => set((current) => ({ run: { ...current.run, status: 'error', error } })),
+  // Nothing of the run before it: its audit id would be offered as this one's
+  setError: (error, url) => set({ run: { ...IDLE_RUN_STATE, status: 'error', url: url ?? null, error } }),
 
   loadHistorical: (url, result, ruleMetadata) =>
     set({
       run: { ...IDLE_RUN_STATE, status: 'complete', url, phase: 'done' },
       result,
       ruleMetadata,
-      saveError: null,
     }),
 
-  reset: () => set({ run: IDLE_RUN_STATE, result: null, ruleMetadata: {}, saveError: null }),
+  reset: () => set({ run: IDLE_RUN_STATE, result: null, ruleMetadata: {} }),
 }));

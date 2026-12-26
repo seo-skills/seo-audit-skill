@@ -5,7 +5,7 @@
 import { Link } from 'react-router-dom';
 import type { AuditSummaryDto } from '../../electron/shared/ipc-types.js';
 import { formatDate, getScoreColor } from '../lib/format.js';
-import { StatusShape } from './Status.js';
+import { Status, StatusShape } from './Status.js';
 import { ScoreMeter } from './ScoreMeter.js';
 
 interface AuditListProps {
@@ -38,7 +38,7 @@ export function AuditList({ audits, loading, linkTo }: AuditListProps) {
     // keeps its column widths, so on a narrow screen it scrolls inside this
     // box rather than widening the page.
     <div className="overflow-x-auto">
-      <table className="tbl text-sm">
+      <table className="tbl text-sm [&_td]:align-middle">
         <thead>
           <tr>
             <th>When</th>
@@ -55,7 +55,12 @@ export function AuditList({ audits, loading, linkTo }: AuditListProps) {
           </tr>
         </thead>
         <tbody>
-          {audits.map((audit) => (
+          {audits.map((audit) => {
+            // A crawl still being scored has no score yet; one stopped early has
+            // the score of the pages it reached
+            const running = audit.status === 'running';
+            const unfinished = running ? 'Running' : audit.status === 'interrupted' ? 'Interrupted' : null;
+            return (
             <tr key={audit.auditId} className="row-link cursor-pointer hover:bg-[var(--color-bg-hover)] transition-colors">
               <td className="p-0 figure text-[13px] text-[var(--color-text-muted)] whitespace-nowrap">
                 {/* One link, stretched over the whole row by `.row-link`, so
@@ -63,18 +68,29 @@ export function AuditList({ audits, loading, linkTo }: AuditListProps) {
                     a single tab stop and cmd-click still opens a new tab. */}
                 <Link
                   to={linkTo(audit.auditId)}
-                  aria-label={`Audit of ${audit.startUrl} on ${formatDate(audit.startedAt)}, score ${Math.round(audit.overallScore)}`}
+                  aria-label={`Audit of ${audit.startUrl} on ${formatDate(audit.startedAt)}, ${running ? 'still running' : `score ${Math.round(audit.overallScore)}`}${unfinished && !running ? ', interrupted' : ''}`}
                   className="row-link-target block px-3 py-2.5 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--color-accent)]"
                 >
                   {formatDate(audit.startedAt)}
                 </Link>
               </td>
-              <td className="truncate max-w-md">{audit.startUrl.replace(/^https?:\/\//, '').replace(/\/$/, '')}</td>
-              <td className="num figure font-medium whitespace-nowrap">
-                <span className="inline-flex items-center gap-2 justify-end">
-                  <ScoreMeter value={audit.overallScore} score={Math.round(audit.overallScore)} />
-                  <span className="w-6 text-right" style={{ color: getScoreColor(audit.overallScore) }}>{Math.round(audit.overallScore)}</span>
+              <td className="max-w-md">
+                <span className="flex items-center gap-3 min-w-0">
+                  <span className="truncate">{audit.startUrl.replace(/^https?:\/\//, '').replace(/\/$/, '')}</span>
+                  {unfinished && (
+                    <span className="shrink-0 text-xs text-[var(--color-text-secondary)]">
+                      <Status status={running ? 'not-measured' : 'warn'} word={unfinished} />
+                    </span>
+                  )}
                 </span>
+              </td>
+              <td className="num figure font-medium whitespace-nowrap">
+                {running ? '–' : (
+                  <span className="inline-flex items-center gap-2 justify-end">
+                    <ScoreMeter value={audit.overallScore} score={Math.round(audit.overallScore)} />
+                    <span className="w-6 text-right" style={{ color: getScoreColor(audit.overallScore) }}>{Math.round(audit.overallScore)}</span>
+                  </span>
+                )}
               </td>
               <td className="num figure text-[var(--color-text-secondary)]">{audit.pagesAudited.toLocaleString()}</td>
               {/* A zero shows as a dash: absent is a result, and an empty cell
@@ -87,7 +103,8 @@ export function AuditList({ audits, loading, linkTo }: AuditListProps) {
                 </svg>
               </td>
             </tr>
-          ))}
+            );
+          })}
         </tbody>
       </table>
     </div>

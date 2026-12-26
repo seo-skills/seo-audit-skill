@@ -100,6 +100,9 @@ describe('the table and its controls', () => {
     expect(html).toContain(`href="/audits/${auditId}/pages?sort=-status&amp;page=${encodeURIComponent(`${SITE}gone`)}"`);
     // Shown as a path, with the whole address in the text
     expect(html).toMatch(/<span class="sr-only">https:\/\/shop\.test<\/span><span>\/gone/);
+    // In a crawl of several hosts the host is seen: a path alone does not say the page
+    const Hosts = () => createElement(PageTable, { rows, columns, sort: null, onSort: () => {}, panel: usePanel(), withHost: true });
+    expect(draw(createElement(Hosts), `/audits/${auditId}/pages`)).toMatch(/<span class="text-\[var\(--color-text-muted\)\]">shop\.test<\/span><span>\/gone/);
     expect(html.match(/--color-fail\)">404/g)).toHaveLength(1);
     expect(words(html)).toContain('404 none');
   });

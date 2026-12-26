@@ -10,8 +10,10 @@ import { Link } from 'react-router-dom';
 import type { RuleResult } from '../../src/types.js';
 import type { RuleMetadata } from '../../electron/shared/ipc-types.js';
 import { pageLabel } from '../../src/page-label.js';
-import { formatRuleIdAsName, safeHref } from '../lib/format.js';
+import { formatRuleIdAsName } from '../lib/format.js';
 import { StatusShape } from './Status.js';
+import { useEntryState } from '../lib/useEntryState.js';
+import { LivePage } from './LivePage.js';
 
 const STATUS_WORDS = { pass: 'Passes', warn: 'Warning', fail: 'Fails', 'not-measured': 'Not measured' } as const;
 import { getFixSuggestion } from '../lib/fix-suggestions.js';
@@ -26,6 +28,8 @@ interface RuleCardProps {
   withHost?: boolean;
   /** The page list, filtered to the pages this check has an issue on */
   pagesHref?: string;
+  /** What this audit stored about a page; the badge leads there, with the live page beside it */
+  pageHref?: (url: string) => string;
   /** Starts as what the check said; how to fix it and its details open on a press */
   collapsed?: boolean;
 }
@@ -69,9 +73,9 @@ function formatKey(key: string): string {
     .trim();
 }
 
-export function RuleCard({ rule, metadata, showPage = false, withHost = false, pagesHref, collapsed = false }: RuleCardProps) {
+export function RuleCard({ rule, metadata, showPage = false, withHost = false, pagesHref, pageHref, collapsed = false }: RuleCardProps) {
   const [open, setOpen] = useState(!collapsed);
-  const [showDetails, setShowDetails] = useState(false);
+  const [showDetails, setShowDetails] = useEntryState(`details ${rule.ruleId}`, false);
   // A fix only makes sense for a finding; a check that took no reading gets
   // its reason and the one thing to do about it instead
   const fixText =
@@ -176,19 +180,15 @@ export function RuleCard({ rule, metadata, showPage = false, withHost = false, p
 
           {/* Page URL badge */}
           {pageUrl && showPage && (
-            <div className="mt-1.5">
-              <a
-                href={safeHref(pageUrl)}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-block text-xs font-mono px-2 py-0.5 rounded hover:opacity-80 transition-opacity"
-                style={{
-                  color: 'var(--color-accent)',
-                  backgroundColor: 'var(--color-accent-light)',
-                }}
-              >
-                {pageLabel(pageUrl, withHost)}
-              </a>
+            <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs">
+              {pageHref ? (
+                <Link to={pageHref(pageUrl)} className="font-mono px-2 py-0.5 rounded bg-[var(--color-accent-light)] hover:underline underline-offset-[3px]">
+                  {pageLabel(pageUrl, withHost)}
+                </Link>
+              ) : (
+                <span className="font-mono px-2 py-0.5 rounded bg-[var(--color-accent-light)]">{pageLabel(pageUrl, withHost)}</span>
+              )}
+              <LivePage url={pageUrl} />
             </div>
           )}
 

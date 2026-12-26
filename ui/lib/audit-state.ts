@@ -81,6 +81,26 @@ export function coverageText(result: AuditResult): string | null {
   return coverageLine(result);
 }
 
+/**
+ * How the run ended, in a sentence or two for a person: what cut it short and
+ * what it missed. The full account is in the report's Site section.
+ */
+export function runSummary(result: AuditResult, status: AuditStatus = 'completed'): string {
+  const coverage = result.coverage;
+  const crawl = result.extras?.['crawl'] as { stoppedByDeadline?: boolean; stoppedByMemory?: boolean } | undefined;
+  const n = (value: number) => value.toLocaleString('en-US');
+  const said = [`${completionLabel(result, status)}.`];
+  if (coverage?.pageLimit) said.push(`Stopped at the ${n(coverage.pageLimit.limit)}-page limit, with ${n(coverage.pageLimit.notCrawled)} more found.`);
+  if (crawl?.stoppedByDeadline) said.push('Stopped at its time limit.');
+  if (crawl?.stoppedByMemory) said.push('Stopped near the memory limit.');
+  if (coverage?.attempted && coverage.measured !== undefined && coverage.measured < coverage.attempted) {
+    said.push(`${n(coverage.measured)} of ${n(coverage.attempted)} pages measured.`);
+  }
+  if (coverage?.notRendered) said.push(`${n(coverage.notRendered)} ${coverage.notRendered === 1 ? 'page' : 'pages'} not rendered.`);
+  if (coverage?.robotsTxtProblem) said.push('robots.txt could not be read.');
+  return said.join(' ');
+}
+
 /** Advisory findings: reported, not counted in the score yet */
 export const ADVISORY_CHIP = 'Advisory · not counted in the score yet';
 

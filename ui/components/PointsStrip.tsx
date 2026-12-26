@@ -101,7 +101,7 @@ export function PointsStrip({ categories, weights, fixes, active, onPick }: Poin
   return (
     <section aria-labelledby="points-went" className="pt-10">
       <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 mb-2">
-        <h3 id="points-went" className="text-xl leading-7 font-semibold tracking-[-0.01em]">Where the points went</h3>
+        <h2 id="points-went" className="text-xl leading-7 font-semibold tracking-[-0.01em]">Where the points went</h2>
         <span className="figure text-xs text-[var(--color-text-muted)]">
           {missing.toFixed(1)} points missing across {costing} categor{costing === 1 ? 'y' : 'ies'} · each column is as wide as its weight
         </span>

@@ -7,21 +7,27 @@
  * row opens in place to its evidence, with a brief to copy for a developer.
  * Pages appear only on a crawl — a single-page audit printed "/" in that
  * column on every row.
+ *
+ * What is shown is in the address (`fixes`, `category`, `find`, `open`,
+ * `rows`), so Back from a fix's pages returns to the same queue with the same
+ * row open. Under 900px each row is a block: the numbers it is ranked by on
+ * the first line, the fix under them.
  */
 
 import { Fragment, useEffect, useState } from 'react';
 import type { AuditResult } from '../../src/types.js';
 import { Link } from 'react-router-dom';
-import { pagesHref } from '../lib/page-links.js';
+import { pageHref, pagesHref } from '../lib/page-links.js';
+import { useAddress } from '../lib/useAddress.js';
+import { pageLabel } from '../../src/page-label.js';
+import { SearchField } from './SearchField.js';
 import { Agent } from './Logo.js';
 import { Status } from './Status.js';
 import { FixText } from './FixText.js';
-import { agentLine, formatPoints, type Fix } from '../lib/fixes.js';
+import { agentLine, formatPoints, matchesFind, type Fix } from '../lib/fixes.js';
 
 /** Rows shown before "Show N more" */
 const VISIBLE = 8;
-
-type StatusFilter = 'all' | 'fail' | 'warn';
 
 interface FixQueueProps {
   fixes: Fix[];
@@ -37,40 +43,50 @@ interface FixQueueProps {
   /** A category picked in "Where the points went" */
   category: { id: string; name: string } | null;
   onClearCategory: () => void;
+  /** The URLs the audit covered are of several hosts, so a page is named with its own */
+  severalHosts?: boolean;
   /** Jump to the rule's full result in "All checks" */
   onReveal: (fix: Fix) => void;
   /** Straight from a run: the agent reacts once, then settles */
   greet?: 'alert' | 'delighted';
 }
 
-export function FixQueue({ fixes, totalMissing, result, crawl, auditId, capped, category, onClearCategory, onReveal, greet }: FixQueueProps) {
-  const [filter, setFilter] = useState<StatusFilter>('all');
-  const [open, setOpen] = useState<string | null>(null);
-  const [showAll, setShowAll] = useState(false);
+export function FixQueue({ fixes, totalMissing, result, crawl, auditId, capped, category, onClearCategory, severalHosts = false, onReveal, greet }: FixQueueProps) {
+  const [params, setParams] = useAddress();
+  const status = params.get('fixes');
+  const filter = status === 'fail' || status === 'warn' ? status : 'all';
+  const find = params.get('find') ?? '';
+  const open = params.get('open');
+  const showAll = params.get('rows') === 'all';
 
-  const ranked = fixes.map((fix, index) => ({ fix, rank: index + 1 }));
-  const rows = ranked.filter(
-    ({ fix }) =>
-      (filter === 'all' || fix.status === filter) &&
-      (category === null || fix.categoryId === category.id)
-  );
+  // Counted within the category and the search, so the numbers are of the list under them
+  const inView = fixes
+    .map((fix, index) => ({ fix, rank: index + 1 }))
+    .filter(({ fix }) => (category === null || fix.categoryId === category.id) && matchesFind(find, fix.name, fix.headline, fix.rest, fix.message, fix.ruleId, fix.categoryName));
+  const rows = inView.filter(({ fix }) => filter === 'all' || fix.status === filter);
   const shown = showAll ? rows : rows.slice(0, VISIBLE);
-  const fails = fixes.filter((f) => f.status === 'fail').length;
-  const warns = fixes.length - fails;
+  // The row that was left open stays on the screen it is come back to
+  const openRow = rows.find(({ fix }) => fix.ruleId === open);
+  if (openRow && !shown.includes(openRow)) shown.push(openRow);
+  const fails = inView.filter(({ fix }) => fix.status === 'fail').length;
+  const warns = inView.length - fails;
   const columns = crawl ? 7 : 6;
+  const narrowed = category !== null || find !== '';
 
   return (
     <section aria-labelledby="fix-queue" className="pt-10">
-      <div className="flex flex-wrap items-baseline gap-x-4 gap-y-2 mb-4">
-        <h3 id="fix-queue" className="text-xl leading-7 font-semibold tracking-[-0.01em]">Fix queue</h3>
+      <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 mb-3">
+        <h2 id="fix-queue" className="text-xl leading-7 font-semibold tracking-[-0.01em]">Fix queue</h2>
         <span className="figure text-xs text-[var(--color-text-muted)]">
-          {fixes.length} fix{fixes.length === 1 ? '' : 'es'} · ranked by score points returned, fails and warnings together
+          {fixes.length} fix{fixes.length === 1 ? '' : 'es'}, one per check · ranked by score points returned, fails and warnings together
           {capped && ' · points count once the cap is lifted'}
         </span>
-        {fixes.length > 0 && (
-          <div className="segmented ml-auto" role="group" aria-label="Filter fixes">
+      </div>
+      {fixes.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 mb-4">
+          <div className="segmented" role="group" aria-label="Filter fixes">
             {([
-              ['all', `All ${fixes.length}`],
+              ['all', `All ${inView.length}`],
               ['fail', `Fails ${fails}`],
               ['warn', `Warnings ${warns}`],
             ] as const).map(([key, text]) => (
@@ -79,14 +95,15 @@ export function FixQueue({ fixes, totalMissing, result, crawl, auditId, capped, 
                 type="button"
                 aria-pressed={filter === key}
                 className={`segment ${filter === key ? 'segment-active' : ''}`}
-                onClick={() => setFilter(key)}
+                onClick={() => setParams({ fixes: key === 'all' ? null : key })}
               >
                 {text}
               </button>
             ))}
           </div>
-        )}
-      </div>
+          <SearchField value={find} onChange={(next) => setParams({ find: next })} placeholder="Find a check" label="Find a check by name, id or message" />
+        </div>
+      )}
 
       <Dock
         state={result.scoreCap ? 'alert' : fixes.length === 0 ? 'idle' : 'focused'}
@@ -104,16 +121,25 @@ export function FixQueue({ fixes, totalMissing, result, crawl, auditId, capped, 
       )}
 
       {fixes.length === 0 ? null : rows.length === 0 ? (
-        <p className="tbl p-4 text-[13px] text-[var(--color-text-secondary)]">No fixes match this filter.</p>
+        <p className="tbl p-4 text-[13px] text-[var(--color-text-secondary)]">
+          No fix matches{find && ` “${find}”`}{narrowed || filter !== 'all' ? ' here' : ''}.{' '}
+          <button
+            type="button"
+            className="underline underline-offset-[3px]"
+            onClick={() => setParams({ fixes: null, find: null, category: null })}
+          >
+            Show every fix
+          </button>
+        </p>
       ) : (
-        <div className="overflow-x-auto">
-          <table className="tbl">
+        <div className="table-sticky">
+          <table className="tbl tbl-queue">
             <thead>
               <tr>
                 <th className="w-10">#</th>
                 <th className="w-[110px]">Status</th>
                 <th>Fix</th>
-                <th className="hidden md:table-cell">Category</th>
+                <th>Category</th>
                 {crawl && <th className="num">Pages</th>}
                 <th className="num">Points</th>
                 <th className="w-8" aria-hidden="true"></th>
@@ -129,37 +155,43 @@ export function FixQueue({ fixes, totalMissing, result, crawl, auditId, capped, 
                     <tr
                       className="cursor-pointer hover:bg-[var(--color-bg-hover)]"
                       style={isOpen ? { borderBottom: 0 } : undefined}
-                      onClick={() => setOpen(isOpen ? null : fix.ruleId)}
+                      onClick={() => setParams({ open: isOpen ? null : fix.ruleId })}
                     >
-                      <td className="figure text-[var(--color-text-muted)]">{String(rank).padStart(2, '0')}</td>
-                      <td><Status status={fix.status} /></td>
-                      <td className="min-w-[240px]">
+                      <td data-cell="rank" className="figure text-[var(--color-text-muted)]">{String(rank).padStart(2, '0')}</td>
+                      <td data-cell="status"><Status status={fix.status} /></td>
+                      <td data-cell="fix" className="min-w-[240px]">
                         <button
                           type="button"
+                          id={`fix-${fix.ruleId}`}
                           className="text-left font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
                           aria-expanded={isOpen}
                         >
                           <FixText text={fix.headline} />
                         </button>
-                        <div className="mt-0.5 text-[13px] text-[var(--color-text-muted)] [overflow-wrap:anywhere]">{fix.message}</div>
+                        <div className="mt-0.5 text-[13px] text-[var(--color-text-muted)] [overflow-wrap:anywhere]">
+                          {fix.messageFrom && 'On one page: '}
+                          {fix.message}
+                        </div>
                       </td>
-                      <td className="hidden md:table-cell label whitespace-nowrap">{fix.categoryName}</td>
+                      <td data-cell="category" className="label whitespace-nowrap">{fix.categoryName}</td>
                       {crawl && (
-                        <td className="num figure">
+                        <td data-cell="pages" className="num figure">
                           {fix.affectedPages.toLocaleString()} / {fix.measuredPages.toLocaleString()}
+                          <span className="queue-unit"> {fix.measuredPages === 1 ? 'page' : 'pages'}</span>
                         </td>
                       )}
-                      <td className="num figure" title={capped ? 'Once the cap is lifted' : undefined}>
+                      <td data-cell="points" className="num figure" title={capped ? 'Once the cap is lifted' : undefined}>
                         {formatPoints(fix.points)}
+                        <span className="queue-unit"> pts</span>
                       </td>
-                      <td className="text-[var(--color-text-muted)]" aria-hidden="true">
+                      <td data-cell="chevron" className="text-[var(--color-text-muted)]" aria-hidden="true">
                         <Chevron open={isOpen} />
                       </td>
                     </tr>
                     {isOpen && (
                       <tr>
                         <td colSpan={columns} className="bg-[var(--color-bg)]">
-                          <Evidence fix={fix} url={result.url} pages={crawl && auditId ? pagesHref(auditId, `issue=${fix.ruleId}`) : null} onReveal={onReveal} />
+                          <Evidence fix={fix} url={result.url} auditId={crawl ? auditId : undefined} severalHosts={severalHosts} onReveal={onReveal} />
                         </td>
                       </tr>
                     )}
@@ -170,7 +202,7 @@ export function FixQueue({ fixes, totalMissing, result, crawl, auditId, capped, 
           </table>
           {rows.length > VISIBLE && (
             <div className="flex justify-center border border-t-0 border-[var(--color-border)] bg-[var(--color-bg-elevated)] p-2">
-              <button type="button" className="btn btn-ghost" onClick={() => setShowAll((v) => !v)}>
+              <button type="button" className="btn btn-ghost" onClick={() => setParams({ rows: showAll ? null : 'all' })}>
                 {showAll ? 'Show fewer' : `Show ${rows.length - VISIBLE} more`}
               </button>
             </div>
@@ -217,31 +249,47 @@ function Chevron({ open }: { open: boolean }) {
 
 /** A plain-text brief a developer can act on without opening the report */
 function brief(fix: Fix, url: string): string {
+  const page = fix.messageFrom ?? (fix.samples.length === 1 ? fix.samples[0]!.url : url);
   return [
     fix.headline,
     `What we saw: ${fix.message}`,
     `How to fix: ${fix.headline}${fix.rest ? `. ${fix.rest}` : ''}.`,
     `Check: ${fix.ruleId} (${fix.categoryName}) · ${formatPoints(fix.points)} score points`,
-    `Page: ${url}`,
+    `Page: ${page}${fix.affectedPages > 1 ? ` (and ${(fix.affectedPages - 1).toLocaleString()} more)` : ''}`,
   ].join('\n');
 }
 
-/** What a fix rests on: what the check saw, why it matters, how to fix it */
-function Evidence({ fix, url, pages, onReveal }: { fix: Fix; url: string; pages: string | null; onReveal: (fix: Fix) => void }) {
+/** What a fix rests on: what the check saw, page by page on a crawl, why it matters, how to fix it */
+function Evidence({ fix, url, auditId, severalHosts, onReveal }: { fix: Fix; url: string; auditId: string | undefined; severalHosts: boolean; onReveal: (fix: Fix) => void }) {
+  const pages = auditId ? fix.samples : [];
+  const more = fix.affectedPages - pages.length;
   return (
-    <div className="grid gap-x-8 gap-y-3 md:grid-cols-2 py-2 md:pl-[162px]">
+    <div className="grid gap-x-8 gap-y-3 min-[900px]:grid-cols-2 py-2 min-[900px]:pl-[162px]">
       <div className="min-w-0">
         <div className="label">What we saw</div>
-        <p className="mt-1 [overflow-wrap:anywhere]">{fix.message}</p>
+        {pages.length > 0 ? (
+          <ul className="mt-1 space-y-2">
+            {pages.map((page) => (
+              <li key={page.url} className="[overflow-wrap:anywhere]">
+                <Link to={pageHref(auditId!, page.url)} className="figure text-[13px] underline underline-offset-[3px]">
+                  {pageLabel(page.url, severalHosts)}
+                </Link>
+                <span className="block text-[13px] text-[var(--color-text-secondary)]">{page.message}</span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="mt-1 [overflow-wrap:anywhere]">{fix.message}</p>
+        )}
         <div className="mt-2 -ml-3 flex flex-wrap gap-1">
-          <button type="button" className="btn btn-ghost" onClick={() => onReveal(fix)}>
-            Every detail and page
-          </button>
-          {pages && (
-            <Link to={pages} className="btn btn-ghost">
-              {fix.affectedPages === 1 ? 'The page it is on' : `The ${fix.affectedPages.toLocaleString()} pages it is on`}
+          {auditId && (
+            <Link to={pagesHref(auditId, `issue=${fix.ruleId}`)} className="btn btn-ghost">
+              {more > 0 ? `All ${fix.affectedPages.toLocaleString()} pages, with what we saw on each` : 'In the page list'}
             </Link>
           )}
+          <button type="button" className="btn btn-ghost" onClick={() => onReveal(fix)}>
+            Full check result
+          </button>
           <CopyButton text={brief(fix, url)} />
         </div>
       </div>

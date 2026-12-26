@@ -3,25 +3,29 @@
  * domain its pages link to that it left out. Nothing for a crawl that kept to
  * one host and found links to no other.
  */
+import { Link } from 'react-router-dom';
 import type { AuditCoverage } from '../../src/types.js';
+import { pagesHref } from '../lib/page-links.js';
 
 interface HostsCoveredProps {
   hosts?: AuditCoverage['hosts'];
   outOfScope?: AuditCoverage['outOfScope'];
   /** How many hosts were left out; `outOfScope` lists the first of them */
   outOfScopeHosts?: number;
+  /** A crawled host then leads to its pages */
+  auditId?: string;
 }
 
 const count = (n: number) => n.toLocaleString('en-US');
 
-export function HostsCovered({ hosts, outOfScope, outOfScopeHosts }: HostsCoveredProps) {
+export function HostsCovered({ hosts, outOfScope, outOfScopeHosts, auditId }: HostsCoveredProps) {
   if (!hosts?.length && !outOfScope?.length) return null;
   const more = (outOfScopeHosts ?? 0) - (outOfScope?.length ?? 0);
   return (
     <>
-      <h4 className="text-sm font-semibold mt-4 mb-2" style={{ color: 'var(--color-text)' }}>
+      <h3 className="text-sm font-semibold mt-4 mb-2" style={{ color: 'var(--color-text)' }}>
         Hosts
-      </h4>
+      </h3>
       <div className="overflow-x-auto">
         <table className="tbl text-[13px]">
           <thead>
@@ -37,6 +41,7 @@ export function HostsCovered({ hosts, outOfScope, outOfScopeHosts }: HostsCovere
                 key={row.host}
                 host={row.host}
                 pages={count(row.pages)}
+                href={auditId && row.pages > 0 ? pagesHref(auditId, `host=${row.host}`) : undefined}
                 note={
                   [
                     row.pages > 0 ? 'crawled' : 'no page led to it',
@@ -70,10 +75,18 @@ export function HostsCovered({ hosts, outOfScope, outOfScopeHosts }: HostsCovere
   );
 }
 
-function HostRow({ host, pages, note }: { host: string; pages: string; note: string }) {
+function HostRow({ host, pages, note, href }: { host: string; pages: string; note: string; href?: string }) {
   return (
-    <tr>
-      <td style={{ overflowWrap: 'anywhere' }}>{host}</td>
+    <tr className={href ? 'row-link hover:bg-[var(--color-bg-hover)]' : undefined}>
+      <td style={{ overflowWrap: 'anywhere' }}>
+        {href ? (
+          <Link to={href} className="row-link-target underline underline-offset-[3px]" title={`The pages of ${host}`}>
+            {host}
+          </Link>
+        ) : (
+          host
+        )}
+      </td>
       <td className="num figure">{pages}</td>
       <td style={{ color: 'var(--color-text-secondary)' }}>{note}</td>
     </tr>

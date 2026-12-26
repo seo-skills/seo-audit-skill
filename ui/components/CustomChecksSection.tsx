@@ -19,9 +19,9 @@ export function CustomChecksSection({ result }: { result: AuditResult }) {
   const rows = customSearchRows(custom);
   return (
     <section id="custom-checks" className="pt-10 scroll-mt-4">
-      <h3 className="text-xl leading-7 font-semibold tracking-[-0.01em]" style={{ color: 'var(--color-text)' }}>
+      <h2 className="text-xl leading-7 font-semibold tracking-[-0.01em]" style={{ color: 'var(--color-text)' }}>
         Custom checks
-      </h3>
+      </h2>
       <p className="text-xs mb-3" style={{ color: 'var(--color-text-muted)' }}>
         From seomator.toml. Not scored.
       </p>

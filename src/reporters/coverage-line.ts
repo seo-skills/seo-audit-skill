@@ -18,10 +18,10 @@ export function coverageLine(result: AuditResult): string | null {
   if (!coverage) return null;
   const parts: string[] = [];
   if (coverage.attempted && coverage.measured !== undefined && coverage.measured < coverage.attempted) {
-    parts.push(`Measured ${coverage.measured} of ${coverage.attempted} pages`);
-    if (coverage.rateLimited) parts.push(`${coverage.rateLimited} rate-limited`);
-    if (coverage.failed) parts.push(`${coverage.failed} failed to load`);
-    if (coverage.notFetched) parts.push(`${coverage.notFetched} not fetched`);
+    parts.push(`Measured ${count(coverage.measured)} of ${count(coverage.attempted)} pages`);
+    if (coverage.rateLimited) parts.push(`${count(coverage.rateLimited)} rate-limited`);
+    if (coverage.failed) parts.push(`${count(coverage.failed)} failed to load`);
+    if (coverage.notFetched) parts.push(`${count(coverage.notFetched)} not fetched`);
   }
   if (coverage.redirected || coverage.errorResponses) parts.push(answersClause(coverage));
   if (coverage.pageLimit) {
@@ -33,9 +33,9 @@ export function coverageLine(result: AuditResult): string | null {
     parts.push(`Off-site redirects: ${coverage.offHost} linked ${coverage.offHost === 1 ? 'URL' : 'URLs'} not scored`);
   }
   if (coverage.robotsBlocked) {
-    parts.push(`Robots.txt: ${coverage.robotsBlocked} linked ${coverage.robotsBlocked === 1 ? 'URL' : 'URLs'} not crawled`);
+    parts.push(`Robots.txt: ${count(coverage.robotsBlocked)} linked ${coverage.robotsBlocked === 1 ? 'URL' : 'URLs'} not crawled`);
   }
-  if (coverage.formChecksEligible) parts.push(`Link forms: checked ${coverage.formChecks ?? 0} of ${coverage.formChecksEligible}`);
+  if (coverage.formChecksEligible) parts.push(`Link forms: checked ${count(coverage.formChecks ?? 0)} of ${count(coverage.formChecksEligible)}`);
   if (coverage.sitemapEligible || coverage.sitemapPages) parts.push(sitemapClause(coverage));
   if (coverage.hosts?.length) parts.push(hostsClause(coverage.hosts));
   if (coverage.outOfScope?.length) parts.push(outOfScopeClause(coverage));

@@ -17,6 +17,7 @@ import { getScoreColor, getScoreLabel } from '../lib/format.js';
 import { ScoreMeter } from './ScoreMeter.js';
 import { Status } from './Status.js';
 import { FixText } from './FixText.js';
+import { JumpLink } from './JumpLink.js';
 import { capHeadline, nextGradeLine, type Fix } from '../lib/fixes.js';
 import { describeScoringModelChange } from '../../src/storage/audits-db/scoring-model.js';
 
@@ -28,16 +29,20 @@ interface ScorePanelProps {
   notMeasured: number;
   advisory: number;
   comparison: StoredComparison | null;
-  /** "Completed", plus coverage on a crawl */
+  /** How the run ended, in a sentence */
   completion: string;
+  /** The Site section below says more about it */
+  coverageBelow: boolean;
+  /** Jump to a check in "All checks" */
+  onReveal: (ruleId: string) => void;
+  /** List the advisory checks in "All checks" */
+  onShowAdvisory: () => void;
   /** A link back to the run form when checks need a render */
   hint: { text: string; href: string } | null;
   /** The fix queue, in order: the next grade is said in its terms */
   fixes: Fix[];
   /** Straight from a run: the meter fills once */
   arriving?: boolean;
-  /** Its crawl is still going: there is no score to show */
-  running?: boolean;
 }
 
 /** "14:41" on the same day, "Nov 17" otherwise */
@@ -50,7 +55,7 @@ function when(iso: string, reference: string): string {
 }
 
 export function ScorePanel(props: ScorePanelProps) {
-  const { result, auditId, missing, scored, notMeasured, advisory, comparison, completion, hint, fixes, arriving, running } = props;
+  const { result, auditId, missing, scored, notMeasured, advisory, comparison, completion, coverageBelow, hint, fixes, arriving, onReveal, onShowAdvisory } = props;
   const cap = result.scoreCap;
   const binding = cap?.caps[0];
   // The bar shows the exact score; under a cap it shows the score that holds
@@ -62,19 +67,17 @@ export function ScorePanel(props: ScorePanelProps) {
         <div className="label">Score</div>
         <div className="mt-2 flex flex-wrap items-baseline gap-x-4 gap-y-1">
           <span className="flex items-baseline gap-1">
-            <span className="figure text-[56px] leading-[56px] font-medium tracking-[-0.03em]" style={running ? undefined : { color: getScoreColor(result.overallScore) }}>
-              {running ? '–' : result.overallScore}
+            <span className="figure text-[56px] leading-[56px] font-medium tracking-[-0.03em]" style={{ color: getScoreColor(result.overallScore) }}>
+              {result.overallScore}
             </span>
             <span className="figure text-lg text-[var(--color-text-muted)]">/100</span>
           </span>
-          {!running && <span className="text-xl leading-7 font-semibold">{getScoreLabel(result.overallScore)}</span>}
+          <span className="text-xl leading-7 font-semibold">{getScoreLabel(result.overallScore)}</span>
         </div>
-        {!running && (
-          <div className="mt-5 max-w-[560px]">
-            <ScoreMeter value={exact} score={result.overallScore} size="lg" animate={arriving} />
-          </div>
-        )}
-        {!cap && !running && <p className="mt-3 text-base leading-6 text-[var(--color-text-secondary)] max-w-[60ch]">{nextGradeLine(exact, fixes)}</p>}
+        <div className="mt-5 max-w-[560px]">
+          <ScoreMeter value={exact} score={result.overallScore} size="lg" animate={arriving} />
+        </div>
+        {!cap && <p className="mt-3 text-base leading-6 text-[var(--color-text-secondary)] max-w-[60ch]">{nextGradeLine(exact, fixes)}</p>}
         {cap && binding && (
           <div className="mt-5 max-w-[60ch]">
             <div className="flex flex-wrap items-center gap-3">
@@ -94,18 +97,36 @@ export function ScorePanel(props: ScorePanelProps) {
       <div className="py-7 min-w-0 border-t lg:border-t-0 lg:border-l border-[var(--color-border)] lg:pl-8">
         <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1.5 text-[13px]">
           <dt className="text-[var(--color-text-secondary)]">Missing</dt>
-          <dd className="figure text-right">{missing.toFixed(1)} pts</dd>
+          <dd className="figure text-right">
+            <JumpLink to="points-went" className="underline underline-offset-[3px]">{missing.toFixed(1)} pts</JumpLink>
+          </dd>
           <dt className="text-[var(--color-text-secondary)]">Scored checks</dt>
-          <dd className="figure text-right">{scored.toLocaleString()}</dd>
+          <dd className="figure text-right">
+            <JumpLink to="all-checks" className="underline underline-offset-[3px]">{scored.toLocaleString()}</JumpLink>
+          </dd>
           <dt className="text-[var(--color-text-secondary)]">Not measured</dt>
           <dd className="figure text-right">
-            <a href="#gaps" className="hover:underline">{notMeasured.toLocaleString()}</a>
+            {notMeasured > 0 ? <JumpLink to="gaps" className="underline underline-offset-[3px]">{notMeasured.toLocaleString()}</JumpLink> : 0}
           </dd>
           <dt className="text-[var(--color-text-secondary)]">Advisory, not scored</dt>
-          <dd className="figure text-right">{advisory.toLocaleString()}</dd>
+          <dd className="figure text-right">
+            {advisory > 0 ? (
+              <button type="button" className="underline underline-offset-[3px]" aria-label={`Show the ${advisory} advisory checks`} onClick={onShowAdvisory}>
+                {advisory.toLocaleString()}
+              </button>
+            ) : (
+              0
+            )}
+          </dd>
         </dl>
         <p className="mt-3 text-xs text-[var(--color-text-muted)]">
           {completion}
+          {coverageBelow && (
+            <>
+              {' '}
+              <JumpLink to="site" className="underline underline-offset-[3px] hover:text-[var(--color-text)]">Details</JumpLink>
+            </>
+          )}
           {hint && (
             <>
               {' · '}
@@ -116,13 +137,13 @@ export function ScorePanel(props: ScorePanelProps) {
           )}
         </p>
 
-        {comparison && <SinceLastRun comparison={comparison} auditId={auditId} />}
+        {comparison && <SinceLastRun comparison={comparison} auditId={auditId} onReveal={onReveal} />}
       </div>
     </section>
   );
 }
 
-function SinceLastRun({ comparison, auditId }: { comparison: StoredComparison; auditId: string }) {
+function SinceLastRun({ comparison, auditId, onReveal }: { comparison: StoredComparison; auditId: string; onReveal: (ruleId: string) => void }) {
   const { regressed, added } = comparison.rules;
   // Better only because the pages that had it are gone, were not crawled or
   // were not measured: that is not a fix
@@ -163,13 +184,13 @@ function SinceLastRun({ comparison, auditId }: { comparison: StoredComparison; a
       <ul className="mt-2 space-y-1 text-[13px]">
         {improved.slice(0, shown).map((rule) => (
           <li key={`i-${rule.ruleId}`} className="flex justify-between gap-3">
-            <span className="truncate">{rule.ruleName}</span>
+            <ChangedCheck rule={rule} onReveal={onReveal} />
             <span className="figure" style={{ color: 'var(--color-pass)' }}>fixed</span>
           </li>
         ))}
         {regressed.slice(0, shown).map((rule) => (
           <li key={`r-${rule.ruleId}`} className="flex justify-between gap-3">
-            <span className="truncate">{rule.ruleName}</span>
+            <ChangedCheck rule={rule} onReveal={onReveal} />
             <span className="figure" style={{ color: 'var(--color-fail)' }}>
               {rule.to === 'fail' ? 'now fails' : 'now warns'}
             </span>
@@ -197,5 +218,13 @@ function SinceLastRun({ comparison, auditId }: { comparison: StoredComparison; a
         </Link>
       )}
     </div>
+  );
+}
+
+function ChangedCheck({ rule, onReveal }: { rule: { ruleId: string; ruleName: string }; onReveal: (ruleId: string) => void }) {
+  return (
+    <button type="button" className="min-w-0 truncate text-left underline-offset-[3px] hover:underline" title="Show this check" onClick={() => onReveal(rule.ruleId)}>
+      {rule.ruleName}
+    </button>
   );
 }

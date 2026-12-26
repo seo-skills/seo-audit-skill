@@ -17,9 +17,12 @@ import { FilterForm } from '../components/pages/FilterBuilder.js';
 import { PageTable } from '../components/pages/PageTable.js';
 import { filterWords, nextSort, pageListState, pageValue } from '../lib/page-list.js';
 import { pagesHref } from '../lib/page-links.js';
-import { PageDetailView, limitWords } from './PageDetailPage.js';
+import { limitWords } from '../components/page-panel/Measurements.js';
+import { drawSection } from '../components/page-panel/test-panel.js';
+import type { SectionId } from '../lib/panel-address.js';
+import { usePanel } from '../components/page-panel/usePanel.js';
 
-const draw = (element: ReactElement) => renderToStaticMarkup(createElement(MemoryRouter, null, element));
+const draw = (element: ReactElement, at = '/') => renderToStaticMarkup(createElement(MemoryRouter, { initialEntries: [at] }, element));
 const words = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 const state = (address: string) => pageListState(new URLSearchParams(address));
 
@@ -44,7 +47,7 @@ const { auditId } = saveAuditToDatabase(
     ],
   }
 );
-const detail = (url: string) => words(draw(createElement(PageDetailView, { detail: getPageDetail(db, auditId, SITE + url)! })));
+const detail = (url: string, section: SectionId = 'overview') => words(drawSection(db, auditId, SITE + url, section));
 
 describe("the page list's address", () => {
   it('is the query the server runs', () => {
@@ -90,9 +93,13 @@ describe("the page list's address", () => {
 describe('the table and its controls', () => {
   it('links each page, says the order, and colours only an error', () => {
     const { rows, columns } = listAuditPages(db, auditId, { columns: ['url', 'status', 'title'], sort: '-status' })!;
-    const html = draw(createElement(PageTable, { auditId, rows, columns, sort: { name: 'status', descending: true }, onSort: () => {} }));
+    const Table = () => createElement(PageTable, { rows, columns, sort: { name: 'status', descending: true }, onSort: () => {}, panel: usePanel() });
+    const html = draw(createElement(Table), `/audits/${auditId}/pages?sort=-status`);
     expect(html).toContain('aria-sort="descending"');
-    expect(html).toContain(`href="/audits/${auditId}/page?url=${encodeURIComponent(`${SITE}gone`)}"`);
+    // Over the same list: its order stays in the address
+    expect(html).toContain(`href="/audits/${auditId}/pages?sort=-status&amp;page=${encodeURIComponent(`${SITE}gone`)}"`);
+    // Shown as a path, with the whole address in the text
+    expect(html).toMatch(/<span class="sr-only">https:\/\/shop\.test<\/span>\/gone/);
     expect(html.match(/--color-fail\)">404/g)).toHaveLength(1);
     expect(words(html)).toContain('404 none');
   });
@@ -111,11 +118,12 @@ describe('the table and its controls', () => {
 describe('one page', () => {
   it('says what failed, and that the inlinks themselves are not stored', () => {
     const page = detail('gone');
-    expect(page).toContain('404 · error · audited');
-    expect(page).toContain('1 fails');
+    expect(page).toContain('Status 404');
     expect(page).toContain('2 pages of the site link here');
     expect(page).toContain('Which ones is not stored.');
-    expect(page).toContain('This is the only completed audit of the site.');
+    expect(detail('gone', 'issues')).toContain('1 fails');
+    expect(detail('gone', 'links-in')).toMatch(/Link list not stored .* counted 2 pages of the site linking here/);
+    expect(detail('gone', 'history')).toContain('This is the only completed audit of the site.');
   });
 
   it('follows a redirect to its end', () => {
@@ -123,7 +131,7 @@ describe('one page', () => {
   });
 
   it('puts a number beside its limit', () => {
-    expect(detail('slow')).toMatch(/Response time 2,400 ms up to 800 ms Fails/);
+    expect(detail('slow', 'measurements')).toMatch(/Response time 2,400 ms up to 800 ms Fails/);
   });
 
   it('opens a page of an 8.1.0 audit, and says what that version did not keep', () => {
@@ -132,10 +140,11 @@ describe('one page', () => {
     const old = AuditsDatabase.open(file);
     try {
       const { auditId: id, startUrl } = old.listAudits({})[0]!;
-      const page = words(draw(createElement(PageDetailView, { detail: getPageDetail(old, id, startUrl)! })));
-      expect(page).toContain('Only the results of the checks are stored for this page');
-      expect(page).toContain('Issues on this page');
-      expect(page).not.toContain('Numbers');
+      expect(getPageDetail(old, id, startUrl)!.page).toBeNull();
+      const page = (section: SectionId) => words(drawSection(old, id, startUrl, section));
+      expect(page('overview')).toContain('Only the results of the checks are stored for this page');
+      expect(page('issues')).toContain('Issues on this page');
+      expect(page('measurements')).toContain('stored by a version that kept no measurements');
     } finally {
       old.close();
     }

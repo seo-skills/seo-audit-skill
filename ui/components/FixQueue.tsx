@@ -271,7 +271,7 @@ function Evidence({ fix, url, auditId, severalHosts, onReveal }: { fix: Fix; url
           <ul className="mt-1 space-y-2">
             {pages.map((page) => (
               <li key={page.url} className="[overflow-wrap:anywhere]">
-                <Link to={pageHref(auditId!, page.url)} className="figure text-[13px] underline underline-offset-[3px]">
+                <Link to={pageHref(auditId!, page.url, { check: fix.ruleId })} className="figure text-[13px] underline underline-offset-[3px]">
                   {pageLabel(page.url, severalHosts)}
                 </Link>
                 <span className="block text-[13px] text-[var(--color-text-secondary)]">{page.message}</span>

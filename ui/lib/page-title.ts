@@ -1,5 +1,7 @@
 /** The document's title for each screen: what a tab, a bookmark and the browser's history show */
 
+import { SECTIONS, readPanel } from './panel-address.js';
+
 const APP = 'SEOmator';
 
 /** "/pricing?a=1", or the host for a site's front page */
@@ -16,12 +18,10 @@ function shortUrl(url: string): string {
  * @param heading The screen's main heading, or its `data-title` when it carries more
  */
 export function pageTitle(pathname: string, search: string, heading: string | null): string {
-  const url = new URLSearchParams(search).get('url');
-  const view = /^\/(audits|compare)\/.+\/page(?:\/(html|diff))?$/.exec(pathname);
-  if (view && url) {
-    const what =
-      view[2] === 'html' ? 'stored HTML' : view[2] === 'diff' ? 'against another crawl' : view[1] === 'compare' ? 'compared' : 'page';
-    return `${shortUrl(url)} · ${what} · ${APP}`;
+  const open = /^\/(audits\/[^/]+\/pages|compare\/.+)$/.test(pathname) ? readPanel(new URLSearchParams(search)) : null;
+  if (open) {
+    const section = SECTIONS.find(({ id }) => id === open.section)?.label;
+    return [shortUrl(open.url), section ?? (pathname.startsWith('/compare') ? 'Changes' : 'Page'), APP].join(' · ');
   }
   const text = heading?.replace(/\s+/g, ' ').trim();
   return text ? `${text} · ${APP}` : APP;

@@ -29,8 +29,8 @@ describe('titles', () => {
   it('names the screen, and a page by its own address', () => {
     expect(pageTitle('/', '', 'Recent audits')).toBe('Recent audits · SEOmator');
     expect(pageTitle('/audits/1', '', null)).toBe('SEOmator');
-    const at = '?url=https%3A%2F%2Fx.test%2Fpricing';
-    const titles = ['/audits/1/page', '/audits/1/page/html', '/audits/1/page/diff', '/compare/1/2/page'].map((path) => pageTitle(path, at, 'h'));
+    const at = '?q=a&page=https%3A%2F%2Fx.test%2Fpricing';
+    const titles = [pageTitle('/audits/1/pages', at, 'h'), pageTitle('/audits/1/pages', `${at}&section=source`, 'h'), pageTitle('/audits/1/pages', `${at}&section=links-in`, 'h'), pageTitle('/compare/1/2', at, 'h')];
     expect(new Set(titles).size).toBe(4);
     for (const title of titles) expect(title).toMatch(/^\/pricing · /);
   });

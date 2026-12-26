@@ -5,7 +5,7 @@
  * inline "How to Fix" (for warn/fail), and expandable affected-items details.
  */
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { RuleResult } from '../../src/types.js';
 import type { RuleMetadata } from '../../electron/shared/ipc-types.js';
@@ -32,6 +32,8 @@ interface RuleCardProps {
   pageHref?: (url: string) => string;
   /** Starts as what the check said; how to fix it and its details open on a press */
   collapsed?: boolean;
+  /** Of a collapsed one: open from the start, and brought into view, because the reader came for it */
+  open?: boolean;
 }
 
 /** Keys to skip when rendering details (already shown elsewhere or internal) */
@@ -73,8 +75,14 @@ function formatKey(key: string): string {
     .trim();
 }
 
-export function RuleCard({ rule, metadata, showPage = false, withHost = false, pagesHref, pageHref, collapsed = false }: RuleCardProps) {
-  const [open, setOpen] = useState(!collapsed);
+export function RuleCard({ rule, metadata, showPage = false, withHost = false, pagesHref, pageHref, collapsed = false, open: wanted = false }: RuleCardProps) {
+  const [open, setOpen] = useState(!collapsed || wanted);
+  const card = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!wanted) return;
+    setOpen(true);
+    card.current?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+  }, [wanted]);
   const [showDetails, setShowDetails] = useEntryState(`details ${rule.ruleId}`, false);
   // A fix only makes sense for a finding; a check that took no reading gets
   // its reason and the one thing to do about it instead
@@ -117,6 +125,7 @@ export function RuleCard({ rule, metadata, showPage = false, withHost = false, p
 
   return (
     <div
+      ref={card}
       // A row inside its category's surface, not a box of its own: the same
       // white and the same hairlines as every other table on the report.
       className="px-4 py-3 border-t border-[var(--color-border)] first:border-t-0 hover:bg-[var(--color-bg-hover)] transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--color-accent)]"

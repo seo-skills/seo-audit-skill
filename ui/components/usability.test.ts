@@ -149,7 +149,7 @@ describe('compare', () => {
   it('says on each page what became of that issue', () => {
     const page = (change: string | null) =>
       ({ url: 'https://x.test/a', presence: 'both', kinds: [], facts: [], metrics: [], issues: change ? [{ ruleId: 'core-title', change, before: null, after: 'fail' }] : [] }) as unknown as PageChange;
-    const row = (change: string | null) => draw(createElement('table', null, createElement('tbody', null, createElement(PageRow, { page: page(change), href: '/x', rule: { id: 'core-title', name: 'Title present' } }))));
+    const row = (change: string | null) => draw(createElement('table', null, createElement('tbody', null, createElement(PageRow, { page: page(change), link: { to: '/x' }, rule: { id: 'core-title', name: 'Title present' } }))));
     expect(row('appeared')).toContain('Appeared');
     expect(row(null)).toContain('Still there');
   });

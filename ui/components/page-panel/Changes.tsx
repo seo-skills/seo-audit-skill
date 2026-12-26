@@ -1,64 +1,92 @@
-/** Everything that changed on one page between two audits. */
+/**
+ * Changes: everything that changed on the page since another audit of the
+ * site. The text and HTML themselves are in Source, compared with the same
+ * audit.
+ */
 
-import type { ReactNode } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { getReads } from '../lib/api-client.js';
-import { useAsync } from '../lib/hooks.js';
-import { safeHref } from '../lib/format.js';
-import { pageHref } from '../lib/page-links.js';
-import { PageError, readFailure } from '../components/PageError.js';
-import { Status, type StatusKind } from '../components/Status.js';
-import { BackLink } from '../components/BackLink.js';
-import { PageDiffView } from '../components/page/PageDiffView.js';
-import { FactValue, Section, count, metricValue, pagePlace, pageViewHref } from '../components/compare/words.js';
-import { ISSUE_CHANGES, type IssueChange, type PageComparison, type PageIssueRow } from '../../src/storage/audits-db/crawl-diff-model.js';
+import { Link } from 'react-router-dom';
+import { Status, type StatusKind } from '../Status.js';
+import { Menu } from '../Menu.js';
+import { Caret } from '../Caret.js';
+import { FactValue, count, metricValue, pagePlace } from '../compare/words.js';
+import { formatDate } from '../../lib/format.js';
+import { pageHref } from '../../lib/page-links.js';
+import type { PageRead } from '../../lib/usePageRead.js';
+import { ISSUE_CHANGES, type IssueChange, type PageComparison, type PageIssueRow } from '../../../src/storage/audits-db/crawl-diff-model.js';
+import type { PageHistoryRow } from '../../../electron/shared/ipc-types.js';
+import type { Panel } from './usePanel.js';
+import { Block, LINK, SectionLink, Sentence, TableBox, pending } from './parts.js';
 
-export function ComparedPagePage() {
-  const { id = '', against = '' } = useParams();
-  const [params] = useSearchParams();
-  const navigate = useNavigate();
-  const url = params.get('url') ?? '';
-  const page = useAsync(() => getReads().comparePage(id, against, url), [id, against, url]);
+/** The two audits a page is compared in, the older one first */
+export interface AuditPair {
+  before: string;
+  after: string;
+  /** When each started, when that is known */
+  dates: { before: string | null; after: string | null };
+  /** The one that is not the audit the panel is in */
+  other: string;
+}
 
-  const failure = readFailure(page);
-  if (failure) {
-    return (
-      <PageError
-        kind={failure}
-        {...(failure === 'read-failed' && { title: 'Could not compare this page' })}
-        {...((failure === 'read-failed' || failure === 'not-found') && { message: page.error ?? undefined })}
-        onRetry={page.reload}
-        links={[{ to: `/compare/${id}/${against}`, label: 'All changes' }]}
-      />
-    );
-  }
-  if (page.loading && !page.data) return <p className="max-w-[var(--content-max-width)] mx-auto p-6 text-sm text-[var(--color-text-muted)]">Comparing…</p>;
-  if (!page.data) return <PageError kind="not-found" message={`Neither audit has the page ${url}.`} />;
+/** What a page's changes come to, for the list of sections */
+export const changeCount = (page: PageComparison): number =>
+  page.facts.filter((fact) => fact.state === 'changed').length +
+  (page.contentEdited ? 1 : 0) +
+  page.metrics.filter((metric) => metric.state === 'changed').length +
+  page.issues.filter((issue) => issue.change !== 'stayed').length;
 
+export function Changes({ read, pair, history, panel }: { read: PageRead<PageComparison>; pair: AuditPair | null; history: readonly PageHistoryRow[]; panel: Panel }) {
+  const others = history.filter((row) => row.auditId !== (pair ? (pair.other === pair.before ? pair.after : pair.before) : null));
+  const waiting = pending(read, 'The changes');
   return (
-    <div className="max-w-[var(--content-max-width)] mx-auto px-4 md:px-6 py-4">
-      <nav className="text-[13px] text-[var(--color-text-muted)]">
-        <BackLink to={`/compare/${id}/${against}`}>all changes</BackLink>
-      </nav>
-      <PageComparisonView
-        page={page.data}
-        audits={{ before: against, after: id }}
-        content={
-          <PageDiffView
-            url={url}
-            auditId={id}
-            against={against}
-            onAgainst={(version, newer) =>
-              navigate(newer ? pageViewHref(version.auditId, id, url) : pageViewHref(id, version.auditId, url), { replace: true })
+    <>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mb-5 text-[13px]">
+        {pair && (
+          <p className="text-[13px] text-[var(--color-text-secondary)]">
+            {pair.dates.before ? formatDate(pair.dates.before) : 'The earlier audit'} → {pair.dates.after ? formatDate(pair.dates.after) : 'the later audit'}
+          </p>
+        )}
+        {others.length > 1 && (
+          <Menu
+            label="Compare with another audit"
+            align="left"
+            button={
+              <>
+                Compare with
+                <Caret />
+              </>
             }
+            items={others.map(({ auditId, startedAt, page }) => ({
+              id: auditId,
+              label: formatDate(startedAt),
+              hint: page ? auditId : 'page not in it',
+              checked: auditId === pair?.other,
+              onSelect: () => panel.set({ against: auditId }),
+            }))}
           />
-        }
-      />
-    </div>
+        )}
+        {pair && read.data && (
+          <SectionLink panel={panel} change={{ section: 'source', against: pair.other }}>
+            Text and HTML, side by side
+          </SectionLink>
+        )}
+        {pair && (pair.other === pair.before ? read.data?.before : read.data?.after) && (
+          <Link className={LINK} to={pageHref(pair.other, read.data!.url)}>
+            The page in {pair.other === pair.before ? 'the earlier' : 'the later'} audit
+          </Link>
+        )}
+      </div>
+      {!pair ? (
+        <Sentence>{NO_EARLIER}</Sentence>
+      ) : (
+        (waiting ?? (read.data ? <PageComparisonView page={read.data} /> : <Sentence>{history.length < 2 ? NO_EARLIER : 'These two audits cannot be compared for this page: neither has it stored.'}</Sentence>))
+      )}
+    </>
   );
 }
 
-export function PageComparisonView({ page, content, audits }: { page: PageComparison; /** Named to link to the page in each of them */ audits?: { before: string; after: string }; /** What changed in the page's text and HTML */ content?: ReactNode }) {
+const NO_EARLIER = 'There is no earlier audit of this site to compare with. Audit it again after a change, and what changed on this page is here.';
+
+export function PageComparisonView({ page }: { page: PageComparison }) {
   const place = pagePlace(page);
   const changed = page.facts.filter((fact) => fact.state === 'changed');
   const same = page.facts.filter((fact) => fact.state === 'same');
@@ -68,35 +96,15 @@ export function PageComparisonView({ page, content, audits }: { page: PageCompar
 
   return (
     <>
-      <h1 className="mt-4 text-xl leading-7 font-semibold [overflow-wrap:anywhere]">
-        <a href={safeHref(page.url)} target="_blank" rel="noreferrer" className="hover:underline underline-offset-[3px]">
-          {page.url}
-        </a>
-      </h1>
       {place && (
-        <p className="mt-1 text-sm" style={{ color: place.broke ? 'var(--color-fail)' : 'var(--color-text-secondary)' }}>
+        <p className="mb-5 text-sm" style={{ color: place.broke ? 'var(--color-fail)' : 'var(--color-text-secondary)' }}>
           {place.text}
           {page.presence === 'not-requested' && ', which does not say that it is gone. What it had before is listed below.'}
           {page.after?.error && `: ${page.after.error}`}
         </p>
       )}
 
-      {audits && (page.before || page.after) && (
-        <p className="mt-2 flex flex-wrap gap-x-4 text-[13px]">
-          {page.after && (
-            <Link className="underline underline-offset-[3px]" to={pageHref(audits.after, page.url)}>
-              The page in the later audit
-            </Link>
-          )}
-          {page.before && (
-            <Link className="underline underline-offset-[3px]" to={pageHref(audits.before, page.url)}>
-              The page in the earlier audit
-            </Link>
-          )}
-        </p>
-      )}
-
-      <Section title="The page">
+      <Block title="The page">
         {page.facts.length === 0 ? (
           <p className="text-[13px] text-[var(--color-text-muted)]">
             {page.presence === 'both'
@@ -106,8 +114,8 @@ export function PageComparisonView({ page, content, audits }: { page: PageCompar
         ) : (
           <>
             {changed.length > 0 && (
-              <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="What changed on the page">
-                <table className="tbl text-[13px] min-w-[640px]">
+              <TableBox label="What changed on the page">
+                <table className="tbl text-[13px] md:min-w-[560px]">
                   <thead>
                     <tr>
                       <th scope="col" className="w-[18%]">Changed</th>
@@ -125,7 +133,7 @@ export function PageComparisonView({ page, content, audits }: { page: PageCompar
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </TableBox>
             )}
             {page.contentEdited && <p className="mt-3 text-[13px]">The main content was edited.</p>}
             {changed.length === 0 && !page.contentEdited && page.presence === 'both' && (
@@ -141,11 +149,9 @@ export function PageComparisonView({ page, content, audits }: { page: PageCompar
             </div>
           </>
         )}
-      </Section>
+      </Block>
 
-      {content && <Section title="Text and HTML">{content}</Section>}
-
-      <Section title="Issues on this page">
+      <Block title="Issues">
         {page.issues.length === 0 ? (
           <p className="text-[13px] text-[var(--color-text-muted)]">No issue on this page in either audit.</p>
         ) : (
@@ -155,13 +161,13 @@ export function PageComparisonView({ page, content, audits }: { page: PageCompar
             ))}
           </div>
         )}
-      </Section>
+      </Block>
 
       {page.metrics.length > 0 && (
-        <Section title="Numbers" note="A number that did not move further than it does by itself between two loads is muted, and does not make the page changed.">
+        <Block title="Numbers" note="A number that did not move further than it does by itself between two loads is muted, and does not make the page changed.">
           {numbers.length > 0 && (
-            <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Numbers, before and after">
-              <table className="tbl text-[13px] min-w-[640px]">
+            <TableBox label="Numbers, before and after">
+              <table className="tbl text-[13px] md:min-w-[560px]">
                 <thead>
                   <tr>
                     <th scope="col">Number</th>
@@ -181,14 +187,14 @@ export function PageComparisonView({ page, content, audits }: { page: PageCompar
                   ))}
                 </tbody>
               </table>
-            </div>
+            </TableBox>
           )}
           {sameNumbers > 0 && (
             <p className="mt-3 text-[13px] text-[var(--color-text-muted)]">
               {count(sameNumbers)} {numbers.length > 0 ? 'more are' : sameNumbers === 1 ? 'number is' : 'numbers are'} the same in both.
             </p>
           )}
-        </Section>
+        </Block>
       )}
     </>
   );
@@ -237,9 +243,9 @@ function IssueGroup({ change, label, issues }: { change: IssueChange; label: str
   }
   return (
     <div>
-      <h3 className="text-sm font-semibold" style={{ color }}>
+      <h4 className="text-sm font-semibold" style={{ color }}>
         {label} <span className="figure">{issues.length}</span>
-      </h3>
+      </h4>
       {list}
     </div>
   );

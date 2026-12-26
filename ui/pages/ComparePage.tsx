@@ -20,6 +20,7 @@ import { Status } from '../components/Status.js';
 import { AuditPickers } from '../components/compare/AuditPickers.js';
 import { CHANGED_PAGES, ChangedPages } from '../components/compare/ChangedPages.js';
 import { IssueChanges } from '../components/compare/IssueChanges.js';
+import { PanelHost } from '../components/page-panel/PagePanel.js';
 import { SiteFiles } from '../components/compare/SiteFiles.js';
 import { Section, count } from '../components/compare/words.js';
 import type { CrawlChanges, RuleChange, StoredComparison } from '../../electron/shared/ipc-types.js';
@@ -28,7 +29,15 @@ export function ComparePage() {
   const { id = '', against } = useParams();
   const reads = getReads();
   const comparison = useAsync(() => reads.compare(id, against), [id, against]);
-  return <ComparisonView comparison={comparison} auditId={id} against={against} />;
+  const other = against ?? comparison.data?.previous.auditId;
+  const view = <ComparisonView comparison={comparison} auditId={id} against={against} />;
+  // Not over an answer that there is nothing to compare
+  if (comparison.error || (!comparison.data && !comparison.loading)) return view;
+  return (
+    <PanelHost auditId={id} against={other} back="Changed pages" sectionFirst="changes">
+      {view}
+    </PanelHost>
+  );
 }
 
 /**

@@ -6,19 +6,16 @@
  * are what a user expects to be able to bookmark and share.
  */
 
-import { HashRouter, BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { HashRouter, BrowserRouter, Routes, Route, Navigate, useParams, useSearchParams } from 'react-router-dom';
 import { Header } from './components/Header.js';
 import { JumpLink } from './components/JumpLink.js';
 import { PageError } from './components/PageError.js';
 import { RouteEffects } from './lib/navigation.js';
+import { movedPageAddress, type OLD_PAGE_VIEWS } from './lib/panel-address.js';
 import { HomePage } from './pages/HomePage.js';
 import { AuditDetailPage } from './pages/AuditDetailPage.js';
 import { ComparePage } from './pages/ComparePage.js';
-import { ComparedPagePage } from './pages/ComparedPagePage.js';
 import { PagesPage } from './pages/PagesPage.js';
-import { PageDetailPage } from './pages/PageDetailPage.js';
-import { PageDiffPage } from './pages/PageDiffPage.js';
-import { StoredHtmlPage } from './pages/StoredHtmlPage.js';
 import { RunPage } from './pages/RunPage.js';
 import { getHost } from './lib/api-client.js';
 import { useRunFeed } from './hooks/useAudit.js';
@@ -39,25 +36,36 @@ export function App() {
       </JumpLink>
       <Header canRunAudits />
       <main id="main" className="pt-[var(--header-height)]">
+        {/* All but the page panel, which stands beside it: covered by the panel, it is put out of reach */}
+        <div id="screen">
         <Routes>
           <Route path="/" element={<HomePage />} />
           {/* The old two-tab shell linked here; keep the URL working. */}
           <Route path="/history" element={<Navigate to="/" replace />} />
           <Route path="/audits/:id" element={<AuditDetailPage />} />
           <Route path="/audits/:id/pages" element={<PagesPage />} />
-          <Route path="/audits/:id/page" element={<PageDetailPage />} />
-          <Route path="/audits/:id/page/html" element={<StoredHtmlPage />} />
-          <Route path="/audits/:id/page/diff" element={<PageDiffPage />} />
+          {/* A page had screens of its own before the panel; their addresses are bookmarked and shared */}
+          <Route path="/audits/:id/page" element={<MovedPage from="page" />} />
+          <Route path="/audits/:id/page/html" element={<MovedPage from="html" />} />
+          <Route path="/audits/:id/page/diff" element={<MovedPage from="diff" />} />
           <Route path="/compare/:id" element={<ComparePage />} />
           <Route path="/compare/:id/:against" element={<ComparePage />} />
-          <Route path="/compare/:id/:against/page" element={<ComparedPagePage />} />
+          <Route path="/compare/:id/:against/page" element={<MovedPage from="compared" />} />
           <Route path="/run" element={<RunPage />} />
           <Route path="*" element={<NotFound />} />
         </Routes>
+        </div>
       </main>
       {host === 'electron' && <FindBar />}
     </Router>
   );
+}
+
+function MovedPage({ from }: { from: (typeof OLD_PAGE_VIEWS)[number] }) {
+  const { id = '', against } = useParams();
+  const [params] = useSearchParams();
+  const to = movedPageAddress(from, id, against, params);
+  return to ? <Navigate to={to} replace /> : <PageError kind="not-found" message="This address names no page." />;
 }
 
 function NotFound() {

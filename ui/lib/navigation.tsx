@@ -114,6 +114,8 @@ export function RouteEffects() {
     const mine = ++turn.current;
 
     const step = () => {
+      // Something on the new screen took the focus itself, as the page panel does
+      if (focusing && main()?.contains(document.activeElement)) focusing = false;
       if (scrolling) {
         const room = document.documentElement.scrollHeight - window.innerHeight;
         window.scrollTo({ top: Math.min(wanted, Math.max(0, room)), behavior: 'instant' });
@@ -150,7 +152,7 @@ export function RouteEffects() {
     const changes = new MutationObserver(step);
     const size = new ResizeObserver(step);
     const timer = window.setTimeout(() => {
-      if (focusing) focusHeading();
+      if (focusing && !main()?.contains(document.activeElement)) focusHeading();
       stop();
     }, GIVE_UP_MS);
     for (const kind of ['wheel', 'touchstart', 'keydown', 'pointerdown']) window.addEventListener(kind, taken, { passive: true });

@@ -1,4 +1,6 @@
-/** Addresses of the screens about one page of one audit, and of an audit's page list */
+/** Addresses of an audit's page list, and of one page open in its panel */
+
+import type { SectionId } from './panel-address.js';
 
 const query = (params: Record<string, string | undefined>): string => {
   const search = new URLSearchParams();
@@ -6,13 +8,15 @@ const query = (params: Record<string, string | undefined>): string => {
   return search.toString();
 };
 
-export const pageHref = (auditId: string, url: string): string => `/audits/${auditId}/page?${query({ url })}`;
+/** Everything stored about one page. With `check`, at that check's result. */
+export const pageHref = (auditId: string, url: string, at: { section?: SectionId; check?: string } = {}): string =>
+  `/audits/${auditId}/pages?${query({ page: url, section: at.section ?? (at.check ? 'issues' : undefined), check: at.check })}`;
 
-export const pageHtmlHref = (auditId: string, url: string): string => `/audits/${auditId}/page/html?${query({ url })}`;
+export const pageHtmlHref = (auditId: string, url: string): string => `/audits/${auditId}/pages?${query({ page: url, section: 'source', against: 'none', source: 'html' })}`;
 
 /** Without `against`: the last crawl before it that has the page's HTML */
 export const pageDiffHref = (auditId: string, url: string, against?: string): string =>
-  `/audits/${auditId}/page/diff?${query({ url, against })}`;
+  `/audits/${auditId}/pages?${query({ page: url, section: 'source', against })}`;
 
 /** An audit's page list, with filters as `seomator pages --filter` writes them */
 export function pagesHref(auditId: string, ...filters: string[]): string {

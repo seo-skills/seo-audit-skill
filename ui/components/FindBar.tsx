@@ -14,6 +14,9 @@ import { takeFind } from './source/find-target.js';
 const ALL = 'find';
 const CURRENT = 'find-current';
 
+/** The page panel while it is open: what it covers cannot be read, so it is not searched either */
+const findRoot = () => document.querySelector<HTMLElement>('[data-find-root]') ?? document.getElementById('main');
+
 export function FindBar() {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -58,7 +61,7 @@ export function FindBar() {
 
   // What is on the screen changes under the bar: a row opens, a page is turned
   useEffect(() => {
-    const main = document.getElementById('main');
+    const main = findRoot();
     if (!open || !main) return;
     let timer = 0;
     const look = () => setFound(rangesOf(main, query));

@@ -76,7 +76,7 @@ export function CategorySection({ category, checks, expanded, onToggle, ruleMeta
             </p>
           )}
           {checks.map((rule) => (
-            <RuleCard key={rule.ruleId} rule={rule} metadata={ruleMetadata?.[rule.ruleId]} showPage={multiPage} withHost={severalHosts} pagesHref={auditId && pagesHref(auditId, `issue=${rule.ruleId}`)} pageHref={auditId ? (url) => pageHref(auditId, url) : undefined} />
+            <RuleCard key={rule.ruleId} rule={rule} metadata={ruleMetadata?.[rule.ruleId]} showPage={multiPage} withHost={severalHosts} pagesHref={auditId && pagesHref(auditId, `issue=${rule.ruleId}`)} pageHref={auditId ? (url) => pageHref(auditId, url, { check: rule.ruleId }) : undefined} />
           ))}
         </div>
       )}

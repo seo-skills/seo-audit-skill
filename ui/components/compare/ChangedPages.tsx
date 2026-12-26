@@ -7,7 +7,7 @@
  * they stood in front of the pages that did change.
  */
 
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams, type LinkProps } from 'react-router-dom';
 import { getReads } from '../../lib/api-client.js';
 import { useAsync } from '../../lib/hooks.js';
 import { CHANGE_KINDS, ISSUE_CHANGES, isChangeKind, type ChangeKind, type IssueChange, type PageChange, type PageChangeQuery } from '../../../src/storage/audits-db/crawl-diff-model.js';
@@ -15,7 +15,8 @@ import type { CrawlChanges } from '../../../electron/shared/ipc-types.js';
 import { Pager } from '../Pager.js';
 import { SearchField } from '../SearchField.js';
 import { ExportRows } from './ExportRows.js';
-import { FactValue, Section, count, metricValue, pagePlace, pageViewHref } from './words.js';
+import { FactValue, Section, count, metricValue, pagePlace } from './words.js';
+import { usePanel, usePanelList } from '../page-panel/usePanel.js';
 
 const PER_PAGE = 50;
 
@@ -73,6 +74,23 @@ export function ChangedPages({ changes, pageLimits }: { changes: CrawlChanges; /
     [currentAuditId, previousAuditId, kinds.join(), rule, search, all, leftOut.join(), offset]
   );
   const total = listed.data?.total ?? 0;
+  const panel = usePanel();
+  const urls = listed.loading ? [] : (listed.data?.pages ?? []).map((page) => page.url);
+  usePanelList({
+    key: `${currentAuditId} ${previousAuditId} ${JSON.stringify(query)}`,
+    urls,
+    offset,
+    total,
+    perPage: PER_PAGE,
+    // Only the ends of a slice ask for this; a page that is not on the screen has no place that is cheap to find
+    place: async (url) => {
+      const at = urls.indexOf(url);
+      if (at < 0) return { total, position: null, previous: null, next: null };
+      const beside = async (index: number) =>
+        index < 0 || index >= total ? null : (await getReads().comparePages(currentAuditId, previousAuditId, { ...query, limit: 1, offset: index }))?.pages[0]?.url ?? null;
+      return { total, position: offset + at, previous: urls[at - 1] ?? (await beside(offset + at - 1)), next: urls[at + 1] ?? (await beside(offset + at + 1)) };
+    },
+  });
   const rows = listed.data?.pages ?? [];
   const ruleName = changes.issues.find((issue) => issue.ruleId === rule)?.ruleName ?? rule;
   const toggle = (kind: ChangeKind) =>
@@ -166,7 +184,7 @@ export function ChangedPages({ changes, pageLimits }: { changes: CrawlChanges; /
             </thead>
             <tbody>
               {rows.map((page) => (
-                <PageRow key={page.url} page={page} href={pageViewHref(currentAuditId, previousAuditId, page.url)} rule={rule ? { id: rule, name: ruleName } : undefined} />
+                <PageRow key={page.url} page={page} link={panel.to(page.url) as LinkProps} current={page.url === panel.address?.url} rule={rule ? { id: rule, name: ruleName } : undefined} />
               ))}
             </tbody>
           </table>
@@ -188,7 +206,7 @@ const ISSUE_COLORS: Partial<Record<IssueChange, string>> = {
 };
 
 /** One changed page. Its issues are counted here and named on its own view. */
-export function PageRow({ page, href, rule }: { page: PageChange; href: string; /** The check the list is filtered by: the row says what became of it here */ rule?: { id: string; name: string } }) {
+export function PageRow({ page, link, current = false, rule }: { page: PageChange; /** Opens it */ link: LinkProps; /** It is open in the panel */ current?: boolean; /** The check the list is filtered by: the row says what became of it here */ rule?: { id: string; name: string } }) {
   const issue = rule && page.issues.find(({ ruleId }) => ruleId === rule.id);
   const place = pagePlace(page);
   const of = (...changes: string[]) => page.issues.filter((issue) => changes.includes(issue.change)).length;
@@ -197,9 +215,9 @@ export function PageRow({ page, href, rule }: { page: PageChange; href: string; 
   const edited = page.kinds.includes('content') && !page.facts.some((fact) => fact.fact === 'words');
   const nothing = !place && page.facts.length === 0 && page.metrics.length === 0 && !edited;
   return (
-    <tr className="row-link hover:bg-[var(--color-bg-hover)]">
+    <tr aria-current={current || undefined} className="row-link hover:bg-[var(--color-bg-hover)]">
       <td className="[overflow-wrap:anywhere]">
-        <Link to={href} className="row-link-target font-mono underline-offset-[3px] hover:underline">
+        <Link {...link} data-page={page.url} className="row-link-target font-mono underline-offset-[3px] hover:underline">
           {page.url}
         </Link>
       </td>

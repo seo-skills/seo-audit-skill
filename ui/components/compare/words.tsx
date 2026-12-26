@@ -39,10 +39,6 @@ export function pagePlace(page: { presence: Presence; kinds: readonly ChangeKind
   return null;
 }
 
-/** The address of one page's view in a comparison */
-export const pageViewHref = (auditId: string, previousAuditId: string, url: string): string =>
-  `/compare/${auditId}/${previousAuditId}/page?url=${encodeURIComponent(url)}`;
-
 export function Section({ id, title, note, children }: { /** Where a jump on the page lands */ id?: string; title: ReactNode; note?: ReactNode; children: ReactNode }) {
   return (
     <section id={id} className="border-t border-[var(--color-border)] pt-6 mt-10">

@@ -7,7 +7,7 @@ import { createElement, type ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { ComparisonView } from './ComparePage.js';
-import { PageComparisonView } from './ComparedPagePage.js';
+import { PageComparisonView } from '../components/page-panel/Changes.js';
 import { PageRow } from '../components/compare/ChangedPages.js';
 import { IssueChanges } from '../components/compare/IssueChanges.js';
 import { SiteFiles } from '../components/compare/SiteFiles.js';
@@ -22,7 +22,7 @@ const draw = (element: ReactElement) => renderToStaticMarkup(createElement(Memor
 const page = (over: Partial<PageChange>): PageChange => ({
   url: 'https://x.test/a', presence: 'both', kinds: [], pageId: 1, previousPageId: 2, statusBefore: 200, statusAfter: 200, facts: [], metrics: [], issues: [], ...over,
 });
-const row = (over: Partial<PageChange>) => draw(createElement('table', null, createElement('tbody', null, createElement(PageRow, { page: page(over), href: '/x' }))));
+const row = (over: Partial<PageChange>) => draw(createElement('table', null, createElement('tbody', null, createElement(PageRow, { page: page(over), link: { to: '/x' } }))));
 
 describe('a changed page in the list', () => {
   it('writes both values, and a missing one as none', () => {

@@ -103,7 +103,7 @@ export function ComparisonView({
 
   return (
     <div className="max-w-[var(--content-max-width)] mx-auto px-4 md:px-6 pb-10">
-      <AuditBar auditId={current.auditId} domain={current.domain} current={null} crawl={current.pagesAudited > 1}>
+      <AuditBar auditId={current.auditId} domain={current.domain} current={null} crawl={current.pagesAudited !== 1}>
         <RunAgain auditId={current.auditId} startUrl={current.startUrl} />
       </AuditBar>
 

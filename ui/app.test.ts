@@ -10,7 +10,7 @@ import type { PageRecord } from '../src/site/page-record.js';
 import { listAuditLinks } from '../src/dashboard/links.js';
 import { formatDate } from './lib/format.js';
 import { forgetEntries } from './lib/entry-store.js';
-import { $, back, click, close, control, failing, open, page, press, settle, text, until, useApp } from './test-app.js';
+import { $, back, click, close, control, failing, forward, open, page, press, settle, text, until, useApp } from './test-app.js';
 
 const SITE = 'https://shop.test/';
 const { db, cleanup } = tempDatabase();
@@ -409,7 +409,7 @@ describe('Back', () => {
       expect(window.scrollY).toBe(500);
     });
 
-    // The harness calls the listeners of `popstate` in Chrome's order, where the router's could come first
+    // The harness calls the listeners of `popstate` as Chrome does: the router's could come first, and its screen with it
     it('does so for a screen that was left with the browser\'s own Back and Forward, too', async () => {
       await open(`/audits/${second}`);
       await click(await until(() => control('Pages')));
@@ -421,7 +421,7 @@ describe('Back', () => {
       await until(() => $('#fix-queue'));
       expect(row(`${SITE}p050`)).toBeNull();
       above += 157;
-      await act(async () => window.history.forward());
+      await forward();
       await until(() => row(`${SITE}p050`));
       await until(() => window.scrollY === 1857);
     });

@@ -6,6 +6,7 @@
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
+import { act } from 'react';
 import { vi } from 'vitest';
 import type { AuditsDatabase as Database } from '../src/storage/audits-db/index.js';
 import { $, click, control, until, exported } from './test-app.js';
@@ -43,7 +44,7 @@ export async function saved(label: string, db: Database, format = 'CSV'): Promis
     const item = [...document.querySelectorAll<HTMLButtonElement>('[role=menuitem]')].find((one) => one.dataset.label === format)!;
     if (item.disabled) throw new Error(`${label}: there is nothing to export`);
     await click(item);
-    await written;
+    await act(async () => void (await written));
     return readFileSync(file.path, 'utf8');
   } finally {
     delete window.electronAPI;

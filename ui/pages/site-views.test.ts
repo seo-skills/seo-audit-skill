@@ -33,7 +33,7 @@ import { RuleCard } from '../components/RuleCard.js';
 import type { Fix } from '../lib/fixes.js';
 import type { AuditResult, RuleResult } from '../../src/types.js';
 import { Counted, FolderTable } from './FoldersPage.js';
-import { CheckHistory, EveryCheck } from './IssueHistoryPage.js';
+import { CheckHistory, EveryCheck, HistoryNotes } from './IssueHistoryPage.js';
 import { Groups } from './DuplicatesPage.js';
 
 const draw = (element: ReactElement, at = '/') => renderToStaticMarkup(createElement(MemoryRouter, { initialEntries: [at] }, element));
@@ -154,6 +154,11 @@ describe('the history of an issue', () => {
     ];
     history = getRuleHistory(db, ids.at(-1)!, { ruleIds: [RULE] })!;
     readings = readingsOf(history, history.rules[0]!);
+  });
+
+  it('says which audits its list does not have', () => {
+    const say = (otherKind: number, partial: number) => renderToStaticMarkup(createElement(HistoryNotes, { history: { ...history, leftOut: { otherKind, partial } } })).match(/Not in this list: [^<]*/)?.[0];
+    expect([say(0, 0), say(0, 2), say(1, 0), say(1200, 3)]).toEqual([undefined, 'Not in this list: 2 interrupted.', 'Not in this list: 1 audit of a single page.', 'Not in this list: 1,200 audits of a single page, 3 interrupted.']);
   });
 
   it('has null where there is no reading, and joins no line across one', () => {

@@ -190,6 +190,13 @@ describe('the sections', () => {
     expect(drawSection(db, second, SITE, 'source', '&find=shoe')).toContain('role="tablist"');
   });
 
+  it('say how many links were left out as copies of others, when there are some', () => {
+    const counts = readAll(db, second, SITE).links.in!;
+    expect(linkSentence('in', { ...counts, repeated: 0 })).not.toContain('left out');
+    expect(linkSentence('in', { ...counts, repeated: 1 })).toMatch(/ 1 link is left out as a copy: the crawl read the page it is on again, through a URL that redirects there\.$/);
+    expect(linkSentence('in', { ...counts, repeated: 1200 })).toMatch(/ 1,200 links are left out as copies: the crawl read the pages they are on again, through URLs that redirect there\.$/);
+  });
+
   it('list links with the filters of the address', () => {
     const all = say(second, 'links-out');
     expect(all).toContain(linkSentence('out', readAll(db, second, SITE).links.out!));

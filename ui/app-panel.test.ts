@@ -119,6 +119,7 @@ const NOW = store(db, {
     geo: { 'geo-llms-txt': [[HUB, 'warn', 'No llms.txt']], 'geo-content-structure': [[HUB, 'fail', 'No answer']] },
   }),
   advisory: ['geo-llms-txt', 'geo-content-structure'],
+  details: { 'links-depth': { [HUB]: { clicks: 7, path: [A, B] } } },
   // Times the category's: links 16, core 11, legal 10, and css 40, content 25, the other two 20. Neither the names nor these alone give that order
   weights: { 'core-title-length': 1, 'links-depth': 2, 'legal-privacy-policy': 10, 'perf-unused-css': 4, 'perf-dom-size': 2, 'perf-response-time': 2, 'content-word-count': 5 },
   links: {
@@ -128,9 +129,9 @@ const NOW = store(db, {
     [C]: [pageLink(HUB, '', { type: 'canonical' }), pageLink(HUB, 'Zebra', { sponsored: true })],
     [ERR]: [pageLink(HUB, 'Back to the hub', { navigation: true, nofollow: true })],
     [OLD]: [pageLink(HUB, '', { type: 'redirect' })],
-    [MANY]: Array.from({ length: 250 }, (_, i) => pageLink(at(`many/${String(i).padStart(3, '0')}`), `Number ${249 - i}`)),
+    [MANY]: [...Array.from({ length: 250 }, (_, i) => pageLink(at(`many/${String(i).padStart(3, '0')}`), `Number ${249 - i}`)), pageLink(MANY, 'Top')],
   },
-  targets: [...TARGETS, ...Array.from({ length: 250 }, (_, i) => linkTarget(at(`many/${String(i).padStart(3, '0')}`)))],
+  targets: [...TARGETS, linkTarget(MANY), ...Array.from({ length: 250 }, (_, i) => linkTarget(at(`many/${String(i).padStart(3, '0')}`)))],
   html: { [HUB]: { source: html(`<h1>The hub</h1>${text1200('now')}${images}${structured}`), rendered: html(`<h1>The hub, run</h1>${text1200('now')}`) }, [A]: { source: html('<p>Nothing here</p>') } },
   files: { robots: { url: at('robots.txt'), origin: 'https://panel.test', outcome: 'ok', status: 200, content: 'User-agent: *\nDisallow: /missing\nAllow: /hub' }, sitemap: { urls: [HUB], entries: [], sources: [at('sitemap.xml')], isIndex: false, skippedSitemaps: 0, documents: [], complete: false, gaps: [{ url: at('sitemap-2.xml'), reason: 'timed out' }] } } as never,
   linkScores: { [HUB]: 12.345 },
@@ -407,6 +408,9 @@ describe('Issues', () => {
     await click(control('More about links-depth')!);
     const link = [...block('Issues on this page')!.querySelectorAll('a')].find((one) => one.getAttribute('href')!.includes('issue'));
     expect(new URL(link!.getAttribute('href')!, S).searchParams.getAll('f')).toEqual(['issue=links-depth']);
+    expect(said()).not.toContain('Clicks: 7');
+    await click(control('Details · 3 items')!);
+    expect(said()).toContain(`Hide detailsClicks: 7Path (2)${A}${B}`);
   });
 });
 
@@ -487,7 +491,8 @@ describe('Changes', () => {
 });
 
 describe('the lists of links', () => {
-  const listed = () => [...document.querySelectorAll('.tbl-links tbody tr')].map((row) => [...row.children].map(clean));
+  const rowsOf = () => [...document.querySelectorAll('.tbl-links tbody tr')];
+  const listed = () => rowsOf().map((row) => [...row.children].map(clean));
   const select = (label: string) => $<HTMLSelectElement>(`.panel-content select[aria-label="${label}"]`)!;
   const ready = () => $('.tbl-links');
   const EXPORT = 'Export CSV of these links';
@@ -505,6 +510,7 @@ describe('the lists of links', () => {
       ['https://panel.test/c↗', '–', '–', 'followed', 'Canonical', '200'], ['https://panel.test/c↗', 'Zebra', 'Content', 'sponsored', 'Text', '200'], ['https://panel.test/missing↗', 'Back to the hub', 'Navigation', 'nofollow', 'Text', '404'],
       ['https://panel.test/old↗redirects to https://panel.test/hub', '–', '–', 'followed', 'Redirect', '301'],
     ]);
+    expect(rowsOf().filter((row) => row.querySelector<HTMLElement>('.figure')!.style.color === 'var(--color-fail)').map((row) => clean(row.children[1]))).toEqual(['Back to the hub']);
     expect(said()).toContain('5 links from 4 pages. 1 is nofollow. 1 page names this one as its canonical. 1 URL redirects here. The list has all 7: 5 links, 1 canonical and 1 redirect. Not in the list: 2 more links from 1 page, to a URL that redirects here.');
     await show(HUB, 'links-out', ready);
     expect(rows('.tbl-links')[0]).toEqual(['To', 'Anchor text', 'Where', 'Rel', 'Kind', 'Status']);
@@ -513,6 +519,7 @@ describe('the lists of links', () => {
       ['https://other.test/x↗', 'Zed', 'Content', 'sponsored', 'Text', '403 Not verifiedAnswers bots with a 403'], ['https://other.test/y↗', 'image without alt text', 'Content', 'ugc', 'Image', 'Not checked'],
       ['https://panel.test/old↗redirects to https://panel.test/hub', 'Old address', 'Content', 'followed', 'Text', '200'], ['https://closed.test/↗', 'Dead', 'Content', 'followed', 'Text', 'Brokenits domain does not resolve'], ['https://panel.test/canon↗', '–', '–', 'followed', 'Canonical', 'Not checked'],
     ]);
+    expect(rowsOf().filter((row) => row.querySelector<HTMLElement>('.figure')!.style.color === 'var(--color-fail)').map((row) => clean(row.children[1]))).toEqual(['Gone', 'Dead']);
     expect(said()).toContain('7 links to 7 addresses: 4 on this site, 3 on others. 1 is nofollow. 1 redirect, 1 could not be verified, 1 was not checked. It names another address as its canonical. The list has all 8: 7 links and 1 canonical.');
   });
 
@@ -601,8 +608,26 @@ describe('the lists of links', () => {
       ]);
     }
     expect(offered()).toBe(`links-out-${NOW}.csv`);
+    // Where a target leads to, and why one is broken, each in its own column
+    await show(HUB, 'links-out', ready);
+    for (const [, save] of surfaces(db)) {
+      const file = await save(EXPORT);
+      expect([csvColumn(file, 'Target redirects to'), csvColumn(file, 'Reason')]).toEqual([['', '', '', '', '', HUB, '', ''], ['', '', 'HTTP 404', 'Answers bots with a 403', '', '', 'its domain does not resolve', '']]);
+    }
+    await open(address(HUB, 'links-out', { 'l.scope': 'internal', 'l.check': 'ok', 'l.rel': 'nofollow', 'l.type': 'link', 'l.place': 'navigation', 'l.status': '200', 'l.q': 'alpha', 'l.sort': '-url', 'l.self': '1' }));
+    await until(ready);
     // On a phone the button that opens the filters says how many there are; the search beside it is seen
     expect(clean([...document.querySelectorAll('.panel-content button')].find((one) => one.textContent!.startsWith('Filters')))).toBe('Filters7');
+  });
+
+  it('are saved for each spreadsheet, under a name that says which links of which audit', async () => {
+    for (const direction of ['in', 'out']) {
+      for (const [format, sign, ending] of [['CSV', ',', 'csv'], ['CSV for Excel in Turkish', ';', 'csv'], ['Tab-separated', '\t', 'tsv']] as const) {
+        await show(HUB, `links-${direction}`, ready);
+        for (const [, save] of surfaces(db)) expect((await save(EXPORT, format)).replace(/^\uFEFF/, '').split(sign).slice(0, 2)).toEqual(['Source URL', 'Source status']);
+        expect(offered()).toBe(`links-${direction}-${NOW}.${ending}`);
+      }
+    }
   });
 
   it('are listed again when the filters are taken away, by the button and from an empty list', async () => {
@@ -658,6 +683,9 @@ describe('the lists of links', () => {
     await act(async () => ((field.value = '3'), field.form!.requestSubmit()));
     await until(() => range() === '201–250 of 250');
     expect([control('Next', content()) as HTMLButtonElement].map((one) => one.disabled)).toEqual([true]);
+    await click(control('Previous', content())!);
+    await until(() => range() === '101–200 of 250' && numbers()[0] === 149);
+    expect(here().get('l.from')).toBe('100');
     // Another order starts at its first
     await click([...document.querySelectorAll<HTMLElement>('.tbl-links th button')][1]!);
     await until(() => range() === '1–100 of 250' && numbers()[0] === 0);
@@ -668,6 +696,25 @@ describe('the lists of links', () => {
     await click(control('Go to its start', content())!);
     await until(() => range() === '1–100 of 250');
     expect([here().has('l.from'), here().get('l.sort')]).toEqual([false, 'url']);
+  });
+
+  it('do not go to a number left in the field when a filter beside it is pressed', async () => {
+    const range = () => clean(content().querySelector('.pager-range'));
+    await show(MANY, 'links-out', () => range() === '1–100 of 250');
+    const field = content().querySelector<HTMLInputElement>('input[name=page]')!;
+    const places: Array<string | null> = [];
+    const went = vi.spyOn(window.history, 'replaceState').mockImplementation(function (this: History, state, unused, to) {
+      places.push(new URL(String(to), S).searchParams.get('l.from'));
+      return History.prototype.replaceState.call(window.history, state, unused, to);
+    });
+    try {
+      await act(async () => (field.focus(), (field.value = '3')));
+      await click([...content().querySelectorAll('label')].find((one) => clean(one) === 'With 1 to itself')!);
+      await until(() => range() === '1–100 of 251');
+    } finally {
+      went.mockRestore();
+    }
+    expect([places.length > 0, places.filter(Boolean)]).toEqual([true, []]);
   });
 
   it('say of a page without any what is known', async () => {
@@ -915,6 +962,21 @@ describe('Source', () => {
     expect(folds()).toEqual([]);
     await click(control('Fold what did not change')!);
     expect(folds()).toHaveLength(3);
+  });
+
+  it('is set against the last audit before that has the HTML, and not the first', async () => {
+    await open(address(HUB, 'source', {}, LATER));
+    await until(about);
+    expect(control(`Compared with ${day(16)}. Choose another crawl`)).toBeTruthy();
+  });
+
+  it('says so when the HTML could not be copied', async () => {
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => Promise.reject(new Error('refused')) }, configurable: true });
+    await open(at({ against: 'none' }));
+    await until(about);
+    await click(control('Copy the whole HTML')!);
+    await until(() => control('Copy failed'));
+    expect(control('Copied')).toBeUndefined();
   });
 
   it('copies the whole HTML of the page, or of either side', async () => {

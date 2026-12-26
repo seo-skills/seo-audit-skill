@@ -60,10 +60,31 @@ export function useApp(database: () => AuditsDatabase): void {
       Object.defineProperty(window, 'scrollY', { value: top, configurable: true });
       window.dispatchEvent(new Event('scroll'));
     }) as never;
-    // On the window itself Chrome calls the listeners of `popstate` in the order they were added, capture or not; jsdom
-    // calls the capturing ones first, which hid that a place was measured on the screen after the one that was left
+    // On the window itself Chrome calls the listeners of `popstate` in the order they were added, capture or not, and lets
+    // what was promised happen between two of them: React has the next screen in place before a listener that was added
+    // after the router's. jsdom calls the capturing ones first and all of them at once, which hid that a place was
+    // measured on the wrong screen.
+    const heard: EventListener[] = [];
     const listen = window.addEventListener.bind(window);
-    window.addEventListener = ((kind: string, listener: EventListener, options?: AddEventListenerOptions | boolean) => listen(kind, listener, kind === 'popstate' ? undefined : options)) as never;
+    const unlisten = window.removeEventListener.bind(window);
+    window.addEventListener = ((kind: string, listener: EventListener, options?: AddEventListenerOptions | boolean) => {
+      if (kind !== 'popstate') listen(kind, listener, options);
+      else if (!heard.includes(listener)) heard.push(listener);
+    }) as never;
+    window.removeEventListener = ((kind: string, listener: EventListener, options?: EventListenerOptions | boolean) => {
+      if (kind !== 'popstate') unlisten(kind, listener, options);
+      else if (heard.includes(listener)) heard.splice(heard.indexOf(listener), 1);
+    }) as never;
+    listen('popstate', async (event) => {
+      for (const listener of [...heard]) {
+        if (!heard.includes(listener)) continue;
+        // React looks at it to tell that this cannot wait
+        Object.defineProperty(window, 'event', { value: event, configurable: true });
+        listener(event);
+        for (let i = 0; i < 10; i++) await Promise.resolve();
+      }
+      Object.defineProperty(window, 'event', { value: undefined, configurable: true });
+    });
     Element.prototype.scrollIntoView = () => {};
     Element.prototype.scrollTo = () => {};
     Object.defineProperty(Element.prototype, 'scrollHeight', { get: () => page.height, configurable: true });
@@ -122,9 +143,12 @@ export async function exported(label: string, format = 'CSV'): Promise<string> {
   } finally {
     vi.stubGlobal('window', real);
   }
-  const answer = await fetch(to);
-  if (!answer.ok) throw new Error(`${to}: ${answer.status}`);
-  return answer.text();
+  // The screen goes on reading meanwhile
+  return act(async () => {
+    const answer = await fetch(to);
+    if (!answer.ok) throw new Error(`${to}: ${answer.status}`);
+    return answer.text();
+  });
 }
 /** The records of a CSV without quoted commas in the columns asked for */
 export function csvColumn(file: string, name: string): string[] {
@@ -168,7 +192,22 @@ export const choose = (field: HTMLSelectElement, value: string) =>
     field.dispatchEvent(new Event('change', { bubbles: true }));
   });
 export const press = (key: string, on: Element = document.activeElement ?? document.body) => act(async () => void on.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })));
-export const back = async () => {
-  await act(async () => window.history.back());
+/** The browser's own buttons. Not within `act`, which would keep what React does until every listener was called. */
+const travel = async (go: () => void) => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', false);
+  try {
+    await new Promise<void>((done) => {
+      const once = () => {
+        window.removeEventListener('popstate', once);
+        setTimeout(done, 20);
+      };
+      window.addEventListener('popstate', once);
+      go();
+    });
+  } finally {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  }
   await settle();
 };
+export const back = () => travel(() => window.history.back());
+export const forward = () => travel(() => window.history.forward());

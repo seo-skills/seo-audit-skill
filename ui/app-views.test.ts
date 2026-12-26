@@ -60,7 +60,8 @@ const PLACES = {
   clean: ['clean/a', 'clean/b', 'clean/c', 'clean/d', 'clean/e'].map(at),
   cafe: ['caf%C3%A9/z'].map(at),
 };
-const DOWN = ['down/a', 'down/b'].map(at);
+/** Not fetched; two of them in a folder where others were */
+const DOWN = ['down/a', 'down/b', 'news/x', 'news/y'].map(at);
 const HELP = ['https://help.views.test/p', 'https://help.views.test/q'];
 const FETCHED = [V, ...Object.values(PLACES).flat(), ...HELP];
 const [CHEAP, HAT, , SHOE_A, SHOE_B] = PLACES.shop as [string, string, string, string, string];
@@ -71,7 +72,8 @@ const FOLDERS = store(db, {
     [TITLE]: { fail: [SHOE_A, SHOE_B, ...PLACES.news.slice(0, 3)] },
     [H1]: { warn: [CHEAP, HAT, SHOE_A, ...PLACES.cafe, ...HELP] },
     [CANONICAL]: { warn: PLACES.cafe },
-    [DEPTH]: { warn: [...PLACES.cafe, HELP[0]!] },
+    // With the advice below, two fails on one page
+    [DEPTH]: { fail: [HELP[0]!], warn: PLACES.cafe },
     [ADVICE]: { fail: [HELP[0]!], warn: [...PLACES.cafe, HELP[1]!] },
     'content-word-count': {},
     'cwv-lcp': { rest: 'not-measured' },
@@ -173,27 +175,27 @@ describe('issues by folder', () => {
 
   it('has every number of a folder, of the folders in it, and of the pages in none', async () => {
     await show();
-    expect([text('#screen h1'), screen().includes(`views.test · ${day(16)} · 22 pages`)]).toEqual(['Issues by folder', true]);
+    expect([text('#screen h1'), text('#screen h1 + *')]).toEqual(['Issues by folder', `views.test · ${day(16)} · 24 pages`]);
     // Two hosts: neither is opened on its own
     expect(table('folder-table')).toEqual([
-      ['views.test', '20', '8', '44%', '5', '7', `${TITLE} 5${H1} 4`],
-      ['help.views.test', '2', '2', '100%', '1', '4', `${ADVICE} 2${H1} 2`],
+      ['views.test', '22', '8', '44%', '5', '7', `${TITLE} 5${H1} 4`],
+      ['help.views.test', '2', '2', '100%', '2', '3', `${ADVICE} 2${H1} 2`],
     ]);
     await click(opener('views.test/')!);
     await click(opener('views.test/shop')!);
     expect(await until(() => !names().includes('Reading its folders…') && table('folder-table'))).toEqual([
-      ['views.test', '20', '8', '44%', '5', '7', `${TITLE} 5${H1} 4`],
+      ['views.test', '22', '8', '44%', '5', '7', `${TITLE} 5${H1} 4`],
       ['/shop', '7', '4', '57%', '2', '3', `${H1} 3${TITLE} 2`],
       ['/shoes', '3', '2', '67%', '2', '1', `${TITLE} 2${H1} 1`],
       ['/hats', '2', '1', '50%', '0', '1', `${H1} 1`],
       ['Directly here', '2', '1', '', '0', '1', ''],
+      ['/news', '6', '3', '75%', '3', '0', `${TITLE} 3`],
       ['/clean', '5', '0', '0%', '0', '0', ''],
-      ['/news', '4', '3', '75%', '3', '0', `${TITLE} 3`],
       // Of what was not fetched nothing is known, which is not that nothing is wrong
       ['/down', '2', '0', '–', '0', '0', ''],
       ['/café', '1', '1', '100%', '0', '4', `${H1} 1${CANONICAL} 1`],
       ['Directly here', '1', '0', '', '0', '0', ''],
-      ['help.views.test', '2', '2', '100%', '1', '4', `${ADVICE} 2${H1} 2`],
+      ['help.views.test', '2', '2', '100%', '2', '3', `${ADVICE} 2${H1} 2`],
     ]);
     expect(['views.test', '/shop', '/shoes', '/clean'].map((name) => link(name)!.closest('td')!.style.paddingLeft)).toEqual(['12px', '34px', '56px', '34px']);
     expect([opener('views.test/shop')!.getAttribute('aria-expanded'), opener('views.test/shop')!.getAttribute('aria-label'), opener('views.test/clean')]).toEqual(['true', 'Folders in https://views.test/shop'.replace('https://', ''), null]);
@@ -204,7 +206,7 @@ describe('issues by folder', () => {
 
   it.each([
     ['Folder', 'name', ['/café', '/clean', '/down', '/news', '/shop'], '-name'],
-    ['Pages', '-pages', ['/shop', '/clean', '/news', '/down', '/café'], 'pages'],
+    ['Pages', '-pages', ['/shop', '/news', '/clean', '/down', '/café'], 'pages'],
     ['With an issue', '-affected', ['/shop', '/news', '/café', '/clean', '/down'], 'affected'],
     ['Share', '-share', ['/café', '/news', '/shop', '/clean', '/down'], 'share'],
     ['Fails', '-fails', ['/news', '/shop', '/café', '/clean', '/down'], 'fails'],
@@ -235,9 +237,9 @@ describe('issues by folder', () => {
   });
 
   it.each<[string, string, string[][]]>([
-    ['a check', `?check=${H1}`, [['views.test', '20', '4', '22%', '0', '4'], ['help.views.test', '2', '2', '100%', '0', '2']]],
-    ['a category', '?category=links', [['help.views.test', '2', '1', '50%', '0', '1', `${DEPTH} 1`], ['views.test', '20', '1', '6%', '0', '1', `${DEPTH} 1`]]],
-    ['a check, those with an issue alone, by name', `?check=${TITLE}&affected=1&sort=-name`, [['views.test', '20', '5', '28%', '5', '0']]],
+    ['a check', `?check=${H1}`, [['views.test', '22', '4', '22%', '0', '4'], ['help.views.test', '2', '2', '100%', '0', '2']]],
+    ['a category', '?category=links', [['help.views.test', '2', '1', '50%', '1', '0', `${DEPTH} 1`], ['views.test', '22', '1', '6%', '0', '1', `${DEPTH} 1`]]],
+    ['a check, those with an issue alone, by name', `?check=${TITLE}&affected=1&sort=-name`, [['views.test', '22', '5', '28%', '5', '0']]],
   ])('counts %s alone, on the screen and in both files', async (_by, narrowed, expected) => {
     await show(narrowed);
     expect(table('folder-table').filter(([name]) => name!.endsWith('views.test'))).toEqual(expected);
@@ -255,15 +257,15 @@ describe('issues by folder', () => {
       const rows = (await save(EXPORT)).replace('\uFEFF', '').trimEnd().split('\r\n');
       expect(rows).toEqual([
         'Host,Folder,Level,Pages,Checked pages,Pages directly in it,Folders in it,Pages with an issue,Pages with fails,Pages with warnings,Fails,Warnings,Top checks',
-        `views.test,/,0,20,18,1,5,8,5,4,5,7,"${TITLE} (5), ${H1} (4), ${CANONICAL} (1), ${DEPTH} (1), ${ADVICE} (1)"`,
+        `views.test,/,0,22,18,1,5,8,5,4,5,7,"${TITLE} (5), ${H1} (4), ${CANONICAL} (1), ${DEPTH} (1), ${ADVICE} (1)"`,
         `views.test,/shop,1,7,7,2,2,4,2,3,2,3,"${H1} (3), ${TITLE} (2)"`,
         `views.test,/shop/shoes,2,3,3,3,0,2,2,1,2,1,"${TITLE} (2), ${H1} (1)"`,
         `views.test,/shop/hats,2,2,2,2,0,1,0,1,0,1,${H1} (1)`,
+        `views.test,/news,1,6,4,6,0,3,3,0,3,0,${TITLE} (3)`,
         'views.test,/clean,1,5,5,5,0,0,0,0,0,0,',
-        `views.test,/news,1,4,4,4,0,3,3,0,3,0,${TITLE} (3)`,
         'views.test,/down,1,2,0,2,0,0,0,0,0,0,',
         `views.test,/caf%C3%A9,1,1,1,1,0,1,0,1,0,4,"${H1} (1), ${CANONICAL} (1), ${DEPTH} (1), ${ADVICE} (1)"`,
-        `help.views.test,/,0,2,2,2,0,2,1,2,1,4,"${ADVICE} (2), ${H1} (2), ${DEPTH} (1)"`,
+        `help.views.test,/,0,2,2,2,0,2,1,2,2,3,"${ADVICE} (2), ${H1} (2), ${DEPTH} (1)"`,
       ]);
     }
   });
@@ -361,7 +363,7 @@ describe('issues by folder', () => {
     expect((await targets(`?check=${H1}`)).map(([to]) => to)).toEqual([`f=folder=views.test/shop&f=issue=${H1}`, 'f=folder=views.test/clean', `f=folder=views.test/caf%C3%A9&f=issue=${H1}`]);
     expect((await targets('?category=core')).map(([to]) => to)).toEqual([`f=folder=views.test/shop&f=issue=${H1},${TITLE},${CANONICAL}`, 'f=folder=views.test/clean', `f=folder=views.test/caf%C3%A9&f=issue=${H1},${TITLE},${CANONICAL}`]);
     await click(link('/shop')!);
-    await until(() => screen().includes('4 pages of 22'));
+    await until(() => screen().includes('4 pages of 24'));
     // What was opened is open again after Back
     await back();
     await until(() => names().includes('/shop'));
@@ -694,6 +696,9 @@ describe('groups of duplicates', () => {
     await show();
     expect([text('#screen h1'), groups()]).toEqual(['Duplicate pages', ALL]);
     expect(screen()).toContain('9 groups, open ones first');
+    const states = [...document.querySelectorAll<HTMLElement>('#groups > tbody > tr > td:nth-child(4)')].map((cell) => [cell.querySelector('.status')!.textContent, cell.title]);
+    const [open, settled, quiet, unknown] = [['Open', 'Two or more of its pages can be indexed'], ['Settled by a canonical', 'Every page names the same canonical'], ['Not competing', 'At most one of its pages can be indexed'], ['Not known', 'The audit did not store what would tell']];
+    expect(states).toEqual([open, open, open, open, open, open, unknown, settled, quiet]);
     expect(counts(KIND)).toEqual(['Every kind9', 'Same content2', 'Similar content2', 'Same title2', 'Same meta description1', 'Same H12']);
     expect(counts(STATE)).toEqual(['All9', 'Open6', 'Settled by a canonical1', 'Not competing1', 'Not known1']);
     expect([chosen(KIND), chosen(STATE)]).toEqual([['Every kind9'], ['All9']]);

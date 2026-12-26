@@ -6,6 +6,7 @@ export { runReport, type ReportOptions } from './report.js';
 export { runCompare, type CompareOptions } from './compare.js';
 export { runDiff, type DiffOptions } from './diff.js';
 export { runPages, type PagesOptions } from './pages.js';
+export { runLinks, type LinksOptions } from './links.js';
 export { runConfig, type ConfigOptions } from './config.js';
 export {
   runDbMigrate,

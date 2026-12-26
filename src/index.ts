@@ -107,6 +107,11 @@ export type { AuditPagesDto, PageDetailDto, PageHistoryRow, PageNumber, PagesOve
 export { PAGE_FIELDS, PAGE_VIEWS, PageQueryError } from './storage/audits-db/page-explorer-model.js';
 export type { PageField, PageQuery, PageRow, PageRows, PageView } from './storage/audits-db/page-explorer-model.js';
 export type { PageLimit } from './page-limits.js';
+// Which pages link to a page, what a page links to, and the pages that carry a broken link
+export { listAuditLinks, listBrokenLinks, linksCsv } from './dashboard/links.js';
+export type { AuditLinksDto, BrokenLinksDto } from './dashboard/links.js';
+export { LINK_CHECKS, LINK_TYPES } from './storage/audits-db/links-model.js';
+export type { LinkCheck, LinkCounts, LinkQuery, LinkRow, LinkTargetQuery, LinkTargetRow, LinkType } from './storage/audits-db/links-model.js';
 export type {
   AuditDetail,
   AuditMetaDto,

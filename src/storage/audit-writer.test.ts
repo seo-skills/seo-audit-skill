@@ -17,6 +17,8 @@ import { RenderTimeLimitError } from '../render/time-limit.js';
 import type { PlaywrightFetchResult } from '../crawler/playwright-fetcher.js';
 import { Auditor } from '../auditor.js';
 import { getAuditDetail, listAudits } from '../dashboard/queries.js';
+import { listAuditLinks, listBrokenLinks } from '../dashboard/links.js';
+import { getLinksState } from './audits-db/links.js';
 import { bundleCli } from '../test-bundle.js';
 import { AuditsDatabase } from './audits-db/index.js';
 import { tempDatabase } from './audits-db/test-fixtures.js';
@@ -80,7 +82,8 @@ function readable(db: AuditsDatabase, auditId: string) {
     findings: db.getPageFindings(id),
     metrics: { ...db.getPageMetrics(id), response_ms: 0 },
   }));
-  return { row, rest, ruleMetadata, pages };
+  const links = pages.flatMap(({ page }) => listAuditLinks(db, auditId, page.url, { direction: 'out', self: true, limit: -1 })!.rows);
+  return { row, rest, ruleMetadata, pages, links, state: getLinksState(db.getDb(), audit.id) };
 }
 
 describe('storing a crawl while it runs', () => {
@@ -92,6 +95,7 @@ describe('storing a crawl while it runs', () => {
     const auditor = new Auditor({
       ...options,
       recorder: writer,
+      keepLinks: true,
       // Pages reach the disk as they are scored, not when the run ends
       onPageComplete: () => {
         writer.flush();
@@ -102,10 +106,11 @@ describe('storing a crawl while it runs', () => {
     expect(onDisk[0]).toBeGreaterThan(0);
     expect(onDisk.at(-1)).toBe(PAGES);
     const written = writer.complete(result);
-    const whole = saveAuditToDatabase(result, { db, pages: auditor.getPageRecords() });
+    const whole = saveAuditToDatabase(result, { db, pages: auditor.getPageRecords(), links: auditor.getPageLinks() });
 
     expect(db.getAudit(written.auditId)!.status).toBe('completed');
     expect(readable(db, written.auditId)).toEqual(readable(db, whole.auditId));
+    expect(readable(db, written.auditId)).toMatchObject({ state: 'complete', links: { length: PAGES * PAGES } });
     // and the stored audit says what the run said
     const stored = getAuditDetail(db, written.auditId)!.result;
     expect(stored.overallScore).toBe(result.overallScore);
@@ -189,6 +194,11 @@ describe('storing a crawl while it runs', () => {
     expect(listAudits(db)).toEqual([]);
     expect(listAudits(db, { status: 'all' })).toHaveLength(1);
     expect(db.getLatestAudit('127.0.0.1')).toBeNull();
+    // Its links are there, and the list says they are not all of them
+    const links = listAuditLinks(db, writer.auditId, `${base}p/1`)!;
+    expect(links).toMatchObject({ stored: true, complete: false, notice: expect.stringContaining('was interrupted') });
+    expect(links.total).toBe(recorded - 1);
+    expect(links.rows[0]).toMatchObject({ target: { check: 'ok', status: 200, page: `${base}p/1` } });
   }, 60_000);
 
   it('leaves nothing of a run that scored no page', () => {
@@ -225,6 +235,7 @@ describe('storing a crawl while it runs', () => {
     expect(db.getAuditCount()).toBe(1);
     expect(db.getAudit(saved.auditId)).toMatchObject({ status: 'completed', pagesAudited: 12 });
     expect(db.listPages(saved.id).total).toBe(12);
+    expect(listBrokenLinks(db, saved.auditId)).toMatchObject({ stored: false, notice: expect.stringContaining('could not be written') });
   }, 60_000);
 });
 
@@ -324,9 +335,10 @@ describe('a crawl continued after it was cut short', () => {
     const straight = AuditWriter.begin(base, { db });
     straight.complete(await new Auditor({ ...options, recorder: straight }).auditWithCrawl(base, 16, 1));
     const facts = (auditId: string) => {
-      const { row, rest, pages } = readable(db, auditId);
+      const { row, rest, pages, links, state } = readable(db, auditId);
+      expect(links.length).toBe(16 * PAGES);
       // Everything but how long the site took, and the random URL of the soft-404 probe
-      const all = JSON.stringify({ row, rest, pages })
+      const all = JSON.stringify({ row, rest, pages, links, state })
         .replace(/nonexistent-page-\w+/g, 'nonexistent-page')
         .replace(/"response(?:TimeMs|Time|Ms)":\d+/g, '"response":0')
         .replace(/(response time is|first byte was) \d+ms/g, '$1');

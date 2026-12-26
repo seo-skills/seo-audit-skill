@@ -116,7 +116,7 @@ export async function runPages(target: string | undefined, options: PagesOptions
 }
 
 /** Page content is untrusted: a control character in it must not reach the terminal */
-const printable = (text: string) => text.replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ');
+export const printable = (text: string) => text.replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ');
 const WIDEST = 60;
 
 function shown(value: PageValue | undefined, field: PageField): string {

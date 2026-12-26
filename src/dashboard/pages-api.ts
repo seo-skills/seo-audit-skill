@@ -20,7 +20,7 @@ const queryOf = (query: URLSearchParams): PageQuery => ({
 });
 
 /** A query that cannot be run is the caller's to correct, with the reason */
-function checked<T>(read: () => T): T {
+export function checked<T>(read: () => T): T {
   try {
     return read();
   } catch (error) {

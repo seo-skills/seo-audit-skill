@@ -51,8 +51,8 @@ export function urlHost(url: string): string | null {
   }
 }
 
-/** The functions the queries below use that SQLite does not have */
-function extend(db: Database.Database): void {
+/** The functions these queries use that SQLite does not have */
+export function extend(db: Database.Database): void {
   if (extended.has(db)) return;
   // SQLite's own LIKE ignores the case of ASCII letters only
   db.function('fold_text', { deterministic: true }, (value) => (value === null ? null : foldText(String(value))));

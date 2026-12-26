@@ -243,6 +243,9 @@ describe('the source viewer', () => {
     await press('n');
     expect(now()).toContain('Paragraph 5 is');
     field.blur();
+    await press('/');
+    expect(document.activeElement).toBe(field);
+    field.blur();
     await press('n');
     await until(() => now().includes('Paragraph 600 is'));
   });
@@ -278,6 +281,32 @@ describe('Back', () => {
     // Something else on the screen came: the document is as high as it was
     $('#screen')!.append(document.createElement('div'));
     await until(() => window.scrollY === 3000);
+  });
+
+  it('holds the place while what is read apart comes in above it, and lets go of a scroll that is not its own', async () => {
+    await open(list());
+    await until(() => row(`${SITE}p050`));
+    window.scrollTo({ top: 1700 });
+    await click(control('Report')!);
+    await until(() => $('#fix-queue'));
+    await back();
+    await until(() => window.scrollY === 1700);
+    /** 157px come in above the place, late. As Chrome does it: what is on the screen stays there, unless the page asked for no anchor. */
+    const grow = async () => {
+      if (document.documentElement.style.overflowAnchor !== 'none') window.scrollTo({ top: window.scrollY + 157 });
+      page.height += 157;
+      $('#screen')!.append(document.createElement('div'));
+      await settle();
+    };
+    await grow();
+    await grow();
+    expect(window.scrollY).toBe(1700);
+    // The browser's own find moves the page without a key, a wheel or a press that is seen here
+    window.scrollTo({ top: 400 });
+    await grow();
+    expect(document.documentElement.style.overflowAnchor).toBe('');
+    // Back in the browser's hands, which keeps what is on the screen
+    expect(window.scrollY).toBe(557);
   });
 
   it('finds the fix that was open, and the category opened by hand', async () => {
@@ -338,6 +367,10 @@ describe('an audit without a page', () => {
     await open(`/compare/${empty}/${second}`);
     await until(() => text('#screen')?.includes('ended before its first page'));
     expect($('[aria-label="no score"]')).not.toBeNull();
+    const picker = await until(() => $('button[aria-label^="Before"], button[aria-label^="After"]'));
+    await click(picker);
+    const choice = await until(() => [...document.querySelectorAll('[role=menuitemradio]')].find((one) => one.textContent!.includes('Dec 3')));
+    expect(choice.querySelector('.figure')!.textContent).toBe('0 pages · interrupted');
     // Every check would be "changed" against nothing
     expect(text('#screen')).not.toMatch(/▼ ?\d|not crawled|Checks that changed|Pages that changed/);
     expect(document.querySelector('#screen table')).toBeNull();

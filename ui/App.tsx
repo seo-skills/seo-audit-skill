@@ -17,9 +17,6 @@ import { AuditDetailPage } from './pages/AuditDetailPage.js';
 import { ComparePage } from './pages/ComparePage.js';
 import { PagesPage } from './pages/PagesPage.js';
 
-import { PageDetailPage } from './pages/PageDetailPage.js';
-import { PageDiffPage } from './pages/PageDiffPage.js';
-import { StoredHtmlPage } from './pages/StoredHtmlPage.js';
 import { FoldersPage } from './pages/FoldersPage.js';
 import { DuplicatesPage } from './pages/DuplicatesPage.js';
 import { IssueHistoryPage } from './pages/IssueHistoryPage.js';
@@ -59,9 +56,6 @@ export function App() {
           <Route path="/audits/:id/folders" element={<FoldersPage />} />
           <Route path="/audits/:id/duplicates" element={<DuplicatesPage />} />
           <Route path="/audits/:id/history" element={<IssueHistoryPage />} />
-          <Route path="/audits/:id/page" element={<PageDetailPage />} />
-          <Route path="/audits/:id/page/html" element={<StoredHtmlPage />} />
-          <Route path="/audits/:id/page/diff" element={<PageDiffPage />} />
           <Route path="/compare/:id" element={<ComparePage />} />
           <Route path="/compare/:id/:against" element={<ComparePage />} />
           <Route path="/compare/:id/:against/page" element={<MovedPage from="compared" />} />

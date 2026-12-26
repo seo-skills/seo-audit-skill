@@ -13,6 +13,7 @@ import type { AuditPair } from './Changes.js';
 import { changeCount } from './Changes.js';
 import { groupIssues } from './Issues.js';
 import type { Panel } from './usePanel.js';
+import { PageDuplicates } from '../site-views/PageDuplicates.js';
 import { Block, Muted, SectionLink, Sentence, TableBox, named } from './parts.js';
 
 /** Fixes and changes named here; the sections have them all */
@@ -76,7 +77,11 @@ export function Overview({
           </TableBox>
         )}
       </Block>
-      {/* SLOT: the duplicate groups this page is in (SEO-67, U8) go here, as one <Block> given `auditId` and `detail.url` */}
+      {page && page.state === 'audited' && (
+        <Block title="Duplicates of this page">
+          <PageDuplicates auditId={detail.audit.auditId} url={detail.url} />
+        </Block>
+      )}
       {page && <Facts detail={detail} panel={panel} linksStored={linksStored} />}
     </>
   );

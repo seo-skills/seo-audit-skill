@@ -84,10 +84,8 @@ export function RuleCard({ rule, metadata, showPage = false, withHost = false, p
     setOpen(true);
     card.current?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
   }, [wanted]);
-
-export function RuleCard({ rule, metadata, showPage = false, withHost = false, pagesHref, pageHref, collapsed = false }: RuleCardProps) {
-  const [open, setOpen] = useState(!collapsed);
   const trends = useIssueTrends();
+
   const [showDetails, setShowDetails] = useEntryState(`details ${rule.ruleId}`, false);
   // A fix only makes sense for a finding; a check that took no reading gets
   // its reason and the one thing to do about it instead

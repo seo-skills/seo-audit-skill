@@ -4,6 +4,7 @@
  * shared, reloaded and come back to.
  */
 
+import { AuditNav } from '../components/site-views/AuditNav.js';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { getReads } from '../lib/api-client.js';
@@ -52,11 +53,16 @@ function PagesScreen({ auditId, overview }: { auditId: string; overview: PagesOv
   const { audit, stored, notice, total } = overview;
   return (
     <div className="px-4 md:px-6 py-4">
-      <nav className="text-[13px] text-[var(--color-text-muted)]" aria-label="Up">
-        <Link to={`/audits/${auditId}`} className="hover:text-[var(--color-text)]">
-          ← the audit
-        </Link>
-      </nav>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <nav className="text-[13px] text-[var(--color-text-muted)]" aria-label="Up">
+          <Link to={`/audits/${auditId}`} className="hover:text-[var(--color-text)]">
+            ← the audit
+          </Link>
+        </nav>
+        <div className="ml-auto">
+          <AuditNav auditId={auditId} current="pages" />
+        </div>
+      </div>
       <h1 className="mt-4 text-xl leading-7 font-semibold">Pages of {audit.domain}</h1>
       <p className="mt-1 figure text-xs text-[var(--color-text-muted)]">
         {formatDate(audit.startedAt)}

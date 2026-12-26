@@ -602,6 +602,7 @@ The server sends no CORS headers.
 - Any path outside `/api` is a file from `dist/web`.
 - A path with no file extension that matches no file returns `index.html`. The
   UI's own paths are `/`, `/run`, `/audits/<auditId>`, `/audits/<auditId>/pages`,
+  `/audits/<auditId>/folders`, `/audits/<auditId>/duplicates`, `/audits/<auditId>/history`,
   `/compare/<auditId>` and `/compare/<auditId>/<baselineAuditId>`. On the page
   list and on a comparison, `page=<url>` opens the page panel, with `section`,
   `against` (an audit id, or `none`) and `source` (`text`, `html` or `rendered`).
@@ -609,11 +610,6 @@ The server sends no CORS headers.
   `/page/html`, `/page/diff`) and `/compare/<auditId>/<baselineAuditId>/page?url=<page>`,
   lead to it.
 
-  `/audits/<auditId>/folders`, `/audits/<auditId>/duplicates`,
-  `/audits/<auditId>/history`, `/audits/<auditId>/page?url=<page>` (and `/page/html`, `/page/diff`),
-  `/compare/<auditId>`,
-  `/compare/<auditId>/<baselineAuditId>` and
-  `/compare/<auditId>/<baselineAuditId>/page?url=<page>`.
 - A missing file with an extension, a `..` segment, an encoded separator (`%2e`,
   `%2f`, `%5c`) or a NUL byte returns `404`.
 - Without web assets, every static path returns `503` (plain text).

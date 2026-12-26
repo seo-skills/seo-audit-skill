@@ -17,6 +17,7 @@
 
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react';
 import type { AuditRunArgs, Capabilities } from '../../electron/shared/ipc-types.js';
+import { getHost } from '../lib/api-client.js';
 import { CATEGORY_NAMES } from '../lib/fixes.js';
 
 interface AuditRunnerProps {
@@ -104,6 +105,16 @@ const clampInt = (value: number, min: number, max: number) =>
 /** The crawl may leave the start host */
 const coversHosts = (o: RunFormOptions): boolean => o.includeSubdomains || o.hosts.length > 0;
 
+/** Seconds as minutes, for reading and for typing: 90 is 1.5 */
+const minutes = (seconds: number): number => Math.round((seconds / 60) * 100) / 100;
+
+/** "up to 100, 2 at once": what will happen, so a single host shows the 2 it gets and not the number asked for */
+export function pagesPlan(o: Pick<RunFormOptions, 'maxPages' | 'concurrency' | 'includeSubdomains' | 'hosts'>): string {
+  const several = o.includeSubdomains || o.hosts.length > 0;
+  const upTo = `up to ${o.maxPages.toLocaleString()}`;
+  return several ? `${upTo}, ${o.concurrency} at once, 2 on one host` : `${upTo}, ${Math.min(o.concurrency, 2)} at once`;
+}
+
 /** The same run as a `seomator audit` command, one entry per word or flag */
 function cliCommand(url: string, o: RunFormOptions, total: number): string[] {
   const parts = ['seomator audit', url || 'https://example.com'];
@@ -147,7 +158,6 @@ export function AuditRunner({
     ...loadOptions(),
     ...initialOptions,
   }));
-  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     if (initialUrl) setUrl(initialUrl);
@@ -232,16 +242,6 @@ export function AuditRunner({
   };
 
   const commandParts = cliCommand(normalizedUrl, canPhone ? options : { ...options, phoneLayout: false }, allCategories.length);
-  const command = commandParts.join(' ');
-  const copyCommand = async () => {
-    try {
-      await navigator.clipboard.writeText(command);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1500);
-    } catch {
-      setCopied(false);
-    }
-  };
 
   return (
     <form onSubmit={handleSubmit} className="grid lg:grid-cols-[8fr_4fr]">
@@ -251,13 +251,14 @@ export function AuditRunner({
         <div className="flex gap-3">
           <input
             type="text"
+            id="audit-url"
             value={url}
             onChange={(event) => setUrl(event.target.value)}
             placeholder="example.com"
             disabled={isRunning}
             required
             aria-label="URL to audit"
-            className="flex-1 min-w-0 h-10 px-3 rounded-[4px] border border-[var(--color-border-strong)] bg-[var(--color-bg-elevated)] font-mono text-sm focus:outline-none focus:border-[var(--color-text)] focus:shadow-[0_0_0_3px_color-mix(in_srgb,var(--color-text)_12%,transparent)] disabled:opacity-50 transition-colors placeholder:text-[var(--color-text-muted)]"
+            className="flex-1 min-w-0 h-10 px-3 rounded-[4px] border border-[var(--color-border-control)] bg-[var(--color-bg-elevated)] font-mono text-sm focus:outline-none focus:border-[var(--color-text)] focus:shadow-[0_0_0_3px_color-mix(in_srgb,var(--color-text)_12%,transparent)] disabled:opacity-50 transition-colors placeholder:text-[var(--color-text-muted)]"
             style={{ color: 'var(--color-text)' }}
           />
           {isRunning ? (
@@ -344,7 +345,7 @@ export function AuditRunner({
                 />
                 <NumberField
                   label="Pages at once"
-                  hint="At most 2 per host, as in the CLI"
+                  hint={coversHosts(options) ? 'Across all hosts; one host gets at most 2' : 'One host gets at most 2; more is for several hosts'}
                   value={options.concurrency}
                   min={1}
                   max={20}
@@ -352,11 +353,12 @@ export function AuditRunner({
                   onChange={(value) => set('concurrency', value)}
                 />
                 <NumberField
-                  label="Time limit, seconds"
+                  label="Time limit, minutes"
                   value={options.maxDuration}
                   min={10}
                   max={3600}
-                  placeholder="1 hour"
+                  scale={60}
+                  placeholder="60"
                   hint="Empty: the hour every run gets"
                   disabled={isRunning}
                   onChange={(value) => set('maxDuration', value)}
@@ -377,7 +379,7 @@ export function AuditRunner({
                 onChange={(value) => set('checkSitemapUrls', value)}
               />
               <Option
-                label="Audit pages only the sitemap lists"
+                label="Also audit sitemap pages no link leads to"
                 hint="Uses page slots the linked pages leave. Off: their status is checked and nothing else."
                 checked={options.checkSitemapUrls && options.crawlSitemapUrls}
                 disabled={isRunning || !options.checkSitemapUrls}
@@ -491,7 +493,7 @@ export function AuditRunner({
         <div className="lg:sticky lg:top-[calc(var(--header-height)+24px)]">
           <div className="label">This run</div>
           <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-[13px]">
-            <Row term="Pages" value={options.crawl ? `up to ${options.maxPages.toLocaleString()}, ${options.concurrency} at once across hosts, 2 per host` : '1'} />
+            <Row term="Pages" value={options.crawl ? pagesPlan(options) : '1'} />
             <Row term="Browser render" value={options.measureCwv && canRender ? 'On' : 'Off'} />
             {options.measureCwv && canRender && (
               <Row
@@ -504,7 +506,7 @@ export function AuditRunner({
               />
             )}
             <Row term="Categories" value={`${chosen.length} of ${allCategories.length}`} />
-            {options.crawl && <Row term="Time limit" value={options.maxDuration > 0 ? `${options.maxDuration} s` : '1 hour'} />}
+            {options.crawl && <Row term="Time limit" value={options.maxDuration > 0 ? `${minutes(options.maxDuration)} min` : '1 hour'} />}
             {options.crawl && coversHosts(options) && <Row term="Hosts" value={options.includeSubdomains ? 'every subdomain' : `${options.hosts.length + 1}`} />}
             {options.crawl && !options.checkSitemapUrls && <Row term="Sitemap URLs" value="not checked" />}
             {options.crawl && options.checkSitemapUrls && !options.crawlSitemapUrls && <Row term="Sitemap pages" value="checked only" />}
@@ -515,25 +517,53 @@ export function AuditRunner({
             <Row term="History" value={options.save && canSave ? 'saved' : 'not saved'} />
           </dl>
 
-          <div className="mt-6">
-            <div className="label mb-2">Same run from the terminal</div>
-            {/* Each flag stays whole when the line wraps: "-m 10" never splits */}
-            <pre className="figure text-xs leading-5 whitespace-normal p-3 border border-[var(--color-border)] bg-[var(--color-bg-elevated)]">
-              {commandParts.map((part, i) => (
-                // A long value (the category list) wraps at its commas instead
-                // of being cut off: what is shown is what gets copied
-                <span key={i} className={`mr-[0.6em] ${part.length > 40 ? '[overflow-wrap:anywhere]' : 'inline-block whitespace-nowrap'}`}>
-                  {part.length > 40 ? part.replace(/,/g, ',\u200b') : part}{' '}
-                </span>
-              ))}
-            </pre>
-            <button type="button" className="btn btn-ghost mt-2 -ml-3" onClick={() => void copyCommand()} aria-live="polite">
-              <span key={String(copied)} className="copy-swap">{copied ? 'Copied' : 'Copy command'}</span>
-            </button>
-          </div>
+          {/* The desktop app does not come with the CLI, so there the command waits behind a line that says so */}
+          {getHost() === 'web' ? (
+            <div className="mt-6">
+              <div className="label mb-2">Same run from the terminal</div>
+              <Command parts={commandParts} />
+            </div>
+          ) : (
+            <details className="mt-6 text-[13px]">
+              <summary className="cursor-pointer w-fit underline underline-offset-[3px] text-[var(--color-text-muted)]">For the command line tool, installed separately</summary>
+              <div className="mt-3">
+                <Command parts={commandParts} />
+              </div>
+            </details>
+          )}
         </div>
       </aside>
     </form>
+  );
+}
+
+function Command({ parts }: { parts: string[] }) {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(parts.join(' '));
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1500);
+    } catch {
+      setCopied(false);
+    }
+  };
+  return (
+    <>
+      {/* Each flag stays whole when the line wraps: "-m 10" never splits */}
+      <pre className="figure text-xs leading-5 whitespace-normal p-3 border border-[var(--color-border)] bg-[var(--color-bg-elevated)]">
+        {parts.map((part, i) => (
+          // A long value (the category list) wraps at its commas instead
+          // of being cut off: what is shown is what gets copied
+          <span key={i} className={`mr-[0.6em] ${part.length > 40 ? '[overflow-wrap:anywhere]' : 'inline-block whitespace-nowrap'}`}>
+            {part.length > 40 ? part.replace(/,/g, ',\u200b') : part}{' '}
+          </span>
+        ))}
+      </pre>
+      <button type="button" className="btn btn-ghost mt-2 -ml-3" onClick={() => void copy()} aria-live="polite">
+        <span key={String(copied)} className="copy-swap">{copied ? 'Copied' : 'Copy command'}</span>
+      </button>
+    </>
   );
 }
 
@@ -603,7 +633,7 @@ function Box({ checked }: { checked: boolean }) {
       style={{
         width: 16,
         height: 16,
-        borderColor: checked ? 'var(--color-accent)' : 'var(--color-border-strong)',
+        borderColor: checked ? 'var(--color-accent)' : 'var(--color-border-control)',
         backgroundColor: checked ? 'var(--color-accent)' : 'var(--color-bg-elevated)',
         color: 'var(--color-on-accent)',
       }}
@@ -678,6 +708,7 @@ function NumberField({
   value,
   min,
   max,
+  scale = 1,
   placeholder,
   hint,
   disabled,
@@ -687,14 +718,21 @@ function NumberField({
   value: number;
   min: number;
   max: number;
+  /** How many of `value` make one of what is typed: 60 for minutes of a value in seconds */
+  scale?: number;
   placeholder?: string;
   hint?: string;
   disabled?: boolean;
   onChange: (value: number) => void;
 }) {
-  const shown = (n: number) => (n === 0 && placeholder ? '' : String(n));
+  const shown = (n: number) => (n === 0 && placeholder ? '' : String(Math.round((n / scale) * 100) / 100));
+  const typed = (raw: string) => Math.round(Number(raw) * scale);
   const [text, setText] = useState(shown(value));
-  useEffect(() => setText(value === 0 && placeholder ? '' : String(value)), [value, placeholder]);
+  // Not while it says the same already: "1." is on its way to "1.5"
+  useEffect(() => {
+    setText((old) => (old !== '' && typed(old) === value ? old : shown(value)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value, placeholder, scale]);
 
   const commit = () => {
     if (text.trim() === '') {
@@ -703,7 +741,7 @@ function NumberField({
       setText(shown(empty));
       return;
     }
-    const next = clampInt(Number(text), min, max);
+    const next = clampInt(typed(text), min, max);
     onChange(next);
     setText(shown(next));
   };
@@ -713,20 +751,21 @@ function NumberField({
       <span className="label block mb-1">{label}</span>
       <input
         type="number"
-        inputMode="numeric"
-        min={min}
-        max={max}
+        inputMode={scale === 1 ? 'numeric' : 'decimal'}
+        min={Math.ceil((min / scale) * 100) / 100}
+        max={max / scale}
+        step={scale === 1 ? 1 : 'any'}
         value={text}
         placeholder={placeholder}
         disabled={disabled}
         onChange={(event) => {
           const raw = event.target.value;
           setText(raw);
-          const n = Number(raw);
+          const n = scale === 1 ? Number(raw) : typed(raw);
           if (raw !== '' && Number.isInteger(n) && n >= min && n <= max) onChange(n);
         }}
         onBlur={commit}
-        className="w-full h-8 px-2 rounded-[4px] border border-[var(--color-border-strong)] bg-[var(--color-bg-elevated)] font-mono text-[13px] focus:outline-none focus:border-[var(--color-text)] focus:shadow-[0_0_0_3px_color-mix(in_srgb,var(--color-text)_12%,transparent)] disabled:cursor-not-allowed"
+        className="w-full h-8 px-2 rounded-[4px] border border-[var(--color-border-control)] bg-[var(--color-bg-elevated)] font-mono text-[13px] focus:outline-none focus:border-[var(--color-text)] focus:shadow-[0_0_0_3px_color-mix(in_srgb,var(--color-text)_12%,transparent)] disabled:cursor-not-allowed"
         style={{ color: 'var(--color-text)' }}
       />
       {hint && <span className="block mt-1 text-[11px] text-[var(--color-text-muted)]">{hint}</span>}
@@ -760,7 +799,7 @@ function HostsField({
           setText(event.target.value);
           onChange(event.target.value.split(/[\s,]+/).filter(Boolean));
         }}
-        className="w-full h-8 px-2 rounded-[4px] border border-[var(--color-border-strong)] bg-[var(--color-bg-elevated)] font-mono text-[13px] focus:outline-none focus:border-[var(--color-text)] focus:shadow-[0_0_0_3px_color-mix(in_srgb,var(--color-text)_12%,transparent)] disabled:cursor-not-allowed"
+        className="w-full h-8 px-2 rounded-[4px] border border-[var(--color-border-control)] bg-[var(--color-bg-elevated)] font-mono text-[13px] focus:outline-none focus:border-[var(--color-text)] focus:shadow-[0_0_0_3px_color-mix(in_srgb,var(--color-text)_12%,transparent)] disabled:cursor-not-allowed"
         style={{ color: 'var(--color-text)' }}
       />
     </label>

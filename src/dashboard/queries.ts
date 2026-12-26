@@ -89,15 +89,27 @@ function withPagesSoFar<T extends { id: number; status: AuditStatus; pagesAudite
   return { ...audit, pagesAudited: pages };
 }
 
+/**
+ * How an audit ended without auditing a page, as the start of a sentence;
+ * null for one that has pages, and for one that is still running. Whatever
+ * such an audit has nothing of, this is why: not its version, nor its options.
+ */
+export function endedWithoutPages(audit: Pick<HydratedAudit, 'status' | 'pagesAudited'>): string | null {
+  if (audit.status === 'running' || audit.pagesAudited > 0) return null;
+  if (audit.status === 'interrupted') return 'This audit was interrupted before any page was audited';
+  return audit.status === 'failed' ? 'This audit failed before any page was audited' : 'No page was audited';
+}
+
 /** What to say about an audit that did not finish; null for one that did */
 function unfinishedNotice(audit: HydratedAudit): string | null {
+  const without = endedWithoutPages(audit);
+  if (without) return `${without}, so ${audit.status === 'completed' ? 'this audit' : 'it'} has no score.`;
   const pages = `${audit.pagesAudited} ${audit.pagesAudited === 1 ? 'page' : 'pages'}`;
   if (audit.status === 'interrupted') {
-    if (audit.pagesAudited === 0) return 'This audit was interrupted before any page was audited, so it has no score.';
     return `This audit was interrupted after ${pages}. Its scores cover those pages, without the checks that need the whole site.`;
   }
   if (audit.status === 'running') return 'This audit is still running: it has no scores yet, and its counts are still growing.';
-  return audit.pagesAudited === 0 ? 'No page was audited, so this audit has no score.' : null;
+  return null;
 }
 
 /** How an interrupted crawl can go on, when the pages it fetched are still here */

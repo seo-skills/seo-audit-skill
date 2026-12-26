@@ -17,6 +17,7 @@ import { scoringVersionOf } from '../storage/audits-db/scoring-model.js';
 import { DUPLICATE_STATES, type DuplicateQuery, type FolderQuery, type FolderRow, type RuleHistoryQuery, type RuleHistoryRow } from '../storage/audits-db/site-views-model.js';
 import { comparabilityOf, type Comparability } from './comparison.js';
 import { inlinksNotice } from './pages.js';
+import { endedWithoutPages } from './queries.js';
 
 /** What to know about an audit that did not finish; null for one that did */
 function unfinished(audit: HydratedAudit, what: string): string | null {
@@ -44,6 +45,8 @@ export function listAuditFolders(db: AuditsDatabase, auditId: string, query: Fol
   const audit = db.getAudit(auditId);
   if (!audit) return null;
   const answer = folderTree(db.getDb(), audit.id, query);
+  const without = endedWithoutPages(audit);
+  if (without) return { auditId, notice: `${without}, so there are no folders to list.`, ...answer };
   return {
     auditId,
     notice: sentences(
@@ -192,6 +195,9 @@ export function listDuplicateGroups(db: AuditsDatabase, auditId: string, query: 
   if (!audit) return null;
   const answer = duplicateGroups(db.getDb(), audit.id, query);
   const stored = answer.kinds.some((kind) => kind.unavailable === null);
+  // Each kind's `unavailable` says the rest
+  const without = endedWithoutPages(audit);
+  if (without) return { auditId, stored, notice: `${without}.`, ...answer };
   return {
     auditId,
     stored,

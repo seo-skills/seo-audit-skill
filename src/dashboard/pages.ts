@@ -18,7 +18,7 @@ import { judgeAgainstRobots } from '../crawler/robots.js';
 import { listPageVersions, missingHtml, spellings } from '../diff/stored.js';
 import { CSV_BOM, csvRecord, type CsvDelimiter, type CsvDelimiterName } from '../csv.js';
 import type { HtmlRemovalReason } from '../storage/html-store.js';
-import { buildRuleMetadata, summaryOf } from './queries.js';
+import { buildRuleMetadata, endedWithoutPages, summaryOf } from './queries.js';
 import type { AuditSummaryDto, RuleMetadata } from './contract.js';
 
 /** What to know about an older audit's `inlinks`; null when they mean what they do now */
@@ -30,6 +30,8 @@ export const inlinksNotice = (db: AuditsDatabase, audit: HydratedAudit): string 
 /** Why an audit has no pages to list, or what to know about those it has; null when there is nothing to say */
 function pagesNotice(db: AuditsDatabase, audit: HydratedAudit, stored: boolean): string | null {
   if (!stored) {
+    const without = endedWithoutPages(audit);
+    if (without) return `${without}, so there are no pages to list.`;
     return audit.status === 'running'
       ? 'This audit has only just started and has stored no page yet.'
       : `This audit has no list of pages${audit.engineVersion ? `: it was stored by SEOmator ${audit.engineVersion}, which kept only the results of its checks` : ', only the results of its checks'}. Audit the site again to get one.`;

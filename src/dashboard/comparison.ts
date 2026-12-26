@@ -16,7 +16,7 @@ import { compareRunProfiles, hasMaterialDifference } from '../storage/audits-db/
 import { scoringModelDiffers, scoringVersionOf } from '../storage/audits-db/scoring-model.js';
 import { getSiteChanges } from '../storage/audits-db/site-diff.js';
 import { hasRuleCounts } from '../storage/audits-db/page-store.js';
-import { summaryOf } from './queries.js';
+import { endedWithoutPages, summaryOf } from './queries.js';
 import type { ComparisonNotice, CrawlChanges, StoredComparison } from './contract.js';
 
 export interface ComparedPair {
@@ -66,6 +66,12 @@ function noticesOf(db: AuditsDatabase, current: HydratedAudit, previous: Hydrate
   }
   for (const [side, audit] of [['earlier', previous], ['later', current]] as const) {
     if (audit.status === 'completed') continue;
+    if (endedWithoutPages(audit)) {
+      const ended = audit.status === 'interrupted' ? 'was interrupted' : 'failed';
+      const meaning = side === 'earlier' ? 'Every page and issue looks new only because that crawl reached none.' : 'Every page is listed as not crawled this time, and nothing on them counts as resolved.';
+      add('partial', true, `The ${side} audit (${audit.auditId}) ${ended} before any page was audited, so there is nothing to compare with. ${meaning}`);
+      continue;
+    }
     const how = audit.status === 'running' ? 'is still running, with' : audit.status === 'interrupted' ? 'was interrupted after' : 'failed after';
     const meaning =
       side === 'earlier'
@@ -85,7 +91,13 @@ function noticesOf(db: AuditsDatabase, current: HydratedAudit, previous: Hydrate
       add('not-all-fetched', false, `The ${side} crawl was cut short and left ${notFetched.toLocaleString('en-US')} known ${notFetched === 1 ? 'URL' : 'URLs'} unfetched. ${so}`);
     }
   }
-  const without = [previous, current].filter((audit) => !hasRuleCounts(db.getDb(), audit.id));
+  const bare = [previous, current].filter((audit) => !hasRuleCounts(db.getDb(), audit.id));
+  const empty = bare.filter((audit) => endedWithoutPages(audit));
+  if (empty.length > 0) {
+    const which = empty.length === 1 ? `The ${empty[0] === previous ? 'earlier' : 'later'} audit has` : 'Neither audit has';
+    add('no-page-data', false, `${which} no page data: no page was audited.`);
+  }
+  const without = bare.filter((audit) => !empty.includes(audit));
   if (without.length > 0) {
     const which = without.length === 2 ? 'Neither audit has' : `The ${without[0] === previous ? 'earlier' : 'later'} audit does not have`;
     const versions = [...new Set(without.map((audit) => audit.engineVersion).filter(Boolean))].join(' and ');
@@ -103,7 +115,7 @@ function noticesOf(db: AuditsDatabase, current: HydratedAudit, previous: Hydrate
  * whose failing page was not crawled this time has a better worst status and
  * nothing fixed.
  */
-function withPages(rules: RuleDiff, diff: CrawlDiff, unmeasured: Map<string, string>): RuleDiff {
+function withPages(rules: RuleDiff, diff: CrawlDiff, unmeasured: Map<string, string>, notRun: string): RuleDiff {
   const byRule = new Map(diff.issues().map((rule) => [rule.ruleId, rule]));
   const add = (change: RuleChange): RuleChange => {
     const pages = byRule.get(change.ruleId);
@@ -118,7 +130,7 @@ function withPages(rules: RuleDiff, diff: CrawlDiff, unmeasured: Map<string, str
     added: rules.added.map(add),
     removed: rules.removed.map((change) => ({
       ...add(change),
-      whyNotMeasured: unmeasured.get(change.ruleId) || 'The later audit did not run this check',
+      whyNotMeasured: unmeasured.get(change.ruleId) || notRun,
     })),
   };
 }
@@ -154,14 +166,16 @@ export function compareStored(db: AuditsDatabase, auditId: string, againstAuditI
   const summaries = db.getRuleSummaries(current.id);
   const unmeasured = new Map(summaries.filter((rule) => rule.notMeasured).map((rule) => [rule.ruleId, rule.message]));
 
+  // An audit without a page has no scores: what its row holds is a 0 nobody measured
+  const scored = current.pagesAudited > 0 && previous.pagesAudited > 0;
   return {
     current: summaryOf(current),
     previous: summaryOf(previous),
-    scoreDelta: current.pagesAudited > 0 && previous.pagesAudited > 0 ? comparison.scoreDelta : null,
-    categoryDeltas: comparison.categoryDeltas,
+    scoreDelta: scored ? comparison.scoreDelta : null,
+    categoryDeltas: scored ? comparison.categoryDeltas : [],
     engineChanged: comparison.engineChanged,
     ...comparabilityOf(db, current, previous),
-    rules: withPages(diffRuleSummaries(db.getRuleSummaries(previous.id), summaries), db.crawlDiff(current.id, previous.id), unmeasured),
+    rules: withPages(diffRuleSummaries(db.getRuleSummaries(previous.id), summaries), db.crawlDiff(current.id, previous.id), unmeasured, endedWithoutPages(current) ? 'No page was audited in the later audit' : 'The later audit did not run this check'),
   };
 }
 

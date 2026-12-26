@@ -90,6 +90,18 @@ describe('comparisons', () => {
     expect(db.getScoreTrend('order.test').map((p) => p.score)).toEqual([10, 20, 30]);
   });
 
+  it('leaves an audit of no page out of the trend: its 0 was not measured', () => {
+    const db = open();
+    const url = 'https://empty.test/';
+    saveAuditToDatabase(makeAuditResult(url, simpleSpec(url), 70), { db });
+    const empty = saveAuditToDatabase(makeAuditResult(url, {}, 0), { db });
+    saveAuditToDatabase(makeAuditResult(url, simpleSpec(url), 80), { db });
+    expect(db.getAudit(empty.auditId)).toMatchObject({ status: 'completed', pagesAudited: 0 });
+    expect(db.getScoreTrend('empty.test').map((point) => point.score)).toEqual([70, 80]);
+    // Nor does it use up one of the places asked for
+    expect(db.getScoreTrend('empty.test', 2)).toHaveLength(2);
+  });
+
   it("returns each point's scoring model, and null for an audit that recorded none", () => {
     const db = open();
     const url = 'https://model.test/';

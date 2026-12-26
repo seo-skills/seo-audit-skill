@@ -10,6 +10,7 @@ import { describeScoringModelChange, scoringModelChanges } from '../storage/audi
 import { CHANGE_KINDS, isChangeKind, type ChangeKind } from '../storage/audits-db/crawl-diff-model.js';
 import { getSiteRuleHistory } from '../dashboard/site-views.js';
 import { PageQueryError } from '../storage/audits-db/page-explorer-model.js';
+import { endedWithoutPages } from '../dashboard/queries.js';
 import { compareChangedPages, compareChanges, comparePage, compareStored } from '../dashboard/comparison.js';
 import type { HydratedAudit } from '../storage/types.js';
 import type { RuleChange } from '../storage/index.js';
@@ -254,7 +255,7 @@ function chooseAudits(target: string | undefined, options: CompareOptions): { cu
     const state = partial.status === 'running' ? 'is still running' : partial.status === 'interrupted' ? 'was interrupted' : 'failed';
     return {
       code: 'audit-not-complete',
-      message: `Audit ${partial.auditId} ${state} after ${partial.pagesAudited} page(s), so it covers part of the site only.`,
+      message: endedWithoutPages(partial) ? `Audit ${partial.auditId} ${state} before any page was audited, so it has nothing to compare.` : `Audit ${partial.auditId} ${state} after ${partial.pagesAudited} page(s), so it covers part of the site only.`,
       hint: 'Compare a completed audit, or pass --allow-partial to compare what it has',
     };
   }
@@ -341,8 +342,8 @@ export async function runCompare(
         JSON.stringify(
           {
             domain,
-            current: { auditId: current.auditId, score: current.overallScore, date: current.startedAt },
-            previous: { auditId: previous.auditId, score: previous.overallScore, date: previous.startedAt },
+            current: { auditId: current.auditId, score: comparison.current.overallScore, date: current.startedAt },
+            previous: { auditId: previous.auditId, score: comparison.previous.overallScore, date: previous.startedAt },
             scoreDelta,
             engineChanged,
             comparable: comparison.comparable,
@@ -371,12 +372,12 @@ export async function runCompare(
       console.log(chalk.bold(`Comparing ${domain}`));
       console.log(
         chalk.dim(
-          `  previous  ${previous.auditId}  ${formatDate(previous.startedAt)}  score ${previous.overallScore ?? 'none (no pages were audited)'}`
+          `  previous  ${previous.auditId}  ${formatDate(previous.startedAt)}  score ${comparison.previous.overallScore ?? 'none (no pages were audited)'}`
         )
       );
       console.log(
         chalk.dim(
-          `  current   ${current.auditId}  ${formatDate(current.startedAt)}  score ${current.overallScore ?? 'none (no pages were audited)'}`
+          `  current   ${current.auditId}  ${formatDate(current.startedAt)}  score ${comparison.current.overallScore ?? 'none (no pages were audited)'}`
         )
       );
       console.log();
@@ -427,7 +428,7 @@ export async function runCompare(
         console.log(table.toString());
         console.log();
       } else {
-        console.log(chalk.dim('  No category scores changed.'));
+        console.log(chalk.dim(scoreDelta === null ? '  No category scores to compare.' : '  No category scores changed.'));
         console.log();
       }
 

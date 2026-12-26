@@ -72,15 +72,17 @@ export function duplicateGroups(db: Database.Database, auditId: number, query: D
   const facts = hasPageRows(db, auditId);
   const pages = facts ? readPages(db, auditId) : new Map<string, Page>();
   const rules = readRules(db, auditId);
-  const many = pageCount(db, auditId) > 1;
+  const read = pageCount(db, auditId);
 
   const all: Group[] = [];
   const kinds = DUPLICATE_KINDS.map(({ kind, label, ruleId }): DuplicateKindSummary => {
     const summary = { kind, label, ruleId, unavailable: null, groups: 0, pages: 0, openGroups: 0, openPages: 0, states: noStates(), reportedRedirects: 0, reportedAlone: 0 };
     const rule = rules.get(ruleId);
     const fromFindings = kind === 'near' || !facts;
-    const unavailable = !many
-      ? 'This audit read one page; duplicates need a crawl.'
+    const unavailable = read < 2
+      ? read === 0
+        ? 'No page was audited, so there is nothing to compare.'
+        : 'This audit read one page; duplicates need a crawl.'
       : fromFindings && !rule
         ? `Not stored for this audit: it did not run ${ruleId}.`
         : fromFindings && rule!.measured === 0
@@ -183,8 +185,11 @@ function landingOf(db: Database.Database, auditId: number, url: string): string 
   return row ? keyOf(row) : null;
 }
 
+/** A crawl writes its page count at its end; until then it is the pages it has stored */
 function pageCount(db: Database.Database, auditId: number): number {
-  return db.prepare('SELECT pages_audited FROM audits WHERE id = ?').pluck().get(auditId) as number;
+  return db
+    .prepare("SELECT CASE status WHEN 'running' THEN (SELECT COUNT(*) FROM audit_pages p WHERE p.audit_id = a.id) ELSE pages_audited END FROM audits a WHERE id = ?")
+    .pluck().get(auditId) as number;
 }
 
 /**

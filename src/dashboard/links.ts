@@ -7,6 +7,7 @@
  */
 import { CSV_BOM, csvRecord, type CsvDelimiter, type CsvDelimiterName } from '../csv.js';
 import { spellings } from '../diff/stored.js';
+import { endedWithoutPages } from './queries.js';
 import type { AuditsDatabase } from '../storage/audits-db/index.js';
 import type { LinksState } from '../storage/audits-db/link-store.js';
 import { findLinkedUrl, getLinksState, linkedSpelling, readLinks, readLinkTargets } from '../storage/audits-db/links.js';
@@ -48,6 +49,7 @@ export interface BrokenLinksDto extends LinkAnswer {
 function answerFor(audit: HydratedAudit, state: LinksState | null): LinkAnswer {
   const { auditId, status, engineVersion } = audit;
   const by = engineVersion ? ` (SEOmator ${engineVersion})` : '';
+  const without = endedWithoutPages(audit);
   const notice =
     state === null
       ? `Link list not stored for this audit: it was stored by an older version${by}. Audit the site again to get one.`
@@ -55,7 +57,9 @@ function answerFor(audit: HydratedAudit, state: LinksState | null): LinkAnswer {
         ? 'Link list not stored for this audit: its pages could not be written while it ran, or it was imported without them. Audit the site again to get one.'
         : state === 'complete'
           ? null
-          : `This audit ${status === 'running' ? 'is still running' : status === 'interrupted' ? 'was interrupted' : 'did not finish'}. These are the links of the pages it stored; which of them are broken is settled at the end of a crawl, so most are not checked.`;
+          : without
+            ? `${without}, so there are no links to list.`
+            : `This audit ${status === 'running' ? 'is still running' : status === 'interrupted' ? 'was interrupted' : 'did not finish'}. These are the links of the pages it stored; which of them are broken is settled at the end of a crawl, so most are not checked.`;
   return { auditId, stored: state !== null && state !== 'missing', complete: state === 'complete', notice };
 }
 
@@ -92,8 +96,8 @@ export interface LinkingAudit {
  * latest completed audit when it does, newest first. When none does, `older`
  * is the newest audit that did, a crawl that did not finish included.
  */
-export function auditsLinkingTo(db: AuditsDatabase, asked: string): { latest: LinkingAudit[]; older: LinkingAudit | null } {
-  const forms = spellings(asked);
+export function auditsLinkingTo(db: AuditsDatabase, ...asked: string[]): { latest: LinkingAudit[]; older: LinkingAudit | null } {
+  const forms = asked.flatMap(spellings);
   const linking = db
     .getDb()
     .prepare(

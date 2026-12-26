@@ -10,7 +10,9 @@ import { saveLinkedAudit, tempDatabase } from '../storage/audits-db/test-fixture
 import { renderHtmlReport, renderLlmReport, renderMarkdownReport } from '../reporters/index.js';
 import { hasScore } from '../types.js';
 import { compareStored, getAuditDetail, listAudits } from './queries.js';
-import { getRuleHistory } from './site-views.js';
+import { getRuleHistory, listAuditFolders, listDuplicateGroups } from './site-views.js';
+import { getPagesOverview, listAuditPages } from './pages.js';
+import { listBrokenLinks } from './links.js';
 
 const stored = vi.hoisted(() => ({ db: null as unknown }));
 vi.mock('../storage/index.js', async (original) => ({
@@ -84,6 +86,43 @@ describe('an audit of no page', () => {
     const { runCompare } = await import('../commands/compare.js');
     const text = await printed(() => runCompare(undefined, { to: empty, against: whole, allowPartial: true } as never));
     expect(text).toContain('not comparable: no pages were audited in one of the two');
+    expect(text).toContain('score none (no pages were audited)');
+    expect(text).not.toMatch(/score 0|did not keep it|did not run this check|No category scores changed/);
+    const json = async (options: object) => JSON.parse(await printed(() => runCompare(undefined, { allowPartial: true, json: true, ...options } as never)));
+    expect(await json({ to: empty, against: whole })).toMatchObject({ current: { score: null }, previous: { score: db.getAudit(whole)!.overallScore }, scoreDelta: null, categoryDeltas: [] });
+    expect(await json({ to: whole, against: empty })).toMatchObject({ previous: { score: null }, scoreDelta: null, categoryDeltas: [] });
     expect(getRuleHistory(db, whole)!.audits.filter((audit) => audit.pages === 0).every((audit) => audit.score === null)).toBe(true);
+  });
+
+  it('has nothing to list because no page was audited, whatever is asked of it', async () => {
+    const how = 'This audit was interrupted before any page was audited';
+    expect(listAuditPages(db, empty)).toMatchObject({ stored: false, notice: `${how}, so there are no pages to list.` });
+    expect(getPagesOverview(db, empty)!.notice).toBe(`${how}, so there are no pages to list.`);
+    expect(listAuditFolders(db, empty)!.notice).toBe(`${how}, so there are no folders to list.`);
+    expect(listBrokenLinks(db, empty)!.notice).toBe(`${how}, so there are no links to list.`);
+    const { stored, notice, kinds } = listDuplicateGroups(db, empty)!;
+    expect({ stored, notice }).toEqual({ stored: false, notice: `${how}.` });
+    expect(new Set(kinds.map((kind) => kind.unavailable))).toEqual(new Set(['No page was audited, so there is nothing to compare.']));
+
+    const later = compareStored(db, empty, whole)!;
+    expect(later.notices.map(({ code, material }) => [code, material])).toEqual([['partial', true], ['no-page-data', false]]);
+    expect(later.notices[0]!.message).toContain('was interrupted before any page was audited, so there is nothing to compare with.');
+    expect(later.notices[1]!.message).toBe('The later audit has no page data: no page was audited.');
+    expect(new Set(later.rules.removed.map((rule) => rule.whyNotMeasured))).toEqual(new Set(['No page was audited in the later audit']));
+    expect(compareStored(db, whole, empty)!.notices.find(({ code }) => code === 'no-page-data')!.message).toBe('The earlier audit has no page data: no page was audited.');
+  });
+
+  it('is not what a crawl still running is, whose pages are counted as they come', () => {
+    const writer = AuditWriter.begin('https://running.test/', { db });
+    const id = writer.auditId;
+    expect(listAuditPages(db, id)!.notice).toContain('has only just started');
+    expect(listDuplicateGroups(db, id)!.notice).toContain('is still running');
+    writer.interrupt(true);
+
+    // Its row says 0 pages until it ends; the two it has stored are compared
+    const running = saveLinkedAudit(db, 'https://two.test/');
+    db.getDb().prepare("UPDATE audits SET status = 'running', pages_audited = 0 WHERE audit_id = ?").run(running);
+    expect(listDuplicateGroups(db, running)!.kinds.find(({ kind }) => kind === 'title')!.unavailable).toBeNull();
+    db.deleteAudit(running);
   });
 });

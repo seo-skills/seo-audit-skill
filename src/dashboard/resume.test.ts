@@ -118,6 +118,17 @@ describe('run settings', () => {
 });
 
 describe('resuming', () => {
+  it('is offered on the page of a run whose process was killed while the database was open', () => {
+    const db = getAuditsDatabase();
+    const run = runProfileOf(engine, { crawl: true, maxPages: PAGES, concurrency: 1 });
+    const { writer, journal } = storeCrawl(base, { run }, runSettingsOf(engine, { maxPages: PAGES, concurrency: 1, saveHtml: false }));
+    expect(getAuditDetail(db, writer.auditId)!.audit.status).toBe('running');
+    // No process has this pid: the writer is gone and never said so
+    db.getDb().prepare('UPDATE audits SET writer_pid = 2147483646 WHERE audit_id = ?').run(writer.auditId);
+    expect(getAuditDetail(db, writer.auditId)!.audit.status).toBe('interrupted');
+    journal!.close();
+  });
+
   it('goes on from the pages a dashboard, desktop or MCP crawl had, in the same audit', async () => {
     const { session, auditId } = await cutShort();
     expect(session.getState()).toMatchObject({ status: 'cancelled', auditId, resumable: true });

@@ -123,7 +123,10 @@ export function buildRuleMetadata(
  * back in definition order, the way a live audit reports them.
  */
 export function getAuditDetail(db: AuditsDatabase, auditId: string): AuditDetail | null {
-  const audit = db.getAudit(auditId);
+  let audit = db.getAudit(auditId);
+  // Its process may have died since the database was opened: only then does the
+  // page say "interrupted" and offer to resume
+  if (audit?.status === 'running' && db.sweepInterrupted() > 0) audit = db.getAudit(auditId);
   if (!audit) return null;
 
   const storedCategories = db.getCategories(audit.id);

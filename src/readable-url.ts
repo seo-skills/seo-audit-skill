@@ -17,7 +17,7 @@ export const escaped = (char: string): string => {
 const utf8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 const lengthOf = (byte: number): number => (byte < 0x80 ? 1 : byte >= 0xf0 ? 4 : byte >= 0xe0 ? 3 : byte >= 0xc2 ? 2 : 0);
 
-/** One run of `%XX`: letters are decoded one by one, so a broken byte costs only itself */
+/** One run of `%XX`; what cannot be seen is escaped again after it. Letters are decoded one by one, so a broken byte costs only itself */
 function decodeRun(run: string): string {
   const bytes = Uint8Array.from(run.slice(1).split('%'), (hex) => Number.parseInt(hex, 16));
   let out = '';
@@ -35,7 +35,7 @@ function decodeRun(run: string): string {
     }
     // What has a meaning in an address (%2F, %3F, %25, %20) stays as it is
     const took = char === null ? 1 : size;
-    out += char !== null && !UNSEEN.test(char) ? char : run.slice(at * 3, (at + took) * 3);
+    out += char ?? run.slice(at * 3, (at + took) * 3);
     at += took;
   }
   return out;

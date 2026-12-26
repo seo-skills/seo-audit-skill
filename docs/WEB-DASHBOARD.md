@@ -826,7 +826,9 @@ single page) and, with `partial=0`, interrupted ones.
 `openGroups`, `openPages`, and `unavailable`: `null`, or why this audit cannot
 tell. `stored` is false when it can tell none. `reportedRedirects` and
 `reportedAlone` count pages the check reported that are in no group, because one
-of the two URLs only redirects to the other.
+of the two URLs only redirects to the other. Both are 0 for an audit whose checks
+compare a page once whatever URLs redirect to it, as 9.0.0 does; an audit stored
+before that keeps its counts.
 
 A group has `id`, `kind`, `value` (the shared text), `size`, `competing`,
 `state`, `canonicalTarget`, `identical` and `members`, a slice of `{ url,

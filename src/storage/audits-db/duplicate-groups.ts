@@ -8,8 +8,9 @@
  * joined from its findings, and which pages can be indexed is not known.
  *
  * A URL that redirects is the page it leads to, not a duplicate of it. The
- * checks count such a URL as a page, so their totals can be higher: see
- * `reportedRedirects` and `reportedAlone`.
+ * checks of an audit stored by a development build of 9.0 or earlier counted
+ * such a URL as a page, so their totals can be higher: see
+ * `reportedRedirects` and `reportedAlone`, both 0 for a later audit.
  */
 import type Database from 'better-sqlite3';
 import { UrlFilter } from '../../crawler/url-filter.js';
@@ -38,6 +39,8 @@ interface Page {
   canonical: string | null;
   inlinks: number | null;
   redirectsHere: number;
+  /** The crawl fetched it under its own address, not only through a redirect */
+  own: boolean;
   contentHash: string | null;
   title: string | null;
   description: string | null;
@@ -99,7 +102,7 @@ export function duplicateGroups(db: Database.Database, auditId: number, query: D
       pages: size(groups),
       openGroups: open.length,
       openPages: size(open),
-      ...(facts && rule && reportedOutside(db, rule.id, groups)),
+      ...(facts && rule && reportedOutside(db, rule.id, groups, pages)),
     };
   });
 
@@ -137,7 +140,7 @@ export function duplicateGroups(db: Database.Database, auditId: number, query: D
 
 function readPages(db: Database.Database, auditId: number): Map<string, Page> {
   const paginated = laterPages(db, auditId);
-  type Row = Omit<Page, 'key' | 'paginated' | 'redirectsHere'> & { id: number; finalUrl: string | null; redirects: number };
+  type Row = Omit<Page, 'key' | 'paginated' | 'redirectsHere' | 'own'> & { id: number; finalUrl: string | null; redirects: number };
   const rows = db
     .prepare(
       `SELECT id, url, final_url AS finalUrl, redirects, status_code AS statusCode, indexability, canonical, inlinks,
@@ -146,16 +149,14 @@ function readPages(db: Database.Database, auditId: number): Map<string, Page> {
     )
     .all(auditId) as Row[];
   const pages = new Map<string, Page>();
-  const own = new Set<string>();
   for (const { id, finalUrl, redirects, ...row } of rows) {
     const url = redirects > 0 ? (finalUrl ?? row.url) : row.url;
     const key = keyOf(url);
     const known = pages.get(key);
-    const page: Page = { ...row, key, url, paginated: paginated.has(id), redirectsHere: (known?.redirectsHere ?? 0) + (redirects > 0 ? 1 : 0) };
+    const page: Page = { ...row, key, url, paginated: paginated.has(id), own: redirects === 0, redirectsHere: (known?.redirectsHere ?? 0) + (redirects > 0 ? 1 : 0) };
     // The URL's own row describes it better than one that led to it: its links are its own
-    if (!known || (redirects === 0 && !own.has(key))) pages.set(key, page);
+    if (!known || (page.own && !known.own)) pages.set(key, page);
     else known.redirectsHere = page.redirectsHere;
-    if (redirects === 0) own.add(key);
   }
   return pages;
 }
@@ -183,15 +184,20 @@ function pageCount(db: Database.Database, auditId: number): number {
   return db.prepare('SELECT pages_audited FROM audits WHERE id = ?').pluck().get(auditId) as number;
 }
 
-/** What a check reported and no group has: URLs that redirect, and pages whose only double is such a URL */
-function reportedOutside(db: Database.Database, rule: number, groups: readonly Group[]): Pick<DuplicateKindSummary, 'reportedRedirects' | 'reportedAlone'> {
+/**
+ * What a check reported and no group has: URLs that redirect, and pages whose
+ * only double is such a URL. The one URL that stands in for a page the crawl
+ * did not fetch under its own address is that page, not a URL beside it.
+ */
+function reportedOutside(db: Database.Database, rule: number, groups: readonly Group[], known: ReadonlyMap<string, Page>): Pick<DuplicateKindSummary, 'reportedRedirects' | 'reportedAlone'> {
   const reported = db
-    .prepare("SELECT DISTINCT p.url, p.redirects > 0 FROM audit_findings f JOIN audit_pages p ON p.id = f.page_id WHERE f.rule_ref = ? AND f.status IN ('fail', 'warn')")
+    .prepare("SELECT DISTINCT p.url, CASE WHEN p.redirects > 0 THEN p.final_url END FROM audit_findings f JOIN audit_pages p ON p.id = f.page_id WHERE f.rule_ref = ? AND f.status IN ('fail', 'warn')")
     .raw()
-    .all(rule) as Array<[url: string, redirects: number]>;
+    .all(rule) as Array<[url: string, finalUrl: string | null]>;
   const members = new Set(groups.flatMap(({ pages }) => pages.map(({ key }) => key)));
-  const pages = reported.filter(([, redirects]) => !redirects);
-  return { reportedRedirects: reported.length - pages.length, reportedAlone: pages.filter(([url]) => !members.has(keyOf(url))).length };
+  const own = new Set(reported.filter(([, finalUrl]) => finalUrl === null).map(([url]) => keyOf(url)));
+  for (const [, finalUrl] of reported) if (finalUrl !== null && !known.get(keyOf(finalUrl))?.own) own.add(keyOf(finalUrl));
+  return { reportedRedirects: reported.length - own.size, reportedAlone: [...own].filter((key) => !members.has(key)).length };
 }
 
 // ─── The checks and their findings ──────────────────────────────────────────
@@ -284,7 +290,7 @@ function joined(db: Database.Database, auditId: number, kind: DuplicateKind, rul
     let page = pages.get(key);
     if (!page) {
       page = {
-        key, url, statusCode: null, indexability: null, canonical: null, inlinks: null, redirectsHere: 0,
+        key, url, statusCode: null, indexability: null, canonical: null, inlinks: null, redirectsHere: 0, own: true,
         contentHash: null, title: null, description: null, h1: null, paginated: false,
       };
       pages.set(key, page);

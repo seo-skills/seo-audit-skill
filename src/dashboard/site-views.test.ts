@@ -273,6 +273,19 @@ describe('duplicate groups', () => {
     expect(groups({ url: `${SHOP}/old`, kinds: ['near'] }).total).toBe(1);
   });
 
+  it('count a page the crawl met only through redirects as that page, once', () => {
+    const via = (position: number, path: string) => record(position, `${SHOP}${path}`, { title: 'Twin', firstStatus: 301, redirects: 1, finalUrl: `${SHOP}/new`, redirectTarget: `${SHOP}/new` });
+    const pages = [record(0, `${SHOP}/`, { title: 'Twin' }), via(1, '/old-1'), via(2, '/old-2')];
+    const all = pages.map(({ url }) => url);
+    const title = (flagged: string[]) => {
+      auditId = save({ core: { 'core-title-unique': everyPage(Object.fromEntries(flagged.map((url) => [url, 'fail' as const])), 'pass', all) } }, { pages });
+      return groups({ kinds: ['title'] }).kinds.find(({ kind }) => kind === 'title');
+    };
+    // A check that compares pages reports one of the two; an earlier one reported both
+    expect(title(all.slice(0, 2))).toMatchObject({ groups: 1, pages: 2, reportedRedirects: 0, reportedAlone: 0 });
+    expect(title(all)).toMatchObject({ groups: 1, pages: 2, reportedRedirects: 1, reportedAlone: 0 });
+  });
+
   it('are settled by a canonical, or by all but one being out of the index', () => {
     expect(groups({ kinds: ['h1'] }).groups).toMatchObject([
       { value: 'Shoe', state: 'canonicalised', competing: 1, canonicalTarget: `${HELP}/red`, members: [{ url: `${HELP}/red`, outside: null }, { url: `${HELP}/red-2`, outside: 'canonicalised' }] },

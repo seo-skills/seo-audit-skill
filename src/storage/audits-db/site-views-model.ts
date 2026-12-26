@@ -236,7 +236,8 @@ export interface DuplicateKindSummary {
   openPages: number;
   /**
    * URLs the check reported that are not a page of their own: they redirect to
-   * one. The check's page count includes them; no group does.
+   * one. The check's page count includes them; no group does. 0 for audits
+   * whose checks compare such a URL's page once.
    */
   reportedRedirects: number;
   /** Pages the check reported only because such a URL leads to them. In no group either. */

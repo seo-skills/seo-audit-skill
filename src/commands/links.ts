@@ -5,6 +5,7 @@ import { CSV_DELIMITERS, type CsvDelimiterName } from '../csv.js';
 import { auditsLinkingTo, linksCsv, linksToTargets, listAuditLinks, listBrokenLinks, type AuditLinksDto, type BrokenLinksDto } from '../dashboard/links.js';
 import { getAuditsDatabase, closeAuditsDatabase } from '../storage/index.js';
 import { findSite, otherPorts } from '../storage/site.js';
+import type { HydratedAudit } from '../storage/types.js';
 import type { LinkQuery, LinkRow, LinkTargetQuery } from '../storage/audits-db/links-model.js';
 import { PageQueryError } from '../storage/audits-db/page-explorer-model.js';
 import { emitCommandError } from './machine-error.js';
@@ -38,6 +39,34 @@ export interface LinksOptions {
 const TABLE_ROWS = 50;
 const TABLE_SOURCES = 3;
 
+/** The same address with a part replaced; as it was when it is not a URL */
+function withPart(url: string, part: 'protocol' | 'host', value: string): string {
+  if (!URL.canParse(url)) return url;
+  const parsed = new URL(url);
+  parsed[part] = value;
+  return parsed.href;
+}
+
+const otherScheme = (url: string): string => withPart(url, 'protocol', url.startsWith('https:') ? 'http:' : 'https:');
+
+/** The URL as typed. Without a scheme it may be either: the audited site's own first, else https. */
+function typedUrls(target: string, audit: HydratedAudit | null): string[] {
+  if (target.includes('://')) return [target];
+  const urls = [`https://${target}`, `http://${target}`];
+  return audit?.startUrl.startsWith('http:') ? urls.reverse() : urls;
+}
+
+/**
+ * What else a target may mean on an audited site: the page under the other
+ * scheme, or on the site's port when it was typed without one. A site is
+ * found by a name that needs neither, and so is a page of it.
+ */
+function nearUrls(target: string, audit: HydratedAudit): string[] {
+  const either = typedUrls(target, audit).flatMap((url) => [url, otherScheme(url)]);
+  const portless = either.filter((url) => URL.canParse(url) && new URL(url).port === '' && audit.domain.startsWith(`${new URL(url).hostname}:`));
+  return [...either, ...portless.map((url) => withPart(url, 'host', audit.domain))];
+}
+
 /**
  * The links to or on a page of a stored audit, or a site's broken links with
  * the pages that carry them
@@ -59,28 +88,31 @@ export async function runLinks(target: string | undefined, options: LinksOptions
 
   try {
     const db = getAuditsDatabase();
-    const asUrl = (text: string) => (text.includes('://') ? text : `https://${text}`);
     const named = options.audit ?? (siteWide ? target : undefined);
     // A site is a host with its port: a name without one also finds the one site stored on another port of it
     const site = findSite(db, named ?? target!);
     let audit = (named ? db.getAudit(named) : null) ?? db.getLatestAudit(site.domain);
+    const knownIn = ({ auditId }: HydratedAudit, urls: string[]) => urls.find((url) => listAuditLinks(db, auditId, url, { limit: 1 }) !== null);
+    // The page's address as the audit has it
+    let page = audit && !siteWide ? knownIn(audit, typedUrls(target!, audit)) : undefined;
     // A link to another site is found in the audits of the sites that carry it
-    if (!options.audit && !siteWide && !options.out && (!audit || !listAuditLinks(db, audit.auditId, asUrl(target!), { limit: 1 }))) {
-      const { latest, older } = auditsLinkingTo(db, asUrl(target!));
-      const [found, ...others] = latest;
-      const example = `seomator links ${target} --audit example.com`;
-      if (found) {
-        audit = db.getAudit(found.auditId);
-        if (others.length > 0) console.error(chalk.dim(`Also linked from ${others.slice(0, 5).map(({ domain }) => domain).join(', ')}${others.length > 5 ? ` and ${others.length - 5} more sites` : ''}: --audit <site> shows those links.`));
-      } else if (older) {
+    const elsewhere = page || siteWide || options.audit || options.out ? null : auditsLinkingTo(db, ...typedUrls(target!, audit));
+    const [found, ...others] = elsewhere?.latest ?? [];
+    if (found) {
+      audit = db.getAudit(found.auditId)!;
+      page = knownIn(audit, typedUrls(target!, audit));
+      if (others.length > 0) console.error(chalk.dim(`Also linked from ${others.slice(0, 5).map(({ domain }) => domain).join(', ')}${others.length > 5 ? ` and ${others.length - 5} more sites` : ''}: --audit <site> shows those links.`));
+    } else if (!page && !siteWide && audit) page = knownIn(audit, nearUrls(target!, audit));
+    if (elsewhere && !page) {
+      const { older } = elsewhere;
+      if (older) {
         return failed('page-not-found', `No latest audit links to ${target}. An earlier one of ${older.domain}, from ${older.startedAt.slice(0, 10)}, does.`, `Read it: seomator links ${target} --audit ${older.auditId}`);
-      } else {
-        return failed(
-          audit ? 'page-not-found' : 'audit-not-found',
-          audit ? `The latest audit of ${audit.domain} neither requested ${target} nor found a link to it, and no other stored audit links to it.` : `No stored audit of "${target}", and none that links to it.`,
-          `Name the site whose links to search, or an audit id: ${example}. List them: seomator report --list`
-        );
       }
+      return failed(
+        audit ? 'page-not-found' : 'audit-not-found',
+        audit ? `The latest audit of ${audit.domain} neither requested ${target} nor found a link to it, and no other stored audit links to it.` : `No stored audit of "${target}", and none that links to it.`,
+        (!audit && otherPorts(site)) || `Name the site whose links to search, or an audit id: seomator links ${target} --audit example.com. List them: seomator report --list`
+      );
     }
     if (!audit) {
       return failed(
@@ -112,7 +144,7 @@ export async function runLinks(target: string | undefined, options: LinksOptions
       rows = () => linksToTargets(db, audit.auditId, broken.rows);
     } else {
       const { type, rel, placement, self, viaRedirects, repeated } = options;
-      const links = listAuditLinks(db, audit.auditId, asUrl(target!), {
+      const links = page === undefined ? null : listAuditLinks(db, audit.auditId, page, {
         ...shared,
         direction: options.out ? 'out' : 'in',
         ...(type && { type }),

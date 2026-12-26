@@ -1305,7 +1305,12 @@ and so did the page snapshot and the duplicate checks.
   by either spelling.
 - **An audit stopped before its first page has no score.** The dashboard called it
   "0, Poor" with nothing left to fix. It says that no pages were audited, and has
-  a dash in the history, the trend and a comparison.
+  a dash in the history, the trend and a comparison. `compare --allow-partial` gives
+  its score as `null` and no category changes from 0, and `pages`, `folders`,
+  `duplicates`, `links` and `compare` say that no page was audited where they
+  blamed the version that stored it or a crawl of one page.
+- **The terminal report and the banner name a site with its port**, and the
+  commands `compare` suggests use the audited URL, not `https://` for every site.
 - **A page that is new since the audit before says so**, in place of a count of
   changes against nothing. "Links in" is the number of links everywhere in the page's
   panel, with the pages they come from beside it.

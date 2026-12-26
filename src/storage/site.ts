@@ -38,6 +38,12 @@ export function findSite(db: AuditsDatabase, target: string): FoundSite {
   return ports.length === 1 ? { domain: ports[0]!, ports: [] } : { domain, ports };
 }
 
+/** Addresses of one machine or network, which seldom serve https */
+const LOCAL_HOST = /^(?:localhost|[^:]+\.localhost|\[.*\]|\d+(?:\.\d+){3})(?::\d+)?$/;
+
+/** The start page of a site known by its name alone: a guess, for a command to copy */
+export const likelyUrl = (domain: string): string => `${LOCAL_HOST.test(domain) ? 'http' : 'https'}://${domain}`;
+
 const portsOf = (stored: string[], domain: string): string[] =>
   stored.filter((other) => other !== domain && hostnameIn(other) === hostnameIn(domain));
 

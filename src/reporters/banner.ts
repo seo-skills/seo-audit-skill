@@ -82,12 +82,12 @@ export function formatScoreWithGrade(score: number): string {
 }
 
 /**
- * Extract domain from URL for display
+ * The site a URL is of, for display: its host, and its port when it has one of its own
  */
 function extractDomain(url: string): string {
   try {
     const parsed = new URL(url.startsWith('http') ? url : `https://${url}`);
-    return parsed.hostname;
+    return parsed.host;
   } catch {
     return url;
   }

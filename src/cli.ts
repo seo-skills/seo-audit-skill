@@ -10,6 +10,7 @@ import type { ServeOptions } from './commands/serve.js';
 import { CONFIG_PRESETS } from './config/writer.js';
 import { LINK_CHECKS, LINK_PLACEMENTS, LINK_RELS, LINK_SCOPES, LINK_TYPES } from './storage/audits-db/links-model.js';
 import { MAX_PAGES_PER_HOST_RANGE, MAX_PAGES_RANGE } from './config/validator.js';
+import { likelyUrl } from './storage/site.js';
 import { parseHosts, parseIntValue } from './cli-values.js';
 
 /** Formats the `report` command can render. */
@@ -57,7 +58,7 @@ function validateUrl(value: string): string {
     // prefixing it actually parses. Without the first condition, "http://"
     // would be offered back as "https://http://".
     if (!value.includes('://')) {
-      const withScheme = `https://${value}`;
+      const withScheme = likelyUrl(value);
       if (URL.canParse(withScheme)) {
         throw new InvalidArgumentError(`Invalid URL "${value}". Did you mean ${withScheme}?`);
       }

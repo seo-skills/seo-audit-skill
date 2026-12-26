@@ -578,12 +578,12 @@ export function renderTerminalReport(unsafeResult: StoredAuditResult): void {
 }
 
 /**
- * Extract domain from URL
+ * The site a URL is of: its host, and its port when it has one of its own
  */
 function extractDomain(url: string): string {
   try {
     const parsed = new URL(url.startsWith('http') ? url : `https://${url}`);
-    return parsed.hostname;
+    return parsed.host;
   } catch {
     return url;
   }

@@ -299,9 +299,13 @@ export function resumablePages(audits: AuditsDatabase, auditId: string): number 
 
 /** The command that continues an interrupted crawl from a terminal */
 export function resumeCommand(startUrl: string): string {
+  return `${auditCommand(startUrl)} --crawl --resume`;
+}
+
+/** The command that audits a URL */
+export function auditCommand(url: string): string {
   // Quoted when a shell would read something in it: `?` and `&` are ordinary in a URL
-  const url = /^[\w:/.,@%+~-]+$/.test(startUrl) ? startUrl : `'${startUrl.replace(/'/g, `'\\''`)}'`;
-  return `seomator audit ${url} --crawl --resume`;
+  return `seomator audit ${/^[\w:/.,@%+~-]+$/.test(url) ? url : `'${url.replace(/'/g, `'\\''`)}'`}`;
 }
 
 /** Delete the journals no `--resume` will ask for: of audits that completed, are gone, or stopped over a week ago */

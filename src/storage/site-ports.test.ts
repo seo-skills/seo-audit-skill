@@ -11,14 +11,15 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vites
 import '../rules/loader.js';
 import { Auditor } from '../auditor.js';
 import { runCompare, type CompareOptions } from '../commands/compare.js';
+import { runLinks, type LinksOptions } from '../commands/links.js';
 import { getSiteRuleHistory } from '../dashboard/site-views.js';
 import { listDomains } from '../dashboard/queries.js';
 import { closeAuditsDatabase, getAuditsDatabase } from './index.js';
-import { makeAuditResult, simpleSpec } from './audits-db/test-fixtures.js';
+import { makeAuditResult, saveLinkedAudit, simpleSpec } from './audits-db/test-fixtures.js';
 import { AuditsDatabase } from './audits-db/index.js';
 import { htmlSeries } from './html-recorder.js';
 import { saveAuditToDatabase } from './save-audit.js';
-import { domainOf, findSite } from './site.js';
+import { domainOf, findSite, likelyUrl } from './site.js';
 
 const A = 'http://localhost:3000/';
 const B = 'http://localhost:4000/';
@@ -39,12 +40,21 @@ afterEach(() => {
 const save = (url: string, score = 80) => saveAuditToDatabase(makeAuditResult(url, simpleSpec(url), score), { db: getAuditsDatabase() } as never);
 
 /** What `seomator compare` prints as JSON, and its exit code */
-async function compare(target: string | undefined, options: Partial<CompareOptions> = {}) {
+const compare = (target: string | undefined, options: Partial<CompareOptions> = {}) =>
+  printed(() => runCompare(target, { json: true, trend: false, failOnRegression: false, ...options }));
+
+/** The same of `seomator links`, parsed */
+async function links(target: string, options: Partial<LinksOptions> = {}) {
+  const { code, text } = await printed(() => runLinks(target, { format: 'json', ...options }));
+  return { code, answer: JSON.parse(text) };
+}
+
+async function printed(run: () => Promise<void>) {
   const out: string[] = [];
   vi.spyOn(console, 'log').mockImplementation((text) => void out.push(String(text)));
   vi.spyOn(console, 'error').mockImplementation((text) => void out.push(String(text)));
   vi.spyOn(process.stdout, 'write').mockImplementation((text) => (out.push(String(text)), true));
-  await runCompare(target, { json: true, trend: false, failOnRegression: false, ...options });
+  await run();
   vi.restoreAllMocks();
   const code = process.exitCode;
   process.exitCode = undefined;
@@ -111,6 +121,8 @@ describe('seomator compare', () => {
     const alone = await compare('localhost:4000');
     expect(alone.code).toBe(2);
     expect(alone.text).toContain('Only one stored audit for localhost:4000');
+    // The site is served over http, and its audit knows
+    expect(JSON.parse(alone.text).hint).toBe(`Run another: seomator audit ${B}`);
     const bare = await compare('localhost');
     expect(bare.code).toBe(2);
     expect(bare.text).toContain('localhost:3000, localhost:4000');
@@ -125,6 +137,44 @@ describe('seomator compare', () => {
     expect(wrong.code).toBe(2);
     expect(JSON.parse(wrong.text)).toMatchObject({ code: 'invalid-option', message: expect.stringContaining(`Did you mean "${known}"`) });
     expect((await compare('localhost:3000', { rule: known })).code ?? 0).toBe(0);
+  });
+});
+
+describe('the command suggested for a site with no audits', () => {
+  it('has the scheme it was typed with, else http for a machine of one\'s own and https for the rest', async () => {
+    const hint = async (target: string) => JSON.parse((await compare(target)).text).hint;
+    expect(await hint('http://shop.example/')).toBe('Run: seomator audit http://shop.example/');
+    expect(await hint('localhost:3000')).toBe('Run: seomator audit http://localhost:3000');
+    expect(await hint('shop.example')).toBe('Run: seomator audit https://shop.example');
+    expect(['127.0.0.1:80', '[::1]:3000', 'app.localhost', 'localhost.example', '1.example:8080'].map((name) => likelyUrl(name).split(':')[0])).toEqual(['http', 'http', 'http', 'https', 'https']);
+  });
+});
+
+describe('seomator links', () => {
+  it('finds a page typed without its scheme, or with the other one', async () => {
+    saveLinkedAudit(getAuditsDatabase(), A);
+    for (const typed of ['localhost:3000/a', 'http://localhost:3000/a', 'https://localhost:3000/a', 'localhost/a', 'http://localhost/a']) {
+      const { answer } = await links(typed);
+      expect([typed, answer.url, answer.counts?.links]).toEqual([typed, `${A}a`, 1]);
+    }
+    expect((await links('localhost:3000/a', { out: true })).answer.counts.links).toBe(1);
+    expect((await links('localhost/gone', { audit: 'localhost:3000' })).answer).toMatchObject({ url: `${A}gone`, crawled: false });
+    // On an https site too
+    saveLinkedAudit(getAuditsDatabase(), 'https://shop.example/');
+    expect((await links('shop.example/a')).answer.url).toBe('https://shop.example/a');
+    expect((await links('http://shop.example/a')).answer.url).toBe('https://shop.example/a');
+  });
+
+  it('names the ports that are stored when the one typed is not', async () => {
+    saveLinkedAudit(getAuditsDatabase(), A);
+    const stored = { code: 2, answer: { code: 'audit-not-found', hint: 'Stored on this host: localhost:3000. Name one with its port.' } };
+    expect(await links('http://localhost:9999/a')).toMatchObject(stored);
+    expect(await links('localhost:9999/a', { out: true })).toMatchObject(stored);
+    expect(await links('localhost:9999', { broken: true })).toMatchObject(stored);
+    saveLinkedAudit(getAuditsDatabase(), B);
+    expect((await links('localhost/a')).answer.hint).toContain('localhost:3000, localhost:4000');
+    // The site is stored and the page is not: its port was right
+    expect((await links('localhost:3000/nowhere')).answer).toMatchObject({ code: 'page-not-found', hint: expect.not.stringContaining('Stored on this host') });
   });
 });
 

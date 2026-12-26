@@ -2,7 +2,8 @@ import chalk from 'chalk';
 import { emitCommandError } from './machine-error.js';
 import Table from 'cli-table3';
 import { getAuditsDatabase, closeAuditsDatabase } from '../storage/index.js';
-import { findSite, otherPorts, type FoundSite } from '../storage/site.js';
+import { auditCommand } from '../storage/run-journal.js';
+import { findSite, likelyUrl, otherPorts, type FoundSite } from '../storage/site.js';
 import { didYouMean } from '../config/suggest.js';
 import { ruleIdsOf } from '../storage/audits-db/rule-history.js';
 import { hasMaterialDifference } from '../storage/audits-db/run-profile.js';
@@ -98,10 +99,10 @@ export function formatDate(date: Date): string {
 
 
 /** What to do about a site with no audits */
-const noAuditsHint = (site: FoundSite): string => otherPorts(site) ?? `Run: seomator audit https://${site.domain}`;
+const noAuditsHint = (site: FoundSite, target: string): string => otherPorts(site) ?? `Run: ${auditCommand(target.includes('://') ? target : likelyUrl(site.domain))}`;
 
 /** Print the score history for a site */
-function renderTrend(site: FoundSite, json: boolean): number {
+function renderTrend(site: FoundSite, target: string, json: boolean): number {
   const { domain } = site;
   const db = getAuditsDatabase();
   const trend = db.getScoreTrend(domain, 20);
@@ -112,7 +113,7 @@ function renderTrend(site: FoundSite, json: boolean): number {
       json,
       code: 'no-audits',
       message: `No stored audits for ${domain}.`,
-      hint: noAuditsHint(site),
+      hint: noAuditsHint(site, target),
       exitCode: 2,
     });
     return 2;
@@ -166,7 +167,7 @@ function renderTrend(site: FoundSite, json: boolean): number {
 const HISTORY_AUDITS = 20;
 
 /** Print on how many pages one check, or every check with an issue, had it in each audit */
-function renderIssueTrend(site: FoundSite, options: CompareOptions): number {
+function renderIssueTrend(site: FoundSite, target: string, options: CompareOptions): number {
   const { domain } = site;
   const { json } = options;
   const refuse = (code: string, message: string, hint?: string) => {
@@ -177,7 +178,7 @@ function renderIssueTrend(site: FoundSite, options: CompareOptions): number {
     const ruleIds = (options.rule ?? '').split(',').map((id) => id.trim()).filter(Boolean);
     const one = ruleIds.length > 0;
     const history = getSiteRuleHistory(getAuditsDatabase(), domain, { ruleIds, affected: !one, limit: HISTORY_AUDITS });
-    if (!history) return refuse('no-audits', `No stored audits for ${domain}.`, noAuditsHint(site));
+    if (!history) return refuse('no-audits', `No stored audits for ${domain}.`, noAuditsHint(site, target));
     if (json) console.log(JSON.stringify(history, null, 2));
     else printHistory(history, { one }, formatDate);
     return 0;
@@ -233,7 +234,7 @@ function chooseAudits(target: string | undefined, options: CompareOptions): { cu
     domain = site.domain;
     current = db.getLatestAudit(domain);
     if (!current) {
-      return { code: 'no-audits', message: `No stored audits for ${domain}.`, hint: noAuditsHint(site) };
+      return { code: 'no-audits', message: `No stored audits for ${domain}.`, hint: noAuditsHint(site, target!) };
     }
   }
 
@@ -245,7 +246,7 @@ function chooseAudits(target: string | undefined, options: CompareOptions): { cu
       : {
           code: 'nothing-to-compare',
           message: `Only one stored audit for ${domain}, so there is nothing to compare against.`,
-          hint: `Run another: seomator audit https://${domain}`,
+          hint: `Run another: ${auditCommand(current.startUrl)}`,
         };
   }
   // Half a crawl next to a whole one reads as a site that lost half its pages.
@@ -287,7 +288,7 @@ export async function runCompare(
       // Returning rather than exiting lets stdout drain and lets the finally
       // below actually close the database — process.exit() skips finally.
       const site = findSite(getAuditsDatabase(), target);
-      process.exitCode = options.rule || options.issues ? renderIssueTrend(site, options) : renderTrend(site, options.json);
+      process.exitCode = options.rule || options.issues ? renderIssueTrend(site, target, options) : renderTrend(site, target, options.json);
       return;
     }
 

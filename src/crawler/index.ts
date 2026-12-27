@@ -3,7 +3,6 @@ export {
   fetchPage,
   fetchUrl,
   fetchUrlWithRedirects,
-  requestSignal,
   startPageProblem,
   unauditableReason,
   createAuditContext,
@@ -11,6 +10,8 @@ export {
   type FetchPageOptions,
   type RedirectResult,
 } from './fetcher.js';
+
+export { requestSignal } from '../net/request-signal.js';
 
 // Playwright fetcher exports
 export {

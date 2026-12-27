@@ -8,9 +8,11 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { Auditor } from './auditor.js';
 import { Crawler } from '../crawler/crawler.js';
-import { fetchPage, fetchUrl, fetchUrlWithRedirects, requestSignal } from '../crawler/fetcher.js';
+import { fetchPage, fetchUrl, fetchUrlWithRedirects } from '../crawler/fetcher.js';
+import { requestSignal } from '../net/request-signal.js';
 import { fetchSitemap } from '../crawler/sitemap.js';
-import { AuditAbortedError, AuditError, classifyError, isAbortError } from '../shared/errors.js';
+import { AuditAbortedError, AuditError, isAbortError } from '../shared/errors.js';
+import { classifyError } from '../shared/classify-error.js';
 import type { FetchResult } from '../crawler/fetcher.js';
 
 const HTML = `<!doctype html><html lang="en"><head><title>Cancel fixture page</title>

@@ -8,7 +8,7 @@ import * as https from 'node:https';
 import * as net from 'node:net';
 import '../rules/loader.js';
 import { Auditor, type AuditorOptions } from '../audit/auditor.js';
-import { classifyError } from '../shared/errors.js';
+import { classifyError } from '../shared/classify-error.js';
 import { crawlSite } from '../commands/crawl.js';
 import { getDefaultConfig } from '../config/defaults.js';
 import { closeBrowser, fetchPageWithPlaywright, initBrowser } from '../crawler/playwright-fetcher.js';

@@ -64,7 +64,10 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { Dispatcher, SnapshotAgent } from 'undici';
 import { currentNetPolicy, type NetPolicy } from './policy.js';
-import { PrivateAddressError, findPrivateAddressError, networkDispatcher } from './fetch.js';
+import { networkDispatcher } from './fetch.js';
+import { PrivateAddressError, findPrivateAddressError } from './address.js';
+import { ReplayMissError, findReplayMiss } from './replay-miss.js';
+import { deliverError } from './deliver-error.js';
 import { isTlsUnreadable, type TlsReading } from './tls.js';
 
 export type ReplayMode = 'record' | 'playback';
@@ -85,29 +88,6 @@ export function replayOptionsFromEnv(env: NodeJS.ProcessEnv = process.env): Repl
   const dir = env.SEOMATOR_REPLAY_DIR?.trim();
   if (!dir) throw new Error('SEOMATOR_REPLAY needs SEOMATOR_REPLAY_DIR, the folder that holds the recordings');
   return { mode, dir: path.resolve(dir) };
-}
-
-/** A request the recordings have no answer for, in playback */
-export class ReplayMissError extends Error {
-  readonly code = 'replay-miss';
-  constructor(
-    readonly method: string,
-    readonly url: string,
-    readonly recordings: string
-  ) {
-    super(`replay-miss: no recording of ${method} ${url} in ${recordings}`);
-    this.name = 'ReplayMissError';
-  }
-}
-
-/** The miss in an error's cause chain, if any */
-export function findReplayMiss(error: unknown): ReplayMissError | undefined {
-  let current: unknown = error;
-  for (let depth = 0; current && depth < 5; depth++) {
-    if (current instanceof ReplayMissError) return current;
-    current = (current as { cause?: unknown }).cause;
-  }
-  return undefined;
 }
 
 /** What a request with no recording was for */
@@ -164,7 +144,8 @@ const scopes = new AsyncLocalStorage<ReplayScope>();
 
 /** The current run's replay session; undefined when the run is live */
 export function currentReplay(): ReplaySession | undefined {
-  return currentNetPolicy().replay;
+  const replay = currentNetPolicy().replay;
+  return replay instanceof ReplaySession ? replay : undefined;
 }
 
 /** A scope for a page fetch or a rule, or undefined when the run is live */
@@ -283,20 +264,6 @@ function rebuildFailure(failure: RecordedFailure): Error {
   error.name = failure.name;
   if (failure.code) error.code = failure.code;
   return error;
-}
-
-/** Hand an error to a fetch handler as the network would */
-export function deliverError(handler: Dispatcher.DispatchHandler, error: Error): boolean {
-  if (typeof handler.onError === 'function') {
-    handler.onError(error);
-    return true;
-  }
-  if (typeof handler.onResponseError === 'function') {
-    const controller = { abort() {}, pause() {}, resume() {}, aborted: false, paused: false, reason: null };
-    handler.onResponseError(controller as unknown as Dispatcher.DispatchController, error);
-    return true;
-  }
-  throw error;
 }
 
 /**

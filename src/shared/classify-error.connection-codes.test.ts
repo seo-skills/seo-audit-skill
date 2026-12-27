@@ -9,7 +9,7 @@
 // connection, an unreachable host and a rejected TLS certificate all fell
 // through to "unknown".
 import { describe, it, expect } from 'vitest';
-import { classifyError } from './errors.js';
+import { classifyError } from './classify-error.js';
 
 /** The shape undici rejects with: a generic TypeError carrying the socket error as its cause */
 function fetchFailed(code: string, message = `connect ${code} 127.0.0.1:1`): TypeError {

@@ -10,8 +10,8 @@ import { Auditor } from '../audit/auditor.js';
 import type { AuditResult } from '../types.js';
 import { netFetch } from './fetch.js';
 import { runWithNetPolicy } from './policy.js';
+import { ReplayMissError } from './replay-miss.js';
 import {
-  ReplayMissError,
   ReplaySession,
   dropUnansweredHarEntries,
   replayManifestPath,

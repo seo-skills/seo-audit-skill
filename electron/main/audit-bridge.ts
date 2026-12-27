@@ -9,7 +9,7 @@
 
 import { BrowserWindow, ipcMain } from 'electron';
 import { AuditSession, type AuditRunArgs, type Capabilities } from '@core/dashboard/audit-session.js';
-import { classifyError } from '@core/shared/errors.js';
+import { classifyError } from '@core/shared/classify-error.js';
 import {
   IPC_CHANNELS,
   type AuditCompletePayload,

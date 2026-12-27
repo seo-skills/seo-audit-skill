@@ -6,7 +6,7 @@
  * Every place that prints or stores such a reason takes its sentence from
  * here. The code stays in the sentence, in brackets, for looking it up.
  */
-import { findPrivateAddressError } from './fetch.js';
+import { findPrivateAddressError } from './address.js';
 import { proxyFailure } from './proxy.js';
 
 /** What Node, undici and OpenSSL put on an error, as far as it is read here */

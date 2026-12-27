@@ -13,7 +13,8 @@
  */
 import * as tls from 'node:tls';
 import { isIP } from 'node:net';
-import { lookupUnder, isPrivateAddressError, refusePrivateLiteral } from './fetch.js';
+import { lookupUnder, refusePrivateLiteral } from './fetch.js';
+import { isPrivateAddressError } from './address.js';
 import { openTunnel, proxyFor, proxySettings } from './proxy.js';
 import { currentNetPolicy } from './policy.js';
 

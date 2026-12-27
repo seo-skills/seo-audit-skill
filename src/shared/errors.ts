@@ -8,10 +8,6 @@
  * the hint says what to do about it.
  */
 
-import { isBrowserLaunchError } from '../render/time-limit.js';
-import { findPrivateAddressError } from '../net/fetch.js';
-import { proxyFailure } from '../net/proxy.js';
-import { findBodyReadError, requestFailureWords, type BodyProblem } from '../net/failure-words.js';
 import { hasUserinfo, redactUserinfo } from '../crawler/url-filter.js';
 
 export type AuditErrorCode =
@@ -61,14 +57,6 @@ const HINTS: Partial<Record<AuditErrorCode, string>> = {
     'The address is loopback, private or link-local. From the CLI, dashboard or desktop app, a local or intranet site and the private hosts its start page redirects to are audited; other private hosts its pages point to are refused. Over MCP, every private host the run needs must be allowed: `seomator mcp --allow-private`, or one `--allow-host <host:port>` per host.',
   'playwright-missing': 'Run `npx playwright install chromium`, or audit without --cwv to skip the browser render.',
   'no-pages': 'The crawl found nothing to audit. Check robots.txt, the include/exclude patterns and that the start URL links to other pages.',
-};
-
-/** What to do about an answer that broke off: the site did answer, so "nothing answered" would send the reader the wrong way */
-const BODY_HINTS: Record<BodyProblem, string> = {
-  'cut-short': "The server, or a proxy in front of it, ended the answer early. Try again; if it stays, look at the server's log for this URL.",
-  stalled: "The server, or a proxy in front of it, ended the answer early. Try again; if it stays, look at the server's log for this URL.",
-  'not-unpacked': 'Check that the server compresses the page as its Content-Encoding header says, and does not send the header for a page it left uncompressed.',
-  malformed: 'Check the server, or the proxy in front of it: browsers may refuse this answer too.',
 };
 
 export class AuditError extends Error {
@@ -174,63 +162,4 @@ export function waitUnlessAborted(ms: number, ...signals: Array<AbortSignal | un
 export function rethrowIfAborted(error: unknown, signal?: AbortSignal): void {
   if (error instanceof AuditAbortedError) throw error;
   if (signal?.aborted) throw new AuditAbortedError();
-}
-
-/**
- * Classify any thrown value as an `AuditError` for display.
- *
- * Already-typed errors pass through. Everything else is matched on the shapes
- * Node, undici and Playwright actually produce.
- */
-export function classifyError(error: unknown): AuditError {
-  if (error instanceof AuditError) return error;
-
-  const message = error instanceof Error ? error.message : String(error);
-  const cause = error instanceof Error ? (error.cause as { code?: string; message?: string } | undefined) : undefined;
-  const causeCode = cause?.code ?? '';
-  const text = `${message} ${causeCode}`;
-  const words = requestFailureWords(error);
-  /** Said before a message that is somebody else's; a sentence of our own needs no introduction */
-  const introduced = (by: string) => (words === message ? `${by}: ${message}` : words);
-
-  if (isAbortError(error)) return new AuditAbortedError();
-
-  // A refusal by the network policy rides inside fetch's "fetch failed" as a
-  // cause; name it, or it reads as an unreachable site.
-  const refused = findPrivateAddressError(error);
-  if (refused) {
-    return new AuditError('private-address', refused.message, { cause: error });
-  }
-
-  const proxy = proxyFailure(error instanceof Error ? error.cause : undefined);
-  if (proxy) {
-    return new AuditError('unreachable', proxy, {
-      cause: error,
-      hint: 'HTTPS_PROXY or HTTP_PROXY sends requests through that proxy. Check its address and that it allows this site, or name the host in NO_PROXY to ask it directly.',
-    });
-  }
-
-  // The answer started and broke off: the codes are those such errors always had
-  const body = findBodyReadError(error);
-  if (body) {
-    const code = body.problem === 'cut-short' ? 'unreachable' : body.problem === 'stalled' ? 'timeout' : 'unknown';
-    return new AuditError(code, words, { cause: error, hint: BODY_HINTS[body.problem] });
-  }
-
-  if (/ENOTFOUND|EAI_AGAIN|getaddrinfo/i.test(text)) {
-    return new AuditError('dns', introduced('Could not resolve the hostname'), { cause: error });
-  }
-  if (/ECONNREFUSED|ECONNRESET|EHOSTUNREACH|ENETUNREACH|EPIPE|UND_ERR_SOCKET/.test(causeCode)) {
-    return new AuditError('unreachable', words, { cause: error });
-  }
-  if (/CERT|SELF_SIGNED|UNABLE_TO_VERIFY|ERR_TLS|ERR_SSL/.test(causeCode)) {
-    return new AuditError('tls', words, { cause: error });
-  }
-  if (/TimeoutError|timed out|timeout|ETIMEDOUT|UND_ERR_CONNECT_TIMEOUT|UND_ERR_HEADERS_TIMEOUT/i.test(text)) {
-    return new AuditError('timeout', introduced('The site did not respond in time'), { cause: error });
-  }
-  if (isBrowserLaunchError(text)) {
-    return new AuditError('playwright-missing', `The browser could not be started: ${message}`, { cause: error });
-  }
-  return new AuditError('unknown', words, { cause: error });
 }

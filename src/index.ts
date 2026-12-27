@@ -64,9 +64,9 @@ export { AUDIT_SCHEMA_VERSION } from './types.js';
 export {
   AuditError,
   AuditAbortedError,
-  classifyError,
   isAbortError,
 } from './shared/errors.js';
+export { classifyError } from './shared/classify-error.js';
 export type { AuditErrorCode } from './shared/errors.js';
 
 // A watchable run: start, cancel, and subscribe to one bounded state object.

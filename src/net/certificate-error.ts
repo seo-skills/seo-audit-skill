@@ -6,7 +6,8 @@
  * handshake that sends no request, to say which one it is and when it expired.
  * A page is never fetched over a connection that did not verify.
  */
-import { AuditError, classifyError } from '../shared/errors.js';
+import { AuditError } from '../shared/errors.js';
+import { classifyError } from '../shared/classify-error.js';
 import { failedUrlOf } from '../crawler/fetcher.js';
 import { isTlsUnreadable, outsideItsDates, type TlsReading } from './tls.js';
 

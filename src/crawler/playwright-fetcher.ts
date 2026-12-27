@@ -15,7 +15,8 @@ import { assetRow, DiagnosticsLog, MAX_ASSETS } from '../render/capture.js';
 import { annotateAssets, attachNetworkLedger } from './network-ledger.js';
 import { browserProxy, proxySettings } from '../net/proxy.js';
 import { currentNetPolicy } from '../net/policy.js';
-import { ReplayMissError, currentReplay } from '../net/replay.js';
+import { currentReplay } from '../net/replay.js';
+import { ReplayMissError } from '../net/replay-miss.js';
 import { RenderCrashError, RenderTimeLimitError, renderLimitMs, settlesWithin } from '../render/time-limit.js';
 
 let browserPromise: Promise<Browser> | null = null;

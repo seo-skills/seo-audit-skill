@@ -1386,6 +1386,12 @@ and so did the page snapshot and the duplicate checks.
   the audit list, and `compare` and `compare --trend` in the terminal. The date column of
   `report --list` is wide enough for the seconds it cut off. All other dates
   read as before, and so does every JSON answer.
+- **One page that is down no longer slows the whole crawl.** A page that
+  answered 503 to each of its 4 tries added 5 s to every later request of the
+  run: a crawl of 100 pages took 17 minutes instead of 30 seconds. A 503 now
+  counts toward a host's delay once per URL. Different URLs that answer 503 in
+  a row still slow the host down, as does every 429; the retries, their waits,
+  `Retry-After` and the limit of 10 failed pages in a row are unchanged.
 - **An error page is not judged as content.** Pages of a crawl that answer 4xx or 5xx
   no longer collect "missing H1" or "thin content": the seven rules about the answer
   itself judge them (`technical-4xx-non-404`, `technical-server-error`,

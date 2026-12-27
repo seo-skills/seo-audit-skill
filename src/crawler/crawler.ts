@@ -484,8 +484,10 @@ export const OFF_HOST_SAMPLE = 50;
 interface HostState {
   /** No request to this host starts before this time */
   pausedUntil: number;
-  /** Backoffs in a row with no success between them */
+  /** Backoffs in a row, with no success between them, that speak for the host (see `backOff`) */
   consecutiveBackoffs: number;
+  /** URLs that answered 503 in that row: each speaks for the host once */
+  unavailableUrls: Set<string>;
   /** Extra delay added after repeated backoffs */
   extraDelayMs: number;
   /** Pages in a row that ended rate-limited or 5xx */
@@ -680,6 +682,7 @@ export class Crawler {
       state = {
         pausedUntil: 0,
         consecutiveBackoffs: 0,
+        unavailableUrls: new Set(),
         extraDelayMs: 0,
         consecutiveFailures: 0,
         abandoned: false,
@@ -1452,9 +1455,12 @@ export class Crawler {
    * Waits for its `Retry-After` (capped), or 5 s doubling to 60 s with 20%
    * jitter when it sent none. Every second backoff in a row also doubles
    * the host's delay for the rest of the run, so a crawl that keeps tripping
-   * a rate limit slows down instead of hammering it.
+   * a rate limit slows down instead of hammering it. A 429 always counts
+   * toward that. A 503 counts once per URL: one page that is down answers 503
+   * to each of its retries, which says nothing about the host's other pages.
    */
-  private backOff(host: string, status: number, retryAfter: string | undefined, attempt: number): number {
+  private backOff(url: string, status: number, retryAfter: string | undefined, attempt: number): number {
+    const host = this.hostOf(url);
     const state = this.hostState(host);
     const requested = parseRetryAfter(retryAfter);
     if (requested !== null) state.lastRetryAfterS = Math.round(requested / 1000);
@@ -1463,8 +1469,9 @@ export class Crawler {
     const waitMs = Math.round(requested !== null ? Math.min(requested, this.options.maxRetryAfterMs ?? 120_000) : fallback);
 
     state.pausedUntil = Math.max(state.pausedUntil, Date.now() + waitMs);
-    state.consecutiveBackoffs++;
-    if (state.consecutiveBackoffs % 2 === 0) {
+    const samePageAgain = status === 503 && state.unavailableUrls.has(url);
+    if (status === 503) state.unavailableUrls.add(url);
+    if (!samePageAgain && ++state.consecutiveBackoffs % 2 === 0) {
       state.extraDelayMs = Math.min(MAX_ADAPTIVE_DELAY_MS, Math.max(base, state.extraDelayMs * 2));
     }
     this.options.onWaiting?.({ host, waitMs, reason: 'rate-limited', status });
@@ -1482,6 +1489,7 @@ export class Crawler {
     const state = this.hostState(host);
     state.consecutiveFailures = 0;
     state.consecutiveBackoffs = 0;
+    state.unavailableUrls.clear();
   }
 
   /**
@@ -1549,7 +1557,7 @@ export class Crawler {
         const attempt = (this.attempts.get(url) ?? 0) + 1;
         this.attempts.set(url, attempt);
         if (attempt <= MAX_RATE_LIMIT_RETRIES) {
-          this.backOff(host, fetchResult.statusCode, fetchResult.headers['retry-after'], attempt);
+          this.backOff(url, fetchResult.statusCode, fetchResult.headers['retry-after'], attempt);
           (isNew ? this.queue : this.retryQueue).unshift(url);
           // Its slot is taken again with it
           if (isNew) this.hostState(host).pages--;

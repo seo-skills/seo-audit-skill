@@ -142,6 +142,8 @@ fetch instead of scoring it.
   `max_retry_after_ms`), or 5 s doubling with jitter when there is none. While
   a host is backing off, no other request goes to it, and every second backoff
   in a row doubles that host's delay for the rest of the run, up to 60 s.
+  A 503 counts there once per URL: one page that is down keeps its own retries
+  and waits, and the pages after it are not slowed. Every 429 counts.
 - **A page that never clears** is recorded as rate-limited. It is not scored
   and no rule reports it as broken or missing; it counts against coverage
   instead. If it is the start page, the run stops with error code

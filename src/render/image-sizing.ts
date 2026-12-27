@@ -9,6 +9,8 @@ export interface ImageSizingEntry {
   /** Displayed box, CSS pixels */
   width: number;
   height: number;
+  /** From the top of the page to the box, CSS pixels; absent in older results */
+  top?: number;
 }
 
 /** What the image-sizing probe reports */
@@ -28,6 +30,8 @@ export interface ImageSizingResult {
    * is the image itself.
    */
   loadedNotShownSample?: string[];
+  /** Height of the screen the page was laid out on, CSS pixels; absent in older results */
+  screenHeight?: number;
 }
 
 /** The probe's result, or undefined when the render did not report one */
@@ -69,8 +73,9 @@ export const IMAGE_SIZING_PROBE: RenderProbe = {
         naturalHeight: img.naturalHeight,
         width: Math.round(box.width),
         height: Math.round(box.height),
+        top: Math.round(box.top + window.scrollY),
       });
     }
-    return { images, loadedNotShown, loadedNotShownSample: notShown };
+    return { images, loadedNotShown, loadedNotShownSample: notShown, screenHeight: window.innerHeight };
   })()`,
 };

@@ -1,15 +1,30 @@
 /**
- * Whether CSS the page itself shows holds an image's place while it loads.
+ * Whether CSS the page itself shows holds an image's place while it loads,
+ * and about how large it is drawn.
  *
  * Read: the image's `style`, the page's `<style>` blocks, and the class names
- * Tailwind and the frameworks like it use for a size or a position, which say
- * what an external stylesheet does without a request for it. Nothing else of
- * an external stylesheet is known, so an image only it sizes counts as unsized.
+ * of Tailwind CSS and Bootstrap (`class-names.ts`), which say what an external
+ * stylesheet does without a request for it. Nothing else of an external
+ * stylesheet is known, so an image only it sizes counts as unsized.
+ *
+ * All three go through one cascade, worked out for each of {@link SCREENS}: a
+ * `height: auto` that wins over `h-64`, or only from `lg:` up, takes the hold
+ * back there, and a copy of an image that `lg:hidden` hides is not judged on
+ * the screens it is not on.
  */
 import type { CheerioAPI } from 'cheerio';
 import { isTag, type Element } from 'domhandler';
+import { ALWAYS, both, classDeclarations, frameworkNames, frameworksOf, type Property, type When } from './class-names.js';
 
-type Property = 'width' | 'height' | 'aspect-ratio' | 'position';
+/**
+ * Widths judged, in CSS pixels: one between each two breakpoints of Tailwind
+ * (640, 768, 1024, 1280, 1536) and Bootstrap (576, 768, 992, 1200, 1400), so a
+ * change at any of them, or at 480 or 1920, is seen.
+ */
+const SCREENS = [360, 600, 700, 800, 1000, 1100, 1240, 1300, 1440, 1700, 2000] as const;
+/** The two a first view is estimated on */
+const VIEWS = { laptop: 1440, phone: 360 } as const;
+export type View = keyof typeof VIEWS;
 
 interface Declaration {
   property: Property;
@@ -19,8 +34,7 @@ interface Declaration {
 
 interface SizeRule {
   selector: string;
-  /** Holds on some screens only: inside `@media`, `@supports` or `@container` */
-  conditional: boolean;
+  when: When;
   declarations: Declaration[];
   specificity: number;
   order: number;
@@ -29,8 +43,9 @@ interface SizeRule {
 /** A page's rules that set a size or a position, by what the selector's last part asks of the element */
 type SizeRules = Map<string, SizeRule[]>;
 
-const SIZING = /(?:^|[;{\s])(?:width|height|aspect-ratio|position)\s*:/i;
-const DECLARATION = /(?:^|;)\s*(width|height|aspect-ratio|position)\s*:\s*([^;]+)/gi;
+const PROPERTIES = 'width|height|min-height|aspect-ratio|position|display|inset|top|bottom|flex-direction|flex-flow|flex-wrap|align-items|align-self';
+const SIZING = new RegExp(`(?:^|[;{\\s])(?:${PROPERTIES})\\s*:`, 'i');
+const DECLARATION = new RegExp(`(?:^|;)\\s*(${PROPERTIES})\\s*:\\s*([^;]+)`, 'gi');
 
 function declarationsOf(text: string): Declaration[] {
   return [...text.matchAll(DECLARATION)].map(([, property, value]) => ({
@@ -44,17 +59,36 @@ function declarationsOf(text: string): Declaration[] {
 const UNCONDITIONAL = /^@(?:layer\b|media\s+(?:all|screen)\s*$)/i;
 const CONDITIONAL = /^@(?:media|supports|container)\b(?!\s+print\b)/i;
 
+/** The screens a media query names by their width; `maybe` where it asks for anything else */
+function screensOf(query: string): When {
+  let when = ALWAYS;
+  for (const part of query.trim().toLowerCase().split(/\s+and\s+/)) {
+    if (/^(?:only\s+)?(?:screen|all)$/.test(part)) continue;
+    const [, side, name, sign, length, unit] = /^\(\s*(?:(min|max)-width\s*:|(width)\s*([<>]=?))\s*([\d.]+)(px|r?em)\s*\)$/.exec(part) ?? [];
+    if (!length) return { ...when, maybe: true };
+    const limit = Number(length) * (unit === 'px' ? 1 : 16);
+    const least = side === 'min' || (name !== undefined && sign!.startsWith('>'));
+    when = both(when, least ? { ...ALWAYS, min: limit } : { ...ALWAYS, max: limit });
+  }
+  return when;
+}
+
+const conditionOf = (prelude: string): When => {
+  const media = /^@media\b(.*)$/is.exec(prelude);
+  return media ? screensOf(media[1]!) : { ...ALWAYS, maybe: true };
+};
+
 /** Every style rule of `css` that sets a size, in source order */
-function readRules(css: string, conditional: boolean, add: (selector: string, declarations: Declaration[], conditional: boolean) => void): void {
+function readRules(css: string, within: When, add: (selector: string, declarations: Declaration[], when: When) => void): void {
   const text = css.replace(/\/\*[\s\S]*?\*\//g, '');
   // What each open brace belongs to: a rule's selector, a group of rules, or something to pass over
-  const open: Array<{ selector: string | null; skipped: boolean; conditional: boolean }> = [];
+  const open: Array<{ selector: string | null; skipped: boolean; when: When }> = [];
   const mark = /[{};]|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'/g;
   let from = 0;
   let own = '';
   const flush = () => {
     const at = open[open.length - 1];
-    if (at?.selector && !at.skipped && SIZING.test(own)) add(at.selector, declarationsOf(own), at.conditional);
+    if (at?.selector && !at.skipped && SIZING.test(own)) add(at.selector, declarationsOf(own), at.when);
     own = '';
   };
   for (let match = mark.exec(text); match; match = mark.exec(text)) {
@@ -67,12 +101,12 @@ function readRules(css: string, conditional: boolean, add: (selector: string, de
       from = match.index + 1;
       flush();
       const at = open[open.length - 1];
-      const inherited = { selector: at?.selector ?? null, skipped: at?.skipped ?? false, conditional: at?.conditional ?? conditional };
+      const inherited = { selector: at?.selector ?? null, skipped: at?.skipped ?? false, when: at?.when ?? within };
       if (!prelude.startsWith('@')) {
         // A rule nested in another one is left out: its selector needs its parent's
         open.push({ ...inherited, selector: prelude, skipped: inherited.skipped || inherited.selector !== null });
       } else if (UNCONDITIONAL.test(prelude)) open.push(inherited);
-      else if (CONDITIONAL.test(prelude)) open.push({ ...inherited, conditional: true });
+      else if (CONDITIONAL.test(prelude)) open.push({ ...inherited, when: both(inherited.when, conditionOf(prelude)) });
       else open.push({ ...inherited, skipped: true });
     } else if (token === '}') {
       own += text.slice(from, match.index);
@@ -129,13 +163,13 @@ function sizeRules($: CheerioAPI): SizeRules {
   $('style').each((_, el) => {
     const media = (el.attribs['media'] ?? '').trim().toLowerCase();
     if (media.startsWith('print') || $(el).closest('noscript, template').length > 0) return;
-    readRules($(el).text(), media !== '' && media !== 'all' && media !== 'screen', (prelude, declarations, conditional) => {
+    readRules($(el).text(), media === '' ? ALWAYS : screensOf(media), (prelude, declarations, when) => {
       order++;
       for (const written of selectorsOf(prelude)) {
         const selector = written.trim();
         const key = selector && selector.length <= MAX_SELECTOR && keyOf(selector);
         if (!key) continue;
-        const rule = { selector, conditional, declarations, specificity: specificityOf(selector), order };
+        const rule = { selector, when, declarations, specificity: specificityOf(selector), order };
         const known = rules.get(key);
         if (known) known.push(rule);
         else rules.set(key, [rule]);
@@ -154,20 +188,29 @@ function rulesOf($: CheerioAPI): SizeRules {
 
 const classesOf = (el: Element): string[] => (el.attribs['class'] ?? '').split(/\s+/).filter(Boolean);
 
-interface Box {
-  /** What applies on every screen */
-  value: Partial<Record<Property, string>>;
-  /** What some screens get in its place */
-  other: Partial<Record<Property, string[]>>;
+interface Applied extends Declaration {
+  when: When;
+  /** Importance, where it is written, specificity, order: the greatest wins */
+  rank: [number, number, number, number];
+  /** Read from a class name alone */
+  named: boolean;
 }
 
-/** What the page's `<style>` blocks and the element's own `style` set on it */
-function boxOf($: CheerioAPI, el: Element, style: string | undefined): Box {
+/** A class rule's own specificity; one of the page's own of the same wins, for a framework's sheet is often in a layer */
+const CLASS_RANK = 100;
+
+/** Everything known to apply to elements, weakest first */
+const applied = new WeakMap<Element, Applied[]>();
+
+function appliedTo($: CheerioAPI, el: Element, style = el.attribs['style']): Applied[] {
+  const known = applied.get(el);
+  if (known) return known;
+  const found: Applied[] = [];
   const rules = rulesOf($);
-  const applied: Array<Declaration & { rank: number[]; conditional: boolean }> = [];
-  const keys = rules.size === 0 ? [] : [el.name, '*', ...classesOf(el).map((name) => `.${name}`), ...(el.attribs['id'] ? [`#${el.attribs['id']}`] : [])];
+  const names = classesOf(el);
+  const keys = rules.size === 0 ? [] : [el.name, '*', ...names.map((name) => `.${name}`), ...(el.attribs['id'] ? [`#${el.attribs['id']}`] : [])];
   for (const key of new Set(keys)) {
-    for (const { selector, conditional, declarations, specificity, order } of rules.get(key) ?? []) {
+    for (const { selector, when, declarations, specificity, order } of rules.get(key) ?? []) {
       if (selector !== key) {
         try {
           if (!$(el).is(selector)) continue;
@@ -176,102 +219,233 @@ function boxOf($: CheerioAPI, el: Element, style: string | undefined): Box {
           continue;
         }
       }
-      for (const declaration of declarations) applied.push({ ...declaration, conditional, rank: [declaration.important ? 1 : 0, 0, specificity, order] });
+      for (const declaration of declarations) found.push({ ...declaration, when, named: false, rank: [declaration.important ? 1 : 0, 0, specificity, order] });
     }
   }
-  for (const declaration of declarationsOf(style ?? '')) applied.push({ ...declaration, conditional: false, rank: [declaration.important ? 1 : 0, 1, 0, 0] });
-  const above = (a: number[], b: number[]): number => a.map((value, i) => value - b[i]!).find((difference) => difference !== 0) ?? 0;
-  applied.sort((a, b) => above(a.rank, b.rank));
-  const box: Box = { value: {}, other: {} };
-  for (const { property, value, conditional } of applied) {
-    if (conditional) (box.other[property] ??= []).push(value);
-    else {
-      box.value[property] = value;
-      delete box.other[property];
-    }
+  for (const { order, ...declaration } of classDeclarations(names, frameworksOf($))) {
+    found.push({ ...declaration, named: true, rank: [declaration.important ? 1 : 0, 0, CLASS_RANK, order - 100_000] });
   }
-  return box;
+  for (const declaration of declarationsOf(style ?? '')) found.push({ ...declaration, when: ALWAYS, named: false, rank: [declaration.important ? 1 : 0, 1, 0, 0] });
+  found.sort((a, b) => above(a.rank, b.rank));
+  applied.set(el, found);
+  return found;
+}
+
+const above = (a: number[], b: number[]): number => a.map((value, i) => value - b[i]!).find((difference) => difference !== 0) ?? 0;
+
+type Value = string | undefined;
+
+/**
+ * What a property can be on a screen `width` wide: one value, or several where
+ * something but the width decides. Two class names of one framework that say
+ * different things leave both, for their order in its stylesheet is not known.
+ */
+function valuesAt(declarations: readonly Applied[], property: Property, width: number, named: boolean): Value[] {
+  let values: Value[] = [undefined];
+  let last: Applied | null = null;
+  for (const declaration of declarations) {
+    if (declaration.property !== property || (declaration.named && !named)) continue;
+    const { when } = declaration;
+    if (width < when.min || width > when.max) continue;
+    if (when.maybe || (last?.named && declaration.named && above(last.rank, declaration.rank) === 0)) values.push(declaration.value);
+    else values = [declaration.value];
+    last = declaration;
+  }
+  return values;
 }
 
 const UNITS = '(?:px|r?em|[sld]?v[wh]|vmin|vmax|ch|ex|cm|mm|in|pt|pc)';
 const FIXED = new RegExp(`^(?:0|[\\d.]+${UNITS}|(?:calc|min|max|clamp)\\((?:(?!%|var\\(|auto|content)[^;])+\\))$`);
 /** A length no parent has a say in */
-const isFixed = (value: string): boolean => FIXED.test(value);
+const isFixed = (value: Value): boolean => value !== undefined && FIXED.test(value);
+const isShare = (value: Value): boolean => value !== undefined && /^[\d.]+%$/.test(value);
 /** A length known before the image is: of the parent's width, which no image decides */
-const isWidth = (value: string): boolean => isFixed(value) || /^[\d.]+%$/.test(value) || /^(?:calc|min|max|clamp)\((?:(?!var\(|auto|content)[^;])*\)$/.test(value);
-const isRatio = (value: string): boolean => /\d/.test(value);
-const isPlaced = (value: string): boolean => value === 'absolute' || value === 'fixed';
+const isWidth = (value: Value): boolean => isFixed(value) || isShare(value) || /^(?:calc|min|max|clamp)\((?:(?!var\(|auto|content)[^;])*\)$/.test(value ?? '');
+const isRatio = (value: Value): boolean => /\d/.test(value ?? '');
+const isPlaced = (value: Value): boolean => value === 'absolute' || value === 'fixed';
+const isLength = (value: Value): boolean => value !== undefined && /^-?[\d.]+(?:%|[a-z]+)?$/.test(value);
 
-const everywhere = ({ value, other }: Box, property: Property, test: (value: string) => boolean): boolean =>
-  value[property] !== undefined && test(value[property]) && (other[property] ?? []).every(test);
+/** One element on one screen; `named` when class names count */
+class At {
+  constructor(
+    private readonly $: CheerioAPI,
+    private readonly width: number,
+    private readonly named: boolean
+  ) {}
 
-/** A size in a class name: `w-6`, `h-[24px]`, `size-1.5`, `w-1/2`; what a prefix (`md:`) sets apart is judged by {@link undone} */
-const NUMBER = `(?:px|\\d+(?:\\.\\d+)?|\\[[\\d.]+${UNITS}\\])`;
-const WIDE = new RegExp(`^(?:w|size)-(?:${NUMBER}|full|screen|\\d+/\\d+|\\[[\\d.]+%\\])$`);
-const TALL = new RegExp(`^(?:h|size)-(?:${NUMBER}|screen|[sld]vh)$`);
-const RATIO = /^aspect-(?:square|video|\d+\/\d+|\[[\d./]+\])$/;
-const FILLS_HEIGHT = /^(?:h|size)-full$/;
-const PLACED = /^(?:absolute|fixed)$/;
-/** A second name of the same family: `absolute` alone may be anyone's class */
-const PLACES = /^-?(?:inset|top|right|bottom|left)-|^(?:w|h|size|z)-/;
-
-/** Whether a prefixed class takes back, on some screens, what the plain one says */
-const undone = (names: string[], pattern: RegExp): boolean => names.some((name) => name.includes(':') && pattern.test(name.slice(name.lastIndexOf(':') + 1)));
-
-/** Whether class names can mean what a CSS framework makes of them: something outside the HTML styles the page */
-function hasUnreadStyles($: CheerioAPI): boolean {
-  return $('link[rel~="stylesheet" i][href], script[src*="tailwind" i]').length > 0;
-}
-
-const MAX_PARENTS = 5;
-
-/** Whether something around the element gives `height: 100%` a height to be a share of; `byClass` when only names say so */
-function parentHeight($: CheerioAPI, el: Element, names: boolean): 'css' | 'class' | null {
-  let byClass = false;
-  let at = el.parent;
-  for (let depth = 0; depth < MAX_PARENTS && at && isTag(at); depth++, at = at.parent) {
-    const box = boxOf($, at, at.attribs['style']);
-    if (everywhere(box, 'height', isFixed) || everywhere(box, 'aspect-ratio', isRatio)) return byClass ? 'class' : 'css';
-    const own = names ? classesOf(at) : [];
-    const sized = (own.some((name) => TALL.test(name)) && !undone(own, /^(?:h|size)-(?:auto|fit|max|min|full)$/)) || own.some((name) => RATIO.test(name));
-    const inset = own.some((name) => PLACED.test(name)) && own.some((name) => /^inset-(?:y-)?\d/.test(name)) && !undone(own, /^(?:static|relative|sticky)$/);
-    if (sized || inset) return 'class';
-    if (own.some((name) => FILLS_HEIGHT.test(name))) byClass = true;
-    else if (!/^100%$/.test(box.value.height ?? '')) return null;
+  values(el: Element, property: Property): Value[] {
+    return valuesAt(appliedTo(this.$, el), property, this.width, this.named);
   }
-  return null;
+
+  all(el: Element, property: Property, test: (value: Value) => boolean): boolean {
+    return this.values(el, property).every(test);
+  }
+
+  /** Laid over its positioned parent from top to bottom, so nothing in it decides its height */
+  private spans(el: Element): boolean {
+    if (!this.all(el, 'position', isPlaced)) return false;
+    const side = (property: 'top' | 'bottom') => this.all(el, property, (value) => isLength(value) || (value === undefined && this.all(el, 'inset', isLength)));
+    return side('top') && side('bottom');
+  }
+
+  /** A child a flex row stretches to its own height: as tall as the row, whatever is in it */
+  private stretched(el: Element, row: Element): boolean {
+    return (
+      this.all(row, 'display', (value) => value === 'flex' || value === 'inline-flex') &&
+      this.all(row, 'flex-direction', (value) => value === undefined || value.startsWith('row')) &&
+      this.all(row, 'flex-flow', (value) => value === undefined || value === 'row' || value === 'nowrap') &&
+      this.all(row, 'flex-wrap', (value) => value === undefined || value === 'nowrap') &&
+      this.all(row, 'align-items', (value) => value === undefined || value === 'stretch' || value === 'normal') &&
+      this.all(el, 'align-self', (value) => value === undefined || value === 'auto' || value === 'stretch') &&
+      this.all(el, 'height', (value) => value === undefined || value === 'auto') &&
+      this.all(el, 'position', (value) => !isPlaced(value))
+    );
+  }
+
+  /** Whether an element's height is known without what is in it, so that `height: 100%` inside it is too */
+  definite(el: Element | null, depth = 0): boolean {
+    if (!el || depth > MAX_PARENTS) return false;
+    if (this.all(el, 'height', isFixed) || this.spans(el)) return true;
+    const parent = el.parent && isTag(el.parent) ? el.parent : null;
+    if (this.all(el, 'height', isShare)) return this.definite(parent, depth + 1);
+    if (this.all(el, 'aspect-ratio', isRatio) && this.all(el, 'height', (value) => value === undefined || value === 'auto')) return true;
+    return parent !== null && this.stretched(el, parent) && this.definite(parent, depth + 1);
+  }
+
+  /** Which sides of the image's place wait for its file; none when it takes the same place before and after */
+  unknown(el: Element, attribute: Attribute): Sides {
+    if (this.all(el, 'position', isPlaced)) return NONE;
+    // An attribute is a size CSS may still replace
+    const known = (name: 'width' | 'height', test: (value: Value) => boolean) => this.all(el, name, (value) => test(value ?? attributeSize(attribute(name))));
+    const parent = el.parent && isTag(el.parent) ? el.parent : null;
+    const width = known('width', isWidth);
+    // One that fills its parent has a height when the parent has one without the image
+    const height = known('height', isFixed) || (known('height', isShare) && this.definite(parent));
+    if ((width || height) && this.all(el, 'aspect-ratio', isRatio)) return NONE;
+    return { width: !width, height: !height };
+  }
+
+  /** About how many pixels an element is drawn at, or null when what is read does not say */
+  size(el: Element, side: 'width' | 'height', attribute: Attribute = (name) => (el.name === 'img' ? el.attribs[name] : undefined), depth = 0): number | null {
+    if (depth > MAX_PARENTS) return null;
+    const parent = el.parent && isTag(el.parent) ? el.parent : null;
+    const around = () => (parent ? this.size(parent, side, undefined, depth + 1) : null);
+    const [css] = this.values(el, side).slice(-1);
+    const value = css ?? attributeSize(attribute(side));
+    const own = pixelsOf(value, side, this.width);
+    if (own !== null) return own;
+    if (isShare(value)) {
+      const outer = around();
+      return outer === null ? null : (outer * parseFloat(value!)) / 100;
+    }
+    const other = side === 'width' ? 'height' : 'width';
+    const [ratio] = this.values(el, 'aspect-ratio').slice(-1);
+    const [, a, b = '1'] = /^([\d.]+)(?:\s*\/\s*([\d.]+))?$/.exec(ratio ?? '') ?? [];
+    const across = a ? pixelsOf(this.values(el, other).slice(-1)[0], other, this.width) : null;
+    if (across !== null) return side === 'width' ? (across * Number(a)) / Number(b) : (across * Number(b)) / Number(a);
+    if (el.name === 'img') return null;
+    if (side === 'height' ? this.spans(el) || (parent && this.stretched(el, parent)) : this.all(el, 'position', isPlaced) && this.all(el, 'inset', isLength)) return around();
+    return null;
+  }
 }
 
-export type Held = 'css' | 'class' | null;
+/** Sides of an image's place, true where nothing says how long it is */
+export interface Sides {
+  width: boolean;
+  height: boolean;
+}
+const NONE: Sides = { width: false, height: false };
+
+type Attribute = (name: 'width' | 'height') => string | undefined;
+
+/** A `width` or `height` attribute as the CSS length a browser makes of it; "auto" is none */
+function attributeSize(written: string | undefined): Value {
+  const [, number, percent] = /^\s*(\d+(?:\.\d+)?)\s*(%?)/.exec(written ?? '') ?? [];
+  return number === undefined ? undefined : number + (percent || 'px');
+}
+
+/** Whether an attribute gives the image a size; `width="auto"` does not */
+export const isSizeAttribute = (written: string | undefined): boolean => attributeSize(written) !== undefined;
+
+const LAPTOP_HEIGHT = 900;
+const PX: Record<string, number> = { px: 1, em: 16, rem: 16, in: 96, cm: 96 / 2.54, mm: 96 / 25.4, pt: 96 / 72, pc: 16 };
+
+function pixelsOf(value: Value, side: 'width' | 'height', screen: number): number | null {
+  const [, number, unit] = /^([\d.]+)([a-z]+)$/.exec(value ?? '') ?? [];
+  if (!number || !unit) return value === '0' ? 0 : null;
+  if (/v[wh]$/.test(unit)) return (Number(number) * (unit.endsWith('w') ? screen : LAPTOP_HEIGHT)) / 100;
+  return PX[unit] === undefined ? null : Number(number) * PX[unit]!;
+}
+
+const MAX_PARENTS = 8;
+
+const shown = new WeakMap<Element, readonly boolean[]>();
+const EVERYWHERE = SCREENS.map(() => true);
 
 /**
- * What holds the image's place: `css` for the page's own `<style>` or `style`,
- * `class` when only class names say so, null when nothing the page shows does.
+ * On which of {@link SCREENS} an element is on the page at all. Hidden is what
+ * a screen's width hides, as `hidden xl:grid` or `lg:hidden` do. What is hidden
+ * on every screen is a tab or a menu a script opens, and counts as shown.
  */
-export function heldBy($: CheerioAPI, el: Element, style: string | undefined): Held {
-  const box = boxOf($, el, style);
-  // An attribute is a size the style may still replace
-  const attribute = (name: 'width' | 'height') => box.value[name] === undefined && !box.other[name] && /^\s*\d/.test(el.attribs[name] ?? '');
-  if (everywhere(box, 'position', isPlaced)) return 'css';
-  const wide = attribute('width') || everywhere(box, 'width', isWidth);
-  const tall = attribute('height') || everywhere(box, 'height', isFixed);
-  if (wide && tall) return 'css';
-  if ((wide || tall) && everywhere(box, 'aspect-ratio', isRatio)) return 'css';
-
-  const names = hasUnreadStyles($);
-  const own = names ? classesOf(el) : [];
-  if (own.some((name) => PLACED.test(name)) && own.some((name) => PLACES.test(name)) && !undone(own, /^(?:static|relative|sticky)$/)) return 'class';
-  const wideName = own.some((name) => WIDE.test(name)) && !undone(own, /^(?:w|size)-(?:auto|fit|max|min)$/);
-  const tallName = own.some((name) => TALL.test(name)) && !undone(own, /^(?:h|size)-(?:auto|fit|max|min|full)$/);
-  if ((wide || wideName) && (tall || tallName)) return 'class';
-  if ((wide || wideName || tall || tallName) && own.some((name) => RATIO.test(name))) return 'class';
-
-  // Fills a parent: held when the parent's height is known without the image
-  const fillsByCss = everywhere(box, 'height', (value) => value === '100%');
-  const fillsByName = own.some((name) => FILLS_HEIGHT.test(name)) && !undone(own, /^(?:h|size)-(?:auto|fit|max|min)$/);
-  if ((wide || wideName) && (fillsByCss || fillsByName)) {
-    const parent = parentHeight($, el, names);
-    return parent && (parent === 'class' || !wide || !fillsByCss) ? 'class' : parent;
+function shownOn($: CheerioAPI, el: Element): readonly boolean[] {
+  const known = shown.get(el);
+  if (known) return known;
+  const around = el.parent && isTag(el.parent) ? shownOn($, el.parent) : EVERYWHERE;
+  const declarations = appliedTo($, el);
+  let own: readonly boolean[] = EVERYWHERE;
+  if (declarations.some(({ property, value }) => property === 'display' && value === 'none')) {
+    own = SCREENS.map((width) => !valuesAt(declarations, 'display', width, true).every((value) => value === 'none'));
+    if (!own.includes(true)) own = EVERYWHERE;
   }
-  return null;
+  const result = own === EVERYWHERE ? around : own === around ? own : own.map((is, i) => is && around[i]!);
+  shown.set(el, result);
+  return result;
+}
+
+/** Whether an element itself is drawn on a screen when the page loads: a closed menu is not; `maybe` where it depends, as `hidden dark:block` does */
+export function isDrawn($: CheerioAPI, el: Element, view: View): boolean | 'maybe' {
+  const [plain, ...others] = valuesAt(appliedTo($, el), 'display', VIEWS[view], true);
+  return plain !== 'none' || (others.some((value) => value !== 'none') && 'maybe');
+}
+
+export type Held = 'css' | 'class' | 'never shown' | null;
+
+export interface Place {
+  held: Held;
+  /** Which sides are not known on some screen, where nothing holds it */
+  missing: Sides;
+}
+
+/**
+ * What holds the image's place on every screen that shows it: `css` for its
+ * attributes, its `style` and the page's own `<style>`; `class` when class
+ * names of a framework have to say so; null when nothing the page shows does.
+ * `never shown` when no screen draws it, which moves nothing either.
+ */
+export function placeOf($: CheerioAPI, el: Element, style: string | undefined, attribute: Attribute = (name) => el.attribs[name]): Place {
+  // The style of a lazy image's <noscript> copy counts as its own
+  if (style !== undefined && style !== el.attribs['style']) {
+    applied.delete(el);
+    appliedTo($, el, style);
+  }
+  const screens = shownOn($, el);
+  const widths = SCREENS.filter((_, i) => screens[i]);
+  if (widths.length === 0) return { held: 'never shown', missing: NONE };
+  const missing = (named: boolean): Sides => {
+    const each = widths.map((width) => new At($, width, named).unknown(el, attribute));
+    return { width: each.some(({ width }) => width), height: each.some(({ height }) => height) };
+  };
+  const sides = missing(true);
+  if (sides.width || sides.height) return { held: null, missing: sides };
+  const byCss = missing(false);
+  return { held: byCss.width || byCss.height ? 'class' : 'css', missing: NONE };
+}
+
+/** On whose class names `class` rests: "Tailwind CSS" */
+export const classNamesOf = ($: CheerioAPI): string => frameworkNames(frameworksOf($));
+
+/** About the size an image is drawn at on a screen, in CSS pixels; null for a side what is read does not say */
+export function drawnSize($: CheerioAPI, el: Element, view: View, attribute: Attribute = (name) => el.attribs[name]): { width: number | null; height: number | null } {
+  const at = new At($, VIEWS[view], true);
+  return { width: at.size(el, 'width', attribute), height: at.size(el, 'height', attribute) };
 }

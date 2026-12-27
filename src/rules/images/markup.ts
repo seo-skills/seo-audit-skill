@@ -4,7 +4,7 @@ import { isTag, type Element } from 'domhandler';
 import { LAZY_SRCSET, imageAttribute, imageSource, inTemplate, pageImgs, srcsetUrls } from '../../crawler/image-source.js';
 import { imageFormat } from '../../crawler/image-proxy.js';
 import { baseUrlOf } from '../../crawler/url-filter.js';
-import { heldBy, type Held } from './css-box.js';
+import { isSizeAttribute, placeOf, type Place } from './css-box.js';
 
 /** Whether an `<img>` lists its sizes, in `srcset` or where a lazy loader keeps it */
 const hasSrcset = ({ attribs }: Element): boolean => ['srcset', ...LAZY_SRCSET].some((name) => name in attribs);
@@ -44,8 +44,15 @@ const says = (value: string | undefined, word: string): boolean => value?.trim()
 
 /** What the `<img>` tags of one image URL say, where the image list says nothing */
 export interface ImageMarkup {
-  /** What holds its place, so its load moves nothing: `css` for its attributes or the page's CSS, `class` for class names alone */
-  held: Held;
+  /** The `<img>` elements that show it */
+  tags: Element[];
+  /**
+   * What holds its place, so its load moves nothing: `css` for its attributes or the page's CSS, `class` for
+   * class names alone. `never shown` when no screen draws it
+   */
+  held: Place['held'];
+  /** Where nothing holds it, the sides nothing says the length of */
+  missing: Place['missing'];
   /** `srcset`, or a `<picture>` around it, on the tag that names the file */
   responsive: boolean;
   /** Inside the page's header or navigation */
@@ -71,6 +78,13 @@ export function imageMarkup(context: AuditContext): Map<string, ImageMarkup> {
   return found;
 }
 
+/** Of an address used twice: a place no screen shows decides nothing, and one that is not held leaves the image so */
+function heldTwice(a: Place['held'], b: Place['held']): Place['held'] {
+  if (a === 'never shown') return b;
+  if (b === 'never shown') return a;
+  return a && b && (a === 'class' ? a : b);
+}
+
 function readMarkup($: CheerioAPI, base: string): Map<string, ImageMarkup> {
   const found = new Map<string, ImageMarkup>();
   for (const el of pageImgs($)) {
@@ -84,14 +98,12 @@ function readMarkup($: CheerioAPI, base: string): Map<string, ImageMarkup> {
       continue;
     }
     const style = imageAttribute(el, source, 'style') ?? '';
-    const heldByStyle =
-      /(?:^|;)\s*position\s*:\s*(?:absolute|fixed)/i.test(style) ||
-      (/(?:^|;)\s*width\s*:\s*[\d.]/i.test(style) && /(?:^|;)\s*(?:height\s*:\s*[\d.]|aspect-ratio\s*:)/i.test(style));
     const attribute = (name: string) => imageAttribute(el, source, name);
     // Both attributes hold it; the page's CSS is read only for an image that lacks one
-    const written = !!attribute('width')?.trim() && !!attribute('height')?.trim();
+    const written = [attribute('width'), attribute('height')].every((size) => isSizeAttribute(size) && !size!.includes('%'));
     const own: ImageMarkup = {
-      held: heldByStyle || written ? 'css' : heldBy($, el, style),
+      tags: [el],
+      ...(written ? { held: 'css' as const, missing: { width: false, height: false } } : placeOf($, el, style, attribute)),
       responsive: hasSrcset(source.tag) || inPicture(source.tag),
       inChrome: img.closest('header, nav, [role="banner"], [role="navigation"]').length > 0,
       wantedEarly: says(attribute('loading'), 'eager') || says(attribute('fetchpriority'), 'high'),
@@ -99,7 +111,9 @@ function readMarkup($: CheerioAPI, base: string): Map<string, ImageMarkup> {
     };
     const seen = found.get(src);
     found.set(src, seen ? {
-      held: seen.held && own.held && (seen.held === 'class' ? 'class' : own.held),
+      tags: [...seen.tags, el],
+      held: heldTwice(seen.held, own.held),
+      missing: { width: seen.missing.width || own.missing.width, height: seen.missing.height || own.missing.height },
       responsive: seen.responsive && own.responsive,
       inChrome: seen.inChrome && own.inChrome,
       // Fetched early for one place, it is there for the other

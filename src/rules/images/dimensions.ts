@@ -1,19 +1,27 @@
 import type { AuditContext } from '../../types.js';
+import { classNamesOf, isSizeAttribute } from './css-box.js';
 import { imageMarkup, listed } from './markup.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+
+const ID = 'images-dimensions';
+
+/** An attribute that says how many pixels; a height in percent is a share of a parent, which may have none */
+const isPixels = (size: string | undefined): boolean => isSizeAttribute(size) && !size!.includes('%');
 
 /**
  * Rule: Check images have width and height attributes
  * Missing dimensions can cause Cumulative Layout Shift (CLS) issues. An image
  * whose place CSS holds moves nothing: its own `style`, or a rule of the
  * page's `<style>` blocks, that positions it or gives it both sizes, or one
- * and an `aspect-ratio`. Class names of the Tailwind kind that say the same
- * (`size-6`, `absolute inset-0`, `h-full w-full` in a box of known height)
- * count too and are counted apart, for their stylesheet is not read. An image
- * only such a stylesheet sizes, under names that do not say so, is reported.
+ * and an `aspect-ratio`. Class names of Tailwind CSS and Bootstrap that say
+ * the same (`size-6`, `absolute inset-0`, `h-full w-full` in a box of known
+ * height) count too and are counted apart, for their stylesheet is not read.
+ * It has to hold on every screen the image is shown on; an image no screen
+ * shows moves nothing. One only another stylesheet sizes, under names that do
+ * not say so, is reported.
  */
 export const dimensionsRule = defineRule({
-  id: 'images-dimensions',
+  id: ID,
   name: 'Image Dimensions',
   description: 'Checks that images have width and height attributes to prevent layout shift (CLS)',
   category: 'images',
@@ -22,68 +30,63 @@ export const dimensionsRule = defineRule({
     const { images } = context;
 
     if (images.length === 0) {
-      return pass(
-        'images-dimensions',
-        'No images found on page',
-        { imageCount: 0 }
-      );
+      return pass(ID, 'No images found on page', { imageCount: 0 });
     }
 
     const missingDimensions: Array<{
       src: string;
       hasWidth: boolean;
       hasHeight: boolean;
+      /** The side nothing says the length of, the attributes and the CSS read alike */
+      missing: 'width' | 'height' | 'width and height';
     }> = [];
 
     const markup = imageMarkup(context);
     let heldByClassNames = 0;
+    let neverShown = 0;
     for (const img of images) {
-      const held = markup.get(img.src)?.held;
-      if (held === 'class') heldByClassNames++;
-      if (held) continue;
-      const hasWidth = !!img.width && img.width.trim() !== '';
-      const hasHeight = !!img.height && img.height.trim() !== '';
-
-      if (!hasWidth || !hasHeight) {
-        missingDimensions.push({
-          src: img.src,
-          hasWidth,
-          hasHeight,
-        });
-      }
+      const place = markup.get(img.src);
+      if (place?.held === 'class') heldByClassNames++;
+      if (place?.held === 'never shown') neverShown++;
+      if (place?.held) continue;
+      const hasWidth = isSizeAttribute(img.width);
+      const hasHeight = isPixels(img.height);
+      const sides = place?.missing ?? { width: !hasWidth, height: !hasHeight };
+      if (!sides.width && !sides.height) continue;
+      missingDimensions.push({ src: img.src, hasWidth, hasHeight, missing: sides.width && sides.height ? 'width and height' : sides.width ? 'width' : 'height' });
     }
+    const counted = {
+      ...(heldByClassNames > 0 && { heldByClassNames, classNamesOf: classNamesOf(context.$) }),
+      ...(neverShown > 0 && { neverShown }),
+    };
 
     if (missingDimensions.length > 0) {
       const percentage = ((missingDimensions.length / images.length) * 100).toFixed(1);
+      const only = (side: 'width' | 'height') => missingDimensions.every(({ missing }) => missing === side);
+      const lacking = only('width') ? 'a width' : only('height') ? 'a height' : 'a width, a height or both';
 
-      // Categorize the issues
-      const missingBoth = missingDimensions.filter((d) => !d.hasWidth && !d.hasHeight);
-      const missingWidth = missingDimensions.filter((d) => !d.hasWidth && d.hasHeight);
-      const missingHeight = missingDimensions.filter((d) => d.hasWidth && !d.hasHeight);
-
-      return warn(
-        'images-dimensions',
-        `Found ${missingDimensions.length} image(s) missing width and/or height attributes (${percentage}% of images)`,
-        {
-          issueCount: missingDimensions.length,
-          totalImages: images.length,
-          missingBothCount: missingBoth.length,
-          missingWidthOnlyCount: missingWidth.length,
-          missingHeightOnlyCount: missingHeight.length,
-          ...(heldByClassNames > 0 && { heldByClassNames }),
-          images: listed(missingDimensions),
-          suggestion:
-            'Add explicit width and height attributes to images to prevent Cumulative Layout Shift (CLS). External stylesheets are not read: an image one of them gives a fixed size does not move and needs nothing',
-        }
-      );
+      return warn(ID, `Found ${missingDimensions.length} image(s) missing ${lacking} (${percentage}% of images)`, {
+        issueCount: missingDimensions.length,
+        totalImages: images.length,
+        missingBothCount: missingDimensions.filter((d) => !d.hasWidth && !d.hasHeight).length,
+        missingWidthOnlyCount: missingDimensions.filter((d) => !d.hasWidth && d.hasHeight).length,
+        missingHeightOnlyCount: missingDimensions.filter((d) => d.hasWidth && !d.hasHeight).length,
+        ...counted,
+        images: listed(missingDimensions),
+        suggestion: `${
+          only('width')
+            ? 'Add the missing width attribute, in the proportions of the file. The height is known, so nothing below moves: only the image and what stands beside it on the line do'
+            : 'Add explicit width and height attributes to images to prevent Cumulative Layout Shift (CLS)'
+        }. External stylesheets are not read: an image one of them gives a fixed size does not move and needs nothing`,
+      });
     }
 
     return pass(
-      'images-dimensions',
+      ID,
       `All ${images.length} image(s) have width and height attributes, or a style that holds their place${
-        heldByClassNames > 0 ? ` (${heldByClassNames} by class name alone: the stylesheet is not read)` : ''
+        heldByClassNames > 0 ? ` (${heldByClassNames} by class name alone, as ${classNamesOf(context.$)} defines it: the stylesheet is not read)` : ''
       }`,
-      { totalImages: images.length, ...(heldByClassNames > 0 && { heldByClassNames }) }
+      { totalImages: images.length, ...counted }
     );
   },
 });

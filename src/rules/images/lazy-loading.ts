@@ -3,12 +3,12 @@ import { imageMarkup, listed } from './markup.js';
 import { imageSource, srcsetUrls } from '../../crawler/image-source.js';
 import { baseUrlOf } from '../../crawler/url-filter.js';
 import { firstLargeAfterH1 } from '../perf/lazy-hero.js';
+import { readImageSizing } from '../../render/image-sizing.js';
+import { drawnSize } from './css-box.js';
+import { firstScreenImages, type Size } from './first-screen.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 
-/**
- * Number of images to consider as "above the fold"
- * These should NOT be lazy loaded
- */
+/** The first images of the source, never told to be lazy wherever they seem to be */
 const ABOVE_FOLD_COUNT = 3;
 
 /**
@@ -40,11 +40,40 @@ function likelyLcp(context: AuditContext): Set<string> {
   return found;
 }
 
+/** An image drawn no larger than this, a flag or an icon, is a small file: waiting with it saves little */
+const LITTLE_PX = 64;
+/** What an image nothing says the size of counts as when the list is put in order */
+const TYPICAL_AREA = 600 * 400;
+
+const isLittle = ({ width, height }: Size): boolean => (width !== null || height !== null) && Math.max(width ?? 0, height ?? 0) <= LITTLE_PX;
+const areaOf = ({ width, height }: Size): number => (width === null && height === null ? TYPICAL_AREA : (width ?? height!) * (height ?? width!));
+
+/** Largest box a render drew each file in, and the place nearest to the top; null when it measured no positions */
+function measuredBoxes(context: AuditContext): { screen: number; of: (img: ImageInfo) => (Size & { top: number }) | null } | null {
+  const sizing = readImageSizing(context.probes?.['imageSizing']);
+  if (!sizing?.screenHeight) return null;
+  const boxes = new Map<string, Size & { top: number }>();
+  for (const { src, width, height, top } of sizing.images) {
+    if (top === undefined) continue;
+    const seen = boxes.get(src);
+    const larger = seen && areaOf(seen) > width * height ? seen : { width, height };
+    boxes.set(src, { width: larger.width, height: larger.height, top: Math.min(top, seen?.top ?? top) });
+  }
+  return {
+    screen: sizing.screenHeight,
+    of: (img) => [img.src, ...(img.loaded ?? [])].map((file) => boxes.get(file)).find((box) => box !== undefined) ?? null,
+  };
+}
+
 /**
  * Rule: Check images below fold use lazy loading
- * Images below the initial viewport should use loading="lazy". One its author
- * marked `loading="eager"` or `fetchpriority="high"`, and one likely to be the
- * LCP image, is never told to be lazy.
+ * Images below the initial viewport should use loading="lazy". A render says
+ * where each one is; without it the HTML does (`first-screen.ts`), and an
+ * image that may be on the first screen of a laptop or a phone is not named.
+ * One its author marked `loading="eager"` or `fetchpriority="high"`, one
+ * likely to be the LCP image, and the first three are never told to be lazy.
+ * The list starts with the largest: small ones are named, and counted apart,
+ * for there is little to gain from them.
  */
 export const lazyLoadingRule = defineRule({
   id: 'images-lazy-loading',
@@ -53,7 +82,7 @@ export const lazyLoadingRule = defineRule({
   category: 'images',
   weight: 10,
   run: (context: AuditContext) => {
-    const { images } = context;
+    const { $, images } = context;
 
     if (images.length === 0) {
       return pass(
@@ -63,10 +92,7 @@ export const lazyLoadingRule = defineRule({
       );
     }
 
-    // Assume first few images are above fold and should not be lazy loaded
-    const belowFoldImages = images.slice(ABOVE_FOLD_COUNT);
-
-    if (belowFoldImages.length === 0) {
+    if (images.length <= ABOVE_FOLD_COUNT) {
       return pass(
         'images-lazy-loading',
         `Only ${images.length} image(s) found (considered above fold)`,
@@ -77,31 +103,56 @@ export const lazyLoadingRule = defineRule({
       );
     }
 
-    // The header is on the first screen however late it comes in the source
     const markup = imageMarkup(context);
+    const tagsOf = (img: ImageInfo) => markup.get(img.src)?.tags ?? [];
+    const measured = measuredBoxes(context);
+    const likely = firstScreenImages($);
+    // Shown twice, it is loaded for the place that comes first
+    const isOnFirstScreen = (img: ImageInfo): boolean => {
+      const box = measured?.of(img);
+      return box ? box.top < measured!.screen : tagsOf(img).some((tag) => likely.has(tag));
+    };
+    const belowFoldImages = images.slice(ABOVE_FOLD_COUNT).filter((img) => !isOnFirstScreen(img));
+
+    // The header is on the first screen however late it comes in the source
     const lcp = likelyLcp(context);
     const isWanted = (img: ImageInfo) => markup.get(img.src)?.wantedEarly || [img.src, ...(img.loaded ?? [])].some((file) => lcp.has(file));
-    const notLazyLoaded = belowFoldImages.filter((img) => !img.isLazyLoaded && !markup.get(img.src)?.inChrome && !isWanted(img));
+    const notLazyLoaded = belowFoldImages
+      .filter((img) => !img.isLazyLoaded && !markup.get(img.src)?.inChrome && !isWanted(img))
+      .map((img) => {
+        const sizes = tagsOf(img).map((tag) => drawnSize($, tag, 'laptop'));
+        return { src: img.src, size: measured?.of(img) ?? sizes.sort((a, b) => areaOf(b) - areaOf(a))[0] ?? { width: null, height: null } };
+      })
+      .sort((a, b) => Number(isLittle(a.size)) - Number(isLittle(b.size)) || areaOf(b.size) - areaOf(a.size));
 
     if (notLazyLoaded.length > 0) {
       const percentage = ((notLazyLoaded.length / belowFoldImages.length) * 100).toFixed(1);
+      const little = notLazyLoaded.filter(({ size }) => isLittle(size)).length;
 
       return warn(
         'images-lazy-loading',
-        `Found ${notLazyLoaded.length} below-fold image(s) not using lazy loading (${percentage}%)`,
+        `Found ${notLazyLoaded.length} below-fold image(s) not using lazy loading (${percentage}%)${
+          little > 0 ? `; ${little} of them at most ${LITTLE_PX} px large, with little to gain` : ''
+        }`,
         {
           notLazyLoadedCount: notLazyLoaded.length,
           belowFoldCount: belowFoldImages.length,
           totalImages: images.length,
-          images: listed(notLazyLoaded.map((img) => ({ src: img.src }))),
-          suggestion: 'Set loading="lazy" on images outside the first screen so they load only when scrolled to',
+          ...(little > 0 && { littleToGainCount: little }),
+          positions: measured ? 'measured' : 'estimated',
+          images: listed(notLazyLoaded.map(({ src, size: { width, height } }) => ({ src, ...(width !== null && height !== null && { drawn: `${Math.round(width)}×${Math.round(height)}` }) }))),
+          suggestion: `Set loading="lazy" on images outside the first screen so they load only when scrolled to, the largest first; never on the main image${
+            measured ? '' : '. Where each image is was estimated from the HTML: --render measures it'
+          }`,
         }
       );
     }
 
     return pass(
       'images-lazy-loading',
-      `All ${belowFoldImages.length} below-fold image(s) use lazy loading, or are needed early`,
+      belowFoldImages.length === 0
+        ? `None of the ${images.length} image(s) is clearly below the first screen`
+        : `All ${belowFoldImages.length} below-fold image(s) use lazy loading, or are needed early`,
       {
         belowFoldCount: belowFoldImages.length,
         totalImages: images.length,

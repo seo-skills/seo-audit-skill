@@ -26,8 +26,9 @@ repository but never published to npm; its changes are part of 9.0.
 
 1. **Check Node.js.** The minimum is still 20.18.1. On Node.js 20,
    better-sqlite3 has no ready-made build, so npm compiles it, which needs
-   Python and a C++ compiler. 8.1.0 already had this dependency. Node.js 22 to
-   26 install a ready-made one.
+   Python and a C++ compiler. Without them the install failed in 8.1.0; now it
+   succeeds, and audits run without being stored. Node.js 22 to 26 install a
+   ready-made one.
 2. **Pin the exact version in CI.** Use `npx -y @seomator/seo-audit@9.0.0`
    (or `"@seomator/seo-audit": "9.0.0"` in `package.json`), not a range. A
    range lets the scoring model change under a pipeline between two runs.

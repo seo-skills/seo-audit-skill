@@ -1,3 +1,6 @@
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, it, expect } from 'vitest';
 import { DatabaseModuleError, isModuleLoadError, openDatabase } from './open-database.js';
 
@@ -17,6 +20,19 @@ describe('openDatabase', () => {
         })
       )
     ).toBe(true);
+  });
+
+  it('recognises the module npm left out because it could not be compiled', () => {
+    const missing = (name: string) => Object.assign(new Error(`Cannot find module '${name}'`), { code: 'MODULE_NOT_FOUND' });
+    expect(isModuleLoadError(missing('better-sqlite3'))).toBe(true);
+    expect(isModuleLoadError(missing('other'))).toBe(false);
+  });
+
+  it('is loaded nowhere as the program starts', () => {
+    const root = fileURLToPath(new URL('../..', import.meta.url));
+    const files = ['src', 'electron'].flatMap((dir) => readdirSync(join(root, dir), { recursive: true, encoding: 'utf8' }).map((file) => join(root, dir, file)));
+    const loading = files.filter((file) => /(?<!\.test)\.ts$/.test(file) && /^import (?!type ).*from 'better-sqlite3'/m.test(readFileSync(file, 'utf8')));
+    expect(loading).toEqual([]);
   });
 
   it('leaves every other failure as it is', () => {

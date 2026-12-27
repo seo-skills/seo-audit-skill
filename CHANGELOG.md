@@ -1397,6 +1397,9 @@ and so did the page snapshot and the duplicate checks.
 
 ### Fixed
 
+- **An install no longer fails where the SQLite module cannot be compiled**, as on
+  Node.js 20 without Python and a C++ compiler. Audits run and print their report;
+  `self doctor` says why they are not stored and what to do.
 - **Two audits of one minute can be told apart.** Compare read "Before Dec 27, 10:15 AM →
   After Dec 27, 10:15 AM". Where audits named together share a minute, each shows its
   seconds: Compare and its menus, the page's Changes, Source and History, Issue history,

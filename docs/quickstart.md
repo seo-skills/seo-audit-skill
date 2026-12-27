@@ -15,7 +15,8 @@ It takes about five minutes.
 
 - Node.js 20.18.1 or later. Check with `node --version`. On Node.js 20 npm
   compiles the SQLite module, which needs Python and a C++ compiler; from
-  Node.js 22 it downloads a ready-made build.
+  Node.js 22 it downloads a ready-made build. Without the module audits run and
+  print their report, and are not stored.
 - npm, which comes with Node.js.
 - An internet connection.
 - Google Chrome, Chromium or Microsoft Edge, if you want Core Web Vitals

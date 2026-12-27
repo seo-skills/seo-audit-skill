@@ -1,11 +1,13 @@
-import Database from 'better-sqlite3';
+import { createRequire } from 'node:module';
+import type Database from 'better-sqlite3';
 
 /**
- * better-sqlite3 is a compiled module, and it is there but unusable in two
- * ordinary cases: npm was told not to run install scripts, so it was never
- * downloaded or built, and Node.js was upgraded after SEOmator was installed.
- * The first reads as thirteen paths that were tried, the second as a module
- * version mismatch; neither says what to do.
+ * better-sqlite3 is a compiled module, and it cannot be used in three ordinary
+ * cases: it could not be compiled on this machine, so npm left it out (it is an
+ * optional dependency, for an audit runs without it); npm was told not to run
+ * install scripts, so it was never downloaded or built; and Node.js was upgraded
+ * after SEOmator was installed. The second reads as thirteen paths that were
+ * tried, the third as a module version mismatch; none says what to do.
  */
 export class DatabaseModuleError extends Error {
   readonly code = 'database-module';
@@ -27,14 +29,19 @@ export function isModuleLoadError(error: unknown): boolean {
   const { message = '', code } = (error ?? {}) as { message?: string; code?: string };
   return (
     code === 'ERR_DLOPEN_FAILED' ||
+    (code === 'MODULE_NOT_FOUND' && message.includes('better-sqlite3')) ||
     /Could not locate the bindings file|NODE_MODULE_VERSION|better_sqlite3\.node/.test(message)
   );
 }
 
+// Not an `import`: one of a module that is not there would stop every command as it starts
+const require = createRequire(import.meta.url);
+
 /** Open a SQLite file; every one SEOmator uses is opened here */
 export function openDatabase(file: string, options?: Database.Options): Database.Database {
   try {
-    return new Database(file, options);
+    const Module = require('better-sqlite3') as typeof Database;
+    return new Module(file, options);
   } catch (error) {
     throw isModuleLoadError(error) ? new DatabaseModuleError(error) : error;
   }

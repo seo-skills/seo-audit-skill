@@ -23,7 +23,8 @@ The `package.json` serves **both** the npm CLI package and the Electron desktop 
 
 ### Dependency Split: CLI vs Electron
 
-- **`dependencies`**: Only CLI packages (cheerio, commander, playwright, better-sqlite3, etc.). These are what npm users install.
+- **`dependencies`**: Only CLI packages (cheerio, commander, playwright, etc.). These are what npm users install.
+- **`optionalDependencies`**: `better-sqlite3` alone. Where it cannot be compiled, the install still succeeds and audits run without being stored, so only `src/storage/open-database.ts` may load it, and never with a static `import`.
 - **`devDependencies`**: Electron-only packages (react, react-dom, react-router-dom, recharts, zustand, electron, electron-vite, tailwindcss, etc.).
 - **Never move react/zustand/recharts/electron packages into `dependencies`** — npm users would download ~15MB of unused Electron UI code.
 

@@ -32,8 +32,8 @@ in their text.
   no answer for a proxy that asks for a password. `ALL_PROXY` is not read, and
   the certificate is not read through a SOCKS proxy.
 - **P3: Node.js 20 compiles the SQLite module.** `better-sqlite3` has no
-  prebuilt binary for it, so an install needs Python and a C++ compiler. Raising
-  `engines` to 22 would end that and drop Node.js 20 users.
+  prebuilt binary for it. Without Python and a C++ compiler the install leaves the
+  module out and audits are not stored.
 - **P3: A link that redirects is still asked twice**: once by the status check,
   which follows it inside `fetch` and never sees its `Location`, and once by the
   redirect rules' `firstHop()`. Asking every status check hop by hop would save
@@ -349,9 +349,9 @@ in their text.
 
 ## Repository
 
-- **P2: No CI.** Nothing runs the tests, `check:docs` or a fresh install on other
-  systems. A job that installs the package and times the first audit would also
-  catch a native module that no longer installs.
+- **P3: Other systems are tried by hand.** Tests run before a push
+  (`.githooks/pre-push`), by decision not in a hosted CI. The suite passed on
+  Linux in a container on 2026-12-27; Windows has not been tried.
 - **P3: A `compare` workflow for pull requests** in `docs/ci-gates.md`: a job
   summary with the score change and the regressed rules.
 - **P3: `scripts/verdict-diff.mjs`: the "Scores" block still counts the rules the

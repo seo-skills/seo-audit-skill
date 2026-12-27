@@ -1335,7 +1335,7 @@ Yes. The `--format llm` flag outputs token-efficient, injection-hardened XML des
 
 ## Requirements
 
-- **Node.js 20.18.1+** (required by better-sqlite3, `AbortSignal.any()` and the undici 7 HTTP client). Node.js 22 or later is easier: better-sqlite3 has ready-made builds for 22 to 26, and on Node.js 20 npm compiles it, which needs Python and a C++ compiler
+- **Node.js 20.18.1+** (required by `AbortSignal.any()` and the undici 7 HTTP client). Node.js 22 or later is easier: better-sqlite3 has ready-made builds for 22 to 26, and on Node.js 20 npm compiles it, which needs Python and a C++ compiler. Without the module audits still run; they are not stored
 - **A browser**, only for `--render`: an installed Chrome, Chromium or Edge is used first. Without one, run `npx playwright install chromium`
 
 For the desktop app, `better-sqlite3` must be compiled for Electron's Node version:

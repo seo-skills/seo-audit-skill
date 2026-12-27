@@ -405,10 +405,14 @@ second is what `per_host_delay_ms = 200` allows one host). With `max_per_page = 
 the images asked for are as before.
 
 An image whose `srcset` or `<picture>` makes common screens load another file than
-`src` costs one more request, for that file. On a site that serves every image
-through `/_next/image` this can double the image requests: 3,320 images of a stored
-1,246-page crawl name 3,140 such files. Past a page's first
-20 images they come after every image itself, so they take no image's turn.
+`src` costs one more request, for that file, once a crawl. The 3,320 images of a
+stored 1,246-page crawl name 1,622 such files, half as many again; a site that serves
+every image through `/_next/image` can come close to twice the requests. They count
+against the same `max_urls` and `max_seconds`, so a large crawl asks for part of them:
+113 in a replay of that crawl from a local server. Where the budget ends first, `src` is
+judged and the result says for how many images. A page of 40 such images makes 80
+requests instead of 40, and one on a server that takes 1.5 s for each image took 51 s
+instead of 32 s. A run without `images-size` and `images-broken` asks for none.
 
 ### Other limits
 

@@ -944,8 +944,8 @@ and so did the page snapshot and the duplicate checks.
   each unique URL is asked once per crawl, HEAD first. Images on another host
   (a CDN) are asked while the pages are fetched, in that host's own queue; the
   site's own after them. The first 20 of a page are asked as before. The rest,
-  most shown first, go between those and up to `max_seconds` (10) after them,
-  spaced like page requests (`per_host_delay_ms`, Crawl-delay). That option,
+  most shown first and then those that complete a page soonest, take about a third
+  of a host's turns between those and go on up to `max_seconds` (10) after them, spaced like page requests (`per_host_delay_ms`, Crawl-delay). That option,
   `max_per_page` (200) and `max_urls` (5000) are under
   `[rule_options."images-broken"]`. A page with
   images the budget left out is not measured and says how many, never passed.
@@ -960,11 +960,14 @@ and so did the page snapshot and the duplicate checks.
   in `src`, even for a picture 200 px wide), the heaviest file they load is judged,
   by its address, and `largest_image_bytes` and `image_file_bytes` count that one.
   So a heavy file behind a light `src` is found too, and `calc()` in `sizes` is
-  worked out. It costs one request for each such image. When the server states no
+  worked out. It costs one request for each such file, once a crawl: on a stored
+  1,246-page crawl 1,622 beside its 3,320 images. A run whose rules do not read
+  those files (`images-size`, `images-broken`) does not ask for them. It stays inside
+  the budget above, and the result says for how many images the budget ended first
+  or a narrower file was not looked at. When the server states no
   size for that file, the rule is not measured instead of passing.
 - **`images-broken` finds an image whose `src` loads but whose `srcset` file is
-  gone**, from the same request. Past a page's first 20 images that file is asked
-  after every image itself; where the budget ends first, `src` decides as before
+  gone**, from the same request; where the budget ends first, `src` decides as before
   and the result says for how many images.
 - **`images-responsive`** missed the `srcset` of every image with a relative
   `src`, and judges an image that writes no size by its file (100 KB or more), or
@@ -984,7 +987,8 @@ and so did the page snapshot and the duplicate checks.
 - **`images-filename-quality` reads names it missed**: `image_540.webp`, a bare
   hash or UUID, a screenshot's name in English, Turkish or German, a design tool's
   `Frame-427319542.png`, and the file behind `/_next/image?url=…` and other image
-  services. 3,589 of the same 5,314 pages warn.
+  services. 3,589 of the same 5,314 pages warn. A source file counts once, however
+  many places or widths of a service (`w=640`, `w=750`) show it.
 - **`images-alt-quality` finds numbered and translated generic alts** ("Görsel 1",
   "Vorschaubild 3", "arrow right") and a screenshot's file name. For
   an arrow or an icon it now advises `alt=""`.

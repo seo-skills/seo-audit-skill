@@ -25,6 +25,7 @@ import type { OutputConfig } from '../config/schema.js';
 import type { AuditResult } from '../types.js';
 import { NO_BROWSER_MESSAGE } from '../render/time-limit.js';
 import { AuditAbortedError, writeFailure } from '../shared/errors.js';
+import { writeAll, writeOutput } from '../shared/write-file.js';
 import { classifyError } from '../shared/classify-error.js';
 import { setUserAgent } from '../crawler/user-agent.js';
 import { stripUserinfo } from '../crawler/url-filter.js';
@@ -253,11 +254,11 @@ function writeReportFile(
     // Nothing there yet: a new report
   }
   if (typeof contents === 'string') {
-    fs.writeFileSync(outputPath, contents, 'utf-8');
+    writeOutput(outputPath, contents);
   } else if (!plainFile) {
     const fd = fs.openSync(outputPath, 'w');
     try {
-      contents((chunk) => fs.writeFileSync(fd, chunk, 'utf-8'));
+      contents((chunk) => writeAll(fd, chunk));
     } finally {
       fs.closeSync(fd);
     }
@@ -267,7 +268,7 @@ function writeReportFile(
     const partial = `${outputPath}.${randomBytes(8).toString('hex')}.partial`;
     const fd = fs.openSync(partial, 'wx');
     try {
-      contents((chunk) => fs.writeFileSync(fd, chunk, 'utf-8'));
+      contents((chunk) => writeAll(fd, chunk));
       fs.closeSync(fd);
       fs.renameSync(partial, outputPath);
     } catch (error) {
@@ -511,7 +512,7 @@ export async function runAudit(url: string, options: AuditOptions): Promise<void
   // Apply the configured identity to every request this run makes
   setUserAgent(config.crawler.user_agent);
 
-  if (persistence.deprecatedSaveFlag && !isJsonMode) {
+  if (persistence.deprecatedSaveFlag) {
     console.error(chalk.yellow(`  ${SAVE_DEPRECATION_NOTICE}`));
   }
 
@@ -530,8 +531,13 @@ export async function runAudit(url: string, options: AuditOptions): Promise<void
   // Ctrl-C now stops the run rather than leaving the process to die with
   // requests in flight and a half-drawn progress bar.
   const controller = new AbortController();
+  let interruptedAt = 0;
   const onInterrupt = (): void => {
+    // Asked again: end now, should the run be slow to stop. A launcher such as
+    // npx can pass on the signal the terminal already sent, which is not asking twice
+    if (interruptedAt > 0 && Date.now() - interruptedAt > 500) process.exit(130);
     if (!controller.signal.aborted) {
+      interruptedAt = Date.now();
       controller.abort();
       progress.stop();
       console.error();
@@ -841,6 +847,11 @@ function reachNotes(options: AuditOptions, crawl: boolean, reach: CrawlReach, re
     [options.phoneLayout === true, '--phone-layout'],
   ];
   if (!crawl) {
+    typed.push(
+      [options.maxDuration !== undefined, '--max-duration'],
+      [options.minCoverage !== undefined, '--min-coverage'],
+      [options.ignoreCrawlDelay === true, '--ignore-crawl-delay']
+    );
     return typed.flatMap(([on, flag]) =>
       on ? [`${flag} has no effect without --crawl${flag === '--phone-layout' ? '; --mobile reads the phone layout of a single page' : ''}.`] : []
     );

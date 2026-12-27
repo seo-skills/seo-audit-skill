@@ -405,6 +405,7 @@ seomator duplicates <domain>  # Groups of duplicate pages; --state open for thos
 seomator diff <url>        # What changed on one page between two stored audits
 seomator db html <auditId> <url>  # The page's HTML as it was audited
 seomator db stats          # Show database statistics
+seomator db prune --older-than 90d --dry-run  # Audits a clean-up would delete; deletes for good without --dry-run, so ask the user first
 ```
 
 ## Output Formats

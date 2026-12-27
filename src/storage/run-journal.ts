@@ -12,6 +12,9 @@
  * limit or a 5xx is asked for again, and so is a URL with credentials, which
  * are never written to disk. The file is readable by its owner alone.
  *
+ * `seomator crawl`, which has no audit, keeps the same file beside its crawls
+ * (`crawl-resume.ts`).
+ *
  * Nothing here fails a run: a journal that cannot be written stops growing,
  * and a later `--resume` asks the site for the rest.
  */
@@ -45,7 +48,8 @@ function runsDir(db: AuditsDatabase): string {
   return path.join(path.dirname(db.path), 'runs');
 }
 
-function removeFile(file: string): void {
+/** Delete a journal with SQLite's own files beside it */
+export function removeJournalFile(file: string): void {
   for (const suffix of ['', '-wal', '-shm']) fs.rmSync(file + suffix, { force: true });
 }
 
@@ -89,7 +93,11 @@ export class RunJournal implements PageAnswers {
    * @returns null when the file cannot be written
    */
   static create(audits: AuditsDatabase, auditId: string, settings: unknown): RunJournal | null {
-    const file = path.join(runsDir(audits), `${auditId}.db`);
+    return RunJournal.createAt(path.join(runsDir(audits), `${auditId}.db`), settings);
+  }
+
+  /** Start a journal at a path of its caller's */
+  static createAt(file: string, settings: unknown): RunJournal | null {
     try {
       fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
       // Created here, so it is never readable by others, not even at first
@@ -112,7 +120,11 @@ export class RunJournal implements PageAnswers {
 
   /** The journal of an interrupted crawl; null when there is none to read */
   static open(audits: AuditsDatabase, auditId: string): RunJournal | null {
-    const file = path.join(runsDir(audits), `${auditId}.db`);
+    return RunJournal.openAt(path.join(runsDir(audits), `${auditId}.db`));
+  }
+
+  /** The journal at a path; null when there is none to read */
+  static openAt(file: string): RunJournal | null {
     if (!fs.existsSync(file)) return null;
     let db: Database.Database | undefined;
     try {
@@ -123,6 +135,20 @@ export class RunJournal implements PageAnswers {
     } catch {
       db?.close();
       return null;
+    }
+  }
+
+  /**
+   * Write new settings over the ones that were read.
+   *
+   * @returns False when another process changed them since
+   */
+  claim(settings: unknown): boolean {
+    const head = (value: unknown) => JSON.stringify({ startedAt: this.startedAt, settings: value } satisfies JournalHead);
+    try {
+      return this.db.prepare('UPDATE head SET json = ? WHERE json = ?').run(head(settings), head(this.settings)).changes > 0;
+    } catch {
+      return false;
     }
   }
 
@@ -233,7 +259,7 @@ export class RunJournal implements PageAnswers {
   /** The crawl is complete: nothing to continue */
   remove(): void {
     this.close();
-    removeFile(this.file);
+    removeJournalFile(this.file);
   }
 }
 
@@ -304,8 +330,12 @@ export function resumeCommand(startUrl: string): string {
 
 /** The command that audits a URL */
 export function auditCommand(url: string): string {
-  // Quoted when a shell would read something in it: `?` and `&` are ordinary in a URL
-  return `seomator audit ${/^[\w:/.,@%+~-]+$/.test(url) ? url : `'${url.replace(/'/g, `'\\''`)}'`}`;
+  return `seomator audit ${shellWord(url)}`;
+}
+
+/** Text as one word of a command line: quoted when a shell would read something in it, as `?` and `&` in a URL */
+export function shellWord(text: string): string {
+  return /^[\w:/.,@%+~-]+$/.test(text) ? text : `'${text.replace(/'/g, `'\\''`)}'`;
 }
 
 /** Delete the journals no `--resume` will ask for: of audits that completed, are gone, or stopped over a week ago */
@@ -324,7 +354,7 @@ export function pruneJournals(audits: AuditsDatabase): void {
       const state = status.get(name.slice(0, -3));
       const old = Date.now() - fs.statSync(file).mtimeMs > KEEP_JOURNAL_DAYS * 86_400_000;
       if (state === 'running' || (state === 'interrupted' && !old)) continue;
-      removeFile(file);
+      removeJournalFile(file);
     } catch {
       // Looked at again by the next crawl
     }

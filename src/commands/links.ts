@@ -1,7 +1,6 @@
-import * as fs from 'node:fs';
 import chalk from 'chalk';
-import Table from 'cli-table3';
 import { CSV_DELIMITERS, type CsvDelimiterName } from '../shared/csv.js';
+import { writeOutput } from '../shared/write-file.js';
 import { auditsLinkingTo, linksCsv, linksToTargets, listAuditLinks, listBrokenLinks, type AuditLinksDto, type BrokenLinksDto } from '../dashboard/links.js';
 import { getAuditsDatabase, closeAuditsDatabase } from '../storage/index.js';
 import { findSite, otherPorts } from '../storage/site.js';
@@ -9,6 +8,7 @@ import type { HydratedAudit } from '../storage/types.js';
 import type { LinkQuery, LinkRow, LinkTargetQuery } from '../storage/audits-db/links-model.js';
 import { PageQueryError } from '../storage/audits-db/page-explorer-model.js';
 import { emitCommandError } from './machine-error.js';
+import { createTable } from './table.js';
 import { printable } from './pages.js';
 
 export interface LinksOptions {
@@ -185,12 +185,7 @@ function write(pieces: Iterable<string>, output: string | undefined): void {
     for (const piece of pieces) process.stdout.write(piece);
     return;
   }
-  const file = fs.openSync(output, 'w');
-  try {
-    for (const piece of pieces) fs.writeSync(file, piece);
-  } finally {
-    fs.closeSync(file);
-  }
+  writeOutput(output, pieces);
   console.error(`Wrote ${output}`);
 }
 
@@ -244,7 +239,7 @@ function renderLinks(answer: AuditLinksDto, offset: number, title: string): stri
     if (besides.length > 0) lines.push(chalk.dim(`Besides: ${besides.join(' · ')}`));
   }
   if (rows.length === 0) return [...lines, total > 0 ? `There are ${count(total, 'matching link')}, none past ${offset}.` : 'No link matches.'].join('\n');
-  const table = new Table({
+  const table = createTable({
     head: [incoming ? 'Source' : 'Target', 'Status', 'Anchor', 'Type', 'Rel', 'Redirects to'],
     style: { head: ['bold'], border: ['dim'], compact: true },
   });

@@ -1,6 +1,6 @@
 import chalk from 'chalk';
 import { emitCommandError } from './machine-error.js';
-import Table from 'cli-table3';
+import { createTable } from './table.js';
 import { getAuditsDatabase, closeAuditsDatabase } from '../storage/index.js';
 import { auditCommand } from '../storage/run-journal.js';
 import { findSite, likelyUrl, otherPorts, type FoundSite } from '../storage/site.js';
@@ -204,8 +204,8 @@ function pageFilters(options: CompareOptions): { kinds?: ChangeKind[]; ruleId?: 
   if (unknown !== undefined) {
     return { code: 'invalid-option', message: `"${unknown}" is not a kind of change.`, hint: `One or more of: ${CHANGE_KINDS.map(({ kind }) => kind).join(', ')}` };
   }
-  const limit = options.limit === undefined ? undefined : Number(options.limit);
-  if (limit !== undefined && !(Number.isInteger(limit) && limit >= 0)) {
+  const limit = options.limit === undefined ? undefined : /^\d+$/.test(options.limit.trim()) ? Number(options.limit) : NaN;
+  if (Number.isNaN(limit)) {
     return { code: 'invalid-option', message: `--limit must be a whole number, not "${options.limit}".` };
   }
   return {
@@ -419,7 +419,7 @@ export async function runCompare(
 
       const moved = comparison.categoryDeltas.filter((d) => d.delta !== 0);
       if (moved.length > 0) {
-        const table = new Table({
+        const table = createTable({
           head: ['Category', 'Before', 'After', 'Change'],
           colWidths: [24, 9, 9, 10],
           style: { head: ['dim'] },

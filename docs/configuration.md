@@ -59,7 +59,7 @@ source overrides an earlier one.
 |---|---|
 | `seomator audit` | `[project] name`, `[crawler]`, `[rules]` (with `[rules.override]`), `[rule_options]`, `[external_links]`, `[custom]`, `[ci]`, `[output]`, `[storage]`. A single-page audit uses `user_agent`, `timeout_ms`, `render_timeout_ms`, `max_retry_after_ms` and `per_host_concurrency` from `[crawler]`; the other `[crawler]` keys apply with `--crawl`. `-m`, `--concurrency` and `--timeout` override `max_pages`, `concurrency` and `timeout_ms` only when typed: see [Flags and [crawler]](#flags-and-crawler). |
 | `seomator crawl` | `[project] name`, and from `[crawler]`: `max_pages`, `concurrency`, `timeout_ms`, `delay_ms`, `per_host_delay_ms`, `per_host_concurrency`, `respect_crawl_delay`, `max_retry_after_ms`, `max_duration_s`, `respect_robots`, `user_agent`, `include`, `exclude`, `drop_query_prefixes` and `allow_query_params`. `-m` replaces `max_pages` only when you pass it. |
-| `seomator analyze` | `[rules]` (with `[rules.override]`), `[rule_options]`, `[external_links]`, `[custom]`, `[ci] fail_under` and `[output] save` and `include_passed`, from `--config <path>` or the `seomator.toml` the search finds. It takes the project name from the stored crawl and ignores `[output] format` and `path` (use `--json`). It fetches no pages, so `[crawler]` has no effect; external links are still checked. |
+| `seomator analyze` | `[rules]` (with `[rules.override]`), `[rule_options]`, `[external_links]`, `[custom]`, `[ci]` and `[output] save` and `include_passed`, from `--config <path>` or the `seomator.toml` the search finds. It takes the project name from the stored crawl and ignores `[output] format` and `path` (use `--json`). It fetches no pages, so `[crawler]` has no effect; external links are still checked. |
 | `seomator mcp` | At the start of every run, from `--config <path>` or the `seomator.toml` the search finds from the server's working directory: `[rules]` (with `[rules.override]`, whose `priority` is applied to stored audits; `fail_ci` does nothing, as MCP has no exit code), `[rule_options]`, `[external_links]`, `[custom]`, `[output] save`, `[storage]`, and from `[crawler]` every implemented key except `max_pages`, `concurrency` and `max_duration_s`. Those three come from the `audit_url` arguments instead: `maxPages` (default 10), a fixed concurrency of 3, and `maxDurationS` (default 3600). It does not read `[ci]` or `[output] format` and `path`. |
 | `seomator config` | All sources. |
 | `seomator serve` and the desktop app | Only `[storage]`, at the start of every run, from the global settings and the config of the directory they run in. Their audits otherwise take settings from the run form (10 pages and concurrency 3 by default) and run every rule. |
@@ -357,7 +357,7 @@ Read by `audit` and `analyze`.
 | Key | Type | Default | Valid values | Effect |
 |---|---|---|---|---|
 | `fail_under` | number | `70` | `0` to `100` | Exit 1 when the overall score is below this. `--fail-under` wins over it. `0` never fails on score. |
-| `min_coverage` | number | `0` | `0` to `100` | With `audit --crawl`: exit 1 when fewer than this percentage of the attempted pages were measured. Pages that were rate-limited, failed or not fetched count against it. `--min-coverage` wins over it. `0` never fails on coverage. |
+| `min_coverage` | number | `0` | `0` to `100` | With `audit --crawl`, and for `analyze`: exit 1 when fewer than this percentage of the attempted pages were measured. Pages that were rate-limited, failed or not fetched count against it. `--min-coverage` wins over it. `0` never fails on coverage. |
 | `unmeasured` | string | `"fail"` | `fail`, `ignore` | What a `fail_ci` rule that took no reading does to the exit code. `fail` exits 1. `ignore` passes it and lists it on stderr and in `gate.skipped`. A `fail_ci` custom search that could not run fails either way. See [CI gates](./ci-gates.md#gate-on-rules-that-must-never-fail). |
 
 ### [output]
@@ -529,6 +529,8 @@ Results from the matcher:
 | `**/*.pdf` | `/doc.pdf`, `/files/doc.pdf` | |
 | `*.pdf` | Nothing | `/doc.pdf`, because `*` cannot match the leading `/` |
 
+- A pattern that can match no path, such as `*.pdf` or a whole URL, is warned about
+  by `config validate` and at the start of each run.
 - When `include` is not empty, a URL must match one of its patterns. A URL that
   matches any `exclude` pattern is dropped.
 - The patterns filter the links a crawl discovers. The start URL is always
@@ -631,16 +633,16 @@ writes `[project]` with `name` (the `--name` value or the directory name) and
 | Preset | Keys written besides `[project]` |
 |---|---|
 | `default` | None |
-| `blog` | `[crawler]`: `max_pages = 500`, `exclude = ["/wp-admin/**", "/wp-content/uploads/**", "*.pdf"]`. Before 9.0 it also wrote `[rule_options."core-description-length"]` `min_length = 120`, `max_length = 160`; a file that has them keeps them. |
-| `ecommerce` | `[crawler]`: `max_pages = 1000`, `include = ["/products/**", "/categories/**", "/collections/**"]`, `exclude = ["/cart/**", "/checkout/**", "/account/**", "*.pdf"]`, `allow_query_params = ["category", "sort", "filter", "page"]`. |
-| `ci` | `[crawler]`: `max_pages = 100`, `delay_ms = 0`, `respect_robots = false`. `[external_links]`: `enabled = false`, `cache_ttl_days = 7`, `timeout_ms = 10000`, `concurrency = 5`. `[output]`: `format = "json"`, `path = "reports/audit.json"`. |
+| `blog` | `[crawler]`: `max_pages = 500`, `exclude = ["/wp-admin/**", "/wp-content/uploads/**", "**/*.pdf"]`. Before 9.0 it also wrote `[rule_options."core-description-length"]` `min_length = 120`, `max_length = 160`; a file that has them keeps them. |
+| `ecommerce` | `[crawler]`: `max_pages = 1000`, `include = ["/products/**", "/categories/**", "/collections/**"]`, `exclude = ["/cart/**", "/checkout/**", "/account/**", "**/*.pdf"]`, `allow_query_params = ["category", "sort", "filter", "page"]`. |
+| `ci` | `[crawler]`: `max_pages = 100`, `delay_ms = 0`, `per_host_delay_ms = 0`, `respect_robots = false`. `[external_links]`: `enabled = false`, `cache_ttl_days = 7`, `timeout_ms = 10000`, `concurrency = 5`. `[output]`: `format = "json"`, `path = "reports/audit.json"`. |
 
 Preset values with limited or no effect:
 
-- `"*.pdf"` in `blog` and `ecommerce`: it matches no path, and a crawl never
-  follows `.pdf` links anyway.
-- `delay_ms = 0` in `ci`: `per_host_delay_ms` still spaces a crawl's requests
-  200 ms apart. Add `per_host_delay_ms = 0` to remove the delay.
+- `"**/*.pdf"` in `blog` and `ecommerce`: a crawl never follows a link that ends
+  in `.pdf` anyway. Before 9.0 both presets wrote `"*.pdf"`, which matches no path.
+- A `ci` file written before 9.0 has no `per_host_delay_ms = 0`, so its crawls
+  still space requests 200 ms apart. Add the key to remove the delay.
 - `[external_links] enabled = false` in `ci`: CI runs request no external
   link, so `links-external-valid` is reported as not measured. Remove the line
   to check external links in CI.
@@ -704,6 +706,7 @@ $ cat seomator.toml
 [crawler]
 max_pages = 100
 delay_ms = 0
+per_host_delay_ms = 0
 respect_robots = false
 
 [external_links]
@@ -763,18 +766,19 @@ Options:
 | `seomator config path` | Prints the global directory, the global settings file, the `seomator.toml` the search finds, and the local settings file, each with whether it exists. Parses nothing. | 0 |
 | `seomator config validate [--config <path>] [--json]` | Runs the checks `audit` and `analyze` run before they start, rule ids in `[rules.override]` included, then prints errors and warnings to stderr. `--config` checks that file instead of searching for `seomator.toml`. `--json` prints `{ valid, configPath, errors, warnings }` to stdout. | 0 with no errors (warnings allowed), 2 with errors |
 | `seomator config <key>` | Prints one merged value as JSON. `<key>` is a dotted path such as `crawler.max_pages`. | 0, or 1 with `Key not found: <key>` and the nearest key |
-| `seomator config <key> <value>` | Writes the value to `.seomator/settings.json` in the current directory, or with `--global` to `$SEOMATOR_HOME/settings.json`. Never edits `seomator.toml`. | 0, or 2 when the key does not exist, the file cannot be written, or the file is there but is not valid JSON (error code `config-syntax`); nothing is written then |
+| `seomator config <key> <value>` | Writes the value to `.seomator/settings.json` in the current directory, or with `--global` to `$SEOMATOR_HOME/settings.json`. Never edits `seomator.toml`. | 0, or 2 when the key does not exist, no audit would accept the value, the file cannot be written, or the file is there but is not valid JSON (error code `config-syntax`); nothing is written then |
 | `seomator config <key> <value> --force` | Writes even when the settings file is not valid JSON: the damaged file is kept beside it as `settings.json.bak` (`.bak2` and so on when that exists) and a new one is started. | As above |
 
 - `<value>` is parsed as JSON when it parses: `50` is a number, `true` a
   boolean, `'["cwv-*"]'` a list. Anything else is stored as a string. The key
   must exist: a setting from the tables above, or
   `rules.override.<rule-id>.priority` (or `.fail_ci`) and
-  `rule_options.<rule-id>.<option>` for a real rule and option. The value is
-  not checked on write: `seomator config crawler.concurrency lots` succeeds,
-  and `config validate` then fails with `crawler.concurrency must be a number`.
+  `rule_options.<rule-id>.<option>` for a real rule and option. The value must be
+  one an audit accepts: `seomator config crawler.concurrency lots` writes nothing
+  and exits 2 with `crawler.concurrency must be a number from 1 to 20`.
 - A value written to local settings overrides `seomator.toml`. A value written
-  with `--global` does not. See [Sources and precedence](#sources-and-precedence).
+  with `--global` does not. When another file sets the same key to something else,
+  the command names that file and says which of the two wins. See [Sources and precedence](#sources-and-precedence).
 - `--local` changes nothing: local settings are already where values go.
   `--global` affects writes only.
 
@@ -864,10 +868,10 @@ Local settings:
 | `--concurrency <n>` | `audit` | `crawler.concurrency` | Applied only when typed. Range 1 to 20. |
 | `--timeout <ms>` | `audit` | `crawler.timeout_ms` | Applied only when typed. Range 1000 to 120000. |
 | `--fail-under <n>` | `audit`, `analyze` | `ci.fail_under` | Range 0 to 100. |
-| `--min-coverage <pct>` | `audit` | `ci.min_coverage` | Range 0 to 100. Crawls only. |
+| `--min-coverage <pct>` | `audit`, `analyze` | `ci.min_coverage` | Range 0 to 100. Crawls only. |
 | `--max-duration <s>` | `audit` | `crawler.max_duration_s` | Range 1 to 86400. Crawls only. |
-| `--resume` | `audit` | None | With `--crawl`: continue the last interrupted crawl of this URL. The config and flags it started with apply; see [Interrupted crawls](./STORAGE-ARCHITECTURE.md#interrupted-crawls-and---resume). |
-| `--ignore-crawl-delay` | `audit` | `crawler.respect_crawl_delay` | Sets it to `false` for this run. |
+| `--resume` | `audit`, `crawl` | None | On `audit`, with `--crawl`. Continue the last interrupted crawl of this URL. The config and flags it started with apply; see [Interrupted crawls](./STORAGE-ARCHITECTURE.md#interrupted-crawls-and---resume). |
+| `--ignore-crawl-delay` | `audit`, `crawl` | `crawler.respect_crawl_delay` | Sets it to `false` for this run. |
 | `--no-check-sitemap-urls` | `audit`, `serve --audit` | `crawler.check_sitemap_urls` | Sets it to `false` for this run. Crawls only; a single-page audit prints a note that it has no effect. |
 | `--no-crawl-sitemap-urls` | `audit`, `serve --audit` | `crawler.crawl_sitemap_urls` | Sets it to `false` for this run. Crawls only. |
 | `--include-subdomains` | `audit`, `serve --audit` | `crawler.include_subdomains` | Sets it to `true` for this run. Crawls only. |

@@ -1,6 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import { getCrawlsDir, getReportsDir, extractDomain } from '../paths.js';
+import { getAuditsDbPath, getCrawlsDir, getProjectsDir, getReportsDir, extractDomain } from '../paths.js';
+import { openDatabase } from '../open-database.js';
 import { readJsonFile } from '../utils/json-file.js';
 import { ProjectDatabase } from '../project-db/index.js';
 import { getAuditsDatabase } from '../audits-db/index.js';
@@ -358,8 +359,31 @@ export function migrateJsonToSqlite(
   return stats;
 }
 
+/** The values one query of a database file answers; none when the file is missing or cannot be read */
+function valuesIn(file: string, sql: string): string[] {
+  if (!fs.existsSync(file)) return [];
+  try {
+    const db = openDatabase(file, { readonly: true, fileMustExist: true });
+    try {
+      return db.prepare(sql).pluck().all() as string[];
+    } finally {
+      db.close();
+    }
+  } catch {
+    return [];
+  }
+}
+
+/** The names of the files in `dir` whose id (the name without its extension) is not in `known` */
+function filesNotIn(dir: string, isOne: (name: string) => boolean, known: ReadonlySet<string>): number {
+  if (!fs.existsSync(dir)) return 0;
+  return fs.readdirSync(dir).filter((name) => isOne(name) && !known.has(name.replace(/\.jsonl?$/, ''))).length;
+}
+
 /**
- * Check migration status
+ * Check migration status. A file imported before stays where it is, because
+ * `analyze` and `report` read it there, and is not counted again. Reads the
+ * databases without creating one.
  */
 export function getMigrationStatus(baseDir: string): {
   needsMigration: boolean;
@@ -367,14 +391,22 @@ export function getMigrationStatus(baseDir: string): {
   reportsToMigrate: number;
   hasBackup: boolean;
 } {
-  const detection = detectJsonFiles(baseDir);
+  const projects = getProjectsDir();
+  const crawls = new Set(
+    (fs.existsSync(projects) ? fs.readdirSync(projects) : []).flatMap((domain) =>
+      valuesIn(path.join(projects, domain, 'project.db'), "SELECT crawl_id FROM crawls WHERE status = 'completed'")
+    )
+  );
+  const audits = new Set(valuesIn(getAuditsDbPath(), 'SELECT audit_id FROM audits'));
+  const crawlsToMigrate = filesNotIn(getCrawlsDir(baseDir), isCrawlFile, crawls);
+  const reportsToMigrate = filesNotIn(getReportsDir(baseDir), (name) => name.endsWith('.json'), audits);
   const crawlsBackup = fs.existsSync(`${getCrawlsDir(baseDir)}.bak`);
   const reportsBackup = fs.existsSync(`${getReportsDir(baseDir)}.bak`);
 
   return {
-    needsMigration: detection.hasCrawls || detection.hasReports,
-    crawlsToMigrate: detection.crawlCount,
-    reportsToMigrate: detection.reportCount,
+    needsMigration: crawlsToMigrate + reportsToMigrate > 0,
+    crawlsToMigrate,
+    reportsToMigrate,
     hasBackup: crawlsBackup || reportsBackup,
   };
 }

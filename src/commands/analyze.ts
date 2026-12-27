@@ -21,6 +21,7 @@ import { buildAuditResult } from '../scoring/scoring.js';
 import { loadAllRules } from '../rules/loader.js';
 import { createAuditContext, startPageProblem, type CrawledPage } from '../crawler/index.js';
 import type { AuditContext } from '../types.js';
+import { crawlWarnings } from './audit.js';
 import { emitCommandError } from './machine-error.js';
 import { SCORING_VERSION } from '../scoring/scoring.js';
 import { applyScoreCaps, readPageFacts, siteCaps } from '../scoring/score-caps.js';
@@ -53,6 +54,8 @@ export interface AnalyzeOptions {
   config?: string;
   /** Exit 1 below this score; overrides `[ci] fail_under` */
   failUnder?: number;
+  /** Exit 1 when the crawl measured less than this percent; overrides `[ci] min_coverage` */
+  minCoverage?: number;
 }
 
 /**
@@ -80,8 +83,22 @@ function createContextFromStoredPage(page: StoredPage): AuditContext {
 }
 
 /**
- * Run analysis on stored crawl data
+ * How much of the site the stored crawl measured, counted as `audit --crawl`
+ * counts it. A crawl stored before 9.0 knows how many pages failed, and not
+ * how many it never fetched.
  */
+function crawlCounts(stats: StoredCrawl['stats'], judged: CrawledPage[]) {
+  const { errorCount = 0, rateLimited = 0, notFetched = 0 } = stats;
+  const measured = judged.filter((page) => !page.error).length;
+  return {
+    attempted: judged.length + errorCount + notFetched,
+    measured,
+    rateLimited,
+    failed: errorCount - rateLimited + judged.length - measured,
+    notFetched,
+  };
+}
+
 /**
  * Explain the one cause of "crawl not found" that the user cannot guess.
  *
@@ -156,6 +173,7 @@ export async function runAnalyze(crawlId: string | undefined, options: AnalyzeOp
     return;
   }
   const failUnder = options.failUnder ?? config.ci.fail_under;
+  const minCoverage = options.minCoverage ?? config.ci.min_coverage;
   for (const warning of configWarnings) {
     console.error(chalk.yellow(`Config warning: ${warning}`));
   }
@@ -166,7 +184,7 @@ export async function runAnalyze(crawlId: string | undefined, options: AnalyzeOp
     jsonReport: options.jsonReport ?? false,
     configSave: config.output.save,
   });
-  if (persistence.deprecatedSaveFlag && !options.json) {
+  if (persistence.deprecatedSaveFlag) {
     console.error(chalk.yellow(`  ${SAVE_DEPRECATION_NOTICE}`));
   }
 
@@ -249,7 +267,7 @@ export async function runAnalyze(crawlId: string | undefined, options: AnalyzeOp
 
     // analyze runs in crawl mode, so per-category lines are suppressed. Without
     // this the command sat silent through a multi-page analysis.
-    progress.startCrawlProgress(crawl.pageCount);
+    progress.startAnalysisProgress(crawl.pageCount);
 
     // Read page by page, each kept gzipped until scoring reads it, so a large
     // crawl holds neither every page's HTML nor its parsed document at once
@@ -299,6 +317,7 @@ export async function runAnalyze(crawlId: string | undefined, options: AnalyzeOp
       {
         pages: judged.map((p) => p.url),
         detail: 'per-page',
+        ...crawlCounts(crawl.stats, judged),
         ...(files.length > 0 && { notHtml: files.length, notHtmlSample: notHtmlAnswers(files.slice(0, NOT_HTML_SAMPLE)) }),
       }
     );
@@ -323,9 +342,11 @@ export async function runAnalyze(crawlId: string | undefined, options: AnalyzeOp
     progress.stop();
 
     applyRuleOverrides(result, config.rules.override);
-    result.gate = evaluateGate(result, { failUnder, overrides: config.rules.override, unmeasured: config.ci.unmeasured });
+    result.gate = evaluateGate(result, { failUnder, overrides: config.rules.override, minCoverage, unmeasured: config.ci.unmeasured });
 
-    if (configWarnings.length > 0) result.warnings = [...(result.warnings ?? []), ...configWarnings];
+    const gaps = crawlWarnings(result, minCoverage);
+    for (const warning of gaps) console.error(chalk.yellow(warning));
+    if (configWarnings.length + gaps.length > 0) result.warnings = [...(result.warnings ?? []), ...configWarnings, ...gaps];
 
     if (persistence.legacyJson) {
       const report = createReport(

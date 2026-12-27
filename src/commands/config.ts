@@ -11,7 +11,7 @@ import { writeFailure } from '../shared/errors.js';
 import { classifyError } from '../shared/classify-error.js';
 import { configFileWarnings, registryValidationContext } from './run-config.js';
 import { emitCommandError } from './machine-error.js';
-import { readSettingsFile, type LoadedConfig } from '../config/loader.js';
+import { parseConfigFile, readSettingsFile, type LoadedConfig } from '../config/loader.js';
 
 export interface ConfigOptions {
   global: boolean;
@@ -52,6 +52,25 @@ function setNestedValue(obj: Record<string, unknown>, path: string, value: unkno
   }
 
   current[parts[parts.length - 1]] = value;
+}
+
+/**
+ * What another config file does to the value just written: the order is global
+ * settings, seomator.toml, local settings, and a later one wins. Null when no
+ * other file sets the key, or sets it to the same.
+ */
+function precedenceNote(baseDir: string, key: string, written: unknown, global: boolean): string | null {
+  const read = (config: PartialSeomatorConfig) => getNestedValue(config as Record<string, unknown>, key);
+  const differs = (value: unknown) => value !== undefined && JSON.stringify(value) !== JSON.stringify(written);
+  const configPath = findConfigFile(baseDir);
+  const inToml = configPath ? read(parseConfigFile(configPath)) : undefined;
+  if (!global) {
+    return differs(inToml) ? `${configPath} sets ${key} = ${JSON.stringify(inToml)}. The local setting wins over it.` : null;
+  }
+  const localPath = getProjectSettingsPath(baseDir);
+  const inLocal = read(readSettingsFile(localPath).settings);
+  const [file, value] = inLocal !== undefined ? [localPath, inLocal] : [configPath, inToml];
+  return differs(value) ? `${file} sets ${key} = ${JSON.stringify(value)}, which wins over the global setting in this folder.` : null;
 }
 
 /** Move a file aside as `<file>.bak`, or the first free `.bak2`, `.bak3`: an earlier backup is somebody's too */
@@ -380,5 +399,9 @@ export async function runConfig(key: string | undefined, value: string | undefin
     if (backup) console.error(chalk.yellow(`The damaged file is kept as ${backup}`));
     const scope = options.global ? 'global' : 'local';
     console.log(chalk.green(`Set ${key} = ${JSON.stringify(parsedValue)} (${scope})`));
+    if (key !== UPDATE_KEY) {
+      const note = precedenceNote(baseDir, key, parsedValue, options.global);
+      if (note) console.error(chalk.yellow(`Note: ${note}`));
+    }
   }
 }

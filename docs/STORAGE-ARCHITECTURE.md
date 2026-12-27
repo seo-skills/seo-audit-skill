@@ -28,6 +28,7 @@ These paths are relative to the current working directory.
 | Path | Written by | Read by |
 |---|---|---|
 | `.seomator/crawls/<crawl-id>.jsonl` | `seomator crawl` (relative to `--output <path>` when given): a header line, one line per page, and a closing line with the totals; written as `<crawl-id>.jsonl.partial` and renamed once complete. Crawls stored before 9.0 are one `<crawl-id>.json` document, still read. A file cut short, damaged, or in a format this version does not read fails with its name and what is wrong; `analyze` with no id passes it over, says so on stderr, and opens the newest crawl it can read | `seomator analyze` (one page at a time), `db migrate` |
+| `.seomator/crawls/<crawl-id>.resume.db` | `seomator crawl`, while it runs: SQLite, mode `0600`, the pages it has so far. Removed when the crawl completes; a stopped crawl's is removed by the next crawl a week later. | `seomator crawl <url> --resume` |
 | `.seomator/reports/<report-id>.json` | `audit` or `analyze` with `--json-report` (also the deprecated `--save`) | `seomator report` when the audits database has no match, `db migrate` |
 | `.seomator/settings.json` | `seomator config <key> <value>` without `--global` | Every command that loads config |
 | `.seomator/crawls.bak/`, `.seomator/reports.bak/` | `db migrate --archive` | `db restore` |
@@ -81,9 +82,11 @@ A killed process cannot mark its own audit. Each running audit carries its write
 - It is the same for every surface: `audit --resume` continues a crawl the dashboard, the desktop app or MCP ran, and **Resume** on an interrupted audit there continues one that `audit` ran. The desktop app refuses a crawl started with `--mobile` or `--simulate-interaction`, which its renderer cannot do, and gives the command instead.
 - `run_json` is written whole when the row is created, so an interrupted audit says how it was measured. `compare` skips what an older row did not record.
 
+`seomator crawl <url> --resume` does the same for a crawl that is not an audit, from `.seomator/crawls/<crawl-id>.resume.db` in the same directory (or the same `--output`). The crawl keeps its id, its time and its settings: the config, `--max-pages` and `--ignore-crawl-delay` given with `--resume` are not used. A crawl that is still running is never taken over.
+
 ## Audits database (`audits.db`)
 
-Every connection sets `PRAGMA journal_mode = WAL`, `PRAGMA synchronous = NORMAL`, `PRAGMA foreign_keys = ON` and `PRAGMA busy_timeout = 500` (`initializeAuditsSchema()` in `src/storage/audits-db/schema.ts`). Deleting an `audits` row deletes everything stored under it through `ON DELETE CASCADE`. The dashboard (`DELETE /api/audits/:id`) and the desktop app are the only callers that delete.
+Every connection sets `PRAGMA journal_mode = WAL`, `PRAGMA synchronous = NORMAL`, `PRAGMA foreign_keys = ON` and `PRAGMA busy_timeout = 500` (`initializeAuditsSchema()` in `src/storage/audits-db/schema.ts`). Deleting an `audits` row deletes everything stored under it through `ON DELETE CASCADE`. The dashboard (`DELETE /api/audits/:id`), the desktop app and [`db prune`](#seomator-db-prune) are the only callers that delete, each when a person asks.
 
 ### Table `audits`
 
@@ -647,11 +650,11 @@ The size of a file is not kept: `images-size` and `crawl-pdf-size` ask for it in
 
 ### `seomator db migrate`
 
-Moves JSON crawls and legacy reports from `.seomator/` in the current directory into SQLite. It exits 0 even when individual files fail, so check the `Errors` block of its output.
+Moves JSON crawls and legacy reports from `.seomator/` in the current directory into SQLite. When a file could not be imported, the others still are, the file is listed under `Errors`, and the exit code is 2.
 
 | Option | Default | Effect |
 |---|---|---|
-| `--dry-run` | `false` | Count the files and print where they would go. Writes nothing. The destination lines always read `~/.seomator/...`, even when `SEOMATOR_HOME` is set. |
+| `--dry-run` | `false` | Count the files and print where they would go. Writes nothing. |
 | `--archive` | `false` | After migrating, rename `.seomator/crawls` to `.seomator/crawls.bak` and `.seomator/reports` to `.seomator/reports.bak`, replacing any existing `.bak` directory. Each directory moves only when at least one of its files migrated. `analyze` and `report` cannot see archived files until `db restore`. |
 | `--no-backup` | | Deprecated. Accepted and ignored: files stay in place unless `--archive` is given. |
 
@@ -665,22 +668,22 @@ What it writes:
 $ seomator db migrate --dry-run
 SEOmator Database Migration
 
-Files to migrate:
-  Crawl files: 1
+Files to migrate, in /path/to/shop/.seomator:
+  Crawl files: 2, 1 already imported
   Report files: 0
 
 Dry run mode - no changes will be made
 
 Would migrate to:
-  Crawls → ~/.seomator/projects/<domain>/project.db
-  Reports → ~/.seomator/audits.db
+  Crawls → /Users/you/.seomator/projects/<domain>/project.db
+  Reports → /Users/you/.seomator/audits.db
 ```
 
 With nothing to migrate, it prints `No JSON files found to migrate.` and the two paths it looks for.
 
 ### `seomator db stats`
 
-Prints the project databases with their file sizes, the size of `audits.db`, what [page HTML](#page-html-htmldb) takes, the size of `link-cache.db` (or `Not created yet`), and a `Pending Migration` block when `.seomator/crawls/` or `.seomator/reports/` in the current directory hold crawl or report files. The pending check counts files, so it still appears after a migration that left the files in place. When the data directory does not exist, it prints `No SEOmator data found.` and the expected location.
+Prints the project databases with their file sizes, the size of `audits.db`, what [page HTML](#page-html-htmldb) takes, the size of `link-cache.db` (or `Not created yet`), and a `Pending Migration` block when `.seomator/crawls/` or `.seomator/reports/` in the current directory hold crawl or report files that were not imported yet (a file is known by its name, which is its id). The block names that directory: both commands look in the current one, wherever `SEOMATOR_HOME` is. When the data directory does not exist, it prints `No SEOmator data found.` and the expected location.
 
 | Option | Default | Effect |
 |---|---|---|
@@ -710,6 +713,19 @@ Page HTML:
 Link Cache:
   Size: 16.0 KB
 ```
+
+### `seomator db prune`
+
+Deletes stored audits, with everything stored under them and their [page HTML](#page-html-htmldb). Nothing runs it for you. It needs at least one of the first two options, prints every audit it would delete, and asks before it does.
+
+| Option | Default | Effect |
+|---|---|---|
+| `--older-than <age>` | | Only audits that ended longer ago than this: a number with `h`, `d` or `w`, such as `90d`. |
+| `--keep-latest <n>` | | For each `domain`, keep the newest `n` completed audits, crawls and single pages counted together. Interrupted audits are held to the same number among themselves. |
+| `--dry-run` | `false` | Print the list and delete nothing. |
+| `-y`, `--yes` | `false` | Do not ask. Needed when stdin or stderr is not a terminal: without it nothing is deleted and the exit code is 2. |
+
+With both, an audit goes only when it is old and not among the newest `n`. An audit that is running, or an interrupted one that `--resume` can continue, is never deleted; the command names those it kept. `audits.db` does not shrink: SQLite gives the space to the next audits. `html.db` does.
 
 ### `seomator db html <audit> [url]`
 

@@ -303,6 +303,8 @@ Crawl website without running analysis. Saves data for later analysis with `seom
 
 ```bash
 seomator crawl https://example.com -m 20
+seomator crawl https://example.com --ignore-crawl-delay   # Skip the site's robots.txt Crawl-delay
+seomator crawl https://example.com --resume   # Go on with a crawl that was stopped
 ```
 
 ### `seomator analyze [crawl-id]`
@@ -313,6 +315,7 @@ Run rules on stored crawl data.
 seomator analyze                           # Analyze latest crawl
 seomator analyze --latest                  # Stored in your history by default
 seomator analyze 2026-01-23-abc123         # Specific crawl
+seomator analyze --min-coverage 90         # Exit 1 when the crawl measured under 90% of its pages
 ```
 
 ### `seomator report [query]`
@@ -559,8 +562,14 @@ seomator db migrate --dry-run    # Preview migration
 seomator db stats -v             # Database statistics, and the disk space page HTML takes
 seomator db html <audit>         # List the pages whose HTML an audit has
 seomator db html <audit> <url>   # Print one page's stored HTML (-o writes a file)
+seomator db prune --older-than 90d --keep-latest 5 --dry-run   # What a clean-up would delete
 seomator db restore              # Rollback migration
 ```
+
+Audits are kept until you delete them. `db prune` deletes those older than
+`--older-than` (`90d`, `12w`, `48h`), except the newest `--keep-latest` of each
+domain; give one or both. It lists the audits first and asks, or needs `--yes` where
+it cannot ask. It never deletes an audit that is running or can be resumed.
 
 ### `seomator self doctor`
 

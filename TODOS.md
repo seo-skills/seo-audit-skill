@@ -71,8 +71,6 @@ in their text.
   `--archive` can be the migration's default again, or retire the store:
   `audit --crawl` keeps its pages in `audits.db` now. Users have files in it, so
   it is the maintainer's decision.
-- **P2: `crawl --resume` still warns.** Crawls of `audit`, the dashboard, the
-  desktop app and MCP can be continued; the crawl-only command cannot.
 - **P2: A crawl blocked on part of the site is not capped.** Only the start page
   caps a crawl, so a site whose whole `/blog/` went noindex passes. A cap on the
   share of crawled pages that cannot be indexed needs a threshold that does not
@@ -149,46 +147,11 @@ in their text.
 
 ## Command line and configuration
 
-- **P2: Config surface gaps.**
-  - The presets ship `*.pdf` exclude patterns that match nothing, because patterns
-    match the whole path.
-  - `config <key> <value>` writes the JSON settings file, never `seomator.toml`,
-    and does not check the value (run).
-  - `project.domains` is read by no command; `config validate` says so.
-  - The `ci` preset's `delay_ms = 0` still leaves 200 ms between requests, because
-    the gap is the larger of `delay_ms` and `per_host_delay_ms`.
-- **P2: Ctrl-C during a browser render exits 130 before the `aborted` error
-  document is written.** Playwright's own SIGINT handler wins; SIGTERM works.
-- **P2: `seomator db prune --older-than <duration>`**, with `--dry-run` and
-  `--keep-latest <n>` per domain. Audits are stored by default and `audits.db`
-  has no retention control (page HTML has one: `[storage]`).
-  `AuditsDatabase.deleteAudit()` exists, and `ON DELETE CASCADE` covers the child
-  tables.
+- **P3: `project.domains` is read by no command**; `config validate` says so.
 - **P2: Secrets in output.** A report can carry a token or key that appears in a
   page's HTML, a URL or a header. Redact known secret shapes before any format is
   written.
-- **P3: Numeric flags accept trailing characters.** `parseIntValue` in
-  `src/cli.ts` uses `parseInt`, so `-m 50x` runs as 50 and `-m 1e4` as 1 (run).
-  Rejecting them changes every numeric flag at once.
-- **P3: `-o /dev/stdout` into a pipe stops after 64 KB with EAGAIN.** Writing to
-  stdout without `-o` works.
-- **P3: `--max-duration` and `--min-coverage` are accepted on a single-page
-  audit**, where they do nothing. A notice would do.
-- **P3: `analyze` has no `--min-coverage` and `crawl` no `--ignore-crawl-delay`.**
-- **P3: `analyze` says "Crawling and auditing up to N pages..."** while it reads a
-  stored crawl (`src/reporters/progress.ts`).
-- **P3: `crawl` says "1 page stayed rate-limited after their retries".**
-- **P3: `db stats` counts an imported file as still to migrate**, because
-  `db migrate` leaves the original in place on purpose, and it counts legacy files
-  from the working directory rather than `SEOMATOR_HOME`. `db migrate` exits 0
-  when it lists files it could not read.
-- **P3: `report --list` keeps ANSI colours when piped with `NO_COLOR=1`.**
-- **P3: A fetch-blocked port (such as `:1`) is classified as `unknown`** ("bad
-  port").
-- **P3: Extraction caps are silent.** Values are cut at 1 KB and 50 per page with
-  no note in the output.
-- **P3: Deprecated flags name no version in which they go**, and `--save`'s notice
-  is suppressed in JSON mode, where the only affected users are.
+- **P3: Deprecated flags name no version in which they go.**
 - **P3: Remove the legacy JSON report store**: `--json-report`, the deprecated
   `--save`, `src/storage/report-store.ts` and `.seomator/reports/`. It was
   announced in 3.4.0, and `seomator db migrate` imports the files. Removing a flag
@@ -201,8 +164,9 @@ in their text.
 - **P3: `[external_links] broken_statuses`**: let a team count a status as broken.
 - **P3: `self doctor` checks the MCP setup.** MCP saves also still use the
   blocking busy retry.
-- **P3: Documentation of error codes on one page** (`docs/errors.md`), with the
-  wait a rate-limited run suggests in a field of its own.
+- **P3: The wait a rate-limited run suggests, in a field of its own.** The
+  `rate-limited` message has it in words (`src/crawler/rate-limit.ts`); `details`
+  could carry `retryAfterS`.
 
 ## Network guard and MCP
 
@@ -242,9 +206,6 @@ in their text.
   then an in-app update.
 - **P2: Group findings** (`extras.groups`) shown as expandable groups in the rule
   card, and one `details.table` contract drawn the same on every surface.
-- **P2: Group not-measured checks by reason in the reports.** The dashboard does;
-  the console counts only the render and crawl groups, and HTML and markdown list
-  them flat.
 - **P2: The dashboard has no "Ignored by config" row or override chip.** Every
   report has the first.
 - **P2: Unknown category ids in `POST /api/runs` are dropped silently.**

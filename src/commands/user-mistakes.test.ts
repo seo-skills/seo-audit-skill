@@ -131,6 +131,16 @@ describe('seomator config', { timeout: 60_000 }, () => {
     expect(settings()).toEqual({ crawler: { max_pages: 5 }, project: { name: '2026' } });
   });
 
+  it('says which file wins when another one sets the same key', async () => {
+    const dir = folder('precedence', '[crawler]\nmax_pages = 7\n');
+    const toml = path.join(dir, 'seomator.toml');
+    expect((await works(dir, 'config', 'crawler.max_pages', '7')).err).toBe('');
+    expect((await works(dir, 'config', 'crawler.max_pages', '9', '--global')).err).toContain('settings.json sets crawler.max_pages = 7, which wins');
+    expect((await works(dir, 'config', 'crawler.max_pages', '8')).err).toContain(`${toml} sets crawler.max_pages = 7. The local setting wins over it`);
+    fs.rmSync(path.join(dir, '.seomator'), { recursive: true });
+    expect((await works(dir, 'config', 'crawler.max_pages', '9', '--global')).err).toContain(`${toml} sets crawler.max_pages = 7, which wins over the global setting`);
+  });
+
   it('names unknown keys already in the file', async () => {
     const { code, out } = await run(folder('unknown', '[crawler]\nmax_pagez = 5\n[project]\ndomains = ["a.com"]\n'), 'config', 'validate', '--config', 'nope.toml');
     expect(code).toBe(2);

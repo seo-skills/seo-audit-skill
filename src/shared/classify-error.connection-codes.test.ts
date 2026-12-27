@@ -36,6 +36,13 @@ describe('classifyError for connection failures (ISSUE-028)', () => {
     }
   );
 
+  it('calls a port fetch refuses unreachable, and says to use another', async () => {
+    const error = classifyError(await fetch('http://127.0.0.1:1/').catch((thrown: unknown) => thrown));
+    expect(error.code).toBe('unreachable');
+    expect(error.message).toContain('Requests to that port are refused');
+    expect(error.hint).toContain('another port');
+  });
+
   it('still classifies DNS failures and timeouts as before', () => {
     expect(classifyError(fetchFailed('ENOTFOUND', 'getaddrinfo ENOTFOUND nowhere.test')).code).toBe('dns');
     expect(classifyError(fetchFailed('UND_ERR_CONNECT_TIMEOUT', 'Connect Timeout Error')).code).toBe('timeout');

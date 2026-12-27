@@ -520,6 +520,26 @@ All are advisory: reported in every format, never scored.
   says so, or says to run again with `render: true` when the server already
   allows it. The stored message is unchanged.
 
+#### Stored audits and the command line
+
+- **`analyze --min-coverage <pct>`**, and `[ci] min_coverage` for `analyze`: exit 1
+  when the crawl measured too few of its pages. `crawl` stores how many pages
+  stayed rate-limited and how many it never fetched, and `analyze` counts them.
+- **`crawl --ignore-crawl-delay`**, as on `audit`. A crawl that a site's
+  `Crawl-delay` slows down now says how long it may take.
+- **The console, HTML and Markdown reports say why checks were not measured**,
+  counted by reason with what to do about each. Markdown now names those checks;
+  it only counted them.
+- **`seomator db prune --older-than <age> --keep-latest <n>`** deletes stored audits
+  and their page HTML, by age, by number for each domain, or both. It lists them
+  and asks first (`--dry-run` only lists, `--yes` does not ask), and never deletes an
+  audit that is running or can be resumed. Nothing runs it for you.
+- **Every error code is on one page**: [docs/errors.md](docs/errors.md), for the
+  command line, the dashboard's API and MCP, with what to do about each.
+- **`seomator crawl <url> --resume`** continues a crawl that was cancelled, failed or
+  was killed, without fetching its pages again. It said it had no effect. Ctrl-C now
+  exits 130 and names the command that goes on.
+
 #### For contributors
 
 - `npm run check:docs` also checks that relative links and their headings exist, and
@@ -1888,6 +1908,40 @@ and so did the page snapshot and the duplicate checks.
   putting `https://` in front of it.
 - **The desktop app measures the phone layout of crawled pages**, with the same
   checks as `--phone-layout`.
+
+#### Command line and configuration
+
+- **`-o /dev/stdout` into a pipe writes the whole report.** Past 64 KB it stopped
+  with "EAGAIN" and exit 2 whenever the reader was slower than the audit. The same
+  holds for a named pipe, and for `pages`, `links`, `folders`, `duplicates` and
+  `db html`.
+- **`NO_COLOR` is honoured** in a terminal: tables, reports and progress lines come
+  without colour. It had no effect. `FORCE_COLOR` still wins over it.
+- **The presets' PDF patterns match.** `init --preset blog` and `ecommerce` wrote
+  `*.pdf`, which matches no path; they write `**/*.pdf`. A pattern that can match
+  nothing is now named, with a likely fix, by `config validate` and by each run.
+- **`init --preset ci` leaves no gap between requests.** It wrote `delay_ms = 0`,
+  and `per_host_delay_ms` still held them 200 ms apart; it now writes both.
+- **`config <key> <value>` says when another file sets the same key**, and which of the
+  two wins: `--global` was silent when `seomator.toml` made the value have no effect.
+- **`db migrate` exits 2 when a file could not be imported**, and says how many.
+  It exited 0. The others are still imported.
+- **`db stats` counts only the files that are still to import**, and names the
+  directory it looked in: `.seomator/` of the current one. `db migrate` prints
+  the real destination too, not `~/.seomator` when `SEOMATOR_HOME` is set.
+- `analyze` says "Analyzing N stored pages", not "Crawling and auditing".
+- `crawl` says "1 page stayed rate-limited after its retries".
+- **`--max-duration`, `--min-coverage` and `--ignore-crawl-delay` without
+  `--crawl` say that they do nothing**, and the notice that `--save` is deprecated
+  is printed with `--format json` too. Both go to stderr.
+- **A port Node refuses to request (`:1`, `:6000`) is `unreachable`** with a hint to
+  use another port, not `unknown`.
+- **Ctrl-C while the browser is open writes the `aborted` document**, as at any
+  other moment: the process ended before it with nothing on stdout. A crawl
+  cancelled then is stored as interrupted too. A second Ctrl-C ends the process at once.
+- **The console names a value that says nothing alone**: `linkCount: 31`, not `31`.
+- **The console and HTML reports count the custom-check pages and values they do not
+  print**; they cut the list without a word.
 
 ### Measured on recorded sites, step by step
 

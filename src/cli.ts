@@ -1,3 +1,4 @@
+import './commands/no-color.js';
 import { Command, CommanderError, InvalidArgumentError, Option } from 'commander';
 import { getCategoryIds } from './categories/index.js';
 import { getVersion } from './version.js';
@@ -36,6 +37,7 @@ import {
   runSelfDoctor,
   runExplain,
 } from './commands/index.js';
+import { parseAge, runDbPrune } from './commands/db-prune.js';
 import { runSelfUpdate } from './commands/self-update.js';
 import { runSkillInstall, runSkillUpdate } from './commands/skill.js';
 import { installUpdateCheck, runRefreshCommand } from './update/check.js';
@@ -243,8 +245,9 @@ program
   .description('Crawl website without analysis')
   .option('-m, --max-pages <n>', 'Max pages to crawl', (v) => parseIntValue(v, 'max-pages', MAX_PAGES_RANGE.min, MAX_PAGES_RANGE.max))
   .addOption(new Option('-r, --refresh').hideHelp().default(false))
-  .addOption(new Option('--resume').hideHelp().default(false))
+  .option('--resume', 'Continue the last interrupted crawl of this URL, without fetching its pages again', false)
   .option('--output <path>', 'Output directory')
+  .option('--ignore-crawl-delay', "Do not honour the site's robots.txt Crawl-delay", false)
   .option('-v, --verbose', 'Show progress', false)
   .action(runCrawl);
 
@@ -263,6 +266,7 @@ program
   .option('--staging', 'Analyze a staging crawl: waive the noindex cap', false)
   .option('--config <path>', 'Config file path')
   .option('--fail-under <n>', 'Exit 1 when the score is below n (default 70, or [ci] fail_under)', (v) => parseIntValue(v, 'fail-under', 0, 100))
+  .option('--min-coverage <pct>', 'Exit 1 when the crawl measured fewer than pct% of the pages it attempted (default: [ci] min_coverage)', (v) => parseIntValue(v, 'min-coverage', 0, 100))
   .action((crawlId: string | undefined, options: AnalyzeOptions, command: Command) =>
     runAnalyze(crawlId, {
       ...options,
@@ -468,6 +472,15 @@ dbCommand
   .option('-o, --output <path>', 'Write the HTML to a file')
   .option('-j, --json', 'Output as JSON', false)
   .action(runDbHtml);
+
+dbCommand
+  .command('prune')
+  .description('Delete stored audits, with their page HTML, after showing them')
+  .option('--older-than <age>', 'Only audits that ended longer ago than this, such as 90d, 12w or 48h', parseAge)
+  .option('--keep-latest <n>', 'Keep the newest n completed audits of each domain', (v) => parseIntValue(v, 'keep-latest', 1, 100000))
+  .option('--dry-run', 'Show what would be deleted, and delete nothing', false)
+  .option('-y, --yes', 'Delete without asking', false)
+  .action(runDbPrune);
 
 dbCommand
   .command('restore')

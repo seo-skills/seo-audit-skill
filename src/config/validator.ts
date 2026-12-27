@@ -190,6 +190,17 @@ function validateStringArray(
   }
 }
 
+/** Whether an `include` or `exclude` pattern can match any path: something in front has to match its leading slash */
+function canMatchPath(pattern: string): boolean {
+  return /^(\*\*|\*?[/?])/.test(pattern);
+}
+
+/** What was probably meant by a pattern that matches nothing: `*.pdf`, `blog/*`, `https://example.com/blog/*` */
+function likelyPattern(pattern: string): string {
+  const path = /^[a-z]+:\/\/[^/]*(\/.*)$/i.exec(pattern)?.[1];
+  return `"${path ?? (pattern.startsWith('*') ? `**/${pattern}` : `/${pattern}`)}"`;
+}
+
 /**
  * Validate output format
  */
@@ -321,6 +332,19 @@ export function validateConfig(
   for (const path of stringArrayPaths) {
     const value = getNestedValue(configObj, path);
     validateStringArray(value, path, errors);
+  }
+
+  // Patterns are matched against the whole path, and a path starts with a slash
+  for (const path of ['crawler.include', 'crawler.exclude']) {
+    const value = getNestedValue(configObj, path);
+    if (!Array.isArray(value)) continue;
+    value.forEach((entry, i) => {
+      if (typeof entry !== 'string' || canMatchPath(entry)) return;
+      warnings.push({
+        path: `${path}[${i}]`,
+        message: `"${entry}" matches no URL: patterns are matched against the whole path, which starts with "/". Write ${likelyPattern(entry)}`,
+      });
+    });
   }
 
   // A host written as a URL would match nothing, and the crawl leave it out

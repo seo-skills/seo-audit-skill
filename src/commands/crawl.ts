@@ -2,7 +2,7 @@ import chalk from 'chalk';
 import { Crawler } from '../crawler/index.js';
 import type { CrawledPage, CrawlerOptions, CrawlReport } from '../crawler/crawler.js';
 import { assertRunnableConfig, configFileWarnings } from './run-config.js';
-import { refuseCredentialedUrl } from '../shared/errors.js';
+import { AuditAbortedError, refuseCredentialedUrl } from '../shared/errors.js';
 import { classifyError } from '../shared/classify-error.js';
 import { loadConfig } from '../config/index.js';
 import type { SeomatorConfig } from '../config/schema.js';
@@ -10,8 +10,13 @@ import { policyForTarget, runWithNetPolicy } from '../net/policy.js';
 import { pinEntryRedirects } from '../net/fetch.js';
 import { explainCertificateError } from '../net/certificate-error.js';
 import { readCertificate } from '../net/tls.js';
+import { formatDuration } from './audit.js';
 import { setUserAgent } from '../crawler/user-agent.js';
-import { openCrawlWriter, createCrawl, type StoredPage } from '../storage/index.js';
+import { openCrawlWriter, createCrawl, canContinue, type RunJournal, type StoredPage } from '../storage/index.js';
+import { resumeCrawlJournal, startCrawlJournal } from '../storage/crawl-resume.js';
+import { shellWord } from '../storage/run-journal.js';
+import { getCrawlsDir } from '../storage/paths.js';
+import { fetchPage, type FetchPageOptions } from '../crawler/fetcher.js';
 import { releasePage } from '../crawler/park.js';
 import { warnUnimplementedFlags } from './unimplemented-flags.js';
 import { crawlReach } from '../config/crawl-reach.js';
@@ -21,9 +26,12 @@ import { toUrlFilterOptions } from '../config/url-filter-options.js';
 export interface CrawlOptions {
   maxPages?: number;
   refresh: boolean;
+  /** Go on with the last stopped crawl of this URL, with its settings */
   resume: boolean;
   output?: string;
   verbose: boolean;
+  /** Do not honour robots.txt Crawl-delay; otherwise `crawler.respect_crawl_delay` */
+  ignoreCrawlDelay?: boolean;
 }
 
 /**
@@ -61,10 +69,18 @@ export async function crawlSite(
   url: string,
   config: SeomatorConfig,
   maxPages: number,
-  onProgress?: CrawlerOptions['onProgress']
+  { answers, ...told }: Pick<CrawlerOptions, 'onProgress' | 'onCrawlDelay' | 'signal'> & { answers?: RunJournal } = {}
 ): Promise<{ pages: CrawledPage[]; report: CrawlReport }> {
   const policy = await pinEntryRedirects(url, await policyForTarget(url, 'auto'), { timeoutMs: config.crawler.timeout_ms });
-  const crawler = new Crawler({ ...crawlerOptionsFor(config, maxPages), ...(onProgress && { onProgress }) });
+  const crawler = new Crawler({
+    ...crawlerOptionsFor(config, maxPages),
+    ...told,
+    ...(answers && {
+      isAnswered: (pageUrl: string) => answers.has(pageUrl),
+      nextAnswered: () => answers.nextPage(),
+      fetchPage: (pageUrl: string, timeout: number, options?: FetchPageOptions) => answers.page(pageUrl, () => fetchPage(pageUrl, timeout, options)),
+    }),
+  });
   const pages = await runWithNetPolicy(policy, async () => {
     try {
       return await crawler.crawl(url, maxPages, config.crawler.concurrency);
@@ -91,7 +107,7 @@ export function crawlWarnings(report: CrawlReport, fetched: number): string[] {
     warnings.push(`Gave up on ${report.abandonedHosts.join(', ')} after repeated failures; ${pages(left)} still queued were not fetched.`);
   }
   if (report.rateLimitedPages.length > 0) {
-    warnings.push(`${pages(report.rateLimitedPages.length)} stayed rate-limited after their retries.`);
+    warnings.push(`${pages(report.rateLimitedPages.length)} stayed rate-limited after ${report.rateLimitedPages.length === 1 ? 'its' : 'their'} retries.`);
   }
   if (report.offHost) {
     const linked = report.offHost === 1 ? '1 linked URL redirects' : `${report.offHost} linked URLs redirect`;
@@ -129,13 +145,42 @@ export async function runCrawl(url: string, options: CrawlOptions): Promise<void
     process.exit(2);
   }
 
-  setUserAgent(config.crawler.user_agent);
-
-  const maxPages = options.maxPages ?? config.crawler.max_pages;
+  if (options.ignoreCrawlDelay) config.crawler.respect_crawl_delay = false;
+  let maxPages = options.maxPages ?? config.crawler.max_pages;
   const baseDir = options.output ?? process.cwd();
+
+  // `--resume` is the first run again, so its settings are, too: read with
+  // others, the pages already here would answer for a different crawl
+  const resumed = options.resume ? resumeCrawlJournal(baseDir, url) : null;
+  if (resumed) {
+    ({ config, maxPages } = resumed.settings);
+    const pages = resumed.journal.pages;
+    console.error(
+      chalk.dim(`Resuming the interrupted crawl ${resumed.settings.id} with its own settings: ${pages} page${pages === 1 ? ' is' : 's are'} already here. Config and flags given now do not change it.`)
+    );
+  } else if (options.resume) {
+    console.error(chalk.yellow(`No interrupted crawl of ${url} to resume in ${getCrawlsDir(baseDir)}; starting a new one.`));
+  }
+  setUserAgent(config.crawler.user_agent);
 
   // Create crawl record
   const crawl = createCrawl(url, config.project.name || 'default', config);
+  if (resumed) Object.assign(crawl, { id: resumed.settings.id, timestamp: resumed.settings.timestamp });
+  const journal = resumed?.journal ?? startCrawlJournal(baseDir, { id: crawl.id, timestamp: crawl.timestamp, url, maxPages, config });
+
+  // Ctrl-C ends the crawl, and leaves the pages it had for `--resume`
+  const controller = new AbortController();
+  let interruptedAt = 0;
+  const onInterrupt = (): void => {
+    // As in `audit`: a second one, that no launcher passed on, ends it now
+    if (interruptedAt > 0 && Date.now() - interruptedAt > 500) process.exit(130);
+    if (controller.signal.aborted) return;
+    interruptedAt = Date.now();
+    controller.abort();
+    console.error(chalk.yellow('\nCancelling…'));
+  };
+  process.on('SIGINT', onInterrupt);
+  process.on('SIGTERM', onInterrupt);
 
   console.log(chalk.blue('Starting crawl...'));
   console.log(`  URL: ${url}`);
@@ -154,8 +199,18 @@ export async function runCrawl(url: string, options: CrawlOptions): Promise<void
     }
   };
 
+  // Without it a crawl spaced out by the site's robots.txt looks like one that hangs
+  const onCrawlDelay: CrawlerOptions['onCrawlDelay'] = (notice) => {
+    console.error(
+      chalk.yellow(
+        `${notice.host} asks for ${notice.delayMs / 1000} s between requests${notice.capped ? ` (capped from ${Math.round(notice.requestedMs / 1000)} s)` : ''}. ` +
+          `This crawl may take up to ${formatDuration(notice.projectedMs)}. Pass --ignore-crawl-delay to skip the delay.`
+      )
+    );
+  };
+
   try {
-    const { pages: crawledPages, report } = await crawlSite(url, config, maxPages, onProgress);
+    const { pages: crawledPages, report } = await crawlSite(url, config, maxPages, { onProgress, onCrawlDelay, signal: controller.signal, ...(journal && { answers: journal }) });
 
     if (options.verbose) {
       process.stderr.write('\n');
@@ -192,12 +247,15 @@ export async function runCrawl(url: string, options: CrawlOptions): Promise<void
         totalPages: stored,
         duration: Date.now() - startTime,
         errorCount,
+        rateLimited: report.rateLimitedPages.length,
+        notFetched: report.notFetched.length,
       };
     } catch (error) {
       writer.abort();
       throw error;
     }
     const crawlId = writer.finish(crawl.stats);
+    journal?.remove();
 
     console.log();
     console.log(chalk.green('Crawl complete!'));
@@ -211,10 +269,23 @@ export async function runCrawl(url: string, options: CrawlOptions): Promise<void
     console.log(`  seomator analyze ${crawlId}`);
     console.log();
   } catch (error) {
-    // The same words as `audit` uses for the same failure, with its hint
-    const audited = classifyError(error);
-    console.error(chalk.red('Crawl failed:'), audited.message);
-    if (audited.hint) console.error(chalk.dim(`  ${audited.hint}`));
-    process.exit(2);
+    const cancelled = error instanceof AuditAbortedError || controller.signal.aborted;
+    if (cancelled) console.error(chalk.yellow('Crawl cancelled'));
+    else {
+      // The same words as `audit` uses for the same failure, with its hint
+      const audited = classifyError(error);
+      console.error(chalk.red('Crawl failed:'), audited.message);
+      if (audited.hint) console.error(chalk.dim(`  ${audited.hint}`));
+    }
+    if (canContinue(journal, error)) {
+      const output = options.output ? ` --output ${shellWord(options.output)}` : '';
+      const pages = journal!.pages;
+      console.error(chalk.yellow(`The ${pages === 1 ? 'page' : `${pages} pages`} fetched so far ${pages === 1 ? 'is' : 'are'} kept. Continue with: seomator crawl ${shellWord(url)}${output} --resume`));
+      journal!.close();
+    } else journal?.remove();
+    process.exit(cancelled ? 130 : 2);
+  } finally {
+    process.off('SIGINT', onInterrupt);
+    process.off('SIGTERM', onInterrupt);
   }
 }

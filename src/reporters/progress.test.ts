@@ -48,6 +48,18 @@ describe('the external-link notice', () => {
   });
 });
 
+describe('analyze', () => {
+  it('says it reads stored pages, not that it crawls', () => {
+    const written = captureOutput();
+    vi.spyOn(console, 'log').mockImplementation((...args: unknown[]) => void written.push(args.join(' ')));
+    const progress = new ProgressReporter({ crawl: true });
+    progress.startAnalysisProgress(1);
+    progress.stop();
+    expect(written.join('')).toContain('Analyzing 1 stored page...');
+    expect(written.join('')).not.toMatch(/crawling/i);
+  });
+});
+
 describe('the status checks after the page crawl', () => {
   /** The bar only draws in a terminal; in a pipe it never starts */
   function inTerminal(run: () => void): void {

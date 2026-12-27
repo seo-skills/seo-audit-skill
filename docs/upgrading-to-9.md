@@ -69,6 +69,9 @@ used during development only and were never on npm.
 | A key in `seomator.toml` that does not exist | The run goes on as before, with a warning on stderr and in the JSON's `warnings` | Correct or remove the key |
 | A file or data directory that cannot be read or written | Exit 2 with code `write-failed` or `storage`, where `config`, `init`, `db html` and `report` ended with a stack trace and exit 1 | Nothing, unless you match on exit 1 |
 | `HTTPS_PROXY`, `HTTP_PROXY` and `NO_PROXY` are followed | An audit on a machine that sets them goes through the proxy; it connected directly before | Name hosts the proxy does not serve, such as intranet sites, in `NO_PROXY`. `NO_PROXY='*'` connects directly, as 8.1 did. See [Proxy](./configuration.md#proxy) |
+| `[ci] min_coverage` in a config that `analyze` reads | `analyze` exits 1 when the crawl measured fewer of its pages; it did not read the key before | Lower it, or crawl again |
+| `db migrate` with a file it cannot import | Exit 2, with the other files imported. It exited 0 | Correct or move the file it names |
+| `crawl` stopped with Ctrl-C or `SIGTERM` | Exit 130, and `.seomator/crawls/<id>.resume.db` with the pages it had, for `crawl <url> --resume` | Nothing. The next crawl deletes one that is a week old |
 | A not-measured reason `not-requested` | A script that lists every reason meets a new one | Treat it like `not-applicable`: there was nothing to find in this run |
 
 ## What can change a CI gate

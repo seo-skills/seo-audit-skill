@@ -61,6 +61,11 @@ export function classifyError(error: unknown): AuditError {
     return new AuditError(code, words, { cause: error, hint: BODY_HINTS[body.problem] });
   }
 
+  // `fetch` refuses the ports of other protocols (1, 25, 6000 …) without asking
+  if (cause?.message === 'bad port') {
+    return new AuditError('unreachable', words, { cause: error, hint: 'Serve the site on another port, such as 3000 or 8080, and audit that address.' });
+  }
+
   if (/ENOTFOUND|EAI_AGAIN|getaddrinfo/i.test(text)) {
     return new AuditError('dns', introduced('Could not resolve the hostname'), { cause: error });
   }

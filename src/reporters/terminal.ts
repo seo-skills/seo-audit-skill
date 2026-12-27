@@ -17,6 +17,7 @@ import { coversSeveralHosts, pageLabel } from '../pages/page-label.js';
 import { coverageLine } from './coverage-line.js';
 import { brokenExternalSection } from './external-links-section.js';
 import { customResults, customSearchRows } from './custom-section.js';
+import { notMeasuredGroups, notMeasuredReason } from './not-measured.js';
 import type { OverridePriority } from '../types.js';
 import { normalizeMessage } from './findings.js';
 import { NAMED_IMAGES, imageAdvice, imageNames } from './image-names.js';
@@ -34,6 +35,8 @@ interface GroupedIssue {
   message: string;
   /** Carried through so unmeasured checks can be labelled as such, not as warnings. */
   weight?: number;
+  /** Why a not-measured check took no reading */
+  reason?: string;
   pages: string[];
   /** Pages affected; more than `pages` names when a stored audit kept a sample */
   pageCount: number;
@@ -163,6 +166,7 @@ function groupIssuesByCategory(result: AuditResult): CategoryIssues[] {
           status: ruleResult.status,
           message: ruleResult.message,
           weight: ruleResult.weight,
+          ...(ruleResult.reason && { reason: ruleResult.reason }),
           pages: [],
           pageCount: 0,
           advisory: ruleResult.advisory === true,
@@ -270,16 +274,21 @@ function renderPagesList(pages: string[], withHost: boolean, maxItems = 5, inden
   }
 }
 
+/** Whether a value reads by itself: an address, or words. A number, a flag or JSON needs its name. */
+function readsAlone(value: string): boolean {
+  return /^(?:https?:)?\/\//.test(value) || (/\s/.test(value) && !/^[[{]/.test(value));
+}
+
 /**
  * Render details list with truncation
  */
 function renderDetailsList(details: Array<{ key: string; value: string }>, maxItems = 5, indent = '      '): void {
   const displayDetails = details.slice(0, maxItems);
 
-  for (const { value } of displayDetails) {
+  for (const { key, value } of displayDetails) {
     // Truncate long values
     const truncated = value.length > 60 ? value.substring(0, 57) + '...' : value;
-    console.log(chalk.gray(`${indent}→ ${truncated}`));
+    console.log(chalk.gray(`${indent}→ ${readsAlone(value) ? '' : `${key}: `}${truncated}`));
   }
 
   if (details.length > maxItems) {
@@ -470,7 +479,7 @@ export function renderTerminalReport(unsafeResult: StoredAuditResult): void {
         const typeLabel = issue.status === 'fail'
           ? chalk.red('(error)')
           : isNotMeasured(issue)
-            ? chalk.gray('(not measured)')
+            ? chalk.gray(`(not measured${issue.reason ? `: ${notMeasuredReason(issue.reason).label}` : ''})`)
             : chalk.yellow('(warning)');
 
         // Rule ID and name, and where the config moved it
@@ -538,7 +547,11 @@ export function renderTerminalReport(unsafeResult: StoredAuditResult): void {
     }
     for (const extraction of custom.extractions) {
       console.log(`  ${chalk.cyan('⇢')} ${extraction.name}: ${chalk.gray(`values from ${extraction.pages.length} page${extraction.pages.length === 1 ? '' : 's'}`)}`);
-      for (const page of extraction.pages.slice(0, 3)) console.log(chalk.gray(`      ${page.values.slice(0, 3).join(', ')}`));
+      for (const page of extraction.pages.slice(0, 3)) {
+        const more = page.values.length - 3;
+        console.log(chalk.gray(`      ${page.values.slice(0, 3).join(', ')}${more > 0 ? ` (+${more} more)` : ''}`));
+      }
+      if (extraction.pages.length > 3) console.log(chalk.gray(`      ... +${extraction.pages.length - 3} more pages; every value is in the JSON report`));
     }
     console.log();
   }
@@ -562,18 +575,16 @@ export function renderTerminalReport(unsafeResult: StoredAuditResult): void {
     console.log();
   }
 
-  // Checks that only a browser render, or a crawl, can answer, counted once per rule
-  const needing = (reason: string) =>
-    new Set(result.categoryResults.flatMap((c) => c.results).filter((r) => r.reason === reason).map((r) => r.ruleId)).size;
-  const needsRender = needing('needs-render');
-  const needsCrawl = needing('needs-crawl');
-  if (needsRender > 0) {
-    console.log(chalk.gray(`${needsRender} check${needsRender === 1 ? '' : 's'} need a browser render: rerun with --render`));
+  // Why checks took no reading, each check counted once per reason. The checks
+  // themselves are listed under their categories above.
+  const groups = notMeasuredGroups(result);
+  if (groups.length > 0) {
+    console.log(chalk.bold('NOT MEASURED') + chalk.gray(' (no effect on the score)'));
+    for (const { label, action, checks } of groups) {
+      console.log(chalk.gray(`  ${label}: ${checks.length} check${checks.length === 1 ? '' : 's'}${action ? `; ${action}` : ''}`));
+    }
+    console.log();
   }
-  if (needsCrawl > 0) {
-    console.log(chalk.gray(`${needsCrawl} check${needsCrawl === 1 ? '' : 's'} need a crawl: rerun with --crawl`));
-  }
-  if (needsRender + needsCrawl > 0) console.log();
 
   // Summary footer. Carries the not-measured count too: without it the closing
   // line read "217 passed • 34 warnings • 24 failed" for a 332-rule audit, and

@@ -9,14 +9,14 @@
 // report's social card came out empty.
 import { describe, it, expect, vi } from 'vitest';
 import { png } from './image-fixtures.js';
-import { createTestContext } from '../test-context.js';
+import { createTestContext } from '../../testing/test-context.js';
 import { ogTitleRule } from './og-title.js';
 import { ogDescriptionRule } from './og-description.js';
 import { ogImageRule } from './og-image.js';
 import { ogImageSizeRule } from './og-image-size.js';
 import { ogUrlRule } from './og-url.js';
 import { ogUrlCanonicalRule } from './og-url-canonical.js';
-import { buildPageSnapshot } from '../../page-snapshot.js';
+import { buildPageSnapshot } from '../../pages/page-snapshot.js';
 
 const PAGE = 'https://developer.mozilla.org/en-US/docs/Web/HTML';
 

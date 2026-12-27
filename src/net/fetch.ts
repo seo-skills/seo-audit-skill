@@ -24,7 +24,7 @@ import { lookup as dnsLookup, type LookupAddress } from 'node:dns';
 import { isIP } from 'node:net';
 import { Agent, buildConnector, Dispatcher } from 'undici';
 import { isBlockedAddress, isMetadataAddress } from './address.js';
-import { rethrowIfAborted, throwIfAborted } from '../errors.js';
+import { rethrowIfAborted, throwIfAborted } from '../shared/errors.js';
 import { currentNetPolicy, pinKey, privateAddressesOf, runWithNetPolicy, type NetPolicy } from './policy.js';
 import { getUserAgent } from '../crawler/user-agent.js';
 import { ReplayMissError, deliverError } from './replay.js';

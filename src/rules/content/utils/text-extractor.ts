@@ -1,6 +1,6 @@
 import type { CheerioAPI } from 'cheerio';
 import type { AnyNode } from 'domhandler';
-import { oncePerDocument } from '../../../page-document.js';
+import { oncePerDocument } from '../../../pages/page-document.js';
 
 /** Elements that are not the page's main content: code, chrome, hidden copy */
 export const NON_CONTENT_SELECTOR =

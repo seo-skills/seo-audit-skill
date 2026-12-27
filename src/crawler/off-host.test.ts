@@ -34,7 +34,7 @@ vi.mock('node:dns/promises', async (importOriginal) => {
   return { ...real, default: { ...real, lookup }, lookup };
 });
 
-const { Auditor } = await import('../auditor.js');
+const { Auditor } = await import('../audit/auditor.js');
 const { Crawler } = await import('./crawler.js');
 const { crawlWarnings } = await import('../commands/crawl.js');
 const { coverageLine } = await import('../reporters/coverage-line.js');

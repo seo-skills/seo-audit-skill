@@ -3,7 +3,7 @@ import * as cheerio from 'cheerio';
 import { Crawler, type CrawledPage } from './crawler.js';
 import { createAuditContext } from './fetcher.js';
 import { RobotsMatcher } from './robots.js';
-import { buildPageSnapshot } from '../page-snapshot.js';
+import { buildPageSnapshot } from '../pages/page-snapshot.js';
 
 /**
  * Tests for buildSiteContext, and in particular the per-URL `pages` map that

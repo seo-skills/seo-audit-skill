@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { isPaginatedPage, readPagination } from '../../indexability.js';
-import { createTestContext } from '../test-context.js';
+import { isPaginatedPage, readPagination } from '../../pages/indexability.js';
+import { createTestContext } from '../../testing/test-context.js';
 import type { SiteContext } from '../../types.js';
 import { paginationCanonicalRule } from './pagination-canonical.js';
 import { paginationIsolatedRule } from './pagination-isolated.js';

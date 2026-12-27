@@ -8,7 +8,7 @@
 // because the pattern was tested against the whole href
 // (bsky.app/profile/developer.mozilla.org). The article cites no outside source.
 import { describe, it, expect } from 'vitest';
-import { createTestContext } from '../test-context.js';
+import { createTestContext } from '../../testing/test-context.js';
 import { citationsRule } from './citations.js';
 
 const PAGE = 'https://developer.mozilla.org/en-US/docs/Web/HTML';

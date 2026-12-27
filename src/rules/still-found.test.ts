@@ -8,7 +8,7 @@ import { createHash } from 'node:crypto';
 import * as cheerio from 'cheerio';
 import { createAuditContext } from '../crawler/fetcher.js';
 import type { AuditContext, RuleResult } from '../types.js';
-import { createTestSite } from './test-context.js';
+import { createTestSite } from '../testing/test-context.js';
 import { countsTowardScore } from './define-rule.js';
 import { getRuleById } from './registry.js';
 import './loader.js';

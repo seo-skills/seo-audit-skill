@@ -1,6 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
-import { googleRobotsText } from '../../indexability.js';
+import { googleRobotsText } from '../../pages/indexability.js';
 
 const ID = 'core-preview-directives';
 

@@ -5,7 +5,7 @@ import { resourceChainRedirectRule } from './resource-chain.js';
 import { brokenRedirectRule } from './broken.js';
 import { resourceRedirectRule } from './resource.js';
 import { mixedContentRule } from '../security/mixed-content.js';
-import { createTestContext } from '../test-context.js';
+import { createTestContext } from '../../testing/test-context.js';
 import { metaRefreshRule } from './meta-refresh.js';
 import { parseRefresh, MAX_REFRESH_CHARS } from './refresh.js';
 import { httpRefreshRule } from './http-refresh.js';

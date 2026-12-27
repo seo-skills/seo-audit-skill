@@ -1,7 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
-import { isNoindex } from '../../indexability.js';
+import { isNoindex } from '../../pages/indexability.js';
 import { isArticlePage } from '../content/page-kind.js';
 import { extractJsonLdScripts, extractTypedItems } from './utils.js';
 

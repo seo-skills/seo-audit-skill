@@ -22,7 +22,7 @@ import { getRuleById } from '../rules/registry.js';
 import { isNotMeasured } from '../rules/define-rule.js';
 import { rulePriority } from '../rules/priority.js';
 import { isIgnoredByConfig } from '../rules/overrides.js';
-import { measuredPages, pagesOfResult, ruleTallies } from '../rule-tally.js';
+import { measuredPages, pagesOfResult, ruleTallies } from '../scoring/rule-tally.js';
 import type { NotMeasuredReason, OverridePriority } from '../types.js';
 
 /** One problem, wherever it was found */

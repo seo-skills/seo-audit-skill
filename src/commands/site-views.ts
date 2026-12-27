@@ -2,7 +2,7 @@
 import * as fs from 'node:fs';
 import chalk from 'chalk';
 import Table from 'cli-table3';
-import { CSV_DELIMITERS, type CsvDelimiterName } from '../csv.js';
+import { CSV_DELIMITERS, type CsvDelimiterName } from '../shared/csv.js';
 import {
   duplicatesCsv,
   flatFolders,

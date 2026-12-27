@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { createTestContext } from '../test-context.js';
+import { createTestContext } from '../../testing/test-context.js';
 import { legacyJavascriptRule } from './legacy-javascript.js';
 
 describe('perf-legacy-javascript', () => {

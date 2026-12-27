@@ -1,7 +1,7 @@
 import chalk from 'chalk';
 import { loadAllRules } from '../rules/loader.js';
 import { getCategoryIds } from '../categories/index.js';
-import { explainRule, formatExplanation, formatUnknownRule, listRuleIds } from '../explain.js';
+import { explainRule, formatExplanation, formatUnknownRule, listRuleIds } from '../rules/explain.js';
 import { emitCommandError } from './machine-error.js';
 
 export interface ExplainOptions {

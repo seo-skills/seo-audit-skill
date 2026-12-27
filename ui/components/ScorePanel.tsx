@@ -13,7 +13,7 @@
 import { Link } from 'react-router-dom';
 import type { AuditResult } from '../../src/types.js';
 import type { StoredComparison } from '../../src/dashboard/contract.js';
-import { sharesMinute } from '@core/shared-minute.js';
+import { sharesMinute } from '@core/shared/shared-minute.js';
 import { getScoreColor, getScoreLabel } from '../lib/format.js';
 import { ScoreMeter } from './ScoreMeter.js';
 import { Status } from './Status.js';

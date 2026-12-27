@@ -7,7 +7,7 @@ import { describe, it, expect } from 'vitest';
 import * as cheerio from 'cheerio';
 import { baseUrlOf, finalUrlOf, redactUserinfo, redactUserinfoDeep, stripUserinfo } from './url-filter.js';
 import { createAuditContext, documentBaseUrl, type FetchResult } from './fetcher.js';
-import { createTestContext } from '../rules/test-context.js';
+import { createTestContext } from '../testing/test-context.js';
 import { canonicalLoopRule } from '../rules/core/canonical-loop.js';
 import { hreflangRule } from '../rules/i18n/hreflang.js';
 import { ogUrlCanonicalRule } from '../rules/social/og-url-canonical.js';

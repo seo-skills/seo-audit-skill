@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import * as http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import '../loader.js';
-import { Auditor } from '../../auditor.js';
+import { Auditor } from '../../audit/auditor.js';
 import { AuditWriter } from '../../storage/audit-writer.js';
 import type { AuditsDatabase } from '../../storage/audits-db/index.js';
 import { tempDatabase } from '../../storage/audits-db/test-fixtures.js';
@@ -16,7 +16,7 @@ import type { DiscoverySource, RuleResult } from '../../types.js';
 import { orphanPagesRule } from './orphan-pages.js';
 import { paginationIsolatedRule } from '../crawl/pagination-isolated.js';
 import { crawlIsolatedUrlRule } from '../crawl/isolated-url.js';
-import { createTestSite } from '../test-context.js';
+import { createTestSite } from '../../testing/test-context.js';
 
 /** Three URLs lead to `/hub`, one after the other; `/only` is linked by its old name alone; `/two` names its old one as canonical */
 const MOVED: Record<string, string> = { '/h1': '/hub', '/h2': '/h1', '/h3': '/h2', '/only-old': '/only', '/two-old': '/two' };

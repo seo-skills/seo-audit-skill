@@ -10,7 +10,7 @@
 
 import { useLayoutEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { sharesMinute } from '@core/shared-minute.js';
+import { sharesMinute } from '@core/shared/shared-minute.js';
 import { apart, ceiling, joined, noReading, whyApart, type Reading } from '../../lib/issue-history.js';
 import { percent } from '../../lib/folder-tree.js';
 import { count } from '../compare/words.js';

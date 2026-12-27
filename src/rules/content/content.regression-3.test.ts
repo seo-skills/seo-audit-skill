@@ -7,7 +7,7 @@
 // tokenizer fed thin-vs-site, the page-level score caps, reading level and
 // keyword density, so all of them were wrong for non-English pages.
 import { describe, it, expect } from 'vitest';
-import { createTestContext } from '../test-context.js';
+import { createTestContext } from '../../testing/test-context.js';
 import { tokenize, countWords } from './utils/text-extractor.js';
 import { wordCountRule } from './word-count.js';
 import { readingLevelRule } from './reading-level.js';

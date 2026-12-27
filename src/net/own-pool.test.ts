@@ -10,7 +10,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { UrlService } from './url-service.js';
-import { Auditor, type CrawlPhases } from '../auditor.js';
+import { Auditor, type CrawlPhases } from '../audit/auditor.js';
 import { phaseLine } from '../commands/audit.js';
 import '../rules/loader.js';
 

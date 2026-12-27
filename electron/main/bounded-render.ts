@@ -6,7 +6,7 @@
  * that went over it is reported, are the CLI's: `src/render/time-limit.ts`.
  */
 
-import { AuditAbortedError, throwIfAborted } from '@core/errors.js';
+import { AuditAbortedError, throwIfAborted } from '@core/shared/errors.js';
 import { RenderCrashError, RenderTimeLimitError } from '@core/render/time-limit.js';
 
 /** What a render is doing, and how its window reports a crash */

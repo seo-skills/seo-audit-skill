@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { fetchSitemap } from '../crawler/sitemap.js';
 import { UrlService } from '../net/url-service.js';
 import type { AuditContext } from '../types.js';
-import { createTestContext } from './test-context.js';
+import { createTestContext } from '../testing/test-context.js';
 import { sitemapValidRule } from './technical/sitemap-valid.js';
 import { sitemapExistsRule } from './technical/sitemap-exists.js';
 import { noindexInSitemapRule } from './crawl/noindex-in-sitemap.js';

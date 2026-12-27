@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { createTestContext } from '../test-context.js';
-import { evaluateGate } from '../../gate.js';
+import { createTestContext } from '../../testing/test-context.js';
+import { evaluateGate } from '../../scoring/gate.js';
 import type { RuleResult } from '../../types.js';
 import { hstsRule } from './hsts.js';
 import { hstsDirectivesRule } from './hsts-directives.js';

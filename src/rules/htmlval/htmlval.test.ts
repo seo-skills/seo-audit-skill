@@ -5,7 +5,7 @@ import { sizeLimitRule } from './size-limit.js';
 import { invalidHeadRule } from './invalid-head.js';
 import { scanHead } from './head-source.js';
 import { metaInBodyRule } from '../content/meta-in-body.js';
-import { createTestContext } from '../test-context.js';
+import { createTestContext } from '../../testing/test-context.js';
 
 /**
  * Create a mock AuditContext for testing

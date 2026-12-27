@@ -1,7 +1,7 @@
 import * as cheerio from 'cheerio';
-import { onlyRedirects } from '../redirect-pages.js';
+import { onlyRedirects } from '../pages/redirect-pages.js';
 import { fetchPage as defaultFetchPage, createAuditContext, redirectFailureError, startPageProblem, type FetchPageOptions, type FetchResult } from './fetcher.js';
-import { AuditError, rethrowIfAborted, throwIfAborted, waitUnlessAborted } from '../errors.js';
+import { AuditError, rethrowIfAborted, throwIfAborted, waitUnlessAborted } from '../shared/errors.js';
 import type { AssetInfo, AuditContext, CoreWebVitals, DiscoverySource, InboundEdge, NotHtmlAnswer, RenderDiagnostics, ResourceLedger, SiteContext, SitePageInfo, UrlObservation } from '../types.js';
 import { summarizeSchemaNodes } from '../rules/schema/utils.js';
 import { pageKindFrom } from '../rules/content/page-kind.js';
@@ -15,7 +15,7 @@ import { requestFailureWords } from '../net/failure-words.js';
 import type { RequestPace, UrlFailure, UrlInfo, UrlService } from '../net/url-service.js';
 import { KeyOutcomes } from './key-outcomes.js';
 import { createHash } from 'node:crypto';
-import { isNoindex, isNofollow, isPaginatedPage, readCanonical } from '../indexability.js';
+import { isNoindex, isNofollow, isPaginatedPage, readCanonical } from '../pages/indexability.js';
 import { shingleText } from '../site/near-duplicates.js';
 import { bodyText as visibleBodyText } from '../rules/content/utils/visible-text.js';
 import type { CodeCoverage } from '../render/coverage.js';

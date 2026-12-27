@@ -5,11 +5,11 @@ import { fcpRule } from './fcp.js';
 import { ttfbRule } from './ttfb.js';
 import { inpRule } from './inp.js';
 import { responseTimeRule } from './response-time.js';
-import { evaluateGate } from '../../gate.js';
+import { evaluateGate } from '../../scoring/gate.js';
 import { jsFileSizeRule } from './js-file-size.js';
 import { cssFileSizeRule } from './css-file-size.js';
 import { inlineCssSizeRule } from './inline-css-size.js';
-import { calculateCategoryScore } from '../../scoring.js';
+import { calculateCategoryScore } from '../../scoring/scoring.js';
 import type { AuditContext, CoreWebVitals, RuleResult } from '../../types.js';
 import * as cheerio from 'cheerio';
 

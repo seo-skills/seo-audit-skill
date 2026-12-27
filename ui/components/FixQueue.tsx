@@ -20,7 +20,7 @@ import type { AuditResult } from '../../src/types.js';
 import { Link } from 'react-router-dom';
 import { pageHref, pagesHref } from '../lib/page-links.js';
 import { useAddress } from '../lib/useAddress.js';
-import { pageLabel } from '../../src/page-label.js';
+import { pageLabel } from '../../src/pages/page-label.js';
 import { SearchField } from './SearchField.js';
 import { Agent } from './Logo.js';
 import { Status } from './Status.js';

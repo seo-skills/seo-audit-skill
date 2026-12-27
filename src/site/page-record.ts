@@ -12,8 +12,8 @@ import type { CrawledPage } from '../crawler/crawler.js';
 import { redactUserinfo, stripUserinfo } from '../crawler/url-filter.js';
 import { buildSitePageInfo } from '../crawler/crawler.js';
 import { linkingPageCount } from './redirect-aliases.js';
-import { onlyRedirects } from '../redirect-pages.js';
-import type { PageMetricValues } from '../page-metrics.js';
+import { onlyRedirects } from '../pages/redirect-pages.js';
+import type { PageMetricValues } from '../pages/page-metrics.js';
 
 /** How the page's fetch ended */
 export type PageState =

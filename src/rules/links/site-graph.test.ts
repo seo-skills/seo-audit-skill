@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { orphanPagesRule } from './orphan-pages.js';
 import { depthRule } from './depth.js';
-import { createTestContext } from '../test-context.js';
+import { createTestContext } from '../../testing/test-context.js';
 import type { AuditContext, SiteContext } from '../../types.js';
 
 /**

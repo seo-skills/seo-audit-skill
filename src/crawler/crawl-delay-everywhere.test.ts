@@ -7,7 +7,7 @@ import * as http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import '../rules/loader.js';
-import { Auditor, type AuditorOptions } from '../auditor.js';
+import { Auditor, type AuditorOptions } from '../audit/auditor.js';
 import { CLOCK_MS, aheadOfSlot } from '../net/test-spacing.js';
 
 const DELAY_MS = 200;

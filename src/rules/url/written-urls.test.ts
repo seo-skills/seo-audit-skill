@@ -5,7 +5,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import * as cheerio from 'cheerio';
-import { createTestContext } from '../test-context.js';
+import { createTestContext } from '../../testing/test-context.js';
 import { createAuditContext, type FetchResult } from '../../crawler/fetcher.js';
 import { trackingParamsRule } from './tracking-params.js';
 import { parametersRule } from './parameters.js';

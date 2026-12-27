@@ -7,8 +7,8 @@ import {
   RUN_RETENTION_MS,
 } from './audit-session.js';
 import type { RunState } from './audit-session.js';
-import { AuditAbortedError, AuditError } from '../errors.js';
-import type { Auditor, AuditorOptions } from '../auditor.js';
+import { AuditAbortedError, AuditError } from '../shared/errors.js';
+import type { Auditor, AuditorOptions } from '../audit/auditor.js';
 import type { saveAuditToDatabase } from '../storage/save-audit.js';
 import type { AuditResult } from '../types.js';
 

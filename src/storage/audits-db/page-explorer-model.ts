@@ -8,7 +8,7 @@
  * Field and view names are written by users, in commands and addresses. Add to
  * them freely; never rename one.
  */
-import { COLUMN_METRICS, PAGE_METRICS, type MetricUnit } from '../../page-metrics.js';
+import { COLUMN_METRICS, PAGE_METRICS, type MetricUnit } from '../../pages/page-metrics.js';
 import { parseFolder } from './site-views-model.js';
 import type { Indexability, PageState, RenderState } from '../../site/page-record.js';
 

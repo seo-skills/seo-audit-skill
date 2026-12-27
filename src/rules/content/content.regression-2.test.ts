@@ -12,7 +12,7 @@
 // near-duplicates of each other (similarity 0.68-0.84; 0.006-0.052 on their
 // main content).
 import { describe, it, expect } from 'vitest';
-import { createTestContext, createTestSite } from '../test-context.js';
+import { createTestContext, createTestSite } from '../../testing/test-context.js';
 import { bodyText } from './utils/visible-text.js';
 import { textHtmlRatioRule } from './text-html-ratio.js';
 import { duplicateNearRule } from './duplicate-near.js';

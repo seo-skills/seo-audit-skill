@@ -2,7 +2,7 @@ import { observedRedirectEnd } from '../../site/first-hops.js';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
 import { redirectChain, urlServiceFor } from '../../net/url-service.js';
-import { rethrowIfAborted } from '../../errors.js';
+import { rethrowIfAborted } from '../../shared/errors.js';
 import { internalLinkTargets } from './link-targets.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { counted, every } from '../count.js';

@@ -9,7 +9,7 @@
 // itself.
 import { describe, it, expect } from 'vitest';
 import { compareRunProfiles, hasMaterialDifference } from './run-profile.js';
-import { SCORING_VERSION } from '../../scoring.js';
+import { SCORING_VERSION } from '../../scoring/scoring.js';
 import type { AuditRunOptions } from '../../types.js';
 
 const run = (over: Partial<AuditRunOptions> = {}): AuditRunOptions => ({

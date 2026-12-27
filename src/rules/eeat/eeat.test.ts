@@ -18,7 +18,7 @@ import { privacyPolicyRule } from './privacy-policy.js';
 import { termsOfServiceRule } from './terms-of-service.js';
 import { trustSignalsRule } from './trust-signals.js';
 import { ymylDetectionRule, detectYMYL } from './ymyl-detection.js';
-import { createTestContext } from '../test-context.js';
+import { createTestContext } from '../../testing/test-context.js';
 
 // Helper to create test context
 function createContext(html: string, url = 'https://example.com'): AuditContext {

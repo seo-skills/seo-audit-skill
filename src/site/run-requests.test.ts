@@ -7,7 +7,7 @@ import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Auditor } from '../auditor.js';
+import { Auditor } from '../audit/auditor.js';
 
 const ORIGIN = 'https://site.test';
 const PAGES = 20;

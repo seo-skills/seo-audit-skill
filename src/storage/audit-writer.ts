@@ -13,7 +13,7 @@
  * the next write, so a second audit writing at the same time costs neither
  * run anything.
  */
-import type { AuditRecorder, PageCategory, PageHtml } from '../audit-recorder.js';
+import type { AuditRecorder, PageCategory, PageHtml } from '../audit/audit-recorder.js';
 import type { PageRecord } from '../site/page-record.js';
 import type { LinkTarget, PageLink } from '../site/page-links.js';
 import type { AuditResult } from '../types.js';

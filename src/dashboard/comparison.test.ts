@@ -13,7 +13,7 @@ import { tmpdir } from 'node:os';
 import { parse } from 'csv-parse/sync';
 import { join } from 'node:path';
 import '../rules/loader.js';
-import { Auditor } from '../auditor.js';
+import { Auditor } from '../audit/auditor.js';
 import { runCompare, type CompareOptions } from '../commands/compare.js';
 import { AuditWriter } from '../storage/audit-writer.js';
 import { closeAuditsDatabase, getAuditsDatabase } from '../storage/index.js';

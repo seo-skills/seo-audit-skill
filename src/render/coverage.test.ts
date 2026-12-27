@@ -9,7 +9,7 @@ import { existsSync } from 'node:fs';
 import { chromium } from 'playwright';
 import { unusedFromBlockCoverage, unusedFromCssRanges } from './coverage.js';
 import { fetchPageWithPlaywright, closeBrowser } from '../crawler/playwright-fetcher.js';
-import { createTestContext } from '../rules/test-context.js';
+import { createTestContext } from '../testing/test-context.js';
 import { unusedJsRule, unusedCssRule } from '../rules/perf/unused-code.js';
 
 describe('coverage arithmetic', () => {

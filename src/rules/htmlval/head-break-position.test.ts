@@ -8,7 +8,7 @@ import { describe, it, expect } from 'vitest';
 import { invalidHeadRule } from './invalid-head.js';
 import { canonicalOutsideHeadRule } from '../core/canonical-outside-head.js';
 import { metaInBodyRule } from '../content/meta-in-body.js';
-import { createTestContext } from '../test-context.js';
+import { createTestContext } from '../../testing/test-context.js';
 import type { RuleResult } from '../../types.js';
 
 async function judge(html: string): Promise<Record<string, RuleResult>> {

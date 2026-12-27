@@ -3,7 +3,7 @@ import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
 import { readSitemap } from '../sitemap-text.js';
 import { readRobotsTxt, robotsTxtUrlOf } from '../../crawler/robots.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
-import { googleHeaderDirectives } from '../../indexability.js';
+import { googleHeaderDirectives } from '../../pages/indexability.js';
 import { checksCutShort } from '../../crawler/sitemap-checks.js';
 import { counted } from '../count.js';
 

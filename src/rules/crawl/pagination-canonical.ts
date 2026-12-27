@@ -1,5 +1,5 @@
 import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
-import { pageNumberInUrl, readPagination, trailingNumber } from '../../indexability.js';
+import { pageNumberInUrl, readPagination, trailingNumber } from '../../pages/indexability.js';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
 

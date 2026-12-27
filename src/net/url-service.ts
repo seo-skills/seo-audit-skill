@@ -12,7 +12,7 @@ import { netFetch, findPrivateAddressError, readBodyCapped, readBytesPrefix, MAX
 import { requestSignal } from '../crawler/fetcher.js';
 import { getUserAgent } from '../crawler/user-agent.js';
 import { MAX_RATE_LIMIT_RETRIES, parseRetryAfter } from '../crawler/crawler.js';
-import { throwIfAborted, waitUnlessAborted } from '../errors.js';
+import { throwIfAborted, waitUnlessAborted } from '../shared/errors.js';
 import { currentReplay, findReplayMiss, markReplayMiss } from './replay.js';
 import { readCertificate, tlsHostOf, type TlsReading } from './tls.js';
 import { proxyFailure } from './proxy.js';

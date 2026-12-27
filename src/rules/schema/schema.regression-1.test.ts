@@ -7,7 +7,7 @@
 // it warned "Non-homepage missing BreadcrumbList schema" on every crawled page
 // while schema-present, on the same page, reported the RDFa.
 import { describe, it, expect } from 'vitest';
-import { createTestContext } from '../test-context.js';
+import { createTestContext } from '../../testing/test-context.js';
 import { structuredDataBreadcrumbRule } from './breadcrumb.js';
 
 const URL = 'https://developer.mozilla.org/en-US/docs/Web/HTML';

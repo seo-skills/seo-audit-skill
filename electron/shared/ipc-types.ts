@@ -66,7 +66,7 @@ export type {
   LinkTargetRow,
   LinkType,
 } from '../../src/storage/audits-db/links-model.js';
-export type { CsvDelimiterName } from '../../src/csv.js';
+export type { CsvDelimiterName } from '../../src/shared/csv.js';
 
 export type { AuditDuplicatesDto, AuditFoldersDto, HistoryAudit, RuleHistoryDto } from '../../src/dashboard/site-views.js';
 export type {

@@ -10,7 +10,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { RuleResult } from '../../src/types.js';
 import type { RuleMetadata } from '../../electron/shared/ipc-types.js';
-import { pageLabel } from '../../src/page-label.js';
+import { pageLabel } from '../../src/pages/page-label.js';
 import { formatRuleIdAsName } from '../lib/format.js';
 import { StatusShape } from './Status.js';
 import { useEntryState } from '../lib/useEntryState.js';

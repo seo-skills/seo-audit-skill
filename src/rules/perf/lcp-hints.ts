@@ -2,7 +2,7 @@ import type { Element } from 'domhandler';
 import type { AuditContext, RuleResult } from '../../types.js';
 import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
 import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
-import { linkHeaderLinks } from '../../indexability.js';
+import { linkHeaderLinks } from '../../pages/indexability.js';
 import { lazyHeroInHtml } from './lazy-hero.js';
 import { srcsetUrls } from '../../crawler/image-source.js';
 

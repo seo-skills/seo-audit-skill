@@ -17,7 +17,7 @@ import {
   pairOf,
 } from '@core/dashboard/comparison.js';
 import { comparisonCsv, comparisonFileName, type ComparisonCsvKind } from '@core/dashboard/comparison-csv.js';
-import { CSV_DELIMITERS, type CsvDelimiterName } from '@core/csv.js';
+import { CSV_DELIMITERS, type CsvDelimiterName } from '@core/shared/csv.js';
 import {
   countAudits,
   getAuditDetail,

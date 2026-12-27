@@ -8,8 +8,8 @@
 // "could not verify", and the duplicate checks called a missing crawl "did not
 // apply", which let a fail_ci gate on them pass a single-page run unmeasured.
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { Auditor } from '../auditor.js';
-import { evaluateGate } from '../gate.js';
+import { Auditor } from '../audit/auditor.js';
+import { evaluateGate } from '../scoring/gate.js';
 import type { AuditResult } from '../types.js';
 
 const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Reasons fixture page</title>

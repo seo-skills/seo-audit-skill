@@ -1,6 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail } from '../define-rule.js';
-import { rethrowIfAborted } from '../../errors.js';
+import { rethrowIfAborted } from '../../shared/errors.js';
 import { readRobotsTxt, robotsTxtUrlOf } from '../../crawler/robots.js';
 
 /**

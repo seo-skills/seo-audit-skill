@@ -1,4 +1,4 @@
-import { readPagination } from '../../indexability.js';
+import { readPagination } from '../../pages/indexability.js';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 

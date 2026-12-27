@@ -1,5 +1,5 @@
 import { describe, expect, it, afterEach, vi } from 'vitest';
-import { createTestContext } from './test-context.js';
+import { createTestContext } from '../testing/test-context.js';
 import { autocompleteRule } from './a11y/autocomplete.js';
 import { ariaHiddenBodyRule } from './a11y/aria-hidden-body.js';
 import { buttonNameRule } from './a11y/button-name.js';

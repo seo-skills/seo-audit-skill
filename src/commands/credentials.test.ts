@@ -16,8 +16,8 @@ import { runAudit, type AuditOptions } from './audit.js';
 import { runCrawl } from './crawl.js';
 import { createMcpServer } from '../mcp/server.js';
 import { normalizeRunArgs, DEFAULT_CAPABILITIES } from '../dashboard/audit-session.js';
-import { Auditor } from '../auditor.js';
-import { AuditError } from '../errors.js';
+import { Auditor } from '../audit/auditor.js';
+import { AuditError } from '../shared/errors.js';
 import '../rules/loader.js';
 
 const SECRET = 'hunter2secret';

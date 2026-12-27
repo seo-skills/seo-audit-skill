@@ -9,11 +9,11 @@
 
 import type { SeomatorConfig } from '../config/schema.js';
 import type { LoadedConfig } from '../config/loader.js';
-import type { ExternalLinksOptions } from '../auditor.js';
+import type { ExternalLinksOptions } from '../audit/auditor.js';
 import { validateConfig } from '../config/validator.js';
-import { findFilteredGates } from '../gate.js';
+import { findFilteredGates } from '../scoring/gate.js';
 import { getAllRules } from '../rules/registry.js';
-import { AuditError } from '../errors.js';
+import { AuditError } from '../shared/errors.js';
 
 export interface RunFilters {
   /** `--categories`; empty means every category */

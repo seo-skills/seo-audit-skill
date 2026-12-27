@@ -1,7 +1,7 @@
 import type { AuditResult } from '../types.js';
 import type { SeomatorConfig } from '../config/schema.js';
 import type { AuditRunOptions, AuditSource } from './types.js';
-import type { PageCategory, PageHtml } from '../audit-recorder.js';
+import type { PageCategory, PageHtml } from '../audit/audit-recorder.js';
 import type { PageRecord } from '../site/page-record.js';
 import { getAuditsDatabase, type AuditsDatabase } from './audits-db/index.js';
 import { PageStore, type PageBatchEntry } from './audits-db/page-store.js';
@@ -9,7 +9,7 @@ import { writeAuditLinks } from './audits-db/link-store.js';
 import type { AuditLinks } from '../site/page-links.js';
 import { writeSiteFiles, type SiteFiles } from './audits-db/site-files.js';
 import { getCategoryById } from '../categories/index.js';
-import { isListed, pageUrlOf, pagesRun, ruleTallies } from '../rule-tally.js';
+import { isListed, pageUrlOf, pagesRun, ruleTallies } from '../scoring/rule-tally.js';
 import { withBusyRetry, type BusyRetryOptions } from './busy.js';
 import type { HtmlPolicy } from './html-store.js';
 import { HtmlRecorder } from './html-recorder.js';

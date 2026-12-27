@@ -8,7 +8,7 @@
 // URLs" and crawl-sitemap-size-limit measured the 1.3 KB index. A child listing
 // 60,000 URLs would have passed both. The protocol's limits are per file.
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { createTestContext } from '../test-context.js';
+import { createTestContext } from '../../testing/test-context.js';
 import { fetchSitemap } from '../../crawler/sitemap.js';
 import { sitemapUrlLimitRule } from './sitemap-url-limit.js';
 import { sitemapSizeLimitRule } from './sitemap-size-limit.js';

@@ -10,7 +10,7 @@ import { netFetch, readTextCapped, MAX_PAGE_BYTES } from '../net/fetch.js';
 import { getUserAgent } from './user-agent.js';
 import { requestSignal } from './fetcher.js';
 import { MAX_RATE_LIMIT_RETRIES, parseRetryAfter } from './crawler.js';
-import { rethrowIfAborted, throwIfAborted, waitUnlessAborted } from '../errors.js';
+import { rethrowIfAborted, throwIfAborted, waitUnlessAborted } from '../shared/errors.js';
 import { getText, type UrlService } from '../net/url-service.js';
 
 /** One Allow or Disallow rule within a group. */

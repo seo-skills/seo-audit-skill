@@ -11,13 +11,13 @@
  * await, so two clicks arriving in the same tick cannot both win it.
  */
 
-import { Auditor, runProfileOf, type AuditorOptions } from '../auditor.js';
+import { Auditor, runProfileOf, type AuditorOptions } from '../audit/auditor.js';
 import { hostPatternProblem } from '../crawler/scope.js';
 import { countedChecks, type StatusCheckProgress } from '../crawler/crawler.js';
-import { resolveBrowserRender } from '../browser-render.js';
+import { resolveBrowserRender } from '../audit/browser-render.js';
 import type { AuditResult, CategoryResult, RuleResult } from '../types.js';
 import { categories as categoryDefinitions, getCategoryById } from '../categories/index.js';
-import { AuditAbortedError, AuditError, classifyError, refuseCredentialedUrl, type AuditErrorCode } from '../errors.js';
+import { AuditAbortedError, AuditError, classifyError, refuseCredentialedUrl, type AuditErrorCode } from '../shared/errors.js';
 import { saveAuditToDatabase, stripUserinfo, type SaveAuditOptions, type SavedAudit } from '../storage/save-audit.js';
 import type { AuditWriter } from '../storage/audit-writer.js';
 import { canContinue, openInterrupted, resumeCommand, type InterruptedCrawl, type RunJournal } from '../storage/run-journal.js';
@@ -26,14 +26,14 @@ import { getAuditsDatabase } from '../storage/audits-db/index.js';
 import { auditorOptionsOf, runSettingsOf, type RunSettings } from '../config/run-settings.js';
 import { getUserAgent, setUserAgent } from '../crawler/user-agent.js';
 import type { HtmlPolicy } from '../storage/html-store.js';
-import type { PageHtml } from '../audit-recorder.js';
+import type { PageHtml } from '../audit/audit-recorder.js';
 import type { AuditLinks } from '../site/page-links.js';
 import { configuredHtmlPolicy } from '../config/storage-policy.js';
 import { generateId } from '../storage/utils/hash.js';
 import type { AuditRunOptions, AuditSource } from '../storage/types.js';
 import { buildRuleMetadata } from './queries.js';
 import { applyRuleOverrides } from '../rules/overrides.js';
-import { ruleTallies } from '../rule-tally.js';
+import { ruleTallies } from '../scoring/rule-tally.js';
 import { getDefaultConfig } from '../config/defaults.js';
 import type { RuleOverride } from '../config/schema.js';
 import type { RuleMetadata } from './contract.js';

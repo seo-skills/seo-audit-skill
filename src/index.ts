@@ -16,7 +16,7 @@
  *   console.log(`Overall Score: ${result.overallScore}`);
  */
 
-export { Auditor, createAuditor } from './auditor.js';
+export { Auditor, createAuditor } from './audit/auditor.js';
 
 // Registering the rules on import means the counts below are live the moment a
 // consumer imports the package, rather than zero until an audit has been run.
@@ -39,7 +39,7 @@ export type {
   OnRuleCompleteCallback,
   OnPageCompleteCallback,
   OnCrawlProgressCallback,
-} from './auditor.js';
+} from './audit/auditor.js';
 
 // Two honest answers to "how many findings?" — per rule and per rule-page.
 // Surfaces quote the one that matches what they are showing, and say which.
@@ -54,8 +54,8 @@ export type { PriorityInput } from './rules/priority.js';
 
 // One score, one verdict, shared by every surface. A consumer rendering an
 // audit should derive its grade and label here rather than re-deriving them.
-export { scoreToVerdict, verdictCssVar } from './verdict.js';
-export type { Verdict, VerdictToken } from './verdict.js';
+export { scoreToVerdict, verdictCssVar } from './scoring/verdict.js';
+export type { Verdict, VerdictToken } from './scoring/verdict.js';
 export { AUDIT_SCHEMA_VERSION } from './types.js';
 
 // `audit()` rejects with these, so a consumer that catches needs to name them.
@@ -66,8 +66,8 @@ export {
   AuditAbortedError,
   classifyError,
   isAbortError,
-} from './errors.js';
-export type { AuditErrorCode } from './errors.js';
+} from './shared/errors.js';
+export type { AuditErrorCode } from './shared/errors.js';
 
 // A watchable run: start, cancel, and subscribe to one bounded state object.
 // This is what the desktop app and the local dashboard are built on.
@@ -110,7 +110,7 @@ export type * from './storage/audits-db/site-views-model.js';
 export type { AuditPagesDto, PageDetailDto, PageHistoryRow, PageNumber, PagesOverviewDto } from './dashboard/pages.js';
 export { PAGE_FIELDS, PAGE_VIEWS, PageQueryError } from './storage/audits-db/page-explorer-model.js';
 export type { PageField, PageQuery, PageRow, PageRows, PageView } from './storage/audits-db/page-explorer-model.js';
-export type { PageLimit } from './page-limits.js';
+export type { PageLimit } from './pages/page-limits.js';
 // Which pages link to a page, what a page links to, and the pages that carry a broken link
 export { listAuditLinks, listBrokenLinks, linksCsv } from './dashboard/links.js';
 export type { AuditLinksDto, BrokenLinksDto } from './dashboard/links.js';

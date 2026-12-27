@@ -4,7 +4,7 @@
  */
 import type { AuditsDatabase } from '../storage/audits-db/index.js';
 import { CHANGE_KINDS, ISSUE_CHANGES, issueCarried, issueMoved, type IssueChange, type PageChange, type PageChangeQuery } from '../storage/audits-db/crawl-diff-model.js';
-import { CSV_BOM, csvRecord, type CsvDelimiter, type CsvDelimiterName } from '../csv.js';
+import { CSV_BOM, csvRecord, type CsvDelimiter, type CsvDelimiterName } from '../shared/csv.js';
 import { compareChangedPages, compareChanges, type ComparedPair } from './comparison.js';
 
 /** Which of the two a client asks for */

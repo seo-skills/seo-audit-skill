@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { parse } from 'csv-parse/sync';
 import '../rules/loader.js';
-import { Auditor } from '../auditor.js';
+import { Auditor } from '../audit/auditor.js';
 import { AuditWriter } from '../storage/audit-writer.js';
 import { AuditsDatabase } from '../storage/audits-db/index.js';
 import { asBeforeRedirectRows, saveLinkedAudit, tempDatabase } from '../storage/audits-db/test-fixtures.js';

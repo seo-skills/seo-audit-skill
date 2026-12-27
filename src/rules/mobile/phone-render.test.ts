@@ -3,7 +3,7 @@
  * and without them.
  */
 import { describe, it, expect } from 'vitest';
-import { createTestContext } from '../test-context.js';
+import { createTestContext } from '../../testing/test-context.js';
 import { fontSizeRule } from './font-size.js';
 import { horizontalScrollRule } from './horizontal-scroll.js';
 import { touchTargetsRule } from '../a11y/touch-targets.js';

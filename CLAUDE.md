@@ -170,10 +170,10 @@ Defined in `src/types.ts`. Every rule receives the same context object containin
 
 ### Scoring Model
 
-- **Rule level**: `pass`=100, `warn`=50, `fail`=0 (`src/scoring.ts`)
+- **Rule level**: `pass`=100, `warn`=50, `fail`=0 (`src/scoring/scoring.ts`)
 - **Category score**: Weighted average of rule scores within the category
 - **Overall score**: Weighted average of category scores using category weights
-- **Passes are counted, not listed**: `CategoryResult.rules` holds a `RuleTally` per rule (passed, warned, failed, not measured); `CategoryResult.results` holds only what did not pass, unless the run asked for `includePassed`. Read counts with the helpers in `src/rule-tally.ts`, never by filtering `results` for passes
+- **Passes are counted, not listed**: `CategoryResult.rules` holds a `RuleTally` per rule (passed, warned, failed, not measured); `CategoryResult.results` holds only what did not pass, unless the run asked for `includePassed`. Read counts with the helpers in `src/scoring/rule-tally.ts`, never by filtering `results` for passes
 - **Advisory and not-measured results count for nothing**: a rule defined with `advisory: true` is reported but never moves a score, and neither does a `notMeasured()` result. `countsTowardScore()` in `src/rules/define-rule.ts` is the one test every total uses
 - **Category weights must sum to exactly 100** (validated by `validateCategoryWeights()` in `src/categories/index.ts`)
 
@@ -183,7 +183,7 @@ core(11%), perf(10%), links(8%), images(8%), security(8%), a11y(7%), technical(7
 
 ### Audit Flow
 
-`Auditor` class (`src/auditor.ts`) orchestrates:
+`Auditor` class (`src/audit/auditor.ts`) orchestrates:
 1. `loadAllRules()` → triggers static imports
 2. `fetchPage()` → HTTP fetch + Cheerio parse → `AuditContext`
 3. (Optional) `fetchPageWithPlaywright()` → CWV metrics + rendered DOM
@@ -195,23 +195,23 @@ A crawl (`auditWithCrawl()`) scores in two parts. The crawler hands each 2xx
 page over as soon as it has it, and `scoreDuringCrawl()` runs the rules that
 read that page alone, one page at a time. When the crawl is over and the site
 graph is built, `finishPages()` runs the rest: the rules in `SITE_RULES`
-(`src/site-rules.ts`), and every rule on pages that were not a 2xx. **A new
+(`src/audit/site-rules.ts`), and every rule on pages that were not a 2xx. **A new
 rule that reads `context.site`, the sitemap or another page belongs in
 `SITE_RULES`**; `site-rules.test.ts` fails when one is missing, and at run
 time a rule caught reading site data early is run again at the end.
 
 A rule whose answer is about the site and the same on every page (the sitemap,
 robots.txt, the certificate) also belongs in `SITE_FINDINGS`
-(`src/site-findings.ts`): Compare lists it once and calls no page changed for
+(`src/audit/site-findings.ts`): Compare lists it once and calls no page changed for
 it. `site-findings.test.ts` fails when such a rule is not classified.
 
 Results are not kept as objects: `ResultLedger` keeps counts per rule and the
-rows that did not pass, and an `AuditRecorder` (`src/audit-recorder.ts`) gets
+rows that did not pass, and an `AuditRecorder` (`src/audit/audit-recorder.ts`) gets
 each page as it is scored. `src/storage/audit-writer.ts` is the one that
 writes to `audits.db`.
 
 **The numbers a rule measures are kept even when it passes.**
-`src/page-metrics.ts` names the fields of a result's `details` that are
+`src/pages/page-metrics.ts` names the fields of a result's `details` that are
 measurements; add an entry there for a new rule that measures something.
 Names are stored: never rename one. `page-metrics.test.ts` fails when a
 field it names is no longer returned.

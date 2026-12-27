@@ -15,7 +15,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { Crawler, GRAPH_BYTES_PER_LINK, HEAP_STOP_RATIO, SCORING_BYTES_PER_PAGE, scoringReserve } from './crawler.js';
 import { OldGenerationWatch, oldGenerationLimit, oldGenerationUsed, processOldGenerationLimit } from './heap.js';
-import { Auditor } from '../auditor.js';
+import { Auditor } from '../audit/auditor.js';
 import { crawlWarnings as auditWarnings, MEMORY_STOP_NOTICE } from '../commands/audit.js';
 import { crawlWarnings } from '../commands/crawl.js';
 import { saveAuditToDatabase } from '../storage/save-audit.js';

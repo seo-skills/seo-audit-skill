@@ -24,8 +24,8 @@ import * as cheerio from 'cheerio';
 import type { FetchResult } from '../crawler/fetcher.js';
 import type { PageRenderResult } from '../crawler/crawler.js';
 import { stripUserinfo } from '../crawler/url-filter.js';
-import type { PageAnswers } from '../page-answers.js';
-import { AuditError, type AuditErrorCode } from '../errors.js';
+import type { PageAnswers } from '../pages/page-answers.js';
+import { AuditError, type AuditErrorCode } from '../shared/errors.js';
 import type { AuditsDatabase } from './audits-db/index.js';
 
 /** How long an interrupted crawl can be continued */

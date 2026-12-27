@@ -1,7 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
-import { AuditError } from '../errors.js';
+import { AuditError } from '../shared/errors.js';
 import * as TOML from '@iarna/toml';
 import type { SeomatorConfig, PartialSeomatorConfig } from './schema.js';
 import { getDefaultConfig } from './defaults.js';

@@ -3,7 +3,7 @@
 // the www. canonical is set up as it should be, and an audit started at the
 // bare name warned "Current page is non-www but canonical points to www".
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { createTestContext } from '../test-context.js';
+import { createTestContext } from '../../testing/test-context.js';
 import { wwwRedirectRule } from './www-redirect.js';
 
 afterEach(() => vi.unstubAllGlobals());

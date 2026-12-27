@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SchemaNodeSummary, SiteContext, SitePageInfo } from '../../types.js';
-import { createTestContext } from '../test-context.js';
+import { createTestContext } from '../../testing/test-context.js';
 import { entityConflictRule } from './entity-conflict.js';
 import { entityDanglingRule } from './entity-dangling.js';
 import { entityTypeDriftRule } from './entity-type-drift.js';

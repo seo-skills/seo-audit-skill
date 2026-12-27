@@ -4,7 +4,7 @@ import type { AuditContext } from '../../types.js';
 import { schemaNoindexConflictRule } from './schema-noindex-conflict.js';
 import { paginationCanonicalRule } from './pagination-canonical.js';
 import { canonicalRedirectRule } from './canonical-redirect.js';
-import { createTestContext } from '../test-context.js';
+import { createTestContext } from '../../testing/test-context.js';
 
 /**
  * Helper to create an audit context from HTML

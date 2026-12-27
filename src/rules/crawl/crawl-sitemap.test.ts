@@ -4,7 +4,7 @@ import { sitemapNonCanonicalRule } from './sitemap-non-canonical.js';
 import { sitemapDisallowedRule } from './sitemap-disallowed.js';
 import { sitemapCrossDuplicatesRule } from './sitemap-cross-duplicates.js';
 import { sitemapHreflangRule } from './sitemap-hreflang.js';
-import { createTestContext } from '../test-context.js';
+import { createTestContext } from '../../testing/test-context.js';
 import type { AuditContext, SiteContext, SitemapCheckSummary, SitemapEntry, SitePageInfo } from '../../types.js';
 
 /**

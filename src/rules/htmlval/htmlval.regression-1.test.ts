@@ -8,7 +8,7 @@
 // -noscript-in-head and -multiple-heads read that repaired tree, so none of
 // them could ever find what it checks for.
 import { describe, it, expect } from 'vitest';
-import { createTestContext } from '../test-context.js';
+import { createTestContext } from '../../testing/test-context.js';
 import { invalidHeadRule } from './invalid-head.js';
 import { noscriptInHeadRule } from './noscript-in-head.js';
 import { multipleHeadsRule } from './multiple-heads.js';

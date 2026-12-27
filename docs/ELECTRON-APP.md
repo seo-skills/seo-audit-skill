@@ -305,7 +305,7 @@ per category per page, so a 50-page crawl rendered a thousand rows.
                  src/dashboard/audit-session.ts   one run at a time
                  src/dashboard/queries.ts         stored-audit reads
                                  │
-                 src/auditor.ts, rules, scoring → ~/.seomator/audits.db
+                 src/audit/auditor.ts, rules, scoring → ~/.seomator/audits.db
 ```
 
 - **Electron code stays in `electron/`.** It reaches the engine through the

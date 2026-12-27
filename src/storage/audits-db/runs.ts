@@ -11,7 +11,7 @@
 import * as os from 'node:os';
 import type Database from 'better-sqlite3';
 import { categories as categoryDefinitions, getCategoryById } from '../../categories/index.js';
-import { calculateOverallScore, categoryFromTallies } from '../../scoring.js';
+import { calculateOverallScore, categoryFromTallies } from '../../scoring/scoring.js';
 import { clearLinks, matchTargetsToPages, setLinksState } from './link-store.js';
 import { readTallies } from './page-store.js';
 

@@ -8,13 +8,13 @@
  */
 import type Database from 'better-sqlite3';
 import type { RuleResult, RuleTally } from '../../types.js';
-import type { PageCategory } from '../../audit-recorder.js';
+import type { PageCategory } from '../../audit/audit-recorder.js';
 import type { PageRecord } from '../../site/page-record.js';
 import type { PageLink } from '../../site/page-links.js';
 import { LinkStore } from './link-store.js';
 import { getRuleById, getRulesByCategory } from '../../rules/registry.js';
 import { categories as categoryDefinitions } from '../../categories/index.js';
-import { PAGE_METRICS } from '../../page-metrics.js';
+import { PAGE_METRICS } from '../../pages/page-metrics.js';
 import { isNotMeasured } from '../../rules/define-rule.js';
 
 /** A scored page waiting to be written */

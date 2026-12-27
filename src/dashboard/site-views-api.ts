@@ -1,7 +1,7 @@
 /** Issues by folder, an issue's history and duplicate groups over HTTP */
 import type { AuditsDatabase } from '../storage/audits-db/index.js';
 import { DUPLICATE_KINDS, DUPLICATE_STATES, type DuplicateKind, type DuplicateQuery, type DuplicateState, type FolderQuery, type RuleHistoryQuery } from '../storage/audits-db/site-views-model.js';
-import { CSV_DELIMITERS, type CsvDelimiter } from '../csv.js';
+import { CSV_DELIMITERS, type CsvDelimiter } from '../shared/csv.js';
 import { auditIdParam, intParam } from './api.js';
 import { delimiterParam, sendCsv } from './csv-response.js';
 import { ApiError, notFound } from './errors.js';

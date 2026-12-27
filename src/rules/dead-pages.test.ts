@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import './loader.js';
 import { getRuleById } from './registry.js';
-import { createTestContext } from './test-context.js';
+import { createTestContext } from '../testing/test-context.js';
 import { buildSitePageInfo } from '../crawler/crawler.js';
 import type { AuditContext, InboundEdge, SiteContext } from '../types.js';
 

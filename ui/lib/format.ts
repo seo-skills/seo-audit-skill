@@ -1,13 +1,13 @@
 /**
  * Formatting helpers for the dashboard.
  *
- * The score-to-verdict mapping is NOT here: it lives in `src/verdict.ts` and is
+ * The score-to-verdict mapping is NOT here: it lives in `src/scoring/verdict.ts` and is
  * shared with every reporter, because three copies of it is how the same score
  * came to be graded D in the terminal and F in the LLM report.
  */
 
-import { sharesMinute } from '@core/shared-minute.js';
-import { scoreToVerdict, verdictCssVar } from '@core/verdict.js';
+import { sharesMinute } from '@core/shared/shared-minute.js';
+import { scoreToVerdict, verdictCssVar } from '@core/scoring/verdict.js';
 
 export function getScoreColor(score: number | null): string {
   if (score === null) return 'var(--color-text-muted)';

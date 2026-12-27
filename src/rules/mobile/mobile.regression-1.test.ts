@@ -11,7 +11,7 @@
 // reserves its space before it loads (web.dev, "Optimize Cumulative Layout
 // Shift"), not a request to draw it at that width.
 import { describe, it, expect } from 'vitest';
-import { createTestContext } from '../test-context.js';
+import { createTestContext } from '../../testing/test-context.js';
 import { horizontalScrollRule } from './horizontal-scroll.js';
 
 function page(body: string): string {

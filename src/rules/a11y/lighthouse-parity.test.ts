@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { createTestContext } from '../test-context.js';
+import { createTestContext } from '../../testing/test-context.js';
 import { iframeTitleRule } from './iframe-title.js';
 import { objectAltRule } from './object-alt.js';
 import { emptyHeadingRule } from './empty-heading.js';

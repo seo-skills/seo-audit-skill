@@ -3,10 +3,10 @@
  */
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { runProbes, type RenderProbe } from './probes.js';
-import { Auditor } from '../auditor.js';
+import { Auditor } from '../audit/auditor.js';
 import { registerRule } from '../rules/registry.js';
 import { defineRule, pass } from '../rules/define-rule.js';
-import { explainRule, formatExplanation, type RuleExplanation } from '../explain.js';
+import { explainRule, formatExplanation, type RuleExplanation } from '../rules/explain.js';
 import type { PlaywrightFetchResult } from '../crawler/playwright-fetcher.js';
 
 const probe = (id: string, timeoutMs = 1000): RenderProbe => ({ id, family: 'imageSizing', script: id, timeoutMs });

@@ -12,7 +12,7 @@ import {
   isPrivateAddressError,
 } from './fetch.js';
 import { runWithNetPolicy, policyForTarget, type NetPolicy } from './policy.js';
-import { classifyError } from '../errors.js';
+import { classifyError } from '../shared/errors.js';
 
 describe('isBlockedAddress', () => {
   it.each([

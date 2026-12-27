@@ -193,7 +193,7 @@ One row per URL a run requested, in crawl order. `id` is the page's identity wit
 | `skipped` | Nothing of its own to render: no answer, a redirect, another site. |
 | NULL | Not stored. |
 
-A URL with no row was not requested. That is not a clean page and not a fixed one: "crawled and clean" is a row with `state = 'audited'`, a 2xx `status_code` and `fail_count + warn_count = 0`. `getRulePageChanges()` counts an issue as fixed only when its page is still such an answer; one whose URL is gone, unreachable or now a 404 goes to `onGonePages`. An error page works the other way round: when `/x` answered 404 and is a page now, what was found on the 404 goes to `unclear`, except the findings about the answer itself (`src/error-pages.ts`), which are fixed.
+A URL with no row was not requested. That is not a clean page and not a fixed one: "crawled and clean" is a row with `state = 'audited'`, a 2xx `status_code` and `fail_count + warn_count = 0`. `getRulePageChanges()` counts an issue as fixed only when its page is still such an answer; one whose URL is gone, unreachable or now a 404 goes to `onGonePages`. An error page works the other way round: when `/x` answered 404 and is a page now, what was found on the 404 goes to `unclear`, except the findings about the answer itself (`src/pages/error-pages.ts`), which are fixed.
 
 NULL in any of these columns means not stored or not known, never "empty". A row of an interrupted crawl has NULL for what only the finished crawl knows (`inlinks`, `outlinks`, `in_sitemap`).
 
@@ -219,7 +219,7 @@ Every number a run measures on a page is stored whether or not the check passed,
 | `metrics` | `id` INTEGER PRIMARY KEY, `name` TEXT UNIQUE, `unit` TEXT: one row per metric name, shared by all audits |
 | `audit_page_metrics` | `page_id` (`audit_pages.id`), `metric_ref` (`metrics.id`), `value` REAL. Primary key: both ids |
 
-A page with no row for a metric was not measured on it: the check did not apply, was filtered out, or needs a render the run did not make. Names and units do not change once released. The list is `src/page-metrics.ts`:
+A page with no row for a metric was not measured on it: the check did not apply, was filtered out, or needs a render the run did not make. Names and units do not change once released. The list is `src/pages/page-metrics.ts`:
 
 | Name | Unit | What it is | Read by |
 |---|---|---|---|
@@ -454,7 +454,7 @@ These parts of an `AuditResult` (`src/types.ts`) have no column:
 | `mobile` | boolean | A second render at a mobile viewport ran (`--cwv --mobile`). | mobile parity | Yes |
 | `simulateInteraction` | boolean | A synthetic interaction ran so INP could be measured (`--cwv --simulate-interaction`). | simulated interaction | Yes |
 | `categories` | string[] | The `-c` category filter. `[]` means every category. | categories | Yes |
-| `scoringVersion` | number, optional | The scoring model that produced the score, `SCORING_VERSION` in `src/scoring.ts`. Currently `11`. | scoring model | Yes |
+| `scoringVersion` | number, optional | The scoring model that produced the score, `SCORING_VERSION` in `src/scoring/scoring.ts`. Currently `11`. | scoring model | Yes |
 | `enableRules` | string[], optional | `[rules] enable` patterns in force. The CLI default is `["*"]`. | enabled rules | Yes |
 | `disableRules` | string[], optional | `[rules] disable` patterns in force. | disabled rules | Yes |
 | `staging` | boolean, optional | The audit ran with `--staging`. Written only when true. | staging mode | Yes |
@@ -774,7 +774,7 @@ The package root (`@seomator/seo-audit`) exports these storage functions and typ
 - **Values are compared only when both crawls read them.** Titles and the rest need a 2xx page of its own on both sides. A number missing on one side is `not-measured`, never a change.
 - **Numbers need to move far enough.** `COUNTED_METRICS` in `crawl-diff-model.ts` holds the least difference per number: 20% and a floor for Core Web Vitals (500 ms for LCP), 5% for DOM nodes, 10% for sizes, any difference for counts. Others, such as response time, are shown and never counted.
 - **A check with no reading is neither fixed nor new.** An issue from before counts as resolved only when the check ran on that page again and passed.
-- **A finding about the site is compared once.** The rules in `src/site-findings.ts` read robots.txt, the sitemaps or the crawl as a whole and give every page of a host the same answer. `siteFindings()` compares that answer host by host, and it gives no page a kind of change. Their rows are stored per page as before, `issues()` counts them, and both gates of `compare` see them. The list goes by rule id, so any stored audit is read the same way.
+- **A finding about the site is compared once.** The rules in `src/audit/site-findings.ts` read robots.txt, the sitemaps or the crawl as a whole and give every page of a host the same answer. `siteFindings()` compares that answer host by host, and it gives no page a kind of change. Their rows are stored per page as before, `issues()` counts them, and both gates of `compare` see them. The list goes by rule id, so any stored audit is read the same way.
 - **Audits stored by 8.1 or earlier** have no page rows. Their issues are compared page by page and the rest is reported as not stored.
 
 ### Folders, histories and duplicates

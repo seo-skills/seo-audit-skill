@@ -1,6 +1,6 @@
 import { gunzipSync } from 'node:zlib';
 import { getUserAgent } from './user-agent.js';
-import { rethrowIfAborted, throwIfAborted } from '../errors.js';
+import { rethrowIfAborted, throwIfAborted } from '../shared/errors.js';
 import type { SitemapAlternate, SitemapDocument, SitemapEntry, SitemapFetchResult, SitemapGap } from '../types.js';
 import { netFetch, readBodyCapped, MAX_SITEMAP_BYTES } from '../net/fetch.js';
 

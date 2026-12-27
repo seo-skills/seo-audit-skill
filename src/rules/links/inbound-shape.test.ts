@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { InboundEdge, SiteContext } from '../../types.js';
-import { createTestContext } from '../test-context.js';
+import { createTestContext } from '../../testing/test-context.js';
 import { chromeInboundRule } from './chrome-inbound.js';
 import { weakInboundRule } from './weak-inbound.js';
 

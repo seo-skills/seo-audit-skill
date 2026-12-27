@@ -10,7 +10,7 @@
 import { getVersion } from '../version.js';
 import { domainOf } from '../storage/site.js';
 import { hostPatternProblem } from '../crawler/scope.js';
-import { classifyError } from '../errors.js';
+import { classifyError } from '../shared/errors.js';
 import { ApiError, notFound } from './errors.js';
 import { HANDLED, Responded, readJsonBody, type RequestContext, type Route } from './server.js';
 import { RUN_LIMITS, type AuditRunArgs, type AuditSession } from './audit-session.js';

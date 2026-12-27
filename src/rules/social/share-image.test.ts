@@ -4,7 +4,7 @@
  * between pages.
  */
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { createTestContext, createTestSite } from '../test-context.js';
+import { createTestContext, createTestSite } from '../../testing/test-context.js';
 import { readImageHeader } from './image-header.js';
 import { ogImageReachableRule } from './og-image-reachable.js';
 import { socialMetaMultipleRule } from './meta-multiple.js';

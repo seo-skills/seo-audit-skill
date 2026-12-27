@@ -7,7 +7,7 @@
 // and its @graph, so schema-type failed the page ("No JSON-LD scripts contain
 // a @type field") and schema-required-fields warned that it found no types.
 import { describe, it, expect } from 'vitest';
-import { createTestContext } from '../test-context.js';
+import { createTestContext } from '../../testing/test-context.js';
 import { structuredDataTypeRule } from './type.js';
 import { structuredDataRequiredFieldsRule } from './required-fields.js';
 

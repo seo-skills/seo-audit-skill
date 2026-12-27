@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { crawlIsolatedUrlRule } from './isolated-url.js';
-import { createTestContext } from '../test-context.js';
+import { createTestContext } from '../../testing/test-context.js';
 import type { AuditContext, DiscoverySource, SiteContext, SitePageInfo } from '../../types.js';
 
 /**

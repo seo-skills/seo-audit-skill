@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as cheerio from 'cheerio';
 import type { AuditContext, RuleResult } from '../types.js';
 import { createAuditContext } from '../crawler/fetcher.js';
-import { createTestSite } from './test-context.js';
+import { createTestSite } from '../testing/test-context.js';
 import { getRuleById } from './registry.js';
 import './loader.js';
 

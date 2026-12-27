@@ -1,7 +1,7 @@
 import { oncePerList } from '../../site/groups.js';
 import type { AuditContext, SiteContext, SitePageInfo } from '../../types.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
-import { canonicalFromLinkHeader } from '../../indexability.js';
+import { canonicalFromLinkHeader } from '../../pages/indexability.js';
 import { landingKey } from '../../site/redirect-aliases.js';
 import { sitemapUrlRedirects } from './sitemap-non-200.js';
 import { counted } from '../count.js';

@@ -1,7 +1,7 @@
 /** How the compare screens write a page's facts and numbers. */
 
 import type { ReactNode } from 'react';
-import type { MetricUnit } from '../../../src/page-metrics.js';
+import type { MetricUnit } from '../../../src/pages/page-metrics.js';
 import { answerNow, type FactChange, type PageChange, type PageComparison } from '../../../src/storage/audits-db/crawl-diff-model.js';
 
 export const count = (value: number): string => value.toLocaleString('en-US');

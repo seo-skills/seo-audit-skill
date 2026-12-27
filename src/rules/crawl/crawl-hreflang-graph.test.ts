@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { hreflangIncomingConflictRule } from './hreflang-incoming-conflict.js';
 import { hreflangReciprocityRule } from './hreflang-reciprocity.js';
 import { hreflangTargetCanonicalizedRule } from './hreflang-target-canonicalized.js';
-import { createTestContext } from '../test-context.js';
+import { createTestContext } from '../../testing/test-context.js';
 import type { AuditContext, SiteContext, SitePageInfo } from '../../types.js';
 import type { RobotsSnapshot } from '../../crawler/robots.js';
 

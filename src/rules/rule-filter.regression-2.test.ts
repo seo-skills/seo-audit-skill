@@ -14,8 +14,8 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import * as cheerio from 'cheerio';
 import { createAuditor } from '../index.js';
-import { calculateCategoryScore } from '../scoring.js';
-import { allResults } from '../test-results.js';
+import { calculateCategoryScore } from '../scoring/scoring.js';
+import { allResults } from '../testing/test-results.js';
 
 const PAGE_URL = 'https://example.test/';
 const HTML = `<!doctype html>

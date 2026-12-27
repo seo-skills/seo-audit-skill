@@ -4,14 +4,14 @@
  * Without those readings each rule keeps its no-render behaviour.
  */
 import { describe, it, expect } from 'vitest';
-import { createTestContext } from '../test-context.js';
+import { createTestContext } from '../../testing/test-context.js';
 import { lcpHintsRule } from './lcp-hints.js';
 import { lazyAboveFoldRule } from './lazy-above-fold.js';
 import { lcpRule } from './lcp.js';
 import { clsRule } from './cls.js';
 import { lcpSubpartsRule } from './lcp-subparts.js';
 import { clsUnsizedImageRule, shiftingImage } from './cls-unsized-image.js';
-import { evaluateGate } from '../../gate.js';
+import { evaluateGate } from '../../scoring/gate.js';
 import type { AuditResult, CoreWebVitals, ImageInfo, LayoutShiftInfo, RuleResult } from '../../types.js';
 
 const URL_ = 'https://www.example.com/page';

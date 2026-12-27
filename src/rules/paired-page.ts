@@ -7,7 +7,7 @@ import * as cheerio from 'cheerio';
 import type { AuditContext } from '../types.js';
 import { decodeHtml } from '../net/decode.js';
 import { urlServiceFor } from '../net/url-service.js';
-import { isNoindex, readCanonical } from '../indexability.js';
+import { isNoindex, readCanonical } from '../pages/indexability.js';
 import { finalUrlOf } from '../crawler/url-filter.js';
 
 export type PairedPage =

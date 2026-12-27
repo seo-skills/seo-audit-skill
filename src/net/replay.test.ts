@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { chromium } from 'playwright';
 import type { Dispatcher } from 'undici';
-import { Auditor } from '../auditor.js';
+import { Auditor } from '../audit/auditor.js';
 import type { AuditResult } from '../types.js';
 import { netFetch } from './fetch.js';
 import { runWithNetPolicy } from './policy.js';
@@ -19,7 +19,7 @@ import {
   type ReplayMode,
 } from './replay.js';
 import { UrlService } from './url-service.js';
-import { allResults } from '../test-results.js';
+import { allResults } from '../testing/test-results.js';
 
 const COPYRIGHT_YEAR = 2020;
 

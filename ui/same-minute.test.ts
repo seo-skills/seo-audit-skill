@@ -3,7 +3,7 @@ import { afterAll, describe, expect, it, vi } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
-import { sharesMinute } from '@core/shared-minute.js';
+import { sharesMinute } from '@core/shared/shared-minute.js';
 import { formatDate as cliDate } from '@core/commands/compare.js';
 import { printHistory } from '@core/commands/site-views.js';
 import { summaryOf } from '@core/dashboard/queries.js';

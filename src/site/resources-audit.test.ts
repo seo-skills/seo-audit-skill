@@ -8,7 +8,7 @@ import type { AddressInfo } from 'node:net';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Auditor } from '../auditor.js';
+import { Auditor } from '../audit/auditor.js';
 import type { PlaywrightFetchResult } from '../crawler/playwright-fetcher.js';
 import type { StoredResources } from './resources.js';
 import '../rules/loader.js';

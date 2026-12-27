@@ -11,7 +11,7 @@ import { CONFIG_PRESETS } from './config/writer.js';
 import { LINK_CHECKS, LINK_PLACEMENTS, LINK_RELS, LINK_SCOPES, LINK_TYPES } from './storage/audits-db/links-model.js';
 import { MAX_PAGES_PER_HOST_RANGE, MAX_PAGES_RANGE } from './config/validator.js';
 import { likelyUrl } from './storage/site.js';
-import { parseHosts, parseIntValue } from './cli-values.js';
+import { parseHosts, parseIntValue } from './commands/cli-values.js';
 
 /** Formats the `report` command can render. */
 const REPORT_FORMATS = ['table', 'json'] as const;

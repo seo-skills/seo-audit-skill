@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SiteContext, SitePageInfo } from '../../types.js';
-import { createTestContext } from '../test-context.js';
+import { createTestContext } from '../../testing/test-context.js';
 import { canonicalFormDriftRule } from './canonical-form-drift.js';
 import { sitemapDateDriftRule } from './sitemap-date-drift.js';
 

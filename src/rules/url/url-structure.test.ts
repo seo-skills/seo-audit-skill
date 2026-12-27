@@ -3,7 +3,7 @@ import { slugKeywordsRule } from './slug-keywords.js';
 import { stopWordsRule } from './stop-words.js';
 import { parametersRule } from './parameters.js';
 import type { AuditContext } from '../../types.js';
-import { createTestContext } from '../test-context.js';
+import { createTestContext } from '../../testing/test-context.js';
 
 // Helper to create minimal AuditContext
 function createContext(url: string): AuditContext {

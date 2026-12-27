@@ -6,7 +6,7 @@ import { imageMapsRule } from './image-maps.js';
 import { viewportContentRule } from './viewport-content.js';
 import type { AuditContext } from '../../types.js';
 import * as cheerio from 'cheerio';
-import { createTestContext } from '../test-context.js';
+import { createTestContext } from '../../testing/test-context.js';
 
 // Helper to create AuditContext
 function createContext(html: string, url = 'https://example.com/'): AuditContext {

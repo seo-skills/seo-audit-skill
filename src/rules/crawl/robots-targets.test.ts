@@ -5,7 +5,7 @@
  * host. A robots.txt that could not be read judges nothing.
  */
 import { describe, it, expect } from 'vitest';
-import { createTestSite } from '../test-context.js';
+import { createTestSite } from '../../testing/test-context.js';
 import { hreflangToDisallowedRule } from './hreflang-to-disallowed.js';
 import { canonicalToDisallowedRule } from './canonical-to-disallowed.js';
 import type { RobotsSnapshot } from '../../crawler/robots.js';

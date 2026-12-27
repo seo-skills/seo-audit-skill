@@ -9,7 +9,7 @@ import { existsSync, statSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import Database from 'better-sqlite3';
 import '../rules/loader.js';
-import { Auditor } from '../auditor.js';
+import { Auditor } from '../audit/auditor.js';
 import type { PlaywrightFetchResult } from '../crawler/playwright-fetcher.js';
 import { getAuditDetail } from '../dashboard/queries.js';
 import { AuditsDatabase } from './audits-db/index.js';

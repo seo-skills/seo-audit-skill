@@ -2,7 +2,7 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 import { addressText, lowerCaseAddress } from '../url-text.js';
 import { redirectChain } from '../../net/url-service.js';
-import { rethrowIfAborted } from '../../errors.js';
+import { rethrowIfAborted } from '../../shared/errors.js';
 import { internalLinkTargets } from './link-targets.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { observedRedirectEnd } from '../../site/first-hops.js';

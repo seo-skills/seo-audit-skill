@@ -5,7 +5,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as http from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { Auditor, type AuditorOptions } from '../auditor.js';
+import { Auditor, type AuditorOptions } from '../audit/auditor.js';
 import { CLOCK_MS, aheadOfSlot } from '../net/test-spacing.js';
 import { UrlService, type UrlInfo } from '../net/url-service.js';
 import type { AuditResult } from '../types.js';

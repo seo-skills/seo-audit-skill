@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createTestContext } from '../test-context.js';
+import { createTestContext } from '../../testing/test-context.js';
 import { entityIdRule } from './entity-id.js';
 import { ratingScopeRule } from './rating-scope.js';
 

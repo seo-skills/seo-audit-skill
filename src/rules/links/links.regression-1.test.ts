@@ -11,7 +11,7 @@
 // 404 and GET with the profile page, so links-external-valid reported a live
 // link as unreachable.
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { createTestContext } from '../test-context.js';
+import { createTestContext } from '../../testing/test-context.js';
 import { brokenInternalRule } from './broken-internal.js';
 import { redirectChainsRule } from './redirect-chains.js';
 import { fetchUrl } from '../../crawler/fetcher.js';

@@ -19,7 +19,7 @@ export default defineConfig({
     // so the node environment is still the right one. `electron/` tests cover
     // main-process helpers that take their Electron objects as arguments and
     // never import Electron itself.
-    include: ['src/**/*.test.ts', 'ui/**/*.test.ts', 'electron/**/*.test.ts'],
+    include: ['src/**/*.test.ts', 'ui/**/*.test.ts', 'electron/**/*.test.ts', 'scripts/**/*.test.ts'],
     environment: 'node',
     globals: false,
     testTimeout: 10000,

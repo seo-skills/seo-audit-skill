@@ -7,7 +7,7 @@ import { hreflangDisallowedTargetRule } from './hreflang-disallowed-target.js';
 import { paginationIsolatedRule } from './pagination-isolated.js';
 import { canonicalChainRule } from './canonical-chain.js';
 import { canonicalLoopRule } from './canonical-loop.js';
-import { createTestContext } from '../test-context.js';
+import { createTestContext } from '../../testing/test-context.js';
 import type { AuditContext, SiteContext, SitePageInfo } from '../../types.js';
 
 /**

@@ -8,7 +8,7 @@
  */
 import type { AuditsDatabase } from '../storage/audits-db/index.js';
 import type { HydratedAudit } from '../storage/types.js';
-import { CSV_BOM, csvRecord, type CsvDelimiter, type CsvDelimiterName } from '../csv.js';
+import { CSV_BOM, csvRecord, type CsvDelimiter, type CsvDelimiterName } from '../shared/csv.js';
 import { duplicateGroups, type DuplicateAnswer } from '../storage/audits-db/duplicate-groups.js';
 import { folderTree, type FolderAnswer } from '../storage/audits-db/folders.js';
 import { hasPageRows } from '../storage/audits-db/page-explorer.js';

@@ -1,7 +1,7 @@
 /** One audit's links over HTTP: those to or on a page, and the broken ones of the whole site */
 import type { AuditsDatabase } from '../storage/audits-db/index.js';
 import type { LinkQuery, LinkTargetQuery } from '../storage/audits-db/links-model.js';
-import { CSV_DELIMITERS } from '../csv.js';
+import { CSV_DELIMITERS } from '../shared/csv.js';
 import { auditIdParam, intParam } from './api.js';
 import { delimiterParam, sendCsv } from './csv-response.js';
 import { ApiError, notFound } from './errors.js';

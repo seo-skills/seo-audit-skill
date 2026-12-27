@@ -12,13 +12,13 @@ import type { AddressInfo } from 'node:net';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Auditor, createAuditor, type AuditorOptions } from '../auditor.js';
-import { evaluateGate } from '../gate.js';
+import { Auditor, createAuditor, type AuditorOptions } from '../audit/auditor.js';
+import { evaluateGate } from '../scoring/gate.js';
 import { coverageLine } from '../reporters/coverage-line.js';
 import { crawlWarnings } from '../commands/audit.js';
 import type { AuditResult, RuleResult } from '../types.js';
 import type { StatusCheckProgress } from './crawler.js';
-import { allResults } from '../test-results.js';
+import { allResults } from '../testing/test-results.js';
 import '../rules/loader.js';
 
 interface Route {

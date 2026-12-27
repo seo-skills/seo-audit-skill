@@ -8,14 +8,14 @@
 // `$('title').text()` compared "… | MDNMDNMDNMozilla" against the H1.
 import { describe, it, expect } from 'vitest';
 import * as cheerio from 'cheerio';
-import { createTestContext } from './test-context.js';
+import { createTestContext } from '../testing/test-context.js';
 import { multipleTitlesRule } from './htmlval/multiple-titles.js';
 import { titleOutsideHeadRule } from './htmlval/title-outside-head.js';
 import { titlePresentRule } from './core/title-present.js';
 import { titleSameAsH1Rule } from './content/title-same-as-h1.js';
 import { titlePixelWidthRule } from './content/title-pixel-width.js';
 import { renderedTitleRule } from './js/rendered-title.js';
-import { buildPageSnapshot } from '../page-snapshot.js';
+import { buildPageSnapshot } from '../pages/page-snapshot.js';
 
 const LOGO = '<svg viewBox="0 0 10 10"><title>MDN</title><path d="M0 0h10"/></svg>';
 const HTML = `<html><head><title>HTML: HyperText Markup Language</title></head>

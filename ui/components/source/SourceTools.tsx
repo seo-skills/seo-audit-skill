@@ -1,7 +1,7 @@
 /** The controls of the source viewer: what to show, what to compare it with, search, and the way through the changes */
 
 import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
-import { sharesMinute } from '@core/shared-minute.js';
+import { sharesMinute } from '@core/shared/shared-minute.js';
 import { getReads } from '../../lib/api-client.js';
 import { formatDate } from '../../lib/format.js';
 import type { PageVersion } from '../../../electron/shared/ipc-types.js';

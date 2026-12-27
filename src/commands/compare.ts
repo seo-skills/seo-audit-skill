@@ -13,7 +13,7 @@ import { getSiteRuleHistory } from '../dashboard/site-views.js';
 import { PageQueryError } from '../storage/audits-db/page-explorer-model.js';
 import { endedWithoutPages } from '../dashboard/queries.js';
 import { compareChangedPages, compareChanges, comparePage, compareStored } from '../dashboard/comparison.js';
-import { sharesMinute } from '../shared-minute.js';
+import { sharesMinute } from '../shared/shared-minute.js';
 import type { HydratedAudit } from '../storage/types.js';
 import type { RuleChange } from '../storage/index.js';
 import { printHistory } from './site-views.js';

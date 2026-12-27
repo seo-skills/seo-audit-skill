@@ -1220,7 +1220,7 @@ export interface CategoryResult {
    * per rule that ran, over every page. The only record of what passed, since
    * `results` does not list it. Absent on a result built before schema 10,
    * whose `results` holds the passes too; read it through `ruleTallies()`
-   * (`src/rule-tally.ts`), which counts them for such a result.
+   * (`src/scoring/rule-tally.ts`), which counts them for such a result.
    */
   rules?: RuleTally[];
   /**
@@ -1235,7 +1235,7 @@ export interface PageMetrics {
   url: string;
   /** What became of the browser render, which says why a vital is missing: `off`, `done`, `time-limit`, `load-timeout`, `failed` or `skipped` */
   render: string | null;
-  /** By metric name (`src/page-metrics.ts`); a number that was not measured is not there */
+  /** By metric name (`src/pages/page-metrics.ts`); a number that was not measured is not there */
   metrics: Record<string, number>;
 }
 
@@ -1452,13 +1452,13 @@ export interface AuditCoverage {
   errorResponses?: number;
   /**
    * The URLs `errorResponses` counts, in crawl order. Only the rules that
-   * read the answer itself ran on them (`src/error-pages.ts`).
+   * read the answer itself ran on them (`src/pages/error-pages.ts`).
    */
   errorPages?: string[];
   /**
    * URLs that only redirect: the page each leads to was crawled under another
    * address, which has its findings, so only the rules on the redirect itself
-   * ran here (`src/redirect-pages.ts`). In crawl order. A URL `redirected`
+   * ran here (`src/pages/redirect-pages.ts`). In crawl order. A URL `redirected`
    * counts and this leaves out stands in for a page the crawl has no other
    * address of, and is judged as that page.
    */
@@ -1577,7 +1577,7 @@ export type CompletionState = 'completed' | 'completed-with-gaps';
 
 /**
  * A page-level condition that holds the overall score at or below a ceiling,
- * whatever the categories average. See `src/score-caps.ts`.
+ * whatever the categories average. See `src/scoring/score-caps.ts`.
  */
 export interface ScoreCap {
   /** Stable identifier, e.g. `noindex`, for machines and tests */

@@ -10,8 +10,8 @@
  */
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import '../rules/loader.js';
-import { buildAuditResult, buildCategoryResult } from '../scoring.js';
-import { tallyResults } from '../rule-tally.js';
+import { buildAuditResult, buildCategoryResult } from '../scoring/scoring.js';
+import { tallyResults } from '../scoring/rule-tally.js';
 import { categories, getCategoryById } from '../categories/index.js';
 import { tempDatabase } from '../storage/audits-db/test-fixtures.js';
 import { saveAuditToDatabase } from '../storage/save-audit.js';

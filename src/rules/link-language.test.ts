@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createTestContext } from './test-context.js';
+import { createTestContext } from '../testing/test-context.js';
 import { skipLinkRule } from './a11y/skip-link.js';
 import { linkTextRule } from './a11y/link-text.js';
 import { anchorTextRule } from './links/anchor-text.js';

@@ -2,7 +2,7 @@
  * Indexing directive coverage and canonical fragments.
  */
 import { describe, it, expect } from 'vitest';
-import { createTestContext } from '../test-context.js';
+import { createTestContext } from '../../testing/test-context.js';
 import { unavailableAfterRule, parseUnavailableAfter, unavailableAfterValues } from './unavailable-after.js';
 import { obsoleteRobotsDirectivesRule } from './obsolete-robots-directives.js';
 import { canonicalFragmentRule } from './canonical-fragment.js';

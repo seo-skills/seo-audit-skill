@@ -1,6 +1,6 @@
 import type { CheerioAPI } from 'cheerio';
 import type { AnyNode, Element } from 'domhandler';
-import { oncePerDocument } from '../../../page-document.js';
+import { oncePerDocument } from '../../../pages/page-document.js';
 
 /** Elements whose text is not page copy a visitor reads. */
 const SKIP = new Set(['script', 'style', 'noscript', 'textarea', 'svg', 'template', 'pre', 'code']);

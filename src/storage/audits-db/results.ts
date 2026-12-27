@@ -12,7 +12,7 @@ import type {
 } from '../types.js';
 import { hashUrl } from '../utils/hash.js';
 import { parseSqliteUtc } from '../sqlite-time.js';
-import { PASS_SAMPLES } from '../../rule-tally.js';
+import { PASS_SAMPLES } from '../../scoring/rule-tally.js';
 import { hasRuleCounts, otherPasses, readTallies, type DbAuditRule } from './page-store.js';
 
 /**

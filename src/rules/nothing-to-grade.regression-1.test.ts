@@ -12,7 +12,7 @@
 // structured data in it ("Organization names agree on phone and address").
 // The codebase's convention for these cases is not measured (security-csp-xss).
 import { describe, it, expect } from 'vitest';
-import { createTestContext } from './test-context.js';
+import { createTestContext } from '../testing/test-context.js';
 import { structuredDataValidRule } from './schema/valid.js';
 import { structuredDataTypeRule } from './schema/type.js';
 import { structuredDataRequiredFieldsRule } from './schema/required-fields.js';

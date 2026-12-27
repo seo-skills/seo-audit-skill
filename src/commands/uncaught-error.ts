@@ -1,4 +1,4 @@
-import { classifyError } from '../errors.js';
+import { classifyError } from '../shared/errors.js';
 import { DatabaseModuleError } from '../storage/open-database.js';
 import { getGlobalDir } from '../storage/paths.js';
 import type { CommandFailure } from './machine-error.js';

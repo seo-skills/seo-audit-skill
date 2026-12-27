@@ -7,7 +7,7 @@
  * what became of each issue) is worked out in `crawl-diff.ts`.
  */
 import type Database from 'better-sqlite3';
-import { COLUMN_METRICS, PAGE_METRICS, type MetricUnit, type PageMetricValues } from '../../page-metrics.js';
+import { COLUMN_METRICS, PAGE_METRICS, type MetricUnit, type PageMetricValues } from '../../pages/page-metrics.js';
 import type { Indexability, PageState, RenderState } from '../../site/page-record.js';
 import type { RuleResultStatus } from '../types.js';
 

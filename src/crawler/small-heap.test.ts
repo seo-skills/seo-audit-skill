@@ -16,7 +16,7 @@ import { spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { bundleCli } from '../test-bundle.js';
+import { bundleCli } from '../testing/test-bundle.js';
 
 let bundleDir: string;
 let work: string;

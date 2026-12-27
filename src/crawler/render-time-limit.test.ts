@@ -2,10 +2,10 @@ import { spawnSync } from 'node:child_process';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { Auditor } from '../auditor.js';
+import { Auditor } from '../audit/auditor.js';
 import type { AuditResult, RuleResult } from '../types.js';
 import { closeBrowser, initBrowser } from './playwright-fetcher.js';
-import { allResults } from '../test-results.js';
+import { allResults } from '../testing/test-results.js';
 
 /**
  * A real browser on pages that never let a render finish. Before the render

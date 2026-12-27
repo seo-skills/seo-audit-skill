@@ -1,7 +1,7 @@
 import type { AuditResult, CategoryResult, PageSnapshot, RuleResult, RuleStatus, StoredAuditResult } from '../types.js';
 import { hasScore } from '../types.js';
 import type { RuleSummary } from '../dashboard/contract.js';
-import { scoreToVerdict, verdictStyle } from '../verdict.js';
+import { scoreToVerdict, verdictStyle } from '../scoring/verdict.js';
 import { rulePriority } from '../rules/priority.js';
 import { overridePriorityFactor } from '../rules/overrides.js';
 import type { OverridePriority } from '../types.js';
@@ -12,11 +12,11 @@ import { NAMED_IMAGES, imageAdvice, imageNames } from './image-names.js';
 import { pointsByRule } from '../rules/points.js';
 import { agentLine, formatPoints, nextGradeLine, splitFix } from './fix-brief.js';
 import { REPORT_FONT_FACES } from '../design/fonts.js';
-import { measuredPages, pagesOfResult, passedPages, ruleTallies } from '../rule-tally.js';
+import { measuredPages, pagesOfResult, passedPages, ruleTallies } from '../scoring/rule-tally.js';
 import { getRuleById } from '../rules/registry.js';
 import { isNotMeasured } from '../rules/define-rule.js';
 import { brokenExternalSection } from './external-links-section.js';
-import { coversSeveralHosts, pageLabel } from '../page-label.js';
+import { coversSeveralHosts, pageLabel } from '../pages/page-label.js';
 import { coverageLine } from './coverage-line.js';
 import type { LinkScoreSummary } from '../site/link-score.js';
 import { customResults, customSearchRows } from './custom-section.js';
@@ -359,7 +359,7 @@ function fixQueue(issues: AggregatedIssue[]): AggregatedIssue[] {
  *
  * This used to carry its own 90/70/50 thresholds, so a score of 85 drew green
  * in the terminal and the dashboard (verdict bucket B) and amber here. The
- * scale lives in `src/verdict.ts` and nowhere else.
+ * scale lives in `src/scoring/verdict.ts` and nowhere else.
  */
 function getScoreColor(score: number): string {
   return verdictStyle(score).color;

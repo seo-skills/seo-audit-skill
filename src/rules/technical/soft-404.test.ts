@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { soft404Rule, errorShapedHeading, errorShapedBody, localErrorHeading, titleSegments } from './soft-404.js';
-import { createTestContext } from '../test-context.js';
+import { createTestContext } from '../../testing/test-context.js';
 
 function page(title: string, words: number, extra = '', h1 = '') {
   const text = Array.from({ length: words }, (_, i) => `word${i}`).join(' ');

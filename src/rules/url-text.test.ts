@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { createTestContext } from './test-context.js';
+import { createTestContext } from '../testing/test-context.js';
 import { addressText, fullAddressText, lowerCaseAddress, uppercaseLetters } from './url-text.js';
 import { uppercaseRule } from './url/uppercase.js';
 import { underscoresRule } from './url/underscores.js';

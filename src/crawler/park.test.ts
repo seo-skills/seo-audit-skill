@@ -21,7 +21,7 @@ import {
   parkCounters,
   resetParkCounters,
 } from './park.js';
-import { Auditor } from '../auditor.js';
+import { Auditor } from '../audit/auditor.js';
 import { UrlService } from '../net/url-service.js';
 import type { AuditContext, CategoryResult } from '../types.js';
 

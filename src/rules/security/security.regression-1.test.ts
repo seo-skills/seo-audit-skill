@@ -8,7 +8,7 @@
 // script-src, style-src and img-src "missing" from a policy whose
 // default-src covers them: those directives fall back to default-src.
 import { describe, it, expect } from 'vitest';
-import { createTestContext } from '../test-context.js';
+import { createTestContext } from '../../testing/test-context.js';
 import { cspRule } from './csp.js';
 
 const run = (headers: Record<string, string>) => cspRule.run(createTestContext('<html></html>', { headers }));

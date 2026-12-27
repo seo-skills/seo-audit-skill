@@ -13,7 +13,7 @@ import {
 } from './duplicate-description.js';
 import { titleSameAsDescriptionRule } from './title-same-as-description.js';
 import { duplicateH1Rule } from './duplicate-h1.js';
-import { createTestContext, createTestSite } from '../test-context.js';
+import { createTestContext, createTestSite } from '../../testing/test-context.js';
 import type { SiteContext } from '../../types.js';
 
 /**

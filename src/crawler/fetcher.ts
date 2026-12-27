@@ -1,6 +1,6 @@
 import * as cheerio from 'cheerio';
 import { getUserAgent } from './user-agent.js';
-import { AuditError, rethrowIfAborted, throwIfAborted } from '../errors.js';
+import { AuditError, rethrowIfAborted, throwIfAborted } from '../shared/errors.js';
 import { parseSetCookieHeaders } from './cookies.js';
 import type { Cheerio, CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';

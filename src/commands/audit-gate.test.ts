@@ -11,8 +11,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runAudit, type AuditOptions } from './audit.js';
 import { AUDIT_SCHEMA_VERSION } from '../types.js';
-import { Auditor } from '../auditor.js';
-import { evaluateGate } from '../gate.js';
+import { Auditor } from '../audit/auditor.js';
+import { evaluateGate } from '../scoring/gate.js';
 import type { PlaywrightFetchResult } from '../crawler/playwright-fetcher.js';
 
 // No description, no canonical: two rules that fail deterministically.

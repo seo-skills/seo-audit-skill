@@ -9,7 +9,7 @@
 // content-meta-in-body failed the page on them and printed the property
 // attribute as name="position".
 import { describe, it, expect } from 'vitest';
-import { createTestContext } from '../test-context.js';
+import { createTestContext } from '../../testing/test-context.js';
 import { metaInBodyRule } from './meta-in-body.js';
 import { brokenHtmlRule } from './broken-html.js';
 import { mimeTypeRule } from './mime-type.js';

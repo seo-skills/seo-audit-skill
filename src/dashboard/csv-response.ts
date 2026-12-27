@@ -1,6 +1,6 @@
 /** A CSV as a download: written a piece at a time, so a large one is never held whole */
 import type { ServerResponse } from 'node:http';
-import { CSV_DELIMITERS, type CsvDelimiterName } from '../csv.js';
+import { CSV_DELIMITERS, type CsvDelimiterName } from '../shared/csv.js';
 import { ApiError } from './errors.js';
 
 /** `?delimiter=`, a comma without it */

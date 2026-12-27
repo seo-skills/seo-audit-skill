@@ -10,7 +10,7 @@
 // were orphans. content-duplicate-h1 and content-title-pattern already report
 // not measured without a crawl; these five now do too.
 import { describe, it, expect } from 'vitest';
-import { createTestContext, createTestSite } from './test-context.js';
+import { createTestContext, createTestSite } from '../testing/test-context.js';
 import { titleUniqueRule } from './core/title-unique.js';
 import { duplicateDescriptionRule } from './content/duplicate-description.js';
 import { duplicateExactRule } from './content/duplicate-exact.js';

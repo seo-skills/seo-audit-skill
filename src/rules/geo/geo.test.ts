@@ -2,7 +2,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { aiBotAccessRule } from './ai-bot-access.js';
 import { contentSignalsRule } from './content-signals.js';
 import { noaiSignalsRule } from './noai-signals.js';
-import { createTestContext } from '../test-context.js';
+import { createTestContext } from '../../testing/test-context.js';
 import type { AuditContext } from '../../types.js';
 import * as cheerio from 'cheerio';
 

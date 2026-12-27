@@ -12,12 +12,12 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as cheerio from 'cheerio';
-import { Auditor } from '../auditor.js';
+import { Auditor } from '../audit/auditor.js';
 import { createAuditContext } from '../crawler/fetcher.js';
 import type { AuditResult, RuleResult } from '../types.js';
 import type { PlaywrightFetchResult } from '../crawler/playwright-fetcher.js';
 import type { AxeViolation } from './axe.js';
-import { allResults } from '../test-results.js';
+import { allResults } from '../testing/test-results.js';
 import '../rules/loader.js';
 
 const PAGE = `<!doctype html><html lang="en"><head><title>Desktop render fixture</title>

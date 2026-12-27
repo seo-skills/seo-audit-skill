@@ -10,9 +10,9 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:f
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { judgeRobotsTargets, loadRobotsSnapshot, readRobotsTxt, robotsErrorMessage, type RobotsSnapshot } from './robots.js';
-import { Auditor } from '../auditor.js';
+import { Auditor } from '../audit/auditor.js';
 import type { CrawlWaiting } from './crawler.js';
-import { allResults } from '../test-results.js';
+import { allResults } from '../testing/test-results.js';
 
 const servers: http.Server[] = [];
 afterEach(() => {

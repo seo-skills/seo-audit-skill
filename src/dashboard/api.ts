@@ -27,7 +27,7 @@ import { HANDLED, Responded, type RequestContext, type Route } from './server.js
 import { compareChangedPages, compareChanges, comparePage, compareStored, pairOf } from './comparison.js';
 import { comparisonCsv, comparisonFileName, isComparisonCsvKind } from './comparison-csv.js';
 import { delimiterParam, sendCsv } from './csv-response.js';
-import { CSV_DELIMITERS } from '../csv.js';
+import { CSV_DELIMITERS } from '../shared/csv.js';
 import { CHANGE_KINDS, ISSUE_CHANGES, isChangeKind, type ChangeKind, type IssueChange, type PageChangeQuery } from '../storage/audits-db/crawl-diff-model.js';
 import {
   countAudits,

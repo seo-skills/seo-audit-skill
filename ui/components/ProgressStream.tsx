@@ -13,7 +13,7 @@
 
 import { useEffect, useState } from 'react';
 import type { RunState } from '../../electron/shared/ipc-types.js';
-import { pageLabel } from '../../src/page-label.js';
+import { pageLabel } from '../../src/pages/page-label.js';
 import { runTiming, formatDuration } from '../lib/eta.js';
 import { Agent } from './Logo.js';
 import { StatusShape } from './Status.js';

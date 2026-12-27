@@ -5,7 +5,7 @@ import { ogImageSizeRule } from './og-image-size.js';
 import { ogUrlCanonicalRule } from './og-url-canonical.js';
 import { shareButtonsRule } from './share-buttons.js';
 import { socialProfilesRule } from './social-profiles.js';
-import { createTestContext } from '../test-context.js';
+import { createTestContext } from '../../testing/test-context.js';
 import { png } from './image-fixtures.js';
 import { ogTitleRule } from './og-title.js';
 import { ogImageRule } from './og-image.js';

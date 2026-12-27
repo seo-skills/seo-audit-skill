@@ -14,7 +14,7 @@
 
 import type { AuditResult } from '../types.js';
 import { isNotMeasured } from '../rules/define-rule.js';
-import { measuredPages, pagesRun, pageUrlOf, ruleTallies } from '../rule-tally.js';
+import { measuredPages, pagesRun, pageUrlOf, ruleTallies } from '../scoring/rule-tally.js';
 import type { RuleSummary } from './contract.js';
 
 /** Four buckets that sum to the total, by construction */

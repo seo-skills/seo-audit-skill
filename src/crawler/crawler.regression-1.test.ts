@@ -10,9 +10,9 @@
 import { describe, it, expect } from 'vitest';
 import * as net from 'node:net';
 import type { AddressInfo } from 'node:net';
-import { Auditor } from '../auditor.js';
+import { Auditor } from '../audit/auditor.js';
 import { Crawler } from './crawler.js';
-import { classifyError } from '../errors.js';
+import { classifyError } from '../shared/errors.js';
 
 /** A local port with nothing listening on it */
 async function closedPort(): Promise<number> {

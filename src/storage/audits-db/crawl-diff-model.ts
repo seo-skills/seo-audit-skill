@@ -5,9 +5,9 @@
  * Pure, no database: imported by `ui/` as well as the CLI. The work is in
  * `crawl-diff.ts`.
  */
-import type { MetricUnit } from '../../page-metrics.js';
+import type { MetricUnit } from '../../pages/page-metrics.js';
 import type { PageState, RenderState } from '../../site/page-record.js';
-import type { NamedItem } from '../../site-findings.js';
+import type { NamedItem } from '../../audit/site-findings.js';
 
 /**
  * How a page can differ between two crawls, in the order they are listed.
@@ -125,7 +125,7 @@ export interface SiteFindingSide {
 }
 
 /**
- * A finding about the site (`src/site-findings.ts`: the sitemap, robots.txt,
+ * A finding about the site (`src/audit/site-findings.ts`: the sitemap, robots.txt,
  * the 404 page), once per host and not once per page. Hosts with the same
  * answers share an entry.
  */

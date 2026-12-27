@@ -16,7 +16,7 @@ import { makeAuditResult, tempDatabase, type PageOutcome } from '../storage/audi
 import { PAGE_FIELDS, PAGE_VIEWS, describePageFilter, parsePageFilter, type PageQuery } from '../storage/audits-db/page-explorer-model.js';
 import { saveAuditToDatabase } from '../storage/save-audit.js';
 import type { PageRecord } from '../site/page-record.js';
-import { csvRecord } from '../csv.js';
+import { csvRecord } from '../shared/csv.js';
 import type { PagesOptions } from '../commands/pages.js';
 import { createServer } from './server.js';
 import { createPageRoutes } from './pages-api.js';

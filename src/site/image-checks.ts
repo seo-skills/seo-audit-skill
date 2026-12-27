@@ -31,7 +31,7 @@
  */
 import type { ImageInfo } from '../types.js';
 import { RequestAbandonedError, type UrlInfo, type UrlService } from '../net/url-service.js';
-import { waitUnlessAborted } from '../errors.js';
+import { waitUnlessAborted } from '../shared/errors.js';
 
 /** A file larger than this is reported by `images-size` */
 export const HEAVY_BYTES = 200 * 1024;

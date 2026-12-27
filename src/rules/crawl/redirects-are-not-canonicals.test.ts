@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { buildSitePageInfo } from '../../crawler/crawler.js';
-import { createTestContext } from '../test-context.js';
+import { createTestContext } from '../../testing/test-context.js';
 import type { SiteContext, SitePageInfo, UrlObservation } from '../../types.js';
 import { canonicalChainRule } from './canonical-chain.js';
 import { canonicalLoopRule } from './canonical-loop.js';

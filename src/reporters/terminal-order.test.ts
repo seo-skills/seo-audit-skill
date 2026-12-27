@@ -112,7 +112,7 @@ describe('terminal issue ordering', () => {
 describe('site text in the terminal', () => {
   it('cannot send a terminal escape sequence through a rule message', async () => {
     const { twitterAttributeRule } = await import('../rules/social/twitter-attribute.js');
-    const { createTestContext } = await import('../rules/test-context.js');
+    const { createTestContext } = await import('../testing/test-context.js');
     // A page writes ESC, BEL and CR as character references; the parser decodes them
     const page = '<html><head><meta property="twitter:card&#x1b;]0;retitled&#x07;&#x0d;" content="summary"></head><body></body></html>';
     const finding = await twitterAttributeRule.run(createTestContext(page));

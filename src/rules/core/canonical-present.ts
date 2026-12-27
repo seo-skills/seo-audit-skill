@@ -1,4 +1,4 @@
-import { isNoindex } from '../../indexability.js';
+import { isNoindex } from '../../pages/indexability.js';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
 import { isCanonicalTag, withHeadBreakNote } from '../htmlval/head-source.js';

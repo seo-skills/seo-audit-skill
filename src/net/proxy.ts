@@ -21,7 +21,7 @@ import * as http from 'node:http';
 import * as https from 'node:https';
 import { isIP, type Socket } from 'node:net';
 import { Agent, ProxyAgent, buildConnector, type Dispatcher } from 'undici';
-import { AuditError } from '../errors.js';
+import { AuditError } from '../shared/errors.js';
 import { pinKey, type NetPolicy } from './policy.js';
 
 /** The proxies the environment names, and what goes around them */

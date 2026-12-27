@@ -9,7 +9,7 @@
 // Googlebot's group, correctly left the same page uncapped. It also downloaded
 // robots.txt again although the audit had already fetched it.
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { createTestContext } from '../test-context.js';
+import { createTestContext } from '../../testing/test-context.js';
 import { indexabilityConflictRule } from './indexability-conflict.js';
 import { RobotsMatcher } from '../../crawler/robots.js';
 

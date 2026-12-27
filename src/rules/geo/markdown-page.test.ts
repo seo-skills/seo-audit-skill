@@ -3,7 +3,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SiteContext, SitePageInfo } from '../../types.js';
 import { UrlService } from '../../net/url-service.js';
-import { createTestContext } from '../test-context.js';
+import { createTestContext } from '../../testing/test-context.js';
 import { markdownPageRule } from './markdown-page.js';
 
 afterEach(() => vi.unstubAllGlobals());

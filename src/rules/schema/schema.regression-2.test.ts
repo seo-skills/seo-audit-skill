@@ -10,7 +10,7 @@
 // its schema penalty. Two otherwise identical fixtures, one writing OG with
 // property= and one with name=, got opposite verdicts.
 import { describe, it, expect } from 'vitest';
-import { createTestContext } from '../test-context.js';
+import { createTestContext } from '../../testing/test-context.js';
 import { structuredDataPresentRule } from './present.js';
 
 const OG = `<meta property="og:title" content="T"><meta property="og:image" content="https://x.test/i.png">

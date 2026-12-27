@@ -14,7 +14,7 @@ import { categories as categoryDefinitions } from '../categories/index.js';
 import { isNotMeasured } from '../rules/define-rule.js';
 import { rulePriority } from '../rules/priority.js';
 import { attachPoints } from '../rules/points.js';
-import { isListed, measuredPages, pageUrlOf, pagesRun, ruleTallies } from '../rule-tally.js';
+import { isListed, measuredPages, pageUrlOf, pagesRun, ruleTallies } from '../scoring/rule-tally.js';
 import { buildRuleMetadata } from './queries.js';
 import type { AuditDetail, AuditMetaDto, RuleSummary } from './contract.js';
 import { RULE_SUMMARY_SAMPLE_PAGES } from '../storage/audits-db/results.js';

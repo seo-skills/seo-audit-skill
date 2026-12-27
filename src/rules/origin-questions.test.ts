@@ -6,7 +6,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AuditContext } from '../types.js';
 import { UrlService } from '../net/url-service.js';
-import { createTestContext } from './test-context.js';
+import { createTestContext } from '../testing/test-context.js';
 import { httpsRedirectRule } from './security/https-redirect.js';
 import { wwwRedirectRule } from './technical/www-redirect.js';
 

@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { UrlObservation, SiteContext } from '../types.js';
 import { normalizeMessage } from '../reporters/findings.js';
 import { counted, every } from './count.js';
-import { createTestContext, createTestSite } from './test-context.js';
+import { createTestContext, createTestSite } from '../testing/test-context.js';
 import { sitemapNon200Rule } from './crawl/sitemap-non-200.js';
 
 const URLS = ['https://example.com/', ...Array.from({ length: 4 }, (_, i) => `https://example.com/${i}`)];

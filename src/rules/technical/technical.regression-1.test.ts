@@ -8,7 +8,7 @@
 // that redirects answers with the target's status. The pass is right (a
 // host that does not respond cannot serve a duplicate); the reason was not.
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { createTestContext } from '../test-context.js';
+import { createTestContext } from '../../testing/test-context.js';
 import { wwwRedirectRule } from './www-redirect.js';
 import { trailingSlashRule } from './trailing-slash.js';
 import type { LinkInfo } from '../../types.js';

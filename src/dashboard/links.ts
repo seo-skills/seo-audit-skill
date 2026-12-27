@@ -5,7 +5,7 @@
  *
  * Reads only. The SQL is in `storage/audits-db/links.ts`.
  */
-import { CSV_BOM, csvRecord, type CsvDelimiter, type CsvDelimiterName } from '../csv.js';
+import { CSV_BOM, csvRecord, type CsvDelimiter, type CsvDelimiterName } from '../shared/csv.js';
 import { spellings } from '../diff/stored.js';
 import { endedWithoutPages } from './queries.js';
 import type { AuditsDatabase } from '../storage/audits-db/index.js';

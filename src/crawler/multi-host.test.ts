@@ -10,9 +10,9 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import * as http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { AuditResult, RuleResult } from '../types.js';
-import type { AuditorOptions } from '../auditor.js';
+import type { AuditorOptions } from '../audit/auditor.js';
 import { CLOCK_MS, aheadOfSlot } from '../net/test-spacing.js';
-import type { PageAnswers } from '../page-answers.js';
+import type { PageAnswers } from '../pages/page-answers.js';
 
 vi.mock('node:dns', async (importOriginal) => {
   const real = await importOriginal<typeof import('node:dns')>();
@@ -33,9 +33,9 @@ vi.mock('node:dns/promises', async (importOriginal) => {
   return { ...real, default: { ...real, lookup }, lookup };
 });
 
-const { Auditor } = await import('../auditor.js');
+const { Auditor } = await import('../audit/auditor.js');
 const { coverageLine } = await import('../reporters/coverage-line.js');
-const { allResults } = await import('../test-results.js');
+const { allResults } = await import('../testing/test-results.js');
 const { AuditWriter } = await import('../storage/audit-writer.js');
 const { RunJournal, findInterrupted } = await import('../storage/run-journal.js');
 const { tempDatabase } = await import('../storage/audits-db/test-fixtures.js');

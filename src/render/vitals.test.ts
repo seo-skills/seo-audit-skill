@@ -11,9 +11,9 @@ import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
 import { MAX_DATA_URL_CHARS, MAX_URL_CHARS, VITALS_READ_SCRIPT } from './vitals.js';
 import { initBrowser, closeBrowser, fetchPageWithPlaywright } from '../crawler/playwright-fetcher.js';
-import { Auditor } from '../auditor.js';
+import { Auditor } from '../audit/auditor.js';
 import type { AuditResult, LayoutShiftInfo, RuleResult } from '../types.js';
-import { allResults } from '../test-results.js';
+import { allResults } from '../testing/test-results.js';
 import '../rules/loader.js';
 
 const available = await initBrowser().then(

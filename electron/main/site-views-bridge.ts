@@ -6,7 +6,7 @@
 
 import { ipcMain } from 'electron';
 import { AuditsDatabase } from '@core/storage/audits-db/index.js';
-import { CSV_DELIMITERS } from '@core/csv.js';
+import { CSV_DELIMITERS } from '@core/shared/csv.js';
 import {
   duplicatesCsv,
   foldersCsv,

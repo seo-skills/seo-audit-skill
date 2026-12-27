@@ -16,8 +16,8 @@
  */
 
 import { randomBytes } from 'node:crypto';
-import { scoreToVerdict } from '../verdict.js';
-import { ruleTallies } from '../rule-tally.js';
+import { scoreToVerdict } from '../scoring/verdict.js';
+import { ruleTallies } from '../scoring/rule-tally.js';
 import { collectFindings } from './findings.js';
 import { collectIgnoredFindings } from '../rules/overrides.js';
 import { coverageLine } from './coverage-line.js';

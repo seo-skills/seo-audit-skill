@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { createTestContext } from '../test-context.js';
+import { createTestContext } from '../../testing/test-context.js';
 import { coopRule } from './coop.js';
 import { cspXssRule } from './csp-xss.js';
 import { infoDisclosureRule } from './info-disclosure.js';

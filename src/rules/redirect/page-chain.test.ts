@@ -5,7 +5,7 @@
  * so the verdict does not depend on which form the crawl found first.
  */
 import { describe, it, expect } from 'vitest';
-import { createTestContext } from '../test-context.js';
+import { createTestContext } from '../../testing/test-context.js';
 import { UrlFilter } from '../../crawler/url-filter.js';
 import { redirectTypeRule } from './type.js';
 import { brokenRedirectRule } from './broken.js';

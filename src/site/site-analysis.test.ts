@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import * as cheerio from 'cheerio';
 import '../rules/loader.js';
-import { createTestSite, type TestPage } from '../rules/test-context.js';
+import { createTestSite, type TestPage } from '../testing/test-context.js';
 import { titleUniqueRule } from '../rules/core/title-unique.js';
 import { duplicateDescriptionRule } from '../rules/content/duplicate-description.js';
 import { duplicateExactRule } from '../rules/content/duplicate-exact.js';
@@ -12,7 +12,7 @@ import { sitemapNon200Rule } from '../rules/crawl/sitemap-non-200.js';
 import { hreflangToBrokenRule } from '../rules/i18n/hreflang-to-broken.js';
 import { findNearDuplicates, jaccardSorted, NEAREST_KEPT, shingleText } from './near-duplicates.js';
 import { MAX_LISTED_URLS } from './groups.js';
-import { canonicalFromLinkHeader, isNoindex, isPaginatedPage, readCanonical } from '../indexability.js';
+import { canonicalFromLinkHeader, isNoindex, isPaginatedPage, readCanonical } from '../pages/indexability.js';
 
 /** A deterministic pseudo-random generator, so the corpora are reproducible */
 function seeded(seed: number): () => number {

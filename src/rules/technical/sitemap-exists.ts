@@ -1,7 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
 import { urlServiceFor } from '../../net/url-service.js';
-import { rethrowIfAborted } from '../../errors.js';
+import { rethrowIfAborted } from '../../shared/errors.js';
 import { readRobotsTxt, siteOriginOf } from '../../crawler/robots.js';
 import { counted } from '../count.js';
 

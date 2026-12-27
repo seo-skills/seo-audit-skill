@@ -5,8 +5,8 @@
  * The fields and the filter language are in `page-explorer-model.ts`.
  */
 import type Database from 'better-sqlite3';
-import { COLUMN_METRICS } from '../../page-metrics.js';
-import { readableUrl } from '../../readable-url.js';
+import { COLUMN_METRICS } from '../../pages/page-metrics.js';
+import { readableUrl } from '../../shared/readable-url.js';
 import { PAGE_FIELDS, resolvePageQuery, type PageField, type PageFilter, type PageQuery, type PageRow, type PageRows } from './page-explorer-model.js';
 import { inFolder, parseFolder } from './site-views-model.js';
 

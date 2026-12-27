@@ -1,5 +1,5 @@
 import chalk from 'chalk';
-import { scoreToVerdict, type Verdict } from '../verdict.js';
+import { scoreToVerdict, type Verdict } from '../scoring/verdict.js';
 import { getVersion } from '../version.js';
 
 /**
@@ -43,7 +43,7 @@ export interface LetterGradeResult {
 /**
  * Get letter grade for a score.
  *
- * The buckets live in `src/verdict.ts` now; this only maps the shared token to
+ * The buckets live in `src/scoring/verdict.ts` now; this only maps the shared token to
  * a chalk colour. Previously this function *was* one of three disagreeing
  * grade scales.
  *

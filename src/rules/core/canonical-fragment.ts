@@ -1,6 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
-import { canonicalFromLinkHeader } from '../../indexability.js';
+import { canonicalFromLinkHeader } from '../../pages/indexability.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 
 const ID = 'core-canonical-fragment';

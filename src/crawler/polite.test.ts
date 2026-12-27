@@ -7,7 +7,7 @@ import * as http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { Crawler, parseRetryAfter, type CrawlDelayNotice } from './crawler.js';
 import { RobotsMatcher } from './robots.js';
-import { evaluateGate } from '../gate.js';
+import { evaluateGate } from '../scoring/gate.js';
 import type { AuditResult } from '../types.js';
 
 const servers: http.Server[] = [];
@@ -205,7 +205,7 @@ describe('a run cancelled before it starts', () => {
       res.writeHead(200, { 'content-type': 'text/html' });
       res.end(html('leaf'));
     });
-    const { Auditor } = await import('../auditor.js');
+    const { Auditor } = await import('../audit/auditor.js');
     await expect(
       new Auditor({ measureCwv: false, categories: ['core'], signal: AbortSignal.abort() }).audit(`${base}/`)
     ).rejects.toMatchObject({ name: 'AuditAbortedError' });
@@ -244,7 +244,7 @@ describe('page limit', () => {
   }, 15000);
 
   it('says what the limit was spent on: pages, redirects and error pages, and what it left out', async () => {
-    const { Auditor } = await import('../auditor.js');
+    const { Auditor } = await import('../audit/auditor.js');
     const { coverageLine } = await import('../reporters/coverage-line.js');
     const base = await serve((req, res) => {
       const n = Number(req.url?.match(/^\/p(\d+)/)?.[1] ?? 0);
@@ -274,7 +274,7 @@ describe('page limit', () => {
 
   it('reports an audit that reached its page limit as complete, with full coverage', async () => {
     const { vi } = await import('vitest');
-    const { Auditor } = await import('../auditor.js');
+    const { Auditor } = await import('../audit/auditor.js');
     vi.stubGlobal(
       'fetch',
       vi.fn(async (input: RequestInfo | URL) => {
@@ -307,7 +307,7 @@ describe('robots.txt that never finishes', () => {
       res.writeHead(200, { 'content-type': 'text/html' });
       res.end(html('leaf'));
     });
-    const { Auditor } = await import('../auditor.js');
+    const { Auditor } = await import('../audit/auditor.js');
     const started = Date.now();
     const result = await new Auditor({ measureCwv: false, categories: ['core'], timeout: 4000 }).audit(`${base}/`);
     expect(result.overallScore).toBeGreaterThan(0);
@@ -325,7 +325,7 @@ describe('cancelling during a rate-limit wait', () => {
 
   it('ends a single-page audit at once, not after the Retry-After', async () => {
     const base = await serve(tooManyRequests);
-    const { Auditor } = await import('../auditor.js');
+    const { Auditor } = await import('../audit/auditor.js');
     const cancel = new AbortController();
     setTimeout(() => cancel.abort(), 200);
     const outcome = await Promise.race([

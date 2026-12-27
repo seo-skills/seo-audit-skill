@@ -1,6 +1,6 @@
 import chalk from 'chalk';
 import * as cheerio from 'cheerio';
-import { Auditor } from '../auditor.js';
+import { Auditor } from '../audit/auditor.js';
 import { loadConfig } from '../config/index.js';
 import * as fs from 'fs';
 import {
@@ -18,20 +18,20 @@ import {
 } from '../storage/index.js';
 import { resolvePersistence, SAVE_DEPRECATION_NOTICE } from './persistence.js';
 import { ProgressReporter, renderTerminalReport, outputJsonReport } from '../reporters/index.js';
-import { buildAuditResult } from '../scoring.js';
+import { buildAuditResult } from '../scoring/scoring.js';
 import { loadAllRules } from '../rules/loader.js';
 import { createAuditContext, startPageProblem, type CrawledPage } from '../crawler/index.js';
 import type { AuditContext } from '../types.js';
 import { emitCommandError } from './machine-error.js';
-import { SCORING_VERSION } from '../scoring.js';
-import { applyScoreCaps, readPageFacts, siteCaps } from '../score-caps.js';
+import { SCORING_VERSION } from '../scoring/scoring.js';
+import { applyScoreCaps, readPageFacts, siteCaps } from '../scoring/score-caps.js';
 import { parkPage } from '../crawler/park.js';
 import { isHtmlAnswer } from '../crawler/html-answer.js';
 import { NOT_HTML_SAMPLE, notHtmlAnswers } from '../crawler/crawler.js';
 import { assertRunnableConfig, configFileWarnings, externalLinksOptions } from './run-config.js';
 import { applyRuleOverrides } from '../rules/overrides.js';
-import { describeSkippedGates, evaluateGate } from '../gate.js';
-import { classifyError } from '../errors.js';
+import { describeSkippedGates, evaluateGate } from '../scoring/gate.js';
+import { classifyError } from '../shared/errors.js';
 import type { SeomatorConfig } from '../config/schema.js';
 
 export interface AnalyzeOptions {

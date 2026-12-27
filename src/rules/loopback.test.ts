@@ -3,7 +3,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { AuditContext, AuditRule } from '../types.js';
 import { isBlockedAddress } from '../net/address.js';
-import { createTestContext } from './test-context.js';
+import { createTestContext } from '../testing/test-context.js';
 import { isLoopbackHost } from './loopback.js';
 import { localhostRule } from './links/localhost.js';
 import { httpsDowngradeRule } from './links/https-downgrade.js';

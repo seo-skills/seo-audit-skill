@@ -6,7 +6,7 @@
  * read the same; one that no cut of that width tells apart is not cut at all.
  */
 
-import { UNSEEN, escaped, readableUrl } from '../../src/readable-url.js';
+import { UNSEEN, escaped, readableUrl } from '../../src/shared/readable-url.js';
 
 export { readableUrl };
 

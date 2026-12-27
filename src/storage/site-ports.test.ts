@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../rules/loader.js';
-import { Auditor } from '../auditor.js';
+import { Auditor } from '../audit/auditor.js';
 import { runCompare, type CompareOptions } from '../commands/compare.js';
 import { runLinks, type LinksOptions } from '../commands/links.js';
 import { getSiteRuleHistory } from '../dashboard/site-views.js';

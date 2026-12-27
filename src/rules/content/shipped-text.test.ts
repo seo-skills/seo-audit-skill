@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createTestContext } from '../test-context.js';
+import { createTestContext } from '../../testing/test-context.js';
 import { dateAgreementRule } from './date-agreement.js';
 import { hiddenTextRule } from './hidden-text.js';
 import { mojibakeRule } from './mojibake.js';

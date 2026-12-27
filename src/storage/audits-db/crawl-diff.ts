@@ -13,7 +13,7 @@
  *   is about that answer: it is not fixed by the page that is there now;
  * - a value that was not measured or not stored is never a change, and never
  *   "unchanged" either;
- * - a finding about the site (`src/site-findings.ts`) is compared once for the
+ * - a finding about the site (`src/audit/site-findings.ts`) is compared once for the
  *   site. It is on every page, and makes none of them "changed".
  *
  * Pages are matched by URL. An audit from before schema 10 has a row per rule
@@ -49,10 +49,10 @@ import {
   type SiteFindingSide,
 } from './crawl-diff-model.js';
 import { hasRuleCounts } from './page-store.js';
-import { ERROR_PAGE_RULES } from '../../error-pages.js';
-import { REDIRECT_RULES } from '../../redirect-pages.js';
-import { SITE_FINDINGS, isSiteFinding, namedBy } from '../../site-findings.js';
-import { PAGE_METRICS } from '../../page-metrics.js';
+import { ERROR_PAGE_RULES } from '../../pages/error-pages.js';
+import { REDIRECT_RULES } from '../../pages/redirect-pages.js';
+import { SITE_FINDINGS, isSiteFinding, namedBy } from '../../audit/site-findings.js';
+import { PAGE_METRICS } from '../../pages/page-metrics.js';
 import { METRICS, getPageFindings, getPageMetrics, getPagesById, type StoredPageRow } from './pages.js';
 
 const BIT = Object.fromEntries(CHANGE_KINDS.map(({ kind }, index) => [kind, 1 << index])) as Record<ChangeKind, number>;

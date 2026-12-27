@@ -8,7 +8,7 @@
 // Portuguese ones. Matching now drops accents first, from text and hrefs, and
 // Portuguese and Turkish wordings are recognized.
 import { describe, it, expect } from 'vitest';
-import { createTestContext } from '../test-context.js';
+import { createTestContext } from '../../testing/test-context.js';
 import { privacyPolicyRule } from './privacy-policy.js';
 import { termsOfServiceRule } from './terms-of-service.js';
 import { foldAccents, foldHref } from './fold-accents.js';

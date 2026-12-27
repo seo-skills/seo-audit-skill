@@ -2,7 +2,7 @@
 // narrow and wide letters counted like any other, so ordinary descriptions
 // failed and long titles passed
 import { describe, it, expect } from 'vitest';
-import { createTestContext } from '../test-context.js';
+import { createTestContext } from '../../testing/test-context.js';
 import { estimatePixelWidth, DESCRIPTION_FONT_PX, TITLE_FONT_PX } from './utils/pixel-width.js';
 import { titlePixelWidthRule } from './title-pixel-width.js';
 import { descriptionPixelWidthRule } from './description-pixel-width.js';

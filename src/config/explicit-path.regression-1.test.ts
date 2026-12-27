@@ -17,7 +17,7 @@ import { mkdtempSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { loadConfig } from './loader.js';
-import { AuditError } from '../errors.js';
+import { AuditError } from '../shared/errors.js';
 
 let dir: string;
 

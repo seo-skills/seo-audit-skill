@@ -5,7 +5,7 @@
 import { describe, it, expect } from 'vitest';
 import { deflateSync, crc32 } from 'node:zlib';
 import { chromium } from 'playwright';
-import { createTestContext } from '../test-context.js';
+import { createTestContext } from '../../testing/test-context.js';
 import { loadedNotShownRule } from './loaded-not-shown.js';
 import { IMAGE_SIZING_PROBE, readImageSizing } from '../../render/image-sizing.js';
 

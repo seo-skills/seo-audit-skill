@@ -2,7 +2,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as readline from 'readline';
 import chalk from 'chalk';
-import { writeFailure } from '../errors.js';
+import { writeFailure } from '../shared/errors.js';
 import { getPresetConfig, writeConfigFile, type ConfigPreset } from '../config/index.js';
 
 export interface InitOptions {

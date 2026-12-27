@@ -19,12 +19,12 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import '../rules/loader.js';
 import { createMcpServer } from '../mcp/server.js';
-import { explainRule, type RuleExplanation } from '../explain.js';
+import { explainRule, type RuleExplanation } from '../rules/explain.js';
 import { saveAuditToDatabase } from '../storage/save-audit.js';
 import { closeAuditsDatabase } from '../storage/audits-db/index.js';
-import { buildCategoryResult } from '../scoring.js';
+import { buildCategoryResult } from '../scoring/scoring.js';
 import { getRuleById } from '../rules/registry.js';
-import { createTestContext } from '../rules/test-context.js';
+import { createTestContext } from '../testing/test-context.js';
 import type { AuditContext, AuditResult, InboundEdge, RuleResult, SiteContext } from '../types.js';
 
 interface FixCase {

@@ -9,7 +9,7 @@
 // (single-language site)", a claim the rule had no way to make. A site that
 // declared hreflang in its Link header got the same message.
 import { describe, it, expect } from 'vitest';
-import { createTestContext } from '../test-context.js';
+import { createTestContext } from '../../testing/test-context.js';
 import { hreflangRule } from './hreflang.js';
 import { hreflangReturnLinksRule } from './hreflang-return-links.js';
 import type { LinkInfo } from '../../types.js';

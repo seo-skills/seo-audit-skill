@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import { chromium, type Browser, type BrowserContext, type Page, type Request, type Response } from 'playwright';
 import type { AssetInfo, CoreWebVitals, RenderDiagnostics, ResourceLedger } from '../types.js';
 import { getUserAgent, MOBILE_USER_AGENT } from './user-agent.js';
-import { AuditAbortedError, rethrowIfAborted, throwIfAborted } from '../errors.js';
+import { AuditAbortedError, rethrowIfAborted, throwIfAborted } from '../shared/errors.js';
 import { runProbes, MOBILE_RENDER_PROBES, RENDER_PROBES, type RenderProbe } from '../render/probes.js';
 import { PHONE_LAYOUT_PROBES } from '../render/phone-layout.js';
 import { vitalsInitScript, VITALS_READ_SCRIPT } from '../render/vitals.js';

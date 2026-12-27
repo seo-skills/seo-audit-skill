@@ -5,7 +5,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { AuditsDatabase } from './index.js';
-import { buildCategoryResult } from '../../scoring.js';
+import { buildCategoryResult } from '../../scoring/scoring.js';
 import type { AuditResult, RuleResult, RuleStatus } from '../../types.js';
 import type { PageLink } from '../../site/page-links.js';
 import type { PageRecord } from '../../site/page-record.js';

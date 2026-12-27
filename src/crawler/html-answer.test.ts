@@ -10,7 +10,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileSize, isHtmlAnswer } from './html-answer.js';
-import { Auditor } from '../auditor.js';
+import { Auditor } from '../audit/auditor.js';
 import { coverageLine } from '../reporters/coverage-line.js';
 import { AuditWriter } from '../storage/audit-writer.js';
 import { getAuditDetail } from '../dashboard/queries.js';

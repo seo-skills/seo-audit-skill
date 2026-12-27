@@ -1,7 +1,7 @@
 /** One audit's pages over HTTP: the list, what it can be asked, its CSV, and one page in full */
 import type { AuditsDatabase } from '../storage/audits-db/index.js';
 import { PAGE_FIELDS, PAGE_VIEWS, PageQueryError, type PageQuery } from '../storage/audits-db/page-explorer-model.js';
-import { CSV_DELIMITERS } from '../csv.js';
+import { CSV_DELIMITERS } from '../shared/csv.js';
 import { auditIdParam, intParam } from './api.js';
 import { delimiterParam, sendCsv } from './csv-response.js';
 import { ApiError, notFound } from './errors.js';

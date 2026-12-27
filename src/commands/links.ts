@@ -1,7 +1,7 @@
 import * as fs from 'node:fs';
 import chalk from 'chalk';
 import Table from 'cli-table3';
-import { CSV_DELIMITERS, type CsvDelimiterName } from '../csv.js';
+import { CSV_DELIMITERS, type CsvDelimiterName } from '../shared/csv.js';
 import { auditsLinkingTo, linksCsv, linksToTargets, listAuditLinks, listBrokenLinks, type AuditLinksDto, type BrokenLinksDto } from '../dashboard/links.js';
 import { getAuditsDatabase, closeAuditsDatabase } from '../storage/index.js';
 import { findSite, otherPorts } from '../storage/site.js';

@@ -25,7 +25,7 @@ import { getRuleById } from './registry.js';
 import { getCategoryById } from '../categories/index.js';
 import type { CategoryResult } from '../types.js';
 import type { RuleSummary } from '../dashboard/contract.js';
-import { isSummaryRow, measuredPages, pagesRun, ruleTallies } from '../rule-tally.js';
+import { isSummaryRow, measuredPages, pagesRun, ruleTallies } from '../scoring/rule-tally.js';
 
 /** pass 100, warn 50, fail 0, as `scoring.ts` counts them */
 const LOST_PER_PAGE = { fail: 100, warn: 50 } as const;

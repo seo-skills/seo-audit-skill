@@ -16,7 +16,7 @@ import { EXTERNAL_LINKS_DISABLED, type ExternalLinkCheck } from '../../site/exte
 import type { UrlInfo } from '../../net/url-service.js';
 import { UrlService } from '../../net/url-service.js';
 import type { AuditContext, InboundEdge, LinkInfo, SiteContext, SitePageInfo, UrlObservation } from '../../types.js';
-import { createTestContext } from '../test-context.js';
+import { createTestContext } from '../../testing/test-context.js';
 import { localFileRule } from './local-file.js';
 import { nofollowAppropriateRule } from './nofollow-appropriate.js';
 import { localhostRule } from './localhost.js';

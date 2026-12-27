@@ -1,0 +1,153 @@
+/**
+ * Which rules can judge a page while the crawl still runs, and which have to
+ * wait until it is over.
+ *
+ * Most rules read their own page and nothing else, so a page can be scored by
+ * them as soon as it is fetched. The rest read what only a finished crawl
+ * knows (`context.site`, the sitemaps, the external link answers) or ask the
+ * network through the run's request service. The second kind waits too: its
+ * requests would run beside the crawl's own and past its politeness, and ask
+ * for URLs the crawl is about to fetch itself.
+ *
+ * The line is drawn by what a rule reads, not by this list. During the crawl
+ * each rule gets a view of the page on which every field of
+ * {@link SITE_FIELDS} is a trap: a rule that touches one is stopped, nothing
+ * it returns is used, and it runs again on that page once the crawl is over.
+ * {@link SITE_RULES} only saves those first attempts. `site-rules.test.ts`
+ * fails when a rule belongs on the list and is not on it.
+ */
+import type { AuditContext } from '../types.js';
+
+/** What a page's context lacks until the crawl is over */
+export const SITE_FIELDS = [
+  'site',
+  'urls',
+  'externalLinks',
+  'imageCheck',
+  'sitemapContent',
+  'sitemapContentUrl',
+  'sitemapUrls',
+  'sitemapUrlSources',
+  'sitemapEntries',
+  'sitemapIsIndex',
+  'sitemapDocuments',
+  'sitemapSkippedCount',
+  'sitemapComplete',
+  'sitemapGaps',
+] as const satisfies ReadonlyArray<keyof AuditContext>;
+
+/** Rules known to read one of {@link SITE_FIELDS}: not tried during the crawl */
+export const SITE_RULES: ReadonlySet<string> = new Set<string>([
+  'content-duplicate-description',
+  'content-duplicate-exact',
+  'content-duplicate-h1',
+  'content-duplicate-near',
+  'content-thin-vs-site',
+  'content-title-pattern',
+  'core-title-unique',
+  'crawl-canonical-chain',
+  'crawl-canonical-form-drift',
+  'crawl-canonical-loop',
+  'crawl-canonical-redirect',
+  'crawl-canonical-to-disallowed',
+  'crawl-canonical-to-noindex',
+  'crawl-hreflang-disallowed-target',
+  'crawl-hreflang-incoming-conflict',
+  'crawl-hreflang-reciprocity',
+  'crawl-hreflang-target-canonicalized',
+  'crawl-hreflang-to-disallowed',
+  'crawl-hreflang-to-noindex',
+  'crawl-indexable-not-in-sitemap',
+  'crawl-isolated-url',
+  'crawl-noindex-in-sitemap',
+  'crawl-pagination-isolated',
+  'crawl-pdf-size',
+  'crawl-sitemap-cross-duplicates',
+  'crawl-sitemap-date-drift',
+  'crawl-sitemap-disallowed',
+  'crawl-sitemap-domain',
+  'crawl-sitemap-duplicate-urls',
+  'crawl-sitemap-hreflang',
+  'crawl-sitemap-lastmod',
+  'crawl-sitemap-non-200',
+  'crawl-sitemap-non-canonical',
+  'crawl-sitemap-orphan-urls',
+  'crawl-sitemap-size-limit',
+  'crawl-sitemap-url-limit',
+  'eeat-nap-consistency',
+  'geo-agents-md',
+  'geo-llms-txt',
+  'geo-markdown-page',
+  'geo-markdown-response',
+  'geo-well-known',
+  'i18n-hreflang-incoming-invalid',
+  'i18n-hreflang-to-broken',
+  'i18n-hreflang-to-redirect',
+  'images-broken',
+  'images-modern-format',
+  'images-responsive',
+  'images-size',
+  'links-avoidable-redirect',
+  'links-broken-internal',
+  'links-chrome-inbound',
+  'links-depth',
+  'links-external-redirect',
+  'links-external-valid',
+  'links-inbound-all-nofollow',
+  'links-inbound-anchor-text',
+  'links-inbound-low-quality',
+  'links-inbound-mixed-follow',
+  'links-orphan-pages',
+  'links-redirect-chains',
+  'links-weak-inbound',
+  'mobile-separate-urls',
+  'redirect-broken',
+  'redirect-type',
+  'schema-entity-conflict',
+  'schema-entity-dangling',
+  'schema-entity-split',
+  'schema-entity-type-drift',
+  'security-https-redirect',
+  'social-duplicate-og',
+  'social-og-image-reachable',
+  'technical-404-page',
+  'technical-amp-pairing',
+  'technical-sitemap-exists',
+  'technical-sitemap-valid',
+  'technical-www-redirect',
+]);
+
+/** Thrown to a rule that reads site data before there is any */
+export class SiteDataNotReady extends Error {
+  constructor(field: string) {
+    super(`context.${field} is not known until the crawl is over`);
+    this.name = 'SiteDataNotReady';
+  }
+}
+
+const TOUCHED = Symbol('touched');
+type Watched = AuditContext & { [TOUCHED]?: boolean };
+
+/**
+ * Views of one page for the rules that run during the crawl. Each call makes
+ * a view for one rule, so rules that run side by side are told apart.
+ */
+export function pageOnlyViews(context: AuditContext): () => { view: AuditContext; touchedSite: () => boolean } {
+  const base = Object.create(context) as Watched;
+  for (const field of SITE_FIELDS) {
+    Object.defineProperty(base, field, {
+      enumerable: true,
+      configurable: true,
+      get(this: Watched) {
+        // Noted before it throws: a rule that catches errors is still caught
+        this[TOUCHED] = true;
+        throw new SiteDataNotReady(field);
+      },
+    });
+  }
+  return () => {
+    const view = Object.create(base) as Watched;
+    Object.defineProperty(view, TOUCHED, { value: false, writable: true });
+    return { view, touchedSite: () => view[TOUCHED] === true };
+  };
+}

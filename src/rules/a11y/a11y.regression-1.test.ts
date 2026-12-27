@@ -10,7 +10,7 @@
 // SC 2.5.8 as Level AAA with a 44px minimum; 44px is 2.5.5 (AAA), and 2.5.8
 // (AA) asks for 24px.
 import { describe, it, expect } from 'vitest';
-import { createTestContext } from '../test-context.js';
+import { createTestContext } from '../../testing/test-context.js';
 import { touchTargetsRule } from './touch-targets.js';
 import { formLabelsRule } from './form-labels.js';
 import { landmarkRegionsRule } from './landmark-regions.js';

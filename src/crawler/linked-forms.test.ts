@@ -14,9 +14,9 @@ import type { AddressInfo } from 'node:net';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Auditor } from '../auditor.js';
+import { Auditor } from '../audit/auditor.js';
 import type { AuditResult, RuleResult } from '../types.js';
-import { allResults } from '../test-results.js';
+import { allResults } from '../testing/test-results.js';
 import '../rules/loader.js';
 
 /** One fixture route: a page with links, or a bare status with a Location */

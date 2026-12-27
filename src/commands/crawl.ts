@@ -2,7 +2,7 @@ import chalk from 'chalk';
 import { Crawler } from '../crawler/index.js';
 import type { CrawledPage, CrawlerOptions, CrawlReport } from '../crawler/crawler.js';
 import { assertRunnableConfig, configFileWarnings } from './run-config.js';
-import { classifyError, refuseCredentialedUrl } from '../errors.js';
+import { classifyError, refuseCredentialedUrl } from '../shared/errors.js';
 import { loadConfig } from '../config/index.js';
 import type { SeomatorConfig } from '../config/schema.js';
 import { policyForTarget, runWithNetPolicy } from '../net/policy.js';

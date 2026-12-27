@@ -8,8 +8,8 @@
  * `runSettingsOf` writes those down in the same form, and `auditorOptionsOf`
  * is the one way back.
  */
-import type { AuditorOptions } from '../auditor.js';
-import { resolveBrowserRender } from '../browser-render.js';
+import type { AuditorOptions } from '../audit/auditor.js';
+import { resolveBrowserRender } from '../audit/browser-render.js';
 import { getUserAgent } from '../crawler/user-agent.js';
 import { externalLinksOptions } from '../commands/run-config.js';
 import { crawlReach, type CrawlReachFlags } from './crawl-reach.js';

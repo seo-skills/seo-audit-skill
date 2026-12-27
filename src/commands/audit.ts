@@ -2,7 +2,7 @@ import chalk from 'chalk';
 import { randomBytes } from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
-import { Auditor, runProfileOf } from '../auditor.js';
+import { Auditor, runProfileOf } from '../audit/auditor.js';
 import {
   ProgressReporter,
   renderTerminalReport,
@@ -24,7 +24,7 @@ import { warnUnimplementedFlags } from './unimplemented-flags.js';
 import type { OutputConfig, SeomatorConfig } from '../config/schema.js';
 import type { AuditResult } from '../types.js';
 import { NO_BROWSER_MESSAGE } from '../render/time-limit.js';
-import { AuditAbortedError, classifyError, writeFailure } from '../errors.js';
+import { AuditAbortedError, classifyError, writeFailure } from '../shared/errors.js';
 import { setUserAgent } from '../crawler/user-agent.js';
 import { stripUserinfo } from '../crawler/url-filter.js';
 import { countedChecks } from '../crawler/crawler.js';
@@ -32,7 +32,7 @@ import { saveReport, createReport, saveAuditToDatabase, storeCrawl, getAuditsDbP
 import { resolvePersistence, SAVE_DEPRECATION_NOTICE } from './persistence.js';
 import { assertRunnableConfig, configFileWarnings } from './run-config.js';
 import { applyRuleOverrides } from '../rules/overrides.js';
-import { describeSkippedGates, evaluateGate } from '../gate.js';
+import { describeSkippedGates, evaluateGate } from '../scoring/gate.js';
 import { replayManifestPath } from '../net/replay.js';
 
 /**

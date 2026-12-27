@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AuditAbortedError } from '@core/errors.js';
+import { AuditAbortedError } from '@core/shared/errors.js';
 import { RenderCrashError, RenderTimeLimitError, renderProblem } from '@core/render/time-limit.js';
 import { boundedRender, loadWithin, type RenderProgress } from './bounded-render.js';
 

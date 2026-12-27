@@ -7,13 +7,13 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Auditor, type AuditorOptions } from '../auditor.js';
+import { Auditor, type AuditorOptions } from '../audit/auditor.js';
 import { LinkCache } from '../storage/link-cache.js';
 import { getDefaultConfig } from '../config/defaults.js';
 import { externalLinksOptions } from '../commands/run-config.js';
 import type { AuditResult, RuleResult } from '../types.js';
 import type { ExternalLinksExtras } from './external-links.js';
-import { allResults } from '../test-results.js';
+import { allResults } from '../testing/test-results.js';
 
 const ORIGIN = 'https://site.test';
 

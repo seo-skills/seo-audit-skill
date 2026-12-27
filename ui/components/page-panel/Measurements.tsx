@@ -3,7 +3,7 @@
 import { Status } from '../Status.js';
 import { metricValue } from '../compare/words.js';
 import { PAGE_FIELD_GROUPS, pageField } from '../../../src/storage/audits-db/page-explorer-model.js';
-import type { PageLimit } from '../../../src/page-limits.js';
+import type { PageLimit } from '../../../src/pages/page-limits.js';
 import type { PageNumber } from '../../../electron/shared/ipc-types.js';
 import { Block, Sentence, TableBox } from './parts.js';
 

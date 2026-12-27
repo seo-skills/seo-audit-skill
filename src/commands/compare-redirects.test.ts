@@ -6,7 +6,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import '../rules/loader.js';
-import { Auditor } from '../auditor.js';
+import { Auditor } from '../audit/auditor.js';
 import { compareChanges } from '../dashboard/comparison.js';
 import { AuditWriter } from '../storage/audit-writer.js';
 import { closeAuditsDatabase, getAuditsDatabase } from '../storage/index.js';

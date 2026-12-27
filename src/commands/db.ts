@@ -14,7 +14,7 @@ import {
 } from '../storage/index.js';
 import { missingHtml, readStoredPage } from '../diff/index.js';
 import { htmlStorePath } from '../storage/html-store.js';
-import { writeFailure } from '../errors.js';
+import { writeFailure } from '../shared/errors.js';
 import { emitCommandError } from './machine-error.js';
 
 export interface DbMigrateOptions {

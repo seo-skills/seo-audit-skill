@@ -12,7 +12,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 import { saveAuditToDatabase } from './save-audit.js';
 import { makeAuditResult, simpleSpec, tempDatabase } from './audits-db/test-fixtures.js';
 import { compareRunProfiles, hasMaterialDifference } from './audits-db/run-profile.js';
-import { SCORING_VERSION } from '../scoring.js';
+import { SCORING_VERSION } from '../scoring/scoring.js';
 import type { AuditRunOptions } from '../types.js';
 
 const URL = 'https://site.test/';

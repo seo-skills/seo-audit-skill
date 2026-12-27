@@ -29,8 +29,8 @@ import * as cheerio from 'cheerio';
 import type { CheerioAPI } from 'cheerio';
 import { gunzipSync } from 'node:zlib';
 import type { AuditContext } from '../types.js';
-import { gzipExact } from '../gzip-exact.js';
-import { indexSelections } from '../page-document.js';
+import { gzipExact } from '../shared/gzip-exact.js';
+import { indexSelections } from '../pages/page-document.js';
 
 /** One document kept compressed, with what was decoded from it while open */
 interface ParkedDocument {

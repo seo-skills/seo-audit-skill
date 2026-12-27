@@ -13,7 +13,7 @@ import {
 import { isNotMeasured } from '../rules/define-rule.js';
 import { rulePriority } from '../rules/priority.js';
 import { collectIgnoredFindings, isIgnoredByConfig } from '../rules/overrides.js';
-import { coversSeveralHosts, pageLabel } from '../page-label.js';
+import { coversSeveralHosts, pageLabel } from '../pages/page-label.js';
 import { coverageLine } from './coverage-line.js';
 import { brokenExternalSection } from './external-links-section.js';
 import type { LinkScoreSummary } from '../site/link-score.js';
@@ -21,7 +21,7 @@ import { customResults, customSearchRows } from './custom-section.js';
 import type { OverridePriority } from '../types.js';
 import { normalizeMessage } from './findings.js';
 import { NAMED_IMAGES, imageAdvice, imageNames } from './image-names.js';
-import { pagesOfResult } from '../rule-tally.js';
+import { pagesOfResult } from '../scoring/rule-tally.js';
 import type { RuleSummary } from '../dashboard/contract.js';
 import { getRuleById } from '../rules/registry.js';
 

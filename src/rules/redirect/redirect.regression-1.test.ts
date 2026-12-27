@@ -10,7 +10,7 @@
 // "Page is not a redirect". redirect-case-normalization compared the
 // requested URL with the canonical and asked for the redirect already there.
 import { describe, it, expect } from 'vitest';
-import { createTestContext } from '../test-context.js';
+import { createTestContext } from '../../testing/test-context.js';
 import { redirectLoopRule } from './loop.js';
 import { redirectTypeRule } from './type.js';
 import { caseNormalizationRule } from './case-normalization.js';

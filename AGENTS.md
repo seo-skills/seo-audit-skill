@@ -78,7 +78,7 @@ Follow this checklist for every new rule:
    (`src/rules/pattern-matcher.ts`), so **a new rule is live in every audit
    immediately**.
 2. **Never throw.** The Auditor catches rule exceptions and records them as
-   not measured with reason `rule-error` (`runRule()` in `src/auditor.ts`) — a
+   not measured with reason `rule-error` (`runRule()` in `src/audit/auditor.ts`) — a
    crashy rule silently loses its reading on every page. Guard every optional context field; if the data
    a rule needs wasn't collected, return `notMeasured()`, never `fail()`.
 3. **No state between pages.** Rules keep no module-level state. A cross-page

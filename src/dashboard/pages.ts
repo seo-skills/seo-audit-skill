@@ -12,12 +12,12 @@ import { PAGE_VIEWS, resolvePageQuery, type PageField, type PageQuery, type Page
 import { getPageByUrl, getPageFindings, getPageMetrics, METRICS, type MetricInfo, type PageFinding, type StoredPageRow } from '../storage/audits-db/pages.js';
 import { hasOlderInlinks } from '../storage/audits-db/page-aliases.js';
 import { hasRuleCounts, otherPasses, type DbAuditRule } from '../storage/audits-db/page-store.js';
-import { PAGE_METRICS } from '../page-metrics.js';
-import { REDIRECT_RULES } from '../redirect-pages.js';
-import { PAGE_LIMITS, isPastLimit, type PageLimit } from '../page-limits.js';
+import { PAGE_METRICS } from '../pages/page-metrics.js';
+import { REDIRECT_RULES } from '../pages/redirect-pages.js';
+import { PAGE_LIMITS, isPastLimit, type PageLimit } from '../pages/page-limits.js';
 import { judgeAgainstRobots } from '../crawler/robots.js';
 import { listPageVersions, missingHtml, spellings } from '../diff/stored.js';
-import { CSV_BOM, csvRecord, type CsvDelimiter, type CsvDelimiterName } from '../csv.js';
+import { CSV_BOM, csvRecord, type CsvDelimiter, type CsvDelimiterName } from '../shared/csv.js';
 import type { HtmlRemovalReason } from '../storage/html-store.js';
 import { buildRuleMetadata, endedWithoutPages, summaryOf } from './queries.js';
 import type { AuditSummaryDto, RuleMetadata } from './contract.js';

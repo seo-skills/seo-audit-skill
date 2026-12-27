@@ -1,6 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
-import { googleRobotsText } from '../../indexability.js';
+import { googleRobotsText } from '../../pages/indexability.js';
 
 const ID = 'core-unavailable-after';
 const DAY_MS = 24 * 60 * 60 * 1000;

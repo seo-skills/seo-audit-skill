@@ -7,7 +7,7 @@
  * its audit: a store that cannot be written stops taking pages, and says so
  * in {@link HtmlRecorder.problem}.
  */
-import type { PageHtml } from '../audit-recorder.js';
+import type { PageHtml } from '../audit/audit-recorder.js';
 import type { HtmlPolicy, HtmlStore, PreparedDocument } from './html-store.js';
 import { stripUserinfo } from '../crawler/url-filter.js';
 import { isBusy, withBusyRetry, type BusyRetryOptions } from './busy.js';

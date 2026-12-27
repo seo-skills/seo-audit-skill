@@ -2,7 +2,7 @@
  * Which scoring model scored a stored audit, and where a history of audits
  * moves from one model to the next.
  *
- * A new model (`SCORING_VERSION` in `src/scoring.ts`) moves scores and
+ * A new model (`SCORING_VERSION` in `src/scoring/scoring.ts`) moves scores and
  * verdicts without the site changing. `compare` already refuses to call such a
  * pair a regression (`run-profile.ts`), but a score history drawn as one line
  * reads every jump as the site's doing. These helpers let the CLI trend, the

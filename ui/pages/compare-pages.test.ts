@@ -7,7 +7,7 @@ import { createElement, type ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { ComparisonView } from './ComparePage.js';
-import { PageComparisonView } from '../components/page-panel/Changes.js';
+import { PageComparisonView, changeCount, changeSum } from '../components/page-panel/Changes.js';
 import { PageRow } from '../components/compare/ChangedPages.js';
 import { IssueChanges } from '../components/compare/IssueChanges.js';
 import { SiteFiles } from '../components/compare/SiteFiles.js';
@@ -95,6 +95,23 @@ describe('one page in full', () => {
     expect(html).toContain('Same in both: H1');
     expect(html).toContain('1,200 ms');
     expect(html).toContain('not measured');
+  });
+
+  // An audit of an older version has other facts, or none: the menu said "Changes 23" over "Nothing on the page itself changed"
+  it('opens with the number the list of sections has, and says where the changes are', () => {
+    const page = {
+      url: 'https://x.test/a', presence: 'both', kinds: [], before: null, after: null, contentEdited: false,
+      facts: [{ fact: 'h1', label: 'H1', before: 'h', after: 'h', state: 'same' }],
+      metrics: [{ metric: 'words', label: 'Words', unit: null, before: 1, after: 9, state: 'changed' }],
+      issues: [issue({ change: 'resolved', before: 'fail' }), issue({ ruleId: 'core-y', after: 'fail' }), issue({ ruleId: 'core-z', change: 'stayed', before: 'warn', after: 'warn' })],
+    } as unknown as PageComparison;
+    expect(changeCount(page)).toBe(3);
+    expect(changeSum(page)).toBe('3 changes: none in the page itself, 2 in its issues, 1 in its numbers.');
+    expect(changeSum({ ...page, facts: [] })).toBe('3 changes: the page itself not compared, 2 in its issues, 1 in its numbers.');
+    const html = draw(createElement(PageComparisonView, { page }));
+    expect(html).toContain('3 changes: none in the page itself');
+    expect(html).not.toContain('Nothing on the page itself changed');
+    expect(changeSum({ ...page, metrics: [], issues: [] })).toMatch(/^No change/);
   });
 
   it('shows a pass as a pass, and no page as no page', () => {

@@ -55,11 +55,13 @@
    holds a new height back until the next frame. Rows are measured in this one. */
 .src-scroll, .src-scroll * { transition-property: none; }
 
-.src-head { position: sticky; top: 0; z-index: 2; height: 37px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); border-bottom: 1px solid var(--color-border); background: var(--color-bg-elevated); }
+.src-head { position: sticky; top: 0; z-index: 2; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); border-bottom: 1px solid var(--color-border); background: var(--color-bg-elevated); }
 .src-head > div { padding: 8px 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .src-head > div + div { border-left: 1px solid var(--color-border); }
 .src-head b { font-weight: 600; }
 .src-head .figure { font-size: 12px; }
+.src-head[data-narrow] > div { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; padding-block: 5px; line-height: 21px; }
+.src-head[data-narrow] b { grid-column: 1 / -1; grid-row: 2; overflow: hidden; text-overflow: ellipsis; font-size: 13px; }
 .src-head-sign { display: inline-block; width: 18px; margin-right: 6px; border-radius: 2px; text-align: center; font-family: var(--font-mono); font-weight: 500; }
 .src-head-sign.is-before { background: var(--color-diff-removed); }
 .src-head-sign.is-after { background: var(--color-diff-added); }

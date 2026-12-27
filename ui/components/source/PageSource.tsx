@@ -73,6 +73,9 @@ const BESIDE = { text: 600, html: 760 };
 /** The width drawn for before it is measured */
 const ASSUMED = { panel: 680, expanded: 1200 };
 export const HEAD = 37;
+/** Under this width a side has no room for its date and "before" on one line */
+const NARROW = 480;
+const HEAD_NARROW = 54;
 const STRIP = 24;
 
 export function PageSource({ auditId, url, compareAuditId = null, view = 'text', onChange, expanded = false, settings: given, onSettings }: PageSourceProps) {
@@ -183,11 +186,12 @@ export function SourceViewer({
   const place = Math.max(40, Math.ceil(parts.letters * 6.6) + 6);
   const pane = Math.max(200, width - STRIP);
   const layout: Layout = !diff ? 'one' : pane >= BESIDE[as] ? 'beside' : 'under';
+  const head = pane < NARROW ? HEAD_NARROW : HEAD;
   const guess = useMemo(() => guesser(rows, as, layout, pane, place), [rows, as, layout, pane, place]);
   const virtual = useVirtualRows(items, {
     guess,
     layout: `${as} ${layout} ${pane} ${place} ${url}`,
-    head: diff ? HEAD : 0,
+    head: diff ? head : 0,
     onReader: (top, bottom) => {
       if (changes.length > 0) read({ change: changeInView(changes, top, bottom) });
     },
@@ -412,7 +416,7 @@ export function SourceViewer({
               onScroll={virtual.onScroll}
             >
               {diff && content?.kind === 'diff' && (
-                <div role="row" aria-rowindex={1} className="src-head" data-layout={layout}>
+                <div role="row" aria-rowindex={1} className="src-head" data-layout={layout} data-narrow={pane < NARROW || undefined} style={{ height: head }}>
                   <div role="columnheader">
                     <span aria-hidden="true" className="src-head-sign is-before">−</span>
                     <b title={formatDate(content.answer.before!.startedAt, dates)}>{shortDate(content.answer.before!.startedAt, dates)}</b> <span className="figure src-muted">before</span>

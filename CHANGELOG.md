@@ -1470,6 +1470,13 @@ and so did the page snapshot and the duplicate checks.
   summary, one entry per check", whose `contents` field says what it is. In a
   terminal: `seomator report <id> --format json --all-findings`.
 - **The desktop app's Edit menu has Substitutions and Speech again** on macOS.
+- **The number of changes in a page's panel agrees with what is under it.**
+  Compared with an audit of an older version, the menu said "Changes 23" and the
+  section opened with "Nothing on the page itself changed". It opens with the
+  same number now, and says how many of them are in the page itself, in its
+  issues and in its numbers.
+- **"before" and "after" over a page's source are no longer cut off** in a narrow
+  window: they stand over the dates there.
 - **The dashboard and the desktop app keep your place.** Back returned to the top
   of the screen with every filter, opened row and search gone. It now returns to
   what you were looking at, where it was in the window, the open rows and the

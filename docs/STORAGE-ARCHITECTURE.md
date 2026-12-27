@@ -83,7 +83,7 @@ A killed process cannot mark its own audit. Each running audit carries its write
 
 ## Audits database (`audits.db`)
 
-Every connection sets `PRAGMA journal_mode = WAL`, `PRAGMA synchronous = NORMAL`, `PRAGMA foreign_keys = ON` and `PRAGMA busy_timeout = 500` (`initializeAuditsSchema()` in `src/storage/audits-db/schema.ts`). Deleting an `audits` row deletes everything stored under it through `ON DELETE CASCADE`. The dashboard (`DELETE /api/audits/:id`) and the desktop app are the only callers that delete.
+Every connection sets `PRAGMA journal_mode = WAL`, `PRAGMA synchronous = NORMAL`, `PRAGMA foreign_keys = ON` and `PRAGMA busy_timeout = 500` (`initializeAuditsSchema()` in `src/storage/audits-db/schema.ts`). Deleting an `audits` row deletes everything stored under it through `ON DELETE CASCADE`. The dashboard (`DELETE /api/audits/:id`), the desktop app and [`db prune`](#seomator-db-prune) are the only callers that delete, each when a person asks.
 
 ### Table `audits`
 
@@ -710,6 +710,19 @@ Page HTML:
 Link Cache:
   Size: 16.0 KB
 ```
+
+### `seomator db prune`
+
+Deletes stored audits, with everything stored under them and their [page HTML](#page-html-htmldb). Nothing runs it for you. It needs at least one of the first two options, prints every audit it would delete, and asks before it does.
+
+| Option | Default | Effect |
+|---|---|---|
+| `--older-than <age>` | | Only audits that ended longer ago than this: a number with `h`, `d` or `w`, such as `90d`. |
+| `--keep-latest <n>` | | For each `domain`, keep the newest `n` completed audits, crawls and single pages counted together. Interrupted audits are held to the same number among themselves. |
+| `--dry-run` | `false` | Print the list and delete nothing. |
+| `-y`, `--yes` | `false` | Do not ask. Needed when stdin or stderr is not a terminal: without it nothing is deleted and the exit code is 2. |
+
+With both, an audit goes only when it is old and not among the newest `n`. An audit that is running, or an interrupted one that `--resume` can continue, is never deleted; the command names those it kept. `audits.db` does not shrink: SQLite gives the space to the next audits. `html.db` does.
 
 ### `seomator db html <audit> [url]`
 

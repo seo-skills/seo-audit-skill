@@ -182,11 +182,6 @@ in their text.
 ## Command line and configuration
 
 - **P3: `project.domains` is read by no command**; `config validate` says so.
-- **P2: `seomator db prune --older-than <duration>`**, with `--dry-run` and
-  `--keep-latest <n>` per domain. Audits are stored by default and `audits.db`
-  has no retention control (page HTML has one: `[storage]`).
-  `AuditsDatabase.deleteAudit()` exists, and `ON DELETE CASCADE` covers the child
-  tables.
 - **P2: Secrets in output.** A report can carry a token or key that appears in a
   page's HTML, a URL or a header. Redact known secret shapes before any format is
   written.

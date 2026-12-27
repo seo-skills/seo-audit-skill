@@ -530,6 +530,10 @@ All are advisory: reported in every format, never scored.
 - **The console, HTML and Markdown reports say why checks were not measured**,
   counted by reason with what to do about each. Markdown now names those checks;
   it only counted them.
+- **`seomator db prune --older-than <age> --keep-latest <n>`** deletes stored audits
+  and their page HTML, by age, by number for each domain, or both. It lists them
+  and asks first (`--dry-run` only lists, `--yes` does not ask), and never deletes an
+  audit that is running or can be resumed. Nothing runs it for you.
 
 #### For contributors
 

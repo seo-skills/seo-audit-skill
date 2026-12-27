@@ -37,6 +37,7 @@ import {
   runSelfDoctor,
   runExplain,
 } from './commands/index.js';
+import { parseAge, runDbPrune } from './commands/db-prune.js';
 import { runSelfUpdate } from './commands/self-update.js';
 import { runSkillInstall, runSkillUpdate } from './commands/skill.js';
 import { installUpdateCheck, runRefreshCommand } from './update/check.js';
@@ -471,6 +472,15 @@ dbCommand
   .option('-o, --output <path>', 'Write the HTML to a file')
   .option('-j, --json', 'Output as JSON', false)
   .action(runDbHtml);
+
+dbCommand
+  .command('prune')
+  .description('Delete stored audits, with their page HTML, after showing them')
+  .option('--older-than <age>', 'Only audits that ended longer ago than this, such as 90d, 12w or 48h', parseAge)
+  .option('--keep-latest <n>', 'Keep the newest n completed audits of each domain', (v) => parseIntValue(v, 'keep-latest', 1, 100000))
+  .option('--dry-run', 'Show what would be deleted, and delete nothing', false)
+  .option('-y, --yes', 'Delete without asking', false)
+  .action(runDbPrune);
 
 dbCommand
   .command('restore')

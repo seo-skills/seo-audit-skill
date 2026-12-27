@@ -561,8 +561,14 @@ seomator db migrate --dry-run    # Preview migration
 seomator db stats -v             # Database statistics, and the disk space page HTML takes
 seomator db html <audit>         # List the pages whose HTML an audit has
 seomator db html <audit> <url>   # Print one page's stored HTML (-o writes a file)
+seomator db prune --older-than 90d --keep-latest 5 --dry-run   # What a clean-up would delete
 seomator db restore              # Rollback migration
 ```
+
+Audits are kept until you delete them. `db prune` deletes those older than
+`--older-than` (`90d`, `12w`, `48h`), except the newest `--keep-latest` of each
+domain; give one or both. It lists the audits first and asks, or needs `--yes` where
+it cannot ask. It never deletes an audit that is running or can be resumed.
 
 ### `seomator self doctor`
 

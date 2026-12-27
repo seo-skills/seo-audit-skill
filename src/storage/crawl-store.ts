@@ -33,6 +33,10 @@ export interface StoredCrawl {
     totalPages: number;
     duration: number;
     errorCount: number;
+    /** Of `errorCount`, pages still rate-limited after their retries. Absent before 9.0 */
+    rateLimited?: number;
+    /** Pages found and left: the time limit, the memory limit, or a host given up. Absent before 9.0 */
+    notFetched?: number;
   };
 }
 

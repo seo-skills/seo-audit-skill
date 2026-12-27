@@ -10,6 +10,7 @@ import { policyForTarget, runWithNetPolicy } from '../net/policy.js';
 import { pinEntryRedirects } from '../net/fetch.js';
 import { explainCertificateError } from '../net/certificate-error.js';
 import { readCertificate } from '../net/tls.js';
+import { formatDuration } from './audit.js';
 import { setUserAgent } from '../crawler/user-agent.js';
 import { openCrawlWriter, createCrawl, type StoredPage } from '../storage/index.js';
 import { releasePage } from '../crawler/park.js';
@@ -24,6 +25,8 @@ export interface CrawlOptions {
   resume: boolean;
   output?: string;
   verbose: boolean;
+  /** Do not honour robots.txt Crawl-delay; otherwise `crawler.respect_crawl_delay` */
+  ignoreCrawlDelay?: boolean;
 }
 
 /**
@@ -61,10 +64,10 @@ export async function crawlSite(
   url: string,
   config: SeomatorConfig,
   maxPages: number,
-  onProgress?: CrawlerOptions['onProgress']
+  told: Pick<CrawlerOptions, 'onProgress' | 'onCrawlDelay'> = {}
 ): Promise<{ pages: CrawledPage[]; report: CrawlReport }> {
   const policy = await pinEntryRedirects(url, await policyForTarget(url, 'auto'), { timeoutMs: config.crawler.timeout_ms });
-  const crawler = new Crawler({ ...crawlerOptionsFor(config, maxPages), ...(onProgress && { onProgress }) });
+  const crawler = new Crawler({ ...crawlerOptionsFor(config, maxPages), ...told });
   const pages = await runWithNetPolicy(policy, async () => {
     try {
       return await crawler.crawl(url, maxPages, config.crawler.concurrency);
@@ -91,7 +94,7 @@ export function crawlWarnings(report: CrawlReport, fetched: number): string[] {
     warnings.push(`Gave up on ${report.abandonedHosts.join(', ')} after repeated failures; ${pages(left)} still queued were not fetched.`);
   }
   if (report.rateLimitedPages.length > 0) {
-    warnings.push(`${pages(report.rateLimitedPages.length)} stayed rate-limited after their retries.`);
+    warnings.push(`${pages(report.rateLimitedPages.length)} stayed rate-limited after ${report.rateLimitedPages.length === 1 ? 'its' : 'their'} retries.`);
   }
   if (report.offHost) {
     const linked = report.offHost === 1 ? '1 linked URL redirects' : `${report.offHost} linked URLs redirect`;
@@ -129,6 +132,7 @@ export async function runCrawl(url: string, options: CrawlOptions): Promise<void
     process.exit(2);
   }
 
+  if (options.ignoreCrawlDelay) config.crawler.respect_crawl_delay = false;
   setUserAgent(config.crawler.user_agent);
 
   const maxPages = options.maxPages ?? config.crawler.max_pages;
@@ -154,8 +158,18 @@ export async function runCrawl(url: string, options: CrawlOptions): Promise<void
     }
   };
 
+  // Without it a crawl spaced out by the site's robots.txt looks like one that hangs
+  const onCrawlDelay: CrawlerOptions['onCrawlDelay'] = (notice) => {
+    console.error(
+      chalk.yellow(
+        `${notice.host} asks for ${notice.delayMs / 1000} s between requests${notice.capped ? ` (capped from ${Math.round(notice.requestedMs / 1000)} s)` : ''}. ` +
+          `This crawl may take up to ${formatDuration(notice.projectedMs)}. Pass --ignore-crawl-delay to skip the delay.`
+      )
+    );
+  };
+
   try {
-    const { pages: crawledPages, report } = await crawlSite(url, config, maxPages, onProgress);
+    const { pages: crawledPages, report } = await crawlSite(url, config, maxPages, { onProgress, onCrawlDelay });
 
     if (options.verbose) {
       process.stderr.write('\n');
@@ -192,6 +206,8 @@ export async function runCrawl(url: string, options: CrawlOptions): Promise<void
         totalPages: stored,
         duration: Date.now() - startTime,
         errorCount,
+        rateLimited: report.rateLimitedPages.length,
+        notFetched: report.notFetched.length,
       };
     } catch (error) {
       writer.abort();

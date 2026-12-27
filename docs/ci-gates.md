@@ -344,7 +344,9 @@ Exit 1: measured 4 of 5 pages; min-coverage 90; score 89 passed fail-under 70
 
 - The percentage is rounded down: 4 of 5 is 80.
 - A single-page audit has no coverage, so `min_coverage` and `--min-coverage`
-  do nothing there. `analyze` does not read `min_coverage`.
+  do nothing there; the flag says so.
+- `analyze` reads both too, from the counts `crawl` stored. A crawl stored before
+  9.0 says how many pages failed, and not how many it never fetched.
 - `0`, the default, turns the gate off.
 - JSON says the same in `coverage` and `completionState`:
 

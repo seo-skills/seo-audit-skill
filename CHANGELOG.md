@@ -520,6 +520,14 @@ All are advisory: reported in every format, never scored.
   says so, or says to run again with `render: true` when the server already
   allows it. The stored message is unchanged.
 
+#### Stored audits and the command line
+
+- **`analyze --min-coverage <pct>`**, and `[ci] min_coverage` for `analyze`: exit 1
+  when the crawl measured too few of its pages. `crawl` stores how many pages
+  stayed rate-limited and how many it never fetched, and `analyze` counts them.
+- **`crawl --ignore-crawl-delay`**, as on `audit`. A crawl that a site's
+  `Crawl-delay` slows down now says how long it may take.
+
 #### For contributors
 
 - `npm run check:docs` also checks that relative links and their headings exist, and

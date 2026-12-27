@@ -59,7 +59,7 @@ source overrides an earlier one.
 |---|---|
 | `seomator audit` | `[project] name`, `[crawler]`, `[rules]` (with `[rules.override]`), `[rule_options]`, `[external_links]`, `[custom]`, `[ci]`, `[output]`, `[storage]`. A single-page audit uses `user_agent`, `timeout_ms`, `render_timeout_ms`, `max_retry_after_ms` and `per_host_concurrency` from `[crawler]`; the other `[crawler]` keys apply with `--crawl`. `-m`, `--concurrency` and `--timeout` override `max_pages`, `concurrency` and `timeout_ms` only when typed: see [Flags and [crawler]](#flags-and-crawler). |
 | `seomator crawl` | `[project] name`, and from `[crawler]`: `max_pages`, `concurrency`, `timeout_ms`, `delay_ms`, `per_host_delay_ms`, `per_host_concurrency`, `respect_crawl_delay`, `max_retry_after_ms`, `max_duration_s`, `respect_robots`, `user_agent`, `include`, `exclude`, `drop_query_prefixes` and `allow_query_params`. `-m` replaces `max_pages` only when you pass it. |
-| `seomator analyze` | `[rules]` (with `[rules.override]`), `[rule_options]`, `[external_links]`, `[custom]`, `[ci] fail_under` and `[output] save` and `include_passed`, from `--config <path>` or the `seomator.toml` the search finds. It takes the project name from the stored crawl and ignores `[output] format` and `path` (use `--json`). It fetches no pages, so `[crawler]` has no effect; external links are still checked. |
+| `seomator analyze` | `[rules]` (with `[rules.override]`), `[rule_options]`, `[external_links]`, `[custom]`, `[ci]` and `[output] save` and `include_passed`, from `--config <path>` or the `seomator.toml` the search finds. It takes the project name from the stored crawl and ignores `[output] format` and `path` (use `--json`). It fetches no pages, so `[crawler]` has no effect; external links are still checked. |
 | `seomator mcp` | At the start of every run, from `--config <path>` or the `seomator.toml` the search finds from the server's working directory: `[rules]` (with `[rules.override]`, whose `priority` is applied to stored audits; `fail_ci` does nothing, as MCP has no exit code), `[rule_options]`, `[external_links]`, `[custom]`, `[output] save`, `[storage]`, and from `[crawler]` every implemented key except `max_pages`, `concurrency` and `max_duration_s`. Those three come from the `audit_url` arguments instead: `maxPages` (default 10), a fixed concurrency of 3, and `maxDurationS` (default 3600). It does not read `[ci]` or `[output] format` and `path`. |
 | `seomator config` | All sources. |
 | `seomator serve` and the desktop app | Only `[storage]`, at the start of every run, from the global settings and the config of the directory they run in. Their audits otherwise take settings from the run form (10 pages and concurrency 3 by default) and run every rule. |
@@ -357,7 +357,7 @@ Read by `audit` and `analyze`.
 | Key | Type | Default | Valid values | Effect |
 |---|---|---|---|---|
 | `fail_under` | number | `70` | `0` to `100` | Exit 1 when the overall score is below this. `--fail-under` wins over it. `0` never fails on score. |
-| `min_coverage` | number | `0` | `0` to `100` | With `audit --crawl`: exit 1 when fewer than this percentage of the attempted pages were measured. Pages that were rate-limited, failed or not fetched count against it. `--min-coverage` wins over it. `0` never fails on coverage. |
+| `min_coverage` | number | `0` | `0` to `100` | With `audit --crawl`, and for `analyze`: exit 1 when fewer than this percentage of the attempted pages were measured. Pages that were rate-limited, failed or not fetched count against it. `--min-coverage` wins over it. `0` never fails on coverage. |
 | `unmeasured` | string | `"fail"` | `fail`, `ignore` | What a `fail_ci` rule that took no reading does to the exit code. `fail` exits 1. `ignore` passes it and lists it on stderr and in `gate.skipped`. A `fail_ci` custom search that could not run fails either way. See [CI gates](./ci-gates.md#gate-on-rules-that-must-never-fail). |
 
 ### [output]
@@ -868,10 +868,10 @@ Local settings:
 | `--concurrency <n>` | `audit` | `crawler.concurrency` | Applied only when typed. Range 1 to 20. |
 | `--timeout <ms>` | `audit` | `crawler.timeout_ms` | Applied only when typed. Range 1000 to 120000. |
 | `--fail-under <n>` | `audit`, `analyze` | `ci.fail_under` | Range 0 to 100. |
-| `--min-coverage <pct>` | `audit` | `ci.min_coverage` | Range 0 to 100. Crawls only. |
+| `--min-coverage <pct>` | `audit`, `analyze` | `ci.min_coverage` | Range 0 to 100. Crawls only. |
 | `--max-duration <s>` | `audit` | `crawler.max_duration_s` | Range 1 to 86400. Crawls only. |
 | `--resume` | `audit` | None | With `--crawl`: continue the last interrupted crawl of this URL. The config and flags it started with apply; see [Interrupted crawls](./STORAGE-ARCHITECTURE.md#interrupted-crawls-and---resume). |
-| `--ignore-crawl-delay` | `audit` | `crawler.respect_crawl_delay` | Sets it to `false` for this run. |
+| `--ignore-crawl-delay` | `audit`, `crawl` | `crawler.respect_crawl_delay` | Sets it to `false` for this run. |
 | `--no-check-sitemap-urls` | `audit`, `serve --audit` | `crawler.check_sitemap_urls` | Sets it to `false` for this run. Crawls only; a single-page audit prints a note that it has no effect. |
 | `--no-crawl-sitemap-urls` | `audit`, `serve --audit` | `crawler.crawl_sitemap_urls` | Sets it to `false` for this run. Crawls only. |
 | `--include-subdomains` | `audit`, `serve --audit` | `crawler.include_subdomains` | Sets it to `true` for this run. Crawls only. |

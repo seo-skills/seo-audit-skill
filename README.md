@@ -303,6 +303,7 @@ Crawl website without running analysis. Saves data for later analysis with `seom
 
 ```bash
 seomator crawl https://example.com -m 20
+seomator crawl https://example.com --ignore-crawl-delay   # Skip the site's robots.txt Crawl-delay
 ```
 
 ### `seomator analyze [crawl-id]`
@@ -313,6 +314,7 @@ Run rules on stored crawl data.
 seomator analyze                           # Analyze latest crawl
 seomator analyze --latest                  # Stored in your history by default
 seomator analyze 2026-01-23-abc123         # Specific crawl
+seomator analyze --min-coverage 90         # Exit 1 when the crawl measured under 90% of its pages
 ```
 
 ### `seomator report [query]`

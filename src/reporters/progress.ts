@@ -207,6 +207,20 @@ export class ProgressReporter {
   }
 
   /**
+   * Start the bar of `analyze`: the pages are in a stored crawl, so none is
+   * fetched and their number is known.
+   */
+  startAnalysisProgress(pages: number): void {
+    if (!this.shouldShowProgress()) return;
+    this.log('');
+    this.log(chalk.bold(`Analyzing ${pages} stored ${pages === 1 ? 'page' : 'pages'}...`));
+    this.log('');
+    if (this.isJsonMode) return;
+    this.progressBar = this.makeBar('Auditing ');
+    this.progressBar.start(Math.max(pages, 1), 0, { url: 'Starting...' });
+  }
+
+  /**
    * Start crawl progress bar
    */
   startCrawlProgress(totalPages: number): void {

@@ -246,6 +246,7 @@ program
   .addOption(new Option('-r, --refresh').hideHelp().default(false))
   .addOption(new Option('--resume').hideHelp().default(false))
   .option('--output <path>', 'Output directory')
+  .option('--ignore-crawl-delay', "Do not honour the site's robots.txt Crawl-delay", false)
   .option('-v, --verbose', 'Show progress', false)
   .action(runCrawl);
 
@@ -264,6 +265,7 @@ program
   .option('--staging', 'Analyze a staging crawl: waive the noindex cap', false)
   .option('--config <path>', 'Config file path')
   .option('--fail-under <n>', 'Exit 1 when the score is below n (default 70, or [ci] fail_under)', (v) => parseIntValue(v, 'fail-under', 0, 100))
+  .option('--min-coverage <pct>', 'Exit 1 when the crawl measured fewer than pct% of the pages it attempted (default: [ci] min_coverage)', (v) => parseIntValue(v, 'min-coverage', 0, 100))
   .action((crawlId: string | undefined, options: AnalyzeOptions, command: Command) =>
     runAnalyze(crawlId, {
       ...options,

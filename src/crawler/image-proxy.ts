@@ -54,6 +54,17 @@ export function originalImage(address: string): string {
   return found;
 }
 
+/** One key for every address of the same source file: a service's widths of it, and the file itself */
+export function sourceFile(address: string): string {
+  try {
+    const url = new URL(originalImage(address), address);
+    url.hash = '';
+    return url.href;
+  } catch {
+    return address;
+  }
+}
+
 /** The name of the file an address serves, decoded and without its query */
 export function imageFileName(address: string): string {
   const url = parse(originalImage(address));

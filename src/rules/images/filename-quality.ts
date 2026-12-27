@@ -1,5 +1,5 @@
 import type { AuditContext } from '../../types.js';
-import { imageFileName } from '../../crawler/image-proxy.js';
+import { imageFileName, sourceFile } from '../../crawler/image-proxy.js';
 import { listed } from './markup.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 
@@ -77,7 +77,8 @@ function hasDescriptiveFilename(
  *
  * A short name is not a vague one: `de.svg` is a flag and `x.svg` a logo. The
  * name judged is that of the file: an image service (`/_next/image?url=…`)
- * is asked for one by its address.
+ * is asked for one by its address. A file counts once, however many places or
+ * widths of a service the page shows it in.
  */
 export const filenameQualityRule = defineRule({
   id: 'images-filename-quality',
@@ -100,25 +101,33 @@ export const filenameQualityRule = defineRule({
       issue: string;
     }> = [];
 
+    /** Each source file, to the first address the page has for it */
+    const files = new Map<string, string>();
+    const poorFiles = new Set<string>();
     for (const img of images) {
+      const file = sourceFile(img.src);
+      const src = files.get(file) ?? img.src;
+      files.set(file, src);
       const filename = imageFileName(img.src);
       const { isGood, issue } = hasDescriptiveFilename(filename);
 
       if (!isGood && issue) {
-        poorFilenames.push({ src: img.src, filename, issue });
+        poorFiles.add(file);
+        poorFilenames.push({ src, filename, issue });
       }
     }
 
     if (poorFilenames.length > 0) {
-      const percentage = ((poorFilenames.length / images.length) * 100).toFixed(
+      const percentage = ((poorFiles.size / files.size) * 100).toFixed(
         1
       );
       return warn(
         'images-filename-quality',
-        `Found ${poorFilenames.length} image(s) with non-descriptive filenames (${percentage}%)`,
+        `Found ${poorFiles.size} image file(s) with non-descriptive filenames (${percentage}%)`,
         {
-          poorFilenameCount: poorFilenames.length,
+          poorFilenameCount: poorFiles.size,
           totalImages: images.length,
+          totalFiles: files.size,
           images: listed(poorFilenames),
           suggestion:
             'Use descriptive filenames like "red-running-shoes.jpg" instead of "IMG_001.jpg"',

@@ -149,6 +149,14 @@ describe('images-filename-quality', () => {
     expect(await judge('images-filename-quality', page(`<img src="${src}" alt="A">`))).toMatchObject({ status: 'warn', details: { images: [{ filename }] } });
   });
 
+  it('counts a source file once, at every width a service gives it and beside the file itself', async () => {
+    const at = (width: number) => next('/uploads/IMG_1.jpg').replace('w=640', `w=${width}`);
+    const tags = [at(640), at(750), at(640), '/uploads/IMG_1.jpg', next('/uploads/IMG_2.jpg'), '/shoe.jpg', next('https://other.test/uploads/IMG_1.jpg')].map((src) => `<img src="${src}" alt="A">`).join('');
+    const result = await judge('images-filename-quality', page(tags));
+    expect(result).toMatchObject({ status: 'warn', message: 'Found 3 image file(s) with non-descriptive filenames (75.0%)', details: { poorFilenameCount: 3, totalImages: 7, totalFiles: 4 } });
+    expect((result.details!['images'] as Array<{ filename: string; count?: number }>).map(({ filename, count }) => [filename, count])).toEqual([['IMG_1.jpg', 4], ['IMG_2.jpg', undefined], ['IMG_1.jpg', undefined]]);
+  });
+
   it.each([
     next('https://cms.ikas.com/wp-content/uploads/2024/12/arrow-corner-black.svg'),
     '/images/659415b46df8ea43c38777c4_Linkedin.svg',

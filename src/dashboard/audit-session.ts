@@ -199,6 +199,14 @@ export interface RunState {
    */
   checks?: StatusCheckProgress;
   /**
+   * A host that answered "slow down", and when the crawl asks it again. Absent
+   * when no host did; past `until` the wait is over, whether or not a page has
+   * come since.
+   */
+  waiting?: { host: string; reason: 'rate-limited'; status: number; until: string };
+  /** The pause between requests that robots.txt asks for, when the crawl honours one, and what it comes to */
+  crawlDelay?: { host: string; delayMs: number; projectedMs: number; /** The status checks counted in it, in words */ checks: string };
+  /**
    * Set once the finished audit has been stored. On a cancelled or failed
    * crawl it is the interrupted audit holding the pages scored until then.
    */
@@ -759,6 +767,14 @@ export class AuditSession {
     this.setState({ ...this.state, ...change });
   }
 
+  /** Other pages go on coming while one host waits, so a page alone does not end the wait */
+  private waitIsOver(): Partial<RunState> {
+    const { waiting } = this.state;
+    if (!waiting || Date.parse(waiting.until) > this.now().getTime()) return {};
+    // Nor does it leave its words behind
+    return { waiting: undefined, ...(this.state.activity?.startsWith('Waiting on ') && { activity: null }) };
+  }
+
   /** Fold one category result into the bounded per-category view */
   private recordCategory(categoryId: string, categoryName: string, result: CategoryResult): void {
     const categories = [...this.state.categories];
@@ -826,6 +842,7 @@ export class AuditSession {
       ...(journal && { answers: journal, startedAt: journal.startedAt }),
       onCrawlProgress: (progress) => {
         this.patch({
+          ...this.waitIsOver(),
           phase: progress.done ? 'auditing' : 'crawling',
           crawl: {
             crawled: progress.crawled,
@@ -857,17 +874,25 @@ export class AuditSession {
       },
       // The phases where the bar stands still say what they are doing
       onExternalLinks: (count) => {
-        this.patch({ activity: `Checking ${count} external link${count === 1 ? '' : 's'}` });
+        this.patch({ ...this.waitIsOver(), activity: `Checking ${count} external link${count === 1 ? '' : 's'}` });
       },
       onWaiting: (waiting) => {
-        this.patch({ activity: `Waiting on ${waiting.host}, ${Math.ceil(waiting.waitMs / 1000)} s (it asked to slow down)` });
+        this.patch({
+          activity: `Waiting on ${waiting.host}, ${Math.ceil(waiting.waitMs / 1000)} s (it asked to slow down)`,
+          waiting: {
+            host: waiting.host,
+            reason: waiting.reason,
+            status: waiting.status,
+            until: new Date(this.now().getTime() + waiting.waitMs).toISOString(),
+          },
+        });
       },
       onStatusChecks: (checks) => {
         const what = checks.kind === 'sitemap-urls' ? 'sitemap URLs' : 'link forms';
         this.patch(
           checks.done
-            ? { activity: null, checks: undefined }
-            : { activity: `Checking ${what}: ${checks.checked} of ${checks.total}`, checks }
+            ? { ...this.waitIsOver(), activity: null, checks: undefined }
+            : { ...this.waitIsOver(), activity: `Checking ${what}: ${checks.checked} of ${checks.total}`, checks }
         );
       },
       onCrawlDelay: (notice) => {
@@ -876,10 +901,12 @@ export class AuditSession {
             `${notice.host} asks for ${notice.delayMs / 1000} s between requests; this crawl may take up to ${Math.ceil(notice.projectedMs / 60000)} min` +
             (countedChecks(notice) ? `, with up to ${countedChecks(notice)}` : '') +
             '. Link, image and rule requests wait too, and come on top',
+          crawlDelay: { host: notice.host, delayMs: notice.delayMs, projectedMs: notice.projectedMs, checks: countedChecks(notice) },
         });
       },
       onPageComplete: (pageUrl, pageNumber, totalPages) => {
         this.patch({
+          ...this.waitIsOver(),
           activity: null,
           phase: 'auditing',
           pages: { completed: pageNumber, total: totalPages, currentUrl: stripUserinfo(pageUrl) },

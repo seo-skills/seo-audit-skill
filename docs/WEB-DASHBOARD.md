@@ -807,6 +807,9 @@ Failures: `400 invalid-option` with `details: { option, allowed, received }`;
 | `firstPageAt`, `lastPageAt` | ISO string or null | When the first and the latest page finished scoring |
 | `categories` | `[{ categoryId, categoryName, score, passCount, warnCount, failCount, notMeasuredCount, pages }]` | One row per category, however many pages it was scored on |
 | `recentRules` | `[{ ruleId, ruleName, status, message }]` | The last 50 rule results |
+| `activity` | string or null | What a phase without a moving count is doing, in words |
+| `waiting` | `{ host, reason, status, until }`, or absent | A host that answered `status` (such as 429) is asked again at `until`, an ISO time. `reason` is `rate-limited`. |
+| `crawlDelay` | `{ host, delayMs, projectedMs, checks }`, or absent | The pause between requests that robots.txt asks for, and how long the crawl may take with it. `checks` names the status checks counted in it. |
 | `overallScore` | number or null | The score of a finished run, stored or not |
 | `auditId` | string or null | Set once the result is stored. A crawl that was cancelled or failed after its first scored page has the id of its interrupted audit. |
 | `resumable` | `true`, or absent | On a crawl that was cancelled or failed: `POST /api/audits/<auditId>/resume` continues it |

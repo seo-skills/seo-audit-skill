@@ -16,9 +16,10 @@ import type { RunState } from '../../electron/shared/ipc-types.js';
 import { pageLabel } from '../../src/pages/page-label.js';
 import { runTiming, formatDuration } from '../lib/eta.js';
 import { Agent } from './Logo.js';
-import { StatusShape } from './Status.js';
 import { CATEGORY_NAMES } from '../lib/fixes.js';
 import { runProgress } from '../lib/run-progress.js';
+import { crawlDelay, rateLimit } from '../lib/run-waits.js';
+import { StatusShape } from './Status.js';
 
 interface ProgressStreamProps {
   run: RunState;
@@ -73,13 +74,19 @@ export function ProgressStream({ run, onStop }: ProgressStreamProps) {
     now,
   });
 
-  const sentence = run.activity
-    ? `${run.activity}.`.replace(/\.\.$/, '.')
-    : currentUrl
-      ? `${multiPage && !crawling ? 'Scoring' : 'Reading'} ${pageLabel(currentUrl, severalHosts, { query: true })}.`
-      : multiPage && !crawling
-        ? 'Scoring the pages.'
-        : 'Starting the run.';
+  const limited = rateLimit(run, now);
+  const delay = crawlDelay(run);
+  // Under a Crawl-delay the block below says what the activity says, and the sentence is free for the page
+  const activity = delay && !run.checks ? null : run.activity;
+  const sentence = limited
+    ? limited.sentence
+    : activity
+      ? `${activity}.`.replace(/\.\.$/, '.')
+      : currentUrl
+        ? `${multiPage && !crawling ? 'Scoring' : delay ? 'Waiting to read' : 'Reading'} ${pageLabel(currentUrl, severalHosts, { query: true })}.`
+        : multiPage && !crawling
+          ? 'Scoring the pages.'
+          : 'Starting the run.';
 
   return (
     <div className="grid lg:grid-cols-[8fr_4fr] min-h-[440px]">
@@ -92,6 +99,7 @@ export function ProgressStream({ run, onStop }: ProgressStreamProps) {
         */}
         <p className="sr-only" aria-live="polite">
           {crawling ? 'Crawling' : 'Auditing'}, {progress}
+          {limited && `. ${limited.announced}`}
         </p>
 
         <div className="flex items-center gap-2.5 mb-6">
@@ -121,6 +129,15 @@ export function ProgressStream({ run, onStop }: ProgressStreamProps) {
         </p>
         {currentUrl && (
           <p className="mt-1 figure text-xs text-[var(--color-text-secondary)] truncate">{currentUrl}</p>
+        )}
+
+        {delay && (
+          <div className="mt-8 pt-4 border-t border-[var(--color-border)] max-w-[72ch] text-[13px]">
+            <div className="font-medium">{delay.pace}</div>
+            <p className="mt-1 text-[var(--color-text-secondary)] [overflow-wrap:anywhere]">
+              {delay.cost} For a site of your own you can stop, turn on “Ignore the site's crawl-delay” in the form and start again.
+            </p>
+          </div>
         )}
 
         {run.recentRules.length > 0 && (

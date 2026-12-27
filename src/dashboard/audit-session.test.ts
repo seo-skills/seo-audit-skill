@@ -307,6 +307,30 @@ describe('AuditSession', () => {
     await run;
   });
 
+  it('says which host it waits for and until when, and no longer once a page came after that', () => {
+    const fake = makeFakeAuditor();
+    let now = new Date('2026-01-01T00:00:00Z');
+    const session = new AuditSession({ source: 'dashboard', createAuditor: fake.createAuditor, now: () => now });
+    void session.start({ url: URL_UNDER_TEST, crawl: true, maxPages: 20, save: false }).catch(() => {});
+    const progress = { crawled: 1, total: 2, discovered: 2, maxPages: 20, currentUrl: URL_UNDER_TEST, done: false };
+
+    fake.callbacks().onCrawlDelay?.({ host: 'x.test', delayMs: 10_000, requestedMs: 10_000, capped: false, projectedMs: 190_000, sitemapChecks: 3 });
+    expect(session.getState().crawlDelay).toEqual({ host: 'x.test', delayMs: 10_000, projectedMs: 190_000, checks: '3 sitemap URL checks' });
+
+    fake.callbacks().onWaiting?.({ host: 'x.test', waitMs: 30_000, reason: 'rate-limited', status: 429 });
+    expect(session.getState().waiting).toEqual({ host: 'x.test', reason: 'rate-limited', status: 429, until: '2026-01-01T00:00:30.000Z' });
+    // A page asked for before the wait still comes in
+    now = new Date('2026-01-01T00:00:05Z');
+    fake.callbacks().onCrawlProgress?.(progress);
+    expect(session.getState().waiting?.host).toBe('x.test');
+    now = new Date('2026-01-01T00:00:31Z');
+    fake.callbacks().onCrawlProgress?.(progress);
+    expect(session.getState().waiting).toBeUndefined();
+    expect(session.getState().activity).toBeNull();
+
+    fake.reject(new Error('done'));
+  });
+
   it('says what the status checks after the pages are doing, and stops when they end', async () => {
     const fake = makeFakeAuditor();
     const session = new AuditSession({ source: 'dashboard', createAuditor: fake.createAuditor });

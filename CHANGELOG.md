@@ -528,6 +528,11 @@ All are advisory: reported in every format, never scored.
   of score points and orders the terminal and stored reports) counts a page that
   warned as a warning: a rule that failed one page and warned on 999 ranked as if
   all 1,000 failed. No score changes.
+- **A crawl that waits says so.** While a host that rate-limited the crawl is
+  waited for, the run view names it and counts down to the next try. Under a
+  robots.txt `Crawl-delay` it says how often a page can come, how long the whole
+  crawl may take and how to ignore the delay on a site of your own. The run state
+  of the API carries both, as `waiting` and `crawlDelay`.
 
 #### For contributors
 

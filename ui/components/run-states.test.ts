@@ -32,6 +32,24 @@ describe('a run in progress', () => {
     expect(html).not.toContain('categories ·');
   });
 
+  it('counts down to the next try of a host that asked to slow down', () => {
+    const run = running({ phase: 'crawling', args: args({}), crawl: { crawled: 3, total: 9, discovered: 9, maxPages: 300, currentUrl: 'https://x.test/a', done: false } });
+    const waiting = (seconds: number) => progress({ ...run, waiting: { host: 'x.test', reason: 'rate-limited', status: 429, until: new Date(Date.now() + seconds * 1000).toISOString() } });
+    expect(waiting(95)).toMatch(/x\.test asked to slow down \(HTTP 429\)\. Asking again in 1m 3[45]s\./);
+    expect(waiting(-1)).toContain('Asking again now.');
+    // Said aloud once, without the seconds
+    expect(waiting(95)).toMatch(/aria-live="polite">[^<]*asked to slow down \(HTTP 429\); waiting before asking again</);
+    expect(progress(run)).not.toContain('slow down');
+  });
+
+  it('says that the site sets the pace, for as long as pages are read at it', () => {
+    const slow = running({ phase: 'crawling', args: args({}), crawlDelay: { host: 'x.test', delayMs: 10_000, projectedMs: 2_990_000, checks: '' } });
+    const read = progress({ ...slow, crawl: { crawled: 3, total: 9, discovered: 9, maxPages: 300, currentUrl: '', done: false } });
+    expect(read).toContain('One request every 10s');
+    expect(read).toContain('The crawl may take up to 49m 50s;');
+    expect(progress({ ...slow, phase: 'auditing' })).not.toContain('One request every');
+  });
+
   it('counts one page in the categories asked for', () => {
     const html = progress(running({ phase: 'auditing', args: args({ crawl: false, categories: ['core', 'links'] }), categories: [category('core')] }));
     expect(html).toContain('1 of 2 categories');

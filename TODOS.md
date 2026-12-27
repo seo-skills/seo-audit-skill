@@ -279,9 +279,9 @@ in their text.
   them flat.
 - **P2: The dashboard has no "Ignored by config" row or override chip.** Every
   report has the first.
-- **P3: Crawl states in the run view**: a preparation state before a crawl with a
-  `Crawl-delay` ("Keep going", "Restart without the delay"), rate-limit copy with
-  a countdown and Try again.
+- **P3: Act on a crawl that waits.** The run view says that it waits, for how
+  long and why. "Restart without the delay" and "Try again now" need the engine
+  to take them while a crawl runs.
 - **P3: Site and Custom checks sections**: states for not run, nothing found,
   truncated and unreadable; output caps of 50 rows with a pointer to JSON; stacked
   tables below 640 px; a full Link Score list with a URL filter; sidebar anchors;

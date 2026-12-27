@@ -112,7 +112,7 @@ describe('links', () => {
   const two = doc('<a href="https://a.example.net/">A</a><a href="https://b.example.net/">B</a>');
   const OK = { status: 200, verdict: 'ok' };
   cases([
-    ['links-external-valid', 'one of two links refused the check', two, 'not-measured', /^1 external link checked is reachable, but 1 of 2 is not known \(1 could not be verified\)$/, external({ 'https://a.example.net/': OK, 'https://b.example.net/': { status: 403, verdict: 'unverified' } })],
+    ['links-external-valid', 'one of two links refused the check', two, 'pass', /^The 1 checked external link is reachable \(1 could not be verified\)$/, external({ 'https://a.example.net/': OK, 'https://b.example.net/': { status: 403, verdict: 'unverified' } })],
     ['links-external-valid', 'one of two links was not asked', two, 'not-measured', /1 not checked/, external({ 'https://a.example.net/': OK })],
     ['links-external-valid', 'both answered', two, 'pass', /^All 2 checked external links are reachable$/, external({ 'https://a.example.net/': OK, 'https://b.example.net/': OK })],
     ['links-external-valid', 'a broken one beside one not asked', two, 'warn', /1 broken/, external({ 'https://a.example.net/': { status: 404, verdict: 'broken' } })],

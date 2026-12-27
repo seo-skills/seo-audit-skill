@@ -15,7 +15,6 @@
  * What a tool says it generated needs no pattern: `generated-names.ts` reads
  * those names from the page, and gives what each is replaced by.
  */
-import type { GeneratedNames } from './generated-names.js';
 
 export type NoiseKind =
   /** Spacing, attribute order, quotes, letter case of names */
@@ -36,6 +35,9 @@ export type NoiseKind =
   | 'generated-name'
   /** Styles a tool generates, with the same rules at another place in the sheet */
   | 'moved-style';
+
+/** What to write in place of each generated name of one document (see `generated-names.ts`) */
+export type GeneratedNames = ReadonlyMap<string, string>;
 
 /** What kind of HTML a piece is, which decides what counts as noise in it */
 export type PieceType = 'tag' | 'text' | 'comment' | 'script' | 'style' | 'data';

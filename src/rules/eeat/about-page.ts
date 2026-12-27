@@ -1,5 +1,6 @@
 import type { AuditContext, RuleResult } from '../../types.js';
 import { defineRule } from '../define-rule.js';
+import { ABOUT_LINK_TEXT, everyLanguage } from '../local-phrases.js';
 import type { CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
 
@@ -15,14 +16,7 @@ const ABOUT_PATTERNS = {
     /^who\s+we\s+are$/i,
     /^our\s+(story|mission|team|company)$/i,
     /^meet\s+the\s+team$/i,
-    /^\u00fcber\s*uns$/i, // German
-    /^qui\s+sommes[-\s]nous$/i, // French
-    /^sobre\s+nosotros$/i, // Spanish
-    /^chi\s+siamo$/i, // Italian
-    /^hakk(?:ı|i)m(?:ı|i)zda$/i, // Turkish
-    /^(?:quem\s+somos|sobre\s+n(?:ó|o)s)$/i, // Portuguese
-    /^over\s+ons$/i, // Dutch
-    /^(?:à|a)\s+propos(?:\s+de\s+nous)?$/i, // French
+    ...everyLanguage(ABOUT_LINK_TEXT),
   ],
   // URL path patterns
   urlPaths: [

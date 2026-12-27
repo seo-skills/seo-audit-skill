@@ -1,5 +1,6 @@
 import type { AuditContext, RuleResult } from '../../types.js';
 import { defineRule } from '../define-rule.js';
+import { TERMS_LINK_TEXT, everyLanguage } from '../local-phrases.js';
 import type { CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
 import { foldAccents, foldHref } from './fold-accents.js';
@@ -17,15 +18,7 @@ const TOS_PATTERNS = {
     /user\s*agreement/i,
     /service\s*agreement/i,
     /legal\s*terms/i,
-    /nutzungsbedingungen/i, // German
-    /conditions\s*d'utilisation/i, // French
-    /terminos\s*(y\s*condiciones|de\s*servicio)/i, // Spanish
-    /termini\s*(di\s*servizio|e\s*condizioni)/i, // Italian
-    /termos\s*(de\s*(servico|uso)|e\s*condicoes)/i, // Portuguese
-    // Turkish ([ıi] stands for the dotless ı, which folding keeps)
-    /kullan[ıi]m\s*(kosullar[ıi]|sartlar[ıi]|sozlesmesi)/i,
-    /hizmet\s*(kosullar[ıi]|sartlar[ıi]|sozlesmesi)/i,
-    /uyelik\s*sozlesmesi/i,
+    ...everyLanguage(TERMS_LINK_TEXT),
   ],
   // URL path patterns
   urlPaths: [

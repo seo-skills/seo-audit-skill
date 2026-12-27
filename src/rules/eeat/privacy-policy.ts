@@ -1,5 +1,6 @@
 import type { AuditContext, RuleResult } from '../../types.js';
 import { defineRule } from '../define-rule.js';
+import { PRIVACY_LINK_TEXT, everyLanguage } from '../local-phrases.js';
 import type { CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
 import { foldAccents, foldHref } from './fold-accents.js';
@@ -16,17 +17,7 @@ const PRIVACY_PATTERNS = {
     /privacy\s*notice/i,
     /privacy\s*statement/i,
     /data\s*protection/i,
-    /datenschutz/i, // German
-    /politique\s*de\s*confidentialit/i, // French
-    /politica\s*de\s*privacidad/i, // Spanish; also matches Portuguese "privacidade"
-    /informativa\s*privacy/i, // Italian
-    // Turkish. Folding keeps the dotless ı, so [ıi] stands for it; an
-    // uppercase İ folds to I, which /i matches to i. KVKK is the law that
-    // requires the "aydınlatma metni", the notice a Turkish site links for privacy.
-    /gizlilik\s*(politikas[ıi]|bildirimi|sozlesmesi)/i,
-    /kisisel\s*verilerin\s*korunmas[ıi]/i,
-    /ayd[ıi]nlatma\s*metni/i,
-    /\bkvkk\b/i,
+    ...everyLanguage(PRIVACY_LINK_TEXT),
   ],
   // URL path patterns
   urlPaths: [

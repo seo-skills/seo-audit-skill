@@ -1,5 +1,6 @@
 import type { AuditContext, RuleResult } from '../../types.js';
 import { defineRule } from '../define-rule.js';
+import { CONTACT_LINK_TEXT, everyLanguage } from '../local-phrases.js';
 import type { CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
 import { bodyText as visibleBodyText } from '../content/utils/visible-text.js';
@@ -16,12 +17,7 @@ const CONTACT_PATTERNS = {
     /^reach\s+(out|us)$/i,
     /^support$/i,
     /^help$/i,
-    /^kontakt$/i, // German
-    /^contactez[-\s]nous$/i, // French
-    /^contacto$/i, // Spanish
-    /^contatti$/i, // Italian
-    /^(?:bize\s+ula(?:ş|s)(?:ı|i)n|(?:i|İ|ı)leti(?:ş|s)im)$/i, // Turkish
-    /^contato$/i, // Portuguese
+    ...everyLanguage(CONTACT_LINK_TEXT),
   ],
   // URL path patterns
   urlPaths: [

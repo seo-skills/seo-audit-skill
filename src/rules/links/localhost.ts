@@ -1,23 +1,48 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail } from '../define-rule.js';
-import { baseUrlOf } from '../../crawler/url-filter.js';
+import { isIP } from 'node:net';
+import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
+import { registrableDomain } from '../../crawler/scope.js';
+import { isBlockedAddress } from '../../net/address.js';
 import { isAuditedLocalServer, isLoopbackHost, notToldFromLoopback } from '../loopback.js';
 import { counted } from '../count.js';
 
 /** Common development server ports */
 const DEV_PORTS = new Set(['3000', '8080', '8000', '4200', '5173', '5000']);
 
+/** Names no public DNS answers for (RFC 6761, RFC 6762, ICANN's `.internal`) */
+const LOCAL_NAME = /\.(?:local|localdomain|test|internal|lan)$/i;
+
+/**
+ * Whether a development port on this host says the link was left over: a
+ * machine of a private network, or the page's own domain at a port the page is
+ * not on. Another public host may serve anything on 8080.
+ */
+function isDevelopmentHost(url: URL, page: AuditContext): boolean {
+  const host = url.hostname.replace(/\.$/, '');
+  const address = host.replace(/^\[|\]$/g, '');
+  if (isIP(address)) return isBlockedAddress(address);
+  if (!host.includes('.') || LOCAL_NAME.test(host)) return true;
+  try {
+    const own = new URL(finalUrlOf(page));
+    const domain = registrableDomain(host);
+    return domain !== null && domain === registrableDomain(own.hostname) && own.port !== url.port;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * The host-level reason a URL is a development reference, or null. Only the
  * parsed host and port are read: a path or query that mentions "localhost"
  * (`/blog/localhost-tips`, `?next=http://127.0.0.1`) is not one.
  */
-function localhostReason(url: URL): string | null {
+function localhostReason(url: URL, page: AuditContext): string | null {
   if (url.protocol !== 'http:' && url.protocol !== 'https:' && url.protocol !== 'ws:' && url.protocol !== 'wss:') {
     return null;
   }
   if (isLoopbackHost(url.hostname)) return 'loopback host';
-  if (DEV_PORTS.has(url.port)) return 'development server port';
+  if (DEV_PORTS.has(url.port) && isDevelopmentHost(url, page)) return 'development server port';
   return null;
 }
 
@@ -25,7 +50,7 @@ function localhostReason(url: URL): string | null {
 export function isLocalUrl(href: string, page: AuditContext): boolean {
   try {
     const url = new URL(href);
-    return localhostReason(url) !== null && !isAuditedLocalServer(url, page);
+    return localhostReason(url, page) !== null && !isAuditedLocalServer(url, page);
   } catch {
     return false;
   }
@@ -51,7 +76,7 @@ function hostedUrl(raw: string, pageUrl: string): URL | null {
  * Rule: Check for links pointing to localhost or development server URLs
  *
  * Links to localhost, 127.0.0.1, 0.0.0.0, or common dev ports (3000, 8080,
- * 8000, 4200, 5173, 5000) indicate leftover development references that will
+ * 8000, 4200, 5173, 5000) of a private host or of the site's own domain indicate leftover development references that will
  * not resolve for real users or search engine crawlers. The URL's host and
  * port are matched, never the text of its path or query.
  *
@@ -72,7 +97,7 @@ export const localhostRule = defineRule({
     // 1. Check context.links (already-extracted anchor hrefs, resolved)
     for (const link of context.links) {
       const url = hostedUrl(link.href, baseUrlOf(context));
-      if (url && localhostReason(url) && !isAuditedLocalServer(url, context)) {
+      if (url && localhostReason(url, context) && !isAuditedLocalServer(url, context)) {
         found.push({ element: 'a', href: link.href });
       }
     }
@@ -86,7 +111,7 @@ export const localhostRule = defineRule({
       if (!href) return;
 
       const url = hostedUrl(href, baseUrlOf(context));
-      if (url && localhostReason(url) && !isAuditedLocalServer(url, context)) {
+      if (url && localhostReason(url, context) && !isAuditedLocalServer(url, context)) {
         const tag = (el as unknown as { tagName: string }).tagName || 'unknown';
         // Avoid duplicates from context.links already captured above
         const alreadyCaptured = found.some(

@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import '../rules/loader.js';
-import { createMcpServer, startMcpServer, type McpServerOptions } from './server.js';
+import { createMcpServer, KEPT_FINISHED_RUNS, startMcpServer, type McpServerOptions } from './server.js';
 import { saveAuditToDatabase } from '../storage/save-audit.js';
 import { getAuditsDatabase } from '../storage/index.js';
 import { saveLinkedAudit } from '../storage/audits-db/test-fixtures.js';
@@ -475,6 +475,61 @@ describe('seomator-audit MCP server', () => {
     expect((after.json!['progress'] as Record<string, unknown>)['checks']).toBeUndefined();
     stop(new Error('stopped by the test'));
   });
+
+  it('lets go of a finished run\'s result and session, and still answers for it', async () => {
+    const { setFlagsFromString } = await import('node:v8');
+    const { runInNewContext } = await import('node:vm');
+    setFlagsFromString('--expose-gc');
+    const collect = runInNewContext('gc') as () => void;
+
+    let held: WeakRef<AuditSession> | undefined;
+    let result: WeakRef<object> | undefined;
+    const client = await connect({
+      createSession: (sessionOptions) => {
+        const session = new AuditSession(sessionOptions);
+        held = new WeakRef(session);
+        return session;
+      },
+    });
+    const done = await call(client, 'audit_url', { url: `http://${host}/`, waitS: 25 });
+    expect(done.json).toMatchObject({ state: 'completed', summary: { auditId: expect.any(String), score: expect.any(Number) } });
+    result = new WeakRef(held!.deref()!.getLastOutcome()!.result);
+    const runId = done.json!['runId'] as string;
+
+    // Nothing in the server holds the session or the result it carried
+    for (let i = 0; i < 5 && (held!.deref() || result.deref()); i++) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      collect();
+    }
+    expect(held!.deref()).toBeUndefined();
+    expect(result.deref()).toBeUndefined();
+
+    // The same answer as when it ended, and the audit itself is stored
+    const later = await call(client, 'audit_status', { runId });
+    expect(later.json).toEqual(done.json);
+    const stored = await call(client, 'get_audit', { id: (done.json!['summary'] as Record<string, unknown>)['auditId'] });
+    expect(stored.isError).toBeFalsy();
+    expect(await call(client, 'cancel_run', { runId })).toMatchObject({ json: { runId, cancelled: false, state: 'completed' } });
+  }, 60000);
+
+  it('forgets the oldest finished run past the number it keeps, never one in flight', async () => {
+    const failing = (sessionOptions: ConstructorParameters<typeof AuditSession>[0]) =>
+      new AuditSession({
+        ...sessionOptions,
+        createAuditor: () => ({ audit: () => Promise.reject(new Error('stopped by the test')), auditWithCrawl: () => Promise.reject(new Error('stopped by the test')) }) as unknown as Auditor,
+      });
+    const client = await connect({ createSession: failing });
+    const ids: string[] = [];
+    for (let i = 0; i < KEPT_FINISHED_RUNS + 1; i++) {
+      const run = await call(client, 'audit_url', { url: `http://${host}/`, waitS: 5 });
+      expect(run.json).toMatchObject({ state: 'failed' });
+      ids.push(run.json!['runId'] as string);
+    }
+    const first = await call(client, 'audit_status', { runId: ids[0] });
+    expect(first.json).toMatchObject({ code: 'run-not-found', message: expect.stringContaining(`The last ${KEPT_FINISHED_RUNS} runs are kept`) });
+    expect((await call(client, 'audit_status', { runId: ids[1] })).json).toMatchObject({ state: 'failed', error: { message: expect.stringContaining('stopped by the test') } });
+    expect((await call(client, 'audit_status', { runId: ids.at(-1) })).json).toMatchObject({ state: 'failed' });
+  }, 60000);
 
   it('says run-not-found for an id it does not know', async () => {
     const client = await connect();

@@ -554,7 +554,7 @@ and `"error": { "code": "dns", "message": "The host name no-such-host.invalid co
 | `rate-limited` | In a failed run's `error`: the start page kept answering 429 or 503 after 3 retries. Wait, then run again; the message names the host and its last `Retry-After`. |
 | `redirect-loop`, `too-many-redirects` | In a failed run's `error`: the start URL redirects in a loop, or more than 20 times. Fix the redirect on the server, then rerun, or audit the URL the page should land on. A loop deeper in a crawl is a finding, not a failed run. |
 | `crawl-too-slow` | The site's `Crawl-delay` means `maxPages` pages, and the status checks after them (up to `maxPages` other linked forms and up to 500 or `maxPages` sitemap URLs), cannot finish within `maxDurationS`. Lower `maxPages`, raise `maxDurationS`, pass `respectCrawlDelay: false`, or pass `checkSitemapUrls: false`. `projectedS` says how long it would take. |
-| `run-not-found` | The server restarted or the id is wrong. Call `list_audits` with the domain and match `startedAt` before starting a new run. |
+| `run-not-found` | The server restarted, the id is wrong, or 200 runs have finished since that one. Call `list_audits` with the domain and match `startedAt` before starting a new run. |
 | `audit-not-found` | `get_audit`, `get_findings`, `get_links` or `compare_audits` was given an id that is not stored. Call `list_audits` for the ids. |
 | `page-not-found` | `get_links` was given a URL the audit neither requested nor found a link to. |
 | `audit-not-found` | `get_audit`, `get_findings`, `compare_audits` or another tool that takes an `id` was given an id that is not stored. Call `list_audits` for the ids. |

@@ -1425,6 +1425,12 @@ and so did the page snapshot and the duplicate checks.
   to minutes, an estimate of 59 s against a limit of 6 s read "may take up to 1
   min, past the 1 min limit". It now reads "50 s, past the 6 s limit", and a
   longer one "49 min 50 s".
+- **An MCP server left running no longer holds every run's result.** Each
+  finished run kept its whole result, page records and session until the server
+  exited. It now keeps what `audit_status` answers with, the summary and the
+  audit id, for the last 200 runs; the result is in `audits.db` as before. One
+  run's memory of response bodies (sitemaps, a page's other form) stops at 64
+  MB: past it the oldest body is forgotten and requested again if asked for.
 - **Two audits of one minute can be told apart.** Compare read "Before Dec 27, 10:15 AM →
   After Dec 27, 10:15 AM". Where audits named together share a minute, each shows its
   seconds: Compare and its menus, the page's Changes, Source and History, Issue history,

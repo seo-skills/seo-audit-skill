@@ -250,11 +250,6 @@ in their text.
 - **P2: The link cache is read before the network policy is checked.** A strict
   MCP run can learn a private URL's earlier status that way. Check the policy
   first.
-- **P2: Memory in long-lived processes.** The MCP server keeps every finished
-  run's result and session until it exits: keep the summary and the audit id, or
-  evict after a while as `AuditSession` does. The per-run URL memo keeps whole
-  response bodies for `needBytes: 'all'` requests: keep the parsed result, and
-  bound the memo by total size.
 
 ## Dashboard, desktop app and reports
 

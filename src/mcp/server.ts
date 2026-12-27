@@ -255,14 +255,32 @@ function summarize(outcome: RunOutcome) {
   };
 }
 
-/** One audit run the server has started, kept until the process exits */
+/**
+ * One audit run the server has started.
+ *
+ * A finished run keeps what `audit_status` answers with, its last state and its
+ * summary, and lets go of the session: that holds the whole result, every
+ * page's records and what a save retry needs, and a server left running for
+ * days held all of it for every run. The result itself is in `audits.db`, under
+ * the summary's `auditId`.
+ */
 interface RunRecord {
-  session: AuditSession;
-  done: Promise<RunOutcome | null>;
-  outcome: RunOutcome | null;
+  /** The run while it is in flight; null once it has ended */
+  session: AuditSession | null;
+  /** The state the run ended in */
+  ended: RunState | null;
+  done: Promise<void>;
+  summary: ReturnType<typeof summarize> | null;
   failure: ToolFailure | null;
   configPath: string | null;
 }
+
+/**
+ * How many finished runs `audit_status` still answers for. Each is a few
+ * kilobytes; past this the oldest is forgotten, and its audit is still listed
+ * by `list_audits`.
+ */
+export const KEPT_FINISHED_RUNS = 200;
 
 
 /**
@@ -308,8 +326,20 @@ export function createMcpServer(options: McpServerOptions): McpServer {
   const makeSession = options.createSession ?? ((o) => new AuditSession(o));
 
   const activeRunId = (): string | null => {
-    for (const [runId, record] of runs) if (record.session.isRunning()) return runId;
+    for (const [runId, record] of runs) if (record.session?.isRunning()) return runId;
     return null;
+  };
+
+  /** Drops the oldest finished runs past {@link KEPT_FINISHED_RUNS}; a Map lists them in the order they started */
+  const forgetOldRuns = (): void => {
+    let finished = 0;
+    for (const record of runs.values()) if (!record.session) finished += 1;
+    for (const [runId, record] of runs) {
+      if (finished <= KEPT_FINISHED_RUNS) return;
+      if (record.session) continue;
+      runs.delete(runId);
+      finished -= 1;
+    }
   };
 
   /** The refusal for a second run while one is in flight, or null when free */
@@ -327,7 +357,7 @@ export function createMcpServer(options: McpServerOptions): McpServer {
   const runNotFound = (runId: string): ToolResult =>
     failure({
       code: 'run-not-found',
-      message: `No run with id ${runId}. Runs are kept until the server exits; a restart forgets them.`,
+      message: `No run with id ${runId}. The last ${KEPT_FINISHED_RUNS} runs are kept until the server exits; a restart forgets them.`,
       hint: 'Call list_audits with the domain and match startedAt before starting a new run.',
     });
 
@@ -524,23 +554,28 @@ export function createMcpServer(options: McpServerOptions): McpServer {
           save: loaded.config.output.save,
         });
         const runId = session.getState().runId!;
-        const record: RunRecord = { session, outcome: null, failure: null, configPath: loaded.configPath, done: null as never };
-        record.done = startPromise.then(
-          (outcome) => {
-            record.outcome = outcome;
-            return outcome;
-          },
-          (error) => {
-            const audited = classifyError(error);
-            record.failure = {
-              code: audited.code,
-              message: audited.message,
-              ...(audited.hint && { hint: audited.hint }),
-              ...(audited.details && { details: audited.details }),
-            };
-            return null;
-          }
-        );
+        const record: RunRecord = { session, ended: null, summary: null, failure: null, configPath: loaded.configPath, done: null as never };
+        record.done = startPromise
+          .then(
+            (outcome) => {
+              record.summary = summarize(outcome);
+            },
+            (error) => {
+              const audited = classifyError(error);
+              record.failure = {
+                code: audited.code,
+                message: audited.message,
+                ...(audited.hint && { hint: audited.hint }),
+                ...(audited.details && { details: audited.details }),
+              };
+            }
+          )
+          .then(() => {
+            // The session has set its last state before its promise settles
+            record.ended = session.getState();
+            record.session = null;
+            forgetOldRuns();
+          });
         runs.set(runId, record);
 
         if (waitS && waitS > 0) {
@@ -551,10 +586,10 @@ export function createMcpServer(options: McpServerOptions): McpServer {
   );
 
   const statusOf = (runId: string, record: RunRecord, warnings: string[] = []) => {
-    const state = record.session.getState();
+    const state = record.ended ?? record.session!.getState();
     const base = {
       runId,
-      state: record.outcome ? 'completed' : record.failure ? (state.status === 'cancelled' ? 'cancelled' : 'failed') : stateName(state),
+      state: record.summary ? 'completed' : record.failure ? (state.status === 'cancelled' ? 'cancelled' : 'failed') : stateName(state),
       phase: state.phase,
       url: state.url ? stripUserinfo(state.url) : state.url,
       startedAt: state.startedAt,
@@ -569,7 +604,7 @@ export function createMcpServer(options: McpServerOptions): McpServer {
       configPath: record.configPath,
       ...(warnings.length > 0 && { warnings }),
     };
-    if (record.outcome) return { ...base, summary: summarize(record.outcome) };
+    if (record.summary) return { ...base, summary: record.summary };
     // The pages a crawl scored before it ended early, and how to go on with it
     const kept = state.auditId && { interruptedAuditId: state.auditId, ...(state.resumable && { resume: resumeCommand(state.url!) }) };
     if (record.failure) return { ...base, ...kept, error: record.failure };
@@ -602,7 +637,7 @@ export function createMcpServer(options: McpServerOptions): McpServer {
       guarded(async () => {
         const record = runs.get(runId);
         if (!record) return runNotFound(runId);
-        const cancelled = record.session.cancel();
+        const cancelled = record.session?.cancel() ?? false;
         if (cancelled) await record.done;
         const { state, interruptedAuditId, resume } = statusOf(runId, record) as Record<string, unknown>;
         return ok({ runId, cancelled, state, ...(interruptedAuditId ? { interruptedAuditId } : {}), ...(resume ? { resume } : {}) });

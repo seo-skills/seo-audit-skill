@@ -56,7 +56,18 @@ export interface UrlServiceOptions {
   maxRetryAfterMs?: number;
   /** First backoff when a 429 or 503 has no Retry-After (default 5000) */
   backoffBaseMs?: number;
+  /** The most response bodies kept in memory at once, in bytes (default {@link MEMO_BODY_BYTES}) */
+  memoBodyBytes?: number;
 }
+
+/**
+ * The response bodies one run keeps for a later asker: 64 MB. A body is up to
+ * the page cap, and a crawl of a site whose pages each name another form of
+ * themselves kept every one of them until it ended. Past this the oldest body
+ * is forgotten, with its answer, so whoever asks for that URL again requests
+ * it again. Answers without a body are a few hundred bytes and all stay.
+ */
+export const MEMO_BODY_BYTES = 64 * 1024 * 1024;
 
 /** Headers kept on a `UrlInfo` */
 const KEPT_HEADERS = ['x-robots-tag', 'link', 'content-type', 'content-length', 'content-range', 'location'];
@@ -133,6 +144,9 @@ function throwIfAbandoned(signal?: AbortSignal): void {
 
 export class UrlService implements UrlRequester {
   private readonly memo = new Map<string, Promise<UrlInfo>>();
+  /** The size of each body the memo holds, by its key, oldest first */
+  private readonly bodies = new Map<string, number>();
+  private bodyBytes = 0;
   /** By host, with its port */
   private readonly certificates = new Map<string, Promise<TlsReading>>();
   /** Every host but the audited site's */
@@ -272,6 +286,24 @@ export class UrlService implements UrlRequester {
   }
 
   /**
+   * Keeps the bodies in memory under the limit: the oldest go first, never the
+   * one that just arrived. Those already holding an answer keep it.
+   */
+  private countBody(key: string, pending: Promise<UrlInfo>, info: UrlInfo): void {
+    const size = info.bytes?.byteLength ?? 0;
+    if (size === 0 || this.memo.get(key) !== pending) return;
+    this.bodies.set(key, size);
+    this.bodyBytes += size;
+    const limit = this.options.memoBodyBytes ?? MEMO_BODY_BYTES;
+    for (const [oldest, bytes] of this.bodies) {
+      if (this.bodyBytes <= limit || oldest === key) break;
+      this.bodies.delete(oldest);
+      this.memo.delete(oldest);
+      this.bodyBytes -= bytes;
+    }
+  }
+
+  /**
    * Request a URL once per run, whoever asks.
    *
    * `signal` lets one caller stop waiting (a budget running out) without
@@ -284,7 +316,10 @@ export class UrlService implements UrlRequester {
     const pending = known ?? this.load(url, request, signal);
     if (!known) {
       this.memo.set(key, pending);
-      pending.catch(() => this.memo.delete(key));
+      pending.then(
+        (info) => this.countBody(key, pending, info),
+        () => this.memo.delete(key)
+      );
     }
     if (!currentReplay()) return pending;
     // Every rule that reads an answer the recordings did not have is told,

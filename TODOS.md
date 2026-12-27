@@ -284,10 +284,8 @@ in their text.
   to take them while a crawl runs.
 - **P3: Site and Custom checks sections**: states for not run, nothing found,
   truncated and unreadable; output caps of 50 rows with a pointer to JSON; stacked
-  tables below 640 px; a full Link Score list with a URL filter; sidebar anchors;
-  a keyboard-only walkthrough.
-- **P3: A one-time "new scoring model" note on the audit page.** The compare page
-  and the trend chart mark the change already.
+  tables below 640 px; a full Link Score list with a URL filter; a
+  keyboard-only walkthrough of the desktop app.
 - **P3: Close the fix loop.** Nothing marks a finding handled. A "since last
   audit" strip on the audit page is composition over the score trend and
   `compare`.
@@ -302,8 +300,6 @@ in their text.
   design.
 - **P3: Visual regression tests.** The contrast and token tests cover the drift
   that happened so far.
-- **P3: Print stylesheet for the HTML report.** There is a small one; consultants
-  print these.
 - **P3: Fewer output formats.** Six surfaces are the root cause of drift between
   them. Needs usage data nobody has.
 - **P4: A run queue**, so a second `POST /api/runs` waits instead of returning
@@ -314,8 +310,8 @@ in their text.
   acknowledgement.
 - **P4: An `@seomator/dashboard` package** for `dist/web`, if the size of the main
   package becomes a problem.
-- **P4: Keyboard shortcuts** (`/` focuses the URL field, `r` runs again) and a
-  "View:" link the CLI prints while a dashboard is running.
+- **P4: `r` runs an audit again** from its page, and a "View:" link the CLI prints
+  while a dashboard is running.
 - **P4: Scheduled audits**, with a schedule stored in `~/.seomator`. Needs a
   daemon or the operating system's scheduler.
 

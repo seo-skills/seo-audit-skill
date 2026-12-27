@@ -115,6 +115,12 @@ up in **History** and in `seomator compare <domain>`.
 - What a report shows is in its address (`fixes`, `category`, `find`, `open`,
   `checks`, `reason`), so a link opens the same view and Back returns to the
   place you left.
+- The links under the site's name lead to each section of the report, with the
+  keyboard focus, so **Tab** goes on from there.
+- `/` opens the form of a new audit with the cursor in its address, from any
+  screen. In a page's panel it opens the search of the source instead.
+- The first report scored by a newer scoring model than the audit before it says
+  so above the score. **Got it** puts the note away until the next model.
 
 ## Browse the pages of an audit
 

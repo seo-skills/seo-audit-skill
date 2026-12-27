@@ -35,6 +35,7 @@ import { formatDate } from '../lib/format.js';
 import { SiteSection } from '../components/SiteSection.js';
 import { CustomChecksSection } from '../components/CustomChecksSection.js';
 import { ScoringModelNews } from '../components/ScoringModelNews.js';
+import { SectionLinks } from '../components/SectionLinks.js';
 import { ScorePanel } from '../components/ScorePanel.js';
 import { FixQueue } from '../components/FixQueue.js';
 import { PointsStrip } from '../components/PointsStrip.js';
@@ -422,6 +423,7 @@ export function AuditDetailPage() {
           </p>
         )}
         {resume}
+        <SectionLinks />
       </header>
 
       <ScoringModelNews comparison={comparison.data} auditId={audit.auditId} />

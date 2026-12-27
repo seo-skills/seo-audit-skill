@@ -258,6 +258,7 @@ export function AuditRunner({
             disabled={isRunning}
             required
             aria-label="URL to audit"
+            aria-keyshortcuts="/"
             className="flex-1 min-w-0 h-10 px-3 rounded-[4px] border border-[var(--color-border-control)] bg-[var(--color-bg-elevated)] font-mono text-sm focus:outline-none focus:border-[var(--color-text)] focus:shadow-[0_0_0_3px_color-mix(in_srgb,var(--color-text)_12%,transparent)] disabled:opacity-50 transition-colors placeholder:text-[var(--color-text-muted)]"
             style={{ color: 'var(--color-text)' }}
           />

@@ -539,6 +539,9 @@ All are advisory: reported in every format, never scored.
   by the end of a page, and a dark report prints in light colours.
 - **A new scoring model is told of on the report**, once: a score that moved
   because the model did is where the question comes up. **Got it** puts it away.
+- **The report's sections and a new audit are reachable with the keyboard.** Links
+  under the site's name lead to each section, and `/` puts the cursor in the
+  address of a new audit from any screen.
 
 #### For contributors
 

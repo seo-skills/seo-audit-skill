@@ -22,7 +22,8 @@ scores and reports.
 
 ```bash
 npm run build        # clean dist/, tsup (CLI + library), then web:build (dashboard)
-npm run typecheck    # tsc --noEmit — runs on prepublish, must stay green
+npm run lint         # Biome, linter only; must stay green
+npm run typecheck    # tsc for src/, ui/ and electron/ — runs on prepublish, must stay green
 npm run test:run     # vitest, all tests once
 npx vitest run src/rules/core/core.test.ts   # single test file
 ./dist/cli.js audit https://example.com --no-cwv   # smoke-run after build

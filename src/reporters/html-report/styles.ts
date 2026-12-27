@@ -436,6 +436,11 @@ ${REPORT_FONT_FACES}
       grid-column: 1 / -1;
     }
 
+
+
+
+
+
     .score-value {
       font-size: 36px;
       font-weight: 700;
@@ -469,6 +474,11 @@ ${REPORT_FONT_FACES}
       background: var(--color-fail-bg);
       color: var(--color-fail);
     }
+
+
+
+
+
 
     .score-cap,
     .score-coverage {

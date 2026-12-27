@@ -1,5 +1,6 @@
 import { isTag, type Element } from 'domhandler';
 import type { AuditContext } from '../../types.js';
+import { writtenChildren, writtenParent } from '../../pages/parse-html.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
 
 /**
@@ -41,14 +42,14 @@ export function calculateDomStats($: AuditContext['$']): DomStats {
   $('body *').each((_, el) => {
     totalNodes++;
 
-    const depth = (depths.get(el.parent) ?? 0) + 1;
+    const depth = (depths.get(writtenParent(el)) ?? 0) + 1;
     depths.set(el, depth);
     if (depth > maxDepth) {
       maxDepth = depth;
       deepestSelector = describe(el);
     }
 
-    const childCount = el.children.filter(isTag).length;
+    const childCount = writtenChildren(el).filter(isTag).length;
     if (childCount > maxChildren) {
       maxChildren = childCount;
       widestSelector = describe(el);

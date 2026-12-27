@@ -1,5 +1,5 @@
 import { namedByChild } from './button-name.js';
-import { visibleText } from './visible-text.js';
+import { quoted, visibleText } from './visible-text.js';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
 import type { CheerioAPI } from 'cheerio';
@@ -58,7 +58,7 @@ function hasAccessibleName($: CheerioAPI, el: Element): boolean {
   // Check for associated label (for form inputs)
   const id = $el.attr('id');
   if (id) {
-    const label = $(`label[for="${id}"]`);
+    const label = $(`label[for="${quoted(id)}"]`);
     if (label.length > 0 && visibleText(label.text())) {
       return true;
     }

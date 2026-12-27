@@ -69,7 +69,7 @@ export function subjectTags(selector: string): string[] | null {
  * the search starts from (`:scope`, a leading `>`). `:first-child` and
  * `:nth-child()` match too, needlessly; no rule needs them fast.
  */
-const NOT_A_TEST = /:(?:first|last|eq|gt|lt|nth|even|odd|scope|root)|(?:^|[,(])\s*[>+~]/;
+export const NOT_A_TEST = /:(?:first|last|eq|gt|lt|nth|even|odd|scope|root)|(?:^|[,(])\s*[>+~]/;
 
 /**
  * Make `$('selector')` over the whole document answer from memory the second

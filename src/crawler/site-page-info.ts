@@ -1,7 +1,6 @@
 /**
  * What the site graph keeps of a crawled page, so the page itself can be let go.
  */
-import * as cheerio from 'cheerio';
 import type { FetchResult } from './fetcher.js';
 import type { AuditContext, NotHtmlAnswer, UrlObservation, SitePageInfo } from '../types.js';
 import { summarizeSchemaNodes } from '../rules/schema/utils.js';
@@ -17,6 +16,7 @@ import { bodyText as visibleBodyText } from '../rules/content/utils/visible-text
 import { mainContentHash } from '../site/stable-text.js';
 import { fileSize } from './html-answer.js';
 import type { PageRenderResult, CrawledPage } from './crawl-types.js';
+import { parseHtml } from '../pages/parse-html.js';
 
 /**
  * Put a render's results on a page's context: the rendered DOM, diagnostics,
@@ -26,7 +26,7 @@ import type { PageRenderResult, CrawledPage } from './crawl-types.js';
 export function applyRender(context: AuditContext, render: PageRenderResult): void {
   if (render.html) {
     context.renderedHtml = render.html;
-    context.rendered$ = cheerio.load(render.html);
+    context.rendered$ = parseHtml(render.html);
   }
   if (render.diagnostics) context.renderDiagnostics = render.diagnostics;
   if (render.assets) context.assets = render.assets;

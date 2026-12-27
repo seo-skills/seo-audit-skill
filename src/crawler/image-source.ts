@@ -6,9 +6,9 @@
  * in a `<noscript>` copy. The image rules judge the real file. An `<img>`
  * is one image however many places name it, so it gives one address.
  */
-import * as cheerio from 'cheerio';
 import type { Cheerio, CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
+import { parseHtml } from '../pages/parse-html.js';
 
 /** Where lazy loaders keep the address: lazysizes, WP Rocket, Lozad, jQuery Lazy, Slick and Shopify's themes */
 const LAZY_SRC = ['data-src', 'data-lazy-src', 'data-original', 'data-original-src', 'data-lazy', 'data-ll-src'];
@@ -139,8 +139,8 @@ function readCopy($: CheerioAPI, el: Element): Copy | null {
   for (const $noscript of [$box.next('noscript'), $box.prev('noscript'), ...wrappers($, $box).map((box) => box.next('noscript'))]) {
     if ($noscript.length === 0) continue;
     // Text to a parser with scripting on, elements to one without
-    const copy = cheerio.load($noscript.html() ?? '', { scriptingEnabled: false });
-    const img = copy('img').get(0) ?? cheerio.load($noscript.text())('img').get(0);
+    const copy = parseHtml($noscript.html() ?? '', { scriptingEnabled: false });
+    const img = copy('img').get(0) ?? parseHtml($noscript.text())('img').get(0);
     const url = img && (address(img.attribs['src']) ?? fromSrcset(img, ['srcset']));
     // A page that alternates placeholder and noscript has another image's copy before this one
     if (url && !isTrackingPixel(img) && (!$noscript.is($box.prev()) || !$noscript.prev().is('img, picture'))) return { url, tag: img };

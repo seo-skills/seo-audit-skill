@@ -7,11 +7,11 @@
  * have to read the source, because the parsed tree no longer contains them.
  */
 
-import * as cheerio from 'cheerio';
 import type { CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
 import type { AuditContext, RuleResult } from '../../types.js';
 import { scanSource, type SourceTag } from './source-scanner.js';
+import { parseHtml } from '../../pages/parse-html.js';
 
 /**
  * Source with comments, attribute values and raw-text content (script,
@@ -356,7 +356,7 @@ export function headLayout(context: Pick<AuditContext, 'html' | '$'>): HeadLayou
  */
 export function headTags$(context: Pick<AuditContext, 'html' | '$'>): CheerioAPI {
   const page = pageHead(context);
-  page.head$ ??= cheerio.load(context.html.slice(0, page.layout.end));
+  page.head$ ??= parseHtml(context.html.slice(0, page.layout.end));
   return page.head$;
 }
 

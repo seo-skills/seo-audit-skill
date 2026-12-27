@@ -20,13 +20,13 @@ import * as path from 'node:path';
 import * as zlib from 'node:zlib';
 import type Database from 'better-sqlite3';
 import { openDatabase } from './open-database.js';
-import * as cheerio from 'cheerio';
 import type { FetchResult } from '../crawler/fetcher.js';
 import type { PageRenderResult } from '../crawler/crawler.js';
 import { stripUserinfo } from '../crawler/url-filter.js';
 import type { PageAnswers } from '../pages/page-answers.js';
 import { AuditError, type AuditErrorCode } from '../shared/errors.js';
 import type { AuditsDatabase } from './audits-db/index.js';
+import { parseHtml } from '../pages/parse-html.js';
 
 /** How long an interrupted crawl can be continued */
 export const KEEP_JOURNAL_DAYS = 7;
@@ -149,7 +149,7 @@ export class RunJournal implements PageAnswers {
     const kept = await this.take('page', url);
     if (kept) {
       const answer = JSON.parse(kept) as Omit<FetchResult, '$'>;
-      return { ...answer, $: cheerio.load(answer.html) };
+      return { ...answer, $: parseHtml(answer.html) };
     }
     const { $, ...answer } = await load();
     if (answer.statusCode !== 429 && answer.statusCode < 500) this.keep('page', url, answer);

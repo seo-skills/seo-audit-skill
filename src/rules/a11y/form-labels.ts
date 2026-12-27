@@ -2,6 +2,7 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
 import type { Cheerio, CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
+import { quoted } from './visible-text.js';
 
 interface UnlabeledInput {
   /** Input type */
@@ -130,7 +131,7 @@ function hasLabel($: CheerioAPI, $el: Cheerio<Element>): boolean {
   // Check for aria-labelledby
   const labelledBy = $el.attr('aria-labelledby');
   if (labelledBy) {
-    const labelElement = $(`#${labelledBy.split(' ')[0]}`);
+    const labelElement = $(`[id="${quoted(labelledBy.split(' ')[0]!)}"]`);
     if (labelElement.length > 0) {
       return true;
     }
@@ -139,7 +140,7 @@ function hasLabel($: CheerioAPI, $el: Cheerio<Element>): boolean {
   // Check for associated label via id
   const id = $el.attr('id');
   if (id) {
-    const label = $(`label[for="${id}"]`);
+    const label = $(`label[for="${quoted(id)}"]`);
     if (label.length > 0 && label.text().trim()) {
       return true;
     }

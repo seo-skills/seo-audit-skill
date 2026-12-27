@@ -101,6 +101,7 @@ export type {
   AuditorOptions,
   ExternalLinksOptions,
 } from './auditor-options.js';
+import { parseHtml } from '../pages/parse-html.js';
 export type { PhaseReading, CrawlPhases } from './crawl-phases.js';
 export { markSitemapDiscoverySources } from './coverage-counts.js';
 
@@ -679,8 +680,7 @@ export class Auditor {
             });
             if (mobileResult.html) {
               mobileHtml = mobileResult.html;
-              const cheerio = await import('cheerio');
-              mobile$ = cheerio.load(mobileHtml);
+              mobile$ = parseHtml(mobileHtml);
             }
             // The phone-layout probes run in this render only; the
             // mobile-friendly rules read them instead of guessing from source

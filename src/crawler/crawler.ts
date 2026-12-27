@@ -1,473 +1,102 @@
 import * as cheerio from 'cheerio';
 import { onlyRedirects } from '../pages/redirect-pages.js';
-import { fetchPage as defaultFetchPage, createAuditContext, redirectFailureError, startPageProblem, type FetchPageOptions, type FetchResult } from './fetcher.js';
-import { AuditError, rethrowIfAborted, throwIfAborted, waitUnlessAborted } from '../shared/errors.js';
-import type { AssetInfo, AuditContext, CoreWebVitals, DiscoverySource, InboundEdge, NotHtmlAnswer, RenderDiagnostics, ResourceLedger, SiteContext, SitePageInfo, UrlObservation } from '../types.js';
-import { summarizeSchemaNodes } from '../rules/schema/utils.js';
-import { pageKindFrom } from '../rules/content/page-kind.js';
-import { countWords, extractMainContent } from '../rules/content/utils/text-extractor.js';
-import { UrlFilter, baseUrlOf, stripUserinfo, type UrlFilterOptions } from './url-filter.js';
-import { RobotsMatcher, loadRobotsSnapshot, robotsMatcherFor, robotsUrl, type RobotsSnapshot } from './robots.js';
+import {
+  fetchPage as defaultFetchPage,
+  type FetchResult,
+  redirectFailureError,
+  createAuditContext,
+  startPageProblem,
+} from './fetcher.js';
+import { throwIfAborted, rethrowIfAborted, AuditError, waitUnlessAborted } from '../shared/errors.js';
+import type {
+  UrlObservation,
+  DiscoverySource,
+  SitePageInfo,
+  SiteContext,
+  InboundEdge,
+  AuditContext,
+} from '../types.js';
+import { UrlFilter, stripUserinfo, baseUrlOf } from './url-filter.js';
+import { type RobotsSnapshot, RobotsMatcher, robotsMatcherFor, loadRobotsSnapshot, robotsUrl } from './robots.js';
 import { getUserAgent } from './user-agent.js';
-import { DOCUMENT_TITLE } from '../rules/document-title.js';
-import { netFetch } from '../net/fetch.js';
 import { requestFailureWords } from '../net/failure-words.js';
-import type { RequestPace, UrlFailure, UrlInfo, UrlService } from '../net/url-service.js';
+import type { UrlFailure, UrlInfo, RequestPace } from '../net/url-service.js';
 import { KeyOutcomes } from './key-outcomes.js';
-import { createHash } from 'node:crypto';
-import { isNoindex, isNofollow, isPaginatedPage, readCanonical } from '../pages/indexability.js';
-import { shingleText } from '../site/near-duplicates.js';
-import { bodyText as visibleBodyText } from '../rules/content/utils/visible-text.js';
-import type { CodeCoverage } from '../render/coverage.js';
-import type { RenderProblem } from '../render/time-limit.js';
-import { mainContentHash } from '../site/stable-text.js';
 import { parkPage } from './park.js';
 import { OldGenerationWatch, processOldGenerationLimit } from './heap.js';
 import { Frontier } from './frontier.js';
-import { fileSize, isHtmlAnswer } from './html-answer.js';
+import { isHtmlAnswer } from './html-answer.js';
 import { CrawlScope, bareHost, withoutPort } from './scope.js';
+import type {
+  CrawlerOptions,
+  CrawledPage,
+  CrawlReport,
+  CrawledHost,
+  CrawlHostReport,
+  PageRenderResult,
+  StatusCheckProgress,
+} from './crawl-types.js';
+import { type CrawlLanding, crawlLanding } from './landing.js';
+import {
+  HEAP_STOP_RATIO,
+  MAX_CRAWL_DELAY_MS,
+  OFF_HOST_SAMPLE,
+  NOT_HTML_SAMPLE,
+  LOOK_AGAIN_AFTER_MS,
+  scoringReserve,
+  MAX_ADAPTIVE_DELAY_MS,
+  HOST_FAILURE_LIMIT,
+  MAX_RATE_LIMIT_RETRIES,
+  ASSUMED_CHECK_MS,
+  ROBOTS_BLOCKED_SAMPLE,
+  DEFAULT_PER_HOST_DELAY_MS,
+} from './crawl-limits.js';
+import type { CrawlDelayNotice } from './preflight.js';
+import {
+  notHtmlAnswers,
+  fileContext,
+  applyRender,
+  headerFields,
+  observationOf,
+  buildSitePageInfo,
+} from './site-page-info.js';
+import { parseRetryAfter, rateLimitedMessage } from './rate-limit.js';
 
-/**
- * Progress callback for reporting crawl status
- */
-export type CrawlProgressCallback = (progress: CrawlProgress) => void;
-
-/**
- * Progress information during crawl.
- *
- * `crawled` and `discovered` never decrease, so a progress bar built on them
- * cannot run backwards as workers finish out of order.
- */
-export interface CrawlProgress {
-  /** Number of URLs crawled so far */
-  crawled: number;
-  /** Crawled plus queued plus in-flight, capped at maxPages */
-  total: number;
-  /** Currently processing URL */
-  currentUrl: string;
-  /** Number of distinct URLs discovered so far */
-  discovered: number;
-  /** The crawl's page ceiling */
-  maxPages: number;
-  /** True on the final callback, after the queue has drained */
-  done: boolean;
-}
-
-/**
- * What a browser render contributes beyond the HTTP response.
- */
-export interface PageRenderResult {
-  /** Core Web Vitals measured during the render */
-  cwv: CoreWebVitals;
-  /**
-   * The DOM after scripts have run.
-   *
-   * The JS-rendering rules compare this against the HTTP response, so without
-   * it every one of them reports "rendered DOM not available" — on a crawl that
-   * did render the page. Optional because a custom renderer need not return it.
-   */
-  html?: string;
-  /** Errors and failed requests observed during the render */
-  diagnostics?: RenderDiagnostics;
-  /** Per-subresource response data observed during the render */
-  assets?: AssetInfo[];
-  /** Totals of every request the render made */
-  resourceLedger?: ResourceLedger;
-  /** Render probe results by id */
-  probes?: Record<string, unknown>;
-  /** The phone-layout probes' results, when the render was asked for them */
-  mobileProbes?: Record<string, unknown>;
-  /** How much of each script and stylesheet the load used */
-  coverage?: CodeCoverage;
-  /** Why there is no render, when it did not finish; the rest is then empty */
-  problem?: RenderProblem;
-}
-
-/**
- * Put a render's results on a page's context: the rendered DOM, diagnostics,
- * assets and probes. The one place both the single-page and crawl paths do
- * it, so a field the renderer returns cannot be dropped by one of them.
- */
-export function applyRender(context: AuditContext, render: PageRenderResult): void {
-  if (render.html) {
-    context.renderedHtml = render.html;
-    context.rendered$ = cheerio.load(render.html);
-  }
-  if (render.diagnostics) context.renderDiagnostics = render.diagnostics;
-  if (render.assets) context.assets = render.assets;
-  if (render.resourceLedger) context.resourceLedger = render.resourceLedger;
-  if (render.probes) context.probes = render.probes;
-  if (render.mobileProbes) context.mobileProbes = render.mobileProbes;
-  if (render.coverage) context.coverage = render.coverage;
-  if (render.problem) context.renderProblem = render.problem;
-}
-
-/**
- * Options for the Crawler
- */
-export interface CrawlerOptions {
-  /** Maximum pages to crawl */
-  maxPages: number;
-  /** Number of concurrent requests */
-  concurrency: number;
-  /** Request timeout in milliseconds */
-  timeout: number;
-  /** Progress callback, fired as pages start and once when the crawl ends */
-  onProgress?: CrawlProgressCallback;
-  /** Called with each URL as its fetch begins */
-  onPageStart?: (url: string) => void;
-  /**
-   * Called with each page the crawl is done with, once its links are queued:
-   * a page that answered 2xx, whose result nothing later replaces. `index`
-   * is its place in what `crawl()` returns. Return true to keep its document
-   * open past the call, and call `releasePage` when done with it; otherwise
-   * the page is parked and parsed again when read.
-   */
-  onPageReady?: (page: CrawledPage, index: number) => boolean;
-  /** Cancels the crawl: in-flight fetches abort and no new ones start */
-  signal?: AbortSignal;
-  /**
-   * Fetches one page. Defaults to the HTTP fetcher; injectable so tests can
-   * observe in-flight requests without a network.
-   */
-  fetchPage?: (url: string, timeout: number, options?: FetchPageOptions) => Promise<FetchResult>;
-  /**
-   * Renders a URL in a browser, returning what only a real render can observe.
-   * Optional: when absent, pages are audited from their HTTP response alone.
-   */
-  renderPage?: (url: string) => Promise<PageRenderResult>;
-  /** Whether `fetchPage` answers this URL without a request (a continued run): it then waits for no delay */
-  isAnswered?: (url: string) => boolean;
-  /** URL filter options for include/exclude patterns and query param handling */
-  urlFilter?: Partial<UrlFilterOptions>;
-  /**
-   * Whether to obey the site's robots.txt. Defaults to true, matching the
-   * config default that previously had no effect.
-   */
-  respectRobots?: boolean;
-  /**
-   * Minimum gap between the start of any two requests, in milliseconds.
-   * `crawler.delay_ms`, which was schema'd, defaulted, range-validated and
-   * never read: a config asking for a 2s gap crawled at full speed.
-   *
-   * Defaults to 0 here rather than to the config's 100, so a Crawler built
-   * directly (tests, embedders) is not silently slowed down. The CLI passes
-   * the configured value.
-   */
-  delayMs?: number;
-  /** Same, but per host. `crawler.per_host_delay_ms`, equally unread. */
-  perHostDelayMs?: number;
-  /**
-   * Most requests in flight to one host at once (`crawler.per_host_concurrency`).
-   * Unlimited when unset, so a directly-built Crawler keeps its behaviour.
-   */
-  perHostConcurrency?: number;
-  /**
-   * Honour the robots.txt `Crawl-delay` of the group that governs this
-   * crawler, capped at {@link MAX_CRAWL_DELAY_MS}. Defaults to true; has no
-   * effect when robots.txt is not respected.
-   */
-  respectCrawlDelay?: boolean;
-  /** Longest `Retry-After` honoured, in milliseconds (`crawler.max_retry_after_ms`) */
-  maxRetryAfterMs?: number;
-  /** First backoff when a 429 or 503 carries no `Retry-After` (doubles after) */
-  backoffBaseMs?: number;
-  /**
-   * Stop starting new requests at this time (epoch ms) and return what was
-   * fetched. The crawl ends "with gaps"; it is not cancelled.
-   */
-  deadline?: number;
-  /**
-   * Status checks the run makes after the page crawl besides the crawl's own
-   * form checks (sitemap URLs the crawl did not reach). Counted in the
-   * Crawl-delay estimate, and given their share of `deadline`: page fetches
-   * stop early enough to leave it.
-   */
-  reservedChecks?: number;
-  /**
-   * Stop starting pages once the old generation, with room kept for scoring
-   * each page fetched, passes this share of its limit, and return what was
-   * fetched, rather than die with nothing to show. Default
-   * {@link HEAP_STOP_RATIO}; 1 or more turns it off.
-   */
-  heapStopRatio?: number;
-  /** Told when the crawl waits on a host: a rate limit or a Crawl-delay */
-  onWaiting?: (waiting: CrawlWaiting) => void;
-  /** Told once, before the first page, when a Crawl-delay applies */
-  onCrawlDelay?: (delay: CrawlDelayNotice) => void;
-  /** Told as the status checks after the page crawl start, advance and end */
-  onStatusChecks?: (progress: StatusCheckProgress) => void;
-  /**
-   * Reads robots.txt for the origin the crawl settles on, once. Defaults to
-   * {@link loadRobotsSnapshot}; a caller that already read it (the MCP
-   * preflight) hands its reading back so the file is requested once a run.
-   */
-  loadRobots?: (siteUrl: string) => Promise<RobotsSnapshot>;
-  /**
-   * The run's request service. With one, the crawl checks the other forms
-   * its pages were linked in (`/a` beside the `/a/` it fetched) and tells the
-   * service what each URL it fetched answered, for the rules to read. A
-   * crawl without one (`seomator crawl`, which judges nothing) makes no
-   * checks.
-   */
-  urlService?: UrlService;
-  /**
-   * Which hosts the crawl covers. Default: the one it settles on. A wider
-   * scope gives each host its own robots.txt, Crawl-delay and request
-   * spacing, and shares `maxPages` between them.
-   */
-  scope?: CrawlScope;
-  /** With a wider scope, the most pages one host may take (`crawler.max_pages_per_host`); 0 or absent: no limit of its own */
-  maxPagesPerHost?: number;
-  /**
-   * Asked once the pages found by links are done and page slots are left:
-   * sitemap URLs to fetch as pages, best first. `hosts` are the hosts crawled
-   * so far; it is asked again when their pages led to new ones. URLs the
-   * crawl knows already, or may not request, are skipped here.
-   */
-  sitemapPages?: (hosts: CrawledHost[]) => Promise<string[]>;
-  /** The page a continued run got next the first time, when it has one left; see `isAnswered` */
-  nextAnswered?: () => string | undefined;
-}
-
-/** One host of a crawl, with the robots.txt that governs it */
-export interface CrawledHost {
-  /** As in a URL: with its port when that is not the scheme's own */
-  host: string;
-  origin: string;
-  /** Null when robots.txt was not read (a crawl that ignores it) */
-  robots: RobotsSnapshot | null;
-}
-
-/** A host's part in a crawl that covers several, for its coverage */
-export interface CrawlHostReport {
-  host: string;
-  /** Results on this host: pages it served, and URLs of it that failed */
-  pages: number;
-  /** The Crawl-delay applied to it, in milliseconds */
-  crawlDelayMs?: number;
-  /** Its robots.txt could not be read, so it was crawled as if there were none */
-  robotsTxtProblem?: string;
-  /** URLs found on it and not requested because it had used its `max_pages_per_host` */
-  notCrawled?: number;
-}
-
-/** A host under the start host's registrable domain that pages link to and the crawl did not cover */
-export interface OutOfScopeHost {
-  host: string;
-  /** Crawled pages with a link to it */
-  pages: number;
-  /** Links to it on those pages */
-  links: number;
-  /** Left out by `exclude_hosts`, so including subdomains would not add it */
-  excluded?: boolean;
-}
-
-/**
- * Where a crawl's start URL landed, and whether the crawl moved there.
- *
- * A start URL that redirects to the `www.` form of the same name (or back),
- * or from http to the https of the same host, is the same site: the crawl
- * follows it, and the internal links, robots.txt and Crawl-delay are the
- * landing origin's. Any other redirect leaves the crawl on the start URL's
- * host, with a warning, because no public-suffix list decides here which
- * other hosts belong to one site.
- */
-export interface CrawlLanding {
-  /** The start URL as requested */
-  requested: string;
-  /** Where its redirects ended */
-  landed: string;
-  /** The origin the crawl kept to */
-  origin: string;
-  /** The crawl moved to the landing origin */
-  adopted: boolean;
-  /** Said when the start URL redirected off the origin and the crawl did not follow */
-  warning?: string;
-}
-
-/**
- * Whether a crawl that started at `requested` and landed on `landed` moves
- * to the landing origin: only between a name and its `www.` form, and from
- * http to https, never the other way and never to another port. A trailing
- * dot (`example.com.`, the fully qualified form) names the same host.
- */
-export function adoptsLanding(requested: string, landed: string): boolean {
-  let from: URL;
-  let to: URL;
-  try {
-    from = new URL(requested);
-    to = new URL(landed);
-  } catch {
-    return false;
-  }
-  if (from.origin === to.origin) return true;
-  const upgrade = from.protocol === to.protocol || (from.protocol === 'http:' && to.protocol === 'https:');
-  if (!upgrade || from.port !== to.port) return false;
-  return bareHost(from.hostname) === bareHost(to.hostname);
-}
-
-/**
- * Settle where a crawl that starts at `requested` and lands on `landed` lives,
- * with the warning to give when the start URL redirected off its origin and
- * the crawl did not follow.
- */
-export function crawlLanding(requested: string, landed: string): CrawlLanding {
-  const adopted = adoptsLanding(requested, landed);
-  const origin = new URL(adopted ? landed : requested).origin;
-  const offOrigin = new URL(landed).origin !== new URL(requested).origin;
-  return {
-    requested,
-    landed,
-    origin,
-    adopted,
-    ...(offOrigin &&
-      !adopted && {
-        warning: `start URL redirected to ${stripUserinfo(landed)}; the crawl stays on ${stripUserinfo(origin)}; audit ${stripUserinfo(landed)} instead`,
-      }),
-  };
-}
-
-/** The crawl is waiting on a host */
-export interface CrawlWaiting {
-  host: string;
-  /** How long the wait is, in milliseconds */
-  waitMs: number;
-  reason: 'rate-limited';
-  /** The status that caused it */
-  status: number;
-}
-
-/** A robots.txt Crawl-delay the crawl will honour, and what it costs */
-export interface CrawlDelayNotice {
-  host: string;
-  /** The delay applied, after the cap, in milliseconds */
-  delayMs: number;
-  /** The delay the site asked for, in milliseconds */
-  requestedMs: number;
-  capped: boolean;
-  /** How long the crawl may take at this delay, in milliseconds */
-  projectedMs: number;
-  /** Link-form checks counted in `projectedMs`, when the run makes them */
-  formChecks?: number;
-  /** Sitemap URL checks counted in `projectedMs`, when the run makes them */
-  sitemapChecks?: number;
-}
-
-/**
- * The status checks a Crawl-delay estimate counts, in words: "31 link-form
- * checks and 120 sitemap URL checks", or '' when it counts none.
- */
-export function countedChecks(notice: Pick<CrawlDelayNotice, 'formChecks' | 'sitemapChecks'>): string {
-  return [
-    notice.formChecks ? `${notice.formChecks} link-form checks` : '',
-    notice.sitemapChecks ? `${notice.sitemapChecks} sitemap URL checks` : '',
-  ]
-    .filter(Boolean)
-    .join(' and ');
-}
-
-/**
- * Where the status checks after the page crawl stand. They can take minutes
- * under a Crawl-delay, with no page moving, so they report on their own.
- */
-export interface StatusCheckProgress {
-  /** Other forms pages linked an audited page in, or sitemap URLs the crawl did not reach */
-  kind: 'link-forms' | 'sitemap-urls';
-  /** Checks answered or given up so far */
-  checked: number;
-  /** Checks planned */
-  total: number;
-  /** True on the last call; `checked` stays below `total` when the time limit cut them */
-  done: boolean;
-}
-
-/** Retries per URL on 429 and 503 before it is recorded as rate-limited */
-export const MAX_RATE_LIMIT_RETRIES = 3;
-/** `crawler.per_host_delay_ms` when nobody set it: it spaces pages. A larger one was asked for, and spaces every request. */
-const DEFAULT_PER_HOST_DELAY_MS = 200;
-
-/** Most a robots.txt Crawl-delay is honoured for */
-export const MAX_CRAWL_DELAY_MS = 10_000;
-/** What one status check is assumed to take when no delay sets the pace */
-const ASSUMED_CHECK_MS = 300;
-/** Most a host's delay grows to while it keeps rate-limiting */
-const MAX_ADAPTIVE_DELAY_MS = 60_000;
-/** Consecutive failed pages (rate-limited or 5xx) before a host is given up */
-export const HOST_FAILURE_LIMIT = 10;
-/**
- * Share of the old generation's limit past which a crawl stops starting
- * pages, counting what scoring will keep. The rest is left for scoring's
- * working set (a few parsed pages at a time) and V8's own headroom.
- */
-export const HEAP_STOP_RATIO = 0.85;
-/**
- * Heap the end of a run adds for each crawled page. Rule results are not kept
- * as objects (see `result-ledger.ts`); what is left is the page's record, the
- * site-wide analysis, and the status checks of the links on it that were not
- * crawled. Measured at 0.045 to 0.06 MB a page where each page links to nine
- * uncrawled ones (1,200 to 3,000 pages, 128 to 256 MB heaps), and 0.02 MB
- * where every link was crawled. Twice the most is reserved.
- */
-export const SCORING_BYTES_PER_PAGE = 0.1 * 1024 * 1024;
-/**
- * The same for a site whose pages carry many links. The site graph holds an
- * edge for each one: 0.2 KB measured on 3,000 pages of 310 links. At 1,200
- * links a page it is past {@link SCORING_BYTES_PER_PAGE}, and a crawl of
- * 2,000 such pages in a 512 MB heap ran out of memory once its pages were in.
- * The larger of the two is reserved.
- */
-export const GRAPH_BYTES_PER_LINK = 256;
-const SCORING_BYTES_PER_PAGE_WITHOUT_LINKS = 0.04 * 1024 * 1024;
-
-/** Heap to keep free for the end of a run over `pages` pages that hold `links` links */
-export function scoringReserve(pages: number, links: number): number {
-  return Math.max(pages * SCORING_BYTES_PER_PAGE, pages * SCORING_BYTES_PER_PAGE_WITHOUT_LINKS + links * GRAPH_BYTES_PER_LINK);
-}
-
-/** What a crawl could not do, for the run summary and the coverage line */
-export interface CrawlReport {
-  /** Pages still rate-limited after their retries */
-  rateLimitedPages: string[];
-  /** Per host: pages it rate-limited, and the last Retry-After it sent (seconds) */
-  rateLimitedHosts: Array<{ host: string; pages: number; lastRetryAfterS: number | null }>;
-  /** Queued pages never requested: their host was given up, or the time limit hit */
-  notFetched: string[];
-  /** URLs found and never requested because the crawl had reached `maxPages`; 0 when it had not */
-  pastLimit?: number;
-  /** Hosts given up after repeated failures */
-  abandonedHosts: string[];
-  /** The Crawl-delay honoured, when one applied */
-  crawlDelay: CrawlDelayNotice | null;
-  /** The crawl stopped at its time limit */
-  stoppedByDeadline: boolean;
-  /** The crawl stopped starting pages near the heap limit */
-  stoppedByMemory?: boolean;
-  /** URLs that redirect in a loop: fetched, no page to audit */
-  loops?: number;
-  /** Internal URLs found as links that robots.txt kept the crawl from */
-  robotsBlocked?: number;
-  /** The first {@link ROBOTS_BLOCKED_SAMPLE} of them, in the order found, credentials removed */
-  robotsBlockedSample?: string[];
-  /** Linked URLs whose redirects left the crawl's host: fetched, not scored */
-  offHost?: number;
-  /** The first {@link OFF_HOST_SAMPLE} of them, in crawl order, credentials removed */
-  offHostSample?: string[];
-  /** Linked URLs that answered with a file, not an HTML page: listed, not scored */
-  notHtml?: number;
-  /** The first {@link NOT_HTML_SAMPLE} of them, in crawl order, credentials removed */
-  notHtmlSample?: NotHtmlAnswer[];
-  /** Other linked forms of audited pages whose first response was checked */
-  formChecks?: number;
-  /** How many such forms there were */
-  formChecksEligible?: number;
-  /** Every host covered, most pages first; only with a scope wider than one host */
-  hosts?: CrawlHostReport[];
-  /** Hosts of the same registrable domain that were linked and not covered, most linking pages first */
-  outOfScope?: OutOfScopeHost[];
-  /** Pages found only through the sitemap, or through a page that was */
-  sitemapPages?: number;
-}
+export type {
+  CrawlProgressCallback,
+  CrawlProgress,
+  PageRenderResult,
+  CrawlerOptions,
+  CrawledHost,
+  CrawlHostReport,
+  OutOfScopeHost,
+  CrawlWaiting,
+  StatusCheckProgress,
+  CrawlReport,
+  CrawledPage,
+} from './crawl-types.js';
+export {
+  MAX_RATE_LIMIT_RETRIES,
+  MAX_CRAWL_DELAY_MS,
+  HOST_FAILURE_LIMIT,
+  HEAP_STOP_RATIO,
+  SCORING_BYTES_PER_PAGE,
+  GRAPH_BYTES_PER_LINK,
+  scoringReserve,
+  ROBOTS_BLOCKED_SAMPLE,
+  OFF_HOST_SAMPLE,
+  NOT_HTML_SAMPLE,
+} from './crawl-limits.js';
+export { type CrawlLanding, adoptsLanding, crawlLanding, traceStartUrl } from './landing.js';
+export { rateLimitedMessage, parseRetryAfter } from './rate-limit.js';
+export {
+  type CrawlDelayNotice,
+  countedChecks,
+  crawlDelayNotice,
+  type CrawlPreflight,
+  preflightCrawl,
+} from './preflight.js';
+export { applyRender, notHtmlAnswers, buildSitePageInfo } from './site-page-info.js';
 
 /** What the crawl knows about one host of a wider scope */
 interface HostSite {
@@ -477,16 +106,6 @@ interface HostSite {
   /** Settles once robots.txt was read */
   ready: Promise<void>;
 }
-
-/** A wait longer than this is not reserved in advance: the worker looks again, as another host may be ready sooner. A turn reserved far off holds up every host, since requests start in the order they were reserved */
-const LOOK_AGAIN_AFTER_MS = 50;
-
-/** How many robots-blocked URLs a report lists */
-export const ROBOTS_BLOCKED_SAMPLE = 50;
-/** How many off-host redirects a report lists */
-export const OFF_HOST_SAMPLE = 50;
-/** How many files a report lists */
-export const NOT_HTML_SAMPLE = 50;
 
 /** Per-host scheduling state */
 interface HostState {
@@ -509,65 +128,6 @@ interface HostState {
   inFlight: number;
   rateLimitedPages: number;
   lastRetryAfterS: number | null;
-}
-
-/**
- * Milliseconds a `Retry-After` header asks for: seconds, or an HTTP date.
- *
- * @returns null when the header is absent or unreadable
- */
-/**
- * Why a run stopped on a page that stayed rate-limited. A 429 is the site
- * asking for fewer requests; a 503 is the site saying it cannot answer now,
- * so it gets its own wording.
- */
-export function rateLimitedMessage(host: string, status: number, lastRetryAfterS: number | null): string {
-  const requests = MAX_RATE_LIMIT_RETRIES + 1;
-  const wait = lastRetryAfterS !== null ? `; it last asked to wait ${lastRetryAfterS} s` : '';
-  const what =
-    status === 503
-      ? `${host} answered 503 Service Unavailable to all ${requests} requests${wait}. The site may be down or shedding load.`
-      : `${host} is limiting how fast SEOmator can request pages (HTTP ${status} to all ${requests} requests${wait}).`;
-  return `${what} Nothing was saved.`;
-}
-
-export function parseRetryAfter(value: string | undefined, now = Date.now()): number | null {
-  if (!value) return null;
-  const trimmed = value.trim();
-  if (/^\d+(\.\d+)?$/.test(trimmed)) return Math.round(Number(trimmed) * 1000);
-  const date = Date.parse(trimmed);
-  return Number.isNaN(date) ? null : Math.max(0, date - now);
-}
-
-/**
- * Result of crawling a single page
- */
-export interface CrawledPage {
-  /** The URL that was crawled */
-  url: string;
-  /** AuditContext for the page */
-  context: AuditContext;
-  /** Any error that occurred */
-  error?: string;
-  /** The site was still rate-limiting this page after its retries */
-  rateLimited?: boolean;
-  /**
-   * The URL redirects in a loop: there is no page, only the loop. Only
-   * `redirect-loop` is run for it; it counts as attempted, not measured.
-   */
-  redirectLoop?: boolean;
-  /**
-   * The URL redirects off the crawl's host: the page it lands on is another
-   * site's. It is not rendered, scored or read for links; the context holds
-   * the redirect only.
-   */
-  offHost?: boolean;
-  /**
-   * The URL answered with a file (JSON, a feed, an image), not an HTML page:
-   * listed with its status, type and size, not rendered, scored or read for
-   * links.
-   */
-  notHtml?: boolean;
 }
 
 /**
@@ -2596,289 +2156,9 @@ export class Crawler {
   }
 }
 
-/** What is kept of an answer that is a file, on a context with no document */
-function fileContext(context: AuditContext, answer: FetchResult): AuditContext {
-  const { html, headers, statusCode, responseTime, finalUrl, redirectChain } = answer;
-  return { ...context, html, headers, statusCode, responseTime, ...(finalUrl !== undefined && { finalUrl }), ...(redirectChain && { redirectChain }) };
-}
-
-/** The files of a crawl as its coverage names them */
-export function notHtmlAnswers(files: readonly CrawledPage[]): NotHtmlAnswer[] {
-  return files.map(({ url, context }) => ({
-    url: stripUserinfo(url),
-    contentType: context.headers['content-type'] ?? null,
-    sizeBytes: fileSize(context.headers, context.html),
-  }));
-}
-
-/** The response headers an observation keeps */
-function headerFields(headers: Record<string, string> | undefined): Pick<UrlObservation, 'xRobotsTag' | 'link'> {
-  return {
-    ...(headers?.['x-robots-tag'] !== undefined && { xRobotsTag: headers['x-robots-tag'] }),
-    ...(headers?.['link'] !== undefined && { link: headers['link'] }),
-  };
-}
-
-/** A request service answer, as an observation */
-function observationOf(info: UrlInfo): UrlObservation {
-  return {
-    status: info.status,
-    ...(info.location !== undefined && { location: info.location }),
-    ...(info.failure !== undefined && { failure: info.failure }),
-    ...(info.rateLimited && { rateLimited: true }),
-    ...headerFields(info.headers),
-  };
-}
-
-/**
- * Distil one crawled page into its SitePageInfo record.
- *
- * Exported so a stored crawl or a test can build the same records the
- * crawler does.
- *
- * Parses only what is already in memory (`context.$`, headers) — no new
- * fetches. Errored pages carry an empty context, so parsing them yields the
- * defaults with `statusCode: 0`.
- */
-export function buildSitePageInfo(
-  page: Pick<CrawledPage, 'url' | 'context' | 'rateLimited' | 'redirectLoop' | 'offHost' | 'notHtml'>,
-  disallowed: boolean
-): SitePageInfo {
-  // A loop has no page. It keeps the status its first hop answered (a 3xx),
-  // never 0, which the sitemap rules read as a fetch that timed out. A
-  // redirect off the host is kept the same way: the page is another site's
-  if (page.redirectLoop || page.offHost) {
-    const statusCode = page.context.redirectChain?.[0]?.statusCode ?? 0;
-    return {
-      statusCode,
-      noindex: false,
-      nofollow: false,
-      disallowed,
-      hreflangOut: {},
-      ...(page.redirectLoop ? { redirectLoop: true } : { offHost: true }),
-    };
-  }
-
-  // A file answered, and holds nothing a page has
-  if (page.notHtml) {
-    const { statusCode, headers, html } = page.context;
-    const sizeBytes = fileSize(headers, html);
-    return { statusCode, noindex: false, nofollow: false, disallowed, hreflangOut: {}, notHtml: true, ...(sizeBytes !== null && { sizeBytes }) };
-  }
-
-  const { $, headers, statusCode } = page.context;
-
-  const info: SitePageInfo = {
-    statusCode,
-    noindex: false,
-    nofollow: false,
-    disallowed,
-    hreflangOut: {},
-    ...(page.rateLimited && { rateLimited: true }),
-  };
-
-  // One classifier for every reader of indexability: the score caps, these
-  // records and the cross-page checks built on them.
-  const page$ = {
-    $,
-    headers,
-    url: page.url,
-    ...(page.context.finalUrl !== undefined && { finalUrl: page.context.finalUrl }),
-    ...(page.context.baseUrl !== undefined && { baseUrl: page.context.baseUrl }),
-  };
-  const canonical = readCanonical(page$);
-  if (canonical !== undefined) info.canonical = canonical;
-  info.noindex = isNoindex(page$);
-  info.nofollow = isNofollow(page$);
-  if (isPaginatedPage(page$)) info.isPaginated = true;
-
-  $('link[rel="alternate"][hreflang]').each((_, el) => {
-    const code = $(el).attr('hreflang')?.trim();
-    const href = $(el).attr('href');
-    if (!code || !href) return;
-    try {
-      info.hreflangOut[code] = new URL(href, baseUrlOf(page.context)).href;
-    } catch {
-      // An unresolvable hreflang target is a per-page finding, not recorded here.
-    }
-  });
-
-  const h1 = $('h1').first().text().trim();
-  if (h1) info.h1 = h1;
-
-  const title = $(DOCUMENT_TITLE).first().text().replace(/\s+/g, ' ').trim();
-  if (title) info.title = title;
-  const mainContent = extractMainContent($);
-  info.wordCount = countWords(mainContent);
-
-  // What the cross-page duplicate checks compare, computed once per page
-  // while the parsed document is still in memory.
-  const description = $('meta[name="description" i]').first().attr('content')?.trim();
-  if (description) info.description = description;
-  const ogTitle = $('meta[property="og:title" i]').first().attr('content')?.trim();
-  if (ogTitle) info.ogTitle = ogTitle;
-  const ogDescription = $('meta[property="og:description" i]').first().attr('content')?.trim();
-  if (ogDescription) info.ogDescription = ogDescription;
-  const twitterTitle = $('meta[name="twitter:title" i], meta[property="twitter:title" i]').first().attr('content')?.trim();
-  if (twitterTitle) info.twitterTitle = twitterTitle;
-  const twitterDescription = $('meta[name="twitter:description" i], meta[property="twitter:description" i]').first().attr('content')?.trim();
-  if (twitterDescription) info.twitterDescription = twitterDescription;
-  const bodyText = visibleBodyText($);
-  if (bodyText.length >= 50) info.contentHash = createHash('md5').update(bodyText).digest('hex');
-  const main = mainContent.replace(/\s+/g, ' ').trim();
-  if (main.length >= 100) info.shingles = shingleText(main);
-  const mainHash = mainContentHash(main);
-  if (mainHash) info.mainHash = mainHash;
-  if (page.context.html) info.sizeBytes = Buffer.byteLength(page.context.html, 'utf8');
-  const lang = $('html').attr('lang')?.trim();
-  if (lang) info.lang = lang;
-
-  const schemaNodes = summarizeSchemaNodes($);
-  info.pageKind = pageKindFrom(
-    schemaNodes.flatMap((node) => node.types),
-    page.url
-  );
-  if (schemaNodes.length > 0) info.schemaNodes = schemaNodes;
-
-  return info;
-}
-
 /**
  * Create a crawler instance with options
  */
 export function createCrawler(options?: Partial<CrawlerOptions>): Crawler {
   return new Crawler(options);
-}
-
-/**
- * Where a start URL's redirects lead, without downloading any page: each hop
- * is asked with GET and its body dropped unread. Stops at the first answer
- * that is not a redirect, at a URL already seen, after 20 hops, or at `ends`
- * (a `Date.now()` time).
- *
- * @returns The last URL reached; the start URL when nothing answered
- */
-export async function traceStartUrl(startUrl: string, timeout = 10_000, signal?: AbortSignal, ends = Infinity): Promise<string> {
-  const seen = new Set<string>();
-  let url = startUrl;
-  for (let hop = 0; hop < 20 && !seen.has(url); hop++) {
-    seen.add(url);
-    throwIfAborted(signal);
-    const left = Math.min(timeout, ends - Date.now());
-    if (left <= 0) return url;
-    let location: string | null;
-    try {
-      const timer = AbortSignal.timeout(left);
-      const response = await netFetch(url, {
-        redirect: 'manual',
-        headers: { 'User-Agent': getUserAgent() },
-        signal: signal ? AbortSignal.any([signal, timer]) : timer,
-      });
-      await response.body?.cancel().catch(() => {});
-      location = response.status >= 300 && response.status < 400 ? response.headers.get('location') : null;
-    } catch (error) {
-      rethrowIfAborted(error, signal);
-      return url;
-    }
-    if (!location) return url;
-    try {
-      url = new URL(location, url).href;
-    } catch {
-      return url;
-    }
-  }
-  return url;
-}
-
-/**
- * The Crawl-delay notice a crawl of `maxPages` pages would send, from its
- * robots.txt. `statusChecks` counts the status checks after the page crawl
- * (other linked forms, sitemap URLs), each spaced like a page request.
- */
-export function crawlDelayNotice(
-  robots: RobotsSnapshot,
-  maxPages: number,
-  perHostDelayMs = 0,
-  statusChecks = 0
-): CrawlDelayNotice | null {
-  const seconds = robotsMatcherFor(robots, getUserAgent()).crawlDelaySeconds;
-  if (seconds === undefined || seconds <= 0) return null;
-  const requestedMs = Math.round(seconds * 1000);
-  const delayMs = Math.min(requestedMs, MAX_CRAWL_DELAY_MS);
-  return {
-    host: new URL(robots.origin).host,
-    delayMs,
-    requestedMs,
-    capped: requestedMs > delayMs,
-    projectedMs: Math.max(delayMs, perHostDelayMs) * Math.max(0, maxPages - 1 + statusChecks),
-  };
-}
-
-/** What a crawl will start from, read before it starts */
-export interface CrawlPreflight {
-  /**
-   * Where the start URL lands and whether a crawl would follow it. Null when
-   * the start origin's own Crawl-delay already ruled the crawl out, so no
-   * page was requested to find out.
-   */
-  landing: CrawlLanding | null;
-  /**
-   * The robots.txt the estimate read: hand it to the run so it is read once.
-   * Null when the estimate gave up on it sooner than the run would (a 429 it
-   * did not wait out, a timeout within its time limit): the run reads it.
-   */
-  robots: RobotsSnapshot | null;
-  /** The Crawl-delay notice, or null when no delay applies or none was read */
-  notice: CrawlDelayNotice | null;
-}
-
-/**
- * How long {@link preflightCrawl} may take in all. Its caller waits for it
- * before the run starts; what it cannot learn in this time, the run learns.
- */
-const PREFLIGHT_LIMIT_MS = 5_000;
-
-/**
- * What a crawl's Crawl-delay will cost, before the crawl starts.
- *
- * Reads the start origin's robots.txt first. When its Crawl-delay already
- * puts `maxPages` past `budgetMs`, that is the answer, and no page has been
- * requested. Otherwise it follows the start URL to the origin the crawl will
- * settle on (see {@link adoptsLanding}) and, when that is another origin,
- * reads its robots.txt instead: that file governs the crawl. For callers
- * that must decide up front whether the crawl fits their time budget (an
- * agent cannot wait 28 hours for an answer). `statusChecks` is as for
- * {@link crawlDelayNotice}.
- *
- * It all fits in {@link PREFLIGHT_LIMIT_MS}, so the caller is not kept
- * waiting by a slow site: each robots.txt is asked once, a 429 is not waited
- * out, and the start URL is followed only while time is left.
- */
-export async function preflightCrawl(
-  startUrl: string,
-  maxPages: number,
-  options: { perHostDelayMs?: number; timeout?: number; signal?: AbortSignal; budgetMs?: number; statusChecks?: number } = {}
-): Promise<CrawlPreflight> {
-  const { perHostDelayMs = 0, timeout = 10_000, signal, budgetMs, statusChecks = 0 } = options;
-  const ends = Date.now() + PREFLIGHT_LIMIT_MS;
-  // One request within the time left: a 429 is not waited out here
-  const read = async (origin: string): Promise<RobotsSnapshot | null> => {
-    const left = Math.min(timeout, ends - Date.now());
-    if (left <= 0) return null;
-    const robots = await loadRobotsSnapshot(origin, { timeoutMs: left, retries: 0, ...(signal && { signal }) });
-    return robots.status === 429 || robots.problem === 'timed out' ? null : robots;
-  };
-  const estimate = (robots: RobotsSnapshot | null) =>
-    robots ? crawlDelayNotice(robots, maxPages, perHostDelayMs, statusChecks) : null;
-  const startOrigin = new URL(startUrl).origin;
-  let robots = await read(startOrigin);
-  let notice = estimate(robots);
-  if (budgetMs !== undefined && notice && notice.projectedMs > budgetMs) return { landing: null, robots, notice };
-
-  const landing = crawlLanding(startUrl, await traceStartUrl(startUrl, timeout, signal, ends));
-  if (landing.origin !== startOrigin) {
-    robots = await read(landing.origin);
-    notice = estimate(robots);
-  }
-  return { landing, robots, notice };
 }

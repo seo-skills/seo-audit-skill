@@ -163,7 +163,7 @@ The entire audit engine is built on a **self-registering rule pattern**:
 
 ### AuditContext
 
-Defined in `src/types.ts`. Every rule receives the same context object containing:
+Defined in `src/types/audit-context.ts`. Every rule receives the same context object containing:
 - **Always available**: `url`, `html`, `$` (CheerioAPI), `headers`, `statusCode`, `responseTime`, `cwv`, `links`, `images`, `invalidLinks`, `specialLinks`, `figures`, `inlineSvgs`, `pictureElements`
 - **Tier 2 (network-fetched, optional)**: `robotsTxtContent`, `sitemapContent`, `sitemapUrls`, `redirectChain`
 - **Tier 4 (Playwright, optional)**: `renderedHtml`, `rendered$` (CheerioAPI of rendered DOM)
@@ -216,13 +216,39 @@ measurements; add an entry there for a new rule that measures something.
 Names are stored: never rename one. `page-metrics.test.ts` fails when a
 field it names is no longer returned.
 
+### Where to Look
+
+| To change | Open |
+|---|---|
+| What one rule says | `src/rules/<category>/<rule-name>.ts`; its fix text in `src/reporters/fix-suggestions.ts` |
+| The order an audit runs in | `src/audit/auditor.ts`; its options in `auditor-options.ts` |
+| How a score, a cap, a grade or a gate is worked out | `src/scoring/`: `scoring.ts`, `score-caps.ts`, `verdict.ts`, `gate.ts` |
+| Which pages a crawl visits, and how fast | `src/crawler/crawler.ts`; its limits in `crawl-limits.ts`, robots.txt in `robots.ts` |
+| A shared type | `src/types/`, one file per subject; import it from `src/types.ts` |
+| The HTML report | `src/reporters/html-reporter.ts` (the page) and `html-report/` (styles, script, findings, sections) |
+| A CLI command or flag | `src/cli.ts` declares it, `src/commands/<command>.ts` runs it |
+| What is stored | `src/storage/`; the tables in `docs/STORAGE-ARCHITECTURE.md` |
+| What Compare calls a change | `src/storage/audits-db/crawl-diff*.ts` (pages), `src/diff/` (text and HTML) |
+| A screen | `ui/pages/<Screen>.tsx`, its parts in `ui/components/` |
+
+Only entry points and shared basics sit directly in `src/`: `cli.ts`, `index.ts`
+(the library), `types.ts`, `version.ts`. Put a new file in the folder of its
+subject. A test sits beside its file; one that covers a single behaviour is
+named after it, `<file>.<behaviour>.test.ts`.
+
 ### Key Directories
 
+- `src/audit/` - `Auditor`, which rules wait for the whole crawl, the result ledger and recorder, coverage counts
+- `src/scoring/` - Scores, caps, verdicts, gates, and the counts per rule they read
+- `src/pages/` - What is known about one page: its document, label, limits, metrics, indexability, error and redirect pages
+- `src/shared/` - Small helpers used everywhere: errors, CSV, readable URLs
+- `src/testing/` - Test helpers: `test-context.ts` (an `AuditContext` for a rule test), `test-results.ts`, `test-bundle.ts`
 - `src/rules/` - 416 audit rules in 20 category subdirectories
 - `src/categories/` - Category definitions with weights
 - `src/commands/` - CLI command handlers (audit, crawl, init, config, db, etc.)
 - `src/crawler/` - HTTP fetcher, queue-based crawler, URL normalization
 - `src/reporters/` - Output formatters (console, json, html, markdown, llm)
+- `src/types/` - The shared types by subject, exported together by `src/types.ts`
 - `src/storage/` - SQLite persistence (project-db, audits-db, link-cache), `html-store.ts` (page HTML in `html.db`), `audit-writer.ts` (stores a crawl while it runs), `run-journal.ts` (the answers `--resume` goes on from). Tables: `docs/STORAGE-ARCHITECTURE.md`
 - `src/config/` - TOML config loading, validation, presets
 - `src/diff/` - What changed on a page between two audits: text and HTML diff, build noise filtered and counted

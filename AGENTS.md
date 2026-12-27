@@ -59,7 +59,7 @@ Silicon (see `CLAUDE.md`).
 - `run(context: AuditContext)` returns `pass()` (100), `warn()` (50),
   `fail()` (0), or `notMeasured()` (status `not-measured`, **weight 0,
   excluded from scoring**).
-- `AuditContext` (`src/types.ts`): page data always present; Tier 2
+- `AuditContext` (`src/types/audit-context.ts`): page data always present; Tier 2
   (`robotsTxtContent`, `sitemapContent`, `sitemapUrls`, `sitemapEntries`,
   `redirectChain`) fetched once per audit; Tier 4 (`rendered$`,
   `renderDiagnostics`, `mobile$`) only with Playwright; `site` (SiteContext

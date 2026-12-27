@@ -1,373 +1,111 @@
 import type {
-  AuditContext,
-  AuditResult,
-  PageMetrics,
-  CategoryResult,
-  RuleResult,
-  CategoryDefinition,
-  SiteContext,
   SitemapFetchResult,
+  SiteContext,
+  AuditContext,
+  CategoryDefinition,
+  AuditResult,
+  CategoryResult,
+  PageMetrics,
+  AuditRule,
+  RuleResult,
+  RuleOptionValues,
   AuditRunOptions,
 } from '../types.js';
-import { categories, getCategoryById } from '../categories/index.js';
+import { categories } from '../categories/index.js';
 import { getRuleById, getRulesByCategory } from '../rules/registry.js';
 import { isRuleEnabled } from '../rules/pattern-matcher.js';
 import { loadAllRules } from '../rules/loader.js';
 import {
+  type CrawledPage,
   fetchPage,
   startPageProblem,
-  createAuditContext,
+  type PlaywrightFetchResult,
   fetchPageWithPlaywright,
   closeBrowser,
+  createAuditContext,
   Crawler,
-  type CrawledPage,
-  type CrawlProgress,
-  type PlaywrightFetchResult,
   type RenderOptions,
 } from '../crawler/index.js';
 import { buildPageSnapshot } from '../pages/page-snapshot.js';
-import { SCORING_VERSION } from '../scoring/scoring.js';
-import { ERROR_PAGE_RULES, isErrorPage } from '../pages/error-pages.js';
-import { REDIRECT_RULES, onlyRedirects } from '../pages/redirect-pages.js';
-import { applyScoreCaps, pageCaps, readPageFacts, siteCaps, type PageFacts } from '../scoring/score-caps.js';
-import { AuditError, classifyError, refuseCredentialedUrl, rethrowIfAborted, throwIfAborted, waitUnlessAborted } from '../shared/errors.js';
-import { finalUrlOf, redactUserinfo, redactUserinfoDeep, stripUserinfo, type UrlFilterOptions } from '../crawler/url-filter.js';
-import { loadRobotsSnapshot, type RobotsSnapshot } from '../crawler/robots.js';
+import { withTallies, buildAuditResult, buildCategoryResult, SCORING_VERSION } from '../scoring/scoring.js';
+import { isErrorPage, ERROR_PAGE_RULES } from '../pages/error-pages.js';
+import { onlyRedirects, REDIRECT_RULES } from '../pages/redirect-pages.js';
+import { readPageFacts, applyScoreCaps, pageCaps, type PageFacts, siteCaps } from '../scoring/score-caps.js';
+import {
+  throwIfAborted,
+  refuseCredentialedUrl,
+  rethrowIfAborted,
+  AuditError,
+  waitUnlessAborted,
+} from '../shared/errors.js';
+import { finalUrlOf, stripUserinfo, redactUserinfo, redactUserinfoDeep } from '../crawler/url-filter.js';
+import { type RobotsSnapshot, loadRobotsSnapshot } from '../crawler/robots.js';
 import { fetchSitemap } from '../crawler/sitemap.js';
-import { planSitemapChecks, sitemapCheckCap, summarizeSitemapChecks } from '../crawler/sitemap-checks.js';
-import { buildCategoryResult, buildAuditResult, withTallies } from '../scoring/scoring.js';
+import { sitemapCheckCap, planSitemapChecks, summarizeSitemapChecks } from '../crawler/sitemap-checks.js';
 import { ResultLedger } from './result-ledger.js';
-import { SITE_RULES, pageOnlyViews } from './site-rules.js';
+import { pageOnlyViews, SITE_RULES } from './site-rules.js';
 import { isListed } from '../scoring/rule-tally.js';
-import { pageRecord, type PageRecord } from '../site/page-record.js';
-import { linksOfPage, resolveLinkTargets, type AuditLinks, type PageLink } from '../site/page-links.js';
-import type { AuditRecorder, PageHtml } from './audit-recorder.js';
+import { type PageRecord, pageRecord } from '../site/page-record.js';
+import { type AuditLinks, type PageLink, linksOfPage, resolveLinkTargets } from '../site/page-links.js';
+import type { PageHtml, AuditRecorder } from './audit-recorder.js';
 import { collectMetrics, pageMetricsOf } from '../pages/page-metrics.js';
 import { explainCertificateError } from '../net/certificate-error.js';
-import type { PageAnswers } from '../pages/page-answers.js';
-import { countRequests, pinEntryRedirects, type RequestTally } from '../net/fetch.js';
-import { policyForTarget, runWithNetPolicy, type NetMode, type NetPolicy } from '../net/policy.js';
-import { ReplaySession, currentReplay, replayOptionsFromEnv, replayScope, type ReplayManifest, type ReplayOptions } from '../net/replay.js';
+import { type RequestTally, countRequests, pinEntryRedirects } from '../net/fetch.js';
+import { policyForTarget, runWithNetPolicy, type NetPolicy } from '../net/policy.js';
+import {
+  type ReplayManifest,
+  replayOptionsFromEnv,
+  currentReplay,
+  type ReplayOptions,
+  ReplaySession,
+  replayScope,
+} from '../net/replay.js';
 import { UrlService, type StatusCache } from '../net/url-service.js';
 import { computeLinkScores, linkScoreSummary } from '../site/link-score.js';
 import { summarizeResources } from '../site/resources.js';
 import { CustomRunner, type CustomResults } from '../custom/custom-checks.js';
-import type { CustomConfig } from '../config/schema.js';
 import { LinkCache } from '../storage/link-cache.js';
 import {
+  type ExternalLinksExtras,
   EXTERNAL_LINKS_DISABLED,
   SINGLE_PAGE_BUDGET_MS,
   checkExternalLinks,
   externalLinksExtras,
-  type ExternalLinksExtras,
 } from '../site/external-links.js';
-import { MAX_RATE_LIMIT_RETRIES, applyRender, buildSitePageInfo, parseRetryAfter, rateLimitedMessage, type CrawlDelayNotice, type CrawlWaiting, type StatusCheckProgress, type PageRenderResult, type CrawledHost } from '../crawler/crawler.js';
+import {
+  parseRetryAfter,
+  MAX_RATE_LIMIT_RETRIES,
+  rateLimitedMessage,
+  applyRender,
+  buildSitePageInfo,
+  type PageRenderResult,
+  type CrawledHost,
+} from '../crawler/crawler.js';
 import { CrawlScope } from '../crawler/scope.js';
-import { notMeasured, resolveRuleOptions, defaultRuleOptions, RENDER_NOT_REQUESTED } from '../rules/define-rule.js';
-import { openPage, releasePage } from '../crawler/park.js';
-import { renderCoverage, renderProblem } from '../render/time-limit.js';
-import { EarlyImageChecks, SINGLE_PAGE_IMAGE_BUDGET_MS, checkImages, type ImageBudget } from '../site/image-checks.js';
+import { notMeasured, RENDER_NOT_REQUESTED, resolveRuleOptions, defaultRuleOptions } from '../rules/define-rule.js';
+import { releasePage, openPage } from '../crawler/park.js';
+import { renderProblem, renderCoverage } from '../render/time-limit.js';
+import { EarlyImageChecks, checkImages, SINGLE_PAGE_IMAGE_BUDGET_MS, type ImageBudget } from '../site/image-checks.js';
 import { internalLinkTargets } from '../rules/links/link-targets.js';
 import { observedFinalStatus } from '../site/first-hops.js';
-import type { AuditCoverage, AuditRule, RuleOptionValues } from '../types.js';
+import type { ResolvedAuditorOptions, AuditorOptions } from './auditor-options.js';
+import { type CrawlPhases, type PhaseReading, crawlPhases } from './crawl-phases.js';
+import { robotsCoverage, markSitemapDiscoverySources, answerCounts, sitemapCoverage } from './coverage-counts.js';
 
-/**
- * Callback for when a category audit starts
- */
-export type OnCategoryStartCallback = (categoryId: string, categoryName: string) => void;
-
-/**
- * Callback for when a category audit completes
- */
-export type OnCategoryCompleteCallback = (
-  categoryId: string,
-  categoryName: string,
-  result: CategoryResult
-) => void;
-
-/**
- * Callback for when a rule completes
- */
-export type OnRuleCompleteCallback = (
-  ruleId: string,
-  ruleName: string,
-  result: RuleResult
-) => void;
-
-/**
- * Callback for when a page audit completes (in crawl mode)
- */
-export type OnPageCompleteCallback = (
-  url: string,
-  pageNumber: number,
-  totalPages: number
-) => void;
-
-/**
- * Callback for crawl discovery progress, before any page is scored.
- *
- * A crawl spends most of its time here, and until now the CLI showed a bar
- * that only moved once the crawl had already finished.
- */
-export type OnCrawlProgressCallback = (progress: CrawlProgress) => void;
-
-/**
- * Mark every sitemap URL as sitemap-discovered on the shared site graph.
- *
- * Lives here rather than in the crawler because the Auditor owns the sitemap
- * fetch; the crawler never sees sitemap data. Marks the source only — sitemap
- * URLs are deliberately NOT queued for crawling, which would blow up crawl
- * scope. Keys go through `site.normalize` so they line up with the crawler's
- * own map keys.
- */
-export function markSitemapDiscoverySources(
-  site: SiteContext,
-  sitemap: SitemapFetchResult
-): void {
-  if (!sitemap.urls.length) return;
-
-  const map = site.discoverySourceByUrl ?? new Map();
-  site.discoverySourceByUrl = map;
-
-  for (const url of sitemap.urls) {
-    const key = site.normalize(url);
-    let sources = map.get(key);
-    if (!sources) {
-      sources = new Set();
-      map.set(key, sources);
-    }
-    sources.add('sitemap');
-  }
-}
+export type {
+  OnCategoryStartCallback,
+  OnCategoryCompleteCallback,
+  OnRuleCompleteCallback,
+  OnPageCompleteCallback,
+  OnCrawlProgressCallback,
+  AuditorOptions,
+  ExternalLinksOptions,
+} from './auditor-options.js';
+export type { PhaseReading, CrawlPhases } from './crawl-phases.js';
+export { markSitemapDiscoverySources } from './coverage-counts.js';
 
 /** The rules that read `context.tls`: with none of them on, no certificate is read */
 const CERTIFICATE_RULES = ['security-ssl-expiry', 'security-ssl-protocol'];
-
-/**
- * Options for configuring the Auditor
- */
-export interface AuditorOptions {
-  /** Categories to audit (empty array = all categories) */
-  categories?: string[];
-  /** Request timeout in milliseconds */
-  timeout?: number;
-  /**
-   * Longest one page's browser render may take, in ms
-   * (`crawler.render_timeout_ms`). Default 60000, and never less than
-   * `timeout` plus 10 s. A page over it is scored from its HTML and its
-   * render checks are not measured.
-   */
-  renderTimeoutMs?: number;
-  /** Whether to measure Core Web Vitals with Playwright */
-  measureCwv?: boolean;
-  /**
-   * Also render the page at a mobile viewport and run mobile-first parity rules.
-   * Requires measureCwv (a browser render). Roughly doubles render time, so it
-   * is off by default.
-   */
-  mobileParity?: boolean;
-  /**
-   * Perform a synthetic interaction during the render so INP can be measured.
-   * Requires measureCwv. The resulting INP is flagged as synthetic.
-   */
-  simulateInteraction?: boolean;
-  /**
-   * Whether a crawl obeys the site's robots.txt. Defaults to true; `staging`
-   * turns it off.
-   */
-  respectRobots?: boolean;
-  /**
-   * Audit a staging site, which is kept out of search on purpose. The noindex
-   * and robots.txt caps are waived and reported as `waivedCaps`, and a crawl
-   * ignores robots.txt so a `Disallow: /` staging site can be crawled at all.
-   * The content caps still apply. Defaults to false.
-   */
-  staging?: boolean;
-  /**
-   * Which URLs a crawl may visit and how they are normalised, from the
-   * `[crawler]` include/exclude and query-parameter keys.
-   */
-  urlFilter?: Partial<UrlFilterOptions>;
-  /**
-   * Rule id patterns to run, from `rules.enable`. Empty (or `['*']`) means
-   * every rule, matching the config default.
-   */
-  enableRules?: string[];
-  /** Rule id patterns to skip, from `rules.disable`. Takes precedence. */
-  disableRules?: string[];
-  /** Minimum gap between requests, from `crawler.delay_ms` */
-  delayMs?: number;
-  /** Minimum gap between requests to one host, from `crawler.per_host_delay_ms` */
-  perHostDelayMs?: number;
-  /** Optional browser-based page fetcher (replaces Playwright when provided) */
-  browserFetcher?: (
-    url: string,
-    timeout: number,
-    options?: RenderOptions
-  ) => Promise<PlaywrightFetchResult>;
-  /** Callback when category audit starts */
-  onCategoryStart?: OnCategoryStartCallback;
-  /** Callback when category audit completes */
-  onCategoryComplete?: OnCategoryCompleteCallback;
-  /** Callback when a rule completes */
-  onRuleComplete?: OnRuleCompleteCallback;
-  /** Callback when a page completes (crawl mode) */
-  onPageComplete?: OnPageCompleteCallback;
-  /** Callback as the crawl discovers and fetches pages (crawl mode) */
-  onCrawlProgress?: OnCrawlProgressCallback;
-  /** Callback as each page's fetch begins (crawl mode) */
-  onPageStart?: (url: string) => void;
-  /**
-   * Cancels the run. Every fetch, render and page loop checks it, so an
-   * aborted audit stops within a request rather than running to completion in
-   * the background. The call rejects with an `AuditAbortedError`.
-   */
-  signal?: AbortSignal;
-  /**
-   * Which destinations the run may reach. `auto` (the default) blocks
-   * private, loopback and link-local destinations when the target itself is
-   * public, so a page cannot point the audit at an internal service. `strict`
-   * blocks them for every request, the target included. `allowHosts` lists
-   * `host:port` pairs that stay reachable.
-   */
-  network?: { mode?: NetMode; allowHosts?: string[] };
-  /**
-   * Per-rule option values, keyed by rule id: the `rule_options` table of
-   * `seomator.toml`. Each rule receives its declared defaults with these laid
-   * over them. Validate with `validateConfig` first; undeclared keys are
-   * ignored here.
-   */
-  ruleOptions?: Record<string, Record<string, unknown>>;
-  /** Most requests in flight to one host at once (`crawler.per_host_concurrency`) */
-  perHostConcurrency?: number;
-  /** Honour robots.txt Crawl-delay, capped at 10 s. Default true. */
-  respectCrawlDelay?: boolean;
-  /**
-   * In a crawl, check the first response of sitemap URLs on the crawl's
-   * origin that the crawl did not reach, up to 500 (or `max_pages` when
-   * smaller), spaced like page requests (`crawler.check_sitemap_urls`).
-   * Default true. A single-page audit never checks them.
-   */
-  checkSitemapUrls?: boolean;
-  /**
-   * In a crawl, fetch sitemap URLs no link led to as pages, with the page
-   * slots the linked pages left (`crawler.crawl_sitemap_urls`). The rest get
-   * the status check above, and with that off none is requested at all.
-   * Default true.
-   */
-  crawlSitemapUrls?: boolean;
-  /** Crawl every host under the start host's registrable domain (`crawler.include_subdomains`). Default false. */
-  includeSubdomains?: boolean;
-  /** Hosts to crawl besides (`crawler.hosts`); see `crawler/scope.ts` */
-  hosts?: string[];
-  /** Hosts to leave out (`crawler.exclude_hosts`); wins over the other two */
-  excludeHosts?: string[];
-  /** Most pages one host may take in a crawl of several (`crawler.max_pages_per_host`); 0, the default: `max_pages` alone limits it */
-  maxPagesPerHost?: number;
-  /**
-   * In a crawl that renders pages, also lay each one out at a phone's width
-   * and take the readings the phone layout rules need (`crawler.phone_layout`).
-   * Default false: it adds to every page's render.
-   */
-  phoneLayout?: boolean;
-  /** Longest Retry-After honoured, in ms (`crawler.max_retry_after_ms`) */
-  maxRetryAfterMs?: number;
-  /**
-   * Stop a crawl's requests after this long and score what was fetched; the
-   * run ends "completed with gaps" (`crawler.max_duration_s`).
-   */
-  maxDurationMs?: number;
-  /** Told once, before the first page, when the site's Crawl-delay applies */
-  onCrawlDelay?: (notice: CrawlDelayNotice) => void;
-  /** Told when the crawl waits on a rate-limited host */
-  onWaiting?: (waiting: CrawlWaiting) => void;
-  /**
-   * Told as a crawl's status checks after the pages (other linked forms,
-   * sitemap URLs it did not reach) start, advance and end
-   */
-  onStatusChecks?: (progress: StatusCheckProgress) => void;
-  /**
-   * `[external_links]`. Without `cacheTtlDays` nothing persists between runs;
-   * the CLI passes the configured 7 days.
-   */
-  externalLinks?: ExternalLinksOptions;
-  /** Told how many unique external URLs the run is about to check */
-  onExternalLinks?: (count: number) => void;
-  /** `[[custom.search]]` and `[[custom.extract]]`: a separate pass, never scored */
-  custom?: Partial<CustomConfig>;
-  /**
-   * A robots.txt reading the caller already made for this run (the MCP
-   * preflight reads it to estimate the crawl's duration). Used when it is
-   * for the origin the run settles on, so the file is requested once.
-   */
-  robotsSnapshot?: RobotsSnapshot;
-  /**
-   * Developer tooling: record the run's HTTP requests into a folder, or
-   * answer them from it with no network (see `net/replay.ts`). Defaults to
-   * `SEOMATOR_REPLAY` and `SEOMATOR_REPLAY_DIR` from the environment.
-   */
-  replay?: ReplayOptions;
-  /**
-   * Receives each page's results as a crawl scores it, so they can be stored
-   * before the run ends. A single-page audit does not call it.
-   */
-  recorder?: AuditRecorder;
-  /**
-   * Keep the links of every page of a crawl in memory for
-   * `Auditor.getPageLinks()`, to store with an audit that is saved in one go.
-   * A recorder gets them page by page and needs none of it. Default false.
-   */
-  keepLinks?: boolean;
-  /**
-   * List passing checks page by page in `categoryResults[].results`, as
-   * results did before schema 10, instead of only counting them. A crawl then
-   * keeps about four times as much in memory. Default false. Stored audits
-   * hold counts either way.
-   */
-  includePassed?: boolean;
-  /** Where a crawl keeps the pages it gets, and finds those an earlier run got */
-  answers?: PageAnswers;
-  /** The time the run counts as started at; a continued run gives the first one's */
-  startedAt?: number;
-}
-
-export interface ExternalLinksOptions {
-  /** `false` makes `links-external-valid` not measured and requests nothing */
-  enabled?: boolean;
-  /** Per request, in ms (default 10000) */
-  timeoutMs?: number;
-  /** Requests in flight at once (default 5) */
-  concurrency?: number;
-  /** Days a settled answer persists in the link cache; 0 or absent: never */
-  cacheTtlDays?: number;
-  /** Ask again even when the link cache has an answer (`--refresh`) */
-  refresh?: boolean;
-  /** A cache to use instead of opening the one under SEOMATOR_HOME (tests) */
-  cache?: StatusCache;
-}
-
-/**
- * Resolved options with defaults applied.
- * browserFetcher stays optional because it has no default.
- */
-type OptionalAuditorKeys =
-  | 'browserFetcher'
-  | 'signal'
-  | 'perHostConcurrency'
-  | 'maxDurationMs'
-  | 'renderTimeoutMs'
-  | 'onCrawlDelay'
-  | 'onWaiting'
-  | 'onStatusChecks'
-  | 'onExternalLinks'
-  | 'custom'
-  | 'robotsSnapshot'
-  | 'recorder'
-  | 'answers'
-  | 'startedAt'
-  | 'replay';
-type ResolvedAuditorOptions = Required<Omit<AuditorOptions, OptionalAuditorKeys>> &
-  Pick<AuditorOptions, OptionalAuditorKeys>;
 
 /**
  * Pages scored at the same time once a crawl is over, when rules wait on the
@@ -400,52 +138,6 @@ interface HostSite {
 
 /** Let the event loop answer what is waiting before more computing */
 const nextTurn = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
-
-/** How long one part of a crawl took, and how many HTTP requests it started */
-export interface PhaseReading {
-  ms: number;
-  /**
-   * Requests the engine started; a request that followed redirects counts
-   * once, and a browser render's own requests are not counted
-   */
-  requests: number;
-}
-
-/**
- * The parts of a crawl, in the order they start. `ownLinkChecks`,
- * `externalChecks` and `imageChecks` run side by side, in the site's request
- * pool and the external one, so their times overlap.
- */
-export interface CrawlPhases {
-  /**
-   * Fetching pages, robots.txt and sitemaps, and the status checks of link
-   * forms and sitemap URLs; for a local site, the start URL's redirect trace
-   * made before them
-   */
-  crawl: PhaseReading;
-  /** The status of each internal link target the crawl did not already know */
-  ownLinkChecks: PhaseReading;
-  /** The status of external link targets (`links-external-valid`) */
-  externalChecks: PhaseReading;
-  /**
-   * The status and stated size of each unique image (`images-broken`,
-   * `images-size`, `images-responsive`). Images on other hosts are asked
-   * while the crawl fetches pages: their requests count here, the time is
-   * what was left once the crawl was over
-   */
-  imageChecks: PhaseReading;
-  /**
-   * What is left once the crawl is over: the rules that read the whole site
-   * or make requests, with those requests
-   */
-  scoring: PhaseReading;
-  /**
-   * The rules that read one page alone, and the custom checks. They run
-   * between the crawl's requests, so this time is part of `crawl`, not
-   * added to it; pages still waiting when the crawl ends finish in `scoring`.
-   */
-  pageRules: PhaseReading;
-}
 
 /** A page's HTML as served, and as rendered when a browser visited it */
 function htmlOf(context: AuditContext): PageHtml {
@@ -2089,49 +1781,4 @@ export function runProfileOf(
   run: { crawl: boolean; maxPages: number; concurrency: number }
 ): AuditRunOptions {
   return new Auditor(options).runProfile(run.crawl, run.maxPages, run.concurrency);
-}
-
-/** Every part of a crawl, a part that did not run read as taking nothing */
-function crawlPhases(phases: Partial<CrawlPhases>): CrawlPhases {
-  const none: PhaseReading = { ms: 0, requests: 0 };
-  return {
-    crawl: phases.crawl ?? none,
-    ownLinkChecks: phases.ownLinkChecks ?? none,
-    externalChecks: phases.externalChecks ?? none,
-    imageChecks: phases.imageChecks ?? none,
-    scoring: phases.scoring ?? none,
-    pageRules: phases.pageRules ? { ...phases.pageRules, ms: Math.round(phases.pageRules.ms) } : none,
-  };
-}
-
-/** The sitemap status checks of a crawl, over every host it covered */
-function sitemapCoverage(
-  sites: SiteContext[],
-  cap: number
-): Pick<AuditCoverage, 'sitemapEligible' | 'sitemapChecked' | 'sitemapCap' | 'sitemapNotChecked'> {
-  const checks = sites.flatMap(({ sitemapChecks }) => (sitemapChecks?.enabled ? [sitemapChecks] : []));
-  const sum = (field: 'eligible' | 'checked' | 'notChecked') => checks.reduce((total, check) => total + check[field], 0);
-  if (sum('eligible') === 0) return {};
-  return { sitemapEligible: sum('eligible'), sitemapChecked: sum('checked'), sitemapCap: cap, sitemapNotChecked: sum('notChecked') };
-}
-
-/**
- * The coverage clause for a robots.txt that could not be read: the crawl went
- * ahead as if there were none, and the robots checks are not measured
- */
-/** How many measured URLs were redirected to a page, and how many answered with an error; absent when none */
-function answerCounts(pages: CrawledPage[]): Pick<AuditCoverage, 'redirected' | 'errorResponses' | 'errorPages'> {
-  let redirected = 0;
-  const errorPages: string[] = [];
-  for (const { url, error, redirectLoop, context } of pages) {
-    if (error || redirectLoop) continue;
-    if (isErrorPage(context)) errorPages.push(stripUserinfo(url));
-    else if ((context.redirectChain?.length ?? 0) > 1) redirected++;
-  }
-  return { ...(redirected > 0 && { redirected }), ...(errorPages.length > 0 && { errorResponses: errorPages.length, errorPages }) };
-}
-
-function robotsCoverage(robots: RobotsSnapshot | undefined): Pick<AuditCoverage, 'robotsTxtProblem'> {
-  if (robots?.outcome !== 'error') return {};
-  return { robotsTxtProblem: { url: stripUserinfo(robots.url), problem: robots.problem ?? `HTTP ${robots.status}` } };
 }

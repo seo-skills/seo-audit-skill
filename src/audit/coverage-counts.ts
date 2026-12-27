@@ -1,0 +1,70 @@
+/**
+ * The counts of an audit’s `coverage`: how the crawl found pages, what they
+ * answered, and what robots.txt and the sitemaps left open.
+ */
+import type { SiteContext, SitemapFetchResult, AuditCoverage } from '../types.js';
+import type { CrawledPage } from '../crawler/index.js';
+import { isErrorPage } from '../pages/error-pages.js';
+import { stripUserinfo } from '../crawler/url-filter.js';
+import type { RobotsSnapshot } from '../crawler/robots.js';
+
+/**
+ * Mark every sitemap URL as sitemap-discovered on the shared site graph.
+ *
+ * Lives here rather than in the crawler because the Auditor owns the sitemap
+ * fetch; the crawler never sees sitemap data. Marks the source only — sitemap
+ * URLs are deliberately NOT queued for crawling, which would blow up crawl
+ * scope. Keys go through `site.normalize` so they line up with the crawler's
+ * own map keys.
+ */
+export function markSitemapDiscoverySources(
+  site: SiteContext,
+  sitemap: SitemapFetchResult
+): void {
+  if (!sitemap.urls.length) return;
+
+  const map = site.discoverySourceByUrl ?? new Map();
+  site.discoverySourceByUrl = map;
+
+  for (const url of sitemap.urls) {
+    const key = site.normalize(url);
+    let sources = map.get(key);
+    if (!sources) {
+      sources = new Set();
+      map.set(key, sources);
+    }
+    sources.add('sitemap');
+  }
+}
+
+/** The sitemap status checks of a crawl, over every host it covered */
+export function sitemapCoverage(
+  sites: SiteContext[],
+  cap: number
+): Pick<AuditCoverage, 'sitemapEligible' | 'sitemapChecked' | 'sitemapCap' | 'sitemapNotChecked'> {
+  const checks = sites.flatMap(({ sitemapChecks }) => (sitemapChecks?.enabled ? [sitemapChecks] : []));
+  const sum = (field: 'eligible' | 'checked' | 'notChecked') => checks.reduce((total, check) => total + check[field], 0);
+  if (sum('eligible') === 0) return {};
+  return { sitemapEligible: sum('eligible'), sitemapChecked: sum('checked'), sitemapCap: cap, sitemapNotChecked: sum('notChecked') };
+}
+
+/**
+ * The coverage clause for a robots.txt that could not be read: the crawl went
+ * ahead as if there were none, and the robots checks are not measured
+ */
+/** How many measured URLs were redirected to a page, and how many answered with an error; absent when none */
+export function answerCounts(pages: CrawledPage[]): Pick<AuditCoverage, 'redirected' | 'errorResponses' | 'errorPages'> {
+  let redirected = 0;
+  const errorPages: string[] = [];
+  for (const { url, error, redirectLoop, context } of pages) {
+    if (error || redirectLoop) continue;
+    if (isErrorPage(context)) errorPages.push(stripUserinfo(url));
+    else if ((context.redirectChain?.length ?? 0) > 1) redirected++;
+  }
+  return { ...(redirected > 0 && { redirected }), ...(errorPages.length > 0 && { errorResponses: errorPages.length, errorPages }) };
+}
+
+export function robotsCoverage(robots: RobotsSnapshot | undefined): Pick<AuditCoverage, 'robotsTxtProblem'> {
+  if (robots?.outcome !== 'error') return {};
+  return { robotsTxtProblem: { url: stripUserinfo(robots.url), problem: robots.problem ?? `HTTP ${robots.status}` } };
+}

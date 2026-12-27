@@ -195,8 +195,9 @@ export interface AuditorOptions {
   /** Longest Retry-After honoured, in ms (`crawler.max_retry_after_ms`) */
   maxRetryAfterMs?: number;
   /**
-   * Stop a crawl's requests after this long and score what was fetched; the
-   * run ends "completed with gaps" (`crawler.max_duration_s`).
+   * Stop requesting a crawl's pages after this long and score what was
+   * fetched; the run ends "completed with gaps" (`crawler.max_duration_s`).
+   * It does not end the run: the link checks and the scoring come after.
    */
   maxDurationMs?: number;
   /** Told once, before the first page, when the site's Crawl-delay applies */

@@ -45,11 +45,6 @@ in their text.
 - **P2: A crawl checks every internal link of every page.** One 40-page crawl of
   a link-heavy test site sent about 450 extra requests. The external links' cap
   (2,000 within 300 s, most-linked first) is a model.
-- **P2: `--max-duration` bounds page requests, not the run.** A 25-page crawl
-  with `--max-duration 3` fetched 12 pages in 3 s, then checked links for about
-  205 s. The CLI help says "stop requesting pages"; the run form calls the
-  setting "Time limit, seconds". Cap the checks by the same deadline, or name
-  the field for what it limits.
 - **P2: Three config keys are parsed, validated and not acted on.** Each default
   matches what happens, `seomator config validate` warns when one is changed, and
   `src/config/validator.ts` holds the list.

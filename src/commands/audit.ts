@@ -90,7 +90,7 @@ export interface AuditOptions {
   explicitFlags?: { maxPages?: boolean; concurrency?: boolean; timeout?: boolean };
   /** Exit 1 when a crawl measured less than this percent; overrides `[ci] min_coverage` */
   minCoverage?: number;
-  /** Stop a crawl after this many seconds; overrides `crawler.max_duration_s` */
+  /** Stop requesting a crawl's pages after this many seconds; overrides `crawler.max_duration_s` */
   maxDuration?: number;
   /** Do not honour robots.txt Crawl-delay */
   ignoreCrawlDelay?: boolean;

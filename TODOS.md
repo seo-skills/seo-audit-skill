@@ -255,9 +255,6 @@ in their text.
   evict after a while as `AuditSession` does. The per-run URL memo keeps whole
   response bodies for `needBytes: 'all'` requests: keep the parsed result, and
   bound the memo by total size.
-- **P3: MCP `crawl-too-slow` rounds both durations to minutes.** With a limit of
-  6 s and an estimate of 59 s the message reads "may take up to 1 min, past the 1
-  min limit". `projectedS` in the same error is exact.
 
 ## Dashboard, desktop app and reports
 

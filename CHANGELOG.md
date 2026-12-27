@@ -1421,6 +1421,10 @@ and so did the page snapshot and the duplicate checks.
   `--allow-private`. Every spelling of one address is now the same entry, and
   an entry that is not a host and a port stops the server when it starts
   instead of allowing nothing.
+- **The MCP `crawl-too-slow` error says both durations to the second.** Rounded
+  to minutes, an estimate of 59 s against a limit of 6 s read "may take up to 1
+  min, past the 1 min limit". It now reads "50 s, past the 6 s limit", and a
+  longer one "49 min 50 s".
 - **Two audits of one minute can be told apart.** Compare read "Before Dec 27, 10:15 AM →
   After Dec 27, 10:15 AM". Where audits named together share a minute, each shows its
   seconds: Compare and its menus, the page's Changes, Source and History, Issue history,

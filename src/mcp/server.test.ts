@@ -367,12 +367,19 @@ describe('seomator-audit MCP server', () => {
       expect(isError).toBe(true);
       // 99 gaps between pages, up to 100 other linked forms, up to 100 sitemap URLs
       expect(json).toMatchObject({ code: 'crawl-too-slow', projectedS: 2990 });
+      // Both durations to the second, so the estimate never reads the same as the limit it is past
+      expect(String(json!['message'])).toContain('100 pages may take up to 49 min 50 s, past the 60 s limit.');
       expect(String(json!['hint'])).toContain('respectCrawlDelay');
       expect(String(json!['hint'])).toContain('checkSitemapUrls: false');
 
       // Without the sitemap checks the estimate drops them, and the hint stops naming them
       const without = await call(client, 'audit_url', { ...args, checkSitemapUrls: false });
       expect(without.json).toMatchObject({ code: 'crawl-too-slow', projectedS: 1990 });
+      expect(String(without.json!['message'])).toContain('may take up to 33 min 10 s, past the 60 s limit.');
+      // The case that read "1 min, past the 1 min limit": an estimate under a minute against a shorter limit
+      const short = await call(client, 'audit_url', { url: args.url, crawl: true, maxPages: 3, maxDurationS: 6, checkSitemapUrls: false });
+      expect(short.json).toMatchObject({ code: 'crawl-too-slow', message: expect.stringMatching(/may take up to (\d+) s, past the 6 s limit\.$/) });
+      expect(Number(/up to (\d+) s/.exec(String(short.json!['message']))![1])).toBe(short.json!['projectedS']);
       expect(String(without.json!['hint'])).not.toContain('checkSitemapUrls');
       expect(pageRequests).toEqual([]);
     } finally {

@@ -264,6 +264,18 @@ interface RunRecord {
   configPath: string | null;
 }
 
+
+/**
+ * A duration to the second: `45 s`, `2 min`, `49 min 50 s`. Rounded to minutes,
+ * an estimate of 59 s against a limit of 6 s read "1 min, past the 1 min limit".
+ */
+function wholeSeconds(seconds: number): string {
+  const whole = Math.ceil(seconds);
+  if (whole < 120) return `${whole} s`;
+  const rest = whole % 60;
+  return `${Math.floor(whole / 60)} min${rest ? ` ${rest} s` : ''}`;
+}
+
 /** Resolve a target and refuse it when it is private, under a strict policy */
 async function refusePrivateTarget(url: string, allowHosts: string[]): Promise<ToolFailure | null> {
   const target = new URL(url);
@@ -462,7 +474,7 @@ export function createMcpServer(options: McpServerOptions): McpServer {
           if (notice && notice.projectedMs > durationS * 1000) {
             return failure({
               code: 'crawl-too-slow',
-              message: `${notice.host} asks for ${notice.delayMs / 1000} s between requests, so ${pages} pages may take up to ${Math.ceil(notice.projectedMs / 60000)} min, past the ${Math.ceil(durationS / 60)} min limit.`,
+              message: `${notice.host} asks for ${notice.delayMs / 1000} s between requests, so ${pages} pages may take up to ${wholeSeconds(Math.ceil(notice.projectedMs / 1000))}, past the ${wholeSeconds(durationS)} limit.`,
               hint:
                 'Crawl fewer pages (maxPages), raise maxDurationS, or pass respectCrawlDelay: false' +
                 (checkSitemap ? ' (checkSitemapUrls: false also skips up to ' + sitemapCheckCap(pages) + ' sitemap URL checks).' : '.'),

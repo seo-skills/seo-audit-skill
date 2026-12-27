@@ -13,7 +13,7 @@
 // `meta-tags` is not a category here and `/` is not the separator, so the list
 // matched zero rules even in principle.
 //
-// The filter is applied now (see `src/rules/rule-filter.regression-2.test.ts`).
+// The filter is applied now (see `src/rules/rule-filter.applied.test.ts`).
 // What survives here is the part that was never about the wiring: telling a
 // real request apart from the `enable = ["*"]` default, not shipping patterns
 // that match nothing, and saying once that a filtered score is not comparable

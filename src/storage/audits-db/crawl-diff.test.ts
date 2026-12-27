@@ -143,6 +143,76 @@ describe('issues in two crawls', () => {
   });
 });
 
+describe('a URL that redirects', () => {
+  const TO = `${SITE}new`;
+  const moved = { finalUrl: TO, redirectTarget: TO, redirects: 1, firstStatus: 301 };
+  /** As audits stored it before `redirect` rows: the page it leads to, with that page's findings */
+  const old = (): PageRecord => record(0, 'old', { ...moved, title: 'Title new', canonical: TO, mainHash: 'mnew' });
+  const row = (): PageRecord =>
+    record(0, 'old', {
+      ...moved, state: 'redirect', indexability: 'redirect', indexabilityReason: `redirects to ${TO}`, title: null, description: null, h1: null, canonical: null, lang: null,
+      pageKind: null, wordCount: null, contentType: null, responseMs: null, sizeBytes: null, images: null, outlinks: null, externalLinks: null, contentHash: null, mainHash: null, domNodes: null,
+    });
+  const pages = (first: PageRecord) => [first, record(1, 'new')];
+  /** The title rule warns on every page it ran on; the redirect rule passes, or warns on the URL that redirects */
+  const audit = (db: Db, first: PageRecord, redirect: PageOutcome['status'] = 'pass') =>
+    save(db, pages(first), {
+      'core-title-length': [...(first.state === 'redirect' ? [] : [outcome('old', 'warn')]), outcome('new', 'warn')],
+      'redirect-type': [outcome('old', redirect), outcome('new', 'pass')],
+    });
+  const compare = (db: Db, now: { id: number }, was: { id: number }) => {
+    const diff = db.crawlDiff(now.id, was.id);
+    return { changed: diff.pages().pages.map(({ url, kinds }) => [url, kinds]), page: diff.page(`${SITE}old`)!, rule: (id: string) => diff.issues().find(({ ruleId }) => ruleId === id) };
+  };
+
+  it('in an audit that read the page behind it and in one that did not has not changed', () => {
+    const db = open();
+    const [was, now] = [audit(db, old()), audit(db, row())];
+    for (const [later, earlier] of [[now, was], [was, now]] as const) {
+      const { changed, page } = compare(db, later, earlier);
+      expect(changed).toEqual([]);
+      expect(page.facts.filter(({ state }) => state === 'changed')).toEqual([]);
+    }
+    // Its copy of the page's issue is not fixed, and the page is not gone
+    const { page, rule } = compare(db, now, was);
+    expect(page.issues.map(({ ruleId, change }) => [ruleId, change])).toEqual([['core-title-length', 'was-error']]);
+    expect(rule('core-title-length')).toMatchObject({ before: 2, after: 1, stayed: 1, resolved: 0, onGonePages: 0, onErrorPages: 1 });
+    // Nor is it a new issue the other way round
+    expect(compare(db, was, now).page.issues.map(({ change }) => change)).toEqual(['measured-now']);
+  });
+
+  it('since the last audit is that, with where it leads', () => {
+    const db = open();
+    const { changed, page, rule } = compare(db, audit(db, row()), audit(db, record(0, 'old')));
+    expect(changed).toEqual([[`${SITE}old`, ['gone', 'status', 'redirect']]]);
+    expect(page.facts.filter(({ state }) => state === 'changed').map(({ fact, before, after }) => [fact, before, after])).toEqual([['status', 200, 301], ['redirect', null, TO]]);
+    expect(rule('core-title-length')).toMatchObject({ resolved: 0, onGonePages: 1 });
+  });
+
+  it('has the findings of the redirect rules compared like any other', () => {
+    const db = open();
+    const fixed = compare(db, audit(db, row(), 'pass'), audit(db, row(), 'warn'));
+    expect(fixed.page.issues.map(({ ruleId, change }) => [ruleId, change])).toEqual([['redirect-type', 'resolved']]);
+    const appeared = compare(db, audit(db, row(), 'warn'), audit(db, row(), 'pass'));
+    expect(appeared.page.issues.map(({ ruleId, change }) => [ruleId, change])).toEqual([['redirect-type', 'appeared']]);
+  });
+
+  it('has no finding about the site: that is on the pages, one fewer than an older audit has it on', () => {
+    const db = open();
+    const RULE = 'crawl-sitemap-non-200';
+    const site = (first: PageRecord, status: PageOutcome['status'], on = ['old', 'new']) => save(db, pages(first), { [RULE]: on.map((path) => outcome(path, status)) });
+    const finding = (now: { id: number }, was: { id: number }) => db.crawlDiff(now.id, was.id).siteFindings().map(({ change, before, after }) => [change, before?.pages, after?.pages]);
+    const [was, now] = [site(old(), 'warn'), site(row(), 'warn', ['new'])];
+    expect(finding(now, was)).toEqual([['stayed', 2, 1]]);
+    const { changed, page } = compare(db, now, was);
+    expect(changed).toEqual([]);
+    expect(page.issues).toMatchObject([{ ruleId: RULE, change: 'was-error', site: true }]);
+    expect(finding(site(row(), 'pass', ['new']), now)).toEqual([['resolved', 1, 0]]);
+    // The check took no reading on the pages it ran on. The redirect beside them is no page it passed on
+    expect(finding(site(row(), 'not-measured', ['', 'new']), now)).toEqual([['not-measured-now', 1, 0]]);
+  });
+});
+
 describe('robots.txt and sitemaps in two crawls', () => {
   const files = (robots: Partial<SiteFiles['robots']> = {}, sitemap: Partial<SiteFiles['sitemap']> = {}): SiteFiles => ({
     robots: { url: `${SITE}robots.txt`, origin: SITE, outcome: 'ok', status: 200, content: 'User-agent: *\n', ...robots },

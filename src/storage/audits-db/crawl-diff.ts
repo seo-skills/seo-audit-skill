@@ -50,6 +50,7 @@ import {
 } from './crawl-diff-model.js';
 import { hasRuleCounts } from './page-store.js';
 import { ERROR_PAGE_RULES } from '../../error-pages.js';
+import { REDIRECT_RULES } from '../../redirect-pages.js';
 import { SITE_FINDINGS, isSiteFinding, namedBy } from '../../site-findings.js';
 import { PAGE_METRICS } from '../../page-metrics.js';
 import { METRICS, getPageFindings, getPageMetrics, getPagesById, type StoredPageRow } from './pages.js';
@@ -132,9 +133,12 @@ const served = (page: StoredPageRow): boolean =>
   page.state === 'audited' && (page.statusCode === null || (page.statusCode >= 200 && page.statusCode <= 299));
 /** The document was read: a page stored by its URL alone has nothing to compare */
 const wasRead = (page: StoredPageRow): boolean => page.state === 'audited' && page.wordCount !== null;
-/** Served from its own address, or from the same one as in the other crawl. Otherwise what it holds is another page's */
+/**
+ * Served from its own address, or from the same one as in the other crawl. Otherwise what it holds is another page's.
+ * An audit from before `redirect` rows read the page a URL leads to; beside such a row, that is another page's too
+ */
 const isItself = (page: StoredPageRow, other: StoredPageRow): boolean =>
-  served(page) && !(page.redirects > 0 && endOf(page) !== endOf(other));
+  served(page) && !(page.redirects > 0 && (other.state === 'redirect' || endOf(page) !== endOf(other)));
 
 /** Whether each crawl's sitemap list is known to be all of it */
 interface SitemapsRead {
@@ -149,7 +153,7 @@ function compareFacts(was: StoredPageRow, now: StoredPageRow, sitemaps: Sitemaps
     rows.push({ fact, label: LABELS[fact], before, after, ...reasons, state: before === after ? 'same' : 'changed' });
   const skip = (fact: FactName, why: string) => rows.push({ fact, label: LABELS[fact], before: null, after: null, state: 'not-compared', why });
 
-  if (was.state !== now.state && !(answered(was) && !answered(now))) {
+  if (ANSWERS[was.state] !== ANSWERS[now.state] && !(answered(was) && !answered(now))) {
     add('answer', ANSWERS[was.state], ANSWERS[now.state], {
       ...(was.error && { beforeReason: was.error }),
       ...(now.error && { afterReason: now.error }),
@@ -234,7 +238,7 @@ function pagesSql({ counted }: AuditRef): string {
        FROM audit_results WHERE audit_id = ? GROUP BY page_url`;
 }
 
-const SCORED = (p: string) => `${p}.state IN ('audited', 'redirect-loop')`;
+const SCORED = (p: string) => `${p}.state IN ('audited', 'redirect', 'redirect-loop')`;
 /** Answered, and stored as the crawl saw it rather than by its URL alone */
 const KNOWN = (p: string) => `(${p}.state = 'audited' AND ${p}.status_code IS NOT NULL)`;
 const ERRORED = (p: string) => `(${p}.state = 'audited' AND COALESCE(${p}.status_code, 0) >= 400)`;
@@ -242,7 +246,9 @@ const ANSWERED = (p: string) => `${p}.state NOT IN ('error', 'rate-limited')`;
 /** `isItself()` above, for a page that may be missing from the other crawl */
 const ITSELF = (p: string, other: string) =>
   `(${p}.state = 'audited' AND (${p}.status_code IS NULL OR ${p}.status_code BETWEEN 200 AND 299)
-    AND NOT (${p}.redirects > 0 AND ${other}.url IS NOT NULL AND ${p}.ends <> ${other}.ends))`;
+    AND NOT (${p}.redirects > 0 AND ${other}.url IS NOT NULL AND (${other}.state = 'redirect' OR ${p}.ends <> ${other}.ends)))`;
+/** The rules that did not run on the row: all but those on the redirect */
+const NOT_RUN = (side: 'now' | 'was') => `(p.${side}_redirect AND NOT r.on_redirects)`;
 
 function build(db: Database.Database, t: string, now: AuditRef, was: AuditRef): SiteRow[] {
   const run = (sql: string, ...params: unknown[]) => db.prepare(sql).run(...params);
@@ -254,21 +260,23 @@ function build(db: Database.Database, t: string, now: AuditRef, was: AuditRef): 
     now_there INTEGER NOT NULL, now_answered INTEGER NOT NULL, now_scored INTEGER NOT NULL, now_self INTEGER NOT NULL,
     was_there INTEGER NOT NULL, was_scored INTEGER NOT NULL, was_self INTEGER NOT NULL,
     now_audited INTEGER NOT NULL, was_audited INTEGER NOT NULL, now_error INTEGER NOT NULL, was_error INTEGER NOT NULL,
+    now_redirect INTEGER NOT NULL, was_redirect INTEGER NOT NULL,
     kinds INTEGER NOT NULL DEFAULT 0
   )`);
-  const columns = `url, now_id, was_id, now_status, was_status, now_there, now_answered, now_scored, now_self, was_there, was_scored, was_self, now_audited, was_audited, now_error, was_error`;
+  const columns = `url, now_id, was_id, now_status, was_status, now_there, now_answered, now_scored, now_self, was_there, was_scored, was_self, now_audited, was_audited, now_error, was_error, now_redirect, was_redirect`;
   run(
     `INSERT INTO ${t}_pages (${columns})
      WITH n AS MATERIALIZED (${pagesSql(now)}), w AS MATERIALIZED (${pagesSql(was)})
      SELECT * FROM (
        SELECT n.url, n.id, w.id, n.first_status, w.first_status, 1, ${ANSWERED('n')}, ${SCORED('n')}, ${ITSELF('n', 'w')},
          w.url IS NOT NULL, COALESCE(${SCORED('w')}, 0), COALESCE(${ITSELF('w', 'n')}, 0),
-         ${KNOWN('n')}, COALESCE(${KNOWN('w')}, 0), ${ERRORED('n')}, COALESCE(${ERRORED('w')}, 0)
+         ${KNOWN('n')}, COALESCE(${KNOWN('w')}, 0), ${ERRORED('n')}, COALESCE(${ERRORED('w')}, 0),
+         n.state = 'redirect', COALESCE(w.state = 'redirect', 0)
        FROM n LEFT JOIN w ON w.url = n.url ORDER BY n.position
      )
      UNION ALL
      SELECT * FROM (
-       SELECT w.url, NULL, w.id, NULL, w.first_status, 0, 0, 0, 0, 1, ${SCORED('w')}, ${ITSELF('w', 'n')}, 0, ${KNOWN('w')}, 0, ${ERRORED('w')}
+       SELECT w.url, NULL, w.id, NULL, w.first_status, 0, 0, 0, 0, 1, ${SCORED('w')}, ${ITSELF('w', 'n')}, 0, ${KNOWN('w')}, 0, ${ERRORED('w')}, 0, w.state = 'redirect'
        FROM w LEFT JOIN n ON n.url = w.url WHERE n.url IS NULL ORDER BY w.position
      )`,
     now.id,
@@ -281,7 +289,7 @@ function build(db: Database.Database, t: string, now: AuditRef, was: AuditRef): 
   // that, silence is "not measured", never a pass.
   run(`CREATE TEMP TABLE ${t}_rules (
     n INTEGER PRIMARY KEY, rule_id TEXT NOT NULL UNIQUE, name TEXT NOT NULL, category TEXT NOT NULL, advisory INTEGER NOT NULL,
-    on_errors INTEGER NOT NULL DEFAULT 0, about_site INTEGER NOT NULL DEFAULT 0, now_ref INTEGER, was_ref INTEGER, now_quiet INTEGER NOT NULL DEFAULT 0, was_quiet INTEGER NOT NULL DEFAULT 0
+    on_errors INTEGER NOT NULL DEFAULT 0, on_redirects INTEGER NOT NULL DEFAULT 0, about_site INTEGER NOT NULL DEFAULT 0, now_ref INTEGER, was_ref INTEGER, now_quiet INTEGER NOT NULL DEFAULT 0, was_quiet INTEGER NOT NULL DEFAULT 0
   )`);
   const rulesSql = ({ counted }: AuditRef) =>
     counted
@@ -296,6 +304,7 @@ function build(db: Database.Database, t: string, now: AuditRef, was: AuditRef): 
   }
 
   run(`UPDATE ${t}_rules SET on_errors = 1 WHERE rule_id IN (SELECT value FROM json_each(?))`, JSON.stringify([...ERROR_PAGE_RULES]));
+  run(`UPDATE ${t}_rules SET on_redirects = 1 WHERE rule_id IN (SELECT value FROM json_each(?))`, JSON.stringify([...REDIRECT_RULES]));
   run(`UPDATE ${t}_rules SET about_site = 1 WHERE rule_id IN (SELECT value FROM json_each(?))`, JSON.stringify(Object.keys(SITE_FINDINGS)));
 
   // A page's result for each rule that did not pass it: 0 not measured, 1 warned, 2 failed
@@ -319,7 +328,7 @@ function build(db: Database.Database, t: string, now: AuditRef, was: AuditRef): 
         .prepare(`SELECT EXISTS (SELECT 1 FROM ${t}_${side} o JOIN ${t}_rules r ON r.n = o.n JOIN ${t}_pages p ON p.pid = o.pid WHERE p.${side}_error AND NOT r.on_errors)`)
         .pluck()
         .get() as number;
-      const ran = `p.${side}_audited AND (${errorsRead} OR NOT p.${side}_error OR ${t}_rules.on_errors)`;
+      const ran = `((p.${side}_audited AND (${errorsRead} OR NOT p.${side}_error OR ${t}_rules.on_errors)) OR (p.${side}_redirect AND ${t}_rules.on_redirects))`;
       run(
         `UPDATE ${t}_rules SET ${side}_quiet = 1 WHERE EXISTS (
            SELECT 1 FROM audit_rules r WHERE r.id = ${side}_ref AND r.pass_pages + (
@@ -360,13 +369,13 @@ function build(db: Database.Database, t: string, now: AuditRef, was: AuditRef): 
            WHEN NOT p.was_there THEN 'new-page'
            WHEN NOT p.was_scored THEN 'measured-now'
            WHEN p.now_self AND NOT p.was_self THEN 'new-page'
-           WHEN i.was = 0 OR NOT r.was_quiet THEN 'measured-now'
+           WHEN i.was = 0 OR NOT r.was_quiet OR ${NOT_RUN('was')} THEN 'measured-now'
            WHEN p.was_self AND NOT p.now_self THEN 'broken-page'
            ELSE 'appeared' END
          ELSE CASE
            WHEN NOT p.now_there OR NOT p.now_answered THEN 'not-seen'
            WHEN NOT p.now_scored OR (p.was_self AND NOT p.now_self) THEN 'gone'
-           WHEN NOT p.was_self AND NOT r.on_errors THEN 'was-error'
+           WHEN NOT p.was_self AND (NOT r.on_errors OR ${NOT_RUN('now')}) THEN 'was-error'
            WHEN i.now = 0 OR NOT r.now_quiet THEN 'not-measured-now'
            ELSE 'resolved' END
        END,
@@ -406,7 +415,7 @@ interface SiteRow {
 }
 
 interface SiteTally {
-  /** Pages of the host the rule could run on; error pages answer to other rules */
+  /** Pages of the host the rule could run on; error pages and redirects answer to other rules */
   pages: number;
   /** Of those, not measured */
   unmeasured: number;
@@ -435,7 +444,7 @@ function siteRows(db: Database.Database, t: string): SiteRow[] {
     }
   });
   const rows = new Map<string, SiteRow>();
-  db.prepare(`CREATE TEMP TABLE ${t}_hosts AS SELECT pid, site_host(url) AS host, now_scored AND NOT now_error AS now_ran, was_scored AND NOT was_error AS was_ran FROM ${t}_pages`).run();
+  db.prepare(`CREATE TEMP TABLE ${t}_hosts AS SELECT pid, site_host(url) AS host, now_scored AND NOT now_error AND NOT now_redirect AS now_ran, was_scored AND NOT was_error AND NOT was_redirect AS was_ran FROM ${t}_pages`).run();
   const rules = db.prepare(`SELECT n FROM ${t}_rules WHERE about_site`).pluck().all() as number[];
   for (const side of ['now', 'was'] as const) {
     const hosts = db.prepare(`SELECT host, SUM(${side}_ran) AS pages FROM ${t}_hosts GROUP BY host`).all() as Array<{ host: string; pages: number }>;

@@ -199,7 +199,7 @@ describe('Crawler cancellation', () => {
       respectRobots: false,
       onProgress: (p) => progress.push({ crawled: p.crawled, total: p.total, done: p.done, maxPages: p.maxPages }),
       onPageStart: (url) => started.push(url),
-      fetchPage: async (url) => ({
+      fetchPage: async () => ({
         html: HTML,
         $: (await import('cheerio')).load(HTML),
         headers: { 'content-type': 'text/html' },

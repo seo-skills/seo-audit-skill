@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
 /** The app as a reader uses it: keys, focus, Back, and numbers that agree from one place to the next */
-import { act } from 'react';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HtmlRecorder } from '../src/storage/html-recorder.js';
 import { saveAuditToDatabase } from '../src/storage/save-audit.js';

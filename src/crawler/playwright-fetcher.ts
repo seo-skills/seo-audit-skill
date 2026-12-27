@@ -1,8 +1,6 @@
 import { spawnSync, type ChildProcess } from 'node:child_process';
 import { subscribe, unsubscribe } from 'node:diagnostics_channel';
-import { existsSync, readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
-import { dirname, join } from 'node:path';
+import { existsSync } from 'node:fs';
 import { chromium, type Browser, type BrowserContext, type Page, type Request, type Response } from 'playwright';
 import type { AssetInfo, CoreWebVitals, RenderDiagnostics, ResourceLedger } from '../types.js';
 import { getUserAgent, MOBILE_USER_AGENT } from './user-agent.js';

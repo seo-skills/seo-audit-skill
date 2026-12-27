@@ -1,6 +1,5 @@
-import { describe, it, expect, beforeEach } from 'vitest';
-import { load } from 'cheerio';
-import type { AuditContext, SiteContext } from '../../types.js';
+import { describe, it, expect } from 'vitest';
+import type { AuditContext } from '../../types.js';
 import { canonicalHeaderRule } from './canonical-header.js';
 import { nosnippetRule } from './nosnippet.js';
 import { robotsMetaRule } from './robots-meta.js';

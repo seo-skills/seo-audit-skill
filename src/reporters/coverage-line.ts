@@ -1,4 +1,4 @@
-import type { AuditCoverage, AuditResult, StoredAuditResult } from '../types.js';
+import type { AuditCoverage, StoredAuditResult } from '../types.js';
 import { MAX_SITEMAP_CHECKS } from '../crawler/sitemap-checks.js';
 
 /**

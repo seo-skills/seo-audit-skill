@@ -13,7 +13,6 @@ import { createRunRoutes } from '../dashboard/run-api.js';
 import { EventHub } from '../dashboard/events.js';
 import { AuditSession } from '../dashboard/audit-session.js';
 import { findWebAssets } from '../dashboard/static.js';
-import { DEFAULT_CAPABILITIES } from '../dashboard/audit-session.js';
 import { writeServeFile, removeServeFile, getServeFilePath } from '../dashboard/token.js';
 import { getAuditsDatabase, closeAuditsDatabase } from '../storage/audits-db/index.js';
 import { getGlobalDir } from '../storage/paths.js';

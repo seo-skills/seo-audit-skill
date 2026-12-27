@@ -70,7 +70,6 @@ export function AuditList({ audits, loading, linkTo }: AuditListProps) {
             const progress = own ? runProgress(run) : null;
             // Without a page there is no score: the stored one is null
             const score = nothingAudited(audit) ? null : audit.overallScore;
-            const empty = score === null;
             const unfinished = running ? 'Running' : audit.status === 'interrupted' ? 'Interrupted' : null;
             return (
             <tr key={audit.auditId} className="row-link cursor-pointer hover:bg-[var(--color-bg-hover)] transition-colors">

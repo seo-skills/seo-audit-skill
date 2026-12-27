@@ -214,7 +214,6 @@ function detectLocation($: CheerioAPI, el: Element): string {
     const parent = parents.eq(i);
     const tagName = parent.prop('tagName')?.toLowerCase() || '';
     const className = parent.attr('class')?.toLowerCase() || '';
-    const id = parent.attr('id')?.toLowerCase() || '';
     const role = parent.attr('role')?.toLowerCase() || '';
 
     if (tagName === 'nav' || role === 'navigation' || className.includes('nav')) {

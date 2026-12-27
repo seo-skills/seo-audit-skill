@@ -92,7 +92,7 @@ export const videoCaptionsRule = defineRule({
     });
 
     // Check iframe video embeds (YouTube, Vimeo, etc.)
-    $('iframe').each((index, el) => {
+    $('iframe').each((_, el) => {
       const $iframe = $(el);
       const src = $iframe.attr('src') || '';
 

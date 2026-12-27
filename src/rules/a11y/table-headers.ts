@@ -104,7 +104,6 @@ export const tableHeadersRule = defineRule({
       }
 
       // Check for complex tables needing id/headers
-      const hasRowHeaders = $table.find('tr th').length > 1;
       const hasComplexStructure = $table.find('[colspan], [rowspan]').length > 0;
 
       if (hasComplexStructure && !$table.find('[headers]').length) {

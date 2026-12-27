@@ -12,7 +12,6 @@
 // returns 0, so keeping an emptied category would report a narrower audit as a
 // catastrophic one — a filtered score of 41 for a site that got 88.
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import * as cheerio from 'cheerio';
 import { createAuditor } from '../index.js';
 import { calculateCategoryScore } from '../scoring/scoring.js';
 import { allResults } from '../testing/test-results.js';

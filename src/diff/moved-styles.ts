@@ -15,7 +15,7 @@
  * a property for the same element as another block it changed places with.
  */
 import { lineKey, type DiffLine } from './lines.js';
-import { diffSequence, intern } from './sequence.js';
+import { diffSequence } from './sequence.js';
 
 /** The lines of one component: `from` to `to`, places in the page's lines */
 interface Block {

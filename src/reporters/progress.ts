@@ -54,7 +54,7 @@ export class ProgressReporter {
    * Start the audit progress display
    * Note: Banner is now rendered separately before this is called
    */
-  start(url: string): void {
+  start(): void {
     if (!this.shouldShowProgress()) {
       return;
     }
@@ -65,7 +65,7 @@ export class ProgressReporter {
   /**
    * Called when a category audit starts
    */
-  onCategoryStart(categoryId: string, categoryName: string): void {
+  onCategoryStart(_categoryId: string, categoryName: string): void {
     if (!this.shouldShowProgress()) {
       return;
     }
@@ -95,7 +95,7 @@ export class ProgressReporter {
   /**
    * Called when a rule completes
    */
-  onRuleComplete(ruleId: string, ruleName: string, result: RuleResult): void {
+  onRuleComplete(_ruleId: string, ruleName: string, result: RuleResult): void {
     if (!this.shouldShowProgress()) {
       return;
     }
@@ -141,14 +141,13 @@ export class ProgressReporter {
     }
 
     // Print category result line
-    this.printCategoryResult(categoryId, categoryName, result);
+    this.printCategoryResult(categoryName, result);
   }
 
   /**
    * Print a single category result with pass/fail indicators
    */
   private printCategoryResult(
-    categoryId: string,
     categoryName: string,
     result: CategoryResult
   ): void {

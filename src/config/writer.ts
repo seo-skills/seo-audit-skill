@@ -1,7 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import * as TOML from '@iarna/toml';
-import type { SeomatorConfig, PartialSeomatorConfig } from './schema.js';
+import type { PartialSeomatorConfig } from './schema.js';
 
 /**
  * Config presets for different use cases.

@@ -1,4 +1,4 @@
-import type { AuditResult, CategoryResult, RuleResult, StoredAuditResult } from '../types.js';
+import type { AuditResult, CategoryResult, StoredAuditResult } from '../types.js';
 import { printedDetails } from './details.js';
 import { hasScore } from '../types.js';
 import { advisoryReadings } from '../scoring/rule-tally.js';

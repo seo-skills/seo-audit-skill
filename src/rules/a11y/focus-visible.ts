@@ -27,7 +27,7 @@ export const focusVisibleRule = defineRule({
   category: 'a11y',
   weight: 8,
   run: (context: AuditContext) => {
-    const { $, html } = context;
+    const { $ } = context;
 
     const issues: string[] = [];
     let hasOutlineNone = false;

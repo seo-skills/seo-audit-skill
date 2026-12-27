@@ -94,7 +94,7 @@ export const structuredDataTypeRule = defineRule({
     let scriptsWithoutType = 0;
     let parseErrors = 0;
 
-    jsonLdScripts.each((index, element) => {
+    jsonLdScripts.each((_, element) => {
       const rawContent = $(element).html() || '';
       const trimmedContent = rawContent.trim();
 

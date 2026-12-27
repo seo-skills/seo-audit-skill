@@ -21,7 +21,7 @@ import { selectsRuleSubset, RULE_FILTER_NOTICE } from '../config/validator.js';
 import { crawlReach, type CrawlReach } from '../config/crawl-reach.js';
 import { auditorOptionsOf, type RunFlags, type RunSettings } from '../config/run-settings.js';
 import { warnUnimplementedFlags } from './unimplemented-flags.js';
-import type { OutputConfig, SeomatorConfig } from '../config/schema.js';
+import type { OutputConfig } from '../config/schema.js';
 import type { AuditResult } from '../types.js';
 import { NO_BROWSER_MESSAGE } from '../render/time-limit.js';
 import { AuditAbortedError, classifyError, writeFailure } from '../shared/errors.js';
@@ -560,7 +560,7 @@ export async function runAudit(url: string, options: AuditOptions): Promise<void
     const startTime = Date.now();
 
     // Start progress display
-    progress.start(shownUrl);
+    progress.start();
 
     const saveOptions = {
       projectName: config.project.name || 'default',

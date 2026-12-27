@@ -89,7 +89,7 @@ export const physicalAddressRule = defineRule({
         if (content) {
           const data = JSON.parse(content);
 
-          const checkAddress = (obj: unknown, path: string = ''): void => {
+          const checkAddress = (obj: unknown): void => {
             if (!obj || typeof obj !== 'object') return;
             const record = obj as Record<string, unknown>;
 
@@ -119,7 +119,7 @@ export const physicalAddressRule = defineRule({
             // Check @graph array
             if (Array.isArray(record['@graph'])) {
               for (const item of record['@graph']) {
-                checkAddress(item, '@graph');
+                checkAddress(item);
               }
             }
           };
@@ -138,7 +138,7 @@ export const physicalAddressRule = defineRule({
         if (text.length > 10 && text.length < 200) {
           // Check if it looks like an address
           const searchable = searchableText(text);
-          for (const [type, pattern] of Object.entries(ADDRESS_PATTERNS)) {
+          for (const pattern of Object.values(ADDRESS_PATTERNS)) {
             const match = searchable.match(pattern);
             if (match) {
               foundAddresses.push({
@@ -155,7 +155,7 @@ export const physicalAddressRule = defineRule({
     // 3. Check footer specifically for addresses
     const footerText = searchableText($('footer, [role="contentinfo"], .footer').text());
     if (footerText && foundAddresses.length === 0) {
-      for (const [type, pattern] of Object.entries(ADDRESS_PATTERNS)) {
+      for (const pattern of Object.values(ADDRESS_PATTERNS)) {
         const match = footerText.match(pattern);
         if (match) {
           foundAddresses.push({

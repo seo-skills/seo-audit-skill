@@ -145,7 +145,7 @@ export const structuredDataRequiredFieldsRule = defineRule({
     let typesChecked = 0;
     let unknownTypes = 0;
 
-    jsonLdScripts.each((index, element) => {
+    jsonLdScripts.each((_, element) => {
       const rawContent = $(element).html() || '';
       const trimmedContent = rawContent.trim();
 

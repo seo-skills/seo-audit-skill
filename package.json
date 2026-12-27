@@ -20,7 +20,7 @@
     "build": "npm run clean && npm run build:cli && npm run web:build",
     "clean": "node scripts/clean.mjs",
     "build:cli": "tsup",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p ui/tsconfig.json && tsc --noEmit -p electron/tsconfig.json",
     "dev": "tsup --watch",
     "test": "vitest",
     "test:run": "vitest run",

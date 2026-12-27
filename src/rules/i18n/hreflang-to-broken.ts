@@ -2,6 +2,7 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
 import { pageStatus } from '../../site/groups.js';
 import { baseUrlOf } from '../../crawler/url-filter.js';
+import { agree, counted, every } from '../count.js';
 
 export const hreflangToBrokenRule = defineRule({
   id: 'i18n-hreflang-to-broken',
@@ -86,7 +87,7 @@ export const hreflangToBrokenRule = defineRule({
     if (brokenTotal === 0 && timeoutUrls.length === 0) {
       return pass(
         'i18n-hreflang-to-broken',
-        `All ${validUrls.length} hreflang URL(s) are valid absolute URLs`,
+        `${every(validUrls.length, 'hreflang URL')} ${agree(validUrls.length, 'is', 'are')} valid absolute URLs`,
         {
           count: validUrls.length,
           validUrls,
@@ -98,7 +99,7 @@ export const hreflangToBrokenRule = defineRule({
     if (brokenTotal === 0) {
       return warn(
         'i18n-hreflang-to-broken',
-        `${timeoutUrls.length} hreflang target(s) could not be fetched during the crawl (timed out or rate-limited)`,
+        `${counted(timeoutUrls.length, 'hreflang target')} could not be fetched during the crawl (timed out or rate-limited)`,
         {
           totalHreflang: hreflangElements.length,
           ...targetsCrawled,
@@ -112,7 +113,7 @@ export const hreflangToBrokenRule = defineRule({
 
     return fail(
       'i18n-hreflang-to-broken',
-      `Found ${brokenTotal} broken hreflang URL(s)`,
+      `Found ${counted(brokenTotal, 'broken hreflang URL')}`,
       {
         totalHreflang: hreflangElements.length,
         ...targetsCrawled,

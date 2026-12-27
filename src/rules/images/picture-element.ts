@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { listed } from './markup.js';
 import { defineRule, pass, fail } from '../define-rule.js';
+import { agree, counted, every } from '../count.js';
 
 /**
  * Rule: Validate that picture elements have required img fallback
@@ -26,7 +27,7 @@ export const pictureElementRule = defineRule({
     const issues: string[] = [];
     if (missingFallback.length > 0) {
       issues.push(
-        `${missingFallback.length} picture element(s) missing img fallback`
+        `${counted(missingFallback.length, 'picture element')} missing img fallback`
       );
     }
     if (missingFallback.length > 0) {
@@ -47,7 +48,7 @@ export const pictureElementRule = defineRule({
 
     return pass(
       'images-picture-element',
-      `All ${pictureElements.length} picture element(s) are valid (${withModernFormats.length} use modern formats)`,
+      `${every(pictureElements.length, 'picture element')} ${agree(pictureElements.length, 'is', 'are')} valid (${withModernFormats.length} ${agree(withModernFormats.length, 'uses', 'use')} modern formats)`,
       {
         totalPictures: pictureElements.length,
         // Valid HTML: a <picture> may hold no <source> (WHATWG HTML), and frameworks write it that way

@@ -1,6 +1,7 @@
 import type { AuditContext, ResourceTypeTotals } from '../../types.js';
 import { defineRule, pass, warn, notMeasured, notRecorded } from '../define-rule.js';
 import { decodedSize, GOOGLEBOT_FILE_LIMIT_BYTES, GOOGLEBOT_LIMITED_TYPES, isSuccess, seenByLedger } from '../../site/resources.js';
+import { agree, counted } from '../count.js';
 
 /**
  * Bytes a page downloads in all, over which it is heavy: 4,000 KiB, the
@@ -85,7 +86,7 @@ export const downloadWeightRule = defineRule({
     };
     const outside =
       uncounted > 0
-        ? ` (${uncounted} script or stylesheet file(s) loaded by a web worker or in a frame from another site were not counted)`
+        ? ` (${counted(uncounted, 'script or stylesheet file')} loaded by a web worker or in a frame from another site ${agree(uncounted, 'was', 'were')} not counted)`
         : '';
 
     const problems: string[] = [];
@@ -98,7 +99,7 @@ export const downloadWeightRule = defineRule({
       const listed = oversized.slice(0, MAX_LISTED).map((f) => `${f.url} (${mb(f.size!)})`);
       const more = oversized.length > MAX_LISTED ? `, and ${oversized.length - MAX_LISTED} more` : '';
       problems.push(
-        `${oversized.length} file(s) are over 2 MB decoded, past the point where Googlebot stops reading: ${listed.join(', ')}${more}`
+        `${counted(oversized.length, 'file')} ${agree(oversized.length, 'is', 'are')} over 2 MB decoded, past the point where Googlebot stops reading: ${listed.join(', ')}${more}`
       );
     }
     if (problems.length > 0) {
@@ -109,7 +110,7 @@ export const downloadWeightRule = defineRule({
     if (unsized.length > 0) {
       return notMeasured(
         'perf-download-weight',
-        `The page downloads ${kib(ledger.totals.transferBytes)}, but the render did not report the decoded size of ${unsized.length} file(s), so none can be said to be under 2 MB${outside}`,
+        `The page downloads ${kib(ledger.totals.transferBytes)}, but the render did not report the decoded size of ${counted(unsized.length, 'file')}, which cannot be said to be under 2 MB${outside}`,
         details,
         'could-not-verify'
       );

@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail } from '../define-rule.js';
+import { agree, counted, every } from '../count.js';
 
 const ABSOLUTE_URL_PATTERN = /^https?:\/\//i;
 
@@ -41,14 +42,14 @@ export const hreflangRelativeUrlRule = defineRule({
     if (relativeAnnotations.length === 0) {
       return pass(
         'i18n-hreflang-relative-url',
-        `All ${hreflangElements.length} hreflang annotation(s) use absolute URLs`,
+        `${every(hreflangElements.length, 'hreflang annotation')} ${agree(hreflangElements.length, 'uses', 'use')} absolute URLs`,
         { count: hreflangElements.length }
       );
     }
 
     return fail(
       'i18n-hreflang-relative-url',
-      `Found ${relativeAnnotations.length} hreflang annotation(s) using relative URLs`,
+      `Found ${counted(relativeAnnotations.length, 'hreflang annotation')} using relative URLs`,
       {
         totalHreflang: hreflangElements.length,
         relativeCount: relativeAnnotations.length,

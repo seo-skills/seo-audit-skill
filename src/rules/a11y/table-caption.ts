@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { agree, counted, every } from '../count.js';
 
 /**
  * Rule: Check data tables are captioned properly
@@ -55,14 +56,14 @@ export const tableCaptionRule = defineRule({
     if (issues.length > 0) {
       return warn(
         'a11y-table-caption',
-        `${issues.length} of ${dataTables} data table(s) have caption problems`,
+        `${issues.length} of ${counted(dataTables, 'data table')} ${agree(issues.length, 'has', 'have')} caption problems`,
         details
       );
     }
 
     return pass(
       'a11y-table-caption',
-      dataTables > 0 ? `All ${dataTables} data table(s) are captioned` : 'No data tables on the page',
+      dataTables > 0 ? `${every(dataTables, 'data table')} ${agree(dataTables, 'is', 'are')} captioned` : 'No data tables on the page',
       details
     );
   },

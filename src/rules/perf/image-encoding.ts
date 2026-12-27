@@ -1,6 +1,7 @@
 import type { AssetInfo, AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail, notMeasured, renderRecordMissing } from '../define-rule.js';
 import { assetContentLength, partitionBySizeKnown, unsizedReason } from './asset-size.js';
+import { agree, counted, every } from '../count.js';
 
 const THRESHOLDS = {
   oversizedBytes: 100 * 1024,
@@ -70,10 +71,10 @@ export const imageEncodingRule = defineRule({
 
     if (legacy.length > 0) {
       const oversizedNote =
-        oversized.length > 0 ? `; ${oversized.length} image(s) also exceed 100KB: ${listUrls(oversized, true)}` : '';
+        oversized.length > 0 ? `; ${counted(oversized.length, 'image')} also ${agree(oversized.length, 'exceeds', 'exceed')} 100KB: ${listUrls(oversized, true)}` : '';
       return fail(
         'perf-image-encoding',
-        `${legacy.length} image(s) use legacy formats (BMP/TIFF) — replace with WebP or AVIF: ${listUrls(legacy, false)}${oversizedNote}`,
+        `${counted(legacy.length, 'image')} ${agree(legacy.length, 'uses', 'use')} legacy formats (BMP/TIFF) — replace with WebP or AVIF: ${listUrls(legacy, false)}${oversizedNote}`,
         {
           ...details,
           legacy: legacy.map((a) => a.url),
@@ -85,7 +86,7 @@ export const imageEncodingRule = defineRule({
     if (oversized.length > 0) {
       return warn(
         'perf-image-encoding',
-        `${oversized.length} image(s) transferred over 100KB: ${listUrls(oversized, true)}`,
+        `${counted(oversized.length, 'image')} transferred over 100KB: ${listUrls(oversized, true)}`,
         { ...details, oversized: oversized.map((a) => a.url) }
       );
     }
@@ -100,7 +101,7 @@ export const imageEncodingRule = defineRule({
 
     return pass(
       'perf-image-encoding',
-      `All ${images.length} image(s) are reasonably sized and use efficient formats`,
+      `${every(images.length, 'image')} ${agree(images.length, 'is', 'are')} reasonably sized and ${agree(images.length, 'uses', 'use')} efficient formats`,
       details
     );
   },

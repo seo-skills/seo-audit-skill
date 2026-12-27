@@ -2,6 +2,7 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { isAuditedLocalServer, notToldFromLoopback } from '../loopback.js';
+import { agree, counted, every } from '../count.js';
 
 interface InsecureForm {
   /** Form action URL */
@@ -70,7 +71,7 @@ export const formHttpsRule = defineRule({
     if (local) return local;
 
     if (insecureForms.length === 0) {
-      return pass('security-form-https', `All ${forms.length} form(s) use secure actions`, {
+      return pass('security-form-https', `${every(forms.length, 'form')} ${agree(forms.length, 'uses', 'use')} secure actions`, {
         formCount: forms.length,
         isHttpsPage,
       });
@@ -79,7 +80,7 @@ export const formHttpsRule = defineRule({
     // POST forms with insecure actions are more critical
     const hasInsecurePost = insecureForms.some(f => f.method === 'post');
 
-    const message = `${insecureForms.length} form(s) submit to insecure HTTP URLs`;
+    const message = `${counted(insecureForms.length, 'form')} ${agree(insecureForms.length, 'submits', 'submit')} to insecure HTTP URLs`;
     const details = {
       insecureForms,
       totalForms: forms.length,

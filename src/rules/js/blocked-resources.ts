@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
+import { counted } from '../count.js';
 
 /**
  * Parse Disallow paths from robots.txt content.
@@ -134,7 +135,7 @@ export const blockedResourcesRule = defineRule({
     if (blockedScripts.length > 0) {
       return warn(
         'js-blocked-resources',
-        `${blockedScripts.length} JavaScript resource(s) may be blocked by robots.txt`,
+        `${counted(blockedScripts.length, 'JavaScript resource')} may be blocked by robots.txt`,
         {
           blockedScripts,
           totalScripts: scriptSources.length,

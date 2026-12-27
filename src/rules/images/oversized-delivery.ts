@@ -2,6 +2,7 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
 import { urlServiceFor } from '../../net/url-service.js';
 import { readImageSizing, type ImageSizingEntry } from '../../render/image-sizing.js';
+import { agree, counted } from '../count.js';
 
 const ID = 'images-oversized-delivery';
 /** Judged at a 2x screen: an image sharp on a high-density display is not waste */
@@ -98,9 +99,9 @@ export const oversizedDeliveryRule = defineRule({
       ...(oversized.length > 0 && { oversizedCount: oversized.length, totalWasteBytes: total, oversized: oversized.slice(0, LISTED) }),
     };
     if (oversized.length === 0) {
-      return pass(ID, `${byUrl.size} image(s) are served at about the size they are shown`, details);
+      return pass(ID, `${counted(byUrl.size, 'image')} ${agree(byUrl.size, 'is', 'are')} served at about the size ${agree(byUrl.size, 'it is', 'they are')} shown`, details);
     }
-    const message = `${oversized.length} image(s) are larger than they are shown, wasting about ${kib(total)}`;
+    const message = `${counted(oversized.length, 'image')} ${agree(oversized.length, 'is', 'are')} larger than ${agree(oversized.length, 'it is', 'they are')} shown, wasting about ${kib(total)}`;
     const withFix = {
       ...details,
       recommendation: 'Serve each image at most twice its displayed size, with srcset for the sizes the layout uses.',

@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
+import { counted } from '../count.js';
 
 /**
  * Semantic HTML5 elements that help AI systems understand content structure.
@@ -97,7 +98,7 @@ export const semanticHtmlRule = defineRule({
 
     return fail(
       'geo-semantic-html',
-      `Poor semantic HTML - AI systems struggle to parse content (only ${distinctCount} semantic element(s) found)`,
+      `Poor semantic HTML - AI systems struggle to parse content (only ${counted(distinctCount, 'semantic element')} found)`,
       {
         ...details,
         recommendation:

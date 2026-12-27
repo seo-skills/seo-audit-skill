@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { counted } from '../count.js';
 
 /**
  * Rule: Check for links with whitespace issues in href attributes
@@ -47,7 +48,7 @@ export const whitespaceHrefRule = defineRule({
     if (totalIssues > 0) {
       return warn(
         'links-whitespace-href',
-        `Found ${totalIssues} link(s) with whitespace issues in href attributes`,
+        `Found ${counted(totalIssues, 'link')} with whitespace issues in href attributes`,
         {
           totalIssues,
           whitespaceOnlyCount: whitespaceOnly.length,

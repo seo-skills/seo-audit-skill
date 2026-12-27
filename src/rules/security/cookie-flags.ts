@@ -2,6 +2,7 @@ import type { AuditContext, CookieInfo } from '../../types.js';
 import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
 import { cookieLifetimeDays } from '../../crawler/cookies.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
+import { agree, counted, every } from '../count.js';
 
 /**
  * Cookies whose names indicate they carry authentication or session state.
@@ -97,7 +98,7 @@ export const cookieFlagsRule = defineRule({
     if (missingHttpOnly.length > 0) {
       return fail(
         'security-cookie-flags',
-        `${missingHttpOnly.length} session cookie(s) missing HttpOnly: ${missingHttpOnly.map((c) => c.name).join(', ')}`,
+        `${counted(missingHttpOnly.length, 'session cookie')} missing HttpOnly: ${missingHttpOnly.map((c) => c.name).join(', ')}`,
         {
           ...details,
           impact:
@@ -109,7 +110,7 @@ export const cookieFlagsRule = defineRule({
     if (invalidSameSiteNone.length > 0) {
       return fail(
         'security-cookie-flags',
-        `${invalidSameSiteNone.length} cookie(s) use SameSite=None without Secure and will be rejected by browsers: ${invalidSameSiteNone.map((c) => c.name).join(', ')}`,
+        `${counted(invalidSameSiteNone.length, 'cookie')} ${agree(invalidSameSiteNone.length, 'uses', 'use')} SameSite=None without Secure and will be rejected by browsers: ${invalidSameSiteNone.map((c) => c.name).join(', ')}`,
         details
       );
     }
@@ -117,7 +118,7 @@ export const cookieFlagsRule = defineRule({
     if (missingSecure.length > 0) {
       return warn(
         'security-cookie-flags',
-        `${missingSecure.length} cookie(s) on an HTTPS page missing the Secure attribute: ${missingSecure.map((c) => c.name).join(', ')}`,
+        `${counted(missingSecure.length, 'cookie')} on an HTTPS page missing the Secure attribute: ${missingSecure.map((c) => c.name).join(', ')}`,
         details
       );
     }
@@ -125,7 +126,7 @@ export const cookieFlagsRule = defineRule({
     if (missingSameSite.length > 0) {
       return warn(
         'security-cookie-flags',
-        `${missingSameSite.length} cookie(s) have no SameSite attribute: ${missingSameSite.map((c) => c.name).join(', ')}`,
+        `${counted(missingSameSite.length, 'cookie')} ${agree(missingSameSite.length, 'has', 'have')} no SameSite attribute: ${missingSameSite.map((c) => c.name).join(', ')}`,
         {
           ...details,
           note: 'Browsers default these to Lax, but setting it explicitly documents the intent and avoids relying on a default that has changed before.',
@@ -135,7 +136,7 @@ export const cookieFlagsRule = defineRule({
 
     return pass(
       'security-cookie-flags',
-      `All ${cookies.length} cookie(s) set appropriate security flags`,
+      `${every(cookies.length, 'cookie')} ${agree(cookies.length, 'sets', 'set')} appropriate security flags`,
       details
     );
   },
@@ -196,7 +197,7 @@ export const cookieLifetimeRule = defineRule({
       const worst = excessive.reduce((a, b) => (a.days > b.days ? a : b));
       return warn(
         'security-cookie-lifetime',
-        `${excessive.length} cookie(s) set a lifetime beyond the 400-day browser cap (longest: ${worst.name} at ${worst.days} days)`,
+        `${counted(excessive.length, 'cookie')} ${agree(excessive.length, 'sets', 'set')} a lifetime beyond the 400-day browser cap (longest: ${worst.name} at ${worst.days} days)`,
         {
           ...details,
           note: 'Chrome trims stored lifetimes to 400 days, so the excess has no effect while still signalling long-term tracking intent to auditors.',
@@ -206,7 +207,7 @@ export const cookieLifetimeRule = defineRule({
 
     return pass(
       'security-cookie-lifetime',
-      `All ${cookies.length} cookie(s) use a reasonable lifetime`,
+      `${every(cookies.length, 'cookie')} ${agree(cookies.length, 'uses', 'use')} a reasonable lifetime`,
       details
     );
   },

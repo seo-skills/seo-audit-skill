@@ -2,6 +2,7 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 import { HEAVY_BYTES, pageImageTargets, pageImages } from '../../site/image-checks.js';
 import { imageCheckFor } from './broken.js';
+import { agree, counted } from '../count.js';
 
 /**
  * Rule: Check image file sizes aren't excessive
@@ -57,7 +58,7 @@ export const sizeRule = defineRule({
       const [largest] = oversized;
       return warn(
         'images-size',
-        `${oversized.length} image file(s) are over 200 KB; the largest is ${Math.round(largest.bytes / 1024)} KB (${largest.src})${notChecked > 0 ? `; ${notChecked} more were not checked (request budget)` : ''}${aside}`,
+        `${counted(oversized.length, 'image file')} ${agree(oversized.length, 'is', 'are')} over 200 KB; the largest is ${Math.round(largest.bytes / 1024)} KB (${largest.src})${notChecked > 0 ? `; ${notChecked} more ${agree(notChecked, 'was', 'were')} not checked (request budget)` : ''}${aside}`,
         {
           ...details,
           oversizedCount: oversized.length,
@@ -69,7 +70,7 @@ export const sizeRule = defineRule({
     if (notChecked > 0) {
       return notMeasured(
         'images-size',
-        `${notChecked} of ${page.total} image(s) were not checked (request budget); the ${known.length} with a stated size are at most 200 KB`,
+        `${notChecked} of ${counted(page.total, 'image')} ${agree(notChecked, 'was', 'were')} not checked (request budget); the ${known.length} with a stated size ${agree(known.length, 'is', 'are')} at most 200 KB`,
         details,
         'could-not-verify'
       );
@@ -77,13 +78,13 @@ export const sizeRule = defineRule({
     if (page.sizeNotStated > 0) {
       return notMeasured(
         'images-size',
-        `The server states no size for the file screens load for ${page.sizeNotStated} of ${page.total} image(s)${known.length > 0 ? `; the ${known.length} with a stated size are at most 200 KB` : ''}`,
+        `The server states no size for the file screens load for ${page.sizeNotStated} of ${counted(page.total, 'image')}${known.length > 0 ? `; the ${known.length} with a stated size ${agree(known.length, 'is', 'are')} at most 200 KB` : ''}`,
         details,
         'could-not-verify'
       );
     }
-    const gone = page.loadedGone > 0 ? `${page.loadedGone} of ${page.total} image(s) give screens a file in place of src that does not load, so there is no size to judge` : '';
-    const unsized = page.unsized > 0 ? `; ${page.unsized} state no size` : '';
+    const gone = page.loadedGone > 0 ? `${page.loadedGone} of ${counted(page.total, 'image')} ${agree(page.loadedGone, 'gives', 'give')} screens a file in place of src that does not load, so there is no size to judge` : '';
+    const unsized = page.unsized > 0 ? `; ${page.unsized} ${agree(page.unsized, 'states', 'state')} no size` : '';
     if (known.length === 0 && gone) {
       return notMeasured('images-size', `${gone}${unsized}${aside}`, details, 'could-not-verify');
     }
@@ -92,7 +93,7 @@ export const sizeRule = defineRule({
     }
     return pass(
       'images-size',
-      `The ${known.length} image file(s) with a stated size are at most 200 KB${unsized}${gone && `; ${gone}`}${aside}`,
+      `The ${counted(known.length, 'image file')} with a stated size ${agree(known.length, 'is', 'are')} at most 200 KB${unsized}${gone && `; ${gone}`}${aside}`,
       details
     );
   },

@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured, notRecorded } from '../define-rule.js';
 import { isOwnPrivateStaticFile, isSuccess, sameSite, STATIC_TYPES } from '../../site/resources.js';
+import { agree } from '../count.js';
 
 /** How many files to name */
 const MAX_LISTED = 5;
@@ -53,7 +54,7 @@ export const privateStaticCacheRule = defineRule({
       return pass(
         'perf-private-static-cache',
         staticFiles.length > 0
-          ? `None of the site's ${staticFiles.length} static file(s) is marked Cache-Control: private`
+          ? `${staticFiles.length === 1 ? "The site's 1 static file is not" : `None of the site's ${staticFiles.length} static files is`} marked Cache-Control: private`
           : 'The render loaded no static files from the site',
         details
       );
@@ -63,7 +64,7 @@ export const privateStaticCacheRule = defineRule({
     const more = privateFiles.length > MAX_LISTED ? `, and ${privateFiles.length - MAX_LISTED} more` : '';
     return warn(
       'perf-private-static-cache',
-      `${privateFiles.length} of the site's static file(s) are sent with Cache-Control: private, so no CDN or proxy may keep a copy: ${listed.join(', ')}${more}`,
+      `${privateFiles.length} of the site's static files ${agree(privateFiles.length, 'is', 'are')} sent with Cache-Control: private, so no CDN or proxy may keep a copy: ${listed.join(', ')}${more}`,
       { ...details, files: privateFiles.map((a) => a.url) }
     );
   },

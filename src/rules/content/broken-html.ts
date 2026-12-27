@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
+import { counted } from '../count.js';
 
 /**
  * Issue severity thresholds
@@ -57,7 +58,7 @@ export const brokenHtmlRule = defineRule({
       issues.push({
         type: 'missing-attribute',
         element: '<img>',
-        details: `${imagesWithoutSrc.length} image(s) without src attribute`,
+        details: `${counted(imagesWithoutSrc.length, 'image')} without src attribute`,
       });
     }
 

@@ -38,7 +38,7 @@ https://downloads.seomator.com/desktop/SEOmator-mac.dmg (always the newest).
 
    ```
    resign-native: re-signed node_modules/better-sqlite3/build/Release/better_sqlite3.node
-   resign-native: 1 module(s) signed.
+   resign-native: 1 module signed.
    ```
 
 2. Start the app:

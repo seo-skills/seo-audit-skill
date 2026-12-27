@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { pathText } from '../url-text.js';
+import { counted } from '../count.js';
 
 /**
  * Rule: Check if URL path uses underscores instead of hyphens
@@ -44,7 +45,7 @@ export const underscoresRule = defineRule({
 
       return warn(
         'url-underscores',
-        `URL path contains ${underscoreMatches.length} underscore(s); use hyphens instead`,
+        `URL path contains ${counted(underscoreMatches.length, 'underscore')}; use hyphens instead`,
         {
           url,
           path: pathname,

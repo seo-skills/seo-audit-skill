@@ -113,7 +113,7 @@ export const redirectChainsRule = defineRule({
     if (loopingLinks.length > 0) {
       return fail(
         'links-redirect-chains',
-        `Found ${loopingLinks.length} link(s) into a redirect loop`,
+        `Found ${counted(loopingLinks.length, 'link')} into a redirect loop`,
         {
           totalChecked: sampleSize,
           totalInternalLinks: uniqueUrls.length,
@@ -145,7 +145,7 @@ export const redirectChainsRule = defineRule({
     if (longChains.length > 0) {
       return fail(
         'links-redirect-chains',
-        `Found ${longChains.length} link(s) with 3+ redirect hops`,
+        `Found ${counted(longChains.length, 'link')} with 3+ redirect hops`,
         {
           totalChecked: sampleSize,
           totalInternalLinks: uniqueUrls.length,

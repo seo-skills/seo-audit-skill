@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
+import { counted } from '../count.js';
 
 /**
  * Font loading thresholds
@@ -126,13 +127,13 @@ export const fontLoadingRule = defineRule({
     // Check Google Fonts without display=swap
     const googleFontsWithoutSwap = analysis.googleFontsLinks.filter((f) => !f.hasDisplaySwap);
     if (googleFontsWithoutSwap.length > 0) {
-      issues.push(`${googleFontsWithoutSwap.length} Google Fonts URL(s) missing display=swap`);
+      issues.push(`${counted(googleFontsWithoutSwap.length, 'Google Fonts URL')} missing display=swap`);
       severity = 'warn';
     }
 
     // Check @font-face without font-display
     if (analysis.fontFacesWithoutDisplay > 0) {
-      issues.push(`${analysis.fontFacesWithoutDisplay} @font-face rule(s) missing font-display`);
+      issues.push(`${counted(analysis.fontFacesWithoutDisplay, '@font-face rule')} missing font-display`);
       severity = 'warn';
     }
 

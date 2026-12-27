@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail } from '../define-rule.js';
 import { findItemsByType, hasField } from './utils.js';
+import { counted } from '../count.js';
 
 /**
  * Rule: Validate FAQPage schema structured data
@@ -118,7 +119,7 @@ export const structuredDataFaqRule = defineRule({
 
     return pass(
       'schema-faq',
-      `Valid FAQPage schema found with ${totalQuestions} question(s)`,
+      `Valid FAQPage schema found with ${counted(totalQuestions, 'question')}`,
       {
         faqPagesFound: faqPages.length,
         questionsFound: totalQuestions,

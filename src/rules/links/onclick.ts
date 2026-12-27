@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail } from '../define-rule.js';
 import { baseUrlOf } from '../../crawler/url-filter.js';
+import { counted } from '../count.js';
 
 /**
  * Patterns in onclick attribute values that indicate client-side navigation.
@@ -97,7 +98,7 @@ export const onclickRule = defineRule({
     if (found.length > 0) {
       return fail(
         'links-onclick',
-        `Found ${found.length} element(s) using onclick for navigation`,
+        `Found ${counted(found.length, 'element')} using onclick for navigation`,
         {
           onclickNavCount: found.length,
           elements: found.slice(0, 10),

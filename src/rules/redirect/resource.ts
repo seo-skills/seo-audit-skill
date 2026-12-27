@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass } from '../define-rule.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
+import { counted } from '../count.js';
 
 /**
  * Represents an HTTP resource found on an HTTPS page.
@@ -85,7 +86,7 @@ export const resourceRedirectRule = defineRule({
 
     return pass(
       'redirect-resource',
-      `Found ${httpResources.length} HTTP resource(s) on HTTPS page; scored by security-mixed-content`,
+      `Found ${counted(httpResources.length, 'HTTP resource')} on HTTPS page; scored by security-mixed-content`,
       {
         totalHttpResources: httpResources.length,
         byType,

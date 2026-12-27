@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { uninspectedRows } from '../../site/resources.js';
 import { defineRule, pass, fail, renderRecordMissing } from '../define-rule.js';
+import { agree, counted } from '../count.js';
 
 const MAX_LISTED = 20;
 
@@ -37,7 +38,7 @@ export const resourceBrokenRedirectRule = defineRule({
 
     return fail(
       'redirect-resource-broken',
-      `${broken.length} redirected resource(s) resolve to a 4xx/5xx status; the redirect destination is broken`,
+      `${counted(broken.length, 'redirected resource')} ${agree(broken.length, 'resolves', 'resolve')} to a 4xx/5xx status; the redirect destination is broken`,
       {
         brokenCount: broken.length,
         assetsChecked: assets.length,

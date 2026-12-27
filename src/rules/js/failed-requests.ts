@@ -1,5 +1,6 @@
 import type { AuditContext, FailedRequestInfo } from '../../types.js';
 import { defineRule, pass, warn, fail, renderRecordMissing } from '../define-rule.js';
+import { counted } from '../count.js';
 
 /**
  * Resource types whose failure can change what a crawler indexes.
@@ -81,7 +82,7 @@ export const failedRequestsRule = defineRule({
     if (critical.length > 0) {
       return fail(
         'js-failed-requests',
-        `${critical.length} script/stylesheet request(s) failed while rendering: ${describe(critical[0])}`,
+        `${counted(critical.length, 'script/stylesheet request')} failed while rendering: ${describe(critical[0])}`,
         {
           ...details,
           impact:
@@ -92,7 +93,7 @@ export const failedRequestsRule = defineRule({
 
     return warn(
       'js-failed-requests',
-      `${beyondList ?? failures.length} non-critical resource request(s) failed while rendering: ${describe(failures[0])}`,
+      `${counted(beyondList ?? failures.length, 'non-critical resource request')} failed while rendering: ${describe(failures[0])}`,
       details
     );
   },

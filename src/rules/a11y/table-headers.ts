@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
+import { counted } from '../count.js';
 
 interface TableIssue {
   /** Table identifier */
@@ -97,7 +98,7 @@ export const tableHeadersRule = defineRule({
       if (headersWithoutScope > 0 && both && rows > 2) {
         issues.push({
           table: tableId,
-          issue: `${headersWithoutScope} header(s) missing scope attribute`,
+          issue: `${counted(headersWithoutScope, 'header')} missing scope attribute`,
           rows,
           cols,
         });
@@ -139,7 +140,7 @@ export const tableHeadersRule = defineRule({
     if (noHeaderIssues.length > 0) {
       return fail(
         'a11y-table-headers',
-        `${noHeaderIssues.length} table(s) missing header cells`,
+        `${counted(noHeaderIssues.length, 'table')} missing header cells`,
         {
           issues: issues.slice(0, 10),
           dataTables: dataTables.length,
@@ -149,7 +150,7 @@ export const tableHeadersRule = defineRule({
 
     return warn(
       'a11y-table-headers',
-      `Found ${issues.length} table accessibility issue(s)`,
+      `Found ${counted(issues.length, 'table accessibility issue')}`,
       {
         issues,
         dataTables: dataTables.length,

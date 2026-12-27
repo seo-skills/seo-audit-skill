@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { lowerCaseAddress, pathText, uppercaseLetters } from '../url-text.js';
+import { counted } from '../count.js';
 
 /**
  * Rule: Check if URL path contains uppercase letters
@@ -40,7 +41,7 @@ export const uppercaseRule = defineRule({
 
       return warn(
         'url-uppercase',
-        `URL path contains ${uppercaseChars.length} uppercase character(s): ${uniqueUppercase.join(', ')}`,
+        `URL path contains ${counted(uppercaseChars.length, 'uppercase character')}: ${uniqueUppercase.join(', ')}`,
         {
           url,
           path: pathname,

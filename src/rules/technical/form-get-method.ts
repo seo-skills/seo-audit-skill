@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
+import { agree, counted } from '../count.js';
 
 /** Fields whose value must not end up in a URL, a server log or a referrer */
 const PRIVATE_FIELD =
@@ -45,7 +46,7 @@ export const formGetMethodRule = defineRule({
     if (getFormActions.length > 0) {
       return warn(
         'technical-form-get-method',
-        `${getFormActions.length} form(s) send an email address, a phone number or a password with GET, which puts it in the URL`,
+        `${counted(getFormActions.length, 'form')} ${agree(getFormActions.length, 'sends', 'send')} an email address, a phone number or a password with GET, which puts it in the URL`,
         {
           formCount: getFormActions.length,
           actions: getFormActions,

@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
+import { agree, counted, every } from '../count.js';
 
 /**
  * Required and recommended fields of the types that have no rule of their own
@@ -209,7 +210,7 @@ export const structuredDataRequiredFieldsRule = defineRule({
 
       return fail(
         'schema-required-fields',
-        `${typesWithMissingRequired.length} type(s) missing required fields: ${issues.join('; ')}`,
+        `${counted(typesWithMissingRequired.length, 'type')} missing required fields: ${issues.join('; ')}`,
         {
           typesChecked,
           totalMissingRequired,
@@ -225,7 +226,7 @@ export const structuredDataRequiredFieldsRule = defineRule({
 
     return pass(
       'schema-required-fields',
-      `All ${typesChecked} schema type(s) have required fields`,
+      `${every(typesChecked, 'schema type')} ${agree(typesChecked, 'has', 'have')} required fields`,
       {
         typesChecked,
         totalMissingRequired: 0,

@@ -672,7 +672,7 @@ describe('core-preview-directives (advisory)', () => {
       { directive: 'indexifembedded', source: 'header' },
     ]);
     expect(result.details?.dataNosnippet).toEqual({ count: 2, elements: ['span', 'div'] });
-    expect(result.message).toContain('data-nosnippet on 2 element(s)');
+    expect(result.message).toContain('data-nosnippet on 2 elements');
   });
 
   it('warns only on max-image-preview:none, read with or without a space', async () => {

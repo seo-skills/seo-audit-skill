@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail } from '../define-rule.js';
+import { agree, counted } from '../count.js';
 
 /** Handler bodies that cancel the paste rather than observe it */
 const BLOCKING_PATTERN = /return\s+false|preventDefault/i;
@@ -40,8 +41,8 @@ export const pasteBlockingRule = defineRule({
       const passwordFields = blocked.filter((b) => b.type === 'password').length;
       return fail(
         'security-paste-blocking',
-        `${blocked.length} input(s) block pasting${
-          passwordFields > 0 ? `, including ${passwordFields} password field(s)` : ''
+        `${counted(blocked.length, 'input')} ${agree(blocked.length, 'blocks', 'block')} pasting${
+          passwordFields > 0 ? `, including ${counted(passwordFields, 'password field')}` : ''
         }. This breaks password managers and encourages weaker passwords.`,
         details
       );

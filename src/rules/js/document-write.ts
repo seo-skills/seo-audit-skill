@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { counted } from '../count.js';
 
 /**
  * `document.write(` / `document.writeln(`, allowing whitespace around the dot.
@@ -48,7 +49,7 @@ export const documentWriteRule = defineRule({
     if (total > 0) {
       return warn(
         'js-document-write',
-        `${total} document.write() call(s) found in ${occurrences.length} inline script(s). This blocks the parser and delays first paint.`,
+        `${counted(total, 'document.write() call')} found in ${counted(occurrences.length, 'inline script')}. This blocks the parser and delays first paint.`,
         details
       );
     }

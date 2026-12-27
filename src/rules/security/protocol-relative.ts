@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { counted } from '../count.js';
 
 interface ProtocolRelativeItem {
   /** HTML tag name */
@@ -87,7 +88,7 @@ export const protocolRelativeRule = defineRule({
 
     return warn(
       'security-protocol-relative',
-      `Found ${found.length} protocol-relative URL(s) in resources; use explicit https:// instead`,
+      `Found ${counted(found.length, 'protocol-relative URL')} in resources; use explicit https:// instead`,
       {
         count: found.length,
         byTag,

@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 import { hreflangRegionIssue, type HreflangRegionIssue } from './language-tag.js';
+import { counted } from '../count.js';
 
 const ID = 'i18n-hreflang-region';
 /** Codes listed in the details; the count covers all of them */
@@ -47,7 +48,7 @@ export const hreflangRegionRule = defineRule({
     }
 
     if (wrong.length === 0) {
-      return pass(ID, `Every region in the ${tags.length} hreflang code(s) is a country code`, { checked: tags.length });
+      return pass(ID, `Every region in the ${counted(tags.length, 'hreflang code')} is a country code`, { checked: tags.length });
     }
     const first = `"${wrong[0].hreflang}": ${wrong[0].fix}`;
     const message =

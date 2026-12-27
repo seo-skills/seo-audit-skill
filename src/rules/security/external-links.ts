@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
+import { counted } from '../count.js';
 
 interface InsecureLink {
   /** Link href */
@@ -95,7 +96,7 @@ export const externalLinksSecurityRule = defineRule({
 
     return warn(
       'security-external-links',
-      `${insecureLinks.length} external link(s) with target="_blank" missing noopener/noreferrer`,
+      `${counted(insecureLinks.length, 'external link')} with target="_blank" missing noopener/noreferrer`,
       {
         insecureLinks: insecureLinks.slice(0, 10),
         totalInsecure: insecureLinks.length,

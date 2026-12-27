@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { writtenSiteUrls } from './written-urls.js';
+import { agree, counted } from '../count.js';
 
 /**
  * Known tracking parameter names that should not appear in indexed URLs.
@@ -93,7 +94,7 @@ export const trackingParamsRule = defineRule({
     if (foundTrackers.length > 0) {
       return warn(
         'url-tracking-params',
-        `URL contains ${foundTrackers.length} tracking parameter(s): ${foundTrackers.join(', ')}`,
+        `URL contains ${counted(foundTrackers.length, 'tracking parameter')}: ${foundTrackers.join(', ')}`,
         {
           url,
           trackingParameters: foundTrackers,
@@ -108,7 +109,7 @@ export const trackingParamsRule = defineRule({
       const names = [...new Set(linkedWithTrackers.flatMap((entry) => entry.parameters))];
       return warn(
         'url-tracking-params',
-        `${linkedWithTrackers.length} internal link(s) carry tracking parameters: ${names.join(', ')}`,
+        `${counted(linkedWithTrackers.length, 'internal link')} ${agree(linkedWithTrackers.length, 'carries', 'carry')} tracking parameters: ${names.join(', ')}`,
         {
           url,
           trackingParameters: names,

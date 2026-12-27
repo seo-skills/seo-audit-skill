@@ -3,6 +3,7 @@ import { defineRule, pass, warn, fail } from '../define-rule.js';
 import { isHreflangTag, withHeadBreakNote } from '../htmlval/head-source.js';
 import { isHreflangCode, isXDefault } from './language-tag.js';
 import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
+import { counted } from '../count.js';
 
 interface HreflangTag {
   /** Language/region code */
@@ -113,7 +114,7 @@ const check = defineRule({
       if (translationLinks.length > 0) {
         return warn(
           'i18n-hreflang',
-          `Page links to ${translationLinks.length} other-language version(s) of itself but declares no hreflang in the HTML or HTTP headers`,
+          `Page links to ${counted(translationLinks.length, 'other-language version')} of itself but declares no hreflang in the HTML or HTTP headers`,
           {
             count: 0,
             translationLinks: translationLinks.slice(0, 10),
@@ -230,14 +231,14 @@ const check = defineRule({
     );
 
     if (hasCriticalIssues) {
-      return fail('i18n-hreflang', `Found ${issues.length} hreflang issue(s)`, {
+      return fail('i18n-hreflang', `Found ${counted(issues.length, 'hreflang issue')}`, {
         count: hreflangTags.length,
         issues: issues.slice(0, 10),
         totalIssues: issues.length,
       });
     }
 
-    return warn('i18n-hreflang', `Found ${issues.length} hreflang recommendation(s)`, {
+    return warn('i18n-hreflang', `Found ${counted(issues.length, 'hreflang recommendation')}`, {
       count: hreflangTags.length,
       issues: issues.slice(0, 10),
       totalIssues: issues.length,

@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { counted } from '../count.js';
 
 /**
  * Rule: Check for invalid links
@@ -36,18 +37,18 @@ export const invalidLinksRule = defineRule({
 
     const issues: string[] = [];
     if (byReason.empty) {
-      issues.push(`${byReason.empty} empty href(s)`);
+      issues.push(`${counted(byReason.empty, 'empty href')}`);
     }
     if (byReason.javascript) {
-      issues.push(`${byReason.javascript} javascript: link(s)`);
+      issues.push(`${counted(byReason.javascript, 'javascript: link')}`);
     }
     if (byReason.malformed) {
-      issues.push(`${byReason.malformed} malformed URL(s)`);
+      issues.push(`${counted(byReason.malformed, 'malformed URL')}`);
     }
 
     return warn(
       'links-invalid',
-      `Found ${invalidLinks.length} invalid link(s): ${issues.join(', ')}`,
+      `Found ${counted(invalidLinks.length, 'invalid link')}: ${issues.join(', ')}`,
       {
         invalidCount: invalidLinks.length,
         byReason,

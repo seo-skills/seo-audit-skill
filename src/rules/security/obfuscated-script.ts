@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { agree, counted } from '../count.js';
 
 const MIN_LENGTH = 1500;
 const MIN_ENTROPY = 4.8;
@@ -46,7 +47,7 @@ export const obfuscatedScriptRule = defineRule({
 
     return warn(
       'security-obfuscated-script',
-      `${hits.length} inline script(s) are long, high-entropy, and call an eval-style function`,
+      `${counted(hits.length, 'inline script')} ${agree(hits.length, 'is', 'are')} long, high-entropy, and ${agree(hits.length, 'calls', 'call')} an eval-style function`,
       {
         hits,
         recommendation:

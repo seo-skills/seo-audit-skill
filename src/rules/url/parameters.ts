@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
 import { writtenSiteUrls } from './written-urls.js';
+import { agree, counted } from '../count.js';
 
 const PARAMS_GOOD = 2;
 
@@ -43,7 +44,7 @@ export const parametersRule = defineRule({
           issues.push(`query string contains ${questionMarkCount} '?' characters`);
         }
         if (repetitiveNames.length > 0) {
-          issues.push(`repetitive parameter(s): ${repetitiveNames.join(', ')}`);
+          issues.push(`repetitive ${agree(repetitiveNames.length, 'parameter', 'parameters')}: ${repetitiveNames.join(', ')}`);
         }
 
         return warn(
@@ -69,7 +70,7 @@ export const parametersRule = defineRule({
         if (malformedLinks.length > 0) {
           return warn(
             'url-parameters',
-            `${malformedLinks.length} internal link(s) have a malformed query string: ${malformedLinks[0].issues.join('; ')}`,
+            `${counted(malformedLinks.length, 'internal link')} ${agree(malformedLinks.length, 'has', 'have')} a malformed query string: ${malformedLinks[0].issues.join('; ')}`,
             {
               ...details,
               malformedLinkCount: malformedLinks.length,
@@ -83,7 +84,7 @@ export const parametersRule = defineRule({
           'url-parameters',
           paramCount === 0
             ? 'URL has no query parameters'
-            : `URL has ${paramCount} query parameter(s) (acceptable)`,
+            : `URL has ${counted(paramCount, 'query parameter')} (acceptable)`,
           details
         );
       }
@@ -128,6 +129,6 @@ function malformedQuery(url: string): string[] {
     return issues;
   }
   const repeated = [...new Set(names.filter((name) => names.indexOf(name) !== names.lastIndexOf(name)))];
-  if (repeated.length > 0) issues.push(`repetitive parameter(s): ${repeated.join(', ')}`);
+  if (repeated.length > 0) issues.push(`repetitive ${agree(repeated.length, 'parameter', 'parameters')}: ${repeated.join(', ')}`);
   return issues;
 }

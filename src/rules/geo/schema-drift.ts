@@ -1,7 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
 import { bodyTextWithout } from '../content/utils/text-extractor.js';
-import { counted } from '../count.js';
+import { agree, counted } from '../count.js';
 
 /**
  * Extracts the title and the visible text of the page, stripping scripts,
@@ -235,7 +235,7 @@ export const schemaDriftRule = defineRule({
 
     return warn(
       'geo-schema-drift',
-      `${driftChecks.length} schema field(s) don't match visible content: ${driftChecks.map((c) => c.field).join(', ')}`,
+      `${counted(driftChecks.length, 'schema field')} ${agree(driftChecks.length, 'does', 'do')} not match visible content: ${driftChecks.map((c) => c.field).join(', ')}`,
       {
         ...details,
         recommendation:

@@ -2,6 +2,7 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured, renderRecordMissing } from '../define-rule.js';
 import { unsizedReason } from './asset-size.js';
 import { decodedSize, isCompressed, isTextAsset, MIN_COMPRESSIBLE_BYTES } from '../../site/resources.js';
+import { counted } from '../count.js';
 
 const THRESHOLDS = {
   minSizeBytes: MIN_COMPRESSIBLE_BYTES,
@@ -66,7 +67,7 @@ export const assetCompressionRule = defineRule({
         unsized.length > 0 ? `; additionally, ${unsizedReason(unsized.length, 'text asset')}` : '';
       return warn(
         'perf-asset-compression',
-        `${uncompressed.length} text asset(s) served without compression: ${listed.join(', ')}${suffix}${unsizedNote}`,
+        `${counted(uncompressed.length, 'text asset')} served without compression: ${listed.join(', ')}${suffix}${unsizedNote}`,
         { ...details, uncompressed: uncompressed.map((a) => a.url) }
       );
     }

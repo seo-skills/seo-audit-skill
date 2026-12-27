@@ -2,6 +2,7 @@ import type { AuditContext } from '../../types.js';
 import { countedUnder, defineRule, pass, warn, fail } from '../define-rule.js';
 import { isGenericLinkText } from '../generic-link-text.js';
 import { isInvisibleOnly, linkName } from './visible-text.js';
+import { agree, counted } from '../count.js';
 
 interface GenericLink {
   /** Link text */
@@ -101,7 +102,7 @@ export const linkTextRule = defineRule({
 
     // A link that only looks like it has text has no name, which a11y-aria-labels scores
     if (genericLinks.every((link) => link.issue === INVISIBLE_ONLY)) {
-      return countedUnder('a11y-link-text', 'a11y-aria-labels', `Found ${genericLinks.length} link(s) that hold only invisible characters`, {
+      return countedUnder('a11y-link-text', 'a11y-aria-labels', `Found ${counted(genericLinks.length, 'link')} that ${agree(genericLinks.length, 'holds', 'hold')} only invisible characters`, {
         genericLinks: genericLinks.slice(0, 10),
         totalLinks,
       });
@@ -118,7 +119,7 @@ export const linkTextRule = defineRule({
     if (totalIssues > 3) {
       return fail(
         'a11y-link-text',
-        `Found ${totalIssues} link text accessibility issue(s)`,
+        `Found ${counted(totalIssues, 'link text accessibility issue')}`,
         {
           genericLinks: genericLinks.slice(0, 10),
           totalLinks,
@@ -129,7 +130,7 @@ export const linkTextRule = defineRule({
 
     return warn(
       'a11y-link-text',
-      `Found ${totalIssues} link text accessibility issue(s)`,
+      `Found ${counted(totalIssues, 'link text accessibility issue')}`,
       {
         genericLinks,
         totalLinks,

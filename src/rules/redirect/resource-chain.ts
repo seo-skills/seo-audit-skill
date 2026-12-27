@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { uninspectedRows } from '../../site/resources.js';
 import { defineRule, pass, warn, renderRecordMissing } from '../define-rule.js';
+import { agree, counted } from '../count.js';
 
 const MAX_LISTED = 20;
 
@@ -37,7 +38,7 @@ export const resourceChainRedirectRule = defineRule({
 
     return warn(
       'redirect-resource-chain',
-      `${chained.length} page resource(s) resolve through redirect chains of 2 or more hops`,
+      `${counted(chained.length, 'page resource')} ${agree(chained.length, 'resolves', 'resolve')} through redirect chains of 2 or more hops`,
       {
         chainedCount: chained.length,
         assetsChecked: assets.length,

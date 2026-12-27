@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { baseUrlOf } from '../../crawler/url-filter.js';
+import { agree, counted } from '../count.js';
 
 /**
  * The rel tokens written on each link, keyed by the resolved URL the link
@@ -66,7 +67,7 @@ export const nofollowAppropriateRule = defineRule({
     if (issues.length > 0) {
       return warn(
         'links-nofollow-appropriate',
-        `${issues.length} external link(s) labelled as paid have no rel="sponsored" or nofollow`,
+        `${counted(issues.length, 'external link')} labelled as paid ${agree(issues.length, 'has', 'have')} no rel="sponsored" or nofollow`,
         {
           issueCount: issues.length,
           issues: issues.slice(0, 10), // Limit to first 10

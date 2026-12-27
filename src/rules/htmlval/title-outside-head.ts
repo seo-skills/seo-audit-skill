@@ -2,6 +2,7 @@ import { movedFromHeadNote, outsideHead } from './head-source.js';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail } from '../define-rule.js';
 import { DOCUMENT_TITLE } from '../document-title.js';
+import { counted } from '../count.js';
 
 export const titleOutsideHeadRule = defineRule({
   id: 'htmlval-title-outside-head',
@@ -33,7 +34,7 @@ export const titleOutsideHeadRule = defineRule({
 
     return fail(
       'htmlval-title-outside-head',
-      `Found ${outsideTitles.length} <title> element(s) outside of <head>. Search engines may ignore a title that is not in <head>`,
+      `Found ${counted(outsideTitles.length, '<title> element')} outside of <head>. Search engines may ignore a title that is not in <head>`,
       { count: outsideTitles.length, titles: outsideTitles }
     );
   },

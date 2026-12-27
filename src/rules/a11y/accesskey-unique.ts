@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { agree, every } from '../count.js';
 
 /**
  * Rule: Check that access keys are unique
@@ -32,14 +33,14 @@ export const accesskeyUniqueRule = defineRule({
     if (duplicates.length > 0) {
       return warn(
         'a11y-accesskey-unique',
-        `Access key(s) reused: ${duplicates.map((d) => `"${d.key}" (${d.count}x)`).join(', ')}`,
+        `Access ${agree(duplicates.length, 'key', 'keys')} reused: ${duplicates.map((d) => `"${d.key}" (${d.count}x)`).join(', ')}`,
         details
       );
     }
 
     return pass(
       'a11y-accesskey-unique',
-      counts.size > 0 ? `All ${counts.size} access key(s) are unique` : 'No access keys in use',
+      counts.size > 0 ? `${every(counts.size, 'access key')} ${agree(counts.size, 'is', 'are')} unique` : 'No access keys in use',
       details
     );
   },

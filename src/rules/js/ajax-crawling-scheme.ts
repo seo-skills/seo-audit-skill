@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, fail, notMeasured } from '../define-rule.js';
+import { agree, counted } from '../count.js';
 
 const ID = 'js-ajax-crawling-scheme';
 
@@ -26,7 +27,7 @@ export const ajaxCrawlingSchemeRule = defineRule({
       return notMeasured(ID, 'The page does not use the AJAX crawling scheme', undefined, 'not-applicable');
     }
     const parts = [
-      hashBangLinks.length > 0 ? `${hashBangLinks.length} internal link(s) use #! URLs` : '',
+      hashBangLinks.length > 0 ? `${counted(hashBangLinks.length, 'internal link')} ${agree(hashBangLinks.length, 'uses', 'use')} #! URLs` : '',
       fragmentMeta ? 'the page declares <meta name="fragment" content="!">' : '',
     ].filter(Boolean);
     return fail(ID, `${parts.join(' and ')}; Google no longer supports the AJAX crawling scheme`, {

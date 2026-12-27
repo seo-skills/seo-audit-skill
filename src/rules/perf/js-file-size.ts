@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
+import { counted } from '../count.js';
 
 /**
  * Inline JavaScript size thresholds in bytes
@@ -84,7 +85,7 @@ export const jsFileSizeRule = defineRule({
     if (totalBytes > THRESHOLDS.warning) {
       return fail(
         'perf-js-file-size',
-        `Total inline JavaScript is ${formatBytes(totalBytes)} across ${inlineScriptCount} script(s) (recommended: <${formatBytes(THRESHOLDS.good)}) — externalize large scripts for caching`,
+        `Total inline JavaScript is ${formatBytes(totalBytes)} across ${counted(inlineScriptCount, 'script')} (recommended: <${formatBytes(THRESHOLDS.good)}) — externalize large scripts for caching`,
         details
       );
     }
@@ -92,7 +93,7 @@ export const jsFileSizeRule = defineRule({
     if (totalBytes > THRESHOLDS.good) {
       return warn(
         'perf-js-file-size',
-        `Total inline JavaScript is ${formatBytes(totalBytes)} across ${inlineScriptCount} script(s) (recommended: <${formatBytes(THRESHOLDS.good)}) — consider externalizing`,
+        `Total inline JavaScript is ${formatBytes(totalBytes)} across ${counted(inlineScriptCount, 'script')} (recommended: <${formatBytes(THRESHOLDS.good)}) — consider externalizing`,
         details
       );
     }
@@ -101,7 +102,7 @@ export const jsFileSizeRule = defineRule({
       'perf-js-file-size',
       inlineScriptCount === 0
         ? 'No inline JavaScript found'
-        : `Inline JavaScript is ${formatBytes(totalBytes)} across ${inlineScriptCount} script(s) — within optimal range`,
+        : `Inline JavaScript is ${formatBytes(totalBytes)} across ${counted(inlineScriptCount, 'script')} — within optimal range`,
       details
     );
   },

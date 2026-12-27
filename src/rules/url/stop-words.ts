@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { lowerCaseAddress, pathText } from '../url-text.js';
+import { counted } from '../count.js';
 
 /**
  * Common English stop words that don't add SEO value to URLs
@@ -251,7 +252,7 @@ export const stopWordsRule = defineRule({
     if (analysis.stopWordRatio <= STOP_WORD_RATIO_THRESHOLD) {
       return pass(
         'url-stop-words',
-        `URL contains ${analysis.stopWords.length} stop word(s) but ratio is acceptable (${Math.round(analysis.stopWordRatio * 100)}%)`,
+        `URL contains ${counted(analysis.stopWords.length, 'stop word')} but ratio is acceptable (${Math.round(analysis.stopWordRatio * 100)}%)`,
         details
       );
     }

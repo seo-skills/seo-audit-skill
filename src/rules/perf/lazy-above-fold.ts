@@ -2,6 +2,7 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
 import { preloadedLazyImage } from './lcp-hints.js';
 import { lazyHeroInHtml } from './lazy-hero.js';
+import { agree, counted } from '../count.js';
 
 /**
  * Number of images considered "above the fold"
@@ -96,7 +97,7 @@ export const lazyAboveFoldRule = defineRule({
     if (contradiction.length > 0) {
       return fail(
         'perf-lazy-above-fold',
-        `${contradiction.length} image(s) have both fetchpriority="high" and loading="lazy"; the lazy loading delays an image the page marks as important`,
+        `${counted(contradiction.length, 'image')} ${agree(contradiction.length, 'has', 'have')} both fetchpriority="high" and loading="lazy"; the lazy loading delays an image the page marks as important`,
         { ...details, contradiction: contradiction.slice(0, 5) }
       );
     }
@@ -125,7 +126,7 @@ export const lazyAboveFoldRule = defineRule({
     // All good
     const message =
       aboveFoldImages.length < ABOVE_FOLD_COUNT
-        ? `${aboveFoldImages.length} image(s) correctly without lazy loading`
+        ? `${counted(aboveFoldImages.length, 'image')} correctly without lazy loading`
         : `First ${ABOVE_FOLD_COUNT} images correctly without lazy loading`;
 
     return pass('perf-lazy-above-fold', message, details);

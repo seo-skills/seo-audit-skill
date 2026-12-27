@@ -24,7 +24,7 @@ describe('images-loaded-not-shown (advisory)', () => {
       rendered({ images: [shown], loadedNotShown: 2, loadedNotShownSample: ['https://example.com/slide2.jpg', 'https://example.com/slide3.jpg'] })
     );
     expect(result.status).toBe('warn');
-    expect(result.message).toBe('2 image(s) were downloaded but are not shown; first, https://example.com/slide2.jpg');
+    expect(result.message).toBe('2 images were downloaded but are not shown; first, https://example.com/slide2.jpg');
     expect(result.details?.loadedNotShown).toBe(2);
   });
 
@@ -64,7 +64,7 @@ describe('images-loaded-not-shown (advisory)', () => {
     ];
     const result = await loadedNotShownRule.run(context);
     expect(result.details).toMatchObject({ sampleSized: 1, sampleTransferBytes: 90_000, sample: [long.slice(0, 300)] });
-    expect(result.message).toBe(`1 image(s) were downloaded but are not shown; first, ${long.slice(0, 300)}`);
+    expect(result.message).toBe(`1 image was downloaded but is not shown; first, ${long.slice(0, 300)}`);
   });
 
   it('passes when every loaded image is shown', async () => {

@@ -2,6 +2,7 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail } from '../define-rule.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { notToldFromLoopback } from '../loopback.js';
+import { counted } from '../count.js';
 
 /**
  * Rule: Password Input on HTTP
@@ -51,7 +52,7 @@ export const passwordHttpRule = defineRule({
 
     return fail(
       'security-password-http',
-      `Found ${count} password input(s) on an HTTP page; credentials will be transmitted in plaintext`,
+      `Found ${counted(count, 'password input')} on an HTTP page; credentials will be transmitted in plaintext`,
       {
         isHttps: false,
         passwordInputCount: count,

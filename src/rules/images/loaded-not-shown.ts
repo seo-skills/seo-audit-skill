@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 import { readImageSizing } from '../../render/image-sizing.js';
+import { agree, counted } from '../count.js';
 
 const ID = 'images-loaded-not-shown';
 /** Longest image URL a report repeats */
@@ -53,7 +54,7 @@ export const loadedNotShownRule = defineRule({
     // Matched above in full; a signed CDN address is shortened only for the report
     const listed = sample.map((src) => src.slice(0, SHOWN_URL_CHARS));
     const first = listed[0] ? `; first, ${listed[0]}` : '';
-    return warn(ID, `${hidden} image(s) were downloaded but are not shown${first}`, {
+    return warn(ID, `${counted(hidden, 'image')} ${agree(hidden, 'was', 'were')} downloaded but ${agree(hidden, 'is', 'are')} not shown${first}`, {
       shown: sizing.images.length,
       loadedNotShown: hidden,
       ...(listed.length > 0 && { sample: listed }),

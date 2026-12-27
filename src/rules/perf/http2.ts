@@ -1,6 +1,7 @@
 import type { AssetInfo, AuditContext, ResourceLedger } from '../../types.js';
 import { defineRule, pass, warn, notMeasured, RENDER_NOT_REQUESTED } from '../define-rule.js';
 import { isHttp1, MIN_HTTP1_FILES_PER_ORIGIN as MIN_FILES_PER_ORIGIN, ownStaticFiles, slowHttp1Origins } from '../../site/resources.js';
+import { agree, counted } from '../count.js';
 
 /** How many origins to name in the message */
 const MAX_LISTED = 3;
@@ -34,7 +35,7 @@ function judgeProtocols(pageUrl: string, assets: AssetInfo[], ledger: ResourceLe
     const more = slow.length > MAX_LISTED ? `, and ${slow.length - MAX_LISTED} more` : '';
     return warn(
       'perf-http2',
-      `${files} of the site's own static files arrived over HTTP/1.1 from ${slow.length} origin(s) serving ${MIN_FILES_PER_ORIGIN} or more each: ${listed.join(', ')}${more}`,
+      `${files} of the site's own static files arrived over HTTP/1.1 from ${counted(slow.length, 'origin')} serving ${MIN_FILES_PER_ORIGIN} or more each: ${listed.join(', ')}${more}`,
       { ...details, http1Origins: Object.fromEntries(slow) }
     );
   }
@@ -48,12 +49,12 @@ function judgeProtocols(pageUrl: string, assets: AssetInfo[], ledger: ResourceLe
   const page = documentProtocol ? `The page arrived over ${documentProtocol}` : 'The page';
   let message = `${page}, with no static files of its own`;
   if (ownStatic.length > 0 && older === 0) {
-    message = `${page}, and all ${ownStatic.length} of its own static file(s) over HTTP/2 or HTTP/3`;
+    message = `${page}, and ${ownStatic.length === 1 ? 'its 1 own static file' : `all ${ownStatic.length} of its own static files`} over HTTP/2 or HTTP/3`;
   } else if (ownStatic.length > 0) {
     // Say why HTTP/1.x files still pass, so the message does not read as a problem
     message =
-      `${page}; ${modern} of its ${ownStatic.length} own static file(s) arrived over HTTP/2 or HTTP/3, ` +
-      `and the ${older} over HTTP/1.x come from a local host or from origins serving fewer than ${MIN_FILES_PER_ORIGIN} each`;
+      `${page}; ${modern} of its ${counted(ownStatic.length, 'own static file')} arrived over HTTP/2 or HTTP/3, ` +
+      `and the ${older} over HTTP/1.x ${agree(older, 'comes', 'come')} from a local host or from origins serving fewer than ${MIN_FILES_PER_ORIGIN} each`;
   }
   return pass('perf-http2', message, details);
 }

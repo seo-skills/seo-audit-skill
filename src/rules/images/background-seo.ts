@@ -3,6 +3,7 @@ import type { AuditContext } from '../../types.js';
 import { inTemplate } from '../../crawler/image-source.js';
 import { listed } from './markup.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
+import { counted } from '../count.js';
 
 interface BackgroundImageItem {
   /** HTML tag name */
@@ -137,7 +138,7 @@ export const backgroundSeoRule = defineRule({
 
     return pass(
       'images-background-seo',
-      `Found ${found.length} inline CSS background image(s) (minimal usage)`,
+      `Found ${counted(found.length, 'inline CSS background image')} (minimal usage)`,
       details
     );
   },

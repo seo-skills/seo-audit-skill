@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
+import { agree } from '../count.js';
 
 const INVALID_ATTRIBUTES = ['hreflang', 'lang', 'media', 'type'];
 
@@ -43,7 +44,7 @@ export const canonicalAttributesRule = defineRule({
       const invalidList = [...invalid].join(', ');
       return fail(
         'core-canonical-attributes',
-        `Canonical element carries invalid attribute(s): ${invalidList}`,
+        `Canonical element carries invalid ${agree(invalid.size, 'attribute', 'attributes')}: ${invalidList}`,
         {
           invalidAttributes: [...invalid],
           superfluousAttributes: [...superfluous],
@@ -57,7 +58,7 @@ export const canonicalAttributesRule = defineRule({
       const superfluousList = [...superfluous].join(', ');
       return warn(
         'core-canonical-attributes',
-        `Canonical element carries superfluous attribute(s): ${superfluousList}`,
+        `Canonical element carries superfluous ${agree(superfluous.size, 'attribute', 'attributes')}: ${superfluousList}`,
         {
           superfluousAttributes: [...superfluous],
           impact: 'Attributes other than rel and href are ignored on canonical elements',

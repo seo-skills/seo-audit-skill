@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
 import { findItemsByType, getMissingFields, hasField } from './utils.js';
+import { counted } from '../count.js';
 
 const PRODUCT_TYPES = ['Product', 'ProductGroup'];
 const REQUIRED = ['name', 'image'];
@@ -96,7 +97,7 @@ export const structuredDataProductRule = defineRule({
       });
     }
 
-    return pass('schema-product', `${products.length} Product schema(s) properly configured`, {
+    return pass('schema-product', `${counted(products.length, 'Product schema')} properly configured`, {
       productCount: products.length,
       // A subscription has no GTIN and a new product no reviews, so none of these is an error
       ...(missingRecommended.size > 0 && { missingRecommended: [...missingRecommended] }),

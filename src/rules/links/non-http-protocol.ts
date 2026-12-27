@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { agree, counted } from '../count.js';
 
 const SCHEME_PATTERN = /^([a-z][a-z0-9+.-]*):/i;
 
@@ -33,7 +34,7 @@ export const nonHttpProtocolRule = defineRule({
 
       return warn(
         'links-non-http-protocol',
-        `Found ${found.length} link(s) using non-HTTP protocol(s): ${protocols.join(', ')}`,
+        `Found ${counted(found.length, 'link')} using non-HTTP ${agree(protocols.length, 'protocol', 'protocols')}: ${protocols.join(', ')}`,
         {
           nonHttpLinkCount: found.length,
           protocols,

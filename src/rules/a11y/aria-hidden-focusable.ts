@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail } from '../define-rule.js';
+import { counted } from '../count.js';
 
 /** Elements that are keyboard-focusable without needing a tabindex */
 const NATIVELY_FOCUSABLE =
@@ -45,7 +46,7 @@ export const ariaHiddenFocusableRule = defineRule({
       if (focusable.length > 0) {
         issues.push({
           problem: 'focusable-descendant',
-          detail: `<${tag}> hides ${focusable.length} focusable element(s)`,
+          detail: `<${tag}> hides ${counted(focusable.length, 'focusable element')}`,
         });
       }
     });
@@ -55,7 +56,7 @@ export const ariaHiddenFocusableRule = defineRule({
     if (issues.length > 0) {
       return fail(
         'a11y-aria-hidden-focusable',
-        `${issues.length} aria-hidden problem(s): content is hidden from screen readers but still reachable by keyboard`,
+        `${counted(issues.length, 'aria-hidden problem')}: content is hidden from screen readers but still reachable by keyboard`,
         details
       );
     }

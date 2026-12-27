@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { listed } from './markup.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { agree, counted, every } from '../count.js';
 
 /**
  * Rule: Check for proper use of figure and figcaption elements
@@ -26,7 +27,7 @@ export const figureCaptionsRule = defineRule({
 
     const issues: string[] = [];
     if (withoutCaptions.length > 0) {
-      issues.push(`${withoutCaptions.length} figure(s) missing figcaption`);
+      issues.push(`${counted(withoutCaptions.length, 'figure')} missing figcaption`);
     }
     if (issues.length > 0) {
       return warn('images-figure-captions', issues.join('; '), {
@@ -42,7 +43,7 @@ export const figureCaptionsRule = defineRule({
 
     return pass(
       'images-figure-captions',
-      `All ${figures.length} figure element(s) have proper figcaption`,
+      `${every(figures.length, 'figure element')} ${agree(figures.length, 'has', 'have')} a proper figcaption`,
       { totalFigures: figures.length }
     );
   },

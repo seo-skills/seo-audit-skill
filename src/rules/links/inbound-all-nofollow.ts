@@ -2,7 +2,7 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 import { noPageHere } from '../../site/groups.js';
 import { getInboundEdges, NEEDS_SITE_GRAPH_MESSAGE } from './inbound.js';
-import { counted } from '../count.js';
+import { agree, counted, every } from '../count.js';
 
 export const inboundAllNofollowRule = defineRule({
   id: 'links-inbound-all-nofollow',
@@ -38,7 +38,7 @@ export const inboundAllNofollowRule = defineRule({
     if (nofollowCount === edges.length) {
       return warn(
         'links-inbound-all-nofollow',
-        `All ${edges.length} inbound internal link(s) are nofollow, so no link equity reaches this page`,
+        `${every(edges.length, 'inbound internal link')} ${agree(edges.length, 'is', 'are')} nofollow, so no link equity reaches this page`,
         {
           ...details,
           suggestion:

@@ -11,6 +11,7 @@ import { getVersion } from '../version.js';
 import { checkDisabled, openChannel, refresh, statusFrom } from '../update/check.js';
 import { findCopies, readMarker } from '../update/skill-paths.js';
 import { shellQuote } from '../update/shell-quote.js';
+import { agree, counted } from '../rules/count.js';
 
 export interface SelfDoctorOptions {
   verbose: boolean;
@@ -418,10 +419,10 @@ export async function runSelfDoctor(options: SelfDoctorOptions): Promise<void> {
   const failCount = checks.filter((c) => c.status === 'fail').length;
 
   if (failCount > 0) {
-    console.log(chalk.red(`${failCount} issue(s) found that need attention.`));
+    console.log(chalk.red(`${counted(failCount, 'issue')} found that ${agree(failCount, 'needs', 'need')} attention.`));
     process.exit(1);
   } else if (warnCount > 0) {
-    console.log(chalk.yellow(`All good! ${warnCount} warning(s) to consider.`));
+    console.log(chalk.yellow(`All good! ${counted(warnCount, 'warning')} to consider.`));
   } else {
     console.log(chalk.green(`All ${passCount} checks passed. Ready to audit!`));
   }

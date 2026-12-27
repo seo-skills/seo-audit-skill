@@ -7,6 +7,7 @@ import {
   MIN_CACHE_LIFETIME_SECONDS,
   optsOutOfLongCaching,
 } from '../../site/resources.js';
+import { agree, counted, every } from '../count.js';
 
 const DAY_SECONDS = 24 * 60 * 60;
 
@@ -90,7 +91,7 @@ export const assetCachePolicyRule = defineRule({
       const suffix = offenders.length > THRESHOLDS.maxListed ? `, and ${offenders.length - THRESHOLDS.maxListed} more` : '';
       return warn(
         'perf-asset-cache-policy',
-        `${offenders.length} of ${judged} static asset(s) can be reused from cache for less than ${THRESHOLDS.minMaxAgeSeconds / DAY_SECONDS} days: ${listed.join(', ')}${suffix}${optedOutNote}`,
+        `${offenders.length} of ${counted(judged, 'static asset')} can be reused from cache for less than ${THRESHOLDS.minMaxAgeSeconds / DAY_SECONDS} days: ${listed.join(', ')}${suffix}${optedOutNote}`,
         { ...details, offenders: offenders.map((o) => o.url) }
       );
     }
@@ -98,8 +99,8 @@ export const assetCachePolicyRule = defineRule({
     return pass(
       'perf-asset-cache-policy',
       judged === 0
-        ? `All ${staticAssets.length} static asset(s) opt out of long caching (no-cache, no-store, must-revalidate or private)`
-        : `All ${judged} static asset(s) are cacheable for at least ${THRESHOLDS.minMaxAgeSeconds / DAY_SECONDS} days${optedOutNote}`,
+        ? `${every(staticAssets.length, 'static asset')} ${agree(staticAssets.length, 'opts', 'opt')} out of long caching (no-cache, no-store, must-revalidate or private)`
+        : `${every(judged, 'static asset')} ${agree(judged, 'is', 'are')} cacheable for at least ${THRESHOLDS.minMaxAgeSeconds / DAY_SECONDS} days${optedOutNote}`,
       details
     );
   },

@@ -1,6 +1,7 @@
 import type { AuditContext, RuleOptionValues } from '../../types.js';
 import { defineRule, pass, warn, notMeasured, readRuleOptions } from '../define-rule.js';
 import { ELIGIBILITY_RULE_OPTIONS, duplicatesOf, eligibilityFrom, pageEligibility } from '../../site/groups.js';
+import { counted } from '../count.js';
 
 export const duplicateH1Rule = defineRule({
   id: 'content-duplicate-h1',
@@ -46,7 +47,7 @@ export const duplicateH1Rule = defineRule({
     if (duplicateUrls.length > 0) {
       return warn(
         'content-duplicate-h1',
-        `This page's H1 is identical to ${duplicateUrls.length} other crawled page(s)`,
+        `This page's H1 is identical to ${counted(duplicateUrls.length, 'other crawled page')}`,
         {
           url: context.url,
           h1,

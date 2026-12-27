@@ -1,7 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { listed } from './markup.js';
 import { defineRule, pass, fail } from '../define-rule.js';
-import { every } from '../count.js';
+import { counted, every } from '../count.js';
 
 /**
  * Rule: Check all images have alt attribute
@@ -31,7 +31,7 @@ export const altPresentRule = defineRule({
 
       return fail(
         'images-alt-present',
-        `Found ${missingAlt.length} image(s) missing alt attribute (${percentage}% of images)`,
+        `Found ${counted(missingAlt.length, 'image')} missing alt attribute (${percentage}% of images)`,
         {
           missingCount: missingAlt.length,
           totalImages: images.length,

@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { countedUnder, defineRule, pass, warn } from '../define-rule.js';
+import { counted } from '../count.js';
 
 interface DuplicateInfo {
   text: string;
@@ -65,7 +66,7 @@ export const contentUniqueRule = defineRule({
       const totalDuplicates = duplicates.reduce((sum, d) => sum + d.count, 0);
       return warn(
         'content-heading-unique',
-        `Found ${duplicates.length} duplicate heading text(s) (${totalDuplicates} total occurrences)`,
+        `Found ${counted(duplicates.length, 'duplicate heading text')} (${totalDuplicates} total occurrences)`,
         {
           uniqueHeadings: headingTexts.size,
           duplicateCount: duplicates.length,

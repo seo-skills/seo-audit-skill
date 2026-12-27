@@ -718,7 +718,7 @@ describe('links-malformed-href (advisory)', () => {
     const result = await malformedHrefRule.run(page('<a href="https://example.com/ok">ok</a><a href="www.partner.com">Partner</a><a href="https:/example.com/x">x</a>'));
     expect(result.status).toBe('warn');
     expect(result.message).toBe(
-      '2 link address(es) are mistyped; first, "www.partner.com" starts with www. but has no https:// and leads to https://example.com/blog/www.partner.com'
+      '2 link addresses are mistyped; first, "www.partner.com" starts with www. but has no https:// and leads to https://example.com/blog/www.partner.com'
     );
     expect(result.details?.malformedCount).toBe(2);
   });
@@ -785,7 +785,7 @@ describe('links-external-redirect (advisory)', () => {
       )
     );
     expect(result.status).toBe('warn');
-    expect(result.message).toBe('2 external link(s) redirect; first, https://old.test/a goes to https://new.test/a');
+    expect(result.message).toBe('2 external links redirect; first, https://old.test/a goes to https://new.test/a');
     expect(result.details?.redirects).toEqual([
       { url: 'https://old.test/a', finalUrl: 'https://new.test/a', status: 200 },
       { url: 'https://moved.test/b', finalUrl: 'https://moved.test/b/', status: 404 },
@@ -807,7 +807,7 @@ describe('links-external-redirect (advisory)', () => {
       checked(answer('https://live.test/'), answer('https://down.test/', undefined, { status: 0, verdict: 'unknown' }))
     );
     expect(result).toMatchObject({ status: 'not-measured', reason: 'could-not-verify', details: { totalExternal: 3, checked: 1, noAnswer: 2 } });
-    expect(result.message).toBe('None of the 1 external link(s) checked redirects, but 2 of 3 gave no answer or were not asked');
+    expect(result.message).toBe('1 external link checked does not redirect, but 2 of 3 gave no answer or were not asked');
   });
 
   it('never repeats a credential from a link', async () => {

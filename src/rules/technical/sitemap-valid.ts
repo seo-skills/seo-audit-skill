@@ -3,6 +3,7 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
 import { readSitemap, type SitemapReading } from '../sitemap-text.js';
 import { readRobotsTxt, robotsTxtUrlOf, siteOriginOf } from '../../crawler/robots.js';
+import { counted } from '../count.js';
 
 /**
  * Extracts sitemap URLs from robots.txt content
@@ -200,7 +201,7 @@ export const sitemapValidRule = defineRule({
     if (validation.urlCount > 0) {
       return warn(
         'technical-sitemap-valid',
-        `Sitemap has ${validation.issues.length} validation issue(s) but contains ${validation.urlCount} entries`,
+        `Sitemap has ${counted(validation.issues.length, 'validation issue')} but contains ${counted(validation.urlCount, 'entry', 'entries')}`,
         {
           url: validatedUrl,
           isSitemapIndex: validation.isSitemapIndex,

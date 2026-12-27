@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { uninspectedRows } from '../../site/resources.js';
 import { defineRule, pass, fail, renderRecordMissing } from '../define-rule.js';
+import { agree, counted } from '../count.js';
 
 const MAX_LISTED = 20;
 
@@ -35,7 +36,7 @@ export const resourceLoopRedirectRule = defineRule({
 
     return fail(
       'redirect-resource-loop',
-      `${looping.length} page resource(s) are caught in a redirect loop and never resolve`,
+      `${counted(looping.length, 'page resource')} ${agree(looping.length, 'is', 'are')} caught in a redirect loop and never ${agree(looping.length, 'resolves', 'resolve')}`,
       {
         loopCount: looping.length,
         assetsChecked: assets.length,

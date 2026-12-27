@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
+import { counted } from '../count.js';
 
 /**
  * Known critical third-party origins that benefit from preconnect
@@ -166,7 +167,7 @@ export const preconnectRule = defineRule({
       const missing = analysis.missingPreconnects.slice(0, 5);
       return warn(
         'perf-preconnect',
-        `Missing preconnect for ${analysis.missingPreconnects.length} critical origin(s): ${missing.join(', ')}`,
+        `Missing preconnect for ${counted(analysis.missingPreconnects.length, 'critical origin')}: ${missing.join(', ')}`,
         details
       );
     }
@@ -176,7 +177,7 @@ export const preconnectRule = defineRule({
     if (hintCount > 0) {
       return pass(
         'perf-preconnect',
-        `Preconnect hints configured (${hintCount} origin(s))`,
+        `Preconnect hints configured (${counted(hintCount, 'origin')})`,
         details
       );
     }
@@ -184,7 +185,7 @@ export const preconnectRule = defineRule({
     // No critical origins used, but has third-party resources
     return pass(
       'perf-preconnect',
-      `${analysis.thirdPartyOrigins.length} third-party origin(s) detected (no critical origins requiring preconnect)`,
+      `${counted(analysis.thirdPartyOrigins.length, 'third-party origin')} detected (no critical origins requiring preconnect)`,
       details
     );
   },

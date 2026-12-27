@@ -1,6 +1,6 @@
 #!/bin/sh
 # Lint, types, the test suite and the docs, before anything leaves this machine.
-# `npm install` in a clone turns it on (scripts/install-hooks.mjs); `git push --no-verify` goes past it.
+# `npm run build` in a clone turns it on (scripts/install-hooks.mjs); `git push --no-verify` goes past it.
 # It checks the files on disk, and says so when those are not what is pushed.
 
 say() { echo "pre-push: $*" >&2; }

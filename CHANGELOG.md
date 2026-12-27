@@ -536,6 +536,10 @@ All are advisory: reported in every format, never scored.
 
 ### Changed
 
+- **Messages count in plain English**: "1 page" and "3 images have" instead of
+  "1 page(s)" and "3 image(s) have". A script that matches message text needs the
+  new wording; rule ids and `details` are the same. Comparing with an audit stored
+  before the change does not report the wording as a difference.
 #### Defaults and limits
 
 - **`-m, --max-pages` on `audit` and `crawl` accepts 1 to 10,000**, the same
@@ -1377,6 +1381,19 @@ and so did the page snapshot and the duplicate checks.
 - **`crawl-canonical-loop`** called a redirect a loop when a page's canonical
   redirects back to the page. Each URL now stands for the page it leads to, in
   `crawl-canonical-chain` too; two pages that name each other still fail.
+
+### Security
+
+- **One hostile page can no longer end an audit or a crawl.** 25 KB of nested
+  `<div>` elements overflowed the HTML parser's libraries, and the whole crawl
+  stopped with exit 2. Pages are now read at most 512 levels deep, as in Chrome;
+  `perf-dom-size` still reports the depth as written. A page with 200,000 elements
+  side by side takes 2.8 seconds instead of 36, and half a surrogate pair in a
+  rendered page no longer stops the run.
+- **Dependencies updated.** The advisories that have a fixed release are cleared,
+  `cross-spawn` (critical, Windows) among them. Nine remain in the packages under
+  cheerio, which has no release without them; the item above covers the ones a
+  page could reach. `zod` is now version 4.
 
 ### Fixed
 

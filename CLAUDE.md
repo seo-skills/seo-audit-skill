@@ -131,7 +131,7 @@ retrying the same fetch can never pick up a new cookie.
 ```bash
 npm run lint           # Biome, linter only (no formatter); biome.jsonc says why a rule is off
 npm run typecheck      # src/, ui/ and electron/, one tsconfig each; unused code is an error
-npm run hooks:install  # point git at .githooks/ (npm install does this in a clone)
+npm run hooks:install  # point git at .githooks/ (npm run build does this in a clone)
 ```
 
 `.githooks/pre-push` runs lint, typecheck, the whole test suite, `check:docs` and

@@ -1,9 +1,9 @@
 /**
  * Points git at `.githooks/`, so that a push runs the checks first.
  *
- * `npm install` runs this as `prepare`, which happens in a clone and never for
- * someone who installs the published package. It must not fail an install, and
- * it changes nothing where there is no clone (an unpacked source archive, also
+ * `npm run build` runs this first. It is not a `prepare` script: npm then warns
+ * everyone who installs the package file about a script the package does not
+ * ship. It must not fail a build, and it changes nothing where there is no clone (an unpacked source archive, also
  * one inside another repository) or where git already runs hooks of its owner's.
  */
 import { execFileSync } from 'node:child_process';

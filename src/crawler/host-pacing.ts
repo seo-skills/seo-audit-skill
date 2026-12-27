@@ -7,7 +7,7 @@
 import { throwIfAborted, waitUnlessAborted } from '../shared/errors.js';
 import type { RequestPace } from '../net/url-service.js';
 import type { CrawlerOptions } from './crawl-types.js';
-import { MAX_ADAPTIVE_DELAY_MS, HOST_FAILURE_LIMIT, DEFAULT_PER_HOST_DELAY_MS } from './crawl-limits.js';
+import { ANSWERS_TO_EASE, MAX_ADAPTIVE_DELAY_MS, HOST_FAILURE_LIMIT, DEFAULT_PER_HOST_DELAY_MS } from './crawl-limits.js';
 import { parseRetryAfter } from './rate-limit.js';
 import { type CrawlScope, hostOf } from './scope.js';
 
@@ -19,8 +19,14 @@ export interface HostState {
   consecutiveBackoffs: number;
   /** URLs that answered 503 in that row: each speaks for the host once */
   unavailableUrls: Set<string>;
-  /** Extra delay added after repeated backoffs */
+  /** Extra delay added after repeated backoffs, taken off again as the host answers (see `noteSuccess`) */
   extraDelayMs: number;
+  /** Pages answered since the extra delay last changed or a 429 came */
+  answersInRow: number;
+  /** How many of those halve the extra delay */
+  answersToEase: number;
+  /** The extra delay was lowered since it was last raised */
+  eased: boolean;
   /** Pages in a row that ended rate-limited or 5xx */
   consecutiveFailures: number;
   /** Given up: no further requests */
@@ -90,6 +96,9 @@ export class HostPacing {
         consecutiveBackoffs: 0,
         unavailableUrls: new Set(),
         extraDelayMs: 0,
+        answersInRow: 0,
+        answersToEase: ANSWERS_TO_EASE,
+        eased: false,
         consecutiveFailures: 0,
         abandoned: false,
         pages: 0,
@@ -141,9 +150,10 @@ export class HostPacing {
    *
    * Waits for its `Retry-After` (capped), or 5 s doubling to 60 s with 20%
    * jitter when it sent none. Every second backoff in a row also doubles
-   * the host's delay for the rest of the run, so a crawl that keeps tripping
-   * a rate limit slows down instead of hammering it. A 429 always counts
-   * toward that. A 503 counts once per URL: one page that is down answers 503
+   * the host's delay, so a crawl that keeps tripping a rate limit slows down
+   * instead of hammering it; `noteSuccess` lowers it again. A 429 always
+   * counts toward that, and one that comes after the delay was lowered raises
+   * it at once. A 503 counts once per URL: one page that is down answers 503
    * to each of its retries, which says nothing about the host's other pages.
    */
   backOff(url: string, status: number, retryAfter: string | undefined, attempt: number): number {
@@ -158,8 +168,13 @@ export class HostPacing {
     state.pausedUntil = Math.max(state.pausedUntil, Date.now() + waitMs);
     const samePageAgain = status === 503 && state.unavailableUrls.has(url);
     if (status === 503) state.unavailableUrls.add(url);
-    if (!samePageAgain && ++state.consecutiveBackoffs % 2 === 0) {
+    if (status === 429) state.answersInRow = 0;
+    const tooSoon = status === 429 && state.eased;
+    if (tooSoon) state.answersToEase *= 2;
+    if ((!samePageAgain && ++state.consecutiveBackoffs % 2 === 0) || tooSoon) {
       state.extraDelayMs = Math.min(MAX_ADAPTIVE_DELAY_MS, Math.max(base, state.extraDelayMs * 2));
+      state.answersInRow = 0;
+      state.eased = false;
     }
     this.options.onWaiting?.({ host, waitMs, reason: 'rate-limited', status });
     return waitMs;
@@ -172,11 +187,24 @@ export class HostPacing {
     if (state.consecutiveFailures >= HOST_FAILURE_LIMIT) state.abandoned = true;
   }
 
-  noteSuccess(host: string): void {
+  /**
+   * Count a page its host answered. Enough of them in a row halve the delay
+   * its rate limits added, down to none: what is left is the configured delay
+   * and the Crawl-delay, which are not touched.
+   *
+   * @param asked - false for an answer an earlier run recorded, which says nothing of the host now
+   */
+  noteSuccess(host: string, asked: boolean): void {
     const state = this.state(host);
     state.consecutiveFailures = 0;
     state.consecutiveBackoffs = 0;
     state.unavailableUrls.clear();
+    if (!asked || state.extraDelayMs === 0 || ++state.answersInRow < state.answersToEase) return;
+    const base = this.options.backoffBaseMs ?? 5_000;
+    // 5 s goes to 2.5, 1.25 and 0.6 s, then to none
+    state.extraDelayMs = state.extraDelayMs / 2 < base / 8 ? 0 : state.extraDelayMs / 2;
+    state.answersInRow = 0;
+    state.eased = true;
   }
 
   /** Wait `ms`, unless the run is cancelled or `stop` fires first */

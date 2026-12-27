@@ -8,6 +8,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { UrlService, redirectChain, verdictFor } from './url-service.js';
+import { OPEN_POLICY, runWithNetPolicy, type NetPolicy } from './policy.js';
 import { LinkCache } from '../storage/link-cache.js';
 
 type Answer = number | 'dns' | 'refused' | 'network' | { status: number; headers?: Record<string, string>; body?: string };
@@ -245,6 +246,34 @@ describe('limits and rate limits', () => {
 });
 
 describe('the persisted link cache', () => {
+  it('does not tell an earlier answer about an address this run may not reach', async () => {
+    // `localhost` stands for any name that resolves to a private address
+    const PRIVATE = ['http://10.0.0.5/admin', 'http://[::1]/', 'http://localhost:8099/'];
+    const cache = tempCache();
+    for (const url of PRIVATE) cache.set(url, 200, undefined, url);
+    cache.set('http://203.0.114.9/', 200, undefined, 'http://10.0.0.5/admin');
+    cache.set('http://203.0.114.9/ok', 200, undefined, 'http://203.0.114.9/ok');
+    cache.set('https://no-such-host.invalid/', 200, undefined, 'https://no-such-host.invalid/');
+    const { calls } = stub();
+    const ask = (policy: NetPolicy, url: string) => runWithNetPolicy(policy, () => new UrlService({ siteUrl: SITE, cache }).status(url));
+    const strict: NetPolicy = { blockPrivate: true, allowHosts: new Set() };
+    // Asked, so that the policy's refusal is what the run reads (the stub answers in its place)
+    for (const url of [...PRIVATE, 'http://203.0.114.9/']) {
+      calls.length = 0;
+      expect((await ask(strict, url)).cached, url).toBeUndefined();
+      expect(calls.map((call) => call.url), url).toContain(url);
+    }
+    calls.length = 0;
+    // A public address, and a name that does not resolve now, keep theirs
+    expect((await ask(strict, 'http://203.0.114.9/ok')).cached).toBe(true);
+    expect((await ask(strict, 'https://no-such-host.invalid/')).cached).toBe(true);
+    // As does a private one the policy lets through
+    expect((await ask({ blockPrivate: true, allowHosts: new Set(['localhost:8099']) }, 'http://localhost:8099/')).cached).toBe(true);
+    expect((await ask(OPEN_POLICY, 'http://10.0.0.5/admin')).cached).toBe(true);
+    expect(calls).toEqual([]);
+    cache.close();
+  });
+
   it('answers a settled external status from the cache on the next run', async () => {
     const cache = tempCache();
     const { calls } = stub({ 'https://other.test/gone': 404 });

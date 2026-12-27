@@ -67,7 +67,7 @@ curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:7360/
      Ticked, it offers **Mobile parity** and **Simulate interaction**.
    - **Crawl linked pages** audits pages linked from the start URL as well.
      Ticked, it offers "Pages, at most" (1 to 1,000), "Pages at once" (1 to 20,
-     at most 2 per host), a time limit and ignoring the site's crawl-delay. It
+     at most 2 per host), a time limit for the pages and ignoring the site's crawl-delay. It
      also sets what the crawl covers: subdomains and named hosts (off), hosts to
      leave out, a page limit per host, whether the URLs in the sitemap are checked
      (on), and whether pages only the sitemap lists are audited (on). The second

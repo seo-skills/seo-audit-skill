@@ -8,7 +8,9 @@
  * promise, later ones get the answer from memory. External link statuses that
  * are settled facts also persist across runs in the link cache.
  */
-import { netFetch, readBodyCapped, readBytesPrefix, MAX_PAGE_BYTES } from './fetch.js';
+import { isIP } from 'node:net';
+import { lookupUnder, netFetch, readBodyCapped, readBytesPrefix, refusePrivateLiteral, MAX_PAGE_BYTES } from './fetch.js';
+import { currentNetPolicy } from './policy.js';
 import { findPrivateAddressError } from './address.js';
 import { requestSignal } from './request-signal.js';
 import { getUserAgent } from '../crawler/user-agent.js';
@@ -18,7 +20,7 @@ import { throwIfAborted, waitUnlessAborted } from '../shared/errors.js';
 import { currentReplay, markReplayMiss } from './replay.js';
 import { findReplayMiss } from './replay-miss.js';
 import { readCertificate, tlsHostOf } from './tls.js';
-import { proxyFailure } from './proxy.js';
+import { proxyFailure, proxyFor, proxySettings } from './proxy.js';
 import type { RequestPace, TlsReading, UrlFailure, UrlInfo, UrlRequest, UrlRequester, UrlVerdict } from '../types.js';
 
 export type { RequestPace, UrlFailure, UrlInfo } from '../types.js';
@@ -61,6 +63,9 @@ export interface UrlServiceOptions {
 /** Headers kept on a `UrlInfo` */
 const KEPT_HEADERS = ['x-robots-tag', 'link', 'content-type', 'content-length', 'content-range', 'location'];
 
+/** The statuses `fetch` follows */
+const REDIRECTS = new Set([301, 302, 303, 307, 308]);
+
 /** Statuses that say a link's target is gone, as opposed to refused or slow */
 const GONE_STATUSES = new Set([404, 410]);
 
@@ -91,6 +96,30 @@ function failureOf(error: unknown, timedOut: boolean): UrlFailure {
   if (code === 'ECONNREFUSED') return 'refused';
   if ((error as Error)?.name === 'BodyTooLargeError') return 'too-large';
   return 'network';
+}
+
+/**
+ * Whether the run's policy lets a request reach a URL's host: false only for
+ * an address it refuses. A name that does not resolve is not refused, and
+ * behind a proxy, which resolves names itself, only an IP literal can be.
+ */
+async function policyAllows(url: URL): Promise<boolean> {
+  const policy = currentNetPolicy();
+  if (!policy.blockPrivate || policy.replay) return true;
+  try {
+    const proxies = proxySettings();
+    if (proxies && proxyFor(url, proxies, policy)) {
+      refusePrivateLiteral(policy, url);
+      return true;
+    }
+    const lookup = lookupUnder(policy, url.hostname, url.port || (url.protocol === 'https:' ? '443' : '80'));
+    if (isIP(url.hostname.replace(/^\[|\]$/g, ''))) return true;
+    const refusal = await new Promise<unknown>((resolve) => lookup(url.hostname, { all: true }, (error) => resolve(error)));
+    return findPrivateAddressError(refusal) === undefined;
+  } catch (error) {
+    if (findPrivateAddressError(error)) return false;
+    throw error;
+  }
 }
 
 /** A FIFO counting semaphore */
@@ -141,6 +170,8 @@ export class UrlService implements UrlRequester {
   private readonly own: Slots;
   private readonly hosts = new Map<string, Slots>();
   private readonly pausedUntil = new Map<string, number>();
+  /** Whether the run's policy lets a request through, by origin */
+  private readonly allowed = new Map<string, Promise<boolean>>();
   private readonly siteHost: string | null;
   private readonly timeoutMs: number;
   private readonly perHost: number;
@@ -355,6 +386,13 @@ export class UrlService implements UrlRequester {
     }
   }
 
+  private mayAsk(raw: string): Promise<boolean> {
+    const url = new URL(raw);
+    let answer = this.allowed.get(url.origin);
+    if (!answer) this.allowed.set(url.origin, (answer = policyAllows(url)));
+    return answer;
+  }
+
   private async load(url: string, request: UrlRequest, signal?: AbortSignal): Promise<UrlInfo> {
     const persists = this.persists(url, request);
     if (persists && !this.options.refresh) {
@@ -364,7 +402,9 @@ export class UrlService implements UrlRequester {
       if (hit?.isValid && hit.finalUrl !== undefined) {
         const verdict = verdictFor(hit.statusCode);
         // Only settled answers are stored; anything else is asked again
-        if (verdict === 'ok' || GONE_STATUSES.has(hit.statusCode)) {
+        // and where this run may not ask, an earlier run's answer is not told:
+        // the request below is refused, and says so
+        if ((verdict === 'ok' || GONE_STATUSES.has(hit.statusCode)) && (await this.mayAsk(url)) && (await this.mayAsk(hit.finalUrl))) {
           return { url, status: hit.statusCode, headers: {}, contentType: null, contentLength: null, finalUrl: hit.finalUrl, verdict, cached: true };
         }
       }
@@ -377,9 +417,9 @@ export class UrlService implements UrlRequester {
       this.writeCache(url, info);
     }
     // The URL a followed status check ended at answered without redirecting:
-    // that is its first hop, and a redirect walk need not ask it again. A URL
-    // that redirected on the way is not known this way: its `Location` was
-    // followed inside fetch.
+    // that is its first hop, and a redirect walk need not ask it again. The
+    // URLs that redirected on the way are remembered as they answer (see
+    // `firstHopsFrom`).
     if (request.method === undefined && request.followRedirects !== false && request.needBytes === undefined && !request.headers && info.status !== 0) {
       const seen = { status: info.status, headers: info.headers, ...(info.rateLimited && { rateLimited: true }) };
       this.recordFirstHop(info.finalUrl, seen);
@@ -478,6 +518,19 @@ export class UrlService implements UrlRequester {
     return this.send(url, request, signal);
   }
 
+  /** Remembers the first answer of each URL that redirects, from `url` on, as a followed request is told them */
+  private firstHopsFrom(url: string): (status: number, headers: Headers) => void {
+    let current: string | undefined = url;
+    return (status, headers) => {
+      const asked = current;
+      const target = headers.get('location');
+      current = undefined;
+      if (asked === undefined || target === null || !REDIRECTS.has(status) || !URL.canParse(target, asked)) return;
+      current = new URL(target, asked).href;
+      this.recordFirstHop(asked, { status, location: current, headers: keptHeaders(headers) });
+    };
+  }
+
   private async send(url: string, request: UrlRequest, signal?: AbortSignal): Promise<UrlInfo> {
     const signals = [this.options.signal, signal].filter((s): s is AbortSignal => !!s);
     const timer = requestSignal(request.timeoutMs ?? this.timeoutMs, signals.length ? AbortSignal.any(signals) : undefined);
@@ -486,17 +539,14 @@ export class UrlService implements UrlRequester {
     if (typeof request.needBytes === 'number') headers['Range'] = `bytes=0-${request.needBytes - 1}`;
     this.requestCount++;
     try {
-      const response = await netFetch(url, {
-        method,
-        headers,
-        redirect: request.followRedirects === false ? 'manual' : 'follow',
-        signal: timer.signal,
-      });
-      const kept: Record<string, string> = {};
-      for (const name of [...KEPT_HEADERS, 'retry-after']) {
-        const value = response.headers.get(name);
-        if (value !== null) kept[name] = value;
-      }
+      const follows = request.followRedirects !== false;
+      const response = await netFetch(
+        url,
+        { method, headers, redirect: follows ? 'follow' : 'manual', signal: timer.signal },
+        // What a status check passes through is what `firstHop` would be told
+        follows && method === 'HEAD' && !request.headers ? this.firstHopsFrom(url) : undefined
+      );
+      const kept = keptHeaders(response.headers);
       let bytes: Uint8Array | undefined;
       if (request.needBytes === 'all') bytes = await readBodyCapped(response, request.maxBytes ?? MAX_PAGE_BYTES);
       else if (typeof request.needBytes === 'number') bytes = await readBytesPrefix(response, request.needBytes);
@@ -521,6 +571,15 @@ export class UrlService implements UrlRequester {
       timer.dispose();
     }
   }
+}
+
+function keptHeaders(headers: Headers): Record<string, string> {
+  const kept: Record<string, string> = {};
+  for (const name of [...KEPT_HEADERS, 'retry-after']) {
+    const value = headers.get(name);
+    if (value !== null) kept[name] = value;
+  }
+  return kept;
 }
 
 /** Whether two spellings ask a server for the same thing: they differ in the fragment or in what URL parsing normalises */

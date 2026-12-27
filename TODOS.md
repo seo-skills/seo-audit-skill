@@ -19,9 +19,8 @@ in their text.
   (parse5 7, domutils 3, css-what 6), and no cheerio release takes the fixed
   versions. `src/pages/parse-html.ts` keeps a hostile page from reaching them.
   Check again at each release, and update as soon as cheerio does.
-- **P2: Nested block elements take parse5 quadratic time.** 100,000 open `<div>`
-  (500 KB) parse for 25 seconds and 200,000 for three minutes, and no time limit
-  covers parsing. Not an advisory; found while measuring those.
+  `src/pages/bounded-parser.ts` overrides parse5 7 internals and pins it as a
+  dependency: move both together.
 - **P2: The packaged desktop app is untested on Windows and Linux.**
   `electron-builder.yml` has targets for both; only macOS was run.
 - **P2: A site with an expired certificate gets an error, not a score.** The
@@ -34,27 +33,15 @@ in their text.
 - **P3: Node.js 20 compiles the SQLite module.** `better-sqlite3` has no
   prebuilt binary for it. Without Python and a C++ compiler the install leaves the
   module out and audits are not stored.
-- **P3: A link that redirects is still asked twice**: once by the status check,
-  which follows it inside `fetch` and never sees its `Location`, and once by the
-  redirect rules' `firstHop()`. Asking every status check hop by hop would save
-  the second request.
-- **P3: Uncrawled links grow a crawl's memory and its last phase.** Each takes a
-  status check at the end of the run, and all are started at once.
+- **P3: Each uncrawled link's answer stays in memory until the run ends.** They are
+  started 200 at a time (40,000 of them peak at 30 MB of heap, from 121 MB); the
+  25 MB left are the answers the rules read.
 
 ## Crawling and requests
 
 - **P2: A crawl checks every internal link of every page.** One 40-page crawl of
   a link-heavy test site sent about 450 extra requests. The external links' cap
   (2,000 within 300 s, most-linked first) is a model.
-- **P2: Nothing is printed while the checks run when the report goes to a file.**
-  Twenty-five pages of a live site took about seven minutes, nearly all of it in
-  link checks and rule requests, with no line on stderr. `-v` prints the phases;
-  a progress line per phase without it would do.
-- **P2: `--max-duration` bounds page requests, not the run.** A 25-page crawl
-  with `--max-duration 3` fetched 12 pages in 3 s, then checked links for about
-  205 s. The CLI help says "stop requesting pages"; the run form calls the
-  setting "Time limit, seconds". Cap the checks by the same deadline, or name
-  the field for what it limits.
 - **P2: Three config keys are parsed, validated and not acted on.** Each default
   matches what happens, `seomator config validate` warns when one is changed, and
   `src/config/validator.ts` holds the list.
@@ -179,9 +166,6 @@ in their text.
   `localhost:3000` can make the audit request another local service. Pinning by
   port alone would break the http-to-https redirects pinning exists for, so allow
   the ports the entry redirect chain used.
-- **P2: The link cache is read before the network policy is checked.** A strict
-  MCP run can learn a private URL's earlier status that way. Check the policy
-  first.
 - **P2: `--allow-host` cannot express an IPv6 target** (`[::1]:port`): a bracket
   mismatch in the connector.
 - **P2: Memory in long-lived processes.** The MCP server keeps every finished

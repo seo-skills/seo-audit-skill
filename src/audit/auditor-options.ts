@@ -54,6 +54,18 @@ export type OnPageCompleteCallback = (
 export type OnCrawlProgressCallback = (progress: CrawlProgress) => void;
 
 /**
+ * What a run is doing, for a caller that shows it: the parts that take time
+ * before the first category is scored, then the scoring. A single page goes
+ * through `fetch`, `render` (with a browser), `site-files`, `checks` and
+ * `rules`; a crawl through `crawl`, `checks` and `rules`.
+ */
+export interface RunStep {
+  step: 'fetch' | 'render' | 'site-files' | 'crawl' | 'checks' | 'rules';
+  /** Pages it is about; for `crawl`, the most it will fetch */
+  pages: number;
+}
+
+/**
  * Options for configuring the Auditor
  */
 export interface AuditorOptions {
@@ -183,8 +195,9 @@ export interface AuditorOptions {
   /** Longest Retry-After honoured, in ms (`crawler.max_retry_after_ms`) */
   maxRetryAfterMs?: number;
   /**
-   * Stop a crawl's requests after this long and score what was fetched; the
-   * run ends "completed with gaps" (`crawler.max_duration_s`).
+   * Stop requesting a crawl's pages after this long and score what was
+   * fetched; the run ends "completed with gaps" (`crawler.max_duration_s`).
+   * It does not end the run: the link checks and the scoring come after.
    */
   maxDurationMs?: number;
   /** Told once, before the first page, when the site's Crawl-delay applies */
@@ -201,6 +214,8 @@ export interface AuditorOptions {
    * the CLI passes the configured 7 days.
    */
   externalLinks?: ExternalLinksOptions;
+  /** Told as each part of the run starts */
+  onStep?: (step: RunStep) => void;
   /** Told how many unique external URLs the run is about to check */
   onExternalLinks?: (count: number) => void;
   /** `[[custom.search]]` and `[[custom.extract]]`: a separate pass, never scored */
@@ -270,6 +285,7 @@ type OptionalAuditorKeys =
   | 'onWaiting'
   | 'onStatusChecks'
   | 'onExternalLinks'
+  | 'onStep'
   | 'custom'
   | 'robotsSnapshot'
   | 'recorder'
@@ -328,6 +344,7 @@ export function resolveAuditorOptions(options: AuditorOptions): ResolvedAuditorO
     onStatusChecks: options.onStatusChecks,
     externalLinks: options.externalLinks ?? {},
     onExternalLinks: options.onExternalLinks,
+    onStep: options.onStep,
     custom: options.custom,
     robotsSnapshot: options.robotsSnapshot,
     recorder: options.recorder,

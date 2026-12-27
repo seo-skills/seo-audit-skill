@@ -1485,6 +1485,34 @@ and so did the page snapshot and the duplicate checks.
   the audit list, and `compare` and `compare --trend` in the terminal. The date column of
   `report --list` is wide enough for the seconds it cut off. All other dates
   read as before, and so does every JSON answer.
+- **A page that never closes its tags no longer holds an audit up.** 1 MB of open
+  `<div>` was read for minutes, during which no time limit applied; it now takes about
+  a second, and so do other tags. 200 KB of `<p><b id=...>` with changing ids ran the
+  process out of memory: a page now gets at most 500,000 formatting elements
+  opened again. Every other page gives the same result, and `perf-dom-size` still
+  reports the depth and the element count as the page was written.
+- **A link that redirects is asked once.** Its status check followed the redirect, and
+  the redirect rules then asked the same URL again for where it leads. They read the
+  first answer from the check now, so the site gets fewer requests; the findings are
+  the same.
+- **A crawl with very many uncrawled links needs less memory.** Their checks are
+  started 200 at a time: 40,000 links peak at 30 MB of heap instead of 121 MB.
+- **`--max-duration` says what it limits.** It stops page requests; the link checks and
+  the scoring come after it, and can take longer than the limit. The help, the
+  docs and the run form ("Time limit for pages, minutes") now say so.
+- **The link cache no longer answers for an address the run may not reach.** A strict
+  MCP run could read the status an earlier run had stored for a private URL. The
+  network policy is checked first now, and such a link reads "private address".
+- **A run says what it is doing from the start.** A single-page audit showed nothing
+  for its first seconds, and a run with `-o <file>` nothing at all while it checked
+  links. A terminal now shows a spinner (fetching the page, checking the links and
+  images, ...), and a log one line on stderr for each part. A report on stdout keeps
+  stderr as quiet as before.
+- **A crawl that was slowed down speeds up again.** The delay a host's rate limits
+  added stayed for the rest of the run. It is now halved each time the host
+  answers 10 pages in a row, until only the configured delays and `Crawl-delay`
+  are left. A 429 after that raises it at once, and each step down then takes twice
+  as many answers.
 - **A request that failed says why in plain words.** A page whose gzip body was
   broken and one whose connection closed half way were both stored as "terminated".
   They now read "The compressed answer could not be unpacked: ..." and "The connection

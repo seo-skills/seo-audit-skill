@@ -477,6 +477,7 @@ export class Crawler {
     const key = this.normalizeUrl(url);
     // Only the start page's first fetch can end the run
     const isEntry = key === this.entryUrl && isNew;
+    const asked = this.options.isAnswered?.(url) !== true;
     this.queue.outcomes.startFetch(key, url);
     try {
       // Report progress
@@ -516,7 +517,7 @@ export class Crawler {
           return;
         }
         this.settle(key, { url, context: createAuditContext(url, fetchResult, {}), redirectLoop: true }, false, true);
-        this.pacing.noteSuccess(host);
+        this.pacing.noteSuccess(host, asked);
         return;
       }
 
@@ -561,7 +562,7 @@ export class Crawler {
       }
 
       if (fetchResult.statusCode >= 500) this.pacing.noteFailure(host);
-      else this.pacing.noteSuccess(host);
+      else this.pacing.noteSuccess(host, asked);
 
       // The start page answered: settle the crawl's origin, robots.txt and
       // Crawl-delay before any of its links is queued

@@ -341,7 +341,7 @@ export function createMcpServer(options: McpServerOptions): McpServer {
           .min(1)
           .max(86400)
           .optional()
-          .describe('Stop the crawl after this many seconds and score what was fetched (default 3600)'),
+          .describe('Stop requesting pages after this many seconds and score what was fetched (default 3600). Link checks and scoring come after it and are not limited'),
         checkSitemapUrls: z
           .boolean()
           .optional()

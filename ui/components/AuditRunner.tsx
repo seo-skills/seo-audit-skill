@@ -3,7 +3,7 @@
  * run screen).
  *
  * Every engine option is here, including the CLI-only ones (categories, page
- * timeout, staging, the crawl time limit, crawl-delay, the link cache). Shown
+ * timeout, staging, the time limit for a crawl's pages, crawl-delay, the link cache). Shown
  * in the open, they made a form two windows tall. Now the two choices most runs
  * make, rendering and crawling, sit under the URL and open their own settings
  * when ticked; categories and the rest are closed rows that print their current
@@ -353,13 +353,13 @@ export function AuditRunner({
                   onChange={(value) => set('concurrency', value)}
                 />
                 <NumberField
-                  label="Time limit, minutes"
+                  label="Time limit for pages, minutes"
                   value={options.maxDuration}
                   min={10}
                   max={3600}
                   scale={60}
                   placeholder="60"
-                  hint="Empty: the hour every run gets"
+                  hint="Empty: one hour. Link checks and scoring come after it and are not limited"
                   disabled={isRunning}
                   onChange={(value) => set('maxDuration', value)}
                 />
@@ -506,7 +506,7 @@ export function AuditRunner({
               />
             )}
             <Row term="Categories" value={`${chosen.length} of ${allCategories.length}`} />
-            {options.crawl && <Row term="Time limit" value={options.maxDuration > 0 ? `${minutes(options.maxDuration)} min` : '1 hour'} />}
+            {options.crawl && <Row term="Time limit for pages" value={options.maxDuration > 0 ? `${minutes(options.maxDuration)} min` : '1 hour'} />}
             {options.crawl && coversHosts(options) && <Row term="Hosts" value={options.includeSubdomains ? 'every subdomain' : `${options.hosts.length + 1}`} />}
             {options.crawl && !options.checkSitemapUrls && <Row term="Sitemap URLs" value="not checked" />}
             {options.crawl && options.checkSitemapUrls && !options.crawlSitemapUrls && <Row term="Sitemap pages" value="checked only" />}

@@ -8,6 +8,7 @@ import * as cheerio from 'cheerio';
 import { Crawler } from './crawler.js';
 import { HOST_FAILURE_LIMIT, MAX_RATE_LIMIT_RETRIES } from './crawl-limits.js';
 import type { FetchResult } from './fetcher.js';
+import { CrawlScope } from './scope.js';
 
 const ORIGIN = 'https://site.test';
 /** The first wait and the first raise; 5 s in a real run */
@@ -117,9 +118,78 @@ describe('a host that limits is slowed down', () => {
 });
 
 describe('a raised delay', () => {
-  it('stays for the rest of the run, however many pages answer', async () => {
-    const { requests, extra } = await crawl(['/limited', ...many(30)], { '/limited': [429, 429, 200] });
-    expect(requests.filter(({ path }) => path.startsWith('/p')).every((request) => request.extra === BASE_MS)).toBe(true);
+  const pagesOf = (requests: Array<{ path: string; extra: number }>, prefix: string) =>
+    requests.filter(({ path }) => path.startsWith(prefix)).map(({ extra }) => extra);
+  const times = (n: number, value: number) => Array.from({ length: n }, () => value);
+
+  it('comes down step by step as the host answers, to the configured delay and no lower', async () => {
+    const { requests, extra } = await crawl(['/limited', ...many(45)], { '/limited': [429, 429, 200] });
+    // `/limited` itself is the first of the ten answers
+    expect(pagesOf(requests, '/p')).toEqual([
+      ...times(9, BASE_MS), ...times(10, BASE_MS / 2), ...times(10, BASE_MS / 4), ...times(10, BASE_MS / 8), ...times(6, 0),
+    ]);
+    expect(extra).toBe(0);
+  });
+
+  it('stays while the answers are too few', async () => {
+    const { extra } = await crawl(['/limited', ...many(8)], { '/limited': [429, 429, 200] });
     expect(extra).toBe(BASE_MS);
+  });
+
+  it('is raised at once by a 429 on the way down, and then stays twice as long', async () => {
+    const { requests } = await crawl(
+      ['/limited', ...many(12, 'a'), '/again', ...many(25, 'b')],
+      { '/limited': [429, 429, 200], '/again': [429, 200] }
+    );
+    expect(pagesOf(requests, '/a')).toEqual([...times(9, BASE_MS), ...times(3, BASE_MS / 2), BASE_MS / 2, BASE_MS]);
+    expect(pagesOf(requests, '/b')).toEqual([...times(19, BASE_MS), ...times(6, BASE_MS / 2)]);
+  });
+
+  it('is not brought down by one page that answers 503 on the way, nor raised by it', async () => {
+    const { requests } = await crawl(['/limited', ...many(5, 'a'), '/down', ...many(6, 'b')], { '/limited': [429, 429, 200], '/down': [503] });
+    expect(pagesOf(requests, '/a')).toEqual(times(5, BASE_MS));
+    expect(pagesOf(requests, '/down')).toEqual(times(MAX_RATE_LIMIT_RETRIES + 1, BASE_MS));
+    expect(pagesOf(requests, '/b')).toEqual([...times(4, BASE_MS), ...times(2, BASE_MS / 2)]);
+  });
+
+  it('is not brought down by the answers of another host', async () => {
+    const replies: Record<string, number[]> = { 'https://b.site.test/limited': [429, 429, 200] };
+    const crawler = new Crawler({
+      maxPages: 40,
+      concurrency: 1,
+      respectRobots: false,
+      backoffBaseMs: BASE_MS,
+      scope: new CrawlScope({ includeSubdomains: true }),
+      fetchPage: async (url) => {
+        const links = url === `${ORIGIN}/` ? ['https://b.site.test/limited', ...many(30).map((path) => ORIGIN + path)] : [];
+        const left = replies[url] ?? [200];
+        return answer(url, left.length > 1 ? left.shift()! : left[0]!, links.map((to) => `<a href="${to}">x</a>`).join(''));
+      },
+    });
+    const pages = await crawler.crawl(`${ORIGIN}/`);
+    expect(pages).toHaveLength(32);
+    expect(delayOf(crawler, 'b.site.test')).toBe(BASE_MS);
+    expect(delayOf(crawler, 'site.test')).toBe(0);
+  });
+
+  it('leaves the configured delay as it is', async () => {
+    const starts: number[] = [];
+    const crawler = new Crawler({
+      maxPages: 60,
+      concurrency: 2,
+      respectRobots: false,
+      backoffBaseMs: BASE_MS,
+      perHostDelayMs: 15,
+      fetchPage: async (url) => {
+        starts.push(performance.now());
+        const status = url.endsWith('/limited') && starts.length <= 3 ? 429 : 200;
+        return answer(url, status, url === `${ORIGIN}/` ? ['/limited', ...many(50)].map((path) => `<a href="${path}">x</a>`).join('') : '');
+      },
+    });
+    await crawler.crawl(`${ORIGIN}/`);
+    expect(delayOf(crawler, 'site.test')).toBe(0);
+    // Every gap at the end is the configured one; a timer may fire a moment early or late
+    const last = starts.slice(-8);
+    expect((last.at(-1)! - last[0]!) / 7).toBeGreaterThanOrEqual(13);
   });
 });

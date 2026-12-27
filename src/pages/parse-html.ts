@@ -9,6 +9,8 @@
  * - Half a surrogate pair becomes U+FFFD, as when a browser encodes the page.
  *   Two low halves in a row made parse5 throw (GHSA-wp8c-jm64-5g84). Decoded
  *   bytes never hold one; a rendered page's text can, set by its scripts.
+ * - A page that leaves very many elements open costs a bounded search for each
+ *   tag, where parse5 took minutes inside one call (`bounded-parser.ts`).
  * - Elements nest {@link MAX_DEPTH} deep at most, as in Chrome's parser. A
  *   deeper tree overflowed the call stack or took minutes to search
  *   (GHSA-f3vc-4w2g-4762, GHSA-5pwf-qwq7-cwxj, GHSA-qx47-vpjg-465w,
@@ -22,6 +24,7 @@
 import * as cheerio from 'cheerio';
 import type { Cheerio, CheerioAPI, CheerioOptions } from 'cheerio';
 import { hasChildren, isDocument, isTag, type AnyNode, type ChildNode, type Element, type ParentNode } from 'domhandler';
+import { parseBounded } from './bounded-parser.js';
 import { NOT_A_TEST } from './page-document.js';
 
 /** Levels of elements, `<html>` the first: Chrome's `kMaximumHTMLParserDOMTreeDepth` */
@@ -44,12 +47,12 @@ export function parseHtml(html: string, options?: CheerioOptions): CheerioAPI {
 
 function load(html: string, options?: CheerioOptions): CheerioAPI {
   try {
-    return cheerio.load(html, options);
+    return cheerio.load(parseBounded(html, options?.scriptingEnabled), options);
   } catch (error) {
     // parse5 calls itself once for each <template> still open at the end of the page: close them for it
     const templates = error instanceof RangeError ? (html.match(/<template/gi)?.length ?? 0) : 0;
     if (templates === 0) throw error;
-    return cheerio.load(html + '</template>'.repeat(templates), options);
+    return cheerio.load(parseBounded(html + '</template>'.repeat(templates), options?.scriptingEnabled), options);
   }
 }
 

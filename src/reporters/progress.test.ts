@@ -106,3 +106,48 @@ describe('the status checks after the page crawl', () => {
     ]);
   });
 });
+
+describe('the parts of a run', () => {
+  const CHECKS = { step: 'checks', pages: 1 } as const;
+
+  it('are one line each on stderr outside a terminal, whatever the report format', () => {
+    const written = captureOutput();
+    const progress = new ProgressReporter({ json: true });
+    progress.onStep({ step: 'fetch', pages: 1 });
+    progress.onStep(CHECKS);
+    progress.onStep({ step: 'rules', pages: 1 });
+    expect(written.map((line) => line.replace(/\x1b\[\d+m/g, ''))).toEqual([
+      '  fetching the page\n',
+      '  checking the links and images\n',
+      '  running the rules\n',
+    ]);
+  });
+
+  it('name the pages of a crawl, and do not repeat what the console says itself', () => {
+    const written = captureOutput();
+    const progress = new ProgressReporter({ crawl: true });
+    progress.onStep({ step: 'crawl', pages: 25 });
+    progress.onStep({ step: 'checks', pages: 25 });
+    progress.onStep({ step: 'rules', pages: 1 });
+    expect(written.join('')).not.toContain('crawling');
+    expect(written.join('')).toContain('checking the links and images of 25 pages\n');
+    expect(written.join('')).toContain('running the rules on 1 page\n');
+  });
+
+  it('show in the live bar of a crawl', () => {
+    const written = captureOutput();
+    const tty = Object.getOwnPropertyDescriptor(process.stderr, 'isTTY');
+    Object.defineProperty(process.stderr, 'isTTY', { value: true, configurable: true });
+    try {
+      const progress = new ProgressReporter({ crawl: true });
+      progress.startCrawlProgress(5);
+      progress.onStep({ step: 'checks', pages: 5 });
+      expect((progress as unknown as { crawlBar: { payload: { url: string } } }).crawlBar.payload.url).toBe('checking the links and images of 5 pages');
+      expect(written.join('')).not.toContain('checking the links and images of 5 pages\n');
+      progress.stop();
+    } finally {
+      if (tty) Object.defineProperty(process.stderr, 'isTTY', tty);
+      else delete (process.stderr as { isTTY?: boolean }).isTTY;
+    }
+  });
+});

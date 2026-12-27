@@ -192,7 +192,9 @@ export class PageScorer {
       context.urls ??= this.run.urls;
       context.now ??= this.run.startedAt;
     }
+    this.options.onStep?.({ step: 'checks', pages: audited.length });
     await askForCrawl(this.run, audited, this.rules, this.options);
+    this.options.onStep?.({ step: 'rules', pages: audited.length });
 
     // Pages are scored a few at a time, so one page's slow requests do not
     // hold up the rest; the run's URL service still bounds the requests.

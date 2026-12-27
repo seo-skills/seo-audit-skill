@@ -1,6 +1,6 @@
 /**
  * The pace of one host, asked directly: how long a 429 or 503 is waited out,
- * when the host is slowed down for the rest of the run, when it is given up.
+ * when the host is slowed down and eased again, when it is given up.
  */
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { HostPacing, type PacingOptions } from './host-pacing.js';
@@ -52,7 +52,7 @@ describe('backing off', () => {
     expect(made.state(HOST).extraDelayMs).toBe(0);
     made.backOff(URL_A, 429, '0', 2);
     expect(made.state(HOST).extraDelayMs).toBe(1_000);
-    made.noteSuccess(HOST);
+    made.noteSuccess(HOST, true);
     made.backOff(URL_A, 429, '0', 1);
     // The delay already added stays; the next one needs two more in a row
     expect(made.state(HOST).extraDelayMs).toBe(1_000);
@@ -76,7 +76,7 @@ describe('giving a host up', () => {
     const made = pacing();
     for (let page = 1; page < HOST_FAILURE_LIMIT; page++) made.noteFailure(HOST);
     expect(made.state(HOST).abandoned).toBe(false);
-    made.noteSuccess(HOST);
+    made.noteSuccess(HOST, true);
     for (let page = 1; page < HOST_FAILURE_LIMIT; page++) made.noteFailure(HOST);
     expect(made.state(HOST).abandoned).toBe(false);
     made.noteFailure(HOST);

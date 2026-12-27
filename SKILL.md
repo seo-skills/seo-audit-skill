@@ -312,7 +312,7 @@ file is not valid TOML; the message has the line), `write-failed`, `aborted` or
 | `--staging` | | Audit a staging site: waive the noindex and robots.txt caps and crawl past robots.txt; the waived caps are listed | false |
 | `--fail-under <n>` | | Exit 1 when the score is below n (overrides `[ci] fail_under`) | 70 |
 | `--min-coverage <pct>` | | With `--crawl`: exit 1 when fewer than pct% of the attempted pages were measured | 0 |
-| `--max-duration <s>` | | With `--crawl`: stop requesting pages after s seconds and score what was fetched | no limit |
+| `--max-duration <s>` | | With `--crawl`: stop requesting pages after s seconds and score what was fetched. Link checks and scoring come after it and are not limited | no limit |
 | `--resume` | | With `--crawl`: continue the last interrupted crawl of this URL, with its settings and without fetching its pages again | off |
 | `--include-passed` | | List every passing check page by page in the JSON report (about 170 KB a page) | off |
 | `--json-compact` | | With `--format json`: no indentation, about a third smaller | off |

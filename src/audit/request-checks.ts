@@ -22,6 +22,14 @@ import type { RuleSelection } from './rule-selection.js';
 type CheckOptions = Pick<ResolvedAuditorOptions, 'externalLinks' | 'onExternalLinks' | 'signal'>;
 type CheckRun = Pick<AuditRun, 'urls' | 'images' | 'phases' | 'externalLinks'>;
 
+/**
+ * Link checks started at a time. The run's request limits, far below this,
+ * decide how many are in flight; the rest of a large site's uncrawled links
+ * wait as strings, not as requests, and in the same order. High enough that
+ * one slow host of several does not hold the others up.
+ */
+const LINKS_IN_HAND = 200;
+
 /** Ask the external links and the images of a page audited alone */
 export async function askForPage(run: CheckRun, context: AuditContext, rules: RuleSelection, options: CheckOptions): Promise<void> {
   await Promise.all([
@@ -110,12 +118,14 @@ async function askOwnLinks(
       if (observedFinalStatus(context.site, href) === undefined) targets.add(href);
     }
   }
-  await Promise.all(
-    [...targets].map((href) =>
-      urls!.status(href).catch((error) => {
+  const waiting = targets.values();
+  const worker = async () => {
+    for (const href of waiting) {
+      await urls!.status(href).catch((error) => {
         // An unanswered check is the rule's to read; a cancelled run stops
         rethrowIfAborted(error, signal);
-      })
-    )
-  );
+      });
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(LINKS_IN_HAND, targets.size) }, worker));
 }

@@ -5,7 +5,8 @@
  */
 import { describe, it, expect } from 'vitest';
 import * as cheerio from 'cheerio';
-import { Crawler, HOST_FAILURE_LIMIT, MAX_RATE_LIMIT_RETRIES } from './crawler.js';
+import { Crawler } from './crawler.js';
+import { HOST_FAILURE_LIMIT, MAX_RATE_LIMIT_RETRIES } from './crawl-limits.js';
 import type { FetchResult } from './fetcher.js';
 
 const ORIGIN = 'https://site.test';

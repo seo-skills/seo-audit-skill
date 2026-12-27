@@ -5,7 +5,9 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import * as http from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { Crawler, parseRetryAfter, type CrawlDelayNotice } from './crawler.js';
+import { Crawler } from './crawler.js';
+import { parseRetryAfter } from './rate-limit.js';
+import type { CrawlDelayNotice } from './preflight.js';
 import { RobotsMatcher } from './robots.js';
 import { evaluateGate } from '../scoring/gate.js';
 import type { AuditResult } from '../types.js';

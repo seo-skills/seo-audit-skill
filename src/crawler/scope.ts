@@ -62,6 +62,15 @@ export function withoutPort(host: string): string {
   return host.replace(/:\d*$/, '');
 }
 
+/** A URL's host, with its port when it names one; '' for what is not a URL */
+export function hostOf(url: string): string {
+  try {
+    return new URL(url).host;
+  } catch {
+    return '';
+  }
+}
+
 /** Whether a hostname is an IP address, which has no domain above it */
 function isAddress(hostname: string): boolean {
   return hostname.startsWith('[') || /^\d+(?:\.\d+){3}$/.test(hostname);
@@ -164,6 +173,25 @@ export class CrawlScope {
       this.answers.set(name, answer);
     }
     return answer;
+  }
+
+  /** Whether a URL is http(s) and on a host the crawl covers */
+  covers(url: string): boolean {
+    try {
+      const urlObj = new URL(url);
+      return (urlObj.protocol === 'http:' || urlObj.protocol === 'https:') && this.includes(urlObj.host);
+    } catch {
+      return false;
+    }
+  }
+
+  /** Whether a URL is on the crawl's own host, its `www.` form or its bare name */
+  isSameSite(url: string): boolean {
+    try {
+      return bareHost(new URL(url).host) === bareHost(this.start);
+    } catch {
+      return false;
+    }
   }
 
   /** Whether a hostname was taken out by `exclude_hosts` */

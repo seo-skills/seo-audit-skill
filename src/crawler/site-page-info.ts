@@ -37,6 +37,26 @@ export function applyRender(context: AuditContext, render: PageRenderResult): vo
   if (render.problem) context.renderProblem = render.problem;
 }
 
+/** A context with no document: for a URL that gave no page */
+export function emptyContext(url: string): AuditContext {
+  return {
+    url,
+    html: '',
+    $: cheerio.load(''),
+    headers: {},
+    statusCode: 0,
+    responseTime: 0,
+    cwv: {},
+    links: [],
+    images: [],
+    invalidLinks: [],
+    specialLinks: [],
+    figures: [],
+    inlineSvgs: [],
+    pictureElements: [],
+  };
+}
+
 /** What is kept of an answer that is a file, on a context with no document */
 export function fileContext(context: AuditContext, answer: FetchResult): AuditContext {
   const { html, headers, statusCode, responseTime, finalUrl, redirectChain } = answer;

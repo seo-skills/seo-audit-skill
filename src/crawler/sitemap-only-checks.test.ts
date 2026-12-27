@@ -17,7 +17,7 @@ import { evaluateGate } from '../scoring/gate.js';
 import { coverageLine } from '../reporters/coverage-line.js';
 import { crawlWarnings } from '../commands/audit.js';
 import type { AuditResult, RuleResult } from '../types.js';
-import type { StatusCheckProgress } from './crawler.js';
+import type { StatusCheckProgress } from './crawl-types.js';
 import { allResults } from '../testing/test-results.js';
 import '../rules/loader.js';
 

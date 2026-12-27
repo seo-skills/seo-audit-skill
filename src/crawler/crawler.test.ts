@@ -44,8 +44,8 @@ function crawlerWith(pages: CrawledPage[], robots: RobotsMatcher | null = null):
   priv.results = pages;
   priv.entryUrl = pages[0] ? priv.normalizeUrl(pages[0].url) : '';
   // Same-domain checks need the crawl hostname, normally set by crawl().
-  priv.ownHost = pages[0] ? new URL(pages[0].url).host : '';
-  priv.robots = robots;
+  priv.scope.settle(pages[0] ? new URL(pages[0].url).host : '');
+  priv.hosts.startMatcher = robots;
   return crawler;
 }
 

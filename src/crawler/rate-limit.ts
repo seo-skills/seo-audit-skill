@@ -4,11 +4,6 @@
 import { MAX_RATE_LIMIT_RETRIES } from './crawl-limits.js';
 
 /**
- * Milliseconds a `Retry-After` header asks for: seconds, or an HTTP date.
- *
- * @returns null when the header is absent or unreadable
- */
-/**
  * Why a run stopped on a page that stayed rate-limited. A 429 is the site
  * asking for fewer requests; a 503 is the site saying it cannot answer now,
  * so it gets its own wording.
@@ -23,6 +18,11 @@ export function rateLimitedMessage(host: string, status: number, lastRetryAfterS
   return `${what} Nothing was saved.`;
 }
 
+/**
+ * Milliseconds a `Retry-After` header asks for: seconds, or an HTTP date.
+ *
+ * @returns null when the header is absent or unreadable
+ */
 export function parseRetryAfter(value: string | undefined, now = Date.now()): number | null {
   if (!value) return null;
   const trimmed = value.trim();

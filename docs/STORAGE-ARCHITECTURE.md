@@ -162,7 +162,7 @@ One row per URL a run requested, in crawl order. `id` is the page's identity wit
 | `error` | TEXT | Why there is no page, when there is none. |
 | `content_type`, `lang`, `page_kind` | TEXT | From the response header, the `<html lang>`, and the page's schema and markup. |
 | `depth` | INTEGER | Clicks from the start page. |
-| `indexability`, `indexability_reason` | TEXT | `indexable`, `noindex`, `blocked` (robots.txt), `canonicalised`, `error` or `not-a-page`, and why in words. |
+| `indexability`, `indexability_reason` | TEXT | `indexable`, `noindex`, `blocked` (robots.txt), `canonicalised`, `redirect`, `error` or `not-a-page`, and why in words. |
 | `nofollow` | INTEGER | `1` when a robots directive says nofollow. |
 | `title`, `description`, `h1`, `canonical` | TEXT | From the served HTML. |
 | `word_count`, `response_ms`, `size_bytes`, `images` | INTEGER | Words of main content, time to the response, size of the HTML, images. |
@@ -178,6 +178,7 @@ One row per URL a run requested, in crawl order. `id` is the page's identity wit
 | `state` | Meaning |
 |---|---|
 | `audited` | The URL answered, with any status, and the rules ran on the answer. |
+| `redirect` | Redirects to a page the crawl has under another address. Only `redirect-broken`, `redirect-loop` and `redirect-type` ran, and the columns that describe a page (`title` to `external_links` but `inlinks`, the hashes and the vitals) are NULL: that page's row has them. A URL that stands in for a page with no row of its own is `audited`, with `redirects` above 0; so is every URL that redirects in an audit from before this state. While a crawl runs, or after it was cut short, every URL that redirected has this state until the end decides which of them stand in. |
 | `error` | No answer: a network failure, a timeout, or too many redirects. |
 | `rate-limited` | Still refused with 429 or 503 after the retries. |
 | `redirect-loop` | Redirects that lead back to themselves. Only `redirect-loop` ran. |
@@ -188,7 +189,7 @@ One row per URL a run requested, in crawl order. `id` is the page's identity wit
 | `off` | The run did not render pages. |
 | `done` | The page was measured in the browser. A vital that is NULL is one the browser did not report. |
 | `time-limit`, `load-timeout`, `failed` | The render ended without a reading. |
-| `skipped` | Nothing to render: no answer, a redirect loop, another site. |
+| `skipped` | Nothing of its own to render: no answer, a redirect, another site. |
 | NULL | Not stored. |
 
 A URL with no row was not requested. That is not a clean page and not a fixed one: "crawled and clean" is a row with `state = 'audited'`, a 2xx `status_code` and `fail_count + warn_count = 0`. `getRulePageChanges()` counts an issue as fixed only when its page is still such an answer; one whose URL is gone, unreachable or now a 404 goes to `onGonePages`. An error page works the other way round: when `/x` answered 404 and is a page now, what was found on the 404 goes to `unclear`, except the findings about the answer itself (`src/error-pages.ts`), which are fixed.
@@ -768,6 +769,7 @@ The package root (`@seomator/seo-audit`) exports these storage functions and typ
 `AuditsDatabase.crawlDiff(current, previous)` compares two audits in SQL, into temporary tables on the connection, so neither audit is loaded into memory. It is built once per pair and the last three pairs are kept. `counts()`, `issues()`, `siteFindings()`, `pages(query)` and `page(url)` read it. Nothing is written to `audits.db` and the schema did not change for it.
 
 - **Pages are matched by URL.** A page that now answers with an error, or redirects elsewhere, is `gone`. One that was not requested or gave no answer is `not-seen`.
+- **A URL that redirects in both audits has not changed**, also when the earlier one stored the page behind it: what was found there is `was-error`, not resolved.
 - **Values are compared only when both crawls read them.** Titles and the rest need a 2xx page of its own on both sides. A number missing on one side is `not-measured`, never a change.
 - **Numbers need to move far enough.** `COUNTED_METRICS` in `crawl-diff-model.ts` holds the least difference per number: 20% and a floor for Core Web Vitals (500 ms for LCP), 5% for DOM nodes, 10% for sizes, any difference for counts. Others, such as response time, are shown and never counted.
 - **A check with no reading is neither fixed nor new.** An issue from before counts as resolved only when the check ran on that page again and passed.

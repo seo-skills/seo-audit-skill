@@ -1457,6 +1457,35 @@ and so did the page snapshot and the duplicate checks.
   once; fields and checkboxes have a border that can be seen; long tables keep
   their header in view.
 
+- **A page is judged once, not again on every URL that redirects to it.** A crawl
+  follows redirects, so a URL answering 301 was scored as the page it leads to:
+  each finding of that page counted again, in the issue counts, the folders, the
+  number of pages a check ran on and the score. When the crawl has the page under
+  its own address, only `redirect-broken`, `redirect-loop` and `redirect-type` run
+  on the URL that redirects now. Its row stays in the page list, the exports and
+  the JSON, with its status, where it leads, its depth and the pages that link to
+  it; the title, text, numbers and links of the page are on the page. Its state is
+  `redirect`, and `coverage.redirectedPages` names such URLs.
+  - Nothing goes unreported: a page the crawl has no other address of (past
+    `max_pages`, excluded, not linked) is judged in full on one URL that leads to
+    it. A crawl whose start URL redirects, and a single-page audit of a URL that
+    does, are unchanged.
+  - On stored crawls of ikas.com, worked out from their results: 29 of 1,270 URLs
+    were such repeats, with 989 of the warnings and fails. Two categories lose a
+    point (`a11y` 82 to 81, `content` 96 to 95), as good pages were counted twice
+    too, and the overall score stays 95. The scoring model stays 11.
+  - Compared with an audit from before, a URL that redirected in both has not
+    changed, and none of its old findings reads as resolved.
+  - A finding about the site (the sitemap, robots.txt) is not on such a URL either,
+    so a comparison names one page fewer for each that it is stored on.
+  - **Known limit:** `analyze` cannot tell, as a crawl file does not keep
+    redirects: after `seomator crawl` it still judges every URL that redirects as
+    the page it leads to.
+- **A comparison no longer says that a redirect broke.** "On a page that broke" and
+  "Page is gone" say what the address does now: that it redirects, and where to,
+  that it answers 404, or that it answers a server error. So do the page panel, the
+  list of changed pages, `seomator compare` and the column names of the issues CSV.
+  The values in the JSON (`broken-page`, `onBrokenPages`, `gone`) are the same.
 - **A URL that only redirects is no longer reported as a duplicate of the page it
   leads to.** A crawl keeps the title and text of the final page for a URL that
   redirects, and the checks that compare pages took that for a second page: a

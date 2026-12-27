@@ -194,6 +194,7 @@ section](#a-crawl-reads-the-sitemap-urls-no-link-led-to) below.
 | Rule or case | 8.1 | 9.0 | Gate effect |
 |---|---|---|---|
 | Every rule but `technical-4xx-non-404`, `technical-server-error`, `technical-timeout`, `redirect-broken`, `redirect-loop`, `redirect-type` and `geo-pay-per-crawl`, on a page that answered 4xx or 5xx | Judged the error page as content | Does not run on it; `coverage.errorPages` counts such pages | Stops failing on the content of error pages |
+| Every rule but `redirect-broken`, `redirect-loop` and `redirect-type`, on a URL that redirects to a page the crawl also has under its own address | Judged the page again, so its findings and passes counted twice | Does not run on it; `coverage.redirectedPages` names such URLs. A page with no address of its own in the crawl is judged on one URL that leads to it | Same verdict from the page itself. A rule that reads the address, such as `url-uppercase`, **stops failing** when only a URL that redirects failed it |
 | `redirect-loop` | A linked URL that redirects in a loop failed to load, and the crawl ended `completed-with-gaps` | The looping URL is scored by `redirect-loop` alone, and counted in `coverage.loops` | **Can start failing** a crawl that links to a loop |
 | `crawl-sitemap-disallowed`, `crawl-canonical-to-disallowed`, `crawl-hreflang-to-disallowed`, `crawl-hreflang-disallowed-target` | Looked a target up among the crawled pages, so a target robots.txt kept the crawl from was unknown | Judge every target on the site's origin against robots.txt as Googlebot reads it, crawled or not; a target on another host is skipped | **Can start failing** on targets the crawl never fetched |
 | The same four, when robots.txt could not be read | Read as allowed | Not measured, reason `could-not-verify`, naming the robots.txt URL and its status | A gate on one of them **exits 1** until robots.txt answers again |
@@ -279,6 +280,21 @@ alarms that are gone.
   overall score from 89 to 90. `links` can drop a point: the redirecting URLs that passed its
   inbound rules are no longer in its average, and a page linked from one page
   read under two URLs now warns.
+- **A URL that redirects is a redirect.** It used to be scored as the page it leads
+  to, beside that page. Now the page is judged once, and the URL has its status,
+  chain, target, depth and links in, with the three rules about redirects. In the
+  page list its state is `redirect`, and its title, words and other numbers are
+  empty: they are on the page it ends at. A script that adds up findings per URL
+  finds none on it. `measured` and `crawledPages` still count it, as it used one of
+  `max_pages`; a rule's own counts do not. Scores can move a point either way.
+  Comparing an 8.1 audit with a 9.0 one lists such a URL as one that now redirects,
+  as 8.1 stored neither its status nor that it did: its findings are gone, not
+  resolved.
+  `compare --fail-on-new-issues` exits 1 when a URL starts to redirect and a page
+  still links to it, the sitemap lists it, or the redirect is not permanent.
+  **Known limit:** `seomator crawl` followed by `analyze` still judges every URL
+  that redirects as the page it leads to, as a crawl file does not keep redirects.
+  Use `audit --crawl` for a site that has them.
 - **18 rules moved out of the score**: the [length, header and style
   hints](../CHANGELOG.md#rule-changes) no source sets a limit for, and rules that
   repeated another or could never fail.
@@ -481,6 +497,7 @@ there, with the same meaning. New fields:
 | `coverage.hosts` (`[{ host, pages, … }]`); `run.includeSubdomains`, `hosts`, `excludeHosts`, `maxPagesPerHost`, `phoneLayout` | The hosts of a crawl of several, and the options that asked for them. Present only when used |
 | `coverage.offHost`, `offHostSample` | Linked URLs that redirect to another host. Present when above zero |
 | `coverage.redirected`, `errorResponses`, `pageLimit` | What the page limit was spent on |
+| `coverage.redirectedPages` | URLs that only redirect to a page the crawl has under another address: only the redirect rules ran on them. Present when there are any |
 | `coverage.notRendered`, `renderTimeLimited`, `notRenderedSample` | Pages whose render did not finish |
 | `extras.crawl.stoppedByMemory` | Whether the crawl stopped near the heap limit. Always present on a crawl |
 | `extras.crawl.phases` | `{ ms, requests }` for each part of the crawl; `pageRules` is time inside `crawl`'s |

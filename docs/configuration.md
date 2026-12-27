@@ -162,7 +162,7 @@ fetch instead of scoring it.
   what it left: `Page limit: stopped at 5,000 URLs (max_pages); 510 more found
   and not crawled`. More may lie behind those. Reaching the limit is not a gap:
   `completionState` stays `completed`. JSON has both as `coverage.redirected`,
-  `errorResponses` and `pageLimit`.
+  `errorResponses` and `pageLimit`, with the URLs that only redirect in `redirectedPages`.
 - **What was out of scope.** A crawl of one host names the other hosts of its
   domain that its pages link to: `Not crawled (other hosts of this domain):
   support.example.com (962 pages link to it) and 4 more; include them with

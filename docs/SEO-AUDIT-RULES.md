@@ -1597,6 +1597,8 @@ Analyzes URL formatting, keywords, parameters, and common issues.
 
 Validates redirect implementation, types, and common redirect issues.
 
+In a crawl, `redirect-broken`, `redirect-loop` and `redirect-type` are the only rules that run on a URL that redirects to a page crawled under its own address: that page is judged by all of them, once. A page the crawl has no other address of is judged in full on one URL that leads to it. Links to a redirecting URL are reported on the pages that carry them (`links-redirect-chains`, `links-avoidable-redirect`), and its place in the sitemap by `crawl-sitemap-non-200`.
+
 | Rule ID | Name | Weight | Severity | Description |
 |---------|------|-------:|----------|-------------|
 | `redirect-meta-refresh` | No Meta Refresh Redirect | 15 | warn/fail | `<meta http-equiv="refresh">` in any letter case: an instant redirect warns; a delayed redirect or a reload fails, unless due after more than 20 hours |

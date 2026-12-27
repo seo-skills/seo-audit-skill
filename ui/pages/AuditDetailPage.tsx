@@ -34,6 +34,7 @@ import { RunningAudit } from '../components/RunningAudit.js';
 import { formatDate } from '../lib/format.js';
 import { SiteSection } from '../components/SiteSection.js';
 import { CustomChecksSection } from '../components/CustomChecksSection.js';
+import { ScoringModelNews } from '../components/ScoringModelNews.js';
 import { ScorePanel } from '../components/ScorePanel.js';
 import { FixQueue } from '../components/FixQueue.js';
 import { PointsStrip } from '../components/PointsStrip.js';
@@ -422,6 +423,8 @@ export function AuditDetailPage() {
         )}
         {resume}
       </header>
+
+      <ScoringModelNews comparison={comparison.data} auditId={audit.auditId} />
 
       <ScorePanel
         result={result}

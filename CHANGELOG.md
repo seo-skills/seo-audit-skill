@@ -537,6 +537,8 @@ All are advisory: reported in every format, never scored.
   pages and the date, which were missing on paper. Bars and shapes are drawn,
   every finding has its fix and its first pages open, a finding is not cut
   by the end of a page, and a dark report prints in light colours.
+- **A new scoring model is told of on the report**, once: a score that moved
+  because the model did is where the question comes up. **Got it** puts it away.
 
 #### For contributors
 

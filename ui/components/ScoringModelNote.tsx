@@ -17,14 +17,17 @@ type ScoringModelComparison = Pick<
 >;
 
 /** Which model scored each audit, in a sentence. An unrecorded model is said to be unrecorded, never guessed. */
+export function modelsSentence(previous: number | null, current: number | null): string {
+  return previous === null
+    ? `The earlier audit does not record which scoring model scored it; this one used model ${current}.`
+    : current === null
+      ? `The earlier audit used scoring model ${previous}; this one does not record which model scored it.`
+      : `The earlier audit was scored by model ${previous}, this one by model ${current}.`;
+}
+
+/** The same, and why it matters where two audits are side by side */
 export function scoringModelSentence(previous: number | null, current: number | null): string {
-  const which =
-    previous === null
-      ? `The earlier audit does not record which scoring model scored it; this one used model ${current}.`
-      : current === null
-        ? `The earlier audit used scoring model ${previous}; this one does not record which model scored it.`
-        : `The earlier audit was scored by model ${previous}, this one by model ${current}.`;
-  return `${which} The scoring model is how the checks add up to a score. A new one can change the score, and which checks pass, with nothing changed on the site, so not every difference below is the site's doing.`;
+  return `${modelsSentence(previous, current)} The scoring model is how the checks add up to a score. A new one can change the score, and which checks pass, with nothing changed on the site, so not every difference below is the site's doing.`;
 }
 
 export function ScoringModelNote({ comparison }: { comparison: ScoringModelComparison }) {

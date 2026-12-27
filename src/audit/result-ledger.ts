@@ -15,7 +15,6 @@ import { gunzipSync } from 'node:zlib';
 import { gzipExact } from '../shared/gzip-exact.js';
 import type { CategoryResult, RuleResult, RuleTally } from '../types.js';
 import { getRulesByCategory } from '../rules/registry.js';
-import { isNotMeasured } from '../rules/define-rule.js';
 import { countResult, emptyTally, isListed, PASS_SAMPLES, passSampleOf, setPassSamples } from '../scoring/rule-tally.js';
 import { categoryFromTallies } from '../scoring/scoring.js';
 

@@ -8,7 +8,7 @@ import type { RobotsSnapshot } from '../crawler/robots.js';
 import type { AuditRecorder } from './audit-recorder.js';
 import type { PageAnswers } from '../pages/page-answers.js';
 import type { NetMode } from '../net/policy.js';
-import type { ReplayOptions } from '../net/replay.js';
+import { replayOptionsFromEnv, type ReplayOptions } from '../net/replay.js';
 import type { StatusCache } from '../net/url-service.js';
 import type { CustomConfig } from '../config/schema.js';
 import type { CrawlDelayNotice, CrawlWaiting, StatusCheckProgress } from '../crawler/crawler.js';
@@ -278,3 +278,61 @@ type OptionalAuditorKeys =
   | 'replay';
 export type ResolvedAuditorOptions = Required<Omit<AuditorOptions, OptionalAuditorKeys>> &
   Pick<AuditorOptions, OptionalAuditorKeys>;
+
+/** The options with every default filled in */
+export function resolveAuditorOptions(options: AuditorOptions): ResolvedAuditorOptions {
+  return {
+    categories: options.categories ?? [],
+    timeout: options.timeout ?? 30000,
+    measureCwv: options.measureCwv ?? false,
+    mobileParity: options.mobileParity ?? false,
+    simulateInteraction: options.simulateInteraction ?? false,
+    // Defaults to true so a programmatic crawl is polite unless asked not to
+    // be. A staging site's robots.txt blocks everything on purpose, and it
+    // is the user's own site, so staging crawls past it.
+    respectRobots: options.staging ? false : (options.respectRobots ?? true),
+    staging: options.staging ?? false,
+    // 0 rather than the config's 100/200: a programmatic Auditor is not
+    // silently slowed down. The CLI passes the configured values.
+    urlFilter: options.urlFilter ?? {},
+    enableRules: options.enableRules ?? [],
+    disableRules: options.disableRules ?? [],
+    delayMs: options.delayMs ?? 0,
+    perHostDelayMs: options.perHostDelayMs ?? 0,
+    browserFetcher: options.browserFetcher,
+    signal: options.signal,
+    onCategoryStart: options.onCategoryStart ?? (() => {}),
+    onCategoryComplete: options.onCategoryComplete ?? (() => {}),
+    onRuleComplete: options.onRuleComplete ?? (() => {}),
+    onPageComplete: options.onPageComplete ?? (() => {}),
+    onCrawlProgress: options.onCrawlProgress ?? (() => {}),
+    onPageStart: options.onPageStart ?? (() => {}),
+    network: { mode: options.network?.mode ?? 'auto', allowHosts: options.network?.allowHosts ?? [] },
+    ruleOptions: options.ruleOptions ?? {},
+    perHostConcurrency: options.perHostConcurrency,
+    respectCrawlDelay: options.respectCrawlDelay ?? true,
+    checkSitemapUrls: options.checkSitemapUrls ?? true,
+    crawlSitemapUrls: options.crawlSitemapUrls ?? true,
+    includeSubdomains: options.includeSubdomains ?? false,
+    hosts: options.hosts ?? [],
+    excludeHosts: options.excludeHosts ?? [],
+    maxPagesPerHost: options.maxPagesPerHost ?? 0,
+    phoneLayout: options.phoneLayout ?? false,
+    includePassed: options.includePassed ?? false,
+    keepLinks: options.keepLinks ?? false,
+    maxRetryAfterMs: options.maxRetryAfterMs ?? 120_000,
+    maxDurationMs: options.maxDurationMs,
+    renderTimeoutMs: options.renderTimeoutMs,
+    onCrawlDelay: options.onCrawlDelay,
+    onWaiting: options.onWaiting,
+    onStatusChecks: options.onStatusChecks,
+    externalLinks: options.externalLinks ?? {},
+    onExternalLinks: options.onExternalLinks,
+    custom: options.custom,
+    robotsSnapshot: options.robotsSnapshot,
+    recorder: options.recorder,
+    answers: options.answers,
+    startedAt: options.startedAt,
+    replay: options.replay ?? replayOptionsFromEnv(),
+  };
+}

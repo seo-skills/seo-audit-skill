@@ -183,6 +183,7 @@ One row per URL a run requested, in crawl order. `id` is the page's identity wit
 | `rate-limited` | Still refused with 429 or 503 after the retries. |
 | `redirect-loop` | Redirects that lead back to themselves. Only `redirect-loop` ran. |
 | `off-host` | Redirected to another site. No rule ran. |
+| `not-html` | Answered with a file (JSON, a feed, plain text, an image), not an HTML page. Its status, `content_type`, `size_bytes` and `inlinks` are kept. No rule ran, and it is not counted as a page. |
 
 | `render_state` | Meaning |
 |---|---|

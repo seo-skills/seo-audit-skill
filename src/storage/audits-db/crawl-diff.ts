@@ -124,6 +124,7 @@ const ANSWERS: Record<StoredPageRow['state'], string> = {
   'rate-limited': 'rate-limited',
   'redirect-loop': 'redirect loop',
   'off-host': 'redirects to another site',
+  'not-html': 'a file, not a page',
 };
 
 const answered = (page: StoredPageRow): boolean => page.state !== 'error' && page.state !== 'rate-limited';

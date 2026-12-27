@@ -79,6 +79,9 @@ export function SiteSection({ result, auditId }: { result: StoredAuditResult; /*
     coverage?.offHost
       ? `${coverage.offHost} linked URL${coverage.offHost === 1 ? ' redirects' : 's redirect'} to another site; ${coverage.offHost === 1 ? 'that page was' : 'those pages were'} not scored.`
       : null,
+    coverage?.notHtml
+      ? `${coverage.notHtml} linked URL${coverage.notHtml === 1 ? ' is a file, not an HTML page; it is' : 's are files, not HTML pages; they are'} listed under Pages and not scored.`
+      : null,
     coverage?.robotsBlocked
       ? `robots.txt kept the crawl from ${coverage.robotsBlocked} linked URL${coverage.robotsBlocked === 1 ? '' : 's'}.`
       : null,

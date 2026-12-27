@@ -1386,6 +1386,16 @@ and so did the page snapshot and the duplicate checks.
   the audit list, and `compare` and `compare --trend` in the terminal. The date column of
   `report --list` is wide enough for the seconds it cut off. All other dates
   read as before, and so does every JSON answer.
+- **A linked file is not judged as a page.** A crawl scored a link to JSON, a
+  feed or a text file like a page, with failures for a missing title, H1, doctype
+  and viewport. Such a URL is now listed with its status, type, size and the pages that
+  link to it (page list state "File, not a page", `coverage.notHtml` and
+  `notHtmlSample` in JSON and MCP, a "Files:" clause in the coverage line). It is
+  not scored, not counted as a page and not read for links, and its body is no longer
+  kept as page HTML. HTML sent with a wrong `Content-Type` is
+  still scored and still fails `technical-bad-content-type`: the body is read as
+  well as the header. `analyze` treats the files in a stored crawl the same way.
+  A start URL that is a file still ends the run with `non-html`.
 - **One page that is down no longer slows the whole crawl.** A page that
   answered 503 to each of its 4 tries added 5 s to every later request of the
   run: a crawl of 100 pages took 17 minutes instead of 30 seconds. A 503 now

@@ -785,6 +785,17 @@ export interface SitePageInfo {
    * answered.
    */
   offHost?: boolean;
+  /** The URL answered with a file (JSON, a feed, an image), not an HTML page */
+  notHtml?: boolean;
+}
+
+/** A linked URL that answered with a file, as a coverage names it */
+export interface NotHtmlAnswer {
+  url: string;
+  /** Its `Content-Type` header; null when it sent none */
+  contentType: string | null;
+  /** Null when neither stated nor known from what was read */
+  sizeBytes: number | null;
 }
 
 /**
@@ -1473,6 +1484,15 @@ export interface AuditCoverage {
   offHost?: number;
   /** The first 50 of those, in crawl order */
   offHostSample?: string[];
+  /**
+   * Linked URLs of the site that answered with a file (JSON, a feed, plain
+   * text, an image) and not an HTML page. Listed, not scored, and not counted
+   * in `pages`, `attempted` or `measured`, though each used one of the
+   * crawl's `max_pages`.
+   */
+  notHtml?: number;
+  /** The first 50 of those, in crawl order */
+  notHtmlSample?: NotHtmlAnswer[];
   /** Internal URLs found as links and not crawled because robots.txt disallows them */
   robotsBlocked?: number;
   /** The first 50 of those, in the order the crawl found them */

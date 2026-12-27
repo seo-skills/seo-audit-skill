@@ -280,6 +280,10 @@ function storedCoverageDetail(coverage: AuditResult['coverage']): Record<string,
     detail['offHost'] = coverage.offHost;
     detail['offHostSample'] = (coverage.offHostSample ?? []).map(stripUserinfo);
   }
+  if (coverage.notHtml) {
+    detail['notHtml'] = coverage.notHtml;
+    detail['notHtmlSample'] = coverage.notHtmlSample ?? [];
+  }
   if (coverage.robotsBlocked) {
     detail['robotsBlocked'] = coverage.robotsBlocked;
     detail['robotsBlockedSample'] = (coverage.robotsBlockedSample ?? []).map(stripUserinfo);

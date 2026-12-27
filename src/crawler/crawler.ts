@@ -2,7 +2,7 @@ import * as cheerio from 'cheerio';
 import { onlyRedirects } from '../redirect-pages.js';
 import { fetchPage as defaultFetchPage, createAuditContext, redirectFailureError, startPageProblem, type FetchPageOptions, type FetchResult } from './fetcher.js';
 import { AuditError, rethrowIfAborted, throwIfAborted, waitUnlessAborted } from '../errors.js';
-import type { AssetInfo, AuditContext, CoreWebVitals, DiscoverySource, InboundEdge, RenderDiagnostics, ResourceLedger, SiteContext, SitePageInfo, UrlObservation } from '../types.js';
+import type { AssetInfo, AuditContext, CoreWebVitals, DiscoverySource, InboundEdge, NotHtmlAnswer, RenderDiagnostics, ResourceLedger, SiteContext, SitePageInfo, UrlObservation } from '../types.js';
 import { summarizeSchemaNodes } from '../rules/schema/utils.js';
 import { pageKindFrom } from '../rules/content/page-kind.js';
 import { countWords, extractMainContent } from '../rules/content/utils/text-extractor.js';
@@ -23,6 +23,7 @@ import { mainContentHash } from '../site/stable-text.js';
 import { parkPage } from './park.js';
 import { OldGenerationWatch, processOldGenerationLimit } from './heap.js';
 import { Frontier } from './frontier.js';
+import { fileSize, isHtmlAnswer } from './html-answer.js';
 import { CrawlScope, bareHost, withoutPort } from './scope.js';
 
 /**
@@ -451,6 +452,10 @@ export interface CrawlReport {
   offHost?: number;
   /** The first {@link OFF_HOST_SAMPLE} of them, in crawl order, credentials removed */
   offHostSample?: string[];
+  /** Linked URLs that answered with a file, not an HTML page: listed, not scored */
+  notHtml?: number;
+  /** The first {@link NOT_HTML_SAMPLE} of them, in crawl order, credentials removed */
+  notHtmlSample?: NotHtmlAnswer[];
   /** Other linked forms of audited pages whose first response was checked */
   formChecks?: number;
   /** How many such forms there were */
@@ -479,6 +484,8 @@ const LOOK_AGAIN_AFTER_MS = 50;
 export const ROBOTS_BLOCKED_SAMPLE = 50;
 /** How many off-host redirects a report lists */
 export const OFF_HOST_SAMPLE = 50;
+/** How many files a report lists */
+export const NOT_HTML_SAMPLE = 50;
 
 /** Per-host scheduling state */
 interface HostState {
@@ -554,6 +561,12 @@ export interface CrawledPage {
    * the redirect only.
    */
   offHost?: boolean;
+  /**
+   * The URL answered with a file (JSON, a feed, an image), not an HTML page:
+   * listed with its status, type and size, not rendered, scored or read for
+   * links.
+   */
+  notHtml?: boolean;
 }
 
 /**
@@ -1038,6 +1051,9 @@ export class Crawler {
     const offHost = this.results.filter((page) => page.offHost);
     this.report.offHost = offHost.length;
     this.report.offHostSample = offHost.slice(0, OFF_HOST_SAMPLE).map((page) => stripUserinfo(page.url));
+    const files = this.results.filter((page) => page.notHtml);
+    this.report.notHtml = files.length;
+    this.report.notHtmlSample = notHtmlAnswers(files.slice(0, NOT_HTML_SAMPLE));
     // A sitemap URL without a page slot is still status-checked: no gap
     const waiting = [...this.queue].filter((form) => !this.fromSitemap.has(form));
     const heldBack = new Map<string, number>();
@@ -1076,7 +1092,7 @@ export class Crawler {
   private hostReports(heldBack: ReadonlyMap<string, number>): CrawlHostReport[] {
     const pages = new Map<string, number>([...this.sites.keys()].map((host) => [host, 0]));
     for (const page of this.results) {
-      if (page.offHost) continue;
+      if (page.offHost || page.notHtml) continue;
       const host = this.hostOfPage(page);
       pages.set(host, (pages.get(host) ?? 0) + 1);
     }
@@ -1629,6 +1645,20 @@ export class Crawler {
         this.settleHostOrigin(landed);
       }
 
+      // A file is not a page: a JSON answer has no title to miss. The start
+      // page was turned away above when it is one, and an error answer is
+      // judged as an error whatever it holds
+      const answered2xx = fetchResult.statusCode >= 200 && fetchResult.statusCode < 300;
+      if (!isEntry && answered2xx && !isHtmlAnswer(fetchResult.headers['content-type'], fetchResult.html)) {
+        this.observeFetch(url, fetchResult, fetchResult.statusCode);
+        const file: CrawledPage = { url, context: fileContext(this.createEmptyContext(url), fetchResult), notHtml: true };
+        this.settle(key, file, true, false);
+        this.recordRedirectDiscovery(file.context);
+        this.pageInfo.set(file, this.buildPageInfo(file));
+        parkPage(file.context);
+        return;
+      }
+
       // Render in a browser if a renderer was provided: the form fetched,
       // not the page key, which may be a URL nobody linked
       let render: PageRenderResult | undefined;
@@ -1971,8 +2001,8 @@ export class Crawler {
       // only — no HTML is retained.
       pages.set(from, this.buildPageInfo(page));
 
-      // A page that redirected off the host is not the site's: no page, no links
-      if (page.error || page.offHost) continue;
+      // A page that redirected off the host is not the site's, and a file is none: no page, no links
+      if (page.error || page.offHost || page.notHtml) continue;
       pageCount++;
 
       const targets = new Set<string>();
@@ -2565,6 +2595,21 @@ export class Crawler {
   }
 }
 
+/** What is kept of an answer that is a file, on a context with no document */
+function fileContext(context: AuditContext, answer: FetchResult): AuditContext {
+  const { html, headers, statusCode, responseTime, finalUrl, redirectChain } = answer;
+  return { ...context, html, headers, statusCode, responseTime, ...(finalUrl !== undefined && { finalUrl }), ...(redirectChain && { redirectChain }) };
+}
+
+/** The files of a crawl as its coverage names them */
+export function notHtmlAnswers(files: readonly CrawledPage[]): NotHtmlAnswer[] {
+  return files.map(({ url, context }) => ({
+    url: stripUserinfo(url),
+    contentType: context.headers['content-type'] ?? null,
+    sizeBytes: fileSize(context.headers, context.html),
+  }));
+}
+
 /** The response headers an observation keeps */
 function headerFields(headers: Record<string, string> | undefined): Pick<UrlObservation, 'xRobotsTag' | 'link'> {
   return {
@@ -2595,7 +2640,7 @@ function observationOf(info: UrlInfo): UrlObservation {
  * defaults with `statusCode: 0`.
  */
 export function buildSitePageInfo(
-  page: Pick<CrawledPage, 'url' | 'context' | 'rateLimited' | 'redirectLoop' | 'offHost'>,
+  page: Pick<CrawledPage, 'url' | 'context' | 'rateLimited' | 'redirectLoop' | 'offHost' | 'notHtml'>,
   disallowed: boolean
 ): SitePageInfo {
   // A loop has no page. It keeps the status its first hop answered (a 3xx),
@@ -2611,6 +2656,13 @@ export function buildSitePageInfo(
       hreflangOut: {},
       ...(page.redirectLoop ? { redirectLoop: true } : { offHost: true }),
     };
+  }
+
+  // A file answered, and holds nothing a page has
+  if (page.notHtml) {
+    const { statusCode, headers, html } = page.context;
+    const sizeBytes = fileSize(headers, html);
+    return { statusCode, noindex: false, nofollow: false, disallowed, hreflangOut: {}, notHtml: true, ...(sizeBytes !== null && { sizeBytes }) };
   }
 
   const { $, headers, statusCode } = page.context;

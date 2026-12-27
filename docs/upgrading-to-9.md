@@ -229,6 +229,7 @@ section](#a-crawl-reads-the-sitemap-urls-no-link-led-to) below.
 | `security-https-redirect`, `technical-www-redirect` | Each page asked at its own path, so a missing page read its own 404 | The site asked once, at the start URL; every page reads that answer. They do not run on error pages | A 404 page no longer warns |
 | `geo-markdown-page` in a crawl of more than 50 pages | Every page asked | The 50 pages nearest the start page asked; the rest are not measured. `max_pages` under `[rule_options."geo-markdown-page"]` raises it | A `fail_ci` gate on it cannot read the unasked pages |
 | A crawl near the heap limit | Died with no report | Stops starting pages and scores what it fetched; `completionState` is `completed-with-gaps` | `min_coverage` (`--min-coverage`) can trip where the run used to crash |
+| A linked URL that answers with a file (JSON, a feed, plain text, an image without an extension) | Scored as a page: it failed for a missing title, H1, doctype and viewport | Recorded in `coverage.notHtml` and in the page list as a file, with its status, type and size; not scored, not read for links, and left out of `pages`, `attempted` and `measured`, though it still used one of the crawl's `max_pages`. HTML sent with a wrong `Content-Type` is still scored, and still fails `technical-bad-content-type` | A rule that failed only on such a file stops tripping |
 
 The start URL is not affected by the off-host row: one that moves to its `www.`
 form or to `https` moves the crawl, and one that redirects to another site is
@@ -497,6 +498,7 @@ there, with the same meaning. New fields:
 | `coverage.outOfScope` (`[{ host, pages, links, excluded? }]`), `outOfScopeHosts` | Other hosts of the domain that the pages link to and the crawl left out: the 20 most linked, and how many there are. Present when there are any |
 | `coverage.hosts` (`[{ host, pages, … }]`); `run.includeSubdomains`, `hosts`, `excludeHosts`, `maxPagesPerHost`, `phoneLayout` | The hosts of a crawl of several, and the options that asked for them. Present only when used |
 | `coverage.offHost`, `offHostSample` | Linked URLs that redirect to another host. Present when above zero |
+| `coverage.notHtml`, `notHtmlSample` (`[{ url, contentType, sizeBytes }]`) | Linked URLs that answered with a file, not an HTML page. Present when above zero |
 | `coverage.redirected`, `errorResponses`, `pageLimit` | What the page limit was spent on |
 | `coverage.redirectedPages` | URLs that only redirect to a page the crawl has under another address: only the redirect rules ran on them. Present when there are any |
 | `coverage.notRendered`, `renderTimeLimited`, `notRenderedSample` | Pages whose render did not finish |
@@ -659,7 +661,8 @@ before.
 - **MCP.** `get_findings` adds `advisory` to every finding, and a `hint` to a finding
   that needs a render, saying how to get one from that server. `audit_url` summaries
   add `coverage.stoppedByMemory`, `coverage.stoppedByDeadline`, `coverage.offHost`
-  and `coverage.offHostSample` when they apply. The crawl estimate reads robots.txt
+  and `coverage.offHostSample`, and `coverage.notHtml` with `coverage.notHtmlSample`,
+  when they apply. The crawl estimate reads robots.txt
   once and, when the start URL lands on its `www.` or `https` form, uses that
   origin's `Crawl-delay`; a `Crawl-delay` on the start origin that already rules the
   crawl out is refused before any page is requested. It takes at most 5 seconds: it

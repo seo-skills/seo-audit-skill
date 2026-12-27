@@ -110,6 +110,8 @@ export function nothingFound(state: string | null): string {
       return 'This address redirects in a loop, so there is no page to check: only the loop was.';
     case 'off-host':
       return 'This address redirects to another site, and its pages are not checked.';
+    case 'not-html':
+      return 'This URL is a file, not an HTML page, so no check ran on it.';
     case 'rate-limited':
       return 'The site rate-limited the request, so no check could run on it.';
     default:

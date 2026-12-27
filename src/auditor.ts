@@ -1270,8 +1270,8 @@ export class Auditor {
     crawler.releaseRest();
 
     // A URL that redirected off the crawl's host landed on another site's
-    // page: counted in the coverage, never scored
-    const onSite = crawledPages.filter((page) => !page.offHost);
+    // page, and a file is no page: counted in the coverage, never scored
+    const onSite = crawledPages.filter((page) => !page.offHost && !page.notHtml);
 
     // Enrich each crawled page context with shared data
     for (const crawledPage of onSite) {
@@ -1318,7 +1318,7 @@ export class Auditor {
         position: (page) => position.get(page)!,
         describe,
         settle: async () => {
-          for (const page of crawledPages) if (page.offHost) this.recordPage(describe(page), [], page);
+          for (const page of crawledPages) if (page.offHost || page.notHtml) this.recordPage(describe(page), [], page);
           await this.settleLinks(site, onSite.find((page) => page.context?.externalLinks)?.context.externalLinks);
         },
       },
@@ -1355,6 +1355,7 @@ export class Auditor {
       ...((report.pastLimit ?? 0) > 0 && { pageLimit: { limit: maxPages, notCrawled: report.pastLimit! } }),
       ...((report.loops ?? 0) > 0 && { loops: report.loops }),
       ...((report.offHost ?? 0) > 0 && { offHost: report.offHost, offHostSample: report.offHostSample ?? [] }),
+      ...((report.notHtml ?? 0) > 0 && { notHtml: report.notHtml, notHtmlSample: report.notHtmlSample ?? [] }),
       ...((report.robotsBlocked ?? 0) > 0 && {
         robotsBlocked: report.robotsBlocked,
         robotsBlockedSample: report.robotsBlockedSample ?? [],
@@ -1696,7 +1697,7 @@ export class Auditor {
     },
     afterPage?: (page: CrawledPage) => void
   ): Promise<CategoryResult[]> {
-    const fetched = pages.filter((page) => !page.error && !page.redirectLoop && !page.offHost && page.context).map((page) => page.context);
+    const fetched = pages.filter((page) => !page.error && !page.redirectLoop && !page.offHost && !page.notHtml && page.context).map((page) => page.context);
     // The page a URL redirects to is checked under its own address
     const audited = fetched.filter((context) => !onlyRedirects(context));
     // `seomator analyze` calls this outside a run: it gets a service of its
@@ -1736,12 +1737,12 @@ export class Auditor {
         // Skip pages with errors; a URL that redirects in a loop has no page,
         // only the loop, so only the loop rule reads it. Nor has one that
         // redirects to a page judged under its own address
-        const onRedirect = page.redirectLoop ? LOOP_RULE : !page.error && !page.offHost && onlyRedirects(page.context) ? REDIRECT_RULES : undefined;
+        const onRedirect = page.redirectLoop ? LOOP_RULE : !page.error && !page.offHost && !page.notHtml && onlyRedirects(page.context) ? REDIRECT_RULES : undefined;
         if (onRedirect) {
           this.keepResults(run.ledger, run.position(page), await this.runRedirectRules(page.context, onRedirect), () => run.describe(page), page);
           // Its document, when the crawl's own scoring did not get to it
           if (!page.redirectLoop && !this.awaitsVerdict.has(page.context)) this.recordHtml(page);
-        } else if (!page.error && !page.offHost) {
+        } else if (!page.error && !page.offHost && !page.notHtml) {
           const left = this.scoredEarly.get(page.context);
           if (!left) await this.applyCertificate(page.context);
           openPage(page.context);

@@ -49,6 +49,7 @@ const STATES: Record<PageState, string> = {
   'rate-limited': 'Rate limited',
   'redirect-loop': 'Redirect loop',
   'off-host': 'Redirects to another site',
+  'not-html': 'File, not a page',
 };
 
 const RENDER: Record<RenderState, string> = {

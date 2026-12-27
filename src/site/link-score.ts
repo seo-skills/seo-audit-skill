@@ -42,7 +42,7 @@ export function computeLinkScores(site: SiteContext): Map<string, number> {
   const index = new Map<string, number>();
   const urls: string[] = [];
   for (const [key, info] of site.pages ?? []) {
-    if (info.statusCode !== 200 || info.rateLimited) continue;
+    if (info.statusCode !== 200 || info.rateLimited || info.notHtml) continue;
     const node = resolve(key);
     if (!index.has(node)) {
       index.set(node, urls.length);

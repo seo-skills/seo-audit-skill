@@ -90,7 +90,7 @@ export function markInterrupted(db: Database.Database, auditId: number): void {
     const categories = [...readTallies(db, auditId)].map(([categoryId, rules]) => categoryFromTallies(categoryId, rules));
     const sum = (read: (category: (typeof categories)[number]) => number) => categories.reduce((n, c) => n + read(c), 0);
     const { pages } = db
-      .prepare("SELECT COUNT(*) AS pages FROM audit_pages WHERE audit_id = ? AND state <> 'off-host'")
+      .prepare("SELECT COUNT(*) AS pages FROM audit_pages WHERE audit_id = ? AND state NOT IN ('off-host', 'not-html')")
       .get(auditId) as { pages: number };
     matchTargetsToPages(db, auditId);
     db.prepare('DELETE FROM audit_categories WHERE audit_id = ?').run(auditId);

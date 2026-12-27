@@ -111,6 +111,7 @@ export function initializeAuditsSchema(db: Database.Database): void {
   //   rate-limited   still refused after the retries
   //   redirect-loop  redirects that lead back to themselves
   //   off-host       redirected to another site; not checked
+  //   not-html       answered with a file, not an HTML page; not checked
   //
   // `final_url` is where the redirects ended (the URL itself when there were
   // none, NULL when there was no answer); `redirect_target` is where the first

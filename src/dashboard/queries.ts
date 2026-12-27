@@ -511,6 +511,10 @@ function storedCoverageDetail(value: unknown): Partial<AuditCoverage> {
     const sample = stored['offHostSample'];
     detail.offHostSample = Array.isArray(sample) ? sample.filter((url): url is string => typeof url === 'string') : [];
   }
+  if (typeof stored['notHtml'] === 'number') {
+    detail.notHtml = stored['notHtml'];
+    detail.notHtmlSample = Array.isArray(stored['notHtmlSample']) ? (stored['notHtmlSample'] as NonNullable<AuditCoverage['notHtmlSample']>) : [];
+  }
   if (typeof stored['robotsBlocked'] === 'number') {
     detail.robotsBlocked = stored['robotsBlocked'];
     const sample = stored['robotsBlockedSample'];

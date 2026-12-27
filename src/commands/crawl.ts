@@ -96,6 +96,9 @@ export function crawlWarnings(report: CrawlReport, fetched: number): string[] {
     const linked = report.offHost === 1 ? '1 linked URL redirects' : `${report.offHost} linked URLs redirect`;
     warnings.push(`${linked} to another host; ${report.offHost === 1 ? 'that page was' : 'those pages were'} not kept.`);
   }
+  if (report.notHtml) {
+    warnings.push(`${report.notHtml === 1 ? '1 linked URL is a file, not an HTML page' : `${report.notHtml} linked URLs are files, not HTML pages`}; analyze does not score ${report.notHtml === 1 ? 'it' : 'them'}.`);
+  }
   return warnings;
 }
 

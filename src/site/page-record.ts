@@ -28,7 +28,9 @@ export type PageState =
   /** Redirects that never reach a page */
   | 'redirect-loop'
   /** Redirected to another site: recorded, not scored */
-  | 'off-host';
+  | 'off-host'
+  /** Answered with a file, not an HTML page: recorded, not scored */
+  | 'not-html';
 
 /** Whether a search engine would index the page, and what stops it */
 export type Indexability = 'indexable' | 'noindex' | 'blocked' | 'canonicalised' | 'redirect' | 'error' | 'not-a-page';
@@ -113,6 +115,7 @@ export interface PageRecord {
 
 function stateOf(page: CrawledPage, redirect: boolean): PageState {
   if (page.offHost) return 'off-host';
+  if (page.notHtml) return 'not-html';
   if (page.redirectLoop) return 'redirect-loop';
   if (page.rateLimited) return 'rate-limited';
   if (page.error) return 'error';
@@ -127,6 +130,7 @@ function indexabilityOf(
 ): Pick<PageRecord, 'indexability' | 'indexabilityReason'> {
   const no = (indexability: Indexability, indexabilityReason: string) => ({ indexability, indexabilityReason });
   if (state === 'off-host') return no('not-a-page', 'redirects to another site');
+  if (state === 'not-html') return no('not-a-page', 'a file, not an HTML page');
   if (state === 'redirect-loop') return no('not-a-page', 'redirects in a loop');
   if (state === 'redirect') {
     const to = `redirects to ${stripUserinfo(servedUrl)}`;
@@ -202,7 +206,7 @@ export function pageRecord(
     lang: info.lang ?? null,
     pageKind: info.pageKind ?? null,
     wordCount: info.wordCount ?? null,
-    responseMs: read ? Math.round(context!.responseTime) : null,
+    responseMs: read || state === 'not-html' ? Math.round(context!.responseTime) : null,
     sizeBytes: info.sizeBytes ?? null,
     images: redirect ? null : (context?.images?.length ?? 0),
     inlinks: key !== undefined ? linkingPageCount(site!, key) : null,
@@ -223,7 +227,7 @@ export function pageRecord(
   };
 }
 
-/** Pages that count in an audit: all but those that led to another site */
+/** Pages that count in an audit: all but those that led to another site, and files */
 export function countsAsPage(record: Pick<PageRecord, 'state'>): boolean {
-  return record.state !== 'off-host';
+  return record.state !== 'off-host' && record.state !== 'not-html';
 }

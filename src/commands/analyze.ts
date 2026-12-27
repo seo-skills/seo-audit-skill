@@ -26,6 +26,8 @@ import { emitCommandError } from './machine-error.js';
 import { SCORING_VERSION } from '../scoring.js';
 import { applyScoreCaps, readPageFacts, siteCaps } from '../score-caps.js';
 import { parkPage } from '../crawler/park.js';
+import { isHtmlAnswer } from '../crawler/html-answer.js';
+import { NOT_HTML_SAMPLE, notHtmlAnswers } from '../crawler/crawler.js';
 import { assertRunnableConfig, configFileWarnings, externalLinksOptions } from './run-config.js';
 import { applyRuleOverrides } from '../rules/overrides.js';
 import { describeSkippedGates, evaluateGate } from '../gate.js';
@@ -258,8 +260,10 @@ export async function runAnalyze(crawlId: string | undefined, options: AnalyzeOp
         // Dates are judged against the time of the crawl, not of the replay
         const context = createContextFromStoredPage(page);
         if (Number.isFinite(crawledAt)) context.now = crawledAt;
+        const { statusCode } = context;
+        const isFile = pages.length > 0 && statusCode >= 200 && statusCode < 300 && !isHtmlAnswer(context.headers['content-type'], context.html);
         parkPage(context);
-        pages.push({ url: page.url, context });
+        pages.push({ url: page.url, context, ...(isFile && { notHtml: true }) });
       } catch (error) {
         pages.push({
           url: page.url,
@@ -278,6 +282,10 @@ export async function runAnalyze(crawlId: string | undefined, options: AnalyzeOp
     // Score every stored page, not just the first
     const categoryResults = await auditor.auditPages(pages);
 
+    // A file the crawl stored is listed, and is no page of the audit
+    const files = pages.filter((page) => page.notHtml);
+    const judged = pages.filter((page) => !page.notHtml);
+
     // Build final result
     const timestamp = new Date().toISOString();
     const built = buildAuditResult(
@@ -285,10 +293,14 @@ export async function runAnalyze(crawlId: string | undefined, options: AnalyzeOp
       categoryResults,
       auditor.getCategoriesToAudit(),
       timestamp,
-      pages.length,
+      judged.length,
       undefined,
       undefined,
-      { pages: pages.map((p) => p.url), detail: 'per-page' }
+      {
+        pages: judged.map((p) => p.url),
+        detail: 'per-page',
+        ...(files.length > 0 && { notHtml: files.length, notHtmlSample: notHtmlAnswers(files.slice(0, NOT_HTML_SAMPLE)) }),
+      }
     );
     built.pageMetrics = auditor.getPageMetrics();
     const externalLinks = auditor.getExternalLinksReport();

@@ -7,7 +7,7 @@ import { MAX_SITEMAP_CHECKS } from '../crawler/sitemap-checks.js';
  * markdown and the agent report never disagree about coverage.
  *
  * What the crawl spent its page limit on (redirects and error pages count) and
- * what the limit left out, loops, redirects off the host, URLs robots.txt kept out, other linked forms of a page checked,
+ * what the limit left out, loops, redirects off the host, files that are no page, URLs robots.txt kept out, other linked forms of a page checked,
  * sitemap URLs crawled and checked, the hosts of a crawl of several, the other
  * hosts of the domain a crawl left out, pages whose browser render did not finish and a
  * robots.txt that could not be read are said even
@@ -32,6 +32,7 @@ export function coverageLine(result: StoredAuditResult): string | null {
   if (coverage.offHost) {
     parts.push(`Off-site redirects: ${coverage.offHost} linked ${coverage.offHost === 1 ? 'URL' : 'URLs'} not scored`);
   }
+  if (coverage.notHtml) parts.push(filesClause(coverage));
   if (coverage.robotsBlocked) {
     parts.push(`Robots.txt: ${count(coverage.robotsBlocked)} linked ${coverage.robotsBlocked === 1 ? 'URL' : 'URLs'} not crawled`);
   }
@@ -75,6 +76,14 @@ function sitemapClause(coverage: AuditCoverage): string {
   if (givenUp > 0) notes.push(`${count(givenUp)} on a host the crawl gave up on`);
   const tail = notes.length > 0 ? ` (${notes.join('; ')})` : '';
   return `Sitemap: ${crawled ? `${crawledNote}, ` : ''}checked ${count(coverage.sitemapChecked ?? 0)} of ${count(eligible)} ${eligible === 1 ? 'URL' : 'URLs'} the crawl did not reach${tail}`;
+}
+
+/** "Files: 2 linked URLs are not HTML pages, listed and not scored (https://a.test/feed application/rss+xml, https://a.test/data application/json)" */
+function filesClause(coverage: AuditCoverage): string {
+  const total = coverage.notHtml ?? 0;
+  const named = (coverage.notHtmlSample ?? []).slice(0, NAMED_PAGES).map(({ url, contentType }) => `${url} ${contentType?.split(';')[0] ?? 'no type'}`);
+  const more = total > named.length ? ` and ${count(total - named.length)} more` : '';
+  return `Files: ${count(total)} linked ${total === 1 ? 'URL is not an HTML page' : 'URLs are not HTML pages'}, listed and not scored${named.length > 0 ? ` (${named.join(', ')}${more})` : ''}`;
 }
 
 /** URLs the line names before it says "and N more" */

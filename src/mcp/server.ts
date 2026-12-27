@@ -191,6 +191,10 @@ function summarize(outcome: RunOutcome) {
           offHost: result.coverage.offHost,
           offHostSample: result.coverage.offHostSample ?? [],
         }),
+        ...(result.coverage.notHtml && {
+          notHtml: result.coverage.notHtml,
+          notHtmlSample: result.coverage.notHtmlSample ?? [],
+        }),
         ...(result.coverage.robotsBlocked && {
           robotsBlocked: result.coverage.robotsBlocked,
           robotsBlockedSample: result.coverage.robotsBlockedSample ?? [],

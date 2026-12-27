@@ -72,7 +72,7 @@ it('is no change of a page, in its row or its own view', () => {
   expect(changeCount({ ...page, issues: issues.map(({ site: _site, ...issue }) => issue) })).toBe(1);
   const view = draw(createElement(PageComparisonView, { page }));
   expect(view).toContain('About the site, not this page');
-  expect(view).toContain('No issue on this page in either audit.');
+  expect(view).toContain('No issue of this page alone in either audit.');
   expect(view).not.toContain(RED);
 
   // One of the page's own keeps its group

@@ -76,16 +76,19 @@ steps during development; only the last step ships.
   redirect, as `audit` without `--crawl` did. It scored the error page (86 on a
   small site answering 500), stored that and passed `--fail-under`. The dashboard,
   the desktop app and MCP end the run as failed with the same message.
-  The same holds for a start page with an empty body or one that is not HTML:
-  no score, no report, and nothing is stored. No option scores it anyway.
+  The same holds for a start page with an empty body or one that is not HTML
+  (code `non-html`): no score, no report, and nothing is stored. No option scores it
+  anyway.
   [What to do](docs/upgrading-to-9.md#what-can-break-a-script).
 - **A port is part of a site's identity.** `localhost:3000` and `localhost:4000`
   are two sites in the history, trends, `compare`, `--resume` and the dashboard, and
-  a crawl no longer follows links to another port of its host unless `--hosts`
-  names it. Default ports are left out, so ordinary sites keep their name. Audits
+  a crawl no longer follows links to another port of its host, which count as
+  external, unless `--hosts` or `--include-subdomains` covers the host. Default ports
+  are left out, so ordinary sites keep their name. Audits
   already stored with a port are renamed from their start URL when the database is
-  opened. A bare host still finds its audits when they are all of one port, and is
-  refused, naming the ports, when they are not.
+  opened, and 8.1.0 then [no longer finds them](docs/upgrading-to-9.md#rolling-back)
+  under the bare host. In 9.0 a bare host still finds its audits when they are all of
+  one port, and is refused, naming the ports, when they are not.
 - **`compare --rule` refuses a rule that does not exist** and
   **`config <key> <value>` a value no audit would accept**, both with exit 2.
 - **A start URL that carries `user:password@` is refused** before any request,
@@ -191,7 +194,8 @@ steps during development; only the last step ships.
   view, and addresses of the earlier page screens lead to it. New routes:
   `pages/place`, `page/contents` and `links.csv` under `/api/audits/:id`.
 - **Long lists go to any page by its number**, with Enter or by leaving the field,
-  and the page list can write every address out in full (**Whole addresses**).
+  and the page list can write every address out in full (**Whole addresses**). Where
+  there is little room, Previous and Next are arrows.
 - **Which pages link to a page, and what a page links to.** An audit now keeps
   every link of every page: linking page and its status, anchor text, nofollow,
   sponsored and ugc, whether it is text, an image, a canonical or a redirect, and
@@ -210,7 +214,9 @@ steps during development; only the last step ships.
     every URL that redirects to the linking page, and `links-inbound-low-quality`
     could warn on a page because of such a copy. `links-orphan-pages` and
     `links-weak-inbound` also judge links through a redirecting URL, and give
-    their number as `throughRedirects`.
+    their number as `throughRedirects`. On a site with redirects these numbers are
+    lower than an earlier version gave; an audit whose stored `inlinks` still count
+    the old way says so.
   - `seomator links <URL of another site>` finds the audits that link to it.
     `--audit` takes a site as well as an audit id.
   - A page can be named without its scheme (`seomator links localhost:3000/a`),
@@ -729,8 +735,8 @@ All are advisory: reported in every format, never scored.
   of server delay. What rules share is now worked out once:
   - `security-https-redirect` and `technical-www-redirect` ask the site once
     per crawl, at the start URL, and every page reads that answer; each page
-    used to be asked again under every form of its URL. A missing page now
-    gets the site's result, not a warning about its own 404.
+    used to be asked again under every form of its URL. A missing page no longer
+    gets a warning about its own 404: neither rule runs on an error page.
   - `geo-markdown-page` asks the 50 pages nearest the start page, a new
     `max_pages` option, and reports the rest as not measured.
   - A link that did not redirect when its status was checked is not asked
@@ -1325,20 +1331,16 @@ and so did the page snapshot and the duplicate checks.
   findings on those pages went from 146 to 2 and the score from 86 to 88. `compare`
   does not call their old findings resolved when the page starts working, nor new
   when it stops: they are marked `onErrorPages`, and the page `was-error`.
-- **A second crawl finds the redirecting links the first one found.** The link cache
-  kept a link's status but not where its redirects end, so within `cache_ttl_days`
-  `links-external-redirect` passed links that redirect, the link list lost their
-  targets, and `compare` called the pages resolved: three crawls of one site warned on
-  475, 411 and 6 pages, and one without the cache on 1,241. The cache now keeps the
-  final URL. A `link-cache.db` of an earlier version gets the new column when it is
-  opened; its rows stay, and each link is asked again the first time a run needs it,
-  once. Later runs ask external sites no more than before.
-- **The site's own links are never answered from the link cache.** On a site audited as
-  `example.com` that answers as `www.example.com`, the links past the crawl's reach
-  were kept for a week like external ones, so `links-broken-internal` missed a page
-  that broke since the last audit, and still reported one that was fixed.
-  Where a site answers from another domain altogether, `links-redirect-chains` and
-  `crawl-pdf-size` no longer skip what the cache answered.
+- **The link cache keeps where a link ends.** It kept only the status, so a run that
+  read it could not say whether a link redirects. `links-external-redirect` and the link
+  list now give the same answer from the cache as from the site. A `link-cache.db` of an
+  earlier version gets the new column when it is opened; its rows stay, and each link
+  is asked again the first time a run needs it, once. Later runs ask external sites no more than before.
+- **The site's own links are never answered from the link cache**, also under its `www.`
+  form or bare name, which 8.1 took for another site. So `links-broken-internal` finds a
+  page that broke since the last audit, and does not report one that was fixed.
+  Where a site answers from another domain altogether, `links-redirect-chains` reads
+  the address the cache kept, and `crawl-pdf-size` asks for the size the cache lacks.
 - **Lazy-loaded images are seen.** An image with a placeholder in `src` and its file in
   `data-src`, `data-lazy-src`, `data-original`, `data-srcset`, a `<picture>` source or a
   `<noscript>` copy was left out: a page of them said "No images found on page" and
@@ -1399,10 +1401,10 @@ and so did the page snapshot and the duplicate checks.
   a comparison of its first pages with a whole crawl.
 - **The compare page answers a click, and puts what got worse first.** Clicking an
   issue goes to its pages, each saying what became of the issue there. Issues and
-  changed checks come before the page list, which counts new and not-crawled URLs
-  and leaves them out when there are more than 20. Both lists export as CSV
-  (`GET /api/audits/:id/compare/csv`), and `compare/pages` takes `not=<kinds>`. A
-  site's first audit no longer offers "Compare with previous".
+  changed checks come before the page list. New and not-crawled URLs, when there are
+  more than 20, are at its end, and **Leave them out** hides them. Both lists export as CSV
+  (`GET /api/audits/:id/compare/csv`), and `compare/pages` takes `not=<kinds>`
+  and `last=<kinds>`. A site's first audit no longer offers "Compare with previous".
 - **A fix's pages say what was found on each.** A crawl showed one page's words
   ("Page is 6 clicks from the entry point") as if they were of all 4,274. They are
   now marked as one page's, the first pages are listed with their own, and the
@@ -1454,7 +1456,7 @@ and so did the page snapshot and the duplicate checks.
     older audit counted; for a new audit there are none.
 - **A URL that answers 4xx or 5xx is no longer told to get more links.** The rules
   that ask to improve a page's links or hold it to the rest of the site do not
-  measure an error page now: `links-orphan-pages`, `links-weak-inbound`,
+  run on an error page now: `links-orphan-pages`, `links-weak-inbound`,
   `links-chrome-inbound`, `links-depth`, `links-inbound-*`, `crawl-isolated-url`,
   `crawl-pagination-isolated`, `content-title-pattern` and `content-thin-vs-site`.
   On the stored crawl of 5,000 URLs that is 58 of 610 warnings of

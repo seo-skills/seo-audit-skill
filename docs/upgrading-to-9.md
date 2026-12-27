@@ -54,8 +54,9 @@ used during development only and were never on npm.
 | The LLM report puts each element on its own line | A pattern that cuts issues out of one long line finds nothing | Pass `--compact`, or read it as XML |
 | New audits write no rows to the `audit_results` table | Your own SQL on `audits.db` finds nothing for new audits | Read `audit_rules` for counts and `audit_findings` for what did not pass |
 | `seomator crawl` writes `.seomator/crawls/<id>.jsonl` | No new `.json` file | Read it line by line: a header, one line per page, a closing line. `analyze` and `db migrate` read both formats |
-| `audit --crawl` or `crawl` on a start page that answers 4xx or 5xx, an empty body, or something that is not HTML | Exit 2 (code `http-error` for a status, `non-html` for a file, API or feed), with no score, no report and nothing stored. It scored the error page and could pass a gate. There is no option to score it anyway | Fix the URL, or the site |
-| Audits of a host with a port, such as `localhost:3000` | `domain` in `report --list`, the API and MCP is `localhost:3000`, where it was `localhost` | Match on the host with its port. `compare localhost` still works while all its audits are of one port |
+| `audit --crawl` or `crawl` on a start page that answers 4xx or 5xx, an empty body, or something that is not HTML | Exit 2 (code `http-error` for a status, `non-html` for an empty body, a file, API or feed), with no score, no report and nothing stored. It scored the error page and could pass a gate. There is no option to score it anyway | Fix the URL, or the site |
+| Audits of a host with a port, such as `localhost:3000` | `domain` in `report --list`, the API and MCP is `localhost:3000`, where it was `localhost` | Match on the host with its port. `compare localhost` still works while all its audits are of one port. Audits 8.x stored are renamed too: see [Stored audits and crawls](#stored-audits-and-crawls) |
+| A stored audit that was cut short before its first page | `overallScore` is `null` and `noPages` is `true` in the API and in `report <id> --format json`. A comparison with one has `scoreDelta: null` and an empty `categoryDeltas`; the screens and the terminal say "No pages were audited" | Handle `null`. An audit with at least one page always has a number |
 | `compare --rule` with a rule that does not exist | Exit 2 naming the nearest one. It printed nothing and exited 0 | Correct the id |
 | `seomator config <key> <value>` with a value no audit would accept | Exit 2, nothing written. It was saved, and every later audit exited 2 | Correct the value |
 | A start URL that redirects in a loop, or more than 20 times | Exit 2 as before, now with code `redirect-loop` or `too-many-redirects` and the cycle in the message | Nothing, unless you match on `code` |
@@ -118,6 +119,8 @@ A gate, a `rule_options` entry or a `disable` on a rule below needs a look. The
 | `images-broken`, `images-size`, on an image with a `srcset` or a `<picture>` | Read `src` only | Read the file common screens load too. `images-size` is not measured when the server states no size for it | **Can start failing** on such a file that is gone, while `src` loads |
 | `images-filename-quality`, `images-alt-quality` | Missed `image_540.webp`, bare hashes, names behind `/_next/image`, "Görsel 1"; judged file names on other domains | Warn on them; file names on other domains are not judged, and a page with no other image is not measured, reason `not-applicable` | None: they warn, and a gate still passes on `not-applicable` |
 | `images-dimensions`, `images-lazy-loading` | Warned on images the page's CSS sizes, on images marked `eager` or high priority, and on images of the first screen past the third | Leave them out | None: they warn |
+| `images-background-seo` | Read `background-image` in a `style` attribute | Reads the `background` shorthand too; leaves out the anchor marks of an editor | **Can start failing** |
+| `images-picture-element` | Failed a `<picture>` without `<source>` | Passes it: it is valid HTML. One without `<img>` still fails | Stops failing there |
 | `images-modern-format`, on images HubSpot serves (`/hs-fs/hubfs/`) | Warned by the name of the uploaded file | Not measured when nothing else on the page is old, reason `could-not-verify` | A gate on it **exits 1** on such a page |
 | `content-mime-type` | Accepted any charset name | Warns on one no browser knows | None: it warns |
 | `htmlval-missing-charset` | Failed a page whose only sign of its encoding is a byte order mark | Warns | Stops failing there |
@@ -196,6 +199,8 @@ section](#a-crawl-reads-the-sitemap-urls-no-link-led-to) below.
 | The same four, when robots.txt could not be read | Read as allowed | Not measured, reason `could-not-verify`, naming the robots.txt URL and its status | A gate on one of them **exits 1** until robots.txt answers again |
 | The same four, on `--staging` | Judged | Not applicable | Stops failing staging sites that block crawlers on purpose |
 | `links-broken-internal` | A page linked as both `/b` and `/b/` was fetched once, in its sorted, slash-less form, so a broken `/b` beside a working `/b/` could pass | Each form a page linked is judged by what that exact URL answers | **Can start failing** on a broken form of a page that also has a working one |
+| `links-broken-internal`, on a site whose URLs redirect to its `www.` form or bare name | Links written with that name were external: `links-external-valid` read them, from the link cache for up to a week | They are internal, and asked in every run | **Can start failing** on a broken one |
+| Links to another port of the crawl's host, such as from `localhost:3000` to `localhost:4000` | Counted as internal, and crawled | External, unless `--hosts` or `--include-subdomains` covers the host | `links-broken-internal` stops failing on them; `links-external-valid` reads them, and warns at most |
 | `redirect-type`, `redirect-broken` | A page linked only as `/about/` was requested as `/about`; a redirect to `/about/` was judged as the page's own | The form a page linked is requested, and a redirect between two forms of one page is skipped, except the start URL's own | Stops failing on trailing-slash redirects the crawl itself caused |
 | `crawl-sitemap-non-200` | Read only sitemap URLs the crawl had fetched as pages; the others carried no reading | Also reads the first response of sitemap URLs the crawl did not reach (up to 500 or `max_pages`), and reads each listed URL exactly as written, so a listed `/a` that redirects to the crawled `/a/` warns | **Can start failing** on a 4xx or 5xx listed only in the sitemap |
 | `crawl-sitemap-non-200`, when the time limit stops the checks | - | Not measured, reason `could-not-verify`, unless a check found an error | A gate on it **exits 1** on a crawl that ran out of time; raise `--max-duration` or pass `--no-check-sitemap-urls` |
@@ -212,10 +217,11 @@ section](#a-crawl-reads-the-sitemap-urls-no-link-led-to) below.
 | `core-title-unique`, `content-duplicate-exact`, `content-duplicate-near`, `content-duplicate-description`, `content-duplicate-h1`, `social-duplicate-og`, on a URL that only redirects | Compared as a page: it and the page it leads to were reported as duplicates of each other | Not compared, reason `not-compared`; the page it leads to is compared once. Two different pages with the same text are still flagged | The two content checks **stop failing** on redirects; the others warn at most. A page whose canonical names a URL that redirects back to it is compared now, so they **can start failing** on it when another page repeats it |
 | `content-title-pattern`, `content-thin-vs-site`, on a site with redirects | A page counted once for every URL that led to it | Counts once; the URL that redirects is not judged | None: they warn at most. A median can move, and a page near half of it with it |
 | `links-orphan-pages`, `links-weak-inbound`, on a site with redirects | A link to a URL that redirects did not count for the page; a linking page read under two URLs counted twice | Such a link counts, and a page counts once | `links-orphan-pages` **stops failing** a page linked through a redirect, and **can start failing** one linked only from its own old URL |
-| `links-orphan-pages`, `links-weak-inbound`, `links-chrome-inbound`, `links-depth`, the four `links-inbound-*` rules, `crawl-isolated-url`, `crawl-pagination-isolated`, `content-title-pattern`, `content-thin-vs-site`, on a URL that answers 4xx or 5xx | Judged like a page: a 404 was told to get more links, or a longer text | Not measured, reason `not-compared`. `links-broken-internal` names the links that lead there. Error pages are also left out of the site's title pattern and median length | `links-orphan-pages`, `links-depth`, `crawl-isolated-url` and `crawl-pagination-isolated` **stop failing** on error pages. `content-thin-vs-site` can warn on a page that short error pages made look usual |
+| `links-chrome-inbound`, the four `links-inbound-*` rules, on a site with redirects | Counted a link again for every URL that redirects to the linking page | Count it once, so their numbers are lower; so are those of `crawl-isolated-url` and `crawl-pagination-isolated`, whose verdicts stay | None: the five warn at most |
+| `links-orphan-pages`, `links-weak-inbound`, `links-chrome-inbound`, `links-depth`, the four `links-inbound-*` rules, `crawl-isolated-url`, `crawl-pagination-isolated`, `content-title-pattern`, `content-thin-vs-site`, on a URL that answers 4xx or 5xx | Judged like a page: a 404 was told to get more links, or a longer text | Do not run on it, as in the first row. `links-broken-internal` names the links that lead there. Error pages are also left out of the site's title pattern and median length | `links-orphan-pages`, `links-depth`, `crawl-isolated-url` and `crawl-pagination-isolated` **stop failing** on error pages. `content-thin-vs-site` can warn on a page that short error pages made look usual |
 | `crawl-sitemap-orphan-urls`, on a sitemap URL the crawl fetched and got an error from | Listed as a page to link to | Counted in `unlinkedErrorUrls` and left out of the list; `crawl-sitemap-non-200` reports it | None: it warns at most |
 | `crawl-indexable-not-in-sitemap`, `crawl-hreflang-incoming-conflict`, `i18n-hreflang-incoming-invalid`, on a site with redirects | Asked for old URLs in the sitemap; read a page's own hreflang, met again through a redirect, as another page's | The page is asked for once; its own annotations stay its own | The two hreflang rules **stop failing** on a page's own annotations; the sitemap one warns at most |
-| `security-https-redirect`, `technical-www-redirect` | Each page asked at its own path, so a missing page read its own 404 | The site asked once, at the start URL; every page reads that answer | A 404 page that warned now gets the site's own result, `fail` when http does not redirect |
+| `security-https-redirect`, `technical-www-redirect` | Each page asked at its own path, so a missing page read its own 404 | The site asked once, at the start URL; every page reads that answer. They do not run on error pages | A 404 page no longer warns |
 | `geo-markdown-page` in a crawl of more than 50 pages | Every page asked | The 50 pages nearest the start page asked; the rest are not measured. `max_pages` under `[rule_options."geo-markdown-page"]` raises it | A `fail_ci` gate on it cannot read the unasked pages |
 | A crawl near the heap limit | Died with no report | Stops starting pages and scores what it fetched; `completionState` is `completed-with-gaps` | `min_coverage` (`--min-coverage`) can trip where the run used to crash |
 
@@ -546,6 +552,13 @@ before.
   rule in `audit_rules`, and only what did not pass in `audit_findings` ([Storage
   Architecture](./STORAGE-ARCHITECTURE.md#table-audit_rules)). The database of a
   460-page crawl went from 77 MB to 12 MB.
+- **Audits of a host with a port are renamed** when 9.0 opens the database: `localhost`
+  becomes `localhost:3000`, read from the start URL. Each port has its own history,
+  trend and comparisons, where all ports of a host shared one.
+- **The link cache** (`link-cache.db`) gains a column, `final_url`, for where a link
+  ends. The rows of 8.x do not have it, so each of those links is asked again the first
+  time a run needs it, once: the first audit of a site can take longer. The site's own
+  `www.` form or bare name is no longer kept there.
 - **An audit that is cut short is kept.** A crawl is stored page by page. A
   cancelled or killed one stays as an audit marked `interrupted`, which `seomator
   report <id>` opens. `seomator audit <url> --crawl --resume` continues it without
@@ -615,6 +628,13 @@ before.
 - **No credentials in output.** `user:password@` is removed from `details.pageUrl`,
   messages, the coverage fields, the JSON report, the console, MCP replies and the
   database. Query strings are kept.
+- **New screens in the dashboard and the desktop app**: the pages of an audit, issues by
+  folder, duplicates and the history of issues, each with a CSV export. A page opens in a
+  panel beside the list. In a comparison, more than 20 new URLs are listed after the
+  pages that changed. The terminal has the same as `pages`, `folders`, `duplicates`,
+  `links` and `compare --trend --rule`. [The list](../CHANGELOG.md#pages-of-an-audit).
+- **Image findings name their images**, up to five, with how to fix them, in the console,
+  Markdown, HTML and LLM reports.
 - **MCP.** `get_findings` adds `advisory` to every finding, and a `hint` to a finding
   that needs a render, saying how to get one from that server. `audit_url` summaries
   add `coverage.stoppedByMemory`, `coverage.stoppedByDeadline`, `coverage.offHost`
@@ -636,7 +656,8 @@ before.
 ## Rolling back
 
 Pin `@seomator/seo-audit@8.1.0` again and compare against the 8.x baseline you
-kept. 8.1.0 opens a database 9.0 wrote to, and audits 8.x stored are as they were.
+kept. 8.1.0 opens a database 9.0 wrote to, and audits 8.x stored are as they were,
+except the site name of those with a port.
 Of the audits 9.0 stored:
 
 - **8.1.0 lists them** with the right score and counts, but `report <id>` shows no
@@ -645,6 +666,10 @@ Of the audits 9.0 stored:
   "No rules changed status"; only the scores in it are right. One stored by 9.0
   against one from 8.x lists every rule as new, and does not fail: the two used
   different scoring models.
+- **Audits of a host with a port** are not found by its `compare` and `compare --trend`:
+  9.0 filed them, old ones too, under `localhost:3000`, and 8.1.0 looks for `localhost`.
+  `report --list` and `report <id>` still show them. New audits by 8.1.0 are filed under
+  `localhost` until 9.0 opens the database again.
 - **An interrupted crawl** is listed as an audit, with the score of the pages it had,
   or 0.
 - **8.1.0's dashboard and desktop app** can stop with an error on such an audit's

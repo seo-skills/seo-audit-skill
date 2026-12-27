@@ -245,7 +245,7 @@ program
   .description('Crawl website without analysis')
   .option('-m, --max-pages <n>', 'Max pages to crawl', (v) => parseIntValue(v, 'max-pages', MAX_PAGES_RANGE.min, MAX_PAGES_RANGE.max))
   .addOption(new Option('-r, --refresh').hideHelp().default(false))
-  .addOption(new Option('--resume').hideHelp().default(false))
+  .option('--resume', 'Continue the last interrupted crawl of this URL, without fetching its pages again', false)
   .option('--output <path>', 'Output directory')
   .option('--ignore-crawl-delay', "Do not honour the site's robots.txt Crawl-delay", false)
   .option('-v, --verbose', 'Show progress', false)

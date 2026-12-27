@@ -870,7 +870,7 @@ Local settings:
 | `--fail-under <n>` | `audit`, `analyze` | `ci.fail_under` | Range 0 to 100. |
 | `--min-coverage <pct>` | `audit`, `analyze` | `ci.min_coverage` | Range 0 to 100. Crawls only. |
 | `--max-duration <s>` | `audit` | `crawler.max_duration_s` | Range 1 to 86400. Crawls only. |
-| `--resume` | `audit` | None | With `--crawl`: continue the last interrupted crawl of this URL. The config and flags it started with apply; see [Interrupted crawls](./STORAGE-ARCHITECTURE.md#interrupted-crawls-and---resume). |
+| `--resume` | `audit`, `crawl` | None | On `audit`, with `--crawl`. Continue the last interrupted crawl of this URL. The config and flags it started with apply; see [Interrupted crawls](./STORAGE-ARCHITECTURE.md#interrupted-crawls-and---resume). |
 | `--ignore-crawl-delay` | `audit`, `crawl` | `crawler.respect_crawl_delay` | Sets it to `false` for this run. |
 | `--no-check-sitemap-urls` | `audit`, `serve --audit` | `crawler.check_sitemap_urls` | Sets it to `false` for this run. Crawls only; a single-page audit prints a note that it has no effect. |
 | `--no-crawl-sitemap-urls` | `audit`, `serve --audit` | `crawler.crawl_sitemap_urls` | Sets it to `false` for this run. Crawls only. |

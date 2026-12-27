@@ -8,12 +8,12 @@
 //
 // `--resume` promised "Resume interrupted crawl" from the `frontier` table,
 // which `schema.ts` created with two indexes and no code ever wrote to. It is
-// real on `audit --crawl` since then; `crawl` still has nothing to resume.
+// real on `audit --crawl` and on `crawl` since then (`crawl-resume.test.ts`).
 //
-// Both were listed in `--help` on `audit` and `crawl`. They stay parseable so
-// existing scripts keep working — they were getting a full fresh crawl, which
-// is still what they get — but they no longer advertise themselves, and using
-// one says so.
+// Both were listed in `--help` on `audit` and `crawl`. `crawl --refresh` stays
+// parseable so existing scripts keep working — they were getting a full fresh
+// crawl, which is still what they get — but it does not advertise itself, and
+// using it says so.
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { warnUnimplementedFlags, UNIMPLEMENTED_FLAGS } from './unimplemented-flags.js';
@@ -28,16 +28,11 @@ describe('a caller who passes one is told it does nothing', () => {
     expect(err).toHaveBeenCalledWith(expect.stringContaining('no effect'));
   });
 
-  it('warns for --resume', () => {
-    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
-    warnUnimplementedFlags({ resume: true }, 'crawl');
-    expect(err).toHaveBeenCalledWith(expect.stringContaining('--resume'));
-  });
-
-  it('warns once per flag when both are passed', () => {
+  it('says nothing for --resume, which crawl does now', () => {
     const err = vi.spyOn(console, 'error').mockImplementation(() => {});
     warnUnimplementedFlags({ refresh: true, resume: true }, 'crawl');
-    expect(err).toHaveBeenCalledTimes(2);
+    expect(err).toHaveBeenCalledTimes(1);
+    expect(err).not.toHaveBeenCalledWith(expect.stringContaining('--resume'));
   });
 
   it('says nothing when neither is passed', () => {
@@ -71,15 +66,14 @@ describe('the flags are not advertised', () => {
     // real now (it bypasses the link cache), so only `audit` documents it.
     expect(cli.match(/\.option\(\s*'-r, --refresh'/g)).toHaveLength(1);
     expect(cli).toMatch(/\.option\('-r, --refresh', 'Check every external link again/);
-    expect(cli.match(/\.option\(\s*'--resume'/g)).toHaveLength(1);
+    expect(cli.match(/\.option\(\s*'--resume'/g)).toHaveLength(2);
     expect(cli).toMatch(/hideHelp\(\)/);
   });
 
-  it('still accepts them, so a script passing one keeps running', () => {
-    // Removing the options outright would make Commander exit with "unknown
+  it('still accepts it, so a script passing it keeps running', () => {
+    // Removing the option outright would make Commander exit with "unknown
     // option" on a command line that used to work.
     expect(cli).toMatch(/new Option\('-r, --refresh'\)/);
-    expect(cli).toMatch(/new Option\('--resume'\)/);
   });
 
   it('does not call them no-ops on audit, where they are implemented', () => {
@@ -88,8 +82,8 @@ describe('the flags are not advertised', () => {
     expect(err).not.toHaveBeenCalled();
   });
 
-  it('keeps both flags in one list, so neither is half-removed', () => {
-    expect(UNIMPLEMENTED_FLAGS.map((f) => f.key).sort()).toEqual(['refresh', 'resume']);
+  it('lists the one flag that is left', () => {
+    expect(UNIMPLEMENTED_FLAGS.map((f) => f.key)).toEqual(['refresh']);
   });
 });
 

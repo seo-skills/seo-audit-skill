@@ -71,8 +71,6 @@ in their text.
   `--archive` can be the migration's default again, or retire the store:
   `audit --crawl` keeps its pages in `audits.db` now. Users have files in it, so
   it is the maintainer's decision.
-- **P2: `crawl --resume` still warns.** Crawls of `audit`, the dashboard, the
-  desktop app and MCP can be continued; the crawl-only command cannot.
 - **P2: A crawl blocked on part of the site is not capped.** Only the start page
   caps a crawl, so a site whose whole `/blog/` went noindex passes. A cap on the
   share of crawled pages that cannot be indexed needs a threshold that does not

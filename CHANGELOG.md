@@ -536,6 +536,9 @@ All are advisory: reported in every format, never scored.
   audit that is running or can be resumed. Nothing runs it for you.
 - **Every error code is on one page**: [docs/errors.md](docs/errors.md), for the
   command line, the dashboard's API and MCP, with what to do about each.
+- **`seomator crawl <url> --resume`** continues a crawl that was cancelled, failed or
+  was killed, without fetching its pages again. It said it had no effect. Ctrl-C now
+  exits 130 and names the command that goes on.
 
 #### For contributors
 

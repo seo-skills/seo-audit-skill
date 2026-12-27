@@ -28,6 +28,7 @@ These paths are relative to the current working directory.
 | Path | Written by | Read by |
 |---|---|---|
 | `.seomator/crawls/<crawl-id>.jsonl` | `seomator crawl` (relative to `--output <path>` when given): a header line, one line per page, and a closing line with the totals; written as `<crawl-id>.jsonl.partial` and renamed once complete. Crawls stored before 9.0 are one `<crawl-id>.json` document, still read. A file cut short, damaged, or in a format this version does not read fails with its name and what is wrong; `analyze` with no id passes it over, says so on stderr, and opens the newest crawl it can read | `seomator analyze` (one page at a time), `db migrate` |
+| `.seomator/crawls/<crawl-id>.resume.db` | `seomator crawl`, while it runs: SQLite, mode `0600`, the pages it has so far. Removed when the crawl completes; a stopped crawl's is removed by the next crawl a week later. | `seomator crawl <url> --resume` |
 | `.seomator/reports/<report-id>.json` | `audit` or `analyze` with `--json-report` (also the deprecated `--save`) | `seomator report` when the audits database has no match, `db migrate` |
 | `.seomator/settings.json` | `seomator config <key> <value>` without `--global` | Every command that loads config |
 | `.seomator/crawls.bak/`, `.seomator/reports.bak/` | `db migrate --archive` | `db restore` |
@@ -80,6 +81,8 @@ A killed process cannot mark its own audit. Each running audit carries its write
 - The file is removed when the crawl completes, and a week after an interrupted one last wrote to it. The next stored crawl does the removing.
 - It is the same for every surface: `audit --resume` continues a crawl the dashboard, the desktop app or MCP ran, and **Resume** on an interrupted audit there continues one that `audit` ran. The desktop app refuses a crawl started with `--mobile` or `--simulate-interaction`, which its renderer cannot do, and gives the command instead.
 - `run_json` is written whole when the row is created, so an interrupted audit says how it was measured. `compare` skips what an older row did not record.
+
+`seomator crawl <url> --resume` does the same for a crawl that is not an audit, from `.seomator/crawls/<crawl-id>.resume.db` in the same directory (or the same `--output`). The crawl keeps its id, its time and its settings: the config, `--max-pages` and `--ignore-crawl-delay` given with `--resume` are not used. A crawl that is still running is never taken over.
 
 ## Audits database (`audits.db`)
 

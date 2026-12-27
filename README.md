@@ -304,6 +304,7 @@ Crawl website without running analysis. Saves data for later analysis with `seom
 ```bash
 seomator crawl https://example.com -m 20
 seomator crawl https://example.com --ignore-crawl-delay   # Skip the site's robots.txt Crawl-delay
+seomator crawl https://example.com --resume   # Go on with a crawl that was stopped
 ```
 
 ### `seomator analyze [crawl-id]`

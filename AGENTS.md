@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Guidance for AI agents working in this repository. `claude.md` covers the same
+Guidance for AI agents working in this repository. `CLAUDE.md` covers the same
 ground in more depth — read it for anything not spelled out here.
 
 ## Project Overview
@@ -33,7 +33,7 @@ when switching sides**: `npm run rebuild:electron` before Electron,
 `npm run rebuild:cli` before CLI/tests. Mismatch → `NODE_MODULE_VERSION`
 error. Do not call `electron-rebuild` or `npm rebuild` directly: the scripts
 also re-sign the module, without which Electron dies silently on Apple
-Silicon (see `claude.md`).
+Silicon (see `CLAUDE.md`).
 
 ## Hard Constraints (breaking these ships broken software)
 

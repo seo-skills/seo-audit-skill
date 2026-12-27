@@ -45,9 +45,9 @@ export function isChangeKind(value: string): value is ChangeKind {
 export const ISSUE_CHANGES = [
   { change: 'appeared', label: 'Appeared' },
   { change: 'new-page', label: 'On a new page' },
-  { change: 'broken-page', label: 'On a page that broke' },
+  { change: 'broken-page', label: 'On an address that now redirects or answers an error' },
   { change: 'resolved', label: 'Resolved' },
-  { change: 'gone', label: 'Page is gone' },
+  { change: 'gone', label: 'Gone: the address now redirects or answers an error' },
   { change: 'was-error', label: 'On an error page or redirect before' },
   { change: 'not-seen', label: 'Page not crawled this time' },
   { change: 'not-measured-now', label: 'Not measured this time' },
@@ -166,7 +166,7 @@ export const ownIssues = <T extends { site?: true }>(issues: readonly T[]): T[] 
 export const issueMoved = (rule: RuleIssueChange): boolean =>
   rule.appeared + rule.onBrokenPages + rule.resolved + rule.notMeasuredNow + rule.newlyMeasured + rule.worse + rule.lighter > 0;
 
-/** Whether its count moved only because pages that have it are new, gone or not crawled this time */
+/** Whether its count moved only because pages that have it are new, gone, not crawled this time, or were an error or a redirect before */
 export const issueCarried = (rule: RuleIssueChange): boolean => !issueMoved(rule) && rule.before + rule.after > 2 * rule.stayed;
 
 export type FactName =
@@ -451,4 +451,32 @@ export interface SitemapChange {
 export interface SiteChanges {
   robots: RobotsChange;
   sitemap: SitemapChange;
+}
+
+/**
+ * What an address that stopped being a page does now, as "redirects to X" or
+ * "answers 404"; null when it did not stop, or that is not known.
+ */
+export function answerNow(page: PageComparison | PageChange): string | null {
+  if (!page.kinds.includes('gone')) return null;
+  const after = 'after' in page ? page.after : null;
+  const status = 'statusAfter' in page ? page.statusAfter : (after?.statusCode ?? null);
+  const fact = (name: FactName) => page.facts.find((row) => row.fact === name)?.after ?? null;
+  const answer = fact('answer');
+  if (after?.state === 'redirect-loop' || answer === 'redirect loop') return 'redirects in a loop';
+  const to = after?.redirectedTo ?? fact('redirect');
+  if (after?.state === 'off-host' || answer === 'redirects to another site') return `redirects to another site${to ? `, ${to}` : ''}`;
+  if (status === null) return null;
+  if (to || (status >= 300 && status < 400)) {
+    const end = Number(fact('finalStatus'));
+    return `redirects${to ? ` to ${to}` : ''}${end >= 400 ? `, which answers ${end}` : ''}`;
+  }
+  return status >= 500 ? `answers ${status}, a server error` : status >= 400 ? `answers ${status}` : null;
+}
+
+/** The label of a kind of issue change on one page: it says what the address does now */
+export function issueChangeLabel(change: IssueChange, page: PageComparison | PageChange): string {
+  const now = change === 'broken-page' || change === 'gone' ? answerNow(page) : null;
+  if (now) return change === 'gone' ? `Gone (the address now ${now})` : `On a changed address (it now ${now})`;
+  return ISSUE_CHANGES.find((known) => known.change === change)!.label;
 }

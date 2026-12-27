@@ -16,9 +16,9 @@ export function limitWords({ min, max, under }: PageLimit, unit: PageNumber['uni
 
 export function Measurements({ numbers, state }: { numbers: PageNumber[]; /** What became of the page; null when the audit kept no row for it */ state: string | null }) {
   const groups = PAGE_FIELD_GROUPS.map((group) => ({ group, rows: numbers.filter((one) => pageField(one.name)?.group === group) })).filter(({ rows }) => rows.length > 0);
-  if (numbers.length === 0) return <Sentence>{state === 'audited' ? 'No number is stored for this page.' : state === null ? 'This audit was stored by a version that kept no measurements. Audit the site again to get them.' : 'The page gave no answer to measure.'}</Sentence>;
+  if (numbers.length === 0) return <Sentence>{state === 'audited' ? 'No number is stored for this page.' : state === null ? 'This audit was stored by a version that kept no measurements. Audit the site again to get them.' : state === 'error' || state === 'rate-limited' ? 'The page gave no answer to measure.' : 'This address redirects, so it has no page to measure.'}</Sentence>;
   return (
-    <Block title="Measurements" note="Every number this audit measured on the page. A limit is the one the check uses unless seomator.toml sets another.">
+    <Block title="Measurements" note={state === 'redirect' ? 'This address only redirects: these numbers are of the address, and the page it ends at has its own.' : "Every number this audit measured on the page. A limit is the one the check uses unless seomator.toml sets another."}>
       <TableBox label="Measurements">
         <table className="tbl text-[13px] md:min-w-[560px]">
           {groups.map(({ group, rows }, at) => (

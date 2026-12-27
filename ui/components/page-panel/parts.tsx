@@ -97,3 +97,22 @@ export function PageAddress({ url, page, panel }: { url: string; /** The address
     </span>
   );
 }
+
+/** Why no check ran on an address that is no page of its own, or that they found nothing to report */
+export function nothingFound(state: string | null): string {
+  switch (state) {
+    case 'audited':
+    case null:
+      return 'No scored check failed or warned on this page.';
+    case 'redirect':
+      return 'This address only redirects. The redirect was checked and nothing is wrong with it; what the other checks found is on the page it ends at.';
+    case 'redirect-loop':
+      return 'This address redirects in a loop, so there is no page to check: only the loop was.';
+    case 'off-host':
+      return 'This address redirects to another site, and its pages are not checked.';
+    case 'rate-limited':
+      return 'The site rate-limited the request, so no check could run on it.';
+    default:
+      return 'The page gave no answer, so no check could run on it.';
+  }
+}

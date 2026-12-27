@@ -42,7 +42,7 @@ export function IssueChanges({ changes }: { changes: CrawlChanges }) {
                 <th scope="col">Issue</th>
                 <th scope="col" className="num">Pages</th>
                 <th scope="col" className="num" title="On a page of both audits, only now">Appeared</th>
-                <th scope="col" className="num" title="On a URL the earlier audit did not have, or a page that now answers with an error or redirects">On new or broken</th>
+                <th scope="col" className="num" title="On a URL the earlier audit did not have, or a page whose address now redirects or answers an error">New, redirects or errors</th>
                 <th scope="col" className="num" title="A page of both audits that had it and now passes">Resolved</th>
                 <th scope="col" className="num" title="Had it, and is no longer a page or was not crawled this time; or had it only as an error page or redirect, and is a page now. None of these is a fix">Gone or not crawled</th>
                 <th scope="col" className="num" title="The check took no reading in one of the audits">Not measured</th>

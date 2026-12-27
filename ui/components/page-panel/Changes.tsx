@@ -13,7 +13,7 @@ import { FactValue, count, metricValue, pagePlace } from '../compare/words.js';
 import { formatDate } from '../../lib/format.js';
 import { pageHref } from '../../lib/page-links.js';
 import type { PageRead } from '../../lib/usePageRead.js';
-import { ISSUE_CHANGES, ownIssues, type IssueChange, type PageComparison, type PageIssueRow } from '../../../src/storage/audits-db/crawl-diff-model.js';
+import { ISSUE_CHANGES, issueChangeLabel, ownIssues, type IssueChange, type PageComparison, type PageIssueRow } from '../../../src/storage/audits-db/crawl-diff-model.js';
 import type { PageHistoryRow } from '../../../electron/shared/ipc-types.js';
 import type { Panel } from './usePanel.js';
 import { Block, LINK, SectionLink, Sentence, TableBox, Tally, pending } from './parts.js';
@@ -210,8 +210,8 @@ export function PageComparisonView({ page }: { page: PageComparison }) {
           <p className="text-[13px] text-[var(--color-text-muted)]">{page.issues.length === 0 ? 'No issue on this page in either audit.' : 'No issue of this page alone in either audit.'}</p>
         ) : (
           <div className="space-y-6">
-            {ISSUE_CHANGES.map(({ change, label }) => (
-              <IssueGroup key={change} change={change} label={label} issues={own.filter((issue) => issue.change === change)} />
+            {ISSUE_CHANGES.map(({ change }) => (
+              <IssueGroup key={change} change={change} label={issueChangeLabel(change, page)} issues={own.filter((issue) => issue.change === change)} />
             ))}
           </div>
         )}
@@ -301,7 +301,7 @@ function IssueGroup({ change, label, issues }: { change: IssueChange; label: str
   }
   return (
     <div>
-      <h4 className="text-sm font-semibold" style={{ color }}>
+      <h4 className="text-sm font-semibold [overflow-wrap:anywhere]" style={{ color }}>
         {label} {number}
       </h4>
       {list}

@@ -238,3 +238,27 @@ describe('the issues of Changes', () => {
     expect(issueSums({ issues: list.filter((issue) => !issue.advisory) } as typeof page)).toBe('Issues found: 3 in the earlier audit, 2 in the later one.');
   });
 });
+
+it('a URL that redirects says so, in every section, and sends the reader to the page it ends at', () => {
+  const t = tempDatabase();
+  try {
+    const [was, now] = [saveLinkedAudit(t.db, SITE), saveLinkedAudit(t.db, SITE)];
+    [was, now].forEach((id, day) => t.db.getDb().prepare('UPDATE audits SET started_at = ? WHERE audit_id = ?').run(`2026-12-0${day + 1}T10:00:00.000Z`, id));
+    t.db.getDb().prepare(
+      `UPDATE audit_pages SET state = 'redirect', indexability = 'redirect', first_status = 301, status_code = 200, redirects = 1, redirect_target = @to, final_url = @to, title = NULL, outlinks = NULL
+       WHERE audit_id = (SELECT id FROM audits WHERE audit_id = @id) AND url = @url`
+    ).run({ to: `${SITE}new`, id: now, url: SITE });
+    const html = drawSection(t.db, now, SITE, 'overview');
+    const said = words(html);
+    expect(said).toContain('Only the redirect was checked here; the page it ends at has the rest.');
+    expect(html).toContain(encodeURIComponent(`${SITE}new`));
+    expect(said).toContain('Title none of its own: it redirects');
+    expect(said).not.toMatch(/gave no answer|Everything below is of the page it ends at|in the audit compared with/);
+    const changes = words(drawSection(t.db, now, SITE, 'changes', `against=${was}`));
+    expect(changes).toContain(`The address now redirects to ${SITE}new`);
+    expect(changes).not.toMatch(/broke|No longer a page/);
+    expect(words(drawSection(t.db, now, SITE, 'measurements'))).toContain('This address only redirects');
+  } finally {
+    t.cleanup();
+  }
+});

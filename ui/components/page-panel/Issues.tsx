@@ -7,7 +7,7 @@ import { pagesHref } from '../../lib/page-links.js';
 import { getCategoryById } from '../../../src/categories/index.js';
 import type { NotMeasuredReason } from '../../../src/types.js';
 import type { PageDetailDto } from '../../../electron/shared/ipc-types.js';
-import { Block, Sentence } from './parts.js';
+import { Block, Sentence, nothingFound } from './parts.js';
 
 type Issue = PageDetailDto['issues'][number];
 
@@ -70,7 +70,7 @@ export function Issues({ detail, check }: { detail: PageDetailDto; /** The check
       )}
       {fails.length + warns.length === 0 ? (
         <div className="mb-7">
-          <Sentence>{detail.page && detail.page.state !== 'audited' ? 'The page gave no answer, so no check could run on it.' : 'No scored check failed or warned on this page.'}</Sentence>
+          <Sentence>{nothingFound(detail.page?.state ?? null)}</Sentence>
         </div>
       ) : (
         <Block title="Issues on this page" note="Fails first, then warnings; in each, the check that weighs most in the score is on top.">

@@ -10,7 +10,7 @@
 import { Link, useSearchParams, type LinkProps } from 'react-router-dom';
 import { getReads } from '../../lib/api-client.js';
 import { useAsync } from '../../lib/hooks.js';
-import { CHANGE_KINDS, ISSUE_CHANGES, isChangeKind, ownIssues, type ChangeKind, type IssueChange, type PageChange, type PageChangeQuery } from '../../../src/storage/audits-db/crawl-diff-model.js';
+import { CHANGE_KINDS, isChangeKind, issueChangeLabel, ownIssues, type ChangeKind, type IssueChange, type PageChange, type PageChangeQuery } from '../../../src/storage/audits-db/crawl-diff-model.js';
 import type { CrawlChanges } from '../../../electron/shared/ipc-types.js';
 import { Paged } from '../Pager.js';
 import { SearchField } from '../SearchField.js';
@@ -235,7 +235,7 @@ export function PageRow({ page, link, current = false, rule }: { page: PageChang
             <li>
               <span className="text-[var(--color-text-muted)]">{rule.name}: </span>
               <span className="font-medium" style={issue && ISSUE_COLORS[issue.change] ? { color: ISSUE_COLORS[issue.change] } : undefined}>
-                {ISSUE_CHANGES.find(({ change }) => change === (issue?.change ?? 'stayed'))?.label}
+                {issueChangeLabel(issue?.change ?? 'stayed', page)}
               </span>
             </li>
           )}

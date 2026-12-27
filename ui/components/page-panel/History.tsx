@@ -59,7 +59,7 @@ export function History({ detail, panel }: { detail: PageDetailDto; panel: Panel
                       <td className="num figure">{count(page.warnCount - page.advisoryWarns)}</td>
                       <td className="num figure"><Muted>{count(page.advisoryFails + page.advisoryWarns)}</Muted></td>
                       <td className="min-w-[140px] [overflow-wrap:anywhere]">{page.title || <Muted>none</Muted>}</td>
-                      <td>{page.redirects > 0 && page.state === 'audited' ? 'Redirect' : named('indexability', page.indexability)}</td>
+                      <td>{page.redirects > 0 && (page.state === 'audited' || page.state === 'redirect') ? 'Redirect' : named('indexability', page.indexability)}</td>
                       <td className="num figure">{number(page.wordCount)}</td>
                       <td className="num figure">{number(page.responseMs, 'ms')}</td>
                       <td className="num figure">{number(page.lcpMs, 'ms')}</td>

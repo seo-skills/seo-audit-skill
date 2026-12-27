@@ -8,7 +8,7 @@ import type { PageRead } from '../../lib/usePageRead.js';
 import { Status } from '../Status.js';
 import { UrlWords } from '../UrlText.js';
 import { FactValue, count, metricValue } from '../compare/words.js';
-import { ISSUE_CHANGES, ownIssues, type PageComparison } from '../../../src/storage/audits-db/crawl-diff-model.js';
+import { ISSUE_CHANGES, issueChangeLabel, ownIssues, type PageComparison } from '../../../src/storage/audits-db/crawl-diff-model.js';
 import type { PageDetailDto, PageHistoryRow } from '../../../electron/shared/ipc-types.js';
 import type { AuditPair } from './Changes.js';
 import { changeCount, onlyOnce, tally } from './Changes.js';
@@ -16,7 +16,8 @@ import { linksFrom, listedLinks, type LinkTotals } from './Links.js';
 import { groupIssues } from './Issues.js';
 import type { Panel } from './usePanel.js';
 import { PageDuplicates } from '../site-views/PageDuplicates.js';
-import { Block, Muted, PlusAdvisory, SectionLink, Sentence, TableBox, named } from './parts.js';
+import { Block, Muted, PlusAdvisory, SectionLink, Sentence, TableBox, named, nothingFound } from './parts.js';
+import { Link } from 'react-router-dom';
 
 /** Fixes and changes named here; the sections have them all */
 const FEW = 5;
@@ -41,7 +42,9 @@ export function Overview({
   const { fails, warns, advisory } = groupIssues(issues);
   // The page list counts advisory results in the same two numbers, so the rest of them is said here
   const more = (status: 'fail' | 'warn') => advisory.filter((issue) => issue.status === status).length;
-  const before = pair && pair.other === pair.before ? history.find(({ auditId }) => auditId === pair.other)?.page ?? null : null;
+  const earlier = pair && pair.other === pair.before ? history.find(({ auditId }) => auditId === pair.other)?.page ?? null : null;
+  // Fewer findings on an address that started to redirect is no progress: they are not of the same thing
+  const before = earlier && page && (earlier.state === 'redirect') === (page.state === 'redirect') ? earlier : null;
   const first = [...fails, ...warns].slice(0, FEW);
   return (
     <>
@@ -59,7 +62,7 @@ export function Overview({
       {pair && <Changed panel={panel} comparison={comparison} pair={pair} history={history} source={detail.html.source} />}
       <Block title="Fix first on this page" aside={fails.length + warns.length > FEW && <SectionLink panel={panel} change={{ section: 'issues' }}>All {count(fails.length + warns.length)} issues</SectionLink>}>
         {first.length === 0 ? (
-          <Sentence>{page && page.state !== 'audited' ? 'The page gave no answer, so no check could run on it.' : 'No scored check failed or warned on this page.'}</Sentence>
+          <Sentence>{nothingFound(page?.state ?? null)}</Sentence>
         ) : (
           <TableBox label="Fix first on this page">
             <table className="tbl text-[13px]">
@@ -139,7 +142,7 @@ function Changed({ panel, comparison, pair, history, source }: { panel: Panel; c
   const total = changeCount(data);
   const bothStored = source && Boolean(history.find(({ auditId }) => auditId === pair.other)?.html);
   const issues = ISSUE_CHANGES.filter(({ change }) => change !== 'stayed')
-    .map(({ change, label }) => [label, ownIssues(data.issues).filter((issue) => issue.change === change)] as const)
+    .map(({ change }) => [issueChangeLabel(change, data), ownIssues(data.issues).filter((issue) => issue.change === change)] as const)
     .filter(([, list]) => list.length > 0);
   const moved = data.metrics.filter((metric) => metric.state === 'changed').length;
   return (
@@ -217,7 +220,7 @@ function Facts({ detail, panel, linksStored, linksIn }: { detail: PageDetailDto;
   const page = detail.page!;
   const redirected = page.redirects > 0;
   const read = page.state === 'audited';
-  const written = (value: string | null) => (value ? value : read ? <Muted>none</Muted> : <Muted>not read</Muted>);
+  const written = (value: string | null) => (value ? value : read ? <Muted>none</Muted> : <Muted>{page.state === 'redirect' ? 'none of its own: it redirects' : 'not read'}</Muted>);
   const links = (value: number | null, one: string, many: string) => (value === null ? null : `${count(value)} ${value === 1 ? one : many}`);
   const inlinks = linksIn && linksIn.links > 0 ? linksFrom(linksIn) : links(page.inlinks, 'page of the site links here', 'pages of the site link here');
   const outlinks = [
@@ -230,7 +233,7 @@ function Facts({ detail, panel, linksStored, linksIn }: { detail: PageDetailDto;
         <table className="tbl text-[13px]">
           <tbody>
             <Fact label="Status">
-              {page.state !== 'audited' && <>{named('state', page.state)}{page.error && `: ${page.error}`}. </>}
+              {page.state !== 'audited' && page.state !== 'redirect' && <>{named('state', page.state)}{page.error && `: ${page.error}`}. </>}
               {page.firstStatus ? <span className="figure" style={page.firstStatus >= 400 ? { color: 'var(--color-fail)' } : undefined}>{page.firstStatus}</span> : page.state === 'audited' && <Muted>no answer</Muted>}
             </Fact>
             {redirected && (
@@ -247,6 +250,9 @@ function Facts({ detail, panel, linksStored, linksIn }: { detail: PageDetailDto;
                   <Muted>
                     {[read && 'Everything below is of the page it ends at.', page.redirects > 1 && 'The addresses in between are not stored.'].filter(Boolean).join(' ')}
                   </Muted>
+                )}
+                {page.state === 'redirect' && (
+                  <> Only the redirect was checked here; the page it ends at has the rest.{page.finalUrl && <> <Link {...panel.to(page.finalUrl)} className="underline underline-offset-[3px]">Open that page</Link></>}</>
                 )}
               </Fact>
             )}
@@ -287,11 +293,11 @@ function Facts({ detail, panel, linksStored, linksIn }: { detail: PageDetailDto;
               {linksStored === false && Boolean(page.inlinks) && <Muted> Which ones is not stored.</Muted>}
             </Fact>
             <Fact label="Links from it">
-              {outlinks.length > 0 ? `${outlinks.join(', ')}.` : <Muted>not known</Muted>}
+              {outlinks.length > 0 ? `${outlinks.join(', ')}.` : <Muted>{page.state === 'redirect' ? 'none of its own: it redirects' : 'not known'}</Muted>}
               {linksStored && outlinks.length > 0 && <> <SectionLink panel={panel} change={{ section: 'links-out' }}>See them</SectionLink></>}
             </Fact>
             <Fact label="Language and kind">
-              {[page.lang, page.pageKind, page.contentType].filter(Boolean).join(' · ') || <Muted>not known</Muted>}
+              {[page.lang, page.pageKind, page.contentType].filter(Boolean).join(' · ') || <Muted>{page.state === 'redirect' ? 'none of its own: it redirects' : 'not known'}</Muted>}
             </Fact>
             <Fact label="Browser render">{page.render ? named('render_state', page.render) : <Muted>not stored</Muted>}</Fact>
             <Fact label="Stored HTML">

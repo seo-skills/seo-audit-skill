@@ -17,8 +17,8 @@ const BATCH = 500;
 type Cell = string | number | boolean | null;
 
 const ISSUE_COLUMNS = [
-  'Check', 'Rule id', 'Category', 'Advisory', 'Pages before', 'Pages after', 'Appeared', 'On new pages', 'On pages that broke', 'Resolved',
-  'On pages that are gone', 'On pages not crawled this time', 'Not measured this time', 'Not measured before', 'Now fails', 'Now only warns', 'Why not measured', 'On error pages or redirects before', 'About the site',
+  'Check', 'Rule id', 'Category', 'Advisory', 'Pages before', 'Pages after', 'Appeared', 'On new pages', 'On URLs that now redirect or answer an error', 'Resolved',
+  'Gone from URLs that now redirect or answer an error', 'On pages not crawled this time', 'Not measured this time', 'Not measured before', 'Now fails', 'Now only warns', 'Why not measured', 'On error pages or redirects before', 'About the site',
 ];
 
 const PAGE_COLUMNS = [

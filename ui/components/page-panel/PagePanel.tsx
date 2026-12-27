@@ -414,7 +414,7 @@ export function PanelHeader({
 }) {
   const page = detail?.page ?? null;
   const status = page?.firstStatus || page?.statusCode || null;
-  const redirected = page !== null && page.redirects > 0 && page.state === 'audited';
+  const redirected = page !== null && page.redirects > 0 && (page.state === 'audited' || page.state === 'redirect');
   const title = page?.title || readableUrl(url);
   const place = neighbours?.position != null ? `${count(neighbours.position + 1)} of ${count(neighbours.total)}` : null;
   const stepButton = (to: string | null | undefined, by: 1 | -1, label: string, children: ReactNode, className: string) => (

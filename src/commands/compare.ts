@@ -467,7 +467,7 @@ export async function runCompare(
       if (unseen.length > 0) {
         console.log(chalk.bold(`  Not seen this time, not fixed (${unseen.length})`));
         for (const change of unseen.slice(0, 10)) {
-          console.log(`    ${chalk.dim('·')} ${chalk.bold(change.ruleId)} ${chalk.dim(`was ${change.from}, on pages that are gone, not crawled or not measured now`)}`);
+          console.log(`    ${chalk.dim('·')} ${chalk.bold(change.ruleId)} ${chalk.dim(`was ${change.from}, on URLs that now redirect or answer an error, or were not crawled or not measured`)}`);
         }
         if (unseen.length > 10) {
           console.log(chalk.dim(`    …and ${unseen.length - 10} more`));

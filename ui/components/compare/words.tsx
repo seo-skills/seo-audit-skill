@@ -2,7 +2,7 @@
 
 import type { ReactNode } from 'react';
 import type { MetricUnit } from '../../../src/page-metrics.js';
-import type { ChangeKind, FactChange, Presence } from '../../../src/storage/audits-db/crawl-diff-model.js';
+import { answerNow, type FactChange, type PageChange, type PageComparison } from '../../../src/storage/audits-db/crawl-diff-model.js';
 
 export const count = (value: number): string => value.toLocaleString('en-US');
 
@@ -30,11 +30,14 @@ export function FactValue({ fact, side }: { fact: FactChange; side: 'before' | '
   );
 }
 
-/** What became of the page itself, when it is not simply in both crawls. Only a page that broke is a failure. */
-export function pagePlace(page: { presence: Presence; kinds: readonly ChangeKind[] }): { text: string; broke: boolean } | null {
+/** What became of the page itself, when it is not simply in both crawls. Only an address that answers an error is a failure; one that redirects is not. */
+export function pagePlace(page: PageComparison | PageChange): { text: string; broke: boolean } | null {
   if (page.presence === 'new') return { text: 'New URL', broke: false };
   if (page.presence === 'not-requested') return { text: 'Not crawled this time', broke: false };
-  if (page.kinds.includes('gone')) return { text: 'No longer a page', broke: true };
+  if (page.kinds.includes('gone')) {
+    const now = answerNow(page);
+    return { text: now ? `The address now ${now}` : 'No longer a page', broke: !now?.startsWith('redirects to') };
+  }
   if (page.kinds.includes('not-seen')) return { text: 'No answer this time', broke: false };
   return null;
 }

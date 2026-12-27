@@ -4,7 +4,7 @@
  */
 import chalk from 'chalk';
 import Table from 'cli-table3';
-import { CHANGE_KINDS, ISSUE_CHANGES, SITE_FINDING_FATES, issueCarried, issueMoved, ownIssues, type ChangeKind, type FactChange, type PageChange, type PageComparison, type SiteFindingSide } from '../storage/audits-db/crawl-diff-model.js';
+import { CHANGE_KINDS, ISSUE_CHANGES, SITE_FINDING_FATES, answerNow, issueCarried, issueChangeLabel, issueMoved, ownIssues, type ChangeKind, type FactChange, type PageChange, type PageComparison, type SiteFindingSide } from '../storage/audits-db/crawl-diff-model.js';
 import type { CrawlChanges, StoredComparison } from '../dashboard/contract.js';
 
 const LISTED_ISSUES = 15;
@@ -54,7 +54,7 @@ export function printIssues(changes: CrawlChanges): void {
   if (moved.length + carried === 0) return;
   console.log(chalk.bold(`  Issues, page by page (${moved.length})`));
   const table = new Table({
-    head: ['Rule', 'Pages', 'Appeared', 'New/broken page*', 'Resolved', 'Gone/not crawled*', 'Unmeasured'],
+    head: ['Rule', 'Pages', 'Appeared', 'New/redirects/errors*', 'Resolved', 'Gone/not crawled*', 'Unmeasured'],
     colAligns: ['left', 'right', 'right', 'right', 'right', 'right', 'right'],
     style: { head: ['dim'] },
   });
@@ -71,8 +71,8 @@ export function printIssues(changes: CrawlChanges): void {
   }
   if (moved.length > 0) console.log(table.toString());
   if (moved.length > LISTED_ISSUES) console.log(chalk.dim(`  …and ${moved.length - LISTED_ISSUES} more: --json lists them all`));
-  if (carried > 0) console.log(chalk.dim(`  ${moved.length > 0 ? '…and ' : ''}${plural(carried, 'rule')} moved only because pages with the issue are new, gone or not crawled this time`));
-  console.log(chalk.dim('  * New/broken: a new URL, or a page that now answers with an error or redirects. Gone/not crawled: not fixes, and neither is an issue read from an error page that works now.'));
+  if (carried > 0) console.log(chalk.dim(`  ${moved.length > 0 ? '…and ' : ''}${plural(carried, 'rule')} moved only because pages with the issue are new, gone, not crawled this time, or were an error or a redirect before`));
+  console.log(chalk.dim('  * New/redirects/errors: a new URL, or a page whose address now redirects or answers an error. Gone/not crawled: not fixes, and neither is an issue read from an error page that works now.'));
   console.log();
 }
 
@@ -118,6 +118,13 @@ function factValue(change: FactChange, side: 'before' | 'after', max?: number): 
 const labelOf = (kind: ChangeKind) => CHANGE_KINDS.find((k) => k.kind === kind)!.label;
 const words = (change: string) => (change === 'broken-page' ? 'on what it answers now' : ISSUE_CHANGES.find((c) => c.change === change)!.label.toLowerCase());
 
+/** A redirect is not a failure, so only an error is red */
+function gonePlace(page: PageChange | PageComparison): string {
+  const now = answerNow(page);
+  const text = now ? `now ${now}` : 'no longer a page';
+  return now?.startsWith('redirects') ? chalk.yellow(text) : chalk.red(text);
+}
+
 function printChangedPage(page: PageChange, rule?: string): void {
   const place =
     page.presence === 'new'
@@ -125,7 +132,7 @@ function printChangedPage(page: PageChange, rule?: string): void {
       : page.presence === 'not-requested'
         ? ` ${chalk.dim('not crawled this time')}`
         : page.kinds.includes('gone')
-          ? ` ${chalk.red('no longer a page')}`
+          ? ` ${gonePlace(page)}`
           : page.kinds.includes('not-seen')
             ? ` ${chalk.dim('no answer this time')}`
             : '';
@@ -173,7 +180,7 @@ export function printPage(page: PageComparison, comparison: Pick<StoredCompariso
   console.log(chalk.dim(`  ${comparison.previous.auditId} → ${comparison.current.auditId}`));
   if (page.presence !== 'both') {
     console.log(page.presence === 'new' ? '  New: the earlier audit did not request it' : '  Not crawled this time, which does not say that it is gone');
-  } else if (page.kinds.includes('gone')) console.log(chalk.red('  No longer a page of its own'));
+  } else if (page.kinds.includes('gone')) console.log(`  ${gonePlace(page)}`);
   console.log();
 
   const changed = page.facts.filter((fact) => fact.state === 'changed');
@@ -207,11 +214,11 @@ export function printPage(page: PageComparison, comparison: Pick<StoredCompariso
 
   const own = ownIssues(page.issues);
   if (own.length === 0) console.log(chalk.dim('  No issue on this page in either audit.'));
-  for (const { change, label } of ISSUE_CHANGES) {
+  for (const { change } of ISSUE_CHANGES) {
     const issues = own.filter((issue) => issue.change === change);
     if (issues.length === 0) continue;
     const paint = change === 'resolved' ? chalk.green : ['appeared', 'new-page', 'broken-page', 'worse'].includes(change) ? chalk.red : (text: string) => text;
-    console.log(paint(chalk.bold(`  ${label} (${issues.length})`)));
+    console.log(paint(chalk.bold(`  ${issueChangeLabel(change, page)} (${issues.length})`)));
     if (change === 'stayed') {
       console.log(chalk.dim(`    ${issues.map((issue) => issue.ruleId).join(', ')}`));
       continue;

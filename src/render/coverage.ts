@@ -76,13 +76,25 @@ export function unusedFromCssRanges(text: string, ranges: Array<{ start: number;
  */
 export function jsUsage(url: string, source: string, functions: Array<{ ranges: V8Range[] }>, pageUrl: string): ResourceCoverage[] {
   if (!url || url === pageUrl) return [];
-  return [{ url, totalBytes: source.length, unusedBytes: unusedFromBlockCoverage(functions), ...minifiable(source, 'js') }];
+  return [{ url, totalBytes: source.length, unusedBytes: unusedFromBlockCoverage(functions), ...minifiable(source, 'js'), ...sourceMapOf(source) }];
 }
 
 /** One stylesheet's usage; `ranges` are the parts a rule on the page matched */
 export function cssUsage(url: string, text: string, ranges: Array<{ start: number; end: number }>, pageUrl: string): ResourceCoverage[] {
   if (!url || url === pageUrl) return [];
   return [{ url, totalBytes: text.length, unusedBytes: unusedFromCssRanges(text, ranges), ...minifiable(text, 'css') }];
+}
+
+/** How far from its end a script's source map comment is looked for: the comment is on the last line, before at most a wrapper's few */
+const TAIL = 4000;
+
+/** The map a script's `//# sourceMappingURL=` comment names */
+function sourceMapOf(source: string): { sourceMap?: string } {
+  // An inline map can be megabytes long: its start is the comment
+  const inline = source.lastIndexOf('\n//# sourceMappingURL=data:');
+  if (inline !== -1 && !source.slice(inline + 1).trimEnd().includes('\n')) return { sourceMap: 'data:' };
+  const named = [...source.slice(-TAIL).matchAll(/(?:^|[\n;}])[ \t]*\/\/[#@][ \t]*sourceMappingURL=([^\s'"]+)[ \t]*$/gm)].at(-1)?.[1];
+  return named ? { sourceMap: named } : {};
 }
 
 /** The minification estimate for one file, left out when the file is too large to read */

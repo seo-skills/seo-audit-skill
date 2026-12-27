@@ -35,11 +35,12 @@ function analyzeFontLoading($: AuditContext['$']): FontAnalysis {
     }
   });
 
-  // Check Google Fonts links for display=swap
-  $('link[rel="stylesheet"], link[rel="preconnect"]').each((_, el) => {
+  // Check Google Fonts stylesheets for a display value. A preconnect to the
+  // same hosts loads no font and has no display to set
+  $('link[rel="stylesheet"]').each((_, el) => {
     const href = $(el).attr('href') || '';
     if (href.includes('fonts.googleapis.com') || href.includes('fonts.gstatic.com')) {
-      const hasDisplaySwap = href.includes('display=swap');
+      const hasDisplaySwap = /[?&]display=(?:swap|optional|fallback|block)\b/.test(href);
       googleFontsLinks.push({ href, hasDisplaySwap });
     }
   });
@@ -173,7 +174,7 @@ export const fontLoadingRule = defineRule({
     const optimizations: string[] = [];
     if (analysis.preloadedFonts.length > 0) optimizations.push(`${analysis.preloadedFonts.length} preloaded`);
     if (analysis.fontFacesWithDisplay > 0) optimizations.push(`font-display set`);
-    if (analysis.googleFontsLinks.every((f) => f.hasDisplaySwap)) optimizations.push('display=swap');
+    if (analysis.googleFontsLinks.length > 0) optimizations.push('display set on Google Fonts');
 
     return pass(
       'perf-font-loading',

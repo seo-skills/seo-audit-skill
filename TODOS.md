@@ -248,10 +248,6 @@ in their text.
   carry HTTP/3, which a CONNECT proxy cannot.
   WebTransport is not carried either. A setting in `seomator.toml` and in the
   run forms would be easier to find than the variable.
-- **P2: A local target's addresses are allowed on any port.** A page on
-  `localhost:3000` can make the audit request another local service. Pinning by
-  port alone would break the http-to-https redirects pinning exists for, so allow
-  the ports the entry redirect chain used.
 - **P2: The link cache is read before the network policy is checked.** A strict
   MCP run can learn a private URL's earlier status that way. Check the policy
   first.

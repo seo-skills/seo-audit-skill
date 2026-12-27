@@ -26,6 +26,16 @@ export interface NetPolicy {
    * Hostnames reachable on private addresses, each only at the addresses it
    * resolved to when the run started. Auto mode pins a local or intranet
    * target this way, so a later DNS answer cannot move it elsewhere.
+   *
+   * A pin holds on every port, not only the ports the entry redirects used.
+   * A dev site calls an API, loads images and opens its reload socket on
+   * other ports of the same machine. Tried with the pin held to the entry
+   * port (2026-12-27, a page on one port with a link, an image and a `fetch`
+   * to another): `images-broken` and `links-external-valid` could not be
+   * measured, the image left `perf-asset-cache-policy`, and under the render
+   * guard the page's API call was not made, so the render saw "could not
+   * load" where the list was. The address is the user's own machine, which
+   * they asked to have audited.
    */
   pinnedHosts?: ReadonlyMap<string, readonly string[]>;
   /**

@@ -211,6 +211,19 @@ describe('policyForTarget', () => {
     expect(pub.pinnedHosts).toBeUndefined();
   });
 
+  it('a local target reaches itself on its other ports: a dev site and the API beside it', async () => {
+    const api = http.createServer((_req, res) => res.end('{"items":[]}'));
+    await new Promise<void>((resolve) => api.listen(0, '127.0.0.1', resolve));
+    try {
+      const { port } = api.address() as AddressInfo;
+      // The site is on another port; its page links to, and loads from, this one
+      const policy = await policyForTarget('http://127.0.0.1:3000/', 'auto');
+      expect(await runWithNetPolicy(policy, async () => (await netFetch(`http://127.0.0.1:${port}/items`)).text())).toBe('{"items":[]}');
+    } finally {
+      api.close();
+    }
+  });
+
   it('auto fails closed when the target cannot be resolved', async () => {
     expect((await policyForTarget('http://no-such-host.invalid/', 'auto')).blockPrivate).toBe(true);
   });

@@ -77,6 +77,8 @@ const at = (url: string, more = '') => `/audits/${id}/pages?page=${encodeURIComp
 const tab = (label: string) => [...document.querySelectorAll<HTMLElement>('.panel-tab')].find((one) => one.firstElementChild!.textContent === label);
 const countOf = (label: string) => tab(label)?.querySelector('.figure')?.textContent ?? null;
 const said = () => text('.panel-content')!;
+/** The links of a page and their number in the menu, which is a read of its own and can come after the list */
+const linksListed = (label: 'Links in' | 'Links out') => until(() => $('.tbl-links') && countOf(label));
 const enter = (field: HTMLInputElement, value: string) => {
   field.value = value;
   return field.form!.requestSubmit();
@@ -85,7 +87,7 @@ const enter = (field: HTMLInputElement, value: string) => {
 describe('links that are not links', () => {
   it('are in the number of the menu, of the list and of the sentence alike: links in', async () => {
     await open(at(TARGET, '&section=links-in'));
-    await until(() => $('.tbl-links'));
+    await linksListed('Links in');
     const { counts, total } = listAuditLinks(db, id, TARGET, { direction: 'in' })!;
     expect(total).toBe(counts!.links + 2);
     expect(countOf('Links in')).toBe(String(total));
@@ -95,7 +97,7 @@ describe('links that are not links', () => {
 
   it('are in the number of the menu, of the list and of the sentence alike: links out', async () => {
     await open(at(VARIANT, '&section=links-out'));
-    await until(() => $('.tbl-links'));
+    await linksListed('Links out');
     expect(countOf('Links out')).toBe('2');
     expect(document.querySelectorAll('.tbl-links tbody tr')).toHaveLength(2);
     expect(control('All 2')).toBeTruthy();
@@ -104,7 +106,7 @@ describe('links that are not links', () => {
 
   it('are said where a page has no other', async () => {
     await open(at(MOVED, '&section=links-out'));
-    await until(() => $('.tbl-links'));
+    await linksListed('Links out');
     expect(countOf('Links out')).toBe('1');
     expect(document.querySelectorAll('.tbl-links tbody tr')).toHaveLength(1);
     expect(said()).toContain('This page has no link to another page. Its own URL redirects.');
@@ -451,9 +453,10 @@ describe('the other views', () => {
     await open(`/audits/${id}/folders`);
     const row = await until(() => [...document.querySelectorAll('#folder-table tbody tr')].find((one) => one.textContent!.startsWith('shop.test')));
     expect([...row.querySelectorAll('td.num')].slice(-2).map((one) => one.textContent)).toEqual(['84', '167']);
-    expect(text('#screen')).toContain('Advisory checks, which are never scored, are counted too: 0 of the fails and 167 of the warnings are theirs.');
+    // The checks are a read of their own, which can come after the folders
+    await until(() => text('#screen')!.includes('Advisory checks, which are never scored, are counted too: 0 of the fails and 167 of the warnings are theirs.'));
     await open(`/audits/${id}/folders?category=core`);
-    await until(() => $('#folder-table'));
+    await until(() => $('#folder-table') && text('#screen')!.includes('Every check of Core is counted.'));
     expect(text('#screen')).not.toContain('Advisory checks');
   });
 

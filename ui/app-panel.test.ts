@@ -189,7 +189,9 @@ describe('the header', () => {
     await until(() => text('.panel-actions .figure') === 'Page 3 of 12');
     // The section stays, so one thing can be read page after page
     expect([here().get('page'), here().get('section')]).toEqual([HUB, 'images']);
+    // Until the place of the page is known, its buttons lead nowhere
     await click(step('Previous page'));
+    await until(() => text('.panel-actions .figure') === 'Page 2 of 12');
     await click(step('Previous page'));
     await until(() => text('.panel-actions .figure') === 'Page 1 of 12');
     expect(state()).toEqual([S, 'Page 1 of 12', ['true', 'There is no previous page in this list'], [null, A]]);
@@ -651,7 +653,8 @@ describe('the lists of links', () => {
       ['in', 7, 9, 'The list has all 9: 5 links, 1 canonical, 1 redirect and 2 links to itself.', '7'],
       ['out', 8, 10, 'The list has all 10: 7 links, 1 canonical and 2 links to itself.', '8'],
     ] as const) {
-      await show(HUB, `links-${direction}`, ready);
+      // With the number in the menu, which is a read of its own
+      await show(HUB, `links-${direction}`, () => ready() && tabs()['Links in'] !== null);
       const box = () => [...content().querySelectorAll('label')].find((one) => one.querySelector('[type=checkbox]'))!;
       expect([clean(box()), box().querySelector('input')!.checked, listed().length]).toEqual(['With 2 to itself', false, before]);
       await click(box().querySelector('input')!);

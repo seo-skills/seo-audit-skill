@@ -141,7 +141,8 @@ const DUPLICATES = store(db, {
 });
 
 
-const read = (what: string) => until(() => $('#screen h1') && !screen().includes(`Reading the ${what}`));
+/** Waits for both reads of a view: its list, and the audit with its checks, which the line under the heading or the error page has */
+const read = (what: string) => until(() => (text('#screen h1 + *') || $('[role=alert] h1')) && !screen().includes(`Reading the ${what}`));
 const label = (name: string) => $<HTMLElement>(`[aria-label="${name}"]`)!;
 const pick = async (check: string) => {
   await click([...document.querySelectorAll<HTMLElement>('#screen [aria-haspopup=menu]')].find((one) => one.getAttribute('aria-label')!.startsWith('Check: '))!);

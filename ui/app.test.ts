@@ -163,8 +163,8 @@ describe('the page panel', () => {
     await click(last);
     const beyond = await until(() => (control('Next page')?.getAttribute('aria-disabled') === 'true' ? undefined : control('Next page')));
     await click(beyond);
-    await until(() => text('.panel-actions')?.includes('101 of 105'));
-    expect(row(last.dataset.page!)).toBeNull();
+    // The panel can know its place before the list behind it has its next slice
+    await until(() => text('.panel-actions')?.includes('101 of 105') && row(`${SITE}p099`) && !row(last.dataset.page!));
   });
 });
 
@@ -568,8 +568,8 @@ describe('what cannot be shown', () => {
     for (const path of ['', '/pages', '/folders', '/duplicates', '/history']) {
       for (const id of ['2020-01-01-aaaaaa', 'nonsense']) {
         await open(`/audits/${id}${path}`);
-        await until(() => $('[role=alert]'));
-        expect(text('[role=alert] h1')).toBe('Not found');
+        // A list that could not be read has an alert too, before it is known that there is no audit
+        expect(await until(() => text('[role=alert] h1'))).toBe('Not found');
         expect(control('Retry')).toBeUndefined();
         expect(control('Back to history')).toBeTruthy();
       }

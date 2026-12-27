@@ -61,7 +61,7 @@ function guardedLookupFor(pinnedAddresses: ReadonlySet<string>) {
 }
 
 /** A resolver that answers with the addresses a host was pinned to, never DNS */
-function pinnedLookup(addresses: readonly string[]) {
+export function pinnedLookup(addresses: readonly string[]) {
   const list: LookupAddress[] = addresses.map((address) => ({ address, family: isIP(address) }));
   return (_hostname: string, options: object, callback: LookupCallback): void => {
     process.nextTick(() => {

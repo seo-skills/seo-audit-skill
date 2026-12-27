@@ -183,8 +183,10 @@ export class NetworkLedger {
    *
    * @param keptRows - How many subresource rows the asset collector kept
    * @param droppedRows - How many it left out past its cap
+   * @param refused - True for a URL the run's network policy did not let the
+   *   browser request: not sent, so not one of the page's failed requests
    */
-  result(keptRows: number, droppedRows = 0): { ledger: ResourceLedger; byUrl: Map<string, UrlFacts> } {
+  result(keptRows: number, droppedRows = 0, refused?: (url: string) => boolean): { ledger: ResourceLedger; byUrl: Map<string, UrlFacts> } {
     const totals: ResourceTypeTotals = { requests: 0, transferBytes: 0, decodedBytes: 0 };
     const byType: Record<string, ResourceTypeTotals> = {};
     const byUrl = new Map<string, UrlFacts>();
@@ -223,7 +225,7 @@ export class NetworkLedger {
       // As the diagnostics count them: a frame's document reports its own
       // status, and a favicon request is not reported at all
       const failed = entry.failed || (entry.status !== undefined && entry.status >= 400 && entry.type !== 'document');
-      if (failed && !entry.favicon) failedRequests++;
+      if (failed && !entry.favicon && !(entry.failed && refused?.(entry.url))) failedRequests++;
       // One URL requested twice (a preload, then its use from the preload
       // cache) splits its bytes between the requests: keep the larger counts
       byUrl.set(entry.url, mergeFacts(byUrl.get(entry.url), facts));

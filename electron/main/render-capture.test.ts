@@ -32,6 +32,27 @@ const answer = (requestId: string, path: string, type: string, status: number, h
   ({ requestId, type, response: { url: SITE + path, status, headers, protocol: 'h2' } });
 
 describe('captureRender', () => {
+  it('under the render guard keeps a request the network policy refused apart from the failed ones', async () => {
+    const { devtools, emit } = standIn();
+    const refusalOf = (url: string) => (url.startsWith('http://10.0.0.5/') ? ({ kind: 'private-address', host: '10.0.0.5', address: '10.0.0.5' } as const) : undefined);
+    const capture = (await captureRender(devtools, undefined, refusalOf))!;
+    emit('Network.requestWillBeSent', request('1', '/', 'Document'));
+    emit('Network.responseReceived', answer('1', '/', 'Document', 200));
+    emit('Network.requestWillBeSent', { requestId: '2', type: 'Script', request: { url: 'http://10.0.0.5/admin.js', method: 'GET' } });
+    emit('Network.loadingFailed', { requestId: '2', errorText: 'net::ERR_EMPTY_RESPONSE' });
+    emit('Log.entryAdded', { entry: { source: 'network', level: 'error', text: 'Failed to load resource: net::ERR_EMPTY_RESPONSE', url: 'http://10.0.0.5/admin.js' } });
+    emit('Network.requestWillBeSent', request('3', '/gone.js', 'Script'));
+    emit('Network.loadingFailed', { requestId: '3', errorText: 'net::ERR_CONNECTION_RESET' });
+
+    const { resourceLedger, diagnostics } = await capture.result(`${SITE}/`);
+    expect(diagnostics).toMatchObject({
+      consoleMessages: [],
+      failedRequests: [{ url: `${SITE}/gone.js`, failure: 'net::ERR_CONNECTION_RESET' }],
+      blockedRequests: [{ url: 'http://10.0.0.5/admin.js', resourceType: 'script', failure: expect.stringMatching(/^Not requested: 10\.0\.0\.5 is at a private/) }],
+    });
+    expect(resourceLedger).toMatchObject({ failedRequests: 1, totals: { requests: 3 } });
+  });
+
   it('records a row per file with its headers, sizes and protocol, and leaves the page itself out', async () => {
     const { devtools, emit } = standIn();
     const capture = (await captureRender(devtools))!;

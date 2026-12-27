@@ -13,9 +13,10 @@
  *   to that log, never to the agent.
  * - Destinations that resolve to private, loopback or link-local addresses
  *   are refused for every request unless the server was started with
- *   `--allow-private` (or the host is in `--allow-host`). Browser renders need
- *   `--allow-private` for now: a host check before navigation cannot bind
- *   Chromium's connection to the checked address.
+ *   `--allow-private` (or the host is in `--allow-host`). A browser render is
+ *   under the same policy: its browser connects through the run's guard
+ *   (`net/render-guard.ts`), which opens each connection to the address it
+ *   checked.
  * - Nothing but protocol frames is written to stdout.
  * - Text taken from audited pages (titles, messages, URLs) is data, never
  *   instructions; every tool description says so.
@@ -389,14 +390,6 @@ export function createMcpServer(options: McpServerOptions): McpServer {
         // Before the crawl estimate, which requests robots.txt and the start URL
         refuseCredentialedUrl(parsed.href);
 
-        if (render && !options.allowPrivate) {
-          return failure({
-            code: 'render-unavailable',
-            message: 'Browser renders are not available over MCP unless the server allows private destinations.',
-            hint: 'Audit without render, or re-register the server with `seomator mcp --allow-private`.',
-          });
-        }
-
         const badHost = [...(hosts ?? []), ...(excludeHosts ?? [])].find((host) => hostPatternProblem(host) !== null);
         if (badHost !== undefined) {
           return failure({ code: 'usage', message: `"${badHost}" ${hostPatternProblem(badHost)}` });
@@ -658,11 +651,9 @@ export function createMcpServer(options: McpServerOptions): McpServer {
     async ({ id, ruleId, url, status, limit, cursor }) =>
       guarded(() => {
         // A finding that needs a render says how to get one here. Its stored
-        // message says "add --render", which an agent cannot do over MCP when
-        // the server refuses renders; the message itself stays as stored.
-        const renderHint = options.allowPrivate
-          ? 'Run the audit again with render: true to take this reading.'
-          : 'This server refuses browser renders. A person must re-register it with `seomator mcp --allow-private`, then run the audit with render: true.';
+        // message says "add --render", a CLI flag; the message itself stays
+        // as stored.
+        const renderHint = 'Run the audit again with render: true to take this reading.';
         const detail = getAuditDetail(getAuditsDatabase(), id);
         if (!detail) {
           return failure({ code: 'audit-not-found', message: `No stored audit with id ${id}.`, hint: 'Call list_audits for the ids.' });

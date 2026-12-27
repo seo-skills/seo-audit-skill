@@ -25,6 +25,11 @@ import { lcpRule } from '../rules/perf/lcp.js';
 import { clsUnsizedImageRule } from '../rules/perf/cls-unsized-image.js';
 import { lcpSubpartsRule } from '../rules/perf/lcp-subparts.js';
 import { summarizeResources } from '../site/resources.js';
+import { closeBrowser, initBrowser } from '../crawler/playwright-fetcher.js';
+
+// Chrome, or Playwright's own Chromium: whichever a render would use here
+const hasBrowser = await initBrowser().then(() => true, () => false);
+await closeBrowser();
 
 const PAGE = `<!doctype html><html lang="en"><head><title>MCP fixture page title</title>
 <meta name="viewport" content="width=device-width"></head>
@@ -133,12 +138,34 @@ describe('seomator-audit MCP server', () => {
     expect(String(json!['hint'])).toContain('--allow-private');
   });
 
-  it('refuses a browser render without --allow-private', async () => {
-    const client = await connect();
-    const { isError, json } = await call(client, 'audit_url', { url: `http://${host}/`, render: true });
-    expect(isError).toBe(true);
-    expect(json).toMatchObject({ code: 'render-unavailable' });
-  });
+  it.skipIf(!hasBrowser)('renders in a browser without --allow-private, under the same policy', async () => {
+    // A service on this machine the server was not allowed: the page asks for it
+    let reached = 0;
+    const secret = http.createServer((_req, res) => res.end('{}')).on('connection', () => reached++);
+    await new Promise<void>((resolve) => secret.listen(0, '127.0.0.1', resolve));
+    const page = http.createServer((_req, res) => {
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+      res.end(PAGE.replace('</body>', `<script src="http://127.0.0.1:${(secret.address() as AddressInfo).port}/secret.js"></script></body>`));
+    });
+    await new Promise<void>((resolve) => page.listen(0, '127.0.0.1', resolve));
+    try {
+      const allowed = `127.0.0.1:${(page.address() as AddressInfo).port}`;
+      const client = await connect({ allowHosts: [allowed] });
+      const started = await call(client, 'audit_url', { url: `http://${allowed}/`, render: true, waitS: 25 });
+      expect(started.json).toMatchObject({ state: 'completed' });
+      const { auditId } = started.json!['summary'] as { auditId: string };
+      const measured = await call(client, 'get_findings', { id: auditId, status: 'not-measured' });
+      const unmeasured = (measured.json!['findings'] as Array<{ ruleId: string; reason?: string }>).filter((f) => f.reason === 'needs-render' || f.reason === 'not-requested');
+      expect(unmeasured).toEqual([]);
+      // The page's script on the other port was not requested, and is not a broken file
+      expect(reached).toBe(0);
+      const failed = await call(client, 'get_findings', { id: auditId, ruleId: 'js-failed-requests' });
+      expect(failed.json).toMatchObject({ total: 0 });
+    } finally {
+      page.close();
+      secret.close();
+    }
+  }, 60_000);
 
   it('audits with waitS, then answers status, findings and the stored report', async () => {
     const client = await connect();
@@ -456,20 +483,16 @@ describe('seomator-audit MCP server', () => {
       expect(found.find((f) => f.ruleId === 'core-nosnippet')?.advisory).toBe(false);
     });
 
-    it('tells an agent a person must allow private destinations, keeping the stored message', async () => {
-      const http2 = (await rows()).find((f) => f.ruleId === 'perf-http2')!;
-      expect(http2.reason).toBe('not-requested');
-      expect(http2.message).toBe('This run did not render; add --render');
-      expect(http2.hint).toContain('`seomator mcp --allow-private`');
-      // Any MCP client can host the server, so the hint names no client's command
-      expect(http2.hint).not.toMatch(/claude mcp add|npx/);
+    it('tells an agent to run again with render: true, keeping the stored message', async () => {
+      for (const allowPrivate of [false, true]) {
+        const http2 = (await rows({ allowPrivate })).find((f) => f.ruleId === 'perf-http2')!;
+        expect(http2.reason).toBe('not-requested');
+        expect(http2.message).toBe('This run did not render; add --render');
+        expect(http2.hint).toContain('render: true');
+        // A render needs no other server: nothing here sends a person to re-register it
+        expect(http2.hint).not.toMatch(/--allow-private|claude mcp add|npx/);
+      }
       expect((await rows()).find((f) => f.ruleId === 'core-nosnippet')?.hint).toBeUndefined();
-    });
-
-    it('says render: true when the server already allows renders', async () => {
-      const http2 = (await rows({ allowPrivate: true })).find((f) => f.ruleId === 'perf-http2')!;
-      expect(http2.hint).toContain('render: true');
-      expect(http2.hint).not.toContain('--allow-private');
     });
   });
 

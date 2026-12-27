@@ -22,7 +22,7 @@ import {
   type ResponseReceived,
 } from '@core/crawler/network-ledger.js';
 import type { PlaywrightFetchResult } from '@core/crawler/playwright-fetcher.js';
-import { DiagnosticsLog, MAX_ASSETS, assetRow } from '@core/render/capture.js';
+import { DiagnosticsLog, MAX_ASSETS, assetRow, type RefusalOf } from '@core/render/capture.js';
 import { cssUsage, jsUsage, type CodeCoverage } from '@core/render/coverage.js';
 import type { AssetInfo } from '@core/types.js';
 
@@ -108,14 +108,17 @@ export interface RenderCapture {
  *
  * Returns null when it could not start; the render then carries none of this,
  * and the rules that read it say so.
+ *
+ * @param refusalOf - Why the render's guard opened no connection for a URL
+ *   (`net/render-guard.ts`); left out when the window connects by itself
  */
-export async function captureRender(devtools: CaptureDebugger, limitMs = START_LIMIT_MS): Promise<RenderCapture | null> {
+export async function captureRender(devtools: CaptureDebugger, limitMs = START_LIMIT_MS, refusalOf?: RefusalOf): Promise<RenderCapture | null> {
   const send = <T = unknown>(method: string, params?: object, sessionId?: string): Promise<T> =>
     devtools.sendCommand(method, params, sessionId) as Promise<T>;
   const attempt = <T = unknown>(method: string, params?: object, sessionId?: string): Promise<T | undefined> =>
     send<T>(method, params, sessionId).catch(() => undefined);
 
-  const log = new DiagnosticsLog();
+  const log = new DiagnosticsLog(refusalOf);
   const ledger = new NetworkLedger();
   const assets: AssetInfo[] = [];
   let droppedRows = 0;
@@ -287,7 +290,7 @@ export async function captureRender(devtools: CaptureDebugger, limitMs = START_L
       const coverage = covering ? await readCoverage(send, scripts, styles, pageUrl).catch(() => undefined) : undefined;
       // Responses still arrive until the window closes: read all of it at one moment
       const rows = assets.slice();
-      const { ledger: resourceLedger, byUrl } = ledger.result(rows.length, droppedRows);
+      const { ledger: resourceLedger, byUrl } = ledger.result(rows.length, droppedRows, (one) => refusalOf?.(one)?.kind === 'private-address');
       annotateAssets(rows, byUrl);
       return { diagnostics: structuredClone(log.diagnostics), assets: rows, resourceLedger, ...(coverage && { coverage }) };
     },

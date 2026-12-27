@@ -141,6 +141,16 @@ describe('NetworkLedger', () => {
     expect(ledger.result(1).ledger.failedRequests).toBe(1);
   });
 
+  it('leaves out of the failed requests one the network policy did not let the browser make', () => {
+    const ledger = new NetworkLedger();
+    load(ledger, '1', 'https://e.com/', 'Document', { encoded: 100 });
+    load(ledger, '2', 'http://10.0.0.5/admin.js', 'Script', { fail: true });
+    load(ledger, '3', 'https://e.com/gone.js', 'Script', { fail: true });
+    const refused = (url: string) => url.startsWith('http://10.0.0.5/');
+    expect(ledger.result(0).ledger.failedRequests).toBe(2);
+    expect(ledger.result(0, 0, refused).ledger).toMatchObject({ failedRequests: 1, totals: { requests: 3 } });
+  });
+
   it('keeps the larger counts when one URL is requested twice (a preload, then its use)', () => {
     const ledger = new NetworkLedger();
     load(ledger, '1', 'https://example.com/app.js', 'Other', { encoded: 64_000, chunks: [] });

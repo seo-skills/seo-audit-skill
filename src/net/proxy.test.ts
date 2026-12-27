@@ -178,32 +178,63 @@ describe('an audit with a proxy set', () => {
   });
 });
 
-describe('a SOCKS proxy', () => {
-  it('carries requests, and the certificate reading says it does not', async () => {
-    const { port } = await site();
-    const names: string[] = [];
-    // SOCKS5, no authentication: greeting, then CONNECT to a name
-    const socks = await listen(
-      net.createServer((client) => {
-        client.once('data', () => {
-          client.write(Buffer.from([5, 0]));
-          client.once('data', (request) => {
-            const length = request[4]!;
-            names.push(`${request.subarray(5, 5 + length)}:${request.readUInt16BE(5 + length)}`);
-            const onward = net.connect(request.readUInt16BE(5 + length), '127.0.0.1', () => {
-              client.write(Buffer.from([5, 0, 0, 1, 0, 0, 0, 0, 0, 0]));
-              onward.pipe(client).pipe(onward);
-            });
-            onward.on('error', () => client.destroy());
-          });
+/** A SOCKS5 proxy that takes every name to this machine; with `login`, only for that user name and password */
+async function socksProxy(login?: [string, string]) {
+  const names: string[] = [];
+  const port = await listen(
+    net.createServer((client) => {
+      const connect = (request: Buffer) => {
+        const length = request[4]!;
+        names.push(`${request.subarray(5, 5 + length)}:${request.readUInt16BE(5 + length)}`);
+        const onward = net.connect(request.readUInt16BE(5 + length), '127.0.0.1', () => {
+          client.write(Buffer.from([5, 0, 0, 1, 0, 0, 0, 0, 0, 0]));
+          onward.pipe(client).pipe(onward);
         });
-      })
-    );
-    vi.stubEnv('HTTPS_PROXY', `socks5://127.0.0.1:${socks}`);
-    vi.stubEnv('HTTP_PROXY', `socks5://127.0.0.1:${socks}`);
+        onward.on('error', () => client.destroy());
+      };
+      client.once('data', (greeting) => {
+        if (!login) {
+          client.write(Buffer.from([5, 0]));
+          return client.once('data', connect);
+        }
+        // No method this proxy takes, unless the client offers user name and password (2)
+        if (!greeting.subarray(2).includes(2)) return void client.end(Buffer.from([5, 0xff]));
+        client.write(Buffer.from([5, 2]));
+        client.once('data', (credentials) => {
+          const user = credentials.subarray(2, 2 + credentials[1]!);
+          const password = credentials.subarray(3 + user.length);
+          const right = `${user}` === login[0] && `${password}` === login[1];
+          client.write(Buffer.from([1, right ? 0 : 1]));
+          if (right) client.once('data', connect);
+        });
+      });
+    })
+  );
+  return { port, names };
+}
+
+describe('a SOCKS proxy', () => {
+  it('carries requests and the certificate reading', async () => {
+    const { port } = await site();
+    const secure = await site(true);
+    const socks = await socksProxy();
+    vi.stubEnv('HTTPS_PROXY', `socks5://127.0.0.1:${socks.port}`);
+    vi.stubEnv('HTTP_PROXY', `socks5://127.0.0.1:${socks.port}`);
     expect(await text(`http://site.test:${port}/about`)).toContain('About');
-    expect(names).toEqual([`site.test:${port}`]);
-    expect(await readCertificate('https://site.test/', { timeoutMs: 1000 })).toMatchObject({ message: expect.stringContaining('not read through a SOCKS proxy') });
+    expect(socks.names).toEqual([`site.test:${port}`]);
+    expect(await readCertificate(`https://site.test:${secure.port}/`, { timeoutMs: 2000 })).toMatchObject({ altNames: ['site.test'], untrusted: expect.any(String) });
+    expect(socks.names).toEqual([`site.test:${port}`, `site.test:${secure.port}`]);
+  });
+
+  it('is given the user name and password of its address, and says when they are wrong', async () => {
+    const secure = await site(true);
+    const socks = await socksProxy(['me', 's3cret']);
+    vi.stubEnv('HTTPS_PROXY', `socks5://me:s3cret@127.0.0.1:${socks.port}`);
+    expect(await readCertificate(`https://site.test:${secure.port}/`, { timeoutMs: 2000 })).toMatchObject({ altNames: ['site.test'] });
+    vi.stubEnv('HTTPS_PROXY', `socks5://me:wr0ng@127.0.0.1:${socks.port}`);
+    const refused = await readCertificate(`https://site.test:${secure.port}/`, { timeoutMs: 2000 });
+    expect(refused).toMatchObject({ message: `The proxy 127.0.0.1:${socks.port} did not accept the user name and password` });
+    expect(JSON.stringify(refused)).not.toContain('wr0ng');
   });
 });
 
@@ -226,6 +257,38 @@ describe.skipIf(!hasBrowser)('a browser render', () => {
     expect(here.html).toContain('A page');
     expect(asked).toContain('GET /');
     expect(proxy.seen.requests.filter((one) => one.includes(`:${port}/`))).toEqual([]);
+  }, 60_000);
+
+  it('under the render guard asks the proxy from the guard, with its password, and never for a private address', async () => {
+    const proxy = await forwardProxy('me:s3cret');
+    const { port, asked } = await site();
+    useProxy(proxy.port, 'me:s3cret@');
+    cleanups.push(() => closeBrowser());
+    const guarded: NetPolicy = { ...GUARDED, guardRenders: true };
+    const away = await runWithNetPolicy(guarded, () => fetchPageWithPlaywright(`http://site.test:${port}/`, 15_000));
+    expect(away.html).toContain('A page');
+    expect(proxy.seen.requests).toEqual(expect.arrayContaining([`GET http://site.test:${port}/`, `GET http://site.test:${port}/a.png`]));
+
+    // An address the policy refuses is not the proxy's to try
+    proxy.seen.requests.length = asked.length = 0;
+    const error = await runWithNetPolicy(guarded, () => fetchPageWithPlaywright(`http://10.0.0.1:${port}/`, 15_000)).catch((one: unknown) => one);
+    expect(classifyError(error).code).toBe('private-address');
+    // This machine is asked directly, where the policy lets the run reach it
+    const here = await runWithNetPolicy({ ...guarded, allowHosts: new Set([`127.0.0.1:${port}`]) }, () => fetchPageWithPlaywright(`http://127.0.0.1:${port}/`, 15_000));
+    expect(here.html).toContain('A page');
+    expect(asked).toContain('GET /');
+    // (Chrome asks for its own services through the proxy; nothing of the page's)
+    expect([...proxy.seen.requests, ...proxy.seen.connects].filter((one) => one.includes(`:${port}`) || one.includes('10.0.0.1'))).toEqual([]);
+  }, 60_000);
+
+  it('under the render guard goes through a SOCKS proxy too', async () => {
+    const { port } = await site();
+    const socks = await socksProxy();
+    vi.stubEnv('HTTP_PROXY', `socks5://127.0.0.1:${socks.port}`);
+    cleanups.push(() => closeBrowser());
+    const away = await runWithNetPolicy({ ...GUARDED, guardRenders: true }, () => fetchPageWithPlaywright(`http://site.test:${port}/`, 15_000));
+    expect(away.html).toContain('A page');
+    expect(socks.names).toContain(`site.test:${port}`);
   }, 60_000);
 });
 

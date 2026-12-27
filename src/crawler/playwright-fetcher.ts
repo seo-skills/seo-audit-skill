@@ -9,10 +9,12 @@ import { runProbes, MOBILE_RENDER_PROBES, RENDER_PROBES, type RenderProbe } from
 import { PHONE_LAYOUT_PROBES } from '../render/phone-layout.js';
 import { vitalsInitScript, VITALS_READ_SCRIPT } from '../render/vitals.js';
 import { cssUsage, jsUsage, type CodeCoverage } from '../render/coverage.js';
-import { assetRow, DiagnosticsLog, MAX_ASSETS } from '../render/capture.js';
+import { assetRow, DiagnosticsLog, MAX_ASSETS, type RefusalOf } from '../render/capture.js';
 import { annotateAssets, attachNetworkLedger } from './network-ledger.js';
 import { browserProxy, proxySettings } from '../net/proxy.js';
 import { currentNetPolicy } from '../net/policy.js';
+import { PrivateAddressError } from '../net/address.js';
+import { GUARD_BYPASS, GUARDED_BROWSER_ARGS, guardsRenders, openRenderGuard, type RenderGuard } from '../net/render-guard.js';
 import { currentReplay } from '../net/replay.js';
 import { ReplayMissError } from '../net/replay-miss.js';
 import { RenderCrashError, RenderTimeLimitError, renderLimitMs, settlesWithin } from '../render/time-limit.js';
@@ -56,6 +58,9 @@ const activeRenders = new WeakMap<Browser, number>();
 /** Browsers no new render uses, still open for the renders they have */
 const retiredBrowsers = new Set<Browser>();
 
+/** Browsers started with `GUARDED_BROWSER_ARGS`: the only ones a guarded render may use */
+const guardedBrowsers = new WeakSet<Browser>();
+
 /**
  * Launch a browser and keep hold of the process Playwright spawns for it.
  *
@@ -90,14 +95,17 @@ async function tryLaunch(options: Parameters<typeof chromium.launch>[0]): Promis
  * Initialize the Chromium browser for Playwright operations
  * Uses Promise-based singleton pattern to prevent race conditions
  * Tries system Chrome first, then falls back to Playwright's bundled browser
+ * @param guarded - Start it for renders under the network guard
+ *   (`net/render-guard.ts`), with what a page could send around a proxy
+ *   turned off. Default: as the run's policy has it
  * @returns Promise that resolves to the Browser instance
  */
-export async function initBrowser(): Promise<Browser> {
+export async function initBrowser(guarded = guardsRenders(currentNetPolicy())): Promise<Browser> {
   if (!browserPromise) {
     // A failed launch must not be cached: the next audit in the same process
     // (a second dashboard run, say) would keep failing after the user has
     // installed the browser.
-    browserPromise = launchBrowser().catch((error: unknown) => {
+    browserPromise = launchBrowser(guarded).catch((error: unknown) => {
       browserPromise = null;
       throw error;
     });
@@ -105,14 +113,15 @@ export async function initBrowser(): Promise<Browser> {
   return browserPromise;
 }
 
-async function launchBrowser(): Promise<Browser> {
-  return (async () => {
+async function launchBrowser(guarded: boolean): Promise<Browser> {
+  const browser = await (async () => {
       const baseArgs = [
         '--no-sandbox',
         '--disable-setuid-sandbox',
         '--disable-dev-shm-usage',
         '--disable-accelerated-2d-canvas',
         '--disable-gpu',
+        ...(guarded ? GUARDED_BROWSER_ARGS : []),
       ];
 
       // Try system Chrome first (no download needed)
@@ -135,6 +144,8 @@ async function launchBrowser(): Promise<Browser> {
         args: baseArgs,
       });
     })();
+  if (guarded) guardedBrowsers.add(browser);
+  return browser;
 }
 
 /**
@@ -176,12 +187,15 @@ async function retireBrowser(browser: Browser): Promise<void> {
 }
 
 /** The browser for one render, counted until `releaseBrowser` */
-async function acquireBrowser(): Promise<Browser> {
-  let browser = await initBrowser();
-  // A browser that died takes its own renders with it, not the ones after
-  if (!browser.isConnected()) {
+async function acquireBrowser(guarded: boolean): Promise<Browser> {
+  let browser = await initBrowser(guarded);
+  // A browser that died takes its own renders with it, not the ones after.
+  // Nor does a guarded render use one started without the guard's switches
+  // (by a run under another policy in this process): WebRTC could reach
+  // around the guard there
+  if (!browser.isConnected() || (guarded && !guardedBrowsers.has(browser))) {
     await retireBrowser(browser);
-    browser = await initBrowser();
+    browser = await initBrowser(guarded);
   }
   activeRenders.set(browser, (activeRenders.get(browser) ?? 0) + 1);
   return browser;
@@ -292,10 +306,11 @@ export interface PlaywrightFetchResult {
  * requests issued during load are only observable from that point on.
  *
  * @param page - The page about to be navigated
+ * @param refusalOf - Why the render's guard opened no connection for a URL
  * @returns The collector that fills as the page loads
  */
-function collectDiagnostics(page: Page): RenderDiagnostics {
-  const log = new DiagnosticsLog();
+function collectDiagnostics(page: Page, refusalOf?: RefusalOf): RenderDiagnostics {
+  const log = new DiagnosticsLog(refusalOf);
   const facts = (request: Request) => ({
     url: request.url(),
     resourceType: request.resourceType(),
@@ -484,6 +499,8 @@ interface RenderTab {
   context?: Promise<BrowserContext>;
   page?: Page;
   onCrash?: () => void;
+  /** The network policy in front of this render's browser; closed after its tab */
+  guard?: RenderGuard | null;
 }
 
 /**
@@ -512,7 +529,7 @@ export async function fetchPageWithPlaywright(
     replay.noteRenderMiss('GET', url);
     throw new ReplayMissError('GET', url, har.path);
   }
-  const browser = await acquireBrowser();
+  const browser = await acquireBrowser(guardsRenders(currentNetPolicy()));
 
   const tab: RenderTab = { step: 'opening a tab' };
   const limitMs = renderLimitMs(options.timeLimitMs, timeout);
@@ -537,6 +554,7 @@ export async function fetchPageWithPlaywright(
     if (onAbort) options.signal?.removeEventListener('abort', onAbort);
     const recording = har?.mode === 'record';
     const closed = await closeTab(tab, recording ? RECORDING_CLOSE_TIMEOUT_MS : TAB_CLOSE_TIMEOUT_MS);
+    tab.guard?.close();
     if (!closed) await retireBrowser(browser);
     await releaseBrowser(browser);
     // The context writes the HAR as it closes
@@ -567,7 +585,13 @@ async function renderInTab(
   const har = replay?.harFor(url, options.mobile === true);
   // A context, not a bare page, so the render identifies itself with the same
   // User-Agent as the HTTP crawler instead of the default headless Chrome one.
-  const proxy = browserProxy(url, proxySettings(), currentNetPolicy());
+  // Under a blocking policy every connection of the browser is opened by the
+  // guard, which asks the user's proxy itself when one is set
+  const policy = currentNetPolicy();
+  const guard = await openRenderGuard(policy);
+  tab.guard = guard;
+  const refusalOf: RefusalOf | undefined = guard ? (one) => guard.refusalOf(one) : undefined;
+  const proxy = guard ? { server: guard.server, bypass: GUARD_BYPASS } : browserProxy(url, proxySettings(), policy);
   tab.context = browser.newContext({
     ...(proxy && { proxy }),
     ...(options.mobile ? { userAgent: MOBILE_USER_AGENT, ...MOBILE_CONTEXT } : { userAgent: getUserAgent() }),
@@ -588,7 +612,12 @@ async function renderInTab(
     });
   }
   // Listeners must be attached before goto to see load-time errors.
-  let diagnostics = collectDiagnostics(page);
+  let diagnostics = collectDiagnostics(page, refusalOf);
+  // Where the page itself was last sent and did not arrive
+  let lostNavigation: string | undefined;
+  page.on('requestfailed', (request) => {
+    if (request.isNavigationRequest() && request.frame() === page.mainFrame()) lostNavigation = request.url();
+  });
   // Same timing constraint: subresource responses fire during load.
   let droppedRows = 0;
   const assets = collectAssets(page, () => droppedRows++);
@@ -612,9 +641,12 @@ async function renderInTab(
   const startTime = performance.now();
 
   // Navigate and wait for load
-  const response = await page.goto(url, {
-    waitUntil: 'load',
-    timeout,
+  const response = await page.goto(url, { waitUntil: 'load', timeout }).catch((error: unknown) => {
+    // The page, or a redirect of it, is somewhere the policy does not go:
+    // the same refusal the engine's own request for it ends with
+    const refusal = guard?.refusalOf(lostNavigation ?? url);
+    if (refusal?.kind === 'private-address') throw new PrivateAddressError(refusal.host, refusal.address);
+    throw error;
   });
 
   const loadTime = performance.now() - startTime;
@@ -653,7 +685,7 @@ async function renderInTab(
   // Responses still arrive until the page closes: the rows, the count of
   // rows past the cap and the ledger are read at the same moment
   const rows = assets.slice();
-  const ledger = networkLedger?.result(rows.length, droppedRows);
+  const ledger = networkLedger?.result(rows.length, droppedRows, (one) => refusalOf?.(one)?.kind === 'private-address');
   if (ledger) annotateAssets(rows, ledger.byUrl);
 
   let mobileProbes: Record<string, unknown> | undefined;

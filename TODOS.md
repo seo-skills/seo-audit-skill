@@ -29,8 +29,8 @@ in their text.
   certificate would say more.
 - **P3: `NO_PROXY` ranges, and a proxy password in the desktop render.** An entry
   such as `10.0.0.0/8` matches nothing, and the desktop app's browser window has
-  no answer for a proxy that asks for a password. `ALL_PROXY` is not read, and
-  the certificate is not read through a SOCKS proxy.
+  no answer for a proxy that asks for a password unless the render guard is on
+  (`SEOMATOR_RENDER_GUARD=1`), which sends it. `ALL_PROXY` is not read.
 - **P3: Node.js 20 compiles the SQLite module.** `better-sqlite3` has no
   prebuilt binary for it, so an install needs Python and a C++ compiler. Raising
   `engines` to 22 would end that and drop Node.js 20 users.
@@ -238,11 +238,16 @@ in their text.
 
 ## Network guard and MCP
 
-- **P1: Browser renders under the network guard.** Every engine request goes
-  through `netFetch` and the run's private-address policy, but a browser render
-  (Playwright, or the desktop app's window) loads a page's own resources without
-  it. Route each render request through the same check, then let MCP render
-  without `--allow-private`.
+- **P1: Browser renders under the network guard by default.** A render connects
+  through the guard (`src/net/render-guard.ts`) over MCP, and elsewhere only
+  with `SEOMATOR_RENDER_GUARD=1`: the guard is a proxy, and a site that offers
+  HTTP/3 is then rendered over HTTP/2, one round trip later to its first byte
+  (TTFB 278 ms against 199 ms on a site 72 ms away), which would shift stored
+  Core Web Vitals. Making it the default is one line (`renderGuardRequested()`
+  in `src/net/policy.ts`) and a decision: accept that shift, or find a way to
+  carry HTTP/3, which a CONNECT proxy cannot.
+  WebTransport is not carried either. A setting in `seomator.toml` and in the
+  run forms would be easier to find than the variable.
 - **P2: A local target's addresses are allowed on any port.** A page on
   `localhost:3000` can make the audit request another local service. Pinning by
   port alone would break the http-to-https redirects pinning exists for, so allow

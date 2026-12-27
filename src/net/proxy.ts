@@ -19,7 +19,8 @@
  */
 import * as http from 'node:http';
 import * as https from 'node:https';
-import { isIP, type Socket } from 'node:net';
+import { connect as connectTcp, isIP, type Socket } from 'node:net';
+import { connect as connectTls } from 'node:tls';
 import { Agent, ProxyAgent, buildConnector, type Dispatcher } from 'undici';
 import { AuditError } from '../shared/errors.js';
 import { pinKey, type NetPolicy } from './policy.js';
@@ -114,7 +115,7 @@ export function proxyFor(url: URL, settings: ProxySettings | null, policy?: NetP
 export const proxyLabel = (proxy: URL): string => proxy.host || proxy.hostname;
 
 /** The `Proxy-Authorization` header for a proxy written as `http://user:password@host` */
-function authorization(proxy: URL): Record<string, string> {
+export function authorization(proxy: URL): Record<string, string> {
   if (!proxy.username && !proxy.password) return {};
   const user = `${decodeURIComponent(proxy.username)}:${decodeURIComponent(proxy.password)}`;
   return { 'proxy-authorization': `Basic ${Buffer.from(user).toString('base64')}` };
@@ -195,7 +196,7 @@ export class ProxyTunnelError extends Error {
  */
 export function openTunnel(proxy: URL, target: string, signal: AbortSignal): Promise<Socket> {
   const failed = (why: string) => new ProxyTunnelError(`The proxy ${proxyLabel(proxy)} did not open a connection to ${target}: ${why}`);
-  if (proxy.protocol.startsWith('socks')) return Promise.reject(failed('certificates are not read through a SOCKS proxy'));
+  if (proxy.protocol.startsWith('socks')) return openSocksTunnel(proxy, target, signal, failed);
   const refused = ({ statusCode }: http.IncomingMessage) =>
     statusCode === 407 ? new ProxyTunnelError(`The proxy ${proxyLabel(proxy)} asks for a user name and password (407)`) : failed(`it answered ${statusCode}`);
   return new Promise((resolve, reject) => {
@@ -221,8 +222,80 @@ export function openTunnel(proxy: URL, target: string, signal: AbortSignal): Pro
       response.destroy();
       reject(refused(response));
     });
-    request.once('error', (error) => reject(new ProxyTunnelError(`Could not connect to the proxy ${proxyLabel(proxy)}: ${reasonOf(error)}`, { cause: error })));
+    request.once('error', (error) => reject(unreachable(proxy, error)));
     request.end();
+  });
+}
+
+const unreachable = (proxy: URL, error: Error) => new ProxyTunnelError(`Could not connect to the proxy ${proxyLabel(proxy)}: ${reasonOf(error)}`, { cause: error });
+
+/**
+ * A connection to the proxy itself, for an `http:` request that is handed to
+ * it whole. Not for a SOCKS proxy, which only tunnels.
+ */
+export function openProxyConnection(proxy: URL, signal: AbortSignal): Promise<Socket> {
+  return new Promise((resolve, reject) => {
+    const to = { host: pinKey(proxy.hostname), port: Number(portOf(proxy)), signal };
+    const socket: Socket = proxy.protocol === 'https:' ? connectTls({ ...to, servername: isIP(to.host) ? '' : to.host }) : connectTcp(to);
+    socket.once(proxy.protocol === 'https:' ? 'secureConnect' : 'connect', () => resolve(socket));
+    socket.once('error', (error) => reject(unreachable(proxy, error)));
+  });
+}
+
+/** Why a SOCKS5 proxy said no, by its reply code (RFC 1928) */
+const SOCKS_REPLIES = ['', 'the proxy failed', 'its rules do not allow it', 'the network is unreachable', 'the host is unreachable', 'the connection was refused', 'it took too long', 'the command is not supported', 'the address type is not supported'];
+
+/**
+ * CONNECT through a SOCKS5 proxy (RFC 1928, with the user name and password of
+ * RFC 1929 when the proxy address has them). A name is sent as a name: the
+ * proxy resolves it, as an HTTP proxy does.
+ */
+function openSocksTunnel(proxy: URL, target: string, signal: AbortSignal, failed: (why: string) => Error): Promise<Socket> {
+  const at = target.lastIndexOf(':');
+  const host = pinKey(target.slice(0, at));
+  const port = Number(target.slice(at + 1));
+  return new Promise((resolve, reject) => {
+    const socket = connectTcp({ host: pinKey(proxy.hostname), port: Number(proxy.port || 1080), signal });
+    const give = (error: Error) => {
+      socket.destroy();
+      reject(error);
+    };
+    socket.once('error', (error) => give(unreachable(proxy, error)));
+    socket.once('close', () => give(failed('it closed the connection')));
+    /** The next `length` bytes; the socket stays paused, so what follows them waits for whoever takes it over */
+    const take = (length: number) =>
+      new Promise<Buffer>((done) => {
+        const read = () => {
+          const bytes = socket.read(length) as Buffer | null;
+          if (!bytes) return;
+          socket.off('readable', read);
+          done(bytes);
+        };
+        socket.on('readable', read);
+        read();
+      });
+    const user = Buffer.from(decodeURIComponent(proxy.username));
+    const password = Buffer.from(decodeURIComponent(proxy.password));
+    const name = Buffer.from(host);
+    const address = isIP(host) === 4 ? Buffer.from([1, ...host.split('.').map(Number)]) : Buffer.from([3, name.length, ...name]);
+    (async () => {
+      socket.write(Buffer.from(user.length > 0 ? [5, 2, 0, 2] : [5, 1, 0]));
+      const [, method] = await take(2);
+      if (method === 2) {
+        socket.write(Buffer.from([1, user.length, ...user, password.length, ...password]));
+        if ((await take(2))[1] !== 0) return give(new ProxyTunnelError(`The proxy ${proxyLabel(proxy)} did not accept the user name and password`));
+      } else if (method !== 0) {
+        return give(new ProxyTunnelError(`The proxy ${proxyLabel(proxy)} asks for a user name and password`));
+      }
+      socket.write(Buffer.concat([Buffer.from([5, 1, 0]), address, Buffer.from([port >> 8, port & 0xff])]));
+      const [, reply, , bound] = await take(4);
+      if (reply !== 0) return give(failed(SOCKS_REPLIES[reply!] || `it answered ${reply}`));
+      // The address the proxy connected from, which nothing here reads
+      await take((bound === 1 ? 4 : bound === 4 ? 16 : (await take(1))[0]!) + 2);
+      socket.removeAllListeners('error');
+      socket.removeAllListeners('close');
+      resolve(socket);
+    })().catch(give);
   });
 }
 

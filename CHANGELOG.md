@@ -515,10 +515,8 @@ All are advisory: reported in every format, never scored.
   and `audit` and `analyze` print it on stderr:
   `fail_ci rule perf-http2 not evaluated: this run did not render; add --render`.
 - **MCP `get_findings` marks advisory findings** with `advisory: true|false`
-  on every finding, and adds a `hint` to a finding that needs a render: over
-  MCP a render needs a server started with `--allow-private`, so the hint
-  says so, or says to run again with `render: true` when the server already
-  allows it. The stored message is unchanged.
+  on every finding, and adds a `hint` to a finding that needs a render: run
+  again with `render: true`. The stored message is unchanged.
 
 #### For contributors
 
@@ -1384,6 +1382,25 @@ and so did the page snapshot and the duplicate checks.
 
 ### Security
 
+- **A browser render can be held to the private-address check, and over MCP it
+  is.** The check covered every request the audit made, but a render's browser
+  loaded a page's scripts, frames and sockets by itself, so a page on a public
+  site could send it to a loopback, private or link-local address. A render can
+  now connect through a guard on this machine that resolves each name once,
+  checks it and opens the connection to the address it checked: for the page,
+  its redirects, frames, workers, service workers, `fetch`, XHR, EventSource,
+  preconnects and WebSockets, with WebRTC kept from sending UDP around it.
+  `seomator mcp` uses it for every render, so `render: true` no longer needs
+  `--allow-private` and the error code `render-unavailable` is gone. Everywhere
+  else it is on with `SEOMATOR_RENDER_GUARD=1` and off without: the guard is a
+  proxy, HTTP/3 does not pass one, and a site that offers HTTP/3 would read one
+  round trip slower (TTFB 278 ms against 199 ms on a site 72 ms away; no change
+  over HTTP/2 or HTTP/1.1). A request the guard refused is listed as not made
+  (`blockedRequests` in the render's diagnostics, and in `js-failed-requests`),
+  not as a failed request or a console error of the page. [What it covers and
+  what it costs](docs/configuration.md#browser-renders-and-private-addresses).
+- **The certificate is read through a SOCKS proxy too**, with the user name and
+  password of the proxy's address when it has them.
 - **One hostile page can no longer end an audit or a crawl.** 25 KB of nested
   `<div>` elements overflowed the HTML parser's libraries, and the whole crawl
   stopped with exit 2. Pages are now read at most 512 levels deep, as in Chrome;

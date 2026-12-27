@@ -1,6 +1,6 @@
 import type { AuditContext, FailedRequestInfo } from '../../types.js';
 import { defineRule, pass, warn, fail, renderRecordMissing } from '../define-rule.js';
-import { counted } from '../count.js';
+import { agree, counted } from '../count.js';
 
 /**
  * Resource types whose failure can change what a crawler indexes.
@@ -60,6 +60,9 @@ export const failedRequestsRule = defineRule({
     }
 
     const failures = diagnostics.failedRequests;
+    // Requests the network policy did not let the browser make say nothing of
+    // the page's own files: counted beside the failures, never among them
+    const notRequested = diagnostics.blockedRequests ?? [];
     const critical = failures.filter((request) =>
       INDEXING_CRITICAL_TYPES.has(request.resourceType)
     );
@@ -73,10 +76,17 @@ export const failedRequestsRule = defineRule({
       indexingCriticalCount: critical.length,
       byResourceType: countByType(failures),
       failures: failures.slice(0, 10).map(describe),
+      ...(notRequested.length > 0 && { notRequestedCount: notRequested.length, notRequested: notRequested.slice(0, 10).map(describe) }),
     };
 
     if (failures.length === 0) {
-      return pass('js-failed-requests', 'All page resources loaded successfully', details);
+      return pass(
+        'js-failed-requests',
+        notRequested.length > 0
+          ? `No page resource failed to load; ${counted(notRequested.length, 'request')} ${agree(notRequested.length, 'was', 'were')} not made under the network policy`
+          : 'All page resources loaded successfully',
+        details
+      );
     }
 
     if (critical.length > 0) {

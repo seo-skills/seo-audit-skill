@@ -29,6 +29,14 @@ export interface NetPolicy {
    */
   pinnedHosts?: ReadonlyMap<string, readonly string[]>;
   /**
+   * Put this policy in front of a browser render too (`render-guard.ts`): the
+   * browser connects through a guard that opens each connection under the
+   * policy. Without it a render's browser connects by itself, as it always
+   * did. Set for a strict run, and for any blocking run when
+   * `SEOMATOR_RENDER_GUARD` asks for it; see {@link policyForTarget}.
+   */
+  guardRenders?: boolean;
+  /**
    * Answer the run's requests from recordings instead of the network
    * (developer tooling; see `replay.ts`). Set by the Auditor only.
    */
@@ -100,8 +108,21 @@ export async function privateAddressesOf(hostname: string): Promise<string[] | n
  * - `strict` (MCP without `--allow-private`): private destinations are
  *   blocked for every request, the target included.
  * - `open`: nothing is blocked.
+ *
+ * A browser render is under the policy in `strict` mode, and in `auto` mode
+ * when `SEOMATOR_RENDER_GUARD=1` is set. It is not on by itself in `auto`
+ * mode because the guard is a proxy, and HTTP/3 does not pass one: a site
+ * whose DNS record offers HTTP/3 is then rendered over HTTP/2, one round trip
+ * later to its first byte, and the Core Web Vitals of an audit would shift.
+ * To make it the default for every run, return true from
+ * {@link renderGuardRequested}.
  */
 export type NetMode = 'auto' | 'strict' | 'open';
+
+/** Whether `SEOMATOR_RENDER_GUARD` asks for browser renders under the policy in `auto` mode: `1` or `true` */
+export function renderGuardRequested(env: NodeJS.ProcessEnv = process.env): boolean {
+  return /^(1|true)$/i.test(env['SEOMATOR_RENDER_GUARD']?.trim() ?? '');
+}
 
 /** Build the policy for a run against `targetUrl` */
 export async function policyForTarget(
@@ -111,8 +132,13 @@ export async function policyForTarget(
 ): Promise<NetPolicy> {
   const allow = new Set(allowHosts);
   if (mode === 'open') return { blockPrivate: false, allowHosts: allow };
-  if (mode === 'strict') return { blockPrivate: true, allowHosts: allow };
+  if (mode === 'strict') return { blockPrivate: true, allowHosts: allow, guardRenders: true };
   const hostname = new URL(targetUrl).hostname;
   const pinned = await privateAddressesOf(hostname);
-  return { blockPrivate: true, allowHosts: allow, ...(pinned && { pinnedHosts: new Map([[pinKey(hostname), pinned]]) }) };
+  return {
+    blockPrivate: true,
+    allowHosts: allow,
+    ...(renderGuardRequested() && { guardRenders: true }),
+    ...(pinned && { pinnedHosts: new Map([[pinKey(hostname), pinned]]) }),
+  };
 }

@@ -31,8 +31,6 @@ import {
   type ScoreTrendPointDto,
 } from './contract.js';
 
-export { compareStored } from './comparison.js';
-
 /** Scores kept per domain for the overview sparkline */
 export const SPARKLINE_POINTS = 10;
 

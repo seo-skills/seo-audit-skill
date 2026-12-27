@@ -94,13 +94,12 @@ export { finalUrlOf, baseUrlOf, stripUserinfo } from './crawler/url-filter.js';
 export type { RobotsSnapshot, RobotsTxtOutcome } from './crawler/robots.js';
 export { diffRules } from './storage/audits-db/rule-diff.js';
 export {
-  compareStored,
   getAuditDetail,
   getTrend,
   listAudits,
   listDomains,
 } from './dashboard/queries.js';
-export { compareChangedPages, compareChanges, comparePage } from './dashboard/comparison.js';
+export { compareChangedPages, compareChanges, comparePage, compareStored } from './dashboard/comparison.js';
 export { CHANGE_KINDS, COUNTED_METRICS, ISSUE_CHANGES } from './storage/audits-db/crawl-diff-model.js';
 export type * from './storage/audits-db/crawl-diff-model.js';
 export { getPageDetail, getPagesOverview, listAuditPages, pagesCsv } from './dashboard/pages.js';

@@ -168,6 +168,7 @@ export function getAuditDetail(db: AuditsDatabase, auditId: string): AuditDetail
         categoryId: s.categoryId,
         status: s.status,
         affectedPages: s.affectedPages,
+        failedPages: s.failedPages,
         measuredPages: s.measuredPages,
       }),
       // Said outright: the UI tests the status, and a not-measured rule read
@@ -181,6 +182,7 @@ export function getAuditDetail(db: AuditsDatabase, auditId: string): AuditDetail
       measuredPages: s.measuredPages,
       affectedPages: s.affectedPages,
       failedPages: s.failedPages,
+      warnedPages: s.affectedPages - s.failedPages,
       notMeasured: s.notMeasured,
       samplePages: s.samplePages,
       ...(s.advisory && { advisory: true }),
@@ -246,6 +248,7 @@ export function getAuditDetail(db: AuditsDatabase, auditId: string): AuditDetail
           categoryId: category.categoryId,
           status: summary.notMeasured ? 'not-measured' : summary.status,
           affectedPages: summary.affectedPages,
+          ...(summary.failedPages !== undefined && { failedPages: summary.failedPages }),
           measuredPages: summary.measuredPages,
           override: mark.priority,
         });

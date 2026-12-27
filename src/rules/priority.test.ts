@@ -21,6 +21,16 @@ describe('rulePriority', () => {
     expect(rulePriority(lcp({ affectedPages: 1, measuredPages: 4 }))).toBe(25 * 10 * 1 * 0.25);
   });
 
+  it('counts each page by what the check said there, not all of them by the worst', () => {
+    const mixed = lcp({ affectedPages: 1000, failedPages: 1, measuredPages: 1000 });
+    expect(rulePriority(mixed)).toBeCloseTo(25 * 10 * (1 + 0.5 * 999) / 1000);
+    // Below one that fails 600 of the pages, where it used to be above
+    expect(rulePriority(mixed)).toBeLessThan(rulePriority(lcp({ affectedPages: 600, failedPages: 600, measuredPages: 1000 })));
+    // Nothing said about them, they are all of the status given
+    expect(rulePriority(lcp({ affectedPages: 1000, measuredPages: 1000 }))).toBe(250);
+    expect(rulePriority(lcp({ status: 'warn', affectedPages: 2, failedPages: 0, measuredPages: 2 }))).toBe(125);
+  });
+
   it('gives a passing rule no priority', () => {
     expect(rulePriority(lcp({ status: 'pass', affectedPages: 0 }))).toBe(0);
   });

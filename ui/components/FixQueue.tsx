@@ -182,6 +182,13 @@ export function FixQueue({ fixes, totalMissing, result, crawl, auditId, capped, 
                         <td data-cell="pages" className="num figure">
                           {fix.affectedPages.toLocaleString()} / {fix.measuredPages.toLocaleString()}
                           <span className="queue-unit"> {fix.measuredPages === 1 ? 'page' : 'pages'}</span>
+                          {/* The status is the worst one; it need not be on every page */}
+                          {fix.split && (
+                            <span className="min-[900px]:block text-xs text-[var(--color-text-muted)]">
+                              <span className="queue-unit"> · </span>
+                              {fix.split.failed.toLocaleString()} fail · {fix.split.warned.toLocaleString()} warn
+                            </span>
+                          )}
                         </td>
                       )}
                       {trends?.drawn && (

@@ -291,9 +291,6 @@ in their text.
 - **P3: Close the fix loop.** Nothing marks a finding handled. A "since last
   audit" strip on the audit page is composition over the score trend and
   `compare`.
-- **P3: Page counts per status on a rule's summary.** It carries the worst status
-  and a total of affected pages, so a rule that fails one page and warns on 999
-  ranks as if all 1,000 failed.
 - **P3: Desktop parity check for axe-core.** The desktop app runs axe-core in its
   own window, on another Chromium version. Compare a fixed list of axe ids between
   the two renderers.

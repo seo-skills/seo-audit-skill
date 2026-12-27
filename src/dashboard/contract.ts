@@ -96,6 +96,8 @@ export interface RuleSummary extends RuleResult {
   affectedPages: number;
   /** Measured pages where the rule failed, as opposed to warned */
   failedPages?: number;
+  /** Measured pages where it warned; with `failedPages`, all of `affectedPages` */
+  warnedPages?: number;
   notMeasured: boolean;
   samplePages: Array<{ pageUrl: string; status: RuleResultStatus; message: string }>;
 }

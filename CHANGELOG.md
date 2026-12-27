@@ -520,6 +520,15 @@ All are advisory: reported in every format, never scored.
   says so, or says to run again with `render: true` when the server already
   allows it. The stored message is unchanged.
 
+#### The dashboard and the desktop app
+
+- **How many pages a check fails on, and how many it only warns on.** A rule's
+  summary carries `warnedPages` beside `failedPages`, and the fix queue shows both
+  where a check did both. The priority of a finding (`priority`, which breaks ties
+  of score points and orders the terminal and stored reports) counts a page that
+  warned as a warning: a rule that failed one page and warned on 999 ranked as if
+  all 1,000 failed. No score changes.
+
 #### For contributors
 
 - `npm run check:docs` also checks that relative links and their headings exist, and

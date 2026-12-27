@@ -847,9 +847,10 @@ audits stored before 3.4.0.
   `crawledPages` and `coverage: { pages, detail }`, plus `scoreCap`,
   `waivedCaps` and `extras` when the audit stored them. Each category holds one
   entry per rule, not per page: the rule's worst result plus `ruleName`,
-  `priority`, `totalPages`, `measuredPages`, `affectedPages`, `notMeasured` and
-  up to 5 `samplePages`, and `reason`, `advisory` and `overridden` when set.
-  `weight` is `0` for a rule that was not measured.
+  `priority`, `totalPages`, `measuredPages`, `affectedPages` (of them
+  `failedPages` and `warnedPages`), `notMeasured` and up to 5 `samplePages`, and
+  `reason`, `advisory` and `overridden` when set. `weight` is `0` for a rule
+  that was not measured.
 - `ruleMetadata`: `{ "<ruleId>": { name, description, fix } }`.
 - `resume`: only on an interrupted crawl that can go on, `{ pages, command }`:
   how many pages it has, and the `seomator audit` command that continues it.

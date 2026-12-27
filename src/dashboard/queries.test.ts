@@ -67,6 +67,9 @@ describe('dashboard queries', () => {
     );
     expect(rules['core-title']!.status).toBe('fail');
     expect(rules['core-title']!.affectedPages).toBe(1);
+    expect(rules['core-title']).toMatchObject({ failedPages: 1, warnedPages: 0 });
+    expect(rules['perf-ttfb']).toMatchObject({ failedPages: 0 });
+    expect(rules['perf-ttfb']!.warnedPages).toBe(rules['perf-ttfb']!.affectedPages);
     expect(rules['core-title']!.totalPages).toBe(2);
     expect(rules['core-h1']!.notMeasured).toBe(true);
     expect(rules['core-h1']!.weight).toBe(0);

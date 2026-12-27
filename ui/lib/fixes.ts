@@ -57,6 +57,8 @@ export interface Fix {
   priority: number;
   affectedPages: number;
   measuredPages: number;
+  /** The affected pages by what the check said there, when it both failed and warned */
+  split: { failed: number; warned: number } | null;
   details: Record<string, unknown> | undefined;
 }
 
@@ -126,6 +128,7 @@ export function rankedFixes(
         priority: rule.priority ?? 0,
         affectedPages: rule.affectedPages ?? 1,
         measuredPages: rule.measuredPages ?? 1,
+        split: rule.failedPages && rule.warnedPages ? { failed: rule.failedPages, warned: rule.warnedPages } : null,
         details: rule.details,
       });
     }

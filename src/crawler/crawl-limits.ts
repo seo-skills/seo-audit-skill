@@ -13,6 +13,12 @@ export const MAX_CRAWL_DELAY_MS = 10_000;
 export const ASSUMED_CHECK_MS = 300;
 /** Most a host's delay grows to while it keeps rate-limiting */
 export const MAX_ADAPTIVE_DELAY_MS = 60_000;
+/**
+ * Pages a slowed-down host has to answer in a row before its added delay is
+ * halved. Each time it has to be slowed down again after that, twice as many:
+ * a host that does limit is tried less and less often.
+ */
+export const ANSWERS_TO_EASE = 10;
 /** Consecutive failed pages (rate-limited or 5xx) before a host is given up */
 export const HOST_FAILURE_LIMIT = 10;
 /**

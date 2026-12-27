@@ -1403,6 +1403,11 @@ and so did the page snapshot and the duplicate checks.
   the audit list, and `compare` and `compare --trend` in the terminal. The date column of
   `report --list` is wide enough for the seconds it cut off. All other dates
   read as before, and so does every JSON answer.
+- **A crawl that was slowed down speeds up again.** The delay a host's rate limits
+  added stayed for the rest of the run. It is now halved each time the host
+  answers 10 pages in a row, until only the configured delays and `Crawl-delay`
+  are left. A 429 after that raises it at once, and each step down then takes twice
+  as many answers.
 - **A request that failed says why in plain words.** A page whose gzip body was
   broken and one whose connection closed half way were both stored as "terminated".
   They now read "The compressed answer could not be unpacked: ..." and "The connection

@@ -185,6 +185,13 @@ export interface RenderDiagnostics {
   consoleMessages: ConsoleMessageInfo[];
   /** Subresources that failed to load */
   failedRequests: FailedRequestInfo[];
+  /**
+   * Requests the run's network policy did not let the browser make: the host
+   * is at a private, loopback or link-local address, or the request is of a
+   * kind the policy's guard does not carry (WebTransport). Not failures of
+   * the page, and absent when there were none.
+   */
+  blockedRequests?: FailedRequestInfo[];
 }
 
 /**

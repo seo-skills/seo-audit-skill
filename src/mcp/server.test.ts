@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import '../rules/loader.js';
-import { createMcpServer, type McpServerOptions } from './server.js';
+import { createMcpServer, KEPT_FINISHED_RUNS, startMcpServer, type McpServerOptions } from './server.js';
 import { saveAuditToDatabase } from '../storage/save-audit.js';
 import { getAuditsDatabase } from '../storage/index.js';
 import { saveLinkedAudit } from '../storage/audits-db/test-fixtures.js';
@@ -25,6 +25,11 @@ import { lcpRule } from '../rules/perf/lcp.js';
 import { clsUnsizedImageRule } from '../rules/perf/cls-unsized-image.js';
 import { lcpSubpartsRule } from '../rules/perf/lcp-subparts.js';
 import { summarizeResources } from '../site/resources.js';
+import { closeBrowser, initBrowser } from '../crawler/playwright-fetcher.js';
+
+// Chrome, or Playwright's own Chromium: whichever a render would use here
+const hasBrowser = await initBrowser().then(() => true, () => false);
+await closeBrowser();
 
 const PAGE = `<!doctype html><html lang="en"><head><title>MCP fixture page title</title>
 <meta name="viewport" content="width=device-width"></head>
@@ -133,12 +138,64 @@ describe('seomator-audit MCP server', () => {
     expect(String(json!['hint'])).toContain('--allow-private');
   });
 
-  it('refuses a browser render without --allow-private', async () => {
-    const client = await connect();
-    const { isError, json } = await call(client, 'audit_url', { url: `http://${host}/`, render: true });
-    expect(isError).toBe(true);
-    expect(json).toMatchObject({ code: 'render-unavailable' });
+  it('audits an allowed IPv6 host, written as a URL writes it', async () => {
+    const v6 = http.createServer((_req, res) => {
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+      res.end(PAGE);
+    });
+    const listening = await new Promise<boolean>((resolve) => {
+      v6.once('error', () => resolve(false));
+      v6.listen(0, '::1', () => resolve(true));
+    });
+    // A machine without an IPv6 loopback has nothing to audit there
+    if (!listening) return;
+    try {
+      const at = `[::1]:${(v6.address() as AddressInfo).port}`;
+      const refused = await call(await connect({ allowHosts: [] }), 'audit_url', { url: `http://${at}/` });
+      expect(refused.json).toMatchObject({ code: 'private-address', hint: expect.stringContaining(`--allow-host ${at}`) });
+      // What the hint says to pass is what lets it through
+      const started = await call(await connect({ allowHosts: [at] }), 'audit_url', { url: `http://${at}/`, waitS: 25 });
+      expect(started.json).toMatchObject({ state: 'completed', summary: { url: `http://${at}/` } });
+    } finally {
+      v6.close();
+    }
   });
+
+  it('does not start with an --allow-host that is no host and port', async () => {
+    await expect(startMcpServer({ allowPrivate: false, allowHosts: ['localhost'] })).rejects.toMatchObject({
+      code: 'config',
+      message: '--allow-host takes a host and a port, such as localhost:3000 or [::1]:3000; got "localhost"',
+    });
+  });
+
+  it.skipIf(!hasBrowser)('renders in a browser without --allow-private, under the same policy', async () => {
+    // A service on this machine the server was not allowed: the page asks for it
+    let reached = 0;
+    const secret = http.createServer((_req, res) => res.end('{}')).on('connection', () => reached++);
+    await new Promise<void>((resolve) => secret.listen(0, '127.0.0.1', resolve));
+    const page = http.createServer((_req, res) => {
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+      res.end(PAGE.replace('</body>', `<script src="http://127.0.0.1:${(secret.address() as AddressInfo).port}/secret.js"></script></body>`));
+    });
+    await new Promise<void>((resolve) => page.listen(0, '127.0.0.1', resolve));
+    try {
+      const allowed = `127.0.0.1:${(page.address() as AddressInfo).port}`;
+      const client = await connect({ allowHosts: [allowed] });
+      const started = await call(client, 'audit_url', { url: `http://${allowed}/`, render: true, waitS: 25 });
+      expect(started.json).toMatchObject({ state: 'completed' });
+      const { auditId } = started.json!['summary'] as { auditId: string };
+      const measured = await call(client, 'get_findings', { id: auditId, status: 'not-measured' });
+      const unmeasured = (measured.json!['findings'] as Array<{ ruleId: string; reason?: string }>).filter((f) => f.reason === 'needs-render' || f.reason === 'not-requested');
+      expect(unmeasured).toEqual([]);
+      // The page's script on the other port was not requested, and is not a broken file
+      expect(reached).toBe(0);
+      const failed = await call(client, 'get_findings', { id: auditId, ruleId: 'js-failed-requests' });
+      expect(failed.json).toMatchObject({ total: 0 });
+    } finally {
+      page.close();
+      secret.close();
+    }
+  }, 60_000);
 
   it('audits with waitS, then answers status, findings and the stored report', async () => {
     const client = await connect();
@@ -310,12 +367,19 @@ describe('seomator-audit MCP server', () => {
       expect(isError).toBe(true);
       // 99 gaps between pages, up to 100 other linked forms, up to 100 sitemap URLs
       expect(json).toMatchObject({ code: 'crawl-too-slow', projectedS: 2990 });
+      // Both durations to the second, so the estimate never reads the same as the limit it is past
+      expect(String(json!['message'])).toContain('100 pages may take up to 49 min 50 s, past the 60 s limit.');
       expect(String(json!['hint'])).toContain('respectCrawlDelay');
       expect(String(json!['hint'])).toContain('checkSitemapUrls: false');
 
       // Without the sitemap checks the estimate drops them, and the hint stops naming them
       const without = await call(client, 'audit_url', { ...args, checkSitemapUrls: false });
       expect(without.json).toMatchObject({ code: 'crawl-too-slow', projectedS: 1990 });
+      expect(String(without.json!['message'])).toContain('may take up to 33 min 10 s, past the 60 s limit.');
+      // The case that read "1 min, past the 1 min limit": an estimate under a minute against a shorter limit
+      const short = await call(client, 'audit_url', { url: args.url, crawl: true, maxPages: 3, maxDurationS: 6, checkSitemapUrls: false });
+      expect(short.json).toMatchObject({ code: 'crawl-too-slow', message: expect.stringMatching(/may take up to (\d+) s, past the 6 s limit\.$/) });
+      expect(Number(/up to (\d+) s/.exec(String(short.json!['message']))![1])).toBe(short.json!['projectedS']);
       expect(String(without.json!['hint'])).not.toContain('checkSitemapUrls');
       expect(pageRequests).toEqual([]);
     } finally {
@@ -412,6 +476,61 @@ describe('seomator-audit MCP server', () => {
     stop(new Error('stopped by the test'));
   });
 
+  it('lets go of a finished run\'s result and session, and still answers for it', async () => {
+    const { setFlagsFromString } = await import('node:v8');
+    const { runInNewContext } = await import('node:vm');
+    setFlagsFromString('--expose-gc');
+    const collect = runInNewContext('gc') as () => void;
+
+    let held: WeakRef<AuditSession> | undefined;
+    let result: WeakRef<object> | undefined;
+    const client = await connect({
+      createSession: (sessionOptions) => {
+        const session = new AuditSession(sessionOptions);
+        held = new WeakRef(session);
+        return session;
+      },
+    });
+    const done = await call(client, 'audit_url', { url: `http://${host}/`, waitS: 25 });
+    expect(done.json).toMatchObject({ state: 'completed', summary: { auditId: expect.any(String), score: expect.any(Number) } });
+    result = new WeakRef(held!.deref()!.getLastOutcome()!.result);
+    const runId = done.json!['runId'] as string;
+
+    // Nothing in the server holds the session or the result it carried
+    for (let i = 0; i < 5 && (held!.deref() || result.deref()); i++) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      collect();
+    }
+    expect(held!.deref()).toBeUndefined();
+    expect(result.deref()).toBeUndefined();
+
+    // The same answer as when it ended, and the audit itself is stored
+    const later = await call(client, 'audit_status', { runId });
+    expect(later.json).toEqual(done.json);
+    const stored = await call(client, 'get_audit', { id: (done.json!['summary'] as Record<string, unknown>)['auditId'] });
+    expect(stored.isError).toBeFalsy();
+    expect(await call(client, 'cancel_run', { runId })).toMatchObject({ json: { runId, cancelled: false, state: 'completed' } });
+  }, 60000);
+
+  it('forgets the oldest finished run past the number it keeps, never one in flight', async () => {
+    const failing = (sessionOptions: ConstructorParameters<typeof AuditSession>[0]) =>
+      new AuditSession({
+        ...sessionOptions,
+        createAuditor: () => ({ audit: () => Promise.reject(new Error('stopped by the test')), auditWithCrawl: () => Promise.reject(new Error('stopped by the test')) }) as unknown as Auditor,
+      });
+    const client = await connect({ createSession: failing });
+    const ids: string[] = [];
+    for (let i = 0; i < KEPT_FINISHED_RUNS + 1; i++) {
+      const run = await call(client, 'audit_url', { url: `http://${host}/`, waitS: 5 });
+      expect(run.json).toMatchObject({ state: 'failed' });
+      ids.push(run.json!['runId'] as string);
+    }
+    const first = await call(client, 'audit_status', { runId: ids[0] });
+    expect(first.json).toMatchObject({ code: 'run-not-found', message: expect.stringContaining(`The last ${KEPT_FINISHED_RUNS} runs are kept`) });
+    expect((await call(client, 'audit_status', { runId: ids[1] })).json).toMatchObject({ state: 'failed', error: { message: expect.stringContaining('stopped by the test') } });
+    expect((await call(client, 'audit_status', { runId: ids.at(-1) })).json).toMatchObject({ state: 'failed' });
+  }, 60000);
+
   it('says run-not-found for an id it does not know', async () => {
     const client = await connect();
     const { isError, json } = await call(client, 'audit_status', { runId: 'nope' });
@@ -456,20 +575,16 @@ describe('seomator-audit MCP server', () => {
       expect(found.find((f) => f.ruleId === 'core-nosnippet')?.advisory).toBe(false);
     });
 
-    it('tells an agent a person must allow private destinations, keeping the stored message', async () => {
-      const http2 = (await rows()).find((f) => f.ruleId === 'perf-http2')!;
-      expect(http2.reason).toBe('not-requested');
-      expect(http2.message).toBe('This run did not render; add --render');
-      expect(http2.hint).toContain('`seomator mcp --allow-private`');
-      // Any MCP client can host the server, so the hint names no client's command
-      expect(http2.hint).not.toMatch(/claude mcp add|npx/);
+    it('tells an agent to run again with render: true, keeping the stored message', async () => {
+      for (const allowPrivate of [false, true]) {
+        const http2 = (await rows({ allowPrivate })).find((f) => f.ruleId === 'perf-http2')!;
+        expect(http2.reason).toBe('not-requested');
+        expect(http2.message).toBe('This run did not render; add --render');
+        expect(http2.hint).toContain('render: true');
+        // A render needs no other server: nothing here sends a person to re-register it
+        expect(http2.hint).not.toMatch(/--allow-private|claude mcp add|npx/);
+      }
       expect((await rows()).find((f) => f.ruleId === 'core-nosnippet')?.hint).toBeUndefined();
-    });
-
-    it('says render: true when the server already allows renders', async () => {
-      const http2 = (await rows({ allowPrivate: true })).find((f) => f.ruleId === 'perf-http2')!;
-      expect(http2.hint).toContain('render: true');
-      expect(http2.hint).not.toContain('--allow-private');
     });
   });
 

@@ -914,15 +914,16 @@ seomator audit https://example.com
 
 | Variable | Effect |
 |---|---|
-| `HTTPS_PROXY` | Proxy for `https://` URLs, through a CONNECT tunnel. `HTTP_PROXY` is used when only that is set. |
-| `HTTP_PROXY` | Proxy for `http://` URLs. |
-| `NO_PROXY` | Hosts asked directly, separated by commas or spaces. `example.com` and `.example.com` both cover the host and everything under it; `example.com:8443` covers that port only; `*` turns the proxy off. An IP address matches exactly; ranges such as `10.0.0.0/8` are not read. |
+| `HTTPS_PROXY` | Proxy for `https://` URLs, through a CONNECT tunnel. Without it `ALL_PROXY` is used, and `HTTP_PROXY` when only that is set. |
+| `HTTP_PROXY` | Proxy for `http://` URLs. Without it `ALL_PROXY` is used. |
+| `ALL_PROXY` | Proxy for whatever has none of its own above, as in curl. |
+| `NO_PROXY` | Hosts asked directly, separated by commas or spaces. `example.com` and `.example.com` both cover the host and everything under it; `example.com:8443` covers that port only; `*` turns the proxy off. An IP address matches exactly, and a range such as `10.0.0.0/8` or `fd00::/8` covers the addresses in it. A range is compared with a host written as an address: a name is not looked up to see whether it leads into one. |
 
 The lower-case names work too and win. A proxy is written `http://host:port`,
 `https://host:port` or `host:port`, with `user:password@` before the host when
 it asks for one (percent-encode special characters). `socks5://host:port` works
-apart from the certificate checks below. A value that is no address stops the
-run with exit 2 and code `config`. `ALL_PROXY` is not read.
+too. A value that is no address stops the
+run with exit 2 and code `config`.
 
 What goes through it, in `audit`, `crawl`, `analyze`, `mcp`, `serve` and the
 desktop app: pages, robots.txt, sitemaps, llms.txt, link and image checks, the
@@ -932,10 +933,10 @@ What does not:
 
 - **This machine.** `localhost`, `127.0.0.0/8`, `::1` and a name that resolves
   only to them (such as `shop.test` in `/etc/hosts`) are always asked directly.
-- **The certificate, over a SOCKS proxy.** `security-ssl-expiry` and
-  `security-ssl-protocol` are not measured there.
 - **A proxy password in the desktop app's render.** The rest of the audit sends
-  it; the browser window does not, and its checks are not measured.
+  it; the browser window does not, and its checks are not measured. With
+  `SEOMATOR_RENDER_GUARD=1` the window's requests leave through [the render
+  guard](#browser-renders-and-private-addresses), which sends it.
 
 A few things read differently behind a proxy:
 
@@ -951,6 +952,46 @@ A few things read differently behind a proxy:
   names the proxy; a link that could not be checked for that reason is not
   called broken. For `http://` URLs the proxy answers in the site's place, so
   its own 403, 407 or 502 reads as the site's status.
+
+## Browser renders and private addresses
+
+Every request the audit itself makes is checked: a page on a public site
+cannot send it to a loopback, private or link-local address. A browser render
+loads the page's scripts, frames and sockets through the browser's own network
+stack, where that check does not reach.
+
+```bash
+export SEOMATOR_RENDER_GUARD=1
+seomator audit https://example.com --render
+```
+
+| Variable | Effect |
+|---|---|
+| `SEOMATOR_RENDER_GUARD` | `1` or `true`: a browser render connects through a guard on this machine that applies the same check to every request the page makes, in `audit`, `crawl`, `serve` and the desktop app. `seomator mcp` does this without the variable, unless it runs with `--allow-private`. |
+
+With the guard, the name of every host is resolved by SEOmator, once per
+render, and the connection is opened to the address that was checked. That
+covers the page itself, redirects, frames, workers and service workers,
+`fetch`, XHR, EventSource, preconnects and WebSockets. WebRTC is kept to what
+a proxy carries, so it sends no UDP. A local site still reaches itself on its
+other ports, as its other requests do.
+
+It is off by default outside MCP because the guard is a proxy, and two things
+do not pass one:
+
+- **HTTP/3.** A site that offers it is rendered over HTTP/2. Where its DNS
+  record offers HTTP/3 for the first request, the page's first byte arrives one
+  round trip later, and TTFB, FCP and LCP read later by as much. Measured on a
+  site 72 ms away: TTFB 278 ms with the guard, 199 ms without. Sites served
+  over HTTP/2 or HTTP/1.1 measured the same either way.
+- **WebTransport**, which runs over HTTP/3 only. The page's sessions are not
+  opened.
+
+A request the guard refused is not one of the page's failed requests:
+`js-failed-requests` counts it apart ("2 requests were not made under the
+network policy"), and its console line is not a console error. When the page
+itself is sent to a private address, the render ends with the refusal the
+audit's own request ends with.
 
 ## Debugging an unexpected error
 

@@ -12,6 +12,8 @@ import { getUserAgent } from '@core/crawler/user-agent.js';
 import { runProbes } from '@core/render/probes.js';
 import { browserBypass, proxySettings } from '@core/net/proxy.js';
 import { currentNetPolicy } from '@core/net/policy.js';
+import { PrivateAddressError } from '@core/net/address.js';
+import { GUARD_BYPASS, openRenderGuard, type RenderGuard } from '@core/net/render-guard.js';
 import { renderLimitMs } from '@core/render/time-limit.js';
 import { vitalsInitScript, VITALS_READ_SCRIPT } from '@core/render/vitals.js';
 import type { CoreWebVitals } from '@core/types.js';
@@ -43,21 +45,27 @@ export async function fetchPageWithBrowserWindow(
   options: RenderOptions = {},
 ): Promise<PlaywrightFetchResult> {
   let win: BrowserWindow | undefined;
+  // The run's network policy in front of the window (`net/render-guard.ts`):
+  // null when the policy blocks nothing
+  const guard = await openRenderGuard(currentNetPolicy());
   return boundedRender(
     (progress) => {
-      win = openRenderWindow();
-      return renderInWindow(win, progress, url, timeout, options.phoneLayout === true);
+      win = openRenderWindow(guard !== null);
+      return renderInWindow(win, guard, progress, url, timeout, options.phoneLayout === true);
     },
     {
       limitMs: renderLimitMs(options.timeLimitMs, timeout),
       ...(options.signal && { signal: options.signal }),
-      close: (finished) => closeRenderWindow(win, finished),
+      close: (finished) => {
+        closeRenderWindow(win, finished);
+        guard?.close();
+      },
     },
   );
 }
 
 /** A hidden window with a session of its own, which can show the user nothing */
-function openRenderWindow(): BrowserWindow {
+function openRenderWindow(guarded: boolean): BrowserWindow {
   // Dedicated session so interceptors don't affect the main window
   const ses = session.fromPartition(`cwv-fetch-${Date.now()}-${renders++}`);
   // A page being audited must not reach the person running the audit: no save
@@ -86,6 +94,9 @@ function openRenderWindow(): BrowserWindow {
   win.webContents.setUserAgent(getUserAgent());
   win.webContents.setAudioMuted(true);
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  // WebRTC sends UDP to any address a page names, around every proxy and so
+  // around the render's guard: only what a proxy carries
+  if (guarded) win.webContents.setWebRTCIPHandlingPolicy('disable_non_proxied_udp');
   return win;
 }
 
@@ -100,6 +111,7 @@ function closeRenderWindow(win: BrowserWindow | undefined, finished: boolean): v
 /** Load the page and take every reading; `fetchPageWithBrowserWindow` bounds and closes it */
 async function renderInWindow(
   win: BrowserWindow,
+  guard: RenderGuard | null,
   progress: RenderProgress,
   url: string,
   timeout: number,
@@ -120,11 +132,15 @@ async function renderInWindow(
     },
   );
 
-  // The proxy the audit's own requests use, when the environment names one;
-  // otherwise the system's, as before. Electron asks the app for a proxy
-  // password through an event this window does not answer.
+  // Under a blocking policy every connection of the window is opened by the
+  // guard, which asks the user's proxy itself when one is set, with its
+  // password. Otherwise the proxy the audit's own requests use, when the
+  // environment names one, or the system's, as before; Electron asks the app
+  // for a proxy password through an event this window does not answer.
   const proxies = proxySettings();
-  if (proxies) {
+  if (guard) {
+    await win.webContents.session.setProxy({ proxyRules: guard.server, proxyBypassRules: GUARD_BYPASS });
+  } else if (proxies) {
     const rules = [proxies.http && `http=${proxies.http.protocol}//${proxies.http.host}`, proxies.https && `https=${proxies.https.protocol}//${proxies.https.host}`];
     await win.webContents.session.setProxy({
       proxyRules: rules.filter(Boolean).join(';'),
@@ -153,13 +169,24 @@ async function renderInWindow(
   const collector = await installCollector(win.webContents.debugger, vitalsInitScript);
 
   // Script errors, requests and code use, which also begin with the load
-  const capture = await captureRender(win.webContents.debugger);
+  const capture = await captureRender(win.webContents.debugger, undefined, guard ? (one) => guard.refusalOf(one) : undefined);
+  // Where the page itself was last sent and did not arrive
+  let lostNavigation: string | undefined;
+  win.webContents.on('did-fail-load', (_event, _code, _description, failedUrl, isMainFrame) => {
+    if (isMainFrame) lostNavigation = failedUrl;
+  });
 
   progress.step = 'loading the page';
   const startTime = performance.now();
 
   // Navigate to the URL
-  await loadWithin(win.loadURL(url), timeout);
+  await loadWithin(win.loadURL(url), timeout).catch((error: unknown) => {
+    // The page, or a redirect of it, is somewhere the policy does not go:
+    // the same refusal the engine's own request for it ends with
+    const refusal = guard?.refusalOf(lostNavigation ?? url);
+    if (refusal?.kind === 'private-address') throw new PrivateAddressError(refusal.host, refusal.address);
+    throw error;
+  });
 
   const loadTime = performance.now() - startTime;
 

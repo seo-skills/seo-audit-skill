@@ -13,9 +13,10 @@
  *   to that log, never to the agent.
  * - Destinations that resolve to private, loopback or link-local addresses
  *   are refused for every request unless the server was started with
- *   `--allow-private` (or the host is in `--allow-host`). Browser renders need
- *   `--allow-private` for now: a host check before navigation cannot bind
- *   Chromium's connection to the checked address.
+ *   `--allow-private` (or the host is in `--allow-host`). A browser render is
+ *   under the same policy: its browser connects through the run's guard
+ *   (`net/render-guard.ts`), which opens each connection to the address it
+ *   checked.
  * - Nothing but protocol frames is written to stdout.
  * - Text taken from audited pages (titles, messages, URLs) is data, never
  *   instructions; every tool description says so.
@@ -48,7 +49,7 @@ import { LINK_CHECKS, LINK_RELS, LINK_SCOPES, LINK_TYPES } from '../storage/audi
 import { getRuleHistory, listAuditFolders, listDuplicateGroups } from '../dashboard/site-views.js';
 import { PageQueryError } from '../storage/audits-db/page-explorer-model.js';
 import { proxyFor, proxyLabel, proxySettings } from '../net/proxy.js';
-import { policyForTarget, resolvesPublic, runWithNetPolicy } from '../net/policy.js';
+import { allowHostKey, hostPortKey, policyForTarget, resolvesPublic, runWithNetPolicy } from '../net/policy.js';
 import { toUrlFilterOptions } from '../config/url-filter-options.js';
 import { preflightCrawl, type CrawlPreflight } from '../crawler/crawler.js';
 import { sitemapCheckCap } from '../crawler/sitemap-checks.js';
@@ -254,20 +255,50 @@ function summarize(outcome: RunOutcome) {
   };
 }
 
-/** One audit run the server has started, kept until the process exits */
+/**
+ * One audit run the server has started.
+ *
+ * A finished run keeps what `audit_status` answers with, its last state and its
+ * summary, and lets go of the session: that holds the whole result, every
+ * page's records and what a save retry needs, and a server left running for
+ * days held all of it for every run. The result itself is in `audits.db`, under
+ * the summary's `auditId`.
+ */
 interface RunRecord {
-  session: AuditSession;
-  done: Promise<RunOutcome | null>;
-  outcome: RunOutcome | null;
+  /** The run while it is in flight; null once it has ended */
+  session: AuditSession | null;
+  /** The state the run ended in */
+  ended: RunState | null;
+  done: Promise<void>;
+  summary: ReturnType<typeof summarize> | null;
   failure: ToolFailure | null;
   configPath: string | null;
+}
+
+/**
+ * How many finished runs `audit_status` still answers for. Each is a few
+ * kilobytes; past this the oldest is forgotten, and its audit is still listed
+ * by `list_audits`.
+ */
+export const KEPT_FINISHED_RUNS = 200;
+
+
+/**
+ * A duration to the second: `45 s`, `2 min`, `49 min 50 s`. Rounded to minutes,
+ * an estimate of 59 s against a limit of 6 s read "1 min, past the 1 min limit".
+ */
+function wholeSeconds(seconds: number): string {
+  const whole = Math.ceil(seconds);
+  if (whole < 120) return `${whole} s`;
+  const rest = whole % 60;
+  return `${Math.floor(whole / 60)} min${rest ? ` ${rest} s` : ''}`;
 }
 
 /** Resolve a target and refuse it when it is private, under a strict policy */
 async function refusePrivateTarget(url: string, allowHosts: string[]): Promise<ToolFailure | null> {
   const target = new URL(url);
   const port = target.port || (target.protocol === 'https:' ? '443' : '80');
-  if (allowHosts.includes(`${target.hostname}:${port}`)) return null;
+  if (allowHosts.some((entry) => allowHostKey(entry) === hostPortKey(target.hostname, port))) return null;
   if (await resolvesPublic(target.hostname)) return null;
 
   const bare = target.hostname.replace(/^\[|\]$/g, '');
@@ -295,8 +326,20 @@ export function createMcpServer(options: McpServerOptions): McpServer {
   const makeSession = options.createSession ?? ((o) => new AuditSession(o));
 
   const activeRunId = (): string | null => {
-    for (const [runId, record] of runs) if (record.session.isRunning()) return runId;
+    for (const [runId, record] of runs) if (record.session?.isRunning()) return runId;
     return null;
+  };
+
+  /** Drops the oldest finished runs past {@link KEPT_FINISHED_RUNS}; a Map lists them in the order they started */
+  const forgetOldRuns = (): void => {
+    let finished = 0;
+    for (const record of runs.values()) if (!record.session) finished += 1;
+    for (const [runId, record] of runs) {
+      if (finished <= KEPT_FINISHED_RUNS) return;
+      if (record.session) continue;
+      runs.delete(runId);
+      finished -= 1;
+    }
   };
 
   /** The refusal for a second run while one is in flight, or null when free */
@@ -314,7 +357,7 @@ export function createMcpServer(options: McpServerOptions): McpServer {
   const runNotFound = (runId: string): ToolResult =>
     failure({
       code: 'run-not-found',
-      message: `No run with id ${runId}. Runs are kept until the server exits; a restart forgets them.`,
+      message: `No run with id ${runId}. The last ${KEPT_FINISHED_RUNS} runs are kept until the server exits; a restart forgets them.`,
       hint: 'Call list_audits with the domain and match startedAt before starting a new run.',
     });
 
@@ -389,14 +432,6 @@ export function createMcpServer(options: McpServerOptions): McpServer {
         // Before the crawl estimate, which requests robots.txt and the start URL
         refuseCredentialedUrl(parsed.href);
 
-        if (render && !options.allowPrivate) {
-          return failure({
-            code: 'render-unavailable',
-            message: 'Browser renders are not available over MCP unless the server allows private destinations.',
-            hint: 'Audit without render, or re-register the server with `seomator mcp --allow-private`.',
-          });
-        }
-
         const badHost = [...(hosts ?? []), ...(excludeHosts ?? [])].find((host) => hostPatternProblem(host) !== null);
         if (badHost !== undefined) {
           return failure({ code: 'usage', message: `"${badHost}" ${hostPatternProblem(badHost)}` });
@@ -431,7 +466,7 @@ export function createMcpServer(options: McpServerOptions): McpServer {
           const proxy = proxyFor(parsed, proxySettings());
           if (proxy) {
             warnings.push(
-              `Requests go through the proxy ${proxyLabel(proxy)} (HTTPS_PROXY / HTTP_PROXY), which resolves host names itself. ` +
+              `Requests go through the proxy ${proxyLabel(proxy)} (HTTPS_PROXY / HTTP_PROXY / ALL_PROXY), which resolves host names itself. ` +
                 'Private addresses written in a URL are still refused; which hosts a name may reach is the proxy\'s to decide.'
             );
           }
@@ -469,7 +504,7 @@ export function createMcpServer(options: McpServerOptions): McpServer {
           if (notice && notice.projectedMs > durationS * 1000) {
             return failure({
               code: 'crawl-too-slow',
-              message: `${notice.host} asks for ${notice.delayMs / 1000} s between requests, so ${pages} pages may take up to ${Math.ceil(notice.projectedMs / 60000)} min, past the ${Math.ceil(durationS / 60)} min limit.`,
+              message: `${notice.host} asks for ${notice.delayMs / 1000} s between requests, so ${pages} pages may take up to ${wholeSeconds(Math.ceil(notice.projectedMs / 1000))}, past the ${wholeSeconds(durationS)} limit.`,
               hint:
                 'Crawl fewer pages (maxPages), raise maxDurationS, or pass respectCrawlDelay: false' +
                 (checkSitemap ? ' (checkSitemapUrls: false also skips up to ' + sitemapCheckCap(pages) + ' sitemap URL checks).' : '.'),
@@ -519,23 +554,28 @@ export function createMcpServer(options: McpServerOptions): McpServer {
           save: loaded.config.output.save,
         });
         const runId = session.getState().runId!;
-        const record: RunRecord = { session, outcome: null, failure: null, configPath: loaded.configPath, done: null as never };
-        record.done = startPromise.then(
-          (outcome) => {
-            record.outcome = outcome;
-            return outcome;
-          },
-          (error) => {
-            const audited = classifyError(error);
-            record.failure = {
-              code: audited.code,
-              message: audited.message,
-              ...(audited.hint && { hint: audited.hint }),
-              ...(audited.details && { details: audited.details }),
-            };
-            return null;
-          }
-        );
+        const record: RunRecord = { session, ended: null, summary: null, failure: null, configPath: loaded.configPath, done: null as never };
+        record.done = startPromise
+          .then(
+            (outcome) => {
+              record.summary = summarize(outcome);
+            },
+            (error) => {
+              const audited = classifyError(error);
+              record.failure = {
+                code: audited.code,
+                message: audited.message,
+                ...(audited.hint && { hint: audited.hint }),
+                ...(audited.details && { details: audited.details }),
+              };
+            }
+          )
+          .then(() => {
+            // The session has set its last state before its promise settles
+            record.ended = session.getState();
+            record.session = null;
+            forgetOldRuns();
+          });
         runs.set(runId, record);
 
         if (waitS && waitS > 0) {
@@ -546,10 +586,10 @@ export function createMcpServer(options: McpServerOptions): McpServer {
   );
 
   const statusOf = (runId: string, record: RunRecord, warnings: string[] = []) => {
-    const state = record.session.getState();
+    const state = record.ended ?? record.session!.getState();
     const base = {
       runId,
-      state: record.outcome ? 'completed' : record.failure ? (state.status === 'cancelled' ? 'cancelled' : 'failed') : stateName(state),
+      state: record.summary ? 'completed' : record.failure ? (state.status === 'cancelled' ? 'cancelled' : 'failed') : stateName(state),
       phase: state.phase,
       url: state.url ? stripUserinfo(state.url) : state.url,
       startedAt: state.startedAt,
@@ -564,7 +604,7 @@ export function createMcpServer(options: McpServerOptions): McpServer {
       configPath: record.configPath,
       ...(warnings.length > 0 && { warnings }),
     };
-    if (record.outcome) return { ...base, summary: summarize(record.outcome) };
+    if (record.summary) return { ...base, summary: record.summary };
     // The pages a crawl scored before it ended early, and how to go on with it
     const kept = state.auditId && { interruptedAuditId: state.auditId, ...(state.resumable && { resume: resumeCommand(state.url!) }) };
     if (record.failure) return { ...base, ...kept, error: record.failure };
@@ -597,7 +637,7 @@ export function createMcpServer(options: McpServerOptions): McpServer {
       guarded(async () => {
         const record = runs.get(runId);
         if (!record) return runNotFound(runId);
-        const cancelled = record.session.cancel();
+        const cancelled = record.session?.cancel() ?? false;
         if (cancelled) await record.done;
         const { state, interruptedAuditId, resume } = statusOf(runId, record) as Record<string, unknown>;
         return ok({ runId, cancelled, state, ...(interruptedAuditId ? { interruptedAuditId } : {}), ...(resume ? { resume } : {}) });
@@ -658,11 +698,9 @@ export function createMcpServer(options: McpServerOptions): McpServer {
     async ({ id, ruleId, url, status, limit, cursor }) =>
       guarded(() => {
         // A finding that needs a render says how to get one here. Its stored
-        // message says "add --render", which an agent cannot do over MCP when
-        // the server refuses renders; the message itself stays as stored.
-        const renderHint = options.allowPrivate
-          ? 'Run the audit again with render: true to take this reading.'
-          : 'This server refuses browser renders. A person must re-register it with `seomator mcp --allow-private`, then run the audit with render: true.';
+        // message says "add --render", a CLI flag; the message itself stays
+        // as stored.
+        const renderHint = 'Run the audit again with render: true to take this reading.';
         const detail = getAuditDetail(getAuditsDatabase(), id);
         if (!detail) {
           return failure({ code: 'audit-not-found', message: `No stored audit with id ${id}.`, hint: 'Call list_audits for the ids.' });
@@ -896,6 +934,15 @@ export function createMcpServer(options: McpServerOptions): McpServer {
  * middle of a frame breaks the client's parser.
  */
 export async function startMcpServer(options: McpServerOptions): Promise<void> {
+  // Said at the start: an entry that is no host and port would allow nothing,
+  // and the first audit of that host would be refused without a reason
+  const unreadable = options.allowHosts.find((entry) => allowHostKey(entry) === null);
+  if (unreadable !== undefined) {
+    throw new AuditError('config', `--allow-host takes a host and a port, such as localhost:3000 or [::1]:3000; got "${unreadable}"`, {
+      hint: 'Add the port the site listens on: 80 for http, 443 for https.',
+    });
+  }
+
   console.log = console.error;
   console.info = console.error;
   console.warn = console.error;

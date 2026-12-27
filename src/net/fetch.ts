@@ -25,7 +25,7 @@ import { isIP } from 'node:net';
 import { Agent, buildConnector, Dispatcher } from 'undici';
 import { isBlockedAddress, isMetadataAddress, PrivateAddressError } from './address.js';
 import { rethrowIfAborted, throwIfAborted } from '../shared/errors.js';
-import { currentNetPolicy, pinKey, privateAddressesOf, runWithNetPolicy, type NetPolicy } from './policy.js';
+import { currentNetPolicy, hostPortKey, pinKey, privateAddressesOf, runWithNetPolicy, type NetPolicy } from './policy.js';
 import { getUserAgent } from '../crawler/user-agent.js';
 import { ReplayMissError } from './replay-miss.js';
 import { deliverError } from './deliver-error.js';
@@ -62,7 +62,7 @@ function guardedLookupFor(pinnedAddresses: ReadonlySet<string>) {
 }
 
 /** A resolver that answers with the addresses a host was pinned to, never DNS */
-function pinnedLookup(addresses: readonly string[]) {
+export function pinnedLookup(addresses: readonly string[]) {
   const list: LookupAddress[] = addresses.map((address) => ({ address, family: isIP(address) }));
   return (_hostname: string, options: object, callback: LookupCallback): void => {
     process.nextTick(() => {
@@ -87,7 +87,7 @@ const pinnedAddressesOf = (policy: NetPolicy): ReadonlySet<string> => new Set([.
  */
 function guardedRoute(policy: NetPolicy, guarded: Lookup, pinnedAddresses: ReadonlySet<string>, hostname: string, port: string): Lookup {
   // Plain DNS, through the same resolver as every other connection
-  if (policy.allowHosts.has(`${hostname}:${port}`)) return dnsLookup as never;
+  if (policy.allowHosts.has(hostPortKey(hostname, port))) return dnsLookup as never;
   const bare = pinKey(hostname);
   const pinned = policy.pinnedHosts?.get(bare);
   if (pinned) return pinnedLookup(pinned);

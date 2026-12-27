@@ -108,6 +108,49 @@ describe('one request per distinct question', () => {
   });
 });
 
+describe('the bodies kept in memory', () => {
+  const body = 'x'.repeat(400);
+  const page = (n: number) => `https://other.test/p${n}`;
+
+  it('stay under the limit: the oldest is forgotten and asked for again, the rest are not', async () => {
+    const { calls } = stub(Object.fromEntries([1, 2, 3].map((n) => [page(n), { status: 200, body }])));
+    const service = new UrlService({ siteUrl: SITE, memoBodyBytes: 1000 });
+    const first = await service.get(page(1), { needBytes: 'all' });
+    await service.get(page(2), { needBytes: 'all' });
+    await service.get(page(1), { needBytes: 'all' });
+    expect(calls).toHaveLength(2);
+
+    // 1,200 bytes with the third: the first goes, and whoever holds its answer keeps it
+    await service.get(page(3), { needBytes: 'all' });
+    expect(first.bytes).toHaveLength(400);
+    await service.get(page(2), { needBytes: 'all' });
+    await service.get(page(3), { needBytes: 'all' });
+    expect(calls).toHaveLength(3);
+    expect((await service.get(page(1), { needBytes: 'all' })).bytes).toHaveLength(400);
+    expect(calls.map((c) => c.url)).toEqual([page(1), page(2), page(3), page(1)]);
+  });
+
+  it('keep a body larger than the limit until the next one, and every answer without a body', async () => {
+    const { calls } = stub({ [page(1)]: { status: 200, body: 'x'.repeat(5000) }, [page(2)]: { status: 200, body } });
+    const service = new UrlService({ siteUrl: SITE, memoBodyBytes: 1000 });
+    await service.status(EXT);
+    await service.get(page(1), { needBytes: 'all' });
+    await service.get(page(1), { needBytes: 'all' });
+    expect(calls).toHaveLength(2);
+    await service.get(page(2), { needBytes: 'all' });
+    await service.get(page(2), { needBytes: 'all' });
+    await service.status(EXT);
+    expect(calls).toHaveLength(3);
+  });
+
+  it('are all kept at the default limit', async () => {
+    const { calls } = stub(Object.fromEntries(Array.from({ length: 50 }, (_, n) => [page(n), { status: 200, body }])));
+    const service = new UrlService({ siteUrl: SITE });
+    for (let round = 0; round < 2; round++) for (let n = 0; n < 50; n++) await service.get(page(n), { needBytes: 'all' });
+    expect(calls).toHaveLength(50);
+  });
+});
+
 describe('first hops', () => {
   const A = 'https://site.test/a';
   const A_SLASH = 'https://site.test/a/';

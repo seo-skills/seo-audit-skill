@@ -26,10 +26,9 @@ in their text.
 - **P2: A site with an expired certificate gets an error, not a score.** The
   audit stops with exit 2 and says so. A report whose first finding is the
   certificate would say more.
-- **P3: `NO_PROXY` ranges, and a proxy password in the desktop render.** An entry
-  such as `10.0.0.0/8` matches nothing, and the desktop app's browser window has
-  no answer for a proxy that asks for a password. `ALL_PROXY` is not read, and
-  the certificate is not read through a SOCKS proxy.
+- **P3: A proxy password in the desktop render.** The desktop app's browser
+  window has no answer for a proxy that asks for a password unless the render
+  guard is on (`SEOMATOR_RENDER_GUARD=1`), which sends it.
 - **P3: Node.js 20 compiles the SQLite module.** `better-sqlite3` has no
   prebuilt binary for it. Without Python and a C++ compiler the install leaves the
   module out and audits are not stored.
@@ -157,25 +156,16 @@ in their text.
 
 ## Network guard and MCP
 
-- **P1: Browser renders under the network guard.** Every engine request goes
-  through `netFetch` and the run's private-address policy, but a browser render
-  (Playwright, or the desktop app's window) loads a page's own resources without
-  it. Route each render request through the same check, then let MCP render
-  without `--allow-private`.
-- **P2: A local target's addresses are allowed on any port.** A page on
-  `localhost:3000` can make the audit request another local service. Pinning by
-  port alone would break the http-to-https redirects pinning exists for, so allow
-  the ports the entry redirect chain used.
-- **P2: `--allow-host` cannot express an IPv6 target** (`[::1]:port`): a bracket
-  mismatch in the connector.
-- **P2: Memory in long-lived processes.** The MCP server keeps every finished
-  run's result and session until it exits: keep the summary and the audit id, or
-  evict after a while as `AuditSession` does. The per-run URL memo keeps whole
-  response bodies for `needBytes: 'all'` requests: keep the parsed result, and
-  bound the memo by total size.
-- **P3: MCP `crawl-too-slow` rounds both durations to minutes.** With a limit of
-  6 s and an estimate of 59 s the message reads "may take up to 1 min, past the 1
-  min limit". `projectedS` in the same error is exact.
+- **P1: Browser renders under the network guard by default.** A render connects
+  through the guard (`src/net/render-guard.ts`) over MCP, and elsewhere only
+  with `SEOMATOR_RENDER_GUARD=1`: the guard is a proxy, and a site that offers
+  HTTP/3 is then rendered over HTTP/2, one round trip later to its first byte
+  (TTFB 278 ms against 199 ms on a site 72 ms away), which would shift stored
+  Core Web Vitals. Making it the default is one line (`renderGuardRequested()`
+  in `src/net/policy.ts`) and a decision: accept that shift, or find a way to
+  carry HTTP/3, which a CONNECT proxy cannot.
+  WebTransport is not carried either. A setting in `seomator.toml` and in the
+  run forms would be easier to find than the variable.
 
 ## Dashboard, desktop app and reports
 

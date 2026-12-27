@@ -8,6 +8,7 @@
  */
 
 import { stripUserinfo } from '../crawler/url-filter.js';
+import { findPrivateAddressError } from '../net/address.js';
 import type { AuditContext, AuditCoverage, RenderProblem } from '../types.js';
 
 export type { RenderProblem } from '../types.js';
@@ -71,6 +72,9 @@ export function renderProblem(error: unknown, navigationTimeoutMs: number): Rend
   if (error instanceof RenderTimeLimitError) return { kind: 'time-limit', message: error.message };
   if (error instanceof RenderCrashError) return { kind: 'failed', message: error.message };
   if (isBrowserLaunchError(error)) return { kind: 'failed', message: NO_BROWSER_MESSAGE };
+  // The page sent the browser somewhere the run's network policy does not go
+  const refused = findPrivateAddressError(error);
+  if (refused) return { kind: 'failed', message: `The browser render stopped: ${refused.message}` };
   if (error instanceof Error && error.name === 'TimeoutError') {
     return { kind: 'load-timeout', message: `The page did not finish loading in the browser within ${seconds(navigationTimeoutMs)}` };
   }

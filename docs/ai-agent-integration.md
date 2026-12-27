@@ -489,6 +489,14 @@ rather call tools than parse CLI output.
    instead of the `npx` line for a faster start. `--allow-host <host:port>`
    allows one private address without allowing them all.
 
+   `render: true` needs neither flag. The browser connects through a guard
+   that holds every request of the page to the same rule, so a page cannot
+   send the render to a private address. The guard is a proxy, which HTTP/3
+   does not pass: a site that offers HTTP/3 is rendered over HTTP/2, and its
+   TTFB and LCP can read one round trip later than a `seomator audit --render`
+   of it. With `--allow-private` there is no guard.
+   [What the guard covers](./configuration.md#browser-renders-and-private-addresses).
+
    At the start of every run the server reads `seomator.toml`, found from its
    working directory, or the file `--config <path>` names. It takes the rule,
    custom-check and most `[crawler]` settings from it, but not `max_pages`,
@@ -512,7 +520,7 @@ rather call tools than parse CLI output.
 | `cancel_run {runId}` | Cancels a run. A cancelled crawl keeps the pages it scored as an interrupted audit, named in `interruptedAuditId`; `resume` is the command that continues it. A cancelled single-page audit is not stored. |
 | `list_audits {domain?, limit?}` | Stored audits, newest first. `limit` defaults to 20. |
 | `get_audit {id, maxFindings?}` | A stored audit as the LLM report, with at most `maxFindings` issues (default 50, up to 500). |
-| `get_findings {id, ruleId?, url?, status?, limit?, cursor?}` | Ranked findings, paged: `total`, `truncated` and the next `cursor`. `status` is `fail`, `warn` or `not-measured`; `limit` defaults to 50, up to 200. Every finding has `advisory`: `true` for a rule that is reported but not counted in the score. A finding not measured for want of a render (`reason` `needs-render` or `not-requested`) adds a `hint`: on a server without `--allow-private` it says a person must re-register the server with that flag, since MCP refuses renders otherwise; on one with it, to run again with `render: true`. The `message` is the stored one, the same on every surface. |
+| `get_findings {id, ruleId?, url?, status?, limit?, cursor?}` | Ranked findings, paged: `total`, `truncated` and the next `cursor`. `status` is `fail`, `warn` or `not-measured`; `limit` defaults to 50, up to 200. Every finding has `advisory`: `true` for a rule that is reported but not counted in the score. A finding not measured for want of a render (`reason` `needs-render` or `not-requested`) adds a `hint`: run again with `render: true`. The `message` is the stored one, the same on every surface. |
 | `get_links {id, url?, direction?, check?, scope?, rel?, type?, viaRedirects?, search?, limit?, cursor?}` | With `url`, the links to that page (`direction` `in`, the default) or on it (`out`): anchor text, rel, type, and what the linked URL answered. `counts` keeps [each number apart](./WEB-DASHBOARD.md#link-lists). Without `url`, the broken links of the whole audit, each URL with its first ten `sources` and an exact `pages` count. Paged like `get_findings`. `stored: false` is an audit without a link list. |
 | `compare_audits {a, b}` | Score and per-rule changes between two stored audits, `a` being the newer. Says when the two were measured differently. |
 | `get_issues_by_folder {id, folder?, depth?, ruleId?, category?, affected?, limit?, offset?}` | Which hosts and URL folders the issues are in: pages, affected pages, fails, warnings and the top three checks of each. `folder` (`example.com/blog`) opens one. `limit` is per list, default 20. |
@@ -542,12 +550,11 @@ and `"error": { "code": "dns", "message": "The host name no-such-host.invalid co
 | `usage` | `audit_url` was given a URL that is not an absolute `http` or `https` URL, or an unknown category. The hint says what is valid. |
 | `credentials-in-url` | `audit_url` was given a URL with `user:password@` in it. Nothing was requested, and the reply does not repeat the URL. Remove the credentials. |
 | `private-address` | The target or a redirect resolves to a loopback, private or link-local address. A person must re-register the server with `--allow-private` (or `--allow-host`). The message names the address. A target refused before the run starts is a failed tool call; a redirect found during the run is a failed run. |
-| `render-unavailable` | Browser renders need `--allow-private` for now. Audit without `render`. |
 | `busy` | A run is in progress; its `runId` is in the error. Poll it or `cancel_run` it. |
 | `rate-limited` | In a failed run's `error`: the start page kept answering 429 or 503 after 3 retries. Wait, then run again; the message names the host and its last `Retry-After`. |
 | `redirect-loop`, `too-many-redirects` | In a failed run's `error`: the start URL redirects in a loop, or more than 20 times. Fix the redirect on the server, then rerun, or audit the URL the page should land on. A loop deeper in a crawl is a finding, not a failed run. |
 | `crawl-too-slow` | The site's `Crawl-delay` means `maxPages` pages, and the status checks after them (up to `maxPages` other linked forms and up to 500 or `maxPages` sitemap URLs), cannot finish within `maxDurationS`. Lower `maxPages`, raise `maxDurationS`, pass `respectCrawlDelay: false`, or pass `checkSitemapUrls: false`. `projectedS` says how long it would take. |
-| `run-not-found` | The server restarted or the id is wrong. Call `list_audits` with the domain and match `startedAt` before starting a new run. |
+| `run-not-found` | The server restarted, the id is wrong, or 200 runs have finished since that one. Call `list_audits` with the domain and match `startedAt` before starting a new run. |
 | `audit-not-found` | `get_audit`, `get_findings`, `get_links` or `compare_audits` was given an id that is not stored. Call `list_audits` for the ids. |
 | `page-not-found` | `get_links` was given a URL the audit neither requested nor found a link to. |
 | `audit-not-found` | `get_audit`, `get_findings`, `compare_audits` or another tool that takes an `id` was given an id that is not stored. Call `list_audits` for the ids. |

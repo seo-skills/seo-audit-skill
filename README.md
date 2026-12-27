@@ -29,9 +29,12 @@ SEOmator is an SEO audit you can automate and trust the answer of.
 - **Local and open source.** It runs on your machine, keeps audit history in a
   local SQLite database, and comes with a web dashboard and a desktop app over
   the same engine. Auditing a public site never lets that site point it at
-  your private network. Browser renders (`--render`, and "Render in a browser"
-  in the dashboard and desktop app) are the exception for now: the browser
-  loads a page's own resources without that check.
+  your private network. A browser render is under the same check over MCP,
+  and everywhere else when you set `SEOMATOR_RENDER_GUARD=1`. Without it a
+  render (`--render`, and "Render in a browser" in the dashboard and desktop
+  app) is the exception: the browser loads a page's own resources without
+  that check, because [the check costs
+  HTTP/3](docs/configuration.md#browser-renders-and-private-addresses).
 
 What it is not: a tool for exploring every URL of a very large site in a
 spreadsheet view, or a source of search-traffic data. A crawl here is sized
@@ -382,7 +385,8 @@ claude mcp add seomator-audit -- npx -y @seomator/seo-audit mcp --allow-private 
 
 Destinations that resolve to loopback, private or link-local addresses are
 refused unless the server runs with `--allow-private` (or `--allow-host
-<host:port>`). See [AI agent integration](docs/ai-agent-integration.md#use-seomator-as-an-mcp-server).
+<host:port>`), for the audit's own requests and for every request a browser
+render makes. See [AI agent integration](docs/ai-agent-integration.md#use-seomator-as-an-mcp-server).
 
 ### `seomator explain [rule-id]`
 

@@ -2,7 +2,8 @@
  * Fix suggestions for SEO audit rules
  *
  * Provides actionable, concise fix recommendations for each rule.
- * Used by the HTML and LLM reporters to include fixes in the output.
+ * Used by the HTML and LLM reporters to include fixes in the output, and by the
+ * console and Markdown ones for the image rules that give no advice of their own.
  */
 
 export const FIX_SUGGESTIONS: Record<string, string> = {
@@ -120,7 +121,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'images-responsive': 'Use srcset and sizes for responsive images on different devices',
   'images-broken': 'Fix or remove broken image references (404 errors)',
   'images-figure-captions': 'Add figcaption elements to describe figure content for accessibility',
-  'images-filename-quality': 'Use descriptive filenames like "red-running-shoes.jpg" instead of "IMG_001.jpg"',
+  'images-filename-quality': 'Use descriptive filenames like "red-running-shoes.jpg" instead of "IMG_001.jpg" for images meant to be found in image search',
   'images-inline-svg-size': 'Move large SVGs (>5KB) to external files for better caching',
   'images-picture-element': 'Ensure every <picture> element contains an <img> fallback element',
   'images-alt-length': 'Keep alt text to 125 characters; put a longer description in the page text or a figcaption',

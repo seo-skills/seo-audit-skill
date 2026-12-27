@@ -2,6 +2,7 @@ import type { AuditResult, CategoryResult, RuleResult, StoredAuditResult } from 
 import { hasScore } from '../types.js';
 import { advisoryReadings } from '../rule-tally.js';
 import { collectFindings, type Finding } from './findings.js';
+import { NAMED_IMAGES, imageAdvice, imageNames } from './image-names.js';
 import { collectIgnoredFindings } from '../rules/overrides.js';
 import { coverageLine } from './coverage-line.js';
 import { brokenExternalSection } from './external-links-section.js';
@@ -83,6 +84,17 @@ function pageAttribution(finding: Finding): string {
     ? `${finding.pageCount} of ${finding.measuredPages} pages`
     : `${finding.pageCount} pages`;
   return `- **Affects:** ${scope} — ${where}`;
+}
+
+/** The images an image rule's finding names, and how to fix it; nothing for another rule */
+function imageLines(finding: Finding): string[] {
+  const names = imageNames(finding);
+  const advice = imageAdvice(finding);
+  const more = names.length - NAMED_IMAGES;
+  return [
+    ...(names.length > 0 ? ['- **Images:**', ...names.slice(0, NAMED_IMAGES).map((name) => `  - ${escapeMarkdown(name)}`), ...(more > 0 ? [`  - and ${more} more`] : [])] : []),
+    ...(advice ? [`- **How to fix:** ${escapeMarkdown(advice)}`] : []),
+  ];
 }
 
 export function renderMarkdownReport(result: StoredAuditResult): string {
@@ -187,6 +199,7 @@ export function renderMarkdownReport(result: StoredAuditResult): string {
       lines.push(`- **Message:** ${escapeMarkdown(f.message)}`);
       const where = pageAttribution(f);
       if (where) lines.push(where);
+      lines.push(...imageLines(f));
 
       if (f.details && Object.keys(f.details).length > 0) {
         lines.push('- **Details:**');
@@ -219,6 +232,7 @@ export function renderMarkdownReport(result: StoredAuditResult): string {
       lines.push(`- **Message:** ${escapeMarkdown(f.message)}`);
       const where = pageAttribution(f);
       if (where) lines.push(where);
+      lines.push(...imageLines(f));
 
       if (f.details && Object.keys(f.details).length > 0) {
         lines.push('- **Details:**');

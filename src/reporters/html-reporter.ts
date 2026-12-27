@@ -8,6 +8,7 @@ import type { OverridePriority } from '../types.js';
 import { toCss as tokensToCss } from '../design/tokens.js';
 import { getCategoryById } from '../categories/index.js';
 import { getFixSuggestion } from './fix-suggestions.js';
+import { NAMED_IMAGES, imageAdvice, imageNames } from './image-names.js';
 import { pointsByRule } from '../rules/points.js';
 import { agentLine, formatPoints, nextGradeLine, splitFix } from './fix-brief.js';
 import { REPORT_FONT_FACES } from '../design/fonts.js';
@@ -118,6 +119,9 @@ interface AggregatedIssue {
   priority: number;
   /** `[rules.override]` priority, when the config set one */
   override?: OverridePriority;
+  /** What an image rule found, one line per image, and how it says to fix it */
+  images?: Set<string>;
+  advice?: string | null;
   /** From an advisory rule: reported, worth nothing to the score, never a fix to rank */
   advisory?: boolean;
 }
@@ -237,6 +241,10 @@ function aggregateIssuesByRule(
       }
 
       const group = ruleGroups.get(key)!;
+      if (displayStatus !== 'pass') {
+        for (const name of imageNames(r)) (group.images ??= new Set()).add(name);
+        group.advice ??= imageAdvice(r);
+      }
       const seenOn = pagesOfResult(r, url);
       seenOn.urls.forEach((page) => group.pages.push({ url: page, details: page === url ? r.details || {} : {} }));
       group.pageCount += seenOn.count;
@@ -1522,6 +1530,7 @@ ${REPORT_FONT_FACES}
       font-size: 12px;
       line-height: 1.5;
       color: var(--color-text-muted);
+      overflow-wrap: anywhere;
       margin-bottom: 8px;
     }
 
@@ -2554,7 +2563,11 @@ export function renderHtmlReport(result: StoredAuditResult): string {
     const ignored = aggregatedIssues.filter(ignoredByConfig);
 
     const renderIssue = (issue: AggregatedIssue) => {
-      const fix = getFixSuggestion(issue.ruleId);
+      const fix = issue.advice ?? getFixSuggestion(issue.ruleId);
+      const names = [...(issue.images ?? [])];
+      const imagesHtml = names.length > 0
+        ? `<div class="rule-description">Images:<br>${names.slice(0, NAMED_IMAGES).map(escapeHtml).join('<br>')}${names.length > NAMED_IMAGES ? `<br>... +${names.length - NAMED_IMAGES} more` : ''}</div>`
+        : '';
       const statusIcon = STATUS_ICONS[issue.status];
       const pageBits = encodePages(issue.pages.map(p => p.url), pageIndexOf, uniqueUrls.length);
 
@@ -2602,6 +2615,7 @@ export function renderHtmlReport(result: StoredAuditResult): string {
               ${issue.status === 'notmeasured' ? '<div class="rule-notmeasured-tag">Not measured</div>' : ''}
               <div class="rule-message">${escapeHtml(issue.message)}</div>
               ${fixHtml ? '' : descriptionHtml}
+              ${imagesHtml}
               ${pagesHtml}
               ${fixHtml}
             </div>

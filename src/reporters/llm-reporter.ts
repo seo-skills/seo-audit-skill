@@ -27,6 +27,7 @@ import type { StoredResources } from '../site/resources.js';
 import { customResults, customSearchRows } from './custom-section.js';
 import { AUDIT_SCHEMA_VERSION, hasScore, type AuditResult, type StoredAuditResult } from '../types.js';
 import { getFixSuggestion } from './fix-suggestions.js';
+import { NAMED_IMAGES, imageAdvice, imageNames } from './image-names.js';
 
 /**
  * Get letter grade from score
@@ -329,8 +330,14 @@ export function renderLlmReport(result: StoredAuditResult, layout: LlmLayout = '
       }
       lines.push(`${t3}<msg>${wrapUntrusted(oneLine(issue.msg), nonce)}</msg>${nl}`);
 
-      const fix = getFixSuggestion(issue.rule);
+      const finding = { ruleId: issue.rule, status: issue.severity === 'critical' ? ('fail' as const) : ('warn' as const), details: issue.details };
+      const fix = imageAdvice(finding) ?? getFixSuggestion(issue.rule);
       lines.push(`${t3}<fix>${escapeXml(fix)}</fix>${nl}`);
+      const names = imageNames(finding);
+      if (names.length > 0) {
+        const more = names.length > NAMED_IMAGES ? ` more="${names.length - NAMED_IMAGES}"` : '';
+        lines.push(`${t3}<images${more}>${wrapUntrusted(oneLine(names.slice(0, NAMED_IMAGES).join(' ')), nonce)}</images>${nl}`);
+      }
 
       if (issue.details && Object.keys(issue.details).length > 0) {
         const detailStr = formatDetails(issue.details);

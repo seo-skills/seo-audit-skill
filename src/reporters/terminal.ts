@@ -19,7 +19,7 @@ import type { LinkScoreSummary } from '../site/link-score.js';
 import { customResults, customSearchRows } from './custom-section.js';
 import type { OverridePriority } from '../types.js';
 import { normalizeMessage } from './findings.js';
-import { imageNames } from './image-names.js';
+import { NAMED_IMAGES, imageAdvice, imageNames } from './image-names.js';
 import { pagesOfResult } from '../rule-tally.js';
 import type { RuleSummary } from '../dashboard/contract.js';
 import { getRuleById } from '../rules/registry.js';
@@ -42,6 +42,8 @@ interface GroupedIssue {
   details: Array<{ key: string; value: string }>;
   /** What an image rule found, one line per image */
   images: Set<string>;
+  /** How to fix it, for an image rule */
+  advice: string | null;
   /** Set once grouping is done; see the sort in `groupIssuesByCategory`. */
   priority: number;
   /** Pages the rule could be measured on, for the priority share */
@@ -166,6 +168,7 @@ function groupIssuesByCategory(result: AuditResult): CategoryIssues[] {
           advisory: ruleResult.advisory === true,
           details: [],
           images: new Set(),
+          advice: imageAdvice(ruleResult),
           priority: 0,
           measuredPages: 0,
           ...(ruleResult.overridden?.priority && { override: ruleResult.overridden.priority }),
@@ -498,9 +501,10 @@ export function renderTerminalReport(unsafeResult: StoredAuditResult): void {
         if (issue.images.size > 0) {
           const names = [...issue.images];
           console.log(chalk.gray('      Images:'));
-          for (const name of names.slice(0, 5)) console.log(chalk.gray(`        ${name}`));
-          if (names.length > 5) console.log(chalk.gray(`        ... +${names.length - 5} more`));
+          for (const name of names.slice(0, NAMED_IMAGES)) console.log(chalk.gray(`        ${name}`));
+          if (names.length > NAMED_IMAGES) console.log(chalk.gray(`        ... +${names.length - NAMED_IMAGES} more`));
         }
+        if (issue.advice) console.log(`      How to fix: ${issue.advice}`);
 
         // Show other details
         if (issue.details.length > 0 && issue.pages.length === 0) {

@@ -328,7 +328,7 @@ function RunAgain({ auditId, startUrl }: { auditId: string; startUrl?: string })
       const detail = await getReads().getAuditDetail(auditId);
       if (detail) {
         const { audit, result } = detail;
-        return void navigate(rerunHref(audit.startUrl, result.run ? result : { ...result, ...(audit.run && { run: audit.run }) }));
+        return void navigate(rerunHref(audit.startUrl, result.run ? result : { ...result, ...(audit.run && { run: audit.run }) }, false, audit.auditId));
       }
     } catch {
       // The form opens with the address alone; the reader sees what it is set to

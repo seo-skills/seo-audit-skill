@@ -17,6 +17,7 @@ import {
   renderBanner,
 } from '../reporters/index.js';
 import { loadConfig } from '../config/index.js';
+import { configUsed } from '../config/config-used.js';
 import { selectsRuleSubset, RULE_FILTER_NOTICE } from '../config/validator.js';
 import { crawlReach, type CrawlReach } from '../config/crawl-reach.js';
 import { auditorOptionsOf, type RunFlags, type RunSettings } from '../config/run-settings.js';
@@ -564,15 +565,20 @@ export async function runAudit(url: string, options: AuditOptions): Promise<void
     // Start progress display
     progress.start();
 
+    // A resumed crawl goes on with the settings it was started with, and its audit names them already
+    const used = resumed ? getAuditsDatabase().getAudit(resumed.auditId)?.run?.config : configUsed(config, configPath);
     const saveOptions = {
       projectName: config.project.name || 'default',
       config,
       source: 'cli' as const,
-      run: runProfileOf(engineOptions, {
-        crawl: isCrawlMode,
-        maxPages: config.crawler.max_pages,
-        concurrency: config.crawler.concurrency,
-      }),
+      run: {
+        ...runProfileOf(engineOptions, {
+          crawl: isCrawlMode,
+          maxPages: config.crawler.max_pages,
+          concurrency: config.crawler.concurrency,
+        }),
+        ...(used && { config: used }),
+      },
       html,
     };
     if (persistence.database && isCrawlMode) {

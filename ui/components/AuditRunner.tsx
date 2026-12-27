@@ -16,15 +16,20 @@
  */
 
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react';
-import type { AuditRunArgs, Capabilities } from '../../electron/shared/ipc-types.js';
+import type { AuditRunArgs, Capabilities, ProjectSettingsDto } from '../../electron/shared/ipc-types.js';
 import { getHost } from '../lib/api-client.js';
 import { CATEGORY_NAMES } from '../lib/fixes.js';
+import { ProjectSettings } from './ProjectSettings.js';
 
 interface AuditRunnerProps {
   isRunning: boolean;
   capabilities: Capabilities | null;
   /** Every category with its weight, from the app info; null until it loads */
   categories: Array<{ id: string; name: string; weight: number }> | null;
+  /** The configuration the run will read; null until it loads */
+  project: ProjectSettingsDto | null;
+  /** The person chose another file for it */
+  onProjectChange: () => void;
   /** Pre-fills the form, for re-running an audit with the options it used */
   initialUrl?: string;
   initialOptions?: Partial<RunFormOptions>;
@@ -34,6 +39,8 @@ interface AuditRunnerProps {
   onCancel: () => void;
 }
 
+/** The longest a run may take, in seconds */
+const HOUR = 3600;
 const STORAGE_KEY = 'seomator:run-options';
 
 export interface RunFormOptions {
@@ -115,9 +122,17 @@ export function pagesPlan(o: Pick<RunFormOptions, 'maxPages' | 'concurrency' | '
   return several ? `${upTo}, ${o.concurrency} at once, 2 on one host` : `${upTo}, ${Math.min(o.concurrency, 2)} at once`;
 }
 
+/** Quoted when it has to be, after the `~/` a shell only expands unquoted */
+export function shellPath(path: string): string {
+  const [, home = '', rest = ''] = path.match(/^(~\/)?(.*)$/s)!;
+  return home + (/^[\w./@%+=:,-]+$/.test(rest) ? rest : `'${rest.replaceAll("'", "'\\''")}'`);
+}
+
 /** The same run as a `seomator audit` command, one entry per word or flag */
-function cliCommand(url: string, o: RunFormOptions, total: number): string[] {
+function cliCommand(url: string, o: RunFormOptions, total: number, configFile: string | null): string[] {
   const parts = ['seomator audit', url || 'https://example.com'];
+  // The terminal may be in another folder, where the CLI would find another file
+  if (configFile) parts.push(`--config ${shellPath(configFile)}`);
   if (o.measureCwv) parts.push('--render');
   if (o.measureCwv && o.mobile) parts.push('--mobile');
   if (o.measureCwv && o.simulateInteraction) parts.push('--simulate-interaction');
@@ -147,6 +162,8 @@ export function AuditRunner({
   isRunning,
   capabilities,
   categories,
+  project,
+  onProjectChange,
   initialUrl,
   initialOptions,
   header,
@@ -224,14 +241,15 @@ export function AuditRunner({
         maxPages: o.maxPages,
         concurrency: o.concurrency,
         ignoreCrawlDelay: o.ignoreCrawlDelay,
-        ...(o.maxDuration > 0 && { maxDuration: o.maxDuration }),
+        // What the form shows is what runs: said even when it is off, or a project's own setting would come in its place
+        maxDuration: o.maxDuration > 0 ? o.maxDuration : HOUR,
         checkSitemapUrls: o.checkSitemapUrls,
         crawlSitemapUrls: o.checkSitemapUrls && o.crawlSitemapUrls,
-        ...(o.includeSubdomains && { includeSubdomains: true }),
-        ...(o.hosts.length > 0 && { hosts: o.hosts }),
-        ...(coversHosts(o) && o.excludeHosts.length > 0 && { excludeHosts: o.excludeHosts }),
-        ...(coversHosts(o) && o.maxPagesPerHost > 0 && { maxPagesPerHost: o.maxPagesPerHost }),
-        ...(o.measureCwv && canRender && canPhone && o.phoneLayout && { phoneLayout: true }),
+        includeSubdomains: o.includeSubdomains,
+        hosts: o.hosts,
+        excludeHosts: coversHosts(o) ? o.excludeHosts : [],
+        maxPagesPerHost: coversHosts(o) ? o.maxPagesPerHost : 0,
+        phoneLayout: o.measureCwv && canRender && canPhone && o.phoneLayout,
       }),
       staging: o.staging,
       ...(o.categories.length > 0 && { categories: o.categories }),
@@ -241,7 +259,7 @@ export function AuditRunner({
     });
   };
 
-  const commandParts = cliCommand(normalizedUrl, canPhone ? options : { ...options, phoneLayout: false }, allCategories.length);
+  const commandParts = cliCommand(normalizedUrl, canPhone ? options : { ...options, phoneLayout: false }, allCategories.length, project?.file ?? null);
 
   return (
     <form onSubmit={handleSubmit} className="grid lg:grid-cols-[8fr_4fr]">
@@ -517,6 +535,8 @@ export function AuditRunner({
             {options.refresh && <Row term="External links" value="checked again" />}
             <Row term="History" value={options.save && canSave ? 'saved' : 'not saved'} />
           </dl>
+
+          {project && <ProjectSettings project={project} onChange={onProjectChange} />}
 
           {/* The desktop app does not come with the CLI, so there the command waits behind a line that says so */}
           {getHost() === 'web' ? (

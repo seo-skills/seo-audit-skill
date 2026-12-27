@@ -117,10 +117,11 @@ export function advisoryCount(result: AuditResult): number {
  * The run page link for "Run again", carrying the stored run options. What the
  * run left off is written as 0, so a choice the form remembers from another
  * run does not come back on. An audit stored without its options (before
- * 3.4.0) says nothing, and the form keeps what it remembers.
+ * 3.4.0) says nothing, and the form keeps what it remembers. With the audit's
+ * id the form can say which of its project settings a run now would not apply.
  */
-export function rerunHref(startUrl: string, result: Pick<AuditResult, 'run'>, render = false): string {
-  const params = new URLSearchParams({ url: startUrl });
+export function rerunHref(startUrl: string, result: Pick<AuditResult, 'run'>, render = false, auditId?: string): string {
+  const params = new URLSearchParams({ url: startUrl, ...(auditId && { again: auditId }) });
   const { run } = result;
   if (render) params.set('render', '1');
   if (!run) return `/run?${params.toString()}`;

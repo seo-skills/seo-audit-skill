@@ -17,7 +17,9 @@ import { writeServeFile, removeServeFile, getServeFilePath } from '../dashboard/
 import { getAuditsDatabase, closeAuditsDatabase } from '../storage/audits-db/index.js';
 import { getGlobalDir } from '../storage/paths.js';
 import { getVersion } from '../version.js';
-import { tildePath } from '../dashboard/api.js';
+import { tildePath } from '../shared/tilde-path.js';
+import { projectRun, projectSettings } from '../dashboard/project-settings.js';
+import { configuredHtmlPolicy } from '../config/storage-policy.js';
 import { emitNotice } from '../update/check.js';
 
 /** Where the docs for a given failure live */
@@ -28,6 +30,8 @@ export interface ServeOptions {
   port: number;
   open: boolean;
   verbose: boolean;
+  /** The seomator.toml runs started here read, instead of the folder's own */
+  config?: string;
   /** Start an audit of this URL as soon as the server is listening */
   audit?: string;
   crawl?: boolean;
@@ -124,9 +128,22 @@ export async function runServe(options: ServeOptions): Promise<void> {
     }
   }
 
+  const configFile = options.config === undefined ? undefined : path.resolve(options.config);
+  const project = projectSettings(configFile);
+  if (project.problem && configFile) {
+    // Asked for by name, so a dashboard whose every run is refused is no answer
+    console.error(chalk.red(project.problem));
+    process.exitCode = 2;
+    return;
+  }
+
   const token = generateToken();
   const startedAt = Date.now();
-  const session = new AuditSession({ source: 'dashboard' });
+  const session = new AuditSession({
+    source: 'dashboard',
+    project: () => projectRun(configFile),
+    htmlPolicy: () => configuredHtmlPolicy(configFile),
+  });
   const events = new EventHub({ session });
 
   // The index route describes the table it lives in, so the array is created
@@ -138,6 +155,7 @@ export async function runServe(options: ServeOptions): Promise<void> {
       capabilities: session.capabilities,
       startedAt,
       invocation: invocation(),
+      projectSettings: (earlier) => projectSettings(configFile, earlier),
       routes: () => routes,
     }),
     ...createHtmlRoutes({ db: () => getAuditsDatabase() }),
@@ -184,7 +202,11 @@ export async function runServe(options: ServeOptions): Promise<void> {
   console.log(`  ${chalk.bold('SEOmator dashboard')} → ${chalk.cyan(url)}`);
   console.log(chalk.dim(`  Token: ${token}`));
   console.log(chalk.dim(`  Agents: read it from ${tildePath(getServeFilePath())}, send it as X-SEOmator-Token.`));
+  if (project.file && !project.problem) console.log(chalk.dim(`  Runs use ${project.file}.`));
   console.log(chalk.dim('  Press Ctrl-C to stop.'));
+  // The audits can be read all the same; only a new run is refused
+  if (project.problem) console.error(chalk.yellow(`  No audit can start here yet. ${project.problem.replaceAll('\n', '\n  ')}`));
+  for (const warning of project.warnings) console.error(chalk.yellow(`  Config warning: ${warning}`));
   console.log();
   // It runs for hours, so the update notice comes now rather than at exit
   if (process.stderr.isTTY) emitNotice('serve');

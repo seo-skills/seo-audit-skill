@@ -263,10 +263,6 @@ in their text.
 
 ## Dashboard, desktop app and reports
 
-- **P2: Project settings in the dashboard and the desktop app.** Their runs read
-  `[storage]` only: no `[external_links]`, `[rule_options]`, `[[custom.*]]` or
-  overrides. Read a project's `seomator.toml` there too (`serve --config`), and
-  say on a rerun when the audit used settings the run does not apply.
 - **P2: Publish the desktop app.** `npm run electron:dist` builds it from source.
   Missing: an Apple Developer ID and notarization (a universal signed DMG, with
   both render paths tried in a packaged app from a clean account), a Windows
@@ -277,8 +273,6 @@ in their text.
 - **P2: Group not-measured checks by reason in the reports.** The dashboard does;
   the console counts only the render and crawl groups, and HTML and markdown list
   them flat.
-- **P2: The dashboard has no "Ignored by config" row or override chip.** Every
-  report has the first.
 - **P3: Act on a crawl that waits.** The run view says that it waits, for how
   long and why. "Restart without the delay" and "Try again now" need the engine
   to take them while a crawl runs.

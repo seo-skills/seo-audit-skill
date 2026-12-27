@@ -67,6 +67,7 @@ export type {
   LinkTargetRow,
   LinkType,
 } from '../../src/storage/audits-db/links-model.js';
+export type { ProjectSettingsDto } from '../../src/dashboard/project-settings.js';
 export type { CsvDelimiterName } from '../../src/shared/csv.js';
 
 export type { AuditDuplicatesDto, AuditFoldersDto, HistoryAudit, RuleHistoryDto } from '../../src/dashboard/site-views.js';
@@ -235,6 +236,11 @@ export const IPC_CHANNELS = {
   DB_RULE_HISTORY: 'db:rule-history',
   DB_DUPLICATES: 'db:duplicates',
   APP_GET_INFO: 'app:get-info',
+  /** The configuration the next run reads */
+  PROJECT_SETTINGS: 'project:settings',
+  /** Ask for a seomator.toml and remember it */
+  PROJECT_CHOOSE: 'project:choose',
+  PROJECT_CLEAR: 'project:clear',
 
   /** How many audits are stored, for a list that shows a slice of them */
   DB_COUNT_AUDITS: 'db:count-audits',

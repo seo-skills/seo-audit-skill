@@ -15,7 +15,7 @@ import { Auditor, runProfileOf, type AuditorOptions } from '../audit/auditor.js'
 import { hostPatternProblem } from '../crawler/scope.js';
 import { countedChecks, type StatusCheckProgress } from '../crawler/crawler.js';
 import { resolveBrowserRender } from '../audit/browser-render.js';
-import type { AuditResult, CategoryResult, RuleResult } from '../types.js';
+import type { AuditResult, CategoryResult, ConfigUsed, RuleResult } from '../types.js';
 import { getCategoryById, getCategoryIds } from '../categories/index.js';
 import { AuditAbortedError, AuditError, refuseCredentialedUrl, type AuditErrorCode } from '../shared/errors.js';
 import { classifyError } from '../shared/classify-error.js';
@@ -253,6 +253,31 @@ export const DEFAULT_CAPABILITIES: Capabilities = {
   phoneLayout: true,
 };
 
+/** What a project's configuration gives a run */
+export interface ProjectRun {
+  engine: Pick<
+    AuditorOptions,
+    | 'renderTimeoutMs'
+    | 'respectRobots'
+    | 'urlFilter'
+    | 'enableRules'
+    | 'disableRules'
+    | 'ruleOptions'
+    | 'delayMs'
+    | 'perHostDelayMs'
+    | 'perHostConcurrency'
+    | 'respectCrawlDelay'
+    | 'maxRetryAfterMs'
+    | 'externalLinks'
+    | 'custom'
+  >;
+  ruleOverrides: Record<string, RuleOverride>;
+  userAgent: string;
+  /** For what the run does not say itself; bounded like a request's */
+  defaults: Partial<AuditRunArgs>;
+  used: ConfigUsed;
+}
+
 export interface AuditSessionOptions {
   /** Which surface this session belongs to; recorded on stored audits */
   source: AuditSource;
@@ -288,6 +313,12 @@ export interface AuditSessionOptions {
   >;
   /** `[rules.override]`: re-ranks findings before the result is summarized or stored */
   ruleOverrides?: Record<string, RuleOverride>;
+  /**
+   * The project's configuration, read when a run starts; null when it says
+   * nothing. It comes after what the run asks for and never sets the network
+   * policy. A throw refuses the run. A resumed crawl keeps its own settings.
+   */
+  project?: () => ProjectRun | null;
   /**
    * How page HTML is kept, asked for when a run starts. Defaults to `[storage]`
    * of the config the process sees (see `config/storage-policy.ts`).
@@ -430,6 +461,8 @@ interface RunPlan {
   engine: AuditorOptions;
   save: SaveAuditOptions & { run: AuditRunOptions };
   ruleOverrides?: Record<string, RuleOverride> | undefined;
+  /** What the project's configuration has the run call itself; empty is the default */
+  userAgent?: string;
   /** The crawl this run continues, and what it was started with */
   interrupted?: InterruptedCrawl;
   settings?: RunSettings;
@@ -544,8 +577,8 @@ export class AuditSession {
   }
 
   /** The engine options of a run asked for here: the host's, with the run's own choices over them */
-  private engineOptions(args: NormalizedRunArgs): AuditorOptions {
-    const host = this.options.auditorOptions;
+  private engineOptions(args: NormalizedRunArgs, project: ProjectRun | null): AuditorOptions {
+    const host = { ...project?.engine, ...this.options.auditorOptions };
     return {
       // A session run is unattended once started: without a limit, a site
       // with a 10 s Crawl-delay or a host that rate-limits every page holds
@@ -562,8 +595,8 @@ export class AuditSession {
       ...(args.excludeHosts && { excludeHosts: args.excludeHosts }),
       ...(args.maxPagesPerHost && { maxPagesPerHost: args.maxPagesPerHost }),
       ...(args.phoneLayout && { phoneLayout: true }),
-      perHostConcurrency: host?.perHostConcurrency ?? getDefaultConfig().crawler.per_host_concurrency,
-      ...(args.refresh && { externalLinks: { ...host?.externalLinks, refresh: true } }),
+      perHostConcurrency: host.perHostConcurrency ?? getDefaultConfig().crawler.per_host_concurrency,
+      ...(args.refresh && { externalLinks: { ...host.externalLinks, refresh: true } }),
       categories: args.categories,
       timeout: args.timeout,
       measureCwv: args.measureCwv,
@@ -576,12 +609,17 @@ export class AuditSession {
     return (this.options.htmlPolicy ?? configuredHtmlPolicy)();
   }
 
-  private planOf(args: NormalizedRunArgs): RunPlan {
-    const engine = this.engineOptions(args);
+  private planOf(args: NormalizedRunArgs, project: ProjectRun | null): RunPlan {
+    const engine = this.engineOptions(args, project);
     return {
       engine,
-      save: { source: this.options.source, run: runProfileOf(engine, args), html: this.htmlPolicy() },
-      ruleOverrides: this.options.ruleOverrides,
+      save: {
+        source: this.options.source,
+        run: { ...runProfileOf(engine, args), ...(project && { config: project.used }) },
+        html: this.htmlPolicy(),
+      },
+      ruleOverrides: this.options.ruleOverrides ?? project?.ruleOverrides,
+      ...(project && { userAgent: project.userAgent }),
     };
   }
 
@@ -616,8 +654,13 @@ export class AuditSession {
       throw new Error('An audit is already running');
     }
 
-    const normalized = normalizeRunArgs(args, this.capabilities);
-    return this.begin(normalized, this.planOf(normalized));
+    const project = this.options.project?.() ?? null;
+    const asked = Object.fromEntries(Object.entries(args).filter(([, value]) => value !== undefined)) as unknown as AuditRunArgs;
+    const normalized: NormalizedRunArgs = {
+      ...normalizeRunArgs({ ...project?.defaults, ...asked }, this.capabilities),
+      ...(project && { config: project.used }),
+    };
+    return this.begin(normalized, this.planOf(normalized, project));
   }
 
   /**
@@ -678,6 +721,7 @@ export class AuditSession {
         ...(engine.excludeHosts?.length && { excludeHosts: engine.excludeHosts }),
         ...(engine.maxPagesPerHost && { maxPagesPerHost: engine.maxPagesPerHost }),
         ...(engine.phoneLayout && { phoneLayout: true }),
+        ...(audit.run?.config && { config: audit.run.config }),
       };
       const html = this.htmlPolicy();
       // Kept only when the first run was to keep it as well
@@ -689,7 +733,11 @@ export class AuditSession {
           ...(host?.browserFetcher && { browserFetcher: host.browserFetcher }),
           ...(host?.network && { network: host.network }),
         },
-        save: { source: this.options.source, run: runProfileOf(engine, args), html },
+        save: {
+          source: this.options.source,
+          run: { ...runProfileOf(engine, args), ...(args.config && { config: args.config }) },
+          html,
+        },
         ruleOverrides: config.rules.override,
         interrupted,
         settings,
@@ -810,6 +858,7 @@ export class AuditSession {
     let journal: RunJournal | null = null;
     let resumed = false;
     const userAgent = getUserAgent();
+    if (plan.userAgent !== undefined) setUserAgent(plan.userAgent);
     if (args.crawl && args.save && !this.options.saveAudit) {
       const { interrupted } = plan;
       const settings =
@@ -997,7 +1046,7 @@ export class AuditSession {
       }
       throw error;
     } finally {
-      if (plan.interrupted) setUserAgent(userAgent);
+      if (plan.interrupted || plan.userAgent !== undefined) setUserAgent(userAgent);
     }
   }
 }

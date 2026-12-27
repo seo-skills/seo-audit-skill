@@ -11,7 +11,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, vi } from 'vitest';
-import { createReadRoutes } from '../src/dashboard/api.js';
+import { createReadRoutes, type ApiDependencies } from '../src/dashboard/api.js';
 import { createHtmlRoutes } from '../src/dashboard/html-api.js';
 import { createLinkRoutes } from '../src/dashboard/links-api.js';
 import { createPageRoutes } from '../src/dashboard/pages-api.js';
@@ -27,13 +27,16 @@ export const failing: { path: RegExp | null } = { path: null };
 
 let root: Root | null = null;
 
-export function useApp(database: () => AuditsDatabase): void {
+/** What the next run would read, where a test is not about that */
+const noProject = () => ({ file: null, settings: [], warnings: [], problem: null });
+
+export function useApp(database: () => AuditsDatabase, projectSettings: ApiDependencies['projectSettings'] = noProject): void {
   let server: Server;
   beforeAll(async () => {
     const routes: Route[] = [];
     const db = database;
     routes.push(
-      ...createReadRoutes({ db, capabilities: {} as never, startedAt: 0, invocation: 'npx', routes: () => routes }),
+      ...createReadRoutes({ db, capabilities: {} as never, startedAt: 0, invocation: 'npx', projectSettings, routes: () => routes }),
       ...createHtmlRoutes({ db }), ...createPageRoutes({ db }), ...createLinkRoutes({ db }), ...createSiteViewRoutes({ db })
     );
     ({ server } = createServer({ routes, token: 'token' }));

@@ -6,7 +6,6 @@
  * write its own response (an export download) returns `HANDLED`.
  */
 
-import * as os from 'os';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { AuditsDatabase } from '../storage/audits-db/index.js';
@@ -39,6 +38,8 @@ import {
 } from './queries.js';
 import type { Capabilities } from './audit-session.js';
 import type { UpdateStatusDto } from './contract.js';
+import type { EarlierRun, ProjectSettingsDto } from './project-settings.js';
+import { tildePath } from '../shared/tilde-path.js';
 import { checkDisabled, noticeFor, openChannel, statusFrom } from '../update/check.js';
 import { readCache } from '../update/cache.js';
 import { pathKind } from '../update/install-kind.js';
@@ -56,6 +57,8 @@ export interface ApiDependencies {
   startedAt: number;
   /** How this CLI was invoked, so the docs can show the right command */
   invocation: 'npx' | 'global';
+  /** The configuration the next run reads. Handed in: reading it loads every rule, which reading audits does not need. */
+  projectSettings: (earlier: EarlierRun | null) => ProjectSettingsDto;
   /** Every route, for the self-describing index */
   routes: () => Route[];
 }
@@ -141,12 +144,6 @@ export function intParam(
   return value;
 }
 
-/** Render a home directory as `~` so a screenshot does not leak a username */
-export function tildePath(absolute: string): string {
-  const home = os.homedir();
-  return absolute.startsWith(home) ? `~${absolute.slice(home.length)}` : absolute;
-}
-
 /** Reads the cache and never the network: the check itself is the CLI's, once a day */
 export function updateStatus(env: NodeJS.ProcessEnv = process.env): UpdateStatusDto {
   const current = getVersion();
@@ -226,6 +223,15 @@ export function createReadRoutes(deps: ApiDependencies): Route[] {
       path: '/api/update-status',
       purpose: 'Whether a newer version is out, from what the last update check stored; asks nobody',
       handler: () => updateStatus(),
+    },
+    {
+      method: 'GET',
+      path: '/api/project-settings',
+      purpose: 'The configuration the next run will read; ?audit= adds what that audit used and the run would not apply',
+      handler: ({ query }) => {
+        const id = query.get('audit');
+        return deps.projectSettings(id === null ? null : deps.db().getAudit(checkAuditId(id)));
+      },
     },
     {
       method: 'GET',

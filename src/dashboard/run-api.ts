@@ -198,6 +198,7 @@ function unsavedMeta(session: AuditSession, runId: string): AuditMetaDto {
           ...(state.args.excludeHosts && { excludeHosts: state.args.excludeHosts }),
           ...(state.args.maxPagesPerHost && { maxPagesPerHost: state.args.maxPagesPerHost }),
           ...(state.args.phoneLayout && { phoneLayout: true }),
+          ...(state.args.config && { config: state.args.config }),
         }
       : null,
   };

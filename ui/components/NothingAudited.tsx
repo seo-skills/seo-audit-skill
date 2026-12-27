@@ -41,7 +41,7 @@ export function NothingAudited({ detail, actions, resume, children }: { detail: 
     <div className="max-w-[var(--content-max-width)] mx-auto px-4 md:px-6 pb-10">
       <AuditBar auditId={audit.auditId} domain={audit.domain} current="report">
         {actions}
-        <Link to={rerunHref(audit.startUrl, run)} className="btn btn-primary">
+        <Link to={rerunHref(audit.startUrl, run, false, audit.auditId)} className="btn btn-primary">
           Run again
         </Link>
       </AuditBar>

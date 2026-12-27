@@ -85,6 +85,32 @@ curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:7360/
 5. When the run finishes, the dashboard opens the stored audit. **Run again** on
    that page opens the form with the options that audit was run with.
 
+### Use a project's settings
+
+Runs started in the dashboard read the `seomator.toml` the CLI would read in the
+same folder: rule filters, `[rules.override]`, `[rule_options]`,
+`[external_links]`, `[[custom.*]]` and `[crawler]`. To name another file, start
+with `seomator serve --config <file>`. The file is read at the start of every
+run, so an edit needs no restart.
+
+- **Project settings**, under "This run" in the form, names the file and what it
+  sets. What the form shows comes first: a page limit, a timeout or the hosts of
+  a crawl in the file are for runs that do not say their own (`serve --audit`,
+  `POST /api/runs`).
+- A file that cannot be read or has a mistake in it refuses the run and says
+  why there. With `--config`, `serve` does not start.
+- The audit page names the file under the site's name, and what it set under
+  **Where the numbers come from**. The audit keeps the names of the settings
+  and a fingerprint of each value, not the values.
+- **Run again** says when the audit used a setting this run will not apply.
+- A fix that `[rules.override]` moved says **Moved up by config** or **Moved
+  down by config**. What it hides is listed under the queue, in **Ignored by
+  config**, and still counts in the score.
+
+A file cannot loosen what protects the server: no key sets the
+[private-address policy](./configuration.md), and the limits of a run (1,000
+pages, 20 at once, 120 seconds a page, one hour) hold for what a file says too.
+
 A run that fails says why above the form. A run with **Save to history** off, or
 one that could not be stored, says so there too, with its score, **Export HTML**
 and **Save to history** (**Retry save** after a failed save). Its result is held
@@ -538,6 +564,7 @@ seomator serve [options]
 | `-p, --port <n>` | integer, 0 to 65535 | `7360` | Port on `127.0.0.1`. `0` takes a free port and prints it. |
 | `--no-open` | | browser opens | Do not open a browser. A browser opens only when the web assets are present. |
 | `-v, --verbose` | | off | Log one line per request: method, path, status, time. |
+| `--config <path>` | file | the `seomator.toml` found from this folder up | Config file for the audits started in the dashboard. A file that is missing or has a mistake in it is exit code 2. |
 | `--audit <url>` | absolute http(s) URL | none | Start an audit as soon as the server listens. A URL without a scheme is an error that suggests the `https://` form. |
 | `--crawl` | | off | With `--audit`: crawl the site. |
 | `-m, --max-pages <n>` | integer, 1 to 1000 | `10` | With `--audit` and `--crawl`: most pages to audit. |
@@ -556,7 +583,8 @@ seomator serve [options]
 
 The `--audit` options are ignored without `--audit`. An audit started this way
 takes the [run option](#run-options) defaults for everything else: 3 pages at a
-time when crawling, a 30000 ms timeout, and the result is stored.
+time when crawling, a 30000 ms timeout, and the result is stored, unless the
+[project's settings](#use-a-projects-settings) say otherwise.
 
 ### Environment
 
@@ -656,6 +684,7 @@ id.
 | `GET` | `/api` | | `200` route index |
 | `GET` | `/api/info` | | `200` [build facts](#apiinfo) |
 | `GET` | `/api/update-status` | | `200` [update status](#apiupdate-status) |
+| `GET` | `/api/project-settings` | `audit`: an audit id (optional) | `200` [project settings](#apiproject-settings) |
 | `GET` | `/api/audits` | `domain`, `status`, `limit` (1 to 200, default 50), `offset` (0 to 1000000, default 0) | `200` [audit summaries](#audit-summary), newest first |
 | `GET` | `/api/audit-count` | `domain` | `200` `{ total }`: stored audits, in every state |
 | `GET` | `/api/audits/:id` | | `200` [audit detail](#audit-detail) |
@@ -782,6 +811,22 @@ the check runs at most once a day, when a command starts (`serve` is one).
 The dashboard shows `message` in the header, and above the list of audits in a
 window without room for it there.
 
+<a id="apiproject-settings"></a>
+### `GET /api/project-settings`
+
+The configuration a run started now would read.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `file` | string or null | The `seomator.toml`, with the home directory shown as `~`; null when none was found |
+| `settings` | string array | Settings that are not at their default, by name: `crawler.exclude`, `rules.override.core-h1-present`, `custom.search "Tracking"` |
+| `warnings` | string array | Keys in the files that nothing reads |
+| `problem` | string or null | Why every run would be refused |
+| `lost` | string array | Only with `audit`: settings that audit used and a run now would not apply, or would with another value |
+
+An audit's `run.config` is `{ file, settings }`, where `settings` maps each name to
+a fingerprint of its value. It is absent when everything was at its default.
+
 ### Run options
 
 `POST /api/runs` takes a JSON object of at most 65536 bytes with
@@ -808,8 +853,10 @@ other key is `400 invalid-option`. Nothing is clamped.
 | `maxPagesPerHost` | integer | `0` | 0 to 1000; `0` sets no limit of its own |
 | `phoneLayout` | boolean | `false` | Needs `measureCwv` |
 
-A run started over HTTP does not read `seomator.toml`: no rule filters, no
-`[crawler]` settings, no `[output] save`.
+A key left out takes the value of the [project's settings](#use-a-projects-settings),
+within the limits above, then the default. `[output] save` is read for `save`.
+A configuration with a mistake in it is `400 invalid-option`, and the message
+names the file.
 
 Failures: `400 invalid-option` with `details: { option, allowed, received }`;
 `409 run-in-progress` with `details.currentRun: { runId, url, phase }` and

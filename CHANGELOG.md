@@ -543,6 +543,9 @@ All are advisory: reported in every format, never scored.
   under the site's name lead to each section, and `/` puts the cursor in the
   address of a new audit from any screen.
 - **The dashboard says when a newer version is out**, or when the one that runs was withdrawn, with the command for it: in the header, from what the daily update check stored (`GET /api/update-status`). Opening the dashboard asks nobody.
+- **Runs started in the dashboard or the desktop app read the project's `seomator.toml`**: rule filters, `[rules.override]`, `[rule_options]`, `[external_links]`, `[[custom.*]]` and `[crawler]`, where they read `[storage]` only. `seomator serve` finds the file the way `audit` does, or takes `--config <file>`; the desktop app has **Choose a seomator.toml…** in its form. The form names the file and what it sets, a mistake in it refuses the run, and no key loosens the private-address policy or the limits of a run. With no file and nothing set, runs are as before.
+- **An audit keeps which configuration it used**, by name with a fingerprint of each value (`run.config`). The audit page names it, and **Run again** says which settings of the audit the new run will not apply.
+- **The fix queue says what `[rules.override]` did**: a fix it moved says so, and what it hides is listed under the queue in "Ignored by config".
 
 #### For contributors
 

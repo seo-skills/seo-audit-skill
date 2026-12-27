@@ -8,7 +8,7 @@
 
 import { getAPI as getElectronAPI } from './ipc-client.js';
 import { httpApi, httpRuns, subscribeToRun } from './http-api.js';
-import type { AppInfoIpc, UpdateStatusDto, AuditHtmlDto, AuditLinksDto, AuditPagesDto, BrokenLinksDto, CsvDelimiterName, PageContentsDto, PageDetailDto, PagePlaceDto, PageQuery, PagesOverviewDto, AuditDetail, AuditRunArgs, AuditStartResult, AuditSummaryDto, CrawlChanges, DbListAuditsArgs, DbPageHtmlArgs, DbScoreTrendArgs, DomainSummary, LinkQuery, LinkTargetQuery, PageChange, PageChangeQuery, PageComparison, PageHtmlDto, PageLinesDto, PageLinesQuery, ReportFormat, RunState, ScoreTrendPointDto, StoredComparison, StoredPageDiff, StoredPageDiffOptions, AuditDuplicatesDto, AuditFoldersDto, DbRuleHistoryArgs, DuplicateQuery, FolderQuery, HistoryExportQuery, RuleHistoryDto, ComparisonCsvKind } from '../../electron/shared/ipc-types.js';
+import type { AppInfoIpc, ProjectSettingsDto, UpdateStatusDto, AuditHtmlDto, AuditLinksDto, AuditPagesDto, BrokenLinksDto, CsvDelimiterName, PageContentsDto, PageDetailDto, PagePlaceDto, PageQuery, PagesOverviewDto, AuditDetail, AuditRunArgs, AuditStartResult, AuditSummaryDto, CrawlChanges, DbListAuditsArgs, DbPageHtmlArgs, DbScoreTrendArgs, DomainSummary, LinkQuery, LinkTargetQuery, PageChange, PageChangeQuery, PageComparison, PageHtmlDto, PageLinesDto, PageLinesQuery, ReportFormat, RunState, ScoreTrendPointDto, StoredComparison, StoredPageDiff, StoredPageDiffOptions, AuditDuplicatesDto, AuditFoldersDto, DbRuleHistoryArgs, DuplicateQuery, FolderQuery, HistoryExportQuery, RuleHistoryDto, ComparisonCsvKind } from '../../electron/shared/ipc-types.js';
 
 
 export type Host = 'electron' | 'web';
@@ -27,6 +27,8 @@ export interface DashboardReads {
   getScoreTrend(args: DbScoreTrendArgs): Promise<ScoreTrendPointDto[]>;
   listDomains(): Promise<DomainSummary[]>;
   getAppInfo(): Promise<AppInfoIpc>;
+  /** The configuration the next run reads; with an audit, also what that one used and the run would not apply */
+  getProjectSettings(auditId?: string): Promise<ProjectSettingsDto>;
   /** What the last update check found; null in the desktop app, which the CLI's commands do not update */
   getUpdateStatus(): Promise<UpdateStatusDto | null>;
   compare(auditId: string, against?: string): Promise<StoredComparison | null>;
@@ -97,6 +99,8 @@ export interface DashboardRuns {
   exportUrl(runId: string, format: string): string | null;
   /** Ask where to put an unsaved run's report and write it; null in the browser, which downloads it */
   exportFile: ((runId: string, format: ReportFormat) => Promise<void>) | null;
+  /** Which seomator.toml runs read, where the person chooses it; null in the browser, whose server has one */
+  configFile: { choose(): Promise<boolean>; clear(): Promise<void> } | null;
 }
 
 export function getRuns(): DashboardRuns {
@@ -115,6 +119,7 @@ export function getRuns(): DashboardRuns {
       save: (runId) => httpRuns.save(runId),
       exportUrl: (runId, format) => httpRuns.exportUrl(runId, format),
       exportFile: null,
+      configFile: null,
     };
   }
 
@@ -137,6 +142,7 @@ export function getRuns(): DashboardRuns {
       return { auditId: outcome.auditId };
     },
     exportUrl: () => null,
+    configFile: { choose: () => electron.chooseProjectConfig(), clear: () => electron.clearProjectConfig() },
     exportFile: async (runId, format) => {
       await electron.exportRun(runId, format);
     },
@@ -153,6 +159,7 @@ export function getReads(): DashboardReads {
     getScoreTrend: (args) => electron.getScoreTrend(args),
     listDomains: () => electron.listDomains(),
     getAppInfo: () => electron.getAppInfo(),
+    getProjectSettings: (auditId) => electron.getProjectSettings(auditId),
     getUpdateStatus: () => Promise.resolve(null),
     compare: (auditId, against) => electron.compare(auditId, against),
     compareChanges: (auditId, against, sitemapUrls) => electron.compareChanges(auditId, against, sitemapUrls),

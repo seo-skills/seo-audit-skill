@@ -103,7 +103,7 @@ describe('what became of a run', () => {
 
 describe('the run form', () => {
   const form = (initialOptions: object) =>
-    draw(createElement(AuditRunner, { isRunning: false, capabilities: null, categories: null, initialUrl: 'https://x.test/', initialOptions: { crawl: true, ...initialOptions }, onRun: () => {}, onCancel: () => {} }));
+    draw(createElement(AuditRunner, { isRunning: false, capabilities: null, categories: null, project: null, onProjectChange: () => {}, initialUrl: 'https://x.test/', initialOptions: { crawl: true, ...initialOptions }, onRun: () => {}, onCancel: () => {} }));
 
   it('has the sitemap check beside the sitemap pages, and prints the flag of each', () => {
     const on = form({});

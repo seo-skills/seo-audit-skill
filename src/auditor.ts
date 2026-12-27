@@ -668,6 +668,7 @@ export class Auditor {
    */
   private applySitemapData(context: AuditContext, sitemap: SitemapFetchResult): void {
     context.sitemapContent = sitemap.content;
+    context.sitemapContentUrl = sitemap.sources[0];
     context.sitemapUrls = sitemap.urls;
     context.sitemapUrlSources = sitemap.urlSources;
     context.sitemapEntries = sitemap.entries;

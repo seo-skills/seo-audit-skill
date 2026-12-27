@@ -1,0 +1,39 @@
+import type { AuditContext } from '../types.js';
+import { MAX_SITEMAP_BYTES } from '../net/fetch.js';
+import { urlServiceFor } from '../net/url-service.js';
+import { unpackSitemap } from '../crawler/sitemap.js';
+
+/** A sitemap's XML; or why there is none to read */
+export type SitemapReading =
+  | { xml: string }
+  /** `absent`: any answer but 200. `no-answer`: none, or one that broke off. `broken-gzip`: a gzip file that does not unpack */
+  | { xml: null; problem: 'absent' | 'no-answer' | 'broken-gzip' };
+
+/** Every page of a run asks for the same document */
+const unpacked = new WeakMap<Uint8Array, { xml: string | null }>();
+
+/**
+ * One sitemap document as text, unpacked when it is a gzip file
+ * (`sitemap.xml.gz`), for the rules that read a sitemap themselves.
+ *
+ * The document the audit already read is used as it is. Another one is asked
+ * for once per run, and unpacked by the same code.
+ */
+export async function readSitemap(
+  context: Pick<AuditContext, 'url' | 'urls' | 'signal' | 'sitemapContent' | 'sitemapContentUrl'>,
+  url: string
+): Promise<SitemapReading> {
+  if (context.sitemapContent !== undefined && context.sitemapContentUrl === url) return { xml: context.sitemapContent };
+  const info = await urlServiceFor(context).get(url, {
+    method: 'GET',
+    needBytes: 'all',
+    timeoutMs: 30_000,
+    maxBytes: MAX_SITEMAP_BYTES,
+  });
+  if (info.status === 0) return { xml: null, problem: 'no-answer' };
+  if (info.status !== 200) return { xml: null, problem: 'absent' };
+  const bytes = info.bytes ?? new Uint8Array(0);
+  let reading = unpacked.get(bytes);
+  if (!reading) unpacked.set(bytes, (reading = { xml: unpackSitemap(bytes) }));
+  return reading.xml === null ? { xml: null, problem: 'broken-gzip' } : { xml: reading.xml };
+}

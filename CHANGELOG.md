@@ -1419,6 +1419,11 @@ and so did the page snapshot and the duplicate checks.
   `redirect-case-normalization` (`%c3` beside `%C3` is not a difference, Ü beside ü
   is) and `links-avoidable-redirect`. `url-spaces` finds a space beside bytes that are
   not UTF-8. Messages quote the decoded address.
+- **A gzip sitemap is judged by what is in it.** With `Sitemap: …/sitemap.xml.gz` in
+  robots.txt, `technical-sitemap-valid` said "invalid XML structure" on every page: it
+  read the compressed bytes. It now judges the document the crawl unpacked, without a
+  request of its own. A gzip file that cannot be unpacked still fails, and the message
+  says so. A sitemap that gave no readable answer is no longer called missing.
 - **An audit stopped before its first page has no score.** The dashboard called it
   "0, Poor" with nothing left to fix. It says that no pages were audited, and has
   a dash in the history, the trend and a comparison. `compare --allow-partial` gives

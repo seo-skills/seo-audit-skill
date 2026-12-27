@@ -1,8 +1,7 @@
 import { oncePerList } from '../../site/groups.js';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
-import { getText } from '../../net/url-service.js';
-import { MAX_SITEMAP_BYTES } from '../../net/fetch.js';
+import { readSitemap, type SitemapReading } from '../sitemap-text.js';
 import { readRobotsTxt, robotsTxtUrlOf, siteOriginOf } from '../../crawler/robots.js';
 
 /**
@@ -112,6 +111,11 @@ function validateSitemapXml(content: string): {
   };
 }
 
+/** A sitemap that is there and that no search engine can read */
+function isBroken(reading: SitemapReading): boolean {
+  return reading.xml === null && reading.problem === 'broken-gzip';
+}
+
 const validatedOnce = oncePerList((_: string[], content: string) => validateSitemapXml(content));
 
 /**
@@ -130,31 +134,25 @@ export const sitemapValidRule = defineRule({
     const robotsTxtUrl = robotsTxtUrlOf(context);
 
     // Try to find a sitemap
-    let sitemapContent: string | null = null;
+    let reading: SitemapReading = { xml: null, problem: 'absent' };
     let validatedUrl = sitemapUrl;
 
     // First try default location
     try {
-      const result = await getText(context, sitemapUrl, { maxBytes: MAX_SITEMAP_BYTES });
-      if (result.statusCode === 200) {
-        sitemapContent = result.html;
-      }
+      reading = await readSitemap(context, sitemapUrl);
     } catch {
       // Continue to try robots.txt
     }
 
     // If not found, try from robots.txt
-    if (!sitemapContent) {
+    if (!reading.xml && !isBroken(reading)) {
       try {
         const robotsResult = await readRobotsTxt(context);
         if (robotsResult.statusCode === 200) {
           const sitemapsInRobots = extractSitemapUrlsFromRobotsTxt(robotsResult.html);
           if (sitemapsInRobots.length > 0) {
             validatedUrl = sitemapsInRobots[0];
-            const result = await getText(context, validatedUrl, { maxBytes: MAX_SITEMAP_BYTES });
-            if (result.statusCode === 200) {
-              sitemapContent = result.html;
-            }
+            reading = await readSitemap(context, validatedUrl);
           }
         }
       } catch {
@@ -162,7 +160,20 @@ export const sitemapValidRule = defineRule({
       }
     }
 
+    if (isBroken(reading)) {
+      const issue = 'The file is compressed with gzip and cannot be unpacked: it is damaged, cut short, or over 50 MB when unpacked';
+      return fail('technical-sitemap-valid', 'Sitemap is a gzip file that cannot be unpacked', { url: validatedUrl, issues: [issue] });
+    }
+
+    const sitemapContent = reading.xml;
     if (!sitemapContent) {
+      if (reading.xml === null && reading.problem === 'no-answer' && validatedUrl !== sitemapUrl) {
+        return warn(
+          'technical-sitemap-valid',
+          'Could not read the sitemap robots.txt names: the server gave no answer, or one that broke off or was damaged',
+          { url: validatedUrl, checkedUrls: [sitemapUrl, robotsTxtUrl, validatedUrl] }
+        );
+      }
       return warn(
         'technical-sitemap-valid',
         'Could not find sitemap to validate',

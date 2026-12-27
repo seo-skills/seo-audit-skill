@@ -891,6 +891,8 @@ export interface AuditContext {
   staging?: boolean;
   /** Sitemap XML content (fetched once per audit) */
   sitemapContent?: string;
+  /** Where `sitemapContent` was read */
+  sitemapContentUrl?: string;
   /** URLs extracted from sitemap, including nested sitemaps under an index */
   sitemapUrls?: string[];
   /**

@@ -1,5 +1,5 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, fail, warn } from '../define-rule.js';
+import { defineRule, pass, fail } from '../define-rule.js';
 import { counted } from '../count.js';
 
 /**

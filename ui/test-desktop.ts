@@ -9,7 +9,7 @@ import { basename, join } from 'node:path';
 import { act } from 'react';
 import { vi } from 'vitest';
 import type { AuditsDatabase as Database } from '../src/storage/audits-db/index.js';
-import { $, click, control, until, exported } from './test-app.js';
+import { click, control, until, exported } from './test-app.js';
 
 type Handler = (event: unknown, ...args: unknown[]) => Promise<unknown>;
 const handlers = new Map<string, Handler>();

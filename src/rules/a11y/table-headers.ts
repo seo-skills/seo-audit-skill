@@ -77,16 +77,13 @@ export const tableHeadersRule = defineRule({
       tables.push({ hasHeaders: true, isLayout: false });
 
       // Check for scope attributes
-      let headersWithScope = 0;
       let headersWithoutScope = 0;
 
       $headers.each((_, th) => {
         const $th = $(th);
         const scope = $th.attr('scope');
 
-        if (scope === 'col' || scope === 'row' || scope === 'colgroup' || scope === 'rowgroup') {
-          headersWithScope++;
-        } else {
+        if (scope !== 'col' && scope !== 'row' && scope !== 'colgroup' && scope !== 'rowgroup') {
           headersWithoutScope++;
         }
       });
@@ -105,7 +102,6 @@ export const tableHeadersRule = defineRule({
       }
 
       // Check for complex tables needing id/headers
-      const hasRowHeaders = $table.find('tr th').length > 1;
       const hasComplexStructure = $table.find('[colspan], [rowspan]').length > 0;
 
       if (hasComplexStructure && !$table.find('[headers]').length) {

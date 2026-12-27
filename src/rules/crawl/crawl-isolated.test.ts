@@ -53,7 +53,6 @@ const HOME = 'https://example.com/';
 const PAGE_A = 'https://example.com/a';
 const PAGE_B = 'https://example.com/b';
 const PAGE_C = 'https://example.com/c';
-const PAGE_D = 'https://example.com/d';
 
 function pageIn(url: string, site: SiteContext): AuditContext {
   return createTestContext('<html><body></body></html>', { url, site });

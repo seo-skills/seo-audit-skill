@@ -8,7 +8,7 @@ import { tempDatabase, type PageOutcome } from '../src/storage/audits-db/test-fi
 import { forgetEntries } from './lib/entry-store.js';
 import { formatDate } from './lib/format.js';
 import { surfaces, offered } from './test-desktop.js';
-import { $, back, choose, click, close, control, csvColumn, exported, failing, open, page, press, settle, text, type, until, useApp } from './test-app.js';
+import { $, back, choose, click, close, control, csvColumn, exported, failing, open, page, press, text, type, until, useApp } from './test-app.js';
 import { startOf, store, type StoredSite } from './test-site.js';
 
 vi.mock('electron', async () => (await import('./test-desktop.js')).electron);

@@ -146,7 +146,7 @@ describe('the image-sizing probe in a real browser', () => {
       const result = readImageSizing(await page.evaluate(IMAGE_SIZING_PROBE.script as string));
       expect(result?.images).toHaveLength(1);
       // Where it is on the page, for images-lazy-loading
-      expect(result?.images[0]!.top).toBeGreaterThan(result!.screenHeight!);
+      expect(result!.images[0]!.top).toBeGreaterThan(result!.screenHeight!);
       expect(result?.loadedNotShown).toBe(4);
       // data: images are counted, not listed; a listed URL is whole, so it matches the network ledger
       expect(result?.loadedNotShownSample).toEqual([cdn]);

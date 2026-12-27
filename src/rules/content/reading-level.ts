@@ -140,7 +140,6 @@ export const readingLevelRule = defineRule({
     // Acceptable but not optimal
     if (score >= ACCEPTABLE_MIN && score <= ACCEPTABLE_MAX) {
       const isSimple = score > OPTIMAL_MAX;
-      const isComplex = score < OPTIMAL_MIN;
 
       return pass(
         'content-reading-level',

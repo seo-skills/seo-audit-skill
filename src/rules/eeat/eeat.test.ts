@@ -235,6 +235,12 @@ describe('E-E-A-T Rules', () => {
       expect(result.status).toBe('pass');
     });
 
+    it('names the footer as the place of a link in <div id="footer">', async () => {
+      const html = `<html><body><main>Shop</main><div id="footer"><a href="/contact">Contact Us</a></div></body></html>`;
+      const result = await contactPageRule.run(createContext(html));
+      expect(JSON.stringify(result.details)).toContain('"location":"footer"');
+    });
+
     it('should warn when no contact found', async () => {
       const html = `<html><body><main>No contact info</main></body></html>`;
       const result = await contactPageRule.run(createContext(html));

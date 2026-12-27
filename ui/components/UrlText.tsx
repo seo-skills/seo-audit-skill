@@ -99,7 +99,7 @@ export function UrlList({ urls, withHost = false, whole = false, children, boxRe
   const ref = boxRef ?? own;
   const key = urls.join('\n');
   const fit = useFit(ref, key);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `key` says what is in `urls`, a new array on every render
   const shown = useMemo(() => shortUrls(urls, whole ? null : fit, withHost), [key, whole ? null : fit, withHost]);
 
   const [tip, setTip] = useState<Tip | null>(null);
@@ -133,6 +133,7 @@ export function UrlList({ urls, withHost = false, whole = false, children, boxRe
     const line = event.target.matches('a:focus-visible') && event.target.querySelector<HTMLElement>('.url-text');
     if (line) show(line, 0);
   };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `hide` is made on every render and only reads refs and a setter
   useEffect(() => {
     if (!tip) return;
     window.addEventListener('scroll', hide, { passive: true, capture: true });

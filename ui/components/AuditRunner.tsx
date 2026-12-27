@@ -729,9 +729,9 @@ function NumberField({
   const typed = (raw: string) => Math.round(Number(raw) * scale);
   const [text, setText] = useState(shown(value));
   // Not while it says the same already: "1." is on its way to "1.5"
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `shown` and `typed` are made of `placeholder` and `scale`, which are listed
   useEffect(() => {
     setText((old) => (old !== '' && typed(old) === value ? old : shown(value)));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value, placeholder, scale]);
 
   const commit = () => {

@@ -1,5 +1,5 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn, fail } from '../define-rule.js';
+import { defineRule, pass, warn } from '../define-rule.js';
 import { RobotsMatcher } from '../../crawler/robots.js';
 import { readRobotsTxt } from '../../crawler/robots.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';

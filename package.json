@@ -20,7 +20,10 @@
     "build": "npm run clean && npm run build:cli && npm run web:build",
     "clean": "node scripts/clean.mjs",
     "build:cli": "tsup",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p ui/tsconfig.json && tsc --noEmit -p electron/tsconfig.json",
+    "lint": "biome lint --error-on-warnings",
+    "hooks:install": "node scripts/install-hooks.mjs",
+    "prepare": "node scripts/install-hooks.mjs",
     "dev": "tsup --watch",
     "test": "vitest",
     "test:run": "vitest run",
@@ -95,6 +98,7 @@
     "zod": "^3.25.76"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.12",
     "@fontsource-variable/geist": "^5.3.0",
     "@fontsource-variable/geist-mono": "^5.3.0",
     "@tailwindcss/vite": "^4.1.18",

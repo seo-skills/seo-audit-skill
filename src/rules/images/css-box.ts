@@ -332,7 +332,7 @@ class At {
     const around = () => (parent ? this.size(parent, side, undefined, depth + 1) : null);
     const [css] = this.values(el, side).slice(-1);
     const value = css ?? attributeSize(attribute(side));
-    const own = pixelsOf(value, side, this.width);
+    const own = pixelsOf(value, this.width);
     if (own !== null) return own;
     if (isShare(value)) {
       const outer = around();
@@ -341,7 +341,7 @@ class At {
     const other = side === 'width' ? 'height' : 'width';
     const [ratio] = this.values(el, 'aspect-ratio').slice(-1);
     const [, a, b = '1'] = /^([\d.]+)(?:\s*\/\s*([\d.]+))?$/.exec(ratio ?? '') ?? [];
-    const across = a ? pixelsOf(this.values(el, other).slice(-1)[0], other, this.width) : null;
+    const across = a ? pixelsOf(this.values(el, other).slice(-1)[0], this.width) : null;
     if (across !== null) return side === 'width' ? (across * Number(a)) / Number(b) : (across * Number(b)) / Number(a);
     if (el.name === 'img') return null;
     if (side === 'height' ? this.spans(el) || (parent && this.stretched(el, parent)) : this.all(el, 'position', isPlaced) && this.all(el, 'inset', isLength)) return around();
@@ -370,7 +370,7 @@ export const isSizeAttribute = (written: string | undefined): boolean => attribu
 const LAPTOP_HEIGHT = 900;
 const PX: Record<string, number> = { px: 1, em: 16, rem: 16, in: 96, cm: 96 / 2.54, mm: 96 / 25.4, pt: 96 / 72, pc: 16 };
 
-function pixelsOf(value: Value, side: 'width' | 'height', screen: number): number | null {
+function pixelsOf(value: Value, screen: number): number | null {
   const [, number, unit] = /^([\d.]+)([a-z]+)$/.exec(value ?? '') ?? [];
   if (!number || !unit) return value === '0' ? 0 : null;
   if (/v[wh]$/.test(unit)) return (Number(number) * (unit.endsWith('w') ? screen : LAPTOP_HEIGHT)) / 100;

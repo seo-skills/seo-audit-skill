@@ -16,13 +16,11 @@ import { duplicateDescriptionRule } from './content/duplicate-description.js';
 import { duplicateExactRule } from './content/duplicate-exact.js';
 import { duplicateNearRule } from './content/duplicate-near.js';
 import { sitemapOrphanUrlsRule } from './crawl/sitemap-orphan-urls.js';
-import type { AuditContext, SiteContext } from '../types.js';
+import type { AuditContext } from '../types.js';
 
 const PAGE = `<html><head><title>Shared title for the page</title>
 <meta name="description" content="A description long enough to be compared with the other pages."></head>
 <body><main><p>${'Body copy that repeats across the two pages so they match exactly. '.repeat(20)}</p></main></body></html>`;
-
-const SITE = { pageCount: 2, normalize: (url: string) => url } as unknown as SiteContext;
 
 function single(url = 'https://example.com/a'): AuditContext {
   return createTestContext(PAGE, {

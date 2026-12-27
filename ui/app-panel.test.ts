@@ -10,7 +10,7 @@ import type { PageOutcome } from '../src/storage/audits-db/test-fixtures.js';
 import { forgetEntries } from './lib/entry-store.js';
 import { formatDate } from './lib/format.js';
 import { surfaces, offered } from './test-desktop.js';
-import { $, choose, click, close, control, csvColumn, exported, failing, open, page, press, settle, text, type, until, useApp } from './test-app.js';
+import { $, choose, click, close, control, csvColumn, exported, failing, open, page, press, text, type, until, useApp } from './test-app.js';
 import { linkTarget, pageLink, startOf, store } from './test-site.js';
 
 vi.mock('electron', async () => (await import('./test-desktop.js')).electron);
@@ -993,7 +993,7 @@ describe('Source', () => {
     await until(about);
     await click(control('Copy the whole HTML')!);
     await until(() => control('Copied'));
-    expect(writeText.mock.calls.at(-1)![0]).toMatch(/^<!doctype html>[^]*Line 4 now[^]*<\/html>$/);
+    expect(writeText.mock.calls.at(-1)![0]).toMatch(/^<!doctype html>[\s\S]*Line 4 now[\s\S]*<\/html>$/);
     await open(at());
     await until(about);
     for (const [side, words] of [[0, 'Line 4 then'], [1, 'Line 4 now']] as const) {

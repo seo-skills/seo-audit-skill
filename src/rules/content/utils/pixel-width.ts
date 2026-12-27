@@ -43,6 +43,7 @@ function charWidth(char: string): number {
   const known = WIDTHS.get(char);
   if (known !== undefined) return known;
   // Marks that join the letter before them take no room of their own
+  // biome-ignore lint/suspicious/noMisleadingCharacterClass: one code point is tested, and a joiner is one of those meant
   if (/^[\p{Mn}\u200b-\u200d\ufe0f]$/u.test(char)) return 0;
   if (FULL_WIDTH.test(char)) return 1000;
   // Arial draws an accented letter as wide as its base letter

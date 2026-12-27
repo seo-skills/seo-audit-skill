@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { cookieConsentRule } from './cookie-consent.js';
 import type { AuditContext } from '../../types.js';
-import * as cheerio from 'cheerio';
 import { createTestContext } from '../../testing/test-context.js';
 
 // Helper to create AuditContext

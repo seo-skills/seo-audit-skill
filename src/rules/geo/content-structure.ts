@@ -51,7 +51,7 @@ export const contentStructureRule = defineRule({
     $('h1, h2, h3, h4, h5, h6').each((_, el) => {
       const tagName = el.tagName?.toLowerCase() || '';
       const level = parseInt(tagName.replace('h', ''), 10);
-      if (!isNaN(level)) {
+      if (!Number.isNaN(level)) {
         headings.push(level);
       }
     });

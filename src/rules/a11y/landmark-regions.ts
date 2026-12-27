@@ -117,8 +117,6 @@ export const landmarkRegionsRule = defineRule({
     }
 
     // Determine result
-    const landmarkCount = Object.keys(landmarks).length;
-
     if (missing.length === 0 && warnings.length === 0) {
       return pass('a11y-landmark-regions', 'All essential landmark regions present', {
         landmarks,

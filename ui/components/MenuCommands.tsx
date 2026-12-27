@@ -9,10 +9,10 @@ export function MenuCommands() {
   useEffect(
     () =>
       getAPI()?.onMenuCommand((command) => {
-        if (command === 'new-audit') navigate('/run');
-        else if (command === 'history') navigate('/');
-        else if (command === 'back') navigate(-1);
-        else if (command === 'forward') navigate(1);
+        if (command === 'new-audit') void navigate('/run');
+        else if (command === 'history') void navigate('/');
+        else if (command === 'back') void navigate(-1);
+        else if (command === 'forward') void navigate(1);
       }),
     [navigate]
   );

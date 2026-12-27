@@ -234,7 +234,7 @@ export async function runAnalyze(crawlId: string | undefined, options: AnalyzeOp
   });
 
   try {
-    progress.start(crawl.url);
+    progress.start();
 
     if (crawl.pageCount === 0) {
       emitCommandError({

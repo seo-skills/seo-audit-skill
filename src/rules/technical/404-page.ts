@@ -65,8 +65,7 @@ const CUSTOM_404_INDICATORS = [
  * Analyzes whether a 404 page appears to be custom or default
  */
 function analyze404Page(
-  html: string,
-  statusCode: number
+  html: string
 ): {
   isCustom: boolean;
   hasNavigation: boolean;
@@ -209,7 +208,7 @@ export const fourOhFourPageRule = defineRule({
       }
 
       // Analyze the 404 page content
-      const analysis = analyze404Page(html, statusCode);
+      const analysis = analyze404Page(html);
 
       const details = {
         testUrl,

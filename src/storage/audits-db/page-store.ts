@@ -96,7 +96,7 @@ export class PageStore {
   readonly links: LinkStore;
 
   constructor(
-    private readonly db: Database.Database,
+    db: Database.Database,
     /** `audits.id` */
     private readonly auditId: number
   ) {

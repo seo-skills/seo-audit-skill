@@ -62,14 +62,14 @@ export function useVirtualRows(
   const put = useRef(0);
 
   const keyOf = (item: Item) => (item.fold ? -1 - item.place : item.place);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `layout` changes when `guess` does
   const guesses = useMemo(() => Float64Array.from(items, guess), [items, layout]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `keyOf` reads its argument alone; `version` says the heights were measured again
   const tops = useMemo(() => {
     const sums = new Float64Array(items.length + 1);
     const { by } = heights.current;
     for (let i = 0; i < items.length; i++) sums[i + 1] = sums[i]! + (by.get(keyOf(items[i]!)) ?? guesses[i]!);
     return sums;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [items, guesses, version, layout]);
 
   /** The item at a height, and the place there with its fraction */

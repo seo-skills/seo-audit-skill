@@ -155,7 +155,7 @@ describe('normalizeRunArgs — the CLI options the run form now offers', () => {
       createAuditor: fake.createAuditor,
       auditorOptions: { externalLinks: { timeoutMs: 5000 } },
     });
-    session.start({ url: URL_UNDER_TEST, staging: true, refresh: true, ignoreCrawlDelay: true, maxDuration: 90 });
+    void session.start({ url: URL_UNDER_TEST, staging: true, refresh: true, ignoreCrawlDelay: true, maxDuration: 90 });
     const options = fake.callbacks();
     expect(options.staging).toBe(true);
     expect(options.respectCrawlDelay).toBe(false);
@@ -187,7 +187,7 @@ describe('normalizeRunArgs — checking sitemap URLs a crawl did not reach', () 
         createAuditor: fake.createAuditor,
         ...(host !== undefined && { auditorOptions: { checkSitemapUrls: host } }),
       });
-      session.start({ url: URL_UNDER_TEST, ...args });
+      void session.start({ url: URL_UNDER_TEST, ...args });
       expect(fake.callbacks().checkSitemapUrls).toBe(expected);
       session.cancel();
     }

@@ -114,7 +114,7 @@ export function pageImgs($: CheerioAPI): Element[] {
 const MAX_WRAPPERS = 3;
 
 /** Boxes an image is alone in, from the inside out: `<div><span><img></span></div>` */
-function wrappers($: CheerioAPI, box: Cheerio<Element>): Array<Cheerio<Element>> {
+function wrappers(box: Cheerio<Element>): Array<Cheerio<Element>> {
   const found: Array<Cheerio<Element>> = [];
   for (let at = box.parent(); found.length < MAX_WRAPPERS && at.length > 0 && !at.is('body, main, article, section'); at = at.parent()) {
     if (at.find('img').length !== 1 || at.text().trim() !== '') break;
@@ -136,7 +136,7 @@ function noscriptCopy($: CheerioAPI, el: Element): Copy | null {
 
 function readCopy($: CheerioAPI, el: Element): Copy | null {
   const $box = ($(el).parent('picture').length > 0 ? $(el).parent() : $(el)) as Cheerio<Element>;
-  for (const $noscript of [$box.next('noscript'), $box.prev('noscript'), ...wrappers($, $box).map((box) => box.next('noscript'))]) {
+  for (const $noscript of [$box.next('noscript'), $box.prev('noscript'), ...wrappers($box).map((box) => box.next('noscript'))]) {
     if ($noscript.length === 0) continue;
     // Text to a parser with scripting on, elements to one without
     const copy = cheerio.load($noscript.html() ?? '', { scriptingEnabled: false });

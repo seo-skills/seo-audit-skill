@@ -200,10 +200,10 @@ export function SourceViewer({
     if (target) show(target.place, target.always);
   }, [target, show]);
   // Another answer starts at its top, or at its first change when that is further down than the screen
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only another answer starts over, not another list of its changes
   useLayoutEffect(() => {
     show(0, true);
     setTarget(changes[0] ? { place: changes[0].from, always: false } : null);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [content]);
 
   const goToChange = (ordinal: number) => {
@@ -228,11 +228,11 @@ export function SourceViewer({
   // A new text goes to its first match from here on
   const found = matches.length > 0;
   const top = virtual.view.top;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only a new text jumps; scrolling must not
   useEffect(() => {
     if (!found) return;
     const next = matches.findIndex((match) => match.place >= Math.floor(top));
     goToMatch(Math.max(0, next));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wanted, content, found]);
 
   const act = useRef({ goToChange, stepMatch, change: now.change, total: changes.length, searching: wanted !== '' });

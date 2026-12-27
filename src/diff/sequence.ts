@@ -98,7 +98,7 @@ export function diffSequence(before: ArrayLike<number>, after: ArrayLike<number>
         left -= x - from + 1;
         furthest[offset + k] = x;
         if (k === n - m && x >= n) {
-          walkBack(trace, edits, k, a0, b0, n, m);
+          walkBack(trace, edits, k, a0, b0, n);
           return true;
         }
       }
@@ -107,10 +107,9 @@ export function diffSequence(before: ArrayLike<number>, after: ArrayLike<number>
     return false;
   };
 
-  const walkBack = (trace: Int32Array[], edits: number, k: number, a0: number, b0: number, n: number, m: number) => {
+  const walkBack = (trace: Int32Array[], edits: number, k: number, a0: number, b0: number, n: number) => {
     const found: Match[] = [];
     let x = n;
-    let y = m;
     for (let d = edits; d >= 0; d--) {
       // trace[d] holds diagonals -d-1 to d+1, as they stood before step d
       const row = trace[d]!;
@@ -121,7 +120,6 @@ export function diffSequence(before: ArrayLike<number>, after: ArrayLike<number>
       if (d === 0) break;
       k = down ? k + 1 : k - 1;
       x = at(k);
-      y = x - k;
     }
     for (const { before: a, after: b, length } of found.reverse()) match(a, b, length);
   };

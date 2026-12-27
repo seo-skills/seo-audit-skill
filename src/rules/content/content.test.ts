@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { load } from 'cheerio';
 import type { AuditContext } from '../../types.js';
 import { wordCountRule } from './word-count.js';

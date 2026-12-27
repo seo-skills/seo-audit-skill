@@ -7,7 +7,7 @@
 // the thing they check is absent: a typo'd URL came back 87/100 for a page that
 // does not exist. `http-error` was declared in the error union with a hint
 // written for it, and nothing ever threw it.
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import { createAuditor } from '../index.js';
 import { AuditError } from '../shared/errors.js';
 

@@ -126,6 +126,19 @@ scripted access as `X-SEOmator-Token`. Restarting the server invalidates any
 open tab's cookie: the UI detects the 401 and asks for a reload, because
 retrying the same fetch can never pick up a new cookie.
 
+### Lint, types and the pre-push hook
+
+```bash
+npm run lint           # Biome, linter only (no formatter); biome.jsonc says why a rule is off
+npm run typecheck      # src/, ui/ and electron/, one tsconfig each; unused code is an error
+npm run hooks:install  # point git at .githooks/ (npm install does this in a clone)
+```
+
+`.githooks/pre-push` runs lint, typecheck, the whole test suite, `check:docs` and
+`check:tokens` before a push, in under two minutes, with a temporary
+`SEOMATOR_HOME`. There is no CI: this hook is the gate. A failure names its log
+file; `git push --no-verify` goes past it.
+
 ### Docs and token drift
 
 ```bash

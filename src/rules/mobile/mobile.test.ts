@@ -5,7 +5,6 @@ import { interstitialsRule } from './interstitials.js';
 import { imageMapsRule } from './image-maps.js';
 import { viewportContentRule } from './viewport-content.js';
 import type { AuditContext } from '../../types.js';
-import * as cheerio from 'cheerio';
 import { createTestContext } from '../../testing/test-context.js';
 
 // Helper to create AuditContext

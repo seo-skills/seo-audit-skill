@@ -23,7 +23,7 @@ function parseHstsHeader(value: string): {
     if (directive.startsWith('max-age=')) {
       const ageValue = directive.substring(8);
       const parsed = parseInt(ageValue, 10);
-      if (!isNaN(parsed)) {
+      if (!Number.isNaN(parsed)) {
         result.maxAge = parsed;
       }
     } else if (directive === 'includesubdomains') {

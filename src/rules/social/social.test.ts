@@ -1,5 +1,4 @@
-import { describe, it, expect, beforeAll, afterEach, vi } from 'vitest';
-import * as cheerio from 'cheerio';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import type { AuditContext } from '../../types.js';
 import { ogImageSizeRule } from './og-image-size.js';
 import { ogUrlCanonicalRule } from './og-url-canonical.js';

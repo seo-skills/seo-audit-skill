@@ -46,7 +46,7 @@ export const viewportContentRule = defineRule({
       if (!directives.has('width')) issues.push('initial-scale directive is missing');
     } else {
       const value = parseFloat(initialScale);
-      if (isNaN(value) || value !== CORRECT_INITIAL_SCALE) {
+      if (Number.isNaN(value) || value !== CORRECT_INITIAL_SCALE) {
         issues.push(`initial-scale is set to "${initialScale}" instead of 1`);
       }
     }

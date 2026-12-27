@@ -14,6 +14,7 @@ export function Popover({ label, button, children, width = 320 }: { label: strin
     trigger.current?.focus();
   };
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `close` is made on every render and only reads refs and a setter
   useEffect(() => {
     if (!open) return setShift(0);
     panel.current?.querySelector<HTMLElement>('input, select, button')?.focus();

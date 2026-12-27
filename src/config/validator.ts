@@ -131,7 +131,7 @@ function validateNumber(
     return; // Optional field, skip validation
   }
 
-  if (typeof value !== 'number' || isNaN(value)) {
+  if (typeof value !== 'number' || Number.isNaN(value)) {
     errors.push({
       path,
       message: `${path} must be a number from ${rules.min} to ${rules.max}`,

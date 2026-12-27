@@ -63,7 +63,6 @@ async function cli(from: string, to: string, options: Partial<CompareOptions> = 
   }
   const exitCode = Number(process.exitCode ?? 0);
   process.exitCode = undefined;
-  // eslint-disable-next-line no-control-regex
   return { text: lines.join('\n').replace(/\u001b\[\d+m/g, ''), exitCode };
 }
 

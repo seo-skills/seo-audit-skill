@@ -217,15 +217,15 @@ function detectLocation($: CheerioAPI, el: Element): string {
     const id = parent.attr('id')?.toLowerCase() || '';
     const role = parent.attr('role')?.toLowerCase() || '';
 
-    if (tagName === 'nav' || role === 'navigation' || className.includes('nav')) {
+    if (tagName === 'nav' || role === 'navigation' || className.includes('nav') || id.includes('nav')) {
       return 'navigation';
     }
 
-    if (tagName === 'header' || role === 'banner' || className.includes('header')) {
+    if (tagName === 'header' || role === 'banner' || className.includes('header') || id.includes('header')) {
       return 'header';
     }
 
-    if (tagName === 'footer' || role === 'contentinfo' || className.includes('footer')) {
+    if (tagName === 'footer' || role === 'contentinfo' || className.includes('footer') || id.includes('footer')) {
       return 'footer';
     }
   }

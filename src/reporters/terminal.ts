@@ -1,5 +1,5 @@
 import chalk from 'chalk';
-import type { AuditResult, CategoryResult, LinkScoreSummary, RuleResult, RuleStatus, StoredAuditResult } from '../types.js';
+import type { AuditResult, LinkScoreSummary, RuleResult, RuleStatus, StoredAuditResult } from '../types.js';
 import { printedDetails } from './details.js';
 import { hasScore } from '../types.js';
 import { getCategoryById } from '../categories/index.js';
@@ -276,7 +276,7 @@ function renderPagesList(pages: string[], withHost: boolean, maxItems = 5, inden
 function renderDetailsList(details: Array<{ key: string; value: string }>, maxItems = 5, indent = '      '): void {
   const displayDetails = details.slice(0, maxItems);
 
-  for (const { key, value } of displayDetails) {
+  for (const { value } of displayDetails) {
     // Truncate long values
     const truncated = value.length > 60 ? value.substring(0, 57) + '...' : value;
     console.log(chalk.gray(`${indent}→ ${truncated}`));

@@ -46,6 +46,7 @@ export function useAsync<T>(load: () => Promise<T>, deps: unknown[]): AsyncState
 
   const reload = useCallback(() => setNonce((n) => n + 1), []);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the caller names what `load` depends on in `deps`
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
@@ -75,7 +76,6 @@ export function useAsync<T>(load: () => Promise<T>, deps: unknown[]): AsyncState
     return () => {
       cancelled = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [...deps, nonce]);
 
   return { data, error, serverGone, stale, notFound, loading, reload };

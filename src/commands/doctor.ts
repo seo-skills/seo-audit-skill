@@ -2,7 +2,6 @@ import chalk from 'chalk';
 import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
-import * as os from 'os';
 import { fileURLToPath } from 'url';
 import { DatabaseModuleError, openDatabase } from '../storage/open-database.js';
 import { getGlobalDir, getAuditsDbPath } from '../storage/paths.js';
@@ -36,16 +35,6 @@ function tryExecFile(command: string, args: string[] = []): string | null {
   } catch {
     return null;
   }
-}
-
-/**
- * Check if a command exists in PATH
- */
-function commandExists(command: string): boolean {
-  if (process.platform === 'win32') {
-    return tryExecFile('where', [command]) !== null;
-  }
-  return tryExecFile('which', [command]) !== null;
 }
 
 /**

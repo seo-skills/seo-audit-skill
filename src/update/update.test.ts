@@ -214,7 +214,7 @@ describe('refresh and the serial high-water mark', () => {
 describe('the background refresh', () => {
   function fakeSpawn() {
     const calls: string[][] = [];
-    const spawnFn = ((cmd: string, args: string[]) => {
+    const spawnFn = ((_cmd: string, args: string[]) => {
       calls.push(args);
       const child = new EventEmitter() as EventEmitter & { unref(): void };
       child.unref = () => {};

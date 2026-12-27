@@ -42,7 +42,7 @@ function parseCrawlDelay(content: string): { delay: number | null; userAgent: st
       }
     } else if ((inRelevantUserAgent || !sawAnyUserAgent) && directive === 'crawl-delay') {
       const delay = parseFloat(value);
-      if (!isNaN(delay) && delay >= 0) {
+      if (!Number.isNaN(delay) && delay >= 0) {
         return { delay, userAgent: currentUserAgent || '*' };
       }
     }
@@ -66,7 +66,7 @@ export const crawlDelayRule = defineRule({
   category: 'crawl',
   weight: 5,
   run: async (context: AuditContext) => {
-    const robotsTxtContent = (context as any).robotsTxtContent as string | undefined;
+    const robotsTxtContent = context.robotsTxtContent;
 
     if (!robotsTxtContent) {
       return pass(

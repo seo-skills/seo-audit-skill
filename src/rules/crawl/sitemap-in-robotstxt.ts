@@ -40,7 +40,7 @@ export const sitemapInRobotstxtRule = defineRule({
   category: 'crawl',
   weight: 6,
   run: async (context: AuditContext) => {
-    const robotsTxtContent = (context as any).robotsTxtContent as string | undefined;
+    const robotsTxtContent = context.robotsTxtContent;
 
     if (!robotsTxtContent) {
       return pass(

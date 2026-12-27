@@ -39,7 +39,6 @@ function makePage(
 function crawlerWith(pages: CrawledPage[], robots: RobotsMatcher | null = null): Crawler {
   const crawler = new Crawler();
   // Inject crawl results directly so no network is involved.
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const priv = crawler as any;
   priv.results = pages;
   priv.entryUrl = pages[0] ? priv.normalizeUrl(pages[0].url) : '';

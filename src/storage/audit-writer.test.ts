@@ -283,7 +283,7 @@ describe('a crawl continued after it was cut short', () => {
   afterAll(() => void server.off('request', listen));
 
   /** Crawl, stopping once `stopAt` pages are fetched */
-  async function run(db: AuditsDatabase, writer: AuditWriter, journal: RunJournal, stopAt?: number, extra: object = {}) {
+  async function run(writer: AuditWriter, journal: RunJournal, stopAt?: number, extra: object = {}) {
     const controller = new AbortController();
     let fetched = 0;
     const answers: PageAnswers = {
@@ -306,7 +306,7 @@ describe('a crawl continued after it was cut short', () => {
     // Two interruptions: at 6 pages, then at 11
     let journal = RunJournal.create(db, first.auditId, { any: 'settings' })!;
     asked = [];
-    await expect(run(db, first, journal, 6)).rejects.toThrow();
+    await expect(run(first, journal, 6)).rejects.toThrow();
     first.interrupt(true);
     journal.close();
     for (const stopAt of [11, undefined]) {
@@ -318,11 +318,11 @@ describe('a crawl continued after it was cut short', () => {
       const writer = AuditWriter.resume(found, { db })!;
       expect(db.getAudit(first.auditId)).toMatchObject({ status: 'running' });
       if (stopAt) {
-        await expect(run(db, writer, journal, stopAt)).rejects.toThrow();
+        await expect(run(writer, journal, stopAt)).rejects.toThrow();
         writer.interrupt();
         journal.close();
       } else {
-        writer.complete(await run(db, writer, journal));
+        writer.complete(await run(writer, journal));
         journal.remove();
       }
     }
@@ -351,13 +351,13 @@ describe('a crawl continued after it was cut short', () => {
     const { db } = open();
     const writer = AuditWriter.begin(base, { db });
     const journal = RunJournal.create(db, writer.auditId, {})!;
-    await expect(run(db, writer, journal, 14)).rejects.toThrow();
+    await expect(run(writer, journal, 14)).rejects.toThrow();
     writer.interrupt(true);
     journal.close();
     const found = findInterrupted(db, base)!;
     const missing = 16 - found.journal.pages;
     const started = Date.now();
-    await run(db, AuditWriter.resume(found, { db })!, found.journal, undefined, { delayMs: 400, checkSitemapUrls: false });
+    await run(AuditWriter.resume(found, { db })!, found.journal, undefined, { delayMs: 400, checkSitemapUrls: false });
     // The missing pages and robots.txt, sitemap: not sixteen delays
     expect(Date.now() - started).toBeLessThan(400 * (missing + 6));
   }, 60_000);

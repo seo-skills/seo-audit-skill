@@ -18,6 +18,7 @@
 import type { RuleResult, RuleStatus, StoredAuditResult } from '../types.js';
 import type { RuleSummary } from '../dashboard/contract.js';
 import { getCategoryById } from '../categories/index.js';
+import { withoutAgreement } from '../rules/count.js';
 import { getRuleById } from '../rules/registry.js';
 import { isNotMeasured } from '../rules/define-rule.js';
 import { rulePriority } from '../rules/priority.js';
@@ -82,15 +83,7 @@ interface Grouping {
  * never text to show.
  */
 export function normalizeMessage(message: string): string {
-  return message
-    .replace(/“[^”]*”/g, '“…”')
-    .replace(/(?<![A-Za-z0-9])\d+(?:\.\d+)?/g, 'N')
-    .replace(/\bare\b/g, 'is')
-    .replace(/\bhave\b/g, 'has')
-    .replace(/\bdo\b/g, 'does')
-    .replace(/(?<=[A-Za-z]{2})ies\b/g, 'y')
-    .replace(/(?<=ss|ch|x)es\b/g, '')
-    .replace(/(?<=[A-Za-z]{2})(?<!s)s\b/g, '');
+  return withoutAgreement(message.replace(/“[^”]*”/g, '“…”')).replace(/(?<![A-Za-z0-9])\d+(?:\.\d+)?/g, 'N');
 }
 
 function pageOf(result: RuleResult): string | null {

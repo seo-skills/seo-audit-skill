@@ -5,6 +5,7 @@
 import chalk from 'chalk';
 import Table from 'cli-table3';
 import { CHANGE_KINDS, ISSUE_CHANGES, SITE_FINDING_FATES, answerNow, issueCarried, issueChangeLabel, issueMoved, ownIssues, type ChangeKind, type FactChange, type PageChange, type PageComparison, type SiteFindingSide } from '../storage/audits-db/crawl-diff-model.js';
+import { sameWords } from '../rules/count.js';
 import type { CrawlChanges, StoredComparison } from '../dashboard/contract.js';
 
 const LISTED_ISSUES = 15;
@@ -33,7 +34,7 @@ export function printSiteFindings({ siteFindings }: CrawlChanges): void {
       console.log(`    ${paint(word)}: ${chalk.bold(finding.ruleId)}${finding.advisory ? chalk.dim(' (advisory)') : ''} ${chalk.dim(`${statuses}${severalHosts ? `, ${finding.hosts.join(', ')}` : ''}`)}`);
       // What is there now, or for what is gone, what was
       const said = (side: SiteFindingSide | null) => side !== null && (side.status === 'fail' || side.status === 'warn');
-      if (change === 'stayed' && before!.message !== after!.message) console.log(chalk.dim(`      before: ${before!.message}`));
+      if (change === 'stayed' && !sameWords(before!.message, after!.message)) console.log(chalk.dim(`      before: ${before!.message}`));
       const shown = said(after) ? after! : before!;
       if (shown.message) console.log(`      ${said(after) ? '' : chalk.dim('before: ')}${shown.message}`);
       if (!said(after) && after?.message) console.log(chalk.dim(`      now: ${after.message}`));

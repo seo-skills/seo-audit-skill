@@ -214,3 +214,35 @@ it('compares audits stored by 8.1.0 the same way', () => {
     db.close();
   }
 });
+
+it('calls a finding the same when only the wording for its count changed since', async () => {
+  const file = join(home, 'reworded.db');
+  await getAuditsDatabase().getDb().backup(file);
+  const db = AuditsDatabase.open(file);
+  try {
+    // The sitemap finding is in both audits; the earlier one said it as 9.0.0 did
+    const reword = (message: string) =>
+      db.getDb().prepare('UPDATE audit_findings SET message = ? WHERE rule_ref = (SELECT r.id FROM audit_rules r JOIN audits a ON a.id = r.audit_id WHERE a.audit_id = ? AND r.rule_id = ?)').run(message, withFinding, RULE).changes;
+    const compared = () => compareChanges(db, withEdit, withFinding)!.siteFindings.find(({ ruleId }) => ruleId === RULE)!;
+    const today = compared().after!.message!;
+    expect(today).toBe('1 sitemap URL redirects (3xx)');
+    expect(reword('1 sitemap URL(s) redirect (3xx)')).toBeGreaterThan(0);
+  } finally {
+    db.close();
+  }
+  // The stamp of a pair is read once per connection
+  const again = AuditsDatabase.open(file);
+  try {
+    const finding = compareChanges(again, withEdit, withFinding)!.siteFindings.find(({ ruleId }) => ruleId === RULE)!;
+    expect(finding).toMatchObject({ change: 'stayed', differs: false, before: { message: '1 sitemap URL(s) redirect (3xx)' }, after: { message: '1 sitemap URL redirects (3xx)' } });
+    again.getDb().prepare("UPDATE audit_findings SET message = '2 sitemap URL(s) redirect (3xx)' WHERE message = '1 sitemap URL(s) redirect (3xx)'").run();
+  } finally {
+    again.close();
+  }
+  const changed = AuditsDatabase.open(file);
+  try {
+    expect(compareChanges(changed, withEdit, withFinding)!.siteFindings.find(({ ruleId }) => ruleId === RULE)).toMatchObject({ change: 'stayed', differs: true });
+  } finally {
+    changed.close();
+  }
+});

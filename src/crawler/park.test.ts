@@ -10,7 +10,7 @@ import { readFileSync, readdirSync, statSync, mkdtempSync, rmSync } from 'node:f
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createAuditContext } from './fetcher.js';
-import { buildSitePageInfo } from './crawler.js';
+import { buildSitePageInfo } from './site-page-info.js';
 import {
   parkPage,
   openPage,

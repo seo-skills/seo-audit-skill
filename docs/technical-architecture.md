@@ -348,7 +348,7 @@ With `--staging` the same crawl scored 86 and listed the cap under `waivedCaps`,
 
 The crawl finishes before any rule runs. That is what lets every page see the complete site graph: inbound links, orphans and click depth are only known once the crawl is over. The price is memory, because every page's context, DOM included, is held until the audit ends.
 
-Some choices about scope, most of them explained in comments in `src/crawler/crawler.ts` and the files of `src/audit/`:
+Some choices about scope, most of them explained in comments in `src/crawler/` (`crawler.ts`, `link-discovery.ts`, `page-queue.ts`) and the files of `src/audit/`:
 
 - **Canonical targets are queued**, a deliberate small widening of scope: a canonical is a strong page-equivalence signal, and without it the "reachable only through a canonical" checks could never fire. Redirect targets are recorded as discovered but not queued, since the fetch already followed them.
 - **hreflang and rel=next/prev targets are queued after links.** Same-host targets of `<link rel="alternate" hreflang>` and `<link rel="next">` / `rel="prev"` are recorded as discovered (`hreflang`, `pagination`) and wait in a side queue. They are released, ahead of any deeper URL, only when no URL found by a link at their depth or above is queued or being fetched, so a page's links get the page slots first whichever page answered first. URL patterns and robots.txt apply to them as to links.

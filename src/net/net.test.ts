@@ -3,16 +3,15 @@ import * as http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import { isBlockedAddress } from './address.js';
+import { isBlockedAddress, isPrivateAddressError } from './address.js';
 import {
   netFetch,
   readBodyCapped,
   readTextPrefix,
   BodyTooLargeError,
-  isPrivateAddressError,
 } from './fetch.js';
 import { runWithNetPolicy, policyForTarget, type NetPolicy } from './policy.js';
-import { classifyError } from '../shared/errors.js';
+import { classifyError } from '../shared/classify-error.js';
 
 describe('isBlockedAddress', () => {
   it.each([

@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { judgeRobotsTargets, loadRobotsSnapshot, readRobotsTxt, robotsErrorMessage, type RobotsSnapshot } from './robots.js';
 import { Auditor } from '../audit/auditor.js';
-import type { CrawlWaiting } from './crawler.js';
+import type { CrawlWaiting } from './crawl-types.js';
 import { allResults } from '../testing/test-results.js';
 
 const servers: http.Server[] = [];

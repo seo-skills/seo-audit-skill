@@ -8,12 +8,15 @@
  * promise, later ones get the answer from memory. External link statuses that
  * are settled facts also persist across runs in the link cache.
  */
-import { netFetch, findPrivateAddressError, readBodyCapped, readBytesPrefix, MAX_PAGE_BYTES } from './fetch.js';
-import { requestSignal } from '../crawler/fetcher.js';
+import { netFetch, readBodyCapped, readBytesPrefix, MAX_PAGE_BYTES } from './fetch.js';
+import { findPrivateAddressError } from './address.js';
+import { requestSignal } from './request-signal.js';
 import { getUserAgent } from '../crawler/user-agent.js';
-import { MAX_RATE_LIMIT_RETRIES, parseRetryAfter } from '../crawler/crawler.js';
+import { MAX_RATE_LIMIT_RETRIES } from '../crawler/crawl-limits.js';
+import { parseRetryAfter } from '../crawler/rate-limit.js';
 import { throwIfAborted, waitUnlessAborted } from '../shared/errors.js';
-import { currentReplay, findReplayMiss, markReplayMiss } from './replay.js';
+import { currentReplay, markReplayMiss } from './replay.js';
+import { findReplayMiss } from './replay-miss.js';
 import { readCertificate, tlsHostOf } from './tls.js';
 import { proxyFailure } from './proxy.js';
 import type { RequestPace, TlsReading, UrlFailure, UrlInfo, UrlRequest, UrlRequester, UrlVerdict } from '../types.js';

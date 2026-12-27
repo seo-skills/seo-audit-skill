@@ -8,8 +8,9 @@
 
 import { netFetch, readTextCapped, MAX_PAGE_BYTES } from '../net/fetch.js';
 import { getUserAgent } from './user-agent.js';
-import { requestSignal } from './fetcher.js';
-import { MAX_RATE_LIMIT_RETRIES, parseRetryAfter } from './crawler.js';
+import { requestSignal } from '../net/request-signal.js';
+import { MAX_RATE_LIMIT_RETRIES } from './crawl-limits.js';
+import { parseRetryAfter } from './rate-limit.js';
 import { rethrowIfAborted, throwIfAborted, waitUnlessAborted } from '../shared/errors.js';
 import { getText } from '../net/url-service.js';
 import type { RobotsSnapshot, RobotsTxtOutcome, UrlRequester } from '../types.js';

@@ -1,7 +1,7 @@
 /**
  * What a crawl is told and what it reports: options, progress, pages, hosts.
  */
-import type { FetchPageOptions, FetchResult } from './fetcher.js';
+import { fetchPage as defaultFetchPage, type FetchPageOptions, type FetchResult } from './fetcher.js';
 import type {
   CoreWebVitals,
   RenderDiagnostics,
@@ -16,6 +16,7 @@ import type { UrlService } from '../net/url-service.js';
 import type { CodeCoverage } from '../render/coverage.js';
 import type { RenderProblem } from '../render/time-limit.js';
 import { CrawlScope } from './scope.js';
+import { HEAP_STOP_RATIO } from './crawl-limits.js';
 import type { CrawlDelayNotice } from './preflight.js';
 
 /**
@@ -200,6 +201,43 @@ export interface CrawlerOptions {
   sitemapPages?: (hosts: CrawledHost[]) => Promise<string[]>;
   /** The page a continued run got next the first time, when it has one left; see `isAnswered` */
   nextAnswered?: () => string | undefined;
+}
+
+/** A crawl's options with the defaults a directly-built `Crawler` runs on */
+export function crawlerOptions(options: Partial<CrawlerOptions>): CrawlerOptions {
+  return {
+    maxPages: options.maxPages ?? 10,
+    concurrency: options.concurrency ?? 3,
+    timeout: options.timeout ?? 30000,
+    onProgress: options.onProgress,
+    onPageStart: options.onPageStart,
+    onPageReady: options.onPageReady,
+    signal: options.signal,
+    fetchPage: options.fetchPage ?? defaultFetchPage,
+    renderPage: options.renderPage,
+    isAnswered: options.isAnswered,
+    urlFilter: options.urlFilter,
+    respectRobots: options.respectRobots ?? true,
+    // 0, not the config's 100/200: only the CLI passes the configured value,
+    // so a directly-built Crawler keeps its old speed.
+    delayMs: options.delayMs ?? 0,
+    perHostDelayMs: options.perHostDelayMs ?? 0,
+    perHostConcurrency: options.perHostConcurrency,
+    respectCrawlDelay: options.respectCrawlDelay ?? true,
+    maxRetryAfterMs: options.maxRetryAfterMs ?? 120_000,
+    backoffBaseMs: options.backoffBaseMs ?? 5_000,
+    deadline: options.deadline,
+    onWaiting: options.onWaiting,
+    onCrawlDelay: options.onCrawlDelay,
+    onStatusChecks: options.onStatusChecks,
+    loadRobots: options.loadRobots,
+    urlService: options.urlService,
+    reservedChecks: options.reservedChecks,
+    heapStopRatio: options.heapStopRatio ?? HEAP_STOP_RATIO,
+    maxPagesPerHost: options.maxPagesPerHost,
+    sitemapPages: options.sitemapPages,
+    nextAnswered: options.nextAnswered,
+  };
 }
 
 /** One host of a crawl, with the robots.txt that governs it */

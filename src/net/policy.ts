@@ -11,7 +11,11 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
 import { isBlockedAddress } from './address.js';
-import type { ReplaySession } from './replay.js';
+
+/** What answers a run's requests in place of the network: a `ReplaySession` of `replay.ts` */
+export interface RecordedAnswers {
+  fetch(input: string | URL, init?: RequestInit): Promise<Response>;
+}
 
 export interface NetPolicy {
   /** Refuse connections to loopback, private, link-local and similar addresses */
@@ -28,7 +32,7 @@ export interface NetPolicy {
    * Answer the run's requests from recordings instead of the network
    * (developer tooling; see `replay.ts`). Set by the Auditor only.
    */
-  replay?: ReplaySession;
+  replay?: RecordedAnswers;
 }
 
 /** A policy that lets every request through */

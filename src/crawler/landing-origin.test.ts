@@ -40,7 +40,7 @@ vi.mock('node:dns/promises', async (importOriginal) => {
 
 const { runAudit } = await import('../commands/audit.js');
 const { createMcpServer } = await import('../mcp/server.js');
-const { crawlLanding, adoptsLanding } = await import('./crawler.js');
+const { crawlLanding, adoptsLanding } = await import('./landing.js');
 const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
 const { InMemoryTransport } = await import('@modelcontextprotocol/sdk/inMemory.js');
 await import('../rules/loader.js');

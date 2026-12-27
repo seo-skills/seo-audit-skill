@@ -12,7 +12,7 @@ import * as net from 'node:net';
 import type { AddressInfo } from 'node:net';
 import { Auditor } from '../audit/auditor.js';
 import { Crawler } from './crawler.js';
-import { classifyError } from '../shared/errors.js';
+import { classifyError } from '../shared/classify-error.js';
 
 /** A local port with nothing listening on it */
 async function closedPort(): Promise<number> {

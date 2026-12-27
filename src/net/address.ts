@@ -4,7 +4,8 @@
  * Loopback, private, link-local (cloud metadata lives at 169.254.169.254),
  * shared address space, unique-local and the unspecified address, in every
  * spelling an attacker might use: IPv4-mapped and NAT64-embedded IPv6 forms
- * are unwrapped and checked as the IPv4 address they carry.
+ * are unwrapped and checked as the IPv4 address they carry. And the error a
+ * request refused for such an address fails with.
  */
 
 import { isIP } from 'node:net';
@@ -160,4 +161,36 @@ export function isBlockedAddress(ip: string): boolean {
   if (family === 4) return isBlockedV4(bare);
   if (family === 6) return isBlockedV6(bare);
   return true;
+}
+
+/** A request refused because its destination resolves to a private address */
+export class PrivateAddressError extends Error {
+  readonly code = 'private-address';
+  constructor(
+    readonly host: string,
+    readonly address: string
+  ) {
+    super(`Refused to connect to ${host} (${address}): it resolves to a private, loopback or link-local address`);
+    this.name = 'PrivateAddressError';
+  }
+}
+
+/** True when `error`, or its cause chain, is a refusal by the network policy */
+export function isPrivateAddressError(error: unknown): error is PrivateAddressError {
+  let current: unknown = error;
+  for (let depth = 0; current && depth < 5; depth++) {
+    if (current instanceof PrivateAddressError) return true;
+    current = (current as { cause?: unknown }).cause;
+  }
+  return false;
+}
+
+/** Find the refusal in an error's cause chain, for messages */
+export function findPrivateAddressError(error: unknown): PrivateAddressError | undefined {
+  let current: unknown = error;
+  for (let depth = 0; current && depth < 5; depth++) {
+    if (current instanceof PrivateAddressError) return current;
+    current = (current as { cause?: unknown }).cause;
+  }
+  return undefined;
 }

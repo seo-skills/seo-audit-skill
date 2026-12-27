@@ -232,7 +232,7 @@ field it names is no longer returned.
 | How a crawl reads robots.txt, sitemaps and hosts, and a page's fetch and render | `src/audit/site-crawl.ts`, `page-context.ts`, `page-render.ts` |
 | A crawl's coverage and `extras` | `src/audit/crawl-result.ts`, `coverage-counts.ts` |
 | How a score, a cap, a grade or a gate is worked out | `src/scoring/`: `scoring.ts`, `score-caps.ts`, `verdict.ts`, `gate.ts` |
-| Which pages a crawl visits, and how fast | `src/crawler/crawler.ts`; its limits in `crawl-limits.ts`, robots.txt in `robots.ts` |
+| Which pages a crawl visits, and how fast | `src/crawler/crawler.ts` runs it; which page is next in `page-queue.ts`, what a page's links add in `link-discovery.ts`, delays and back-off in `host-pacing.ts`, its limits in `crawl-limits.ts`, robots.txt in `robots.ts` and `crawled-hosts.ts` |
 | A shared type | `src/types/`, one file per subject; import it from `src/types.ts` |
 | The HTML report | `src/reporters/html-reporter.ts` (the page) and `html-report/` (styles, script, findings, sections) |
 | A CLI command or flag | `src/cli.ts` declares it, `src/commands/<command>.ts` runs it |

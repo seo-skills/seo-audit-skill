@@ -3,7 +3,6 @@ export {
   fetchPage,
   fetchUrl,
   fetchUrlWithRedirects,
-  requestSignal,
   startPageProblem,
   unauditableReason,
   createAuditContext,
@@ -11,6 +10,8 @@ export {
   type FetchPageOptions,
   type RedirectResult,
 } from './fetcher.js';
+
+export { requestSignal } from '../net/request-signal.js';
 
 // Playwright fetcher exports
 export {
@@ -24,14 +25,8 @@ export {
 } from './playwright-fetcher.js';
 
 // Crawler exports
-export {
-  Crawler,
-  createCrawler,
-  type CrawlProgressCallback,
-  type CrawlProgress,
-  type CrawlerOptions,
-  type CrawledPage,
-} from './crawler.js';
+export { Crawler, createCrawler } from './crawler.js';
+export type { CrawlProgressCallback, CrawlProgress, CrawlerOptions, CrawledPage } from './crawl-types.js';
 
 // URL filter exports
 export {

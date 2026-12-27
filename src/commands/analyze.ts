@@ -31,7 +31,7 @@ import { NOT_HTML_SAMPLE, notHtmlAnswers } from '../crawler/crawler.js';
 import { assertRunnableConfig, configFileWarnings, externalLinksOptions } from './run-config.js';
 import { applyRuleOverrides } from '../rules/overrides.js';
 import { describeSkippedGates, evaluateGate } from '../scoring/gate.js';
-import { classifyError } from '../shared/errors.js';
+import { classifyError } from '../shared/classify-error.js';
 import type { SeomatorConfig } from '../config/schema.js';
 
 export interface AnalyzeOptions {

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { MAX_SITEMAP_CHECKS, planSitemapChecks, sitemapCheckCap, summarizeSitemapChecks } from './sitemap-checks.js';
-import { countedChecks, crawlDelayNotice } from './crawler.js';
+import { countedChecks, crawlDelayNotice } from './preflight.js';
 import type { RobotsSnapshot } from './robots.js';
 import type { SitemapFetchResult } from '../types.js';
 

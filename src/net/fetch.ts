@@ -23,45 +23,14 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { lookup as dnsLookup, type LookupAddress } from 'node:dns';
 import { isIP } from 'node:net';
 import { Agent, buildConnector, Dispatcher } from 'undici';
-import { isBlockedAddress, isMetadataAddress } from './address.js';
+import { isBlockedAddress, isMetadataAddress, PrivateAddressError } from './address.js';
 import { rethrowIfAborted, throwIfAborted } from '../shared/errors.js';
 import { currentNetPolicy, pinKey, privateAddressesOf, runWithNetPolicy, type NetPolicy } from './policy.js';
 import { getUserAgent } from '../crawler/user-agent.js';
-import { ReplayMissError, deliverError } from './replay.js';
+import { ReplayMissError } from './replay-miss.js';
+import { deliverError } from './deliver-error.js';
 import { bodyReadError } from './failure-words.js';
 import { dispatchThrough, proxyFor, proxySettings, type ProxySettings } from './proxy.js';
-
-/** A request refused because its destination resolves to a private address */
-export class PrivateAddressError extends Error {
-  readonly code = 'private-address';
-  constructor(
-    readonly host: string,
-    readonly address: string
-  ) {
-    super(`Refused to connect to ${host} (${address}): it resolves to a private, loopback or link-local address`);
-    this.name = 'PrivateAddressError';
-  }
-}
-
-/** True when `error`, or its cause chain, is a refusal by the network policy */
-export function isPrivateAddressError(error: unknown): error is PrivateAddressError {
-  let current: unknown = error;
-  for (let depth = 0; current && depth < 5; depth++) {
-    if (current instanceof PrivateAddressError) return true;
-    current = (current as { cause?: unknown }).cause;
-  }
-  return false;
-}
-
-/** Find the refusal in an error's cause chain, for messages */
-export function findPrivateAddressError(error: unknown): PrivateAddressError | undefined {
-  let current: unknown = error;
-  for (let depth = 0; current && depth < 5; depth++) {
-    if (current instanceof PrivateAddressError) return current;
-    current = (current as { cause?: unknown }).cause;
-  }
-  return undefined;
-}
 
 type LookupCallback = (err: NodeJS.ErrnoException | null, address: string | LookupAddress[], family?: number) => void;
 

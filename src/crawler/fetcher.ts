@@ -23,6 +23,7 @@ import { loadedFiles } from './image-candidates.js';
 import { stripUserinfo } from './url-filter.js';
 import { decodeHtml, type PageEncoding } from '../net/decode.js';
 import { replayedResponseTime, replayScope } from '../net/replay.js';
+import { requestSignal } from '../net/request-signal.js';
 
 /**
  * Result of fetching a page
@@ -188,23 +189,6 @@ export interface FetchPageOptions {
   keepRedirectFailure?: boolean;
   /** Cancels the request; the run's signal, combined with the timeout */
   signal?: AbortSignal;
-}
-
-/**
- * A request signal that fires on the caller's cancellation or the timeout,
- * whichever comes first. The timer is cleared by `dispose()`.
- */
-export function requestSignal(
-  timeout: number,
-  signal?: AbortSignal
-): { signal: AbortSignal; timedOut: () => boolean; dispose: () => void } {
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), timeout);
-  return {
-    signal: signal ? AbortSignal.any([signal, controller.signal]) : controller.signal,
-    timedOut: () => controller.signal.aborted,
-    dispose: () => clearTimeout(timeoutId),
-  };
 }
 
 /** The hop a page fetch failed at, by the error it threw */

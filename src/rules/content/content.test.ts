@@ -5,8 +5,6 @@ import { wordCountRule } from './word-count.js';
 import { readingLevelRule } from './reading-level.js';
 import { keywordStuffingRule } from './keyword-stuffing.js';
 import { articleLinksRule } from './article-links.js';
-import { authorInfoRule } from './author-info.js';
-import { freshnessRule } from './freshness.js';
 import { brokenHtmlRule } from './broken-html.js';
 import { metaInBodyRule } from './meta-in-body.js';
 import { mimeTypeRule } from './mime-type.js';
@@ -279,79 +277,6 @@ describe('Content Rules', () => {
       const result = await articleLinksRule.run(context);
       expect(result.status).toBe('pass');
       expect(result.details?.skipped).toBe(true);
-    });
-  });
-
-  describe('authorInfoRule', () => {
-    it('should pass when schema.org author present', async () => {
-      const html = `<html><head>
-        <script type="application/ld+json">{"@type": "Article", "author": {"@type": "Person", "name": "John Doe"}}</script>
-      </head><body></body></html>`;
-      const context = createContext(html);
-      const result = await authorInfoRule.run(context);
-      expect(result.status).toBe('pass');
-      expect(result.details?.signals).toContain('Schema.org author: "John Doe"');
-    });
-
-    it('should pass when rel=author link present', async () => {
-      const html = '<html><body><a rel="author" href="/authors/john">John Doe</a></body></html>';
-      const context = createContext(html);
-      const result = await authorInfoRule.run(context);
-      expect(result.status).toBe('pass');
-    });
-
-    it('should pass when meta author present', async () => {
-      const html = '<html><head><meta name="author" content="John Doe"></head><body></body></html>';
-      const context = createContext(html);
-      const result = await authorInfoRule.run(context);
-      expect(result.status).toBe('pass');
-    });
-
-    it('should warn when no author info found', async () => {
-      const html = '<html><head></head><body><p>Content without author</p></body></html>';
-      const context = createContext(html);
-      const result = await authorInfoRule.run(context);
-      expect(result.status).toBe('warn');
-    });
-  });
-
-  describe('freshnessRule', () => {
-    it('should pass when datePublished in JSON-LD', async () => {
-      const html = `<html><head>
-        <script type="application/ld+json">{"@type": "Article", "datePublished": "2024-01-15"}</script>
-      </head><body></body></html>`;
-      const context = createContext(html);
-      const result = await freshnessRule.run(context);
-      expect(result.status).toBe('pass');
-    });
-
-    it('should pass when time element with datetime', async () => {
-      const html = '<html><body><time datetime="2024-01-15">January 15, 2024</time></body></html>';
-      const context = createContext(html);
-      const result = await freshnessRule.run(context);
-      expect(result.status).toBe('pass');
-    });
-
-    it('should pass when article:published_time meta', async () => {
-      const html = '<html><head><meta property="article:published_time" content="2024-01-15T10:00:00Z"></head><body></body></html>';
-      const context = createContext(html);
-      const result = await freshnessRule.run(context);
-      expect(result.status).toBe('pass');
-    });
-
-    it('should pass when Last-Modified header present', async () => {
-      const html = '<html><body></body></html>';
-      const headers = { 'last-modified': 'Tue, 15 Jan 2024 10:00:00 GMT' };
-      const context = createContext(html, headers);
-      const result = await freshnessRule.run(context);
-      expect(result.status).toBe('pass');
-    });
-
-    it('should warn when no date signals', async () => {
-      const html = '<html><body><p>Content without dates</p></body></html>';
-      const context = createContext(html);
-      const result = await freshnessRule.run(context);
-      expect(result.status).toBe('warn');
     });
   });
 

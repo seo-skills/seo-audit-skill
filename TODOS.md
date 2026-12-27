@@ -192,22 +192,9 @@ in their text.
 - **P2: Secrets in output.** A report can carry a token or key that appears in a
   page's HTML, a URL or a header. Redact known secret shapes before any format is
   written.
-- **P3: `--max-duration` and `--min-coverage` are accepted on a single-page
-  audit**, where they do nothing. A notice would do.
-- **P3: `analyze` has no `--min-coverage` and `crawl` no `--ignore-crawl-delay`.**
-- **P3: `analyze` says "Crawling and auditing up to N pages..."** while it reads a
-  stored crawl (`src/reporters/progress.ts`).
-- **P3: `crawl` says "1 page stayed rate-limited after their retries".**
-- **P3: `db stats` counts an imported file as still to migrate**, because
-  `db migrate` leaves the original in place on purpose, and it counts legacy files
-  from the working directory rather than `SEOMATOR_HOME`. `db migrate` exits 0
-  when it lists files it could not read.
-- **P3: A fetch-blocked port (such as `:1`) is classified as `unknown`** ("bad
-  port").
 - **P3: Extraction caps are silent.** Values are cut at 1 KB and 50 per page with
   no note in the output.
-- **P3: Deprecated flags name no version in which they go**, and `--save`'s notice
-  is suppressed in JSON mode, where the only affected users are.
+- **P3: Deprecated flags name no version in which they go.**
 - **P3: Remove the legacy JSON report store**: `--json-report`, the deprecated
   `--save`, `src/storage/report-store.ts` and `.seomator/reports/`. It was
   announced in 3.4.0, and `seomator db migrate` imports the files. Removing a flag

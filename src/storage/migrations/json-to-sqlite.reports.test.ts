@@ -2,12 +2,14 @@
  * `db migrate` copies old JSON reports into the audits database, with an
  * issue row for each rule that did not pass.
  */
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { runDbMigrate } from '../../commands/db.js';
+import { createCrawl, saveCrawl } from '../crawl-store.js';
 import { closeAuditsDatabase, getAuditsDatabase } from '../audits-db/index.js';
-import { migrateJsonToSqlite } from './json-to-sqlite.js';
+import { getMigrationStatus, migrateJsonToSqlite } from './json-to-sqlite.js';
 
 let home: string;
 let work: string;
@@ -72,6 +74,37 @@ describe('db migrate', () => {
     expect(existsSync(join(work, '.seomator', 'reports', '2026-01-01-aaaaaa.json'))).toBe(true);
 
     expect(migrateJsonToSqlite(work)).toMatchObject({ reportsMigrated: 0, reportsSkipped: 1, reportErrors: [] });
+  });
+
+  it('counts only the files that were not imported yet, and creates no database to look', () => {
+    writeReport('2026-01-01-cccccc');
+    const crawls = join(work, '.seomator', 'crawls');
+    saveCrawl(work, { ...createCrawl('https://example.test/', 'example.test', {}), id: '2026-01-01-dddddd' });
+    expect(getMigrationStatus(work)).toMatchObject({ needsMigration: true, crawlsToMigrate: 1, reportsToMigrate: 1 });
+    expect(readdirSync(home)).toEqual([]);
+
+    migrateJsonToSqlite(work);
+    expect(existsSync(join(crawls, '2026-01-01-dddddd.jsonl'))).toBe(true);
+    expect(getMigrationStatus(work)).toMatchObject({ needsMigration: false, crawlsToMigrate: 0, reportsToMigrate: 0 });
+
+    writeReport('2026-01-02-eeeeee');
+    expect(getMigrationStatus(work)).toMatchObject({ needsMigration: true, crawlsToMigrate: 0, reportsToMigrate: 1 });
+  });
+
+  it('exits 2 when a file could not be read, after importing the others', async () => {
+    writeReport('2026-01-01-ffffff');
+    writeFileSync(join(work, '.seomator', 'reports', 'broken.json'), '{bad');
+    const lines: string[] = [];
+    vi.spyOn(process, 'cwd').mockReturnValue(work);
+    vi.spyOn(console, 'log').mockImplementation((...line) => void lines.push(line.join(' ')));
+    try {
+      await runDbMigrate({ dryRun: false });
+      expect(process.exitCode).toBe(2);
+    } finally {
+      process.exitCode = undefined;
+      vi.restoreAllMocks();
+    }
+    expect(lines.join('\n')).toMatch(/1 file could not be imported[\s\S]*Reports migrated: 1[\s\S]*broken\.json/);
   });
 
   it('archives the reports only when asked', () => {

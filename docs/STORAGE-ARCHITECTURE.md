@@ -647,11 +647,11 @@ The size of a file is not kept: `images-size` and `crawl-pdf-size` ask for it in
 
 ### `seomator db migrate`
 
-Moves JSON crawls and legacy reports from `.seomator/` in the current directory into SQLite. It exits 0 even when individual files fail, so check the `Errors` block of its output.
+Moves JSON crawls and legacy reports from `.seomator/` in the current directory into SQLite. When a file could not be imported, the others still are, the file is listed under `Errors`, and the exit code is 2.
 
 | Option | Default | Effect |
 |---|---|---|
-| `--dry-run` | `false` | Count the files and print where they would go. Writes nothing. The destination lines always read `~/.seomator/...`, even when `SEOMATOR_HOME` is set. |
+| `--dry-run` | `false` | Count the files and print where they would go. Writes nothing. |
 | `--archive` | `false` | After migrating, rename `.seomator/crawls` to `.seomator/crawls.bak` and `.seomator/reports` to `.seomator/reports.bak`, replacing any existing `.bak` directory. Each directory moves only when at least one of its files migrated. `analyze` and `report` cannot see archived files until `db restore`. |
 | `--no-backup` | | Deprecated. Accepted and ignored: files stay in place unless `--archive` is given. |
 
@@ -665,22 +665,22 @@ What it writes:
 $ seomator db migrate --dry-run
 SEOmator Database Migration
 
-Files to migrate:
-  Crawl files: 1
+Files to migrate, in /path/to/shop/.seomator:
+  Crawl files: 2, 1 already imported
   Report files: 0
 
 Dry run mode - no changes will be made
 
 Would migrate to:
-  Crawls → ~/.seomator/projects/<domain>/project.db
-  Reports → ~/.seomator/audits.db
+  Crawls → /Users/you/.seomator/projects/<domain>/project.db
+  Reports → /Users/you/.seomator/audits.db
 ```
 
 With nothing to migrate, it prints `No JSON files found to migrate.` and the two paths it looks for.
 
 ### `seomator db stats`
 
-Prints the project databases with their file sizes, the size of `audits.db`, what [page HTML](#page-html-htmldb) takes, the size of `link-cache.db` (or `Not created yet`), and a `Pending Migration` block when `.seomator/crawls/` or `.seomator/reports/` in the current directory hold crawl or report files. The pending check counts files, so it still appears after a migration that left the files in place. When the data directory does not exist, it prints `No SEOmator data found.` and the expected location.
+Prints the project databases with their file sizes, the size of `audits.db`, what [page HTML](#page-html-htmldb) takes, the size of `link-cache.db` (or `Not created yet`), and a `Pending Migration` block when `.seomator/crawls/` or `.seomator/reports/` in the current directory hold crawl or report files that were not imported yet (a file is known by its name, which is its id). The block names that directory: both commands look in the current one, wherever `SEOMATOR_HOME` is. When the data directory does not exist, it prints `No SEOmator data found.` and the expected location.
 
 | Option | Default | Effect |
 |---|---|---|

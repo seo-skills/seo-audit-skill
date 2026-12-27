@@ -1842,6 +1842,11 @@ and so did the page snapshot and the duplicate checks.
   and `per_host_delay_ms` still held them 200 ms apart; it now writes both.
 - **`config <key> <value>` says when another file sets the same key**, and which of the
   two wins: `--global` was silent when `seomator.toml` made the value have no effect.
+- **`db migrate` exits 2 when a file could not be imported**, and says how many.
+  It exited 0. The others are still imported.
+- **`db stats` counts only the files that are still to import**, and names the
+  directory it looked in: `.seomator/` of the current one. `db migrate` prints
+  the real destination too, not `~/.seomator` when `SEOMATOR_HOME` is set.
 
 ### Measured on recorded sites, step by step
 

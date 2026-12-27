@@ -5,6 +5,7 @@ import {
   detectJsonFiles,
   getJsonMigrationStatus,
   restoreFromBackup,
+  getProjectDir,
   getProjectsDir,
   getAuditsDbPath,
   getGlobalDir,
@@ -72,17 +73,19 @@ export async function runDbMigrate(options: DbMigrateOptions): Promise<void> {
     return;
   }
 
-  console.log('Files to migrate:');
-  console.log(`  Crawl files: ${detection.crawlCount}`);
-  console.log(`  Report files: ${detection.reportCount}`);
+  const pending = getJsonMigrationStatus(baseDir);
+  const files = (total: number, left: number) => `${total}${total > left ? `, ${total - left} already imported` : ''}`;
+  console.log(`Files to migrate, in ${getProjectDir(baseDir)}:`);
+  console.log(`  Crawl files: ${files(detection.crawlCount, pending.crawlsToMigrate)}`);
+  console.log(`  Report files: ${files(detection.reportCount, pending.reportsToMigrate)}`);
   console.log();
 
   if (options.dryRun) {
     console.log(chalk.yellow('Dry run mode - no changes will be made'));
     console.log();
     console.log('Would migrate to:');
-    console.log(`  Crawls → ~/.seomator/projects/<domain>/project.db`);
-    console.log(`  Reports → ~/.seomator/audits.db`);
+    console.log(`  Crawls → ${getProjectsDir()}/<domain>/project.db`);
+    console.log(`  Reports → ${getAuditsDbPath()}`);
     console.log();
     return;
   }
@@ -102,7 +105,13 @@ export async function runDbMigrate(options: DbMigrateOptions): Promise<void> {
   });
 
   // Report results
-  console.log(chalk.green('Migration complete!'));
+  const unread = stats.crawlErrors.length + stats.reportErrors.length;
+  if (unread === 0) console.log(chalk.green('Migration complete!'));
+  else {
+    console.log(chalk.yellow(`Migration finished; ${unread} ${unread === 1 ? 'file' : 'files'} could not be imported.`));
+    // A script must not take this for a history that was moved whole
+    process.exitCode = 2;
+  }
   console.log();
   console.log('Results:');
   console.log(`  Crawls migrated: ${stats.crawlsMigrated}`);
@@ -251,7 +260,7 @@ export async function runDbStats(options: DbStatsOptions): Promise<void> {
   // Migration status
   const migrationStatus = getJsonMigrationStatus(process.cwd());
   if (migrationStatus.needsMigration) {
-    console.log(chalk.yellow('Pending Migration:'));
+    console.log(chalk.yellow(`Pending Migration, in ${getProjectDir(process.cwd())}:`));
     console.log(`  Crawl files to migrate: ${migrationStatus.crawlsToMigrate}`);
     console.log(`  Report files to migrate: ${migrationStatus.reportsToMigrate}`);
     console.log();

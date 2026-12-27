@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
+import { registrableDomain } from '../../crawler/scope.js';
 import { notToldFromLoopback } from '../loopback.js';
 
 /**
@@ -9,6 +10,10 @@ import { notToldFromLoopback } from '../loopback.js';
  * `security-hsts` scores the header and its max-age. These two directives are
  * a choice a site makes, not a fault, so what is missing is listed here and
  * never scored.
+ *
+ * Preload is asked of the registered domain only: the list takes
+ * `example.com` with everything under it, from a header `example.com` sends
+ * (hstspreload.org, "Submission Requirements"), never `www.example.com`.
  */
 export const hstsDirectivesRule = defineRule({
   id: 'security-hsts-directives',
@@ -45,14 +50,26 @@ export const hstsDirectivesRule = defineRule({
     const directives = new Set(hstsHeader.toLowerCase().split(';').map((directive) => directive.trim()));
     const hasIncludeSubDomains = directives.has('includesubdomains');
     const hasPreload = directives.has('preload');
-    const missing = [...(hasIncludeSubDomains ? [] : ['includeSubDomains']), ...(hasPreload ? [] : ['preload'])];
+    const host = new URL(finalUrlOf(context)).hostname;
+    const domain = registrableDomain(host);
+    const canPreload = domain === host;
+    const missing = [...(hasIncludeSubDomains ? [] : ['includeSubDomains']), ...(hasPreload || !canPreload ? [] : ['preload'])];
     const details = {
       hstsHeader,
       hasIncludeSubDomains,
       hasPreload,
+      canPreload,
       hasUpgradeInsecureRequests: (headers['content-security-policy'] ?? '').toLowerCase().includes('upgrade-insecure-requests'),
     };
-    if (missing.length === 0) return pass(id, 'HSTS has includeSubDomains and preload', details);
+    if (missing.length === 0) {
+      return pass(
+        id,
+        canPreload
+          ? 'HSTS has includeSubDomains and preload'
+          : `HSTS has includeSubDomains; preload is for a registered domain${domain ? ` (${domain})` : ''}, not for this host`,
+        details
+      );
+    }
     return warn(id, `The HSTS header has no ${missing.join(' or ')}`, {
       ...details,
       missingDirectives: missing,

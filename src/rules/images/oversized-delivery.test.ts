@@ -2,7 +2,7 @@
  * Image delivery sizing: the rule's arithmetic on probe results, and the
  * probe itself in a real browser.
  */
-import { describe, it, expect, afterAll } from 'vitest';
+import { describe, it, expect, afterAll, vi } from 'vitest';
 import * as http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { existsSync } from 'node:fs';
@@ -11,6 +11,8 @@ import { chromium } from 'playwright';
 import { createTestContext } from '../test-context.js';
 import { oversizedDeliveryRule } from './oversized-delivery.js';
 import { Auditor } from '../../auditor.js';
+import { UrlService, type StatusCache } from '../../net/url-service.js';
+import { checkImages } from '../../site/image-checks.js';
 import type { AssetInfo } from '../../types.js';
 
 const asset = (url: string, bytes: number) => ({ url, resourceType: 'image', headers: { 'content-length': String(bytes) } }) as unknown as AssetInfo;
@@ -70,6 +72,34 @@ describe('images-oversized-delivery', () => {
       )
     );
     expect(result.status).toBe('pass');
+  });
+
+  it('comes to the same result with a warm link cache as with a cold one, for the request the image check made', async () => {
+    const big = 'https://cdn.test/big.jpg';
+    const requests: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL, init?: RequestInit) => {
+      requests.push(`${init?.method} ${String(input)}`);
+      return new Response(null, { status: 200, headers: { 'content-length': String(500 * 1024) } });
+    }));
+    try {
+      const kept = new Map<string, NonNullable<ReturnType<StatusCache['get']>>>();
+      const cache: StatusCache = { get: (url) => kept.get(url) ?? null, set: (url, statusCode, _error, finalUrl) => void kept.set(url, { statusCode, isValid: true, ...(finalUrl && { finalUrl }) }) };
+      const judge = async (checked: boolean) => {
+        requests.length = 0;
+        const context = page([{ src: big, naturalWidth: 2000, naturalHeight: 2000, width: 200, height: 200 }]);
+        context.urls = new UrlService({ siteUrl: 'https://example.com/', cache });
+        if (checked) await checkImages(context.urls, [{ images: [{ src: big }] }], { maxPerPage: 200, maxUrls: 10, budgetMs: 1000 });
+        return { result: await oversizedDeliveryRule.run(context), requests: [...requests] };
+      };
+      const cold = await judge(false);
+      expect(cold.result).toMatchObject({ status: 'fail', details: { totalWasteBytes: 480 * 1024 } });
+      expect(kept.size).toBe(1);
+      // One HEAD each time, also when the run's image check asked first
+      for (const checked of [false, true]) expect(await judge(checked)).toEqual(cold);
+      expect(cold.requests).toEqual([`HEAD ${big}`]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('is not measured when the probe did not run', async () => {

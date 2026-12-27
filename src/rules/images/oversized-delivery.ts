@@ -28,7 +28,10 @@ async function imageBytes(context: AuditContext, url: string): Promise<number | 
   const length = asset?.headers?.['content-length'];
   if (length !== undefined && /^\d+$/.test(length.trim())) return Number(length);
   if (!/^https?:/i.test(url)) return null;
-  const info = await urlServiceFor(context).status(url);
+  const urls = urlServiceFor(context);
+  let info = await urls.status(url);
+  // The link cache keeps no size. The run's image check asks this same HEAD, so it is shared
+  if (info.cached) info = await urls.get(url, { method: 'HEAD' });
   return info.status === 0 ? null : info.contentLength;
 }
 

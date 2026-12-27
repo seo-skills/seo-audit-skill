@@ -139,7 +139,7 @@ describe('seomator diff', () => {
     out = [];
     await runDiff(PAGE, ids[0], ids[1], { ...options, html: true });
     expect(out.join('\n')).not.toContain('zY8xW6vU4tS2rQ');
-    expect(out.join('\n')).toMatch(/1 line differs only by what a build or a request changes \(.*\); --raw shows it/);
+    expect(out.join('\n')).toMatch(/2 differences in 1 line are only what a build or a request changes \(.*\); --raw shows them/);
     out = [];
     // The last audit alone: what it changed
     await runDiff(PAGE, ids[1], undefined, { ...options, html: true, raw: true, json: true });

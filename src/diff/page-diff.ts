@@ -181,7 +181,10 @@ export interface PageDiff {
   notShown: number;
   /** Differences left out because a build or a request makes them; always 0 with `raw` */
   noise: {
+    /** Lines, or blocks of text, that differ by noise only */
     hidden: number;
+    /** What is hidden in them, a line counted once for each kind it has: the sum of `kinds` */
+    differences: number;
     /** Lines by kind; a line can have several */
     kinds: Partial<Record<NoiseKind, number>>;
     samples: NoiseSample[];
@@ -230,7 +233,7 @@ export function diffPages(before: string, after: string, options: PageDiffOption
     changes: [],
     rich,
     notShown: 0,
-    noise: { hidden: 0, kinds: {}, samples: [] },
+    noise: { hidden: 0, differences: 0, kinds: {}, samples: [] },
     hunks: [],
     skippedAfter: 0,
     omittedRows: 0,
@@ -424,6 +427,7 @@ function withoutBlanks(lines: DiffLine[], raw: boolean): DiffLine[] {
 function countNoise(result: PageDiff, before: DiffLine, after: DiffLine): void {
   const kinds = noiseKinds(before, after);
   result.noise.hidden++;
+  result.noise.differences += kinds.length;
   for (const kind of kinds) result.noise.kinds[kind] = (result.noise.kinds[kind] ?? 0) + 1;
   // One example of each kind before a second of any
   const { samples } = result.noise;

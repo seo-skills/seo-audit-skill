@@ -184,7 +184,7 @@ describe('an answer without rich', () => {
       identical: false,
       changed: true,
       summary: { added: 0, removed: 0, changed: 1, unchanged: 1 },
-      noise: { hidden: 0, kinds: {}, samples: [] },
+      noise: { hidden: 0, differences: 0, kinds: {}, samples: [] },
       hunks: [
         {
           skipped: 0,

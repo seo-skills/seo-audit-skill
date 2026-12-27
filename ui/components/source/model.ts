@@ -305,11 +305,11 @@ export function summaryOf(diff: Pick<PageDiff, 'identical' | 'summary' | 'view' 
   return `${parts.map(([n, word], i) => `${count(n)}${i === 0 ? ` ${unitsOf(view, n)}` : ''} ${word}`).join(', ')}. ${count(summary.unchanged)} the same.`;
 }
 
-/** "11 differences hidden as build noise: hashed file names 9, build ids 2." */
-export function noiseOf({ hidden, kinds }: PageDiff['noise']): string | null {
+/** "11 differences in 10 lines hidden as build noise: hashed file names 9, build ids 2.": a line can have two kinds */
+export function noiseOf({ noise: { hidden, differences, kinds }, view }: Pick<PageDiff, 'noise' | 'view'>): string | null {
   if (hidden === 0) return null;
   const named = (Object.entries(kinds) as Array<[NoiseKind, number]>).sort((a, b) => b[1] - a[1]).map(([kind, n]) => `${NOISE[kind]} ${count(n)}`);
-  return `${count(hidden)} ${hidden === 1 ? 'difference' : 'differences'} hidden as build noise: ${named.join(', ')}.`;
+  return `${count(differences)} ${differences === 1 ? 'difference' : 'differences'} in ${count(hidden)} ${unitsOf(view, hidden)} hidden as build noise: ${named.join(', ')}.`;
 }
 
 /** What changed in a block beside its words, or though its words are the same: "H2 → H3", "Link target changed" */

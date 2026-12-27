@@ -102,7 +102,7 @@ describe.each(Object.entries(SITES))('a new build of a %s page', (name, page) =>
   it('shows everything with raw, and hides nothing', () => {
     const edited = page(build(1, 'Popups that convert readers.'));
     const diff = diffPages(old, edited, { view: 'html', raw: true });
-    expect(diff.noise).toEqual({ hidden: 0, kinds: {}, samples: [] });
+    expect(diff.noise).toEqual({ hidden: 0, differences: 0, kinds: {}, samples: [] });
     const all = JSON.stringify(rowsOf(diff));
     expect(all).toContain(build(0).hash(1));
     expect(all).toContain(build(1).hash(1));
@@ -168,6 +168,14 @@ describe('what is a change, and not noise', () => {
     for (const word of ['jquery', 'facade', 'bootstrap5', 'Component', 'analytics', 'min', '2', 'webflow', 'MenuItem']) expect([word, isHash(word)]).toEqual([word, false]);
     expect(normalForm('<script src="/js/jquery-3.7.1.min.js">', 'tag')).toContain('jquery-3.7.1.min.js');
   });
+});
+
+it('counts what it left out in one unit: the kinds add up to the total', () => {
+  const page = (n: string) => `<meta name="csrf-token" content="${n}"><script nonce="${n}">window.__t=17981037${n}</script><link rel="stylesheet" href="/_next/static/css/${n}a1b2c3d4e5f6.css">`;
+  const { noise, changed } = diffPages(page('11'), page('22'), { view: 'html' });
+  expect(changed).toBe(false);
+  // The script has a nonce and a time: two differences in one line
+  expect(noise).toMatchObject({ hidden: 3, differences: 4, kinds: { token: 1, nonce: 1, timestamp: 1, 'asset-hash': 1 } });
 });
 
 describe('a changed line', () => {

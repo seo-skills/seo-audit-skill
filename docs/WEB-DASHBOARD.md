@@ -181,7 +181,7 @@ row says when only a link's target or a heading's level changed. In **HTML**, a
 minified page is a few very long lines: each is shown in parts, broken at its tags
 and numbered `1`, `1.2`, `1.3`. Unchanged lines
 are folded; click a fold to open it, or **Show the whole page**. A line says how
-many differences were left out as build noise, with **Show everything** to see
+many differences in how many lines were left out as build noise, of which kinds, with **Show everything** to see
 them. **✕** beside the date ends the comparison.
 
 The strip on the right shows where on the page the changes and the search matches
@@ -1047,7 +1047,7 @@ is `pages`, `links`, `url` or `status`; the default is `-pages`.
 | `diff.words` | `{ added, removed }`: words only one side has |
 | `diff.changes` | Every change of the page in order, neighbouring rows as one: `{ id, ordinal, type, from, rows, added, removed, changed, before, after }`. `from` and `rows` are places among `totals.rows`; `before` and `after` are `{ line, count }`. The same whatever `context`, `maxRows` or slice is asked for. |
 | `diff.rich`, `diff.notShown` | Whether `rich` applied; without it, how many blocks of text kept their words but not a link target or heading level |
-| `diff.noise` | `{ hidden, kinds, samples }`: lines that differ only by what a build or a request changes, their number by kind, and up to ten examples |
+| `diff.noise` | `{ hidden, differences, kinds, samples }`: `hidden` lines differ only by what a build or a request changes; `kinds` is their number by kind, `differences` its sum, more than `hidden` when a line has two kinds; and up to ten examples |
 | `diff.hunks` | `[{ skipped, from, rows }]`: `skipped` is the number of unchanged lines folded away before the hunk, `from` the place of its first row, to ask for the folded ones |
 | `diff.hunks[].rows` | `{ type, before?, after?, noise? }`, `type` being `same`, `changed`, `added` or `removed`. A side is `{ line, text, tag?, parts?, clipped? }`; `parts` cuts a changed line into `{ text, changed, noise? }`. |
 | `diff.skippedAfter`, `diff.omittedRows` | Unchanged lines after the last hunk; rows past `maxRows` |

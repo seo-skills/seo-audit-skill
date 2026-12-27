@@ -204,11 +204,16 @@ describe('two versions', () => {
     expect(narrow).toContain('>30</ins>');
   });
 
+  it('add up the kinds of build noise, also when one line has two', () => {
+    const page = (n: string) => `<script nonce="${n}">window.__t=17981037${n}</script>`;
+    expect(compare(page('11'), page('22'), { view: 'html' }).html).toMatch(/2 differences in 1 line hidden as build noise: (nonces 1, timestamps 1|timestamps 1, nonces 1)\./);
+  });
+
   it('count what is build noise, and can show it', () => {
     const page = (hash: string) => `<script src="/main-${hash}.js"></script><p>Text</p>`;
     const noisy = compare(page('aB3dE5fG'), page('zY8xW6vU'), { view: 'html' }).html;
     expect(noisy).toContain('No changes. Only values that change with every build or request differ.');
-    expect(noisy).toContain('1 difference hidden as build noise: hashed file names 1.');
+    expect(noisy).toContain('1 difference in 1 line hidden as build noise: hashed file names 1.');
     expect(noisy).toContain('Show everything');
     // Not an empty pane: the page itself
     expect(noisy).toContain('title="Differs by build noise only"');

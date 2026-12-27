@@ -95,8 +95,9 @@ function render(result: StoredPageDiff, diff: PageDiff): string {
         : 'No change.'
   );
   if (noise.hidden > 0) {
+    const unit = diff.view === 'text' ? 'block' : 'line';
     const kinds = Object.entries(noise.kinds).map(([kind, count]) => `${kind} ${count}`);
-    lines.push(chalk.dim(`${noise.hidden} ${noise.hidden === 1 ? 'line differs' : 'lines differ'} only by what a build or a request changes (${kinds.join(', ')}); --raw shows ${noise.hidden === 1 ? 'it' : 'them'}.`));
+    lines.push(chalk.dim(`${noise.differences} ${noise.differences === 1 ? 'difference' : 'differences'} in ${noise.hidden} ${noise.hidden === 1 ? unit : `${unit}s`} ${noise.differences === 1 ? 'is' : 'are'} only what a build or a request changes (${kinds.join(', ')}); --raw shows ${noise.differences === 1 ? 'it' : 'them'}.`));
   }
   if (diff.notShown > 0) {
     lines.push(chalk.dim(`${diff.notShown} ${diff.notShown === 1 ? 'block has' : 'blocks have'} the same words but another link target or heading level; --rich shows ${diff.notShown === 1 ? 'it' : 'them'}.`));

@@ -905,7 +905,7 @@ describe('Source', () => {
   it('counts what a build changes by itself, and shows it on request', async () => {
     await open(at({ source: 'html' }));
     await until(about);
-    expect(about()).toContain('2 differences hidden as build noise: hashed file names 1, spacing and order of attributes 1. Show everything');
+    expect(about()).toContain('2 differences in 2 lines hidden as build noise: hashed file names 1, spacing and order of attributes 1. Show everything');
     expect(pane()).not.toContain('a8Fq71Zp');
     await click(control('Show everything')!);
     await until(() => about()!.includes('3 lines changed, 215 added, 1 removed. 36 the same.'));

@@ -368,7 +368,7 @@ export function SourceViewer({
             </p>
             {diff && (
               <Noise
-                hidden={noiseOf(diff.noise)}
+                hidden={noiseOf(diff)}
                 raw={diff.raw}
                 onRaw={(raw) => onSettings({ raw })}
               />

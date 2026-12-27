@@ -3,6 +3,7 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
 import { readSitemap } from '../sitemap-text.js';
 import { readRobotsTxt, robotsTxtUrlOf, siteOriginOf } from '../../crawler/robots.js';
+import { notToldFromLoopback } from '../loopback.js';
 
 /**
  * Get hostname from URL
@@ -201,6 +202,14 @@ export const sitemapDomainRule = defineRule({
         `All ${sitemapUrls.length} sitemap URLs belong to the expected domain`,
         details
       );
+    }
+
+    // A development server's sitemap that names one host throughout names the
+    // live one; two hosts, or some of its own, are a mix the live site has too
+    const named = new Set(foreign.map(([hostname]) => hostname.replace(/^www\./, '')));
+    if (invalidCount === sitemapUrls.length && named.size === 1) {
+      const local = notToldFromLoopback('crawl-sitemap-domain', context, `the sitemap's own host, ${foreign[0][0]}, cannot be held against it`);
+      if (local) return { ...local, details: { ...details, ...local.details } };
     }
 
     // Calculate severity based on percentage

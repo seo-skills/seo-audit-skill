@@ -454,6 +454,7 @@ Analyzes internal and external links, anchor text, broken links, and link qualit
 - **Fix:** Write each link the way the server serves the page
 
 #### links-localhost / links-local-file
+- **On a development server:** a page audited at a loopback address (`localhost`, `*.localhost`, 127.0.0.0/8, 0.0.0.0, ::1) links to itself with every link, so `links-localhost` is not measured there. The names of this computer count as one host. A link from it to another port of this computer (`http://localhost:5173/app.js` on a page at port 3000) still fails.
 - **What they check:** `links-localhost` parses each link and matches its host (localhost, `*.localhost`, 127.0.0.0/8, 0.0.0.0, ::1) and the common development ports; relative links stay on the page's own host and are skipped, and a word such as "localhost" in a path does not count. `links-local-file` flags only references that name a file on someone's own machine or network: `file:` URLs in any case, Windows drive paths (`C:\`, `D:/`) and Windows network paths (`\\host\share`, read from the raw attribute). Site routes such as `/home/` or `/Users/` pass.
 - **Fix:** Remove development links (localhost, 127.0.0.1, file://) before deploying to production.
 
@@ -627,6 +628,7 @@ Validates HTTPS, security headers, mixed content, SSL, and leaked secrets.
 | `security-brand-impersonation` | Brand Sign-In Destination | 6 | warn | Brand sign-in links point at the brand or this host |
 
 #### security-https / security-https-redirect
+- **On a development server:** an audit of a loopback address (`localhost`, `*.localhost`, 127.0.0.0/8, 0.0.0.0, ::1) cannot show how the live site is served. These rules are not measured there, reason `not-applicable`, and say so: `security-https`, `security-https-redirect`, `technical-www-redirect`; `security-ssl-expiry` and `security-ssl-protocol` over `http://` (over `https://` they read the certificate the server sends); `security-hsts` and `security-hsts-directives` when no header is sent; `security-password-http` on a page with a password field; `security-form-https` when the only `http://` action is the server itself; `core-canonical-http-mismatch` when the protocols differ; and `crawl-sitemap-domain` when the sitemap names one other host throughout, the live one. A private-network address (192.168.x) or a staging name is judged as any site is.
 - **What `security-https-redirect` checks:** The first response of the audited URL's path over `http://`, without following it. In a crawl the origin is asked once, at the start URL, and every page reads that answer.
 - **Fix:** Install SSL certificate, set up 301 redirect from HTTP to HTTPS.
 

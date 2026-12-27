@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
+import { isAuditedLocalServer, notToldFromLoopback } from '../loopback.js';
 
 interface InsecureForm {
   /** Form action URL */
@@ -37,6 +38,7 @@ export const formHttpsRule = defineRule({
     }
 
     const insecureForms: InsecureForm[] = [];
+    let toItself = 0;
 
     forms.each((_, el) => {
       const $form = $(el);
@@ -50,6 +52,11 @@ export const formHttpsRule = defineRule({
 
       // Check for explicit http:// actions
       if (action.toLowerCase().startsWith('http://')) {
+        // A development server that writes its own address in full
+        if (URL.canParse(action) && isAuditedLocalServer(new URL(action), context)) {
+          toItself++;
+          return;
+        }
         insecureForms.push({
           action,
           method,
@@ -58,6 +65,9 @@ export const formHttpsRule = defineRule({
         });
       }
     });
+
+    const local = toItself > 0 && insecureForms.length === 0 ? notToldFromLoopback('security-form-https', context, 'it cannot show whether forms on the live site are sent over HTTPS') : null;
+    if (local) return local;
 
     if (insecureForms.length === 0) {
       return pass('security-form-https', `All ${forms.length} form(s) use secure actions`, {

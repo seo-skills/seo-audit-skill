@@ -3,6 +3,7 @@ import { countedUnder, defineRule, pass, warn, fail, readRuleOptions } from '../
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { certificateName, dateOf, daysOrHours, outsideItsDates } from '../../net/tls.js';
 import { certificateFor } from './tls-reading.js';
+import { notToldFromLoopback } from '../loopback.js';
 
 const DAY = 86_400_000;
 
@@ -75,6 +76,8 @@ export const sslExpiryRule = defineRule({
     const id = 'security-ssl-expiry';
     // The certificate is the one of the host that served the page
     if (!finalUrlOf(context).startsWith('https://')) {
+      const local = notToldFromLoopback(id, context, 'it cannot show the certificate of the live site');
+      if (local) return local;
       // One fault, one charge: security-https fails this page
       return countedUnder(id, 'security-https', 'Page is served without HTTPS, so there is no certificate to check', {
         isHttps: false,

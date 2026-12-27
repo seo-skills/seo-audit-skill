@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
+import { notToldFromLoopback } from '../loopback.js';
 
 /**
  * Parse HSTS header value and extract directives
@@ -62,6 +63,12 @@ export const hstsRule = defineRule({
     const { headers } = context;
     // The header comes from the response that served the page, after redirects
     const url = finalUrlOf(context);
+
+    // Frameworks leave the header out on localhost on purpose; one that is sent is read
+    const local = headers['strict-transport-security'] && url.startsWith('https://')
+      ? null
+      : notToldFromLoopback('security-hsts', context, 'it cannot show whether the live site sends a Strict-Transport-Security header');
+    if (local) return local;
 
     // HSTS only applies to HTTPS
     try {

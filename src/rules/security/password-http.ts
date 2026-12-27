@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail } from '../define-rule.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
+import { notToldFromLoopback } from '../loopback.js';
 
 /**
  * Rule: Password Input on HTTP
@@ -44,6 +45,9 @@ export const passwordHttpRule = defineRule({
         { isHttps: false, passwordInputCount: 0 }
       );
     }
+
+    const local = notToldFromLoopback('security-password-http', context, 'it cannot show whether the live site sends passwords over HTTPS');
+    if (local) return local;
 
     return fail(
       'security-password-http',

@@ -161,9 +161,9 @@ describe('rules that answer for the site', () => {
 
   it('is not only silent there: most of them have an issue on the broken site', () => {
     const issues = Object.keys(SITE_FINDINGS).filter((id) => ['warn', 'fail'].includes([...crawls[1]!.get(id)!.answers.values()][0]!.status));
-    // Not on this server: a certificate, a missing robots.txt or sitemap, a sitemap past its limits, and one in two sitemap files
+    // Not on this server: an answer about http:// (it is on this computer), a certificate, a missing robots.txt or sitemap, a sitemap past its limits, and one in two sitemap files
     expect(Object.keys(SITE_FINDINGS).filter((id) => !issues.includes(id)).sort()).toEqual([
-      'crawl-sitemap-cross-duplicates', 'crawl-sitemap-size-limit', 'crawl-sitemap-url-limit', 'security-ssl-expiry', 'security-ssl-protocol', 'technical-robots-txt-exists', 'technical-sitemap-exists',
+      'crawl-sitemap-cross-duplicates', 'crawl-sitemap-size-limit', 'crawl-sitemap-url-limit', 'security-https-redirect', 'security-ssl-expiry', 'security-ssl-protocol', 'technical-robots-txt-exists', 'technical-sitemap-exists',
     ]);
   });
 

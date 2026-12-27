@@ -3,6 +3,7 @@ import { defineRule, pass, warn, fail } from '../define-rule.js';
 import { redirectChain, urlServiceFor } from '../../net/url-service.js';
 import { rethrowIfAborted } from '../../errors.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
+import { notToldFromLoopback } from '../loopback.js';
 
 /**
  * Gets the www and non-www versions of a URL
@@ -88,6 +89,8 @@ export const wwwRedirectRule = defineRule({
     // The host that served the page. A bare name that redirects to www. is
     // the www. site, and a canonical naming www. agrees with it
     const url = finalUrlOf(context);
+    const local = notToldFromLoopback('technical-www-redirect', context, 'it cannot show whether www. and the bare name of the live site lead to one host');
+    if (local) return local;
     const variants = getWwwVariants(urlServiceFor(context).originUrl(url));
 
     if (!variants) {

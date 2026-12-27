@@ -2,6 +2,7 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
 import { rethrowIfAborted } from '../../errors.js';
 import { urlServiceFor } from '../../net/url-service.js';
+import { notToldFromLoopback } from '../loopback.js';
 
 /**
  * What `url` answers first: the status and the Location. The run's first-hop
@@ -30,6 +31,8 @@ export const httpsRedirectRule = defineRule({
   weight: 8,
   run: async (context: AuditContext) => {
     const { url } = context;
+    const local = notToldFromLoopback('security-https-redirect', context, 'it cannot show whether the live site sends http:// to https://');
+    if (local) return local;
 
     try {
       const urlObj = new URL(urlServiceFor(context).originUrl(url));

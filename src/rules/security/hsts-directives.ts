@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
+import { notToldFromLoopback } from '../loopback.js';
 
 /**
  * Rule: the HSTS header covers subdomains and asks for the preload list.
@@ -20,6 +21,10 @@ export const hstsDirectivesRule = defineRule({
     const id = 'security-hsts-directives';
     const { headers } = context;
     const hstsHeader = headers['strict-transport-security'];
+    const local = hstsHeader && finalUrlOf(context).startsWith('https://')
+      ? null
+      : notToldFromLoopback(id, context, 'it cannot show whether the live site sends a Strict-Transport-Security header');
+    if (local) return local;
     if (!finalUrlOf(context).startsWith('https://')) {
       return notMeasured(
         id,

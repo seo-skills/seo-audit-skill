@@ -138,7 +138,7 @@ All 10 checks passed. Ready to audit!
    </seo-audit>
    ```
 
-   A crawl, a broken external link, custom checks or an ignored rule each add an element after `<issues>`. This excerpt is from `seomator audit http://127.0.0.1:8766/ --crawl --format llm --no-save`, run against a small test site served on that port: four pages, a link to a page that drops the connection, and a link to a domain that does not resolve. The directory's `seomator.toml` has two `[[custom.search]]` entries, one `[[custom.extract]]`, and `priority = "ignore"` for `links-localhost` and `security-https`. Trimmed and indented:
+   A crawl, a broken external link, custom checks or an ignored rule each add an element after `<issues>`. This excerpt is from `seomator audit http://127.0.0.1:8766/ --crawl --format llm --no-save`, run against a small test site served on that port: four pages, a link to a page that drops the connection, and a link to a domain that does not resolve. The directory's `seomator.toml` has two `[[custom.search]]` entries, one `[[custom.extract]]`, and `priority = "ignore"` for `links-localhost` and `security-https`. Trimmed and indented. (On a loopback address those two rules are now not measured, and stand under `<not-measured>`; an ignored rule that did not pass is listed as shown.)
 
    ```xml
    <seo-audit schema="10" url="http://127.0.0.1:8766/" score="90" grade="A" pages="5" date="2026-12-25" nonce="e3cee5e86912b5b72eaa0232bcb6ad83">

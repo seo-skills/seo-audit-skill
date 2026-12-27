@@ -2,6 +2,7 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { certificateFor } from './tls-reading.js';
+import { notToldFromLoopback } from '../loopback.js';
 
 /** Browsers dropped TLS 1.0 and 1.1 in 2020, and RFC 8996 deprecates both */
 const CURRENT = new Set(['TLSv1.2', 'TLSv1.3']);
@@ -26,6 +27,8 @@ export const sslProtocolRule = defineRule({
     const id = 'security-ssl-protocol';
     // The connection is the one that served the page, after redirects
     if (!finalUrlOf(context).startsWith('https://')) {
+      const local = notToldFromLoopback(id, context, 'it cannot show which TLS version the live site is served over');
+      if (local) return local;
       return notMeasured(
         id,
         'Page is served over HTTP, so there is no TLS version to check; security-https reports it',

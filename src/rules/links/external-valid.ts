@@ -102,7 +102,7 @@ export const externalValidRule = defineRule({
       return notMeasured(ID, `No external link could be verified${suffix}`, details, 'could-not-verify');
     }
 
-    if (broken.length > 0 && broken.every((link) => isLocalUrl(link.href))) {
+    if (broken.length > 0 && broken.every((link) => isLocalUrl(link.href, context))) {
       return countedUnder(ID, 'links-localhost', `Found ${broken.length} link(s) to a development address that does not answer${suffix}`, details);
     }
 

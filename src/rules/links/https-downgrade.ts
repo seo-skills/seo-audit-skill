@@ -52,7 +52,7 @@ export const httpsDowngradeRule = defineRule({
       )];
 
       // A development address is the wrong address, whatever its scheme
-      if (httpLinks.every((link) => isLocalUrl(link.href))) {
+      if (httpLinks.every((link) => isLocalUrl(link.href, context))) {
         return countedUnder('links-https-downgrade', 'links-localhost', `${httpLinks.length} link(s) go to a development address over HTTP`, {
           httpLinkCount: httpLinks.length,
           httpDomains: httpDomains.slice(0, 10),

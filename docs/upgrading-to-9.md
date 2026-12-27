@@ -127,6 +127,7 @@ A gate, a `rule_options` entry or a `disable` on a rule below needs a look. The
 | `links-onclick` | Failed an `<a>` whose onclick navigates, whatever its href | An `<a>` with an href a crawler can follow passes | Trips on fewer pages |
 | `links-local-file` | Failed any `href` or `src` starting with `/home/` or `/Users/` | Fails `file:` URLs, Windows drive paths and Windows network paths only | Stops failing sites with such routes |
 | `links-localhost` | Failed "localhost" or "127.0.0.1" anywhere in a URL | Matches the host and port only | Stops failing on words in a path |
+| `security-https`, `security-https-redirect`, `links-localhost`, `security-password-http`, `core-canonical-http-mismatch`, `crawl-sitemap-domain` in an audit of `localhost` or 127.x | Judged the development server as the live site | Not measured, reason `not-applicable`; a link to another port of this computer still fails | Stops failing; audit the live or staging address to gate on them |
 | `links-excessive` | Warned above 100 links, failed above 300 | Warns above 1,000, fails above 3,000 | Trips on fewer pages |
 | `a11y-aria-valid` | Failed every `doc-*` and `graphics-*` role | Accepts the DPUB-ARIA and Graphics ARIA roles; `doc-biblioentry` and `doc-endnote` still fail as deprecated | Stops failing publishing markup and SVG icons |
 | `schema-required-fields` | Top-level and `@graph` nodes | Also a top-level array, and nested nodes that describe their thing | **Can start failing** on a nested node without its required fields |

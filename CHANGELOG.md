@@ -1036,6 +1036,17 @@ and so did the page snapshot and the duplicate checks.
 
 #### Security
 
+- **An audit of `localhost` no longer fails for being on this computer.** Every page
+  of a development server failed `links-localhost`, `security-https` and
+  `security-https-redirect`. When the audited address is a loopback one
+  (`localhost`, `*.localhost`, 127.0.0.0/8, 0.0.0.0, ::1), rules whose answer would be
+  about that address and not about the live site are not measured, and say why:
+  those three, `technical-www-redirect`, `security-password-http`, and, where they
+  would report the address itself, `security-form-https`, `security-hsts`,
+  `security-hsts-directives`, `core-canonical-http-mismatch` and
+  `crawl-sitemap-domain`. A public page that links to `localhost` still fails, as does
+  a local page that links to another port. Private-network and staging hosts are
+  judged as before.
 - **`security-ssl-expiry` and `security-ssl-protocol` read the real certificate
   and TLS version.** Both judged the HSTS header instead, and never saw a
   certificate that was about to expire. An audit now makes one TLS

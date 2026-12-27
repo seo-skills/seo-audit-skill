@@ -1,25 +1,10 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail } from '../define-rule.js';
 import { baseUrlOf } from '../../crawler/url-filter.js';
+import { isAuditedLocalServer, isLoopbackHost, notToldFromLoopback } from '../loopback.js';
 
 /** Common development server ports */
 const DEV_PORTS = new Set(['3000', '8080', '8000', '4200', '5173', '5000']);
-
-/**
- * Whether a host names this machine: `localhost` and its subdomains (RFC 6761
- * reserves `.localhost` for loopback), the 127.0.0.0/8 loopback block, the
- * unspecified address 0.0.0.0 and the IPv6 loopback ::1.
- */
-function isLoopbackHost(hostname: string): boolean {
-  const host = hostname.toLowerCase().replace(/\.$/, '');
-  return (
-    host === 'localhost' ||
-    host.endsWith('.localhost') ||
-    /^127(?:\.\d{1,3}){3}$/.test(host) ||
-    host === '0.0.0.0' ||
-    host === '[::1]'
-  );
-}
 
 /**
  * The host-level reason a URL is a development reference, or null. Only the
@@ -35,10 +20,11 @@ function localhostReason(url: URL): string | null {
   return null;
 }
 
-/** Whether an absolute URL is one links-localhost reports */
-export function isLocalUrl(href: string): boolean {
+/** Whether an absolute URL is one links-localhost reports on this page */
+export function isLocalUrl(href: string, page: AuditContext): boolean {
   try {
-    return localhostReason(new URL(href)) !== null;
+    const url = new URL(href);
+    return localhostReason(url) !== null && !isAuditedLocalServer(url, page);
   } catch {
     return false;
   }
@@ -67,6 +53,11 @@ function hostedUrl(raw: string, pageUrl: string): URL | null {
  * 8000, 4200, 5173, 5000) indicate leftover development references that will
  * not resolve for real users or search engine crawlers. The URL's host and
  * port are matched, never the text of its path or query.
+ *
+ * On a development server every link of the site is one of these, and says
+ * nothing about the live site: not measured. A link from it to another port
+ * of this machine still fails, since the site's own address does not explain
+ * it: the live page is likely to carry it too.
  */
 export const localhostRule = defineRule({
   id: 'links-localhost',
@@ -80,7 +71,7 @@ export const localhostRule = defineRule({
     // 1. Check context.links (already-extracted anchor hrefs, resolved)
     for (const link of context.links) {
       const url = hostedUrl(link.href, baseUrlOf(context));
-      if (url && localhostReason(url)) {
+      if (url && localhostReason(url) && !isAuditedLocalServer(url, context)) {
         found.push({ element: 'a', href: link.href });
       }
     }
@@ -94,7 +85,7 @@ export const localhostRule = defineRule({
       if (!href) return;
 
       const url = hostedUrl(href, baseUrlOf(context));
-      if (url && localhostReason(url)) {
+      if (url && localhostReason(url) && !isAuditedLocalServer(url, context)) {
         const tag = (el as unknown as { tagName: string }).tagName || 'unknown';
         // Avoid duplicates from context.links already captured above
         const alreadyCaptured = found.some(
@@ -118,6 +109,9 @@ export const localhostRule = defineRule({
         }
       );
     }
+
+    const local = notToldFromLoopback('links-localhost', context, 'links to it are the site itself; audit the live address to find development links left on it');
+    if (local) return local;
 
     return pass(
       'links-localhost',

@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail } from '../define-rule.js';
 import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
+import { notToldFromLoopback } from '../loopback.js';
 
 /**
  * Rule: Canonical Protocol Mismatch
@@ -70,6 +71,10 @@ export const canonicalHttpMismatchRule = defineRule({
         }
       );
     }
+
+    // A development server over http:// whose canonical names the live address is as it should be
+    const local = notToldFromLoopback('core-canonical-http-mismatch', context, 'its protocol cannot be held against the canonical');
+    if (local) return local;
 
     // Protocol mismatch detected
     const isDowngrade = pageProtocol === 'https:' && canonicalProtocol === 'http:';

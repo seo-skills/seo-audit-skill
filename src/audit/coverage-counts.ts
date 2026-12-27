@@ -48,10 +48,6 @@ export function sitemapCoverage(
   return { sitemapEligible: sum('eligible'), sitemapChecked: sum('checked'), sitemapCap: cap, sitemapNotChecked: sum('notChecked') };
 }
 
-/**
- * The coverage clause for a robots.txt that could not be read: the crawl went
- * ahead as if there were none, and the robots checks are not measured
- */
 /** How many measured URLs were redirected to a page, and how many answered with an error; absent when none */
 export function answerCounts(pages: CrawledPage[]): Pick<AuditCoverage, 'redirected' | 'errorResponses' | 'errorPages'> {
   let redirected = 0;
@@ -64,6 +60,10 @@ export function answerCounts(pages: CrawledPage[]): Pick<AuditCoverage, 'redirec
   return { ...(redirected > 0 && { redirected }), ...(errorPages.length > 0 && { errorResponses: errorPages.length, errorPages }) };
 }
 
+/**
+ * The coverage clause for a robots.txt that could not be read: the crawl went
+ * ahead as if there were none, and the robots checks are not measured
+ */
 export function robotsCoverage(robots: RobotsSnapshot | undefined): Pick<AuditCoverage, 'robotsTxtProblem'> {
   if (robots?.outcome !== 'error') return {};
   return { robotsTxtProblem: { url: stripUserinfo(robots.url), problem: robots.problem ?? `HTTP ${robots.status}` } };

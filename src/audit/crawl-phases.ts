@@ -1,6 +1,7 @@
 /**
  * How long each phase of a crawl took, and how many requests it made.
  */
+import { countRequests, type RequestTally } from '../net/fetch.js';
 
 /** How long one part of a crawl took, and how many HTTP requests it started */
 export interface PhaseReading {
@@ -59,4 +60,33 @@ export function crawlPhases(phases: Partial<CrawlPhases>): CrawlPhases {
     scoring: phases.scoring ?? none,
     pageRules: phases.pageRules ? { ...phases.pageRules, ms: Math.round(phases.pageRules.ms) } : none,
   };
+}
+
+/** Times the parts of one run, for `extras.crawl.phases` */
+export class PhaseClock {
+  private readonly phases: Partial<CrawlPhases> = {};
+
+  /**
+   * Run one part of a crawl, recording how long it took and how many
+   * requests it started (see {@link CrawlPhases}), counting from `before`:
+   * what the part did before the run's service existed
+   */
+  async time<T>(name: keyof CrawlPhases, fn: () => Promise<T>, before?: PhaseReading): Promise<T> {
+    const tally: RequestTally = { requests: before?.requests ?? 0 };
+    const started = Date.now() - (before?.ms ?? 0);
+    try {
+      return await countRequests(tally, fn);
+    } finally {
+      this.phases[name] = { ms: Date.now() - started, requests: tally.requests };
+    }
+  }
+
+  /** Add what the rules of one page took while the crawl went on */
+  addPageRules(ms: number): void {
+    this.phases.pageRules = { ms: (this.phases.pageRules?.ms ?? 0) + ms, requests: 0 };
+  }
+
+  readings(): CrawlPhases {
+    return crawlPhases(this.phases);
+  }
 }

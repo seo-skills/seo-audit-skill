@@ -185,16 +185,17 @@ core(11%), perf(10%), links(8%), images(8%), security(8%), a11y(7%), technical(7
 
 `Auditor` class (`src/audit/auditor.ts`) orchestrates:
 1. `loadAllRules()` → triggers static imports
-2. `fetchPage()` → HTTP fetch + Cheerio parse → `AuditContext`
-3. (Optional) `fetchPageWithPlaywright()` → CWV metrics + rendered DOM
+2. `fetchSinglePage()` (`page-render.ts`) → HTTP fetch + Cheerio parse → `AuditContext`
+3. (Optional) `renderSinglePage()` (`page-render.ts`) → CWV metrics + rendered DOM
 4. `enrichContext()` → fetches robots.txt + sitemap once per audit
-5. `runAllCategories()` → iterates categories → `getRulesByCategory()` → runs each rule
+5. `askForPage()` (`request-checks.ts`) → external links and images, then `RuleRunner.runCategories()` (`rule-runner.ts`) → each category's enabled rules
 6. `buildAuditResult()` → weighted scoring
 
 A crawl (`auditWithCrawl()`) scores in two parts. The crawler hands each 2xx
-page over as soon as it has it, and `scoreDuringCrawl()` runs the rules that
-read that page alone, one page at a time. When the crawl is over and the site
-graph is built, `finishPages()` runs the rest: the rules in `SITE_RULES`
+page over as soon as it has it, and `scoreDuringCrawl()` (`page-scorer.ts`) runs
+the rules that read that page alone, one page at a time. When the crawl is over
+and the site graph is built (`SiteCrawl.run()`, `site-crawl.ts`),
+`PageScorer.finish()` runs the rest: the rules in `SITE_RULES`
 (`src/audit/site-rules.ts`), and every rule on pages that were not a 2xx. **A new
 rule that reads `context.site`, the sitemap or another page belongs in
 `SITE_RULES`**; `site-rules.test.ts` fails when one is missing, and at run
@@ -204,6 +205,10 @@ A rule whose answer is about the site and the same on every page (the sitemap,
 robots.txt, the certificate) also belongs in `SITE_FINDINGS`
 (`src/audit/site-findings.ts`): Compare lists it once and calls no page changed for
 it. `site-findings.test.ts` fails when such a rule is not classified.
+
+What belongs to one run (its URL service, page records, image checks, phase
+times) is an `AuditRun` (`src/audit/audit-run.ts`), made new for each run. The
+getters read the last one, so it must never hold a page's document.
 
 Results are not kept as objects: `ResultLedger` keeps counts per rule and the
 rows that did not pass, and an `AuditRecorder` (`src/audit/audit-recorder.ts`) gets
@@ -222,6 +227,10 @@ field it names is no longer returned.
 |---|---|
 | What one rule says | `src/rules/<category>/<rule-name>.ts`; its fix text in `src/reporters/fix-suggestions.ts` |
 | The order an audit runs in | `src/audit/auditor.ts`; its options in `auditor-options.ts` |
+| How one page's rules are run, and which are on | `src/audit/rule-runner.ts`, `rule-selection.ts` |
+| What is scored during a crawl and what after it | `src/audit/page-scorer.ts`; the checks asked first in `request-checks.ts`, `run-images.ts` |
+| How a crawl reads robots.txt, sitemaps and hosts, and a page's fetch and render | `src/audit/site-crawl.ts`, `page-context.ts`, `page-render.ts` |
+| A crawl's coverage and `extras` | `src/audit/crawl-result.ts`, `coverage-counts.ts` |
 | How a score, a cap, a grade or a gate is worked out | `src/scoring/`: `scoring.ts`, `score-caps.ts`, `verdict.ts`, `gate.ts` |
 | Which pages a crawl visits, and how fast | `src/crawler/crawler.ts`; its limits in `crawl-limits.ts`, robots.txt in `robots.ts` |
 | A shared type | `src/types/`, one file per subject; import it from `src/types.ts` |

@@ -179,7 +179,7 @@ An audit requests URLs the audited site chooses: the links on its pages, its red
  src/rules/registry.ts             Map of id -> rule; getRulesByCategory(), getRuleById()
             |
             v
- Auditor.runAllCategories()        each category's rules, filtered by isRuleEnabled()
+ RuleRunner.runCategories()        each category's rules, filtered by isRuleEnabled()
 ```
 
 A rule is a plain object with a `run(context, options)` function, where `options` are the defaults the rule declares with any `rule_options` from `seomator.toml` laid over them. The context always carries the URL, the served HTML and its Cheerio DOM, headers, status, response time, Core Web Vitals (possibly empty) and the extracted links, images, figures, inline SVGs and picture elements. Other inputs are present only when the run produced them: robots.txt and sitemap data, the redirect chain, the external link answers, the rendered DOM, render diagnostics, asset data, probe results, code coverage, the mobile DOM, and in a crawl the site graph. A rule returns `pass` (100), `warn` (50), `fail` (0) or `notMeasured` through the helpers in `src/rules/define-rule.ts`. [SEO Audit Rules](./SEO-AUDIT-RULES.md) lists all 416 rules.
@@ -348,7 +348,7 @@ With `--staging` the same crawl scored 86 and listed the cap under `waivedCaps`,
 
 The crawl finishes before any rule runs. That is what lets every page see the complete site graph: inbound links, orphans and click depth are only known once the crawl is over. The price is memory, because every page's context, DOM included, is held until the audit ends.
 
-Some choices about scope, most of them explained in comments in `src/crawler/crawler.ts` and `src/audit/auditor.ts`:
+Some choices about scope, most of them explained in comments in `src/crawler/crawler.ts` and the files of `src/audit/`:
 
 - **Canonical targets are queued**, a deliberate small widening of scope: a canonical is a strong page-equivalence signal, and without it the "reachable only through a canonical" checks could never fire. Redirect targets are recorded as discovered but not queued, since the fetch already followed them.
 - **hreflang and rel=next/prev targets are queued after links.** Same-host targets of `<link rel="alternate" hreflang>` and `<link rel="next">` / `rel="prev"` are recorded as discovered (`hreflang`, `pagination`) and wait in a side queue. They are released, ahead of any deeper URL, only when no URL found by a link at their depth or above is queued or being fetched, so a page's links get the page slots first whichever page answered first. URL patterns and robots.txt apply to them as to links.

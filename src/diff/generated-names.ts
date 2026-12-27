@@ -56,7 +56,11 @@ export function generatedNames(before: DiffLine[], after: DiffLine[]): [Generate
     const match = pairs.get(i);
     old.names.set(name, known.has(rules) ? markOf(rules) : match === undefined ? `[style ${name}]` : markOf(now.styles[match]!.rules));
   });
-  return [old.names, now.names];
+  // An element can still have a class whose style the other page left out: the same name is then the same
+  const [oldNames, nowNames] = [new Map(old.names), new Map(now.names)];
+  for (const [name, mark] of old.names) if (!now.names.has(name)) nowNames.set(name, mark);
+  for (const [name, mark] of now.names) if (!old.names.has(name)) oldNames.set(name, mark);
+  return [oldNames, nowNames];
 }
 
 function read(lines: DiffLine[]): { styles: Style[]; names: Map<string, string> } {

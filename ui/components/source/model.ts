@@ -284,6 +284,7 @@ const NOISE: Record<NoiseKind, string> = {
   'cache-buster': 'cache busters',
   timestamp: 'timestamps',
   'generated-name': 'generated names',
+  'moved-style': 'generated styles that moved',
 };
 
 const UNITS = { text: ['block of text', 'blocks of text'], html: ['line', 'lines'] } as const;

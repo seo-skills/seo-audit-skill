@@ -1075,12 +1075,15 @@ With `rich=1` the text view describes the page and not only its words:
   20,000 characters instead of 2,000.
 
 The kinds of noise are `formatting`, `asset-hash`, `build-id`, `nonce`, `token`,
-`cache-buster`, `timestamp` and `generated-name`. Names of pictures, dates in the
+`cache-buster`, `timestamp`, `generated-name` and `moved-style`. Names of pictures, dates in the
 text, `<time>` and structured data always count as changes. `generated-name`
 covers the names styled-components gives, in its style sheet and in the elements:
 a style is compared by its rules, so a style whose rules are the same is no change
-under a new name, and an edited declaration, a rule added, removed or moved, and an
-element given another style are.
+under a new name, and an edited declaration, a rule added or removed, and an element
+given another style are. `moved-style` is a block of such a sheet, or of Emotion's,
+with the same rules at another place. It stays a change where the order counts: when
+it changed places with a block that sets the same property for the same element. CSS
+written by hand that moved is always a change.
 
 ### Errors
 

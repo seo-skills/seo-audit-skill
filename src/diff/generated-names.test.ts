@@ -2,7 +2,7 @@
  * Generated class names in the HTML diff. The two fixtures are one page of a
  * real site (styled-components 5.3.5) in two crawls a day apart, with 33 of its
  * 123 components and the elements that use them. Nobody edited its styles: every
- * name was given anew, twelve components moved in the sheet, and the title gained
+ * name was given anew, some components moved in the sheet, and the title gained
  * " - ikas".
  */
 import { readFileSync } from 'node:fs';
@@ -23,16 +23,14 @@ const swap = (text: string, from: string, to: string) => {
 describe('a page whose styled-components names were all given anew', () => {
   const diff = html(before, after);
 
-  it('has its title as change 1, and then only the components that moved in the sheet', () => {
-    expect(said(diff)[0]).toBe('<title>Rabia Taskiran - ikas</title> → <title>Rabia Taskiran - ikas - ikas</title>');
-    expect(diff.changes.map(({ type }) => type).sort()).toEqual(['added', 'changed', 'removed']);
-    // The moved rules are the same ones, and no element is among the changes
-    expect(diff.summary).toMatchObject({ changed: 1, added: diff.summary.removed });
-    expect(said(diff).slice(1).filter((row) => row.includes('<'))).toEqual([]);
+  it('has one coloured line, its title', () => {
+    expect(said(diff)).toEqual(['<title>Rabia Taskiran - ikas</title> → <title>Rabia Taskiran - ikas - ikas</title>']);
+    expect(diff.summary).toMatchObject({ changed: 1, added: 0, removed: 0 });
   });
 
   it('counts what it hides, in the style sheet and in the elements', () => {
-    expect(Object.keys(diff.noise.kinds)).toEqual(['generated-name']);
+    expect(Object.keys(diff.noise.kinds).sort()).toEqual(['generated-name', 'moved-style']);
+    expect(diff.noise.differences).toBe(diff.noise.kinds['generated-name']! + diff.noise.kinds['moved-style']!);
     expect(diff.noise.hidden).toBeGreaterThan(100);
     const hidden = diffPages(before, after, { view: 'html', whole: true }).hunks[0]!.rows.filter((row) => row.noise).map((row) => row.before!.text);
     expect(hidden).toContain('.YyFfb{');
@@ -57,25 +55,9 @@ describe('a page whose styled-components names were all given anew', () => {
     ['value', 'padding:0px 6px;', 'padding:0px 9px;', ['padding:0px 6px; → padding:0px 9px;']],
     ['property', 'object-fit:contain;height:25px;width:25px;margin-left:0px;', 'object-fit:contain;height:25px;width:25px;margin-top:0px;', ['margin-left:0px;} → margin-top:0px;}']],
   ])('and one edited %s under a renamed class is that edit', (_, from, to, edits) => {
-    // The moved components back in place, so that only the edit is left
-    const [old, now] = [before, swap(before, from, to)].map((page, i) => (i === 0 ? page : renamed(page)));
-    expect(said(html(old!, now!))).toEqual(edits);
+    expect(said(html(before, swap(after, from, to))).slice(1)).toEqual(edits);
   });
 });
-
-/** Every name of the page given anew, as a new build does */
-function renamed(page: string): string {
-  const names = new Map<string, string>();
-  const fresh = (name: string) => {
-    if (!names.has(name)) names.set(name, `w${names.size}Xy`);
-    return names.get(name)!;
-  };
-  for (const [, id, made] of page.matchAll(/data-styled\.g\d+\[id="([^"]+)"\]\{content:"([^"]*)"/g)) {
-    if (/^sc-[a-zA-Z]+$/.test(id!)) names.set(id!, `sc-${fresh(`${id}#`)}`);
-    made!.split(',').filter(Boolean).forEach(fresh);
-  }
-  return page.replace(/[A-Za-z_][\w-]*/g, (word) => names.get(word) ?? word).replace(/data-styled\.g(\d+)/g, (_, n) => `data-styled.g${Number(n) + 6}`);
-}
 
 describe('styles', () => {
   type Rule = [id: string, name: string, css: string];

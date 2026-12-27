@@ -26,6 +26,10 @@ export interface DiffLine {
   links?: TextLink[];
   /** For HTML: the generated names of its document, where the page tells them */
   generated?: GeneratedNames;
+  /** For HTML: stands in a generated style that the other page has at another place (see `moved-styles.ts`) */
+  moved?: true;
+  /** Its normal form, once `lineKey` has worked it out */
+  key?: string;
 }
 
 /**
@@ -361,7 +365,12 @@ export function textLines(html: string, options: TextOptions = {}): DiffLine[] {
 
 /** A line's normal form (see `noise.ts`): equal in two lines that differ by noise alone */
 export function lineKey(line: DiffLine, note?: NoiseListener): string {
-  if (line.tag !== undefined) return plainText(line.raw, note);
-  const parts = line.pieces.map((piece) => normalForm(piece.text, piece.type, note, line.generated));
-  return parts.join('').trim();
+  if (!note && line.key !== undefined) return line.key;
+  return (line.key =
+    line.tag !== undefined
+      ? plainText(line.raw, note)
+      : line.pieces
+          .map((piece) => normalForm(piece.text, piece.type, note, line.generated))
+          .join('')
+          .trim());
 }

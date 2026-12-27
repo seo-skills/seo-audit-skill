@@ -33,7 +33,9 @@ export type NoiseKind =
   /** The time a page was made: in comments, in state, "3 minutes ago" */
   | 'timestamp'
   /** Class names and ids a tool generates */
-  | 'generated-name';
+  | 'generated-name'
+  /** Styles a tool generates, with the same rules at another place in the sheet */
+  | 'moved-style';
 
 /** What kind of HTML a piece is, which decides what counts as noise in it */
 export type PieceType = 'tag' | 'text' | 'comment' | 'script' | 'style' | 'data';
@@ -300,6 +302,12 @@ function plainTag(tag: string, note: NoiseListener, generated?: GeneratedNames):
     };
     if (name === 'nonce' || name === 'integrity') return swap('nonce', value);
     if ((name === 'content' || name === 'value') && secret) return swap('token', value);
+    if (name === 'data-emotion') {
+      // The names of the styles in the sheet: `css 1q2w3e 9o8i7u`
+      const [key, ...names] = value.trim().split(/\s+/);
+      if (names.length > 0) note('generated-name', value);
+      return `${name}="${[key, ...names.map(() => '[hash]')].join(' ')}"`;
+    }
     if (name === 'data-cfemail') return swap('token', value);
     if (name.startsWith('data-') && SECRET_NAME.test(name)) return swap('token', value);
     if (name.startsWith('data-') && DATED_NAME.test(name)) return swap('build-id', value);

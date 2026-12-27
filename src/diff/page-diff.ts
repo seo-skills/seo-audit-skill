@@ -12,6 +12,7 @@
 import { generatedNames } from './generated-names.js';
 import { htmlLines, lineKey, textLines, type DiffLine, type TextBlock, type TextLink } from './lines.js';
 import { normalForm, plainHref, tagParts, type NoiseKind, type NoiseListener } from './noise.js';
+import { separateSheets, settleMoved } from './moved-styles.js';
 import { diffSequence, intern, type SequenceDiff } from './sequence.js';
 
 export type { NoiseKind } from './noise.js';
@@ -242,8 +243,8 @@ export function diffPages(before: string, after: string, options: PageDiffOption
   };
   const { addresses = {} } = options;
   const cut = (html: string, url: string | undefined) =>
-    withoutBlanks(view === 'html' ? htmlLines(html) : textLines(html, { images: rich, ...(url !== undefined && { url }) }), raw);
-  const old = cut(before, addresses.before);
+    withoutBlanks(view === 'html' ? (raw ? htmlLines(html) : separateSheets(htmlLines(html))) : textLines(html, { images: rich, ...(url !== undefined && { url }) }), raw);
+  let old = cut(before, addresses.before);
   const now = before === after ? old : cut(after, addresses.after);
   result.totals = { rows: old.length, before: old.length, after: now.length };
   if (before === after) {
@@ -260,6 +261,7 @@ export function diffPages(before: string, after: string, options: PageDiffOption
     for (const line of old) line.generated = generated[0];
     for (const line of now) line.generated = generated[1];
   }
+  if (view === 'html' && !raw) old = settleMoved(old, now);
 
   const { matches, coarseGaps } = align(old, now, mode);
 
@@ -283,7 +285,7 @@ export function diffPages(before: string, after: string, options: PageDiffOption
         continue;
       }
       if (moved?.changed || releveled) result.notShown++;
-      const noise = x.raw !== y.raw || (rich && moved?.noise === true);
+      const noise = x.raw !== y.raw || x.moved || (rich && moved?.noise === true);
       if (noise) countNoise(result, x, y);
       summary.unchanged++;
       rows.push({ type: 'same', before: cell(x, mode), after: cell(y, mode), ...(noise && { noise: true as const }) });
@@ -452,6 +454,7 @@ function noiseKinds(before: DiffLine, after: DiffLine): NoiseKind[] {
   };
   const [x, y] = [values(before), values(after)];
   const kinds = [...new Set([...x.keys(), ...y.keys()])].filter((kind) => x.get(kind) !== y.get(kind));
+  if (before.moved) kinds.push('moved-style');
   return kinds.length > 0 ? kinds : ['formatting'];
 }
 

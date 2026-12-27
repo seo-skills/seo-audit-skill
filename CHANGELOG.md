@@ -1458,6 +1458,7 @@ and so did the page snapshot and the duplicate checks.
   spelling when there are two.
 - **`%c3` and `%C3` are one address** in the crawl rules, `social-og-url-canonical` and
   the site graph, so a sitemap and a link that differ only there name one page.
+  A crawl requests such a page once, not once per spelling.
 - **`url-stop-words`** reads `HTML` as one word, not four letters, and IT or WHO in a
   mixed-case path as a name.
 

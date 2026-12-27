@@ -6,7 +6,7 @@ import {
 } from './fetcher.js';
 import { throwIfAborted, rethrowIfAborted, AuditError } from '../shared/errors.js';
 import type { SitePageInfo, SiteContext } from '../types.js';
-import { UrlFilter } from './url-filter.js';
+import { CrawlUrlFilter, type UrlFilter } from './url-filter.js';
 import type { RobotsSnapshot } from './robots.js';
 import { requestFailureWords } from '../net/failure-words.js';
 import type { RequestPace } from '../net/url-service.js';
@@ -127,7 +127,7 @@ export class Crawler {
     this.scope = options.scope ?? new CrawlScope();
 
     // Initialize URL filter with provided options
-    this.urlFilter = new UrlFilter(options.urlFilter);
+    this.urlFilter = new CrawlUrlFilter(options.urlFilter);
 
     this.pacing = new HostPacing(this.options, this.scope, (host) => this.hosts.has(host));
     this.pace = this.pacing.pace;
@@ -549,7 +549,9 @@ export class Crawler {
         );
         this.pacing.noteFailure(host);
         if (isEntry) {
-          throw new AuditError('rate-limited', rateLimitedMessage(host, fetchResult.statusCode, state.lastRetryAfterS));
+          throw new AuditError('rate-limited', rateLimitedMessage(host, fetchResult.statusCode, state.lastRetryAfterS), {
+            details: { status: fetchResult.statusCode, ...(state.lastRetryAfterS !== null && { retryAfterS: state.lastRetryAfterS }) },
+          });
         }
         return;
       }

@@ -64,7 +64,7 @@ describe('rate limits', () => {
       res.end();
     });
     const crawler = new Crawler({ maxPages: 1, concurrency: 1, backoffBaseMs: 10 });
-    await expect(crawler.crawl(`${base}/`)).rejects.toMatchObject({ code: 'rate-limited' });
+    await expect(crawler.crawl(`${base}/`)).rejects.toMatchObject({ code: 'rate-limited', details: { status: 429, retryAfterS: 0 } });
   }, 15000);
 
   it('records a page that stays rate-limited as rate-limited, never as a 4xx finding', async () => {

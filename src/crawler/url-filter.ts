@@ -2,6 +2,7 @@
  * URL Filter Module
  * Provides URL filtering with glob patterns and query parameter normalization
  */
+import { withUpperCaseEscapes } from '../rules/url-text.js';
 
 export interface UrlFilterOptions {
   /** Patterns for URLs to include (if empty, all URLs are included) */
@@ -358,6 +359,24 @@ export function redactUserinfoDeep<T>(value: T): T {
     return (changed ? out : value) as T;
   }
   return value;
+}
+
+/**
+ * The filter of one crawl. `/%c3%bc` and `/%C3%BC` are one address (RFC 3986,
+ * 2.1): the page is known by the spelling the crawl met first, so it is
+ * requested once and keeps the key earlier audits stored it under.
+ */
+export class CrawlUrlFilter extends UrlFilter {
+  private readonly firstSpelling = new Map<string, string>();
+
+  override normalizeUrl(url: string): string {
+    const key = super.normalizeUrl(url);
+    if (!key.includes('%')) return key;
+    const spelling = withUpperCaseEscapes(key);
+    const first = this.firstSpelling.get(spelling);
+    if (first === undefined) this.firstSpelling.set(spelling, key);
+    return first ?? key;
+  }
 }
 
 /**

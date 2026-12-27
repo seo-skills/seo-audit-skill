@@ -39,7 +39,7 @@ wait) and an `http-error` with a 5xx status are worth trying again unchanged.
 | `timeout` | No response within `--timeout` | Try again, or raise `--timeout` |
 | `http-error` | The start page answered 4xx or 5xx | Audit a URL that returns 200 |
 | `non-html` | The start page is a file, an API or a feed | Audit an HTML page |
-| `rate-limited` | The start page kept answering 429 or 503 after its retries. The message has the wait the site asked for, when it named one | Wait, set `--concurrency 1`, or set `crawler.per_host_delay_ms` |
+| `rate-limited` | The start page kept answering 429 or 503 after its retries. `details` has `status`, and `retryAfterS` when the site named a wait | Wait, set `--concurrency 1`, or set `crawler.per_host_delay_ms` |
 | `redirect-loop` | The start URL redirects in a loop, which the message names | Fix the redirect, or audit the page it should lead to |
 | `too-many-redirects` | The start URL redirected more than 20 times | The same |
 | `credentials-in-url` | The URL has `user:password@` in it. Nothing was requested | Remove it |

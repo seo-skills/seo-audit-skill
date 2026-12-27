@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import * as http from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { createTestContext } from '../testing/test-context.js';
+import { Crawler } from './crawler.js';
 import { buildSiteGraph, type CrawledSite } from './site-graph.js';
 import { buildSitePageInfo } from './site-page-info.js';
 import { createUrlFilter } from './url-filter.js';
@@ -41,5 +44,22 @@ describe('%c3 and %C3 are one address', () => {
     const site = graph(['https://example.com/', LOWER, UPPER], LOWER);
     expect([...site.pages!.keys()]).toEqual(['https://example.com/', LOWER, UPPER]);
     expect(site.normalize('https://example.com/%c3%a4')).toBe('https://example.com/%c3%a4');
+  });
+
+  it('requests a page linked in both spellings once, as it was linked first', async () => {
+    const asked: string[] = [];
+    const server = http.createServer((request, response) => {
+      if (request.method === 'GET' && request.url!.includes('%')) asked.push(request.url!);
+      response.writeHead(request.url === '/robots.txt' ? 404 : 200, { 'content-type': 'text/html' });
+      response.end('<title>t</title><a href="/%c3%bc">a</a> <a href="/%C3%BC">b</a> <a href="/%C3%B6">c</a>');
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    try {
+      const pages = await new Crawler({ maxPages: 10 }).crawl(`http://127.0.0.1:${(server.address() as AddressInfo).port}/`);
+      expect(asked.sort()).toEqual(['/%C3%B6', '/%c3%bc']);
+      expect(pages).toHaveLength(3);
+    } finally {
+      server.close();
+    }
   });
 });

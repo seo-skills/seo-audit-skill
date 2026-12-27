@@ -542,6 +542,7 @@ All are advisory: reported in every format, never scored.
 - **The report's sections and a new audit are reachable with the keyboard.** Links
   under the site's name lead to each section, and `/` puts the cursor in the
   address of a new audit from any screen.
+- **The dashboard says when a newer version is out**, or when the one that runs was withdrawn, with the command for it: in the header, from what the daily update check stored (`GET /api/update-status`). Opening the dashboard asks nobody.
 
 #### For contributors
 

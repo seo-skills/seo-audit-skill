@@ -8,7 +8,7 @@
 
 import { getAPI as getElectronAPI } from './ipc-client.js';
 import { httpApi, httpRuns, subscribeToRun } from './http-api.js';
-import type { AppInfoIpc, AuditHtmlDto, AuditLinksDto, AuditPagesDto, BrokenLinksDto, CsvDelimiterName, PageContentsDto, PageDetailDto, PagePlaceDto, PageQuery, PagesOverviewDto, AuditDetail, AuditRunArgs, AuditStartResult, AuditSummaryDto, CrawlChanges, DbListAuditsArgs, DbPageHtmlArgs, DbScoreTrendArgs, DomainSummary, LinkQuery, LinkTargetQuery, PageChange, PageChangeQuery, PageComparison, PageHtmlDto, PageLinesDto, PageLinesQuery, ReportFormat, RunState, ScoreTrendPointDto, StoredComparison, StoredPageDiff, StoredPageDiffOptions, AuditDuplicatesDto, AuditFoldersDto, DbRuleHistoryArgs, DuplicateQuery, FolderQuery, HistoryExportQuery, RuleHistoryDto, ComparisonCsvKind } from '../../electron/shared/ipc-types.js';
+import type { AppInfoIpc, UpdateStatusDto, AuditHtmlDto, AuditLinksDto, AuditPagesDto, BrokenLinksDto, CsvDelimiterName, PageContentsDto, PageDetailDto, PagePlaceDto, PageQuery, PagesOverviewDto, AuditDetail, AuditRunArgs, AuditStartResult, AuditSummaryDto, CrawlChanges, DbListAuditsArgs, DbPageHtmlArgs, DbScoreTrendArgs, DomainSummary, LinkQuery, LinkTargetQuery, PageChange, PageChangeQuery, PageComparison, PageHtmlDto, PageLinesDto, PageLinesQuery, ReportFormat, RunState, ScoreTrendPointDto, StoredComparison, StoredPageDiff, StoredPageDiffOptions, AuditDuplicatesDto, AuditFoldersDto, DbRuleHistoryArgs, DuplicateQuery, FolderQuery, HistoryExportQuery, RuleHistoryDto, ComparisonCsvKind } from '../../electron/shared/ipc-types.js';
 
 
 export type Host = 'electron' | 'web';
@@ -27,6 +27,8 @@ export interface DashboardReads {
   getScoreTrend(args: DbScoreTrendArgs): Promise<ScoreTrendPointDto[]>;
   listDomains(): Promise<DomainSummary[]>;
   getAppInfo(): Promise<AppInfoIpc>;
+  /** What the last update check found; null in the desktop app, which the CLI's commands do not update */
+  getUpdateStatus(): Promise<UpdateStatusDto | null>;
   compare(auditId: string, against?: string): Promise<StoredComparison | null>;
   /** Pages by kind of change, issues per rule, robots.txt and the sitemaps */
   compareChanges(auditId: string, against?: string, sitemapUrls?: number): Promise<CrawlChanges | null>;
@@ -151,6 +153,7 @@ export function getReads(): DashboardReads {
     getScoreTrend: (args) => electron.getScoreTrend(args),
     listDomains: () => electron.listDomains(),
     getAppInfo: () => electron.getAppInfo(),
+    getUpdateStatus: () => Promise.resolve(null),
     compare: (auditId, against) => electron.compare(auditId, against),
     compareChanges: (auditId, against, sitemapUrls) => electron.compareChanges(auditId, against, sitemapUrls),
     comparePages: (auditId, against, query) => electron.comparePages(auditId, against, query),

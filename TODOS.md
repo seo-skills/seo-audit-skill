@@ -321,8 +321,6 @@ in their text.
   `update` key in `--format json`, the status on MCP `audit_url` and
   `audit_status`. From the local cache only, absent in CI and in tests, never
   stored.
-- **P2: Update status in the dashboard.** `/api/update-status` (cache only) and a
-  quiet line in the header; `serve` refreshes the cache every 24 h.
 - **P2: Docs mirror.** `release-assets` uploads rendered `docs/` per release and a
   `docs/latest/` alias, so error hints keep working without the GitHub repository.
 - **P3: `release-assets --resign`** for the leaked-key runbook: upload only the

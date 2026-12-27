@@ -18,6 +18,7 @@ import { Menu } from '../components/Menu.js';
 import { TrendChart } from '../components/TrendChart.js';
 import { AuditList } from '../components/AuditList.js';
 import { nothingAudited } from '../components/NothingAudited.js';
+import { UpdateLine } from '../components/UpdateLine.js';
 import { PageError } from '../components/PageError.js';
 import type { DomainSummary } from '../../electron/shared/ipc-types.js';
 import emptyArtLight from '../assets/audit-history-empty-light.webp';
@@ -106,6 +107,8 @@ export function HomePage() {
 
   return (
     <div className="max-w-[var(--content-max-width)] mx-auto p-6 space-y-6">
+      {/* The header has no room for it here */}
+      <UpdateLine className="lg:hidden" />
       {/* The chart owns the threshold. Duplicating it here hid the section
           entirely below three points, so the message explaining why there is
           no trend yet could never be seen. */}

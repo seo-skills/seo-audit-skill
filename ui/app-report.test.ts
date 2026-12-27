@@ -1,7 +1,12 @@
 // @vitest-environment jsdom
 /** What the report page and the keyboard do around an audit: said once, and reachable without a mouse */
-import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { saveAuditToDatabase } from '../src/storage/save-audit.js';
+import { openChannel } from '../src/update/check.js';
+import { patchCache } from '../src/update/cache.js';
 import { makeAuditResult, simpleSpec, tempDatabase } from '../src/storage/audits-db/test-fixtures.js';
 import { $, click, close, control, open, press, settle, text, until, useApp } from './test-app.js';
 
@@ -69,4 +74,24 @@ it('puts the cursor in the address on /, and leaves the key alone in a field', a
   await press('/');
   await until(() => document.activeElement?.id === 'audit-url');
   expect(text('h1')).toBe('Run an audit');
+});
+
+it('says in the header that a newer version is out, once the check has found one', async () => {
+  // The tests themselves are never told
+  for (const name of ['VITEST', 'CI', 'SEOMATOR_NO_UPDATE_CHECK', 'NO_UPDATE_NOTIFIER', 'DO_NOT_TRACK', 'SEOMATOR_REPLAY']) vi.stubEnv(name, '');
+  vi.stubEnv('SEOMATOR_HOME', mkdtempSync(join(tmpdir(), 'seomator-update-')));
+  try {
+    await open(`/audits/${same}`);
+    await until(() => $('#fix-queue'));
+    await settle();
+    expect($('.update-line')).toBeNull();
+    patchCache(openChannel().namespace, { checkedAt: '2026-01-01T00:00:00.000Z', latest: { version: '99.0.0', released: '2026-01-01', withdrawn: [] } });
+    await open(`/audits/${same}`);
+    expect((await until(() => $('header .update-line'))).textContent).toContain('SEOmator 99.0.0 is out');
+    const status = await (await fetch('/api/update-status')).json();
+    expect(status).toMatchObject({ status: 'available', latest: '99.0.0', checkedAt: '2026-01-01T00:00:00.000Z' });
+  } finally {
+    rmSync(process.env.SEOMATOR_HOME!, { recursive: true });
+    vi.unstubAllEnvs();
+  }
 });

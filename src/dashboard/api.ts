@@ -38,6 +38,10 @@ import {
   listDomains,
 } from './queries.js';
 import type { Capabilities } from './audit-session.js';
+import type { UpdateStatusDto } from './contract.js';
+import { checkDisabled, noticeFor, openChannel, statusFrom } from '../update/check.js';
+import { readCache } from '../update/cache.js';
+import { pathKind } from '../update/install-kind.js';
 
 /** Ids the CLI has ever generated: a date, then a short random suffix */
 const AUDIT_ID = /^[0-9]{4}-[0-9]{2}-[0-9]{2}-[a-z0-9]{1,12}$/;
@@ -143,6 +147,20 @@ export function tildePath(absolute: string): string {
   return absolute.startsWith(home) ? `~${absolute.slice(home.length)}` : absolute;
 }
 
+/** Reads the cache and never the network: the check itself is the CLI's, once a day */
+export function updateStatus(env: NodeJS.ProcessEnv = process.env): UpdateStatusDto {
+  const current = getVersion();
+  try {
+    const cache = readCache(openChannel(env).namespace);
+    const { status, latest, checkedAt } = statusFrom(cache, current, checkDisabled(env) !== null);
+    const notice = status === 'available' || status === 'withdrawn' ? noticeFor(cache, { current, kind: pathKind(), command: 'serve', now: new Date() }) : null;
+    return { status, current, ...(latest && { latest }), ...(checkedAt && { checkedAt }), ...(notice && { message: notice.line }) };
+  } catch {
+    // An update base that is no address: the CLI says so where it is used
+    return { status: 'error', current };
+  }
+}
+
 const EXPORT_FORMATS = ['html', 'markdown', 'json', 'json-full', 'llm'] as const;
 type ExportFormat = (typeof EXPORT_FORMATS)[number];
 
@@ -202,6 +220,12 @@ export function createReadRoutes(deps: ApiDependencies): Route[] {
         invocation: deps.invocation,
         uptimeSeconds: Math.round((Date.now() - deps.startedAt) / 1000),
       }),
+    },
+    {
+      method: 'GET',
+      path: '/api/update-status',
+      purpose: 'Whether a newer version is out, from what the last update check stored; asks nobody',
+      handler: () => updateStatus(),
     },
     {
       method: 'GET',

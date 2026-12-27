@@ -24,6 +24,7 @@ export type {
   RuleSummary,
   ScoreTrendPointDto,
   StoredComparison,
+  UpdateStatusDto,
 } from '../../src/dashboard/contract.js';
 
 export type { AuditHtmlDto, PageHtmlDto, PageLinesDto, PageLinesQuery } from '../../src/dashboard/html-api.js';

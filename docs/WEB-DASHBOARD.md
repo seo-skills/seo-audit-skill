@@ -655,6 +655,7 @@ id.
 |---|---|---|---|
 | `GET` | `/api` | | `200` route index |
 | `GET` | `/api/info` | | `200` [build facts](#apiinfo) |
+| `GET` | `/api/update-status` | | `200` [update status](#apiupdate-status) |
 | `GET` | `/api/audits` | `domain`, `status`, `limit` (1 to 200, default 50), `offset` (0 to 1000000, default 0) | `200` [audit summaries](#audit-summary), newest first |
 | `GET` | `/api/audit-count` | `domain` | `200` `{ total }`: stored audits, in every state |
 | `GET` | `/api/audits/:id` | | `200` [audit detail](#audit-detail) |
@@ -763,6 +764,23 @@ Route details:
 | `capabilities` | `{ browserRender, mobileParity, simulateInteraction, persistence }` | What this server can run. All `true` for `serve`. |
 | `invocation` | `npx` or `global` | How the CLI was started |
 | `uptimeSeconds` | number | Seconds since the server started |
+
+<a id="apiupdate-status"></a>
+### `GET /api/update-status`
+
+What the CLI's last update check stored. The server reads that and asks nobody;
+the check runs at most once a day, when a command starts (`serve` is one).
+
+| Field | Type | Meaning |
+|---|---|---|
+| `status` | `current`, `available`, `ahead`, `withdrawn`, `unchecked`, `disabled` or `error` | `unchecked`: no check has succeeded yet. `disabled`: checks are off (`update.check`, `NO_UPDATE_NOTIFIER`, CI). |
+| `current` | string | This version |
+| `latest` | string | The newest one, once known |
+| `checkedAt` | string | When the last successful check was |
+| `message` | string | Only with `available` and `withdrawn`: the version and the command that installs it |
+
+The dashboard shows `message` in the header, and above the list of audits in a
+window without room for it there.
 
 ### Run options
 

@@ -68,12 +68,16 @@ export const brokenRule = defineRule({
       notCheckedCount: page.notChecked,
       unverifiedCount: page.unverified,
       ...(page.loadedNotChecked > 0 && { loadedNotCheckedCount: page.loadedNotChecked }),
+      ...(page.narrowerNotChecked > 0 && { narrowerNotCheckedCount: page.narrowerNotChecked }),
       totalImages: context.images.length,
     };
+    const aside =
+      (page.loadedNotChecked > 0 ? `; for ${page.loadedNotChecked} only src was checked, not the file screens load (request budget)` : '') +
+      (page.narrowerNotChecked > 0 ? `; for ${page.narrowerNotChecked} the narrower files small screens load were not asked for` : '');
     const unread = page.notChecked > 0 ? `; ${page.notChecked} more were not checked (request budget)` : '';
 
     if (page.broken.length > 0) {
-      return fail(ID, `Found ${page.broken.length} broken image(s) of ${page.checked} checked${unread}`, {
+      return fail(ID, `Found ${page.broken.length} broken image(s) of ${page.checked} checked${unread}${aside}`, {
         ...details,
         brokenImages: page.broken.slice(0, 10).map((info) => ({
           src: info.url,
@@ -98,7 +102,7 @@ export const brokenRule = defineRule({
     }
     return pass(
       ID,
-      `All ${page.checked} checked image(s) are accessible${page.unverified > 0 ? `; ${page.unverified} could not be verified` : ''}${page.loadedNotChecked > 0 ? `; for ${page.loadedNotChecked} only src was checked, not the file screens load (request budget)` : ''}`,
+      `All ${page.checked} checked image(s) are accessible${page.unverified > 0 ? `; ${page.unverified} could not be verified` : ''}${aside}`,
       details
     );
   },

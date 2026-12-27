@@ -65,7 +65,7 @@ import { CrawlScope } from './crawler/scope.js';
 import { notMeasured, resolveRuleOptions, defaultRuleOptions, RENDER_NOT_REQUESTED } from './rules/define-rule.js';
 import { openPage, releasePage } from './crawler/park.js';
 import { renderCoverage, renderProblem } from './render/time-limit.js';
-import { EarlyImageChecks, SINGLE_PAGE_IMAGE_BUDGET_MS, checkImages } from './site/image-checks.js';
+import { EarlyImageChecks, SINGLE_PAGE_IMAGE_BUDGET_MS, checkImages, type ImageBudget } from './site/image-checks.js';
 import { internalLinkTargets } from './rules/links/link-targets.js';
 import { observedFinalStatus } from './site/first-hops.js';
 import type { AuditCoverage, AuditRule, RuleOptionValues } from './types.js';
@@ -785,6 +785,7 @@ export class Auditor {
       {
         maxPerPage: options.maxPerPage,
         maxUrls: options.maxUrls,
+        srcOnly: options.srcOnly,
         budgetMs: crawl ? options.maxSeconds * 1000 : SINGLE_PAGE_IMAGE_BUDGET_MS,
         ...(deadline !== undefined && { deadline }),
         hostDelayMs,
@@ -795,12 +796,17 @@ export class Auditor {
     for (const context of contexts) context.imageCheck = check;
   }
 
-  /** `images-broken`'s options, which bound the image check; null when no rule that reads it will run */
-  private imageOptions(): { maxPerPage: number; maxUrls: number; maxSeconds: number } | null {
+  /** `images-broken`'s options, which bound the image check, and the files its readers need; null when no rule that reads it will run */
+  private imageOptions(): (Pick<ImageBudget, 'maxPerPage' | 'maxUrls' | 'srcOnly'> & { maxSeconds: number }) | null {
     const rule = getRuleById('images-broken');
     if (!rule || !['images-broken', 'images-size', 'images-responsive'].some((id) => this.willRun(id))) return null;
     const options = this.optionsFor(rule);
-    return { maxPerPage: Number(options['max_per_page']), maxUrls: Number(options['max_urls']), maxSeconds: Number(options['max_seconds']) };
+    return {
+      maxPerPage: Number(options['max_per_page']),
+      maxUrls: Number(options['max_urls']),
+      maxSeconds: Number(options['max_seconds']),
+      srcOnly: !this.willRun('images-size') && !this.willRun('images-broken'),
+    };
   }
 
   /**
@@ -813,6 +819,7 @@ export class Auditor {
     const checks = new EarlyImageChecks(this.urls, {
       maxPerPage: options.maxPerPage,
       maxUrls: options.maxUrls,
+      srcOnly: options.srcOnly,
       hostDelayMs: this.options.perHostDelayMs,
       ...(this.options.signal && { signal: this.options.signal }),
     });

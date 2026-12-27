@@ -38,6 +38,7 @@ export const sizeRule = defineRule({
       measuredImages: known.length,
       notCheckedCount: notChecked,
       ...(page.loadedNotChecked > 0 && { loadedNotCheckedCount: page.loadedNotChecked }),
+      ...(page.narrowerNotChecked > 0 && { narrowerNotCheckedCount: page.narrowerNotChecked }),
       ...(page.sizeNotStated > 0 && { sizeNotStatedCount: page.sizeNotStated }),
       ...(known.length > 0 && {
         largestBytes: Math.max(...known.map((image) => image.bytes)),
@@ -45,12 +46,15 @@ export const sizeRule = defineRule({
       }),
       maxRecommendedSizeKB: HEAVY_BYTES / 1024,
     };
+    const aside =
+      (page.loadedNotChecked > 0 ? `; for ${page.loadedNotChecked} only src was weighed, not the file screens load (request budget)` : '') +
+      (page.narrowerNotChecked > 0 ? `; for ${page.narrowerNotChecked} the narrower files small screens load were not asked for` : '');
     const oversized = known.filter((image) => image.bytes > HEAVY_BYTES).sort((a, b) => b.bytes - a.bytes || a.src.localeCompare(b.src));
     if (oversized.length > 0) {
       const [largest] = oversized;
       return warn(
         'images-size',
-        `${oversized.length} image file(s) are over 200 KB; the largest is ${Math.round(largest.bytes / 1024)} KB (${largest.src})${notChecked > 0 ? `; ${notChecked} more were not checked (request budget)` : ''}`,
+        `${oversized.length} image file(s) are over 200 KB; the largest is ${Math.round(largest.bytes / 1024)} KB (${largest.src})${notChecked > 0 ? `; ${notChecked} more were not checked (request budget)` : ''}${aside}`,
         {
           ...details,
           oversizedCount: oversized.length,
@@ -67,20 +71,20 @@ export const sizeRule = defineRule({
         'could-not-verify'
       );
     }
-    if (known.length === 0) {
-      return notMeasured('images-size', 'No image server stated a file size', details, 'could-not-verify');
-    }
     if (page.sizeNotStated > 0) {
       return notMeasured(
         'images-size',
-        `The server states no size for the file screens load for ${page.sizeNotStated} of ${page.total} image(s); the ${known.length} with a stated size are at most 200 KB`,
+        `The server states no size for the file screens load for ${page.sizeNotStated} of ${page.total} image(s)${known.length > 0 ? `; the ${known.length} with a stated size are at most 200 KB` : ''}`,
         details,
         'could-not-verify'
       );
     }
+    if (known.length === 0) {
+      return notMeasured('images-size', 'No image server stated a file size', details, 'could-not-verify');
+    }
     return pass(
       'images-size',
-      `The ${known.length} image file(s) with a stated size are at most 200 KB${page.unsized > 0 ? `; ${page.unsized} state no size` : ''}${page.loadedNotChecked > 0 ? `; for ${page.loadedNotChecked} that is src, not the file screens load (request budget)` : ''}`,
+      `The ${known.length} image file(s) with a stated size are at most 200 KB${page.unsized > 0 ? `; ${page.unsized} state no size` : ''}${aside}`,
       details
     );
   },

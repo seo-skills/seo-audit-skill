@@ -1,5 +1,6 @@
 import chalk from 'chalk';
 import type { AuditResult, CategoryResult, RuleResult, RuleStatus, StoredAuditResult } from '../types.js';
+import { printedDetails } from './details.js';
 import { hasScore } from '../types.js';
 import { getCategoryById } from '../categories/index.js';
 import {
@@ -195,11 +196,8 @@ function groupIssuesByCategory(result: AuditResult): CategoryIssues[] {
 
       // Collect non-URL details
       if (ruleResult.details) {
-        for (const [key, value] of Object.entries(ruleResult.details)) {
+        for (const [key, strValue] of printedDetails(ruleResult.details)) {
           if (key === 'pageUrl' || key === 'url') continue;
-          const strValue = typeof value === 'object'
-            ? JSON.stringify(value)
-            : String(value);
           // Only add if not already present
           const entry = `${key}\0${strValue}`;
           if (!known.details.has(entry)) {

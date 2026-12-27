@@ -1,4 +1,5 @@
 import type { AuditResult, CategoryResult, RuleResult, StoredAuditResult } from '../types.js';
+import { printedDetails } from './details.js';
 import { hasScore } from '../types.js';
 import { advisoryReadings } from '../rule-tally.js';
 import { collectFindings, type Finding } from './findings.js';
@@ -201,12 +202,10 @@ export function renderMarkdownReport(result: StoredAuditResult): string {
       if (where) lines.push(where);
       lines.push(...imageLines(f));
 
-      if (f.details && Object.keys(f.details).length > 0) {
+      const details = printedDetails(f.details);
+      if (details.length > 0) {
         lines.push('- **Details:**');
-        for (const [key, value] of Object.entries(f.details)) {
-          const displayValue = typeof value === 'object'
-            ? JSON.stringify(value)
-            : String(value);
+        for (const [key, displayValue] of details) {
           const truncated = displayValue.length > 100
             ? displayValue.substring(0, 97) + '...'
             : displayValue;
@@ -234,12 +233,10 @@ export function renderMarkdownReport(result: StoredAuditResult): string {
       if (where) lines.push(where);
       lines.push(...imageLines(f));
 
-      if (f.details && Object.keys(f.details).length > 0) {
+      const details = printedDetails(f.details);
+      if (details.length > 0) {
         lines.push('- **Details:**');
-        for (const [key, value] of Object.entries(f.details)) {
-          const displayValue = typeof value === 'object'
-            ? JSON.stringify(value)
-            : String(value);
+        for (const [key, displayValue] of details) {
           const truncated = displayValue.length > 100
             ? displayValue.substring(0, 97) + '...'
             : displayValue;

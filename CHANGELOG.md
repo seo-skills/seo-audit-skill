@@ -1426,6 +1426,11 @@ and so did the page snapshot and the duplicate checks.
   ones. A short article about the error passes. Tried on the stored HTML
   of 1,270 ikas.com pages as if each had answered 200, it recognises two more error
   pages, one German and one French, and takes no other page for one.
+- **Reports leave out details that say nothing.** The LLM report printed
+  `mostCommonDate=undefined` beside a sitemap finding. It leaves out undefined, null
+  and empty fields, also inside a list or an object, which makes room for the others;
+  0 and false stay. The Markdown and console reports leave out undefined and null. JSON
+  is unchanged.
 - **A gzip sitemap is judged by what is in it.** With `Sitemap: …/sitemap.xml.gz` in
   robots.txt, `technical-sitemap-valid` said "invalid XML structure" on every page: it
   read the compressed bytes. It now judges the document the crawl unpacked, without a

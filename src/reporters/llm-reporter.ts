@@ -26,6 +26,7 @@ import type { LinkScoreSummary } from '../site/link-score.js';
 import type { StoredResources } from '../site/resources.js';
 import { customResults, customSearchRows } from './custom-section.js';
 import { AUDIT_SCHEMA_VERSION, hasScore, type AuditResult, type StoredAuditResult } from '../types.js';
+import { printedDetails } from './details.js';
 import { getFixSuggestion } from './fix-suggestions.js';
 import { NAMED_IMAGES, imageAdvice, imageNames } from './image-names.js';
 
@@ -109,16 +110,14 @@ function truncate(text: string, maxLength: number): string {
 }
 
 /**
- * Format details object as compact string. Values are stripped of invisible
+ * Format details object as compact string, without the fields that say
+ * nothing (undefined, null, empty); a 0 and a false are kept. Values are stripped of invisible
  * characters here so the wrapping `<untrusted-{nonce}>` block can XML-escape
  * the result without re-introducing hidden glyphs.
  */
 function formatDetails(details: Record<string, unknown>): string {
-  const entries = Object.entries(details)
-    .map(([k, v]) => {
-      const value = typeof v === 'object' ? JSON.stringify(v) : String(v);
-      return `${k}=${truncate(value, 50)}`;
-    })
+  const entries = printedDetails(details, { skipEmpty: true })
+    .map(([key, value]) => `${key}=${truncate(value, 50)}`)
     .join(', ');
   return truncate(entries, 200);
 }
@@ -339,8 +338,8 @@ export function renderLlmReport(result: StoredAuditResult, layout: LlmLayout = '
         lines.push(`${t3}<images${more}>${wrapUntrusted(oneLine(names.slice(0, NAMED_IMAGES).join(' ')), nonce)}</images>${nl}`);
       }
 
-      if (issue.details && Object.keys(issue.details).length > 0) {
-        const detailStr = formatDetails(issue.details);
+      const detailStr = issue.details ? formatDetails(issue.details) : '';
+      if (detailStr) {
         lines.push(`${t3}<details>${wrapUntrusted(oneLine(detailStr), nonce)}</details>${nl}`);
       }
       lines.push(`${t2}</issue>${nl}`);

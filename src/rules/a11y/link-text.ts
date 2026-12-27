@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { countedUnder, defineRule, pass, warn, fail } from '../define-rule.js';
+import { isGenericLinkText } from '../generic-link-text.js';
 import { isInvisibleOnly, linkName } from './visible-text.js';
 
 interface GenericLink {
@@ -11,35 +12,7 @@ interface GenericLink {
   issue: string;
 }
 
-/**
- * Generic/vague link text patterns that don't describe the destination
- */
-const GENERIC_PATTERNS = [
-  /^click\s*here$/i,
-  /^here$/i,
-  /^read\s*more$/i,
-  /^more$/i,
-  /^learn\s*more$/i,
-  /^see\s*more$/i,
-  /^view\s*more$/i,
-  /^details$/i,
-  /^link$/i,
-  /^this$/i,
-  /^this\s*link$/i,
-  /^go$/i,
-  /^continue$/i,
-  /^info$/i,
-  /^information$/i,
-  /^download$/i,
-  /^pdf$/i,
-];
-
 const INVISIBLE_ONLY = 'Link holds only invisible characters';
-
-/** Whether text is one of the generic link texts this rule reports */
-export function isGenericLinkText(text: string): boolean {
-  return GENERIC_PATTERNS.some((pattern) => pattern.test(text));
-}
 
 /**
  * Links that are too short to be descriptive
@@ -54,7 +27,8 @@ const MIN_LINK_LENGTH = 2;
  * should describe the destination.
  *
  * Problematic patterns:
- * - "Click here", "Read more", "Learn more" without context
+ * - "Click here", "Read more", "Devamını oku", "Weiterlesen" without context
+ *   (`generic-link-text.ts` holds the list, shared with the anchor text rules)
  * - URLs as link text
  * - Text made only of invisible characters, such as a zero-width space
  *
@@ -96,18 +70,15 @@ export const linkTextRule = defineRule({
       }
 
       // Check for generic patterns
-      for (const pattern of GENERIC_PATTERNS) {
-        if (pattern.test(text)) {
-          // Check for aria-label that provides context
-          const ariaLabel = $el.attr('aria-label')?.trim();
-          if (!ariaLabel) {
-            genericLinks.push({
-              text,
-              href: href.slice(0, 50),
-              issue: 'Generic link text - not descriptive',
-            });
-          }
-          break;
+      if (isGenericLinkText(text)) {
+        // Check for aria-label that provides context
+        const ariaLabel = $el.attr('aria-label')?.trim();
+        if (!ariaLabel) {
+          genericLinks.push({
+            text,
+            href: href.slice(0, 50),
+            issue: 'Generic link text - not descriptive',
+          });
         }
       }
 

@@ -438,7 +438,7 @@ Analyzes internal and external links, anchor text, broken links, and link qualit
 - **Fix:** Point each link at the URL it ends at, after checking that page is still the one you meant
 
 #### links-anchor-text
-- **Bad:** "click here", "read more", "link", or a linked image with no alt. **Good:** Descriptive text explaining the destination. An image link's text is the image's `alt`, so a linked image with alt text is not empty. A link that holds only an invisible character, such as a zero-width space, has no text. When every such link is already charged to `a11y-aria-labels` (no name) or `a11y-link-text` ("click here"), this rule is not measured and says so.
+- **Bad:** "click here", "read more", "link" and the same in Turkish, German, French, Spanish, Italian and Portuguese (the list of `a11y-link-text`), or a linked image with no alt. **Good:** Descriptive text explaining the destination. An image link's text is the image's `alt`, so a linked image with alt text is not empty. A link that holds only an invisible character, such as a zero-width space, has no text. When every such link is already charged to `a11y-aria-labels` (no name) or `a11y-link-text` ("click here"), this rule is not measured and says so.
 
 #### links-depth
 - **Fix:** Restructure navigation so all important pages are within 3 clicks of the homepage.
@@ -488,7 +488,7 @@ Analyzes internal and external links, anchor text, broken links, and link qualit
 - **Fix:** Earn followed links from indexable, self-canonical pages so the URL receives internal link equity
 
 #### links-inbound-anchor-text
-- **What it checks:** Anchor text of followed inbound internal links. An anchor is generic when it is empty (a linked image without `alt`; with one, the alt is the anchor), a generic image name ("arrow", "logo"), the anchor the same page gives to three or more addresses, shorter than 2 characters, or exactly a phrase from the list links-anchor-text uses ("click here", "read more", …). Warns only when every followed inbound link is generic. Crawl mode only
+- **What it checks:** Anchor text of followed inbound internal links. An anchor is generic when it is empty (a linked image without `alt`; with one, the alt is the anchor), a generic image name ("arrow", "logo"), the anchor the same page gives to three or more addresses, shorter than 2 characters, or exactly a phrase from the list links-anchor-text uses ("click here", "Devamını oku", "Weiterlesen", …). Warns only when every followed inbound link is generic. Crawl mode only
 - **Fix:** Use descriptive anchor text on internal links pointing to this page
 
 ---
@@ -1229,7 +1229,7 @@ Checks for WCAG compliance, screen reader support, and keyboard navigation.
 | `a11y-heading-order` | Heading Order | 8 | warn/fail | Heading levels don't skip |
 | `a11y-landmark-regions` | Landmark Regions | 6 | warn | Page has main, nav, header and footer landmarks; several `<main>` elements or unlabelled `<nav>`s also warn |
 | `a11y-link-text` | Link Text | 8 | warn/fail | Generic link text, URLs as link text, and links that hold only invisible characters |
-| `a11y-skip-link` | Skip Link | 6 | warn | Skip-to-content link present |
+| `a11y-skip-link` | Skip Link | 6 | warn | One of the first links leads past the navigation to the main content, in any language |
 | `a11y-table-headers` | Table Headers | 6 | warn/fail | Data tables have `<th>` headers, with a `scope` where rows and columns both have them |
 | `a11y-touch-targets` | Touch Targets | 6 | warn/fail | With `--cwv --mobile` (single page), tap targets measured at a phone's width, as with `--cwv --phone-layout` in a crawl. With `--cwv` alone, axe-core's `target-size` on the laid-out page. Without, only a link or button that its own style, or a rule in the page's `<style>`, sizes under 24px warns; otherwise not measured |
 | `a11y-video-captions` | Video Captions | 8 | warn/fail | Videos with sound have captions or a transcript. A muted clip without controls passes; an embedded player is not measured |
@@ -1302,9 +1302,11 @@ Checks for WCAG compliance, screen reader support, and keyboard navigation.
 - **Fix:** Add `<main>`, `<nav>`, `<header>`, `<footer>` elements for screen reader navigation.
 
 #### a11y-link-text
-- **Bad:** "click here", "read more", a URL, or only a zero-width space. **Fix:** Use descriptive text that makes sense out of context.
+- **What it checks:** The whole text of each link against a list of generic ones in English, Turkish, German, French, Spanish, Italian and Portuguese, whatever the page's language and in any case. "Weiterlesen" is generic; "Weiterlesen: Rosen im Winter schneiden" is not. `links-anchor-text` and `links-inbound-anchor-text` read the same list; "Download", "PDF" and "Information" count here only, "Website", "Site" and "Page" there only.
+- **Bad:** "click here", "Buraya tıklayın", "read more", a URL, or only a zero-width space. **Fix:** Use descriptive text that makes sense out of context.
 
 #### a11y-skip-link
+- **What it checks:** That one of the first 5 focusable elements is a link to an `#id` on the page whose element is the main content, holds it, or lies at its start: `<main>`, `role="main"`, or without one the element with most of the page's text. The words are not needed, so it reads any language. A link that says it skips ("Skip to content", "İçeriğe geç", "Zum Inhalt springen"), or leads to an id such as `content`, may come within the first 10, after a cookie notice. `#`, a missing id, the footer, a wrapper that starts with the navigation and a menu entry for a section do not count. A page without navigation needs none.
 - **Fix:** Add `<a href="#main" class="skip-link">Skip to content</a>` before navigation.
 
 #### a11y-table-headers

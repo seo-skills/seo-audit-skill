@@ -2,7 +2,7 @@ import { crawlOf, noPageHere } from '../../site/groups.js';
 import type { AuditContext, SiteContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 import { getInboundEdges, NEEDS_SITE_GRAPH_MESSAGE } from './inbound.js';
-import { NON_DESCRIPTIVE_PATTERNS } from './anchor-text.js';
+import { isGenericAnchorText } from '../generic-link-text.js';
 import { GENERIC_ALT_PATTERNS } from '../images/alt-quality.js';
 
 /** One page giving this many addresses the same anchor tells none of them apart */
@@ -32,10 +32,7 @@ function isGenericAnchor(anchor: string): boolean {
   if (!text || text.length < 2) return true;
 
   // An image link's anchor is its alt, where "arrow" and "logo" say as little
-  return (
-    GENERIC_ALT_PATTERNS.includes(text) ||
-    NON_DESCRIPTIVE_PATTERNS.some((pattern) => text === pattern || text === pattern + '...')
-  );
+  return GENERIC_ALT_PATTERNS.includes(text) || isGenericAnchorText(text);
 }
 
 export const inboundAnchorTextRule = defineRule({

@@ -1,33 +1,9 @@
 import type { AuditContext } from '../../types.js';
 import { countedUnder, defineRule, pass, warn } from '../define-rule.js';
 import { hasName } from '../a11y/button-name.js';
-import { isGenericLinkText } from '../a11y/link-text.js';
+import { isGenericAnchorText, isGenericLinkText } from '../generic-link-text.js';
 import { isInvisibleOnly, linkName, visibleText } from '../a11y/visible-text.js';
 import { baseUrlOf } from '../../crawler/url-filter.js';
-
-/**
- * Non-descriptive anchor text patterns to flag.
- *
- * Exported for `inbound-anchor-text.ts`, which applies the same list to
- * incoming followed links.
- */
-export const NON_DESCRIPTIVE_PATTERNS = [
-  'click here',
-  'click',
-  'here',
-  'read more',
-  'more',
-  'learn more',
-  'info',
-  'link',
-  'this',
-  'page',
-  'website',
-  'site',
-  'go',
-  'continue',
-  'details',
-];
 
 /**
  * The alt text of images inside links that have no text of their own, keyed
@@ -109,11 +85,7 @@ export const anchorTextRule = defineRule({
       }
 
       // Check for non-descriptive patterns
-      const isNonDescriptive = NON_DESCRIPTIVE_PATTERNS.some(
-        (pattern) => text === pattern || text === pattern + '...'
-      );
-
-      if (isNonDescriptive) {
+      if (isGenericAnchorText(text)) {
         issues.push({
           href: link.href,
           text: link.text,

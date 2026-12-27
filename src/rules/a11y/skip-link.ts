@@ -1,5 +1,121 @@
+import type { CheerioAPI } from 'cheerio';
+import type { AnyNode, Element } from 'domhandler';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { foldAccents } from '../eeat/fold-accents.js';
+
+/** How a skip link is worded, in the languages the generic link texts are listed in; accents and `ı` folded */
+const SKIP_WORDS = [
+  /skip\s*(to)?\s*(main)?\s*content/,
+  /skip\s*(to)?\s*navigation/,
+  /skip\s*nav/,
+  /skip\s*to\s*main/,
+  /jump\s*to\s*content/,
+  /jump\s*to\s*main/,
+  /go\s*to\s*(main)?\s*content/,
+  /icerige\s+(gec|atla|git)/, // Turkish
+  /(zum|zu\s+den)\s+(haupt)?inhalt/, // German
+  /(aller|passer|acceder)\s+(directement\s+)?au\s+contenu/, // French
+  /(saltar|ir|pasar)\s+(directamente\s+)?al\s+contenido/, // Spanish
+  /(vai|salta|passa)\s+(direttamente\s+)?al\s+contenuto/, // Italian
+  /(ir|pular|saltar)\s+(diretamente\s+)?para\s+o\s+conteudo/, // Portuguese
+];
+
+/** Ids a skip link's target commonly has */
+const COMMON_TARGETS = new Set(['main', 'main-content', 'maincontent', 'content', 'page-content', 'primary', 'skip-target']);
+
+/** A skip link is among the first things Tab reaches; a cookie banner can come before one that says what it is */
+const FIRST_FOCUSABLE = 5;
+const FIRST_FOCUSABLE_NAMED = 10;
+
+/** Characters that may lie between the target and the start of the main content: a breadcrumb, a title */
+const NEAR = 300;
+
+const FOCUSABLE = 'a[href], button, input, select, textarea, summary, iframe, [tabindex]';
+const HIDDEN = '[hidden], [inert], [aria-hidden="true"], template, noscript';
+const NAVIGATION = 'nav, [role="navigation"]';
+const CHROME = `${NAVIGATION}, header, footer, aside, [role="contentinfo"], [role="banner"]`;
+const NO_TEXT = new Set(['script', 'style', 'noscript', 'template']);
+
+interface Span {
+  /** Place in document order */
+  order: number;
+  /** Characters of text before the element, and up to its end */
+  from: number;
+  to: number;
+}
+
+/** Where every element of the body starts and ends, counted in characters of text */
+function layout($: CheerioAPI): { spans: Map<AnyNode, Span>; total: number } {
+  const spans = new Map<AnyNode, Span>();
+  let at = 0;
+  const open: Array<{ node: AnyNode; done: boolean }> = $('body').first().get().map((node) => ({ node, done: false }));
+  while (open.length > 0) {
+    const step = open.pop()!;
+    const { node } = step;
+    if (step.done) {
+      spans.get(node)!.to = at;
+    } else if (node.type === 'text') {
+      at += node.data.replace(/\s+/g, ' ').trim().length;
+    } else if ('children' in node && !NO_TEXT.has((node as Element).name)) {
+      spans.set(node, { order: spans.size, from: at, to: at });
+      open.push({ node, done: true });
+      for (let i = node.children.length - 1; i >= 0; i--) open.push({ node: node.children[i], done: false });
+    }
+  }
+  return { spans, total: at };
+}
+
+/** The element `#id` leads to */
+function targetOf($: CheerioAPI, href: string): Element | undefined {
+  let id = href.slice(1);
+  try {
+    id = decodeURIComponent(id);
+  } catch {
+    // Not valid percent-encoding: the id as written
+  }
+  if (!id) return undefined;
+  return ($('[id]').toArray().find((el) => $(el).attr('id') === id) ?? $('a[name]').toArray().find((el) => $(el).attr('name') === id)) as Element | undefined;
+}
+
+/**
+ * Whether following the link lands at the main content, past the navigation.
+ *
+ * With a `<main>`, the target is it, holds it, or lies at its start; without
+ * one, the target is the element holding most of the page's text, or has most
+ * of it after it. `named` is a link that says it skips, or leads to an id such
+ * as `content`: then the place in the content is not held against it.
+ */
+function leadsToContent($: CheerioAPI, link: Element, target: Element, named: boolean, page: ReturnType<typeof layout>): boolean {
+  const { spans, total } = page;
+  const from = spans.get(link);
+  const to = spans.get(target);
+  // A target around the link, such as `<body id="top">`, or before it skips nothing
+  if (!from || !to || to.order <= from.order || $(target).find(link).length > 0) return false;
+  if ($(target).closest(CHROME).filter((_, el) => $(el).closest('main, [role="main"], article').length === 0).length > 0) return false;
+
+  const navs = $(NAVIGATION).toArray().flatMap((el) => spans.get(el) ?? []);
+  const passedOne = navs.some((nav) => nav.order > from.order && nav.order < to.order);
+
+  const mains = $('main, [role="main"]').toArray().map((el) => ({ el, span: spans.get(el) }));
+  if (mains.some(({ span }) => span)) {
+    return mains.some(({ el, span }) => {
+      if (!span) return false;
+      const inside = el === target || $(el).find(target).length > 0;
+      if (inside) return named || to.from - span.from <= NEAR;
+      if (to.order > span.order) return false;
+      const near = span.from - to.from <= NEAR || (named && $(target).find(el).length > 0);
+      // A wrapper around the navigation and the content leaves all of the navigation to go through
+      return near && (passedOne || !navs.some((nav) => nav.order > to.order && nav.order < span.order));
+    });
+  }
+
+  if (named) return true;
+  const holds = (to.to - to.from) * 2 >= total;
+  // An empty anchor or a heading marks where the content starts
+  const marks = (to.to === to.from || /^h[1-6]$/.test(target.name)) && (total - to.from) * 2 >= total;
+  return (holds || marks) && (passedOne || !navs.some((nav) => nav.order > to.order && nav.from - to.from <= NEAR));
+}
 
 /**
  * Rule: Skip Link
@@ -7,10 +123,10 @@ import { defineRule, pass, warn } from '../define-rule.js';
  * Checks for a "skip to content" link that allows keyboard users
  * to bypass repetitive navigation and jump directly to main content.
  *
- * A valid skip link:
- * - Is one of the first focusable elements on the page
- * - Links to an anchor that exists (e.g., #main, #content)
- * - Has descriptive text (e.g., "Skip to content", "Skip navigation")
+ * It is told by its place and its target, in any language: one of the first
+ * focusable elements, `href="#id"`, and a target that is or holds the main
+ * content. Its words ("Skip to content", "İçeriğe geç", "Zum Inhalt
+ * springen") only make the reading of its place less strict.
  */
 export const skipLinkRule = defineRule({
   id: 'a11y-skip-link',
@@ -21,101 +137,56 @@ export const skipLinkRule = defineRule({
   run: (context: AuditContext) => {
     const { $ } = context;
 
-    // Common skip link text patterns
-    const skipLinkPatterns = [
-      /skip\s*(to)?\s*(main)?\s*content/i,
-      /skip\s*(to)?\s*navigation/i,
-      /skip\s*nav/i,
-      /skip\s*to\s*main/i,
-      /jump\s*to\s*content/i,
-      /jump\s*to\s*main/i,
-      /go\s*to\s*(main)?\s*content/i,
-    ];
-
-    // Common skip link target IDs
-    const commonTargets = [
-      '#main',
-      '#main-content',
-      '#maincontent',
-      '#content',
-      '#page-content',
-      '#primary',
-      '#skip-target',
-    ];
-
-    let skipLinkFound = false;
-    let skipLinkInfo: { text: string; href: string; isVisible: boolean } | null = null;
-
-    // Check first 10 links for skip link
-    $('a[href^="#"]')
-      .slice(0, 15)
-      .each((_, el) => {
-        const $el = $(el);
-        const href = $el.attr('href') || '';
-        const text = $el.text().trim().toLowerCase();
-        const ariaLabel = $el.attr('aria-label')?.toLowerCase() || '';
-
-        // Check if this looks like a skip link
-        const isSkipLink =
-          skipLinkPatterns.some((p) => p.test(text) || p.test(ariaLabel)) ||
-          commonTargets.includes(href.toLowerCase());
-
-        if (isSkipLink) {
-          skipLinkFound = true;
-
-          // Check if target exists
-          const targetId = href.slice(1);
-          const targetExists = $(`#${targetId}`).length > 0;
-
-          // Check visibility (skip links are often visually hidden but focusable)
-          const style = $el.attr('style') || '';
-          const classes = $el.attr('class') || '';
-          const isVisuallyHidden =
-            style.includes('position: absolute') ||
-            style.includes('left: -') ||
-            classes.includes('sr-only') ||
-            classes.includes('visually-hidden') ||
-            classes.includes('skip-link');
-
-          skipLinkInfo = {
-            text: text || ariaLabel,
-            href,
-            isVisible: !isVisuallyHidden,
-          };
-
-          if (!targetExists) {
-            skipLinkFound = false; // Invalid skip link
-          }
-
-          return false; // Break loop
-        }
+    const nameOf = (el: Element) => $(el).text().replace(/\s+/g, ' ').trim() || $(el).attr('aria-label')?.trim() || '';
+    const saysSkip = (el: Element) =>
+      [$(el).text(), $(el).attr('aria-label') ?? ''].some((text) => {
+        const folded = foldAccents(text.toLowerCase()).replace(/ı/g, 'i');
+        return SKIP_WORDS.some((words) => words.test(folded));
       });
 
-    // Also check for skip links with role="link"
-    if (!skipLinkFound) {
-      $('[role="link"]')
-        .slice(0, 5)
-        .each((_, el) => {
-          const $el = $(el);
-          const text = $el.text().trim().toLowerCase();
-          const ariaLabel = $el.attr('aria-label')?.toLowerCase() || '';
+    const focusable = $('body')
+      .find(FOCUSABLE)
+      .toArray()
+      .filter((el) => $(el).attr('type') !== 'hidden' && $(el).attr('tabindex') !== '-1' && $(el).closest(HIDDEN).length === 0)
+      .slice(0, FIRST_FOCUSABLE_NAMED) as Element[];
 
-          if (skipLinkPatterns.some((p) => p.test(text) || p.test(ariaLabel))) {
-            skipLinkFound = true;
-            skipLinkInfo = {
-              text: text || ariaLabel,
-              href: 'role="link"',
-              isVisible: true,
-            };
-            return false;
-          }
-        });
+    let skipLinkInfo: { text: string; href: string; isVisible: boolean } | null = null;
+    let page: ReturnType<typeof layout> | undefined;
+    for (const [index, el] of focusable.entries()) {
+      const $el = $(el);
+      const href = $el.attr('href')?.trim() ?? '';
+      if (el.name !== 'a' || !href.startsWith('#')) continue;
+      const target = targetOf($, href);
+      if (!target) continue;
+      const named = saysSkip(el) || COMMON_TARGETS.has(($(target).attr('id') ?? '').toLowerCase());
+      // An entry of the menu that leads to a section of the page is not one
+      if (!named && (index >= FIRST_FOCUSABLE || $el.closest(NAVIGATION).length > 0)) continue;
+      page ??= layout($);
+      if (!leadsToContent($, el, target, named, page)) continue;
+
+      // Skip links are often visually hidden but focusable
+      const style = $el.attr('style') || '';
+      const classes = $el.attr('class') || '';
+      const isVisuallyHidden =
+        style.includes('position: absolute') ||
+        style.includes('left: -') ||
+        classes.includes('sr-only') ||
+        classes.includes('visually-hidden') ||
+        classes.includes('skip-link');
+      skipLinkInfo = { text: nameOf(el), href, isVisible: !isVisuallyHidden };
+      break;
+    }
+
+    // A skip link a script moves the focus for has no target to read
+    if (!skipLinkInfo) {
+      const scripted = $('[role="link"]').slice(0, 5).toArray().find((el) => $(el).attr('href') === undefined && saysSkip(el as Element)) as Element | undefined;
+      if (scripted) skipLinkInfo = { text: nameOf(scripted), href: 'role="link"', isVisible: true };
     }
 
     // Check if page has main landmark (if so, skip link is less critical)
     const hasMainLandmark = $('main, [role="main"]').length > 0;
 
-    if (skipLinkFound && skipLinkInfo) {
+    if (skipLinkInfo) {
       return pass('a11y-skip-link', 'Skip link is present', {
         skipLink: skipLinkInfo,
         hasMainLandmark,

@@ -1084,6 +1084,19 @@ and so did the page snapshot and the duplicate checks.
 
 #### Accessibility
 
+- **`a11y-skip-link`** knew a skip link by its English words, so "İçeriğe geç" and
+  "Zum Inhalt springen" warned. It now judges the place and the target, in any
+  language: one of the first focusable elements, `href="#id"`, and a target that is
+  or holds the main content, or lies at its start. A link to the footer, to a
+  wrapper that starts with the navigation, or deep in the page no longer passes
+  for its words or its id.
+- **`a11y-link-text`**, `links-anchor-text` and `links-inbound-anchor-text` read
+  one list of generic link texts, in English, Turkish, German, French, Spanish,
+  Italian and Portuguese: "Buraya tıklayın", "Devamını oku", "Hier klicken" and
+  "Weiterlesen" are found as "click here" is, in capitals too. The whole text has to
+  match. The English list gained "more info", "more information" and "continue
+  reading"; "click" and texts ending in dots now count for all three rules, and
+  "see more", "view more" and "this link" for the two anchor rules.
 - **On a render that ran axe-core, 16 more rules score axe's verdict**, as
   `a11y-color-contrast` and `a11y-touch-targets` already did: their HTML check
   tests the same thing as their axe rules, and axe reads the page users get. A

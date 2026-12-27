@@ -89,7 +89,7 @@ export function ProjectSettings({ project, onChange }: { project: ProjectSetting
       ) : (
         !file && (
           <p className="mt-1 text-xs text-[var(--color-text-muted)]">
-            Start the dashboard with <code className="figure">--config</code>, or in the folder of a seomator.toml.
+            Start the dashboard with <code className="figure whitespace-nowrap">--config</code>, or in the folder of a seomator.toml.
           </p>
         )
       )}
@@ -108,8 +108,8 @@ export function LostSettings({ project }: { project: ProjectSettingsDto | null }
       </p>
       <p className="mt-1 figure text-xs text-[var(--color-text-secondary)]">{named(lost, 12)}</p>
       <p className="mt-1 text-[var(--color-text-secondary)]">
-        {getRuns().configFile ? 'Choose its seomator.toml under Project settings' : 'Start the dashboard with its file (seomator serve --config <file>)'}, or read the
-        difference between the two scores with that in mind.
+        {getRuns().configFile ? 'Choose its seomator.toml under Project settings' : <>Start the dashboard with its file (<code className="figure text-xs whitespace-nowrap">seomator serve --config &lt;file&gt;</code>)</>}, or
+        read the difference between the two scores with that in mind.
       </p>
     </div>
   );

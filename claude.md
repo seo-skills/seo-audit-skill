@@ -200,6 +200,11 @@ rule that reads `context.site`, the sitemap or another page belongs in
 `SITE_RULES`**; `site-rules.test.ts` fails when one is missing, and at run
 time a rule caught reading site data early is run again at the end.
 
+A rule whose answer is about the site and the same on every page (the sitemap,
+robots.txt, the certificate) also belongs in `SITE_FINDINGS`
+(`src/site-findings.ts`): Compare lists it once and calls no page changed for
+it. `site-findings.test.ts` fails when such a rule is not classified.
+
 Results are not kept as objects: `ResultLedger` keeps counts per rule and the
 rows that did not pass, and an `AuditRecorder` (`src/audit-recorder.ts`) gets
 each page as it is scored. `src/storage/audit-writer.ts` is the one that

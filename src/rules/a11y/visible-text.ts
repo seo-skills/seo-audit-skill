@@ -21,13 +21,21 @@ export function isInvisibleOnly(text: string): boolean {
   return text.trim() !== '' && visibleText(text) === '';
 }
 
+/**
+ * An id from the page, for between the double quotes of a selector: whatever
+ * it holds (React writes `:r1:`), it stays text and cannot end the string.
+ */
+export function quoted(id: string): string {
+  return id.replace(/["\\]/g, '\\$&');
+}
+
 /** What a link is called: its label, its text, or what the image or icon inside it says */
 export function linkName($: CheerioAPI, el: Element): string {
   const link = $(el);
   const label = visibleText(link.attr('aria-label'));
   if (label) return label;
   for (const id of (link.attr('aria-labelledby') ?? '').split(/\s+/).filter(Boolean)) {
-    const text = visibleText($(`[id="${id.replace(/["\\]/g, '\\$&')}"]`).first().text());
+    const text = visibleText($(`[id="${quoted(id)}"]`).first().text());
     if (text) return text;
   }
   const text = visibleText(link.text());

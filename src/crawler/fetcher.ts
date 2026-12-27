@@ -24,6 +24,7 @@ import { stripUserinfo } from './url-filter.js';
 import { decodeHtml, type PageEncoding } from '../net/decode.js';
 import { replayedResponseTime, replayScope } from '../net/replay.js';
 import { requestSignal } from '../net/request-signal.js';
+import { parseHtml } from '../pages/parse-html.js';
 
 /**
  * Result of fetching a page
@@ -312,7 +313,7 @@ async function fetchPageOnce(url: string, timeout: number, options: FetchPageOpt
     const responseTime = performance.now() - startTime;
     const { text: html, encoding } = decodeHtml(await readBodyCapped(response, MAX_PAGE_BYTES), response.headers.get('content-type'));
 
-    const $ = cheerio.load(html);
+    const $ = parseHtml(html);
 
     // Convert headers to plain object
     const headers: Record<string, string> = {};

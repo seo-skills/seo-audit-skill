@@ -25,12 +25,12 @@
  * stays until it is released; one read outside that window, as the site graph
  * reads every page's links once, is held only as long as its reader holds it.
  */
-import * as cheerio from 'cheerio';
 import type { CheerioAPI } from 'cheerio';
 import { gunzipSync } from 'node:zlib';
 import type { AuditContext } from '../types.js';
 import { gzipExact } from '../shared/gzip-exact.js';
 import { indexSelections } from '../pages/page-document.js';
+import { parseHtml } from '../pages/parse-html.js';
 
 /** One document kept compressed, with what was decoded from it while open */
 interface ParkedDocument {
@@ -84,7 +84,7 @@ function textOf(document: ParkedDocument): string {
 
 function domOf(document: ParkedDocument, state: ParkState): CheerioAPI {
   if (!document.dom) {
-    document.dom = indexSelections(cheerio.load(textOf(document)));
+    document.dom = indexSelections(parseHtml(textOf(document)));
     counters.parses++;
     if (!state.open) counters.outsideWindow++;
   }

@@ -114,6 +114,14 @@ describe('seomator-audit MCP server', () => {
       'list_audits',
       'list_rules',
     ]);
+    // zod 4 leaves this out of the listed schema unless told; agents read it
+    for (const tool of tools) expect(tool.inputSchema, tool.name).toMatchObject({ type: 'object', additionalProperties: false });
+  });
+
+  it('ignores a parameter it does not know', async () => {
+    const client = await connect();
+    const { isError } = await call(client, 'list_rules', { nope: 1 });
+    expect(isError).toBe(false);
   });
 
   it('refuses a private target unless allowed, naming the address and the remedy', async () => {

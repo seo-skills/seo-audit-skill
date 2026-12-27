@@ -7,9 +7,9 @@
  * line becomes as many lines as it has elements, so a changed word is found
  * where it stands, and each line knows its place in the original.
  */
-import * as cheerio from 'cheerio';
 import type { AnyNode, Element } from 'domhandler';
 import { normalForm, plainText, type GeneratedNames, type NoiseListener, type PieceType } from './noise.js';
+import { parseHtml } from '../pages/parse-html.js';
 
 export interface DiffLine {
   /** The source, exactly */
@@ -260,7 +260,7 @@ function enter({ name, attribs }: Element, from: Place, tables: { count: number 
 
 /** The text of a page's body as a reader meets it: a line for each block */
 export function textLines(html: string, options: TextOptions = {}): DiffLine[] {
-  const $ = cheerio.load(html);
+  const $ = parseHtml(html);
   const resolve = resolver(options.url, $('base[href]').first().attr('href'));
   const tables = { count: 0 };
   const lines: DiffLine[] = [];

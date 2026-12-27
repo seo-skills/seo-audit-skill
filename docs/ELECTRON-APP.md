@@ -22,7 +22,8 @@ https://downloads.seomator.com/desktop/SEOmator-mac.dmg (always the newest).
   npm install
   ```
 
-- Node.js 20.18.1 or later.
+- Node.js 22.22.2 or later, 24.15 or later, or 26. The CLI alone runs on 20.18.1;
+  Electron's build tools do not.
 - On macOS, `codesign` from the Xcode command line tools. The rebuild scripts
   use it to re-sign the native module.
 
@@ -227,18 +228,13 @@ step: `electron-rebuild` on its own, or one of the packaging scripts.
 ### `Library not loaded: @rpath/Electron Framework.framework`, or `Electron failed to install correctly`
 
 Electron was only partly unpacked: `node_modules/electron/path.txt` is missing.
-Checkouts from before the `yauzl` override in `package.json` do this on
-Node.js 26, where the unzip library Electron 40's install script uses stalls
-and the script still exits 0. Pull, then run `npm ci`, and rebuild the native
-module for what you run next. To repair only Electron:
+Electron 42 has no install script: it downloads itself the first time it is
+started, so a download that was cut short shows here and not in `npm ci`. To
+repair only Electron:
 
 ```bash
 rm -rf node_modules/electron/dist && node node_modules/electron/install.js
 ```
-
-Keep the override while Electron is on a version whose `install.js` requires
-`extract-zip`. Electron 40.10.4 and later replaced it, but their install script
-fails on Node.js 20.18.1, which this repository still supports.
 
 ### `was compiled against a different Node.js version using NODE_MODULE_VERSION`
 
@@ -470,7 +466,7 @@ differently, and `seomator compare` says so. See
 
 `better-sqlite3` is a compiled C++ addon. A compiled addon works only with the
 Node.js ABI it was built against, identified by `NODE_MODULE_VERSION`. Your
-Node.js and the Node.js inside Electron 40 have different ABIs, and the
+Node.js and the Node.js inside Electron 42 have different ABIs, and the
 checkout holds a single `better_sqlite3.node`:
 
 ```

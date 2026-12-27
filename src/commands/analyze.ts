@@ -1,5 +1,4 @@
 import chalk from 'chalk';
-import * as cheerio from 'cheerio';
 import { Auditor } from '../audit/auditor.js';
 import { loadConfig } from '../config/index.js';
 import * as fs from 'fs';
@@ -33,6 +32,7 @@ import { applyRuleOverrides } from '../rules/overrides.js';
 import { describeSkippedGates, evaluateGate } from '../scoring/gate.js';
 import { classifyError } from '../shared/classify-error.js';
 import type { SeomatorConfig } from '../config/schema.js';
+import { parseHtml } from '../pages/parse-html.js';
 
 export interface AnalyzeOptions {
   categories?: string[];
@@ -64,7 +64,7 @@ export interface AnalyzeOptions {
  * dereference without guarding.
  */
 function createContextFromStoredPage(page: StoredPage): AuditContext {
-  const $ = cheerio.load(page.html);
+  const $ = parseHtml(page.html);
 
   return createAuditContext(
     page.url,

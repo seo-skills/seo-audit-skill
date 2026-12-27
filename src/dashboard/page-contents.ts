@@ -9,6 +9,7 @@ import { missingHtml, readStoredPage, spellings, type PageDocument } from '../di
 import type { AuditsDatabase } from '../storage/audits-db/index.js';
 import type { HtmlRemovalReason } from '../storage/html-store.js';
 import { getPageByUrl } from '../storage/audits-db/pages.js';
+import { parseHtml } from '../pages/parse-html.js';
 
 export interface PageImage {
   /** Resolved as a browser does */
@@ -72,7 +73,7 @@ export function getPageContents(db: AuditsDatabase, auditId: string, url: string
     };
   }
   const page = spellings(url).map((form) => getPageByUrl(db.getDb(), audit.id, form)).find(Boolean);
-  const $ = cheerio.load(stored.html);
+  const $ = parseHtml(stored.html);
   // The list the checks and the crawl's image count are made from
   const images = extractImages($, documentBaseUrl($, page?.finalUrl ?? stored.url));
   const items = structuredItems($);

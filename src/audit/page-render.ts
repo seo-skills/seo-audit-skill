@@ -15,6 +15,7 @@ import { renderProblem } from '../render/time-limit.js';
 import { AuditError, rethrowIfAborted, throwIfAborted, waitUnlessAborted } from '../shared/errors.js';
 import type { AuditContext } from '../types.js';
 import type { ResolvedAuditorOptions } from './auditor-options.js';
+import { parseHtml } from '../pages/parse-html.js';
 
 /** Fetch the page of a single-page audit; throws when its answer is not a page to score */
 export async function fetchSinglePage(
@@ -86,8 +87,7 @@ export async function renderSinglePage(
         });
         if (mobileResult.html) {
           rendered.mobileHtml = mobileResult.html;
-          const cheerio = await import('cheerio');
-          rendered.mobile$ = cheerio.load(mobileResult.html);
+          rendered.mobile$ = parseHtml(mobileResult.html);
         }
         // The phone-layout probes run in this render only; the
         // mobile-friendly rules read them instead of guessing from source

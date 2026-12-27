@@ -95,7 +95,7 @@
     "playwright": "^1.49.1",
     "undici": "^7.30.2",
     "web-vitals": "^4.2.4",
-    "zod": "^3.25.76"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.12",
@@ -111,24 +111,30 @@
     "concurrently": "^10.0.5",
     "csv-parse": "^7.0.3",
     "domhandler": "^5.0.3",
-    "electron": "^40.4.0",
-    "electron-builder": "^26.7.0",
+    "electron": "^42.11.18",
+    "electron-builder": "^26.18.0",
     "electron-vite": "^5.0.0",
-    "jsdom": "^26.1.0",
+    "jsdom": "^28.1.0",
     "postcss": "^8.5.35",
     "react": "^19.2.4",
     "react-dom": "^19.2.4",
     "react-router-dom": "^7.13.0",
-    "shadcn": "^3.7.0",
     "tailwindcss": "^4.1.18",
     "tsup": "^8.3.5",
     "typescript": "^5.7.2",
-    "vitest": "^2.1.8",
+    "vite": "^6.4.6",
+    "vitest": "^4.1.12",
     "zustand": "^5.0.11"
   },
   "overrides": {
-    "extract-zip": {
-      "yauzl": "^3.4.0"
+    "minimatch@^9.0.3": "^11.0.28",
+    "minimatch@^10.2.5": "^11.0.28",
+    "app-builder-lib": {
+      "semver": "^7.8.6",
+      "tar": "^8.2.2"
+    },
+    "@electron/rebuild": {
+      "node-gyp": "^13.2.0"
     }
   }
 }

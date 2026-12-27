@@ -27,10 +27,9 @@ in their text.
 - **P2: A site with an expired certificate gets an error, not a score.** The
   audit stops with exit 2 and says so. A report whose first finding is the
   certificate would say more.
-- **P3: `NO_PROXY` ranges, and a proxy password in the desktop render.** An entry
-  such as `10.0.0.0/8` matches nothing, and the desktop app's browser window has
-  no answer for a proxy that asks for a password unless the render guard is on
-  (`SEOMATOR_RENDER_GUARD=1`), which sends it. `ALL_PROXY` is not read.
+- **P3: A proxy password in the desktop render.** The desktop app's browser
+  window has no answer for a proxy that asks for a password unless the render
+  guard is on (`SEOMATOR_RENDER_GUARD=1`), which sends it.
 - **P3: Node.js 20 compiles the SQLite module.** `better-sqlite3` has no
   prebuilt binary for it, so an install needs Python and a C++ compiler. Raising
   `engines` to 22 would end that and drop Node.js 20 users.

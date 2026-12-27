@@ -1,6 +1,6 @@
 /**
- * `HTTPS_PROXY`, `HTTP_PROXY` and `NO_PROXY`: which requests leave through a
- * proxy, and how.
+ * `HTTPS_PROXY`, `HTTP_PROXY`, `ALL_PROXY` and `NO_PROXY`: which requests
+ * leave through a proxy, and how.
  *
  * With none of them set nothing here runs, and every request goes out as it
  * always did. With one set, an `https:` URL is asked through a CONNECT tunnel
@@ -23,25 +23,35 @@ import { connect as connectTcp, isIP, type Socket } from 'node:net';
 import { connect as connectTls } from 'node:tls';
 import { Agent, ProxyAgent, buildConnector, type Dispatcher } from 'undici';
 import { AuditError } from '../shared/errors.js';
+import { cidrRange } from './address.js';
 import { pinKey, type NetPolicy } from './policy.js';
 
 /** The proxies the environment names, and what goes around them */
 export interface ProxySettings {
-  /** For `http:` URLs */
+  /** For `http:` URLs: `HTTP_PROXY`, else `ALL_PROXY` */
   http: URL | null;
-  /** For `https:` URLs; `HTTP_PROXY` when only that is set, as npm and the update check do */
+  /**
+   * For `https:` URLs: `HTTPS_PROXY`, else `ALL_PROXY` as curl has it, else
+   * `HTTP_PROXY` when only that is set, as npm and the update check do
+   */
   https: URL | null;
   bypass: BypassEntry[];
 }
 
 interface BypassEntry {
-  /** Lower case, without a leading `.` or `*.`; matches the host and everything under it */
+  /** Lower case, without a leading `.` or `*.`; matches the host and everything under it. A range as it was written */
   host: string;
   /** Only this port, when given */
   port?: string;
+  /**
+   * For a range, `10.0.0.0/8` or `fd00::/8`: whether an address is in it. It
+   * covers hosts written as addresses, as in curl; a name is not looked up
+   * to see where it leads.
+   */
+  includes?: (ip: string) => boolean;
 }
 
-const NAMES = ['http_proxy', 'HTTP_PROXY', 'https_proxy', 'HTTPS_PROXY'] as const;
+const NAMES = ['http_proxy', 'HTTP_PROXY', 'https_proxy', 'HTTPS_PROXY', 'all_proxy', 'ALL_PROXY'] as const;
 const SCHEMES = ['http:', 'https:', 'socks5:', 'socks:'];
 
 function parseProxy(...values: Array<string | undefined>): URL | null {
@@ -54,13 +64,15 @@ function parseProxy(...values: Array<string | undefined>): URL | null {
   } catch {
     // Named below, without its value: it may hold a password
   }
-  throw new AuditError('config', 'HTTPS_PROXY or HTTP_PROXY is not a proxy address: write it as http://host:port', { hint: 'Correct the variable, or unset it to connect directly.' });
+  throw new AuditError('config', 'HTTPS_PROXY, HTTP_PROXY or ALL_PROXY is not a proxy address: write it as http://host:port', { hint: 'Correct the variable, or unset it to connect directly.' });
 }
 
 function parseBypass(value: string): BypassEntry[] | 'all' {
   const entries = value.split(/[,\s]+/).filter(Boolean);
   if (entries.includes('*')) return 'all';
   return entries.map((entry) => {
+    const includes = cidrRange(entry);
+    if (includes) return { host: entry.toLowerCase(), includes };
     const [, host, port] = /^(\[[^\]]*\]|[^:]*|.*:.*:.*?)(?::(\d+))?$/.exec(entry) ?? [entry, entry];
     return { host: pinKey(host!.replace(/^\*?\./, '')), ...(port && { port }) };
   });
@@ -79,8 +91,10 @@ export function proxySettings(env: NodeJS.ProcessEnv = process.env): ProxySettin
   const noProxy = env['no_proxy'] ?? env['NO_PROXY'] ?? '';
   const key = JSON.stringify([...NAMES.map((name) => env[name]), noProxy]);
   if (parsed?.key === key) return parsed.settings;
-  const httpProxy = parseProxy(env['http_proxy'], env['HTTP_PROXY']);
-  const httpsProxy = parseProxy(env['https_proxy'], env['HTTPS_PROXY']) ?? httpProxy;
+  const allProxy = parseProxy(env['all_proxy'], env['ALL_PROXY']);
+  const ownHttpProxy = parseProxy(env['http_proxy'], env['HTTP_PROXY']);
+  const httpProxy = ownHttpProxy ?? allProxy;
+  const httpsProxy = parseProxy(env['https_proxy'], env['HTTPS_PROXY']) ?? allProxy ?? ownHttpProxy;
   const bypass = parseBypass(noProxy);
   const settings = bypass === 'all' || (!httpProxy && !httpsProxy) ? null : { http: httpProxy, https: httpsProxy, bypass };
   parsed = { key, settings };
@@ -105,8 +119,8 @@ export function proxyFor(url: URL, settings: ProxySettings | null, policy?: NetP
   if (!proxy) return null;
   const host = pinKey(url.hostname);
   if (isThisMachine(host, policy)) return null;
-  const direct = settings.bypass.some(
-    (entry) => (entry.port === undefined || entry.port === portOf(url)) && (host === entry.host || host.endsWith(`.${entry.host}`))
+  const direct = settings.bypass.some((entry) =>
+    entry.includes ? entry.includes(host) : (entry.port === undefined || entry.port === portOf(url)) && (host === entry.host || host.endsWith(`.${entry.host}`))
   );
   return direct ? null : proxy;
 }
@@ -354,7 +368,8 @@ export function browserBypass(settings: ProxySettings, policy?: NetPolicy): stri
     '[::1]',
     ...[...(policy?.pinnedHosts?.keys() ?? [])].filter((name) => isThisMachine(name, policy)).map(host),
     ...settings.bypass.flatMap((entry) =>
-      isIP(entry.host) ? [`${host(entry.host)}${port(entry)}`] : [`${entry.host}${port(entry)}`, `*.${entry.host}${port(entry)}`]
+      // Chromium reads a range as it is written
+      entry.includes || isIP(entry.host) ? [`${host(entry.host)}${port(entry)}`] : [`${entry.host}${port(entry)}`, `*.${entry.host}${port(entry)}`]
     ),
     // Only `HTTPS_PROXY` is set: http pages and files are asked directly
     ...(settings.http ? [] : ['http://*']),

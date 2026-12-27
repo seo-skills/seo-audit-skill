@@ -106,8 +106,10 @@ steps during development; only the last step ships.
   now follow them, in the CLI, the dashboard, the MCP server and the desktop app.
   This machine is always asked directly. The proxy resolves names, so the
   private-address check refuses only addresses written as numbers there. A proxy
-  that is down or refuses is named in the error. Without the variables nothing
-  changes. [What follows the proxy and what does not](docs/configuration.md#proxy).
+  that is down or refuses is named in the error. `ALL_PROXY` stands in for
+  whichever of the two is not set, as in curl, and `NO_PROXY` takes ranges such
+  as `10.0.0.0/8` and `fd00::/8` for hosts written as addresses. Without the
+  variables nothing changes. [What follows the proxy and what does not](docs/configuration.md#proxy).
 - **`[ci] unmeasured = "ignore"`** lets a `fail_ci` rule that took no reading
   pass, named on stderr and in `gate.skipped`. The default, `"fail"`, exits 1 as
   before. The `Exit 1:` line now says how to choose, and names `--render` for

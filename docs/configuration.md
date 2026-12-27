@@ -906,15 +906,16 @@ seomator audit https://example.com
 
 | Variable | Effect |
 |---|---|
-| `HTTPS_PROXY` | Proxy for `https://` URLs, through a CONNECT tunnel. `HTTP_PROXY` is used when only that is set. |
-| `HTTP_PROXY` | Proxy for `http://` URLs. |
-| `NO_PROXY` | Hosts asked directly, separated by commas or spaces. `example.com` and `.example.com` both cover the host and everything under it; `example.com:8443` covers that port only; `*` turns the proxy off. An IP address matches exactly; ranges such as `10.0.0.0/8` are not read. |
+| `HTTPS_PROXY` | Proxy for `https://` URLs, through a CONNECT tunnel. Without it `ALL_PROXY` is used, and `HTTP_PROXY` when only that is set. |
+| `HTTP_PROXY` | Proxy for `http://` URLs. Without it `ALL_PROXY` is used. |
+| `ALL_PROXY` | Proxy for whatever has none of its own above, as in curl. |
+| `NO_PROXY` | Hosts asked directly, separated by commas or spaces. `example.com` and `.example.com` both cover the host and everything under it; `example.com:8443` covers that port only; `*` turns the proxy off. An IP address matches exactly, and a range such as `10.0.0.0/8` or `fd00::/8` covers the addresses in it. A range is compared with a host written as an address: a name is not looked up to see whether it leads into one. |
 
 The lower-case names work too and win. A proxy is written `http://host:port`,
 `https://host:port` or `host:port`, with `user:password@` before the host when
 it asks for one (percent-encode special characters). `socks5://host:port` works
 too. A value that is no address stops the
-run with exit 2 and code `config`. `ALL_PROXY` is not read.
+run with exit 2 and code `config`.
 
 What goes through it, in `audit`, `crawl`, `analyze`, `mcp`, `serve` and the
 desktop app: pages, robots.txt, sitemaps, llms.txt, link and image checks, the

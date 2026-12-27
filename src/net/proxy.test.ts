@@ -21,7 +21,7 @@ import { UrlService } from './url-service.js';
 
 vi.unmock('./tls.js');
 
-const VARIABLES = ['HTTP_PROXY', 'http_proxy', 'HTTPS_PROXY', 'https_proxy', 'NO_PROXY', 'no_proxy'];
+const VARIABLES = ['HTTP_PROXY', 'http_proxy', 'HTTPS_PROXY', 'https_proxy', 'ALL_PROXY', 'all_proxy', 'NO_PROXY', 'no_proxy'];
 const cleanups: Array<() => unknown> = [];
 beforeEach(() => {
   // Whatever the machine running the tests has set
@@ -357,6 +357,19 @@ describe('the proxy variables', () => {
     expect(at('https://a.com/', { HTTPS_PROXY: 'p:1', NO_PROXY: '*' })).toBeNull();
   });
 
+  it('take ALL_PROXY for what has no proxy of its own', () => {
+    expect(at('https://a.com/', { ALL_PROXY: 'socks5://s:1080' })).toBe('s:1080');
+    expect(at('http://a.com/', { ALL_PROXY: 'socks5://s:1080' })).toBe('s:1080');
+    expect(at('http://a.com/', { all_proxy: 'q:2', ALL_PROXY: 's:1080' })).toBe('q:2');
+    expect(at('https://a.com/', { ALL_PROXY: 's:1080', HTTPS_PROXY: 'p:1' })).toBe('p:1');
+    expect(at('http://a.com/', { ALL_PROXY: 's:1080', HTTPS_PROXY: 'p:1' })).toBe('s:1080');
+    expect(at('http://a.com/', { ALL_PROXY: 's:1080', HTTP_PROXY: 'q:2' })).toBe('q:2');
+    // As curl: ALL_PROXY before another scheme's proxy
+    expect(at('https://a.com/', { ALL_PROXY: 's:1080', HTTP_PROXY: 'q:2' })).toBe('s:1080');
+    expect(at('https://a.com/', { ALL_PROXY: 's:1080', NO_PROXY: 'a.com' })).toBeNull();
+    expect(() => proxySettings({ ALL_PROXY: 'ftp://me:s3cret@p' })).toThrow(expect.objectContaining({ code: 'config', message: expect.not.stringContaining('s3cret') }));
+  });
+
   it.each([
     ['a.com', 'https://a.com/', true],
     ['a.com', 'https://www.a.com/', true],
@@ -370,6 +383,28 @@ describe('the proxy variables', () => {
     ['10.1.2.3', 'https://10.1.2.3/', true],
     ['[fd00::1]:443', 'https://[fd00::1]/', true],
     ['fd00::1', 'https://[fd00::1]/', true],
+    ['10.0.0.0/8', 'https://10.200.3.4/', true],
+    ['10.0.0.0/8', 'https://11.0.0.1/', false],
+    ['192.168.1.0/24', 'http://192.168.1.77:8080/', true],
+    ['192.168.1.0/24', 'https://192.168.2.1/', false],
+    ['172.16.0.0/12', 'https://172.31.255.255/', true],
+    ['172.16.0.0/12', 'https://172.32.0.0/', false],
+    ['10.1.2.3/32', 'https://10.1.2.3/', true],
+    ['10.1.2.3/32', 'https://10.1.2.4/', false],
+    ['0.0.0.0/0', 'https://8.8.8.8/', true],
+    ['fd00::/8', 'https://[fd12:3456::1]/', true],
+    ['fd00::/8', 'https://[fe80::1]/', false],
+    ['2001:db8::/33', 'https://[2001:db8:7fff::1]/', true],
+    ['2001:db8::/33', 'https://[2001:db8:8000::1]/', false],
+    ['10.0.0.0/8', 'https://[::ffff:10.1.2.3]/', true],
+    ['10.0.0.0/8', 'https://[fd00::1]/', false],
+    ['fd00::/8', 'https://10.0.0.1/', false],
+    // A range covers addresses as they are written: a name is not looked up
+    ['10.0.0.0/8', 'https://a.com/', false],
+    ['b.com, 10.0.0.0/8', 'https://10.9.9.9/', true],
+    // Not a range: read as a host, which matches nothing here
+    ['10.0.0.0/33', 'https://10.0.0.1/', false],
+    ['10.0.0.0/', 'https://10.0.0.1/', false],
   ])('NO_PROXY=%s and %s: direct %s', (noProxy, url, direct) => {
     if (!URL.canParse(url)) return;
     expect(at(url, { HTTPS_PROXY: 'p:1', NO_PROXY: noProxy })).toBe(direct ? null : 'p:1');
@@ -387,6 +422,11 @@ describe('the proxy variables', () => {
     expect(browserProxy('http://x.com/', both)).toMatchObject({ server: 'http://q:2' });
     expect(browserProxy('http://x.com/', both)!.bypass.split(',')).toEqual(expect.arrayContaining(['localhost', 'a.com:80', '*.a.com:80', '10.0.0.1']));
     expect(browserProxy('http://x.com/', proxySettings({ HTTPS_PROXY: 'p:1' }))!.bypass).toContain('http://*');
+    expect(browserProxy('https://x.com/', proxySettings({ ALL_PROXY: 'socks5://s:1080', NO_PROXY: '10.0.0.0/8, fd00::/8' }))).toMatchObject({
+      server: 'socks5://s:1080',
+      // Chromium's own notation for a range: no brackets
+      bypass: expect.stringMatching(/(^|,)10\.0\.0\.0\/8,fd00::\/8(,|$)/),
+    });
     expect(browserProxy('https://x.com/', null)).toBeUndefined();
   });
 });

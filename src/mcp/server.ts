@@ -424,7 +424,7 @@ export function createMcpServer(options: McpServerOptions): McpServer {
           const proxy = proxyFor(parsed, proxySettings());
           if (proxy) {
             warnings.push(
-              `Requests go through the proxy ${proxyLabel(proxy)} (HTTPS_PROXY / HTTP_PROXY), which resolves host names itself. ` +
+              `Requests go through the proxy ${proxyLabel(proxy)} (HTTPS_PROXY / HTTP_PROXY / ALL_PROXY), which resolves host names itself. ` +
                 'Private addresses written in a URL are still refused; which hosts a name may reach is the proxy\'s to decide.'
             );
           }

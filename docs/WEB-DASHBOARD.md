@@ -166,7 +166,7 @@ list stays as it was behind it. The sections, on the panel's left:
   the page you were on before.
 
 Fails and warnings in the list include advisory results; the panel shows those
-beside its own counts (`4 +3 advisory`). Audits stored before 9.0.0 have no link
+beside its own counts (`4 +3 advisory`): in the menu, in **Overview** and in **Changes**. Audits stored before 9.0.0 have no link
 lists: the panel then gives only how many pages link to it.
 
 **Read its HTML.** **Source** shows the page an audit kept, under three

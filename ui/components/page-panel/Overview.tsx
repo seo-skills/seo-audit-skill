@@ -11,12 +11,12 @@ import { FactValue, count, metricValue } from '../compare/words.js';
 import { ISSUE_CHANGES, type PageComparison } from '../../../src/storage/audits-db/crawl-diff-model.js';
 import type { PageDetailDto, PageHistoryRow } from '../../../electron/shared/ipc-types.js';
 import type { AuditPair } from './Changes.js';
-import { changeCount, onlyOnce } from './Changes.js';
+import { changeCount, onlyOnce, tally } from './Changes.js';
 import { linksFrom, listedLinks, type LinkTotals } from './Links.js';
 import { groupIssues } from './Issues.js';
 import type { Panel } from './usePanel.js';
 import { PageDuplicates } from '../site-views/PageDuplicates.js';
-import { Block, Muted, SectionLink, Sentence, TableBox, named } from './parts.js';
+import { Block, Muted, PlusAdvisory, SectionLink, Sentence, TableBox, named } from './parts.js';
 
 /** Fixes and changes named here; the sections have them all */
 const FEW = 5;
@@ -110,7 +110,7 @@ function Cell({ label, value, color, delta, advisory = 0, note, waiting = false 
               <span className="sr-only">{delta < 0 ? ' fewer' : ' more'} than in the audit compared with</span>
             </small>
           ))}
-        {advisory > 0 && <small className="ml-1.5 whitespace-nowrap font-sans text-xs text-[var(--color-text-muted)]">+{count(advisory)} advisory</small>}
+        <PlusAdvisory n={advisory} />
       </dd>
     </div>
   );
@@ -139,8 +139,8 @@ function Changed({ panel, comparison, pair, history, source }: { panel: Panel; c
   const total = changeCount(data);
   const bothStored = source && Boolean(history.find(({ auditId }) => auditId === pair.other)?.html);
   const issues = ISSUE_CHANGES.filter(({ change }) => change !== 'stayed')
-    .map(({ change, label }) => [label, data.issues.filter((issue) => issue.change === change).length] as const)
-    .filter(([, n]) => n > 0);
+    .map(({ change, label }) => [label, data.issues.filter((issue) => issue.change === change)] as const)
+    .filter(([, list]) => list.length > 0);
   const moved = data.metrics.filter((metric) => metric.state === 'changed').length;
   return (
     <Block title={since} aside={total > 0 && <SectionLink panel={panel} change={{ section: 'changes' }}>{total === 1 ? 'The change' : `All ${count(total)} changes`}</SectionLink>}>
@@ -168,7 +168,7 @@ function Changed({ panel, comparison, pair, history, source }: { panel: Panel; c
                 <tr>
                   <td>Issues</td>
                   <td colSpan={2}>
-                    <SectionLink panel={panel} change={{ section: 'changes' }}>{issues.map(([label, n]) => `${label} ${count(n)}`).join(', ')}</SectionLink>
+                    <SectionLink panel={panel} change={{ section: 'changes' }}>{issues.map(([label, list]) => `${label} ${tally(list)}`).join(', ')}</SectionLink>
                   </td>
                 </tr>
               )}

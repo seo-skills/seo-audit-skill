@@ -16,7 +16,7 @@ import type { PageRead } from '../../lib/usePageRead.js';
 import { ISSUE_CHANGES, type IssueChange, type PageComparison, type PageIssueRow } from '../../../src/storage/audits-db/crawl-diff-model.js';
 import type { PageHistoryRow } from '../../../electron/shared/ipc-types.js';
 import type { Panel } from './usePanel.js';
-import { Block, LINK, SectionLink, Sentence, TableBox, pending } from './parts.js';
+import { Block, LINK, SectionLink, Sentence, TableBox, Tally, pending } from './parts.js';
 
 /** The two audits a page is compared in, the older one first */
 export interface AuditPair {
@@ -34,6 +34,20 @@ export const changeCount = (page: PageComparison): number =>
   (page.contentEdited ? 1 : 0) +
   page.metrics.filter((metric) => metric.state === 'changed').length +
   page.issues.filter((issue) => issue.change !== 'stayed').length;
+
+const advisoryIn = (issues: readonly PageIssueRow[]): number => issues.filter((issue) => issue.advisory).length;
+
+/** `26 +7 advisory`: scored checks first, as everywhere in the panel, so that the numbers add up */
+export function tally(issues: readonly PageIssueRow[]): string {
+  const advisory = advisoryIn(issues);
+  return `${count(issues.length - advisory)}${advisory > 0 ? ` +${count(advisory)} advisory` : ''}`;
+}
+
+/** What each audit found on the page, in the numbers its Issues section has; the groups below are these rows */
+export function issueSums({ issues }: PageComparison): string {
+  const found = (side: 'before' | 'after') => tally(issues.filter((issue) => issue[side] === 'fail' || issue[side] === 'warn'));
+  return `Issues found: ${found('before')} in the earlier audit, ${found('after')} in the later one.${advisoryIn(issues) > 0 ? ' Advisory results are reported, and never part of the score.' : ''}`;
+}
 
 /**
  * What to say of a page only one of the two audits has: nothing changed on it,
@@ -114,7 +128,7 @@ function OnlyOnce({ page, once, panel }: { page: PageComparison; once: NonNullab
           </Sentence>
         </Block>
       )}
-      <Block title={once.here ? 'What this audit found on it' : 'What the other audit found on it'}>
+      <Block title={once.here ? 'What this audit found on it' : 'What the other audit found on it'} note={advisoryIn(page.issues) > 0 && `${tally(page.issues)}.`}>
         {page.issues.length === 0 ? (
           <Sentence>No issue.</Sentence>
         ) : (
@@ -189,7 +203,7 @@ export function PageComparisonView({ page }: { page: PageComparison }) {
         )}
       </Block>
 
-      <Block title="Issues">
+      <Block title="Issues" note={page.issues.length > 0 && issueSums(page)}>
         {page.issues.length === 0 ? (
           <p className="text-[13px] text-[var(--color-text-muted)]">No issue on this page in either audit.</p>
         ) : (
@@ -246,6 +260,8 @@ const WORSE: readonly IssueChange[] = ['appeared', 'new-page', 'broken-page', 'w
 function IssueGroup({ change, label, issues }: { change: IssueChange; label: string; issues: PageIssueRow[] }) {
   if (issues.length === 0) return null;
   const color = change === 'resolved' ? 'var(--color-pass)' : WORSE.includes(change) ? 'var(--color-fail)' : 'var(--color-text)';
+  const advisory = advisoryIn(issues);
+  const number = <Tally scored={issues.length - advisory} advisory={advisory} />;
   const list = (
     <div className="mt-2">
       <IssueList
@@ -264,7 +280,7 @@ function IssueGroup({ change, label, issues }: { change: IssueChange; label: str
     return (
       <details>
         <summary className="cursor-pointer text-sm font-semibold">
-          {label} <span className="figure">{issues.length}</span>
+          {label} {number}
         </summary>
         {list}
       </details>
@@ -273,7 +289,7 @@ function IssueGroup({ change, label, issues }: { change: IssueChange; label: str
   return (
     <div>
       <h4 className="text-sm font-semibold" style={{ color }}>
-        {label} <span className="figure">{issues.length}</span>
+        {label} {number}
       </h4>
       {list}
     </div>
@@ -283,7 +299,7 @@ function IssueGroup({ change, label, issues }: { change: IssueChange; label: str
 function IssueList({ issues, aside }: { issues: readonly PageIssueRow[]; /** What the check said, at the right of its name */ aside: (issue: PageIssueRow) => ReactNode }) {
   return (
     <ul className="tbl text-[13px]">
-      {issues.map((issue) => (
+      {[...issues].sort((a, b) => Number(a.advisory) - Number(b.advisory)).map((issue) => (
         <li key={issue.ruleId} className="px-3 py-2 border-b border-[var(--color-border)] last:border-b-0">
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
             <span className="font-medium">{issue.ruleName}</span>

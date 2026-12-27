@@ -25,7 +25,7 @@ import { Links, listedLinks, type LinkTotals } from './Links.js';
 import { Measurements } from './Measurements.js';
 import { Overview } from './Overview.js';
 import { SourceSlot } from './SourceSlot.js';
-import { Block, LINK, Sentence, named, pending } from './parts.js';
+import { Block, LINK, Sentence, Tally, named, pending } from './parts.js';
 import { PanelContext, PanelListContext, neighboursIn, usePanel, type Neighbours, type Panel, type PanelList } from './usePanel.js';
 
 const EXPANDED = 'seomator-page-panel-expanded';
@@ -281,6 +281,7 @@ export function sectionCounts(
 
 function Rail({ panel, section, detail, links, contents, comparison, pair }: { panel: Panel; section: SectionId; detail: PageDetailDto | null | undefined; links: PageRead<PageLinks>; contents: PageRead<PageContentsDto>; comparison: PageRead<PageComparison>; pair: AuditPair | null }) {
   const counts = sectionCounts(detail, links.data, contents.data, pair ? comparison.data : null);
+  const advisory = groupIssues(detail?.issues ?? []).advisory.length;
   const rail = useRef<HTMLElement>(null);
   useEffect(() => {
     // On a narrow screen the list runs sideways, and the current one can be out of it
@@ -296,7 +297,7 @@ function Rail({ panel, section, detail, links, contents, comparison, pair }: { p
       {shown.map(({ id, label, ...rest }) => (
         <Link key={id} {...(panel.at({ section: id }) as LinkProps)} aria-current={id === section ? 'true' : undefined} className={`panel-tab ${'group' in rest ? 'panel-group' : ''}`}>
           <span>{label}</span>
-          {counts[id] !== undefined && <span className="figure">{count(counts[id])}</span>}
+          {counts[id] !== undefined && <Tally scored={counts[id]} advisory={id === 'issues' ? advisory : 0} />}
         </Link>
       ))}
     </nav>

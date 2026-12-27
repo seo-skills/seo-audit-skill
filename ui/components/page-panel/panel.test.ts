@@ -8,6 +8,7 @@ import { saveLinkedAudit, tempDatabase } from '../../../src/storage/audits-db/te
 import { SECTIONS, checkOfList, movedPageAddress, readPanel, withPage, withoutPanel } from '../../lib/panel-address.js';
 import { pageDiffHref, pageHref, pageHtmlHref } from '../../lib/page-links.js';
 import { htmlGone } from '../../lib/page-html.js';
+import { issueSums, tally } from './Changes.js';
 import { groupIssues } from './Issues.js';
 import { linkQueryOf, linkSentence } from './Links.js';
 import { PanelHeader, auditPair, sourceAgainst } from './PagePanel.js';
@@ -217,4 +218,23 @@ it('issues: fails first, the heaviest on top, advisory apart', () => {
   const issue = (ruleId: string, status: string, weight: number, advisory = false) => ({ ruleId, status, weight, advisory }) as unknown as Parameters<typeof groupIssues>[0][number];
   const { fails, warns, advisory } = groupIssues([issue('w', 'warn', 9), issue('f1', 'fail', 1), issue('adv', 'fail', 50, true), issue('f2', 'fail', 8)]);
   expect([fails, warns, advisory].map((group) => group.map(({ ruleId }) => ruleId))).toEqual([['f2', 'f1'], ['w'], ['adv']]);
+});
+
+describe('the issues of Changes', () => {
+  type Rows = Parameters<typeof tally>[0];
+  const rows = (...list: Array<[change: string, before: string | null, after: string | null, advisory?: boolean]>) =>
+    list.map(([change, before, after, advisory = false], i) => ({ ruleId: `r${i}`, change, before, after, advisory })) as unknown as Rows;
+  const list = rows(['appeared', null, 'warn'], ['appeared', null, 'warn', true], ['resolved', 'fail', null], ['stayed', 'warn', 'warn'], ['stayed', 'fail', 'fail', true], ['not-measured-now', 'warn', 'not-measured']);
+
+  it('are counted as everywhere in the panel: the scored ones, and advisory beside them', () => {
+    expect(tally(list)).toBe('4 +2 advisory');
+    expect(tally(list.slice(2, 4))).toBe('2');
+    expect(tally(rows(['stayed', 'warn', 'warn', true]))).toBe('0 +1 advisory');
+  });
+
+  it('come to what the Issues section of each audit has', () => {
+    const page = { issues: list } as Parameters<typeof issueSums>[0];
+    expect(issueSums(page)).toBe('Issues found: 3 +1 advisory in the earlier audit, 2 +2 advisory in the later one. Advisory results are reported, and never part of the score.');
+    expect(issueSums({ issues: list.filter((issue) => !issue.advisory) } as typeof page)).toBe('Issues found: 3 in the earlier audit, 2 in the later one.');
+  });
 });

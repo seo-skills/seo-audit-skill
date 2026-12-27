@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { Link, type LinkProps } from 'react-router-dom';
 import { UrlText } from '../UrlText.js';
 import { LivePage } from '../LivePage.js';
+import { count } from '../compare/words.js';
 import { pageValue } from '../../lib/page-list.js';
 import { pageField } from '../../../src/storage/audits-db/page-explorer-model.js';
 import type { PageRead } from '../../lib/usePageRead.js';
@@ -15,6 +16,18 @@ export const Muted = ({ children }: { children: ReactNode }) => <span className=
 
 /** A value as the page list writes it */
 export const named = (field: string, value: string | null): string => pageValue(value, pageField(field)!) ?? 'not known';
+
+/** `+8 advisory`, beside a count of scored checks: advisory ones are reported and never scored */
+export const PlusAdvisory = ({ n }: { n: number }) => (n > 0 ? <small className="ml-1.5 whitespace-nowrap font-sans text-xs font-normal text-[var(--color-text-muted)]">+{count(n)} advisory</small> : null);
+
+/** `28 +8 advisory` */
+export const Tally = ({ scored, advisory }: { scored: number; advisory: number }) => (
+  <span className="figure">
+    {count(scored)}
+    {advisory > 0 && ' '}
+    <PlusAdvisory n={advisory} />
+  </span>
+);
 
 /** One part of a section: a heading, what to know about it, its content */
 export function Block({ title, note, aside, children }: { title: ReactNode; note?: ReactNode; aside?: ReactNode; children: ReactNode }) {

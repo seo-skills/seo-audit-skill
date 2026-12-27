@@ -247,7 +247,7 @@ describe('the header', () => {
 
   it('counts in its menu what each section has', async () => {
     await show(HUB, 'overview', () => tabs()['Changes'] !== null && counted());
-    expect(tabs()).toEqual({ Overview: null, Issues: '7', Changes: '19', 'Links in': '7', 'Links out': '8', Images: '208', 'Structured data': '3', Measurements: '16', Source: null, History: '4' });
+    expect(tabs()).toEqual({ Overview: null, Issues: '7 +2 advisory', Changes: '19', 'Links in': '7', 'Links out': '8', Images: '208', 'Structured data': '3', Measurements: '16', Source: null, History: '4' });
   });
 
   it('opens every section from its menu, and keeps it in the address', async () => {
@@ -295,7 +295,7 @@ describe('Overview', () => {
       ['Canonical', 'none', 'https://panel.test/canon'],
       ['Title', 'Old hub', 'Hub'],
       ['Words of main content', '400', '250'],
-      ['Issues', 'Appeared 1, Resolved 1, Not measured this time 3, Not measured before 5, Now fails 1, Now warns 1'],
+      ['Issues', 'Appeared 1, Resolved 1, Not measured this time 2 +1 advisory, Not measured before 4 +1 advisory, Now fails 1, Now warns 1'],
       ['Numbers', '2 moved'],
       ['Page text', 'Edited. See it side by side'],
     ]);
@@ -430,14 +430,17 @@ describe('Changes', () => {
     expect(groups()).toEqual({
       'Appeared 1': ['perf-response-timeperf-response-timePasses→WarningIt took 950 ms'],
       'Resolved 1': ['core-h1-presentcore-h1-presentFails→PassesHad no H1'],
-      'Not measured this time 3': ['core-canonical-presentcore-canonical-presentWarning→Not runHad no canonical', 'perf-unused-jsperf-unused-jsWarning→Not measuredThe browser did not run', 'geo-semantic-htmlgeo-semantic-html · advisoryWarning→Not runNo main'],
-      'Not measured before 5': ['perf-unused-cssperf-unused-cssNot measured→WarningMuch unused', 'links-depthlinks-depthNot run→FailsDeep', 'content-word-countcontent-word-countNot run→Warning250 words', 'legal-privacy-policylegal-privacy-policyNot run→FailsNo policy', 'geo-content-structuregeo-content-structure · advisoryNot run→FailsNo answer'],
+      'Not measured this time 2 +1 advisory': ['core-canonical-presentcore-canonical-presentWarning→Not runHad no canonical', 'perf-unused-jsperf-unused-jsWarning→Not measuredThe browser did not run', 'geo-semantic-htmlgeo-semantic-html · advisoryWarning→Not runNo main'],
+      'Not measured before 4 +1 advisory': ['perf-unused-cssperf-unused-cssNot measured→WarningMuch unused', 'links-depthlinks-depthNot run→FailsDeep', 'content-word-countcontent-word-countNot run→Warning250 words', 'legal-privacy-policylegal-privacy-policyNot run→FailsNo policy', 'geo-content-structuregeo-content-structure · advisoryNot run→FailsNo answer'],
       'Now fails 1': ['core-title-lengthcore-title-lengthWarning→FailsOne word'],
       'Now warns 1': ['perf-dom-sizeperf-dom-sizeFails→Warning900 nodes'],
-      'Still there 1': ['geo-llms-txtgeo-llms-txt · advisoryWarning→WarningNo llms.txt'],
+      'Still there 0 +1 advisory': ['geo-llms-txtgeo-llms-txt · advisoryWarning→WarningNo llms.txt'],
     });
+    // The later audit's numbers are the ones the menu, the Issues section and Overview have
+    expect(clean(block('Issues')!.querySelector('p'))).toBe('Issues found: 5 +2 advisory in the earlier audit, 7 +2 advisory in the later one. Advisory results are reported, and never part of the score.');
+    expect(tabs().Issues).toBe('7 +2 advisory');
     // Red is what got worse, green what is fixed, and nothing else is either
-    expect(Object.fromEntries([...block('Issues')!.querySelectorAll<HTMLElement>('h4')].map((one) => [clean(one)!.replace(/ \d+$/, ''), one.style.color.replace('var(--color-', '').replace(')', '')]))).toEqual({ Appeared: 'fail', Resolved: 'pass', 'Not measured this time': 'text', 'Not measured before': 'text', 'Now fails': 'fail', 'Now warns': 'text' });
+    expect(Object.fromEntries([...block('Issues')!.querySelectorAll<HTMLElement>('h4')].map((one) => [clean(one)!.replace(/ \d.*$/, ''), one.style.color.replace('var(--color-', '').replace(')', '')]))).toEqual({ Appeared: 'fail', Resolved: 'pass', 'Not measured this time': 'text', 'Not measured before': 'text', 'Now fails': 'fail', 'Now warns': 'text' });
     // What changed first, then what moved by itself, then what one of them did not measure
     expect(table('Numbers, before and after')).toEqual([
       ['Number', 'Before', 'After', 'Note'],

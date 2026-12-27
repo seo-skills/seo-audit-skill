@@ -16,7 +16,7 @@ import { compareChangedPages, compareChanges, comparePage, compareStored } from 
 import type { HydratedAudit } from '../storage/types.js';
 import type { RuleChange } from '../storage/index.js';
 import { printHistory } from './site-views.js';
-import { printIssues, printPage, printPages, printSite } from './compare-pages.js';
+import { printIssues, printPage, printPages, printSite, printSiteFindings } from './compare-pages.js';
 
 export interface CompareOptions {
   /** Compare against this audit id instead of the previous run */
@@ -502,6 +502,7 @@ export async function runCompare(
         console.log();
       }
 
+      printSiteFindings(changes);
       printIssues(changes);
       printSite(changes);
       printPages(changes, listed, filters);

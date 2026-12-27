@@ -765,12 +765,13 @@ The package root (`@seomator/seo-audit`) exports these storage functions and typ
 
 ### Comparing two audits
 
-`AuditsDatabase.crawlDiff(current, previous)` compares two audits in SQL, into temporary tables on the connection, so neither audit is loaded into memory. It is built once per pair and the last three pairs are kept. `counts()`, `issues()`, `pages(query)` and `page(url)` read it. Nothing is written to `audits.db` and the schema did not change for it.
+`AuditsDatabase.crawlDiff(current, previous)` compares two audits in SQL, into temporary tables on the connection, so neither audit is loaded into memory. It is built once per pair and the last three pairs are kept. `counts()`, `issues()`, `siteFindings()`, `pages(query)` and `page(url)` read it. Nothing is written to `audits.db` and the schema did not change for it.
 
 - **Pages are matched by URL.** A page that now answers with an error, or redirects elsewhere, is `gone`. One that was not requested or gave no answer is `not-seen`.
 - **Values are compared only when both crawls read them.** Titles and the rest need a 2xx page of its own on both sides. A number missing on one side is `not-measured`, never a change.
 - **Numbers need to move far enough.** `COUNTED_METRICS` in `crawl-diff-model.ts` holds the least difference per number: 20% and a floor for Core Web Vitals (500 ms for LCP), 5% for DOM nodes, 10% for sizes, any difference for counts. Others, such as response time, are shown and never counted.
 - **A check with no reading is neither fixed nor new.** An issue from before counts as resolved only when the check ran on that page again and passed.
+- **A finding about the site is compared once.** The rules in `src/site-findings.ts` read robots.txt, the sitemaps or the crawl as a whole and give every page of a host the same answer. `siteFindings()` compares that answer host by host, and it gives no page a kind of change. Their rows are stored per page as before, `issues()` counts them, and both gates of `compare` see them. The list goes by rule id, so any stored audit is read the same way.
 - **Audits stored by 8.1 or earlier** have no page rows. Their issues are compared page by page and the rest is reported as not stored.
 
 ### Folders, histories and duplicates

@@ -7,6 +7,7 @@
  */
 import type { MetricUnit } from '../../page-metrics.js';
 import type { PageState, RenderState } from '../../site/page-record.js';
+import type { NamedItem } from '../../site-findings.js';
 
 /**
  * How a page can differ between two crawls, in the order they are listed.
@@ -108,7 +109,58 @@ export interface RuleIssueChange {
   lighter: number;
   /** Why the later crawl took no reading, when `notMeasuredNow` is not 0 */
   whyNotMeasured: string | null;
+  /** Its answer is about the site and the same on every page: see {@link SiteFindingChange}. Absent otherwise */
+  site?: true;
 }
+
+/** What a site finding came to in one crawl */
+export interface SiteFindingSide {
+  status: 'pass' | 'warn' | 'fail' | 'not-measured';
+  /** What the check said; null for a pass, which is stored as a count */
+  message: string | null;
+  /** The URLs it names, or the problems, as many as the check kept */
+  items: NamedItem[];
+  /** Pages it is stored on: all of the crawl's, as a rule */
+  pages: number;
+}
+
+/**
+ * A finding about the site (`src/site-findings.ts`: the sitemap, robots.txt,
+ * the 404 page), once per host and not once per page. Hosts with the same
+ * answers share an entry.
+ */
+export interface SiteFindingChange {
+  ruleId: string;
+  ruleName: string;
+  categoryId: string;
+  advisory: boolean;
+  /** Without `www.` */
+  hosts: string[];
+  /** `new-page` and `not-seen` mean that the other crawl had no page of this host */
+  change: SiteFindingFate;
+  /** Still there, and what it says or names is not what it was */
+  differs: boolean;
+  /** null when that crawl had no page of the host */
+  before: SiteFindingSide | null;
+  after: SiteFindingSide | null;
+}
+
+/** What can become of a site finding, in the order it is listed */
+export const SITE_FINDING_FATES = [
+  { change: 'appeared', label: 'Appeared' },
+  { change: 'worse', label: 'Now fails' },
+  { change: 'new-page', label: 'On a host not crawled before' },
+  { change: 'measured-now', label: 'Not measured before' },
+  { change: 'resolved', label: 'Resolved' },
+  { change: 'lighter', label: 'Now warns' },
+  { change: 'not-measured-now', label: 'Not measured this time' },
+  { change: 'not-seen', label: 'Host not crawled this time' },
+  { change: 'stayed', label: 'Still there' },
+] as const satisfies ReadonlyArray<{ change: IssueChange; label: string }>;
+export type SiteFindingFate = (typeof SITE_FINDING_FATES)[number]['change'];
+
+/** The issues that are the page's own: a finding about the site says nothing about it */
+export const ownIssues = <T extends { site?: true }>(issues: readonly T[]): T[] => issues.filter((issue) => !issue.site);
 
 /** Whether the issue itself came, went or changed on some page, beyond pages coming and going with it */
 export const issueMoved = (rule: RuleIssueChange): boolean =>
@@ -176,6 +228,8 @@ export interface PageIssueChange {
   /** What the rule said in each crawl; null when it passed, did not run, or had no page */
   before: 'fail' | 'warn' | 'not-measured' | null;
   after: 'fail' | 'warn' | 'not-measured' | null;
+  /** About the site, so not a change of this page and not counted as one. Absent otherwise */
+  site?: true;
 }
 
 export interface PageIssueRow extends PageIssueChange {

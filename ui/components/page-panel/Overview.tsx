@@ -8,7 +8,7 @@ import type { PageRead } from '../../lib/usePageRead.js';
 import { Status } from '../Status.js';
 import { UrlWords } from '../UrlText.js';
 import { FactValue, count, metricValue } from '../compare/words.js';
-import { ISSUE_CHANGES, type PageComparison } from '../../../src/storage/audits-db/crawl-diff-model.js';
+import { ISSUE_CHANGES, ownIssues, type PageComparison } from '../../../src/storage/audits-db/crawl-diff-model.js';
 import type { PageDetailDto, PageHistoryRow } from '../../../electron/shared/ipc-types.js';
 import type { AuditPair } from './Changes.js';
 import { changeCount, onlyOnce, tally } from './Changes.js';
@@ -139,7 +139,7 @@ function Changed({ panel, comparison, pair, history, source }: { panel: Panel; c
   const total = changeCount(data);
   const bothStored = source && Boolean(history.find(({ auditId }) => auditId === pair.other)?.html);
   const issues = ISSUE_CHANGES.filter(({ change }) => change !== 'stayed')
-    .map(({ change, label }) => [label, data.issues.filter((issue) => issue.change === change)] as const)
+    .map(({ change, label }) => [label, ownIssues(data.issues).filter((issue) => issue.change === change)] as const)
     .filter(([, list]) => list.length > 0);
   const moved = data.metrics.filter((metric) => metric.state === 'changed').length;
   return (

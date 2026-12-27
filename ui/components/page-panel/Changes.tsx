@@ -13,7 +13,7 @@ import { FactValue, count, metricValue, pagePlace } from '../compare/words.js';
 import { formatDate } from '../../lib/format.js';
 import { pageHref } from '../../lib/page-links.js';
 import type { PageRead } from '../../lib/usePageRead.js';
-import { ISSUE_CHANGES, type IssueChange, type PageComparison, type PageIssueRow } from '../../../src/storage/audits-db/crawl-diff-model.js';
+import { ISSUE_CHANGES, ownIssues, type IssueChange, type PageComparison, type PageIssueRow } from '../../../src/storage/audits-db/crawl-diff-model.js';
 import type { PageHistoryRow } from '../../../electron/shared/ipc-types.js';
 import type { Panel } from './usePanel.js';
 import { Block, LINK, SectionLink, Sentence, TableBox, Tally, pending } from './parts.js';
@@ -33,7 +33,7 @@ export const changeCount = (page: PageComparison): number =>
   page.facts.filter((fact) => fact.state === 'changed').length +
   (page.contentEdited ? 1 : 0) +
   page.metrics.filter((metric) => metric.state === 'changed').length +
-  page.issues.filter((issue) => issue.change !== 'stayed').length;
+  ownIssues(page.issues).filter((issue) => issue.change !== 'stayed').length;
 
 const advisoryIn = (issues: readonly PageIssueRow[]): number => issues.filter((issue) => issue.advisory).length;
 
@@ -146,6 +146,8 @@ export function PageComparisonView({ page }: { page: PageComparison }) {
   const changed = page.facts.filter((fact) => fact.state === 'changed');
   const same = page.facts.filter((fact) => fact.state === 'same');
   const skipped = page.facts.filter((fact) => fact.state === 'not-compared');
+  const own = ownIssues(page.issues);
+  const site = page.issues.filter((issue) => issue.site);
   const numbers = page.metrics.filter((metric) => metric.state !== 'same').sort((a, b) => ORDER[a.state] - ORDER[b.state]);
   const sameNumbers = page.metrics.length - numbers.length;
 
@@ -204,14 +206,25 @@ export function PageComparisonView({ page }: { page: PageComparison }) {
       </Block>
 
       <Block title="Issues" note={page.issues.length > 0 && issueSums(page)}>
-        {page.issues.length === 0 ? (
-          <p className="text-[13px] text-[var(--color-text-muted)]">No issue on this page in either audit.</p>
+        {own.length === 0 ? (
+          <p className="text-[13px] text-[var(--color-text-muted)]">{page.issues.length === 0 ? 'No issue on this page in either audit.' : 'No issue of this page alone in either audit.'}</p>
         ) : (
           <div className="space-y-6">
             {ISSUE_CHANGES.map(({ change, label }) => (
-              <IssueGroup key={change} change={change} label={label} issues={page.issues.filter((issue) => issue.change === change)} />
+              <IssueGroup key={change} change={change} label={label} issues={own.filter((issue) => issue.change === change)} />
             ))}
           </div>
+        )}
+        {site.length > 0 && (
+          <details className="mt-6">
+            <summary className="cursor-pointer text-sm font-semibold">
+              About the site, not this page <span className="figure">{site.length}</span>
+            </summary>
+            <p className="mt-1 text-[13px] text-[var(--color-text-secondary)]">The same on every page, such as the sitemap or robots.txt, and not counted as a change of this one.</p>
+            <div className="mt-2">
+              <IssueList issues={site} aside={(issue) => ISSUE_CHANGES.find(({ change }) => change === issue.change)!.label} />
+            </div>
+          </details>
         )}
       </Block>
 

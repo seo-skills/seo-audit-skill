@@ -23,6 +23,7 @@ import { CHANGED_PAGES, ChangedPages } from '../components/compare/ChangedPages.
 import { IssueChanges } from '../components/compare/IssueChanges.js';
 import { PanelHost } from '../components/page-panel/PagePanel.js';
 import { SiteFiles } from '../components/compare/SiteFiles.js';
+import { SITE_FINDINGS, SiteFindings } from '../components/compare/SiteFindings.js';
 import { Section, count } from '../components/compare/words.js';
 import type { AuditSummaryDto, CrawlChanges, RuleChange, StoredComparison } from '../../electron/shared/ipc-types.js';
 
@@ -273,6 +274,7 @@ export function PageChangesView({ changes, pageLimits, children }: { changes: Cr
   return (
     <>
       <ChangeCounts changes={changes} />
+      <SiteFindings changes={changes} />
       <IssueChanges changes={changes} />
       {children}
       <ChangedPages changes={changes} pageLimits={pageLimits} />
@@ -282,7 +284,7 @@ export function PageChangesView({ changes, pageLimits, children }: { changes: Cr
 }
 
 /** What there is to read below, in one line; each number leads to its pages */
-function ChangeCounts({ changes: { pages } }: { changes: CrawlChanges }) {
+function ChangeCounts({ changes: { pages, siteFindings } }: { changes: CrawlChanges }) {
   const { kinds } = pages;
   const lines = [
     { kind: 'issues-appeared', words: ['page with an issue that appeared', 'pages with an issue that appeared'] },
@@ -292,9 +294,18 @@ function ChangeCounts({ changes: { pages } }: { changes: CrawlChanges }) {
     { kind: 'not-seen', words: ['URL not crawled this time', 'URLs not crawled this time'] },
   ] as const;
   const shown = lines.filter(({ kind }) => kinds[kind] > 0);
-  if (shown.length === 0) return null;
+  const site = (['appeared', 'resolved'] as const).map((fate) => ({ fate, n: siteFindings.filter(({ change }) => change === fate).length })).filter(({ n }) => n > 0);
+  if (shown.length + site.length === 0) return null;
   return (
     <ul className="mt-5 flex flex-wrap gap-x-5 gap-y-1 text-[13px]" aria-label="What changed, in numbers">
+      {site.map(({ fate, n }) => (
+        <li key={fate}>
+          <button type="button" onClick={() => jumpTo(SITE_FINDINGS)} className="underline-offset-[3px] hover:underline">
+            <span className="figure font-medium">{count(n)}</span>{' '}
+            <span className="text-[var(--color-text-secondary)]">{`${n === 1 ? 'site finding' : 'site findings'} ${fate === 'appeared' ? 'that appeared' : 'resolved'}`}</span>
+          </button>
+        </li>
+      ))}
       {shown.map(({ kind, words }) => (
         <li key={kind}>
           <Link to={{ search: `?kind=${kind}` }} state={STAY} onClick={(event) => !event.metaKey && !event.ctrlKey && !event.shiftKey && jumpTo(CHANGED_PAGES)} className="underline-offset-[3px] hover:underline">

@@ -712,9 +712,10 @@ Next to the rule-by-rule fields, `seomator compare <domain> --json` carries:
 | `notices` | What to know before reading the diff, `[{ code, material, message }]`, such as an earlier crawl that stopped at its page limit. |
 | `changes.pageFacts` | `false` when either audit was stored by 8.x or earlier, which kept no page data. |
 | `changes.pages` | `before`, `after`, `both` and `changed` page counts, and `kinds`: how many pages have each kind of change (`new`, `gone`, `not-seen`, `status`, `redirect`, `indexability`, `canonical`, `title`, `description`, `h1`, `sitemap`, `words`, `content`, `vitals`, `numbers`, `issues-appeared`, `issues-resolved`, `issues-severity`). |
-| `changes.issues` | One entry per rule with an issue in either audit: pages `before` and `after`, and how many `appeared`, were `resolved`, `stayed`, or sit on new, gone or uncrawled pages. |
+| `changes.issues` | One entry per rule with an issue in either audit: pages `before` and `after`, and how many `appeared`, were `resolved`, `stayed`, or sit on new, gone or uncrawled pages. `site: true` marks a rule about the site. |
+| `changes.siteFindings` | The findings about the site (the sitemap, robots.txt, the 404 page and the like), once each and not once per page: `change` (`appeared`, `resolved`, `stayed`, `worse`, `lighter`, `not-measured-now`, `measured-now`, `new-page`, `not-seen`), `differs` (still there, with another answer), `hosts`, and `before` and `after` (`status`, `message`, `items`: the URLs it names, and `pages` it is stored on). They change no page: neither `changes.pages` nor `pages` counts them. `--fail-on-new-issues` does. |
 | `changes.site` | `robots`: the changed lines of robots.txt. `sitemap`: the URLs added and removed. |
-| `pages` | `total`, and `pages`, one entry per changed page: `url`, `presence`, `kinds`, `statusBefore`, `statusAfter`, `facts` and `metrics` (both values of each), and `issues` (`[{ ruleId, change, before, after }]`). `--changed`, `--rule` and `--limit` narrow it. |
+| `pages` | `total`, and `pages`, one entry per changed page: `url`, `presence`, `kinds`, `statusBefore`, `statusAfter`, `facts` and `metrics` (both values of each), and `issues` (`[{ ruleId, change, before, after }]`, with `site: true` on a finding about the site). `--changed`, `--rule` and `--limit` narrow it. |
 
 ### Pages, their HTML, and an interrupted crawl
 

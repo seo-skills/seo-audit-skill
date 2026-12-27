@@ -355,6 +355,8 @@ indexability, status code, redirect target, word count and measured numbers
 before and after, pages that are new, gone or not crawled this time, the lines
 that changed in robots.txt and the URLs the sitemaps gained and lost. Issues are
 counted per page: *resolved* means the page was crawled again and now passes. A
+finding about the site, such as a redirecting URL in the sitemap, is on every page;
+it is listed once under *Site findings* and makes no page "changed". A
 page that is gone, was not crawled or was not measured this time is never
 counted as fixed. An interrupted audit is refused unless you pass
 `--allow-partial`. Audits stored by 8.1 or earlier have no page data, so only

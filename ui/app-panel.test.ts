@@ -434,7 +434,8 @@ describe('Changes', () => {
       'Not measured before 4 +1 advisory': ['perf-unused-cssperf-unused-cssNot measured→WarningMuch unused', 'links-depthlinks-depthNot run→FailsDeep', 'content-word-countcontent-word-countNot run→Warning250 words', 'legal-privacy-policylegal-privacy-policyNot run→FailsNo policy', 'geo-content-structuregeo-content-structure · advisoryNot run→FailsNo answer'],
       'Now fails 1': ['core-title-lengthcore-title-lengthWarning→FailsOne word'],
       'Now warns 1': ['perf-dom-sizeperf-dom-sizeFails→Warning900 nodes'],
-      'Still there 0 +1 advisory': ['geo-llms-txtgeo-llms-txt · advisoryWarning→WarningNo llms.txt'],
+      // The site has the file or not, whichever page is open: no change of this one
+      'About the site, not this page 1': ['geo-llms-txtgeo-llms-txt · advisoryStill thereNo llms.txt'],
     });
     // The later audit's numbers are the ones the menu, the Issues section and Overview have
     expect(clean(block('Issues')!.querySelector('p'))).toBe('Issues found: 5 +2 advisory in the earlier audit, 7 +2 advisory in the later one. Advisory results are reported, and never part of the score.');

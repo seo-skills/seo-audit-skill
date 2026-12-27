@@ -16,7 +16,7 @@ import type {
 } from '../storage/types.js';
 import type { RuleDiff } from '../storage/audits-db/rule-diff.js';
 import type { ProfileDifference } from '../storage/audits-db/run-profile.js';
-import type { PageChangeCounts, RuleIssueChange, SiteChanges } from '../storage/audits-db/crawl-diff-model.js';
+import type { PageChangeCounts, RuleIssueChange, SiteChanges, SiteFindingChange } from '../storage/audits-db/crawl-diff-model.js';
 
 /** One row of the audit list */
 export interface AuditSummaryDto {
@@ -181,8 +181,10 @@ export interface CrawlChanges {
   /** False when either audit has no page data: then only issues are compared */
   pageFacts: boolean;
   pages: PageChangeCounts;
-  /** Every rule with an issue in either crawl */
+  /** Every rule with an issue in either crawl; those about the site carry `site: true` */
   issues: RuleIssueChange[];
+  /** The findings about the site, once each: they change no page */
+  siteFindings: SiteFindingChange[];
   site: SiteChanges;
 }
 

@@ -3,7 +3,7 @@
  * page that changed. The same rows as the compare screen, all of them.
  */
 import type { AuditsDatabase } from '../storage/audits-db/index.js';
-import { CHANGE_KINDS, issueCarried, issueMoved, type IssueChange, type PageChange, type PageChangeQuery } from '../storage/audits-db/crawl-diff-model.js';
+import { CHANGE_KINDS, ISSUE_CHANGES, issueCarried, issueMoved, type IssueChange, type PageChange, type PageChangeQuery } from '../storage/audits-db/crawl-diff-model.js';
 import { CSV_BOM, csvRecord, type CsvDelimiter, type CsvDelimiterName } from '../csv.js';
 import { compareChangedPages, compareChanges, type ComparedPair } from './comparison.js';
 
@@ -18,17 +18,18 @@ type Cell = string | number | boolean | null;
 
 const ISSUE_COLUMNS = [
   'Check', 'Rule id', 'Category', 'Advisory', 'Pages before', 'Pages after', 'Appeared', 'On new pages', 'On pages that broke', 'Resolved',
-  'On pages that are gone', 'On pages not crawled this time', 'Not measured this time', 'Not measured before', 'Now fails', 'Now only warns', 'Why not measured', 'On error pages or redirects before',
+  'On pages that are gone', 'On pages not crawled this time', 'Not measured this time', 'Not measured before', 'Now fails', 'Now only warns', 'Why not measured', 'On error pages or redirects before', 'About the site',
 ];
 
 const PAGE_COLUMNS = [
-  'URL', 'Status before', 'Status after', 'Kinds of change', 'What changed', 'Issues appeared', 'Issues resolved', 'Checks that appeared', 'Checks that resolved',
+  'URL', 'Status before', 'Status after', 'Kinds of change', 'What changed', 'Issues appeared', 'Issues resolved', 'Checks that appeared', 'Checks that resolved', 'Findings about the site that changed',
 ];
 
+const ISSUE_LABELS = new Map(ISSUE_CHANGES.map(({ change, label }) => [change, label]));
 const KIND_LABELS = new Map(CHANGE_KINDS.map(({ kind, label }) => [kind, label]));
 
 function pageCells(page: PageChange): Cell[] {
-  const of = (change: IssueChange) => page.issues.filter((issue) => issue.change === change).map(({ ruleId }) => ruleId);
+  const of = (change: IssueChange) => page.issues.filter((issue) => !issue.site && issue.change === change).map(({ ruleId }) => ruleId);
   const appeared = of('appeared');
   const resolved = of('resolved');
   const changes = [
@@ -38,6 +39,7 @@ function pageCells(page: PageChange): Cell[] {
   return [
     page.url, page.statusBefore, page.statusAfter, page.kinds.map((kind) => KIND_LABELS.get(kind) ?? kind).join(', '), changes.join('; '),
     appeared.length, resolved.length, appeared.join(', '), resolved.join(', '),
+    page.issues.filter((issue) => issue.site).map(({ ruleId, change }) => `${ruleId}: ${ISSUE_LABELS.get(change)}`).join(', '),
   ];
 }
 
@@ -58,7 +60,7 @@ export function* comparisonCsv(
         csvRecord(
           [
             rule.ruleName, rule.ruleId, rule.categoryId, rule.advisory, rule.before, rule.after, rule.appeared, rule.onNewPages, rule.onBrokenPages, rule.resolved,
-            rule.onGonePages, rule.onUnseenPages, rule.notMeasuredNow, rule.newlyMeasured, rule.worse, rule.lighter, rule.whyNotMeasured, rule.onErrorPages,
+            rule.onGonePages, rule.onUnseenPages, rule.notMeasuredNow, rule.newlyMeasured, rule.worse, rule.lighter, rule.whyNotMeasured, rule.onErrorPages, rule.site === true,
           ],
           delimiter
         )

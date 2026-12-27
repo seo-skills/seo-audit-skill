@@ -206,6 +206,7 @@ export function compareChanges(
     pageFacts: diff.hasFacts,
     pages: diff.counts(),
     issues: diff.issues(),
+    siteFindings: diff.siteFindings(),
     site: getSiteChanges(db.getDb(), current.id, previous.id, options.sitemapUrls),
   };
 }

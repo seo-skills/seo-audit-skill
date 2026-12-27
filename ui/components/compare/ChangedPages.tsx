@@ -10,7 +10,7 @@
 import { Link, useSearchParams, type LinkProps } from 'react-router-dom';
 import { getReads } from '../../lib/api-client.js';
 import { useAsync } from '../../lib/hooks.js';
-import { CHANGE_KINDS, ISSUE_CHANGES, isChangeKind, type ChangeKind, type IssueChange, type PageChange, type PageChangeQuery } from '../../../src/storage/audits-db/crawl-diff-model.js';
+import { CHANGE_KINDS, ISSUE_CHANGES, isChangeKind, ownIssues, type ChangeKind, type IssueChange, type PageChange, type PageChangeQuery } from '../../../src/storage/audits-db/crawl-diff-model.js';
 import type { CrawlChanges } from '../../../electron/shared/ipc-types.js';
 import { Paged } from '../Pager.js';
 import { SearchField } from '../SearchField.js';
@@ -217,7 +217,7 @@ const ISSUE_COLORS: Partial<Record<IssueChange, string>> = {
 export function PageRow({ page, link, current = false, rule }: { page: PageChange; /** Opens it */ link: LinkProps; /** It is open in the panel */ current?: boolean; /** The check the list is filtered by: the row says what became of it here */ rule?: { id: string; name: string } }) {
   const issue = rule && page.issues.find(({ ruleId }) => ruleId === rule.id);
   const place = pagePlace(page);
-  const of = (...changes: string[]) => page.issues.filter((issue) => changes.includes(issue.change)).length;
+  const of = (...changes: string[]) => ownIssues(page.issues).filter((issue) => changes.includes(issue.change)).length;
   const appeared = of('appeared');
   const resolved = of('resolved');
   const edited = page.kinds.includes('content') && !page.facts.some((fact) => fact.fact === 'words');

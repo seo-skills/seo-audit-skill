@@ -8,7 +8,7 @@
 import { Link, useSearchParams } from 'react-router-dom';
 import { STAY, jumpTo } from '../../lib/navigation.js';
 import { useEntryState } from '../../lib/useEntryState.js';
-import { issueCarried, issueMoved } from '../../../src/storage/audits-db/crawl-diff-model.js';
+import { issueCarried, issueMoved, ownIssues } from '../../../src/storage/audits-db/crawl-diff-model.js';
 import type { CrawlChanges } from '../../../electron/shared/ipc-types.js';
 import { CHANGED_PAGES, Figure } from './ChangedPages.js';
 import { ExportRows } from './ExportRows.js';
@@ -20,8 +20,10 @@ export function IssueChanges({ changes }: { changes: CrawlChanges }) {
   const [all, setAll] = useEntryState('issues-all', false);
   const [carriedToo, setCarriedToo] = useEntryState('issues-carried', false);
   const picked = useSearchParams()[0].get('rule');
-  const carried = changes.issues.filter(issueCarried);
-  const moved = changes.issues.filter((rule) => issueMoved(rule) || (carriedToo && issueCarried(rule)));
+  // What is about the site stands above, once; the export has it here too
+  const issues = ownIssues(changes.issues);
+  const carried = issues.filter(issueCarried);
+  const moved = issues.filter((rule) => issueMoved(rule) || (carriedToo && issueCarried(rule)));
   const rows = all ? moved : moved.slice(0, FIRST);
 
   return (
@@ -88,7 +90,7 @@ export function IssueChanges({ changes }: { changes: CrawlChanges }) {
         </div>
       )}
       <div className="flex flex-wrap gap-2 mt-3">
-        {moved.length + carried.length > 0 && <ExportRows changes={changes} rows="issues" label="Export every issue that changed" />}
+        {changes.issues.some((rule) => issueMoved(rule) || issueCarried(rule)) && <ExportRows changes={changes} rows="issues" label="Export every issue that changed" />}
         {moved.length > FIRST && (
           <button type="button" className="btn" onClick={() => setAll(!all)}>
             {all ? 'Show fewer' : `Show ${count(moved.length - FIRST)} more`}

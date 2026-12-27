@@ -133,6 +133,17 @@ steps during development; only the last step ships.
   resolved only when its page was crawled again and passes: a page that is gone,
   not crawled or not measured is listed as that, and no longer shown as
   "Improved" or "fixed".
+- **A finding about the site is listed once, and changes no page.** The 31 rules
+  that read robots.txt, the sitemaps or the crawl as a whole give every page the same
+  answer, so one URL that redirects in the sitemap put an issue on every page and
+  called all of them changed. `compare` and the compare page now have **Site
+  findings**: what appeared, was resolved or is still there, with the message and
+  the URLs it names. Such a finding no longer puts a page in **Pages that
+  changed**, its counts or its CSV, or among the changes of one page. It is stored,
+  counted and scored per page as before, and `--fail-on-new-issues` and
+  `--fail-on-regression` still fail for it. In JSON it is `changes.siteFindings`,
+  and `site: true` marks these rules in `changes.issues` and in a page's `issues`.
+  The CSV files gain a last column each. Audits already stored compare the same way.
 - **The dashboard says when two audits are not alike**: different settings or
   page limits, an interrupted audit, or one stored before page data was kept.
 - **Score histories and comparisons say when the scoring model changed.** A

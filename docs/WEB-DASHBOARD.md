@@ -270,6 +270,11 @@ check counts more pages than its groups have: URLs that only redirect.
 4. Read the result, from the top: the score before and after, and how many pages
    changed in which way.
 
+   **Site findings** has what came, went or stayed about the sitemap, robots.txt and
+   other things the site has one of, once each, with the URLs it names. The checks
+   behind them give every page the same answer, so no page below counts as changed
+   for one. The link under each leads to the pages it is stored on.
+
    **Issues, page by page** counts the pages each check warns or fails on. Click a
    check to go to its pages in the list below, each saying what became of that
    issue there. **Checks that changed** has the rules under **Regressed**,

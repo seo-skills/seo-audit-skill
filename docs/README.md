@@ -11,7 +11,7 @@ lists facts or explains a design:
 |------|-------------------------|-------|
 | **Tutorial** | learn by doing, from nothing to a working result | [Quickstart](./quickstart.md) |
 | **How-to** | get a specific job done | [Gate CI on an audit](./ci-gates.md) · [Add your own checks](./custom-checks.md) · [Use SEOmator from an AI agent](./ai-agent-integration.md) · [Use the local dashboard](./WEB-DASHBOARD.md) · [Run and package the desktop app](./ELECTRON-APP.md) · [Upgrade from 8.1 to 9.0](./upgrading-to-9.md) · [Upgrade to 8.0](./upgrading-to-8.md) |
-| **Reference** | look up an exact fact: a rule, a flag, a key, a column | [SEO audit rules](./SEO-AUDIT-RULES.md) · [Configuration](./configuration.md) · [Storage](./STORAGE-ARCHITECTURE.md) |
+| **Reference** | look up an exact fact: a rule, a flag, a key, a column | [SEO audit rules](./SEO-AUDIT-RULES.md) · [Configuration](./configuration.md) · [Error codes](./errors.md) · [Storage](./STORAGE-ARCHITECTURE.md) |
 | **Explanation** | understand why it works the way it does | [Introduction](./introduction.md) · [Technical architecture](./technical-architecture.md) |
 
 ## Start here
@@ -31,6 +31,7 @@ to run your first audit and compare two of them.
 | Run only some rules, or write a JSON report in CI | [Configuration: how-to](./configuration.md) |
 | Fail a CI job on the score, on rules that must pass, or on crawl coverage | [Gate CI on an audit](./ci-gates.md) |
 | Check every page for my own text, pattern or element, or pull a value from every page | [Add your own checks](./custom-checks.md) |
+| Act on a failure in a script | [Error codes](./errors.md) |
 | Find out what a rule checks and how to fix it | [SEO audit rules](./SEO-AUDIT-RULES.md) |
 | Work on the desktop app | [Run and package the desktop app](./ELECTRON-APP.md) |
 | Understand where audits are stored and how `compare` reads them | [Storage](./STORAGE-ARCHITECTURE.md) |
@@ -56,6 +57,7 @@ configuration reference with a short how-to section.
 | [Upgrading to 8.0](./upgrading-to-8.md) | What 8.0 changed that can break a script or CI job, and why scores move. |
 | [SEO audit rules](./SEO-AUDIT-RULES.md) | Every rule: its ID, weight, result and what it checks. |
 | [Configuration](./configuration.md) | Every `seomator.toml` key, the `init` and `config` commands, and the flags that override keys. |
+| [Error codes](./errors.md) | Every `code` a command, the dashboard or the MCP server can fail with, and what to do. |
 | [Storage](./STORAGE-ARCHITECTURE.md) | Where audits, crawls and the link cache are stored, with every table and column. |
 | [Technical architecture](./technical-architecture.md) | How the engine turns a URL into findings and a score, and the trade-offs behind it. |
 

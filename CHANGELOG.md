@@ -534,6 +534,8 @@ All are advisory: reported in every format, never scored.
   and their page HTML, by age, by number for each domain, or both. It lists them
   and asks first (`--dry-run` only lists, `--yes` does not ask), and never deletes an
   audit that is running or can be resumed. Nothing runs it for you.
+- **Every error code is on one page**: [docs/errors.md](docs/errors.md), for the
+  command line, the dashboard's API and MCP, with what to do about each.
 
 #### For contributors
 

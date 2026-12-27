@@ -198,8 +198,9 @@ in their text.
 - **P3: `[external_links] broken_statuses`**: let a team count a status as broken.
 - **P3: `self doctor` checks the MCP setup.** MCP saves also still use the
   blocking busy retry.
-- **P3: Documentation of error codes on one page** (`docs/errors.md`), with the
-  wait a rate-limited run suggests in a field of its own.
+- **P3: The wait a rate-limited run suggests, in a field of its own.** The
+  `rate-limited` message has it in words (`src/crawler/rate-limit.ts`); `details`
+  could carry `retryAfterS`.
 
 ## Network guard and MCP
 

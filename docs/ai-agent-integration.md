@@ -310,7 +310,7 @@ All 10 checks passed. Ready to audit!
 
    `hint` is left out when there is none, as for `unknown` and `aborted`.
 
-4. Act on the code:
+4. Act on the code. [Error codes](./errors.md) lists those of every other command:
 
    | Code | What happened | What to do |
    |------|---------------|------------|

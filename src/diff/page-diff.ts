@@ -9,6 +9,7 @@
  * The result is plain data. The CLI prints it, the dashboard and the desktop
  * app draw it.
  */
+import { generatedNames } from './generated-names.js';
 import { htmlLines, lineKey, textLines, type DiffLine, type TextBlock, type TextLink } from './lines.js';
 import { normalForm, plainHref, tagParts, type NoiseKind, type NoiseListener } from './noise.js';
 import { diffSequence, intern, type SequenceDiff } from './sequence.js';
@@ -250,6 +251,11 @@ export function diffPages(before: string, after: string, options: PageDiffOption
       if (rows.length > 0) result.hunks.push({ skipped: 0, from, rows });
     } else result.skippedAfter = old.length;
     return result;
+  }
+  const generated = view === 'html' && !raw ? generatedNames(old, now) : undefined;
+  if (generated) {
+    for (const line of old) line.generated = generated[0];
+    for (const line of now) line.generated = generated[1];
   }
 
   const { matches, coarseGaps } = align(old, now, mode);
@@ -640,7 +646,7 @@ interface Token {
 
 /** A line's elements, attributes and texts, each with its normal form; joined, the texts are the line, trimmed */
 function tokensOf(line: DiffLine): Token[] {
-  const tokens = line.pieces.flatMap(({ text, type }) => (type === 'tag' ? tagParts(text) : [{ text, key: normalForm(text, type) }]));
+  const tokens = line.pieces.flatMap(({ text, type }) => (type === 'tag' ? tagParts(text, line.generated) : [{ text, key: normalForm(text, type, undefined, line.generated) }]));
   while (tokens.length > 0 && tokens[0]!.text.trim() === '') tokens.shift();
   while (tokens.length > 0 && tokens[tokens.length - 1]!.text.trim() === '') tokens.pop();
   if (tokens.length === 0) return tokens;

@@ -11,7 +11,11 @@
  * change taken for noise is one nobody sees. So the names of images are left
  * alone (a new hash there is a new picture), and so are dates in text, in
  * structured data and in `<time>`.
+ *
+ * What a tool says it generated needs no pattern: `generated-names.ts` reads
+ * those names from the page, and gives what each is replaced by.
  */
+import type { GeneratedNames } from './generated-names.js';
 
 export type NoiseKind =
   /** Spacing, attribute order, quotes, letter case of names */
@@ -247,12 +251,31 @@ function plainClass(name: string, note: NoiseListener): string {
   return name;
 }
 
+/** styled-components numbers its components in the order they were loaded: `data-styled.g36[id="…"]` */
+const STYLED_GROUP = /(\bdata-styled\.g)(\d+)(?=\[id=)/g;
+
+/** The generated names in CSS: in selectors, `@keyframes`, `animation` and styled-components' own markers */
+function plainStyled(css: string, note: NoiseListener, generated: GeneratedNames | undefined): string {
+  const named = generated
+    ? css.replace(/[A-Za-z_][\w-]*/g, (word) => {
+        const known = generated.get(word);
+        if (known === undefined) return word;
+        note('generated-name', word);
+        return known;
+      })
+    : css;
+  return named.replace(STYLED_GROUP, (_, before: string, group: string) => {
+    note('generated-name', group);
+    return `${before}[n]`;
+  });
+}
+
 const SCOPE_ATTRIBUTE = /^(data-v-|data-astro-cid-|data-s-|data-svelte-h|_ngcontent-|_nghost-)(.*)$/;
 const SECRET_NAME = /csrf|xsrf|authenticity|requestverification|viewstate|eventvalidation|_token$|^_?token$|nonce|sess(?:ion)?_?-?id|request_?-?id|trace_?-?id/i;
 const DATED_NAME = /build-?(?:id|time)|timestamp|generated-?at|rendered-?at|deployment-?id/i;
 const ATTRIBUTE = /([^\s=/>"']+)(?:\s*=\s*("[^"]*"|'[^']*'|[^\s>]+))?/g;
 
-function plainTag(tag: string, note: NoiseListener): string {
+function plainTag(tag: string, note: NoiseListener, generated?: GeneratedNames): string {
   const head = /^<\/?([^\s/>]+)/.exec(tag);
   if (!head) return tag.replace(/\s+/g, ' ');
   const attributes: Array<[string, string | undefined]> = [];
@@ -285,6 +308,11 @@ function plainTag(tag: string, note: NoiseListener): string {
       const styled = names.some((one) => one.startsWith('sc-'));
       return `class="${names
         .map((one) => {
+          const known = generated?.get(one);
+          if (known !== undefined) {
+            note('generated-name', one);
+            return known;
+          }
           // styled-components adds a second, bare hash beside its `sc-` name
           if (styled && /^[A-Za-z]{5,7}$/.test(one) && /[a-z][A-Z]/.test(one)) {
             note('generated-name', one);
@@ -326,18 +354,18 @@ function plainAddress(value: string, note: NoiseListener): string {
  * A tag cut into its attributes, each with its normal form; joined, the texts
  * are the tag. For showing which part of a changed tag is the change.
  */
-export function tagParts(tag: string): Array<{ text: string; key: string }> {
+export function tagParts(tag: string, generated?: GeneratedNames): Array<{ text: string; key: string }> {
   const cut = tag.match(/^<\/?[^\s/>]+|\s+[^\s=/>"']+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+))?|[\s\S]/g) ?? [];
-  return cut.map((text) => ({ text, key: /^\s+\S/.test(text) ? plainTag(`<x${text}>`, ignore) : text }));
+  return cut.map((text) => ({ text, key: /^\s+\S/.test(text) ? plainTag(`<x${text}>`, ignore, generated) : text }));
 }
 
 const ignore: NoiseListener = () => {};
 
 /** A piece of HTML with its noise replaced; two pieces with the same normal form say the same thing */
-export function normalForm(piece: string, type: PieceType, note: NoiseListener = ignore): string {
+export function normalForm(piece: string, type: PieceType, note: NoiseListener = ignore, generated?: GeneratedNames): string {
   switch (type) {
     case 'tag':
-      return plainTag(piece, note);
+      return plainTag(piece, note, generated);
     case 'text':
       return plainText(piece, note);
     case 'comment':
@@ -345,7 +373,7 @@ export function normalForm(piece: string, type: PieceType, note: NoiseListener =
     case 'script':
       return plainTimes(plainTokens(plainAddress(plainScript(piece.replace(/\s+/g, ' ').trim(), note), note), note), note, false);
     case 'style':
-      return plainAddress(piece.replace(/\s+/g, ' ').trim(), note)
+      return plainStyled(plainAddress(piece.replace(/\s+/g, ' ').trim(), note), note, generated)
         .replace(/\.([A-Za-z_][\w-]*)/g, (_, name: string) => `.${plainClass(name, note)}`)
         .replace(/\[(data-v-|data-astro-cid-)([\w-]+)/g, (_, name: string, hash: string) => {
           note('generated-name', hash);

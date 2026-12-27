@@ -233,7 +233,8 @@ steps during development; only the last step ships.
 - **`seomator diff <url> [before] [after]`** shows what changed on one page
   between two stored audits: the text a visitor reads, or the source with
   `--html`, or the browser-rendered DOM with `--rendered`. Differences a build
-  makes by itself (hashed file names, nonces, build ids) are left out and
+  makes by itself (hashed file names, nonces, build ids, the class names
+  styled-components generates) are left out and
   counted; `--raw` shows them. `--json` gives the two sides as data. `--rich`
   marks headings, lists, links and image texts, and shows a link target or a
   heading level that changed under the same words; without it such blocks are

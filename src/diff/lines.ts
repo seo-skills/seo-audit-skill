@@ -9,6 +9,7 @@
  */
 import * as cheerio from 'cheerio';
 import type { AnyNode, Element } from 'domhandler';
+import type { GeneratedNames } from './generated-names.js';
 import { normalForm, plainText, type NoiseListener, type PieceType } from './noise.js';
 
 export interface DiffLine {
@@ -23,6 +24,8 @@ export interface DiffLine {
   block?: TextBlock;
   /** For text: the links in it, in order; absent when there are none */
   links?: TextLink[];
+  /** For HTML: the generated names of its document, where the page tells them */
+  generated?: GeneratedNames;
 }
 
 /**
@@ -359,6 +362,6 @@ export function textLines(html: string, options: TextOptions = {}): DiffLine[] {
 /** A line's normal form (see `noise.ts`): equal in two lines that differ by noise alone */
 export function lineKey(line: DiffLine, note?: NoiseListener): string {
   if (line.tag !== undefined) return plainText(line.raw, note);
-  const parts = line.pieces.map((piece) => normalForm(piece.text, piece.type, note));
+  const parts = line.pieces.map((piece) => normalForm(piece.text, piece.type, note, line.generated));
   return parts.join('').trim();
 }

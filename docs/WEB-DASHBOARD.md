@@ -1071,7 +1071,11 @@ With `rich=1` the text view describes the page and not only its words:
 
 The kinds of noise are `formatting`, `asset-hash`, `build-id`, `nonce`, `token`,
 `cache-buster`, `timestamp` and `generated-name`. Names of pictures, dates in the
-text, `<time>` and structured data always count as changes.
+text, `<time>` and structured data always count as changes. `generated-name`
+covers the names styled-components gives, in its style sheet and in the elements:
+a style is compared by its rules, so a style whose rules are the same is no change
+under a new name, and an edited declaration, a rule added, removed or moved, and an
+element given another style are.
 
 ### Errors
 

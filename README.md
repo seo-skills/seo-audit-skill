@@ -77,6 +77,9 @@ and Search Console data is not part of the audit yet.
 - **SQLite Storage** - Persistent crawl data with compression and audit history
 - **Compare Audits** - What changed between any two runs, rule by rule and page by page, in the CLI, the dashboard and the desktop app
 - **Page Lists and CSV** - Filter, sort and export every page of an audit with its status, title, canonical, word count and measured numbers
+- **Issues by Folder** - Which part of the site the problems are in, folder by folder
+- **Duplicate and Similar Pages** - Pages grouped by the same or nearly the same content, title, meta description or H1
+- **Link Lists and CSV** - Every link of a crawl: where it is, where it points, its anchor text and what the target answered
 - **Page HTML History** - Each audit keeps the HTML it saw (compressed, on your machine, [easy to turn off](./docs/configuration.md#storage)), so `seomator diff` can show what changed on a page
 - **Resumable Crawls** - `--resume` continues a crawl that was stopped, without fetching its pages again
 - **CI/CD Ready** - Exit codes, JSON output, GitHub Actions & GitLab CI examples
@@ -172,6 +175,8 @@ npm run electron:pack     # Build + package distributable
 - **Interactive results** - Expandable rule cards with rule descriptions, affected items, page URL badges, and inline fix suggestions
 - **Filter & navigate** - Filter by status (All/Failed/Warnings/Passed/Not measured), click a fix to open its evidence
 - **Score history** - Track audit scores over time per domain with trend charts
+- **Compare two audits** - Every page that changed, with the old and new title, text or HTML side by side
+- **Pages, folders and duplicates** - Filter and export the page list, see which folder the issues are in, and open groups of similar pages
 - **Light/dark theme** - Follows your system preference or toggle manually
 
 ## Quick Start (CLI)

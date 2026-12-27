@@ -28,6 +28,7 @@ import { rethrowIfAborted, throwIfAborted } from '../errors.js';
 import { currentNetPolicy, pinKey, privateAddressesOf, runWithNetPolicy, type NetPolicy } from './policy.js';
 import { getUserAgent } from '../crawler/user-agent.js';
 import { ReplayMissError, deliverError } from './replay.js';
+import { bodyReadError } from './failure-words.js';
 import { dispatchThrough, proxyFor, proxySettings, type ProxySettings } from './proxy.js';
 
 /** A request refused because its destination resolves to a private address */
@@ -371,6 +372,9 @@ export const MAX_SITEMAP_BYTES = 50 * 1024 * 1024;
  *
  * Reading `response.text()` buffers whatever the server sends, so one huge
  * or endless response could exhaust memory before any timeout fired.
+ *
+ * @throws BodyReadError when the body breaks off or cannot be unpacked; a
+ *         cancelled or timed-out read rejects as the platform does
  */
 export async function readBodyCapped(response: Response, maxBytes: number): Promise<Uint8Array> {
   const declared = Number(response.headers.get('content-length'));
@@ -384,7 +388,10 @@ export async function readBodyCapped(response: Response, maxBytes: number): Prom
   const chunks: Uint8Array[] = [];
   let total = 0;
   for (;;) {
-    const { done, value } = await reader.read();
+    const { done, value } = await reader.read().catch((error: unknown) => {
+      const { name } = error as { name?: string };
+      throw name === 'AbortError' || name === 'TimeoutError' ? error : bodyReadError(error, total, response.headers);
+    });
     if (done) break;
     total += value.byteLength;
     if (total > maxBytes) {

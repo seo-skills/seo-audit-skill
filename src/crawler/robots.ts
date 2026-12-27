@@ -413,7 +413,7 @@ export function robotsSnapshotOf(context: {
  * what happened, and that it is temporary on the site's side.
  */
 export function robotsErrorMessage(snapshot: Pick<RobotsSnapshot, 'url' | 'problem' | 'status'>): string {
-  const what = snapshot.problem === 'timed out' ? 'did not answer in time' : `returned ${snapshot.problem ?? `HTTP ${snapshot.status}`}`;
+  const what = snapshot.problem === 'timed out' ? 'did not answer in time' : snapshot.problem === 'network error' ? 'could not be reached' : `returned ${snapshot.problem ?? `HTTP ${snapshot.status}`}`;
   return (
     `${snapshot.url} ${what}. This is temporary on the site's side: rerun, nothing was changed. ` +
     'A robots.txt that keeps answering with a server error stops Google from crawling the site.'

@@ -1386,6 +1386,15 @@ and so did the page snapshot and the duplicate checks.
   the audit list, and `compare` and `compare --trend` in the terminal. The date column of
   `report --list` is wide enough for the seconds it cut off. All other dates
   read as before, and so does every JSON answer.
+- **A request that failed says why in plain words.** A page whose gzip body was
+  broken and one whose connection closed half way were both stored as "terminated".
+  They now read "The compressed answer could not be unpacked: ..." and "The connection
+  closed before the whole answer arrived: 19 of 9,999 bytes arrived". A refused
+  connection, a reset, a name without a DNS record, a certificate problem and an answer
+  that is not HTTP each have a sentence too, in place of "fetch failed", in the page
+  list, the page panel, the link list, the reports and the command line. Node's code
+  stays in brackets. The error codes (`dns`, `unreachable`, `tls`, `timeout`) are
+  the same; a script that matches the text of `message` needs the new one.
 - **A linked file is not judged as a page.** A crawl scored a link to JSON, a
   feed or a text file like a page, with failures for a missing title, H1, doctype
   and viewport. Such a URL is now listed with its status, type, size and the pages that

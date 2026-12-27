@@ -11,6 +11,7 @@ import { RobotsMatcher, loadRobotsSnapshot, robotsMatcherFor, robotsUrl, type Ro
 import { getUserAgent } from './user-agent.js';
 import { DOCUMENT_TITLE } from '../rules/document-title.js';
 import { netFetch } from '../net/fetch.js';
+import { requestFailureWords } from '../net/failure-words.js';
 import type { RequestPace, UrlFailure, UrlInfo, UrlService } from '../net/url-service.js';
 import { KeyOutcomes } from './key-outcomes.js';
 import { createHash } from 'node:crypto';
@@ -1542,7 +1543,7 @@ export class Crawler {
         this.observe(url, { status: 0, failure: 'network', finalStatus: 0 });
         this.settle(
           key,
-          { url, context: this.createEmptyContext(url), error: error instanceof Error ? error.message : 'Unknown error' },
+          { url, context: this.createEmptyContext(url), error: requestFailureWords(error) },
           false,
           true
         );

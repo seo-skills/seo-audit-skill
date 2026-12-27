@@ -14,6 +14,7 @@
 import { createHash, createPublicKey, verify, type KeyObject } from 'node:crypto';
 import { EnvHttpProxyAgent, type Dispatcher } from 'undici';
 import { netFetch, readBodyCapped, BodyTooLargeError } from '../net/fetch.js';
+import { requestFailureWords } from '../net/failure-words.js';
 import { getVersion } from '../version.js';
 import { PINNED_KEYS } from './keys.js';
 import { pathKind } from './install-kind.js';
@@ -352,9 +353,8 @@ function networkError(url: string, error: unknown): UpdateError {
   if (name === 'TimeoutError' || name === 'AbortError') {
     return new UpdateError('timeout', `${url} did not answer within ${REQUEST_TIMEOUT_MS / 1000} s`);
   }
-  const cause = error instanceof Error && error.cause instanceof Error ? error.cause.message : error instanceof Error ? error.message : String(error);
   const proxyHint = proxyDispatcher() ? '' : ' Behind a proxy? Set HTTPS_PROXY.';
-  return new UpdateError('offline', `Could not reach ${new URL(url).origin}: ${cause}.${proxyHint}`);
+  return new UpdateError('offline', `Could not reach ${new URL(url).origin}. ${requestFailureWords(error)}.${proxyHint}`);
 }
 
 /** Today in UTC, as YYYY-MM-DD, for comparing with manifest dates */

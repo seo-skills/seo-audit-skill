@@ -287,7 +287,7 @@ All 10 checks passed. Ready to audit!
    {
      "error": true,
      "code": "unreachable",
-     "message": "Could not connect to the site (ECONNREFUSED): connect ECONNREFUSED 127.0.0.1:59999",
+     "message": "Nothing accepts connections at 127.0.0.1:59999: the connection was refused (ECONNREFUSED)",
      "hint": "Nothing answered at that address. Check the URL and port, that the site is running, and any firewall or proxy in between.",
      "timestamp": "2026-11-18T07:32:35.172Z"
    }
@@ -302,7 +302,7 @@ All 10 checks passed. Ready to audit!
    ```xml
    <seo-audit schema="10" ok="false" url="https://no-such-host.invalid/" date="2026-11-18T07:32:35.413Z">
      <error code="dns">
-       <message>Could not resolve the hostname: fetch failed</message>
+       <message>The host name no-such-host.invalid could not be found: it has no DNS record (ENOTFOUND)</message>
        <hint>Check the hostname for typos and that you are online.</hint>
      </error>
    </seo-audit>
@@ -356,7 +356,7 @@ stdout holds a JSON object with `"code": "dns"`, followed by `exit=2`.
   ```
 
 - **Exit `2` and nothing on stdout.** The run used the console format, which writes errors to stderr only. Add `--format json` or `--format llm`.
-- **`unknown` with the message `fetch failed`, for a local server.** Node's `fetch` refuses some ports outright, among them 6000 and 6665 to 6669. Run the server on another port.
+- **`unknown` with the message `Requests to that port are refused`, for a local server.** Node's `fetch` refuses some ports outright, among them 6000 and 6665 to 6669. Run the server on another port.
 - **Exit `130` and nothing on stdout.** An interrupt (Ctrl-C) arrived while the browser was open, and Playwright ended the process before SEOmator wrote the `aborted` document. Treat exit `130` as cancelled whatever stdout holds. A `SIGTERM` does get the document.
 
 ## Check what a deploy changed
@@ -535,7 +535,7 @@ and `audit_url` when the run ends within `waitS`, return it with
 `state: "failed"` and the same `{ code, message, hint }` in `error`, with the
 codes in [Handle a failed run](#handle-a-failed-run). `audit_url` on
 `https://no-such-host.invalid/` with `waitS: 10` returned `"state": "failed"`
-and `"error": { "code": "dns", "message": "Could not resolve the hostname: fetch failed", ... }`.
+and `"error": { "code": "dns", "message": "The host name no-such-host.invalid could not be found: it has no DNS record (ENOTFOUND)", ... }`.
 
 | `code` | Fix |
 |---|---|

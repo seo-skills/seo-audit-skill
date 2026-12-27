@@ -1,30 +1,6 @@
+import { readPagination } from '../../indexability.js';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
-
-/**
- * Patterns in URLs that indicate a paginated page
- */
-const PAGINATION_URL_PATTERNS: Array<{ pattern: RegExp; label: string }> = [
-  { pattern: /[?&]page=\d+/i, label: '?page=N' },
-  { pattern: /[?&]p=\d+/i, label: '?p=N' },
-  { pattern: /[?&]pg=\d+/i, label: '?pg=N' },
-  { pattern: /[?&]offset=\d+/i, label: '?offset=N' },
-  { pattern: /[?&]start=\d+/i, label: '?start=N' },
-  { pattern: /[?&]paged=\d+/i, label: '?paged=N' },
-  { pattern: /\/page\/\d+\/?$/i, label: '/page/N' },
-];
-
-/**
- * Check if a URL appears to be a paginated page based on common patterns
- */
-function hasPaginationPattern(url: string): { matches: boolean; label?: string } {
-  for (const { pattern, label } of PAGINATION_URL_PATTERNS) {
-    if (pattern.test(url)) {
-      return { matches: true, label };
-    }
-  }
-  return { matches: false };
-}
 
 /**
  * Rule: Pagination Orphaned
@@ -62,9 +38,9 @@ export const paginationOrphanedRule = defineRule({
     }
 
     // Check if the URL looks like a paginated page
-    const { matches, label } = hasPaginationPattern(url);
+    const label = readPagination(context)?.label;
 
-    if (!matches) {
+    if (!label) {
       return pass(
         'crawl-pagination-orphaned',
         'Page does not appear to be paginated',

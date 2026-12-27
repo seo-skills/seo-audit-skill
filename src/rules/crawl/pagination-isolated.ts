@@ -1,8 +1,9 @@
+import { readPagination } from '../../indexability.js';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
 import { noPageHere } from '../../site/groups.js';
 import { linkingPageCount } from '../../site/redirect-aliases.js';
-import { annotationTargets, looksPaginated } from './site-page-utils.js';
+import { annotationTargets } from './site-page-utils.js';
 
 export const paginationIsolatedRule = defineRule({
   id: 'crawl-pagination-isolated',
@@ -23,11 +24,11 @@ export const paginationIsolatedRule = defineRule({
     if (missing !== undefined) return notMeasured('crawl-pagination-isolated', `Not judged: ${missing}`, undefined, 'not-compared');
 
     const url = site.normalize(context.url);
-    const { paginated, label } = looksPaginated(context);
+    const label = readPagination(context)?.label;
     // rel=next/prev targets the crawl found, and how many it fetched within max_pages
     const targets = annotationTargets(site, 'pagination');
     const paginationTargets = targets && { paginationTargets: targets };
-    if (!paginated) {
+    if (!label) {
       return pass('crawl-pagination-isolated', 'Page does not appear to be paginated', {
         isPaginated: false,
       });

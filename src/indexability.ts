@@ -173,25 +173,140 @@ export function readCanonical({ $, headers, url, finalUrl, baseUrl }: Indexabili
   return canonicalFromLinkHeader(headers['link'], finalUrl ?? url);
 }
 
+// ─── Pagination ─────────────────────────────────────────────────────────────
+
 /**
- * URL shapes of a later page in a series. Narrower than "ends in a number":
- * `/products/12345` is a product, not page 12345.
+ * Query parameters that number a page of a list, in the order they are read.
+ * `items` counts entries, not pages: `?offset=0` is the first page.
  */
-const PAGINATION_URL_PATTERNS = [
-  /[?&]page=\d+/i,
-  /[?&]p=\d+/i,
-  /[?&]pg=\d+/i,
-  /[?&]paged=\d+/i,
-  /\/page\/\d+\/?$/i,
+const PAGE_PARAMS: Array<{ name: string; items?: boolean }> = [
+  { name: 'page' },
+  { name: 'p' },
+  { name: 'pg' },
+  { name: 'offset', items: true },
+  { name: 'start', items: true },
+  { name: 'paged' },
 ];
 
 /**
- * Whether the page is a later page of a series (page 2 and on).
+ * The path segment before a page number, in the languages sites use it in.
+ * `pages` is left out: `/pages/12` is as often the page with the id 12.
+ */
+const PAGE_WORDS = new Set([
+  'page', 'sayfa', 'seite', 'pagina', 'página', 'pàgina', 'side', 'sida', 'sivu', 'strona', 'strana', 'stránka',
+  'stranica', 'oldal', 'trang', 'halaman', 'страница', 'сторінка', 'σελίδα', 'ページ', '페이지',
+]);
+
+const REL_LABEL = 'rel="next"/"prev"';
+
+/** How a page shows that it belongs to a paginated series */
+export interface Pagination {
+  /** The sign it shows, for a message: `?page=N`, `/page/N`, `/N` or `rel="next"/"prev"` */
+  label: string;
+  /** The query parameter that holds the number, or `path`; absent when only the rel links say so */
+  method?: string;
+  /** The number in the URL; absent when only the rel links say so */
+  pageNumber?: number;
+  /** The number stands alone at the end of the path (`/blog/3`): the page, not the URL, says that it counts pages */
+  bare?: boolean;
+}
+
+function parsed(url: string, base?: string): URL | undefined {
+  try {
+    return new URL(url, base);
+  } catch {
+    return undefined;
+  }
+}
+
+/** A path without its trailing slash, for comparing two of them */
+function barePath(url: URL): string {
+  return url.pathname.replace(/\/+$/, '').toLowerCase();
+}
+
+/** A path that ends in a number, cut before it: `/blog/3` is `/blog` and 3 */
+function numberedPath(url: URL): { series: string; number: number } | undefined {
+  const match = /^(.*)\/(\d+)$/.exec(barePath(url));
+  return match ? { series: match[1], number: parseInt(match[2], 10) } : undefined;
+}
+
+/** The number a URL ends in, page number or not */
+export function trailingNumber(url: string): number | undefined {
+  const at = parsed(url);
+  return at && numberedPath(at)?.number;
+}
+
+/**
+ * The page number a URL states outright: `?page=N` and its like, or `/page/N`.
+ * A bare number at the end of the path is not one; see `readPagination`.
+ */
+export function pageNumberInUrl(url: string, params = PAGE_PARAMS): Required<Omit<Pagination, 'bare'>> | undefined {
+  const at = parsed(url);
+  if (!at) return undefined;
+  const query = [...at.searchParams];
+  for (const { name } of params) {
+    const value = query.find(([key, text]) => key.toLowerCase() === name && /^\d/.test(text))?.[1];
+    if (value !== undefined) return { label: `?${name}=N`, method: name, pageNumber: parseInt(value, 10) };
+  }
+  const path = numberedPath(at);
+  if (!path) return undefined;
+  let word = path.series.slice(path.series.lastIndexOf('/') + 1);
+  try {
+    word = decodeURIComponent(word).toLowerCase();
+  } catch {
+    // Not valid percent-encoding, so no page word either
+  }
+  return PAGE_WORDS.has(word) ? { label: `/${word}/N`, method: 'path', pageNumber: path.number } : undefined;
+}
+
+/**
+ * Whether a page belongs to a paginated series, and which page of it the URL
+ * says it is. The one definition of "paginated": every check that asks reads
+ * it here.
+ *
+ * 1. The URL numbers the page outright: `?page=N` and its like, or `/page/N`.
+ * 2. The URL ends in a bare number and the page confirms that it counts pages:
+ *    its canonical is the same path without the number, or a rel=prev/next
+ *    link names that path or the same path with another number. Alone, the
+ *    number proves nothing: `/product/6` and `/blog/2024` end in one too.
+ * 3. The page declares rel=prev or rel=next.
+ */
+export function readPagination(page: IndexabilityInput): Pagination | undefined {
+  const { $, url, finalUrl, baseUrl } = page;
+  const stated = pageNumberInUrl(url);
+  if (stated) return stated;
+
+  const hrefs = ['prev', 'next'].map((rel) => $(`link[rel="${rel}"]`).attr('href')).filter((href) => !!href) as string[];
+  // Read against the URL that served the page: `/blog/3` that redirects to `/blog` is `/blog`
+  const served = parsed(finalUrl ?? url);
+  const path = served && numberedPath(served);
+  if (path && path.number > 1) {
+    const { series, number } = path;
+    const canonical = readCanonical(page);
+    const first = canonical ? parsed(canonical) : undefined;
+    const inSeries = (href: string) => {
+      const to = parsed(href, baseUrl ?? served.href);
+      if (!to) return false;
+      const other = numberedPath(to);
+      return barePath(to) === series || (other?.series === series && other.number !== number);
+    };
+    if ((first && barePath(first) === series) || hrefs.some(inSeries)) {
+      return { label: hrefs.length > 0 ? REL_LABEL : '/N', method: 'path', pageNumber: number, bare: true };
+    }
+  }
+  return hrefs.length > 0 ? { label: REL_LABEL } : undefined;
+}
+
+/**
+ * Whether the page is a later page of a series (page 2 and on), which repeats
+ * the first one's title by design.
  *
  * `rel="prev"` marks it; `rel="next"` alone does not, because the first page
- * of a series links forward and is the page that should be compared.
+ * of a series links forward and is the page that should be compared. Nor does
+ * a count of items (`?offset=N`, `?start=N`), which is 0 on the first page.
  */
-export function isPaginatedPage({ $, url }: Pick<IndexabilityInput, '$' | 'url'>): boolean {
-  if (PAGINATION_URL_PATTERNS.some((pattern) => pattern.test(url))) return true;
-  return $('link[rel="prev"]').length > 0;
+export function isPaginatedPage(page: IndexabilityInput): boolean {
+  if (page.$('link[rel="prev"]').length > 0) return true;
+  if (pageNumberInUrl(page.url, PAGE_PARAMS.filter((param) => !param.items))) return true;
+  return readPagination(page)?.bare === true;
 }

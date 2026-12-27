@@ -1,44 +1,7 @@
 import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
+import { pageNumberInUrl, readPagination, trailingNumber } from '../../indexability.js';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
-
-/**
- * Common pagination query parameters
- */
-const PAGINATION_PARAMS = ['page', 'p', 'pg', 'offset', 'start', 'paged'];
-
-/**
- * Check if URL appears to be a paginated page
- */
-function isPaginatedUrl(url: string): { isPaginated: boolean; pageNumber?: number; param?: string } {
-  try {
-    const urlObj = new URL(url);
-
-    // Check query parameters
-    for (const param of PAGINATION_PARAMS) {
-      const value = urlObj.searchParams.get(param);
-      if (value) {
-        const pageNum = parseInt(value, 10);
-        if (!isNaN(pageNum) && pageNum > 0) {
-          return { isPaginated: true, pageNumber: pageNum, param };
-        }
-      }
-    }
-
-    // Check path patterns like /page/2/ or /2/
-    const pathMatch = urlObj.pathname.match(/\/page\/(\d+)\/?$|\/(\d+)\/?$/);
-    if (pathMatch) {
-      const pageNum = parseInt(pathMatch[1] || pathMatch[2], 10);
-      if (!isNaN(pageNum) && pageNum > 1) {
-        return { isPaginated: true, pageNumber: pageNum, param: 'path' };
-      }
-    }
-
-    return { isPaginated: false };
-  } catch {
-    return { isPaginated: false };
-  }
-}
 
 /**
  * Normalize URLs for comparison (remove trailing slash, lowercase)
@@ -61,7 +24,9 @@ function normalizeUrl(url: string): string {
  * Rule: Pagination Canonical Check
  *
  * Verifies that paginated pages have self-referencing canonicals
- * rather than all canonicalizing to page 1.
+ * rather than all canonicalizing to page 1. `readPagination()` decides what a
+ * paginated page is: a URL that ends in a number (`/product/6`) is one only
+ * when the page's canonical or rel=prev/next links say so.
  */
 export const paginationCanonicalRule = defineRule({
   id: 'crawl-pagination-canonical',
@@ -74,8 +39,10 @@ export const paginationCanonicalRule = defineRule({
     // The URL that served the page: a redirect may add or drop a page number
     const url = finalUrlOf(context);
 
-    // Check if page is paginated
-    const paginationInfo = isPaginatedUrl(url);
+    // `?page=0` and `/page/1` are other addresses of the first page
+    const pagination = readPagination({ $, headers: context.headers, url, baseUrl: baseUrlOf(context) });
+    const number = pagination?.pageNumber ?? 0;
+    const isPaginated = number > (pagination?.method === 'path' ? 1 : 0);
 
     // Check for rel="prev" and rel="next" links
     const prevLink = $('link[rel="prev"]').attr('href');
@@ -86,7 +53,7 @@ export const paginationCanonicalRule = defineRule({
     const canonical = $('link[rel="canonical"]').attr('href');
 
     // If not a paginated page and no pagination links, this rule doesn't apply
-    if (!paginationInfo.isPaginated && !hasPaginationLinks) {
+    if (!isPaginated && !hasPaginationLinks) {
       return pass(
         'crawl-pagination-canonical',
         'Page does not appear to be paginated',
@@ -99,9 +66,9 @@ export const paginationCanonicalRule = defineRule({
 
     // Page is paginated
     const details = {
-      isPaginated: paginationInfo.isPaginated,
-      pageNumber: paginationInfo.pageNumber,
-      paginationMethod: paginationInfo.param,
+      isPaginated,
+      pageNumber: isPaginated ? number : undefined,
+      paginationMethod: isPaginated ? pagination?.method : undefined,
       hasPrevLink: !!prevLink,
       hasNextLink: !!nextLink,
       canonical: canonical || null,
@@ -115,7 +82,8 @@ export const paginationCanonicalRule = defineRule({
 
     // Check if canonical is self-referencing
     const normalizedUrl = normalizeUrl(url);
-    const normalizedCanonical = normalizeUrl(new URL(canonical, baseUrlOf(context)).href);
+    const canonicalUrl = new URL(canonical, baseUrlOf(context)).href;
+    const normalizedCanonical = normalizeUrl(canonicalUrl);
 
     if (normalizedUrl === normalizedCanonical) {
       return pass(
@@ -126,15 +94,15 @@ export const paginationCanonicalRule = defineRule({
     }
 
     // Check if canonical points to page 1 (common mistake)
-    const canonicalPagination = isPaginatedUrl(canonical);
-    const pointsToPageOne =
-      !canonicalPagination.isPaginated ||
-      canonicalPagination.pageNumber === 1;
+    // A number at the end of its path counts pages only where the page's own does (`/blog/3`)
+    const canonicalNumber =
+      pageNumberInUrl(canonicalUrl)?.pageNumber ?? (pagination?.bare ? trailingNumber(canonicalUrl) : undefined);
+    const pointsToPageOne = canonicalNumber === undefined || canonicalNumber <= 1;
 
-    if (pointsToPageOne && paginationInfo.pageNumber && paginationInfo.pageNumber > 1) {
+    if (pointsToPageOne && isPaginated && number > 1) {
       return fail(
         'crawl-pagination-canonical',
-        `Paginated page ${paginationInfo.pageNumber} canonicalizes to page 1 (incorrect)`,
+        `Paginated page ${number} canonicalizes to page 1 (incorrect)`,
         {
           ...details,
           issue: 'Page 2 and later canonicalize to page 1, so search engines may drop them and miss the items they list',

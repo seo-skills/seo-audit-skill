@@ -83,6 +83,7 @@ export const SITE_RULES: ReadonlySet<string> = new Set<string>([
   'i18n-hreflang-to-broken',
   'i18n-hreflang-to-redirect',
   'images-broken',
+  'images-modern-format',
   'images-responsive',
   'images-size',
   'links-avoidable-redirect',

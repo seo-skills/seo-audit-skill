@@ -978,28 +978,38 @@ and so did the page snapshot and the duplicate checks.
   or a `<picture>` without `<source>`.
 - **`images-dimensions`** accepts an image that CSS holds in place: its own style,
   the page's `<style>` blocks (both sizes, or one and an `aspect-ratio`, on every
-  screen), or, on a page with an external stylesheet, the class names Tailwind uses
-  for them. External stylesheets are not read; the message says how many images
-  pass by class name alone. On 5,314 stored pages 1,903 warn, against 3,392 when
-  only attributes and the image's own style are read.
+  screen), or, on a page built with Tailwind CSS or Bootstrap, that framework's
+  class names. External stylesheets are not read; the message says how many images
+  pass by class name alone, and by which framework. An image that two media
+  queries hide on every screen is left out, and the message says which dimension is
+  missing. On 5,314 stored pages 1,654 warn, against 3,392 when only attributes and
+  the image's own style are read.
 - **`images-lazy-loading`** leaves out the header, an image with `loading="eager"`
-  or `fetchpriority="high"`, and the likely LCP image.
+  or `fetchpriority="high"`, the likely LCP image, and any image likely on the
+  first screen: measured with `--render`, else estimated from the HTML. The largest
+  images come first; those at most 64 px large come last and are counted in the
+  message. 2,552 of the 5,314 pages warn, against 3,080 when only the first three
+  images counted as the first screen.
 - **`images-filename-quality` reads names it missed**: `image_540.webp`, a bare
   hash or UUID, a screenshot's name in English, Turkish or German, a design tool's
   `Frame-427319542.png`, and the file behind `/_next/image?url=…` and other image
-  services. 3,589 of the same 5,314 pages warn. A source file counts once, however
-  many places or widths of a service (`w=640`, `w=750`) show it.
+  services. A source file counts once, however many places or widths of a service
+  (`w=640`, `w=750`) show it. Files on another domain (Gravatar, Medium, a CDN) are
+  no longer judged, and the message says how many there are: 1,844 of the same 5,314
+  pages warn, against 3,589 with them.
 - **`images-alt-quality` finds numbered and translated generic alts** ("Görsel 1",
   "Vorschaubild 3", "arrow right") and a screenshot's file name. For
   an arrow or an icon it now advises `alt=""`.
 - **`images-modern-format`** judges the format browsers get: the JPEG fallback of a
   `<picture>` with a WebP or AVIF source, and a PNG an image service converts, are
-  not old formats.
+  not old formats. Where a HubSpot address does not tell the format sent, the image
+  is counted as not known, and a page with no other old format is not measured.
 - **`images-background-seo`** reads the `background` shorthand, and no longer counts
   the anchor marks of an editor.
 - **The image rules find a lazy image's `<noscript>` copy after the element that
   wraps the placeholder**, and leave out an `<img>` inside a `<template>`.
-- **Every image finding names its images**, in the console too (the first five), with
+- **Every image finding names its images**, in the console, Markdown,
+  HTML and LLM reports too (the first five), with how to fix it, and with
   `images-figure-captions` and `images-picture-element` now among them. An image a
   page repeats takes one of the ten places, with its `count`. **`images-broken`**
   lists its images in page order, and **`images-alt-length`** no longer recommends

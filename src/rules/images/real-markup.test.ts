@@ -4,7 +4,8 @@
  * is the case it must not hide.
  */
 import { describe, expect, it } from 'vitest';
-import { KB, document, judge, page } from './test-page.js';
+import { sourceFile } from '../../crawler/image-proxy.js';
+import { KB, SITE, document, judge, page } from './test-page.js';
 
 const status = async (rule: string, body: string, head = '') => (await judge(rule, page(body, {}, head))).status;
 const STYLESHEET = '<link rel="stylesheet" href="/_astro/app.css">';
@@ -40,6 +41,13 @@ describe('images-dimensions: an image CSS holds in place', () => {
     ['a class that takes it out of the flow', '<img class="a" src="/a.jpg" alt="A">', '<style>.a{position:absolute}</style>', 'pass'],
     ['position: relative', '<img style="position:relative" src="/a.jpg" alt="A">', '', 'warn'],
     ['position: absolute', '<img style="position:absolute" src="/a.jpg" alt="A">', '', 'pass'],
+    // Written as attributes, and no numbers: the width of the box, and no height until it loads
+    ['width="100%" height="auto"', '<img width="100%" height="auto" src="/a.jpg" alt="A">', '', 'warn'],
+    ['numbers in both', '<img width="1200" height="630" src="/a.jpg" alt="A">', '', 'pass'],
+    // Hidden on a phone and hidden on a laptop: no screen draws it
+    ['never displayed', '<div class="m"><div class="d"><img src="/a.jpg" alt="A"></div></div>', '<style>.d{display:none}@media (min-width:1000px){.d{display:block}.m{display:none}}</style>', 'pass'],
+    ['displayed on a laptop', '<div class="d"><img src="/a.jpg" alt="A"></div>', '<style>.d{display:none}@media (min-width:1000px){.d{display:block}}</style>', 'warn'],
+    ['in a closed tab, which a click opens', '<div style="display:none"><img src="/a.jpg" alt="A"></div>', '', 'warn'],
   ])('%s', async (_, body, head, expected) => {
     expect(await status('images-dimensions', body, head)).toBe(expected);
   });
@@ -58,10 +66,41 @@ describe('images-dimensions: an image CSS holds in place', () => {
     ['a position a prefix takes back', '<img src="/a.webp" alt="A" class="absolute inset-0 md:static"/>', 'warn'],
     ['a class named only absolute', '<img src="/a.webp" alt="A" class="absolute"/>', 'warn'],
     ['a class of the site\'s own', '<img src="/a.webp" alt="A" class="card-photo"/>', 'warn'],
+    // builders.ikas.com: the style takes back the height the class gives
+    ['h-64 with height:auto in its style', '<img src="/a.webp" alt="A" class="w-full h-64" style="height:auto"/>', 'warn'],
+    ['the same without that style', '<img src="/a.webp" alt="A" class="w-full h-64"/>', 'pass'],
+    ['an aspect-ratio wide screens take back', '<img src="/a.webp" alt="A" class="w-full aspect-video lg:aspect-auto"/>', 'warn'],
+    ['the same on its box', '<div class="aspect-video lg:aspect-auto"><img src="/a.webp" alt="A" class="w-full h-full"/></div>', 'warn'],
+    // apps.ikas.com: on 140 pages no screen draws it, on 109 its box has a fixed size
+    ['hidden below xl, in a box hidden from lg', '<div class="hidden xl:grid"><div class="lg:hidden"><img src="/a.webp" alt="A" class="w-full"/></div></div>', 'pass'],
+    ['the same box, shown from lg', '<div class="hidden xl:grid"><div class="lg:block"><img src="/a.webp" alt="A" class="w-full"/></div></div>', 'warn'],
+    ['fills a flex box of 80px', '<div class="flex size-[80px] shrink-0"><img src="/a.webp" alt="A" class="h-full w-full object-cover"/></div>', 'pass'],
   ])('class names, whose stylesheet is not read: %s', async (_, body, expected) => {
     expect(await status('images-dimensions', body, STYLESHEET)).toBe(expected);
     // With no stylesheet they mean nothing
     expect(await status('images-dimensions', body)).toBe('warn');
+  });
+
+  it('reads Bootstrap: w-100 h-100 is all of a box, not 100 units', async () => {
+    const css = '<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">';
+    const filled = '<img src="/a.jpg" alt="A" class="w-100 h-100">';
+    expect(await status('images-dimensions', `<div class="col-md-6">${filled}</div>`, css)).toBe('warn');
+    expect(await status('images-dimensions', `<div style="height:300px">${filled}</div>`, css)).toBe('pass');
+  });
+
+  it('takes no class name at its word on a page of no framework it knows', async () => {
+    const own = '<img src="/a.jpg" alt="A" class="photo h-40" style="width:100%">';
+    expect(await status('images-dimensions', own, '<link rel="stylesheet" href="/theme.css">')).toBe('warn');
+    expect(await status('images-dimensions', `<div class="md:flex">${own}</div>`, '<link rel="stylesheet" href="/theme.css">')).toBe('pass');
+  });
+
+  it('says which dimension is missing', async () => {
+    // support.ikas.com's logo, on every article
+    const logo = '<img src="/hs-fs/hubfs/ikas-logo-black.png" height="32" style="height:32px" alt="ikas">';
+    expect(await judge('images-dimensions', page(logo))).toMatchObject({ status: 'warn', message: expect.stringMatching(/^Found 1 image\(s\) missing a width \(/), details: { images: [{ missing: 'width' }] } });
+    expect(await status('images-dimensions', logo.replace('height="32"', 'height="32" width="90"'))).toBe('pass');
+    expect((await judge('images-dimensions', page('<img src="/a.jpg" width="90" alt="A">'))).message).toContain('missing a height');
+    expect((await judge('images-dimensions', page('<img src="/a.jpg" alt="A">'))).message).toContain('missing a width, a height or both');
   });
 
   it('says how many are held by class names alone', async () => {
@@ -123,6 +162,45 @@ describe('images-lazy-loading', () => {
   });
 });
 
+describe('images-lazy-loading: what is likely on the first screen', () => {
+  const icon = (n: number) => `<img src="/icon-${n}.svg" alt="" width="20" height="20">`;
+  const seven = Array.from({ length: 7 }, (_, n) => icon(n)).join('');
+  const shot = (n: number) => `<img src="/screenshot-${n}.webp" alt="A" width="1280" height="800">`;
+  const names = async (body: string) => {
+    const { details } = await judge('images-lazy-loading', page(body));
+    return ((details!['images'] ?? []) as Array<{ src: string }>).map(({ src }) => src.replace(`${SITE}/`, ''));
+  };
+
+  // apps.ikas.com: icons and a logo come before the app's screenshots, in the source and not on the screen
+  it('does not name the main image for the icons before it', async () => {
+    expect(await names(`<main><h1>App</h1>${seven}${shot(1)}${shot(2)}<p>${'Text. '.repeat(400)}</p>${shot(9)}</main>`)).toEqual(['screenshot-9.webp']);
+    // Past the first three images, four icons and the second screenshot are left out and counted; the first is likely the LCP image
+    const { details } = await judge('images-lazy-loading', page(`<main><h1>App</h1>${seven}${shot(1)}${shot(2)}</main>`));
+    expect(details).toMatchObject({ belowFoldCount: 0, likelyOnFirstScreenCount: 5 });
+  });
+
+  it('names those a long text pushes down', async () => {
+    expect(await names(`<main><h1>App</h1>${seven}${shot(1)}${shot(2)}${shot(3)}${shot(4)}</main>`)).toContain('screenshot-4.webp');
+    expect(await names(`<main><h1>App</h1><p>${'Text. '.repeat(600)}</p>${seven}${shot(1)}</main>`)).toContain('screenshot-1.webp');
+  });
+
+  // ikas.com's footer flags
+  it('keeps small ones, after the large ones, and counts them in the message', async () => {
+    const flags = '<footer><img src="/de.svg" alt="German" width="25" height="25"><img src="/en.svg" alt="English" width="25" height="25"></footer>';
+    const body = `<main><h1>Title</h1>${shot(1)}${shot(2)}${shot(3)}<p>${'Text. '.repeat(400)}</p>${flags}<img src="/photo.webp" alt="A" width="600" height="400"></main>`;
+    const result = await judge('images-lazy-loading', page(body));
+    expect(result.message).toBe('Found 3 below-fold image(s) not using lazy loading (100.0%); 2 of them at most 64 px large, with little to gain');
+    expect(result.details).toMatchObject({ littleToGainCount: 2, positions: 'estimated', images: [{ src: `${SITE}/photo.webp`, drawn: '600×400' }, { src: `${SITE}/de.svg` }, { src: `${SITE}/en.svg` }] });
+  });
+
+  it('goes by the positions a render measured', async () => {
+    const context = page(shot(1) + shot(2) + shot(3) + shot(4) + shot(5));
+    const box = (n: number, top: number) => ({ src: `${SITE}/screenshot-${n}.webp`, width: 640, height: 400, naturalWidth: 1280, naturalHeight: 800, top });
+    context.probes = { imageSizing: { screenHeight: 900, images: [box(4, 300), box(5, 2400)] } } as never;
+    expect((await judge('images-lazy-loading', context)).details).toMatchObject({ positions: 'measured', images: [{ src: `${SITE}/screenshot-5.webp`, drawn: '640×400' }] });
+  });
+});
+
 describe('images-filename-quality', () => {
   const next = (file: string) => `/_next/image?url=${encodeURIComponent(file)}&amp;w=640&amp;q=75`;
   it.each([
@@ -146,15 +224,48 @@ describe('images-filename-quality', () => {
     // tech.ikas.com
     ['https://miro.medium.com/v2/resize:fit:1320/format:webp/1*Ki4zTPyTqv2h6FnkzokfZw.png', '1*Ki4zTPyTqv2h6FnkzokfZw.png'],
   ])('reports %s', async (src, filename) => {
-    expect(await judge('images-filename-quality', page(`<img src="${src}" alt="A">`))).toMatchObject({ status: 'warn', details: { images: [{ filename }] } });
+    // On a page of the domain that serves the file: its owner can name it
+    const at = new URL(sourceFile(new URL(src.replace(/&amp;/g, '&'), SITE).href)).origin;
+    const result = await judge('images-filename-quality', page(`<img src="${src}" alt="A">`, {}, '', `${at}/`));
+    expect(result).toMatchObject({ status: 'warn', details: { images: [{ filename }] } });
+    // Alone, it is named in the message
+    expect(result.message).toBe(`Found 1 image file(s) with non-descriptive filenames (100.0%): “${filename}”`);
+  });
+
+  // ikas.com's blog authors, tech.ikas.com, changelog.ikas.com
+  const OTHERS = [
+    'https://secure.gravatar.com/avatar/3b3be63a4c2a439b013787725dfce802?s=96',
+    'https://miro.medium.com/v2/resize:fit:1320/format:webp/1*Ki4zTPyTqv2h6FnkzokfZw.png',
+    'https://cdn.sanity.io/images/jxkj8j95/production/a532f25acb40174e86ae7e43f712d274dcb4384c-3200x2000.png',
+  ].map((src) => `<img src="${src}" alt="A">`).join('');
+
+  it('leaves out the files another domain names, and says how many', async () => {
+    const at = 'https://ikas.com/tr/blog/a';
+    const left = '; 3 on other domains not judged: the service that serves them usually names them';
+    expect(await judge('images-filename-quality', page(OTHERS, {}, '', at))).toMatchObject({
+      status: 'pass',
+      message: `No image file on the site's own domain to judge${left}`,
+      details: { otherDomainFiles: 3, totalFiles: 0 },
+    });
+    // The site's own file, on another of its hosts, still warns beside them
+    const own = await judge('images-filename-quality', page(`${OTHERS}<img src="https://cms.ikas.com/wp-content/uploads/2022/08/2.jpg" alt="A">`, {}, '', at));
+    expect(own).toMatchObject({ status: 'warn', details: { poorFilenameCount: 1, totalFiles: 1, otherDomainFiles: 3, images: [{ filename: '2.jpg' }] } });
+    expect(own.message).toBe(`Found 1 image file(s) with non-descriptive filenames (100.0%): “2.jpg”${left}`);
+  });
+
+  it('tells a name the CMS wrote to be set there, and says what it is for', async () => {
+    const advice = async (src: string) => (await judge('images-filename-quality', page(`<img src="${src}" alt="A">`))).details!['suggestion'];
+    expect(await advice('/images/348e0314-90ea-46c8-9319-440cba3009fe/image_540.webp')).toMatch(/image search.*set the name in the CMS, or upload the file again/s);
+    expect(await advice('/IMG_001.jpg')).toMatch(/image search/);
+    expect(await advice('/IMG_001.jpg')).not.toContain('CMS');
   });
 
   it('counts a source file once, at every width a service gives it and beside the file itself', async () => {
     const at = (width: number) => next('/uploads/IMG_1.jpg').replace('w=640', `w=${width}`);
     const tags = [at(640), at(750), at(640), '/uploads/IMG_1.jpg', next('/uploads/IMG_2.jpg'), '/shoe.jpg', next('https://other.test/uploads/IMG_1.jpg')].map((src) => `<img src="${src}" alt="A">`).join('');
     const result = await judge('images-filename-quality', page(tags));
-    expect(result).toMatchObject({ status: 'warn', message: 'Found 3 image file(s) with non-descriptive filenames (75.0%)', details: { poorFilenameCount: 3, totalImages: 7, totalFiles: 4 } });
-    expect((result.details!['images'] as Array<{ filename: string; count?: number }>).map(({ filename, count }) => [filename, count])).toEqual([['IMG_1.jpg', 4], ['IMG_2.jpg', undefined], ['IMG_1.jpg', undefined]]);
+    expect(result).toMatchObject({ status: 'warn', message: 'Found 2 image file(s) with non-descriptive filenames (66.7%); 1 on other domains not judged: the service that serves them usually names them', details: { poorFilenameCount: 2, totalImages: 7, totalFiles: 3, otherDomainFiles: 1 } });
+    expect((result.details!['images'] as Array<{ filename: string; count?: number }>).map(({ filename, count }) => [filename, count])).toEqual([['IMG_1.jpg', 4], ['IMG_2.jpg', undefined]]);
   });
 
   it.each([
@@ -228,6 +339,34 @@ describe('images-modern-format: the format browsers get', () => {
     // A modern source on a picture without an image is still some use of the format
     const unused = '<picture><source type="image/webp" srcset="/a.webp"></picture><img src="/b.png" alt="B">';
     expect((await judge('images-modern-format', page(unused))).message).toMatch(/^Partial/);
+  });
+
+  describe('a HubSpot address, which keeps the name of the upload', () => {
+    // support.ikas.com, every article
+    const LOGO = '<img src="https://support.ikas.com/hs-fs/hubfs/ikas-logo-black.png?height=32&amp;name=ikas-logo-black.png" height="32" alt="ikas">';
+    const SHOT = '<img src="https://support.ikas.com/hs-fs/hubfs/a.jpeg?width=670&amp;height=377&amp;name=a.jpeg" width="670" height="377" alt="A">';
+
+    it('says nothing of the format sent: not measured, and counted', async () => {
+      const result = await judge('images-modern-format', page(LOGO + SHOT));
+      expect(result).toMatchObject({ reason: 'could-not-verify', details: { unknownFormatCount: 2 } });
+      expect(result.message).toMatch(/^The format of 2 of 2 image\(s\) is not known from the address/);
+    });
+
+    it('hides no old image beside it, nor one HubSpot serves as it is', async () => {
+      const result = await judge('images-modern-format', page(`${LOGO}<img src="/b.png" alt="B">`));
+      expect(result).toMatchObject({ status: 'warn', message: 'No modern image formats detected (0% WebP/AVIF usage); 1 more of a format not known from the address', details: { legacyImageCount: 1, unknownFormatCount: 1 } });
+      expect(await status('images-modern-format', '<img src="https://support.ikas.com/hubfs/a.png" alt="A">')).toBe('warn');
+    });
+  });
+
+  it('believes the answer the image check got for a WebP under an old name', async () => {
+    const sent = async (contentType: string) => {
+      const context = page('<img src="/a.png" alt="A">');
+      for (const answer of context.imageCheck!.results.values()) answer.contentType = contentType;
+      return (await judge('images-modern-format', context)).status;
+    };
+    expect(await sent('image/webp')).toBe('pass');
+    expect(await sent('image/png')).toBe('warn');
   });
 });
 

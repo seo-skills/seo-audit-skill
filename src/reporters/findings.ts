@@ -73,9 +73,12 @@ interface Grouping {
  * not part of a word is normalised. The lookbehind is what keeps `H1` and `H2`
  * — and `IPv4`, and `og:image` — as the distinct things they are, rather than
  * collapsing "Missing H1" and "Missing H2" into one finding.
+ *
+ * A rule that names the one file it found puts the name in curly quotes, and
+ * what they hold varies between pages too.
  */
 export function normalizeMessage(message: string): string {
-  return message.replace(/(?<![A-Za-z0-9])\d+(?:\.\d+)?/g, 'N');
+  return message.replace(/“[^”]*”/g, '“…”').replace(/(?<![A-Za-z0-9])\d+(?:\.\d+)?/g, 'N');
 }
 
 function pageOf(result: RuleResult): string | null {

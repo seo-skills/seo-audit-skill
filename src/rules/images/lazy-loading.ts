@@ -112,13 +112,18 @@ export const lazyLoadingRule = defineRule({
       const box = measured?.of(img);
       return box ? box.top < measured!.screen : tagsOf(img).some((tag) => likely.has(tag));
     };
-    const belowFoldImages = images.slice(ABOVE_FOLD_COUNT).filter((img) => !isOnFirstScreen(img));
+    const later = images.slice(ABOVE_FOLD_COUNT);
+    const belowFoldImages = later.filter((img) => !isOnFirstScreen(img));
 
     // The header is on the first screen however late it comes in the source
     const lcp = likelyLcp(context);
     const isWanted = (img: ImageInfo) => markup.get(img.src)?.wantedEarly || [img.src, ...(img.loaded ?? [])].some((file) => lcp.has(file));
+    const couldWait = (img: ImageInfo) => !img.isLazyLoaded && !markup.get(img.src)?.inChrome && !isWanted(img);
+    // Not named, and said: an estimate can take a small icon further down for one on the first screen
+    const leftOut = later.filter((img) => couldWait(img) && isOnFirstScreen(img)).length;
+    const left = { ...(leftOut > 0 && { likelyOnFirstScreenCount: leftOut }) };
     const notLazyLoaded = belowFoldImages
-      .filter((img) => !img.isLazyLoaded && !markup.get(img.src)?.inChrome && !isWanted(img))
+      .filter(couldWait)
       .map((img) => {
         const sizes = tagsOf(img).map((tag) => drawnSize($, tag, 'laptop'));
         return { src: img.src, size: measured?.of(img) ?? sizes.sort((a, b) => areaOf(b) - areaOf(a))[0] ?? { width: null, height: null } };
@@ -139,6 +144,7 @@ export const lazyLoadingRule = defineRule({
           belowFoldCount: belowFoldImages.length,
           totalImages: images.length,
           ...(little > 0 && { littleToGainCount: little }),
+          ...left,
           positions: measured ? 'measured' : 'estimated',
           images: listed(notLazyLoaded.map(({ src, size: { width, height } }) => ({ src, ...(width !== null && height !== null && { drawn: `${Math.round(width)}×${Math.round(height)}` }) }))),
           suggestion: `Set loading="lazy" on images outside the first screen so they load only when scrolled to, the largest first; never on the main image${
@@ -156,6 +162,7 @@ export const lazyLoadingRule = defineRule({
       {
         belowFoldCount: belowFoldImages.length,
         totalImages: images.length,
+        ...left,
       }
     );
   },

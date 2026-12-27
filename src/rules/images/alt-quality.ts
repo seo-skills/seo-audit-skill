@@ -187,7 +187,7 @@ export const altQualityRule = defineRule({
           totalImagesWithAlt: imagesWithAlt.length,
           issues: listed(issues),
           suggestion:
-            'Say what each image shows. One that only decorates, such as an arrow or an icon beside its own label, gets an empty alt (alt=""), not a description',
+            'Say what each image shows. One that only decorates, such as an arrow or an icon beside its own label, gets an empty alt (alt=""), not a description; if it is all a link or button holds, say what that does',
         }
       );
     }

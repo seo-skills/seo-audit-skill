@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { imageFileName, sourceFile } from '../../crawler/image-proxy.js';
+import { registrableDomain } from '../../crawler/scope.js';
 import { listed } from './markup.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 
@@ -72,6 +73,26 @@ function hasDescriptiveFilename(
   return saysNothing(filename) ? { isGood: false, issue: 'Non-descriptive filename pattern' } : { isGood: true };
 }
 
+/** A name a CMS or an image service writes by itself: a hash, a UUID, or a width: "image_540.webp" */
+function isGenerated(filename: string): boolean {
+  const name = filename.replace(FILE_TYPE, '');
+  return HASH.test(name) || ID_PREFIX.test(name) || /^image[_-]\d{2,4}w?$/i.test(name);
+}
+
+/** Whether a file is on another registrable domain than the page: `secure.gravatar.com` on `ikas.com`, not `cms.ikas.com` */
+function isElsewhere(file: string, page: string): boolean {
+  try {
+    const [own, other] = [new URL(page).hostname, new URL(file).hostname];
+    return (registrableDomain(other) ?? other) !== (registrableDomain(own) ?? own);
+  } catch {
+    return false;
+  }
+}
+
+const SHOWN_NAME = 80;
+/** A file name for a message; curly quotes hold it, which report grouping reads over */
+const quoted = (name: string): string => `“${(name.length > SHOWN_NAME ? `${name.slice(0, SHOWN_NAME)}…` : name).replace(/[“”]/g, '"')}”`;
+
 /**
  * Rule: Check for descriptive image filenames
  *
@@ -79,6 +100,11 @@ function hasDescriptiveFilename(
  * name judged is that of the file: an image service (`/_next/image?url=…`)
  * is asked for one by its address. A file counts once, however many places or
  * widths of a service the page shows it in.
+ *
+ * A file on another registrable domain (Gravatar, Medium, Sanity) is not
+ * judged: that service usually names it, and the site's owner cannot. A site's
+ * own CDN on a second domain is left out with them, for the page does not say
+ * whose it is. The result says how many there are.
  */
 export const filenameQualityRule = defineRule({
   id: 'images-filename-quality',
@@ -101,11 +127,17 @@ export const filenameQualityRule = defineRule({
       issue: string;
     }> = [];
 
+    /** Files on other domains, whose names the owner often cannot set */
+    const elsewhere = new Set<string>();
     /** Each source file, to the first address the page has for it */
     const files = new Map<string, string>();
     const poorFiles = new Set<string>();
     for (const img of images) {
       const file = sourceFile(img.src);
+      if (isElsewhere(file, context.url)) {
+        elsewhere.add(file);
+        continue;
+      }
       const src = files.get(file) ?? img.src;
       files.set(file, src);
       const filename = imageFileName(img.src);
@@ -117,28 +149,36 @@ export const filenameQualityRule = defineRule({
       }
     }
 
+    const leftOut = elsewhere.size > 0 ? `; ${elsewhere.size} on other domains not judged: the service that serves them usually names them` : '';
+    const others = { ...(elsewhere.size > 0 && { otherDomainFiles: elsewhere.size }) };
     if (poorFilenames.length > 0) {
       const percentage = ((poorFiles.size / files.size) * 100).toFixed(
         1
       );
       return warn(
         'images-filename-quality',
-        `Found ${poorFiles.size} image file(s) with non-descriptive filenames (${percentage}%)`,
+        `Found ${poorFiles.size} image file(s) with non-descriptive filenames (${percentage}%)${poorFiles.size === 1 ? `: ${quoted(poorFilenames[0]!.filename)}` : ''}${leftOut}`,
         {
           poorFilenameCount: poorFiles.size,
           totalImages: images.length,
           totalFiles: files.size,
+          ...others,
           images: listed(poorFilenames),
           suggestion:
-            'Use descriptive filenames like "red-running-shoes.jpg" instead of "IMG_001.jpg"',
+            'Use descriptive filenames like "red-running-shoes.jpg" instead of "IMG_001.jpg". It matters for images meant to be found in image search, not for icons and decoration' +
+            (poorFilenames.some(({ filename }) => isGenerated(filename))
+              ? '. Where the CMS or an image service wrote the name (a hash, "image_540.webp"), set the name in the CMS, or upload the file again under a descriptive one'
+              : ''),
         }
       );
     }
 
     return pass(
       'images-filename-quality',
-      `All ${images.length} image(s) have descriptive filenames`,
-      { totalImages: images.length }
+      files.size === 0
+        ? `No image file on the site's own domain to judge${leftOut}`
+        : `All ${files.size} image file(s) have descriptive filenames${leftOut}`,
+      { totalImages: images.length, totalFiles: files.size, ...others }
     );
   },
 });

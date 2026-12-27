@@ -12,14 +12,14 @@ export const SITE = 'https://example.com';
 /** A server's answer for a file: its size in bytes, null when it states none, or a status that is not 200 */
 export type Answer = number | null | { status: number };
 
-export function document(body: string, head = ''): AuditContext {
+export function document(body: string, head = '', url = `${SITE}/`): AuditContext {
   const html = `<!doctype html><html lang="en"><head>${head}</head><body>${body}</body></html>`;
-  return createAuditContext(`${SITE}/`, { html, $: load(html), headers: {}, statusCode: 200, responseTime: 10 });
+  return createAuditContext(url, { html, $: load(html), headers: {}, statusCode: 200, responseTime: 10 });
 }
 
 /** Its image files answer as `answers` says by the end of their address, the others with 1 KB */
-export function page(body: string, answers: Record<string, Answer> = {}, head = ''): AuditContext {
-  const context = document(body, head);
+export function page(body: string, answers: Record<string, Answer> = {}, head = '', at?: string): AuditContext {
+  const context = document(body, head, at);
   const answer = (url: string): UrlInfo => {
     const own = Object.entries(answers).find(([end]) => url.endsWith(end));
     const given = own ? own[1] : KB;

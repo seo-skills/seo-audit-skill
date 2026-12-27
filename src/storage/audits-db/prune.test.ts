@@ -7,7 +7,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { AuditsDatabase, closeAuditsDatabase } from './index.js';
-import { pruneAudits, selectPrunable } from './prune.js';
+import { compactAudits, pruneAudits, selectPrunable } from './prune.js';
 import { RunJournal } from '../run-journal.js';
 import { parseAge, runDbPrune, type DbPruneOptions } from '../../commands/db-prune.js';
 
@@ -103,6 +103,29 @@ describe('removing', () => {
     db.getDb().prepare("UPDATE audits SET status = 'running'").run();
     expect(pruneAudits(db, remove)).toEqual([]);
     expect(stored(db)).toEqual(['old']);
+  });
+});
+
+describe('giving the space back', () => {
+  it('makes the file smaller, but not while an audit runs', () => {
+    const db = open();
+    add(db, 'old', 90);
+    db.getDb().exec("CREATE TABLE filler (x); INSERT INTO filler VALUES (zeroblob(500000)); DROP TABLE filler;");
+    add(db, 'busy', 0, 'running');
+    expect(compactAudits(db)).toBeNull();
+
+    db.getDb().prepare("UPDATE audits SET status = 'completed'").run();
+    expect(compactAudits(db)).toBeGreaterThan(400_000);
+    expect(stored(db)).toEqual(['busy', 'old']);
+  });
+
+  it('is left for later when another process is writing', () => {
+    const db = open();
+    const other = AuditsDatabase.open(db.getDb().name);
+    other.getDb().exec('BEGIN IMMEDIATE');
+    expect(compactAudits(db)).toBeNull();
+    other.getDb().exec('ROLLBACK');
+    other.close();
   });
 });
 

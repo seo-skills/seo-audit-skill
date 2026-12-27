@@ -725,7 +725,7 @@ Deletes stored audits, with everything stored under them and their [page HTML](#
 | `--dry-run` | `false` | Print the list and delete nothing. |
 | `-y`, `--yes` | `false` | Do not ask. Needed when stdin or stderr is not a terminal: without it nothing is deleted and the exit code is 2. |
 
-With both, an audit goes only when it is old and not among the newest `n`. An audit that is running, or an interrupted one that `--resume` can continue, is never deleted; the command names those it kept. `audits.db` does not shrink: SQLite gives the space to the next audits. `html.db` does.
+With both, an audit goes only when it is old and not among the newest `n`. An audit that is running, or an interrupted one that `--resume` can continue, is never deleted; the command names those it kept. `audits.db` and `html.db` shrink. While another audit runs or another process holds the file, `audits.db` keeps its size and the next audits use the space.
 
 ### `seomator db html <audit> [url]`
 

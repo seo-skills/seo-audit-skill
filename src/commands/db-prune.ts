@@ -3,7 +3,7 @@ import * as readline from 'node:readline/promises';
 import chalk from 'chalk';
 import { InvalidArgumentError } from 'commander';
 import { closeAuditsDatabase, getAuditsDatabase, getAuditsDbPath } from '../storage/index.js';
-import { pruneAudits, selectPrunable, type PrunableAudit } from '../storage/audits-db/prune.js';
+import { compactAudits, pruneAudits, selectPrunable, type PrunableAudit } from '../storage/audits-db/prune.js';
 import { emitCommandError } from './machine-error.js';
 
 export interface DbPruneOptions {
@@ -104,7 +104,11 @@ export async function runDbPrune(options: DbPruneOptions): Promise<void> {
     console.log(chalk.green(`Removed ${count(removed.length)}.`));
     const spared = remove.length - removed.length;
     if (spared > 0) console.log(chalk.yellow(`Left ${count(spared)}: resumed or already deleted since the list was read.`));
-    console.log(chalk.dim('audits.db keeps its size; the next audits use the space.'));
+    if (removed.length === 0) return;
+    const freed = compactAudits(db);
+    console.log(
+      chalk.dim(freed === null ? 'audits.db keeps its size for now; the next audits use the space.' : `audits.db is ${(freed / 1_048_576).toFixed(1)} MB smaller.`)
+    );
   } finally {
     closeAuditsDatabase();
   }

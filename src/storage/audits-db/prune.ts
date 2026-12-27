@@ -80,3 +80,25 @@ export function pruneAudits(db: AuditsDatabase, selected: PrunableAudit[]): Prun
     return status !== undefined && !inUse(db, { auditId, status }) && db.deleteAudit(auditId);
   });
 }
+
+/**
+ * Give the space of removed audits back to the disk. SQLite copies the whole
+ * file for it and lets nobody write meanwhile, so it is left out while an audit
+ * runs, and only an explicit prune does it.
+ *
+ * @returns Bytes freed, or null when it could not be done now; the space is then used by the next audits
+ */
+export function compactAudits(db: AuditsDatabase): number | null {
+  const raw = db.getDb();
+  const size = (): number => (raw.pragma('page_count', { simple: true }) as number) * (raw.pragma('page_size', { simple: true }) as number);
+  try {
+    if (raw.prepare("SELECT 1 FROM audits WHERE status = 'running' LIMIT 1").get()) return null;
+    const before = size();
+    raw.exec('VACUUM');
+    raw.pragma('wal_checkpoint(TRUNCATE)');
+    return before - size();
+  } catch {
+    // Open in another process, or no room on the disk for the copy
+    return null;
+  }
+}

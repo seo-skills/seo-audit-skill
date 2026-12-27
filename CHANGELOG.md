@@ -1409,6 +1409,9 @@ and so did the page snapshot and the duplicate checks.
   process out of memory: a page now gets at most 500,000 formatting elements
   opened again. Every other page gives the same result, and `perf-dom-size` still
   reports the depth and the element count as the page was written.
+- **The link cache no longer answers for an address the run may not reach.** A strict
+  MCP run could read the status an earlier run had stored for a private URL. The
+  network policy is checked first now, and such a link reads "private address".
 - **A run says what it is doing from the start.** A single-page audit showed nothing
   for its first seconds, and a run with `-o <file>` nothing at all while it checked
   links. A terminal now shows a spinner (fetching the page, checking the links and

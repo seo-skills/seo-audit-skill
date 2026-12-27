@@ -242,9 +242,6 @@ in their text.
   `localhost:3000` can make the audit request another local service. Pinning by
   port alone would break the http-to-https redirects pinning exists for, so allow
   the ports the entry redirect chain used.
-- **P2: The link cache is read before the network policy is checked.** A strict
-  MCP run can learn a private URL's earlier status that way. Check the policy
-  first.
 - **P2: `--allow-host` cannot express an IPv6 target** (`[::1]:port`): a bracket
   mismatch in the connector.
 - **P2: Memory in long-lived processes.** The MCP server keeps every finished

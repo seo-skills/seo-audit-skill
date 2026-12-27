@@ -8,7 +8,9 @@
  * promise, later ones get the answer from memory. External link statuses that
  * are settled facts also persist across runs in the link cache.
  */
-import { netFetch, readBodyCapped, readBytesPrefix, MAX_PAGE_BYTES } from './fetch.js';
+import { isIP } from 'node:net';
+import { lookupUnder, netFetch, readBodyCapped, readBytesPrefix, refusePrivateLiteral, MAX_PAGE_BYTES } from './fetch.js';
+import { currentNetPolicy } from './policy.js';
 import { findPrivateAddressError } from './address.js';
 import { requestSignal } from './request-signal.js';
 import { getUserAgent } from '../crawler/user-agent.js';
@@ -18,7 +20,7 @@ import { throwIfAborted, waitUnlessAborted } from '../shared/errors.js';
 import { currentReplay, markReplayMiss } from './replay.js';
 import { findReplayMiss } from './replay-miss.js';
 import { readCertificate, tlsHostOf } from './tls.js';
-import { proxyFailure } from './proxy.js';
+import { proxyFailure, proxyFor, proxySettings } from './proxy.js';
 import type { RequestPace, TlsReading, UrlFailure, UrlInfo, UrlRequest, UrlRequester, UrlVerdict } from '../types.js';
 
 export type { RequestPace, UrlFailure, UrlInfo } from '../types.js';
@@ -93,6 +95,30 @@ function failureOf(error: unknown, timedOut: boolean): UrlFailure {
   return 'network';
 }
 
+/**
+ * Whether the run's policy lets a request reach a URL's host: false only for
+ * an address it refuses. A name that does not resolve is not refused, and
+ * behind a proxy, which resolves names itself, only an IP literal can be.
+ */
+async function policyAllows(url: URL): Promise<boolean> {
+  const policy = currentNetPolicy();
+  if (!policy.blockPrivate || policy.replay) return true;
+  try {
+    const proxies = proxySettings();
+    if (proxies && proxyFor(url, proxies, policy)) {
+      refusePrivateLiteral(policy, url);
+      return true;
+    }
+    const lookup = lookupUnder(policy, url.hostname, url.port || (url.protocol === 'https:' ? '443' : '80'));
+    if (isIP(url.hostname.replace(/^\[|\]$/g, ''))) return true;
+    const refusal = await new Promise<unknown>((resolve) => lookup(url.hostname, { all: true }, (error) => resolve(error)));
+    return findPrivateAddressError(refusal) === undefined;
+  } catch (error) {
+    if (findPrivateAddressError(error)) return false;
+    throw error;
+  }
+}
+
 /** A FIFO counting semaphore */
 class Slots {
   private waiting: Array<() => void> = [];
@@ -141,6 +167,8 @@ export class UrlService implements UrlRequester {
   private readonly own: Slots;
   private readonly hosts = new Map<string, Slots>();
   private readonly pausedUntil = new Map<string, number>();
+  /** Whether the run's policy lets a request through, by origin */
+  private readonly allowed = new Map<string, Promise<boolean>>();
   private readonly siteHost: string | null;
   private readonly timeoutMs: number;
   private readonly perHost: number;
@@ -355,6 +383,13 @@ export class UrlService implements UrlRequester {
     }
   }
 
+  private mayAsk(raw: string): Promise<boolean> {
+    const url = new URL(raw);
+    let answer = this.allowed.get(url.origin);
+    if (!answer) this.allowed.set(url.origin, (answer = policyAllows(url)));
+    return answer;
+  }
+
   private async load(url: string, request: UrlRequest, signal?: AbortSignal): Promise<UrlInfo> {
     const persists = this.persists(url, request);
     if (persists && !this.options.refresh) {
@@ -364,7 +399,9 @@ export class UrlService implements UrlRequester {
       if (hit?.isValid && hit.finalUrl !== undefined) {
         const verdict = verdictFor(hit.statusCode);
         // Only settled answers are stored; anything else is asked again
-        if (verdict === 'ok' || GONE_STATUSES.has(hit.statusCode)) {
+        // and where this run may not ask, an earlier run's answer is not told:
+        // the request below is refused, and says so
+        if ((verdict === 'ok' || GONE_STATUSES.has(hit.statusCode)) && (await this.mayAsk(url)) && (await this.mayAsk(hit.finalUrl))) {
           return { url, status: hit.statusCode, headers: {}, contentType: null, contentLength: null, finalUrl: hit.finalUrl, verdict, cached: true };
         }
       }

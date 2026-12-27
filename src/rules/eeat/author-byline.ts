@@ -1,7 +1,11 @@
 import { readsAsArticle } from '../content/page-kind.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
+import { bodyText } from '../content/utils/visible-text.js';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
+
+/** A credit to a named group, as documentation writes it: "Last modified by MDN contributors" */
+const GROUP_BYLINE = /\b[Bb]y\s+(?:the\s+)?(?:\p{Lu}[\p{L}\p{N}.&'\u2019-]*\s+){1,4}[Cc]ontributors\b/u;
 
 /**
  * Rule: Check for author byline (E-E-A-T signal)
@@ -10,7 +14,7 @@ import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
  * - Schema.org author in JSON-LD
  * - rel="author" link
  * - meta author tag
- * - Visible byline patterns
+ * - Visible byline patterns, a group's ("by MDN contributors") included
  */
 export const authorBylineRule = defineRule({
   id: 'eeat-author-byline',
@@ -99,6 +103,10 @@ export const authorBylineRule = defineRule({
         }
       }
     }
+
+    // 5. A visible credit to a group of authors
+    const group = bodyText($).match(GROUP_BYLINE)?.[0];
+    if (group) signals.push(`Group byline: "${group.replace(/\s+/g, ' ')}"`);
 
     if (signals.length > 0) {
       return pass(

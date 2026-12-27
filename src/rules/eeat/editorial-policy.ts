@@ -12,6 +12,7 @@ const EDITORIAL_PATTERNS = {
   linkText: [
     /^editorial\s*(policy|guidelines|standards)$/i,
     /^content\s*(policy|guidelines|standards)$/i,
+    /^(?:our\s+)?writing\s+(guidelines|standards)$/i,
     /^fact[-\s]?check(ing)?\s*(policy|process)?$/i,
     /^how\s+we\s+(write|review|research)/i,
     /^our\s+(editorial|content)\s+(process|standards)/i,
@@ -23,6 +24,7 @@ const EDITORIAL_PATTERNS = {
   urlPaths: [
     /\/editorial[-_]?(policy|guidelines|standards)/i,
     /\/content[-_]?(policy|guidelines)/i,
+    /\/writing[-_]?(guidelines|standards)/i,
     /\/fact[-_]?check/i,
     /\/how[-_]?we[-_]?(write|review|work)/i,
     /\/review[-_]?(process|guidelines)/i,

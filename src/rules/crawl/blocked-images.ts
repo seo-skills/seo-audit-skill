@@ -1,6 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
-import { judgeRobotsTargets } from '../../crawler/robots.js';
+import { judgeRobotsTargets, STAGING_NOT_APPLICABLE } from '../../crawler/robots.js';
 import { baseUrlOf } from '../../crawler/url-filter.js';
 import { counted } from '../count.js';
 
@@ -20,6 +20,10 @@ export const blockedImagesRule = defineRule({
   category: 'crawl',
   weight: 7,
   run: (context: AuditContext) => {
+    if (context.staging) {
+      return notMeasured('crawl-blocked-images', STAGING_NOT_APPLICABLE, undefined, 'not-applicable');
+    }
+
     // Every image URL, resolved as the browser resolves it. Which of them
     // the site's robots.txt governs, and what it says about them, is the
     // shared judge's call: only images on the site's own origin count.

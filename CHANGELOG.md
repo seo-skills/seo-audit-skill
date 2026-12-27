@@ -967,10 +967,12 @@ and so did the page snapshot and the duplicate checks.
 - **`links-chrome-inbound`** exempts homepages.
 - **`links-localhost`** counts a development port on a private host or on the
   site's own domain only. `https://ci.example.net:8080` is a public address.
-- **`links-external-valid`** passed a page when some of its external links gave no
-  answer or were past the budget. Such a page is now not measured
-  (`could-not-verify`), as in `links-external-redirect`, and the message counts what
-  is not known. A broken link still warns.
+- **`crawl-blocked-images`** is not judged with `--staging`, like the other checks
+  that read robots.txt.
+- **`links-external-valid`** passed a page when some of its external links were
+  past the budget and never asked. Such a page is now not measured
+  (`could-not-verify`). A link whose site refused the check or gave no answer still
+  does not change the status, and the message counts it. A broken link still warns.
 
 #### Images
 

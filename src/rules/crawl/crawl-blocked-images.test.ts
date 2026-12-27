@@ -38,6 +38,11 @@ function image(src: string): ImageInfo {
 }
 
 describe('crawl-blocked-images', () => {
+  it('does not judge a staging site, whose robots.txt blocks crawlers on purpose', async () => {
+    const result = await blockedImagesRule.run({ ...createContext([image('/images/hero.jpg')], ROBOTS_BLOCKING_IMAGES), staging: true });
+    expect(result).toMatchObject({ status: 'not-measured', reason: 'not-applicable' });
+  });
+
   it('should return notMeasured when robots.txt content is absent', async () => {
     const result = await blockedImagesRule.run(
       createContext([image('/images/hero.jpg')])

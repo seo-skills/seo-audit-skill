@@ -214,7 +214,8 @@ describe('[external_links] keys, end to end', () => {
     serve({ pages: 1, external: [fast, slow], externalDelayMs: { [slow]: 5_000 } });
     const result = await auditor({ externalLinks: externalLinksOptions(config) }).audit(`${ORIGIN}/`);
     const [rule] = ruleResults(result);
-    expect(rule).toMatchObject({ status: 'not-measured', reason: 'could-not-verify' });
+    expect(rule.status).toBe('pass');
+    expect(rule.message).toContain('1 could not be verified');
     expect(rule.details).toMatchObject({ couldNotVerifyCount: 1, couldNotVerify: [{ href: slow, reason: 'timed out' }] });
   }, 15_000);
 

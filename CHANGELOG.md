@@ -1331,6 +1331,23 @@ and so did the page snapshot and the duplicate checks.
   and a pass says when resources past the 500-row cap were not inspected.
 - **`url-slug-keywords`** passes a language homepage and **`url-stop-words`** a path
   of one or two words.
+- **`crawl-pagination-canonical`** took every URL that ends in a number for a
+  page of a series, so a product `/product/6` with the canonical `/product/1`
+  failed as "page 6". A bare number counts now only when the page confirms it:
+  its canonical is the same path without the number, or a rel=prev/next tag names
+  the series. `/blog/page/3`, `/blog/3` and `?page=3` pointing to page 1 still
+  fail, and so does `?page=3` of a list whose own path ends in a number, which
+  only warned. `crawl-pagination-orphaned`, `crawl-pagination-isolated` and the
+  duplicate checks read the same definition, so they also know `/blog/3` with the
+  canonical `/blog`, `/page/3?utm_source=x`, and translated forms such as
+  `/sayfa/3` and `/seite/3`.
+- **`crawl-sitemap-non-canonical`** listed a sitemap URL that redirects as
+  canonicalised, on top of `crawl-sitemap-non-200`. It is left to that rule and
+  counted in `redirectedCount`. A page whose canonical redirects back to it is
+  left to `crawl-canonical-redirect`.
+- **`crawl-canonical-loop`** called a redirect a loop when a page's canonical
+  redirects back to the page. Each URL now stands for the page it leads to, in
+  `crawl-canonical-chain` too; two pages that name each other still fail.
 
 ### Fixed
 

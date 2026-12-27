@@ -846,6 +846,7 @@ The cross-page rules (`crawl-sitemap-orphan-urls`, `crawl-pagination-isolated`, 
 - **Fix:** Remove noindex to allow rich results, or remove schema if the page should stay hidden.
 
 #### crawl-pagination-canonical
+- **What it checks:** Page 2 and later of a series. Fails when the canonical names the first page (`/blog/page/3` to `/blog`), warns when it names another page of the series. A page is paginated when one of these holds, and every rule that asks reads the same definition: the URL says so (`?page=N`, `?p=N`, `?pg=N`, `?offset=N`, `?start=N`, `?paged=N`, or `/page/N` and its translations, such as `/sayfa/N`, `/seite/N` and `/pagina/N`); the page has a `rel="next"` or `rel="prev"` tag; or the URL ends in a bare number and the page confirms that it counts pages, because its canonical is the same path without the number (`/blog/3` to `/blog`) or a next/prev tag names that path or the same path with another number. A bare number alone proves nothing: `/product/6` and `/blog/2024` are not paginated
 - **Fix:** Each paginated page should have its own self-referencing canonical. Never canonicalize all to page 1.
 
 #### crawl-sitemap-domain
@@ -893,11 +894,11 @@ The cross-page rules (`crawl-sitemap-orphan-urls`, `crawl-pagination-isolated`, 
 - **Fix:** Ensure pagination links are valid, non-circular, and sequential.
 
 #### crawl-pagination-noindex / crawl-pagination-orphaned
-- **What it checks:** `crawl-pagination-noindex` warns when a page with a `rel="next"` or `rel="prev"` tag carries noindex. `crawl-pagination-orphaned` warns when the URL matches a pagination pattern (`?page=N`, `?p=N`, `?pg=N`, `?offset=N`, `?start=N`, `?paged=N`, `/page/N`) but the page has neither tag
+- **What it checks:** `crawl-pagination-noindex` warns when a page with a `rel="next"` or `rel="prev"` tag carries noindex. `crawl-pagination-orphaned` warns when a paginated page, as `crawl-pagination-canonical` defines it, has neither tag
 - **Fix:** Allow paginated pages to be indexed, and declare the series with `<link rel="next">` and `<link rel="prev">`.
 
 #### crawl-pagination-isolated
-- **What it checks:** A paginated URL (pattern like `?page=N` or `/page/N`, or self-declared rel="next"/"prev") that no internal anchor link points to. Crawl mode only. The crawl follows same-host rel="next"/"prev" targets within `max_pages` (after the pages found by links at the same depth), so a series reachable only through those tags is crawled and reported here; details give `paginationTargets`, how many such targets the crawl found and how many it fetched
+- **What it checks:** A paginated page, as `crawl-pagination-canonical` defines it (`?page=N`, `/page/N`, or self-declared rel="next"/"prev"), that no internal anchor link points to. Crawl mode only. The crawl follows same-host rel="next"/"prev" targets within `max_pages` (after the pages found by links at the same depth), so a series reachable only through those tags is crawled and reported here; details give `paginationTargets`, how many such targets the crawl found and how many it fetched
 - **Fix:** Link to the pagination series from ordinary anchors (e.g. a pager in the body), not only rel="next"/"prev" tags
 
 #### crawl-sitemap-non-200
@@ -905,7 +906,7 @@ The cross-page rules (`crawl-sitemap-orphan-urls`, `crawl-pagination-isolated`, 
 - **Fix:** Remove dead URLs from the sitemap, and list final destination URLs instead of redirecting ones
 
 #### crawl-sitemap-non-canonical
-- **What it checks:** Sitemap URLs whose canonical link element resolves to a different URL. The sitemap says "index this", the canonical says "index that", and the canonical wins. A sitemap URL the crawl only status-checked is reported when its 2xx answer names another URL as canonical in the HTTP `Link` header; its HTML is not read, so it is otherwise skipped, like URLs the crawl did not visit
+- **What it checks:** Sitemap URLs whose canonical link element resolves to a different URL. The sitemap says "index this", the canonical says "index that", and the canonical wins. A sitemap URL the crawl only status-checked is reported when its 2xx answer names another URL as canonical in the HTTP `Link` header; its HTML is not read, so it is otherwise skipped, like URLs the crawl did not visit. A sitemap URL that redirects is `crawl-sitemap-non-200`'s finding and is only counted here (`redirectedCount`); a canonical that redirects back to the listed URL is `crawl-canonical-redirect`'s
 - **Fix:** List only canonical (self-referencing) URLs in the sitemap
 
 #### crawl-sitemap-disallowed
@@ -921,11 +922,11 @@ The cross-page rules (`crawl-sitemap-orphan-urls`, `crawl-pagination-isolated`, 
 - **Fix:** Point the canonical at an indexable, crawlable URL, or remove the noindex/Disallow from the target
 
 #### crawl-canonical-chain
-- **What it checks:** The canonical target is itself canonicalized to a different URL (A → B → C). Each hop weakens the signal and the final destination may not be the intended one. Loops are reported by crawl-canonical-loop instead
+- **What it checks:** The canonical target is itself canonicalized to a different URL (A → B → C). Each hop weakens the signal and the final destination may not be the intended one. Loops are reported by crawl-canonical-loop instead. A target that redirects is read at the page it leads to
 - **Fix:** Point the canonical directly at the final destination URL
 
 #### crawl-canonical-loop
-- **What it checks:** Following canonical targets leads back to an already-visited URL (A ↔ B), leaving search engines no final destination
+- **What it checks:** Following canonical targets leads back to an already-visited URL (A ↔ B), leaving search engines no final destination. A redirect is not a canonical: a URL stands for the page it redirects to, so a page whose canonical redirects back to it is no loop (`crawl-canonical-redirect` reports that canonical), while A ↔ B still fails when one of them is named under an old URL that redirects to it
 - **Fix:** Make every page in the loop canonicalize to a single final URL
 
 #### crawl-hreflang-to-noindex / crawl-hreflang-to-disallowed

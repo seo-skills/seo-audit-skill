@@ -124,8 +124,8 @@ export function ComparisonView({
         {empty.length > 0 && (
           <p className="mt-2 text-[13px] text-[var(--color-text-secondary)] max-w-[70ch]">
             {empty.length === 2
-              ? `The audits of ${formatDate(previous.startedAt)} and ${formatDate(current.startedAt)} both ended before their first page, so neither has a score, and there is nothing to compare. Choose others above.`
-              : `The audit of ${formatDate(empty[0]!.startedAt)} ended before its first page, so it has no score, and there is nothing to compare it with. Choose another above.`}
+              ? `The audits of ${formatDate(previous.startedAt, [current.startedAt])} and ${formatDate(current.startedAt, [previous.startedAt])} both ended before their first page, so neither has a score, and there is nothing to compare. Choose others above.`
+              : `The audit of ${formatDate(empty[0]!.startedAt, [previous.startedAt, current.startedAt])} ended before its first page, so it has no score, and there is nothing to compare it with. Choose another above.`}
           </p>
         )}
 

@@ -77,7 +77,7 @@ export async function runReport(query: string | undefined, options: ReportOption
         const unfinished = audits.some((audit) => audit.status !== 'completed');
         const table = new Table({
           head: ['ID', 'URL', 'Project', 'Score', 'Pages', 'Date'],
-          colWidths: [20, 40, 15, unfinished ? 13 : 8, 7, 22],
+          colWidths: [20, 40, 15, unfinished ? 13 : 8, 7, 25],
         });
         for (const audit of audits) {
           const score = audit.overallScore;
@@ -125,7 +125,7 @@ export async function runReport(query: string | undefined, options: ReportOption
 
       const table = new Table({
         head: ['ID', 'URL', 'Project', 'Score', 'Date'],
-        colWidths: [20, 40, 15, 8, 22],
+        colWidths: [20, 40, 15, 8, 25],
       });
       for (const report of reports) {
         const scoreColor = report.overallScore >= 70 ? chalk.green : chalk.red;

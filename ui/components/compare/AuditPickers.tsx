@@ -17,12 +17,12 @@ export function AuditPickers({ current, previous }: { current: AuditSummaryDto; 
 
   const picker = (side: 'Before' | 'After', chosen: AuditSummaryDto, other: AuditSummaryDto, pick: (id: string) => void) => (
     <Menu
-      label={`${side}: ${formatDate(chosen.startedAt)}`}
+      label={`${side}: ${formatDate(chosen.startedAt, [other.startedAt])}`}
       align="left"
       button={
         <>
           <span className="text-[var(--color-text-muted)]">{side}</span>
-          <span>{formatDate(chosen.startedAt)}</span>
+          <span>{formatDate(chosen.startedAt, [other.startedAt])}</span>
           <svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true">
             <path d="M2 4l3 3 3-3" fill="none" stroke="currentColor" strokeWidth="1.4" />
           </svg>
@@ -30,7 +30,7 @@ export function AuditPickers({ current, previous }: { current: AuditSummaryDto; 
       }
       items={(audits.data ?? [chosen]).filter((audit) => audit.status !== 'running').map((audit) => ({
         id: audit.auditId,
-        label: formatDate(audit.startedAt),
+        label: formatDate(audit.startedAt, audits.data?.map((one) => one.startedAt)),
         hint: `${nothingAudited(audit) ? '' : `${audit.overallScore} · `}${count(audit.pagesAudited)} ${audit.pagesAudited === 1 ? 'page' : 'pages'}${audit.status === 'interrupted' ? ' · interrupted' : ''}`,
         checked: audit.auditId === chosen.auditId,
         disabled: audit.auditId === other.auditId,

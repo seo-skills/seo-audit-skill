@@ -1,6 +1,7 @@
 /** The controls of the source viewer: what to show, what to compare it with, search, and the way through the changes */
 
 import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
+import { sharesMinute } from '@core/shared-minute.js';
 import { getReads } from '../../lib/api-client.js';
 import { formatDate } from '../../lib/format.js';
 import type { PageVersion } from '../../../electron/shared/ipc-types.js';
@@ -48,7 +49,7 @@ export function ViewTabs({ view, hasRendered, panelId, onView }: { view: SourceV
   );
 }
 
-/** "Dec 18", with the year when it is not this one, and the time when two of the audits are of one day */
+/** "Dec 18", with the year when it is not this one, the time when two of the audits are of one day, and its seconds when they are of one minute */
 export function shortDate(iso: string, all: readonly string[], now = new Date()): string {
   const date = new Date(iso);
   const day = (value: string) => new Date(value).toDateString();
@@ -58,6 +59,7 @@ export function shortDate(iso: string, all: readonly string[], now = new Date())
     day: 'numeric',
     ...(date.getFullYear() !== now.getFullYear() && { year: 'numeric' }),
     ...(!alone && { hour: '2-digit', minute: '2-digit' }),
+    ...(sharesMinute(iso, all) && { second: '2-digit' }),
   });
 }
 
@@ -97,13 +99,13 @@ export function ComparePicker({
     <div className="src-compare" data-on={comparing || undefined}>
       {others.length > 0 ? (
         <Menu
-          label={comparing && compared ? `Compared with ${formatDate(compared.startedAt)}. Choose another crawl` : 'Compare with another crawl'}
+          label={comparing && compared ? `Compared with ${formatDate(compared.startedAt, dates)}. Choose another crawl` : 'Compare with another crawl'}
           align="left"
           {...(others.length > 12 && { filter: 'Find a crawl' })}
           button={button}
           items={others.map((version) => ({
             id: version.auditId,
-            label: formatDate(version.startedAt),
+            label: formatDate(version.startedAt, dates),
             hint: [version.hash === own?.hash && 'same file', version.status !== 'completed' && version.status, version.auditId].filter(Boolean).join(' · '),
             checked: comparing && version.auditId === compared?.auditId,
             onSelect: () => onCompare(version.auditId),
@@ -261,7 +263,7 @@ export function CopyHtml({ versions }: { versions: readonly Copied[] }) {
         label="Copy the whole HTML"
         className="src-action"
         button={label}
-        items={versions.map((version, i) => ({ id: version.auditId, label: `${i === 0 ? 'Before' : 'After'}, ${formatDate(version.startedAt)}`, onSelect: () => void copy(version) }))}
+        items={versions.map((version, i) => ({ id: version.auditId, label: `${i === 0 ? 'Before' : 'After'}, ${formatDate(version.startedAt, versions.map((one) => one.startedAt))}`, onSelect: () => void copy(version) }))}
       />
       {status}
     </>

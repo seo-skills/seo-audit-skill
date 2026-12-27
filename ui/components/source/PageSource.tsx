@@ -347,7 +347,7 @@ export function SourceViewer({
           <div className="min-w-0">
             {reason && <ReasonText reason={reason} />}
             <p>
-              {diff ? summaryOf(diff) : content?.kind === 'page' && pageFacts(content.page, content.startedAt, reason !== null, parts.split)}
+              {diff ? summaryOf(diff) : content?.kind === 'page' && pageFacts(content.page, content.startedAt, reason !== null, parts.split, [...(data?.versions ?? []), data?.compared].map((version) => version?.startedAt))}
               {wanted !== '' && matches.length > 0 && (
                 <>
                   {' '}
@@ -415,11 +415,11 @@ export function SourceViewer({
                 <div role="row" aria-rowindex={1} className="src-head" data-layout={layout}>
                   <div role="columnheader">
                     <span aria-hidden="true" className="src-head-sign is-before">−</span>
-                    <b title={formatDate(content.answer.before!.startedAt)}>{shortDate(content.answer.before!.startedAt, dates)}</b> <span className="figure src-muted">before</span>
+                    <b title={formatDate(content.answer.before!.startedAt, dates)}>{shortDate(content.answer.before!.startedAt, dates)}</b> <span className="figure src-muted">before</span>
                   </div>
                   <div role="columnheader">
                     <span aria-hidden="true" className="src-head-sign is-after">+</span>
-                    <b title={formatDate(content.answer.after.startedAt)}>{shortDate(content.answer.after.startedAt, dates)}</b> <span className="figure src-muted">after</span>
+                    <b title={formatDate(content.answer.after.startedAt, dates)}>{shortDate(content.answer.after.startedAt, dates)}</b> <span className="figure src-muted">after</span>
                   </div>
                 </div>
               )}
@@ -458,10 +458,10 @@ const fresh = (content: SourceContent | undefined): Reading => ({
   hit: 0,
 });
 
-function pageFacts(page: Extract<SourceContent, { kind: 'page' }>['page'], startedAt: string | null, dated: boolean, split: boolean): string {
+function pageFacts(page: Extract<SourceContent, { kind: 'page' }>['page'], startedAt: string | null, dated: boolean, split: boolean, shown: Parameters<typeof formatDate>[1]): string {
   // Of a page broken at its tags the rows are counted, and its lines are said on their own
   const size = `${count(page.total)} ${split ? 'rows' : unitsOf(page.view, page.total)} · ${metricValue(page.rawBytes, 'bytes')}, stored in ${metricValue(page.storedBytes, 'bytes')}`;
-  return dated && startedAt ? `The version of ${formatDate(startedAt)}: ${size}.` : `${size}.`;
+  return dated && startedAt ? `The version of ${formatDate(startedAt, shown)}: ${size}.` : `${size}.`;
 }
 
 function copiesOf(content: SourceContent | undefined): Copied[] {

@@ -238,9 +238,10 @@ function whyApart(audit: HistoryAudit): string[] {
 const LEFT_OUT = 'Fewer pages with an issue is not the same as fixed: seomator compare tells the two apart, page by page.';
 
 /** One check over a site's audits, a line per audit */
-function printRule(history: RuleHistoryDto, rule: RuleHistoryRow, formatDate: (date: Date) => string): void {
+function printRule(history: RuleHistoryDto, rule: RuleHistoryRow, formatDate: (date: Date, shown: readonly Date[]) => string): void {
   console.log(chalk.bold(`${rule.ruleName} — ${history.domain}`), chalk.dim(rule.ruleId));
   console.log();
+  const dates = history.audits.map((audit) => new Date(audit.startedAt));
   const width = Math.max(...rule.checked.map((value) => count(value ?? 0).length));
   history.audits.forEach((audit, index) => {
     const checked = rule.checked[index]!;
@@ -252,7 +253,7 @@ function printRule(history: RuleHistoryDto, rule: RuleHistoryRow, formatDate: (d
         : checked === 0
           ? chalk.dim('ran, and could measure no page')
           : `${chalk.red(count(rule.fail[index]!).padStart(width))} fail  ${chalk.yellow(count(rule.warn[index]!).padStart(width))} warn  of ${count(checked).padStart(width)}  ${percent(share).padStart(4)}  ${'█'.repeat(Math.ceil(share! * 25))}`;
-    console.log(`  ${chalk.dim(formatDate(new Date(audit.startedAt)))}  ${reading}${audit.partial ? chalk.yellow(`  interrupted after ${counted(audit.pages, 'page')}`) : ''}`);
+    console.log(`  ${chalk.dim(formatDate(dates[index]!, dates))}  ${reading}${audit.partial ? chalk.yellow(`  interrupted after ${counted(audit.pages, 'page')}`) : ''}`);
   });
 }
 
@@ -276,7 +277,7 @@ function printRules(history: RuleHistoryDto): void {
   if (notes.length > 0) console.log(`\n${chalk.yellow(notes.map((note) => `  ${note}`).join('\n'))}`);
 }
 
-export function printHistory(history: RuleHistoryDto, options: { one: boolean }, formatDate: (date: Date) => string): void {
+export function printHistory(history: RuleHistoryDto, options: { one: boolean }, formatDate: (date: Date, shown: readonly Date[]) => string): void {
   console.log();
   if (options.one) {
     history.rules.forEach((rule, index) => {

@@ -122,7 +122,7 @@ function Cell({ label, value, color, delta, advisory = 0, note, waiting = false 
 function Changed({ panel, comparison, pair, history, source }: { panel: Panel; comparison: PageRead<PageComparison>; pair: AuditPair; history: readonly PageHistoryRow[]; source: boolean }) {
   const { data, error } = comparison;
   if (error || data === null) return null;
-  const since = pair.dates.before && pair.other === pair.before ? `Changed since ${formatDate(pair.dates.before)}` : 'Changed between the two audits';
+  const since = pair.dates.before && pair.other === pair.before ? `Changed since ${formatDate(pair.dates.before, [pair.dates.after])}` : 'Changed between the two audits';
   if (data === undefined) {
     return (
       <Block title={since}>

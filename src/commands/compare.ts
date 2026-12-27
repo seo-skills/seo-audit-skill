@@ -13,6 +13,7 @@ import { getSiteRuleHistory } from '../dashboard/site-views.js';
 import { PageQueryError } from '../storage/audits-db/page-explorer-model.js';
 import { endedWithoutPages } from '../dashboard/queries.js';
 import { compareChangedPages, compareChanges, comparePage, compareStored } from '../dashboard/comparison.js';
+import { sharesMinute } from '../shared-minute.js';
 import type { HydratedAudit } from '../storage/types.js';
 import type { RuleChange } from '../storage/index.js';
 import { printHistory } from './site-views.js';
@@ -87,14 +88,17 @@ function trendGlyph(delta: number): string {
  * the CLI that disagreed with the rest.
  *
  * @param date - The instant to render
+ * @param shown - The other audits printed with it: one that shares its minute
+ *   with another shows its seconds too, and the rest of the column is padded
  * @returns 'YYYY-MM-DD HH:MM' in local time
  */
-export function formatDate(date: Date): string {
+export function formatDate(date: Date, shown: readonly Date[] = []): string {
   const pad = (n: number) => String(n).padStart(2, '0');
-  return (
+  const text =
     `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ` +
-    `${pad(date.getHours())}:${pad(date.getMinutes())}`
-  );
+    `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  if (sharesMinute(date, shown)) return `${text}:${pad(date.getSeconds())}`;
+  return shown.some((one) => sharesMinute(one, shown)) ? text.padEnd(text.length + 3) : text;
 }
 
 
@@ -139,6 +143,7 @@ function renderTrend(site: FoundSite, target: string, json: boolean): number {
   console.log();
 
   const changeAt = new Map(changes.map((change) => [change.index, change]));
+  const dates = trend.map((point) => point.date);
   let previousScore: number | null = null;
   trend.forEach((point, index) => {
     const change = changeAt.get(index);
@@ -154,7 +159,7 @@ function renderTrend(site: FoundSite, target: string, json: boolean): number {
     const bar = '█'.repeat(Math.max(1, Math.round(point.score / 4)));
     const scoreColor = point.score >= 80 ? chalk.green : point.score >= 60 ? chalk.yellow : chalk.red;
     console.log(
-      `  ${chalk.dim(formatDate(point.date))}  ${scoreColor(String(point.score).padStart(3))}  ` +
+      `  ${chalk.dim(formatDate(point.date, dates))}  ${scoreColor(String(point.score).padStart(3))}  ` +
         `${scoreColor(bar)}${delta === null ? '' : `  ${trendGlyph(delta)} ${formatDelta(delta)}`}`
     );
     previousScore = point.score;
@@ -373,12 +378,12 @@ export async function runCompare(
       console.log(chalk.bold(`Comparing ${domain}`));
       console.log(
         chalk.dim(
-          `  previous  ${previous.auditId}  ${formatDate(previous.startedAt)}  score ${comparison.previous.overallScore ?? 'none (no pages were audited)'}`
+          `  previous  ${previous.auditId}  ${formatDate(previous.startedAt, [current.startedAt])}  score ${comparison.previous.overallScore ?? 'none (no pages were audited)'}`
         )
       );
       console.log(
         chalk.dim(
-          `  current   ${current.auditId}  ${formatDate(current.startedAt)}  score ${comparison.current.overallScore ?? 'none (no pages were audited)'}`
+          `  current   ${current.auditId}  ${formatDate(current.startedAt, [previous.startedAt])}  score ${comparison.current.overallScore ?? 'none (no pages were audited)'}`
         )
       );
       console.log();

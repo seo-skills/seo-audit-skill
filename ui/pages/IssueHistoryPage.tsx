@@ -127,7 +127,7 @@ export function CheckHistory({ auditId, history, readings, ruleId, by }: { audit
         <HistoryChart readings={readings} by={by} />
         {breaks.length > 0 && (
           <p className="mt-2 text-[13px] text-[var(--color-text-muted)]">
-            The line breaks where two audits do not compare: {breaks.map(({ audit }) => `${formatDate(audit.startedAt)} (${whyApart(audit)})`).join('; ')}.
+            The line breaks where two audits do not compare: {breaks.map(({ audit }) => `${formatDate(audit.startedAt, history.audits.map((one) => one.startedAt))} (${whyApart(audit)})`).join('; ')}.
           </p>
         )}
       </section>
@@ -175,7 +175,7 @@ function AuditReadings({ auditId, readings, ruleId }: { auditId: string; reading
                 <tr key={audit.auditId}>
                   <td className="whitespace-nowrap">
                     <Link to={`/audits/${audit.auditId}`} className="hover:underline underline-offset-[3px]">
-                      {formatDate(audit.startedAt)}
+                      {formatDate(audit.startedAt, readings.map((one) => one.audit.startedAt))}
                     </Link>
                     {audit.auditId === auditId && <span className="ml-2 label">This audit</span>}
                   </td>

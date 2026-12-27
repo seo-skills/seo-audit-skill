@@ -1380,6 +1380,12 @@ and so did the page snapshot and the duplicate checks.
 
 ### Fixed
 
+- **Two audits of one minute can be told apart.** Compare read "Before Dec 27, 10:15 AM →
+  After Dec 27, 10:15 AM". Where audits named together share a minute, each shows its
+  seconds: Compare and its menus, the page's Changes, Source and History, Issue history,
+  the audit list, and `compare` and `compare --trend` in the terminal. The date column of
+  `report --list` is wide enough for the seconds it cut off. All other dates
+  read as before, and so does every JSON answer.
 - **An error page is not judged as content.** Pages of a crawl that answer 4xx or 5xx
   no longer collect "missing H1" or "thin content": the seven rules about the answer
   itself judge them (`technical-4xx-non-404`, `technical-server-error`,

@@ -58,7 +58,7 @@ export function onlyOnce(page: PageComparison | null | undefined, pair: AuditPai
   const lacking = page.presence === 'new' ? 'before' : 'after';
   const here = pair[lacking] === pair.other;
   const date = pair.dates[lacking];
-  const audit = here ? (date ? `The audit of ${formatDate(date)}` : lacking === 'before' ? 'The earlier audit' : 'The later audit') : 'This audit';
+  const audit = here ? (date ? `The audit of ${formatDate(date, [pair.dates.before, pair.dates.after])}` : lacking === 'before' ? 'The earlier audit' : 'The later audit') : 'This audit';
   // An audit further back can have it: then it is not new, only missing from the one compared with
   const older = history.some((row) => row.page !== null && pair.dates.after !== null && row.startedAt < pair.dates.after && row.auditId !== pair.after);
   const title = !here ? 'Not in this audit' : lacking === 'after' ? 'Not in the later audit' : older ? 'Not in the audit it is compared with' : 'New in this audit';
@@ -75,7 +75,7 @@ export function Changes({ read, pair, history, panel }: { read: PageRead<PageCom
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mb-5 text-[13px]">
         {pair && (
           <p className="text-[13px] text-[var(--color-text-secondary)]">
-            {pair.dates.before ? formatDate(pair.dates.before) : 'The earlier audit'} → {pair.dates.after ? formatDate(pair.dates.after) : 'the later audit'}
+            {pair.dates.before ? formatDate(pair.dates.before, [pair.dates.after]) : 'The earlier audit'} → {pair.dates.after ? formatDate(pair.dates.after, [pair.dates.before]) : 'the later audit'}
           </p>
         )}
         {others.length > 1 && (
@@ -90,7 +90,7 @@ export function Changes({ read, pair, history, panel }: { read: PageRead<PageCom
             }
             items={others.map(({ auditId, startedAt, page }) => ({
               id: auditId,
-              label: formatDate(startedAt),
+              label: formatDate(startedAt, history.map((row) => row.startedAt)),
               hint: page ? auditId : 'page not in it',
               checked: auditId === pair?.other,
               onSelect: () => panel.set({ against: auditId }),

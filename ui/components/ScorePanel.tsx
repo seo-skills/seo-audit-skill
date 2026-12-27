@@ -13,6 +13,7 @@
 import { Link } from 'react-router-dom';
 import type { AuditResult } from '../../src/types.js';
 import type { StoredComparison } from '../../src/dashboard/contract.js';
+import { sharesMinute } from '@core/shared-minute.js';
 import { getScoreColor, getScoreLabel } from '../lib/format.js';
 import { ScoreMeter } from './ScoreMeter.js';
 import { Status } from './Status.js';
@@ -45,12 +46,12 @@ interface ScorePanelProps {
   arriving?: boolean;
 }
 
-/** "14:41" on the same day, "Nov 17" otherwise */
+/** "14:41" on the same day, with its seconds in the same minute, "Nov 17" otherwise */
 function when(iso: string, reference: string): string {
   const date = new Date(iso);
   const sameDay = new Date(reference).toDateString() === date.toDateString();
   return sameDay
-    ? date.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
+    ? date.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', ...(sharesMinute(iso, [reference]) && { second: '2-digit' }) })
     : date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
 

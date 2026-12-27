@@ -450,7 +450,7 @@ export function PanelHeader({
             </span>
             {page && <span style={status !== null && status >= 400 ? { color: 'var(--color-fail)' } : undefined}>{status ?? 'no answer'}</span>}
             {page && <span>{redirected ? 'redirects' : named('indexability', page.indexability).toLowerCase()}</span>}
-            {detail && <span>audited {formatDate(detail.audit.startedAt)}</span>}
+            {detail && <span>audited {formatDate(detail.audit.startedAt, detail.history.map((row) => row.startedAt))}</span>}
           </span>
         </p>
       </div>

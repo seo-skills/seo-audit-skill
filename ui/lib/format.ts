@@ -6,6 +6,7 @@
  * came to be graded D in the terminal and F in the LLM report.
  */
 
+import { sharesMinute } from '@core/shared-minute.js';
 import { scoreToVerdict, verdictCssVar } from '@core/verdict.js';
 
 export function getScoreColor(score: number | null): string {
@@ -27,13 +28,21 @@ export function formatRuleIdAsName(ruleId: string): string {
     .join(' ');
 }
 
-export function formatDate(dateStr: string): string {
+/**
+ * When an audit ran: "Dec 27, 2026, 10:15 AM".
+ *
+ * @param shown - When the audits named beside it ran, itself among them or
+ *   not. One that shares its minute with another also shows its seconds, or
+ *   the two could not be told apart.
+ */
+export function formatDate(dateStr: string, shown: ReadonlyArray<string | null | undefined> = []): string {
   return new Date(dateStr).toLocaleDateString('en-US', {
     month: 'short',
     day: 'numeric',
     year: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
+    ...(sharesMinute(dateStr, shown) && { second: '2-digit' }),
   });
 }
 

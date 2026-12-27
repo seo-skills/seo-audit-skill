@@ -61,13 +61,15 @@ export interface MissingSide {
   /** The audit knows this page, though it has no HTML of it */
   known: boolean;
   which: 'before' | 'after';
+  /** When the audits named beside it ran */
+  shown?: readonly string[];
   document: 'source' | 'rendered';
 }
 
 const PICK = 'Choose another audit under Compare with.';
 
-export function whyMissing({ side, removedReason, known, which, document }: MissingSide): Reason {
-  const audit = `the audit of ${formatDate(side.startedAt)}`;
+export function whyMissing({ side, removedReason, known, which, shown, document }: MissingSide): Reason {
+  const audit = `the audit of ${formatDate(side.startedAt, shown)}`;
   if (side.html === 'removed') {
     const why = removedReason === 'size-limit' ? 'stored HTML had reached its size limit' : 'newer audits of the site took its place';
     return { text: `The HTML of ${audit} is no longer stored: ${why}.`, todo: `${PICK} The storage settings say how many keep their HTML.` };
@@ -139,7 +141,7 @@ export async function readSource(query: SourceQuery): Promise<SourceData> {
   const [lost, there] = after.url === null ? [after, before] : [before, after];
   if (!lost) return data(await readPage(query, after.auditId, url, after.startedAt, FIRST_CRAWL));
   const [status, known] = await Promise.all([reads.getHtmlStatus({ auditId: lost.auditId }), reads.getPageDetail(lost.auditId, url)]);
-  const reason = whyMissing({ side: lost, removedReason: status?.removedReason ?? null, known: known !== null, which: there !== null && lost.startedAt > there.startedAt ? 'after' : 'before', document });
+  const reason = whyMissing({ side: lost, shown: [...versions, ...(there ? [there] : [])].map((version) => version.startedAt), removedReason: status?.removedReason ?? null, known: known !== null, which: there !== null && lost.startedAt > there.startedAt ? 'after' : 'before', document });
   if (!there?.url) return data({ kind: 'none', reason }, compared);
   return data(await readPage(query, there.auditId, there.url, there.startedAt, reason), compared);
 }

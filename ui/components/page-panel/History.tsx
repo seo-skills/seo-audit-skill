@@ -43,7 +43,7 @@ export function History({ detail, panel }: { detail: PageDetailDto; panel: Panel
               return (
                 <tr key={auditId} aria-current={own ? 'true' : undefined} className={own ? 'bg-[var(--color-bg-hover)]' : undefined}>
                   <td className="whitespace-nowrap">
-                    {own || !page ? formatDate(startedAt) : <Link className={LINK} to={pageHref(auditId, url)}>{formatDate(startedAt)}</Link>}
+                    {own || !page ? formatDate(startedAt, history.map((row) => row.startedAt)) : <Link className={LINK} to={pageHref(auditId, url)}>{formatDate(startedAt, history.map((row) => row.startedAt))}</Link>}
                     {own && <div className="text-[var(--color-text-secondary)]">this audit</div>}
                     {!own && page && (
                       <div className="mt-1 flex gap-3 text-xs">

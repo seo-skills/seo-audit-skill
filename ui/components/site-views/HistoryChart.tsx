@@ -10,6 +10,7 @@
 
 import { useLayoutEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { sharesMinute } from '@core/shared-minute.js';
 import { apart, ceiling, joined, noReading, whyApart, type Reading } from '../../lib/issue-history.js';
 import { percent } from '../../lib/folder-tree.js';
 import { count } from '../compare/words.js';
@@ -27,13 +28,13 @@ const day = (date: string) => new Date(date).toLocaleDateString('en-US', { day: 
 const of = (number: number, thing: string) => `${count(number)} ${thing}${number === 1 ? '' : 's'}`;
 
 /** Read aloud, and shown over the point: everything the audit says about the check */
-function words(reading: Reading): string {
+function words(reading: Reading, readings: readonly Reading[]): string {
   const { audit, affected, fail, warn, checked, share } = reading;
   const what =
     affected === null
       ? noReading(reading).toLowerCase()
       : `${of(fail ?? 0, 'fail')}, ${of(warn ?? 0, 'warning')}, ${percent(share ?? 0)} of ${of(checked!, 'page')} checked`;
-  return `${new Date(audit.startedAt).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })}: ${what}${audit.partial ? `. Interrupted after ${of(audit.pages, 'page')}` : ''}`;
+  return `${new Date(audit.startedAt).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: sharesMinute(audit.startedAt, readings.map((one) => one.audit.startedAt)) ? 'medium' : 'short' })}: ${what}${audit.partial ? `. Interrupted after ${of(audit.pages, 'page')}` : ''}`;
 }
 
 export function HistoryChart({ readings, by, height = 240 }: { readings: readonly Reading[]; by: 'pages' | 'share'; height?: number }) {
@@ -114,10 +115,10 @@ export function HistoryChart({ readings, by, height = 240 }: { readings: readonl
         )}
 
         {readings.map((reading, index) => (
-          <Link key={reading.audit.auditId} to={`/audits/${reading.audit.auditId}`} className="history-point" aria-label={words(reading)}>
+          <Link key={reading.audit.auditId} to={`/audits/${reading.audit.auditId}`} className="history-point" aria-label={words(reading, readings)}>
             {/* The whole column is the target */}
             <rect className="history-column" x={x(index) - column / 2} y={PADDING.top - 8} width={column} height={height - PADDING.top + 8} fill="transparent" />
-            <title>{words(reading)}</title>
+            <title>{words(reading, readings)}</title>
             {drawn.map((one) => {
               const of = value(reading, one);
               return of === null ? null : <Mark key={one} series={one} x={x(index)} y={y(of)} partial={reading.audit.partial} />;

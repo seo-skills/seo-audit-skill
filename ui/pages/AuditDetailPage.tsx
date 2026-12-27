@@ -409,7 +409,7 @@ export function AuditDetailPage() {
           {audit.domain}
         </h1>
         <p className="mt-1 figure text-xs text-[var(--color-text-muted)] [overflow-wrap:anywhere]">
-          {audit.startUrl} · {formatDate(audit.startedAt)} · {result.crawledPages.toLocaleString()} page{result.crawledPages === 1 ? '' : 's'}
+          {audit.startUrl} · {formatDate(audit.startedAt, [comparison.data?.previous.startedAt])} · {result.crawledPages.toLocaleString()} page{result.crawledPages === 1 ? '' : 's'}
           {' · '}
           {rendered ? 'rendered in a browser' : 'not rendered'} · engine {audit.engineVersion ?? 'unknown'} ·{' '}
           {allChecks.all.toLocaleString()} checks

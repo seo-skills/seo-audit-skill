@@ -61,6 +61,7 @@ export function AuditList({ audits, loading, linkTo }: AuditListProps) {
         </thead>
         <tbody>
           {audits.map((audit) => {
+            const when = formatDate(audit.startedAt, audits.filter((other) => other.domain === audit.domain).map((other) => other.startedAt));
             // A crawl still being scored has no score yet; one stopped early has
             // the score of the pages it reached
             const running = audit.status === 'running';
@@ -79,10 +80,10 @@ export function AuditList({ audits, loading, linkTo }: AuditListProps) {
                     a single tab stop and cmd-click still opens a new tab. */}
                 <Link
                   to={own ? '/run' : linkTo(audit.auditId)}
-                  aria-label={`Audit of ${audit.startUrl} on ${formatDate(audit.startedAt)}, ${running ? `still running${progress ? `, ${progress.sentence}` : ''}` : score === null ? 'no pages audited' : `score ${Math.round(score)}`}${unfinished && !running ? ', interrupted' : ''}`}
+                  aria-label={`Audit of ${audit.startUrl} on ${when}, ${running ? `still running${progress ? `, ${progress.sentence}` : ''}` : score === null ? 'no pages audited' : `score ${Math.round(score)}`}${unfinished && !running ? ', interrupted' : ''}`}
                   className="row-link-target block px-3 py-2.5 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--color-accent)]"
                 >
-                  {formatDate(audit.startedAt)}
+                  {when}
                 </Link>
               </td>
               <td className="max-w-md">

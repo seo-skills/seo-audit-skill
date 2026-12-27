@@ -1419,6 +1419,13 @@ and so did the page snapshot and the duplicate checks.
   `redirect-case-normalization` (`%c3` beside `%C3` is not a difference, Ü beside ü
   is) and `links-avoidable-redirect`. `url-spaces` finds a space beside bytes that are
   not UTF-8. Messages quote the decoded address.
+- **Soft 404s are found in seven more languages.** `technical-soft-404` knew English
+  phrases only, so "Bulunamadı / 404 sayfa bulunamadı" answered with status 200 passed.
+  It now knows German, Spanish, French, Italian, Dutch, Portuguese and Turkish ones,
+  whatever their capitals and accents, and holds them to the same places as the English
+  ones. A short article about the error passes. Tried on the stored HTML
+  of 1,270 ikas.com pages as if each had answered 200, it recognises two more error
+  pages, one German and one French, and takes no other page for one.
 - **A gzip sitemap is judged by what is in it.** With `Sitemap: …/sitemap.xml.gz` in
   robots.txt, `technical-sitemap-valid` said "invalid XML structure" on every page: it
   read the compressed bytes. It now judges the document the crawl unpacked, without a

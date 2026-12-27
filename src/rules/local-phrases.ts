@@ -66,6 +66,181 @@ export const TERMS_LINK_TEXT: LinkText = {
   ],
 };
 
+export interface MissingPagePhrases {
+  /** A title or H1 that is this says the page does not exist */
+  heading: string[];
+  /** The same by number, which also heads articles about the error */
+  number: string[];
+  /** Text that says so on a page with next to nothing else on it */
+  body: string[];
+}
+
+/**
+ * How a page says that it does not exist (`technical-soft-404`). Compared in
+ * lower case without accents, so "BULUNAMADI" and "bulunamadı" are one.
+ *
+ * A body phrase names the page ("sayfa bulunamadı") or says that something is
+ * gone for good; "bulunamadı" alone is also what a search without results says.
+ */
+export const MISSING_PAGE: Record<LocalLanguage, MissingPagePhrases> = {
+  de: {
+    heading: [
+      'nicht gefunden',
+      'seite nicht gefunden',
+      'seite wurde nicht gefunden',
+      'die seite wurde nicht gefunden',
+      'diese seite wurde nicht gefunden',
+      'die angeforderte seite wurde nicht gefunden',
+      'seite konnte nicht gefunden werden',
+      'die seite konnte nicht gefunden werden',
+      'diese seite existiert nicht',
+    ],
+    number: ['fehler 404', '404 fehler', '404-fehler'],
+    body: [
+      'seite nicht gefunden',
+      'seite wurde nicht gefunden',
+      'konnte nicht gefunden werden',
+      'seite existiert nicht',
+      'existiert nicht mehr',
+      'nicht mehr verfügbar',
+      'seite wurde entfernt',
+      'seite wurde gelöscht',
+    ],
+  },
+  es: {
+    heading: [
+      'no encontrado',
+      'no encontrada',
+      'página no encontrada',
+      'página no existe',
+      'la página no existe',
+      'esta página no existe',
+      'no se encontró la página',
+      'no se ha encontrado la página',
+      'no se pudo encontrar la página',
+    ],
+    number: ['404 error'],
+    body: [
+      'página no encontrada',
+      'página no existe',
+      'no se encontró la página',
+      'no se ha encontrado la página',
+      'no se pudo encontrar',
+      'ya no existe',
+      'ya no está disponible',
+      'página ha sido eliminada',
+    ],
+  },
+  fr: {
+    heading: [
+      'introuvable',
+      'non trouvé',
+      'non trouvée',
+      'page introuvable',
+      'page non trouvée',
+      'page inexistante',
+      'cette page est introuvable',
+      'la page est introuvable',
+      "cette page n'existe pas",
+      "la page n'existe pas",
+    ],
+    number: ['erreur 404', '404 erreur'],
+    body: [
+      'page introuvable',
+      'page est introuvable',
+      'page non trouvée',
+      "n'a pas été trouvée",
+      "page n'existe pas",
+      "n'existe plus",
+      "n'est plus disponible",
+      'page a été supprimée',
+    ],
+  },
+  it: {
+    heading: [
+      'non trovato',
+      'non trovata',
+      'pagina non trovata',
+      'pagina inesistente',
+      'la pagina non esiste',
+      'questa pagina non esiste',
+    ],
+    number: ['errore 404', '404 errore'],
+    body: [
+      'pagina non trovata',
+      'pagina non è stata trovata',
+      'pagina non esiste',
+      'non esiste più',
+      'non è più disponibile',
+      'pagina è stata rimossa',
+    ],
+  },
+  nl: {
+    heading: [
+      'niet gevonden',
+      'pagina niet gevonden',
+      'de pagina is niet gevonden',
+      'deze pagina is niet gevonden',
+      'deze pagina bestaat niet',
+    ],
+    number: ['fout 404', '404 fout'],
+    body: [
+      'pagina niet gevonden',
+      'pagina is niet gevonden',
+      'kon niet worden gevonden',
+      'pagina bestaat niet',
+      'bestaat niet meer',
+      'niet meer beschikbaar',
+      'pagina is verwijderd',
+    ],
+  },
+  pt: {
+    heading: [
+      'não encontrado',
+      'não encontrada',
+      'página não encontrada',
+      'página inexistente',
+      'a página não existe',
+      'esta página não existe',
+    ],
+    number: ['erro 404', '404 erro'],
+    body: [
+      'página não encontrada',
+      'página não foi encontrada',
+      'página não existe',
+      'não existe mais',
+      'já não existe',
+      'não está mais disponível',
+      'já não está disponível',
+      'página foi removida',
+    ],
+  },
+  tr: {
+    heading: [
+      'bulunamadı',
+      'sayfa bulunamadı',
+      'bu sayfa bulunamadı',
+      'aradığınız sayfa bulunamadı',
+      'aradığınız sayfayı bulamadık',
+      'sayfa mevcut değil',
+      'bu sayfa mevcut değil',
+      'böyle bir sayfa yok',
+    ],
+    number: ['hata 404', '404 hatası', '404 hata'],
+    body: [
+      'sayfa bulunamadı',
+      'sayfayı bulamadık',
+      'sayfa mevcut değil',
+      'böyle bir sayfa yok',
+      'artık mevcut değil',
+      'sayfa kaldırıldı',
+      'sayfa kaldırılmış',
+      'sayfa silinmiş',
+      'yayından kaldırıldı',
+    ],
+  },
+};
+
 /** The patterns of every language in one list */
 export function everyLanguage(text: LinkText): RegExp[] {
   return Object.values(text).flat();

@@ -769,6 +769,8 @@ Validates robots.txt, sitemap, status codes, URL structure, and analytics tag se
 - **Fix:** Create a helpful custom 404 page with navigation links to main content.
 
 #### technical-soft-404
+- **What it checks:** A page that answers 200 and says that it does not exist, in English, German, Spanish, French, Italian, Dutch, Portuguese or Turkish. The title or the first H1 has to be such a phrase as a whole, beside a site name ("Page not found | Shop", "404 - Sayfa bulunamadı"), on a page under 500 words; or the text says so on a page under 100 words. In the languages other than English, an error number alone ("Fehler 404"), a phrase that goes on after a colon ("Page introuvable : que faire ?") and a page marked up as an article need a page under 100 words too, since articles about the error start that way.
+- **Options:** `min_words`, `min_words_body`, `extra_title_phrases` and `extra_body_phrases` (for another language, or your CMS).
 - **Fix:** Return proper 404 status codes for pages that don't exist. Don't serve error content with 200.
 
 #### technical-server-error / technical-4xx-non-404 / technical-timeout

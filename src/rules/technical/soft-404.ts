@@ -1,7 +1,10 @@
 import type { AuditContext, RuleOptionValues } from '../../types.js';
 import { defineRule, pass, fail, readRuleOptions } from '../define-rule.js';
 import { DOCUMENT_TITLE } from '../document-title.js';
+import { isArticlePage } from '../content/page-kind.js';
 import { bodyText as visibleBodyText } from '../content/utils/visible-text.js';
+import { foldAccents } from '../eeat/fold-accents.js';
+import { MISSING_PAGE } from '../local-phrases.js';
 
 /**
  * Title or H1 text that, as a whole segment, says the page does not exist.
@@ -20,6 +23,20 @@ const TITLE_PHRASES = [
   'this page could not be found',
   "oops! that page can't be found",
 ];
+
+/**
+ * A phrase in another language, spelled one way: no accents, and one i for
+ * i, ı, İ and I. "BULUNAMADI" in lower case is "bulunamadi" to JavaScript,
+ * and "bulunamadı" to a reader of Turkish.
+ */
+function fold(text: string): string {
+  return foldAccents(text).replace(/ı/g, 'i').replace(/ß/g, 'ss');
+}
+
+const byFold = (phrases: string[]): Map<string, string> => new Map(phrases.map((phrase) => [fold(phrase), phrase]));
+const LOCAL = Object.values(MISSING_PAGE);
+const LOCAL_HEADINGS = byFold(LOCAL.flatMap((language) => language.heading));
+const LOCAL_NUMBERS = byFold(LOCAL.flatMap((language) => language.number));
 
 /**
  * Body text that, on a thin page, says the page does not exist.
@@ -98,6 +115,27 @@ export function errorShapedHeading(text: string, extraPhrases: readonly string[]
   return null;
 }
 
+/**
+ * The phrase of another language a title or H1 matches, or null.
+ *
+ * `certain` when that is all the heading says beside a site name: "Sayfa
+ * bulunamadı | Mağaza", "404 - Seite nicht gefunden". Articles about the error
+ * start the same way and go on after a colon ("Page introuvable : que
+ * faire ?"), and a bare "Fehler 404" may head either; those are not certain.
+ */
+export function localErrorHeading(text: string): { phrase: string; certain: boolean } | null {
+  let uncertain: string | null = null;
+  for (const part of text.slice(0, MAX_NORMALIZED_CHARS).split(/\s*[|·–—]\s*|\s+-\s+/u)) {
+    const pieces = part.split(/\s*:\s+/u).map((piece) => fold(normalize(piece))).filter(Boolean);
+    for (const [index, piece] of pieces.entries()) {
+      const phrase = LOCAL_HEADINGS.get(piece) ?? LOCAL_HEADINGS.get(piece.replace(/^404[\s,.!]+|[\s,.(]+404\)?$/g, ''));
+      if (phrase && index === pieces.length - 1) return { phrase, certain: true };
+      uncertain ??= phrase ?? LOCAL_NUMBERS.get(piece) ?? null;
+    }
+  }
+  return uncertain === null ? null : { phrase: uncertain, certain: false };
+}
+
 function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
@@ -107,6 +145,7 @@ function phrasePattern(phrase: string): RegExp {
 }
 
 const BODY_PATTERNS = BODY_PHRASES.map((phrase) => [phrase, phrasePattern(phrase)] as const);
+const LOCAL_BODY_PATTERNS = LOCAL.flatMap(({ body }) => body.map((phrase) => [phrase, phrasePattern(fold(phrase))] as const));
 
 /** The body phrase found on word boundaries, or null */
 export function errorShapedBody(text: string, extraPhrases: readonly string[] = []): string | null {
@@ -117,6 +156,10 @@ export function errorShapedBody(text: string, extraPhrases: readonly string[] = 
   ];
   for (const [phrase, pattern] of patterns) {
     if (pattern.test(normalized)) return phrase;
+  }
+  const folded = fold(normalized);
+  for (const [phrase, pattern] of LOCAL_BODY_PATTERNS) {
+    if (pattern.test(folded)) return phrase;
   }
   return null;
 }
@@ -133,6 +176,10 @@ function countWords(text: string): number {
  * for does not exist. It takes two signals: an error-shaped phrase and a thin
  * page. One alone is ordinary: long articles about 404 errors exist, and so
  * do short pages that say "not found" about something else.
+ *
+ * Phrases in German, Spanish, French, Italian, Dutch, Portuguese and Turkish
+ * are in `local-phrases.ts`. An uncertain one, and any on a page that marks
+ * itself up as an article, needs a page as thin as a body phrase does.
  */
 export const soft404Rule = defineRule({
   id: 'technical-soft-404',
@@ -195,11 +242,17 @@ export const soft404Rule = defineRule({
     const wordCount = countWords(bodyText);
 
     const indicators: string[] = [];
+    const localHeading = (text: string): string | null => {
+      const match = localErrorHeading(text);
+      if (!match) return null;
+      // Markup only, no address: a post that is gone still has the address of one
+      return wordCount < maxWordsBody || (match.certain && !isArticlePage($, '')) ? match.phrase : null;
+    };
 
     if (wordCount < maxWordsTitle) {
-      const titleMatch = errorShapedHeading(title, extraTitle);
+      const titleMatch = errorShapedHeading(title, extraTitle) ?? localHeading(title);
       if (titleMatch) indicators.push(`title reads "${titleMatch}"`);
-      const h1Match = errorShapedHeading(h1, extraTitle);
+      const h1Match = errorShapedHeading(h1, extraTitle) ?? localHeading(h1);
       if (h1Match) indicators.push(`H1 reads "${h1Match}"`);
     }
 

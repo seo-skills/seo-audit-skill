@@ -1,23 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail } from '../define-rule.js';
 import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
-
-/**
- * Normalize URL for comparison
- * Lowercases host, removes trailing slash, preserves query string
- */
-function normalizeUrl(url: string): string {
-  try {
-    const urlObj = new URL(url);
-    let path = urlObj.pathname;
-    if (path.length > 1 && path.endsWith('/')) {
-      path = path.slice(0, -1);
-    }
-    return `${urlObj.protocol}//${urlObj.host.toLowerCase()}${path}${urlObj.search}`;
-  } catch {
-    return url.toLowerCase().replace(/\/$/, '');
-  }
-}
+import { comparableUrl } from './comparable-url.js';
 
 /**
  * Rule: Pagination Loop Detection
@@ -51,13 +35,13 @@ export const paginationLoopRule = defineRule({
       );
     }
 
-    const normalizedCurrentUrl = normalizeUrl(url);
+    const normalizedCurrentUrl = comparableUrl(url);
     const loops: { rel: string; href: string }[] = [];
 
     if (nextHref) {
       try {
         const resolvedNext = new URL(nextHref, base).href;
-        if (normalizeUrl(resolvedNext) === normalizedCurrentUrl) {
+        if (comparableUrl(resolvedNext) === normalizedCurrentUrl) {
           loops.push({ rel: 'next', href: nextHref });
         }
       } catch {
@@ -68,7 +52,7 @@ export const paginationLoopRule = defineRule({
     if (prevHref) {
       try {
         const resolvedPrev = new URL(prevHref, base).href;
-        if (normalizeUrl(resolvedPrev) === normalizedCurrentUrl) {
+        if (comparableUrl(resolvedPrev) === normalizedCurrentUrl) {
           loops.push({ rel: 'prev', href: prevHref });
         }
       } catch {

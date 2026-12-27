@@ -55,6 +55,15 @@ export function addressText(url: string): string {
   return url.replace(/(?:%[0-9a-f]{2})+/gi, decodeRun).normalize('NFC');
 }
 
+/**
+ * A URL with the hex digits of its escapes in upper case, to compare it with
+ * another: `%c3` and `%C3` are the same byte (RFC 3986, section 2.1), and
+ * WordPress writes the first where a browser writes the second.
+ */
+export function withUpperCaseEscapes(url: string): string {
+  return url.replace(ESCAPE, (hex) => hex.toUpperCase());
+}
+
 /** The path of a URL, decoded by {@link addressText} */
 export function pathText(url: URL): string {
   return addressText(url.pathname);

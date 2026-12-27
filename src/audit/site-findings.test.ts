@@ -55,7 +55,7 @@ const org = (n: number) =>
 
 /** Four pages that differ in all they hold: text, links, images, directives */
 function pageHtml(n: number): string {
-  const canonical = `${base}${n === 0 ? '' : `p${broken && n === 2 ? '1' : n}`}${broken && n === 3 ? '/' : ''}`;
+  const canonical = `${base}${n === 0 ? '' : `p${broken && n === 2 ? '1' : n}`}${broken && n >= 2 ? '/' : ''}`;
   return (
     `<!doctype html><html lang="en"><head><title>${n === 1 ? '' : `Widget guide number ${n}`}</title><meta name="description" content="Guide ${n} ${TEXT}">` +
     `<link rel="canonical" href="${canonical}">${n === 2 ? '<link rel="next" href="/p3">' : ''}<link rel="alternate" hreflang="en" href="${base}p${n}">${org(n)}</head>` +

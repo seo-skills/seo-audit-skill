@@ -2,15 +2,21 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
 import { judgeRobotsTargets } from '../../crawler/robots.js';
 import { baseUrlOf } from '../../crawler/url-filter.js';
-import { getUserAgent } from '../../crawler/user-agent.js';
 import { counted } from '../count.js';
 
 const MAX_LISTED = 10;
 
+/**
+ * The crawler that asks for images. It obeys the group that names it, else
+ * Googlebot's, else `*` (Google, "Google's common crawlers"); the group
+ * SEOmator itself obeys says nothing about image search.
+ */
+const IMAGE_AGENT = 'Googlebot-Image';
+
 export const blockedImagesRule = defineRule({
   id: 'crawl-blocked-images',
   name: 'Blocked Images',
-  description: 'Flags image URLs that are disallowed by robots.txt',
+  description: 'Flags image URLs that robots.txt disallows for Google\'s image crawler',
   category: 'crawl',
   weight: 7,
   run: (context: AuditContext) => {
@@ -28,7 +34,7 @@ export const blockedImagesRule = defineRule({
       }
     }
 
-    const robots = judgeRobotsTargets(context, urls, getUserAgent());
+    const robots = judgeRobotsTargets(context, urls, IMAGE_AGENT);
     if (robots.kind === 'no-reading') {
       return notMeasured(
         'crawl-blocked-images',
@@ -53,7 +59,7 @@ export const blockedImagesRule = defineRule({
     if (blockedImages.length > 0) {
       return fail(
         'crawl-blocked-images',
-        `${counted(blockedImages.length, 'image URL is', 'image URLs are')} disallowed by robots.txt`,
+        `${counted(blockedImages.length, 'image URL is', 'image URLs are')} disallowed by robots.txt for ${IMAGE_AGENT}`,
         {
           ...details,
           impact:

@@ -2,34 +2,21 @@ import { oncePerList } from '../../site/groups.js';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { counted } from '../count.js';
-
-/**
- * Normalize URL for duplicate comparison
- * Lowercases host, removes trailing slash, preserves query string
- */
-function normalizeUrl(url: string): string {
-  try {
-    const urlObj = new URL(url);
-    let path = urlObj.pathname;
-    if (path.length > 1 && path.endsWith('/')) {
-      path = path.slice(0, -1);
-    }
-    return `${urlObj.protocol}//${urlObj.host.toLowerCase()}${path}${urlObj.search}`;
-  } catch {
-    return url.toLowerCase().replace(/\/$/, '');
-  }
-}
+import { comparableUrl } from './comparable-url.js';
 
 /** The sitemap's URLs listed more than once, worked out once for all the pages of a run */
 const repeatedUrls = oncePerList((sitemapUrls: string[], _: undefined) => {
-  const seen = new Set<string>();
-  const duplicates = new Set<string>();
+  const first = new Map<string, string>();
+  /** By the form compared: the repeated entry as the file has it, to be found there */
+  const repeated = new Map<string, { url: string; alsoListedAs?: string }>();
   for (const url of sitemapUrls) {
-    const normalized = normalizeUrl(url);
-    if (seen.has(normalized)) duplicates.add(normalized);
-    else seen.add(normalized);
+    const key = comparableUrl(url);
+    const earlier = first.get(key);
+    if (earlier === undefined) first.set(key, url);
+    else if (!repeated.has(key)) repeated.set(key, { url, ...(earlier !== url && { alsoListedAs: earlier }) });
   }
-  return { unique: seen.size, duplicates: [...duplicates] };
+  const entries = [...repeated.values()];
+  return { unique: first.size, duplicates: entries.map(({ url }) => url), otherForms: entries.filter((entry) => entry.alsoListedAs) };
 });
 
 /**
@@ -56,13 +43,15 @@ export const sitemapDuplicateUrlsRule = defineRule({
       );
     }
 
-    const { unique, duplicates } = repeatedUrls(sitemapUrls, undefined);
+    const { unique, duplicates, otherForms } = repeatedUrls(sitemapUrls, undefined);
 
     const details = {
       totalUrls: sitemapUrls.length,
       uniqueUrls: unique,
       duplicateCount: duplicates.length,
       duplicates: duplicates.slice(0, 5),
+      // The same page, listed once with a trailing slash and once without, say
+      ...(otherForms.length > 0 && { otherForms: otherForms.slice(0, 5) }),
     };
 
     if (duplicates.length > 0) {

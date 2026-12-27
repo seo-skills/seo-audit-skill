@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { countedUnder, defineRule, pass, fail, notMeasured } from '../define-rule.js';
 import { findOgTag } from './open-graph.js';
+import { withUpperCaseEscapes } from '../url-text.js';
 import { headTags$ } from '../htmlval/head-source.js';
 import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
 
@@ -26,7 +27,7 @@ function normalizeUrl(urlString: string): string {
     if (url.search) {
       normalized += url.search;
     }
-    return normalized;
+    return withUpperCaseEscapes(normalized);
   } catch {
     return urlString.toLowerCase();
   }

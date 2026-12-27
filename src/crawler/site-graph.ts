@@ -2,6 +2,7 @@
  * The site-wide link graph of the pages a crawl returned.
  */
 import { onlyRedirects } from '../pages/redirect-pages.js';
+import { withUpperCaseEscapes } from '../rules/url-text.js';
 import type { UrlObservation, DiscoverySource, SitePageInfo, SiteContext, InboundEdge } from '../types.js';
 import type { CrawledPage } from './crawl-types.js';
 import type { CrawlLanding } from './landing.js';
@@ -51,10 +52,20 @@ export function buildSiteGraph(crawl: CrawledSite): SiteContext {
   // alternates, and the sitemap name. The serving URL is its key here and
   // the requested one folds into it, so every record and lookup agrees.
   const startKey = crawl.landing?.adopted ? crawl.normalizeUrl(crawl.landing.landed) : crawl.entryUrl;
+  // Keys stay as the pages were linked. A URL that differs from a crawled one
+  // only in the case of its escapes (`%c3`, `%C3`) is that page: RFC 3986, 2.1
+  const crawled = new Set<string>();
+  const byEscapes = new Map<string, string>();
   const keyOf = (url: string): string => {
-    const key = crawl.normalizeUrl(url);
+    let key = crawl.normalizeUrl(url);
+    if (key.includes('%') && !crawled.has(key)) key = byEscapes.get(withUpperCaseEscapes(key)) ?? key;
     return key === crawl.entryUrl ? startKey : key;
   };
+  for (const page of crawl.results) {
+    const key = crawl.normalizeUrl(page.url);
+    crawled.add(key);
+    if (key.includes('%') && !byEscapes.has(withUpperCaseEscapes(key))) byEscapes.set(withUpperCaseEscapes(key), key);
+  }
 
   for (const page of crawl.results) {
     const from = keyOf(page.url);

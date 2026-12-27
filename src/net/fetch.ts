@@ -29,6 +29,7 @@ import { currentNetPolicy, pinKey, privateAddressesOf, runWithNetPolicy, type Ne
 import { getUserAgent } from '../crawler/user-agent.js';
 import { ReplayMissError } from './replay-miss.js';
 import { deliverError } from './deliver-error.js';
+import { HopWatcher, type OnAnswer } from './hop-watcher.js';
 import { bodyReadError } from './failure-words.js';
 import { dispatchThrough, proxyFor, proxySettings, type ProxySettings } from './proxy.js';
 
@@ -299,8 +300,11 @@ export function countRequests<T>(tally: RequestTally, fn: () => T): T {
  * a refused destination rejects like a network error, with a
  * {@link PrivateAddressError} as its cause. A run that replays recordings
  * (`replay.ts`) is answered from them instead.
+ *
+ * @param onAnswer - Told each answer on the way when redirects are followed.
+ *        Never told by a replayed run, nor by one with neither policy nor proxy
  */
-export async function netFetch(input: string | URL, init?: RequestInit): Promise<Response> {
+export async function netFetch(input: string | URL, init?: RequestInit, onAnswer?: OnAnswer): Promise<Response> {
   const tally = tallies.getStore();
   if (tally) tally.requests++;
   const policy = currentNetPolicy();
@@ -318,7 +322,8 @@ export async function netFetch(input: string | URL, init?: RequestInit): Promise
 
   // The platform fetch with a guarded dispatcher, rather than undici's own
   // fetch: one fetch implementation for every request, policy or not.
-  return globalThis.fetch(input, { ...init, dispatcher: networkDispatcher(policy) } as RequestInit);
+  const network = networkDispatcher(policy);
+  return globalThis.fetch(input, { ...init, dispatcher: onAnswer ? new HopWatcher(network, onAnswer) : network } as RequestInit);
 }
 
 /** A body larger than its cap; the request is abandoned at the cap */

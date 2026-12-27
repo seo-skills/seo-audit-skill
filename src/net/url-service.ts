@@ -63,6 +63,9 @@ export interface UrlServiceOptions {
 /** Headers kept on a `UrlInfo` */
 const KEPT_HEADERS = ['x-robots-tag', 'link', 'content-type', 'content-length', 'content-range', 'location'];
 
+/** The statuses `fetch` follows */
+const REDIRECTS = new Set([301, 302, 303, 307, 308]);
+
 /** Statuses that say a link's target is gone, as opposed to refused or slow */
 const GONE_STATUSES = new Set([404, 410]);
 
@@ -414,9 +417,9 @@ export class UrlService implements UrlRequester {
       this.writeCache(url, info);
     }
     // The URL a followed status check ended at answered without redirecting:
-    // that is its first hop, and a redirect walk need not ask it again. A URL
-    // that redirected on the way is not known this way: its `Location` was
-    // followed inside fetch.
+    // that is its first hop, and a redirect walk need not ask it again. The
+    // URLs that redirected on the way are remembered as they answer (see
+    // `firstHopsFrom`).
     if (request.method === undefined && request.followRedirects !== false && request.needBytes === undefined && !request.headers && info.status !== 0) {
       const seen = { status: info.status, headers: info.headers, ...(info.rateLimited && { rateLimited: true }) };
       this.recordFirstHop(info.finalUrl, seen);
@@ -515,6 +518,19 @@ export class UrlService implements UrlRequester {
     return this.send(url, request, signal);
   }
 
+  /** Remembers the first answer of each URL that redirects, from `url` on, as a followed request is told them */
+  private firstHopsFrom(url: string): (status: number, headers: Headers) => void {
+    let current: string | undefined = url;
+    return (status, headers) => {
+      const asked = current;
+      const target = headers.get('location');
+      current = undefined;
+      if (asked === undefined || target === null || !REDIRECTS.has(status) || !URL.canParse(target, asked)) return;
+      current = new URL(target, asked).href;
+      this.recordFirstHop(asked, { status, location: current, headers: keptHeaders(headers) });
+    };
+  }
+
   private async send(url: string, request: UrlRequest, signal?: AbortSignal): Promise<UrlInfo> {
     const signals = [this.options.signal, signal].filter((s): s is AbortSignal => !!s);
     const timer = requestSignal(request.timeoutMs ?? this.timeoutMs, signals.length ? AbortSignal.any(signals) : undefined);
@@ -523,17 +539,14 @@ export class UrlService implements UrlRequester {
     if (typeof request.needBytes === 'number') headers['Range'] = `bytes=0-${request.needBytes - 1}`;
     this.requestCount++;
     try {
-      const response = await netFetch(url, {
-        method,
-        headers,
-        redirect: request.followRedirects === false ? 'manual' : 'follow',
-        signal: timer.signal,
-      });
-      const kept: Record<string, string> = {};
-      for (const name of [...KEPT_HEADERS, 'retry-after']) {
-        const value = response.headers.get(name);
-        if (value !== null) kept[name] = value;
-      }
+      const follows = request.followRedirects !== false;
+      const response = await netFetch(
+        url,
+        { method, headers, redirect: follows ? 'follow' : 'manual', signal: timer.signal },
+        // What a status check passes through is what `firstHop` would be told
+        follows && method === 'HEAD' && !request.headers ? this.firstHopsFrom(url) : undefined
+      );
+      const kept = keptHeaders(response.headers);
       let bytes: Uint8Array | undefined;
       if (request.needBytes === 'all') bytes = await readBodyCapped(response, request.maxBytes ?? MAX_PAGE_BYTES);
       else if (typeof request.needBytes === 'number') bytes = await readBytesPrefix(response, request.needBytes);
@@ -558,6 +571,15 @@ export class UrlService implements UrlRequester {
       timer.dispose();
     }
   }
+}
+
+function keptHeaders(headers: Headers): Record<string, string> {
+  const kept: Record<string, string> = {};
+  for (const name of [...KEPT_HEADERS, 'retry-after']) {
+    const value = headers.get(name);
+    if (value !== null) kept[name] = value;
+  }
+  return kept;
 }
 
 /** Whether two spellings ask a server for the same thing: they differ in the fragment or in what URL parsing normalises */

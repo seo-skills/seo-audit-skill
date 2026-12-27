@@ -33,12 +33,9 @@ in their text.
 - **P3: Node.js 20 compiles the SQLite module.** `better-sqlite3` has no
   prebuilt binary for it, so an install needs Python and a C++ compiler. Raising
   `engines` to 22 would end that and drop Node.js 20 users.
-- **P3: A link that redirects is still asked twice**: once by the status check,
-  which follows it inside `fetch` and never sees its `Location`, and once by the
-  redirect rules' `firstHop()`. Asking every status check hop by hop would save
-  the second request.
-- **P3: Uncrawled links grow a crawl's memory and its last phase.** Each takes a
-  status check at the end of the run, and all are started at once.
+- **P3: Each uncrawled link's answer stays in memory until the run ends.** They are
+  started 200 at a time (40,000 of them peak at 30 MB of heap, from 121 MB); the
+  25 MB left are the answers the rules read.
 
 ## Crawling and requests
 

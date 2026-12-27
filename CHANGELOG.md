@@ -1409,6 +1409,12 @@ and so did the page snapshot and the duplicate checks.
   process out of memory: a page now gets at most 500,000 formatting elements
   opened again. Every other page gives the same result, and `perf-dom-size` still
   reports the depth and the element count as the page was written.
+- **A link that redirects is asked once.** Its status check followed the redirect, and
+  the redirect rules then asked the same URL again for where it leads. They read the
+  first answer from the check now, so the site gets fewer requests; the findings are
+  the same.
+- **A crawl with very many uncrawled links needs less memory.** Their checks are
+  started 200 at a time: 40,000 links peak at 30 MB of heap instead of 121 MB.
 - **`--max-duration` says what it limits.** It stops page requests; the link checks and
   the scoring come after it, and can take longer than the limit. The help, the
   docs and the run form ("Time limit for pages, minutes") now say so.

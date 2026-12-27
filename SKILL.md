@@ -478,6 +478,7 @@ seomator compare example.com --json
 ```
 
 For a crawl, `compare --json` also has `changes` (issues counted page by page,
+`siteFindings` about the sitemap, robots.txt and the like once each,
 robots.txt lines, sitemap URLs) and `pages` (each changed URL with its values
 before and after). Only `resolved` is a fix: `onGonePages`, `onErrorPages`,
 `onUnseenPages` and `notMeasuredNow` are not. Narrow it with `--changed title,indexability`,

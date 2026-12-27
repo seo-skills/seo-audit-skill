@@ -106,9 +106,7 @@ const rewrites = [
 const frontmatterVersion = [/^(\s*version:\s*)"[^"]*"/m, `$1"${version}"`];
 
 const targets = [
-  { file: 'SKILL.md', rules: [...rewrites, frontmatterVersion] },
-  // The repo carries two copies of the skill doc. Only the root one was synced,
-  // so the other drifted on its own — same 261, same stale weights.
+  // The released skill. The copies at the root are written from it, below.
   { file: 'skill/SKILL.md', rules: [...rewrites, frontmatterVersion] },
   { file: 'README.md', rules: rewrites },
   { file: 'CLAUDE.md', rules: rewrites },
@@ -131,8 +129,7 @@ const targets = [
   { file: 'docs/WEB-DASHBOARD.md', rules: rewrites },
   { file: 'docs/ELECTRON-APP.md', rules: rewrites },
   { file: 'docs/STORAGE-ARCHITECTURE.md', rules: rewrites },
-  // Shipped with the skill, and both copies said 398 while the registry held 415
-  { file: 'references/rules.md', rules: rewrites },
+  // Shipped with the skill, and it said 398 while the registry held 415
   { file: 'skill/references/rules.md', rules: rewrites },
   // The one-line description npm shows
   { file: 'package.json', rules: rewrites },
@@ -178,7 +175,7 @@ const CATEGORY_LINE = /(\*\*|### )([A-Za-z0-9/ -]+?)(\*\*)? \((\d+) rules?\)/g;
 
 // docs/SEO-AUDIT-RULES.md heads each category "### <Category> (N rules)"; it
 // was only ever checked for totals, so a per-category count there could drift.
-for (const file of ['SKILL.md', 'skill/SKILL.md', 'README.md', 'docs/SEO-AUDIT-RULES.md']) {
+for (const file of ['skill/SKILL.md', 'README.md', 'docs/SEO-AUDIT-RULES.md']) {
   const path = join(root, file);
   if (!existsSync(path)) continue;
 
@@ -206,7 +203,7 @@ for (const file of ['SKILL.md', 'skill/SKILL.md', 'README.md', 'docs/SEO-AUDIT-R
 /** "| `core` | Core | 11% | 28 | …" in the skill's rules reference */
 const CATEGORY_ROW = /^\| `([a-z0-9]+)` \| [^|]+ \| \d+% \| \d+ \|/gm;
 
-for (const file of ['references/rules.md', 'skill/references/rules.md']) {
+for (const file of ['skill/references/rules.md']) {
   const path = join(root, file);
   if (!existsSync(path)) continue;
 
@@ -240,7 +237,7 @@ for (const file of ['references/rules.md', 'skill/references/rules.md']) {
 const WEIGHT_LINE = /^(\d+)\. \*\*([A-Za-z0-9/ -]+?)\*\* \((\d+)%\)( - .*)$/;
 const weightByCategoryId = new Map(categories.map((c) => [c.id, c.weight]));
 
-for (const file of ['SKILL.md', 'skill/SKILL.md']) {
+for (const file of ['skill/SKILL.md']) {
   const path = join(root, file);
   if (!existsSync(path)) continue;
 
@@ -286,6 +283,24 @@ for (const file of ['SKILL.md', 'skill/SKILL.md']) {
     if (!changed.includes(file)) changed.push(file);
     if (!checkOnly) writeFileSync(path, after, 'utf8');
   }
+}
+
+/**
+ * `skill/` is the skill: releases read it. The root holds a copy, where
+ * `npx skills add` and people browsing the repo look first. Numbers were kept
+ * equal in both and the text was not, so each copy ended up with a sentence
+ * the other lacked. Now the copy is written, never edited.
+ */
+const COPIES = [
+  ['skill/SKILL.md', 'SKILL.md'],
+  ['skill/references/rules.md', 'references/rules.md'],
+];
+for (const [source, copy] of COPIES) {
+  const text = readFileSync(join(root, source), 'utf8');
+  const path = join(root, copy);
+  if (existsSync(path) && readFileSync(path, 'utf8') === text) continue;
+  changed.push(`${copy} (a copy of ${source}: edit that one)`);
+  if (!checkOnly) writeFileSync(path, text, 'utf8');
 }
 
 const missingFromDocs = categories.filter((c) => !seenCategoryIds.has(c.id));

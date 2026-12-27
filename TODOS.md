@@ -346,9 +346,6 @@ in their text.
 
 ## Repository
 
-- **P2: One copy of the skill.** `SKILL.md` and `references/rules.md` in the root
-  are copies of the files in `skill/`. `check:docs` keeps the numbers in step, not
-  the text.
 - **P2: No CI.** Nothing runs the tests, `check:docs` or a fresh install on other
   systems. A job that installs the package and times the first audit would also
   catch a native module that no longer installs.

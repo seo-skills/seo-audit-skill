@@ -930,6 +930,13 @@ and so did the page snapshot and the duplicate checks.
   the same rule, and `details.optedOutCount` counts the files that opted out.
 - **`perf-render-blocking` and `perf-legacy-javascript`** skip `nomodule` scripts;
   **`perf-brotli`** accepts Zstandard; **`perf-cache-policy`** accepts `s-maxage`.
+- **`perf-font-loading`** no longer warns about a `preconnect` to the Google Fonts
+  hosts, which has no `display` to set, accepts `display=optional` and `fallback`,
+  and says "display set" only of a page that loads Google Fonts.
+- **`perf-source-maps`** passed a page whose script files it had not read. It now
+  reads the site's own files from the render, and without one is not measured
+  (`needs-render`) when the page has any. Scripts of other companies are not
+  judged. A page whose files name public maps now warns.
 
 #### Links
 
@@ -958,6 +965,12 @@ and so did the page snapshot and the duplicate checks.
   can parse. An `<a>` with no `href`, an empty one, `#` or `javascript:`,
   and a `span`, `div` or `button` that navigates by `onclick`, still fail.
 - **`links-chrome-inbound`** exempts homepages.
+- **`links-localhost`** counts a development port on a private host or on the
+  site's own domain only. `https://ci.example.net:8080` is a public address.
+- **`links-external-valid`** passed a page when some of its external links gave no
+  answer or were past the budget. Such a page is now not measured
+  (`could-not-verify`), as in `links-external-redirect`, and the message counts what
+  is not known. A broken link still warns.
 
 #### Images
 
@@ -1096,6 +1109,14 @@ and so did the page snapshot and the duplicate checks.
   files that change by design are counted as not judged, as are the files
   jsDelivr builds on request (`/combine/`, `/+esm`, a package's default
   file), which it advises against hashing.
+- **`security-csp-xss`** warns about a list of hosts in `script-src`, which it
+  ignored: most can be bypassed, and Lighthouse reports them. It no longer fails
+  `https:` beside `'strict-dynamic'`, the strict policy web.dev recommends, where
+  browsers ignore it.
+- **`security-hsts-directives`** asks for `preload` on a registered domain only; the
+  preload list takes no subdomain.
+- **`security-password-http`** and **`security-brand-impersonation`** no longer speak
+  of password fields and sign-in links a page does not have.
 
 #### Accessibility
 
@@ -1164,6 +1185,14 @@ and so did the page snapshot and the duplicate checks.
   computes the ratio of two colours set together.
 - **`a11y-touch-targets`**, without a render, is not measured where it guessed, and
   still judges a button sized under 24px. The bar was 44px.
+- **`a11y-table-headers`** accepts merged cells when every header has a `scope`, as
+  W3C's tutorial marks such tables up. It still warns when a header lacks one, or
+  column headers start again below the data.
+- **`a11y-skip-link`** knows a skip link written with the page's address before the
+  `#id`, and names one that does not lead to the main content instead of saying
+  there is none.
+- **`a11y-identical-links-purpose`** keeps the signs of a name of code: `<title>` and
+  "title" are two names, as are C, C++ and C#.
 
 #### Mobile
 
@@ -1211,6 +1240,13 @@ and so did the page snapshot and the duplicate checks.
 - **`schema-entity-*`** report a disagreement on the pages that take part in it.
 - **`schema-rating-scope`** finds a rating written with a decimal comma;
   **`schema-video`** does not ask for a view count.
+- **Microdata and RDFa are read.** A site that marks up its pages in either was told
+  "No Product schema found", and that its homepage had no WebSite schema.
+  `schema-article`, `schema-faq`, `schema-local-business`, `schema-organization`,
+  `schema-product`, `schema-review`, `schema-video`, `schema-website-search`,
+  `schema-rating-scope` and `eeat-geo-meta` now judge the type there when the page's
+  JSON-LD has none of it, by the same requirements, so an incomplete one can now
+  fail.
 
 #### Content
 
@@ -1316,6 +1352,14 @@ and so did the page snapshot and the duplicate checks.
   the town ("1000 Highway 55, Eagan, MN 55121", "Suite 400,").
 - **`eeat-affiliate-disclosure`** skips a `ref` that names a site;
   **`eeat-author-expertise`** is not asked of a page that lists posts.
+- **`eeat-privacy-policy` and `eeat-terms-of-service`** no longer count an address
+  that only contains the word, such as `/docs/Web/Privacy`,
+  `Define_terms_with_HTML` or `/midterms`. A page whose only match was one of those
+  now warns.
+- **`eeat-author-byline`** reads a credit to a group ("by MDN contributors"),
+  **`eeat-editorial-policy`** a link to writing guidelines, and
+  **`eeat-trust-signals`** matches class names by the start of a word: "remember" is no
+  member, "preview" no review.
 
 #### AI readiness
 
@@ -1381,6 +1425,19 @@ and so did the page snapshot and the duplicate checks.
 - **`crawl-canonical-loop`** called a redirect a loop when a page's canonical
   redirects back to the page. Each URL now stands for the page it leads to, in
   `crawl-canonical-chain` too; two pages that name each other still fail.
+- **An uppercase letter is charged once**, by `url-uppercase`.
+  `technical-url-structure` failed the same address for it.
+- **`crawl-canonical-form-drift`** compared the trailing slash of unrelated paths, so
+  `/en-US/` and `/docs/a` disagreed. It now reports one address named both ways; www
+  and scheme are compared across the site as before.
+- **`crawl-blocked-images`** reads robots.txt as `Googlebot-Image` does (its group, else
+  Googlebot's, else `*`), not the group for SEOmator.
+- **`crawl-sitemap-duplicate-urls`** names an entry as the file has it, and the other
+  spelling when there are two.
+- **`%c3` and `%C3` are one address** in the crawl rules, `social-og-url-canonical` and
+  the site graph, so a sitemap and a link that differ only there name one page.
+- **`url-stop-words`** reads `HTML` as one word, not four letters, and IT or WHO in a
+  mixed-case path as a name.
 
 ### Security
 

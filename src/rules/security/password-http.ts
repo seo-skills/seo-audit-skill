@@ -26,18 +26,18 @@ export const passwordHttpRule = defineRule({
     // The protocol the page was served over, after redirects
     const url = finalUrlOf(context);
 
+    const count = $('input[type="password"]').length;
+
     // If page is served over HTTPS, password fields are safe
     if (url.startsWith('https://')) {
       return pass(
         'security-password-http',
-        'Page is served over HTTPS; password inputs are secure',
-        { isHttps: true }
+        count === 0
+          ? 'No password input fields found on this HTTPS page'
+          : `The page and its ${counted(count, 'password input')} are served over HTTPS`,
+        { isHttps: true, passwordInputCount: count }
       );
     }
-
-    // Page is HTTP - check for password inputs
-    const passwordInputs = $('input[type="password"]');
-    const count = passwordInputs.length;
 
     if (count === 0) {
       return pass(

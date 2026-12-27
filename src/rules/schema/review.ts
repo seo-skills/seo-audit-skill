@@ -1,5 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
+import { baseUrlOf } from '../../crawler/url-filter.js';
+import { markupItems } from './markup-items.js';
 import { extractJsonLdScripts, extractTypedItems, hasField, type TypedItem } from './utils.js';
 
 /** The Review objects that are the `review` of another typed item */
@@ -27,7 +29,10 @@ export const structuredDataReviewRule = defineRule({
   weight: 10,
   run: (context: AuditContext) => {
     const { $ } = context;
-    const items = extractJsonLdScripts($).flatMap(extractTypedItems);
+    const inJsonLd = extractJsonLdScripts($).flatMap(extractTypedItems);
+    const isRated = (item: TypedItem) => item.type === 'Review' || item.type === 'AggregateRating';
+    // JSON-LD speaks first, as in `findItemsByType`
+    const items = inJsonLd.some(isRated) ? inJsonLd : markupItems($, baseUrlOf(context));
     const reviews = items.filter((item) => item.type === 'Review');
     const aggregateRatings = items.filter((item) => item.type === 'AggregateRating');
 

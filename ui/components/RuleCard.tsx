@@ -41,9 +41,21 @@ interface RuleCardProps {
 /** Keys to skip when rendering details (already shown elsewhere or internal) */
 const SKIP_KEYS = new Set(['pageUrl', 'suggestion', 'recommendation', 'note']);
 
-function formatItemForDisplay(item: unknown): string | null {
+/** One value as a reader reads it: a dash where there is none, never "null" or "[object Object]" */
+export function valueText(value: unknown): string {
+  if (value === null || value === undefined || value === '') return '—';
+  if (typeof value === 'boolean') return value ? 'Yes' : 'No';
+  if (Array.isArray(value)) return value.length === 0 ? '—' : value.map(valueText).join(', ');
+  if (typeof value === 'object') {
+    const pairs = Object.entries(value).filter(([, v]) => v != null && v !== '');
+    return pairs.length === 0 ? '—' : pairs.map(([k, v]) => `${k}: ${valueText(v)}`).join(', ');
+  }
+  return String(value);
+}
+
+export function formatItemForDisplay(item: unknown): string | null {
   if (typeof item === 'string') return item;
-  if (typeof item !== 'object' || item === null) return String(item);
+  if (typeof item !== 'object' || item === null || Array.isArray(item)) return valueText(item);
 
   const obj = item as Record<string, unknown>;
   const label = obj.src ?? obj.href ?? obj.url ?? obj.match ?? obj.text ?? obj.type;
@@ -64,7 +76,7 @@ function formatItemForDisplay(item: unknown): string | null {
 
   const pairs = Object.entries(obj)
     .filter(([, v]) => v != null && v !== '')
-    .map(([k, v]) => `${k}: ${v}`)
+    .map(([k, v]) => `${k}: ${valueText(v)}`)
     .slice(0, 3);
   return pairs.join(', ') || null;
 }
@@ -260,7 +272,7 @@ export function RuleCard({ rule, metadata, showPage = false, withHost = false, p
                         if (typeof value === 'object' && value !== null) {
                           return Object.entries(value as Record<string, unknown>).map(([k, v]) => (
                             <span key={`${key}-${k}`} className="text-xs" style={{ color: 'var(--color-text-muted)' }}>
-                              <span className="font-medium" style={{ color: 'var(--color-text-secondary)' }}>{k}:</span> {String(v)}
+                              <span className="font-medium" style={{ color: 'var(--color-text-secondary)' }}>{k}:</span> {valueText(v)}
                             </span>
                           ));
                         }
@@ -269,7 +281,7 @@ export function RuleCard({ rule, metadata, showPage = false, withHost = false, p
                             <span className="font-medium" style={{ color: 'var(--color-text-secondary)' }}>
                               {formatKey(key)}:
                             </span>{' '}
-                            {typeof value === 'boolean' ? (value ? 'Yes' : 'No') : String(value)}
+                            {valueText(value)}
                           </span>
                         );
                       })}

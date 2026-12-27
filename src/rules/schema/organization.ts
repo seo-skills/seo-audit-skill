@@ -24,8 +24,7 @@ export const structuredDataOrganizationRule = defineRule({
   category: 'schema',
   weight: 8,
   run: (context: AuditContext) => {
-    const { $ } = context;
-    const orgs = findItemsByType($, ORG_TYPES);
+    const orgs = findItemsByType(context, ORG_TYPES);
 
     if (orgs.length === 0) {
       return pass('schema-organization', 'No Organization schema found (not required)', {

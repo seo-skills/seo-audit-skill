@@ -2,22 +2,7 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
 import { urlServiceFor, type UrlInfo } from '../../net/url-service.js';
 import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
-
-/**
- * Normalize URL for comparison (lowercase host, consistent trailing slash)
- */
-function normalizeUrl(url: string): string {
-  try {
-    const urlObj = new URL(url);
-    let path = urlObj.pathname;
-    if (path.length > 1 && path.endsWith('/')) {
-      path = path.slice(0, -1);
-    }
-    return `${urlObj.protocol}//${urlObj.host.toLowerCase()}${path}${urlObj.search}`;
-  } catch {
-    return url.toLowerCase().replace(/\/$/, '');
-  }
-}
+import { comparableUrl } from './comparable-url.js';
 
 /** Most redirects followed, the first included, so `chainLength` stops at 6 */
 const MAX_HOPS = 6;
@@ -110,8 +95,8 @@ export const canonicalRedirectRule = defineRule({
     }
 
     // Check if canonical is self-referencing
-    const normalizedUrl = normalizeUrl(url);
-    const normalizedCanonical = normalizeUrl(absoluteCanonical);
+    const normalizedUrl = comparableUrl(url);
+    const normalizedCanonical = comparableUrl(absoluteCanonical);
     const isSelfReferencing = normalizedUrl === normalizedCanonical;
 
     // Check if canonical redirects

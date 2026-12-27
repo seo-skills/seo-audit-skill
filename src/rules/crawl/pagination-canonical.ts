@@ -2,23 +2,7 @@ import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
 import { pageNumberInUrl, readPagination, trailingNumber } from '../../pages/indexability.js';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
-
-/**
- * Normalize URLs for comparison (remove trailing slash, lowercase)
- */
-function normalizeUrl(url: string): string {
-  try {
-    const urlObj = new URL(url);
-    // Normalize: lowercase host, remove trailing slash from path
-    let path = urlObj.pathname;
-    if (path.length > 1 && path.endsWith('/')) {
-      path = path.slice(0, -1);
-    }
-    return `${urlObj.protocol}//${urlObj.host.toLowerCase()}${path}${urlObj.search}`;
-  } catch {
-    return url.toLowerCase().replace(/\/$/, '');
-  }
-}
+import { comparableUrl } from './comparable-url.js';
 
 /**
  * Rule: Pagination Canonical Check
@@ -81,9 +65,9 @@ export const paginationCanonicalRule = defineRule({
     }
 
     // Check if canonical is self-referencing
-    const normalizedUrl = normalizeUrl(url);
+    const normalizedUrl = comparableUrl(url);
     const canonicalUrl = new URL(canonical, baseUrlOf(context)).href;
-    const normalizedCanonical = normalizeUrl(canonicalUrl);
+    const normalizedCanonical = comparableUrl(canonicalUrl);
 
     if (normalizedUrl === normalizedCanonical) {
       return pass(

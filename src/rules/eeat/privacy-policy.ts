@@ -4,6 +4,7 @@ import { PRIVACY_LINK_TEXT, everyLanguage } from '../local-phrases.js';
 import type { CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
 import { foldAccents, foldHref } from './fold-accents.js';
+import { namesLegalPage } from './legal-link.js';
 
 /**
  * Privacy policy link detection patterns. Text and hrefs are matched with
@@ -23,7 +24,6 @@ const PRIVACY_PATTERNS = {
   urlPaths: [
     /\/privacy[-_]?policy/i,
     /\/privacy[-_]?notice/i,
-    /\/privacy\/?$/i,
     /\/legal\/privacy/i,
     /\/data[-_]?protection/i,
     /\/datenschutz/i,
@@ -33,7 +33,6 @@ const PRIVACY_PATTERNS = {
     'privacy-policy',
     'privacy_policy',
     'privacypolicy',
-    'privacy',
     'legal/privacy',
     'policies/privacy',
     'data-protection',
@@ -43,6 +42,8 @@ const PRIVACY_PATTERNS = {
     'kvkk', // Turkish
     'aydinlatma-metni', // Turkish
   ],
+  // Words common enough to need reading in their place, see `namesLegalPage`
+  words: ['privacy'],
 };
 
 /**
@@ -95,12 +96,12 @@ export const privacyPolicyRule = defineRule({
 
       // Check common URLs
       const hrefLower = foldedHref.toLowerCase();
-      for (const url of PRIVACY_PATTERNS.urls) {
-        if (hrefLower.includes(url)) {
-          const location = detectLocation($, el);
-          foundLinks.push({ href, text: text.slice(0, 50), location });
-          return;
-        }
+      const location = detectLocation($, el);
+      if (
+        PRIVACY_PATTERNS.urls.some((url) => hrefLower.includes(url)) ||
+        PRIVACY_PATTERNS.words.some((word) => namesLegalPage(hrefLower, word, location === 'footer'))
+      ) {
+        foundLinks.push({ href, text: text.slice(0, 50), location });
       }
     });
 

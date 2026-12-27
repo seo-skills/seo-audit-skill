@@ -1,17 +1,9 @@
 import type { CheerioAPI } from 'cheerio';
-import type { SchemaNodeSummary } from '../../types.js';
+import type { AuditContext, SchemaNodeSummary } from '../../types.js';
+import { baseUrlOf } from '../../crawler/url-filter.js';
+import { markupItems, type TypedItem } from './markup-items.js';
 
-/**
- * Represents a typed item extracted from JSON-LD
- */
-export interface TypedItem {
-  /** The @type value (e.g., 'Article', 'Product') */
-  type: string;
-  /** The raw data object */
-  data: Record<string, unknown>;
-  /** Field names present in the item (excluding @-prefixed fields) */
-  fields: string[];
-}
+export type { TypedItem } from './markup-items.js';
 
 /**
  * Extract all JSON-LD scripts from page
@@ -98,12 +90,19 @@ export function extractTypedItems(data: unknown): TypedItem[] {
 }
 
 /**
- * Find all items of a specific type (or types) in JSON-LD scripts
+ * Find all items of a specific type (or types) on a page: in its JSON-LD, or
+ * when that has none, in its microdata and RDFa. JSON-LD speaks first because
+ * a theme's half-filled microdata often stands beside a plugin's full JSON-LD.
  */
-export function findItemsByType(
-  $: CheerioAPI,
-  targetTypes: string | string[]
-): TypedItem[] {
+export function findItemsByType(context: AuditContext, targetTypes: string | string[]): TypedItem[] {
+  const inJsonLd = findJsonLdItemsByType(context.$, targetTypes);
+  if (inJsonLd.length > 0) return inJsonLd;
+  const targets = [targetTypes].flat();
+  return markupItems(context.$, baseUrlOf(context)).filter((item) => targets.includes(item.type));
+}
+
+/** The same, from JSON-LD scripts alone */
+export function findJsonLdItemsByType($: CheerioAPI, targetTypes: string | string[]): TypedItem[] {
   const targets = Array.isArray(targetTypes) ? targetTypes : [targetTypes];
   const allItems: TypedItem[] = [];
 

@@ -4,6 +4,7 @@ import { TERMS_LINK_TEXT, everyLanguage } from '../local-phrases.js';
 import type { CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
 import { foldAccents, foldHref } from './fold-accents.js';
+import { namesLegalPage } from './legal-link.js';
 
 /**
  * Terms of service link detection patterns. Text and hrefs are matched with
@@ -25,8 +26,6 @@ const TOS_PATTERNS = {
     /\/terms[-_]?of[-_]?service/i,
     /\/terms[-_]?of[-_]?use/i,
     /\/terms[-_]?and[-_]?conditions/i,
-    /\/terms\/?$/i,
-    /\/tos\/?$/i,
     /\/legal\/terms/i,
     /\/user[-_]?agreement/i,
     /\/service[-_]?agreement/i,
@@ -38,8 +37,6 @@ const TOS_PATTERNS = {
     'termsofservice',
     'terms-of-use',
     'terms-and-conditions',
-    'terms',
-    '/tos',
     'legal/terms',
     'user-agreement',
     'terminos', // Spanish
@@ -50,6 +47,8 @@ const TOS_PATTERNS = {
     'hizmet-kosullari', // Turkish
     'uyelik-sozlesmesi', // Turkish
   ],
+  // Words common enough to need reading in their place, see `namesLegalPage`
+  words: ['terms', 'tos'],
 };
 
 /**
@@ -102,12 +101,12 @@ export const termsOfServiceRule = defineRule({
 
       // Check common URLs
       const hrefLower = foldedHref.toLowerCase();
-      for (const url of TOS_PATTERNS.urls) {
-        if (hrefLower.includes(url)) {
-          const location = detectLocation($, el);
-          foundLinks.push({ href, text: text.slice(0, 50), location });
-          return;
-        }
+      const location = detectLocation($, el);
+      if (
+        TOS_PATTERNS.urls.some((url) => hrefLower.includes(url)) ||
+        TOS_PATTERNS.words.some((word) => namesLegalPage(hrefLower, word, location === 'footer'))
+      ) {
+        foundLinks.push({ href, text: text.slice(0, 50), location });
       }
     });
 

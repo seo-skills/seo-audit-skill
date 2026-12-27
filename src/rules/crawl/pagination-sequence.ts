@@ -1,23 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail } from '../define-rule.js';
 import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
-
-/**
- * Normalize URL for comparison
- * Lowercases host, removes trailing slash, preserves query string
- */
-function normalizeUrl(url: string): string {
-  try {
-    const urlObj = new URL(url);
-    let path = urlObj.pathname;
-    if (path.length > 1 && path.endsWith('/')) {
-      path = path.slice(0, -1);
-    }
-    return `${urlObj.protocol}//${urlObj.host.toLowerCase()}${path}${urlObj.search}`;
-  } catch {
-    return url.toLowerCase().replace(/\/$/, '');
-  }
-}
+import { comparableUrl } from './comparable-url.js';
 
 /**
  * Rule: Pagination Sequence Validation
@@ -82,8 +66,8 @@ export const paginationSequenceRule = defineRule({
       );
     }
 
-    const normalizedNext = normalizeUrl(resolvedNext);
-    const normalizedPrev = normalizeUrl(resolvedPrev);
+    const normalizedNext = comparableUrl(resolvedNext);
+    const normalizedPrev = comparableUrl(resolvedPrev);
 
     const details = {
       currentUrl: url,

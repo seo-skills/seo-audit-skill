@@ -48,12 +48,14 @@ export const brandImpersonationRule = defineRule({
     }
 
     const found: Array<{ text: string; host: string }> = [];
+    let controls = 0;
 
     context.$('a[href], form[action]').each((_, el) => {
       const node = context.$(el);
       const text = node.text().replace(/\s+/g, ' ').trim();
       const brand = BRANDS.find((item) => item.label.test(text));
       if (!brand) return;
+      controls++;
       const href = node.attr('href') || node.attr('action') || '';
       const host = hostOf(href, baseUrlOf(context));
       if (!host || host === pageHost || isBrandHost(host, brand)) return;
@@ -61,9 +63,13 @@ export const brandImpersonationRule = defineRule({
     });
 
     if (found.length === 0) {
-      return pass('security-brand-impersonation', 'Brand sign-in links point at the brand or this host', {
-        found: [],
-      });
+      return pass(
+        'security-brand-impersonation',
+        controls === 0
+          ? 'No brand sign-in links on this page'
+          : `${counted(controls, 'brand sign-in control')} ${agree(controls, 'points', 'point')} at the brand or this host`,
+        { found: [], checked: controls }
+      );
     }
 
     return warn(

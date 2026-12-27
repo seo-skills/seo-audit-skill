@@ -31,9 +31,7 @@ export const structuredDataArticleRule = defineRule({
   category: 'schema',
   weight: 12,
   run: async (context: AuditContext) => {
-    const { $ } = context;
-
-    const articles = findItemsByType($, ARTICLE_TYPES);
+    const articles = findItemsByType(context, ARTICLE_TYPES);
 
     if (articles.length === 0) {
       return pass(

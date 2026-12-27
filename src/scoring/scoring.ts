@@ -143,7 +143,11 @@ export function calculateCategoryScore(results: RuleResult[]): number {
  *     URL that redirects, only the rules about the redirect.
  *     An error page of a crawl is judged by its answer alone, a lazy-loaded
  *     image by its real file, and a page is read in the encoding it is
- *     written in. Otherwise single pages score as in 10.
+ *     written in. An uppercase path is charged by url-uppercase alone; the
+ *     schema rules judge microdata and RDFa where the page has no such
+ *     JSON-LD; external links that gave no answer are not measured, and
+ *     neither are script files no render read (perf-source-maps). Otherwise
+ *     single pages score as in 10.
  */
 export const SCORING_VERSION = 11;
 

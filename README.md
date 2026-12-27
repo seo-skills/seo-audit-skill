@@ -703,7 +703,7 @@ the launch checklist.
 | `perf-preconnect-unused` | Every preconnected origin should be used by the page (requires render, advisory) |
 | `perf-legacy-javascript` | No polyfills modern browsers do not need |
 | `perf-duplicate-js` | A known library is not loaded from more than one script URL |
-| `perf-source-maps` | No sourceMappingURL comment or SourceMap header |
+| `perf-source-maps` | No sourceMappingURL comment in the site's scripts, no SourceMap header |
 | `perf-image-encoding` | Images should be <100KB and not legacy BMP/TIFF (requires render) |
 
 ### Links (30 rules) - 8% weight
@@ -802,7 +802,7 @@ the launch checklist.
 | `technical-robots-txt-valid` | robots.txt should have valid syntax |
 | `technical-sitemap-exists` | sitemap.xml should exist |
 | `technical-sitemap-valid` | Sitemap should have valid XML structure |
-| `technical-url-structure` | URL should use hyphens, lowercase |
+| `technical-url-structure` | URL should use hyphens and have a reasonable length |
 | `technical-trailing-slash` | Consistent trailing slash usage |
 | `technical-www-redirect` | www/non-www should redirect to one version |
 | `technical-404-page` | Custom 404 page should exist |
@@ -860,7 +860,7 @@ the launch checklist.
 | `crawl-hreflang-reciprocity` | Hreflang targets should annotate this page in return (requires `--crawl`) |
 | `crawl-hreflang-target-canonicalized` | Hreflang targets should be canonical pages, not point elsewhere (requires `--crawl`, advisory) |
 | `crawl-isolated-url` | Page should be reachable via ordinary internal links (requires `--crawl`) |
-| `crawl-canonical-form-drift` | Canonicals agree on www, scheme, and trailing slash (requires `--crawl`) |
+| `crawl-canonical-form-drift` | Canonicals agree on www and scheme, and on the trailing slash of one address (requires `--crawl`) |
 | `crawl-sitemap-date-drift` | Sitemap lastmod and schema dateModified fall on the same day |
 | `crawl-pdf-size` | Linked PDF files are at most 10 MB |
 

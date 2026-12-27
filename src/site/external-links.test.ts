@@ -143,12 +143,12 @@ describe('a refusal is not a broken link', () => {
 });
 
 describe('the budget', () => {
-  it('reports targets past max_urls as not checked, and they never change the status', async () => {
+  it('reports targets past max_urls as not checked, and does not pass the page', async () => {
     const { external } = serve({ pages: 2, external: FIVE, answers: { [FIVE[4]]: 404 } });
     const result = await auditor({ ruleOptions: { 'links-external-valid': { max_urls: 2 } } }).auditWithCrawl(`${ORIGIN}/`, 2, 1);
     expect(external).toHaveLength(2);
     const [first] = ruleResults(result);
-    expect(first.status).toBe('pass');
+    expect(first).toMatchObject({ status: 'not-measured', reason: 'could-not-verify' });
     expect(first.details).toMatchObject({ notChecked: 3 });
     expect(first.message).toContain('3 not checked');
     expect(report(result)).toMatchObject({ checked: 2, notChecked: 3 });
@@ -159,7 +159,7 @@ describe('the budget', () => {
     serve({ pages: 2, external: [fast, slow], externalDelayMs: { [slow]: 30_000 } });
     const result = await auditor({ ruleOptions: { 'links-external-valid': { max_seconds: 5 } } }).auditWithCrawl(`${ORIGIN}/`, 2, 1);
     expect(report(result)).toMatchObject({ checked: 1, notChecked: 1 });
-    expect(ruleResults(result)[0].status).toBe('pass');
+    expect(ruleResults(result)[0].status).toBe('not-measured');
   }, 15_000);
 });
 
@@ -214,7 +214,7 @@ describe('[external_links] keys, end to end', () => {
     serve({ pages: 1, external: [fast, slow], externalDelayMs: { [slow]: 5_000 } });
     const result = await auditor({ externalLinks: externalLinksOptions(config) }).audit(`${ORIGIN}/`);
     const [rule] = ruleResults(result);
-    expect(rule.status).toBe('pass');
+    expect(rule).toMatchObject({ status: 'not-measured', reason: 'could-not-verify' });
     expect(rule.details).toMatchObject({ couldNotVerifyCount: 1, couldNotVerify: [{ href: slow, reason: 'timed out' }] });
   }, 15_000);
 

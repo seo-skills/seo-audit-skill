@@ -130,6 +130,9 @@ const STOP_WORD_RATIO_THRESHOLD = 0.4; // 40%
 /** Shorter slugs lose their meaning, not their length, when a word goes */
 const MIN_WORDS = 3;
 
+/** Between the words of a camelCase name. An acronym is one word: `HTMLGuide` is "HTML" and "Guide" */
+const CAMEL_CASE = /(?<=[\p{Ll}\p{N}])(?=\p{Lu})|(?<=\p{Lu})(?=\p{Lu}\p{Ll})/u;
+
 /**
  * Analyze URL for stop words
  */
@@ -147,18 +150,25 @@ function analyzeStopWords(url: string): {
     // Extract words from path segments
     const segments = path.split('/').filter((s) => s.length > 0);
 
+    // In a path of mixed case, IT and WHO are names and not "it" and "who"
+    const mixedCase = /\p{Ll}/u.test(path);
+
     // Split segments by hyphens/underscores to get individual words
     const words: string[] = [];
+    const acronyms = new Set<string>();
     for (const segment of segments) {
       // Remove file extension
       const cleanSegment = segment.replace(/\.[^.]+$/, '');
       // Split by hyphens, underscores, or camelCase
       const segmentWords = cleanSegment
         .split(/[-_]/)
-        .flatMap((w) => w.split(/(?=\p{Lu})/u))
-        .map(lowerCaseAddress)
+        .flatMap((w) => w.split(CAMEL_CASE))
         .filter((w) => w.length > 0);
-      words.push(...segmentWords);
+      for (const written of segmentWords) {
+        const word = lowerCaseAddress(written);
+        words.push(word);
+        if (mixedCase && /^\p{Lu}{2,}$/u.test(written)) acronyms.add(word);
+      }
     }
 
     if (words.length === 0) {
@@ -172,6 +182,7 @@ function analyzeStopWords(url: string): {
     }
 
     // Find stop words (excluding important compound words)
+    const isStopWord = (word: string) => STOP_WORDS.has(word) && !acronyms.has(word);
     const stopWords = words.filter((word) => {
       // Check if it's part of a compound word we should keep
       for (const keep of KEEP_WORDS) {
@@ -182,7 +193,7 @@ function analyzeStopWords(url: string): {
           }
         }
       }
-      return STOP_WORDS.has(word);
+      return isStopWord(word);
     });
 
     const stopWordRatio = words.length > 0 ? stopWords.length / words.length : 0;
@@ -191,7 +202,7 @@ function analyzeStopWords(url: string): {
     const suggestions: string[] = [];
     if (stopWords.length > 0) {
       // Suggest URL without stop words
-      const nonStopWords = words.filter((w) => !STOP_WORDS.has(w));
+      const nonStopWords = words.filter((w) => !isStopWord(w));
       if (nonStopWords.length > 0) {
         suggestions.push(`Consider: /${nonStopWords.join('-')}`);
       }

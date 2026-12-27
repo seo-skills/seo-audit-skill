@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { counted } from '../count.js';
 
 /**
  * Parse CSP header and extract directive names
@@ -106,7 +107,7 @@ export const cspRule = defineRule({
 
     return pass(
       'security-csp',
-      `Content-Security-Policy is properly configured with ${directives.length} directives`,
+      `Content-Security-Policy is properly configured with ${counted(directives.length, 'directive')}`,
       details
     );
   },

@@ -22,7 +22,7 @@ export const ratingScopeRule = defineRule({
   category: 'schema',
   weight: 8,
   run: (context: AuditContext) => {
-    const ratings = findItemsByType(context.$, 'AggregateRating');
+    const ratings = findItemsByType(context, 'AggregateRating');
     if (ratings.length === 0) {
       return pass('schema-rating-scope', 'No AggregateRating schema', { ratings: 0 });
     }

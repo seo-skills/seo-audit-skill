@@ -22,7 +22,10 @@ const MAX_LISTED = 10;
  * `site/external-links.ts`); this rule reads its page's answers. Only a
  * target that is gone (404, 410, 5xx, a domain that does not resolve) counts
  * as broken. A server that refused the check (401, 403, 429, 999) or did not
- * answer in time could not be verified, and never changes the status.
+ * answer in time could not be verified, and is never called broken.
+ *
+ * A page passes only when every external link on it was answered, as in
+ * `links-external-redirect`: the one that was not may be the broken one.
  */
 export const externalValidRule = defineRule({
   id: ID,
@@ -114,6 +117,15 @@ export const externalValidRule = defineRule({
       });
     }
 
-    return pass(ID, `${every(verified, 'checked external link')} ${agree(verified, 'is', 'are')} reachable${suffix}`, details);
+    if (verified < targets.length) {
+      return notMeasured(
+        ID,
+        `${counted(verified, 'external link')} checked ${agree(verified, 'is', 'are')} reachable, but ${targets.length - verified} of ${targets.length} ${agree(targets.length - verified, 'is', 'are')} not known${suffix}`,
+        details,
+        'could-not-verify'
+      );
+    }
+
+    return pass(ID, `${every(verified, 'checked external link')} ${agree(verified, 'is', 'are')} reachable`, details);
   },
 });

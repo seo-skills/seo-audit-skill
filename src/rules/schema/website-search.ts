@@ -18,12 +18,10 @@ export const structuredDataWebsiteSearchRule = defineRule({
   category: 'schema',
   weight: 8,
   run: (context: AuditContext) => {
-    const { $ } = context;
-
     // Check if this is the homepage: the URL that served the page
     const isHomepage = new URL(finalUrlOf(context)).pathname === '/';
 
-    const websites = findItemsByType($, 'WebSite');
+    const websites = findItemsByType(context, 'WebSite');
 
     if (!isHomepage) {
       // Elsewhere a WebSite is usually a reference ("isPartOf"), which needs no name

@@ -134,6 +134,27 @@ const TRUST_BADGES = {
   },
 };
 
+/** The word a `[class*="…"]` selector asks for */
+const CLASS_WORD = /^\[class\*="([^"]+)"\]$/;
+
+/**
+ * The first element a selector finds. A class has to hold its word at the
+ * start of a word: "member" is in `member-logos` and `trustMember`, not in
+ * `remember-me`, "review" not in `preview`, "press" not in `compress`.
+ */
+function firstMatch($: AuditContext['$'], selector: string) {
+  const word = selector.match(CLASS_WORD)?.[1];
+  if (!word) return $(selector).first();
+  const afterSign = new RegExp(`(?:^|[^a-zA-Z])${word}`, 'i');
+  const inCamelCase = new RegExp(`[a-z]${word[0].toUpperCase()}${word.slice(1)}`);
+  return $(`[class*="${word}" i]`)
+    .filter((_, el) => {
+      const classes = $(el).attr('class') ?? '';
+      return afterSign.test(classes) || inCamelCase.test(classes);
+    })
+    .first();
+}
+
 /**
  * Looks for reviews, certifications, security badges and press mentions
  *
@@ -171,8 +192,9 @@ export const trustSignalsRule = defineRule({
 
       // Check selectors
       for (const selector of config.selectors) {
-        if ($(selector).length > 0) {
-          const text = $(selector).first().text().trim().slice(0, 50);
+        const element = firstMatch($, selector);
+        if (element.length > 0) {
+          const text = element.text().trim().slice(0, 50);
           const existingForCategory = foundSignals.find((s) => s.type === category);
           if (!existingForCategory) {
             foundSignals.push({

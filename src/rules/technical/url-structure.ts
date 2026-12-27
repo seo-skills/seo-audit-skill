@@ -1,6 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
-import { pathText, uppercaseLetters } from '../url-text.js';
+import { pathText } from '../url-text.js';
 
 /**
  * Maximum recommended URL path length
@@ -30,11 +30,11 @@ function nameOf(character: string): string {
 }
 
 /**
- * Analyzes URL structure for SEO best practices
+ * Analyzes URL structure for SEO best practices. Uppercase letters are left to
+ * `url-uppercase`: one letter cost a page twice when both judged it.
  */
 function analyzeUrlStructure(url: string): {
   hasUnderscores: boolean;
-  hasUppercase: boolean;
   pathLength: number;
   totalLength: number;
   issues: string[];
@@ -53,12 +53,6 @@ function analyzeUrlStructure(url: string): {
     const hasUnderscores = path.includes('_');
     if (hasUnderscores) {
       issues.push('URL contains underscores (use hyphens instead)');
-    }
-
-    // Check for uppercase letters in path
-    const hasUppercase = uppercaseLetters(path).length > 0;
-    if (hasUppercase) {
-      issues.push('URL contains uppercase letters (should be lowercase)');
     }
 
     // Check path length
@@ -101,7 +95,6 @@ function analyzeUrlStructure(url: string): {
 
     return {
       hasUnderscores,
-      hasUppercase,
       pathLength,
       totalLength,
       issues,
@@ -110,7 +103,6 @@ function analyzeUrlStructure(url: string): {
   } catch {
     return {
       hasUnderscores: false,
-      hasUppercase: false,
       pathLength: 0,
       totalLength: url.length,
       issues: ['Could not parse URL'],
@@ -126,7 +118,7 @@ export const urlStructureRule = defineRule({
   id: 'technical-url-structure',
   name: 'URL Structure',
   description:
-    'Checks that URL uses hyphens (not underscores), is lowercase, and has reasonable length',
+    'Checks that URL uses hyphens (not underscores), has no special characters, and has reasonable length',
   category: 'technical',
   weight: 1,
   run: async (context: AuditContext) => {
@@ -146,10 +138,8 @@ export const urlStructureRule = defineRule({
       );
     }
 
-    // Critical issues that can hurt SEO
-    const hasCriticalIssues = analysis.hasUnderscores || analysis.hasUppercase;
-
-    if (hasCriticalIssues) {
+    // Google reads a hyphen as a space between words, and an underscore as none
+    if (analysis.hasUnderscores) {
       return fail(
         'technical-url-structure',
         `URL has structural issues: ${analysis.issues.join('; ')}`,

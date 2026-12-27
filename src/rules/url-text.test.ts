@@ -78,10 +78,9 @@ describe('technical-url-structure', () => {
     expect((await judge(nonAsciiRule, '/t%C3%BCrk%C3%A7e')).status).toBe('warn');
   });
 
-  it('fails an uppercase address, and says nothing of a % that is not in it', async () => {
-    const result = await judge(urlStructureRule, '/T%C3%BCrk%C3%A7e');
-    expect(result.status).toBe('fail');
-    expect(result.message).toBe('URL has structural issues: URL contains uppercase letters (should be lowercase)');
+  it('leaves an uppercase letter to url-uppercase, and says nothing of a % that is not in it', async () => {
+    expect(await judge(urlStructureRule, '/T%C3%BCrk%C3%A7e')).toMatchObject({ status: 'pass', message: 'URL follows SEO best practices' });
+    expect((await judge(uppercaseRule, '/T%C3%BCrk%C3%A7e')).status).toBe('warn');
   });
 
   it.each([

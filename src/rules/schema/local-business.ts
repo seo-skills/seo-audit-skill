@@ -42,9 +42,7 @@ export const structuredDataLocalBusinessRule = defineRule({
   category: 'schema',
   weight: 10,
   run: async (context: AuditContext) => {
-    const { $ } = context;
-
-    const businesses = findItemsByType($, LOCAL_TYPES);
+    const businesses = findItemsByType(context, LOCAL_TYPES);
 
     if (businesses.length === 0) {
       return pass(

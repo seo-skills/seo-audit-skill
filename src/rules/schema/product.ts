@@ -23,8 +23,7 @@ export const structuredDataProductRule = defineRule({
   category: 'schema',
   weight: 12,
   run: (context: AuditContext) => {
-    const { $ } = context;
-    const products = findItemsByType($, PRODUCT_TYPES);
+    const products = findItemsByType(context, PRODUCT_TYPES);
 
     if (products.length === 0) {
       return pass('schema-product', 'No Product schema found (not required)', {

@@ -14,6 +14,9 @@ function parseDirectives(header: string): Map<string, string[]> {
   return directives;
 }
 
+/** Addresses of script-src a message names */
+const MAX_NAMED = 3;
+
 /**
  * Rule: Grade Content-Security-Policy strength against XSS
  *
@@ -62,8 +65,17 @@ export const cspXssRule = defineRule({
     if (sources.includes("'unsafe-inline'") && !hasNonceOrHash && !hasStrictDynamic) {
       critical.push("script-src allows 'unsafe-inline' with no nonce or hash");
     }
-    if (sources.includes('*') || sources.some((s) => s === 'http:' || s === 'https:')) {
+    // Browsers that know 'strict-dynamic' ignore every host and scheme beside
+    // it; a strict policy lists them for the browsers that do not (web.dev,
+    // "Mitigate XSS with a strict Content Security Policy")
+    const addresses = hasStrictDynamic ? [] : scriptSrc.filter((s) => !s.startsWith("'"));
+    if (addresses.some((s) => ['*', 'http:', 'https:'].includes(s.toLowerCase()))) {
       critical.push('script-src allows any host');
+    } else if (addresses.length > 0) {
+      // Most lists of hosts can be bypassed, by a JSONP endpoint or an old
+      // library one of them serves (Lighthouse, "Ensure CSP is effective")
+      const named = addresses.slice(0, MAX_NAMED).join(', ') + (addresses.length > MAX_NAMED ? ` and ${addresses.length - MAX_NAMED} more` : '');
+      advisory.push(`script-src trusts scripts by address (${named}); use nonces or hashes with 'strict-dynamic'`);
     }
     if (sources.includes("'unsafe-eval'")) {
       advisory.push("script-src allows 'unsafe-eval'");

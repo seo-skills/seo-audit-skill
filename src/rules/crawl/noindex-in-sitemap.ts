@@ -6,6 +6,7 @@ import { finalUrlOf } from '../../crawler/url-filter.js';
 import { googleHeaderDirectives } from '../../pages/indexability.js';
 import { checksCutShort } from '../../crawler/sitemap-checks.js';
 import { counted } from '../count.js';
+import { withUpperCaseEscapes } from '../url-text.js';
 
 const RULE_ID = 'crawl-noindex-in-sitemap';
 
@@ -32,7 +33,7 @@ function normalizeUrl(url: string): string {
     if (path.length > 1 && path.endsWith('/')) {
       path = path.slice(0, -1);
     }
-    return `${urlObj.protocol}//${urlObj.host.toLowerCase()}${path}`;
+    return withUpperCaseEscapes(`${urlObj.protocol}//${urlObj.host.toLowerCase()}${path}`);
   } catch {
     return url.toLowerCase().replace(/\/$/, '');
   }

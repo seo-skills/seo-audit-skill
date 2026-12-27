@@ -527,6 +527,9 @@ All are advisory: reported in every format, never scored.
   stayed rate-limited and how many it never fetched, and `analyze` counts them.
 - **`crawl --ignore-crawl-delay`**, as on `audit`. A crawl that a site's
   `Crawl-delay` slows down now says how long it may take.
+- **The console, HTML and Markdown reports say why checks were not measured**,
+  counted by reason with what to do about each. Markdown now names those checks;
+  it only counted them.
 
 #### For contributors
 
@@ -1865,6 +1868,9 @@ and so did the page snapshot and the duplicate checks.
 - **Ctrl-C while the browser is open writes the `aborted` document**, as at any
   other moment: the process ended before it with nothing on stdout. A crawl
   cancelled then is stored as interrupted too. A second Ctrl-C ends the process at once.
+- **The console names a value that says nothing alone**: `linkCount: 31`, not `31`.
+- **The console and HTML reports count the custom-check pages and values they do not
+  print**; they cut the list without a word.
 
 ### Measured on recorded sites, step by step
 

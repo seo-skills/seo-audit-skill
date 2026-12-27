@@ -7,6 +7,7 @@ import type { AuditResult, LinkScoreSummary, PageSnapshot, StoredAuditResult } f
 import { agentLine } from '../fix-brief.js';
 import { brokenExternalSection } from '../external-links-section.js';
 import { customResults, customSearchRows } from '../custom-section.js';
+import { notMeasuredGroups } from '../not-measured.js';
 import type { AggregatedIssue } from './issues.js';
 import { AGENT_EMBLEM, SEOMATOR_FAVICON } from './brand.js';
 import { escapeHtml, hostnameOf, shortUrlsOf } from './format.js';
@@ -119,6 +120,23 @@ export function renderPageSnapshot(page: PageSnapshot | undefined, url: string):
       </div>`;
 }
 
+/** Why checks took no reading: one row per reason, with its checks folded away */
+export function renderNotMeasured(result: AuditResult): string {
+  const groups = notMeasuredGroups(result);
+  if (groups.length === 0) return '';
+  const rows = groups
+    .map(
+      ({ label, action, checks }) => `<tr class="issue-row"><td>${escapeHtml(label)}</td><td><details><summary>${checks.length} check${checks.length === 1 ? '' : 's'}</summary>${checks
+        .map(({ ruleId, message }) => `<div><span class="rule-id">${escapeHtml(ruleId)}</span> ${escapeHtml(message)}</div>`)
+        .join('')}</details></td><td>${escapeHtml(action ?? '')}</td></tr>`
+    )
+    .join('');
+  return `<section class="category-progress-section" id="not-measured">
+        <div class="category-progress-title">Not measured, by reason (no effect on the score)</div>
+        <table class="issues-table"><thead><tr><th>Reason</th><th>Checks</th><th>What to do</th></tr></thead><tbody>${rows}</tbody></table>
+      </section>`;
+}
+
 /** The team's own searches and extractions, not scored */
 export function renderCustomChecks(result: AuditResult): string {
   const custom = customResults(result);
@@ -127,7 +145,7 @@ export function renderCustomChecks(result: AuditResult): string {
   const searches = customSearchRows(custom)
     .map(
       (row) => `<tr class="issue-row"><td>${escapeHtml(row.name)}</td><td>${row.outcome}</td><td>${escapeHtml(row.summary)}${
-        row.failingPages.length > 0 ? `<br>${row.failingPages.slice(0, 10).map((p) => `<span class="issue-row-url" title="${escapeHtml(p)}">${escapeHtml(getShortUrl(p))}</span>`).join('<br>')}` : ''
+        row.failingPages.length > 0 ? `<br>${row.failingPages.slice(0, 10).map((p) => `<span class="issue-row-url" title="${escapeHtml(p)}">${escapeHtml(getShortUrl(p))}</span>`).join('<br>')}${row.failingPages.length > 10 ? `<br>and ${row.failingPages.length - 10} more; the JSON report lists every page` : ''}` : ''
       }</td></tr>`
     )
     .join('');

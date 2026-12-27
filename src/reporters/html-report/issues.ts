@@ -47,6 +47,8 @@ export interface AggregatedIssue {
   advice?: string | null;
   /** From an advisory rule: reported, worth nothing to the score, never a fix to rank */
   advisory?: boolean;
+  /** Why a not-measured check took no reading; more than one when its pages differ */
+  reasons?: Set<string>;
 }
 
 /**
@@ -127,6 +129,7 @@ export function aggregateIssuesByRule(
       }
 
       const group = ruleGroups.get(key)!;
+      if (displayStatus === 'notmeasured' && r.reason) (group.reasons ??= new Set()).add(r.reason);
       if (displayStatus !== 'pass') {
         for (const name of imageNames(r)) (group.images ??= new Set()).add(name);
         group.advice ??= imageAdvice(r);

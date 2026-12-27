@@ -14,7 +14,9 @@ import {
   renderBrokenExternal,
   renderLinkScores,
   renderCustomChecks,
+  renderNotMeasured,
 } from './html-report/sections.js';
+import { notMeasuredReason } from './not-measured.js';
 import {
   shortUrlsOf,
   getScoreColor,
@@ -315,7 +317,7 @@ export function renderHtmlReport(result: StoredAuditResult): string {
                 <span class="rule-title">${escapeHtml(issue.ruleName)}</span>
                 <span class="rule-id">${escapeHtml(issue.ruleId)}</span>
               </div>
-              ${issue.status === 'notmeasured' ? '<div class="rule-notmeasured-tag">Not measured</div>' : ''}
+              ${issue.status === 'notmeasured' ? `<div class="rule-notmeasured-tag">Not measured${issue.reasons ? `: ${escapeHtml([...new Set([...issue.reasons].map((r) => notMeasuredReason(r).label))].join(', '))}` : ''}</div>` : ''}
               <div class="rule-message">${escapeHtml(issue.message)}</div>
               ${fixHtml ? '' : descriptionHtml}
               ${imagesHtml}
@@ -551,6 +553,7 @@ export function renderHtmlReport(result: StoredAuditResult): string {
       <!-- Category Sections -->
       ${categorySectionsHtml}
 
+      ${renderNotMeasured(result)}
       ${renderBrokenExternal(result)}
       ${renderLinkScores(result)}
       ${renderCustomChecks(result)}

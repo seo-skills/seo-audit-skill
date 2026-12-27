@@ -8,6 +8,7 @@ import { collectIgnoredFindings } from '../rules/overrides.js';
 import { coverageLine } from './coverage-line.js';
 import { brokenExternalSection } from './external-links-section.js';
 import { customResults, customSearchRows } from './custom-section.js';
+import { notMeasuredGroups } from './not-measured.js';
 import { scoreToVerdict } from '../scoring/verdict.js';
 import { getCategoryById } from '../categories/index.js';
 
@@ -243,6 +244,19 @@ export function renderMarkdownReport(result: StoredAuditResult): string {
         }
       }
       lines.push('');
+    }
+  }
+
+  const unmeasured = notMeasuredGroups(result);
+  if (unmeasured.length > 0) {
+    lines.push('## Not measured', '', 'These checks took no reading, and do not change the score.', '');
+    lines.push('| Reason | Checks | What to do |', '|--------|-------:|------------|');
+    for (const { label, action, checks } of unmeasured) lines.push(`| ${escapeMarkdown(label)} | ${checks.length} | ${action ? escapeMarkdown(action) : ''} |`);
+    lines.push('');
+    for (const { label, checks } of unmeasured) {
+      lines.push('<details>', `<summary>${escapeMarkdown(label)} (${checks.length})</summary>`, '');
+      for (const { ruleId, message } of checks) lines.push(`- \`${ruleId}\`: ${escapeMarkdown(message)}`);
+      lines.push('', '</details>', '');
     }
   }
 

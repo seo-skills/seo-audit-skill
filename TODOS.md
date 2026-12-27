@@ -190,8 +190,6 @@ in their text.
 - **P2: Secrets in output.** A report can carry a token or key that appears in a
   page's HTML, a URL or a header. Redact known secret shapes before any format is
   written.
-- **P3: Extraction caps are silent.** Values are cut at 1 KB and 50 per page with
-  no note in the output.
 - **P3: Deprecated flags name no version in which they go.**
 - **P3: Remove the legacy JSON report store**: `--json-report`, the deprecated
   `--save`, `src/storage/report-store.ts` and `.seomator/reports/`. It was
@@ -246,9 +244,6 @@ in their text.
   then an in-app update.
 - **P2: Group findings** (`extras.groups`) shown as expandable groups in the rule
   card, and one `details.table` contract drawn the same on every surface.
-- **P2: Group not-measured checks by reason in the reports.** The dashboard does;
-  the console counts only the render and crawl groups, and HTML and markdown list
-  them flat.
 - **P2: The dashboard has no "Ignored by config" row or override chip.** Every
   report has the first.
 - **P2: Unknown category ids in `POST /api/runs` are dropped silently.**

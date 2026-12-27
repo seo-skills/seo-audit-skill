@@ -19,8 +19,7 @@ export const structuredDataVideoRule = defineRule({
   category: 'schema',
   weight: 10,
   run: (context: AuditContext) => {
-    const { $ } = context;
-    const videos = findItemsByType($, 'VideoObject');
+    const videos = findItemsByType(context, 'VideoObject');
 
     if (videos.length === 0) {
       return pass('schema-video', 'No VideoObject schema found (not required)', {

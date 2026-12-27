@@ -2,7 +2,7 @@ import { isHomepageUrl } from '../content/page-kind.js';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import type { CheerioAPI } from 'cheerio';
-import { findItemsByType, hasField } from './utils.js';
+import { findJsonLdItemsByType, hasField } from './utils.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 
 type BreadcrumbSyntax = 'JSON-LD' | 'RDFa' | 'microdata';
@@ -63,7 +63,7 @@ export const structuredDataBreadcrumbRule = defineRule({
 
     // Find BreadcrumbList schemas, in every syntax a search engine reads
     const breadcrumbs: FoundBreadcrumb[] = [
-      ...findItemsByType($, 'BreadcrumbList').map((item): FoundBreadcrumb => {
+      ...findJsonLdItemsByType($, 'BreadcrumbList').map((item): FoundBreadcrumb => {
         if (!hasField(item, 'itemListElement')) {
           return { syntax: 'JSON-LD', itemCount: 0, problem: 'BreadcrumbList missing itemListElement' };
         }

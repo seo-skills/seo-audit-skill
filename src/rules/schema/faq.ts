@@ -23,9 +23,7 @@ export const structuredDataFaqRule = defineRule({
   category: 'schema',
   weight: 8,
   run: async (context: AuditContext) => {
-    const { $ } = context;
-
-    const faqPages = findItemsByType($, 'FAQPage');
+    const faqPages = findItemsByType(context, 'FAQPage');
 
     if (faqPages.length === 0) {
       return pass(

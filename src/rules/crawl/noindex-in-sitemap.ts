@@ -1,7 +1,6 @@
 import type { AuditContext, RuleResult, UrlObservation } from '../../types.js';
 import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
-import { getText } from '../../net/url-service.js';
-import { MAX_SITEMAP_BYTES } from '../../net/fetch.js';
+import { readSitemap } from '../sitemap-text.js';
 import { readRobotsTxt, robotsTxtUrlOf } from '../../crawler/robots.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { googleHeaderDirectives } from '../../indexability.js';
@@ -140,10 +139,7 @@ async function judgePage(context: AuditContext): Promise<RuleResult> {
   let fetchedSitemapUrl = sitemapUrl;
 
   try {
-    const result = await getText(context, sitemapUrl, { maxBytes: MAX_SITEMAP_BYTES });
-    if (result.statusCode === 200) {
-      sitemapContent = result.html;
-    }
+    sitemapContent = (await readSitemap(context, sitemapUrl)).xml;
   } catch {
     // Try from robots.txt
   }
@@ -156,10 +152,7 @@ async function judgePage(context: AuditContext): Promise<RuleResult> {
         const sitemapsInRobots = extractSitemapUrlsFromRobotsTxt(robotsResult.html);
         if (sitemapsInRobots.length > 0) {
           fetchedSitemapUrl = sitemapsInRobots[0];
-          const result = await getText(context, fetchedSitemapUrl, { maxBytes: MAX_SITEMAP_BYTES });
-          if (result.statusCode === 200) {
-            sitemapContent = result.html;
-          }
+          sitemapContent = (await readSitemap(context, fetchedSitemapUrl)).xml;
         }
       }
     } catch {
@@ -190,9 +183,9 @@ async function judgePage(context: AuditContext): Promise<RuleResult> {
     // Fetch first child sitemap to check (limit HTTP requests)
     for (const childUrl of childSitemapUrls.slice(0, 3)) {
       try {
-        const childResult = await getText(context, childUrl, { maxBytes: MAX_SITEMAP_BYTES });
-        if (childResult.statusCode === 200 && !isSitemapIndex(childResult.html)) {
-          const urls = extractUrlsFromSitemap(childResult.html);
+        const { xml } = await readSitemap(context, childUrl);
+        if (xml !== null && !isSitemapIndex(xml)) {
+          const urls = extractUrlsFromSitemap(xml);
           allSitemapUrls.push(...urls);
         }
       } catch {

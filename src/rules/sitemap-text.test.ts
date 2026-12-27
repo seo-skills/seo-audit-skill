@@ -8,6 +8,8 @@ import type { AuditContext } from '../types.js';
 import { createTestContext } from './test-context.js';
 import { sitemapValidRule } from './technical/sitemap-valid.js';
 import { sitemapExistsRule } from './technical/sitemap-exists.js';
+import { noindexInSitemapRule } from './crawl/noindex-in-sitemap.js';
+import { sitemapDomainRule } from './crawl/sitemap-domain.js';
 
 let server: Server | undefined;
 afterEach(() => new Promise<void>((done) => (server ? server.close(() => done()) : done())));
@@ -83,5 +85,24 @@ describe('technical-sitemap-valid with a gzip sitemap', () => {
   ])('still fails an invalid sitemap, %s', async (_, pack) => {
     const { context } = await site(GZ, () => ({ body: pack('<html>Welcome</html>') }));
     expect(await sitemapValidRule.run(context)).toMatchObject({ status: 'fail', message: 'Sitemap has invalid XML structure' });
+  });
+});
+
+describe('the crawl rules that read a sitemap', () => {
+  it('crawl-noindex-in-sitemap finds the page in a gzip sitemap', async () => {
+    const { context } = await site(GZ, (origin) => ({ body: gzipSync(urlset(origin)) }), '<meta name="robots" content="noindex">');
+    expect((await noindexInSitemapRule.run(context)).status).toBe('fail');
+  });
+
+  it('crawl-sitemap-domain says a sitemap that cannot be unpacked was not checked', async () => {
+    const { context } = await site(GZ, (origin) => ({ body: gzipSync(urlset(origin)).subarray(0, 40) }));
+    const result = await sitemapDomainRule.run(context);
+    expect(result.status).toBe('warn');
+    expect(result.message).toContain('cannot be unpacked');
+  });
+
+  it('crawl-sitemap-domain reads one the audit did not', async () => {
+    const { context } = await site(GZ, (origin) => ({ body: gzipSync(urlset(origin)) }), '<p></p>', false);
+    expect((await sitemapDomainRule.run(context)).status).toBe('pass');
   });
 });

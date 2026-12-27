@@ -1424,6 +1424,8 @@ and so did the page snapshot and the duplicate checks.
   read the compressed bytes. It now judges the document the crawl unpacked, without a
   request of its own. A gzip file that cannot be unpacked still fails, and the message
   says so. A sitemap that gave no readable answer is no longer called missing.
+  `crawl-noindex-in-sitemap` finds a noindex page listed in a gzip sitemap, which it
+  missed, and `crawl-sitemap-domain` says when one cannot be unpacked.
 - **An audit stopped before its first page has no score.** The dashboard called it
   "0, Poor" with nothing left to fix. It says that no pages were audited, and has
   a dash in the history, the trend and a comparison. `compare --allow-partial` gives

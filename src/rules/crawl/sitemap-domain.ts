@@ -1,8 +1,7 @@
 import { oncePerList } from '../../site/groups.js';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
-import { getText } from '../../net/url-service.js';
-import { MAX_SITEMAP_BYTES } from '../../net/fetch.js';
+import { readSitemap } from '../sitemap-text.js';
 import { readRobotsTxt, robotsTxtUrlOf, siteOriginOf } from '../../crawler/robots.js';
 
 /**
@@ -128,12 +127,12 @@ export const sitemapDomainRule = defineRule({
     } else {
       // Try to fetch sitemap
       let sitemapContent: string | null = null;
+      let broken = false;
 
       try {
-        const result = await getText(context, sitemapUrl, { maxBytes: MAX_SITEMAP_BYTES });
-        if (result.statusCode === 200) {
-          sitemapContent = result.html;
-        }
+        const reading = await readSitemap(context, sitemapUrl);
+        sitemapContent = reading.xml;
+        broken = reading.xml === null && reading.problem === 'broken-gzip';
       } catch {
         // Try from robots.txt
       }
@@ -146,10 +145,9 @@ export const sitemapDomainRule = defineRule({
             const sitemapsInRobots = extractSitemapUrlsFromRobotsTxt(robotsResult.html);
             if (sitemapsInRobots.length > 0) {
               fetchedSitemapUrl = sitemapsInRobots[0];
-              const result = await getText(context, fetchedSitemapUrl, { maxBytes: MAX_SITEMAP_BYTES });
-              if (result.statusCode === 200) {
-                sitemapContent = result.html;
-              }
+              const reading = await readSitemap(context, fetchedSitemapUrl);
+              sitemapContent = reading.xml;
+              broken ||= reading.xml === null && reading.problem === 'broken-gzip';
             }
           }
         } catch {
@@ -160,7 +158,7 @@ export const sitemapDomainRule = defineRule({
       if (!sitemapContent) {
         return warn(
           'crawl-sitemap-domain',
-          'Could not find sitemap to validate',
+          broken ? 'The sitemap is a gzip file that cannot be unpacked, so its URLs were not checked' : 'Could not find sitemap to validate',
           { checkedUrls: [sitemapUrl, robotsTxtUrl] }
         );
       }

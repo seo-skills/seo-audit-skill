@@ -531,8 +531,13 @@ export async function runAudit(url: string, options: AuditOptions): Promise<void
   // Ctrl-C now stops the run rather than leaving the process to die with
   // requests in flight and a half-drawn progress bar.
   const controller = new AbortController();
+  let interruptedAt = 0;
   const onInterrupt = (): void => {
+    // Asked again: end now, should the run be slow to stop. A launcher such as
+    // npx can pass on the signal the terminal already sent, which is not asking twice
+    if (interruptedAt > 0 && Date.now() - interruptedAt > 500) process.exit(130);
     if (!controller.signal.aborted) {
+      interruptedAt = Date.now();
       controller.abort();
       progress.stop();
       console.error();

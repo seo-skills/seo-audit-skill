@@ -357,7 +357,7 @@ stdout holds a JSON object with `"code": "dns"`, followed by `exit=2`.
 
 - **Exit `2` and nothing on stdout.** The run used the console format, which writes errors to stderr only. Add `--format json` or `--format llm`.
 - **`unreachable` with the message `Requests to that port are refused`, for a local server.** Node's `fetch` refuses some ports outright, among them 6000 and 6665 to 6669. Run the server on another port.
-- **Exit `130` and nothing on stdout.** An interrupt (Ctrl-C) arrived while the browser was open, and Playwright ended the process before SEOmator wrote the `aborted` document. Treat exit `130` as cancelled whatever stdout holds. A `SIGTERM` does get the document.
+- **Exit `130`.** The run was cancelled, by Ctrl-C or `SIGTERM`. Stdout holds the `aborted` document; a second signal, or a kill, can end the process before it is written, so treat exit `130` as cancelled whatever stdout holds.
 
 ## Check what a deploy changed
 

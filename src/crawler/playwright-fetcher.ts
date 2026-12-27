@@ -77,7 +77,10 @@ async function tryLaunch(options: Parameters<typeof chromium.launch>[0]): Promis
   };
   subscribe('child_process', onSpawn);
   try {
-    const browser = await chromium.launch(options);
+    // Playwright answers Ctrl-C by closing the browser and ending the process
+    // with 130, before `audit` can write its `aborted` document. Whoever
+    // listens for the signal ends the run and closes the browser itself.
+    const browser = await chromium.launch({ ...options, handleSIGINT: process.listenerCount('SIGINT') === 0 });
     const browsers = spawned.filter((spawn) => spawn.spawnargs.includes('--remote-debugging-pipe'));
     if (browsers.length === 1) browserProcesses.set(browser, browsers[0]!);
     return browser;

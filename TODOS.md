@@ -182,8 +182,6 @@ in their text.
 ## Command line and configuration
 
 - **P3: `project.domains` is read by no command**; `config validate` says so.
-- **P2: Ctrl-C during a browser render exits 130 before the `aborted` error
-  document is written.** Playwright's own SIGINT handler wins; SIGTERM works.
 - **P2: `seomator db prune --older-than <duration>`**, with `--dry-run` and
   `--keep-latest <n>` per domain. Audits are stored by default and `audits.db`
   has no retention control (page HTML has one: `[storage]`).

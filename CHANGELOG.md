@@ -1862,6 +1862,9 @@ and so did the page snapshot and the duplicate checks.
   is printed with `--format json` too. Both go to stderr.
 - **A port Node refuses to request (`:1`, `:6000`) is `unreachable`** with a hint to
   use another port, not `unknown`.
+- **Ctrl-C while the browser is open writes the `aborted` document**, as at any
+  other moment: the process ended before it with nothing on stdout. A crawl
+  cancelled then is stored as interrupted too. A second Ctrl-C ends the process at once.
 
 ### Measured on recorded sites, step by step
 

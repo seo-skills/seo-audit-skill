@@ -25,6 +25,16 @@ function isGzip(bytes: Uint8Array): boolean {
   return bytes.length > 2 && bytes[0] === 0x1f && bytes[1] === 0x8b;
 }
 
+/** A sitemap document's bytes as text, unpacked when they are a gzip file; null for one that does not unpack */
+export function unpackSitemap(bytes: Uint8Array): string | null {
+  if (!isGzip(bytes)) return new TextDecoder('utf-8').decode(bytes);
+  try {
+    return gunzipSync(bytes, { maxOutputLength: MAX_SITEMAP_BYTES }).toString('utf8');
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Fetch a sitemap URL, transparently decompressing a gzipped body.
  *
@@ -48,15 +58,8 @@ async function fetchSitemapDocument(url: string, signal?: AbortSignal): Promise<
 
     // Capped while reading and while decompressing: the sitemap protocol
     // allows 50 MB uncompressed, and a small gzip can expand far past that.
-    const bytes = await readBodyCapped(response, MAX_SITEMAP_BYTES);
-    if (isGzip(bytes)) {
-      try {
-        return { xml: gunzipSync(bytes, { maxOutputLength: MAX_SITEMAP_BYTES }).toString('utf8') };
-      } catch {
-        return {};
-      }
-    }
-    return { xml: new TextDecoder('utf-8').decode(bytes) };
+    const xml = unpackSitemap(await readBodyCapped(response, MAX_SITEMAP_BYTES));
+    return xml === null ? {} : { xml };
   } catch (error) {
     rethrowIfAborted(error, signal);
     return {};

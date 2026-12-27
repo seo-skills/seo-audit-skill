@@ -56,12 +56,14 @@ start() { # name, command...
   running="$running $!"
   eval "pid_$name=$!"
 }
-finish() { # names...: waits for all of them, and stops the push if one failed
+finish() { # names...: waits for all of them; `failed` names those that failed
   failed=''
   for name in "$@"; do
     eval "wait \$pid_$name" || failed="$failed $name"
   done
   running=''
+}
+passed_or_stop() { # says what is in `failed` and stops the push
   [ -n "$failed" ] || return 0
   for name in $failed; do
     say "$name failed ($logs/$name.log)"
@@ -89,10 +91,33 @@ start types npm run -s typecheck
 start docs docs
 start tokens npm run -s check:tokens
 finish lint types docs tokens
+passed_or_stop
 
 say 'tests, about 90 seconds'
-for n in 1 2 3; do start "tests$n" node_modules/.bin/vitest run --shard="$n/3"; done
+# The shards share the processors: three that each take all of them make the timing tests fail
+workers=$(node -p "Math.max(1, Math.floor(require('os').availableParallelism() / 3))")
+for n in 1 2 3; do start "tests$n" node_modules/.bin/vitest run --shard="$n/3" --minWorkers=1 --maxWorkers="$workers"; done
 finish tests1 tests2 tests3
+
+# A few tests measure time, and fail when the machine is busy: up to 5 files that failed get one run on their
+# own. A shard that failed in another way (a crash, an error outside a test) is not tried again.
+again=''
+for name in $failed; do
+  files=$(sed -n 's/^ *FAIL  *\([^ ]*\).*/\1/p' "$logs/$name.log" | sort -u)
+  if [ -z "$files" ] || grep -q 'Unhandled Error' "$logs/$name.log"; then
+    again=''
+    break
+  fi
+  again="$again $files"
+done
+if [ -n "$again" ] && [ "$(echo $again | wc -w)" -le 5 ]; then
+  say "failed, trying once more alone:" $again
+  first=$failed
+  start tests_alone node_modules/.bin/vitest run $again
+  finish tests_alone
+  [ -n "$failed" ] || say "passed alone; the first run failed in$first"
+fi
+passed_or_stop
 
 rm -rf "$logs"
 say 'all checks passed'

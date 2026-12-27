@@ -533,6 +533,10 @@ All are advisory: reported in every format, never scored.
   robots.txt `Crawl-delay` it says how often a page can come, how long the whole
   crawl may take and how to ignore the delay on a site of your own. The run state
   of the API carries both, as `waiting` and `crawlDelay`.
+- **The HTML report prints as a document.** The first page names the site, the
+  pages and the date, which were missing on paper. Bars and shapes are drawn,
+  every finding has its fix and its first pages open, a finding is not cut
+  by the end of a page, and a dark report prints in light colours.
 
 #### For contributors
 

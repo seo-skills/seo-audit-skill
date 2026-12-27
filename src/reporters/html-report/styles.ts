@@ -1471,16 +1471,60 @@ ${REPORT_FONT_FACES}
     }
 
     @media print {
-      .header, .sidebar, .filter-bar, .theme-toggle {
+      /* The page margins are the paper's; the boxes take the width between them */
+      @page { margin: 14mm 12mm; }
+      .sidebar, .filter-bar, .theme-toggle {
         display: none !important;
       }
+      body { min-height: 0; background: none; font-size: 12px; }
+      /* Shapes, bars and the meter are drawn with backgrounds, which a browser leaves out of print by itself */
+      * { print-color-adjust: exact; -webkit-print-color-adjust: exact; box-shadow: none !important; }
+      /* On the first page alone, as the name of the report: what was audited, and when */
+      .header {
+        position: static;
+        height: auto;
+        flex-wrap: wrap;
+        gap: 6px 16px;
+        padding: 0 0 12px;
+        margin-bottom: 16px;
+        background: none;
+      }
+      .header-url {
+        display: block;
+        order: 3;
+        flex-basis: 100%;
+        max-width: none;
+        padding: 0;
+        border: 0;
+        background: none;
+        font-size: 14px;
+        color: var(--color-text);
+        white-space: normal;
+        overflow-wrap: anywhere;
+      }
+      .header-meta { margin-left: auto; }
       .main {
         margin: 0;
-        padding: 20px;
+        padding: 0;
+        min-height: 0;
       }
-      .rule-card {
+      .content { max-width: none; }
+      .issue-row-url { display: table-cell; }
+      /* A finding, a row and a heading with what it is of stay on one page */
+      .rule-card, .score-overview, .category-progress-item, .issues-table tr, .issues-summary-header {
         break-inside: avoid;
       }
+      .category-header, .category-progress-title, .issues-summary-header, h2, h3 {
+        break-after: avoid;
+      }
+      .category-section { margin-bottom: 20px; }
+      .issues-summary { overflow: visible; }
+      /* The script opens these for paper, where nothing can be clicked */
+      .rule-fix > summary, .pages-toggle > summary { list-style: none; }
+      .pages-toggle[open] summary::before { content: none; }
+      /* Ten addresses in a column took more paper than the finding */
+      .pages-toggle .pages-list { display: flex; flex-flow: row wrap; gap: 2px 14px; max-height: none; padding: 0; background: none; }
+      .pages-toggle .pages-list a, .pages-toggle .pages-more { padding: 0; overflow-wrap: anywhere; }
     }
   `;
 }

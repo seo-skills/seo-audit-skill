@@ -7,13 +7,15 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAudit } from '../hooks/useAudit.js';
 import { useAppInfo } from '../hooks/useAppInfo.js';
 import { getHost, getRuns } from '../lib/api-client.js';
 import { AuditRunner } from '../components/AuditRunner.js';
 import { ProgressStream } from '../components/ProgressStream.js';
 import { Agent } from '../components/Logo.js';
+import { focusAddress } from '../components/Shortcuts.js';
+import { LostSettings, useProjectSettings } from '../components/ProjectSettings.js';
 import { RunNotices } from '../components/RunNotices.js';
 import { rerunOptions } from '../lib/audit-state.js';
 import type { AuditRunArgs } from '../../electron/shared/ipc-types.js';
@@ -23,6 +25,7 @@ export function RunPage() {
   const appInfo = useAppInfo();
   const navigate = useNavigate();
   const [params] = useSearchParams();
+  const { project, reload } = useProjectSettings(params.get('again'));
   // Which run this page watched start. Only that one earns the automatic
   // hand-off to its result: without this, returning to /run after an audit
   // finished bounced straight back to it, so a second audit could never be
@@ -54,6 +57,13 @@ export function RunPage() {
     if (was.current !== status && (status === 'error' || status === 'cancelled')) document.getElementById('audit-url')?.focus();
     was.current = status;
   }, [status]);
+
+  // Come here with `/`, the reader is about to type
+  const { state: arrival } = useLocation();
+  const toAddress = (arrival as { address?: boolean } | null)?.address === true;
+  useEffect(() => {
+    if (toAddress) focusAddress();
+  }, [toAddress]);
 
   const handleRun = useCallback(
     (url: string, options: Omit<AuditRunArgs, 'url'>) => {
@@ -112,6 +122,8 @@ export function RunPage() {
             isRunning={false}
             capabilities={appInfo?.capabilities ?? null}
             categories={appInfo?.categories ?? null}
+            project={project}
+            onProjectChange={reload}
             initialUrl={params.get('url') ?? run.url ?? undefined}
             // "Run again" and the render hint carry the stored run options
             initialOptions={{
@@ -134,6 +146,7 @@ export function RunPage() {
                       : 'Waiting for a URL.'}
                   </span>
                 </div>
+                <LostSettings project={project} />
               </>
             }
             onRun={handleRun}

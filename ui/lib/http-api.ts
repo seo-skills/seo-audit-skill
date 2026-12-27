@@ -14,6 +14,8 @@ import type {
   AuditRunArgs,
   RunState,
   AppInfoIpc,
+  UpdateStatusDto,
+  ProjectSettingsDto,
   AuditDetail,
   AuditDuplicatesDto,
   AuditFoldersDto,
@@ -208,6 +210,11 @@ export const httpApi = {
     (await httpApi.listDomains()).map((domain) => domain.domain),
 
   getAppInfo: (): Promise<AppInfoIpc> => request('/api/info'),
+
+  getProjectSettings: (auditId?: string): Promise<ProjectSettingsDto> =>
+    request(`/api/project-settings${queryString({ audit: auditId })}`),
+
+  getUpdateStatus: (): Promise<UpdateStatusDto | null> => request('/api/update-status'),
 
   compare: (auditId: string, against?: string): Promise<StoredComparison | null> =>
     request(`/api/audits/${encodeURIComponent(auditId)}/compare${queryString({ against })}`),

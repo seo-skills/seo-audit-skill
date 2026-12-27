@@ -9,6 +9,7 @@ import type { AuditResult, NotMeasuredReason, RuleResult, StoredAuditResult } fr
 import type { AuditStatus } from '../../src/storage/types.js';
 import { coverageLine } from '../../src/reporters/coverage-line.js';
 import { isNotMeasured } from '../../src/rules/define-rule.js';
+import { CATEGORY_NAMES } from './fixes.js';
 
 /** Each reason's label, and the one thing to do about it */
 export const NOT_MEASURED_REASONS: Record<NotMeasuredReason, { label: string; action?: string }> = {
@@ -116,10 +117,11 @@ export function advisoryCount(result: AuditResult): number {
  * The run page link for "Run again", carrying the stored run options. What the
  * run left off is written as 0, so a choice the form remembers from another
  * run does not come back on. An audit stored without its options (before
- * 3.4.0) says nothing, and the form keeps what it remembers.
+ * 3.4.0) says nothing, and the form keeps what it remembers. With the audit's
+ * id the form can say which of its project settings a run now would not apply.
  */
-export function rerunHref(startUrl: string, result: Pick<AuditResult, 'run'>, render = false): string {
-  const params = new URLSearchParams({ url: startUrl });
+export function rerunHref(startUrl: string, result: Pick<AuditResult, 'run'>, render = false, auditId?: string): string {
+  const params = new URLSearchParams({ url: startUrl, ...(auditId && { again: auditId }) });
   const { run } = result;
   if (render) params.set('render', '1');
   if (!run) return `/run?${params.toString()}`;
@@ -168,7 +170,8 @@ export function rerunOptions(params: URLSearchParams): Partial<RunFormOptions> {
       crawl: on('crawl'),
       mobile: on('mobile'),
       simulateInteraction: on('interaction'),
-      categories: list('categories'),
+      // One that is no category of this build could not be seen in the form, and would be refused
+      categories: list('categories').filter((id) => Object.hasOwn(CATEGORY_NAMES, id)),
       staging: on('staging'),
     }),
     ...(on('crawl') && {

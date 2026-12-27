@@ -24,6 +24,7 @@ import type {
   AuditDetail,
   AuditSummaryDto,
   AppInfoIpc,
+  ProjectSettingsDto,
   ComparisonCsvKind,
   CrawlChanges,
   CsvDelimiterName,
@@ -138,6 +139,11 @@ export interface ElectronAPI {
 
   // Build facts
   getAppInfo: () => Promise<AppInfoIpc>;
+  /** The configuration the next run reads; with an audit, also what that one used and the run would not */
+  getProjectSettings: (auditId?: string) => Promise<ProjectSettingsDto>;
+  /** Asks for a seomator.toml; false when the person cancelled */
+  chooseProjectConfig: () => Promise<boolean>;
+  clearProjectConfig: () => Promise<void>;
 
   /** How many audits are stored, in every state */
   countAudits: (domain?: string) => Promise<number>;
@@ -218,6 +224,9 @@ const electronAPI: ElectronAPI = {
 
   // Build facts
   getAppInfo: () => invoke(IPC_CHANNELS.APP_GET_INFO),
+  getProjectSettings: (auditId) => invoke(IPC_CHANNELS.PROJECT_SETTINGS, auditId),
+  chooseProjectConfig: () => invoke(IPC_CHANNELS.PROJECT_CHOOSE),
+  clearProjectConfig: () => invoke(IPC_CHANNELS.PROJECT_CLEAR),
 
   countAudits: (domain) => invoke(IPC_CHANNELS.DB_COUNT_AUDITS, domain),
   exportComparison: (auditId, against, rows, query, delimiter) =>

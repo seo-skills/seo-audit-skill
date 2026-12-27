@@ -28,12 +28,28 @@ export interface AuditPair {
   other: string;
 }
 
-/** What a page's changes come to, for the list of sections */
-export const changeCount = (page: PageComparison): number =>
-  page.facts.filter((fact) => fact.state === 'changed').length +
-  (page.contentEdited ? 1 : 0) +
-  page.metrics.filter((metric) => metric.state === 'changed').length +
-  ownIssues(page.issues).filter((issue) => issue.change !== 'stayed').length;
+/** What a page's changes come to, part by part: the parts are the blocks of the section, in its order */
+export const changeParts = (page: PageComparison) => ({
+  page: page.facts.filter((fact) => fact.state === 'changed').length + (page.contentEdited ? 1 : 0),
+  issues: ownIssues(page.issues).filter((issue) => issue.change !== 'stayed').length,
+  numbers: page.metrics.filter((metric) => metric.state === 'changed').length,
+});
+
+/** The sum of them, for the list of sections */
+export function changeCount(page: PageComparison): number {
+  const parts = changeParts(page);
+  return parts.page + parts.issues + parts.numbers;
+}
+
+/** `4 changes: none in the page itself, 3 in its issues, 1 in its numbers`. The number is the menu's, so the two agree. */
+export function changeSum(page: PageComparison): string {
+  const parts = changeParts(page);
+  const total = changeCount(page);
+  if (total === 0) return 'No change in what these two audits both have of this page.';
+  const said = (value: number) => (value === 0 ? 'none' : count(value));
+  const facts = page.facts.length === 0 ? 'the page itself not compared' : `${said(parts.page)} in the page itself`;
+  return `${count(total)} ${total === 1 ? 'change' : 'changes'}: ${facts}, ${said(parts.issues)} in its issues, ${said(parts.numbers)} in its numbers.`;
+}
 
 const advisoryIn = (issues: readonly PageIssueRow[]): number => issues.filter((issue) => issue.advisory).length;
 
@@ -160,10 +176,12 @@ export function PageComparisonView({ page }: { page: PageComparison }) {
         </p>
       )}
 
+      <p className="mb-5 text-sm">{changeSum(page)}</p>
+
       <Block title="The page">
         {page.facts.length === 0 ? (
           <p className="text-[13px] text-[var(--color-text-muted)]">
-            One of these audits has no page data stored, so only its issues are compared.
+            One of these audits stored nothing about its pages, such as their titles, so only the issues and numbers of both are compared.
           </p>
         ) : (
           <>
@@ -191,7 +209,7 @@ export function PageComparisonView({ page }: { page: PageComparison }) {
             )}
             {page.contentEdited && <p className="mt-3 text-[13px]">The main content was edited.</p>}
             {changed.length === 0 && !page.contentEdited && (
-              <p className="text-[13px]">Nothing on the page itself changed.</p>
+              <p className="text-[13px]">None of what both audits stored about the page changed.</p>
             )}
             <div className="mt-3 space-y-1 text-[13px] text-[var(--color-text-muted)]">
               {same.length > 0 && <p>Same in both: {same.map((fact) => fact.label).join(', ')}</p>}

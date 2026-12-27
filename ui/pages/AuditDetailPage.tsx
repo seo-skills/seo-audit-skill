@@ -34,6 +34,8 @@ import { RunningAudit } from '../components/RunningAudit.js';
 import { formatDate } from '../lib/format.js';
 import { SiteSection } from '../components/SiteSection.js';
 import { CustomChecksSection } from '../components/CustomChecksSection.js';
+import { ScoringModelNews } from '../components/ScoringModelNews.js';
+import { SectionLinks } from '../components/SectionLinks.js';
 import { ScorePanel } from '../components/ScorePanel.js';
 import { FixQueue } from '../components/FixQueue.js';
 import { PointsStrip } from '../components/PointsStrip.js';
@@ -101,6 +103,7 @@ export function AuditDetailPage() {
     [detail.data]
   );
   const fixes = useMemo(() => allFixes.filter((fix) => fix.override !== 'ignore'), [allFixes]);
+  const ignored = useMemo(() => allFixes.filter((fix) => fix.override === 'ignore'), [allFixes]);
 
   // History keeps `state` across a reload, so the arrival reaction would
   // replay; drop the flag once the reaction has had time to play.
@@ -370,7 +373,7 @@ export function AuditDetailPage() {
   const rendered = Boolean(measured.run?.measureCwv);
   const coverage = coverageText(result);
   const hintText = renderHint(result, true);
-  const hint = hintText ? { text: hintText, href: rerunHref(audit.startUrl, measured, true) } : null;
+  const hint = hintText ? { text: hintText, href: rerunHref(audit.startUrl, measured, true, audit.auditId) } : null;
   const picked = stripCategory ? { id: stripCategory, name: CATEGORY_NAMES[stripCategory] ?? stripCategory } : null;
   // A run that just finished gets one reaction: delighted when the score went
   // up, alert when it found failures. Decided once the comparison has loaded.
@@ -397,7 +400,7 @@ export function AuditDetailPage() {
         )}
         {exports}
         {more}
-        <Link to={rerunHref(audit.startUrl, measured)} className="btn btn-primary">
+        <Link to={rerunHref(audit.startUrl, measured, false, audit.auditId)} className="btn btn-primary">
           Run again
         </Link>
       </AuditBar>
@@ -413,6 +416,7 @@ export function AuditDetailPage() {
           {' · '}
           {rendered ? 'rendered in a browser' : 'not rendered'} · engine {audit.engineVersion ?? 'unknown'} ·{' '}
           {allChecks.all.toLocaleString()} checks
+          {audit.run?.config && ` · settings from ${audit.run.config.file ?? 'the settings files'}`}
         </p>
         {audit.status !== 'completed' && (
           <p className="mt-3 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-[13px] max-w-[72ch]">
@@ -421,7 +425,10 @@ export function AuditDetailPage() {
           </p>
         )}
         {resume}
+        <SectionLinks />
       </header>
+
+      <ScoringModelNews comparison={comparison.data} auditId={audit.auditId} />
 
       <ScorePanel
         result={result}
@@ -448,6 +455,7 @@ export function AuditDetailPage() {
         auditId={audit.auditId}
         capped={Boolean(result.scoreCap)}
         category={picked}
+        ignored={ignored}
         onClearCategory={() => setParams({ category: null })}
         severalHosts={severalHosts}
         onReveal={(fix) => reveal(fix.ruleId)}

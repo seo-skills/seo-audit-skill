@@ -50,6 +50,11 @@ export interface PriorityInput {
   status: RuleStatus;
   /** Measured pages where the rule did not pass */
   affectedPages: number;
+  /**
+   * Of the affected pages, those where it failed; the others warned. Left out,
+   * all of them count as `status`, which is right for a group of one status.
+   */
+  failedPages?: number;
   /** Pages where the rule took a reading */
   measuredPages: number;
   /** `[rules.override]` priority for this rule, when one is set */
@@ -59,7 +64,9 @@ export interface PriorityInput {
 /**
  * How much attention a finding deserves, relative to the others in its audit.
  *
- * `rule weight x category weight x severity x share of pages affected`.
+ * `rule weight x category weight x severity x share of pages affected`, with
+ * the severity of each page its own: a rule that fails one page and warns on
+ * 999 is not one that fails a thousand.
  * Higher is more urgent; 0 means "not something to fix".
  *
  * Returns 0 for an unknown rule or category — a rule retired since the audit
@@ -71,14 +78,15 @@ export function rulePriority(input: PriorityInput): number {
   const category = getCategoryById(input.categoryId);
   if (!rule || !category) return 0;
 
-  const severity = SEVERITY[input.status];
-  if (severity === 0) return 0;
+  if (SEVERITY[input.status] === 0) return 0;
 
   // Nothing was measured, so nothing can be ranked. Guards the divide below.
   if (input.measuredPages <= 0) return 0;
 
-  const share = input.affectedPages / input.measuredPages;
-  return rule.weight * category.weight * severity * share * overridePriorityFactor(input.override);
+  const failed = input.status === 'fail' ? (input.failedPages ?? input.affectedPages) : 0;
+  const warned = input.affectedPages - failed;
+  const share = (SEVERITY.fail * failed + SEVERITY.warn * warned) / input.measuredPages;
+  return rule.weight * category.weight * share * overridePriorityFactor(input.override);
 }
 
 /**

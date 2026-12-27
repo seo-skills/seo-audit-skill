@@ -8,6 +8,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import * as http from 'http';
 import type { AddressInfo } from 'net';
 import { createServer, generateToken, checkOrigin, readToken, tokensMatch, matchRoute } from './server.js';
+import { projectSettings } from './project-settings.js';
 import { createReadRoutes } from './api.js';
 import { DEFAULT_CAPABILITIES } from './audit-session.js';
 import { saveAuditToDatabase } from '../storage/save-audit.js';
@@ -65,6 +66,7 @@ beforeAll(async () => {
       capabilities: DEFAULT_CAPABILITIES,
       startedAt: Date.now(),
       invocation: 'global',
+      projectSettings: (earlier) => projectSettings(undefined, earlier),
       routes: () => routes,
     })
   );
@@ -233,6 +235,12 @@ describe('read endpoints', () => {
     expect(res.json.categoryCount).toBe(20);
     expect(res.json.capabilities).toEqual(DEFAULT_CAPABILITIES);
     expect(res.json.categories).toHaveLength(20);
+  });
+
+  it('says which configuration the next run reads, and beside an audit what it would leave out', async () => {
+    expect((await api('/api/project-settings')).json).toEqual({ file: null, settings: [], warnings: [], problem: null });
+    expect((await api(`/api/project-settings?audit=${auditId}`)).json.lost).toEqual([]);
+    expect((await api('/api/project-settings?audit=../x')).status).toBe(400);
   });
 
   it('lists audits newest first', async () => {

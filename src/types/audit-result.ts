@@ -275,6 +275,16 @@ export interface AuditRunOptions {
   maxPagesPerHost?: number;
   /** Rendered pages were also laid out at a phone's width (`phone_layout`) */
   phoneLayout?: boolean;
+  /** The configuration in force, kept with a stored audit; absent when every setting was at its default */
+  config?: ConfigUsed;
+}
+
+/** Which configuration a run used */
+export interface ConfigUsed {
+  /** The seomator.toml it read, the home directory shown as `~`; null when only settings files said something */
+  file: string | null;
+  /** Each setting that was not at its default, with a fingerprint of its value */
+  settings: Record<string, string>;
 }
 
 /**

@@ -21,6 +21,7 @@ import type { PageChange } from '../storage/audits-db/crawl-diff-model.js';
 import { makeAuditResult, simpleSpec } from '../storage/audits-db/test-fixtures.js';
 import { saveAuditToDatabase } from '../storage/save-audit.js';
 import { createReadRoutes } from './api.js';
+import { projectSettings } from './project-settings.js';
 import { DEFAULT_CAPABILITIES } from './audit-session.js';
 import { compareChangedPages, compareChanges, comparePage, compareStored } from './comparison.js';
 import type { CrawlChanges } from './contract.js';
@@ -109,7 +110,7 @@ beforeAll(async () => {
   first = await crawl();
   second = true;
   after = await crawl();
-  const routes = createReadRoutes({ db: getAuditsDatabase, capabilities: DEFAULT_CAPABILITIES, startedAt: 0, invocation: 'global', routes: () => [] });
+  const routes = createReadRoutes({ db: getAuditsDatabase, capabilities: DEFAULT_CAPABILITIES, startedAt: 0, invocation: 'global', projectSettings: () => projectSettings(), routes: () => [] });
   api = createServer({ routes, token: 'token-for-tests' }).server;
   await new Promise<void>((done) => api.listen(0, '127.0.0.1', done));
 }, 60_000);

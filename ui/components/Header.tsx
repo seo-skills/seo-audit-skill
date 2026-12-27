@@ -14,6 +14,7 @@ import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useTheme } from '../hooks/useTheme.js';
 import { Logo, LogoMark } from './Logo.js';
 import { getHost } from '../lib/api-client.js';
+import { UpdateLine } from './UpdateLine.js';
 import { runProgress } from '../lib/run-progress.js';
 import { useAuditStore } from '../stores/audit-store.js';
 
@@ -72,7 +73,9 @@ export function Header({ canRunAudits }: HeaderProps) {
         )}
       </nav>
 
-      <div className="flex-1 min-w-0 px-2" />
+      <div className="flex-1 min-w-0 px-2 flex justify-end">
+        <UpdateLine className="max-lg:hidden truncate" />
+      </div>
 
       {/* Appearance */}
       <button

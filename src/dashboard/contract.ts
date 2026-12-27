@@ -5,6 +5,7 @@
  * structured-clone boundary or a JSON one unchanged.
  */
 
+import type { UpdateState } from '../update/check.js';
 import type { RuleResult, StoredAuditResult } from '../types.js';
 import type {
   AuditRunOptions,
@@ -19,6 +20,17 @@ import type { ProfileDifference } from '../storage/audits-db/run-profile.js';
 import type { PageChangeCounts, RuleIssueChange, SiteChanges, SiteFindingChange } from '../storage/audits-db/crawl-diff-model.js';
 
 /** One row of the audit list */
+/** What the last update check left in its cache; `message` is there when there is something to do about it */
+export interface UpdateStatusDto {
+  status: UpdateState;
+  current: string;
+  latest?: string;
+  /** When the check last read what is published */
+  checkedAt?: string;
+  /** The CLI's own line: which version is out, or was withdrawn, and the command for this install */
+  message?: string;
+}
+
 export interface AuditSummaryDto {
   id: number;
   auditId: string;
@@ -96,6 +108,8 @@ export interface RuleSummary extends RuleResult {
   affectedPages: number;
   /** Measured pages where the rule failed, as opposed to warned */
   failedPages?: number;
+  /** Measured pages where it warned; with `failedPages`, all of `affectedPages` */
+  warnedPages?: number;
   notMeasured: boolean;
   samplePages: Array<{ pageUrl: string; status: RuleResultStatus; message: string }>;
 }

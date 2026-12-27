@@ -7,7 +7,6 @@
  * first one, when in fact the ones they have could not be loaded.
  */
 
-import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import type { AsyncState } from '../lib/hooks.js';
 
@@ -21,8 +20,6 @@ interface PageErrorProps {
   onRetry?: () => void;
   /** Where to go instead of the history: the screen the reader came from, or what to do next */
   links?: Array<{ to: string; label: string }>;
-  /** What else can be done here, before the links */
-  actions?: ReactNode;
 }
 
 const WORDS: Record<Kind, { title: string; message: string }> = {
@@ -56,7 +53,7 @@ export function readFailure(read: Pick<AsyncState<unknown>, 'serverGone' | 'stal
   return null;
 }
 
-export function PageError({ kind, title, message, onRetry, links, actions }: PageErrorProps) {
+export function PageError({ kind, title, message, onRetry, links }: PageErrorProps) {
   return (
     <div className="max-w-[var(--content-max-width)] mx-auto p-6">
       <div className="tbl p-8 text-center" role="alert">
@@ -74,7 +71,6 @@ export function PageError({ kind, title, message, onRetry, links, actions }: Pag
               </button>
             )
           )}
-          {actions}
           {links?.map(({ to, label }) => (
             <Link key={to} to={to} className="btn">
               {label}

@@ -62,7 +62,7 @@ source overrides an earlier one.
 | `seomator analyze` | `[rules]` (with `[rules.override]`), `[rule_options]`, `[external_links]`, `[custom]`, `[ci]` and `[output] save` and `include_passed`, from `--config <path>` or the `seomator.toml` the search finds. It takes the project name from the stored crawl and ignores `[output] format` and `path` (use `--json`). It fetches no pages, so `[crawler]` has no effect; external links are still checked. |
 | `seomator mcp` | At the start of every run, from `--config <path>` or the `seomator.toml` the search finds from the server's working directory: `[rules]` (with `[rules.override]`, whose `priority` is applied to stored audits; `fail_ci` does nothing, as MCP has no exit code), `[rule_options]`, `[external_links]`, `[custom]`, `[output] save`, `[storage]`, and from `[crawler]` every implemented key except `max_pages`, `concurrency` and `max_duration_s`. Those three come from the `audit_url` arguments instead: `maxPages` (default 10), a fixed concurrency of 3, and `maxDurationS` (default 3600). It does not read `[ci]` or `[output] format` and `path`. |
 | `seomator config` | All sources. |
-| `seomator serve` and the desktop app | Only `[storage]`, at the start of every run, from the global settings and the config of the directory they run in. Their audits otherwise take settings from the run form (10 pages and concurrency 3 by default) and run every rule. |
+| `seomator serve` and the desktop app | At the start of every run, from `serve --config <path>` or the `seomator.toml` the search finds from the folder `serve` was started in; in the desktop app, from the file chosen in the form: `[rules]` (with `[rules.override]`, whose `fail_ci` does nothing), `[rule_options]`, `[external_links]`, `[custom]`, `[storage]` and `[crawler]`. What the run form shows (pages, concurrency, timeout, time limit, hosts) comes before the same keys of the file, and the file's are held to the dashboard's limits. With no file and nothing set, a run keeps its own defaults: no delay between requests and no cached link answers. See [Use a project's settings](./WEB-DASHBOARD.md#use-a-projects-settings). |
 | `seomator report`, `compare`, `db`, `explain`, `self doctor` | Nothing. `self doctor` reports only whether `seomator.toml` exists in the current directory. |
 
 ### Flags and [crawler]
@@ -1145,7 +1145,7 @@ Without the `[rules]` section, the same command prints `6`. With
 | A pattern matches nothing | Patterns match the whole ID, case included, and the separator is `-`. Start from a category ID such as `core` or `a11y`: `meta-tags/*` and `CORE-*` match nothing. |
 | A category is missing from the report | Every rule in it was filtered out. Categories with no rules are dropped, and the overall score is averaged over the rest. |
 | `compare` says the audits are not like-for-like | The two audits ran with different filters. Compare audits made with the same `[rules]`. |
-| Audits started from `seomator serve` ignore the filter | The dashboard and the desktop app do not read `seomator.toml`. |
+| Audits started from `seomator serve` ignore the filter | The dashboard was started in another folder. The run form names the file it reads under "Project settings"; name one with `serve --config`, or choose it there in the desktop app. |
 
 ### How to write a JSON report in CI
 

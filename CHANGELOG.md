@@ -540,6 +540,33 @@ All are advisory: reported in every format, never scored.
   was killed, without fetching its pages again. It said it had no effect. Ctrl-C now
   exits 130 and names the command that goes on.
 
+#### The dashboard and the desktop app
+
+- **How many pages a check fails on, and how many it only warns on.** A rule's
+  summary carries `warnedPages` beside `failedPages`, and the fix queue shows both
+  where a check did both. The priority of a finding (`priority`, which breaks ties
+  of score points and orders the terminal and stored reports) counts a page that
+  warned as a warning: a rule that failed one page and warned on 999 ranked as if
+  all 1,000 failed. No score changes.
+- **A crawl that waits says so.** While a host that rate-limited the crawl is
+  waited for, the run view names it and counts down to the next try. Under a
+  robots.txt `Crawl-delay` it says how often a page can come, how long the whole
+  crawl may take and how to ignore the delay on a site of your own. The run state
+  of the API carries both, as `waiting` and `crawlDelay`.
+- **The HTML report prints as a document.** The first page names the site, the
+  pages and the date, which were missing on paper. Bars and shapes are drawn,
+  every finding has its fix and its first pages open, a finding is not cut
+  by the end of a page, and a dark report prints in light colours.
+- **A new scoring model is told of on the report**, once: a score that moved
+  because the model did is where the question comes up. **Got it** puts it away.
+- **The report's sections and a new audit are reachable with the keyboard.** Links
+  under the site's name lead to each section, and `/` puts the cursor in the
+  address of a new audit from any screen.
+- **The dashboard says when a newer version is out**, or when the one that runs was withdrawn, with the command for it: in the header, from what the daily update check stored (`GET /api/update-status`). Opening the dashboard asks nobody.
+- **Runs started in the dashboard or the desktop app read the project's `seomator.toml`**: rule filters, `[rules.override]`, `[rule_options]`, `[external_links]`, `[[custom.*]]` and `[crawler]`, where they read `[storage]` only. `seomator serve` finds the file the way `audit` does, or takes `--config <file>`; the desktop app has **Choose a seomator.toml…** in its form. The form names the file and what it sets, a mistake in it refuses the run, and no key loosens the private-address policy or the limits of a run. With no file and nothing set, runs are as before.
+- **An audit keeps which configuration it used**, by name with a fingerprint of each value (`run.config`). The audit page names it, and **Run again** says which settings of the audit the new run will not apply.
+- **The fix queue says what `[rules.override]` did**: a fix it moved says so, and what it hides is listed under the queue in "Ignored by config".
+
 #### For contributors
 
 - `npm run check:docs` also checks that relative links and their headings exist, and
@@ -1581,6 +1608,19 @@ and so did the page snapshot and the duplicate checks.
   summary, one entry per check", whose `contents` field says what it is. In a
   terminal: `seomator report <id> --format json --all-findings`.
 - **The desktop app's Edit menu has Substitutions and Speech again** on macOS.
+- **The number of changes in a page's panel agrees with what is under it.**
+  Compared with an audit of an older version, the menu said "Changes 23" and the
+  section opened with "Nothing on the page itself changed". It opens with the
+  same number now, and says how many of them are in the page itself, in its
+  issues and in its numbers.
+- **"before" and "after" over a page's source are no longer cut off** in a narrow
+  window: they stand over the dates there.
+- **An unknown category in `POST /api/runs` is refused** with `400
+  invalid-option` and the list of categories. It was dropped without a word, so a
+  request for one mistyped category audited all twenty.
+- **Comparing the first audit of a site is not an error.** The screen says so
+  under a heading of its own, and no longer interrupts a screen reader with an
+  alert.
 - **The dashboard and the desktop app keep your place.** Back returned to the top
   of the screen with every filter, opened row and search gone. It now returns to
   what you were looking at, where it was in the window, the open rows and the

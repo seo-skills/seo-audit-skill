@@ -455,8 +455,12 @@ protocol, and measures `mobile-font-size`, `mobile-horizontal-scroll` and
 (`electron/main/phone-layout.ts`). Without it those rules keep their source checks
 (touch targets use axe's `target-size` on the desktop render).
 
-One more difference from the CLI: a run started in the app does not read
-`seomator.toml`, because the shared session never loads it. Core Web Vitals
+An app has no folder it was started in, so its project's settings are a file you
+choose: **Choose a seomator.toml…**, under "This run" in the form. The app
+remembers the path in its own data directory and reads the file at the start of
+every run, as [`seomator serve --config`](WEB-DASHBOARD.md#use-a-projects-settings)
+does; **Stop using it** goes back to the global settings. A file that was moved
+or has a mistake in it refuses the run and says so there. Core Web Vitals
 start off in both the run form and `seomator audit`. A desktop audit with them
 on and a CLI audit without them, or the other way round, are measured
 differently, and `seomator compare` says so. See

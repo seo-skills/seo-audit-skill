@@ -26,6 +26,7 @@ import { RunPage } from './pages/RunPage.js';
 import { getHost } from './lib/api-client.js';
 import { useRunFeed } from './hooks/useAudit.js';
 import { FindBar } from './components/FindBar.js';
+import { Shortcuts } from './components/Shortcuts.js';
 import { MenuCommands } from './components/MenuCommands.js';
 
 export function App() {
@@ -37,6 +38,7 @@ export function App() {
   return (
     <Router>
       <RouteEffects />
+      <Shortcuts />
       {host === 'electron' && <MenuCommands />}
       <JumpLink to="main" className="skip-link">
         Skip to content

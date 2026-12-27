@@ -45,6 +45,8 @@ interface FixQueueProps {
   /** A category picked in "Where the points went" */
   category: { id: string; name: string } | null;
   onClearCategory: () => void;
+  /** Fixes `[rules.override]` takes out of the queue, listed under it so that hiding them shows */
+  ignored?: Fix[];
   /** The URLs the audit covered are of several hosts, so a page is named with its own */
   severalHosts?: boolean;
   /** Jump to the rule's full result in "All checks" */
@@ -53,7 +55,7 @@ interface FixQueueProps {
   greet?: 'alert' | 'delighted';
 }
 
-export function FixQueue({ fixes, totalMissing, result, crawl, auditId, capped, category, onClearCategory, severalHosts = false, onReveal, greet }: FixQueueProps) {
+export function FixQueue({ fixes, totalMissing, result, crawl, auditId, capped, category, onClearCategory, ignored = [], severalHosts = false, onReveal, greet }: FixQueueProps) {
   const [params, setParams] = useAddress();
   const status = params.get('fixes');
   const filter = status === 'fail' || status === 'warn' ? status : 'all';
@@ -176,12 +178,24 @@ export function FixQueue({ fixes, totalMissing, result, crawl, auditId, capped, 
                           {fix.messageFrom && 'On one page: '}
                           {fix.message}
                         </div>
+                        {fix.override && fix.override !== 'normal' && (
+                          <span className="figure mt-1 inline-block rounded-[4px] border border-[var(--color-border-control)] px-1.5 text-[11px] text-[var(--color-text-secondary)]">
+                            {fix.override === 'high' ? 'Moved up' : 'Moved down'} by config
+                          </span>
+                        )}
                       </td>
                       <td data-cell="category" className="label whitespace-nowrap">{fix.categoryName}</td>
                       {crawl && (
                         <td data-cell="pages" className="num figure">
                           {fix.affectedPages.toLocaleString()} / {fix.measuredPages.toLocaleString()}
                           <span className="queue-unit"> {fix.measuredPages === 1 ? 'page' : 'pages'}</span>
+                          {/* The status is the worst one; it need not be on every page */}
+                          {fix.split && (
+                            <span className="min-[900px]:block text-xs text-[var(--color-text-muted)]">
+                              <span className="queue-unit"> · </span>
+                              {fix.split.failed.toLocaleString()} fail · {fix.split.warned.toLocaleString()} warn
+                            </span>
+                          )}
                         </td>
                       )}
                       {trends?.drawn && (
@@ -218,7 +232,36 @@ export function FixQueue({ fixes, totalMissing, result, crawl, auditId, capped, 
           )}
         </div>
       )}
+      {ignored.length > 0 && <Ignored fixes={ignored} crawl={crawl} onReveal={onReveal} />}
     </section>
+  );
+}
+
+/** What the config hides from the queue: closed, still counted in the score */
+function Ignored({ fixes, crawl, onReveal }: { fixes: Fix[]; crawl: boolean; onReveal: (fix: Fix) => void }) {
+  return (
+    <details id="ignored-by-config" className="mt-4 text-[13px]">
+      <summary className="cursor-pointer w-fit">
+        Ignored by config ({fixes.length}) <span className="figure text-xs text-[var(--color-text-muted)]">· {formatPoints(missingPoints(fixes))} points, still counted in the score</span>
+      </summary>
+      <ul className="mt-2 border-t border-[var(--color-border)]">
+        {fixes.map((fix) => (
+          <li key={fix.ruleId} className="flex flex-wrap items-baseline gap-x-4 gap-y-1 border-b border-[var(--color-border)] py-2">
+            <Status status={fix.status} />
+            <div className="min-w-0 flex-[1_1_280px]">
+              <button type="button" className="text-left font-medium underline underline-offset-[3px]" onClick={() => onReveal(fix)}>
+                {fix.name}
+              </button>
+              <div className="text-[var(--color-text-muted)] [overflow-wrap:anywhere]">{fix.message}</div>
+            </div>
+            <span className="figure text-xs text-[var(--color-text-muted)]">
+              {crawl && `${fix.affectedPages.toLocaleString()} / ${fix.measuredPages.toLocaleString()} pages · `}
+              {formatPoints(fix.points)} pts
+            </span>
+          </li>
+        ))}
+      </ul>
+    </details>
   );
 }
 

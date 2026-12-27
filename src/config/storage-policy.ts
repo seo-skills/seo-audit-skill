@@ -10,12 +10,14 @@ import { htmlPolicy, type HtmlPolicy } from '../storage/html-store.js';
  * a restart. A config that cannot be read, or whose `[storage]` has a mistake
  * in it, does not stop an audit there: the run keeps HTML only when nothing in
  * it says not to.
+ *
+ * @param file - The config file those runs were given, instead of the directory's
  */
-export function configuredHtmlPolicy(): HtmlPolicy {
+export function configuredHtmlPolicy(file?: string): HtmlPolicy {
   const defaults = getDefaultConfig().storage;
   let storage;
   try {
-    ({ storage } = loadConfig().config);
+    ({ storage } = loadConfig(process.cwd(), {}, file).config);
   } catch {
     return htmlPolicy(defaults);
   }

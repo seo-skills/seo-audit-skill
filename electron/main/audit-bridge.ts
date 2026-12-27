@@ -18,6 +18,9 @@ import {
   type ReportFormat,
 } from '../shared/ipc-types.js';
 import { renderJsonReport } from '@core/reporters/json.js';
+import { projectRun } from '@core/dashboard/project-settings.js';
+import { configuredHtmlPolicy } from '@core/config/storage-policy.js';
+import { chosenConfigFile } from './project-config.js';
 import { saveReport } from './report-file.js';
 import { fetchPageWithBrowserWindow } from './electron-fetcher.js';
 
@@ -52,6 +55,8 @@ export function getAuditSession(): AuditSession {
       source: 'desktop',
       capabilities: DESKTOP_CAPABILITIES,
       auditorOptions: { browserFetcher: fetchPageWithBrowserWindow },
+      project: () => projectRun(chosenConfigFile()),
+      htmlPolicy: () => configuredHtmlPolicy(chosenConfigFile()),
     });
   }
   return session;

@@ -199,6 +199,28 @@ export function generateScript(pages: string[]): string {
       }, { threshold: 0.3, rootMargin: '-100px 0px -50% 0px' });
 
       categorySections.forEach(section => observer.observe(section));
+
+      // On paper nothing can be opened, and a dark page is all ink: the fix and
+      // the pages of every finding are opened, in light colours. What needs no
+      // action stays folded unless the reader opened it. After, all is as it was.
+      let restore = null;
+      window.addEventListener('beforeprint', () => {
+        if (restore) return;
+        const root = document.documentElement;
+        const theme = root.getAttribute('data-theme');
+        const opened = [...document.querySelectorAll('details.rule-fix:not([open]), details.pages-toggle:not([open]), details.pages-covered:not([open])')];
+        root.setAttribute('data-theme', 'light');
+        opened.forEach(fold => { fold.open = true; });
+        restore = () => {
+          if (theme === null) root.removeAttribute('data-theme');
+          else root.setAttribute('data-theme', theme);
+          opened.forEach(fold => { fold.open = false; });
+        };
+      });
+      window.addEventListener('afterprint', () => {
+        if (restore) restore();
+        restore = null;
+      });
     })();
   `;
 }

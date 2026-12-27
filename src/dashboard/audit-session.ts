@@ -15,8 +15,8 @@ import { Auditor, runProfileOf, type AuditorOptions } from '../audit/auditor.js'
 import { hostPatternProblem } from '../crawler/scope.js';
 import { countedChecks, type StatusCheckProgress } from '../crawler/crawler.js';
 import { resolveBrowserRender } from '../audit/browser-render.js';
-import type { AuditResult, CategoryResult, RuleResult } from '../types.js';
-import { categories as categoryDefinitions, getCategoryById } from '../categories/index.js';
+import type { AuditResult, CategoryResult, ConfigUsed, RuleResult } from '../types.js';
+import { getCategoryById, getCategoryIds } from '../categories/index.js';
 import { AuditAbortedError, AuditError, refuseCredentialedUrl, type AuditErrorCode } from '../shared/errors.js';
 import { classifyError } from '../shared/classify-error.js';
 import { saveAuditToDatabase, stripUserinfo, type SaveAuditOptions, type SavedAudit } from '../storage/save-audit.js';
@@ -199,6 +199,14 @@ export interface RunState {
    */
   checks?: StatusCheckProgress;
   /**
+   * A host that answered "slow down", and when the crawl asks it again. Absent
+   * when no host did; past `until` the wait is over, whether or not a page has
+   * come since.
+   */
+  waiting?: { host: string; reason: 'rate-limited'; status: number; until: string };
+  /** The pause between requests that robots.txt asks for, when the crawl honours one, and what it comes to */
+  crawlDelay?: { host: string; delayMs: number; projectedMs: number; /** The status checks counted in it, in words */ checks: string };
+  /**
    * Set once the finished audit has been stored. On a cancelled or failed
    * crawl it is the interrupted audit holding the pages scored until then.
    */
@@ -245,6 +253,31 @@ export const DEFAULT_CAPABILITIES: Capabilities = {
   phoneLayout: true,
 };
 
+/** What a project's configuration gives a run */
+export interface ProjectRun {
+  engine: Pick<
+    AuditorOptions,
+    | 'renderTimeoutMs'
+    | 'respectRobots'
+    | 'urlFilter'
+    | 'enableRules'
+    | 'disableRules'
+    | 'ruleOptions'
+    | 'delayMs'
+    | 'perHostDelayMs'
+    | 'perHostConcurrency'
+    | 'respectCrawlDelay'
+    | 'maxRetryAfterMs'
+    | 'externalLinks'
+    | 'custom'
+  >;
+  ruleOverrides: Record<string, RuleOverride>;
+  userAgent: string;
+  /** For what the run does not say itself; bounded like a request's */
+  defaults: Partial<AuditRunArgs>;
+  used: ConfigUsed;
+}
+
 export interface AuditSessionOptions {
   /** Which surface this session belongs to; recorded on stored audits */
   source: AuditSource;
@@ -281,6 +314,12 @@ export interface AuditSessionOptions {
   /** `[rules.override]`: re-ranks findings before the result is summarized or stored */
   ruleOverrides?: Record<string, RuleOverride>;
   /**
+   * The project's configuration, read when a run starts; null when it says
+   * nothing. It comes after what the run asks for and never sets the network
+   * policy. A throw refuses the run. A resumed crawl keeps its own settings.
+   */
+  project?: () => ProjectRun | null;
+  /**
    * How page HTML is kept, asked for when a run starts. Defaults to `[storage]`
    * of the config the process sees (see `config/storage-policy.ts`).
    */
@@ -312,14 +351,20 @@ function hostList(option: string, entries: string[] | undefined): string[] {
   return hosts;
 }
 
+/** The ids among these that name no category of this build */
+export const unknownCategories = (ids: readonly string[]): string[] => ids.filter((id) => !getCategoryIds().includes(id));
+
+export const unknownCategoriesMessage = (ids: readonly string[]): string =>
+  `Unknown ${ids.length === 1 ? 'category' : 'categories'}: ${ids.map((id) => `"${id}"`).join(', ')}. Valid: ${getCategoryIds().join(', ')}`;
+
 /**
  * Validate and bound a run request.
  *
  * The dashboard accepts these over HTTP, so nothing here may be trusted: the
- * URL must be http(s), the numbers are clamped, and unknown category ids are
- * dropped rather than producing an audit of nothing.
+ * URL must be http(s) and the numbers are clamped. An unknown category id is
+ * refused: dropped, a request for one mistyped category audited all of them.
  *
- * @throws Error when the URL is missing or not an http(s) URL
+ * @throws Error when the URL is missing or not an http(s) URL, or a category is unknown
  */
 export function normalizeRunArgs(args: AuditRunArgs, capabilities: Capabilities): NormalizedRunArgs {
   let parsed: URL;
@@ -334,8 +379,9 @@ export function normalizeRunArgs(args: AuditRunArgs, capabilities: Capabilities)
   // Before the URL becomes the run's state, which every client is sent
   refuseCredentialedUrl(parsed.href);
 
-  const known = new Set(categoryDefinitions.map((c) => c.id));
-  const requested = (args.categories ?? []).filter((id) => known.has(id));
+  const requested = args.categories ?? [];
+  const unknown = unknownCategories(requested);
+  if (unknown.length > 0) throw new Error(unknownCategoriesMessage(unknown));
 
   // The render is opt-in, as on the CLI: leaving measureCwv out means no
   // browser. Requests this build cannot serve are dropped before resolving, so
@@ -361,7 +407,7 @@ export function normalizeRunArgs(args: AuditRunArgs, capabilities: Capabilities)
     measureCwv,
     mobile: render.mobile && measureCwv,
     simulateInteraction: render.simulateInteraction && measureCwv,
-    categories: requested,
+    categories: [...new Set(requested)],
     save: (args.save ?? true) && capabilities.persistence,
     staging: args.staging === true,
     refresh: args.refresh === true,
@@ -415,6 +461,8 @@ interface RunPlan {
   engine: AuditorOptions;
   save: SaveAuditOptions & { run: AuditRunOptions };
   ruleOverrides?: Record<string, RuleOverride> | undefined;
+  /** What the project's configuration has the run call itself; empty is the default */
+  userAgent?: string;
   /** The crawl this run continues, and what it was started with */
   interrupted?: InterruptedCrawl;
   settings?: RunSettings;
@@ -529,8 +577,8 @@ export class AuditSession {
   }
 
   /** The engine options of a run asked for here: the host's, with the run's own choices over them */
-  private engineOptions(args: NormalizedRunArgs): AuditorOptions {
-    const host = this.options.auditorOptions;
+  private engineOptions(args: NormalizedRunArgs, project: ProjectRun | null): AuditorOptions {
+    const host = { ...project?.engine, ...this.options.auditorOptions };
     return {
       // A session run is unattended once started: without a limit, a site
       // with a 10 s Crawl-delay or a host that rate-limits every page holds
@@ -547,8 +595,8 @@ export class AuditSession {
       ...(args.excludeHosts && { excludeHosts: args.excludeHosts }),
       ...(args.maxPagesPerHost && { maxPagesPerHost: args.maxPagesPerHost }),
       ...(args.phoneLayout && { phoneLayout: true }),
-      perHostConcurrency: host?.perHostConcurrency ?? getDefaultConfig().crawler.per_host_concurrency,
-      ...(args.refresh && { externalLinks: { ...host?.externalLinks, refresh: true } }),
+      perHostConcurrency: host.perHostConcurrency ?? getDefaultConfig().crawler.per_host_concurrency,
+      ...(args.refresh && { externalLinks: { ...host.externalLinks, refresh: true } }),
       categories: args.categories,
       timeout: args.timeout,
       measureCwv: args.measureCwv,
@@ -561,12 +609,17 @@ export class AuditSession {
     return (this.options.htmlPolicy ?? configuredHtmlPolicy)();
   }
 
-  private planOf(args: NormalizedRunArgs): RunPlan {
-    const engine = this.engineOptions(args);
+  private planOf(args: NormalizedRunArgs, project: ProjectRun | null): RunPlan {
+    const engine = this.engineOptions(args, project);
     return {
       engine,
-      save: { source: this.options.source, run: runProfileOf(engine, args), html: this.htmlPolicy() },
-      ruleOverrides: this.options.ruleOverrides,
+      save: {
+        source: this.options.source,
+        run: { ...runProfileOf(engine, args), ...(project && { config: project.used }) },
+        html: this.htmlPolicy(),
+      },
+      ruleOverrides: this.options.ruleOverrides ?? project?.ruleOverrides,
+      ...(project && { userAgent: project.userAgent }),
     };
   }
 
@@ -601,8 +654,13 @@ export class AuditSession {
       throw new Error('An audit is already running');
     }
 
-    const normalized = normalizeRunArgs(args, this.capabilities);
-    return this.begin(normalized, this.planOf(normalized));
+    const project = this.options.project?.() ?? null;
+    const asked = Object.fromEntries(Object.entries(args).filter(([, value]) => value !== undefined)) as unknown as AuditRunArgs;
+    const normalized: NormalizedRunArgs = {
+      ...normalizeRunArgs({ ...project?.defaults, ...asked }, this.capabilities),
+      ...(project && { config: project.used }),
+    };
+    return this.begin(normalized, this.planOf(normalized, project));
   }
 
   /**
@@ -663,6 +721,7 @@ export class AuditSession {
         ...(engine.excludeHosts?.length && { excludeHosts: engine.excludeHosts }),
         ...(engine.maxPagesPerHost && { maxPagesPerHost: engine.maxPagesPerHost }),
         ...(engine.phoneLayout && { phoneLayout: true }),
+        ...(audit.run?.config && { config: audit.run.config }),
       };
       const html = this.htmlPolicy();
       // Kept only when the first run was to keep it as well
@@ -674,7 +733,11 @@ export class AuditSession {
           ...(host?.browserFetcher && { browserFetcher: host.browserFetcher }),
           ...(host?.network && { network: host.network }),
         },
-        save: { source: this.options.source, run: runProfileOf(engine, args), html },
+        save: {
+          source: this.options.source,
+          run: { ...runProfileOf(engine, args), ...(args.config && { config: args.config }) },
+          html,
+        },
         ruleOverrides: config.rules.override,
         interrupted,
         settings,
@@ -752,6 +815,14 @@ export class AuditSession {
     this.setState({ ...this.state, ...change });
   }
 
+  /** Other pages go on coming while one host waits, so a page alone does not end the wait */
+  private waitIsOver(): Partial<RunState> {
+    const { waiting } = this.state;
+    if (!waiting || Date.parse(waiting.until) > this.now().getTime()) return {};
+    // Nor does it leave its words behind
+    return { waiting: undefined, ...(this.state.activity?.startsWith('Waiting on ') && { activity: null }) };
+  }
+
   /** Fold one category result into the bounded per-category view */
   private recordCategory(categoryId: string, categoryName: string, result: CategoryResult): void {
     const categories = [...this.state.categories];
@@ -787,6 +858,7 @@ export class AuditSession {
     let journal: RunJournal | null = null;
     let resumed = false;
     const userAgent = getUserAgent();
+    if (plan.userAgent !== undefined) setUserAgent(plan.userAgent);
     if (args.crawl && args.save && !this.options.saveAudit) {
       const { interrupted } = plan;
       const settings =
@@ -819,6 +891,7 @@ export class AuditSession {
       ...(journal && { answers: journal, startedAt: journal.startedAt }),
       onCrawlProgress: (progress) => {
         this.patch({
+          ...this.waitIsOver(),
           phase: progress.done ? 'auditing' : 'crawling',
           crawl: {
             crawled: progress.crawled,
@@ -850,17 +923,25 @@ export class AuditSession {
       },
       // The phases where the bar stands still say what they are doing
       onExternalLinks: (count) => {
-        this.patch({ activity: `Checking ${count} external link${count === 1 ? '' : 's'}` });
+        this.patch({ ...this.waitIsOver(), activity: `Checking ${count} external link${count === 1 ? '' : 's'}` });
       },
       onWaiting: (waiting) => {
-        this.patch({ activity: `Waiting on ${waiting.host}, ${Math.ceil(waiting.waitMs / 1000)} s (it asked to slow down)` });
+        this.patch({
+          activity: `Waiting on ${waiting.host}, ${Math.ceil(waiting.waitMs / 1000)} s (it asked to slow down)`,
+          waiting: {
+            host: waiting.host,
+            reason: waiting.reason,
+            status: waiting.status,
+            until: new Date(this.now().getTime() + waiting.waitMs).toISOString(),
+          },
+        });
       },
       onStatusChecks: (checks) => {
         const what = checks.kind === 'sitemap-urls' ? 'sitemap URLs' : 'link forms';
         this.patch(
           checks.done
-            ? { activity: null, checks: undefined }
-            : { activity: `Checking ${what}: ${checks.checked} of ${checks.total}`, checks }
+            ? { ...this.waitIsOver(), activity: null, checks: undefined }
+            : { ...this.waitIsOver(), activity: `Checking ${what}: ${checks.checked} of ${checks.total}`, checks }
         );
       },
       onCrawlDelay: (notice) => {
@@ -869,10 +950,12 @@ export class AuditSession {
             `${notice.host} asks for ${notice.delayMs / 1000} s between requests; this crawl may take up to ${Math.ceil(notice.projectedMs / 60000)} min` +
             (countedChecks(notice) ? `, with up to ${countedChecks(notice)}` : '') +
             '. Link, image and rule requests wait too, and come on top',
+          crawlDelay: { host: notice.host, delayMs: notice.delayMs, projectedMs: notice.projectedMs, checks: countedChecks(notice) },
         });
       },
       onPageComplete: (pageUrl, pageNumber, totalPages) => {
         this.patch({
+          ...this.waitIsOver(),
           activity: null,
           phase: 'auditing',
           pages: { completed: pageNumber, total: totalPages, currentUrl: stripUserinfo(pageUrl) },
@@ -963,7 +1046,7 @@ export class AuditSession {
       }
       throw error;
     } finally {
-      if (plan.interrupted) setUserAgent(userAgent);
+      if (plan.interrupted || plan.userAgent !== undefined) setUserAgent(userAgent);
     }
   }
 }

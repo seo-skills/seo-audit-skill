@@ -11,6 +11,7 @@ import { join } from 'path';
 import { registerAuditHandlers } from './audit-bridge.js';
 import { registerDbHandlers } from './db-bridge.js';
 import { registerHtmlHandlers } from './html-bridge.js';
+import { registerProjectHandlers } from './project-config.js';
 import { registerPageHandlers } from './pages-bridge.js';
 import { registerSiteViewHandlers } from './site-views-bridge.js';
 
@@ -98,6 +99,7 @@ app.whenReady().then(() => {
 
   registerAuditHandlers(() => mainWindow);
   registerDbHandlers();
+  registerProjectHandlers();
   registerHtmlHandlers();
   registerPageHandlers();
   registerSiteViewHandlers();

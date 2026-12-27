@@ -9,11 +9,12 @@
 
 import { getVersion } from '../version.js';
 import { domainOf } from '../storage/domain.js';
+import { getCategoryIds } from '../categories/index.js';
 import { hostPatternProblem } from '../crawler/scope.js';
 import { classifyError } from '../shared/classify-error.js';
 import { ApiError, notFound } from './errors.js';
 import { HANDLED, Responded, readJsonBody, type RequestContext, type Route } from './server.js';
-import { RUN_LIMITS, type AuditRunArgs, type AuditSession } from './audit-session.js';
+import { RUN_LIMITS, unknownCategories, unknownCategoriesMessage, type AuditRunArgs, type AuditSession } from './audit-session.js';
 import { auditIdParam } from './api.js';
 import { aggregateResult } from './aggregate.js';
 import type { AuditMetaDto } from './contract.js';
@@ -132,6 +133,8 @@ export function parseRunArgs(body: Record<string, unknown>): AuditRunArgs {
     if (!Array.isArray(categories) || categories.some((c) => typeof c !== 'string')) {
       throw invalidOption('categories', 'an array of category ids', categories);
     }
+    const unknown = unknownCategories(categories as string[]);
+    if (unknown.length > 0) throw invalidOption('categories', getCategoryIds(), categories, unknownCategoriesMessage(unknown));
     args.categories = categories as string[];
   }
 
@@ -195,6 +198,7 @@ function unsavedMeta(session: AuditSession, runId: string): AuditMetaDto {
           ...(state.args.excludeHosts && { excludeHosts: state.args.excludeHosts }),
           ...(state.args.maxPagesPerHost && { maxPagesPerHost: state.args.maxPagesPerHost }),
           ...(state.args.phoneLayout && { phoneLayout: true }),
+          ...(state.args.config && { config: state.args.config }),
         }
       : null,
   };

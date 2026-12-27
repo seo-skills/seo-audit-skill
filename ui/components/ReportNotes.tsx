@@ -6,6 +6,7 @@
 
 import type { AuditResult, NotMeasuredReason } from '../../src/types.js';
 import { notMeasuredByReason, reasonInfo } from '../lib/audit-state.js';
+import { named } from './ProjectSettings.js';
 import { StatusShape } from './Status.js';
 
 interface MeasurementGapsProps {
@@ -102,7 +103,9 @@ export function NumbersNote({
   engineVersion: string | null | undefined;
 }) {
   const exact = 100 - missing;
-  const run = result.run as { scoringVersion?: number } | undefined;
+  const { run } = result;
+  const config = run?.config;
+  const settings = Object.keys(config?.settings ?? {});
   return (
     <section aria-labelledby="numbers" className="pt-10 pb-12">
       <h2 id="numbers" className="text-xl leading-7 font-semibold tracking-[-0.01em] mb-3">Where the numbers come from</h2>
@@ -127,6 +130,13 @@ export function NumbersNote({
           Engine {engineVersion ?? 'unknown'}
           {run?.scoringVersion !== undefined && `, scoring model ${run.scoringVersion}`}.
         </li>
+        {config && (
+          <li className="[overflow-wrap:anywhere]">
+            <b className="font-medium text-[var(--color-text)]">Settings.</b> {config.file ?? 'The settings files'}
+            {settings.length > 0 ? ` set ${named(settings, 20)}` : ', with every setting at its default'}. They choose what is checked and
+            how; the weights are the same for everyone.
+          </li>
+        )}
       </ul>
     </section>
   );

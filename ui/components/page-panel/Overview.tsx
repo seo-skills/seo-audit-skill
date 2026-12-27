@@ -148,7 +148,7 @@ function Changed({ panel, comparison, pair, history, source }: { panel: Panel; c
   return (
     <Block title={since} aside={total > 0 && <SectionLink panel={panel} change={{ section: 'changes' }}>{total === 1 ? 'The change' : `All ${count(total)} changes`}</SectionLink>}>
       {total === 0 ? (
-        <Sentence>{data.facts.length > 0 ? 'Nothing on the page changed.' : 'One of these audits has no page data stored, so there is nothing to compare.'}</Sentence>
+        <Sentence>{data.facts.length > 0 ? 'Nothing on the page changed.' : 'One of these audits stored nothing about its pages, and no issue of this one came or went.'}</Sentence>
       ) : (
         <TableBox label={since}>
           <table className="tbl text-[13px] md:min-w-[480px]">

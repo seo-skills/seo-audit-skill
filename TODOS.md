@@ -179,10 +179,6 @@ in their text.
 
 ## Dashboard, desktop app and reports
 
-- **P2: Project settings in the dashboard and the desktop app.** Their runs read
-  `[storage]` only: no `[external_links]`, `[rule_options]`, `[[custom.*]]` or
-  overrides. Read a project's `seomator.toml` there too (`serve --config`), and
-  say on a rerun when the audit used settings the run does not apply.
 - **P2: Publish the desktop app.** `npm run electron:dist` builds it from source.
   Missing: an Apple Developer ID and notarization (a universal signed DMG, with
   both render paths tried in a packaged app from a clean account), a Windows
@@ -190,30 +186,16 @@ in their text.
   then an in-app update.
 - **P2: Group findings** (`extras.groups`) shown as expandable groups in the rule
   card, and one `details.table` contract drawn the same on every surface.
-- **P2: The dashboard has no "Ignored by config" row or override chip.** Every
-  report has the first.
-- **P2: Unknown category ids in `POST /api/runs` are dropped silently.**
-- **P3: Crawl states in the run view**: a preparation state before a crawl with a
-  `Crawl-delay` ("Keep going", "Restart without the delay"), rate-limit copy with
-  a countdown and Try again.
+- **P3: Act on a crawl that waits.** The run view says that it waits, for how
+  long and why. "Restart without the delay" and "Try again now" need the engine
+  to take them while a crawl runs.
 - **P3: Site and Custom checks sections**: states for not run, nothing found,
   truncated and unreadable; output caps of 50 rows with a pointer to JSON; stacked
-  tables below 640 px; a full Link Score list with a URL filter; sidebar anchors;
-  a keyboard-only walkthrough.
-- **P3: A one-time "new scoring model" note on the audit page.** The compare page
-  and the trend chart mark the change already.
-- **P3: The dashboard and the desktop app group history by hostname**, so two
-  ports of one host are one site.
-- **P3: The first audit of a site.** The audit page offers "Compare with
-  previous", which leads to "Nothing to compare yet". That state is drawn with the
-  shared error card: `role="alert"` and a paragraph for a title, where a quieter
-  role and a heading would read better with a screen reader.
+  tables below 640 px; a full Link Score list with a URL filter; a
+  keyboard-only walkthrough of the desktop app.
 - **P3: Close the fix loop.** Nothing marks a finding handled. A "since last
   audit" strip on the audit page is composition over the score trend and
   `compare`.
-- **P3: Page counts per status on a rule's summary.** It carries the worst status
-  and a total of affected pages, so a rule that fails one page and warns on 999
-  ranks as if all 1,000 failed.
 - **P3: Desktop parity check for axe-core.** The desktop app runs axe-core in its
   own window, on another Chromium version. Compare a fixed list of axe ids between
   the two renderers.
@@ -225,8 +207,6 @@ in their text.
   design.
 - **P3: Visual regression tests.** The contrast and token tests cover the drift
   that happened so far.
-- **P3: Print stylesheet for the HTML report.** There is a small one; consultants
-  print these.
 - **P3: Fewer output formats.** Six surfaces are the root cause of drift between
   them. Needs usage data nobody has.
 - **P4: A run queue**, so a second `POST /api/runs` waits instead of returning
@@ -237,8 +217,8 @@ in their text.
   acknowledgement.
 - **P4: An `@seomator/dashboard` package** for `dist/web`, if the size of the main
   package becomes a problem.
-- **P4: Keyboard shortcuts** (`/` focuses the URL field, `r` runs again) and a
-  "View:" link the CLI prints while a dashboard is running.
+- **P4: `r` runs an audit again** from its page, and a "View:" link the CLI prints
+  while a dashboard is running.
 - **P4: Scheduled audits**, with a schedule stored in `~/.seomator`. Needs a
   daemon or the operating system's scheduler.
 
@@ -248,8 +228,6 @@ in their text.
   `update` key in `--format json`, the status on MCP `audit_url` and
   `audit_status`. From the local cache only, absent in CI and in tests, never
   stored.
-- **P2: Update status in the dashboard.** `/api/update-status` (cache only) and a
-  quiet line in the header; `serve` refreshes the cache every 24 h.
 - **P2: Docs mirror.** `release-assets` uploads rendered `docs/` per release and a
   `docs/latest/` alias, so error hints keep working without the GitHub repository.
 - **P3: `release-assets --resign`** for the leaked-key runbook: upload only the

@@ -19,7 +19,8 @@ import { makeAuditResult, saveLinkedAudit, simpleSpec } from './audits-db/test-f
 import { AuditsDatabase } from './audits-db/index.js';
 import { htmlSeries } from './html-recorder.js';
 import { saveAuditToDatabase } from './save-audit.js';
-import { domainOf, findSite, likelyUrl } from './site.js';
+import { domainOf } from './domain.js';
+import { findSite, likelyUrl } from './site.js';
 
 const A = 'http://localhost:3000/';
 const B = 'http://localhost:4000/';

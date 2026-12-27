@@ -1,5 +1,5 @@
 import type Database from 'better-sqlite3';
-import { domainOf } from '../site.js';
+import { domainOf } from '../domain.js';
 
 /**
  * Initialize the audits database schema

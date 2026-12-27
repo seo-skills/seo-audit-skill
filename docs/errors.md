@@ -121,7 +121,6 @@ is in the agent guide.
 | `busy` | Another run is in progress; `runId` names it | Poll it, or `cancel_run` |
 | `run-not-found` | The server does not know this run; a restart forgets them | `list_audits` |
 | `crawl-too-slow` | The site's `Crawl-delay` makes the crawl longer than `maxDurationS`; `projectedS` has the time it needs | Fewer pages, more time, or `respectCrawlDelay: false` |
-| `render-unavailable` | Renders need a server started with `--allow-private` | Audit without `render` |
 
 ## The dashboard's HTTP API
 

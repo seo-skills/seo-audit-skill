@@ -20,7 +20,7 @@
  * apart from the page width reading.
  */
 
-import type { RenderProbe } from './probes.js';
+import type { RenderProbe } from './probe.js';
 import { DESCRIBE_ELEMENT } from './describe.js';
 
 /**

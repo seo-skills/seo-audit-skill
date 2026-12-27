@@ -1,4 +1,4 @@
-import type { RenderProbe } from './probes.js';
+import type { RenderProbe } from './probe.js';
 
 /** One rendered image: its natural pixels and the box it is shown in */
 export interface ImageSizingEntry {

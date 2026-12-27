@@ -1,4 +1,4 @@
-import type { RenderProbe } from './probes.js';
+import type { RenderProbe } from './probe.js';
 
 /** One axe rule that found problems on the page */
 export interface AxeViolation {

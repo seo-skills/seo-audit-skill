@@ -1,6 +1,29 @@
+import type { Cheerio, CheerioAPI } from 'cheerio';
+import type { Element } from 'domhandler';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
 import { counted } from '../count.js';
+
+const SCOPES = new Set(['col', 'row', 'colgroup', 'rowgroup']);
+
+/**
+ * Whether `scope` can tie the cells of a table with spans to their headers:
+ * every header has one, and the column headers do not start again below the
+ * data, where the first ones would still reach. W3C's table tutorial marks up
+ * irregular tables with `scope` alone, and asks for `id` and `headers` when
+ * column headers change part of the way down (WAI tutorials, "Irregular
+ * headers" and "Multi-level headers"; WCAG techniques H43 and H63).
+ */
+function scopeIsEnough($: CheerioAPI, $table: Cheerio<Element>): boolean {
+  let sawData = false;
+  for (const row of $table.find('tr').toArray()) {
+    const headers = $(row).children('th').toArray();
+    if (headers.some((th) => !SCOPES.has($(th).attr('scope')?.toLowerCase() ?? ''))) return false;
+    if (sawData && headers.some((th) => /^col/i.test($(th).attr('scope') ?? ''))) return false;
+    if ($(row).children('td').toArray().some((td) => $(td).text().trim() !== '')) sawData = true;
+  }
+  return true;
+}
 
 interface TableIssue {
   /** Table identifier */
@@ -21,7 +44,7 @@ interface TableIssue {
  * Requirements:
  * - Data tables should have <th> elements for headers
  * - <th> should have scope when a table has both row and column headers
- * - Complex tables should use id/headers attributes
+ * - Tables with spans should have a scope on every header, or id/headers attributes
  * - Layout tables should use role="presentation"
  */
 export const tableHeadersRule = defineRule({
@@ -81,9 +104,7 @@ export const tableHeadersRule = defineRule({
 
       $headers.each((_, th) => {
         const $th = $(th);
-        const scope = $th.attr('scope');
-
-        if (scope !== 'col' && scope !== 'row' && scope !== 'colgroup' && scope !== 'rowgroup') {
+        if (!SCOPES.has($th.attr('scope')?.toLowerCase() ?? '')) {
           headersWithoutScope++;
         }
       });
@@ -104,11 +125,10 @@ export const tableHeadersRule = defineRule({
       // Check for complex tables needing id/headers
       const hasComplexStructure = $table.find('[colspan], [rowspan]').length > 0;
 
-      if (hasComplexStructure && !$table.find('[headers]').length) {
-        // Complex table without headers attribute
+      if (hasComplexStructure && !$table.find('[headers]').length && !scopeIsEnough($, $table)) {
         issues.push({
           table: tableId,
-          issue: 'Complex table (colspan/rowspan) may need id/headers attributes',
+          issue: 'Complex table (colspan/rowspan) needs a scope on every header, or id/headers attributes',
           rows,
           cols,
         });

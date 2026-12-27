@@ -4,9 +4,30 @@ import { baseUrlOf } from '../../crawler/url-filter.js';
 import { linkName } from './visible-text.js';
 import { agree, counted } from '../count.js';
 
-/** Case and punctuation do not tell two links apart; letters of any script do */
+/** What a name of code starts with: `<title>`, `</title>`, `@media`, `::before`, `.class`, `--color`, `$el` */
+const CODE_START = /^(?:<\/?|[@#$&~]|::?|\.|--?)(?=[\p{L}\p{N}])/u;
+/** What one ends with: `C++`, `C#`, `map()` */
+const CODE_END = /(?<=[\p{L}\p{N}])(?:\+\+?|#|\(\))$/u;
+
+/**
+ * Case and punctuation do not tell two links apart ("Read more" and "Read
+ * more…"); letters of any script do, and so do the signs that are part of a
+ * name of code: `<title>` is another page than "title".
+ */
 function normalise(text: string): string {
-  return text.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim();
+  return text
+    .toLowerCase()
+    .split(/\s+/)
+    .map((word) => {
+      const written = word.replace(/^["'\u201c\u2018(]+|["'\u201d\u2019,;.!?\u2026]+$/gu, '');
+      const words = written.replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim();
+      if (!words) return '';
+      const start = written.match(CODE_START)?.[0] ?? '';
+      const end = start.startsWith('<') && written.endsWith('>') ? '>' : (written.match(CODE_END)?.[0] ?? '');
+      return `${start}${words}${end}`;
+    })
+    .filter(Boolean)
+    .join(' ');
 }
 
 /**

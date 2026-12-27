@@ -2,6 +2,7 @@ import type { CheerioAPI } from 'cheerio';
 import type { AnyNode, Element } from 'domhandler';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
 import { foldAccents } from '../eeat/fold-accents.js';
 
 /** How a skip link is worded, in the languages the generic link texts are listed in; accents and `ı` folded */
@@ -64,6 +65,19 @@ function layout($: CheerioAPI): { spans: Map<AnyNode, Span>; total: number } {
     }
   }
   return { spans, total: at };
+}
+
+/** `#main` of a link to this page, written as `#main` or with the page's address before it; '' for any other link */
+function fragmentHere(href: string, context: AuditContext): string {
+  try {
+    const url = new URL(href, baseUrlOf(context));
+    const page = new URL(finalUrlOf(context));
+    if (url.origin + url.pathname + url.search === page.origin + page.pathname + page.search) return url.hash;
+  } catch {
+    // Not a URL: read as written
+  }
+  // With a <base> the fragment belongs to another address, and scripts of the page often follow it all the same
+  return href.startsWith('#') ? href : '';
 }
 
 /** The element `#id` leads to */
@@ -151,18 +165,28 @@ export const skipLinkRule = defineRule({
       .slice(0, FIRST_FOCUSABLE_NAMED) as Element[];
 
     let skipLinkInfo: { text: string; href: string; isVisible: boolean } | null = null;
+    /** The first link that says it skips and does not reach the content */
+    let missesContent: { text: string; href: string } | undefined;
     let page: ReturnType<typeof layout> | undefined;
     for (const [index, el] of focusable.entries()) {
       const $el = $(el);
       const href = $el.attr('href')?.trim() ?? '';
-      if (el.name !== 'a' || !href.startsWith('#')) continue;
-      const target = targetOf($, href);
-      if (!target) continue;
+      if (el.name !== 'a') continue;
+      const fragment = fragmentHere(href, context);
+      if (!fragment) continue;
+      const target = targetOf($, fragment);
+      if (!target) {
+        if (saysSkip(el)) missesContent ??= { text: nameOf(el), href };
+        continue;
+      }
       const named = saysSkip(el) || COMMON_TARGETS.has(($(target).attr('id') ?? '').toLowerCase());
       // An entry of the menu that leads to a section of the page is not one
       if (!named && (index >= FIRST_FOCUSABLE || $el.closest(NAVIGATION).length > 0)) continue;
       page ??= layout($);
-      if (!leadsToContent($, el, target, named, page)) continue;
+      if (!leadsToContent($, el, target, named, page)) {
+        if (saysSkip(el)) missesContent ??= { text: nameOf(el), href };
+        continue;
+      }
 
       // Skip links are often visually hidden but focusable
       const style = $el.attr('style') || '';
@@ -208,9 +232,12 @@ export const skipLinkRule = defineRule({
 
     return warn(
       'a11y-skip-link',
-      'No skip link found for keyboard navigation',
+      missesContent
+        ? `The skip link "${missesContent.text}" (${missesContent.href}) does not lead to the main content`
+        : 'No skip link found for keyboard navigation',
       {
         hasMainLandmark,
+        ...(missesContent && { skipLink: missesContent }),
         recommendation: hasMainLandmark
           ? 'Add a skip link pointing to your <main> element'
           : 'Add <main> landmark and a skip link at the top of the page',

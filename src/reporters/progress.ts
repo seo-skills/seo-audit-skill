@@ -2,9 +2,13 @@ import ora, { type Ora } from 'ora';
 import cliProgress from 'cli-progress';
 import chalk from 'chalk';
 import type { CategoryResult, RuleResult, RuleStatus } from '../types.js';
+import type { RunStep } from '../audit/auditor-options.js';
 import type { CrawlProgress, StatusCheckProgress } from '../crawler/crawler.js';
 import { getCategoryById } from '../categories/index.js';
 import { getRuleCount } from '../rules/registry.js';
+
+/** Whether a bar or a spinner draws on stderr: in a pipe or a log neither shows anything */
+const isTerminal = (): boolean => process.stderr.isTTY === true && process.stderr.columns !== 0;
 
 /**
  * Progress reporter using ora spinners and cli-progress bars
@@ -82,14 +86,55 @@ export class ProgressReporter {
       return;
     }
 
-    this.spinner = ora({
-      text: chalk.yellow(`Auditing ${categoryName}...`),
+    this.spinner?.stop();
+    this.spinner = this.makeSpinner(`Auditing ${categoryName}...`);
+  }
+
+  private makeSpinner(text: string): Ora {
+    return ora({
+      text: chalk.yellow(text),
       spinner: 'dots',
       // ora counts the lines to erase as text width / terminal width. A terminal
       // that reports 0 columns (some embedded and IDE terminals) made that
       // Infinity, and every frame erased lines forever. Print plain lines there.
       ...(process.stderr.columns === 0 && { isEnabled: false }),
     }).start();
+  }
+
+  /**
+   * A part of the run starts (see `RunStep`). In a terminal the live bar or a
+   * spinner names it; elsewhere it is one line on stderr, so that a run in a
+   * log or one that writes its report to a file does not look stuck. The
+   * caller leaves it out where stderr is to stay quiet.
+   */
+  onStep({ step, pages }: RunStep): void {
+    const ofPages = this.isCrawlMode ? ` of ${pages} page${pages === 1 ? '' : 's'}` : '';
+    const message = {
+      fetch: 'fetching the page',
+      render: 'loading the page in a browser',
+      'site-files': 'reading robots.txt and the sitemap',
+      crawl: `crawling up to ${pages} page${pages === 1 ? '' : 's'}`,
+      checks: `checking the links and images${ofPages}`,
+      rules: `running the rules${ofPages && ofPages.replace(' of', ' on')}`,
+    }[step];
+    const bar = this.progressBar ?? this.crawlBar;
+    if (bar) bar.update({ url: message });
+    // The console says both itself: the crawl's heading, a line for each category
+    const isSaid = !this.isJsonMode && (step === 'crawl' || (step === 'rules' && !this.isCrawlMode));
+    if (isSaid || (bar && isTerminal())) return;
+    // `-v` writes lines of its own while it goes
+    if (!isTerminal() || (this.isJsonMode && this.isVerbose)) {
+      process.stderr.write(`${chalk.dim(`  ${message}`)}\n`);
+      return;
+    }
+    if (this.spinner) this.spinner.text = chalk.yellow(message);
+    else this.spinner = this.makeSpinner(message);
+  }
+
+  /** A line of its own on stderr, above a live spinner */
+  note(line: string): void {
+    this.spinner?.clear();
+    console.error(line);
   }
 
   /**
@@ -245,7 +290,7 @@ export class ProgressReporter {
     const bar = this.progressBar ?? this.crawlBar;
     if (bar) {
       bar.update({ url: message });
-      return;
+      if (isTerminal()) return;
     }
     if (this.spinner) {
       this.spinner.text = chalk.yellow(message);
@@ -268,7 +313,7 @@ export class ProgressReporter {
     const bar = this.progressBar ?? this.crawlBar;
     if (bar) {
       bar.update({ url: message });
-      return;
+      if (isTerminal()) return;
     }
     if (this.spinner) {
       this.spinner.text = chalk.yellow(message);
@@ -299,6 +344,7 @@ export class ProgressReporter {
    */
   onCrawlProgress(progress: CrawlProgress): void {
     if (!this.shouldShowProgress()) {
+      if (this.spinner && !progress.done) this.spinner.text = chalk.yellow(`crawling: ${progress.crawled} of ${progress.total} pages`);
       return;
     }
 
@@ -337,6 +383,7 @@ export class ProgressReporter {
    */
   onPageComplete(url: string, pageNumber: number, totalPages: number): void {
     if (!this.shouldShowProgress()) {
+      if (this.spinner) this.spinner.text = chalk.yellow(`running the rules: ${pageNumber} of ${totalPages} pages`);
       return;
     }
 

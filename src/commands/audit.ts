@@ -583,15 +583,22 @@ export async function runAudit(url: string, options: AuditOptions): Promise<void
       }
     }
 
+    // A document on stdout keeps stderr to what matters; one that goes to a
+    // file leaves the terminal, or the log, to say what the run is doing
+    const saysSteps = outputFormat === 'console' || isVerbose || outputPath !== undefined;
+
     // Create auditor with options and callbacks
     const auditor = new Auditor({
       ...engineOptions,
+      onStep: (step) => {
+        if (saysSteps) progress.onStep(step);
+      },
       onExternalLinks: (count) => {
-        if (outputFormat === 'console' || isVerbose) progress.onExternalLinks(count);
+        if (saysSteps) progress.onExternalLinks(count);
       },
       // The checks after the pages can run for minutes under a Crawl-delay
       onStatusChecks: (checks) => {
-        if (outputFormat === 'console' || isVerbose) progress.onStatusChecks(checks);
+        if (saysSteps) progress.onStatusChecks(checks);
       },
       // Said before the first page, on stderr, and the run carries on: a
       // projection is information, not a question an unattended run can answer.
@@ -602,7 +609,7 @@ export async function runAudit(url: string, options: AuditOptions): Promise<void
           ? ` It counts up to ${checks} after the pages` +
             (notice.sitemapChecks ? '; --no-check-sitemap-urls skips the sitemap ones.' : '.')
           : '';
-        console.error(
+        progress.note(
           chalk.yellow(
             `${notice.host} asks for ${notice.delayMs / 1000} s between requests${capped}. ` +
               `This crawl may take up to ${formatDuration(notice.projectedMs)}. Pass --ignore-crawl-delay to skip the delay.${sitemap}` +
@@ -613,7 +620,7 @@ export async function runAudit(url: string, options: AuditOptions): Promise<void
       onWaiting: (waiting) => {
         // A sub-second pause is not worth a line; a long one should not look like a hang
         if ((outputFormat === 'console' || isVerbose) && waiting.waitMs >= 1000) {
-          console.error(chalk.dim(`  waiting on ${waiting.host} (rate limited, ${Math.ceil(waiting.waitMs / 1000)} s)`));
+          progress.note(chalk.dim(`  waiting on ${waiting.host} (rate limited, ${Math.ceil(waiting.waitMs / 1000)} s)`));
         }
       },
       onCategoryStart: (categoryId, categoryName) => {

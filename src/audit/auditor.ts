@@ -26,7 +26,7 @@ import { pageRecord, type PageRecord } from '../site/page-record.js';
 import { summarizeResources } from '../site/resources.js';
 import type { PageHtml } from './audit-recorder.js';
 import { newAuditRun, type AuditRun } from './audit-run.js';
-import { resolveAuditorOptions, type AuditorOptions, type ResolvedAuditorOptions } from './auditor-options.js';
+import { resolveAuditorOptions, type AuditorOptions, type ResolvedAuditorOptions, type RunStep } from './auditor-options.js';
 import { robotsCoverage } from './coverage-counts.js';
 import { crawlCoverage, crawlExtras } from './crawl-result.js';
 import type { PhaseReading } from './crawl-phases.js';
@@ -49,6 +49,7 @@ export type {
   OnCrawlProgressCallback,
   AuditorOptions,
   ExternalLinksOptions,
+  RunStep,
 } from './auditor-options.js';
 export type { PhaseReading, CrawlPhases } from './crawl-phases.js';
 export { markSitemapDiscoverySources } from './coverage-counts.js';
@@ -157,10 +158,13 @@ export class Auditor {
 
   private async auditSinglePage(url: string, run: LiveRun): Promise<AuditResult> {
     throwIfAborted(this.options.signal);
+    const step = (name: RunStep['step']) => this.options.onStep?.({ step: name, pages: 1 });
+    step('fetch');
     await this.ensureRulesLoaded();
 
     const fetchResult = await fetchSinglePage(url, this.options);
     // Core Web Vitals and the rendered DOM, if enabled
+    if (this.options.measureCwv) step('render');
     const rendered: SinglePageRender = this.options.measureCwv ? await renderSinglePage(url, this.options) : {};
 
     // Create audit context
@@ -172,13 +176,16 @@ export class Auditor {
     context.now = run.startedAt;
 
     // Enrich with robots.txt, sitemap, and rendered DOM
+    step('site-files');
     await Promise.all([this.enrichContext(context, run), applyCertificate(context, this.rules, run.urls)]);
     const { render, ...browserSaw } = rendered;
     if (render) applyRender(context, render);
     Object.assign(context, browserSaw);
 
     // Run all categories
+    step('checks');
     await askForPage(run, context, this.rules, this.options);
+    step('rules');
     const everyResult = await this.runAllCategories(context);
     const metrics = collectMetrics(everyResult.flatMap((category) => category.results));
     const categoryResults = everyResult.map((category) => withTallies(category, this.options.includePassed));
@@ -255,6 +262,7 @@ export class Auditor {
 
   private async auditCrawl(run: LiveRun, url: string, maxPages: number, concurrency: number, trace: PhaseReading): Promise<AuditResult> {
     throwIfAborted(this.options.signal);
+    this.options.onStep?.({ step: 'crawl', pages: maxPages });
     await this.ensureRulesLoaded();
 
     const { urls } = run;

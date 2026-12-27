@@ -371,7 +371,7 @@ Read by `audit`. `analyze` reads `save` and `include_passed`, `seomator mcp` rea
 | Key | Type | Default | Valid values | Effect |
 |---|---|---|---|---|
 | `format` | string | `"console"` | `console`, `text`, `json`, `html`, `markdown`, `llm`, `ndjson` | Report format when you pass neither `--format` nor `--json`. `text` means `console`. |
-| `path` | string | `""` | Any string | File the report is written to, for every format except `console`. Missing directories are created, and a `... saved to: <path>` line goes to stderr. Empty means stdout. Ignored when you pass `--format` or `--json`: the report then goes to stdout unless you also pass `-o`. |
+| `path` | string | `""` | Any string | File the report is written to, for every format except `console`. Missing directories are created, and a `... saved to: <path>` line goes to stderr, after one line for each part of the run (a spinner in a terminal). Empty means stdout. Ignored when you pass `--format` or `--json`: the report then goes to stdout unless you also pass `-o`. |
 | `save` | boolean | `true` | `true`, `false` | Store each result in `$SEOMATOR_HOME/audits.db`, which `compare`, `report` and the dashboard read. `--no-save` always skips storing. The deprecated `--save` flag stores even when this is `false`. |
 | `include_passed` | boolean | `false` | `true`, `false` | List every passing check page by page in the JSON report, as reports did before 9.0. The report grows by about 170 KB a page. Without it, passes are counted per rule. |
 | `json_compact` | boolean | `false` | `true`, `false` | Write the JSON report without indentation, about a third smaller. For a report too large to parse as one document, use `format = "ndjson"`. |

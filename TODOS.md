@@ -45,10 +45,6 @@ in their text.
 - **P2: A crawl checks every internal link of every page.** One 40-page crawl of
   a link-heavy test site sent about 450 extra requests. The external links' cap
   (2,000 within 300 s, most-linked first) is a model.
-- **P2: Nothing is printed while the checks run when the report goes to a file.**
-  Twenty-five pages of a live site took about seven minutes, nearly all of it in
-  link checks and rule requests, with no line on stderr. `-v` prints the phases;
-  a progress line per phase without it would do.
 - **P2: `--max-duration` bounds page requests, not the run.** A 25-page crawl
   with `--max-duration 3` fetched 12 pages in 3 s, then checked links for about
   205 s. The CLI help says "stop requesting pages"; the run form calls the

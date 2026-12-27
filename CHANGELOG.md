@@ -1409,6 +1409,11 @@ and so did the page snapshot and the duplicate checks.
   process out of memory: a page now gets at most 500,000 formatting elements
   opened again. Every other page gives the same result, and `perf-dom-size` still
   reports the depth and the element count as the page was written.
+- **A run says what it is doing from the start.** A single-page audit showed nothing
+  for its first seconds, and a run with `-o <file>` nothing at all while it checked
+  links. A terminal now shows a spinner (fetching the page, checking the links and
+  images, ...), and a log one line on stderr for each part. A report on stdout keeps
+  stderr as quiet as before.
 - **A crawl that was slowed down speeds up again.** The delay a host's rate limits
   added stayed for the rest of the run. It is now halved each time the host
   answers 10 pages in a row, until only the configured delays and `Crawl-delay`

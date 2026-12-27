@@ -50,6 +50,7 @@ wait) and an `http-error` with a 5xx status are worth trying again unchanged.
 | `write-failed` | The report could not be written to `--output` | Choose a path that can be written |
 | `playwright-missing` | The browser could not start | `npx playwright install chromium`, or leave out `--cwv` |
 | `storage` | The databases in `$SEOMATOR_HOME` could not be opened or read | `seomator self doctor` |
+| `database-module` | The SQLite module is missing, or was built for another version of Node. From any command that reads what is stored | Run the command it prints |
 | `aborted` | The run was cancelled | Nothing |
 | `unknown` | Anything else. Over MCP the hint has an id to find in `$SEOMATOR_HOME/mcp.log` | Read the message |
 

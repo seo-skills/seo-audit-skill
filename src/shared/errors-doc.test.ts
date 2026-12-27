@@ -10,6 +10,8 @@ import { join } from 'node:path';
 const ROOT = new URL('../../', import.meta.url).pathname;
 /** `code` there names a remark on a comparison, not a failure */
 const NOT_ERRORS = ['src/dashboard/contract.ts', 'src/dashboard/comparison.ts'];
+/** Never shown under these names: `classifyError` puts a code of the page on the first, and the second is for the recorded test sites */
+const INTERNAL = ['body-too-large', 'replay-miss'];
 const UNIONS = ['AuditErrorCode', 'ApiErrorCode', 'UpdateErrorCode'];
 const KEBAB = /'([a-z][a-z0-9-]*)'/g;
 
@@ -24,9 +26,10 @@ function codesInSource(): Map<string, string> {
       ...[...text.matchAll(/\bcode: ([^,}\n]*)/g)].map((m) => m[1]!),
       ...[...text.matchAll(/\b(?:refuse|failed)\((\s*'[^']*'),/g)].map((m) => m[1]!),
       ...[...text.matchAll(/new (?:AuditError|ApiError|UpdateError)\((?:\d+,)?(\s*'[^']*')/g)].map((m) => m[1]!),
+      ...[...text.matchAll(/readonly code = ('[^']*')/g)].map((m) => m[1]!),
       ...UNIONS.map((name) => new RegExp(`type ${name} =([^;]*);`).exec(text)?.[1] ?? ''),
     ];
-    for (const [, code] of expressions.join('\n').matchAll(KEBAB)) if (!found.has(code!)) found.set(code!, file);
+    for (const [, code] of expressions.join('\n').matchAll(KEBAB)) if (!found.has(code!) && !INTERNAL.includes(code!)) found.set(code!, file);
   }
   return found;
 }

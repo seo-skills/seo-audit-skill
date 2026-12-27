@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail } from '../define-rule.js';
+import { pathText } from '../url-text.js';
 
 /**
  * Rule: Check for spaces in URL
@@ -28,11 +29,10 @@ export const spacesRule = defineRule({
       const hasEncodedSpaces = fullPath.includes('%20');
 
       // Check for literal spaces (unusual but possible in malformed URLs)
-      const decodedPath = decodeURIComponent(pathname);
-      const hasLiteralSpaces = decodedPath.includes(' ');
+      const hasLiteralSpaces = /%20| /.test(pathname);
 
       if (hasEncodedSpaces || hasLiteralSpaces) {
-        const suggestedPath = decodedPath.replace(/\s+/g, '-');
+        const suggestedPath = pathText(urlObj).replace(/(?:%20|\s)+/g, '-');
 
         return fail(
           'url-spaces',

@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { addressText, lowerCaseAddress } from '../url-text.js';
 import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
 
 /**
@@ -46,8 +47,13 @@ export const caseNormalizationRule = defineRule({
       return pass('redirect-case-normalization', 'Could not parse URLs for comparison');
     }
 
+    // `%c3` and `%C3` are one escape, and `%C3%9C` (Ü) is the upper case of
+    // `%C3%BC` (ü): the letters are compared, not their encoding
+    const urlText = addressText(normalizedUrl);
+    const canonicalText = addressText(normalizedCanonical);
+
     // Exact match - no issue
-    if (normalizedUrl === normalizedCanonical) {
+    if (urlText === canonicalText) {
       return pass('redirect-case-normalization', 'Current URL matches canonical URL', {
         url: normalizedUrl,
         canonical: normalizedCanonical,
@@ -55,7 +61,7 @@ export const caseNormalizationRule = defineRule({
     }
 
     // Case-insensitive match but case-sensitive difference
-    if (normalizedUrl.toLowerCase() === normalizedCanonical.toLowerCase()) {
+    if (lowerCaseAddress(urlText) === lowerCaseAddress(canonicalText)) {
       return warn(
         'redirect-case-normalization',
         'Canonical URL differs from current URL only by letter casing; add a case-normalization redirect',

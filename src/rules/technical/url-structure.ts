@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
+import { pathText, uppercaseLetters } from '../url-text.js';
 
 /**
  * Maximum recommended URL path length
@@ -10,6 +11,23 @@ const MAX_URL_PATH_LENGTH = 100;
  * Maximum recommended total URL length
  */
 const MAX_URL_TOTAL_LENGTH = 2048;
+
+/**
+ * The characters of a decoded path that a clean URL does without. Characters
+ * outside ASCII are left to `url-non-ascii`, which counts and names them.
+ */
+function specialCharacters(path: string): string[] {
+  const found = path.match(/%[c-f][0-9a-f](?:%[89ab][0-9a-f])+|%[0-9a-f]{2}|[^a-zA-Z0-9\-_./\u0080-\u{10FFFF}]/giu) ?? [];
+  return [...new Set(found.map(nameOf))];
+}
+
+/** What a reader calls a character that stayed percent-encoded */
+function nameOf(character: string): string {
+  if (character === '%20') return 'space';
+  const code = /^%([2-7][0-9a-f])$/i.exec(character)?.[1];
+  // An encoded slash is part of a name; "/" alone would read as a separator
+  return code && code.toLowerCase() !== '2f' && code.toLowerCase() !== '7f' ? String.fromCharCode(Number.parseInt(code, 16)) : character;
+}
 
 /**
  * Analyzes URL structure for SEO best practices
@@ -26,8 +44,9 @@ function analyzeUrlStructure(url: string): {
 
   try {
     const urlObj = new URL(url);
-    const path = urlObj.pathname;
-    const pathLength = path.length;
+    const path = pathText(urlObj);
+    const pathLength = [...path].length;
+    // What a server or a browser limits is the encoded URL it is sent
     const totalLength = url.length;
 
     // Check for underscores in path
@@ -37,7 +56,7 @@ function analyzeUrlStructure(url: string): {
     }
 
     // Check for uppercase letters in path
-    const hasUppercase = path !== path.toLowerCase();
+    const hasUppercase = uppercaseLetters(path).length > 0;
     if (hasUppercase) {
       issues.push('URL contains uppercase letters (should be lowercase)');
     }
@@ -62,10 +81,9 @@ function analyzeUrlStructure(url: string): {
     }
 
     // Check for special characters (excluding common allowed ones)
-    const specialChars = path.match(/[^a-zA-Z0-9\-_./]/g);
-    if (specialChars && specialChars.length > 0) {
-      const uniqueChars = [...new Set(specialChars)].join(', ');
-      issues.push(`URL contains special characters: ${uniqueChars}`);
+    const specialChars = specialCharacters(path);
+    if (specialChars.length > 0) {
+      issues.push(`URL contains special characters: ${specialChars.join(', ')}`);
     }
 
     // Check for file extensions that might indicate non-friendly URLs

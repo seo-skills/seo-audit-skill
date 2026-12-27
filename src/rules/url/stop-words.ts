@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { lowerCaseAddress, pathText } from '../url-text.js';
 
 /**
  * Common English stop words that don't add SEO value to URLs
@@ -140,7 +141,7 @@ function analyzeStopWords(url: string): {
 } {
   try {
     const urlObj = new URL(url);
-    const path = urlObj.pathname;
+    const path = pathText(urlObj);
 
     // Extract words from path segments
     const segments = path.split('/').filter((s) => s.length > 0);
@@ -153,8 +154,8 @@ function analyzeStopWords(url: string): {
       // Split by hyphens, underscores, or camelCase
       const segmentWords = cleanSegment
         .split(/[-_]/)
-        .flatMap((w) => w.split(/(?=[A-Z])/))
-        .map((w) => w.toLowerCase())
+        .flatMap((w) => w.split(/(?=\p{Lu})/u))
+        .map(lowerCaseAddress)
         .filter((w) => w.length > 0);
       words.push(...segmentWords);
     }

@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
+import { fullAddressText } from '../url-text.js';
 
 /**
  * Threshold for acceptable URL length
@@ -17,6 +18,9 @@ const URL_LENGTH_WARN = 200;
  * Long URLs are harder to share, may be truncated in search results, and
  * can dilute keyword relevance. Keeping URLs concise improves usability
  * and SEO signal clarity.
+ *
+ * Counted as the address reads: `ü` is one character, though a request sends
+ * it as six (`%C3%BC`). A Cyrillic address of 60 letters is not a long one.
  */
 export const lengthRule = defineRule({
   id: 'url-length',
@@ -27,11 +31,12 @@ export const lengthRule = defineRule({
   weight: 5,
   run: async (context: AuditContext) => {
     const { url } = context;
-    const length = url.length;
+    const length = [...fullAddressText(url)].length;
 
     const details = {
       url,
       length,
+      ...(length !== url.length && { encodedLength: url.length }),
       maxRecommended: URL_LENGTH_GOOD,
       maxAcceptable: URL_LENGTH_WARN,
     };

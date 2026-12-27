@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail } from '../define-rule.js';
+import { pathText } from '../url-text.js';
 import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
 
 /**
@@ -82,7 +83,7 @@ export const canonicalToHomepageRule = defineRule({
     if (canonicalPath === '/' || canonicalPath === '') {
       return fail(
         'core-canonical-to-homepage',
-        `Non-homepage page canonicalizes to homepage: canonical is "${canonicalHref}" but page path is "${pageUrl.pathname}"`,
+        `Non-homepage page canonicalizes to homepage: canonical is "${canonicalHref}" but page path is "${pathText(pageUrl)}"`,
         {
           canonicalUrl: canonicalUrl.href,
           canonicalPath,

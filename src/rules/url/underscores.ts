@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { pathText } from '../url-text.js';
 
 /**
  * Rule: Check if URL path uses underscores instead of hyphens
@@ -29,7 +30,8 @@ export const underscoresRule = defineRule({
         });
       }
 
-      const underscoreMatches = pathname.match(/_/g);
+      const address = pathText(urlObj);
+      const underscoreMatches = address.match(/_/g);
 
       if (!underscoreMatches || underscoreMatches.length === 0) {
         return pass('url-underscores', 'URL path uses no underscores', {
@@ -38,7 +40,7 @@ export const underscoresRule = defineRule({
         });
       }
 
-      const suggestedPath = pathname.replace(/_/g, '-');
+      const suggestedPath = address.replace(/_/g, '-');
 
       return warn(
         'url-underscores',

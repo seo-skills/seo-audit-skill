@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail } from '../define-rule.js';
+import { lowerCaseAddress, pathText } from '../url-text.js';
 
 /**
  * Rule: Check for repeated segments in URL path
@@ -22,10 +23,10 @@ export const repetitivePathRule = defineRule({
       const urlObj = new URL(url);
       const pathname = urlObj.pathname;
 
-      const segments = pathname
+      const segments = pathText(urlObj)
         .split('/')
         .filter((s) => s.length > 0)
-        .map((s) => s.toLowerCase());
+        .map(lowerCaseAddress);
 
       const duplicates: string[] = [];
 

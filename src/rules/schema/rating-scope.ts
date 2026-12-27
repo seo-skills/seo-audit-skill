@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { addressText } from '../url-text.js';
 import { bodyTextWithout } from '../content/utils/text-extractor.js';
 import { findItemsByType } from './utils.js';
 
@@ -35,7 +36,7 @@ export const ratingScopeRule = defineRule({
 
     const issues: string[] = [];
     if (OFF_TOPIC.test(path)) {
-      issues.push(`AggregateRating on ${path}`);
+      issues.push(`AggregateRating on ${addressText(path)}`);
     }
 
     const pageText = bodyTextWithout(context.$, 'script, style, noscript');

@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail } from '../define-rule.js';
+import { pathText } from '../url-text.js';
 
 /**
  * Rule: Check for double slashes in URL path
@@ -29,7 +30,7 @@ export const doubleSlashRule = defineRule({
           {
             url,
             path: pathname,
-            fix: `Remove double slashes: ${pathname.replace(/\/{2,}/g, '/')}`,
+            fix: `Remove double slashes: ${pathText(urlObj).replace(/\/{2,}/g, '/')}`,
           }
         );
       }

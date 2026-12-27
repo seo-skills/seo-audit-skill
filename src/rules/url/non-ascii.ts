@@ -37,7 +37,7 @@ export const nonAsciiRule = defineRule({
 
       // Match characters outside basic ASCII printable range (0x20-0x7E),
       // excluding common URL characters already handled by the URL parser
-      const nonAsciiChars = decodedPath.match(/[^\x20-\x7E]/g);
+      const nonAsciiChars = decodedPath.match(/[^\x20-\x7E]/gu);
 
       if (!nonAsciiChars || nonAsciiChars.length === 0) {
         return pass('url-non-ascii', 'URL path contains only ASCII characters', {

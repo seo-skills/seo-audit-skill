@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
+import { addressText, lowerCaseAddress } from '../url-text.js';
 import { redirectChain } from '../../net/url-service.js';
 import { rethrowIfAborted } from '../../errors.js';
 import { internalLinkTargets } from './link-targets.js';
@@ -54,10 +55,12 @@ export function formOnlyChanges(linked: string, final: string, pageKey?: (url: s
     queryChanged = true;
   }
   if (from.pathname !== to.pathname) {
+    // Decoded, so that /Ürün and /ürün differ in letter case only
+    const sameLetters = (a: string, b: string) => lowerCaseAddress(addressText(a)) === lowerCaseAddress(addressText(b));
     const bare = (path: string) => (path.length > 1 && path.endsWith('/') ? path.slice(0, -1) : path);
     if (bare(from.pathname) === bare(to.pathname)) changes.push('trailing slash');
-    else if (from.pathname.toLowerCase() === to.pathname.toLowerCase()) changes.push('letter case');
-    else if (bare(from.pathname).toLowerCase() === bare(to.pathname).toLowerCase()) changes.push('letter case', 'trailing slash');
+    else if (sameLetters(from.pathname, to.pathname)) changes.push('letter case');
+    else if (sameLetters(bare(from.pathname), bare(to.pathname))) changes.push('letter case', 'trailing slash');
     else return null;
   }
   if (queryChanged) changes.push('query parameters');

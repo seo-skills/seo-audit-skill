@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { pathText } from '../url-text.js';
 
 /**
  * Common query parameter names used by internal search implementations.
@@ -74,7 +75,7 @@ export const internalSearchRule = defineRule({
       if (matchedPath && matchedParam) {
         return warn(
           'url-internal-search',
-          `URL appears to be an internal search page (path: ${pathname}, param: ${matchedParam})`,
+          `URL appears to be an internal search page (path: ${pathText(urlObj)}, param: ${matchedParam})`,
           {
             url,
             path: pathname,
@@ -104,7 +105,7 @@ export const internalSearchRule = defineRule({
       if (matchedPath && params.toString().length > 0) {
         return warn(
           'url-internal-search',
-          `URL path suggests a search results page: ${pathname}`,
+          `URL path suggests a search results page: ${pathText(urlObj)}`,
           {
             url,
             path: pathname,

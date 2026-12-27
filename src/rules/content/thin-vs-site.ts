@@ -1,5 +1,6 @@
 import type { AuditContext, SiteContext } from '../../types.js';
 import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
+import { lowerCaseAddress, pathText } from '../url-text.js';
 import { noPageHere } from '../../site/groups.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { landingKey, redirectsTo } from '../../site/redirect-aliases.js';
@@ -22,7 +23,7 @@ const FORM_OR_LEGAL =
 /** The folders of a URL, without a leading language code */
 function foldersOf(url: string): string[] {
   try {
-    const folders = new URL(url).pathname.toLowerCase().split('/').filter(Boolean);
+    const folders = lowerCaseAddress(pathText(new URL(url))).split('/').filter(Boolean);
     return /^[a-z]{2}(?:[-_][a-z]{2,4})?$/.test(folders[0] ?? '') ? folders.slice(1) : folders;
   } catch {
     return [];

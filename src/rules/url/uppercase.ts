@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { lowerCaseAddress, pathText, uppercaseLetters } from '../url-text.js';
 
 /**
  * Rule: Check if URL path contains uppercase letters
@@ -7,6 +8,9 @@ import { defineRule, pass, warn } from '../define-rule.js';
  * Search engines may treat URLs with different casing as separate pages,
  * potentially causing duplicate content issues. Lowercase URLs are the
  * established convention and avoid ambiguity.
+ *
+ * The letters are those of the address as written, in any script: `/Ürün` has
+ * one. The hex digits of its percent-encoding (`%C3%BC`) are not letters of it.
  */
 export const uppercaseRule = defineRule({
   id: 'url-uppercase',
@@ -22,9 +26,10 @@ export const uppercaseRule = defineRule({
       const urlObj = new URL(url);
       const pathname = urlObj.pathname;
 
-      const uppercaseChars = pathname.match(/[A-Z]/g);
+      const address = pathText(urlObj);
+      const uppercaseChars = uppercaseLetters(address);
 
-      if (!uppercaseChars || uppercaseChars.length === 0) {
+      if (uppercaseChars.length === 0) {
         return pass('url-uppercase', 'URL path is all lowercase', {
           url,
           path: pathname,
@@ -39,9 +44,10 @@ export const uppercaseRule = defineRule({
         {
           url,
           path: pathname,
+          ...(address !== pathname && { decodedPath: address }),
           uppercaseCharacters: uniqueUppercase,
           uppercaseCount: uppercaseChars.length,
-          fix: `Change URL to lowercase: ${pathname.toLowerCase()}`,
+          fix: `Change URL to lowercase: ${lowerCaseAddress(address)}`,
         }
       );
     } catch {

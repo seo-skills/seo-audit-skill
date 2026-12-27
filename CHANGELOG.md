@@ -1407,6 +1407,18 @@ and so did the page snapshot and the duplicate checks.
   is like its neighbours, is whole on hover and on focus, and is copied whole
   and unchanged. Searches of pages, links, changed pages and duplicate groups find it
   by either spelling.
+- **Rules about the address read the address, not its percent-encoding.** `/türkçe` is
+  requested as `/t%C3%BCrk%C3%A7e`, and `url-uppercase` and `technical-url-structure`
+  found the uppercase letters C, B and A and the special character % in it, so every
+  Turkish, German or Russian address failed. They now decode it first, find uppercase
+  letters of any script (`/Ürün` has one), and leave letters outside ASCII to
+  `url-non-ascii`. The same mistake is gone from `url-length` and the metric
+  `url_length` (`ü` counted as six characters; the details keep `encodedLength`),
+  `url-stop-words` ("a" in `%C3%AA`), `url-slug-keywords` (a Russian slug had no
+  words; `/ürün-12345` was not seen as an id), `url-repetitive-path`,
+  `redirect-case-normalization` (`%c3` beside `%C3` is not a difference, Ü beside ü
+  is) and `links-avoidable-redirect`. `url-spaces` finds a space beside bytes that are
+  not UTF-8. Messages quote the decoded address.
 - **An audit stopped before its first page has no score.** The dashboard called it
   "0, Poor" with nothing left to fix. It says that no pages were audited, and has
   a dash in the history, the trend and a comparison. `compare --allow-partial` gives

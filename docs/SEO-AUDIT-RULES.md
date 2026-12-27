@@ -753,6 +753,7 @@ Validates robots.txt, sitemap, status codes, URL structure, and analytics tag se
 - **Fix:** Create sitemap.xml with all canonical URLs. Validate format and lastmod dates.
 
 #### technical-url-structure
+- **What it checks:** The path as it reads, with its letters decoded: `/t%C3%BCrk%C3%A7e` is `/türkçe`, 7 characters, all lowercase, and passes. Underscores or an uppercase letter of any script fail. A path over 100 characters, two hyphens in a row, special characters (a space, `%`, `+`, an encoded slash) and a server-side file extension warn. Characters outside ASCII are reported once, by `url-non-ascii`. The limit of 2,048 characters is for the encoded URL, as it is sent.
 - **Good:** Lowercase, hyphens, descriptive. **Bad:** Uppercase, underscores, special characters.
 
 #### technical-trailing-slash
@@ -1517,16 +1518,18 @@ Experience, Expertise, Authority, and Trust signals for content quality.
 
 Analyzes URL formatting, keywords, parameters, and common issues.
 
+These rules read the address as written, not its percent-encoding: `/t%C3%BCrk%C3%A7e` is judged and quoted as `/türkçe`. An escape that stands for a reserved character or a space (`%2F`, `%25`, `%20`), or is not UTF-8, stays as it is.
+
 | Rule ID | Name | Weight | Severity | Description |
 |---------|------|-------:|----------|-------------|
 | `url-slug-keywords` | Slug Keywords | 15 | warn/fail | URL slug contains descriptive keywords |
 | `url-stop-words` | URL Stop Words | 10 | warn | Warns when stop words such as a, the and of make up more than 40% of the words in the URL path |
-| `url-uppercase` | Uppercase Letters in URL | 5 | warn | Detects uppercase characters in URLs |
+| `url-uppercase` | Uppercase Letters in URL | 5 | warn | Detects uppercase letters, of any script, in the URL path |
 | `url-underscores` | Underscores in URL | 4 | warn | Detects underscores instead of hyphens |
 | `url-double-slash` | Double Slashes in URL Path | 5 | fail | Detects `//` in URL path |
 | `url-spaces` | Spaces in URL | 6 | fail | Detects encoded spaces (%20) in URLs |
 | `url-non-ascii` | Non-ASCII Characters in URL | 4 | warn | Detects non-ASCII characters in URLs |
-| `url-length` | URL Length | 5 | warn/fail | Checks URL total length |
+| `url-length` | URL Length | 5 | warn/fail | Checks the length of the whole URL, as it reads |
 | `url-repetitive-path` | Repetitive Path Segments | 4 | fail | Detects the same path segment repeated back to back, such as `/blog/blog/` |
 | `url-parameters` | Excessive URL Parameters | 5 | warn/fail | Detects excessive query parameters |
 | `url-session-ids` | Session IDs in URL | 7 | fail | Detects session IDs in URLs |
@@ -1537,6 +1540,7 @@ Analyzes URL formatting, keywords, parameters, and common issues.
 
 #### url-slug-keywords
 - **Language homepages pass:** `/de` and `/pt-br` need no keyword.
+- **Any script counts:** `/обувь` and `/東京` are words; `/ürün-12345` is an id, like `/product-12345`.
 - **Good:** `/blue-running-shoes`. **Bad:** `/product-12345`, `/?p=123`.
 - **Fix:** Use descriptive keywords in URL slugs. Avoid numeric IDs and query parameters.
 
@@ -1545,6 +1549,7 @@ Analyzes URL formatting, keywords, parameters, and common issues.
 - **Fix:** Remove unnecessary stop words. Prefer `/best-running-shoes` over `/the-best-running-shoes-for-you`.
 
 #### url-uppercase
+- **What it checks:** The letters of the path, in any script: `/Ürün` has one uppercase letter, `/ürün` none. The hex digits of an escape (`%C3%BC`) are not letters of the address.
 - **Fix:** Use lowercase URLs. Set up redirects from uppercase to lowercase versions.
 
 #### url-underscores
@@ -1557,10 +1562,11 @@ Analyzes URL formatting, keywords, parameters, and common issues.
 - **Fix:** Replace spaces with hyphens in URLs. Never use `%20` in permanent URLs.
 
 #### url-non-ascii
+- **What it checks:** The decoded path. This is the one rule that reports letters outside ASCII; it names each and counts them.
 - **Fix:** Use ASCII-only characters in URLs. Transliterate non-ASCII characters.
 
 #### url-length
-- **Thresholds:** The full URL, scheme and host included, passes at 75 characters or fewer, warns up to 200, and fails above 200.
+- **Thresholds:** The full URL, scheme and host included, passes at 75 characters or fewer, warns up to 200, and fails above 200. A letter outside ASCII counts as one character, though a request sends `ü` as six; `encodedLength` in the details has the encoded length where it differs.
 - **Fix:** Keep URLs short and descriptive.
 
 #### url-repetitive-path
@@ -1608,7 +1614,7 @@ In a crawl, `redirect-broken`, `redirect-loop` and `redirect-type` are the only 
 | `redirect-type` | Redirect Type | 12 | warn | Warns when a hop in the page's redirect chain is temporary (302, 303, 307) rather than 301 or 308 |
 | `redirect-broken` | No Broken Redirects | 15 | fail | A redirect chain of at least one hop ends in 4xx or 5xx; a page reached without a redirect passes |
 | `redirect-resource` | No HTTP Resource Redirects | 10 (advisory) | pass | Lists stylesheets, scripts or images an HTTPS page loads from `http://` URLs; they are scored by `security-mixed-content` |
-| `redirect-case-normalization` | URL Case Normalization | 8 | warn | The served URL differs from its canonical only by letter case |
+| `redirect-case-normalization` | URL Case Normalization | 8 | warn | The served URL differs from its canonical only by letter case, in any script; `%c3` and `%C3` are the same escape |
 | `redirect-resource-broken` | No Broken Resource Redirects | 12 | fail | Redirected page resources resolve to a 4xx/5xx status (requires render; not measured without --cwv) |
 | `redirect-resource-loop` | No Resource Redirect Loops | 12 | fail | Page resources caught in a redirect loop and never resolve (requires render; not measured without --cwv) |
 | `redirect-resource-chain` | No Resource Redirect Chains | 8 | warn | Page resources resolve through multi-hop redirect chains (requires render; not measured without --cwv) |

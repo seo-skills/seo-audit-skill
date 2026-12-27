@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
+import { pathText } from '../url-text.js';
 
 /**
  * Patterns that indicate generic/non-descriptive URLs
@@ -8,13 +9,13 @@ const GENERIC_PATTERNS = [
   // Numeric IDs
   /^\/?\d+$/,
   /^\/?(p|post|page|article|product|item|id)[-_]?\d+$/i,
-  /^\/?\w+[-_]?\d{4,}$/i, // word followed by 4+ digits
+  /^\/?[\p{L}\p{M}\w]+[-_]?\d{4,}$/iu, // word followed by 4+ digits
 
   // UUID patterns
   /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i,
 
   // Hash-like patterns
-  /^\/?\w*[0-9a-f]{16,}\w*$/i,
+  /^\/?[\p{L}\p{M}\w]*[0-9a-f]{16,}[\p{L}\p{M}\w]*$/iu,
 
   // Common generic slugs
   /^\/?untitled(-\d+)?$/i,
@@ -44,10 +45,15 @@ const LANGUAGE_ROOT = /^[a-z]{2}(?:[-_][a-z]{2})?$/i;
  */
 const MIN_SLUG_LENGTH = 3;
 
+const CJK_WORD = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]{2}/u;
+
 /**
  * Check if a slug segment appears to be descriptive
  */
 function isDescriptiveSlug(slug: string): boolean {
+  // Two characters are a word in Chinese, Japanese and Korean
+  if (CJK_WORD.test(slug)) return true;
+
   // Too short to be descriptive
   if (slug.length < MIN_SLUG_LENGTH) {
     return false;
@@ -64,7 +70,7 @@ function isDescriptiveSlug(slug: string): boolean {
   }
 
   // Contains at least some letters
-  return /[a-zA-Z]{2,}/.test(slug);
+  return /\p{L}[\p{L}\p{M}]/u.test(slug);
 }
 
 /**
@@ -82,10 +88,10 @@ function analyzeSlug(url: string): {
 
   try {
     const urlObj = new URL(url);
-    const path = urlObj.pathname;
+    const path = pathText(urlObj);
 
     // Check for dynamic patterns
-    const fullUrl = path + urlObj.search;
+    const fullUrl = urlObj.pathname + urlObj.search;
     for (const pattern of DYNAMIC_PATTERNS) {
       if (pattern.test(fullUrl)) {
         return {

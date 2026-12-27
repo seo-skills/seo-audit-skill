@@ -1,8 +1,7 @@
 /** `seomator folders` and `seomator duplicates`, and the history `compare --trend` prints for a check */
-import * as fs from 'node:fs';
 import chalk from 'chalk';
-import Table from 'cli-table3';
 import { CSV_DELIMITERS, type CsvDelimiterName } from '../shared/csv.js';
+import { writeOutput } from '../shared/write-file.js';
 import {
   duplicatesCsv,
   flatFolders,
@@ -21,6 +20,7 @@ import type { HydratedAudit } from '../storage/types.js';
 import { PageQueryError } from '../storage/audits-db/page-explorer-model.js';
 import { DUPLICATE_KINDS, DUPLICATE_STATES, type DuplicateKind, type DuplicateState, type RuleHistoryRow } from '../storage/audits-db/site-views-model.js';
 import { emitCommandError } from './machine-error.js';
+import { createTable } from './table.js';
 
 interface ViewOptions {
   limit?: number;
@@ -95,7 +95,7 @@ function show<T>(
         ? view.csv(answer, CSV_DELIMITERS[options.delimiter])
         : `${[chalk.bold(`${audit.domain} · ${audit.auditId}`), ...(answer.notice ? [chalk.yellow(answer.notice)] : []), view.table(answer)].join('\n')}\n`;
     if (options.output) {
-      fs.writeFileSync(options.output, text);
+      writeOutput(options.output, text);
       console.error(`Wrote ${options.output}`);
     } else process.stdout.write(text);
   } catch (error) {
@@ -132,7 +132,7 @@ export async function runFolders(target: string | undefined, options: FoldersOpt
 function foldersTable(answer: AuditFoldersDto, offset: number): string {
   const rows = flatFolders([...(answer.parent ? [answer.parent] : []), ...answer.folders]);
   if (rows.length === 0) return 'No folder matches.';
-  const table = new Table({
+  const table = createTable({
     head: ['Folder', 'Pages', 'With an issue', 'Fails', 'Warnings', 'Checks on the most pages'],
     colAligns: ['left', 'right', 'right', 'right', 'right', 'left'],
     style: { head: ['bold'], border: ['dim'], compact: true },

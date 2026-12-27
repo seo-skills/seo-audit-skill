@@ -1,6 +1,6 @@
 import chalk from 'chalk';
 import { emitCommandError } from './machine-error.js';
-import Table from 'cli-table3';
+import { createTable } from './table.js';
 import {
   listReports,
   loadReport,
@@ -75,7 +75,7 @@ export async function runReport(query: string | undefined, options: ReportOption
         }
 
         const unfinished = audits.some((audit) => audit.status !== 'completed');
-        const table = new Table({
+        const table = createTable({
           head: ['ID', 'URL', 'Project', 'Score', 'Pages', 'Date'],
           colWidths: [20, 40, 15, unfinished ? 13 : 8, 7, 25],
         });
@@ -123,7 +123,7 @@ export async function runReport(query: string | undefined, options: ReportOption
         return;
       }
 
-      const table = new Table({
+      const table = createTable({
         head: ['ID', 'URL', 'Project', 'Score', 'Date'],
         colWidths: [20, 40, 15, 8, 25],
       });

@@ -199,11 +199,6 @@ in their text.
 - **P2: Secrets in output.** A report can carry a token or key that appears in a
   page's HTML, a URL or a header. Redact known secret shapes before any format is
   written.
-- **P3: Numeric flags accept trailing characters.** `parseIntValue` in
-  `src/cli.ts` uses `parseInt`, so `-m 50x` runs as 50 and `-m 1e4` as 1 (run).
-  Rejecting them changes every numeric flag at once.
-- **P3: `-o /dev/stdout` into a pipe stops after 64 KB with EAGAIN.** Writing to
-  stdout without `-o` works.
 - **P3: `--max-duration` and `--min-coverage` are accepted on a single-page
   audit**, where they do nothing. A notice would do.
 - **P3: `analyze` has no `--min-coverage` and `crawl` no `--ignore-crawl-delay`.**
@@ -214,7 +209,6 @@ in their text.
   `db migrate` leaves the original in place on purpose, and it counts legacy files
   from the working directory rather than `SEOMATOR_HOME`. `db migrate` exits 0
   when it lists files it could not read.
-- **P3: `report --list` keeps ANSI colours when piped with `NO_COLOR=1`.**
 - **P3: A fetch-blocked port (such as `:1`) is classified as `unknown`** ("bad
   port").
 - **P3: Extraction caps are silent.** Values are cut at 1 KB and 50 per page with

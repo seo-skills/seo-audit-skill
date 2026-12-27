@@ -1827,6 +1827,15 @@ and so did the page snapshot and the duplicate checks.
 - **The desktop app measures the phone layout of crawled pages**, with the same
   checks as `--phone-layout`.
 
+#### Command line and configuration
+
+- **`-o /dev/stdout` into a pipe writes the whole report.** Past 64 KB it stopped
+  with "EAGAIN" and exit 2 whenever the reader was slower than the audit. The same
+  holds for a named pipe, and for `pages`, `links`, `folders`, `duplicates` and
+  `db html`.
+- **`NO_COLOR` is honoured** in a terminal: tables, reports and progress lines come
+  without colour. It had no effect. `FORCE_COLOR` still wins over it.
+
 ### Measured on recorded sites, step by step
 
 The verdict changes were made in six steps, and each step was measured on

@@ -1,7 +1,6 @@
-import * as fs from 'node:fs';
 import chalk from 'chalk';
-import Table from 'cli-table3';
 import { CSV_DELIMITERS, type CsvDelimiterName } from '../shared/csv.js';
+import { writeOutput } from '../shared/write-file.js';
 import { csvHeading, getPagesOverview, listAuditPages, pagesCsv, type AuditPagesDto } from '../dashboard/pages.js';
 import { getAuditsDatabase, closeAuditsDatabase } from '../storage/index.js';
 import { findSite, otherPorts } from '../storage/site.js';
@@ -18,6 +17,7 @@ import {
   type PageValue,
 } from '../storage/audits-db/page-explorer-model.js';
 import { emitCommandError } from './machine-error.js';
+import { createTable } from './table.js';
 
 export interface PagesOptions {
   /** Repeatable; a page has to match all of them */
@@ -80,12 +80,7 @@ export async function runPages(target: string | undefined, options: PagesOptions
       if (notice) console.error(chalk.yellow(notice));
       const pieces = pagesCsv(db, audit, query, CSV_DELIMITERS[options.delimiter]);
       if (options.output) {
-        const file = fs.openSync(options.output, 'w');
-        try {
-          for (const piece of pieces) fs.writeSync(file, piece);
-        } finally {
-          fs.closeSync(file);
-        }
+        writeOutput(options.output, pieces);
         console.error(`Wrote ${options.output}`);
       } else {
         for (const piece of pieces) process.stdout.write(piece);
@@ -96,13 +91,13 @@ export async function runPages(target: string | undefined, options: PagesOptions
     const answer = listAuditPages(db, audit.auditId, query)!;
     if (json) {
       const text = JSON.stringify(answer, null, 2);
-      if (options.output) fs.writeFileSync(options.output, `${text}\n`);
+      if (options.output) writeOutput(options.output, `${text}\n`);
       else console.log(text);
       return;
     }
     if (!answer.stored) return failed('no-page-data', answer.notice!);
     const text = render(answer, query, `${audit.domain} · ${audit.auditId}`);
-    if (options.output) fs.writeFileSync(options.output, `${text}\n`);
+    if (options.output) writeOutput(options.output, `${text}\n`);
     else {
       console.log(text);
       if (options.filter.length === 0 && !options.view && !options.search) console.log(viewsLine(getPagesOverview(db, audit.auditId)!.views));
@@ -135,7 +130,7 @@ function render(answer: AuditPagesDto, query: PageQuery, title: string): string 
   const lines = [chalk.bold(title)];
   if (answer.notice) lines.push(chalk.yellow(answer.notice));
   if (answer.rows.length === 0) return [...lines, answer.total > 0 ? `There are ${answer.total} matching pages, none past ${query.offset}.` : 'No page matches.'].join('\n');
-  const table = new Table({
+  const table = createTable({
     head: columns.map(csvHeading),
     colAligns: columns.map((field) => (field.type === 'number' ? 'right' : 'left')),
     style: { head: ['bold'], border: ['dim'], compact: true },

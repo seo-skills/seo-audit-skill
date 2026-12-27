@@ -3,7 +3,7 @@
  * by page, robots.txt and sitemaps, the pages that changed, and one page.
  */
 import chalk from 'chalk';
-import Table from 'cli-table3';
+import { createTable } from './table.js';
 import { CHANGE_KINDS, ISSUE_CHANGES, SITE_FINDING_FATES, answerNow, issueCarried, issueChangeLabel, issueMoved, ownIssues, type ChangeKind, type FactChange, type PageChange, type PageComparison, type SiteFindingSide } from '../storage/audits-db/crawl-diff-model.js';
 import { sameWords } from '../rules/count.js';
 import type { CrawlChanges, StoredComparison } from '../dashboard/contract.js';
@@ -54,7 +54,7 @@ export function printIssues(changes: CrawlChanges): void {
   const carried = issues.filter(issueCarried).length;
   if (moved.length + carried === 0) return;
   console.log(chalk.bold(`  Issues, page by page (${moved.length})`));
-  const table = new Table({
+  const table = createTable({
     head: ['Rule', 'Pages', 'Appeared', 'New/redirects/errors*', 'Resolved', 'Gone/not crawled*', 'Unmeasured'],
     colAligns: ['left', 'right', 'right', 'right', 'right', 'right', 'right'],
     style: { head: ['dim'] },

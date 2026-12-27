@@ -25,6 +25,7 @@ import type { OutputConfig } from '../config/schema.js';
 import type { AuditResult } from '../types.js';
 import { NO_BROWSER_MESSAGE } from '../render/time-limit.js';
 import { AuditAbortedError, writeFailure } from '../shared/errors.js';
+import { writeAll, writeOutput } from '../shared/write-file.js';
 import { classifyError } from '../shared/classify-error.js';
 import { setUserAgent } from '../crawler/user-agent.js';
 import { stripUserinfo } from '../crawler/url-filter.js';
@@ -253,11 +254,11 @@ function writeReportFile(
     // Nothing there yet: a new report
   }
   if (typeof contents === 'string') {
-    fs.writeFileSync(outputPath, contents, 'utf-8');
+    writeOutput(outputPath, contents);
   } else if (!plainFile) {
     const fd = fs.openSync(outputPath, 'w');
     try {
-      contents((chunk) => fs.writeFileSync(fd, chunk, 'utf-8'));
+      contents((chunk) => writeAll(fd, chunk));
     } finally {
       fs.closeSync(fd);
     }
@@ -267,7 +268,7 @@ function writeReportFile(
     const partial = `${outputPath}.${randomBytes(8).toString('hex')}.partial`;
     const fd = fs.openSync(partial, 'wx');
     try {
-      contents((chunk) => fs.writeFileSync(fd, chunk, 'utf-8'));
+      contents((chunk) => writeAll(fd, chunk));
       fs.closeSync(fd);
       fs.renameSync(partial, outputPath);
     } catch (error) {

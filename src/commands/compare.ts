@@ -1,6 +1,6 @@
 import chalk from 'chalk';
 import { emitCommandError } from './machine-error.js';
-import Table from 'cli-table3';
+import { createTable } from './table.js';
 import { getAuditsDatabase, closeAuditsDatabase } from '../storage/index.js';
 import { auditCommand } from '../storage/run-journal.js';
 import { findSite, likelyUrl, otherPorts, type FoundSite } from '../storage/site.js';
@@ -419,7 +419,7 @@ export async function runCompare(
 
       const moved = comparison.categoryDeltas.filter((d) => d.delta !== 0);
       if (moved.length > 0) {
-        const table = new Table({
+        const table = createTable({
           head: ['Category', 'Before', 'After', 'Change'],
           colWidths: [24, 9, 9, 10],
           style: { head: ['dim'] },

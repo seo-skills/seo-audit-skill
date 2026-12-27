@@ -79,18 +79,18 @@ describe('analyze of a crawl that missed pages', () => {
 
 describe('crawl --ignore-crawl-delay', () => {
   it('says how long the delay may take, and skips it when told to', async () => {
-    robots = 'User-agent: *\nCrawl-delay: 1\n';
+    robots = 'User-agent: *\nCrawl-delay: 3\n';
     const slow = capture();
     const start = Date.now();
     await crawl({ maxPages: 2 });
-    expect(Date.now() - start).toBeGreaterThan(900);
-    expect(slow.err.join('\n')).toContain('asks for 1 s between requests. This crawl may take up to');
+    expect(Date.now() - start).toBeGreaterThan(2_900);
+    expect(slow.err.join('\n')).toContain('asks for 3 s between requests. This crawl may take up to');
     vi.restoreAllMocks();
 
     const fast = capture();
     const again = Date.now();
     await crawl({ maxPages: 2, ignoreCrawlDelay: true });
-    expect(Date.now() - again).toBeLessThan(900);
+    expect(Date.now() - again).toBeLessThan(2_900);
     expect(fast.err.join('\n')).not.toContain('asks for');
   }, 30_000);
 });

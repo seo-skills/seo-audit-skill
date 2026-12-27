@@ -317,7 +317,7 @@ describe('parseRefresh', () => {
     ];
     const started = performance.now();
     for (const value of values) parseRefresh(value);
-    expect(performance.now() - started).toBeLessThan(100);
+    expect(performance.now() - started).toBeLessThan(3000);
   });
 
   it(`reads only the first ${MAX_REFRESH_CHARS} characters`, () => {

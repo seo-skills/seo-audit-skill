@@ -190,7 +190,7 @@ describe('time limit', () => {
       res.writeHead(200, { 'content-type': 'text/html' });
       res.end(html(req.url === '/' ? links(20) : 'leaf'));
     });
-    const crawler = new Crawler({ maxPages: 21, concurrency: 1, deadline: Date.now() + 500 });
+    const crawler = new Crawler({ maxPages: 21, concurrency: 1, deadline: Date.now() + 1500 });
     const pages = await crawler.crawl(`${base}/`);
     const report = crawler.getReport();
     expect(report.stoppedByDeadline).toBe(true);

@@ -1480,6 +1480,9 @@ and so did the page snapshot and the duplicate checks.
 - **An unknown category in `POST /api/runs` is refused** with `400
   invalid-option` and the list of categories. It was dropped without a word, so a
   request for one mistyped category audited all twenty.
+- **Comparing the first audit of a site is not an error.** The screen says so
+  under a heading of its own, and no longer interrupts a screen reader with an
+  alert.
 - **The dashboard and the desktop app keep your place.** Back returned to the top
   of the screen with every filter, opened row and search gone. It now returns to
   what you were looking at, where it was in the window, the open rows and the

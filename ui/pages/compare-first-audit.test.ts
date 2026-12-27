@@ -34,6 +34,9 @@ describe('compare page with no comparison to show', () => {
     expect(html).toContain('Nothing to compare yet');
     expect(html).toContain('No audit of this site was stored before this one.');
     expect(html).not.toContain('Comparing…');
+    // A site with one audit is not an error: a heading, and nothing that interrupts
+    expect(html).toMatch(/<h1[^>]*>Nothing to compare yet</);
+    expect(html).not.toContain('role="alert"');
   });
 
   it('says the audit named to compare against is the one to choose again', () => {
@@ -46,6 +49,7 @@ describe('compare page with no comparison to show', () => {
   it('keeps a failed read a failure, in the words it came with, and offers it again', () => {
     const html = draw(read({ error: 'database is locked' }));
     expect(html).toContain('Could not compare these audits');
+    expect(html).toContain('role="alert"');
     expect(html).toContain('database is locked');
     expect(html).toContain('>Retry</button>');
     expect(html).not.toContain('Nothing to compare yet');

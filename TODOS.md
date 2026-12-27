@@ -288,12 +288,6 @@ in their text.
   a keyboard-only walkthrough.
 - **P3: A one-time "new scoring model" note on the audit page.** The compare page
   and the trend chart mark the change already.
-- **P3: The dashboard and the desktop app group history by hostname**, so two
-  ports of one host are one site.
-- **P3: The first audit of a site.** The audit page offers "Compare with
-  previous", which leads to "Nothing to compare yet". That state is drawn with the
-  shared error card: `role="alert"` and a paragraph for a title, where a quieter
-  role and a heading would read better with a screen reader.
 - **P3: Close the fix loop.** Nothing marks a finding handled. A "since last
   audit" strip on the audit page is composition over the score trend and
   `compare`.

@@ -344,17 +344,29 @@ function RunAgain({ auditId, startUrl }: { auditId: string; startUrl?: string })
 
 /**
  * The first audit of a site has nothing to compare against. That is not a
- * failure, so it does not get a failure's heading.
+ * failure: no alert interrupts a screen reader, and the heading, which the
+ * focus goes to, says what this screen is.
  */
 function NothingToCompare({ auditId }: { auditId?: string }) {
   return (
-    <PageError
-      kind="not-found"
-      title="Nothing to compare yet"
-      message="No audit of this site was stored before this one. Run it again after a change, then compare the new audit with it."
-      links={auditId ? [{ to: `/audits/${auditId}`, label: 'Back to the audit' }] : []}
-      actions={auditId ? <RunAgain auditId={auditId} /> : undefined}
-    />
+    <section aria-labelledby="nothing-to-compare" className="max-w-[var(--content-max-width)] mx-auto px-4 md:px-6 py-16 text-center">
+      <h1 id="nothing-to-compare" className="text-xl leading-7 font-semibold tracking-[-0.01em]">Nothing to compare yet</h1>
+      <p className="mt-2 mx-auto max-w-[56ch] text-sm text-[var(--color-text-secondary)]">
+        No audit of this site was stored before this one. Run it again after a change, and what
+        changed is here.
+      </p>
+      <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
+        {auditId && <RunAgain auditId={auditId} />}
+        {auditId && (
+          <Link to={`/audits/${auditId}`} className="btn">
+            Back to the audit
+          </Link>
+        )}
+        <Link to="/" className="btn">
+          Back to history
+        </Link>
+      </div>
+    </section>
   );
 }
 

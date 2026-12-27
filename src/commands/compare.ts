@@ -204,8 +204,8 @@ function pageFilters(options: CompareOptions): { kinds?: ChangeKind[]; ruleId?: 
   if (unknown !== undefined) {
     return { code: 'invalid-option', message: `"${unknown}" is not a kind of change.`, hint: `One or more of: ${CHANGE_KINDS.map(({ kind }) => kind).join(', ')}` };
   }
-  const limit = options.limit === undefined ? undefined : Number(options.limit);
-  if (limit !== undefined && !(Number.isInteger(limit) && limit >= 0)) {
+  const limit = options.limit === undefined ? undefined : /^\d+$/.test(options.limit.trim()) ? Number(options.limit) : NaN;
+  if (Number.isNaN(limit)) {
     return { code: 'invalid-option', message: `--limit must be a whole number, not "${options.limit}".` };
   }
   return {

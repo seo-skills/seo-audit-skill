@@ -50,7 +50,7 @@ export function checkRunConfig(config: SeomatorConfig, filters: RunFilters): Run
     // Only warnings that change what this run does; the general ones
     // (a rule filter is in force) are said elsewhere.
     warnings: validation.warnings
-      .filter((warning) => warning.path.startsWith('rule_options'))
+      .filter((warning) => /^(rule_options|crawler\.(in|ex)clude\[)/.test(warning.path))
       .map((warning) => `${warning.path}: ${warning.message}`),
   };
 }

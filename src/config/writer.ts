@@ -24,7 +24,7 @@ export function getPresetConfig(preset: ConfigPreset): PartialSeomatorConfig {
         // no public source, so blog configs follow the rule's defaults.
         crawler: {
           max_pages: 500,
-          exclude: ['/wp-admin/**', '/wp-content/uploads/**', '*.pdf'],
+          exclude: ['/wp-admin/**', '/wp-content/uploads/**', '**/*.pdf'],
         },
       };
 
@@ -33,7 +33,7 @@ export function getPresetConfig(preset: ConfigPreset): PartialSeomatorConfig {
         crawler: {
           max_pages: 1000,
           include: ['/products/**', '/categories/**', '/collections/**'],
-          exclude: ['/cart/**', '/checkout/**', '/account/**', '*.pdf'],
+          exclude: ['/cart/**', '/checkout/**', '/account/**', '**/*.pdf'],
           allow_query_params: ['category', 'sort', 'filter', 'page'],
         },
       };
@@ -42,7 +42,9 @@ export function getPresetConfig(preset: ConfigPreset): PartialSeomatorConfig {
       return {
         crawler: {
           max_pages: 100,
+          // A crawl goes at the larger of the two
           delay_ms: 0,
+          per_host_delay_ms: 0,
           respect_robots: false,
         },
         external_links: {

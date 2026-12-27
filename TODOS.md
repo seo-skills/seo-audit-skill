@@ -181,14 +181,7 @@ in their text.
 
 ## Command line and configuration
 
-- **P2: Config surface gaps.**
-  - The presets ship `*.pdf` exclude patterns that match nothing, because patterns
-    match the whole path.
-  - `config <key> <value>` writes the JSON settings file, never `seomator.toml`,
-    and does not check the value (run).
-  - `project.domains` is read by no command; `config validate` says so.
-  - The `ci` preset's `delay_ms = 0` still leaves 200 ms between requests, because
-    the gap is the larger of `delay_ms` and `per_host_delay_ms`.
+- **P3: `project.domains` is read by no command**; `config validate` says so.
 - **P2: Ctrl-C during a browser render exits 130 before the `aborted` error
   document is written.** Playwright's own SIGINT handler wins; SIGTERM works.
 - **P2: `seomator db prune --older-than <duration>`**, with `--dry-run` and

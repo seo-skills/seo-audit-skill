@@ -529,6 +529,8 @@ Results from the matcher:
 | `**/*.pdf` | `/doc.pdf`, `/files/doc.pdf` | |
 | `*.pdf` | Nothing | `/doc.pdf`, because `*` cannot match the leading `/` |
 
+- A pattern that can match no path, such as `*.pdf` or a whole URL, is warned about
+  by `config validate` and at the start of each run.
 - When `include` is not empty, a URL must match one of its patterns. A URL that
   matches any `exclude` pattern is dropped.
 - The patterns filter the links a crawl discovers. The start URL is always
@@ -631,16 +633,16 @@ writes `[project]` with `name` (the `--name` value or the directory name) and
 | Preset | Keys written besides `[project]` |
 |---|---|
 | `default` | None |
-| `blog` | `[crawler]`: `max_pages = 500`, `exclude = ["/wp-admin/**", "/wp-content/uploads/**", "*.pdf"]`. Before 9.0 it also wrote `[rule_options."core-description-length"]` `min_length = 120`, `max_length = 160`; a file that has them keeps them. |
-| `ecommerce` | `[crawler]`: `max_pages = 1000`, `include = ["/products/**", "/categories/**", "/collections/**"]`, `exclude = ["/cart/**", "/checkout/**", "/account/**", "*.pdf"]`, `allow_query_params = ["category", "sort", "filter", "page"]`. |
-| `ci` | `[crawler]`: `max_pages = 100`, `delay_ms = 0`, `respect_robots = false`. `[external_links]`: `enabled = false`, `cache_ttl_days = 7`, `timeout_ms = 10000`, `concurrency = 5`. `[output]`: `format = "json"`, `path = "reports/audit.json"`. |
+| `blog` | `[crawler]`: `max_pages = 500`, `exclude = ["/wp-admin/**", "/wp-content/uploads/**", "**/*.pdf"]`. Before 9.0 it also wrote `[rule_options."core-description-length"]` `min_length = 120`, `max_length = 160`; a file that has them keeps them. |
+| `ecommerce` | `[crawler]`: `max_pages = 1000`, `include = ["/products/**", "/categories/**", "/collections/**"]`, `exclude = ["/cart/**", "/checkout/**", "/account/**", "**/*.pdf"]`, `allow_query_params = ["category", "sort", "filter", "page"]`. |
+| `ci` | `[crawler]`: `max_pages = 100`, `delay_ms = 0`, `per_host_delay_ms = 0`, `respect_robots = false`. `[external_links]`: `enabled = false`, `cache_ttl_days = 7`, `timeout_ms = 10000`, `concurrency = 5`. `[output]`: `format = "json"`, `path = "reports/audit.json"`. |
 
 Preset values with limited or no effect:
 
-- `"*.pdf"` in `blog` and `ecommerce`: it matches no path, and a crawl never
-  follows `.pdf` links anyway.
-- `delay_ms = 0` in `ci`: `per_host_delay_ms` still spaces a crawl's requests
-  200 ms apart. Add `per_host_delay_ms = 0` to remove the delay.
+- `"**/*.pdf"` in `blog` and `ecommerce`: a crawl never follows a link that ends
+  in `.pdf` anyway. Before 9.0 both presets wrote `"*.pdf"`, which matches no path.
+- A `ci` file written before 9.0 has no `per_host_delay_ms = 0`, so its crawls
+  still space requests 200 ms apart. Add the key to remove the delay.
 - `[external_links] enabled = false` in `ci`: CI runs request no external
   link, so `links-external-valid` is reported as not measured. Remove the line
   to check external links in CI.
@@ -704,6 +706,7 @@ $ cat seomator.toml
 [crawler]
 max_pages = 100
 delay_ms = 0
+per_host_delay_ms = 0
 respect_robots = false
 
 [external_links]
@@ -763,18 +766,19 @@ Options:
 | `seomator config path` | Prints the global directory, the global settings file, the `seomator.toml` the search finds, and the local settings file, each with whether it exists. Parses nothing. | 0 |
 | `seomator config validate [--config <path>] [--json]` | Runs the checks `audit` and `analyze` run before they start, rule ids in `[rules.override]` included, then prints errors and warnings to stderr. `--config` checks that file instead of searching for `seomator.toml`. `--json` prints `{ valid, configPath, errors, warnings }` to stdout. | 0 with no errors (warnings allowed), 2 with errors |
 | `seomator config <key>` | Prints one merged value as JSON. `<key>` is a dotted path such as `crawler.max_pages`. | 0, or 1 with `Key not found: <key>` and the nearest key |
-| `seomator config <key> <value>` | Writes the value to `.seomator/settings.json` in the current directory, or with `--global` to `$SEOMATOR_HOME/settings.json`. Never edits `seomator.toml`. | 0, or 2 when the key does not exist, the file cannot be written, or the file is there but is not valid JSON (error code `config-syntax`); nothing is written then |
+| `seomator config <key> <value>` | Writes the value to `.seomator/settings.json` in the current directory, or with `--global` to `$SEOMATOR_HOME/settings.json`. Never edits `seomator.toml`. | 0, or 2 when the key does not exist, no audit would accept the value, the file cannot be written, or the file is there but is not valid JSON (error code `config-syntax`); nothing is written then |
 | `seomator config <key> <value> --force` | Writes even when the settings file is not valid JSON: the damaged file is kept beside it as `settings.json.bak` (`.bak2` and so on when that exists) and a new one is started. | As above |
 
 - `<value>` is parsed as JSON when it parses: `50` is a number, `true` a
   boolean, `'["cwv-*"]'` a list. Anything else is stored as a string. The key
   must exist: a setting from the tables above, or
   `rules.override.<rule-id>.priority` (or `.fail_ci`) and
-  `rule_options.<rule-id>.<option>` for a real rule and option. The value is
-  not checked on write: `seomator config crawler.concurrency lots` succeeds,
-  and `config validate` then fails with `crawler.concurrency must be a number`.
+  `rule_options.<rule-id>.<option>` for a real rule and option. The value must be
+  one an audit accepts: `seomator config crawler.concurrency lots` writes nothing
+  and exits 2 with `crawler.concurrency must be a number from 1 to 20`.
 - A value written to local settings overrides `seomator.toml`. A value written
-  with `--global` does not. See [Sources and precedence](#sources-and-precedence).
+  with `--global` does not. When another file sets the same key to something else,
+  the command names that file and says which of the two wins. See [Sources and precedence](#sources-and-precedence).
 - `--local` changes nothing: local settings are already where values go.
   `--global` affects writes only.
 

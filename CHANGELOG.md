@@ -1835,6 +1835,13 @@ and so did the page snapshot and the duplicate checks.
   `db html`.
 - **`NO_COLOR` is honoured** in a terminal: tables, reports and progress lines come
   without colour. It had no effect. `FORCE_COLOR` still wins over it.
+- **The presets' PDF patterns match.** `init --preset blog` and `ecommerce` wrote
+  `*.pdf`, which matches no path; they write `**/*.pdf`. A pattern that can match
+  nothing is now named, with a likely fix, by `config validate` and by each run.
+- **`init --preset ci` leaves no gap between requests.** It wrote `delay_ms = 0`,
+  and `per_host_delay_ms` still held them 200 ms apart; it now writes both.
+- **`config <key> <value>` says when another file sets the same key**, and which of the
+  two wins: `--global` was silent when `seomator.toml` made the value have no effect.
 
 ### Measured on recorded sites, step by step
 

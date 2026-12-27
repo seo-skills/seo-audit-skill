@@ -142,6 +142,8 @@ describe('soft-404 on hostile input', () => {
     localErrorHeading(hostile);
     localErrorHeading(' '.repeat(200_000) + 'x');
     localErrorHeading('('.repeat(200_000) + 'x');
-    expect(performance.now() - started).toBeLessThan(500);
+    // About 300 ms on an idle machine and a second on a busy one; reading all
+    // of it with a backtracking pattern takes far longer than this limit
+    expect(performance.now() - started).toBeLessThan(5000);
   });
 });

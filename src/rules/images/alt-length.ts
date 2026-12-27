@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { listed } from './markup.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
+import { every } from '../count.js';
 
 /** Maximum recommended alt text length */
 const MAX_RECOMMENDED = 125;
@@ -74,7 +75,7 @@ export const altLengthRule = defineRule({
     if (issues.length === 0) {
       return pass(
         'images-alt-length',
-        `All ${imagesWithAlt.length} image(s) have alt text within the recommended length (${MAX_RECOMMENDED} chars)`,
+        `${every(imagesWithAlt.length, 'image')} ${imagesWithAlt.length === 1 ? 'has' : 'have'} alt text within the recommended length (${MAX_RECOMMENDED} chars)`,
         {
           totalImagesWithAlt: imagesWithAlt.length,
           maxRecommended: MAX_RECOMMENDED,

@@ -77,7 +77,7 @@ export const paginationBrokenRule = defineRule({
       const brokenRels = issues.map((i) => `rel="${i.rel}"`).join(' and ');
       return fail(
         'crawl-pagination-broken',
-        `Pagination ${brokenRels} link(s) have invalid URLs`,
+        `Pagination ${brokenRels} ${issues.length === 1 ? 'link has an invalid URL' : 'links have invalid URLs'}`,
         {
           ...details,
           impact: 'Search engines cannot follow broken pagination links',
@@ -89,7 +89,7 @@ export const paginationBrokenRule = defineRule({
     const validRels = validLinks.map((l) => `rel="${l.rel}"`).join(' and ');
     return pass(
       'crawl-pagination-broken',
-      `Pagination ${validRels} link(s) have valid URLs`,
+      `Pagination ${validRels} ${validLinks.length === 1 ? 'link has a valid URL' : 'links have valid URLs'}`,
       details
     );
   },

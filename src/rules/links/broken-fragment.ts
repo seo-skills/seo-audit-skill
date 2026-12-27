@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
+import { every } from '../count.js';
 
 /**
  * Escape a string for safe use inside a CSS selector.
@@ -117,7 +118,7 @@ export const brokenFragmentRule = defineRule({
 
     return pass(
       'links-broken-fragment',
-      `All ${fragmentLinks.length} same-page fragment link(s) have matching IDs`,
+      `${every(fragmentLinks.length, 'same-page fragment link')} ${fragmentLinks.length === 1 ? 'has a matching ID' : 'have matching IDs'}`,
       { fragmentLinksChecked: fragmentLinks.length }
     );
   },

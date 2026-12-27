@@ -1323,6 +1323,11 @@ and so did the page snapshot and the duplicate checks.
 
 #### Crawl, technical, redirects and URLs
 
+- **Messages count in words.** "1 sitemap URL(s) redirect (3xx) and 0 could not be
+  fetched" is now "1 sitemap URL redirects (3xx)": what counts nothing is left out,
+  and one is not written as many. Every message of the crawl rules, and the messages
+  of 36 more rules that a small clean site shows. Rule ids, statuses and `details` are the same; match on
+  those, not on the words.
 - **`crawl-canonical-redirect`** asks each hop again with GET when HEAD is
   refused or gets no answer, and reports a page with no canonical as not
   applicable instead of warning.

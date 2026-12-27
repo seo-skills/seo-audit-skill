@@ -4,6 +4,7 @@ import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
 import { canonicalFromLinkHeader } from '../../indexability.js';
 import { landingKey } from '../../site/redirect-aliases.js';
 import { sitemapUrlRedirects } from './sitemap-non-200.js';
+import { counted } from '../count.js';
 
 const MAX_LISTED = 10;
 
@@ -106,7 +107,7 @@ export const sitemapNonCanonicalRule = defineRule({
     if (canonicalised.length > 0) {
       return fail(
         'crawl-sitemap-non-canonical',
-        `${canonicalised.length} sitemap URL(s) canonicalise to a different URL`,
+        `${counted(canonicalised.length, 'sitemap URL canonicalises', 'sitemap URLs canonicalise')} to a different URL`,
         {
           ...details,
           impact:

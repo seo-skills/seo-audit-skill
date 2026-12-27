@@ -2,6 +2,7 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail } from '../define-rule.js';
 import { baseUrlOf } from '../../crawler/url-filter.js';
 import { isAuditedLocalServer, isLoopbackHost, notToldFromLoopback } from '../loopback.js';
+import { counted } from '../count.js';
 
 /** Common development server ports */
 const DEV_PORTS = new Set(['3000', '8080', '8000', '4200', '5173', '5000']);
@@ -100,7 +101,7 @@ export const localhostRule = defineRule({
     if (found.length > 0) {
       return fail(
         'links-localhost',
-        `Found ${found.length} localhost/development URL reference(s)`,
+        `Found ${counted(found.length, 'localhost/development URL reference')}`,
         {
           localhostCount: found.length,
           localhostLinks: found.slice(0, 10),

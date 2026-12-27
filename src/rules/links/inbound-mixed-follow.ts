@@ -2,6 +2,7 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 import { noPageHere } from '../../site/groups.js';
 import { getInboundEdges, NEEDS_SITE_GRAPH_MESSAGE } from './inbound.js';
+import { every } from '../count.js';
 
 export const inboundMixedFollowRule = defineRule({
   id: 'links-inbound-mixed-follow',
@@ -54,7 +55,7 @@ export const inboundMixedFollowRule = defineRule({
     return pass(
       'links-inbound-mixed-follow',
       nofollowCount === 0
-        ? `All ${edges.length} inbound internal link(s) are followed`
+        ? `${every(edges.length, 'inbound internal link')} ${edges.length === 1 ? 'is' : 'are'} followed`
         : 'All inbound internal links are nofollow - covered by links-inbound-all-nofollow',
       details
     );

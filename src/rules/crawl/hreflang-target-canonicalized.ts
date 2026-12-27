@@ -5,6 +5,7 @@ import { pageOutcome } from '../../site/groups.js';
 import { observedRedirectEnd } from '../../site/first-hops.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { judgeRobotsTargets, TARGET_AGENT } from '../../crawler/robots.js';
+import { counted, every } from '../count.js';
 
 const ID = 'crawl-hreflang-target-canonicalized';
 const LISTED = 10;
@@ -110,12 +111,12 @@ export const hreflangTargetCanonicalizedRule = defineRule({
       return notMeasured(ID, 'None of the hreflang targets was crawled, so their canonicals are unknown', details, 'could-not-verify');
     }
     if (flagged.length === 0) {
-      return pass(ID, `All ${checked} crawled hreflang target(s) are their own canonical`, details);
+      return pass(ID, `${every(checked, 'crawled hreflang target')} ${checked === 1 ? 'is its' : 'are their'} own canonical`, details);
     }
     const first = flagged[0];
     return warn(
       ID,
-      `${flagged.length} hreflang target(s) name another URL as canonical; first, ${first.hreflang} points at ${first.url}, which names ${first.canonical}`,
+      `${counted(flagged.length, 'hreflang target names', 'hreflang targets name')} another URL as canonical${flagged.length > 1 ? '; first, ' : ': '}${first.hreflang} points at ${first.url}, which names ${first.canonical}`,
       {
         ...details,
         flagged: flagged.slice(0, LISTED),

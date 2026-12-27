@@ -5,6 +5,7 @@ import { redirectChain, urlServiceFor } from '../../net/url-service.js';
 import { rethrowIfAborted } from '../../errors.js';
 import { internalLinkTargets } from './link-targets.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
+import { counted, every } from '../count.js';
 
 /** Links asked about when the crawl has no record of them */
 const SAMPLE = 20;
@@ -128,7 +129,7 @@ export const redirectChainsRule = defineRule({
     if (redirectingLinks.length === 0) {
       return pass(
         'links-redirect-chains',
-        `All ${sampleSize} internal link(s) checked resolve directly`,
+        `${every(sampleSize, 'internal link')} checked ${sampleSize === 1 ? 'resolves' : 'resolve'} directly`,
         {
           totalChecked: sampleSize,
           totalInternalLinks: uniqueUrls.length,
@@ -164,7 +165,7 @@ export const redirectChainsRule = defineRule({
     // Warn for 1-2 redirect hops
     return warn(
       'links-redirect-chains',
-      `Found ${shortChains.length} link(s) with 1-2 redirect hops`,
+      `Found ${counted(shortChains.length, 'link')} with 1-2 redirect hops`,
       {
         totalChecked: sampleSize,
         totalInternalLinks: uniqueUrls.length,

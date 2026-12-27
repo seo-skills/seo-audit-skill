@@ -95,11 +95,17 @@ export const trailingSlashRule = defineRule({
 
     if (analysis.conflictingPaths.length === 0) {
       const total = analysis.withSlash.length + analysis.withoutSlash.length;
+      const forms =
+        analysis.withSlash.length === 0
+          ? `${analysis.withoutSlash.length} without a trailing slash`
+          : analysis.withoutSlash.length === 0
+            ? `${analysis.withSlash.length} with a trailing slash`
+            : `${analysis.withSlash.length} with a trailing slash, ${analysis.withoutSlash.length} without`;
       return pass(
         'technical-trailing-slash',
         total === 0
           ? 'Trailing slash usage is consistent (no internal paths to analyze)'
-          : `Each internal path is linked in one form (${analysis.withSlash.length} with a trailing slash, ${analysis.withoutSlash.length} without)`,
+          : `Each internal path is linked in one form (${forms})`,
         details
       );
     }

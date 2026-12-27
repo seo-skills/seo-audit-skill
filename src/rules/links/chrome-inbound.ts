@@ -4,6 +4,7 @@ import { noPageHere } from '../../site/groups.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { isHomepageUrl } from '../content/page-kind.js';
 import { getInboundEdges, NEEDS_SITE_GRAPH_MESSAGE } from './inbound.js';
+import { counted } from '../count.js';
 
 /**
  * Rule: Inbound links only from site chrome
@@ -47,7 +48,7 @@ export const chromeInboundRule = defineRule({
 
     const editorial = edges.filter((edge) => edge.chrome === false);
     if (editorial.length > 0) {
-      return pass('links-chrome-inbound', `${editorial.length} inbound link(s) sit outside site chrome`, {
+      return pass('links-chrome-inbound', `${counted(editorial.length, 'inbound link sits', 'inbound links sit')} outside site chrome`, {
         editorial: editorial.length,
         inbound: edges.length,
       });

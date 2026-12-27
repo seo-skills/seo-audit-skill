@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { counted } from '../count.js';
 
 /**
  * Threshold in seconds above which crawl-delay is considered excessive
@@ -105,7 +106,7 @@ export const crawlDelayRule = defineRule({
 
     return pass(
       'crawl-crawl-delay',
-      `Crawl-delay is ${delay} second(s) for user-agent: ${userAgent} (reasonable)`,
+      `Crawl-delay is ${counted(delay, 'second')} for user-agent: ${userAgent} (reasonable)`,
       details
     );
   },

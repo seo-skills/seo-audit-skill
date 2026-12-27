@@ -2,6 +2,7 @@ import { oncePerList } from '../../site/groups.js';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
 import { judgeRobotsTargets, robotsSnapshotOf, STAGING_NOT_APPLICABLE, TARGET_AGENT } from '../../crawler/robots.js';
+import { counted } from '../count.js';
 
 const MAX_LISTED = 10;
 
@@ -67,7 +68,7 @@ export const sitemapDisallowedRule = defineRule({
       if (robots.blocked.length > 0) {
         return fail(
           'crawl-sitemap-disallowed',
-          `${robots.blocked.length} sitemap URL(s) are disallowed by robots.txt`,
+          `${counted(robots.blocked.length, 'sitemap URL is', 'sitemap URLs are')} disallowed by robots.txt`,
           {
             ...judgedDetails,
             impact:
@@ -113,7 +114,7 @@ export const sitemapDisallowedRule = defineRule({
     if (disallowedUrls.length > 0) {
       return fail(
         'crawl-sitemap-disallowed',
-        `${disallowedUrls.length} sitemap URL(s) are disallowed by robots.txt`,
+        `${counted(disallowedUrls.length, 'sitemap URL is', 'sitemap URLs are')} disallowed by robots.txt`,
         {
           ...details,
           impact:

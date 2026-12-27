@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
+import { counted } from '../count.js';
 
 const MAX_LISTED = 10;
 
@@ -59,7 +60,7 @@ export const sitemapCrossDuplicatesRule = defineRule({
     if (duplicates.length > 0) {
       return warn(
         'crawl-sitemap-cross-duplicates',
-        `${duplicates.length} URL(s) are declared in more than one sitemap document`,
+        `${counted(duplicates.length, 'URL is', 'URLs are')} declared in more than one sitemap document`,
         {
           ...details,
           impact:

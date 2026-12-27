@@ -76,9 +76,21 @@ interface Grouping {
  *
  * A rule that names the one file it found puts the name in curly quotes, and
  * what they hold varies between pages too.
+ *
+ * "1 link is" on one page and "2 links are" on the next are one finding, so
+ * the endings of number are dropped as well. The result is a key to compare,
+ * never text to show.
  */
 export function normalizeMessage(message: string): string {
-  return message.replace(/“[^”]*”/g, '“…”').replace(/(?<![A-Za-z0-9])\d+(?:\.\d+)?/g, 'N');
+  return message
+    .replace(/“[^”]*”/g, '“…”')
+    .replace(/(?<![A-Za-z0-9])\d+(?:\.\d+)?/g, 'N')
+    .replace(/\bare\b/g, 'is')
+    .replace(/\bhave\b/g, 'has')
+    .replace(/\bdo\b/g, 'does')
+    .replace(/(?<=[A-Za-z]{2})ies\b/g, 'y')
+    .replace(/(?<=ss|ch|x)es\b/g, '')
+    .replace(/(?<=[A-Za-z]{2})(?<!s)s\b/g, '');
 }
 
 function pageOf(result: RuleResult): string | null {

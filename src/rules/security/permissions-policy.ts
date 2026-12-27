@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { counted } from '../count.js';
 
 /**
  * Parse Permissions-Policy header and extract feature names.
@@ -61,7 +62,7 @@ export const permissionsPolicyRule = defineRule({
 
     return pass(
       'security-permissions-policy',
-      `Permissions-Policy header is set with ${features.length} feature(s)`,
+      `Permissions-Policy header is set with ${counted(features.length, 'feature')}`,
       {
         url,
         headerValue: permissionsPolicy,

@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { listed } from './markup.js';
 import { defineRule, pass, fail } from '../define-rule.js';
+import { every } from '../count.js';
 
 /**
  * Rule: Check all images have alt attribute
@@ -42,7 +43,7 @@ export const altPresentRule = defineRule({
 
     return pass(
       'images-alt-present',
-      `All ${images.length} image(s) have alt attributes`,
+      `${every(images.length, 'image')} ${images.length === 1 ? 'has an alt attribute' : 'have alt attributes'}`,
       { totalImages: images.length }
     );
   },

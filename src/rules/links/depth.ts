@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
 import { noPageHere } from '../../site/groups.js';
+import { counted } from '../count.js';
 
 /**
  * Maximum recommended click depth from the entry point.
@@ -86,7 +87,7 @@ export const depthRule = defineRule({
 
     return pass(
       'links-depth',
-      `Page is ${depth} click(s) from the entry point`,
+      `Page is ${counted(depth, 'click')} from the entry point`,
       details
     );
   },

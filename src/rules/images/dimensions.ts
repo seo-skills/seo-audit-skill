@@ -2,6 +2,7 @@ import type { AuditContext } from '../../types.js';
 import { classNamesOf, isSizeAttribute } from './css-box.js';
 import { imageMarkup, listed } from './markup.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { every } from '../count.js';
 
 const ID = 'images-dimensions';
 
@@ -83,7 +84,7 @@ export const dimensionsRule = defineRule({
 
     return pass(
       ID,
-      `All ${images.length} image(s) have width and height attributes, or a style that holds their place${
+      `${every(images.length, 'image')} ${images.length === 1 ? 'has width and height attributes, or a style that holds its' : 'have width and height attributes, or a style that holds their'} place${
         heldByClassNames > 0 ? ` (${heldByClassNames} by class name alone, as ${classNamesOf(context.$)} defines it: the stylesheet is not read)` : ''
       }`,
       { totalImages: images.length, ...counted }

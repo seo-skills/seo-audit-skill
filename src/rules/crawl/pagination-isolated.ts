@@ -4,6 +4,7 @@ import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
 import { noPageHere } from '../../site/groups.js';
 import { linkingPageCount } from '../../site/redirect-aliases.js';
 import { annotationTargets } from './site-page-utils.js';
+import { counted } from '../count.js';
 
 export const paginationIsolatedRule = defineRule({
   id: 'crawl-pagination-isolated',
@@ -63,7 +64,7 @@ export const paginationIsolatedRule = defineRule({
     const inboundCount = linkingPageCount(site, url);
     return pass(
       'crawl-pagination-isolated',
-      inboundCount > 0 ? `${inboundCount} internal page(s) link to this paginated URL` : 'Paginated URL is linked under a URL that redirects to it',
+      inboundCount > 0 ? `${counted(inboundCount, 'internal page links', 'internal pages link')} to this paginated URL` : 'Paginated URL is linked under a URL that redirects to it',
       { isPaginated: true, matchedPattern: label, inboundLinkCount: inboundCount, ...paginationTargets }
     );
   },

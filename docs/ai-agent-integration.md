@@ -658,7 +658,7 @@ seomator audit http://127.0.0.1:8766/ --crawl --format json --no-save \
 Two results from the same run, then the `rules` entry of a rule that passed on every page, with `details` and `otherPasses` left out:
 
 ```json
-{"ruleId":"links-localhost","status":"fail","message":"Found 5 localhost/development URL reference(s)","score":0,"weight":8,"overridden":{"priority":"ignore"}}
+{"ruleId":"links-localhost","status":"fail","message":"Found 5 localhost/development URL references","score":0,"weight":8,"overridden":{"priority":"ignore"}}
 {"ruleId":"cwv-lcp","status":"not-measured","message":"Needs a browser render: rerun with --render","reason":"needs-render","score":50,"weight":0}
 {"ruleId":"htmlval-body-structure","weight":5,"passed":4,"warned":0,"failed":0,"notMeasured":0,"advisory":true,"passSample":{"pageUrl":"http://127.0.0.1:8766/","message":"The document has one <body> and nothing before <head>"}}
 ```

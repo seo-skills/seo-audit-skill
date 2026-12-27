@@ -3,6 +3,7 @@ import { defineRule, pass, warn, fail } from '../define-rule.js';
 import { urlServiceFor } from '../../net/url-service.js';
 import { rethrowIfAborted } from '../../errors.js';
 import { readRobotsTxt, siteOriginOf } from '../../crawler/robots.js';
+import { counted } from '../count.js';
 
 /**
  * Extracts sitemap URLs from robots.txt content
@@ -84,7 +85,7 @@ export const sitemapExistsRule = defineRule({
     if (foundSitemaps.length > 0) {
       return pass(
         'technical-sitemap-exists',
-        `Sitemap found: ${foundSitemaps.length} sitemap(s) accessible`,
+        `Sitemap found: ${counted(foundSitemaps.length, 'sitemap')} accessible`,
         {
           foundSitemaps,
           checkedLocations,

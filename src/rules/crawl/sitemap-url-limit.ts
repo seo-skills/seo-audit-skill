@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
+import { counted } from '../count.js';
 
 /**
  * Maximum number of URLs allowed per sitemap file (Google specification)
@@ -118,7 +119,7 @@ export const sitemapUrlLimitRule = defineRule({
     return pass(
       'crawl-sitemap-url-limit',
       files.length > 1
-        ? `Largest of ${files.length} sitemaps lists ${urlCount.toLocaleString()} URLs (within ${MAX_URLS.toLocaleString()} limit)${skippedSitemaps > 0 ? `; ${skippedSitemaps} listed sitemap(s) not fetched` : ''}`
+        ? `Largest of ${files.length} sitemaps lists ${urlCount.toLocaleString()} URLs (within ${MAX_URLS.toLocaleString()} limit)${skippedSitemaps > 0 ? `; ${counted(skippedSitemaps, 'listed sitemap')} not fetched` : ''}`
         : `${subject} contains ${urlCount.toLocaleString()} URLs (within ${MAX_URLS.toLocaleString()} limit)`,
       details
     );

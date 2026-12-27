@@ -3,6 +3,7 @@ import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
 import { pageStatus } from '../../site/groups.js';
 import { landingKey } from '../../site/redirect-aliases.js';
 import { checksCutShort } from '../../crawler/sitemap-checks.js';
+import { counted, every } from '../count.js';
 
 const MAX_LISTED = 10;
 
@@ -13,6 +14,9 @@ interface BucketEntry {
   url: string;
   statusCode: number;
 }
+
+/** The parts of a message that count something: one that counts nothing is left out */
+const listed = (...parts: Array<[count: number, text: string]>): string[] => parts.filter(([count]) => count > 0).map(([, text]) => text);
 
 /** What one sitemap URL answered, as far as this run knows */
 type Reading =
@@ -190,7 +194,7 @@ export const sitemapNon200Rule = defineRule({
       const total = a.serverErrors.length + a.clientErrors.length;
       return fail(
         'crawl-sitemap-non-200',
-        `${total} sitemap URL(s) return an error status (${a.serverErrors.length} 5xx, ${a.clientErrors.length} 4xx)`,
+        `${counted(total, 'sitemap URL returns', 'sitemap URLs return')} an error status (${listed([a.serverErrors.length, `${a.serverErrors.length} 5xx`], [a.clientErrors.length, `${a.clientErrors.length} 4xx`]).join(', ')})`,
         {
           ...details,
           impact:
@@ -235,7 +239,7 @@ export const sitemapNon200Rule = defineRule({
       const found = a.redirects.length + a.timedOut.length;
       return notMeasured(
         'crawl-sitemap-non-200',
-        cutShort + (found > 0 ? `; among those read, ${a.redirects.length} redirect and ${a.timedOut.length} timed out` : ''),
+        cutShort + (found > 0 ? `; among those read, ${listed([a.redirects.length, counted(a.redirects.length, 'redirects', 'redirect')], [a.timedOut.length, `${a.timedOut.length} timed out`]).join(' and ')}` : ''),
         details,
         'could-not-verify'
       );
@@ -244,7 +248,10 @@ export const sitemapNon200Rule = defineRule({
     if (a.redirects.length > 0 || a.timedOut.length > 0) {
       return warn(
         'crawl-sitemap-non-200',
-        `${a.redirects.length} sitemap URL(s) redirect (3xx) and ${a.timedOut.length} could not be fetched during the crawl (timed out or rate-limited)`,
+        listed(
+          [a.redirects.length, `${counted(a.redirects.length, 'sitemap URL redirects', 'sitemap URLs redirect')} (3xx)`],
+          [a.timedOut.length, `${a.redirects.length > 0 ? a.timedOut.length : counted(a.timedOut.length, 'sitemap URL')} could not be fetched during the crawl (timed out or rate-limited)`]
+        ).join(' and '),
         {
           ...details,
           impact:
@@ -257,7 +264,7 @@ export const sitemapNon200Rule = defineRule({
 
     return pass(
       'crawl-sitemap-non-200',
-      `All ${a.judged} sitemap URLs the crawl fetched or checked return a success status`,
+      `${every(a.judged, 'sitemap URL')} the crawl fetched or checked ${a.judged === 1 ? 'returns' : 'return'} a success status`,
       details
     );
   },

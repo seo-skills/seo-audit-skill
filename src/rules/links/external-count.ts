@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { counted } from '../count.js';
 
 /**
  * Rule: Check external link count
@@ -49,7 +50,7 @@ export const externalCountRule = defineRule({
 
     return pass(
       'links-external-count',
-      `Page has ${externalCount} external link(s) across ${externalDomains.length} domain(s)`,
+      externalCount === 0 ? 'Page has no external links' : `Page has ${counted(externalCount, 'external link')} across ${counted(externalDomains.length, 'domain')}`,
       {
         externalLinkCount: externalCount,
         uniqueDomains: externalDomains.length,

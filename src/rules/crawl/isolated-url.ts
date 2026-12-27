@@ -123,7 +123,7 @@ export const crawlIsolatedUrlRule = defineRule({
       ) {
         return fail(
           'crawl-isolated-url',
-          `URL is only reachable through noindex,follow page(s): ${named.slice(0, 3).join(', ')}`,
+          `URL is only reachable through ${named.length === 1 ? 'a noindex,follow page' : 'noindex,follow pages'}: ${named.slice(0, 3).join(', ')}`,
           {
             isolationKind: 'noindex-follow-only',
             discoverySources: [...sources],

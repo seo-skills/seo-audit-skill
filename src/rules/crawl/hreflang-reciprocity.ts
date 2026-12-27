@@ -2,6 +2,7 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 import { resolveHreflangOut, lookupPage, isSameUrl } from './site-page-utils.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
+import { counted } from '../count.js';
 
 export const hreflangReciprocityRule = defineRule({
   id: 'crawl-hreflang-reciprocity',
@@ -52,7 +53,7 @@ export const hreflangReciprocityRule = defineRule({
     if (missingReturn.length > 0) {
       return warn(
         'crawl-hreflang-reciprocity',
-        `${missingReturn.length} hreflang target(s) do not annotate this page in return`,
+        `${counted(missingReturn.length, 'hreflang target does', 'hreflang targets do')} not annotate this page in return`,
         {
           missingReturn: missingReturn.slice(0, 10),
           hreflangCount: annotations.length,

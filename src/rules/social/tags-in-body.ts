@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 import { headLayout, shareKey } from '../htmlval/head-source.js';
+import { every } from '../count.js';
 
 const ID = 'social-tags-in-body';
 
@@ -36,7 +37,7 @@ export const tagsInBodyRule = defineRule({
       return notMeasured(ID, 'No Open Graph or Twitter tags on this page', undefined, 'not-applicable');
     }
     if (inBody.length === 0) {
-      return pass(ID, `All ${inHead} Open Graph and Twitter tag(s) are written in <head>`, { inHead });
+      return pass(ID, `${every(inHead, 'Open Graph and Twitter tag')} ${inHead === 1 ? 'is' : 'are'} written in <head>`, { inHead });
     }
 
     const keys = [...new Set(inBody.map((tag) => shareKey(tag)!))];

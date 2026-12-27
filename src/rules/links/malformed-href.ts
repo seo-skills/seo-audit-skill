@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 import { baseUrlOf } from '../../crawler/url-filter.js';
+import { every } from '../count.js';
 
 const ID = 'links-malformed-href';
 const LISTED = 10;
@@ -85,7 +86,7 @@ export const malformedHrefRule = defineRule({
     });
 
     if (malformed.length === 0) {
-      return pass(ID, `All ${anchors.length} link address(es) are well formed`, { checked: anchors.length });
+      return pass(ID, `${every(anchors.length, 'link address', 'link addresses')} ${anchors.length === 1 ? 'is' : 'are'} well formed`, { checked: anchors.length });
     }
     const first = malformed[0];
     const where = first.resolvesTo ? ` and leads to ${first.resolvesTo}` : '';

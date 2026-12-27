@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
 import { lookupPage, resolveHreflangOut } from './site-page-utils.js';
+import { counted } from '../count.js';
 
 export const hreflangToNoindexRule = defineRule({
   id: 'crawl-hreflang-to-noindex',
@@ -45,7 +46,7 @@ export const hreflangToNoindexRule = defineRule({
     if (flagged.length > 0) {
       return fail(
         'crawl-hreflang-to-noindex',
-        `${flagged.length} hreflang annotation(s) point to noindex URL(s)`,
+        `${counted(flagged.length, 'hreflang annotation points to a noindex URL', 'hreflang annotations point to noindex URLs')}`,
         {
           flagged: flagged.slice(0, 10),
           hreflangCount: annotations.length,

@@ -3,6 +3,7 @@ import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
 import { judgeRobotsTargets } from '../../crawler/robots.js';
 import { baseUrlOf } from '../../crawler/url-filter.js';
 import { getUserAgent } from '../../crawler/user-agent.js';
+import { counted } from '../count.js';
 
 const MAX_LISTED = 10;
 
@@ -52,7 +53,7 @@ export const blockedImagesRule = defineRule({
     if (blockedImages.length > 0) {
       return fail(
         'crawl-blocked-images',
-        `${blockedImages.length} image URL(s) are disallowed by robots.txt`,
+        `${counted(blockedImages.length, 'image URL is', 'image URLs are')} disallowed by robots.txt`,
         {
           ...details,
           impact:
@@ -65,7 +66,7 @@ export const blockedImagesRule = defineRule({
 
     return pass(
       'crawl-blocked-images',
-      `No images are disallowed by robots.txt (${imageCount} checked)`,
+      imageCount === 0 ? 'No image URL to check against robots.txt' : `No images are disallowed by robots.txt (${imageCount} checked)`,
       details
     );
   },

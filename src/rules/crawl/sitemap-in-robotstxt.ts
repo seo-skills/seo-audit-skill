@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { counted } from '../count.js';
 
 /**
  * Extract Sitemap directives from robots.txt content
@@ -70,7 +71,7 @@ export const sitemapInRobotstxtRule = defineRule({
 
     return pass(
       'crawl-sitemap-in-robotstxt',
-      `robots.txt references ${sitemapDirectives.length} sitemap(s)`,
+      `robots.txt references ${counted(sitemapDirectives.length, 'sitemap')}`,
       details
     );
   },

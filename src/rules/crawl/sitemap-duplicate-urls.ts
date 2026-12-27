@@ -1,6 +1,7 @@
 import { oncePerList } from '../../site/groups.js';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { counted } from '../count.js';
 
 /**
  * Normalize URL for duplicate comparison
@@ -67,7 +68,7 @@ export const sitemapDuplicateUrlsRule = defineRule({
     if (duplicates.length > 0) {
       return warn(
         'crawl-sitemap-duplicate-urls',
-        `Sitemap contains ${duplicates.length} duplicate URL(s)`,
+        `Sitemap contains ${counted(duplicates.length, 'duplicate URL')}`,
         {
           ...details,
           impact: 'Duplicate URLs waste crawl budget and may confuse crawl priority',

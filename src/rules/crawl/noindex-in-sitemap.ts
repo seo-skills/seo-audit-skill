@@ -5,6 +5,7 @@ import { readRobotsTxt, robotsTxtUrlOf } from '../../crawler/robots.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { googleHeaderDirectives } from '../../indexability.js';
 import { checksCutShort } from '../../crawler/sitemap-checks.js';
+import { counted } from '../count.js';
 
 const RULE_ID = 'crawl-noindex-in-sitemap';
 
@@ -304,7 +305,7 @@ function withCheckedOnly(context: AuditContext, own: RuleResult): RuleResult {
     },
   };
   const found = reading.noindexed.length;
-  const foundText = `${found} sitemap URL(s) the crawl did not reach answer noindex in their X-Robots-Tag header`;
+  const foundText = `${counted(found, 'sitemap URL')} the crawl did not reach ${found === 1 ? 'answers noindex in its' : 'answer noindex in their'} X-Robots-Tag header`;
 
   if (own.status === 'fail') {
     return { ...own, message: found > 0 ? `${own.message}; ${foundText}` : own.message, details };

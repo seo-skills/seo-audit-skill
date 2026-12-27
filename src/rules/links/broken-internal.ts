@@ -5,6 +5,7 @@ import { rethrowIfAborted } from '../../errors.js';
 import { internalLinkTargets } from './link-targets.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { observedFinalStatus } from '../../site/first-hops.js';
+import { counted, every } from '../count.js';
 
 /**
  * Rule: Check that internal links return 200 (fail if 404/410/5xx)
@@ -73,7 +74,7 @@ export const brokenInternalRule = defineRule({
     if (brokenLinks.length > 0) {
       return fail(
         'links-broken-internal',
-        `Found ${brokenLinks.length} broken internal link(s) out of ${targets.length}`,
+        `Found ${counted(brokenLinks.length, 'broken internal link')} out of ${targets.length}`,
         {
           ...details,
           brokenCount: brokenLinks.length,
@@ -92,7 +93,7 @@ export const brokenInternalRule = defineRule({
 
     return pass(
       'links-broken-internal',
-      `All ${targets.length} internal link(s) are accessible`,
+      `${every(targets.length, 'internal link')} ${targets.length === 1 ? 'is' : 'are'} accessible`,
       details
     );
   },

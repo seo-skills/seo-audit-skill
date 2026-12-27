@@ -136,7 +136,7 @@ export const avoidableRedirectRule = defineRule({
       ...(unknown > 0 && { noAnswer: unknown }),
     };
     if (flagged.length === 0) {
-      return pass(ID, `None of the ${checked} internal link(s) checked redirects only to change the URL's form`, details);
+      return pass(ID, `${checked === 1 ? 'The 1 internal link checked does not redirect' : `None of the ${checked} internal links checked redirects`} only to change the URL's form`, details);
     }
     const first = flagged[0];
     return warn(

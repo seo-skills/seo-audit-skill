@@ -4,6 +4,7 @@ import { hasName } from '../a11y/button-name.js';
 import { isGenericAnchorText, isGenericLinkText } from '../generic-link-text.js';
 import { isInvisibleOnly, linkName, visibleText } from '../a11y/visible-text.js';
 import { baseUrlOf } from '../../crawler/url-filter.js';
+import { every } from '../count.js';
 
 /**
  * The alt text of images inside links that have no text of their own, keyed
@@ -134,7 +135,7 @@ export const anchorTextRule = defineRule({
 
     return pass(
       'links-anchor-text',
-      `All ${links.length} link(s) have descriptive anchor text`,
+      `${every(links.length, 'link')} ${links.length === 1 ? 'has' : 'have'} descriptive anchor text`,
       { totalLinks: links.length }
     );
   },

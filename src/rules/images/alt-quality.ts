@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { listed } from './markup.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { every } from '../count.js';
 
 /**
  * Generic or non-descriptive alt text patterns
@@ -194,7 +195,7 @@ export const altQualityRule = defineRule({
 
     return pass(
       'images-alt-quality',
-      `All ${imagesWithAlt.length} image(s) have quality alt text`,
+      `${every(imagesWithAlt.length, 'image')} ${imagesWithAlt.length === 1 ? 'has' : 'have'} quality alt text`,
       { totalImagesWithAlt: imagesWithAlt.length }
     );
   },

@@ -7,6 +7,7 @@ import { readImageSizing } from '../../render/image-sizing.js';
 import { drawnSize } from './css-box.js';
 import { firstScreenImages, type Size } from './first-screen.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { counted } from '../count.js';
 
 /** The first images of the source, never told to be lazy wherever they seem to be */
 const ABOVE_FOLD_COUNT = 3;
@@ -95,7 +96,7 @@ export const lazyLoadingRule = defineRule({
     if (images.length <= ABOVE_FOLD_COUNT) {
       return pass(
         'images-lazy-loading',
-        `Only ${images.length} image(s) found (considered above fold)`,
+        `Only ${counted(images.length, 'image')} found (considered above fold)`,
         {
           totalImages: images.length,
           aboveFoldThreshold: ABOVE_FOLD_COUNT,

@@ -404,7 +404,7 @@ describe('sitemap URLs the crawl did not reach', () => {
       expect(results).toHaveLength(2);
       for (const pageResult of results) {
         expect(pageResult.status).toBe('fail');
-        expect(pageResult.message).toContain('1 sitemap URL(s) the crawl did not reach answer noindex');
+        expect(pageResult.message).toContain('1 sitemap URL the crawl did not reach answers noindex');
         expect(pageResult.details?.['sitemapOnly']).toMatchObject({
           enabled: true,
           judgedByHeaders: 2,

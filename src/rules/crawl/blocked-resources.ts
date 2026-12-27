@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { counted } from '../count.js';
 
 /**
  * Common resource paths that should not be blocked by robots.txt
@@ -141,10 +142,10 @@ export const blockedResourcesRule = defineRule({
     if (totalBlocked > 0) {
       const issues: string[] = [];
       if (blockedPaths.length > 0) {
-        issues.push(`${blockedPaths.length} path rule(s) blocking resource directories`);
+        issues.push(`${counted(blockedPaths.length, 'path rule')} blocking resource directories`);
       }
       if (blockedExtensions.length > 0) {
-        issues.push(`${blockedExtensions.length} rule(s) blocking CSS/JS file extensions`);
+        issues.push(`${counted(blockedExtensions.length, 'rule')} blocking CSS/JS file extensions`);
       }
 
       return warn(

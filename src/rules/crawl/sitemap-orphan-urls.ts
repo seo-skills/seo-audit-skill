@@ -4,6 +4,7 @@ import { pageOutcome } from '../../site/groups.js';
 import { judgeAgainstRobots, onOrigin, robotsSnapshotOf, type RobotsSnapshot } from '../../crawler/robots.js';
 import { getUserAgent } from '../../crawler/user-agent.js';
 import { describeSitemapGaps } from '../../crawler/sitemap.js';
+import { counted } from '../count.js';
 
 interface OrphanAnalysis {
   reachedCount: number;
@@ -138,7 +139,7 @@ export const sitemapOrphanUrlsRule = defineRule({
       return {
         ...warn(
           'crawl-sitemap-orphan-urls',
-          `${orphanUrls.length} sitemap URL(s) are not linked from the ${context.site.pageCount} pages read so far; ${unread} linked pages were not read and may link to them, so this does not count against the score until a larger crawl confirms it`,
+          `${counted(orphanUrls.length, 'sitemap URL is', 'sitemap URLs are')} not linked from the ${context.site.pageCount} pages read so far; ${unread} linked pages were not read and may link to ${orphanUrls.length === 1 ? 'it' : 'them'}, so this does not count against the score until a larger crawl confirms it`,
           { ...details, unreadPages: unread }
         ),
         advisory: true,
@@ -149,7 +150,7 @@ export const sitemapOrphanUrlsRule = defineRule({
       const orphanPercent = ((orphanUrls.length / sitemapCount) * 100).toFixed(1);
       return warn(
         'crawl-sitemap-orphan-urls',
-        `${orphanUrls.length} sitemap URL(s) (${orphanPercent}%) are not linked from any crawled page` +
+        `${counted(orphanUrls.length, 'sitemap URL')} (${orphanPercent}%) ${orphanUrls.length === 1 ? 'is' : 'are'} not linked from any crawled page` +
           (partial ? `; the sitemap was read in part (${partial}), so there may be more` : ''),
         {
           ...details,

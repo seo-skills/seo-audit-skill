@@ -2,6 +2,7 @@ import type { AssetInfo, AuditContext, RuleResult } from '../../types.js';
 import { defineRule, pass, warn, notMeasured, notRecorded } from '../define-rule.js';
 import { assetContentLength, partitionBySizeKnown, unsizedReason } from './asset-size.js';
 import { judgeExternalFromText } from './minify-external.js';
+import { counted } from '../count.js';
 
 const THRESHOLDS = {
   minBytesToCheck: 500,
@@ -66,7 +67,7 @@ function checkInlineCss(context: AuditContext): RuleResult {
       'perf-minify-css',
       styleTagCount === 0
         ? 'No inline CSS found'
-        : `Inline CSS is minimal (${totalBytes} bytes across ${styleTagCount} <style> tag(s))`,
+        : `Inline CSS is minimal (${totalBytes} bytes across ${counted(styleTagCount, '<style> tag')})`,
       details
     );
   }

@@ -3,6 +3,7 @@ import { imageFileName, sourceFile } from '../../crawler/image-proxy.js';
 import { registrableDomain } from '../../crawler/scope.js';
 import { LISTED, listed } from './markup.js';
 import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
+import { every } from '../count.js';
 
 /**
  * Patterns that indicate poor filename quality
@@ -203,7 +204,7 @@ export const filenameQualityRule = defineRule({
 
     return pass(
       'images-filename-quality',
-      `All ${files.size} image file(s) have descriptive filenames${leftOut}`,
+      `${every(files.size, 'image file')} ${files.size === 1 ? 'has a descriptive filename' : 'have descriptive filenames'}${leftOut}`,
       { totalImages: images.length, totalFiles: files.size, ...others }
     );
   },

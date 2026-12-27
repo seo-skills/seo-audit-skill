@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { countedUnder, defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
+import { every } from '../count.js';
 
 /**
  * Common schema.org types that are SEO-relevant
@@ -177,7 +178,7 @@ export const structuredDataTypeRule = defineRule({
 
     return pass(
       'schema-type',
-      `All ${scriptsWithType} JSON-LD script(s) have @type: ${uniqueTypes.join(', ')}`,
+      `${every(scriptsWithType, 'JSON-LD script')} ${scriptsWithType === 1 ? 'has' : 'have'} @type: ${uniqueTypes.join(', ')}`,
       {
         totalScripts: jsonLdScripts.length,
         scriptsWithType,

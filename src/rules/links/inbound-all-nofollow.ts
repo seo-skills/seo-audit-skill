@@ -2,6 +2,7 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 import { noPageHere } from '../../site/groups.js';
 import { getInboundEdges, NEEDS_SITE_GRAPH_MESSAGE } from './inbound.js';
+import { counted } from '../count.js';
 
 export const inboundAllNofollowRule = defineRule({
   id: 'links-inbound-all-nofollow',
@@ -48,7 +49,7 @@ export const inboundAllNofollowRule = defineRule({
 
     return pass(
       'links-inbound-all-nofollow',
-      `${edges.length - nofollowCount} of ${edges.length} inbound internal link(s) are followed`,
+      `${edges.length - nofollowCount} of ${counted(edges.length, 'inbound internal link')} ${edges.length - nofollowCount === 1 ? 'is' : 'are'} followed`,
       details
     );
   },

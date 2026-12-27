@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
+import { counted } from '../count.js';
 
 /**
  * Rule: Check for dead-end pages (no outgoing internal links)
@@ -52,7 +53,7 @@ export const deadEndPagesRule = defineRule({
 
     return pass(
       'links-dead-end-pages',
-      `Page has ${outgoingInternalLinks.length} outgoing internal link(s)`,
+      `Page has ${counted(outgoingInternalLinks.length, 'outgoing internal link')}`,
       { internalLinkCount: outgoingInternalLinks.length }
     );
   },

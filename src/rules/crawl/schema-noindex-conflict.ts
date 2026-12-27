@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail, warn } from '../define-rule.js';
+import { counted } from '../count.js';
 
 /**
  * Schema types that should typically be indexed for rich results
@@ -119,7 +120,7 @@ export const schemaNoindexConflictRule = defineRule({
         isNoindexed
           ? 'Page is noindexed but has no rich result schema (no conflict)'
           : richResultTypes.length > 0
-            ? `Page has ${richResultTypes.length} rich result schema type(s) and is indexable`
+            ? `Page has ${counted(richResultTypes.length, 'rich result schema type')} and is indexable`
             : 'Page has no rich result schema',
         {
           isNoindexed,
@@ -132,7 +133,7 @@ export const schemaNoindexConflictRule = defineRule({
     // Conflict detected: rich schema on noindexed page
     return fail(
       'crawl-schema-noindex-conflict',
-      `Page has ${richResultTypes.length} rich result schema type(s) but is blocked from indexing`,
+      `Page has ${counted(richResultTypes.length, 'rich result schema type')} but is blocked from indexing`,
       {
         isNoindexed: true,
         schemaTypes,

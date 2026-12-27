@@ -112,7 +112,7 @@ describe('two crawls between which only the sitemap changed', () => {
       {
         ruleId: RULE, ruleName: 'Non-200 URLs in Sitemap', categoryId: 'crawl', advisory: false, hosts: [new URL(base).host], change: 'appeared', differs: false,
         before: { status: 'pass', message: null, items: [], pages: 0 },
-        after: { status: 'warn', message: expect.stringContaining('1 sitemap URL(s) redirect (3xx)'), items: [{ value: `${base}old`, note: 'answers 301' }], pages: PAGES.length },
+        after: { status: 'warn', message: expect.stringContaining('1 sitemap URL redirects (3xx)'), items: [{ value: `${base}old`, note: 'answers 301' }], pages: PAGES.length },
       },
     ]);
   });

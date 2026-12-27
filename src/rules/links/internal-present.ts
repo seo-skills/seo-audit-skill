@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
+import { counted } from '../count.js';
 
 /**
  * Rule: Check that page has internal links (warn if no internal links)
@@ -45,7 +46,7 @@ export const internalPresentRule = defineRule({
 
     return pass(
       'links-internal-present',
-      `Found ${uniqueInternalLinks.length} internal link(s) on this page`,
+      `Found ${counted(uniqueInternalLinks.length, 'internal link')} on this page`,
       {
         internalLinkCount: uniqueInternalLinks.length,
         examples: uniqueInternalLinks.slice(0, 5).map((link) => link.href),

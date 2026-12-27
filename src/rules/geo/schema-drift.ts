@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
 import { bodyTextWithout } from '../content/utils/text-extractor.js';
+import { counted } from '../count.js';
 
 /**
  * Extracts the title and the visible text of the page, stripping scripts,
@@ -215,7 +216,7 @@ export const schemaDriftRule = defineRule({
     if (driftChecks.length === 0) {
       return pass(
         'geo-schema-drift',
-        `Schema data is consistent with visible content (${checks.length} field(s) verified)`,
+        `Schema data is consistent with visible content (${counted(checks.length, 'field')} verified)`,
         details
       );
     }

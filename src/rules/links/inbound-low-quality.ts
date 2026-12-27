@@ -3,6 +3,7 @@ import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 import { noPageHere } from '../../site/groups.js';
 import { landingKey } from '../../site/redirect-aliases.js';
 import { getInboundEdges, NEEDS_SITE_GRAPH_MESSAGE } from './inbound.js';
+import { counted } from '../count.js';
 
 /** Named under a URL that redirects to it, a page still names itself */
 function isCanonicalizedAway(site: SiteContext, from: string): boolean {
@@ -62,7 +63,7 @@ export const inboundLowQualityRule = defineRule({
 
     return pass(
       'links-inbound-low-quality',
-      `${equityPassing.length} of ${edges.length} inbound internal link(s) pass link equity`,
+      `${equityPassing.length} of ${counted(edges.length, 'inbound internal link')} ${equityPassing.length === 1 ? 'passes' : 'pass'} link equity`,
       details
     );
   },

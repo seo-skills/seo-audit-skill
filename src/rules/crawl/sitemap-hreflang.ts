@@ -3,6 +3,7 @@ import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 import { hreflangRegionIssue, isHreflangCode } from '../i18n/language-tag.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { judgeRobotsTargets, siteOriginOf, TARGET_AGENT } from '../../crawler/robots.js';
+import { counted } from '../count.js';
 
 const ID = 'crawl-sitemap-hreflang';
 const LISTED = 10;
@@ -175,11 +176,11 @@ export const sitemapHreflangRule = defineRule({
       ...(robots?.kind === 'unverified' && { robotsNotJudged: robots.message }),
     };
     if (findings.length === 0) {
-      return pass(ID, `The ${own.alternates.length} hreflang alternate(s) in this page's sitemap entry hold together`, details);
+      return pass(ID, `The ${counted(own.alternates.length, 'hreflang alternate')} in this page's sitemap entry ${own.alternates.length === 1 ? 'holds' : 'hold'} together`, details);
     }
     return warn(
       ID,
-      `${findings.length} hreflang problem(s) in this page's sitemap entry; first, ${describe(findings[0])}`,
+      `${counted(findings.length, 'hreflang problem')} in this page's sitemap entry${findings.length > 1 ? '; first, ' : ': '}${describe(findings[0])}`,
       {
         ...details,
         problems: findings.slice(0, LISTED),

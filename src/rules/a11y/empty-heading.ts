@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail } from '../define-rule.js';
+import { every } from '../count.js';
 
 /**
  * Rule: Check that headings contain content
@@ -46,7 +47,7 @@ export const emptyHeadingRule = defineRule({
 
     return pass(
       'a11y-empty-heading',
-      total > 0 ? `All ${total} heading(s) contain content` : 'No headings on the page',
+      total > 0 ? `${every(total, 'heading')} ${total === 1 ? 'has' : 'have'} content` : 'No headings on the page',
       details
     );
   },

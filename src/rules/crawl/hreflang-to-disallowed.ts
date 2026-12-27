@@ -2,6 +2,7 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
 import { lookupPage, resolveHreflangOut } from './site-page-utils.js';
 import { judgeRobotsTargets, STAGING_NOT_APPLICABLE, TARGET_AGENT } from '../../crawler/robots.js';
+import { counted } from '../count.js';
 
 export const hreflangToDisallowedRule = defineRule({
   id: 'crawl-hreflang-to-disallowed',
@@ -47,7 +48,7 @@ export const hreflangToDisallowedRule = defineRule({
       if (flaggedTargets.length > 0) {
         return fail(
           'crawl-hreflang-to-disallowed',
-          `${flaggedTargets.length} hreflang annotation(s) point to robots.txt-disallowed URL(s)`,
+          `${counted(flaggedTargets.length, 'hreflang annotation points to a URL', 'hreflang annotations point to URLs')} robots.txt disallows`,
           {
             flagged: flaggedTargets.slice(0, 10),
             hreflangCount: annotations.length,
@@ -83,7 +84,7 @@ export const hreflangToDisallowedRule = defineRule({
     if (flagged.length > 0) {
       return fail(
         'crawl-hreflang-to-disallowed',
-        `${flagged.length} hreflang annotation(s) point to robots.txt-disallowed URL(s)`,
+        `${counted(flagged.length, 'hreflang annotation points to a URL', 'hreflang annotations point to URLs')} robots.txt disallows`,
         {
           flagged: flagged.slice(0, 10),
           hreflangCount: annotations.length,

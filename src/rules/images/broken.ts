@@ -2,6 +2,7 @@ import type { AuditContext, RuleOptionValues } from '../../types.js';
 import { defineRule, pass, fail, notMeasured, readRuleOptions } from '../define-rule.js';
 import { urlServiceFor } from '../../net/url-service.js';
 import { SINGLE_PAGE_IMAGE_BUDGET_MS, checkImages, pageImages, type ImageCheck } from '../../site/image-checks.js';
+import { every } from '../count.js';
 
 const ID = 'images-broken';
 
@@ -102,7 +103,7 @@ export const brokenRule = defineRule({
     }
     return pass(
       ID,
-      `All ${page.checked} checked image(s) are accessible${page.unverified > 0 ? `; ${page.unverified} could not be verified` : ''}${aside}`,
+      `${every(page.checked, 'checked image')} ${page.checked === 1 ? 'is' : 'are'} accessible${page.unverified > 0 ? `; ${page.unverified} could not be verified` : ''}${aside}`,
       details
     );
   },

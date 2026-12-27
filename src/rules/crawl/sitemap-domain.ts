@@ -4,6 +4,7 @@ import { defineRule, pass, warn, fail } from '../define-rule.js';
 import { readSitemap } from '../sitemap-text.js';
 import { readRobotsTxt, robotsTxtUrlOf, siteOriginOf } from '../../crawler/robots.js';
 import { notToldFromLoopback } from '../loopback.js';
+import { counted } from '../count.js';
 
 /**
  * Get hostname from URL
@@ -229,7 +230,7 @@ export const sitemapDomainRule = defineRule({
 
     return warn(
       'crawl-sitemap-domain',
-      `${invalidCount} sitemap URL(s) have different domain than expected`,
+      `${counted(invalidCount, 'sitemap URL has a', 'sitemap URLs have a')} different domain than expected`,
       {
         ...details,
         recommendation: 'Review and remove cross-domain URLs from the sitemap',

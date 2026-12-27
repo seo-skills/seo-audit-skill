@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
+import { counted } from '../count.js';
 
 /**
  * Thresholds for link count evaluation.
@@ -51,7 +52,7 @@ export const excessiveRule = defineRule({
 
     return pass(
       'links-excessive',
-      `Page has ${totalLinks} link(s), within recommended limits`,
+      `Page has ${counted(totalLinks, 'link')}, within recommended limits`,
       { totalLinks }
     );
   },

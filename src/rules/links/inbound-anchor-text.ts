@@ -4,6 +4,7 @@ import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 import { getInboundEdges, NEEDS_SITE_GRAPH_MESSAGE } from './inbound.js';
 import { isGenericAnchorText } from '../generic-link-text.js';
 import { GENERIC_ALT_PATTERNS } from '../images/alt-quality.js';
+import { counted } from '../count.js';
 
 /** One page giving this many addresses the same anchor tells none of them apart */
 const MIN_SHARED = 3;
@@ -95,7 +96,7 @@ export const inboundAnchorTextRule = defineRule({
 
     return pass(
       'links-inbound-anchor-text',
-      `${followed.length - generic.length} of ${followed.length} followed inbound internal link(s) use descriptive anchor text`,
+      `${followed.length - generic.length} of ${counted(followed.length, 'followed inbound internal link')} ${followed.length - generic.length === 1 ? 'uses' : 'use'} descriptive anchor text`,
       details
     );
   },

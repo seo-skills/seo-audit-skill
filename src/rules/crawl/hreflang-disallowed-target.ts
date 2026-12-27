@@ -3,6 +3,7 @@ import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
 import { getOwnPageInfo, incomingHreflang } from './site-page-utils.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { judgeRobotsTargets, STAGING_NOT_APPLICABLE, TARGET_AGENT } from '../../crawler/robots.js';
+import { counted } from '../count.js';
 
 export const hreflangDisallowedTargetRule = defineRule({
   id: 'crawl-hreflang-disallowed-target',
@@ -72,7 +73,7 @@ export const hreflangDisallowedTargetRule = defineRule({
     if (referring.length > 0) {
       return fail(
         'crawl-hreflang-disallowed-target',
-        `Page is disallowed by robots.txt but ${referring.length} crawled page(s) point hreflang annotations at it`,
+        `Page is disallowed by robots.txt but ${counted(referring.length, 'crawled page')} ${referring.length === 1 ? 'points' : 'point'} hreflang annotations at it`,
         {
           referringPages: referring.slice(0, 10),
           referringCount: referring.length,

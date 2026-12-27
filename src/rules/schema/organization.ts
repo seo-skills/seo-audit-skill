@@ -3,6 +3,7 @@ import { defineRule, pass, warn } from '../define-rule.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { isHomepageUrl } from '../content/page-kind.js';
 import { findItemsByType, getMissingFields, hasField } from './utils.js';
+import { counted } from '../count.js';
 
 const ORG_TYPES = ['Organization', 'Corporation', 'NGO', 'GovernmentOrganization'];
 const REQUIRED = ['name'];
@@ -66,7 +67,7 @@ export const structuredDataOrganizationRule = defineRule({
       });
     }
 
-    return pass('schema-organization', `${orgs.length} Organization schema(s) properly configured`, {
+    return pass('schema-organization', `${counted(orgs.length, 'Organization schema')} properly configured`, {
       orgCount: orgs.length,
       optional,
     });

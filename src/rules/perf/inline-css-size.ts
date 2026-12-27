@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
+import { counted } from '../count.js';
 
 const ID = 'perf-inline-css-size';
 
@@ -49,7 +50,7 @@ export const inlineCssSizeRule = defineRule({
       inlineStyleCount,
       thresholds: { good: formatKb(THRESHOLDS.good), warning: formatKb(THRESHOLDS.warning) },
     };
-    const total = `${formatKb(totalBytes)} of inline CSS in ${inlineStyleCount} <style> element(s)`;
+    const total = `${formatKb(totalBytes)} of inline CSS in ${counted(inlineStyleCount, '<style> element')}`;
 
     if (totalBytes > THRESHOLDS.warning) {
       return fail(ID, `${total}: move what the first view does not need into a cached stylesheet`, details);

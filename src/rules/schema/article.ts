@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
 import { findItemsByType, getMissingFields, hasField } from './utils.js';
+import { every } from '../count.js';
 
 const ARTICLE_TYPES = [
   'Article',
@@ -100,7 +101,7 @@ export const structuredDataArticleRule = defineRule({
 
     return pass(
       'schema-article',
-      `All ${articles.length} Article schema(s) have required fields`,
+      `${every(articles.length, 'Article schema')} ${articles.length === 1 ? 'has its' : 'have their'} required fields`,
       {
         articlesFound: articles.length,
         articleTypes: articles.map((a) => a.type),

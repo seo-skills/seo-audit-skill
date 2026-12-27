@@ -259,7 +259,7 @@ describe('images-filename-quality', () => {
     // One good name of its own is enough to pass, and the others are still counted
     expect(await judge('images-filename-quality', page(`${OTHERS}<img src="/red-shoe.jpg" alt="A">`, {}, '', at))).toMatchObject({
       status: 'pass',
-      message: `All 1 image file(s) have descriptive filenames; ${left}`,
+      message: `The 1 image file has a descriptive filename; ${left}`,
     });
     // No images at all is still a pass
     expect((await judge('images-filename-quality', page('<p>Text</p>', {}, '', at))).status).toBe('pass');

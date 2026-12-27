@@ -139,7 +139,8 @@ export function calculateCategoryScore(results: RuleResult[]): number {
  *     page served without HTTPS is charged by security-https alone. A URL that
  *     only redirects is no longer compared with the page it leads to: the
  *     duplicate, title-pattern, thin-vs-site and inbound-link rules judge that
- *     page once.
+ *     page once, and a crawl runs every other rule once on it too: on the
+ *     URL that redirects, only the rules about the redirect.
  *     An error page of a crawl is judged by its answer alone, a lazy-loaded
  *     image by its real file, and a page is read in the encoding it is
  *     written in. Otherwise single pages score as in 10.

@@ -28,6 +28,7 @@ import {
 import { buildPageSnapshot } from './page-snapshot.js';
 import { SCORING_VERSION } from './scoring.js';
 import { ERROR_PAGE_RULES, isErrorPage } from './error-pages.js';
+import { REDIRECT_RULES, onlyRedirects } from './redirect-pages.js';
 import { applyScoreCaps, pageCaps, readPageFacts, siteCaps, type PageFacts } from './score-caps.js';
 import { AuditError, classifyError, refuseCredentialedUrl, rethrowIfAborted, throwIfAborted, waitUnlessAborted } from './errors.js';
 import { finalUrlOf, redactUserinfo, redactUserinfoDeep, stripUserinfo, type UrlFilterOptions } from './crawler/url-filter.js';
@@ -384,6 +385,9 @@ const OPEN_PAGES_WAITING = 3;
  */
 type RulePhase = { kind: 'all' } | { kind: 'page'; left: Set<string> } | { kind: 'site'; left: ReadonlySet<string> };
 
+/** All there is to judge on a URL that never stops redirecting */
+const LOOP_RULE: ReadonlySet<string> = new Set(['redirect-loop']);
+
 /** How many hosts of the domain left out of a crawl its coverage lists */
 const OUT_OF_SCOPE_SAMPLE = 20;
 
@@ -475,6 +479,8 @@ export class Auditor {
   private phases: Partial<CrawlPhases> = {};
   /** Rules left to run at the end, for each page scored during the crawl */
   private scoredEarly = new WeakMap<AuditContext, ReadonlySet<string>>();
+  /** URLs that redirect, met while the crawl ran: their HTML is recorded, their rules wait for its end */
+  private awaitsVerdict = new WeakSet<AuditContext>();
   /** What the current run recorded about each page, by position */
   private pageRecords: PageRecord[] = [];
   /** Every distinct URL the current run's pages link to, and whether it is the site's own */
@@ -1331,6 +1337,9 @@ export class Auditor {
       const served = page.context?.finalUrl;
       if (served !== undefined && !page.redirectLoop) finalUrls[stripUserinfo(page.url)] = stripUserinfo(served);
     }
+    const redirectedPages = onSite.filter((page) => !page.error && !page.redirectLoop && onlyRedirects({ url: page.url, site }));
+    const asRedirect = new Set(redirectedPages);
+    const judged = onSite.filter((page) => !asRedirect.has(page));
     const coverage = {
       pages: onSite.map((p) => stripUserinfo(p.url)),
       detail: 'per-page' as const,
@@ -1341,6 +1350,7 @@ export class Auditor {
       failed,
       notFetched: report.notFetched.length,
       ...answerCounts(onSite),
+      ...(redirectedPages.length > 0 && { redirectedPages: redirectedPages.map((page) => stripUserinfo(page.url)) }),
       ...((report.pastLimit ?? 0) > 0 && { pageLimit: { limit: maxPages, notCrawled: report.pastLimit! } }),
       ...((report.loops ?? 0) > 0 && { loops: report.loops }),
       ...((report.offHost ?? 0) > 0 && { offHost: report.offHost, offHostSample: report.offHostSample ?? [] }),
@@ -1349,7 +1359,7 @@ export class Auditor {
         robotsBlockedSample: report.robotsBlockedSample ?? [],
       }),
       ...robotsCoverage(robots),
-      ...renderCoverage(onSite.map((page) => page.context)),
+      ...renderCoverage(judged.map((page) => page.context)),
       ...(Object.keys(finalUrls).length > 0 && { finalUrls }),
       ...((report.formChecksEligible ?? 0) > 0 && {
         formChecks: report.formChecks ?? 0,
@@ -1378,7 +1388,7 @@ export class Auditor {
     // A metric, not a rule: shown in reports, changes no score
     const linkScores = computeLinkScores(site);
     const resources = summarizeResources(
-      onSite.map((page) => ({ url: stripUserinfo(page.url), ledger: page.context?.resourceLedger, assets: page.context?.assets })),
+      judged.map((page) => ({ url: stripUserinfo(page.url), ledger: page.context?.resourceLedger, assets: page.context?.assets })),
       { now: this.runStartedAt }
     );
     built.pageMetrics = this.getPageMetrics();
@@ -1521,6 +1531,21 @@ export class Auditor {
     if (this.options.signal) context.signal = this.options.signal;
     await this.applyCertificate(context);
 
+    if (crawler.wasRedirected(page)) {
+      // Whether this URL has to speak for the page it leads to is known when
+      // the crawl is over: `finishPages` judges it. Its row is kept now, so
+      // an interrupted crawl has it
+      openPage(context);
+      try {
+        this.recordPage(pageRecord(page, index, { redirect: true, depth: crawler.depthOf(page.url), render: this.options.measureCwv }), []);
+        this.recordHtml(page);
+        this.awaitsVerdict.add(context);
+      } finally {
+        releasePage(context);
+      }
+      return;
+    }
+
     const left = new Set<string>();
     openPage(context);
     try {
@@ -1574,7 +1599,7 @@ export class Auditor {
 
   /** The links of a page read for the first time, their URLs noted for `settleLinks` */
   private takeLinks(page: CrawledPage, record: PageRecord): PageLink[] {
-    const links = linksOfPage(page.error || page.offHost ? undefined : page.context, record);
+    const links = linksOfPage(page.error || page.offHost || record.state === 'redirect' ? undefined : page.context, record);
     for (const { url, internal } of links) if (!this.linkedUrls.has(url)) this.linkedUrls.set(url, internal);
     return links;
   }
@@ -1670,7 +1695,9 @@ export class Auditor {
     },
     afterPage?: (page: CrawledPage) => void
   ): Promise<CategoryResult[]> {
-    const audited = pages.filter((page) => !page.error && !page.redirectLoop && !page.offHost && page.context).map((page) => page.context);
+    const fetched = pages.filter((page) => !page.error && !page.redirectLoop && !page.offHost && page.context).map((page) => page.context);
+    // The page a URL redirects to is checked under its own address
+    const audited = fetched.filter((context) => !onlyRedirects(context));
     // `seomator analyze` calls this outside a run: it gets a service of its
     // own, and the same network policy an audit of that site would have, so a
     // stored page linking to a private address cannot make this machine ask it
@@ -1706,9 +1733,13 @@ export class Auditor {
         const page = pages[next++];
         throwIfAborted(this.options.signal);
         // Skip pages with errors; a URL that redirects in a loop has no page,
-        // only the loop, so only the loop rule reads it
-        if (page.redirectLoop) {
-          this.keepResults(run.ledger, run.position(page), await this.runLoopRule(page.context), () => run.describe(page), page);
+        // only the loop, so only the loop rule reads it. Nor has one that
+        // redirects to a page judged under its own address
+        const onRedirect = page.redirectLoop ? LOOP_RULE : !page.error && !page.offHost && onlyRedirects(page.context) ? REDIRECT_RULES : undefined;
+        if (onRedirect) {
+          this.keepResults(run.ledger, run.position(page), await this.runRedirectRules(page.context, onRedirect), () => run.describe(page), page);
+          // Its document, when the crawl's own scoring did not get to it
+          if (!page.redirectLoop && !this.awaitsVerdict.has(page.context)) this.recordHtml(page);
         } else if (!page.error && !page.offHost) {
           const left = this.scoredEarly.get(page.context);
           if (!left) await this.applyCertificate(page.context);
@@ -1718,7 +1749,7 @@ export class Auditor {
             if (!left) this.custom.runPage(page.context, run.position(page));
             afterPage?.(page);
             this.keepResults(run.ledger, run.position(page), results, () => run.describe(page), left ? undefined : page);
-            if (!left) this.recordHtml(page);
+            if (!left && !this.awaitsVerdict.has(page.context)) this.recordHtml(page);
           } finally {
             releasePage(page.context);
           }
@@ -1739,19 +1770,13 @@ export class Auditor {
   }
 
   /**
-   * Score a URL that redirects in a loop: `redirect-loop` alone, so its
-   * failure counts in the redirect category and nowhere else
+   * Score a URL that is a redirect and no page: the rules that judge the
+   * redirect alone, so it counts in the redirect category and nowhere else
    */
-  private async runLoopRule(context: AuditContext): Promise<CategoryResult[]> {
-    const rule = getRuleById('redirect-loop');
-    if (
-      !rule ||
-      !this.categoriesToAudit.some((category) => category.id === rule.category) ||
-      !isRuleEnabled(rule.id, this.options.enableRules, this.options.disableRules)
-    ) {
-      return [];
-    }
-    return [buildCategoryResult(rule.category, [await this.runRule(rule, context)])];
+  private async runRedirectRules(context: AuditContext, ids: ReadonlySet<string>): Promise<CategoryResult[]> {
+    const rules = getRulesByCategory('redirect').filter((rule) => ids.has(rule.id) && this.willRun(rule.id));
+    if (rules.length === 0) return [];
+    return [buildCategoryResult('redirect', await Promise.all(rules.map((rule) => this.runRule(rule, context))))];
   }
 
   /** The last run's external link report, for a caller building its own result */

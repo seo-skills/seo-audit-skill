@@ -1,4 +1,5 @@
 import { oncePerCrawl } from '../../site/groups.js';
+import { repeatedRecords } from '../../site/redirect-aliases.js';
 import type { AuditContext, SitePageInfo } from '../../types.js';
 import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
 
@@ -23,7 +24,8 @@ function formOf(canonical: string): CanonicalForm | null {
 
 /** Every form the crawl's canonicals take, and where those disagree */
 const canonicalForms = oncePerCrawl((site) => {
-  const pages = site.pages ?? new Map<string, SitePageInfo>();
+  const repeated = repeatedRecords(site);
+  const pages = new Map<string, SitePageInfo>([...(site.pages ?? [])].filter(([key]) => !repeated.has(key)));
   const forms: CanonicalForm[] = [];
   for (const info of pages.values()) {
     if (typeof info.canonical !== 'string') continue;

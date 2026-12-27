@@ -10,7 +10,7 @@ import '../rules/loader.js';
 import { Auditor } from '../auditor.js';
 import { AuditWriter } from '../storage/audit-writer.js';
 import type { AuditsDatabase } from '../storage/audits-db/index.js';
-import { saveLinkedAudit, tempDatabase } from '../storage/audits-db/test-fixtures.js';
+import { asBeforeRedirectRows, saveLinkedAudit, tempDatabase } from '../storage/audits-db/test-fixtures.js';
 import { computeLinkScores } from '../site/link-score.js';
 import { createTestSite } from '../rules/test-context.js';
 import { linkingPageCount, repeatedRecords } from '../site/redirect-aliases.js';
@@ -52,7 +52,8 @@ beforeAll(async () => {
   at = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   ({ db, cleanup } = tempDatabase());
   shared.db = db;
-  auditId = await crawl();
+  // As stored before a URL that redirects stopped repeating the page's links, which the counts must still leave out
+  auditId = asBeforeRedirectRows(db, await crawl());
 }, 60_000);
 afterAll(() => {
   server?.close();

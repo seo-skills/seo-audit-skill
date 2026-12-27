@@ -128,11 +128,12 @@ function pagesOf(result: AuditResult, records: readonly PageRecord[] | undefined
     return entry;
   };
   const all = (records ?? []).map(add);
+  const redirects = new Set((result.coverage?.redirectedPages ?? []).map(stripUserinfo));
   let next = Math.max(-1, ...all.map((entry) => entry.page.position)) + 1;
   const pageAt = (url: string): PageBatchEntry => {
     const known = entries.get(url);
     if (known) return known;
-    const entry = add(bareRecord(url, next++));
+    const entry = add({ ...bareRecord(url, next++), ...(redirects.has(url) && { state: 'redirect' as const, indexability: 'redirect' as const }) });
     all.push(entry);
     return entry;
   };

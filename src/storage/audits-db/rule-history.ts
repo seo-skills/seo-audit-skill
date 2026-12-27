@@ -131,7 +131,7 @@ export function ruleHistory(db: Database.Database, ids: readonly number[], query
 export function checkedUrls(db: Database.Database, id: number): Set<string> {
   return new Set(
     hasRuleCounts(db, id)
-      ? (db.prepare("SELECT url FROM audit_pages WHERE audit_id = ? AND state IN ('audited', 'redirect-loop')").pluck().all(id) as string[])
+      ? (db.prepare("SELECT url FROM audit_pages WHERE audit_id = ? AND state IN ('audited', 'redirect', 'redirect-loop')").pluck().all(id) as string[])
       : resultPages(db, id)
   );
 }

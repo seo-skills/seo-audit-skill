@@ -15,7 +15,7 @@ import '../rules/loader.js';
 import { Auditor } from '../auditor.js';
 import { AuditWriter } from '../storage/audit-writer.js';
 import { AuditsDatabase } from '../storage/audits-db/index.js';
-import { saveLinkedAudit, tempDatabase } from '../storage/audits-db/test-fixtures.js';
+import { asBeforeRedirectRows, saveLinkedAudit, tempDatabase } from '../storage/audits-db/test-fixtures.js';
 import type { LinkQuery, LinkRow } from '../storage/audits-db/links-model.js';
 import type { LinksOptions } from '../commands/links.js';
 import { createServer } from './server.js';
@@ -67,6 +67,8 @@ beforeAll(async () => {
   const writer = AuditWriter.begin(`${at}/`, { db });
   const auditor = new Auditor({ perHostDelayMs: 0, delayMs: 0, measureCwv: false, externalLinks: { enabled: true }, recorder: writer });
   ({ auditId } = writer.complete(await auditor.auditWithCrawl(`${at}/`, 20, 1)));
+  // As stored before a URL that redirects stopped repeating the page's links, which the filters must still tell apart
+  asBeforeRedirectRows(db, auditId);
   api = createServer({ token: 'secret', routes: createLinkRoutes({ db: () => db }) }).server;
   apiBase = `http://127.0.0.1:${await listen(api, '127.0.0.1')}/api/audits/`;
 }, 60_000);

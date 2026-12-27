@@ -11,6 +11,7 @@ import type { AuditResult, CategoryResult, RuleResult, RuleTally } from './types
 import type { RuleSummary } from './dashboard/contract.js';
 import { isNotMeasured } from './rules/define-rule.js';
 import { ERROR_PAGE_RULES } from './error-pages.js';
+import { REDIRECT_RULES } from './redirect-pages.js';
 
 /** The page a result is about */
 export function pageUrlOf(result: Pick<RuleResult, 'details'>, fallback = ''): string {
@@ -155,12 +156,15 @@ export function passedPages(result: Pick<AuditResult, 'categoryResults' | 'cover
     }
   }
   const scored = (result.coverage?.pages ?? []).filter((page) => (rulesOn.get(page) ?? 0) > 1);
+  const scoredPages = new Set(scored);
   const errors = new Set(result.coverage?.errorPages);
+  const redirects = new Set(result.coverage?.redirectedPages);
   return (rule) => {
     if (rule.passed === 0) return [];
     const elsewhere = listed.get(rule.ruleId);
     const readsErrors = ERROR_PAGE_RULES.has(rule.ruleId);
-    const pages = scored.filter((page) => !elsewhere?.has(page) && (readsErrors || !errors.has(page)));
+    const ranOn = redirects.size === 0 ? scored : (result.coverage?.pages ?? []).filter((page) => (redirects.has(page) ? REDIRECT_RULES.has(rule.ruleId) : scoredPages.has(page)));
+    const pages = ranOn.filter((page) => !elsewhere?.has(page) && (readsErrors || !errors.has(page)));
     if (pages.length === rule.passed) return pages;
     return rule.passSample?.pageUrl ? [rule.passSample.pageUrl] : [];
   };

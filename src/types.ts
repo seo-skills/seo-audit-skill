@@ -1335,7 +1335,7 @@ export interface PageSnapshot {
  * passing checks again. `extras.crawl.phases` gained
  * `pageRules`, the time the per-page rules took while the crawl ran, and
  * `imageChecks`. `coverage.redirected`, `coverage.errorResponses`,
- * `coverage.errorPages` and
+ * `coverage.errorPages`, `coverage.redirectedPages` and
  * `coverage.pageLimit` say what a crawl spent its `max_pages` on and what it
  * left out. `coverage.sitemapPages`, `coverage.hosts`, `coverage.outOfScope`
  * and `coverage.outOfScopeHosts` say how many pages came from the sitemap
@@ -1430,7 +1430,7 @@ export interface AuditCoverage {
   /** Queued pages never requested: a host was given up, or the time limit hit */
   notFetched?: number;
   /**
-   * URLs of `measured` that were redirected to the page scored for them, and
+   * URLs of `measured` that were redirected to a page, and
    * URLs of `measured` whose last answer was a 4xx or 5xx (redirected there or
    * not). Each uses one of the crawl's `max_pages`, so a crawl limited to
    * 5,000 reads fewer pages than that when some of its URLs are these.
@@ -1442,6 +1442,14 @@ export interface AuditCoverage {
    * read the answer itself ran on them (`src/error-pages.ts`).
    */
   errorPages?: string[];
+  /**
+   * URLs that only redirect: the page each leads to was crawled under another
+   * address, which has its findings, so only the rules on the redirect itself
+   * ran here (`src/redirect-pages.ts`). In crawl order. A URL `redirected`
+   * counts and this leaves out stands in for a page the crawl has no other
+   * address of, and is judged as that page.
+   */
+  redirectedPages?: string[];
   /**
    * Set when the crawl stopped because it had requested `max_pages` URLs:
    * that limit, and how many URLs it had found by then and never requested.

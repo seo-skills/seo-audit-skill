@@ -14,6 +14,7 @@ import { scoringModelDiffers, scoringVersionOfStoredRun } from '../storage/audit
 import { categories as categoryDefinitions } from '../categories/index.js';
 import { getRuleById } from '../rules/registry.js';
 import { PASSED_MESSAGE } from '../rule-tally.js';
+import { REDIRECT_RULES } from '../redirect-pages.js';
 import { rulePriority } from '../rules/priority.js';
 import { attachPoints } from '../rules/points.js';
 import { getFixSuggestion } from '../reporters/fix-suggestions.js';
@@ -328,14 +329,15 @@ export function getRulePages(
     // A pass is counted, not stored: a scored page the rule has no finding on
     // passed it. When those pages do not add up to the count (a result saved
     // without its page list), only the page it is known to pass on is given.
+    const ranOn = REDIRECT_RULES.has(ruleId) ? "p.state IN ('audited', 'redirect')" : "p.state = 'audited'";
     const passed = raw
       .prepare(
-        `SELECT COUNT(*) FROM audit_pages p WHERE p.audit_id = ? AND p.state = 'audited'
+        `SELECT COUNT(*) FROM audit_pages p WHERE p.audit_id = ? AND ${ranOn}
            AND NOT EXISTS (SELECT 1 FROM audit_findings f WHERE f.page_id = p.id AND f.rule_ref = ?)`
       )
       .pluck()
       .get(audit.id, rule.id) as number;
-    const known = passed === rule.pass_pages ? "p.state = 'audited'" : rule.pass_pages > 0 ? 'p.url = @pass' : '0';
+    const known = passed === rule.pass_pages ? ranOn : rule.pass_pages > 0 ? 'p.url = @pass' : '0';
     const from = `FROM audit_pages p LEFT JOIN audit_findings f ON f.page_id = p.id AND f.rule_ref = @rule
       WHERE p.audit_id = @audit AND (f.id IS NOT NULL OR ${known})`;
     const params = { rule: rule.id, audit: audit.id, ...(known.includes('@pass') && { pass: rule.pass_page_url }) };

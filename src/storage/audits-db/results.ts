@@ -694,7 +694,7 @@ export function getAuditPages(db: Database.Database, auditId: number): string[] 
   if (hasRuleCounts(db, auditId)) {
     // A page that could not be fetched has no results; `audit_pages` says so
     return db
-      .prepare("SELECT url FROM audit_pages WHERE audit_id = ? AND state IN ('audited', 'redirect-loop') ORDER BY position")
+      .prepare("SELECT url FROM audit_pages WHERE audit_id = ? AND state IN ('audited', 'redirect', 'redirect-loop') ORDER BY position")
       .pluck()
       .all(auditId) as string[];
   }

@@ -32,7 +32,7 @@ export interface PageField {
   choices?: ReadonlyArray<{ value: string; label: string }>;
 }
 
-const INDEXABILITY: Record<Indexability | 'redirect', string> = {
+const INDEXABILITY: Record<Indexability, string> = {
   indexable: 'Indexable',
   noindex: 'Noindex',
   canonicalised: 'Canonical elsewhere',
@@ -44,6 +44,7 @@ const INDEXABILITY: Record<Indexability | 'redirect', string> = {
 
 const STATES: Record<PageState, string> = {
   audited: 'Audited',
+  redirect: 'Redirect',
   error: 'Error',
   'rate-limited': 'Rate limited',
   'redirect-loop': 'Redirect loop',

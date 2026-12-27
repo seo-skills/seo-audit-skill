@@ -107,3 +107,24 @@ export function saveLinkedAudit(db: AuditsDatabase, site: string): string {
     },
   }).auditId;
 }
+
+/**
+ * Give a crawl's redirect rows what an audit stored before they existed has on
+ * them: the links of the page each URL leads to, as if it were that page.
+ */
+export function asBeforeRedirectRows(db: AuditsDatabase, auditId: string): string {
+  const raw = db.getDb();
+  const rows = raw
+    .prepare(
+      `SELECT r.id AS id, p.id AS page FROM audit_pages r JOIN audit_pages p ON p.audit_id = r.audit_id AND p.url = r.final_url
+       WHERE r.audit_id = (SELECT id FROM audits WHERE audit_id = ?) AND r.state = 'redirect'`
+    )
+    .all(auditId) as Array<{ id: number; page: number }>;
+  for (const { id, page } of rows) {
+    // The redirect comes last on a page
+    raw.prepare('UPDATE audit_link_edges SET position = position + 10000 WHERE page_id = ?').run(id);
+    raw.prepare('INSERT INTO audit_link_edges (page_id, position, link_id) SELECT ?, position, link_id FROM audit_link_edges WHERE page_id = ?').run(id, page);
+    raw.prepare("UPDATE audit_pages SET state = 'audited', indexability = 'indexable', indexability_reason = NULL WHERE id = ?").run(id);
+  }
+  return auditId;
+}

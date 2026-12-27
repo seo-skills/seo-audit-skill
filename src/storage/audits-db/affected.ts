@@ -45,7 +45,7 @@ function fromFindings(db: Database.Database, auditId: number): AffectedPages {
   const rows = db.prepare('SELECT position, url, state, fail_count, warn_count FROM audit_pages WHERE audit_id = ? ORDER BY position').raw();
   for (const [position, url, state, fails, warnings] of rows.all(auditId) as Array<[number, string, string, number, number]>) {
     indexOf.set(position, pages.length);
-    pages.push({ url, checked: state === 'audited' || state === 'redirect-loop', fails, warnings });
+    pages.push({ url, checked: state === 'audited' || state === 'redirect' || state === 'redirect-loop', fails, warnings });
   }
   const refs = new Map<string, number>();
   const rules = (

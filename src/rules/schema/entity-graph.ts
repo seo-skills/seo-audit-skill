@@ -1,4 +1,5 @@
 import { oncePerCrawl } from '../../site/groups.js';
+import { repeatedRecords } from '../../site/redirect-aliases.js';
 import type { AuditContext, SchemaNodeSummary } from '../../types.js';
 
 /** A crawl of one page cannot show whether entities agree with each other. */
@@ -10,7 +11,9 @@ export const NO_SCHEMA_NODES = 'No structured data on the crawled pages to compa
 
 const schemaNodesOf = oncePerCrawl((site) => {
   const nodes: SchemaNodeSummary[] = [];
-  for (const info of site.pages?.values() ?? []) {
+  const repeated = repeatedRecords(site);
+  for (const [key, info] of site.pages ?? []) {
+    if (repeated.has(key)) continue;
     for (const node of info.schemaNodes ?? []) nodes.push(node);
   }
   return nodes;

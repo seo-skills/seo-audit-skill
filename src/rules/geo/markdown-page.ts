@@ -1,3 +1,4 @@
+import { repeatedRecords } from '../../site/redirect-aliases.js';
 import { crawlOf } from '../../site/groups.js';
 import type { AuditContext, RuleOptionValues, SiteContext } from '../../types.js';
 import { defineRule, notMeasured, pass, readRuleOptions, warn } from '../define-rule.js';
@@ -39,8 +40,9 @@ function sampleOf(site: SiteContext, maxPages: number): Set<string> {
   if (!perSite) samples.set(crawlOf(site), (perSite = new Map()));
   let sample = perSite.get(maxPages);
   if (!sample) {
+    const repeated = repeatedRecords(site);
     const depth = (key: string) => site.depthByUrl.get(key) ?? Infinity;
-    const keys = [...(site.pages?.keys() ?? [])].filter((key) => !isRoot(key));
+    const keys = [...(site.pages?.keys() ?? [])].filter((key) => !isRoot(key) && !repeated.has(key));
     keys.sort((a, b) => (depth(a) === depth(b) ? 0 : depth(a) - depth(b)) || (a < b ? -1 : a > b ? 1 : 0));
     perSite.set(maxPages, (sample = new Set(keys.slice(0, maxPages))));
   }

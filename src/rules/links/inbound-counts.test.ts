@@ -80,7 +80,8 @@ describe('the inbound rules', () => {
       const path = url.slice(at.length);
       const { links, pages: linking, nofollow } = listAuditLinks(db, auditId, url)!.counts!;
       expect(inlinks, path).toBe(linking);
-      if (path === '/') continue;
+      // The page a URL redirects to is judged under its own address
+      if (path === '/' || MOVED[path]) continue;
       for (const id of ['links-inbound-all-nofollow', 'links-inbound-mixed-follow', 'links-inbound-low-quality']) {
         const { inboundEdgeCount = 0, nofollowCount = 0 } = of(id, path).details as Record<string, number>;
         expect([inboundEdgeCount, nofollowCount], `${id} ${path}`).toEqual([links, nofollow]);
@@ -90,7 +91,7 @@ describe('the inbound rules', () => {
       expect(of('crawl-isolated-url', path).details!.inboundLinkerCount, path).toBe(linking);
       checked++;
     }
-    expect(checked).toBeGreaterThanOrEqual(10);
+    expect(checked).toBe(Object.keys(PAGES).length - 1);
   });
 
   it('say how many links arrive through a redirect, where those are judged too', () => {

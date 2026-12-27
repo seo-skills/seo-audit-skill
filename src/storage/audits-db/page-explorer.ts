@@ -23,7 +23,7 @@ const EXPRESSIONS: Record<string, string> = {
   // Kept as 0 when nothing answered, which is no status
   status: 'COALESCE(NULLIF(p.first_status, 0), NULLIF(p.status_code, 0))',
   final_status: 'NULLIF(p.status_code, 0)',
-  // For a URL that redirects the record describes the page it leads to
+  // A URL that redirects and stands in for a page has that page's record
   indexability: "CASE WHEN p.redirects > 0 AND p.state = 'audited' THEN 'redirect' ELSE p.indexability END",
   indexability_reason:
     "CASE WHEN p.redirects > 0 AND p.state = 'audited' THEN 'redirects to ' || COALESCE(p.final_url, p.redirect_target) ELSE p.indexability_reason END",

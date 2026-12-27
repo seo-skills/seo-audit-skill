@@ -118,6 +118,7 @@ const KIND_OF: Record<FactName, ChangeKind> = {
 
 const ANSWERS: Record<StoredPageRow['state'], string> = {
   audited: 'answered',
+  redirect: 'answered',
   error: 'no answer',
   'rate-limited': 'rate-limited',
   'redirect-loop': 'redirect loop',

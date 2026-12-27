@@ -52,7 +52,7 @@ export const duplicateH1Rule = defineRule({
           h1,
           duplicateCount: duplicateUrls.length,
           duplicateUrls: duplicateUrls.slice(0, 10),
-          pagesCrawled: site.pages.size,
+          pagesCrawled: site.pageCount,
           impact:
             'Identical H1s across pages suggest templated or duplicated content and blur the topical difference between URLs.',
           recommendation:
@@ -67,7 +67,7 @@ export const duplicateH1Rule = defineRule({
       {
         url: context.url,
         h1,
-        pagesCrawled: site.pages.size,
+        pagesCrawled: site.pageCount,
       }
     );
   },

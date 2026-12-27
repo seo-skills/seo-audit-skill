@@ -13,6 +13,7 @@ import { getPageByUrl, getPageFindings, getPageMetrics, METRICS, type MetricInfo
 import { hasOlderInlinks } from '../storage/audits-db/page-aliases.js';
 import { hasRuleCounts, otherPasses, type DbAuditRule } from '../storage/audits-db/page-store.js';
 import { PAGE_METRICS } from '../page-metrics.js';
+import { REDIRECT_RULES } from '../redirect-pages.js';
 import { PAGE_LIMITS, isPastLimit, type PageLimit } from '../page-limits.js';
 import { judgeAgainstRobots } from '../crawler/robots.js';
 import { listPageVersions, missingHtml, spellings } from '../diff/stored.js';
@@ -295,14 +296,15 @@ function numbersOf(values: Record<string, number>, issues: readonly PageFinding[
 
 /** The checks known to have passed on a page: storage has a row only for what did not */
 function passedOn(db: AuditsDatabase, audit: HydratedAudit, page: StoredPageRow, issues: readonly PageFinding[]): { count: number; unknown: number } {
-  if (page.state !== 'audited') return { count: 0, unknown: 0 };
+  if (page.state !== 'audited' && page.state !== 'redirect') return { count: 0, unknown: 0 };
+  const redirect = page.state === 'redirect';
   const raw = db.getDb();
-  const pages = raw.prepare("SELECT COUNT(*) FROM audit_pages WHERE audit_id = ? AND state = 'audited'").pluck().get(audit.id) as number;
+  const pages = raw.prepare(`SELECT COUNT(*) FROM audit_pages WHERE audit_id = ? AND state IN ('audited'${redirect ? ", 'redirect'" : ''})`).pluck().get(audit.id) as number;
   const found = new Set(issues.map(({ ruleId }) => ruleId));
   let count = 0;
   let unknown = 0;
   for (const rule of raw.prepare('SELECT * FROM audit_rules WHERE audit_id = ? AND pass_pages > 0').all(audit.id) as DbAuditRule[]) {
-    if (found.has(rule.rule_id)) continue;
+    if (found.has(rule.rule_id) || (redirect && !REDIRECT_RULES.has(rule.rule_id))) continue;
     const everywhere = rule.pass_pages + rule.warn_pages + rule.fail_pages + rule.not_measured_pages >= pages;
     if (everywhere || rule.pass_page_url === page.url || otherPasses(rule).some((pass) => pass.pageUrl === page.url)) count++;
     else unknown++;

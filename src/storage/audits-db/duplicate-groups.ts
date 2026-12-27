@@ -145,19 +145,24 @@ export function duplicateGroups(db: Database.Database, auditId: number, query: D
 
 function readPages(db: Database.Database, auditId: number): Map<string, Page> {
   const paginated = laterPages(db, auditId);
-  type Row = Omit<Page, 'key' | 'paginated' | 'redirectsHere' | 'own'> & { id: number; finalUrl: string | null; redirects: number };
+  type Row = Omit<Page, 'key' | 'paginated' | 'redirectsHere' | 'own'> & { id: number; state: string; finalUrl: string | null; redirects: number };
   const rows = db
     .prepare(
-      `SELECT id, url, final_url AS finalUrl, redirects, status_code AS statusCode, indexability, canonical, inlinks,
+      `SELECT id, state, url, final_url AS finalUrl, redirects, status_code AS statusCode, indexability, canonical, inlinks,
          content_hash AS contentHash, title, description, h1
-       FROM audit_pages WHERE audit_id = ? AND state = 'audited' AND status_code BETWEEN 200 AND 299 ORDER BY position`
+       FROM audit_pages WHERE audit_id = ? AND state IN ('audited', 'redirect') AND status_code BETWEEN 200 AND 299 ORDER BY state = 'redirect', position`
     )
     .all(auditId) as Row[];
   const pages = new Map<string, Page>();
-  for (const { id, finalUrl, redirects, ...row } of rows) {
+  for (const { id, state, finalUrl, redirects, ...row } of rows) {
     const url = redirects > 0 ? (finalUrl ?? row.url) : row.url;
     const key = keyOf(url);
     const known = pages.get(key);
+    // Read last, and has nothing of the page's: it only counts as a way there
+    if (state === 'redirect') {
+      if (known) known.redirectsHere++;
+      continue;
+    }
     const page: Page = { ...row, key, url, paginated: paginated.has(id), own: redirects === 0, redirectsHere: (known?.redirectsHere ?? 0) + (redirects > 0 ? 1 : 0) };
     // The URL's own row describes it better than one that led to it: its links are its own
     if (!known || (page.own && !known.own)) pages.set(key, page);

@@ -224,8 +224,8 @@ describe('a crawl of a site that redirects', () => {
     const flagged = (ruleId: string) =>
       rows.filter((row) => row.ruleId === ruleId && (row.status === 'warn' || row.status === 'fail')).map((row) => String(row.details?.pageUrl).slice(base.length)).sort();
     for (const ruleId of DUPLICATE_RULES) expect(flagged(ruleId), ruleId).toEqual(['/twin-a', '/twin-b']);
-    // Every page is still audited, a URL that redirects too. The start URL and the page it lands on are one.
-    expect(result.categoryResults.flatMap(({ rules }) => rules ?? []).find(({ ruleId }) => ruleId === 'core-title-present')).toMatchObject({ passed: Object.keys({ ...MOVED, ...PAGES }).length - 1 });
+    // Every page is audited once, under its own address. The start URL and the page it lands on are one.
+    expect(result.categoryResults.flatMap(({ rules }) => rules ?? []).find(({ ruleId }) => ruleId === 'core-title-present')).toMatchObject({ passed: Object.keys(PAGES).length });
     expect(auditor.getPageRecords().find(({ url }) => url === `${base}/`)).toMatchObject({ state: 'audited', finalUrl: `${base}/en`, title: 'Title home' });
     // A link to a redirect is still the link rules' finding, on the pages that carry it
     expect(flagged('links-redirect-chains')).toContain('/one');

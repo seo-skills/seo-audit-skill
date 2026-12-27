@@ -1,4 +1,5 @@
 import * as cheerio from 'cheerio';
+import { onlyRedirects } from '../redirect-pages.js';
 import { fetchPage as defaultFetchPage, createAuditContext, redirectFailureError, startPageProblem, type FetchPageOptions, type FetchResult } from './fetcher.js';
 import { AuditError, rethrowIfAborted, throwIfAborted, waitUnlessAborted } from '../errors.js';
 import type { AssetInfo, AuditContext, CoreWebVitals, DiscoverySource, InboundEdge, RenderDiagnostics, ResourceLedger, SiteContext, SitePageInfo, UrlObservation } from '../types.js';
@@ -2002,7 +2003,7 @@ export class Crawler {
     if (this.scope.wide) this.shortenDepths(inboundEdgesByUrl);
     const unreached = this.unreachedKeys(inboundLinksByUrl);
 
-    return {
+    const site: SiteContext = {
       entryUrl: startKey,
       ...(this.landing && { origin: this.landing.origin }),
       pageCount,
@@ -2017,6 +2018,9 @@ export class Crawler {
       normalize: keyOf,
       ...(unreached.size > 0 && { unreached }),
     };
+    // A page counts once, whatever URLs of the crawl lead to it
+    for (const page of this.results) if (!page.error && !page.offHost && onlyRedirects({ url: page.url, site })) site.pageCount--;
+    return site;
   }
 
   /**
@@ -2087,6 +2091,19 @@ export class Crawler {
   /** What the crawl recorded about a page it returned (`SiteContext.pages` holds the same) */
   infoOf(page: CrawledPage): SitePageInfo {
     return this.buildPageInfo(page);
+  }
+
+  /**
+   * The page was reached through a redirect to another page of the site, not
+   * to another form of its own address. The start page of a crawl that moved
+   * to where it landed is that page.
+   */
+  wasRedirected({ url, context }: Pick<CrawledPage, 'url' | 'context'>): boolean {
+    const chain = context?.redirectChain;
+    if (!chain || chain.length < 2) return false;
+    const key = this.normalizeUrl(url);
+    if (key === this.entryUrl && this.landing?.adopted) return false;
+    return this.normalizeUrl(chain[chain.length - 1]!.url) !== key;
   }
 
   /** Clicks from the start page to a URL, when the crawl found one */

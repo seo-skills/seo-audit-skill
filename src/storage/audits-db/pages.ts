@@ -284,6 +284,9 @@ export const COMPARABLE_FACTS = [
 ] as const satisfies ReadonlyArray<keyof StoredPageRow>;
 export type ComparableFact = (typeof COMPARABLE_FACTS)[number];
 
+/** What is known of an address itself: all there is to compare on a URL that only redirects */
+const ADDRESS_FACTS: ReadonlySet<ComparableFact> = new Set(['statusCode', 'finalUrl', 'redirectTarget', 'inlinks', 'inSitemap']);
+
 export interface FactChangeOptions {
   /** Default: all of {@link COMPARABLE_FACTS} */
   facts?: readonly ComparableFact[];
@@ -300,7 +303,8 @@ export interface PageFactChange {
 /**
  * Pages in both audits whose facts differ, in the current audit's crawl
  * order, with the value before and after. Pages in one audit only are not
- * changes; an audit from before schema 10 has no facts to compare.
+ * changes; an audit from before schema 10 has no facts to compare. A URL that
+ * only redirects has no title or text to compare with what a page had there.
  */
 export function getPageFactChanges(
   db: Database.Database,
@@ -312,21 +316,23 @@ export function getPageFactChanges(
   if (facts.length === 0) return [];
   const rows = db
     .prepare(
-      `SELECT n.url, n.id AS pageId, w.id AS previousPageId,
+      `SELECT n.url, n.id AS pageId, w.id AS previousPageId, n.state = 'redirect' OR w.state = 'redirect' AS redirect,
          ${facts.map((fact) => `w.${COLUMNS[fact]} AS "before_${fact}", n.${COLUMNS[fact]} AS "after_${fact}"`).join(', ')}
        FROM audit_pages n JOIN audit_pages w ON w.audit_id = ? AND w.url = n.url
        WHERE n.audit_id = ? AND (${facts.map((fact) => `n.${COLUMNS[fact]} IS NOT w.${COLUMNS[fact]}`).join(' OR ')})
        ORDER BY n.position`
     )
     .all(previousAuditId, currentAuditId) as Array<Record<string, string | number | null>>;
-  return rows.map((row) => ({
+  const changed = rows.map((row) => ({
     url: row['url'] as string,
     pageId: row['pageId'] as number,
     previousPageId: row['previousPageId'] as number,
     changes: facts
+      .filter((fact) => !row['redirect'] || ADDRESS_FACTS.has(fact))
       .map((fact) => ({ fact, before: row[`before_${fact}`] ?? null, after: row[`after_${fact}`] ?? null }))
       .filter((change) => change.before !== change.after),
   }));
+  return changed.filter(({ changes }) => changes.length > 0);
 }
 
 /** A measured number as it is described to a reader */

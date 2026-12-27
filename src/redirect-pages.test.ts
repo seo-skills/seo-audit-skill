@@ -133,6 +133,16 @@ describe('a URL that redirects to a page the crawl has too', () => {
   });
 });
 
+it('a URL that only redirects has no title that went away since the audit that read the page behind it', async () => {
+  const { db, auditId } = await crawl({ '/': { links: ['/old', '/new'] }, '/old': { to: '/new' }, '/new': {} });
+  const { id } = db.getAudit(auditId)!;
+  const raw = db.getDb();
+  const copy = Number(raw.prepare("INSERT INTO audits (audit_id, domain, start_url, status, overall_score, total_rules) SELECT 'before', domain, start_url, 'completed', 90, 1 FROM audits WHERE id = ?").run(id).lastInsertRowid);
+  raw.prepare("INSERT INTO audit_pages (audit_id, position, url, final_url, state, status_code, first_status, redirects, redirect_target, inlinks, title, indexability) SELECT ?, position, url, final_url, 'audited', status_code, first_status, redirects, redirect_target, inlinks, 'A title', 'indexable' FROM audit_pages WHERE audit_id = ?").run(copy, id);
+  const changes = db.getPageFactChanges(id, copy, { facts: ['title', 'indexability', 'redirectTarget'] });
+  expect(changes.map(({ url }) => url.slice(base.length))).toEqual(['/', '/new']);
+});
+
 describe('a page the crawl has under no address of its own', () => {
   it('is judged once, on the first URL that leads to it', async () => {
     const { result, records } = await crawl({ '/': { links: ['/old-b', '/old-a'] }, '/old-a': { to: '/hidden' }, '/old-b': { to: '/hidden' }, '/hidden': {} }, 3);

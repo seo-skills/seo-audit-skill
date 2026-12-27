@@ -28,10 +28,10 @@ describe('an address spelled out', () => {
     // Overrides, isolates, marks, zero width, BOM, line and paragraph separators, NUL, NBSP, soft hyphen, variation selector, filler
     const hidden = ['\u202e', '\u202a', '\u2066', '\u2069', '\u200f', '\u061c', '\u200b', '\u200d', '\ufeff', '\u2028', '\u2029', '\u0000', '\n', '\u0085', '\u00a0', '\u3000', '\u00ad', '\ufe0f', '\u3164', '\ue000'];
     for (const char of hidden) {
-      const escape = encodeURIComponent(char);
-      expect(readableUrl(`/a${escape}b`)).toBe(`/a${escape}b`);
+      const escaped = encodeURIComponent(char);
+      expect(readableUrl(`/a${escaped}b`)).toBe(`/a${escaped}b`);
       // Also when an address carries it as it is
-      expect(readableUrl(`/a${char}b`)).toBe(`/a${escape}b`);
+      expect(readableUrl(`/a${char}b`)).toBe(`/a${escaped}b`);
     }
     expect(readableUrl('/a\ud800b')).toBe('/a%EF%BF%BDb');
   });

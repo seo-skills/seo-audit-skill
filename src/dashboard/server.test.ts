@@ -97,7 +97,6 @@ async function api(path: string, init: RequestInit = {}) {
     status: res.status,
     headers: res.headers,
     text,
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     json: isJson && text ? (JSON.parse(text) as any) : null,
   };
 }

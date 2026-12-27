@@ -293,7 +293,7 @@ export function EveryCheck({ auditId, history, params, onChange }: { auditId: st
                     className="cursor-pointer hover:bg-[var(--color-bg-hover)]"
                     onClick={(event) => {
                       if ((event.target as HTMLElement).closest('a') || window.getSelection()?.toString()) return;
-                      navigate(historyHref(auditId, rule.ruleId));
+                      void navigate(historyHref(auditId, rule.ruleId));
                     }}
                   >
                     <td className="min-w-[220px]">

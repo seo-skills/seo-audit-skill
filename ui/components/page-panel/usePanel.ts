@@ -116,10 +116,9 @@ export const PanelListContext = createContext<(list: PanelList | null) => void>(
 /** Tells the panel which list it moves through */
 export function usePanelList(list: PanelList | null): void {
   const publish = useContext(PanelListContext);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the key and the rows say all of `list`; its reads are made anew on every render
   useEffect(() => {
     publish(list);
-    // The key and the rows say all of it; the reads are made anew on every render
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [publish, list?.key, list?.urls.join('\n'), list?.offset, list?.total]);
   useEffect(() => () => publish(null), [publish]);
 }

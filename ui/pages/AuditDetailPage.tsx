@@ -142,7 +142,7 @@ export function AuditDetailPage() {
     // Through the router: replacing the address behind its back lost the step
     // Back needs, and in the desktop app the whole route is in the hash.
     revealed.current = `#rule-${pendingReveal}`;
-    navigate({ search: location.search, hash: `rule-${pendingReveal}` }, { replace: true, state: location.state });
+    void navigate({ search: location.search, hash: `rule-${pendingReveal}` }, { replace: true, state: location.state });
   });
 
   // A check the list does not draw is not waited for, or it would take the
@@ -197,7 +197,7 @@ export function AuditDetailPage() {
     setActionError(null);
     try {
       await getRuns().resume(id);
-      navigate('/run');
+      void navigate('/run');
     } catch (cause) {
       const { message, hint } = startFailure(cause);
       setActionError([message, hint].filter(Boolean).join(' '));
@@ -211,7 +211,7 @@ export function AuditDetailPage() {
     setActionError(null);
     try {
       await reads.deleteAudit(id);
-      navigate('/', { replace: true });
+      void navigate('/', { replace: true });
     } catch (cause) {
       // The audit is still there. Say so, rather than resetting the button and
       // leaving the user to guess whether it worked.

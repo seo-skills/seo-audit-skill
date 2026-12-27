@@ -16,7 +16,7 @@ export const renderedH1Rule = defineRule({
   weight: 8,
   requiresRender: true,
   run: async (context: AuditContext) => {
-    const rendered$ = (context as any).rendered$;
+    const rendered$ = context.rendered$;
 
     if (!rendered$) {
       return notMeasured(

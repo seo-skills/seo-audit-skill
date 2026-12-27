@@ -113,7 +113,7 @@ describe('an edited block', () => {
 
   it('is never paired with an image that reads like it', () => {
     const diff = rich('<p>Our logo</p>', '<p>x</p><img src="/l.png" alt="Our logo">');
-    expect(rowsOf(diff).some((row) => row.before && row.after?.block!.kind === 'image')).toBe(false);
+    expect(rowsOf(diff).some((row) => row.before && row.after?.block?.kind === 'image')).toBe(false);
   });
 
   it('is given whole up to 20,000 characters, for searching', () => {

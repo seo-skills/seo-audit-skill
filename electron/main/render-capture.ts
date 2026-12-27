@@ -28,6 +28,7 @@ import type { AssetInfo } from '@core/types.js';
 
 /** The part of `webContents.debugger` this uses */
 export type CaptureDebugger = Pick<Debugger, 'attach' | 'isAttached' | 'sendCommand'> & {
+  // biome-ignore lint/suspicious/noExplicitAny: each protocol event has its own shape
   on(event: 'message', listener: (event: unknown, method: string, params: any, sessionId?: string) => void): unknown;
 };
 
@@ -177,6 +178,7 @@ export async function captureRender(devtools: CaptureDebugger, limitMs = START_L
     );
   };
 
+  // biome-ignore lint/suspicious/noExplicitAny: each protocol event has its own shape, cast where it is read
   const onMessage = (method: string, params: any, sessionId = ''): void => {
     const page = sessionId === '';
     switch (method) {

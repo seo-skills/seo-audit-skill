@@ -1,0 +1,62 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  // Linter only: a formatter would rewrite every file
+  "formatter": { "enabled": false },
+  "assist": { "enabled": false },
+  // Leaves out what .gitignore names: dist, dist-electron, node_modules
+  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
+  // Code only: ui/styles/tokens.css is generated, and the HTML fixtures are other sites' markup. Worktrees under .claude have a configuration of their own
+  "files": { "includes": ["**/*.ts", "**/*.tsx", "**/*.js", "**/*.mjs", "!**/fixtures", "!!**/.claude"] },
+  "linter": {
+    "domains": { "react": "recommended" },
+    "rules": {
+      "preset": "none",
+      "correctness": {
+        "preset": "recommended",
+        // An extra dependency is how an effect here says "again when this changes"; a missing one is still an error
+        "useExhaustiveDependencies": { "level": "error", "options": { "reportUnnecessaryDependencies": false } },
+        // `return send(404)` in a void function: answer and stop, used on purpose
+        "noVoidTypeReturn": "off"
+      },
+      "suspicious": {
+        "preset": "recommended",
+        // Import cycles are being removed on another branch; turn this on ("error") when that is merged
+        "noImportCycles": "off",
+        // `map.set(key, (value = read()))` and `(list ??= []).push(x)` are the house style for caches
+        "noAssignInExpressions": "off",
+        // Reports strip control characters that audited pages send, so the patterns must name them
+        "noControlCharactersInRegex": "off",
+        // The lists keyed by index are pieces of one text or rows that hold no state
+        "noArrayIndexKey": "off",
+        // `strict` TypeScript works the type out from what is assigned, and reports it where it cannot
+        "noImplicitAnyLet": "off",
+        // A forEach callback may return; a map or filter callback that forgets to is still an error
+        "useIterableCallbackReturn": { "level": "error", "options": { "checkForEach": false } }
+      },
+      // noMisusedPromises is left out: it calls `if (this.running)` on a promise that may be null a mistake
+      "nursery": { "noFloatingPromises": "error" }
+    }
+  },
+  "overrides": [
+    {
+      "includes": ["**/*.test.ts", "ui/**/test-*.ts"],
+      "linter": {
+        "rules": {
+          // In a test a cast that turns out undefined throws, and that is the failure wanted
+          "correctness": {
+            "noUnsafeOptionalChaining": "off",
+            // Small components made for one test, and `useApp()`, which registers vitest hooks and is no React hook
+            "noComponentHookFactories": "off",
+            "useHookAtTopLevel": "off",
+            "noChildrenProp": "off"
+          },
+          "suspicious": {
+            // Answers and stand-ins are read loosely, and `${}` appears in quoted source code
+            "noExplicitAny": "off",
+            "noTemplateCurlyInString": "off"
+          }
+        }
+      }
+    }
+  ]
+}

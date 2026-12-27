@@ -46,7 +46,7 @@ export const sitemapDuplicateUrlsRule = defineRule({
   category: 'crawl',
   weight: 6,
   run: async (context: AuditContext) => {
-    const sitemapUrls = (context as any).sitemapUrls as string[] | undefined;
+    const sitemapUrls = context.sitemapUrls;
 
     if (!sitemapUrls || sitemapUrls.length === 0) {
       return pass(

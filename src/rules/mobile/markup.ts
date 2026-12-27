@@ -28,7 +28,7 @@ export function isHidden($: CheerioAPI, el: AnyNode): boolean {
 
 /** The plain rules of a stylesheet: comments and every @-block (media, keyframes, layers) left out */
 export function topLevelRules(css: string): Array<{ selectors: string[]; body: string }> {
-  const text = css.replace(/\/\*[^]*?\*\//g, '').replace(/@(?:import|charset|namespace|layer)[^;{]*;/gi, '');
+  const text = css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/@(?:import|charset|namespace|layer)[^;{]*;/gi, '');
   const rules: Array<{ selectors: string[]; body: string }> = [];
   let at = 0;
   while (at < text.length) {

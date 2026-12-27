@@ -136,7 +136,7 @@ export function htmlLines(html: string): DiffLine[] {
     const end = tagEnd(html, at);
     const tag = html.slice(at, end);
     at = end;
-    const element = name?.[2]!.toLowerCase();
+    const element = name?.[2]?.toLowerCase();
     if (name?.[1] === '/') {
       // An element's end stays on the line that opened it
       add(tag, 'tag', opened !== element);

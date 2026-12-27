@@ -38,7 +38,7 @@ const OPEN_STATE = /(?:^|\s)(?:show|shown|in|open|opened|is-open|is-active|is-vi
 
 /** An inline script that opens a dialog as the page loads, the two within one short handler */
 const OPENS_ON_LOAD =
-  /(?:DOMContentLoaded|window\.onload|addEventListener\(\s*["']load["']|\)\.ready\(|\$\(\s*(?:function|\(\)\s*=>))[^]{0,300}?\.?\b(?:showModal|showPopup|openPopup|openModal)\s*\(/;
+  /(?:DOMContentLoaded|window\.onload|addEventListener\(\s*["']load["']|\)\.ready\(|\$\(\s*(?:function|\(\)\s*=>))[\s\S]{0,300}?\.?\b(?:showModal|showPopup|openPopup|openModal)\s*\(/;
 
 function overlaysIn($: CheerioAPI): { covering: InterstitialIssue[]; named: InterstitialIssue[] } {
   const covering: InterstitialIssue[] = [];

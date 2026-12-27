@@ -107,7 +107,7 @@ describe('the command line', () => {
       return said;
     };
     start('10:15:12', '10:15:40');
-    expect(lines()).toMatch(/10:15:12[^]*10:15:40/);
+    expect(lines()).toMatch(/10:15:12[\s\S]*10:15:40/);
     start('10:15:12', '10:16:40');
     expect(lines()).not.toMatch(/10:1\d:\d\d/);
   });

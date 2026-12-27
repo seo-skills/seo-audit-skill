@@ -29,9 +29,8 @@ export interface DbStatsOptions {
   verbose: boolean;
 }
 
-export interface DbRestoreOptions {
-  // No options yet
-}
+/** No options yet */
+export type DbRestoreOptions = Record<string, never>;
 
 export interface DbHtmlOptions {
   rendered: boolean;

@@ -44,7 +44,7 @@ export function RunPage() {
     if (status !== 'complete' || !run.auditId || run.runId !== watching) return;
     setWatching(null);
     // The report greets a fresh run once (the agent's alert or delighted state)
-    navigate(`/audits/${run.auditId}`, { replace: true, state: { fromRun: true } });
+    void navigate(`/audits/${run.auditId}`, { replace: true, state: { fromRun: true } });
   }, [status, run.auditId, run.runId, watching, navigate]);
 
   // Back at the form after a run that failed or was stopped, the keyboard
@@ -68,7 +68,7 @@ export function RunPage() {
     try {
       const auditId = await saveRun();
       setWatching(null);
-      if (auditId) navigate(`/audits/${auditId}`);
+      if (auditId) void navigate(`/audits/${auditId}`);
     } catch (cause) {
       setSaveFailure(cause instanceof Error ? cause.message : 'The audit could not be saved.');
     } finally {

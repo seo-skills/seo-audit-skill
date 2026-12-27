@@ -993,7 +993,7 @@ describe('Source', () => {
     await until(about);
     await click(control('Copy the whole HTML')!);
     await until(() => control('Copied'));
-    expect(writeText.mock.calls.at(-1)![0]).toMatch(/^<!doctype html>[^]*Line 4 now[^]*<\/html>$/);
+    expect(writeText.mock.calls.at(-1)![0]).toMatch(/^<!doctype html>[\s\S]*Line 4 now[\s\S]*<\/html>$/);
     await open(at());
     await until(about);
     for (const [side, words] of [[0, 'Line 4 then'], [1, 'Line 4 now']] as const) {

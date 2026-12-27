@@ -37,7 +37,6 @@ interface Line {
 }
 
 const segmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
-// eslint-disable-next-line no-control-regex
 const lettersOf = (text: string): string[] => (/^[\x00-\x7f]*$/.test(text) ? text.split('') : Array.from(segmenter.segment(text), ({ segment }) => segment));
 /** Wide letters take two cells of a monospaced line */
 const WIDE = /[\u1100-\u115f\u2e80-\u303e\u3041-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe6f\uff00-\uff60\uffe0-\uffe6]|\p{Extended_Pictographic}/u;

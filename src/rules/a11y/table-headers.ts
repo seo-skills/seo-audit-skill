@@ -76,16 +76,13 @@ export const tableHeadersRule = defineRule({
       tables.push({ hasHeaders: true, isLayout: false });
 
       // Check for scope attributes
-      let headersWithScope = 0;
       let headersWithoutScope = 0;
 
       $headers.each((_, th) => {
         const $th = $(th);
         const scope = $th.attr('scope');
 
-        if (scope === 'col' || scope === 'row' || scope === 'colgroup' || scope === 'rowgroup') {
-          headersWithScope++;
-        } else {
+        if (scope !== 'col' && scope !== 'row' && scope !== 'colgroup' && scope !== 'rowgroup') {
           headersWithoutScope++;
         }
       });

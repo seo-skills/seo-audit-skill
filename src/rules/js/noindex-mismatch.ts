@@ -1,7 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
 
-function hasRobotsDirective($: any, directive: 'noindex' | 'nofollow'): boolean {
+function hasRobotsDirective($: AuditContext['$'], directive: 'noindex' | 'nofollow'): boolean {
   const robotsContent = $('meta[name="robots" i]').attr('content') || '';
   return new RegExp(directive, 'i').test(robotsContent);
 }
@@ -14,7 +14,7 @@ export const noindexMismatchRule = defineRule({
   weight: 10,
   requiresRender: true,
   run: async (context: AuditContext) => {
-    const rendered$ = (context as any).rendered$;
+    const rendered$ = context.rendered$;
 
     if (!rendered$) {
       return notMeasured(

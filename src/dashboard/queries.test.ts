@@ -79,6 +79,20 @@ describe('dashboard queries', () => {
     expect(getAuditDetail(db, 'nope')).toBeNull();
   });
 
+  it('takes two ports of one host for two sites, in the list, the trend and what is compared', () => {
+    const db = open();
+    const shop = 'http://127.0.0.1:3000/';
+    const blog = 'http://127.0.0.1:4000/';
+    const first = saveAuditToDatabase(makeAuditResult(shop, simpleSpec(shop), 90), { db });
+    const other = saveAuditToDatabase(makeAuditResult(blog, simpleSpec(blog, 'fail'), 40), { db });
+    const second = saveAuditToDatabase(makeAuditResult(shop, simpleSpec(shop), 92), { db });
+
+    expect(listDomains(db).map((site) => [site.domain, site.auditCount, site.scoreDelta])).toEqual([['127.0.0.1:3000', 2, 2], ['127.0.0.1:4000', 1, null]]);
+    expect(getTrend(db, '127.0.0.1:3000').map((point) => point.score)).toEqual([90, 92]);
+    expect(compareStored(db, second.auditId)?.previous.auditId).toBe(first.auditId);
+    expect(compareStored(db, other.auditId)).toBeNull();
+  });
+
   it('listDomains reports the latest audit, its movement and a sparkline per domain', () => {
     const db = open();
     const a = 'https://alpha.test/';

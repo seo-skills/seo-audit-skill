@@ -17,6 +17,7 @@ import { Agent } from '../components/Logo.js';
 import { focusAddress } from '../components/Shortcuts.js';
 import { LostSettings, useProjectSettings } from '../components/ProjectSettings.js';
 import { RunNotices } from '../components/RunNotices.js';
+import { withoutCrawlDelay } from '../lib/run-waits.js';
 import { rerunOptions } from '../lib/audit-state.js';
 import type { AuditRunArgs } from '../../electron/shared/ipc-types.js';
 
@@ -72,6 +73,22 @@ export function RunPage() {
     [runAudit]
   );
 
+  // One run at a time: the new one starts when the state says the old one stopped
+  const [restart, setRestart] = useState<AuditRunArgs | null>(null);
+  const restartWithoutDelay = () => {
+    if (!run.url || !run.args) return;
+    setRestart({ ...withoutCrawlDelay(run.args), url: run.url });
+    void cancel();
+  };
+  useEffect(() => {
+    if (!restart || status === 'running') return;
+    setRestart(null);
+    // It may have finished or failed first, and then that is the news
+    if (status !== 'cancelled') return;
+    const { url, ...options } = restart;
+    void runAudit(url, options);
+  }, [restart, status, runAudit]);
+
   const handleSave = useCallback(async () => {
     setSaving(true);
     setSaveFailure(null);
@@ -114,7 +131,7 @@ export function RunPage() {
 
       {status === 'running' ? (
         <section aria-busy="true" className="border-b border-[var(--color-border)]">
-          <ProgressStream run={run} onStop={() => void cancel()} />
+          <ProgressStream run={run} onStop={() => void cancel()} onRestartWithoutDelay={restartWithoutDelay} />
         </section>
       ) : (
         <section className="border-b border-[var(--color-border)]">

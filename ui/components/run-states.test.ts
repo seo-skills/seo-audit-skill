@@ -17,7 +17,7 @@ const args = (over: object) => ({ url: 'https://x.test/', crawl: true, maxPages:
 const running = (over: Partial<RunState>): RunState => ({
   ...IDLE_RUN_STATE, status: 'running', runId: 'r1', url: 'https://x.test/', startedAt: new Date().toISOString(), ...over,
 });
-const progress = (run: RunState) => draw(createElement(ProgressStream, { run, onStop: () => {} }));
+const progress = (run: RunState) => draw(createElement(ProgressStream, { run, onStop: () => {}, onRestartWithoutDelay: () => {} }));
 const category = (categoryId: string) => ({ categoryId, categoryName: categoryId, score: 90, passCount: 1, warnCount: 0, failCount: 0, notMeasuredCount: 0, pages: 1 });
 
 describe('a run in progress', () => {
@@ -46,6 +46,7 @@ describe('a run in progress', () => {
     const slow = running({ phase: 'crawling', args: args({}), crawlDelay: { host: 'x.test', delayMs: 10_000, projectedMs: 2_990_000, checks: '' } });
     const read = progress({ ...slow, crawl: { crawled: 3, total: 9, discovered: 9, maxPages: 300, currentUrl: '', done: false } });
     expect(read).toContain('One request every 10s');
+    expect(read).toContain('Restart without the delay</button>');
     expect(read).toContain('The crawl may take up to 49m 50s;');
     expect(progress({ ...slow, phase: 'auditing' })).not.toContain('One request every');
   });

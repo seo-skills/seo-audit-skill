@@ -49,7 +49,7 @@ describe('a failed read', () => {
 
 describe('an audit that is still running', () => {
   it('has no category scores of its first page while it crawls', () => {
-    const html = draw(createElement(ProgressStream, { run: crawling, onStop: () => {} }));
+    const html = draw(createElement(ProgressStream, { run: crawling, onStop: () => {}, onRestartWithoutDelay: () => {} }));
     expect(html).toContain('23 pages read · 40 found · limit 60');
     expect(html).toContain('data-title="Crawling 23 / 60"');
     expect(html).not.toContain('>91<');

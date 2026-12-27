@@ -551,8 +551,8 @@ All are advisory: reported in every format, never scored.
 - **A crawl that waits says so.** While a host that rate-limited the crawl is
   waited for, the run view names it and counts down to the next try. Under a
   robots.txt `Crawl-delay` it says how often a page can come, how long the whole
-  crawl may take and how to ignore the delay on a site of your own. The run state
-  of the API carries both, as `waiting` and `crawlDelay`.
+  crawl may take, and **Restart without the delay** starts it again on a site of
+  your own. The run state of the API carries both, as `waiting` and `crawlDelay`.
 - **The HTML report prints as a document.** The first page names the site, the
   pages and the date, which were missing on paper. Bars and shapes are drawn,
   every finding has its fix and its first pages open, a finding is not cut

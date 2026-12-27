@@ -24,6 +24,8 @@ import { StatusShape } from './Status.js';
 interface ProgressStreamProps {
   run: RunState;
   onStop: () => void;
+  /** Stop, and start again without the site's Crawl-delay */
+  onRestartWithoutDelay: () => void;
 }
 
 // All 20 categories in audit order
@@ -41,7 +43,7 @@ function hostOf(url: string | null): string {
   }
 }
 
-export function ProgressStream({ run, onStop }: ProgressStreamProps) {
+export function ProgressStream({ run, onStop, onRestartWithoutDelay }: ProgressStreamProps) {
   // Elapsed has to advance between server events, which arrive per page — on a
   // slow page that is tens of seconds of a frozen clock, which is exactly when
   // a reader starts wondering whether the run has died.
@@ -135,8 +137,11 @@ export function ProgressStream({ run, onStop }: ProgressStreamProps) {
           <div className="mt-8 pt-4 border-t border-[var(--color-border)] max-w-[72ch] text-[13px]">
             <div className="font-medium">{delay.pace}</div>
             <p className="mt-1 text-[var(--color-text-secondary)] [overflow-wrap:anywhere]">
-              {delay.cost} For a site of your own you can stop, turn on “Ignore the site's crawl-delay” in the form and start again.
+              {delay.cost} On a site of your own you can start again from the first page without it.
             </p>
+            <button type="button" className="btn mt-3" onClick={onRestartWithoutDelay}>
+              Restart without the delay
+            </button>
           </div>
         )}
 

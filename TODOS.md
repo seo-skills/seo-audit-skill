@@ -186,9 +186,6 @@ in their text.
   then an in-app update.
 - **P2: Group findings** (`extras.groups`) shown as expandable groups in the rule
   card, and one `details.table` contract drawn the same on every surface.
-- **P3: Act on a crawl that waits.** The run view says that it waits, for how
-  long and why. "Restart without the delay" and "Try again now" need the engine
-  to take them while a crawl runs.
 - **P3: Site and Custom checks sections**: states for not run, nothing found,
   truncated and unreadable; output caps of 50 rows with a pointer to JSON; stacked
   tables below 640 px; a full Link Score list with a URL filter; a

@@ -3,7 +3,7 @@
  * rate-limited it. Under either the numbers stand still for a while, which
  * without a reason reads as a run that died.
  */
-import type { RunState } from '../../electron/shared/ipc-types.js';
+import type { AuditRunArgs, RunState } from '../../electron/shared/ipc-types.js';
 import { formatDuration } from './eta.js';
 
 export interface RateLimit {
@@ -32,4 +32,11 @@ export function crawlDelay(run: Pick<RunState, 'crawlDelay' | 'phase' | 'checks'
       `The robots.txt of ${delay.host} asks for this pause, so the bar stands still between pages. The crawl may take up to ` +
       `${formatDuration(delay.projectedMs / 1000)}${delay.checks ? `, with up to ${delay.checks}` : ''}; link, image and rule requests wait too, and come on top.`,
   };
+}
+
+/** The run again, asking for the same but not honouring the Crawl-delay */
+export function withoutCrawlDelay(args: NonNullable<RunState['args']>): Omit<AuditRunArgs, 'url'> {
+  // `config` is what the run read, not something it asked for
+  const { url: _url, config: _config, maxDuration, ...asked } = args;
+  return { ...asked, ...(maxDuration !== null && { maxDuration }), ignoreCrawlDelay: true };
 }

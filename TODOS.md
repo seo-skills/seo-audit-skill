@@ -19,9 +19,8 @@ in their text.
   (parse5 7, domutils 3, css-what 6), and no cheerio release takes the fixed
   versions. `src/pages/parse-html.ts` keeps a hostile page from reaching them.
   Check again at each release, and update as soon as cheerio does.
-- **P2: Nested block elements take parse5 quadratic time.** 100,000 open `<div>`
-  (500 KB) parse for 25 seconds and 200,000 for three minutes, and no time limit
-  covers parsing. Not an advisory; found while measuring those.
+  `src/pages/bounded-parser.ts` overrides parse5 7 internals and pins it as a
+  dependency: move both together.
 - **P2: The packaged desktop app is untested on Windows and Linux.**
   `electron-builder.yml` has targets for both; only macOS was run.
 - **P2: A site with an expired certificate gets an error, not a score.** The

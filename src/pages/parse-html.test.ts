@@ -51,14 +51,13 @@ describe('parseHtml', () => {
   });
 
   // domutils' recursive and quadratic walks: without the limit each of these threw or took a minute
-  // (5,000 <div>: parse5's own time is quadratic for block elements)
   it.each([
-    ['<div>', 5_000],
+    ['<div>', 20_000],
     ['<span>', 20_000],
     ['<b>', 20_000],
     ['<svg><g>', 20_000],
     ['<template>', 20_000],
-    ['<section><h2>x</h2>', 5_000],
+    ['<section><h2>x</h2>', 20_000],
   ])('reads deeply nested %s', (open, times) => {
     const html = `<body>${open.repeat(times)}<a href=/x>last</a>`;
     const $ = parseHtml(html);

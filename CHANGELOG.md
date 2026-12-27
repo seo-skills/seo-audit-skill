@@ -1403,6 +1403,12 @@ and so did the page snapshot and the duplicate checks.
   the audit list, and `compare` and `compare --trend` in the terminal. The date column of
   `report --list` is wide enough for the seconds it cut off. All other dates
   read as before, and so does every JSON answer.
+- **A page that never closes its tags no longer holds an audit up.** 1 MB of open
+  `<div>` was read for minutes, during which no time limit applied; it now takes about
+  a second, and so do other tags. 200 KB of `<p><b id=...>` with changing ids ran the
+  process out of memory: a page now gets at most 500,000 formatting elements
+  opened again. Every other page gives the same result, and `perf-dom-size` still
+  reports the depth and the element count as the page was written.
 - **A crawl that was slowed down speeds up again.** The delay a host's rate limits
   added stayed for the rest of the run. It is now halved each time the host
   answers 10 pages in a row, until only the configured delays and `Crawl-delay`

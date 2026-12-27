@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Auditor } from '../audit/auditor.js';
 import type { PlaywrightFetchResult } from '../crawler/playwright-fetcher.js';
-import type { StoredResources } from './resources.js';
+import type { StoredResources } from '../types.js';
 import '../rules/loader.js';
 
 const page = (link: string) =>

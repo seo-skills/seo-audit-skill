@@ -266,3 +266,30 @@ export interface ResourceLedger {
   rows: number;
   droppedRows: number;
 }
+
+/** How much of one script or stylesheet a page used during load */
+export interface ResourceCoverage {
+  url: string;
+  /** Characters in the resource, a close stand-in for its uncompressed bytes */
+  totalBytes: number;
+  unusedBytes: number;
+  /**
+   * Characters minifying the file would remove (comments and unneeded
+   * whitespace; see `minify-estimate.ts`). Absent when the file was too
+   * large to read.
+   */
+  minifiableBytes?: number;
+}
+
+/** The same for each script and stylesheet of a page */
+export interface CodeCoverage {
+  js: ResourceCoverage[];
+  css: ResourceCoverage[];
+}
+
+/** Why a page has no render, as the report says it */
+export interface RenderProblem {
+  /** `time-limit`: over the render limit. `load-timeout`: never finished loading. `failed`: anything else */
+  kind: 'time-limit' | 'load-timeout' | 'failed';
+  message: string;
+}

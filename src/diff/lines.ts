@@ -9,8 +9,7 @@
  */
 import * as cheerio from 'cheerio';
 import type { AnyNode, Element } from 'domhandler';
-import type { GeneratedNames } from './generated-names.js';
-import { normalForm, plainText, type NoiseListener, type PieceType } from './noise.js';
+import { normalForm, plainText, type GeneratedNames, type NoiseListener, type PieceType } from './noise.js';
 
 export interface DiffLine {
   /** The source, exactly */

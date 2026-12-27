@@ -128,3 +128,13 @@ export interface PictureElementInfo {
   /** The first file its sources list, which names a picture without an img */
   firstSource?: string;
 }
+
+/** The encoding a page's text was read in, and what said so */
+export interface PageEncoding {
+  /** The encoding the text was read in, by its WHATWG name ("windows-1254") */
+  name: string;
+  /** What said so; `default` when nothing usable did */
+  source: 'bom' | 'header' | 'meta' | 'default';
+  /** A declared charset no browser knows, which was passed over */
+  unknown?: string;
+}

@@ -6,19 +6,10 @@
  * verdicts from the result instead of fetching, and the run's report lists
  * broken targets with the pages that link to them.
  */
-import type { LinkInfo } from '../types.js';
-import { RequestAbandonedError, type UrlInfo, type UrlService } from '../net/url-service.js';
+import type { ExternalLinkCheck, ExternalLinksExtras, LinkInfo, UrlInfo, UrlRequester } from '../types.js';
+import { RequestAbandonedError } from '../net/url-service.js';
 
-export interface ExternalLinkCheck {
-  /** `false` when `[external_links] enabled = false`: nothing was requested */
-  enabled: boolean;
-  /** Target URL (no fragment) to its answer */
-  results: Map<string, UrlInfo>;
-  /** Targets the budget did not reach: never counted either way */
-  notChecked: Set<string>;
-  /** Target URL to the pages that link to it, in page order */
-  linkedFrom: Map<string, string[]>;
-}
+export type { ExternalLinksExtras } from '../types.js';
 
 export interface ExternalLinkBudget {
   maxUrls: number;
@@ -59,7 +50,7 @@ export function externalTarget(href: string): string | null {
  * is listed as not checked; it never makes a page pass or warn.
  */
 export async function checkExternalLinks(
-  service: UrlService,
+  service: UrlRequester,
   pages: Array<{ url: string; links: LinkInfo[] }>,
   budget: ExternalLinkBudget,
   onStart?: (targets: number) => void
@@ -121,17 +112,6 @@ export function brokenReason(info: UrlInfo): string {
   if (info.failure === 'dns') return 'domain does not resolve';
   if (info.failure === 'refused') return 'connection refused';
   return 'no response';
-}
-
-export interface ExternalLinksExtras {
-  checked: number;
-  broken: number;
-  couldNotVerify: number;
-  notChecked: number;
-  /** Answered from the persisted link cache */
-  fromCache: number;
-  brokenTargets: Array<{ url: string; status: number; reason: string; linkedFrom: string[]; linkedFromCount: number }>;
-  unverifiedTargets: Array<{ url: string; status: number; reason: string; linkedFromCount: number }>;
 }
 
 /** The run-level list a report shows: broken targets and who links to them */

@@ -1,7 +1,8 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { saveAuditToDatabase } from '../storage/save-audit.js';
 import { makeAuditResult, simpleSpec, tempDatabase } from '../storage/audits-db/test-fixtures.js';
-import { compareStored, countAudits, getAuditDetail, getTrend, listAudits, listDomains } from './queries.js';
+import { compareStored } from './comparison.js';
+import { countAudits, getAuditDetail, getTrend, listAudits, listDomains } from './queries.js';
 import type { RuleSummary } from './contract.js';
 import type { AuditRunOptions } from '../types.js';
 

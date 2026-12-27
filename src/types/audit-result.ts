@@ -2,12 +2,11 @@
  * What an audit returns: scores, counts per rule, findings, coverage, and how
  * it was measured.
  */
-import type { ExternalLinksExtras } from '../site/external-links.js';
-import type { StoredResources } from '../site/resources.js';
-import type { LinkScoreSummary } from '../site/link-score.js';
-import type { CustomResults } from '../custom/custom-checks.js';
+import type { ExternalLinksExtras } from './link-checks.js';
+import type { StoredResources } from './stored-resources.js';
+import type { CustomResults } from './custom-results.js';
 import type { RuleResult, RuleOverrideMark } from './rule.js';
-import type { NotHtmlAnswer } from './site.js';
+import type { LinkScoreSummary, NotHtmlAnswer } from './site.js';
 
 /**
  * Category definition for organizing audit rules
@@ -94,13 +93,16 @@ export interface CategoryResult {
   results: RuleResult[];
 }
 
+/** The metrics a page's results hold, by name */
+export type PageMetricValues = Record<string, number>;
+
 /** The numbers measured on one page, whether the checks that read them passed or not */
 export interface PageMetrics {
   url: string;
   /** What became of the browser render, which says why a vital is missing: `off`, `done`, `time-limit`, `load-timeout`, `failed` or `skipped` */
   render: string | null;
   /** By metric name (`src/pages/page-metrics.ts`); a number that was not measured is not there */
-  metrics: Record<string, number>;
+  metrics: PageMetricValues;
 }
 
 /** One rule's outcome over every page it ran on */

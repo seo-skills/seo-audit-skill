@@ -11,21 +11,9 @@
 import { IMAGE_SIZING_PROBE } from './image-sizing.js';
 import { AXE_PROBE } from './axe.js';
 import { PHONE_LAYOUT_PROBES } from './phone-layout.js';
+import type { RenderProbe } from './probe.js';
 
-/** What a fetcher can measure in the page; the web and desktop run pages show these */
-export type ProbeFamily = 'imageSizing' | 'accessibilityEngine' | 'phoneLayout';
-
-export interface RenderProbe {
-  id: string;
-  family: ProbeFamily;
-  /**
-   * JavaScript evaluated in the page; its value (a Promise is awaited) is the
-   * result. A function supplies it lazily, for a script too large to build
-   * when no render runs.
-   */
-  script: string | (() => Promise<string>);
-  timeoutMs: number;
-}
+export type { ProbeFamily, RenderProbe } from './probe.js';
 
 /** Every probe a render runs, in order */
 export const RENDER_PROBES: RenderProbe[] = [IMAGE_SIZING_PROBE, AXE_PROBE];

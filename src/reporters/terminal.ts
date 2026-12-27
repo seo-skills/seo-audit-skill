@@ -1,5 +1,5 @@
 import chalk from 'chalk';
-import type { AuditResult, CategoryResult, RuleResult, RuleStatus, StoredAuditResult } from '../types.js';
+import type { AuditResult, CategoryResult, LinkScoreSummary, RuleResult, RuleStatus, StoredAuditResult } from '../types.js';
 import { printedDetails } from './details.js';
 import { hasScore } from '../types.js';
 import { getCategoryById } from '../categories/index.js';
@@ -16,7 +16,6 @@ import { collectIgnoredFindings, isIgnoredByConfig } from '../rules/overrides.js
 import { coversSeveralHosts, pageLabel } from '../pages/page-label.js';
 import { coverageLine } from './coverage-line.js';
 import { brokenExternalSection } from './external-links-section.js';
-import type { LinkScoreSummary } from '../site/link-score.js';
 import { customResults, customSearchRows } from './custom-section.js';
 import type { OverridePriority } from '../types.js';
 import { normalizeMessage } from './findings.js';

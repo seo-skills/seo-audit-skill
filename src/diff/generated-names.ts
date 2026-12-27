@@ -18,10 +18,8 @@
  * name, and an element moved from one style to another is a change.
  */
 import type { DiffLine } from './lines.js';
+import type { GeneratedNames } from './noise.js';
 import { diffSequence, intern } from './sequence.js';
-
-/** What to write in place of each generated name of one document */
-export type GeneratedNames = ReadonlyMap<string, string>;
 
 interface Style {
   name: string;

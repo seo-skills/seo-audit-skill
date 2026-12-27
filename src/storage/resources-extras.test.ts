@@ -3,9 +3,9 @@ import '../rules/loader.js';
 import { tempDatabase } from './audits-db/test-fixtures.js';
 import { saveAuditToDatabase, MAX_EXTRAS_SECTION_BYTES } from './save-audit.js';
 import { getAuditDetail } from '../dashboard/queries.js';
-import { summarizeResources, RESOURCE_SUMMARY_BUDGET_BYTES, type ResourcePage, type StoredResources } from '../site/resources.js';
+import { summarizeResources, RESOURCE_SUMMARY_BUDGET_BYTES, type ResourcePage } from '../site/resources.js';
 import { renderLlmReport } from '../reporters/llm-reporter.js';
-import type { AssetInfo, AuditResult, ResourceLedger } from '../types.js';
+import type { AssetInfo, AuditResult, ResourceLedger, StoredResources } from '../types.js';
 
 const cleanups: Array<() => void> = [];
 afterEach(() => {

@@ -4,8 +4,7 @@
  * A footer link to a dead page shows once, with the pages that carry it,
  * instead of once per page in the rule's findings.
  */
-import type { AuditResult } from '../types.js';
-import type { ExternalLinksExtras } from '../site/external-links.js';
+import type { AuditResult, ExternalLinksExtras } from '../types.js';
 
 export interface BrokenExternalSection {
   targets: Array<{ url: string; reason: string; pages: string[]; morePages: number }>;

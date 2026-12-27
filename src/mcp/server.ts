@@ -40,7 +40,8 @@ import { explainRule, formatExplanation, formatUnknownRule, listRuleIds } from '
 import { collectFindings } from '../reporters/findings.js';
 import { renderLlmReport } from '../reporters/llm-reporter.js';
 import { getAuditsDatabase, getGlobalDir, resumeCommand } from '../storage/index.js';
-import { compareStored, getAuditDetail, listAudits } from '../dashboard/queries.js';
+import { compareStored } from '../dashboard/comparison.js';
+import { getAuditDetail, listAudits } from '../dashboard/queries.js';
 import { listAuditLinks, listBrokenLinks } from '../dashboard/links.js';
 import { LINK_CHECKS, LINK_RELS, LINK_SCOPES, LINK_TYPES } from '../storage/audits-db/links-model.js';
 import { getRuleHistory, listAuditFolders, listDuplicateGroups } from '../dashboard/site-views.js';

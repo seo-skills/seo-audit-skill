@@ -14,82 +14,11 @@ import { getUserAgent } from '../crawler/user-agent.js';
 import { MAX_RATE_LIMIT_RETRIES, parseRetryAfter } from '../crawler/crawler.js';
 import { throwIfAborted, waitUnlessAborted } from '../shared/errors.js';
 import { currentReplay, findReplayMiss, markReplayMiss } from './replay.js';
-import { readCertificate, tlsHostOf, type TlsReading } from './tls.js';
+import { readCertificate, tlsHostOf } from './tls.js';
 import { proxyFailure } from './proxy.js';
+import type { RequestPace, TlsReading, UrlFailure, UrlInfo, UrlRequest, UrlRequester, UrlVerdict } from '../types.js';
 
-/**
- * What a status means for a link to another site.
- *
- * Only `broken` is reported as broken. `blocked` (the server refused this
- * client) and `unknown` (no answer in time) are "could not verify": a bot
- * wall or a slow host says nothing about whether visitors can reach the page.
- */
-export type UrlVerdict = 'ok' | 'broken' | 'blocked' | 'unknown';
-
-/**
- * Why a request got no HTTP status. `replay-miss`: a run replaying
- * recordings had none for this request (developer tooling; `replay.ts`).
- */
-export type UrlFailure = 'timeout' | 'dns' | 'refused' | 'network' | 'private-address' | 'too-large' | 'replay-miss' | 'time-limit';
-
-export interface UrlRequest {
-  /** Omit for a status check: HEAD, confirmed with GET when HEAD fails */
-  method?: 'HEAD' | 'GET';
-  /** `false` returns the first response, with its `location` (default: follow) */
-  followRedirects?: boolean;
-  /** Extra request headers; part of the memo key */
-  headers?: Record<string, string>;
-  /** Read the first n bytes of the body (a ranged GET), or `'all'` of it */
-  needBytes?: number | 'all';
-  /** With `needBytes: 'all'`, the most to read (default: the page cap); part of the memo key */
-  maxBytes?: number;
-  /** This request's timeout in ms, instead of the service's; not part of the memo key */
-  timeoutMs?: number;
-  /**
-   * Awaited before a status check's GET after its HEAD failed, so a caller
-   * that spaces its requests spaces that second one too; not part of the
-   * memo key
-   */
-  beforeFallback?: () => Promise<void>;
-  /** The caller already waited for the crawl's turn, and `beforeFallback` waits for the next; not part of the memo key */
-  hasTurn?: boolean;
-}
-
-export interface UrlInfo {
-  url: string;
-  /** HTTP status, or 0 when there was no response (see `failure`) */
-  status: number;
-  /** The response headers rules read: x-robots-tag, link, content-*, location */
-  headers: Record<string, string>;
-  contentType: string | null;
-  /** Full size: Content-Length, or the total of a Content-Range */
-  contentLength: number | null;
-  finalUrl: string;
-  location?: string;
-  bytes?: Uint8Array;
-  verdict: UrlVerdict;
-  /** Still 429 or 503 after the retries: could not verify, never broken */
-  rateLimited?: boolean;
-  failure?: UrlFailure;
-  /** Answered from the persisted link cache, not the network: a status and a final URL, no headers and no size */
-  cached?: boolean;
-}
-
-/**
- * When the hosts of a crawl may be asked again: the crawl's own turns, which
- * its pages wait for too, so pages, link checks and rule requests to one
- * host are one queue.
- */
-export interface RequestPace {
-  /** The gap a host asks for between two requests, in ms; 0 for a host that asks for none */
-  gapMs(url: string): number;
-  /** Wait, holding nothing, while the pages have the host to themselves (a crawl with a time limit) */
-  ready(url: string, stop?: AbortSignal): Promise<void>;
-  /** Wait for a turn; false when the run's time limit comes first */
-  turn(url: string, stop?: AbortSignal): Promise<boolean>;
-  /** The host said to stay away until then (epoch ms) */
-  pause(url: string, until: number): void;
-}
+export type { RequestPace, UrlFailure, UrlInfo } from '../types.js';
 
 /**
  * The persisted half: `LinkCache` satisfies it. An entry without `finalUrl`
@@ -199,7 +128,7 @@ function throwIfAbandoned(signal?: AbortSignal): void {
   if (signal?.aborted) throw new RequestAbandonedError();
 }
 
-export class UrlService {
+export class UrlService implements UrlRequester {
   private readonly memo = new Map<string, Promise<UrlInfo>>();
   /** By host, with its port */
   private readonly certificates = new Map<string, Promise<TlsReading>>();
@@ -626,7 +555,7 @@ function memoKey(url: string, request: UrlRequest): string {
  * and sitemaps can be slow.
  */
 export async function getText(
-  context: { url: string; urls?: UrlService; signal?: AbortSignal },
+  context: { url: string; urls?: UrlRequester; signal?: AbortSignal },
   url: string,
   options: { maxBytes?: number } = {}
 ): Promise<{ statusCode: number; html: string; headers: Record<string, string> }> {
@@ -650,7 +579,7 @@ export async function getText(
  * stops there with `loop: true`: the chain ends with the repeated URL.
  */
 export async function redirectChain(
-  context: { url: string; urls?: UrlService; signal?: AbortSignal },
+  context: { url: string; urls?: UrlRequester; signal?: AbortSignal },
   url: string,
   maxRedirects = 5
 ): Promise<{ finalUrl: string; statusCode: number; redirectCount: number; chain: string[]; loop?: true }> {
@@ -675,6 +604,6 @@ export async function redirectChain(
  * The run's service, or a fresh one for a rule called on its own (tests,
  * library callers), which then behaves as the rule always did: uncached.
  */
-export function urlServiceFor(context: { url: string; urls?: UrlService; signal?: AbortSignal }): UrlService {
+export function urlServiceFor(context: { url: string; urls?: UrlRequester; signal?: AbortSignal }): UrlRequester {
   return context.urls ?? new UrlService({ siteUrl: context.url, ...(context.signal && { signal: context.signal }) });
 }

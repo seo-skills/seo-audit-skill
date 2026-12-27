@@ -1,7 +1,7 @@
 import chalk from 'chalk';
 import { diffStoredPages, listPageVersions, type DiffCell, type DiffRow, type DiffSpan, type PageDiff, type PageDocument, type StoredPageDiff } from '../diff/index.js';
 import { notAPage } from '../diff/stored.js';
-import { domainOf } from '../storage/site.js';
+import { domainOf } from '../storage/domain.js';
 import { getAuditsDatabase, closeAuditsDatabase } from '../storage/index.js';
 import { emitCommandError } from './machine-error.js';
 

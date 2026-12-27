@@ -18,7 +18,7 @@
  * `audit_pages`; {@link PAGE_METRICS} the ones read from rule results, which
  * go to `audit_page_metrics` (all but `dom_nodes`, a column too).
  */
-import type { PageMetrics, RuleResult } from '../types.js';
+import type { PageMetricValues, PageMetrics, RuleResult } from '../types.js';
 import type { PageRecord } from '../site/page-record.js';
 
 export type MetricUnit = 'count' | 'bytes' | 'ms' | 'seconds' | 'days' | 'px' | 'characters' | 'percent' | 'ratio' | 'score';
@@ -133,9 +133,6 @@ export const PAGE_METRICS: readonly PageMetric[] = [
   { name: 'mobile_word_ratio', unit: 'ratio', label: 'Words on mobile against desktop', ruleId: 'mobile-parity-content', field: 'ratio', render: true },
   { name: 'mobile_link_ratio', unit: 'ratio', label: 'Links on mobile against desktop', ruleId: 'mobile-parity-links', field: 'ratio', render: true },
 ];
-
-/** The metrics a page's results hold, by name */
-export type PageMetricValues = Record<string, number>;
 
 const byRule = new Map<string, Array<{ name: string; paths: string[][] }>>();
 for (const { name, ruleId, field } of PAGE_METRICS) {

@@ -8,7 +8,7 @@
  */
 
 import { getVersion } from '../version.js';
-import { domainOf } from '../storage/site.js';
+import { domainOf } from '../storage/domain.js';
 import { hostPatternProblem } from '../crawler/scope.js';
 import { classifyError } from '../shared/errors.js';
 import { ApiError, notFound } from './errors.js';

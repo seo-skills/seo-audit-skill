@@ -29,8 +29,8 @@
  * while the pages are fetched: {@link EarlyImageChecks}. The site's own images
  * wait for the pages: a page fetch takes every turn the site's limits give.
  */
-import type { ImageInfo } from '../types.js';
-import { RequestAbandonedError, type UrlInfo, type UrlService } from '../net/url-service.js';
+import type { ImageCheck, ImageInfo, UrlInfo, UrlRequester } from '../types.js';
+import { RequestAbandonedError } from '../net/url-service.js';
 import { waitUnlessAborted } from '../shared/errors.js';
 
 /** A file larger than this is reported by `images-size` */
@@ -44,13 +44,6 @@ export const ALWAYS_CHECKED = 20;
 
 /** A single-page audit gives the images past the first 20 this long */
 export const SINGLE_PAGE_IMAGE_BUDGET_MS = 30_000;
-
-export interface ImageCheck {
-  /** Image URL (no fragment) to its answer */
-  results: Map<string, UrlInfo>;
-  /** Images past a page's limit or the run's budget: never counted either way */
-  notChecked: Set<string>;
-}
 
 export interface ImageBudget {
   /** Images of one page to ask, the first in the document first */
@@ -181,7 +174,7 @@ export class EarlyImageChecks {
   private restAsked = 0;
 
   constructor(
-    private readonly service: UrlService,
+    private readonly service: UrlRequester,
     private readonly budget: Pick<ImageBudget, 'maxPerPage' | 'maxUrls' | 'hostDelayMs' | 'signal' | 'srcOnly'>
   ) {}
 
@@ -313,7 +306,7 @@ const SPACED_BETWEEN = 4;
  * starts when the first ones are done.
  */
 export async function checkImages(
-  service: UrlService,
+  service: UrlRequester,
   pages: ReadonlyArray<{ images: ReadonlyArray<ImageRef> }>,
   budget: ImageBudget,
   known: ReadonlyMap<string, UrlInfo> = new Map()

@@ -2,15 +2,10 @@
  * `AuditContext`: everything a rule can read about the page it judges.
  */
 import type { CheerioAPI } from 'cheerio';
-import type { RobotsTxtOutcome, RobotsSnapshot } from '../crawler/robots.js';
-import type { PageEncoding } from '../net/decode.js';
-import type { TlsReading } from '../net/tls.js';
-import type { UrlService } from '../net/url-service.js';
-import type { ExternalLinkCheck } from '../site/external-links.js';
-import type { ImageCheck } from '../site/image-checks.js';
-import type { CodeCoverage } from '../render/coverage.js';
-import type { RenderProblem } from '../render/time-limit.js';
-import type { CoreWebVitals, CookieInfo, RenderDiagnostics, AssetInfo, ResourceLedger } from './render.js';
+import type { AssetInfo, CodeCoverage, CookieInfo, CoreWebVitals, RenderDiagnostics, RenderProblem, ResourceLedger } from './render.js';
+import type { ExternalLinkCheck, ImageCheck } from './link-checks.js';
+import type { RobotsSnapshot, RobotsTxtOutcome } from './robots.js';
+import type { TlsReading, UrlRequester } from './url-requests.js';
 import type {
   LinkInfo,
   ImageInfo,
@@ -19,6 +14,7 @@ import type {
   FigureInfo,
   InlineSvgInfo,
   PictureElementInfo,
+  PageEncoding,
 } from './page-elements.js';
 import type { SitemapEntry, SitemapDocument, SitemapGap } from './sitemap.js';
 import type { RedirectChainEntry, SiteContext } from './site.js';
@@ -195,7 +191,7 @@ export interface AuditContext {
    * The run's requests for URLs other than its pages, made once each.
    * Absent when a rule is called on its own; see `urlServiceFor()`.
    */
-  urls?: UrlService;
+  urls?: UrlRequester;
 
   /** Every external link of the run, checked once each before rules run */
   externalLinks?: ExternalLinkCheck;

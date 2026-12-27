@@ -7,13 +7,12 @@
  * scored; the fields only a finished crawl knows (links in, depth, whether a
  * canonical names another page) are filled in at the end.
  */
-import type { AuditContext, SiteContext, SitePageInfo } from '../types.js';
+import type { AuditContext, PageMetricValues, SiteContext, SitePageInfo } from '../types.js';
 import type { CrawledPage } from '../crawler/crawler.js';
 import { redactUserinfo, stripUserinfo } from '../crawler/url-filter.js';
 import { buildSitePageInfo } from '../crawler/crawler.js';
 import { linkingPageCount } from './redirect-aliases.js';
 import { onlyRedirects } from '../pages/redirect-pages.js';
-import type { PageMetricValues } from '../pages/page-metrics.js';
 
 /** How the page's fetch ended */
 export type PageState =

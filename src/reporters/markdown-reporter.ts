@@ -1,4 +1,4 @@
-import type { AuditResult, CategoryResult, RuleResult, StoredAuditResult } from '../types.js';
+import type { AuditResult, CategoryResult, LinkScoreSummary, RuleResult, StoredAuditResult } from '../types.js';
 import { printedDetails } from './details.js';
 import { hasScore } from '../types.js';
 import { advisoryReadings } from '../scoring/rule-tally.js';
@@ -7,7 +7,6 @@ import { NAMED_IMAGES, imageAdvice, imageNames } from './image-names.js';
 import { collectIgnoredFindings } from '../rules/overrides.js';
 import { coverageLine } from './coverage-line.js';
 import { brokenExternalSection } from './external-links-section.js';
-import type { LinkScoreSummary } from '../site/link-score.js';
 import { customResults, customSearchRows } from './custom-section.js';
 import { scoreToVerdict } from '../scoring/verdict.js';
 import { getCategoryById } from '../categories/index.js';

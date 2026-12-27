@@ -303,3 +303,11 @@ export interface SchemaNodeSummary {
   /** Absolute or raw @ids this node points at (publisher, author, isPartOf, ...) */
   refs: string[];
 }
+
+/** The Link Scores a report lists (`src/site/link-score.ts`) */
+export interface LinkScoreSummary {
+  pages: number;
+  top: Array<{ url: string; score: number }>;
+  /** The lowest-scoring pages a search engine would index */
+  lowestIndexable: Array<{ url: string; score: number }>;
+}

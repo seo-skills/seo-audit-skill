@@ -6,11 +6,11 @@
  *
  * Nothing here makes a request. A URL no check asked is `not-checked`.
  */
-import type { AuditContext, LinkInfo, SiteContext, UrlObservation } from '../types.js';
+import type { AuditContext, ExternalLinkCheck, LinkInfo, SiteContext, UrlObservation, UrlRequester } from '../types.js';
 import type { PageRecord } from './page-record.js';
-import { verdictFor, type UrlFailure, type UrlInfo, type UrlService } from '../net/url-service.js';
+import { verdictFor, type UrlFailure, type UrlInfo } from '../net/url-service.js';
 import { redactUserinfo, stripUserinfo } from '../crawler/url-filter.js';
-import { brokenReason, externalTarget, unverifiedReason, type ExternalLinkCheck } from './external-links.js';
+import { brokenReason, externalTarget, unverifiedReason } from './external-links.js';
 import { observedRedirectEnd } from './first-hops.js';
 import type { LinkCheck, LinkType } from '../storage/audits-db/links-model.js';
 
@@ -139,7 +139,7 @@ function answerOf({ end, first }: { end?: UrlInfo; first?: UrlInfo }, internal: 
  */
 export async function resolveLinkTargets(
   urls: ReadonlyMap<string, boolean>,
-  known: { pages: readonly PageRecord[]; site?: SiteContext | undefined; service?: UrlService | undefined; external?: ExternalLinkCheck | undefined }
+  known: { pages: readonly PageRecord[]; site?: SiteContext | undefined; service?: UrlRequester | undefined; external?: ExternalLinkCheck | undefined }
 ): Promise<LinkTarget[]> {
   const { pages, site, service, external } = known;
   const keyOf = (url: string): string => {

@@ -13,7 +13,7 @@ import { isListed, pageUrlOf, pagesRun, ruleTallies } from '../scoring/rule-tall
 import { withBusyRetry, type BusyRetryOptions } from './busy.js';
 import type { HtmlPolicy } from './html-store.js';
 import { HtmlRecorder } from './html-recorder.js';
-import { domainOf } from './site.js';
+import { domainOf } from './domain.js';
 import { generateId } from './utils/hash.js';
 import { getVersion } from '../version.js';
 import { stripUserinfo } from '../crawler/url-filter.js';
@@ -28,7 +28,7 @@ import { stripUserinfo } from '../crawler/url-filter.js';
  * `finishAudit`.
  */
 
-export { domainOf } from './site.js';
+export { domainOf } from './domain.js';
 
 // Kept here as well, where callers have always imported them from
 export { stripUserinfo } from '../crawler/url-filter.js';

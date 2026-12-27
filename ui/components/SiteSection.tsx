@@ -5,9 +5,7 @@
  */
 import { UrlWords } from './UrlText.js';
 import { Link } from 'react-router-dom';
-import type { StoredAuditResult } from '../../src/types.js';
-import type { ExternalLinksExtras } from '../../src/site/external-links.js';
-import type { LinkScoreSummary } from '../../src/site/link-score.js';
+import type { ExternalLinksExtras, LinkScoreSummary, StoredAuditResult } from '../../src/types.js';
 import { coversSeveralHosts, pageLabel } from '../../src/pages/page-label.js';
 import { HostsCovered } from './HostsCovered.js';
 import { LivePage } from './LivePage.js';

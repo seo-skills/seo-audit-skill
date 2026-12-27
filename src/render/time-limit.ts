@@ -8,7 +8,9 @@
  */
 
 import { stripUserinfo } from '../crawler/url-filter.js';
-import type { AuditContext, AuditCoverage } from '../types.js';
+import type { AuditContext, AuditCoverage, RenderProblem } from '../types.js';
+
+export type { RenderProblem } from '../types.js';
 
 /** Longest one page's render may take (`crawler.render_timeout_ms`) */
 export const DEFAULT_RENDER_TIMEOUT_MS = 60_000;
@@ -57,13 +59,6 @@ export const NO_BROWSER_MESSAGE =
 export function isBrowserLaunchError(error: unknown): boolean {
   const text = error instanceof Error ? error.message : String(error);
   return /Executable doesn't exist|browserType\.launch|playwright install|Failed to launch/i.test(text);
-}
-
-/** Why a page has no render, as the report says it */
-export interface RenderProblem {
-  /** `time-limit`: over the render limit. `load-timeout`: never finished loading. `failed`: anything else */
-  kind: 'time-limit' | 'load-timeout' | 'failed';
-  message: string;
 }
 
 /**

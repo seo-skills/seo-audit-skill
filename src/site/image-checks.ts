@@ -553,7 +553,9 @@ export interface PageImages {
   loadedNotChecked: number;
   /** Images whose server states no size for a file its `srcset` or `<picture>` makes screens load */
   sizeNotStated: number;
-  /** Images that load, with no other file in play, whose server states no size */
+  /** Images whose `src` has a stated size, and screens load a file in its place that is gone: no size to judge */
+  loadedGone: number;
+  /** Images that load, with no file loaded in place of `src` that states a size, whose server states none either */
   unsized: number;
 }
 
@@ -574,7 +576,7 @@ export function pageImages(check: ImageCheck, images: ReadonlyArray<ImageRef>): 
   const shown = shownFiles(images);
   const page: PageImages = {
     total: shown.size, checked: 0, notChecked: 0, unverified: 0, broken: [],
-    stated: new Map(), sizes: new Map(), imageOf: new Map(), sizeNotChecked: 0, narrowerNotChecked: 0, loadedNotChecked: 0, sizeNotStated: 0, unsized: 0,
+    stated: new Map(), sizes: new Map(), imageOf: new Map(), sizeNotChecked: 0, narrowerNotChecked: 0, loadedNotChecked: 0, sizeNotStated: 0, loadedGone: 0, unsized: 0,
   };
   const broken = new Set<string>();
   for (const [target, shownAs] of shown) {
@@ -623,7 +625,8 @@ export function pageImages(check: ImageCheck, images: ReadonlyArray<ImageRef>): 
     if (heaviest) {
       page.sizes.set(heaviest.file, heaviest.bytes);
       if (!shown.has(heaviest.file)) page.imageOf.set(heaviest.file, target);
-    } else if (own?.verdict === 'ok') page.unsized++;
+    } else if (bytes !== null) page.loadedGone++;
+    else if (own?.verdict === 'ok') page.unsized++;
   }
   return page;
 }

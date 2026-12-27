@@ -452,6 +452,20 @@ describe('images-size and images-broken: the file screens load', () => {
 
 describe('what every finding lists', () => {
   const many = (attributes: string) => Array.from({ length: 12 }, (_, i) => `<img src="/IMG_${i}.png" ${attributes}>`).join('');
+  it('says the file screens load is gone, not that no size was stated, when src states one', async () => {
+    const gone = { '/m.jpg': { status: 404 }, '/l.jpg': { status: 404 } };
+    const said = '1 of 1 image(s) give screens a file in place of src that does not load, so there is no size to judge';
+    expect(await judge('images-size', page(light, gone))).toMatchObject({ status: 'not-measured', reason: 'could-not-verify', message: said, details: { loadedGoneCount: 1 } });
+    // Nor on a page that passes by its other image
+    const passes = await judge('images-size', page(`${light}<img src="/ok.jpg" alt="B">`, gone));
+    expect(passes).toMatchObject({ status: 'pass', message: `The 1 image file(s) with a stated size are at most 200 KB; ${said.replace('1 of 1', '1 of 2')}` });
+    // True where no server states one
+    const plain = await judge('images-size', page('<img src="/plain.jpg" alt="A">', { '/plain.jpg': null }));
+    expect(plain).toMatchObject({ status: 'not-measured', message: 'No image server stated a file size' });
+    expect(plain.details).not.toHaveProperty('loadedGoneCount');
+    expect((await judge('images-size', page(light, { ...gone, '/s.jpg': null }))).message).toBe('No image server stated a file size');
+  });
+
   it.each([
     ['images-alt-present', 'missingAltImages', many('')],
     ['images-alt-quality', 'issues', many('alt="image"')],

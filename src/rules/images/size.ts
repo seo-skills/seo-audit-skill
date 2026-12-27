@@ -15,7 +15,9 @@ import { imageCheckFor } from './broken.js';
  * counted either way, and the result says how many there are. A page does not
  * pass while the size of a file screens load in place of a `src` is not
  * stated, or images are past the check's budget. Where only that other file is
- * past it, `src` is judged and the result says for how many.
+ * past it, `src` is judged and the result says for how many. Where that file is
+ * gone, the size of `src` is not that of what screens load: the image is not
+ * weighed, and the result says so.
  */
 export const sizeRule = defineRule({
   id: 'images-size',
@@ -40,6 +42,7 @@ export const sizeRule = defineRule({
       ...(page.loadedNotChecked > 0 && { loadedNotCheckedCount: page.loadedNotChecked }),
       ...(page.narrowerNotChecked > 0 && { narrowerNotCheckedCount: page.narrowerNotChecked }),
       ...(page.sizeNotStated > 0 && { sizeNotStatedCount: page.sizeNotStated }),
+      ...(page.loadedGone > 0 && { loadedGoneCount: page.loadedGone }),
       ...(known.length > 0 && {
         largestBytes: Math.max(...known.map((image) => image.bytes)),
         statedBytes: known.reduce((sum, image) => sum + image.bytes, 0),
@@ -79,12 +82,17 @@ export const sizeRule = defineRule({
         'could-not-verify'
       );
     }
+    const gone = page.loadedGone > 0 ? `${page.loadedGone} of ${page.total} image(s) give screens a file in place of src that does not load, so there is no size to judge` : '';
+    const unsized = page.unsized > 0 ? `; ${page.unsized} state no size` : '';
+    if (known.length === 0 && gone) {
+      return notMeasured('images-size', `${gone}${unsized}${aside}`, details, 'could-not-verify');
+    }
     if (known.length === 0) {
       return notMeasured('images-size', 'No image server stated a file size', details, 'could-not-verify');
     }
     return pass(
       'images-size',
-      `The ${known.length} image file(s) with a stated size are at most 200 KB${page.unsized > 0 ? `; ${page.unsized} state no size` : ''}${aside}`,
+      `The ${known.length} image file(s) with a stated size are at most 200 KB${unsized}${gone && `; ${gone}`}${aside}`,
       details
     );
   },

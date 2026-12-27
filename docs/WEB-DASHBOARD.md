@@ -775,7 +775,7 @@ other key is `400 invalid-option`. Nothing is clamped.
 | `measureCwv` | boolean | `false` | |
 | `mobile` | boolean | `false` | Renders the page unless `measureCwv` is `false` |
 | `simulateInteraction` | boolean | `false` | Renders the page unless `measureCwv` is `false` |
-| `categories` | string array | every category | Unknown ids are dropped without an error. If none remain, every category runs. |
+| `categories` | string array | every category | Ids from `GET /api/info`; an unknown one is `400 invalid-option`. An empty list is every category. |
 | `save` | boolean | `true` | `false` keeps the result in memory only |
 | `checkSitemapUrls` | boolean | `true` | Used when `crawl` is true, like the keys below |
 | `crawlSitemapUrls` | boolean | `true` | `false` only checks the status of sitemap URLs no link led to |

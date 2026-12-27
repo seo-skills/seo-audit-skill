@@ -1477,6 +1477,9 @@ and so did the page snapshot and the duplicate checks.
   issues and in its numbers.
 - **"before" and "after" over a page's source are no longer cut off** in a narrow
   window: they stand over the dates there.
+- **An unknown category in `POST /api/runs` is refused** with `400
+  invalid-option` and the list of categories. It was dropped without a word, so a
+  request for one mistyped category audited all twenty.
 - **The dashboard and the desktop app keep your place.** Back returned to the top
   of the screen with every filter, opened row and search gone. It now returns to
   what you were looking at, where it was in the window, the open rows and the

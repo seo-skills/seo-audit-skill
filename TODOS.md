@@ -279,7 +279,6 @@ in their text.
   them flat.
 - **P2: The dashboard has no "Ignored by config" row or override chip.** Every
   report has the first.
-- **P2: Unknown category ids in `POST /api/runs` are dropped silently.**
 - **P3: Crawl states in the run view**: a preparation state before a crawl with a
   `Crawl-delay` ("Keep going", "Restart without the delay"), rate-limit copy with
   a countdown and Try again.

@@ -74,6 +74,9 @@ describe('parseRunArgs', () => {
     expect(reject({ url: 'https://example.com', categories: 'core' }).details).toMatchObject({ option: 'categories' });
     expect(reject({ url: 'https://example.com', categories: [1, 2] }).details).toMatchObject({ option: 'categories' });
     expect(parseRunArgs({ url: 'https://example.com', categories: ['core'] }).categories).toEqual(['core']);
+    const refused = reject({ url: 'https://example.com', categories: ['core', 'coer'] });
+    expect(refused.message).toMatch(/^Unknown category: "coer"\. Valid: core, /);
+    expect(refused.details).toMatchObject({ option: 'categories', allowed: expect.arrayContaining(['core', 'perf']), received: ['core', 'coer'] });
   });
 
   it('accepts save: false, which skips persistence for that run', () => {

@@ -67,7 +67,11 @@ function makeFakeAuditor() {
 }
 
 describe('normalizeRunArgs', () => {
-  it('clamps numbers and drops unknown categories', () => {
+  it('refuses a category it does not know, where dropping it would audit all of them', () => {
+    expect(() => normalizeRunArgs({ url: URL_UNDER_TEST, categories: ['core', 'not-a-category'] }, DEFAULT_CAPABILITIES)).toThrow(/^Unknown category: "not-a-category"\. Valid: core, /);
+  });
+
+  it('clamps numbers and keeps the categories asked for', () => {
     const args = normalizeRunArgs(
       {
         url: URL_UNDER_TEST,
@@ -75,7 +79,7 @@ describe('normalizeRunArgs', () => {
         maxPages: 99999,
         concurrency: 0,
         timeout: 5,
-        categories: ['core', 'not-a-category', 'perf'],
+        categories: ['core', 'perf', 'core'],
       },
       DEFAULT_CAPABILITIES
     );

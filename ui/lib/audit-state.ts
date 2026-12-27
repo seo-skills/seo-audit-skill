@@ -9,6 +9,7 @@ import type { AuditResult, NotMeasuredReason, RuleResult, StoredAuditResult } fr
 import type { AuditStatus } from '../../src/storage/types.js';
 import { coverageLine } from '../../src/reporters/coverage-line.js';
 import { isNotMeasured } from '../../src/rules/define-rule.js';
+import { CATEGORY_NAMES } from './fixes.js';
 
 /** Each reason's label, and the one thing to do about it */
 export const NOT_MEASURED_REASONS: Record<NotMeasuredReason, { label: string; action?: string }> = {
@@ -168,7 +169,8 @@ export function rerunOptions(params: URLSearchParams): Partial<RunFormOptions> {
       crawl: on('crawl'),
       mobile: on('mobile'),
       simulateInteraction: on('interaction'),
-      categories: list('categories'),
+      // One that is no category of this build could not be seen in the form, and would be refused
+      categories: list('categories').filter((id) => Object.hasOwn(CATEGORY_NAMES, id)),
       staging: on('staging'),
     }),
     ...(on('crawl') && {

@@ -16,7 +16,7 @@ import { hostPatternProblem } from '../crawler/scope.js';
 import { countedChecks, type StatusCheckProgress } from '../crawler/crawler.js';
 import { resolveBrowserRender } from '../audit/browser-render.js';
 import type { AuditResult, CategoryResult, RuleResult } from '../types.js';
-import { categories as categoryDefinitions, getCategoryById } from '../categories/index.js';
+import { getCategoryById, getCategoryIds } from '../categories/index.js';
 import { AuditAbortedError, AuditError, refuseCredentialedUrl, type AuditErrorCode } from '../shared/errors.js';
 import { classifyError } from '../shared/classify-error.js';
 import { saveAuditToDatabase, stripUserinfo, type SaveAuditOptions, type SavedAudit } from '../storage/save-audit.js';
@@ -312,14 +312,20 @@ function hostList(option: string, entries: string[] | undefined): string[] {
   return hosts;
 }
 
+/** The ids among these that name no category of this build */
+export const unknownCategories = (ids: readonly string[]): string[] => ids.filter((id) => !getCategoryIds().includes(id));
+
+export const unknownCategoriesMessage = (ids: readonly string[]): string =>
+  `Unknown ${ids.length === 1 ? 'category' : 'categories'}: ${ids.map((id) => `"${id}"`).join(', ')}. Valid: ${getCategoryIds().join(', ')}`;
+
 /**
  * Validate and bound a run request.
  *
  * The dashboard accepts these over HTTP, so nothing here may be trusted: the
- * URL must be http(s), the numbers are clamped, and unknown category ids are
- * dropped rather than producing an audit of nothing.
+ * URL must be http(s) and the numbers are clamped. An unknown category id is
+ * refused: dropped, a request for one mistyped category audited all of them.
  *
- * @throws Error when the URL is missing or not an http(s) URL
+ * @throws Error when the URL is missing or not an http(s) URL, or a category is unknown
  */
 export function normalizeRunArgs(args: AuditRunArgs, capabilities: Capabilities): NormalizedRunArgs {
   let parsed: URL;
@@ -334,8 +340,9 @@ export function normalizeRunArgs(args: AuditRunArgs, capabilities: Capabilities)
   // Before the URL becomes the run's state, which every client is sent
   refuseCredentialedUrl(parsed.href);
 
-  const known = new Set(categoryDefinitions.map((c) => c.id));
-  const requested = (args.categories ?? []).filter((id) => known.has(id));
+  const requested = args.categories ?? [];
+  const unknown = unknownCategories(requested);
+  if (unknown.length > 0) throw new Error(unknownCategoriesMessage(unknown));
 
   // The render is opt-in, as on the CLI: leaving measureCwv out means no
   // browser. Requests this build cannot serve are dropped before resolving, so
@@ -361,7 +368,7 @@ export function normalizeRunArgs(args: AuditRunArgs, capabilities: Capabilities)
     measureCwv,
     mobile: render.mobile && measureCwv,
     simulateInteraction: render.simulateInteraction && measureCwv,
-    categories: requested,
+    categories: [...new Set(requested)],
     save: (args.save ?? true) && capabilities.persistence,
     staging: args.staging === true,
     refresh: args.refresh === true,

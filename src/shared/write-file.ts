@@ -28,12 +28,28 @@ export function writeAll(fd: number, text: string): void {
   }
 }
 
-/** Replace the contents of `path`, in one text or in pieces */
-export function writeOutput(path: string, contents: string | Iterable<string>): void {
-  const fd = fs.openSync(path, 'w');
+/** Open `path` to replace its contents, hand it over, and close it */
+export function withOutput(path: string, use: (fd: number) => void): void {
+  let fd: number;
   try {
-    for (const piece of typeof contents === 'string' ? [contents] : contents) writeAll(fd, piece);
+    fd = fs.openSync(path, 'w');
+  } catch (error) {
+    // Linux does not open a socket by name, and a program that starts this one
+    // often gives it a socket as stdout (Node's `spawn` does). It is open already
+    const own = /^\/(?:dev\/fd|proc\/self\/fd)\/([12])$/.exec(path)?.[1] ?? { '/dev/stdout': 1, '/dev/stderr': 2 }[path];
+    if ((error as NodeJS.ErrnoException).code !== 'ENXIO' || own === undefined) throw error;
+    return use(Number(own));
+  }
+  try {
+    use(fd);
   } finally {
     fs.closeSync(fd);
   }
+}
+
+/** Replace the contents of `path`, in one text or in pieces */
+export function writeOutput(path: string, contents: string | Iterable<string>): void {
+  withOutput(path, (fd) => {
+    for (const piece of typeof contents === 'string' ? [contents] : contents) writeAll(fd, piece);
+  });
 }

@@ -2014,6 +2014,8 @@ and so did the page snapshot and the duplicate checks.
 
 #### Command line and configuration
 
+- **`-o /dev/stdout` works on Linux when another program started SEOmator** and reads
+  its output, as Node's `spawn` does. It ended with `ENXIO`.
 - **`-o /dev/stdout` into a pipe writes the whole report.** Past 64 KB it stopped
   with "EAGAIN" and exit 2 whenever the reader was slower than the audit. The same
   holds for a named pipe, and for `pages`, `links`, `folders`, `duplicates` and

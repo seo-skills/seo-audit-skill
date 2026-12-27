@@ -18,7 +18,8 @@ describe('the source map a script names', () => {
     ['go();\n//# sourceMappingURL=a.js.map', 'a.js.map'],
     ['go();//# sourceMappingURL=a.js.map\n', 'a.js.map'],
     ['go();\n//@ sourceMappingURL=old.map\n', 'old.map'],
-    [`go();\n//# sourceMappingURL=data:application/json;base64,${'A'.repeat(50_000)}\n`, 'data:'],
+    // Not in one piece: vitest would take it for this file's own map
+    [`go();\n//# ${'sourceMapping'}URL=data:application/json;base64,${'A'.repeat(50_000)}\n`, 'data:'],
     ['go();', undefined],
     // A bundler's own code, which writes the comment for others
     ['css += "\\n/*# sourceMappingURL=" + map + " */";', undefined],

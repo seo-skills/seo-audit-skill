@@ -49,9 +49,10 @@ describe('writeOutput', () => {
     let got = 0;
     let errors = '';
     child.stderr.on('data', (chunk: Buffer) => (errors += chunk));
+    const closed = new Promise((resolve) => child.on('close', resolve));
     await new Promise((resolve) => setTimeout(resolve, 300));
     child.stdout.on('data', (chunk: Buffer) => (got += chunk.length));
-    const code = await new Promise((resolve) => child.on('close', resolve));
+    const code = await closed;
     expect(errors).toBe('');
     expect(code).toBe(0);
     expect(got).toBe(size);

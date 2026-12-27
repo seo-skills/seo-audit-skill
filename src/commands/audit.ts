@@ -26,7 +26,7 @@ import type { OutputConfig } from '../config/schema.js';
 import type { AuditResult } from '../types.js';
 import { NO_BROWSER_MESSAGE } from '../render/time-limit.js';
 import { AuditAbortedError, writeFailure } from '../shared/errors.js';
-import { writeAll, writeOutput } from '../shared/write-file.js';
+import { writeAll, withOutput, writeOutput } from '../shared/write-file.js';
 import { classifyError } from '../shared/classify-error.js';
 import { setUserAgent } from '../crawler/user-agent.js';
 import { stripUserinfo } from '../crawler/url-filter.js';
@@ -257,12 +257,7 @@ function writeReportFile(
   if (typeof contents === 'string') {
     writeOutput(outputPath, contents);
   } else if (!plainFile) {
-    const fd = fs.openSync(outputPath, 'w');
-    try {
-      contents((chunk) => writeAll(fd, chunk));
-    } finally {
-      fs.closeSync(fd);
-    }
+    withOutput(outputPath, (fd) => contents((chunk) => writeAll(fd, chunk)));
   } else {
     // A random name opened with 'wx': a guessable name opened with 'w' would
     // follow a link someone else planted there and overwrite its target

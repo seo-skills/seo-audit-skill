@@ -1,5 +1,5 @@
 import { crawlOf, oncePerCrawl } from '../../site/groups.js';
-import { redirectsTo } from '../../site/redirect-aliases.js';
+import { addressesOf, landingKey, redirectsTo } from '../../site/redirect-aliases.js';
 import type { AuditContext, SiteContext, SitePageInfo } from '../../types.js';
 import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
 
@@ -140,42 +140,14 @@ export function isSameUrl(site: SiteContext, a: string, b: string): boolean {
   return site.normalize(a) === site.normalize(b);
 }
 
-/**
- * Patterns in URLs that indicate a paginated page.
- *
- * Kept in sync with the table in pagination-orphaned.ts; that rule checks a
- * paginated URL for rel links, the rules using this table check the link
- * graph around it.
- */
-const PAGINATION_URL_PATTERNS: Array<{ pattern: RegExp; label: string }> = [
-  { pattern: /[?&]page=\d+/i, label: '?page=N' },
-  { pattern: /[?&]p=\d+/i, label: '?p=N' },
-  { pattern: /[?&]pg=\d+/i, label: '?pg=N' },
-  { pattern: /[?&]offset=\d+/i, label: '?offset=N' },
-  { pattern: /[?&]start=\d+/i, label: '?start=N' },
-  { pattern: /[?&]paged=\d+/i, label: '?paged=N' },
-  { pattern: /\/page\/\d+\/?$/i, label: '/page/N' },
-];
-
-/**
- * Whether the audited page looks like part of a pagination series: its URL
- * matches a common pagination pattern, or it declares itself a series member
- * with rel="next"/rel="prev".
- */
-export function looksPaginated(context: AuditContext): { paginated: boolean; label?: string } {
-  for (const { pattern, label } of PAGINATION_URL_PATTERNS) {
-    if (pattern.test(context.url)) {
-      return { paginated: true, label };
-    }
-  }
-  if (context.$('link[rel="next"]').length > 0 || context.$('link[rel="prev"]').length > 0) {
-    return { paginated: true, label: 'rel="next"/"prev"' };
-  }
-  return { paginated: false };
-}
-
 /** Upper bound when following canonical targets across pages */
 const MAX_CANONICAL_HOPS = 10;
+
+/** The record that speaks for the page a URL leads to, and that page's key */
+function landing(site: SiteContext, url: string): { key: string; info: SitePageInfo | undefined } {
+  const speaker = addressesOf(site, url).find((address) => site.pages?.has(address) && redirectsTo(site, address) === undefined);
+  return { key: landingKey(site, url), info: speaker === undefined ? undefined : site.pages?.get(speaker) };
+}
 
 /**
  * The outcome of following a page's canonical target through the crawl's
@@ -205,7 +177,12 @@ export type CanonicalWalk =
  * - `chain`: the immediate target canonicalises onward to a different URL;
  *   `resolved` tells whether the chain reached a final destination inside
  *   the crawled set.
- * - `loop`: following targets returns to a URL already visited.
+ * - `loop`: following targets returns to a page already visited.
+ *
+ * Each URL stands for the page it leads to: a canonical that redirects back to
+ * the page naming it is `self`, and one that redirects elsewhere is read at
+ * the page it ends at. That the canonical redirects at all is
+ * crawl-canonical-redirect's finding.
  */
 export function walkCanonical(context: AuditContext): CanonicalWalk {
   const site = context.site;
@@ -214,30 +191,30 @@ export function walkCanonical(context: AuditContext): CanonicalWalk {
   const canonical = resolveCanonical(context);
   if (!canonical) return { kind: 'none' };
   // A canonical naming the URL the page was served from is self-referencing
-  if (isSameUrl(site, canonical, finalUrlOf(context))) return { kind: 'self' };
+  const start = landingKey(site, finalUrlOf(context));
+  if (landingKey(site, canonical) === start) return { kind: 'self' };
 
   const path: string[] = [context.url, canonical];
-  const visited = new Set<string>([site.normalize(context.url)]);
+  const visited = new Set<string>([start]);
   let current = canonical;
   // Set when the immediate target canonicalises onward; a loop discovered
   // further along still takes precedence over this verdict.
   let chain: { target: string; targetCanonical: string } | null = null;
 
   for (let hop = 0; hop < MAX_CANONICAL_HOPS; hop++) {
-    const currentKey = site.normalize(current);
-    if (visited.has(currentKey)) {
+    const { key, info } = landing(site, current);
+    if (visited.has(key)) {
       return { kind: 'loop', path };
     }
-    visited.add(currentKey);
+    visited.add(key);
 
-    const entry = site.pages.get(currentKey);
-    if (!entry) {
+    if (!info) {
       return chain
         ? { kind: 'chain', ...chain, resolved: false }
         : { kind: 'unknown', target: current };
     }
-    const next = entry.canonical;
-    if (!next || isSameUrl(site, next, current)) {
+    const next = info.canonical;
+    if (!next || landingKey(site, next) === key) {
       return chain
         ? { kind: 'chain', ...chain, resolved: true }
         : { kind: 'ok', target: current };

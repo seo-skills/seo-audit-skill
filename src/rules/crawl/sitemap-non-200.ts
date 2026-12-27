@@ -1,6 +1,7 @@
 import type { AuditContext, SiteContext } from '../../types.js';
 import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
 import { pageStatus } from '../../site/groups.js';
+import { landingKey } from '../../site/redirect-aliases.js';
 import { checksCutShort } from '../../crawler/sitemap-checks.js';
 
 const MAX_LISTED = 10;
@@ -61,10 +62,19 @@ function readingOf(site: SiteContext, url: string): { reading: Reading; checkedO
         : byStatus(observation.status);
     return { reading, checkedOnly: crawled === undefined };
   }
-  const info = site.pages?.get(site.normalize(url));
+  const key = site.normalize(url);
+  // The record of a URL that redirects holds the page it leads to: what it answered itself says more
+  const own = landingKey(site, key) !== key ? site.formStatus?.get(key) : undefined;
+  if (own && own.status >= 300 && own.status < 400) return { reading: byStatus(own.status), checkedOnly: false };
+  const info = site.pages?.get(key);
   if (!info) return { reading: { kind: 'not-reached' }, checkedOnly: false };
   const status = pageStatus(info);
   return { reading: status === null ? { kind: 'timed-out' } : byStatus(status), checkedOnly: false };
+}
+
+/** Whether a sitemap URL answers with a redirect: this rule's finding, whatever the page it leads to says */
+export function sitemapUrlRedirects(site: SiteContext, url: string): boolean {
+  return readingOf(site, url).reading.kind === 'redirect' || landingKey(site, url) !== site.normalize(url);
 }
 
 /** One analysis per crawl: every page of it reads the same sitemap */

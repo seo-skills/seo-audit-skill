@@ -2,6 +2,8 @@ import { oncePerList } from '../../site/groups.js';
 import type { AuditContext, SiteContext, SitePageInfo } from '../../types.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
 import { canonicalFromLinkHeader } from '../../indexability.js';
+import { landingKey } from '../../site/redirect-aliases.js';
+import { sitemapUrlRedirects } from './sitemap-non-200.js';
 
 const MAX_LISTED = 10;
 
@@ -16,8 +18,11 @@ const crossReference = oncePerList((sitemapUrls: string[], site: SiteContext) =>
   const canonicalised: CanonicalisedEntry[] = [];
   let checked = 0;
   let notCrawled = 0;
-
   let headersOnly = 0;
+  let redirected = 0;
+  // A canonical that redirects back to the URL is crawl-canonical-redirect's
+  // finding: the sitemap names the right one of the two
+  const elsewhere = (canonical: string, url: string) => landingKey(site, canonical) !== landingKey(site, url);
 
   for (const url of sitemapUrls) {
     const key = site.normalize(url);
@@ -25,11 +30,16 @@ const crossReference = oncePerList((sitemapUrls: string[], site: SiteContext) =>
     if (!info) {
       const canonical = headerCanonical(site, url);
       if (canonical !== undefined) headersOnly++;
-      if (canonical !== undefined && site.normalize(canonical) !== key) {
+      if (canonical !== undefined && elsewhere(canonical, url)) {
         canonicalised.push({ url, canonical });
         continue;
       }
       notCrawled++;
+      continue;
+    }
+    // Its record holds the canonical of the page it leads to, not its own
+    if (sitemapUrlRedirects(site, url)) {
+      redirected++;
       continue;
     }
     checked++;
@@ -38,11 +48,11 @@ const crossReference = oncePerList((sitemapUrls: string[], site: SiteContext) =>
       continue;
     }
 
-    if (site.normalize(info.canonical) !== key) {
+    if (elsewhere(info.canonical, url)) {
       canonicalised.push({ url, canonical: info.canonical });
     }
   }
-  return { canonicalised, checked, notCrawled, headersOnly };
+  return { canonicalised, checked, notCrawled, headersOnly, redirected };
 });
 
 /**
@@ -50,6 +60,10 @@ const crossReference = oncePerList((sitemapUrls: string[], site: SiteContext) =>
  * first response may still name a canonical in the HTTP `Link` header. One
  * that answered 2xx with a canonical elsewhere is reported; one without
  * proves nothing, so it never counts as checked.
+ *
+ * A URL that redirects is not a canonicalised one: the crawl's record of it is
+ * the page it leads to. crawl-sitemap-non-200 reports it, and it is left out
+ * of the checked count here (`redirectedCount`).
  */
 export const sitemapNonCanonicalRule = defineRule({
   id: 'crawl-sitemap-non-canonical',
@@ -77,13 +91,14 @@ export const sitemapNonCanonicalRule = defineRule({
       );
     }
 
-    const { canonicalised, checked, notCrawled, headersOnly } = crossReference(sitemapUrls, site);
+    const { canonicalised, checked, notCrawled, headersOnly, redirected } = crossReference(sitemapUrls, site);
 
     const details = {
       sitemapUrlCount: sitemapUrls.length,
       checkedCount: checked,
       notCrawledCount: notCrawled,
       headerCanonicalCount: headersOnly,
+      redirectedCount: redirected,
       canonicalisedCount: canonicalised.length,
       canonicalisedUrls: canonicalised.slice(0, MAX_LISTED),
     };

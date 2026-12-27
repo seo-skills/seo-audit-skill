@@ -49,7 +49,7 @@ import { LINK_CHECKS, LINK_RELS, LINK_SCOPES, LINK_TYPES } from '../storage/audi
 import { getRuleHistory, listAuditFolders, listDuplicateGroups } from '../dashboard/site-views.js';
 import { PageQueryError } from '../storage/audits-db/page-explorer-model.js';
 import { proxyFor, proxyLabel, proxySettings } from '../net/proxy.js';
-import { policyForTarget, resolvesPublic, runWithNetPolicy } from '../net/policy.js';
+import { allowHostKey, hostPortKey, policyForTarget, resolvesPublic, runWithNetPolicy } from '../net/policy.js';
 import { toUrlFilterOptions } from '../config/url-filter-options.js';
 import { preflightCrawl, type CrawlPreflight } from '../crawler/crawler.js';
 import { sitemapCheckCap } from '../crawler/sitemap-checks.js';
@@ -268,7 +268,7 @@ interface RunRecord {
 async function refusePrivateTarget(url: string, allowHosts: string[]): Promise<ToolFailure | null> {
   const target = new URL(url);
   const port = target.port || (target.protocol === 'https:' ? '443' : '80');
-  if (allowHosts.includes(`${target.hostname}:${port}`)) return null;
+  if (allowHosts.some((entry) => allowHostKey(entry) === hostPortKey(target.hostname, port))) return null;
   if (await resolvesPublic(target.hostname)) return null;
 
   const bare = target.hostname.replace(/^\[|\]$/g, '');
@@ -887,6 +887,15 @@ export function createMcpServer(options: McpServerOptions): McpServer {
  * middle of a frame breaks the client's parser.
  */
 export async function startMcpServer(options: McpServerOptions): Promise<void> {
+  // Said at the start: an entry that is no host and port would allow nothing,
+  // and the first audit of that host would be refused without a reason
+  const unreadable = options.allowHosts.find((entry) => allowHostKey(entry) === null);
+  if (unreadable !== undefined) {
+    throw new AuditError('config', `--allow-host takes a host and a port, such as localhost:3000 or [::1]:3000; got "${unreadable}"`, {
+      hint: 'Add the port the site listens on: 80 for http, 443 for https.',
+    });
+  }
+
   console.log = console.error;
   console.info = console.error;
   console.warn = console.error;

@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import '../rules/loader.js';
-import { createMcpServer, type McpServerOptions } from './server.js';
+import { createMcpServer, startMcpServer, type McpServerOptions } from './server.js';
 import { saveAuditToDatabase } from '../storage/save-audit.js';
 import { getAuditsDatabase } from '../storage/index.js';
 import { saveLinkedAudit } from '../storage/audits-db/test-fixtures.js';
@@ -136,6 +136,36 @@ describe('seomator-audit MCP server', () => {
     expect(json).toMatchObject({ code: 'private-address' });
     expect(String(json!['message'])).toContain('127.0.0.1');
     expect(String(json!['hint'])).toContain('--allow-private');
+  });
+
+  it('audits an allowed IPv6 host, written as a URL writes it', async () => {
+    const v6 = http.createServer((_req, res) => {
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+      res.end(PAGE);
+    });
+    const listening = await new Promise<boolean>((resolve) => {
+      v6.once('error', () => resolve(false));
+      v6.listen(0, '::1', () => resolve(true));
+    });
+    // A machine without an IPv6 loopback has nothing to audit there
+    if (!listening) return;
+    try {
+      const at = `[::1]:${(v6.address() as AddressInfo).port}`;
+      const refused = await call(await connect({ allowHosts: [] }), 'audit_url', { url: `http://${at}/` });
+      expect(refused.json).toMatchObject({ code: 'private-address', hint: expect.stringContaining(`--allow-host ${at}`) });
+      // What the hint says to pass is what lets it through
+      const started = await call(await connect({ allowHosts: [at] }), 'audit_url', { url: `http://${at}/`, waitS: 25 });
+      expect(started.json).toMatchObject({ state: 'completed', summary: { url: `http://${at}/` } });
+    } finally {
+      v6.close();
+    }
+  });
+
+  it('does not start with an --allow-host that is no host and port', async () => {
+    await expect(startMcpServer({ allowPrivate: false, allowHosts: ['localhost'] })).rejects.toMatchObject({
+      code: 'config',
+      message: '--allow-host takes a host and a port, such as localhost:3000 or [::1]:3000; got "localhost"',
+    });
   });
 
   it.skipIf(!hasBrowser)('renders in a browser without --allow-private, under the same policy', async () => {

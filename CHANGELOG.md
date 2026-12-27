@@ -1414,6 +1414,11 @@ and so did the page snapshot and the duplicate checks.
 
 ### Fixed
 
+- **`seomator mcp --allow-host` takes an IPv6 host.** `--allow-host [::1]:3000`
+  never matched, with or without the brackets, so such a site needed
+  `--allow-private`. Every spelling of one address is now the same entry, and
+  an entry that is not a host and a port stops the server when it starts
+  instead of allowing nothing.
 - **Two audits of one minute can be told apart.** Compare read "Before Dec 27, 10:15 AM →
   After Dec 27, 10:15 AM". Where audits named together share a minute, each shows its
   seconds: Compare and its menus, the page's Changes, Source and History, Issue history,

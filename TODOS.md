@@ -251,8 +251,6 @@ in their text.
 - **P2: The link cache is read before the network policy is checked.** A strict
   MCP run can learn a private URL's earlier status that way. Check the policy
   first.
-- **P2: `--allow-host` cannot express an IPv6 target** (`[::1]:port`): a bracket
-  mismatch in the connector.
 - **P2: Memory in long-lived processes.** The MCP server keeps every finished
   run's result and session until it exits: keep the summary and the audit id, or
   evict after a while as `AuditSession` does. The per-run URL memo keeps whole

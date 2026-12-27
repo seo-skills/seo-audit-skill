@@ -10,7 +10,7 @@ import {
   readTextPrefix,
   BodyTooLargeError,
 } from './fetch.js';
-import { runWithNetPolicy, policyForTarget, type NetPolicy } from './policy.js';
+import { allowHostKey, hostPortKey, runWithNetPolicy, policyForTarget, type NetPolicy } from './policy.js';
 import { classifyError } from '../shared/classify-error.js';
 
 describe('isBlockedAddress', () => {
@@ -195,6 +195,46 @@ describe('netFetch under a blocking policy', () => {
   it('classifies a refusal as private-address, not as an unreachable site', async () => {
     const error = await runWithNetPolicy(STRICT, () => netFetch(`http://127.0.0.1:${port}/ok`)).catch((e) => e);
     expect(classifyError(error).code).toBe('private-address');
+  });
+});
+
+describe('an allowed host', () => {
+  it('is one host in every spelling of it', () => {
+    for (const entry of ['[::1]:3000', '::1:3000', '[0:0:0:0:0:0:0:1]:3000', ' [::1]:3000 ']) expect(allowHostKey(entry), entry).toBe('::1:3000');
+    for (const entry of ['127.0.0.1:80', '0x7f.1:80', '127.1:80']) expect(allowHostKey(entry), entry).toBe('127.0.0.1:80');
+    expect(allowHostKey('LocalHost:3000')).toBe('localhost:3000');
+    expect(allowHostKey('[FD00::A]:8443')).toBe('fd00::a:8443');
+    expect(hostPortKey('[::1]', '3000')).toBe('::1:3000');
+  });
+
+  it('is not read from an entry without a host and a port', () => {
+    for (const entry of ['localhost', '[::1]', 'localhost:', ':3000', 'localhost:99999', 'http://localhost:3000', 'a b:80', 'user@host:80']) {
+      expect(allowHostKey(entry), entry).toBeNull();
+    }
+  });
+
+  it('is reached at an IPv6 address, however the address was written', async () => {
+    const server = http.createServer((_req, res) => res.end('ok'));
+    const listening = await new Promise<boolean>((resolve) => {
+      server.once('error', () => resolve(false));
+      server.listen(0, '::1', () => resolve(true));
+    });
+    // A machine without an IPv6 loopback has nothing to reach
+    if (!listening) return;
+    try {
+      const { port } = server.address() as AddressInfo;
+      const url = `http://[::1]:${port}/`;
+      for (const entry of [`[::1]:${port}`, `::1:${port}`, `[0:0:0:0:0:0:0:1]:${port}`]) {
+        const policy = await policyForTarget(url, 'strict', [entry]);
+        expect(await runWithNetPolicy(policy, async () => (await netFetch(url)).text()), entry).toBe('ok');
+      }
+      // The same address on another port is still refused
+      const other = await policyForTarget(url, 'strict', [`[::1]:${port + 1}`]);
+      const error = await runWithNetPolicy(other, () => netFetch(url)).catch((one: unknown) => one);
+      expect(classifyError(error).code).toBe('private-address');
+    } finally {
+      server.close();
+    }
   });
 });
 

@@ -20,7 +20,11 @@ export interface RecordedAnswers {
 export interface NetPolicy {
   /** Refuse connections to loopback, private, link-local and similar addresses */
   blockPrivate: boolean;
-  /** `host:port` pairs reachable even when `blockPrivate` is on */
+  /**
+   * `host:port` pairs reachable even when `blockPrivate` is on, each as
+   * {@link hostPortKey} writes it. {@link policyForTarget} takes them as a
+   * person writes them.
+   */
   allowHosts: ReadonlySet<string>;
   /**
    * Hostnames reachable on private addresses, each only at the addresses it
@@ -87,6 +91,34 @@ export function pinKey(hostname: string): string {
 }
 
 /**
+ * `host:port` as an allow-list entry is kept and looked up: the host in lower
+ * case, an address in the one spelling a URL gives it, and an IPv6 address
+ * without brackets. `[::1]`, `::1` and `0:0:0:0:0:0:0:1` are one host, and so
+ * are `127.0.0.1` and `0x7f.1`.
+ */
+export function hostPortKey(host: string, port: string | number): string {
+  const bare = pinKey(host);
+  let name = bare;
+  try {
+    name = pinKey(new URL(`http://${bare.includes(':') ? `[${bare}]` : bare}/`).hostname);
+  } catch {
+    // Not a host a URL can have: kept as written, and matches nothing
+  }
+  return `${name}:${port}`;
+}
+
+/**
+ * An allow-list entry as a person writes it, `localhost:3000` or `[::1]:3000`,
+ * as its key; null when it is not a host and a port. An IPv6 address may come
+ * without brackets: the port is what follows the last colon.
+ */
+export function allowHostKey(entry: string): string | null {
+  const match = /^(.+):(\d{1,5})$/.exec(entry.trim());
+  if (!match || Number(match[2]) > 65535 || /[\s/@]/.test(match[1]!)) return null;
+  return hostPortKey(match[1]!, Number(match[2]));
+}
+
+/**
  * The addresses `hostname` resolves to, when every one of them is private.
  *
  * The test that lets a private target through, so it fails closed: a mixed
@@ -140,7 +172,8 @@ export async function policyForTarget(
   mode: NetMode,
   allowHosts: Iterable<string> = []
 ): Promise<NetPolicy> {
-  const allow = new Set(allowHosts);
+  // An entry that is no host and port matches nothing, as before
+  const allow = new Set([...allowHosts].map((entry) => allowHostKey(entry) ?? entry));
   if (mode === 'open') return { blockPrivate: false, allowHosts: allow };
   if (mode === 'strict') return { blockPrivate: true, allowHosts: allow, guardRenders: true };
   const hostname = new URL(targetUrl).hostname;

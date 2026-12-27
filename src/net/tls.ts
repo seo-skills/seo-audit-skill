@@ -16,42 +16,9 @@ import { isIP } from 'node:net';
 import { lookupUnder, isPrivateAddressError, refusePrivateLiteral } from './fetch.js';
 import { openTunnel, proxyFor, proxySettings } from './proxy.js';
 import { currentNetPolicy } from './policy.js';
+import type { TlsCertificate, TlsReading, TlsUnreadable } from '../types.js';
 
-/** What one handshake showed */
-export interface TlsCertificate {
-  /** The host it was read from, with the port when it is not 443 */
-  host: string;
-  /** When it was read, in ms since the epoch: days left are counted from here */
-  checkedAt: number;
-  /** Validity, in ms since the epoch */
-  validFrom: number;
-  validTo: number;
-  /** Organization and name of the authority that signed it, as far as it gives them */
-  issuer: { organization?: string; name?: string };
-  /** The subject's common name; many certificates name their hosts in `altNames` only */
-  subject: string | null;
-  /** Subject alternative names: hosts as written, IP addresses bare */
-  altNames: string[];
-  /** Negotiated version as Node names it: `TLSv1.3`, `TLSv1.2`, `TLSv1.1`, `TLSv1` */
-  protocol: string | null;
-  /**
-   * Why this machine does not trust the certificate for this host (an OpenSSL
-   * or Node code), or null when it does. A page is fetched only over a trusted
-   * connection, unless Node was told not to verify
-   * (`NODE_TLS_REJECT_UNAUTHORIZED=0`) or the page came from a stored crawl.
-   */
-  untrusted: string | null;
-}
-
-/** Why a host's certificate could not be read */
-export interface TlsUnreadable {
-  host: string;
-  checkedAt: number;
-  failure: 'timeout' | 'dns' | 'refused' | 'network' | 'private-address' | 'replay-miss';
-  message: string;
-}
-
-export type TlsReading = TlsCertificate | TlsUnreadable;
+export type { TlsCertificate, TlsReading } from '../types.js';
 
 export function isTlsUnreadable(reading: TlsReading): reading is TlsUnreadable {
   return 'failure' in reading;

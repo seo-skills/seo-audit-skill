@@ -8,9 +8,11 @@
  */
 import * as vm from 'node:vm';
 import * as cheerio from 'cheerio';
-import type { AuditContext } from '../types.js';
+import type { AuditContext, CustomExtractResult, CustomResults, CustomSearchResult } from '../types.js';
 import { CUSTOM_EXTRACT_KEYS, CUSTOM_SEARCH_KEYS, type CustomConfig, type CustomExtractConfig, type CustomSearchConfig } from '../config/schema.js';
 import { didYouMean } from '../config/suggest.js';
+
+export type { CustomResults } from '../types.js';
 
 /** A regular expression gets this long on one page before it is stopped */
 export const REGEX_TIME_LIMIT_MS = 50;
@@ -121,30 +123,6 @@ export function regexTest(pattern: string, subject: string): boolean | null {
   } catch {
     return null;
   }
-}
-
-export interface CustomSearchResult {
-  name: string;
-  expect: 'present' | 'absent';
-  severity: 'warn' | 'fail';
-  failCi: boolean;
-  /** Pages in scope the search ran on */
-  checked: number;
-  failing: number;
-  /** Pages where the regular expression hit the time limit */
-  stopped: number;
-  failingPages: string[];
-  stoppedPages: string[];
-}
-
-export interface CustomExtractResult {
-  name: string;
-  pages: Array<{ url: string; values: string[] }>;
-}
-
-export interface CustomResults {
-  searches: CustomSearchResult[];
-  extractions: CustomExtractResult[];
 }
 
 function inScope(search: Normalised, url: string): boolean | null {

@@ -8,7 +8,7 @@ import * as audits from './audits.js';
 import * as results from './results.js';
 import * as issues from './issues.js';
 import * as pages from './pages.js';
-import type { PageMetricValues } from '../../pages/page-metrics.js';
+import type { PageMetricValues } from '../../types.js';
 import { crawlDiff, getRulePageChanges, type CrawlDiff, type RulePageChange } from './crawl-diff.js';
 import { sweepInterrupted } from './runs.js';
 import { getSiteFiles, type StoredSiteFiles } from './site-files.js';

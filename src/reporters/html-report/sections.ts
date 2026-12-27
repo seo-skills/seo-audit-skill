@@ -3,10 +3,9 @@
  * checks, Link Score, broken external links, and the report of an audit with
  * no pages.
  */
-import type { AuditResult, PageSnapshot, StoredAuditResult } from '../../types.js';
+import type { AuditResult, LinkScoreSummary, PageSnapshot, StoredAuditResult } from '../../types.js';
 import { agentLine } from '../fix-brief.js';
 import { brokenExternalSection } from '../external-links-section.js';
-import type { LinkScoreSummary } from '../../site/link-score.js';
 import { customResults, customSearchRows } from '../custom-section.js';
 import type { AggregatedIssue } from './issues.js';
 import { AGENT_EMBLEM, SEOMATOR_FAVICON } from './brand.js';

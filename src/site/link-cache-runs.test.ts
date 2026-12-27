@@ -22,8 +22,7 @@ import type { AuditsDatabase } from '../storage/audits-db/index.js';
 import { tempDatabase } from '../storage/audits-db/test-fixtures.js';
 import { LinkCache } from '../storage/link-cache.js';
 import { allResults } from '../testing/test-results.js';
-import type { AuditResult, LinkInfo } from '../types.js';
-import type { ExternalLinksExtras } from './external-links.js';
+import type { AuditResult, ExternalLinksExtras, LinkInfo } from '../types.js';
 
 const RULE = 'links-external-redirect';
 /** Every category with a rule that reads a status check */

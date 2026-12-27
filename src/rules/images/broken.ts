@@ -1,7 +1,7 @@
-import type { AuditContext, RuleOptionValues } from '../../types.js';
+import type { AuditContext, ImageCheck, RuleOptionValues } from '../../types.js';
 import { defineRule, pass, fail, notMeasured, readRuleOptions } from '../define-rule.js';
 import { urlServiceFor } from '../../net/url-service.js';
-import { SINGLE_PAGE_IMAGE_BUDGET_MS, checkImages, pageImages, type ImageCheck } from '../../site/image-checks.js';
+import { SINGLE_PAGE_IMAGE_BUDGET_MS, checkImages, pageImages } from '../../site/image-checks.js';
 import { every } from '../count.js';
 
 const ID = 'images-broken';

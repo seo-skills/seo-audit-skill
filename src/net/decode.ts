@@ -5,15 +5,9 @@
  * the `Content-Type` header, a `<meta>` near the start of the document. With
  * none of them the page is read as UTF-8, where a browser would guess.
  */
+import type { PageEncoding } from '../types.js';
 
-export interface PageEncoding {
-  /** The encoding the text was read in, by its WHATWG name ("windows-1254") */
-  name: string;
-  /** What said so; `default` when nothing usable did */
-  source: 'bom' | 'header' | 'meta' | 'default';
-  /** A declared charset no browser knows, which was passed over */
-  unknown?: string;
-}
+export type { PageEncoding } from '../types.js';
 
 /** How far into the document a declaration is looked for; browsers read past the first 1,024 bytes too */
 const META_WINDOW = 8192;

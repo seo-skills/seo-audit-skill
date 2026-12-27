@@ -11,8 +11,7 @@ import { Auditor, type AuditorOptions } from '../audit/auditor.js';
 import { LinkCache } from '../storage/link-cache.js';
 import { getDefaultConfig } from '../config/defaults.js';
 import { externalLinksOptions } from '../commands/run-config.js';
-import type { AuditResult, RuleResult } from '../types.js';
-import type { ExternalLinksExtras } from './external-links.js';
+import type { AuditResult, ExternalLinksExtras, RuleResult } from '../types.js';
 import { allResults } from '../testing/test-results.js';
 
 const ORIGIN = 'https://site.test';

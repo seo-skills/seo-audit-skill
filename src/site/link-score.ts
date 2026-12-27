@@ -5,7 +5,7 @@
  * best-linked page scores 100 and a page only the random jump reaches scores
  * 0. A metric, not a rule: it changes no score and no ranking.
  */
-import type { SiteContext } from '../types.js';
+import type { LinkScoreSummary, SiteContext } from '../types.js';
 import { pageEligibility } from './groups.js';
 
 const DAMPING = 0.85;
@@ -112,13 +112,6 @@ export function computeLinkScores(site: SiteContext): Map<string, number> {
     scores.set(url, Math.round(Math.min(100, Math.max(0, raw)) * 10) / 10);
   });
   return scores;
-}
-
-export interface LinkScoreSummary {
-  pages: number;
-  top: Array<{ url: string; score: number }>;
-  /** The lowest-scoring pages a search engine would index */
-  lowestIndexable: Array<{ url: string; score: number }>;
 }
 
 /** The ten best-linked pages, and the ten weakest that should be found */

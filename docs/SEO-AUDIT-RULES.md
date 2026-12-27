@@ -512,7 +512,7 @@ Checks alt attributes, dimensions, lazy loading, optimization, and accessibility
 | `images-oversized-delivery` | Images Sized For Display | 5 (advisory) | warn/fail | Needs `--cwv`. Each image against the largest box it is shown in, at a 2x pixel ratio: waste over 4 KiB warns, over 200 KiB in total fails |
 | `images-loaded-not-shown` | Images Downloaded but Not Shown | 3 (advisory) | warn | Loaded images that are hidden or have no box once the page settled (requires render; not measured without --render) |
 | `images-figure-captions` | Figure Captions | 5 | warn | Checks figure elements have figcaption |
-| `images-filename-quality` | Image Filename Quality | 5 | warn | Names that say nothing: `IMG_001.jpg`, `image_540.webp`, a screenshot's, a bare hash or id. The file behind an image service is judged, one on another domain is not |
+| `images-filename-quality` | Image Filename Quality | 5 | warn | Names that say nothing: `IMG_001.jpg`, `image_540.webp`, a screenshot's, a bare hash or id. The file behind an image service is judged, one on another domain is not: the message counts those and names up to three hosts. Not measured (`not-applicable`) when every image is on another domain |
 | `images-inline-svg-size` | Inline SVG Size | 5 | warn | Checks inline SVGs aren't too large (>5KB) |
 | `images-picture-element` | Picture Element Validation | 10 | fail | Validates picture elements have img fallback |
 | `images-alt-length` | Image Alt Text Length | 6 | warn/fail | Alt text over 125 characters warns; over 250 fails |

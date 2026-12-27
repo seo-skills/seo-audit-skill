@@ -1,8 +1,8 @@
 import type { AuditContext } from '../../types.js';
 import { imageFileName, sourceFile } from '../../crawler/image-proxy.js';
 import { registrableDomain } from '../../crawler/scope.js';
-import { listed } from './markup.js';
-import { defineRule, pass, warn } from '../define-rule.js';
+import { LISTED, listed } from './markup.js';
+import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
 
 /**
  * Patterns that indicate poor filename quality
@@ -89,6 +89,24 @@ function isElsewhere(file: string, page: string): boolean {
   }
 }
 
+const SHOWN_HOSTS = 3;
+/** Each host with its number of files, the most first */
+function hostsOf(files: Iterable<string>): Array<{ host: string; files: number }> {
+  const counts = new Map<string, number>();
+  for (const file of files) {
+    const { host } = new URL(file);
+    counts.set(host, (counts.get(host) ?? 0) + 1);
+  }
+  return [...counts].map(([host, count]) => ({ host, files: count })).sort((a, b) => b.files - a.files || a.host.localeCompare(b.host));
+}
+
+/** What the result says of the files on other domains; curly quotes hold the hosts, so pages with others group as one finding */
+function notJudged(files: ReadonlySet<string>, hosts: ReturnType<typeof hostsOf>): string {
+  const named = hosts.slice(0, SHOWN_HOSTS).map(({ host, files: count }) => `${host}: ${count}`).join(', ');
+  const more = hosts.length > SHOWN_HOSTS ? `, and ${hosts.length - SHOWN_HOSTS} more host(s)` : '';
+  return `${files.size} image(s) hosted on another domain were not judged (“${named}${more}”): this audit cannot tell whether the site chose their names`;
+}
+
 const SHOWN_NAME = 80;
 /** A file name for a message; curly quotes hold it, which report grouping reads over */
 const quoted = (name: string): string => `“${(name.length > SHOWN_NAME ? `${name.slice(0, SHOWN_NAME)}…` : name).replace(/[“”]/g, '"')}”`;
@@ -102,9 +120,10 @@ const quoted = (name: string): string => `“${(name.length > SHOWN_NAME ? `${na
  * widths of a service the page shows it in.
  *
  * A file on another registrable domain (Gravatar, Medium, Sanity) is not
- * judged: that service usually names it, and the site's owner cannot. A site's
- * own CDN on a second domain is left out with them, for the page does not say
- * whose it is. The result says how many there are.
+ * judged: the page does not say whether that service named it or, as in a
+ * site's own storage on a second domain, the site did. The result says how many
+ * there are and on which hosts. A page with no other image is not measured, as
+ * `not-applicable`: it has no file name this rule judges.
  */
 export const filenameQualityRule = defineRule({
   id: 'images-filename-quality',
@@ -127,7 +146,7 @@ export const filenameQualityRule = defineRule({
       issue: string;
     }> = [];
 
-    /** Files on other domains, whose names the owner often cannot set */
+    /** Files on other domains, whose names the site may not have chosen */
     const elsewhere = new Set<string>();
     /** Each source file, to the first address the page has for it */
     const files = new Map<string, string>();
@@ -149,8 +168,17 @@ export const filenameQualityRule = defineRule({
       }
     }
 
-    const leftOut = elsewhere.size > 0 ? `; ${elsewhere.size} on other domains not judged: the service that serves them usually names them` : '';
-    const others = { ...(elsewhere.size > 0 && { otherDomainFiles: elsewhere.size }) };
+    const hosts = hostsOf(elsewhere);
+    const leftOut = elsewhere.size > 0 ? `; ${notJudged(elsewhere, hosts)}` : '';
+    const others = { ...(elsewhere.size > 0 && { otherDomainFiles: elsewhere.size, otherDomainHosts: hosts.slice(0, LISTED) }) };
+    if (files.size === 0) {
+      return notMeasured(
+        'images-filename-quality',
+        notJudged(elsewhere, hosts),
+        { totalImages: images.length, totalFiles: 0, ...others },
+        'not-applicable'
+      );
+    }
     if (poorFilenames.length > 0) {
       const percentage = ((poorFiles.size / files.size) * 100).toFixed(
         1
@@ -175,9 +203,7 @@ export const filenameQualityRule = defineRule({
 
     return pass(
       'images-filename-quality',
-      files.size === 0
-        ? `No image file on the site's own domain to judge${leftOut}`
-        : `All ${files.size} image file(s) have descriptive filenames${leftOut}`,
+      `All ${files.size} image file(s) have descriptive filenames${leftOut}`,
       { totalImages: images.length, totalFiles: files.size, ...others }
     );
   },

@@ -995,8 +995,9 @@ and so did the page snapshot and the duplicate checks.
   `Frame-427319542.png`, and the file behind `/_next/image?url=…` and other image
   services. A source file counts once, however many places or widths of a service
   (`w=640`, `w=750`) show it. Files on another domain (Gravatar, Medium, a CDN) are
-  no longer judged, and the message says how many there are: 1,844 of the same 5,314
-  pages warn, against 3,589 with them.
+  no longer judged, and the message says how many there are and on which hosts: 1,844
+  of the same 5,314 pages warn, against 3,589 with them. A page whose images are all
+  on other domains is not measured.
 - **`images-alt-quality` finds numbered and translated generic alts** ("Görsel 1",
   "Vorschaubild 3", "arrow right") and a screenshot's file name. For
   an arrow or an icon it now advises `alt=""`.

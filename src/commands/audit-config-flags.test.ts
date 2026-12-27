@@ -162,4 +162,10 @@ describe('audit checks sitemap URLs a crawl did not reach, unless told not to', 
     expect(asked(requests)).toEqual([]);
     expect(stderr).toContain('--no-check-sitemap-urls has no effect without --crawl');
   }, 60000);
+
+  it('says the same of the crawl limits, and of --save, on a run that prints JSON', async () => {
+    const { stderr } = await sitemapRun('', { crawl: false, maxDuration: 5, minCoverage: 50, ignoreCrawlDelay: true, saveExplicit: true, save: false });
+    for (const flag of ['--max-duration', '--min-coverage', '--ignore-crawl-delay']) expect(stderr).toContain(`${flag} has no effect without --crawl`);
+    expect(stderr).toContain('--save is deprecated');
+  }, 60000);
 });

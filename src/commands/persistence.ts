@@ -46,4 +46,4 @@ export function resolvePersistence(flags: PersistenceFlags): PersistencePlan {
 
 /** The notice printed once per run when `--save` is used */
 export const SAVE_DEPRECATION_NOTICE =
-  '--save is deprecated and will be removed in 3.6.0: audits are stored by default now. Use --json-report for the legacy JSON file, or --no-save to skip storing.';
+  '--save is deprecated: audits are stored by default now. Use --json-report for the legacy JSON file, or --no-save to skip storing.';

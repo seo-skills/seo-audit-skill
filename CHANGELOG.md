@@ -1855,6 +1855,13 @@ and so did the page snapshot and the duplicate checks.
 - **`db stats` counts only the files that are still to import**, and names the
   directory it looked in: `.seomator/` of the current one. `db migrate` prints
   the real destination too, not `~/.seomator` when `SEOMATOR_HOME` is set.
+- `analyze` says "Analyzing N stored pages", not "Crawling and auditing".
+- `crawl` says "1 page stayed rate-limited after its retries".
+- **`--max-duration`, `--min-coverage` and `--ignore-crawl-delay` without
+  `--crawl` say that they do nothing**, and the notice that `--save` is deprecated
+  is printed with `--format json` too. Both go to stderr.
+- **A port Node refuses to request (`:1`, `:6000`) is `unreachable`** with a hint to
+  use another port, not `unknown`.
 
 ### Measured on recorded sites, step by step
 

@@ -512,7 +512,7 @@ export async function runAudit(url: string, options: AuditOptions): Promise<void
   // Apply the configured identity to every request this run makes
   setUserAgent(config.crawler.user_agent);
 
-  if (persistence.deprecatedSaveFlag && !isJsonMode) {
+  if (persistence.deprecatedSaveFlag) {
     console.error(chalk.yellow(`  ${SAVE_DEPRECATION_NOTICE}`));
   }
 
@@ -842,6 +842,11 @@ function reachNotes(options: AuditOptions, crawl: boolean, reach: CrawlReach, re
     [options.phoneLayout === true, '--phone-layout'],
   ];
   if (!crawl) {
+    typed.push(
+      [options.maxDuration !== undefined, '--max-duration'],
+      [options.minCoverage !== undefined, '--min-coverage'],
+      [options.ignoreCrawlDelay === true, '--ignore-crawl-delay']
+    );
     return typed.flatMap(([on, flag]) =>
       on ? [`${flag} has no effect without --crawl${flag === '--phone-layout' ? '; --mobile reads the phone layout of a single page' : ''}.`] : []
     );

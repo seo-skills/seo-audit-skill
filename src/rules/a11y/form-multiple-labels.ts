@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { agree, counted } from '../count.js';
 
 /**
  * Rule: Check for form controls with more than one label
@@ -46,7 +47,7 @@ export const formMultipleLabelsRule = defineRule({
     if (multiple.length > 0) {
       return warn(
         'a11y-form-multiple-labels',
-        `${multiple.length} form control(s) have multiple labels: ${multiple
+        `${counted(multiple.length, 'form control')} ${agree(multiple.length, 'has', 'have')} multiple labels: ${multiple
           .map((m) => `#${m.id} (${m.labels})`)
           .join(', ')}`,
         details

@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
+import { agree } from '../count.js';
 
 const SAMPLE_LIMIT = 8;
 
@@ -151,7 +152,7 @@ export const sriRule = defineRule({
 
     return warn(
       'security-sri',
-      `${missingCount} script(s) or stylesheet(s) loaded from a public CDN at an exact version have no integrity hash`,
+      `${missingCount} ${agree(missingCount, 'script or stylesheet', 'scripts or stylesheets')} loaded from a public CDN at an exact version ${agree(missingCount, 'has', 'have')} no integrity hash`,
       {
         assets: missing,
         ...notJudgedNote,

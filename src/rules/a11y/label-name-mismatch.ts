@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { agree, counted } from '../count.js';
 
 /** Compare on words only: case, punctuation and spacing are not meaningful */
 function words(text: string): string {
@@ -54,7 +55,7 @@ export const labelNameMismatchRule = defineRule({
     if (mismatched.length > 0) {
       return warn(
         'a11y-label-name-mismatch',
-        `${mismatched.length} control(s) have an accessible name that omits their visible text, breaking voice control`,
+        `${counted(mismatched.length, 'control')} ${agree(mismatched.length, 'has', 'have')} an accessible name that omits ${agree(mismatched.length, 'its', 'their')} visible text, breaking voice control`,
         details
       );
     }

@@ -4,6 +4,7 @@ import { inTemplate } from '../../crawler/image-source.js';
 import { MODERN_FORMATS, imageMarkup, listed } from './markup.js';
 import { imageTarget } from '../../site/image-checks.js';
 import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
+import { agree, counted } from '../count.js';
 
 /**
  * Legacy image formats that should be converted
@@ -99,7 +100,7 @@ export const modernFormatRule = defineRule({
       : '0';
 
     const notKnown = unknown.length > 0 ? `; ${unknown.length} more of a format not known from the address` : '';
-    const counted = { ...(unknown.length > 0 && { unknownFormatCount: unknown.length }) };
+    const tallied = { ...(unknown.length > 0 && { unknownFormatCount: unknown.length }) };
 
     // If no modern formats and has legacy formats, warn
     if (modernImages.length === 0 && legacyImages.length > 0 && sourcesWithModernFormats === 0) {
@@ -107,7 +108,7 @@ export const modernFormatRule = defineRule({
         'images-modern-format',
         `No modern image formats detected (0% WebP/AVIF usage)${notKnown}`,
         {
-          ...counted,
+          ...tallied,
           legacyImageCount: legacyImages.length,
           modernImageCount: 0,
           pictureElements,
@@ -124,7 +125,7 @@ export const modernFormatRule = defineRule({
         'images-modern-format',
         `Partial modern format adoption (${modernPercentage}% WebP/AVIF)${notKnown}`,
         {
-          ...counted,
+          ...tallied,
           legacyImageCount: legacyImages.length,
           modernImageCount: modernImages.length,
           pictureElements,
@@ -139,8 +140,8 @@ export const modernFormatRule = defineRule({
     if (unknown.length > 0) {
       return notMeasured(
         'images-modern-format',
-        `The format of ${unknown.length} of ${images.length} image(s) is not known from the address: their service (HubSpot) may convert it for the browser`,
-        { ...counted, modernImageCount: modernImages.length, totalImages: images.length, pictureElements, formatBreakdown: formatStats, images: listed(unknown.map((src) => ({ src }))) },
+        `The format of ${unknown.length} of ${counted(images.length, 'image')} is not known from the address: ${agree(unknown.length, 'its', 'their')} service (HubSpot) may convert it for the browser`,
+        { ...tallied, modernImageCount: modernImages.length, totalImages: images.length, pictureElements, formatBreakdown: formatStats, images: listed(unknown.map((src) => ({ src }))) },
         'could-not-verify'
       );
     }

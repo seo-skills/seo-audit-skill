@@ -4,6 +4,7 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
 import type { CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
+import { counted } from '../count.js';
 
 interface MissingAriaLabel {
   /** Element tag name */
@@ -144,7 +145,7 @@ export const ariaLabelsRule = defineRule({
     }
 
     const severity = missingLabels.length > 5 ? 'fail' : 'warn';
-    const message = `Found ${missingLabels.length} interactive element(s) without accessible names`;
+    const message = `Found ${counted(missingLabels.length, 'interactive element')} without accessible names`;
 
     if (severity === 'fail') {
       return fail('a11y-aria-labels', message, {

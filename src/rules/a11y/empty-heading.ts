@@ -1,6 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail } from '../define-rule.js';
-import { every } from '../count.js';
+import { counted, every } from '../count.js';
 
 /**
  * Rule: Check that headings contain content
@@ -42,7 +42,7 @@ export const emptyHeadingRule = defineRule({
     const details = { url, total, empty };
 
     if (empty.length > 0) {
-      return fail('a11y-empty-heading', `${empty.length} empty heading(s) found`, details);
+      return fail('a11y-empty-heading', `${counted(empty.length, 'empty heading')} found`, details);
     }
 
     return pass(

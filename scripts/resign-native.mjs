@@ -50,4 +50,4 @@ for (const target of TARGETS) {
   }
 }
 
-console.log(`resign-native: ${signed} module(s) signed.`);
+console.log(`resign-native: ${signed} ${signed === 1 ? 'module' : 'modules'} signed.`);

@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail, renderRecordMissing } from '../define-rule.js';
+import { counted } from '../count.js';
 
 /**
  * Console noise that says nothing about the page's own health.
@@ -77,7 +78,7 @@ export const consoleErrorsRule = defineRule({
     if (pageErrors.length > 0) {
       return fail(
         'js-console-errors',
-        `${pageErrors.length} uncaught JavaScript error(s) while rendering: ${pageErrors[0]}`,
+        `${counted(pageErrors.length, 'uncaught JavaScript error')} while rendering: ${pageErrors[0]}`,
         {
           ...details,
           impact:
@@ -89,7 +90,7 @@ export const consoleErrorsRule = defineRule({
     if (consoleErrors.length > 0) {
       return warn(
         'js-console-errors',
-        `${consoleErrors.length} console error(s) while rendering: ${consoleErrors[0]}`,
+        `${counted(consoleErrors.length, 'console error')} while rendering: ${consoleErrors[0]}`,
         details
       );
     }

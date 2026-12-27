@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { agree, counted } from '../count.js';
 
 /** Normalise for comparison: case, punctuation and whitespace are not meaningful here */
 function normalise(text: string): string {
@@ -46,7 +47,7 @@ export const redundantAltRule = defineRule({
     if (redundant.length > 0) {
       return warn(
         'a11y-redundant-alt',
-        `${redundant.length} image(s) have alt text identical to their surrounding text, so it is announced twice`,
+        `${counted(redundant.length, 'image')} ${agree(redundant.length, 'has', 'have')} alt text identical to ${agree(redundant.length, 'its', 'their')} surrounding text, so it is announced twice`,
         details
       );
     }

@@ -3,6 +3,7 @@ import type { Element } from 'domhandler';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { visibleText } from './visible-text.js';
+import { agree, counted } from '../count.js';
 
 /** Input types whose `value` is the text drawn on the button, and so its name */
 const VALUE_NAMED_INPUTS = new Set(['submit', 'button', 'reset']);
@@ -78,7 +79,7 @@ export const buttonNameRule = defineRule({
       });
     }
 
-    return warn('a11y-button-name', `${unnamed.length} button(s) have no accessible name`, {
+    return warn('a11y-button-name', `${counted(unnamed.length, 'button')} ${agree(unnamed.length, 'has', 'have')} no accessible name`, {
       unnamed,
       recommendation:
         'Give the button text, an aria-label, or an img alt (a value on an input button). An icon alone is not a name.',

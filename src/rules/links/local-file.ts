@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail } from '../define-rule.js';
+import { counted } from '../count.js';
 
 /**
  * References that can only name a file on someone's own machine or network,
@@ -49,7 +50,7 @@ export const localFileRule = defineRule({
     if (found.length > 0) {
       return fail(
         'links-local-file',
-        `Found ${found.length} local file reference(s)`,
+        `Found ${counted(found.length, 'local file reference')}`,
         {
           localFileCount: found.length,
           localFiles: found.slice(0, 10),

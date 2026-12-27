@@ -3,6 +3,7 @@ import type { Element } from 'domhandler';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
 import { isHidden, styleValue } from './markup.js';
+import { agree, counted } from '../count.js';
 
 interface InterstitialIssue {
   /** Element description */
@@ -124,7 +125,7 @@ export const interstitialsRule = defineRule({
       googleGuideline: 'https://developers.google.com/search/docs/appearance/avoid-intrusive-interstitials',
     };
     return covering.length > 0
-      ? fail('mobile-interstitials', `${covering.length} fixed element(s) cover the screen when the page opens`, details)
-      : warn('mobile-interstitials', `${named.length} popup(s) are open when the page opens`, details);
+      ? fail('mobile-interstitials', `${counted(covering.length, 'fixed element')} ${agree(covering.length, 'covers', 'cover')} the screen when the page opens`, details)
+      : warn('mobile-interstitials', `${counted(named.length, 'popup')} ${agree(named.length, 'is', 'are')} open when the page opens`, details);
   },
 });

@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail } from '../define-rule.js';
+import { agree, counted, every } from '../count.js';
 
 /**
  * Rule: Check that SVGs exposed as images have a text alternative
@@ -45,11 +46,11 @@ export const svgImgAltRule = defineRule({
     if (missing.length > 0) {
       return fail(
         'a11y-svg-img-alt',
-        `${missing.length} of ${total} SVG image(s) have no accessible name`,
+        `${missing.length} of ${counted(total, 'SVG image')} ${agree(missing.length, 'has', 'have')} no accessible name`,
         details
       );
     }
 
-    return pass('a11y-svg-img-alt', `All ${total} SVG image(s) have accessible names`, details);
+    return pass('a11y-svg-img-alt', `${every(total, 'SVG image')} ${agree(total, 'has', 'have')} an accessible name`, details);
   },
 });

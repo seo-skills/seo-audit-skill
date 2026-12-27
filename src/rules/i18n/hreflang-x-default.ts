@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass } from '../define-rule.js';
 import { baseUrlOf } from '../../crawler/url-filter.js';
+import { agree, counted } from '../count.js';
 
 export const hreflangXDefaultRule = defineRule({
   id: 'i18n-hreflang-x-default',
@@ -64,7 +65,7 @@ export const hreflangXDefaultRule = defineRule({
     if (overlapping.length > 0) {
       return pass(
         'i18n-hreflang-x-default',
-        `${overlapping.length} hreflang annotation(s) also target the x-default URL`,
+        `${counted(overlapping.length, 'hreflang annotation')} also ${agree(overlapping.length, 'targets', 'target')} the x-default URL`,
         {
           count: hreflangElements.length,
           hasXDefault: true,

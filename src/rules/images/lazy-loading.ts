@@ -7,7 +7,7 @@ import { readImageSizing } from '../../render/image-sizing.js';
 import { drawnSize } from './css-box.js';
 import { firstScreenImages, type Size } from './first-screen.js';
 import { defineRule, pass, warn } from '../define-rule.js';
-import { counted } from '../count.js';
+import { agree, counted, every } from '../count.js';
 
 /** The first images of the source, never told to be lazy wherever they seem to be */
 const ABOVE_FOLD_COUNT = 3;
@@ -137,7 +137,7 @@ export const lazyLoadingRule = defineRule({
 
       return warn(
         'images-lazy-loading',
-        `Found ${notLazyLoaded.length} below-fold image(s) not using lazy loading (${percentage}%)${
+        `Found ${counted(notLazyLoaded.length, 'below-fold image')} not using lazy loading (${percentage}%)${
           little > 0 ? `; ${little} of them at most ${LITTLE_PX} px large, with little to gain` : ''
         }`,
         {
@@ -158,8 +158,8 @@ export const lazyLoadingRule = defineRule({
     return pass(
       'images-lazy-loading',
       belowFoldImages.length === 0
-        ? `None of the ${images.length} image(s) is clearly below the first screen`
-        : `All ${belowFoldImages.length} below-fold image(s) use lazy loading, or are needed early`,
+        ? `${images.length === 1 ? 'The 1 image is not' : `None of the ${images.length} images is`} clearly below the first screen`
+        : `${every(belowFoldImages.length, 'below-fold image')} ${agree(belowFoldImages.length, 'uses', 'use')} lazy loading, or ${agree(belowFoldImages.length, 'is', 'are')} needed early`,
       {
         belowFoldCount: belowFoldImages.length,
         totalImages: images.length,

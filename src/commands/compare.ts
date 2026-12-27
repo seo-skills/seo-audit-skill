@@ -18,6 +18,7 @@ import type { HydratedAudit } from '../storage/types.js';
 import type { RuleChange } from '../storage/index.js';
 import { printHistory } from './site-views.js';
 import { printIssues, printPage, printPages, printSite, printSiteFindings } from './compare-pages.js';
+import { counted } from '../rules/count.js';
 
 export interface CompareOptions {
   /** Compare against this audit id instead of the previous run */
@@ -261,7 +262,7 @@ function chooseAudits(target: string | undefined, options: CompareOptions): { cu
     const state = partial.status === 'running' ? 'is still running' : partial.status === 'interrupted' ? 'was interrupted' : 'failed';
     return {
       code: 'audit-not-complete',
-      message: endedWithoutPages(partial) ? `Audit ${partial.auditId} ${state} before any page was audited, so it has nothing to compare.` : `Audit ${partial.auditId} ${state} after ${partial.pagesAudited} page(s), so it covers part of the site only.`,
+      message: endedWithoutPages(partial) ? `Audit ${partial.auditId} ${state} before any page was audited, so it has nothing to compare.` : `Audit ${partial.auditId} ${state} after ${counted(partial.pagesAudited, 'page')}, so it covers part of the site only.`,
       hint: 'Compare a completed audit, or pass --allow-partial to compare what it has',
     };
   }

@@ -9,6 +9,7 @@ import {
   externalTarget,
   unverifiedReason,
 } from '../../site/external-links.js';
+import { agree, counted, every } from '../count.js';
 
 const ID = 'links-external-valid';
 /** Listed per page; the counts cover every link */
@@ -103,16 +104,16 @@ export const externalValidRule = defineRule({
     }
 
     if (broken.length > 0 && broken.every((link) => isLocalUrl(link.href, context))) {
-      return countedUnder(ID, 'links-localhost', `Found ${broken.length} link(s) to a development address that does not answer${suffix}`, details);
+      return countedUnder(ID, 'links-localhost', `Found ${counted(broken.length, 'link')} to a development address that does not answer${suffix}`, details);
     }
 
     if (broken.length > 0) {
-      return warn(ID, `Found ${broken.length} broken external link(s) out of ${verified} checked${suffix}`, {
+      return warn(ID, `Found ${counted(broken.length, 'broken external link')} out of ${verified} checked${suffix}`, {
         ...details,
         recommendation: 'Update or remove links to pages that no longer exist.',
       });
     }
 
-    return pass(ID, `All ${verified} checked external link(s) are reachable${suffix}`, details);
+    return pass(ID, `${every(verified, 'checked external link')} ${agree(verified, 'is', 'are')} reachable${suffix}`, details);
   },
 });

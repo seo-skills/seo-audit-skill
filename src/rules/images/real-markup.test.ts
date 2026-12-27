@@ -98,7 +98,7 @@ describe('images-dimensions: an image CSS holds in place', () => {
   it('says which dimension is missing', async () => {
     // support.ikas.com's logo, on every article
     const logo = '<img src="/hs-fs/hubfs/ikas-logo-black.png" height="32" style="height:32px" alt="ikas">';
-    expect(await judge('images-dimensions', page(logo))).toMatchObject({ status: 'warn', message: expect.stringMatching(/^Found 1 image\(s\) missing a width \(/), details: { images: [{ missing: 'width' }] } });
+    expect(await judge('images-dimensions', page(logo))).toMatchObject({ status: 'warn', message: expect.stringMatching(/^Found 1 image missing a width \(/), details: { images: [{ missing: 'width' }] } });
     expect(await status('images-dimensions', logo.replace('height="32"', 'height="32" width="90"'))).toBe('pass');
     expect((await judge('images-dimensions', page('<img src="/a.jpg" width="90" alt="A">'))).message).toContain('missing a height');
     expect((await judge('images-dimensions', page('<img src="/a.jpg" alt="A">'))).message).toContain('missing a width, a height or both');
@@ -190,7 +190,7 @@ describe('images-lazy-loading: what is likely on the first screen', () => {
     const flags = '<footer><img src="/de.svg" alt="German" width="25" height="25"><img src="/en.svg" alt="English" width="25" height="25"></footer>';
     const body = `<main><h1>Title</h1>${shot(1)}${shot(2)}${shot(3)}<p>${'Text. '.repeat(400)}</p>${flags}<img src="/photo.webp" alt="A" width="600" height="400"></main>`;
     const result = await judge('images-lazy-loading', page(body));
-    expect(result.message).toBe('Found 3 below-fold image(s) not using lazy loading (100.0%); 2 of them at most 64 px large, with little to gain');
+    expect(result.message).toBe('Found 3 below-fold images not using lazy loading (100.0%); 2 of them at most 64 px large, with little to gain');
     expect(result.details).toMatchObject({ littleToGainCount: 2, positions: 'estimated', images: [{ src: `${SITE}/photo.webp`, drawn: '600×400' }, { src: `${SITE}/de.svg` }, { src: `${SITE}/en.svg` }] });
   });
 
@@ -230,7 +230,7 @@ describe('images-filename-quality', () => {
     const result = await judge('images-filename-quality', page(`<img src="${src}" alt="A">`, {}, '', `${at}/`));
     expect(result).toMatchObject({ status: 'warn', details: { images: [{ filename }] } });
     // Alone, it is named in the message
-    expect(result.message).toBe(`Found 1 image file(s) with non-descriptive filenames (100.0%): “${filename}”`);
+    expect(result.message).toBe(`Found 1 image file with non-descriptive filenames (100.0%): “${filename}”`);
   });
 
   // ikas.com's blog authors, tech.ikas.com, changelog.ikas.com
@@ -244,7 +244,7 @@ describe('images-filename-quality', () => {
 
   it('leaves out the files on another domain, and says how many and where', async () => {
     const at = 'https://ikas.com/tr/blog/a';
-    const left = `3 image(s) hosted on another domain were not judged (“cdn.sanity.io: 1, miro.medium.com: 1, secure.gravatar.com: 1”): ${UNKNOWN}`;
+    const left = `3 images hosted on another domain were not judged (“cdn.sanity.io: 1, miro.medium.com: 1, secure.gravatar.com: 1”): ${UNKNOWN}`;
     // Nothing was judged, so nothing passed
     expect(await judge('images-filename-quality', page(OTHERS, {}, '', at))).toMatchObject({
       status: 'not-measured',
@@ -255,7 +255,7 @@ describe('images-filename-quality', () => {
     // The site's own file, on another of its hosts, still warns beside them
     const own = await judge('images-filename-quality', page(`${OTHERS}<img src="https://cms.ikas.com/wp-content/uploads/2022/08/2.jpg" alt="A">`, {}, '', at));
     expect(own).toMatchObject({ status: 'warn', details: { poorFilenameCount: 1, totalFiles: 1, otherDomainFiles: 3, images: [{ filename: '2.jpg' }] } });
-    expect(own.message).toBe(`Found 1 image file(s) with non-descriptive filenames (100.0%): “2.jpg”; ${left}`);
+    expect(own.message).toBe(`Found 1 image file with non-descriptive filenames (100.0%): “2.jpg”; ${left}`);
     // One good name of its own is enough to pass, and the others are still counted
     expect(await judge('images-filename-quality', page(`${OTHERS}<img src="/red-shoe.jpg" alt="A">`, {}, '', at))).toMatchObject({
       status: 'pass',
@@ -268,7 +268,7 @@ describe('images-filename-quality', () => {
   it('names three hosts at most, the ones with most files first, and groups pages with other hosts as one finding', async () => {
     const files = ['a.test/1.png', 'b.test/1.png', 'b.test/2.png', 'c.test/1.png', 'd.test/1.png', 'e.test/1.png', 'b.test/2.png'];
     const { message } = await judge('images-filename-quality', page(files.map((file) => `<img src="https://${file}" alt="A">`).join('')));
-    expect(message).toBe(`6 image(s) hosted on another domain were not judged (“b.test: 2, a.test: 1, c.test: 1, and 2 more host(s)”): ${UNKNOWN}`);
+    expect(message).toBe(`6 images hosted on another domain were not judged (“b.test: 2, a.test: 1, c.test: 1, and 2 more hosts”): ${UNKNOWN}`);
     expect(normalizeMessage(message)).toBe(normalizeMessage((await judge('images-filename-quality', page(OTHERS))).message));
   });
 
@@ -283,7 +283,7 @@ describe('images-filename-quality', () => {
     const at = (width: number) => next('/uploads/IMG_1.jpg').replace('w=640', `w=${width}`);
     const tags = [at(640), at(750), at(640), '/uploads/IMG_1.jpg', next('/uploads/IMG_2.jpg'), '/shoe.jpg', next('https://other.test/uploads/IMG_1.jpg')].map((src) => `<img src="${src}" alt="A">`).join('');
     const result = await judge('images-filename-quality', page(tags));
-    expect(result).toMatchObject({ status: 'warn', message: 'Found 2 image file(s) with non-descriptive filenames (66.7%); 1 image(s) hosted on another domain were not judged (“other.test: 1”): this audit cannot tell whether the site chose their names', details: { poorFilenameCount: 2, totalImages: 7, totalFiles: 3, otherDomainFiles: 1 } });
+    expect(result).toMatchObject({ status: 'warn', message: 'Found 2 image files with non-descriptive filenames (66.7%); 1 image hosted on another domain was not judged (“other.test: 1”): this audit cannot tell whether the site chose its name', details: { poorFilenameCount: 2, totalImages: 7, totalFiles: 3, otherDomainFiles: 1 } });
     expect((result.details!['images'] as Array<{ filename: string; count?: number }>).map(({ filename, count }) => [filename, count])).toEqual([['IMG_1.jpg', 4], ['IMG_2.jpg', undefined]]);
   });
 
@@ -370,7 +370,7 @@ describe('images-modern-format: the format browsers get', () => {
     it('says nothing of the format sent: not measured, and counted', async () => {
       const result = await judge('images-modern-format', page(LOGO + SHOT));
       expect(result).toMatchObject({ reason: 'could-not-verify', details: { unknownFormatCount: 2 } });
-      expect(result.message).toMatch(/^The format of 2 of 2 image\(s\) is not known from the address/);
+      expect(result.message).toMatch(/^The format of 2 of 2 images is not known from the address/);
     });
 
     it('hides no old image beside it, nor one HubSpot serves as it is', async () => {
@@ -449,16 +449,16 @@ describe('images-size and images-broken: the file screens load', () => {
     expect(await judge('images-size', page(heavy + other, { '/big.jpg': 900 * KB, '/m.jpg': null }))).toMatchObject({ status: 'not-measured', reason: 'could-not-verify', details: { sizeNotStatedCount: 1 } });
     expect((await judge('images-size', page(light + other, { '/l.jpg': null }))).status).toBe('not-measured');
     // A plain image is left out of the count, and the result says so
-    expect(await judge('images-size', page(`<img src="/plain.jpg" alt="A">${other}`, { '/plain.jpg': null }))).toMatchObject({ status: 'pass', message: expect.stringContaining('1 state no size') });
+    expect(await judge('images-size', page(`<img src="/plain.jpg" alt="A">${other}`, { '/plain.jpg': null }))).toMatchObject({ status: 'pass', message: expect.stringContaining('1 states no size') });
   });
 
   it('says the file screens load is gone, not that no size was stated, when src states one', async () => {
     const gone = { '/m.jpg': { status: 404 }, '/l.jpg': { status: 404 } };
-    const said = '1 of 1 image(s) give screens a file in place of src that does not load, so there is no size to judge';
+    const said = '1 of 1 image gives screens a file in place of src that does not load, so there is no size to judge';
     expect(await judge('images-size', page(light, gone))).toMatchObject({ status: 'not-measured', reason: 'could-not-verify', message: said, details: { loadedGoneCount: 1 } });
     // Nor on a page that passes by its other image
     const passes = await judge('images-size', page(`${light}<img src="/ok.jpg" alt="B">`, gone));
-    expect(passes).toMatchObject({ status: 'pass', message: `The 1 image file(s) with a stated size are at most 200 KB; ${said.replace('1 of 1', '1 of 2')}` });
+    expect(passes).toMatchObject({ status: 'pass', message: `The 1 image file with a stated size is at most 200 KB; ${said.replace('1 of 1 image', '1 of 2 images')}` });
     // True where no server states one
     const plain = await judge('images-size', page('<img src="/plain.jpg" alt="A">', { '/plain.jpg': null }));
     expect(plain).toMatchObject({ status: 'not-measured', message: 'No image server stated a file size' });

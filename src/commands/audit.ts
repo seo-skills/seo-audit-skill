@@ -34,6 +34,7 @@ import { assertRunnableConfig, configFileWarnings } from './run-config.js';
 import { applyRuleOverrides } from '../rules/overrides.js';
 import { describeSkippedGates, evaluateGate } from '../scoring/gate.js';
 import { replayManifestPath } from '../net/replay.js';
+import { counted } from '../rules/count.js';
 
 /**
  * Output formats the audit command can render.
@@ -771,7 +772,7 @@ export async function runAudit(url: string, options: AuditOptions): Promise<void
     if (replayManifest && outputPath) {
       fs.writeFileSync(replayManifestPath(outputPath), `${JSON.stringify(replayManifest, null, 2)}\n`);
     } else if (replayManifest) {
-      console.error(chalk.yellow(`Replay: ${replayManifest.misses.length} request(s) had no recording. Pass -o <file>.json to keep the manifest.`));
+      console.error(chalk.yellow(`Replay: ${counted(replayManifest.misses.length, 'request')} had no recording. Pass -o <file>.json to keep the manifest.`));
     }
 
     // Set the code rather than calling process.exit(), which would discard

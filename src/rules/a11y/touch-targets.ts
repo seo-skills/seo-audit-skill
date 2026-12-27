@@ -3,6 +3,7 @@ import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
 import { isHidden, topLevelRules } from '../mobile/markup.js';
 import { axeVerdict } from './axe-rules.js';
 import { MIN_TARGET_PX, whyZoomedOut, type ContentWidth, type TapTargets } from '../../render/phone-layout.js';
+import { agree, counted, every } from '../count.js';
 
 interface SmallTarget {
   /** Element description */
@@ -90,7 +91,7 @@ export const touchTargetsRule = defineRule({
       );
     }
 
-    return warn('a11y-touch-targets', `${issues.length} tap target(s) are sized under ${MIN_TARGET_PX}px by the page's own CSS`, {
+    return warn('a11y-touch-targets', `${counted(issues.length, 'tap target')} ${agree(issues.length, 'is', 'are')} sized under ${MIN_TARGET_PX}px by the page's own CSS`, {
       issues: issues.slice(0, 10),
       totalIssues: issues.length,
       recommendation: `Make every tap target at least ${MIN_TARGET_PX}x${MIN_TARGET_PX} CSS pixels; 44x44 is comfortable.`,
@@ -123,13 +124,13 @@ function judgePhoneTargets(context: AuditContext): RuleResult | null {
     const zoomed = cause ? ` (${cause})` : '';
     return fail(
       'a11y-touch-targets',
-      `${taps.crowded} tap target(s) at a phone's width are smaller than ${MIN_TARGET_PX}x${MIN_TARGET_PX}px with another target too close${zoomed}${example}`,
+      `${counted(taps.crowded, 'tap target')} at a phone's width ${agree(taps.crowded, 'is', 'are')} smaller than ${MIN_TARGET_PX}x${MIN_TARGET_PX}px with another target too close${zoomed}${example}`,
       details
     );
   }
   return pass(
     'a11y-touch-targets',
-    `All ${taps.checked} tap target(s) at a phone's width are at least ${MIN_TARGET_PX}x${MIN_TARGET_PX}px or have room around them`,
+    `${every(taps.checked, 'tap target')} at a phone's width ${agree(taps.checked, 'is', 'are')} at least ${MIN_TARGET_PX}x${MIN_TARGET_PX}px or ${agree(taps.checked, 'has room around it', 'have room around them')}`,
     details
   );
 }

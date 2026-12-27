@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
+import { agree, counted } from '../count.js';
 
 /**
  * Redirect chain entry as provided by the crawler/fetcher.
@@ -63,7 +64,7 @@ export const redirectLoopRule = defineRule({
 
     return fail(
       'redirect-loop',
-      `Redirect loop detected: ${duplicates.length} URL(s) appear more than once in the chain`,
+      `Redirect loop detected: ${counted(duplicates.length, 'URL')} ${agree(duplicates.length, 'appears', 'appear')} more than once in the chain`,
       {
         chainLength: redirectChain.length,
         duplicateUrls: duplicates,

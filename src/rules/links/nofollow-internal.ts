@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
+import { agree, counted } from '../count.js';
 
 const SAMPLE_LIMIT = 8;
 
@@ -56,7 +57,7 @@ export const nofollowInternalRule = defineRule({
 
     return warn(
       'links-nofollow-internal',
-      `${found.length} internal link(s) carry rel=nofollow`,
+      `${counted(found.length, 'internal link')} ${agree(found.length, 'carries', 'carry')} rel=nofollow`,
       {
         links: found,
         recommendation:

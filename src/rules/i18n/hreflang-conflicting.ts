@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail } from '../define-rule.js';
 import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
+import { counted } from '../count.js';
 
 export const hreflangConflictingRule = defineRule({
   id: 'i18n-hreflang-conflicting',
@@ -103,7 +104,7 @@ export const hreflangConflictingRule = defineRule({
 
     return fail(
       'i18n-hreflang-conflicting',
-      `Found ${conflictCount} hreflang conflict(s)`,
+      `Found ${counted(conflictCount, 'hreflang conflict')}`,
       {
         totalHreflang: hreflangElements.length,
         conflictCount,

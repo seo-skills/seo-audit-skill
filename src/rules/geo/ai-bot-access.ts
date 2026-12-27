@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
 import { readRobotsTxt, robotsTxtUrlOf } from '../../crawler/robots.js';
+import { counted } from '../count.js';
 
 /**
  * Known AI crawler user-agent identifiers.
@@ -251,7 +252,7 @@ export const aiBotAccessRule = defineRule({
     if (blockedCitationBots.length > 0) {
       return warn(
         'geo-ai-bot-access',
-        `${blockedCitationBots.length} AI answer engine(s) blocked in robots.txt: ${blockedCitationBots.join(', ')}`,
+        `${counted(blockedCitationBots.length, 'AI answer engine')} blocked in robots.txt: ${blockedCitationBots.join(', ')}`,
         {
           ...details,
           recommendation:
@@ -263,7 +264,7 @@ export const aiBotAccessRule = defineRule({
     // Only training crawlers blocked - a deliberate policy, not an SEO defect.
     return pass(
       'geo-ai-bot-access',
-      `Answer-engine crawlers are allowed; ${blockedTrainingBots.length} training-only crawler(s) blocked: ${blockedTrainingBots.join(', ')}`,
+      `Answer-engine crawlers are allowed; ${counted(blockedTrainingBots.length, 'training-only crawler')} blocked: ${blockedTrainingBots.join(', ')}`,
       {
         ...details,
         note: 'Blocking training-only crawlers does not affect visibility in AI answers.',

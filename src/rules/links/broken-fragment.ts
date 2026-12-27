@@ -1,7 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
-import { every } from '../count.js';
+import { counted, every } from '../count.js';
 
 /**
  * Escape a string for safe use inside a CSS selector.
@@ -101,7 +101,7 @@ export const brokenFragmentRule = defineRule({
 
       return warn(
         'links-broken-fragment',
-        `Found ${brokenFragments.length} fragment link(s) pointing to non-existent IDs`,
+        `Found ${counted(brokenFragments.length, 'fragment link')} pointing to non-existent IDs`,
         {
           brokenCount: brokenFragments.length,
           totalFragmentLinks: fragmentLinks.length,

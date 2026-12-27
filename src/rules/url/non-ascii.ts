@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { counted } from '../count.js';
 
 /**
  * Rule: Check for non-ASCII characters in URL path
@@ -50,7 +51,7 @@ export const nonAsciiRule = defineRule({
 
       return warn(
         'url-non-ascii',
-        `URL path contains ${nonAsciiChars.length} non-ASCII character(s): ${uniqueNonAscii.join(', ')}`,
+        `URL path contains ${counted(nonAsciiChars.length, 'non-ASCII character')}: ${uniqueNonAscii.join(', ')}`,
         {
           url,
           path: pathname,

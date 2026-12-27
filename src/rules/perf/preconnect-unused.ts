@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured, notRecorded } from '../define-rule.js';
+import { agree, counted, every } from '../count.js';
 
 /**
  * Rule: Preconnect hints the page never uses (advisory)
@@ -66,20 +67,20 @@ export const preconnectUnusedRule = defineRule({
     const details: Record<string, unknown> = { preconnects: hinted.size, requestedOrigins: ledger.origins.length };
 
     if (unused.length === 0) {
-      return pass('perf-preconnect-unused', `All ${hinted.size} preconnect hint(s) name origins the page requests`, details);
+      return pass('perf-preconnect-unused', `${every(hinted.size, 'preconnect hint')} ${agree(hinted.size, 'names', 'name')} an origin the page requests`, details);
     }
     // Past the cap on recorded origins, a hint may have been used after all
     if (ledger.originsTruncated) {
       return notMeasured(
         'perf-preconnect-unused',
-        `The page reached more origins than the render records, so ${unused.length} preconnect hint(s) could not be checked`,
+        `The page reached more origins than the render records, so ${counted(unused.length, 'preconnect hint')} could not be checked`,
         { ...details, unchecked: unused },
         'could-not-verify'
       );
     }
     return warn(
       'perf-preconnect-unused',
-      `${unused.length} preconnect hint(s) name an origin the page never requested: ${unused.join(', ')}`,
+      `${counted(unused.length, 'preconnect hint')} ${agree(unused.length, 'names', 'name')} an origin the page never requested: ${unused.join(', ')}`,
       { ...details, unused }
     );
   },

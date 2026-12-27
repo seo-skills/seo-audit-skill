@@ -52,6 +52,7 @@ import { hasRuleCounts } from './page-store.js';
 import { ERROR_PAGE_RULES } from '../../pages/error-pages.js';
 import { REDIRECT_RULES } from '../../pages/redirect-pages.js';
 import { SITE_FINDINGS, isSiteFinding, namedBy } from '../../audit/site-findings.js';
+import { sameWords } from '../../rules/count.js';
 import { PAGE_METRICS } from '../../pages/page-metrics.js';
 import { METRICS, getPageFindings, getPageMetrics, getPagesById, type StoredPageRow } from './pages.js';
 
@@ -627,7 +628,7 @@ export class CrawlDiff {
       const before = this.siteSide(rule, 'was', row.was);
       const after = this.siteSide(rule, 'now', row.now);
       const change = fateOf(before, after);
-      const differs = change === 'stayed' && (before!.message !== after!.message || JSON.stringify(before!.items) !== JSON.stringify(after!.items));
+      const differs = change === 'stayed' && (!sameWords(before!.message, after!.message) || JSON.stringify(before!.items) !== JSON.stringify(after!.items));
       // The pages it is on are no part of the answer
       const key = JSON.stringify([row.n, change, before && [before.status, before.message, before.items], after && [after.status, after.message, after.items]]);
       const same = merged.get(key);

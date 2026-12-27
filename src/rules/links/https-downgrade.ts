@@ -2,6 +2,7 @@ import type { AuditContext } from '../../types.js';
 import { countedUnder, defineRule, pass, warn } from '../define-rule.js';
 import { isLocalUrl } from './localhost.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
+import { agree, counted } from '../count.js';
 
 /**
  * Rule: Check for HTTPS to HTTP downgrade links
@@ -53,7 +54,7 @@ export const httpsDowngradeRule = defineRule({
 
       // A development address is the wrong address, whatever its scheme
       if (httpLinks.every((link) => isLocalUrl(link.href, context))) {
-        return countedUnder('links-https-downgrade', 'links-localhost', `${httpLinks.length} link(s) go to a development address over HTTP`, {
+        return countedUnder('links-https-downgrade', 'links-localhost', `${counted(httpLinks.length, 'link')} ${agree(httpLinks.length, 'goes', 'go')} to a development address over HTTP`, {
           httpLinkCount: httpLinks.length,
           httpDomains: httpDomains.slice(0, 10),
         });
@@ -61,7 +62,7 @@ export const httpsDowngradeRule = defineRule({
 
       return warn(
         'links-https-downgrade',
-        `Found ${httpLinks.length} link(s) from HTTPS page to HTTP URLs`,
+        `Found ${counted(httpLinks.length, 'link')} from HTTPS page to HTTP URLs`,
         {
           httpLinkCount: httpLinks.length,
           httpDomains: httpDomains.slice(0, 10),

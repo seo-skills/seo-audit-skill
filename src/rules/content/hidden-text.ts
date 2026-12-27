@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { agree, counted } from '../count.js';
 
 /** Inline styles that remove text from view. Stylesheets are not fetched. */
 const HIDDEN_STYLE =
@@ -69,7 +70,7 @@ export const hiddenTextRule = defineRule({
 
     return warn(
       'content-hidden-text',
-      `${samples.length} block(s) of text are hidden with an inline style`,
+      `${counted(samples.length, 'block')} of text ${agree(samples.length, 'is', 'are')} hidden with an inline style`,
       {
         samples,
         recommendation:

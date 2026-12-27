@@ -3,6 +3,7 @@ import { defineRule, pass, warn, fail } from '../define-rule.js';
 import { extractMainContent, countWords } from '../content/utils/text-extractor.js';
 import { parityInputs, firstText, firstAttr } from './utils/parity.js';
 import { DOCUMENT_TITLE } from '../document-title.js';
+import { counted } from '../count.js';
 
 /**
  * Mobile-first parity rules.
@@ -196,7 +197,7 @@ export const mobileParityStructuredDataRule = defineRule({
     if (desktopBlocks > 0 && mobileBlocks < desktopBlocks) {
       return fail(
         'mobile-parity-structured-data',
-        `Mobile has ${mobileBlocks} JSON-LD block(s) vs ${desktopBlocks} on desktop - rich results are built from the mobile page`,
+        `Mobile has ${counted(mobileBlocks, 'JSON-LD block')} vs ${desktopBlocks} on desktop - rich results are built from the mobile page`,
         {
           ...details,
           impact:
@@ -211,7 +212,7 @@ export const mobileParityStructuredDataRule = defineRule({
 
     return pass(
       'mobile-parity-structured-data',
-      `Structured data present on mobile (${mobileBlocks} block(s)) matches desktop`,
+      `Structured data present on mobile (${counted(mobileBlocks, 'block')}) matches desktop`,
       details
     );
   },

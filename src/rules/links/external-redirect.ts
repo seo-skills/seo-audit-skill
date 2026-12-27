@@ -3,6 +3,7 @@ import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 import { urlServiceFor } from '../../net/url-service.js';
 import { SINGLE_PAGE_BUDGET_MS, checkExternalLinks, externalTarget } from '../../site/external-links.js';
 import { stripUserinfo } from '../../crawler/url-filter.js';
+import { agree, counted } from '../count.js';
 
 const ID = 'links-external-redirect';
 const LISTED = 10;
@@ -80,7 +81,7 @@ export const externalRedirectRule = defineRule({
 
     if (redirecting.length > 0) {
       const first = redirecting[0];
-      return warn(ID, `${redirecting.length} external link(s) redirect; first, ${first.url} goes to ${first.finalUrl}`, {
+      return warn(ID, `${counted(redirecting.length, 'external link')} ${agree(redirecting.length, 'redirects', 'redirect')}; first, ${first.url} goes to ${first.finalUrl}`, {
         ...details,
         redirectCount: redirecting.length,
         redirects: redirecting.slice(0, LISTED),
@@ -91,9 +92,9 @@ export const externalRedirectRule = defineRule({
       return notMeasured(ID, 'No external link was checked this run', details, 'could-not-verify');
     }
     if (notChecked > 0) {
-      const message = `None of the ${checked} external link(s) checked redirects, but ${notChecked} of ${targets.length} gave no answer or were not asked`;
+      const message = `${counted(checked, 'external link')} checked ${agree(checked, 'does', 'do')} not redirect, but ${notChecked} of ${targets.length} gave no answer or were not asked`;
       return notMeasured(ID, message, details, 'could-not-verify');
     }
-    return pass(ID, `None of the ${checked} external link(s) checked redirects`, details);
+    return pass(ID, checked === 1 ? 'The 1 external link checked does not redirect' : `None of the ${checked} external links checked redirects`, details);
   },
 });

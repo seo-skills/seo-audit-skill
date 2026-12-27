@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail } from '../define-rule.js';
+import { agree } from '../count.js';
 
 /**
  * ARIA roles defined by WAI-ARIA 1.2. An unrecognised role is ignored entirely
@@ -122,7 +123,7 @@ export const ariaValidRule = defineRule({
     if (issues.length > 0) {
       return fail(
         'a11y-aria-valid',
-        `${issues.length} invalid ARIA role(s) or attribute(s) found — these are ignored by assistive technology`,
+        `${issues.length} invalid ARIA ${agree(issues.length, 'role or attribute', 'roles or attributes')} found — ${agree(issues.length, 'this is', 'these are')} ignored by assistive technology`,
         details
       );
     }

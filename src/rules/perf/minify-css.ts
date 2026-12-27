@@ -2,7 +2,7 @@ import type { AssetInfo, AuditContext, RuleResult } from '../../types.js';
 import { defineRule, pass, warn, notMeasured, notRecorded } from '../define-rule.js';
 import { assetContentLength, partitionBySizeKnown, unsizedReason } from './asset-size.js';
 import { judgeExternalFromText } from './minify-external.js';
-import { counted } from '../count.js';
+import { agree, counted } from '../count.js';
 
 const THRESHOLDS = {
   minBytesToCheck: 500,
@@ -162,7 +162,7 @@ export const minifyCssRule = defineRule({
         ? `, and ${suspects.length - EXTERNAL_THRESHOLDS.maxListed} more`
         : '';
     const suspectMessage =
-      `${suspects.length} external stylesheet(s) appear unminified ` +
+      `${counted(suspects.length, 'external stylesheet')} ${agree(suspects.length, 'appears', 'appear')} unminified ` +
       `(heuristic: >${EXTERNAL_THRESHOLDS.minBytesToCheck} bytes and URL lacks ".min." — asset bodies are not inspected): ` +
       `${listed.join(', ')}${suffix}` +
       (unsized.length > 0 ? `; additionally, ${unsizedReason(unsized.length, 'stylesheet')}` : '');

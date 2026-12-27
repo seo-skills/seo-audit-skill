@@ -1,6 +1,7 @@
 import type { AuditContext, RuleOptionValues } from '../../types.js';
 import { defineRule, pass, warn, notMeasured, readRuleOptions } from '../define-rule.js';
 import { ELIGIBILITY_RULE_OPTIONS, duplicatesOf, eligibilityFrom, listedUrls, pageEligibility, textKey } from '../../site/groups.js';
+import { counted } from '../count.js';
 
 const ID = 'social-duplicate-og';
 
@@ -69,7 +70,7 @@ export const duplicateOgRule = defineRule({
       details[entry.field] = self[entry.field];
       details[entry.urls] = listedUrls(entry.others).urls;
     }
-    return warn(ID, shared.map((entry) => `${entry.tag} is shared with ${entry.others.length} other page(s)`).join('; '), {
+    return warn(ID, shared.map((entry) => `${entry.tag} is shared with ${counted(entry.others.length, 'other page')}`).join('; '), {
       ...details,
       recommendation: 'Write a share title and description for each page.',
     });

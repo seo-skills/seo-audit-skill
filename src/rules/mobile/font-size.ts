@@ -9,6 +9,7 @@ import {
   type ContentWidth,
   type FontSizeSample,
 } from '../../render/phone-layout.js';
+import { agree, counted } from '../count.js';
 
 interface FontIssue {
   /** Element or CSS selector */
@@ -111,7 +112,7 @@ export const fontSizeRule = defineRule({
     if (small.length > 0 || tight.length > 0 || tightParagraphs) {
       const found = [
         ...(small.length > 0 ? [`${smallChars} characters of text are under ${LEGIBLE_FONT_PX}px by inline styles`] : []),
-        ...(tight.length > 0 ? [`${tight.length} paragraph(s) have a line height under ${MIN_LINE_HEIGHT}`] : []),
+        ...(tight.length > 0 ? [`${counted(tight.length, 'paragraph')} ${agree(tight.length, 'has', 'have')} a line height under ${MIN_LINE_HEIGHT}`] : []),
         ...(tightParagraphs ? [`the page's own CSS sets paragraph lines under ${MIN_LINE_HEIGHT}`] : []),
       ];
       return warn('mobile-font-size', `Hard to read on a phone: ${found.join('; ')}`, {

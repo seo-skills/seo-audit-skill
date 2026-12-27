@@ -7,6 +7,7 @@
 
 import { Link } from 'react-router-dom';
 import { SITE_FINDING_FATES, type SiteFindingChange, type SiteFindingSide } from '../../../src/storage/audits-db/crawl-diff-model.js';
+import { sameWords } from '../../../src/rules/count.js';
 import type { CrawlChanges } from '../../../electron/shared/ipc-types.js';
 import { STAY, jumpTo } from '../../lib/navigation.js';
 import { Status } from '../Status.js';
@@ -78,7 +79,7 @@ function Finding({ finding, hosts }: { finding: SiteFindingChange; hosts: boolea
   const { before, after } = finding;
   // What is there now; for one that is gone, what was
   const shown = found(after) ? after : before;
-  const earlier = finding.change === 'stayed' && before && before.message !== after?.message ? before.message : null;
+  const earlier = finding.change === 'stayed' && before && !sameWords(before.message, after?.message) ? before.message : null;
   return (
     <li className="px-3 py-2 border-b border-[var(--color-border)] last:border-b-0">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">

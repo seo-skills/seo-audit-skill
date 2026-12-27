@@ -29,14 +29,14 @@ describe('url-tracking-params', () => {
   it('flags internal links that carry tracking parameters', async () => {
     const result = await trackingParamsRule.run(page('https://example.com/', ['/pricing?utm_campaign=nav', '/about', 'https://other.example/?gclid=1']));
     expect(result.status).toBe('warn');
-    expect(result.message).toBe('1 internal link(s) carry tracking parameters: utm_campaign');
+    expect(result.message).toBe('1 internal link carries tracking parameters: utm_campaign');
     expect(result.details).toMatchObject({ linkedUrlsWithTrackingCount: 1, linkedUrlsWithTracking: [{ url: 'https://example.com/pricing?utm_campaign=nav', parameters: ['utm_campaign'] }] });
   });
 
   it('still judges the requested URL first, as before', async () => {
     const result = await trackingParamsRule.run(createTestContext('<html></html>', { url: 'https://example.com/?utm_source=a' }));
     expect(result.status).toBe('warn');
-    expect(result.message).toContain('URL contains 1 tracking parameter(s): utm_source');
+    expect(result.message).toContain('URL contains 1 tracking parameter: utm_source');
   });
 
   it('passes a page whose URL and links are clean', async () => {
@@ -48,7 +48,7 @@ describe('url-parameters', () => {
   it('flags internal links with a repeated parameter or a second "?"', async () => {
     const result = await parametersRule.run(page('https://example.com/', ['/list?tag=a&tag=b', '/search?q=x?y', '/ok?a=1']));
     expect(result.status).toBe('warn');
-    expect(result.message).toContain('2 internal link(s) have a malformed query string');
+    expect(result.message).toContain('2 internal links have a malformed query string');
     expect(result.details?.['malformedLinkCount']).toBe(2);
   });
 

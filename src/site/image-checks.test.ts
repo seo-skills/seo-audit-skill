@@ -82,7 +82,7 @@ describe('images past the first 20 of a page', () => {
     const limited = await audit({ ruleOptions: { 'images-broken': { max_urls: 5 } } }).audit(`${base}/`);
     expect(imageRequests()).toHaveLength(25);
     for (const id of ['images-broken', 'images-size', 'images-responsive']) expect(verdict(limited, id), id).toMatchObject({ status: 'not-measured' });
-    expect(verdict(limited, 'images-broken')!.message).toBe('15 of 40 image(s) were not checked (request budget); the 25 checked load');
+    expect(verdict(limited, 'images-broken')!.message).toBe('15 of 40 images were not checked (request budget); the 25 checked load');
 
     asked = [];
     const perPage = await audit({ ruleOptions: { 'images-broken': { max_per_page: 30 } } }).audit(`${base}/`);
@@ -224,7 +224,7 @@ describe('a file screens load in place of src', () => {
 
     pages['/'] = listed(2);
     answers['/img/2-s.png'] = { unstated: true };
-    expect(verdict(await audit().audit(`${base}/`), 'images-size')).toMatchObject({ status: 'not-measured', message: 'The server states no size for the file screens load for 1 of 1 image(s)' });
+    expect(verdict(await audit().audit(`${base}/`), 'images-size')).toMatchObject({ status: 'not-measured', message: 'The server states no size for the file screens load for 1 of 1 image' });
   });
 
   it('leaves the weight open where src is heavy, no screen loads it and time ran out before that file', () => {

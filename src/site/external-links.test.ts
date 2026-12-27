@@ -133,7 +133,7 @@ describe('a refusal is not a broken link', () => {
     for (const r of ruleResults(result)) {
       expect(r.status).toBe('warn');
       expect(r.details).toMatchObject({ brokenCount: 1, couldNotVerifyCount: 2 });
-      expect(r.message).toContain('1 broken external link(s) out of 2 checked');
+      expect(r.message).toContain('1 broken external link out of 2 checked');
     }
     const ext = report(result)!;
     expect(ext).toMatchObject({ checked: 4, broken: 1, couldNotVerify: 2 });

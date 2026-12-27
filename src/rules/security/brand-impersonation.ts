@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
+import { agree, counted } from '../count.js';
 
 interface Brand {
   label: RegExp;
@@ -67,7 +68,7 @@ export const brandImpersonationRule = defineRule({
 
     return warn(
       'security-brand-impersonation',
-      `${found.length} brand sign-in control(s) point at an unexpected host`,
+      `${counted(found.length, 'brand sign-in control')} ${agree(found.length, 'points', 'point')} at an unexpected host`,
       {
         found,
         recommendation:

@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
+import { counted } from '../count.js';
 
 interface HeadingInfo {
   level: number;
@@ -72,7 +73,7 @@ export const hierarchyRule = defineRule({
     if (issues.length > 0) {
       return warn(
         'content-heading-hierarchy',
-        `Heading hierarchy issues found: ${issues.length} problem(s)`,
+        `Heading hierarchy issues found: ${counted(issues.length, 'problem')}`,
         {
           issues,
           headingCount: headings.length,

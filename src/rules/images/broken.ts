@@ -2,7 +2,7 @@ import type { AuditContext, ImageCheck, RuleOptionValues } from '../../types.js'
 import { defineRule, pass, fail, notMeasured, readRuleOptions } from '../define-rule.js';
 import { urlServiceFor } from '../../net/url-service.js';
 import { SINGLE_PAGE_IMAGE_BUDGET_MS, checkImages, pageImages } from '../../site/image-checks.js';
-import { every } from '../count.js';
+import { agree, counted, every } from '../count.js';
 
 const ID = 'images-broken';
 
@@ -75,10 +75,10 @@ export const brokenRule = defineRule({
     const aside =
       (page.loadedNotChecked > 0 ? `; for ${page.loadedNotChecked} only src was checked, not the file screens load (request budget)` : '') +
       (page.narrowerNotChecked > 0 ? `; for ${page.narrowerNotChecked} the narrower files small screens load were not asked for` : '');
-    const unread = page.notChecked > 0 ? `; ${page.notChecked} more were not checked (request budget)` : '';
+    const unread = page.notChecked > 0 ? `; ${page.notChecked} more ${agree(page.notChecked, 'was', 'were')} not checked (request budget)` : '';
 
     if (page.broken.length > 0) {
-      return fail(ID, `Found ${page.broken.length} broken image(s) of ${page.checked} checked${unread}${aside}`, {
+      return fail(ID, `Found ${counted(page.broken.length, 'broken image')} of ${page.checked} checked${unread}${aside}`, {
         ...details,
         brokenImages: page.broken.slice(0, 10).map((info) => ({
           src: info.url,
@@ -93,13 +93,13 @@ export const brokenRule = defineRule({
     if (page.notChecked > 0) {
       return notMeasured(
         ID,
-        `${page.notChecked} of ${page.total} image(s) were not checked (request budget); the ${page.checked} checked load`,
+        `${page.notChecked} of ${counted(page.total, 'image')} ${agree(page.notChecked, 'was', 'were')} not checked (request budget); the ${page.checked} checked ${agree(page.checked, 'loads', 'load')}`,
         { ...details, suggestion: 'Raise max_per_page, max_urls or max_seconds under [rule_options."images-broken"]' },
         'could-not-verify'
       );
     }
     if (page.checked === 0 && page.unverified > 0) {
-      return notMeasured(ID, `No image server answered for the ${page.unverified} image(s) on the page`, details, 'could-not-verify');
+      return notMeasured(ID, `No image server answered for the ${counted(page.unverified, 'image')} on the page`, details, 'could-not-verify');
     }
     return pass(
       ID,

@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
+import { counted } from '../count.js';
 
 type MixedContentType = 'script' | 'stylesheet' | 'image' | 'iframe' | 'audio' | 'video' | 'object' | 'embed';
 
@@ -110,7 +111,7 @@ export const mixedContentRule = defineRule({
       return acc;
     }, {} as Record<string, number>);
 
-    const message = `Found ${mixedContent.length} HTTP resource(s) on HTTPS page`;
+    const message = `Found ${counted(mixedContent.length, 'HTTP resource')} on HTTPS page`;
     const details = {
       mixedContent: mixedContent.slice(0, 20),
       totalMixed: mixedContent.length,

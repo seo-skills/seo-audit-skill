@@ -2,7 +2,7 @@ import type { AuditContext } from '../../types.js';
 import { classNamesOf, isSizeAttribute } from './css-box.js';
 import { imageMarkup, listed } from './markup.js';
 import { defineRule, pass, warn } from '../define-rule.js';
-import { every } from '../count.js';
+import { counted, every } from '../count.js';
 
 const ID = 'images-dimensions';
 
@@ -56,7 +56,7 @@ export const dimensionsRule = defineRule({
       if (!sides.width && !sides.height) continue;
       missingDimensions.push({ src: img.src, hasWidth, hasHeight, missing: sides.width && sides.height ? 'width and height' : sides.width ? 'width' : 'height' });
     }
-    const counted = {
+    const tallied = {
       ...(heldByClassNames > 0 && { heldByClassNames, classNamesOf: classNamesOf(context.$) }),
       ...(neverShown > 0 && { neverShown }),
     };
@@ -66,13 +66,13 @@ export const dimensionsRule = defineRule({
       const only = (side: 'width' | 'height') => missingDimensions.every(({ missing }) => missing === side);
       const lacking = only('width') ? 'a width' : only('height') ? 'a height' : 'a width, a height or both';
 
-      return warn(ID, `Found ${missingDimensions.length} image(s) missing ${lacking} (${percentage}% of images)`, {
+      return warn(ID, `Found ${counted(missingDimensions.length, 'image')} missing ${lacking} (${percentage}% of images)`, {
         issueCount: missingDimensions.length,
         totalImages: images.length,
         missingBothCount: missingDimensions.filter((d) => !d.hasWidth && !d.hasHeight).length,
         missingWidthOnlyCount: missingDimensions.filter((d) => !d.hasWidth && d.hasHeight).length,
         missingHeightOnlyCount: missingDimensions.filter((d) => d.hasWidth && !d.hasHeight).length,
-        ...counted,
+        ...tallied,
         images: listed(missingDimensions),
         suggestion: `${
           only('width')
@@ -87,7 +87,7 @@ export const dimensionsRule = defineRule({
       `${every(images.length, 'image')} ${images.length === 1 ? 'has width and height attributes, or a style that holds its' : 'have width and height attributes, or a style that holds their'} place${
         heldByClassNames > 0 ? ` (${heldByClassNames} by class name alone, as ${classNamesOf(context.$)} defines it: the stylesheet is not read)` : ''
       }`,
-      { totalImages: images.length, ...counted }
+      { totalImages: images.length, ...tallied }
     );
   },
 });

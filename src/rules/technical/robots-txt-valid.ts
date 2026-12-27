@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
 import { readRobotsTxt, robotsTxtUrlOf } from '../../crawler/robots.js';
+import { counted } from '../count.js';
 
 /**
  * Validates robots.txt content syntax
@@ -162,7 +163,7 @@ export const robotsTxtValidRule = defineRule({
 
       return warn(
         'technical-robots-txt-valid',
-        `robots.txt has ${validation.issues.length} syntax issue(s)`,
+        `robots.txt has ${counted(validation.issues.length, 'syntax issue')}`,
         {
           url: robotsTxtUrl,
           issues: validation.issues,

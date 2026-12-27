@@ -2,6 +2,7 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { baseUrlOf } from '../../crawler/url-filter.js';
 import { linkName } from './visible-text.js';
+import { agree, counted } from '../count.js';
 
 /** Case and punctuation do not tell two links apart; letters of any script do */
 function normalise(text: string): string {
@@ -65,7 +66,7 @@ export const identicalLinksPurposeRule = defineRule({
     if (ambiguous.length > 0) {
       return warn(
         'a11y-identical-links-purpose',
-        `${ambiguous.length} link text(s) point to different destinations: ${ambiguous
+        `${counted(ambiguous.length, 'link text')} ${agree(ambiguous.length, 'points', 'point')} to different destinations: ${ambiguous
           .map((a) => `"${a.text}" (${a.count} targets)`)
           .join(', ')}`,
         details

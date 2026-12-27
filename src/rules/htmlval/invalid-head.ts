@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
 import { headLayout, isCanonicalTag, isHreflangTag, isRobotsTag, type HeadTag } from './head-source.js';
+import { agree } from '../count.js';
 
 /**
  * Rule: Check for content in <head> that closes it early
@@ -71,10 +72,10 @@ export const invalidHeadRule = defineRule({
     if (misplaced.length > 0) {
       return fail(
         'htmlval-invalid-head',
-        `<head> is closed early by ${headBreak.closedBy} (line ${headBreak.line}), so the ${misplaced.join(', ')} tag(s) written after it are read as part of <body> and may be ignored`,
+        `<head> is closed early by ${headBreak.closedBy} (line ${headBreak.line}), so the ${misplaced.join(', ')} ${agree(misplaced.length, 'tag', 'tags')} written after it ${agree(misplaced.length, 'is', 'are')} read as part of <body> and may be ignored`,
         {
           ...details,
-          recommendation: `Move ${headBreak.closedBy} out of <head>, or move the ${misplaced.join(', ')} tag(s) above it.`,
+          recommendation: `Move ${headBreak.closedBy} out of <head>, or move the ${misplaced.join(', ')} ${agree(misplaced.length, 'tag', 'tags')} above it.`,
         }
       );
     }

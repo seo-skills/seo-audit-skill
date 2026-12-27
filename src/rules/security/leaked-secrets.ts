@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail } from '../define-rule.js';
+import { counted } from '../count.js';
 
 interface LeakedSecret {
   /** Secret type/provider */
@@ -151,7 +152,7 @@ export const leakedSecretsRule = defineRule({
 
     return fail(
       'security-leaked-secrets',
-      `Found ${leakedSecrets.length} potential exposed secret(s)`,
+      `Found ${counted(leakedSecrets.length, 'potential exposed secret')}`,
       {
         secrets: leakedSecrets.slice(0, 10),
         totalSecrets: leakedSecrets.length,

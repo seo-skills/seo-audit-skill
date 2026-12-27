@@ -3,6 +3,7 @@ import { LISTED, imageMarkup, listed, responsiveTechniques } from './markup.js';
 import { imageTarget, pageImages } from '../../site/image-checks.js';
 import { imageCheckFor } from './broken.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
+import { agree, counted } from '../count.js';
 
 /** Written size, in CSS pixels, from which one file no longer suits every screen */
 const LARGE_PX = 300;
@@ -84,7 +85,7 @@ export const responsiveRule = defineRule({
     if (nonResponsiveImages.length === 0 && unknown > 0) {
       return notMeasured(
         'images-responsive',
-        `${unknown} image(s) without srcset write no width or height, and their file size is not known, so whether they need one could not be told`,
+        `${counted(unknown, 'image')} without srcset ${agree(unknown, 'writes', 'write')} no width or height, and ${agree(unknown, 'its', 'their')} file size is not known, so whether ${agree(unknown, 'it needs', 'they need')} one could not be told`,
         {
           totalImages: images.length,
           unknownSizeCount: unknown,
@@ -100,7 +101,7 @@ export const responsiveRule = defineRule({
     if (nonResponsiveImages.length === 0) {
       return pass(
         'images-responsive',
-        `Good responsive image usage (${pictureElements} picture element(s), ${imagesWithSrcset} srcset attribute(s))`,
+        `Good responsive image usage (${counted(pictureElements, 'picture element')}, ${counted(imagesWithSrcset, 'srcset attribute')})`,
         {
           totalImages: images.length,
           pictureElements,
@@ -131,7 +132,7 @@ export const responsiveRule = defineRule({
 
     return warn(
       'images-responsive',
-      `Found ${nonResponsiveImages.length} image(s) not using responsive techniques (${percentage}%)`,
+      `Found ${counted(nonResponsiveImages.length, 'image')} not using responsive techniques (${percentage}%)`,
       {
         nonResponsiveCount: nonResponsiveImages.length,
         totalImages: images.length,

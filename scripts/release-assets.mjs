@@ -456,7 +456,7 @@ async function purge(env, urls) {
     headers: { authorization: `Bearer ${env.CLOUDFLARE_API_TOKEN}`, 'content-type': 'application/json' },
     body: JSON.stringify({ files: urls }),
   });
-  say(response.ok ? `Purged ${urls.length} URL(s) from the Cloudflare cache.` : `warning: the cache purge answered HTTP ${response.status}`);
+  say(response.ok ? `Purged ${urls.length} ${urls.length === 1 ? 'URL' : 'URLs'} from the Cloudflare cache.` : `warning: the cache purge answered HTTP ${response.status}`);
 }
 
 // =============================================================================

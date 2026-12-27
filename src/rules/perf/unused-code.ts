@@ -1,6 +1,7 @@
 import type { AuditContext, RuleResult } from '../../types.js';
 import { defineRule, pass, warn, fail, notMeasured, notRecorded } from '../define-rule.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
+import { agree, counted } from '../count.js';
 
 /** One resource wasting this much warns (the Lighthouse convention) */
 const WARN_RESOURCE_BYTES = 20 * 1024;
@@ -54,7 +55,7 @@ function judge(id: string, kind: 'js' | 'css', context: AuditContext): RuleResul
     return fail(id, `${kib(total)} of ${label} loaded but never run during page load`, { ...details, recommendation: fix });
   }
   if (wasteful.length > 0) {
-    return warn(id, `${wasteful.length} ${label} file(s) are mostly unused during load (${kib(total)} in total)`, { ...details, recommendation: fix });
+    return warn(id, `${counted(wasteful.length, `${label} file`)} ${agree(wasteful.length, 'is', 'are')} mostly unused during load (${kib(total)} in total)`, { ...details, recommendation: fix });
   }
   return pass(id, `${label} loaded is mostly used (${kib(total)} unused)`, details);
 }

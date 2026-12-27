@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
+import { counted } from '../count.js';
 
 /**
  * Thresholds for render-blocking resources
@@ -143,14 +144,14 @@ export const renderBlockingRule = defineRule({
       issues.push(`${blockingInHead.length} render-blocking scripts in <head>`);
       severity = 'fail';
     } else if (blockingInHead.length > THRESHOLDS.blockingScripts.good) {
-      issues.push(`${blockingInHead.length} script(s) in <head> without async/defer`);
+      issues.push(`${counted(blockingInHead.length, 'script')} in <head> without async/defer`);
       severity = 'warn';
     }
 
     // Check large inline scripts
     if (analysis.largeInlineScripts.length > 0) {
       const totalKb = analysis.largeInlineScripts.reduce((sum, s) => sum + s.size, 0);
-      issues.push(`${analysis.largeInlineScripts.length} large inline script(s) (${totalKb}KB total)`);
+      issues.push(`${counted(analysis.largeInlineScripts.length, 'large inline script')} (${totalKb}KB total)`);
       if (severity === 'pass') severity = 'warn';
     }
 

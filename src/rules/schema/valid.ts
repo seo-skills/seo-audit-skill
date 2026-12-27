@@ -1,6 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
-import { every } from '../count.js';
+import { agree, counted, every } from '../count.js';
 
 /**
  * Represents parsed JSON-LD data
@@ -102,7 +102,7 @@ export const structuredDataValidRule = defineRule({
     if (validCount === 0) {
       return fail(
         'schema-valid',
-        `All ${invalidCount} JSON-LD script(s) contain invalid JSON`,
+        `${every(invalidCount, 'JSON-LD script')} ${agree(invalidCount, 'contains', 'contain')} invalid JSON`,
         {
           totalScripts: jsonLdScripts.length,
           validCount: 0,
@@ -114,7 +114,7 @@ export const structuredDataValidRule = defineRule({
 
     return warn(
       'schema-valid',
-      `${invalidCount} of ${jsonLdScripts.length} JSON-LD script(s) contain invalid JSON`,
+      `${invalidCount} of ${counted(jsonLdScripts.length, 'JSON-LD script')} ${agree(invalidCount, 'contains', 'contain')} invalid JSON`,
       {
         totalScripts: jsonLdScripts.length,
         validCount,

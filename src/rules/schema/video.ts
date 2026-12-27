@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
 import { findItemsByType, getMissingFields, hasField } from './utils.js';
+import { counted } from '../count.js';
 
 const REQUIRED = ['name', 'thumbnailUrl', 'uploadDate'];
 /** A view count is optional: few sites can publish one, and nothing depends on it */
@@ -81,7 +82,7 @@ export const structuredDataVideoRule = defineRule({
       });
     }
 
-    return pass('schema-video', `${videos.length} VideoObject schema(s) properly configured`, {
+    return pass('schema-video', `${counted(videos.length, 'VideoObject schema')} properly configured`, {
       videoCount: videos.length,
     });
   },

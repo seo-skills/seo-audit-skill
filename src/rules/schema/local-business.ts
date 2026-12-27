@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
 import { findItemsByType, getMissingFields, hasField } from './utils.js';
+import { agree, every } from '../count.js';
 
 const LOCAL_TYPES = [
   'LocalBusiness',
@@ -145,7 +146,7 @@ export const structuredDataLocalBusinessRule = defineRule({
 
     return pass(
       'schema-local-business',
-      `All ${businesses.length} LocalBusiness schema(s) have required fields`,
+      `${every(businesses.length, 'LocalBusiness schema')} ${agree(businesses.length, 'has', 'have')} required fields`,
       {
         businessesFound: businesses.length,
         businessTypes: businesses.map((b) => b.type),

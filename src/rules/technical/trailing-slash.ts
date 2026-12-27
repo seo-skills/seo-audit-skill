@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { counted } from '../count.js';
 
 /**
  * Analyzes trailing slash usage across internal links, per distinct path.
@@ -112,7 +113,7 @@ export const trailingSlashRule = defineRule({
 
     return warn(
       'technical-trailing-slash',
-      `${analysis.conflictingPaths.length} path(s) linked both with and without a trailing slash: ${analysis.conflictingPaths.slice(0, 3).join(', ')}`,
+      `${counted(analysis.conflictingPaths.length, 'path')} linked both with and without a trailing slash: ${analysis.conflictingPaths.slice(0, 3).join(', ')}`,
       {
         ...details,
         conflictingPaths: analysis.conflictingPaths.slice(0, 10),

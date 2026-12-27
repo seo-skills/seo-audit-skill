@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 import { googleRobotsText } from '../../pages/indexability.js';
+import { counted } from '../count.js';
 
 const ID = 'core-preview-directives';
 
@@ -57,7 +58,7 @@ export const previewDirectivesRule = defineRule({
       ...(nosnippet.length > 0 && { dataNosnippet: { count: nosnippet.length, elements } }),
     };
 
-    const listed = [...new Set(found.map((f) => f.directive)), ...(nosnippet.length > 0 ? [`data-nosnippet on ${nosnippet.length} element(s)`] : [])];
+    const listed = [...new Set(found.map((f) => f.directive)), ...(nosnippet.length > 0 ? [`data-nosnippet on ${counted(nosnippet.length, 'element')}`] : [])];
     if (found.some((f) => f.directive === 'max-image-preview:none')) {
       return warn(ID, 'max-image-preview:none tells Google to show no image preview for this page, so it cannot show a large image in Discover', {
         ...details,

@@ -226,7 +226,7 @@ describe('social-duplicate-og', () => {
     ]);
     const a = await duplicateOgRule.run(contexts.get('https://example.com/a')!);
     expect(a.status).toBe('warn');
-    expect(a.message).toBe('twitter:title is shared with 1 other page(s); twitter:description is shared with 1 other page(s)');
+    expect(a.message).toBe('twitter:title is shared with 1 other page; twitter:description is shared with 1 other page');
     expect(a.details?.sameTwitterTitleUrls).toEqual(['https://example.com/b']);
     expect(a.details?.sameTwitterDescriptionUrls).toEqual(['https://example.com/b']);
     expect(a.details?.sameTitleUrls).toBeUndefined();
@@ -244,7 +244,7 @@ describe('social-duplicate-og', () => {
       { url: 'https://example.com/b', html: html('B', 'Same share title', 'Same share title') },
     ]);
     const a = await duplicateOgRule.run(contexts.get('https://example.com/a')!);
-    expect(a.message).toBe('og:title is shared with 1 other page(s)');
+    expect(a.message).toBe('og:title is shared with 1 other page');
     expect(a.details?.sameTitleUrls).toEqual(['https://example.com/b']);
     expect(a.details?.sameTwitterTitleUrls).toBeUndefined();
 
@@ -255,7 +255,7 @@ describe('social-duplicate-og', () => {
       { url: 'https://example.com/d', html: html('D', 'Its own share title', 'Same share title') },
     ]);
     const withD = await duplicateOgRule.run(third.contexts.get('https://example.com/a')!);
-    expect(withD.message).toBe('og:title is shared with 1 other page(s); twitter:title is shared with 2 other page(s)');
+    expect(withD.message).toBe('og:title is shared with 1 other page; twitter:title is shared with 2 other pages');
     expect(withD.details?.sameTwitterTitleUrls).toEqual(['https://example.com/b', 'https://example.com/d']);
   });
 

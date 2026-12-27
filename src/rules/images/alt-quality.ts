@@ -1,7 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { listed } from './markup.js';
 import { defineRule, pass, warn } from '../define-rule.js';
-import { every } from '../count.js';
+import { counted, every } from '../count.js';
 
 /**
  * Generic or non-descriptive alt text patterns
@@ -182,7 +182,7 @@ export const altQualityRule = defineRule({
 
       return warn(
         'images-alt-quality',
-        `Found ${issues.length} image(s) with low-quality alt text (${percentage}% of images with alt)`,
+        `Found ${counted(issues.length, 'image')} with low-quality alt text (${percentage}% of images with alt)`,
         {
           issueCount: issues.length,
           totalImagesWithAlt: imagesWithAlt.length,

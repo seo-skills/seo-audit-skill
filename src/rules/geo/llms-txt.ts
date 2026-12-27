@@ -2,6 +2,7 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 import { siteOriginOf } from '../../crawler/robots.js';
 import { looksLikeHtml, probeOnce } from './probe.js';
+import { counted } from '../count.js';
 
 /**
  * Rule: llms.txt Reference
@@ -92,7 +93,7 @@ export const llmsTxtRule = defineRule({
     if (references.length > 0) {
       return pass(
         'geo-llms-txt',
-        `llms.txt reference found (${references.length} reference(s))`,
+        `llms.txt reference found (${counted(references.length, 'reference')})`,
         details
       );
     }

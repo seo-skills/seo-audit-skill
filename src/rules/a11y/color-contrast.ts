@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 import { axeVerdict } from './axe-rules.js';
+import { counted } from '../count.js';
 
 interface ContrastIssue {
   /** Element selector/description */
@@ -117,7 +118,7 @@ export const colorContrastRule = defineRule({
       });
     }
 
-    return warn('a11y-color-contrast', `Found ${issues.length} potential contrast issue(s)`, {
+    return warn('a11y-color-contrast', `Found ${counted(issues.length, 'potential contrast issue')}`, {
       issues: issues.slice(0, 10),
       totalIssues: issues.length,
       note: 'These are heuristic detections; verify with a visual contrast checker',

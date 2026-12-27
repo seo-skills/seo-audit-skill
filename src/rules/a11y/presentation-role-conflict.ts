@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { agree, counted } from '../count.js';
 
 /** Global ARIA attributes that force an element back into the accessibility tree */
 const GLOBAL_ARIA = [
@@ -46,7 +47,7 @@ export const presentationRoleConflictRule = defineRule({
     if (conflicts.length > 0) {
       return warn(
         'a11y-presentation-role-conflict',
-        `${conflicts.length} element(s) with role="none"/"presentation" are still exposed to assistive technology`,
+        `${counted(conflicts.length, 'element')} with role="none"/"presentation" ${agree(conflicts.length, 'is', 'are')} still exposed to assistive technology`,
         details
       );
     }

@@ -2,6 +2,7 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
 import type { Cheerio, CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
+import { agree, counted } from '../count.js';
 
 const OUTLINE_REMOVED = /outline\s*:\s*(?:none|0(?:px)?)\s*(?:!important\s*)?(?:;|$)/i;
 const DRAWS_FOCUS = /(?:box-shadow|border(?:-[a-z]+)?|background(?:-color)?|outline)\s*:\s*(?!none|transparent|0(?:px)?\s*(?:;|!|$))/i;
@@ -118,7 +119,7 @@ export const focusVisibleRule = defineRule({
 
     return warn(
       'a11y-focus-visible',
-      `Found ${issues.length} potential focus indicator issue(s)`,
+      `Found ${counted(issues.length, 'potential focus indicator issue')}`,
       {
         issues,
         recommendation: 'Ensure all interactive elements have visible focus indicators',
@@ -168,7 +169,7 @@ function controlsWithoutFocus(
   }
   if (count === 0) return null;
   const names = [...found];
-  return `${names.slice(0, 3).join(', ')}${names.length > 3 ? ` and ${names.length - 3} more` : ''} take(s) the focus outline from ${count} control(s), and the page's CSS gives them no focus style`;
+  return `${names.slice(0, 3).join(', ')}${names.length > 3 ? ` and ${names.length - 3} more` : ''} ${agree(names.length, 'takes', 'take')} the focus outline from ${counted(count, 'control')}, and the page's CSS gives ${agree(count, 'it', 'them')} no focus style`;
 }
 
 function isInteractive($el: Cheerio<Element>): boolean {

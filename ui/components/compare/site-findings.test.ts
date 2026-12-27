@@ -18,7 +18,7 @@ const draw = (element: ReactElement) => renderToStaticMarkup(createElement(Memor
 const finding = (over: Partial<SiteFindingChange>): SiteFindingChange => ({
   ruleId: RULE, ruleName: 'Non-200 URLs in Sitemap', categoryId: 'crawl', advisory: false, hosts: ['x.test'], change: 'appeared', differs: false,
   before: { status: 'pass', message: null, items: [], pages: 0 },
-  after: { status: 'warn', message: '1 sitemap URL(s) redirect', items: [{ value: 'https://x.test/old', note: 'answers 301' }], pages: 24 },
+  after: { status: 'warn', message: '1 sitemap URL redirects', items: [{ value: 'https://x.test/old', note: 'answers 301' }], pages: 24 },
   ...over,
 });
 const findings = (...siteFindings: SiteFindingChange[]) => draw(createElement(SiteFindings, { changes: { siteFindings } as unknown as CrawlChanges }));
@@ -27,7 +27,7 @@ describe('site findings', () => {
   it('says what appeared, the URL it names and how many pages have it', () => {
     const html = findings(finding({}));
     expect(html).toContain(`color:${RED}">Appeared`);
-    expect(html).toContain('1 sitemap URL(s) redirect');
+    expect(html).toContain('1 sitemap URL redirects');
     expect(html).toContain('https://x.test/old');
     expect(html).toContain('answers 301');
     expect(html).toContain('0 → 24');
@@ -55,6 +55,13 @@ describe('site findings', () => {
     expect(html).toContain('It was 3');
     expect(html).toContain('blog.x.test');
   });
+
+  it('does not repeat what was said before when only the wording for its count changed', () => {
+    const after = finding({}).after!;
+    const drawn = (message: string) => findings(finding({ change: 'stayed', differs: true, before: { ...after, message }, after }));
+    expect(drawn('1 sitemap URL(s) redirect')).not.toContain('Before: ');
+    expect(drawn('2 sitemap URL(s) redirect')).toContain('Before: ');
+  });
 });
 
 it('leaves it out of the issues counted page by page, and keeps their export', () => {
@@ -66,7 +73,7 @@ it('leaves it out of the issues counted page by page, and keeps their export', (
 });
 
 it('is no change of a page, in its row or its own view', () => {
-  const issues = [{ ruleId: RULE, ruleName: 'Non-200 URLs in Sitemap', categoryId: 'crawl', advisory: false, change: 'appeared', before: null, after: 'warn', beforeMessage: null, afterMessage: '1 sitemap URL(s) redirect', site: true }] as PageComparison['issues'];
+  const issues = [{ ruleId: RULE, ruleName: 'Non-200 URLs in Sitemap', categoryId: 'crawl', advisory: false, change: 'appeared', before: null, after: 'warn', beforeMessage: null, afterMessage: '1 sitemap URL redirects', site: true }] as PageComparison['issues'];
   const page: PageComparison = { url: 'https://x.test/a', presence: 'both', kinds: [], before: null, after: null, contentEdited: false, facts: [], metrics: [], issues };
   expect(changeCount(page)).toBe(0);
   expect(changeCount({ ...page, issues: issues.map(({ site: _site, ...issue }) => issue) })).toBe(1);

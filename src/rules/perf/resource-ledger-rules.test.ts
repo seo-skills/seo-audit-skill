@@ -87,7 +87,7 @@ describe('perf-asset-cache-policy reads Expires', () => {
   it('leaves a no-cache file alone: it revalidates on purpose', async () => {
     const result = await assetCachePolicyRule.run(context({ assets: [asset({ headers: { 'cache-control': 'no-cache' } })] }));
     expect(result.status).toBe('pass');
-    expect(result.message).toContain('opt out of long caching');
+    expect(result.message).toContain('opts out of long caching');
   });
 });
 
@@ -121,12 +121,12 @@ describe('perf-http2 judges the protocols the files arrived over', () => {
     expect(five.status).toBe('pass');
     // A pass with HTTP/1.x files says why they do not count
     expect(five.message).toBe(
-      'The page arrived over h2; 0 of its 5 own static file(s) arrived over HTTP/2 or HTTP/3, and the 5 over HTTP/1.x come from a local host or from origins serving fewer than 6 each'
+      'The page arrived over h2; 0 of its 5 own static files arrived over HTTP/2 or HTTP/3, and the 5 over HTTP/1.x come from a local host or from origins serving fewer than 6 each'
     );
     const thirdParty = Array.from({ length: 8 }, (_, i) => asset({ url: `https://widgets.other.net/${i}.js`, protocol: 'http/1.1' }));
     expect((await http2Rule.run(context({ assets: thirdParty, ledger: ledger() }))).status).toBe('pass');
     const modern = await http2Rule.run(context({ assets: files(9, { protocol: 'h3' }), ledger: ledger() }));
-    expect(modern).toMatchObject({ status: 'pass', message: 'The page arrived over h2, and all 9 of its own static file(s) over HTTP/2 or HTTP/3' });
+    expect(modern).toMatchObject({ status: 'pass', message: 'The page arrived over h2, and all 9 of its own static files over HTTP/2 or HTTP/3' });
   });
 
   it('does not count localhost', async () => {
@@ -226,7 +226,7 @@ describe('perf-download-weight (advisory)', () => {
     const result = await downloadWeightRule.run(context({ ledger: ledger(), assets: [counted(), inFrame] }));
     expect(result.status).toBe('pass');
     expect(result.details?.['uncountedFiles']).toBe(1);
-    expect(result.message).toContain('(1 script or stylesheet file(s) loaded by a web worker or in a frame from another site were not counted)');
+    expect(result.message).toContain('(1 script or stylesheet file loaded by a web worker or in a frame from another site was not counted)');
   });
 
   it('warns over 4,000 KiB in all', async () => {
@@ -242,7 +242,7 @@ describe('perf-download-weight (advisory)', () => {
       context({ ledger: bigDoc, assets: [counted({ url: 'https://example.com/huge.js', decodedBytes: 3_200_000 })] })
     );
     expect(result.status).toBe('warn');
-    expect(result.message).toContain('2 file(s) are over 2 MB decoded');
+    expect(result.message).toContain('2 files are over 2 MB decoded');
     expect(result.message).toContain('https://example.com/huge.js (3.1 MB)');
   });
 
@@ -288,7 +288,7 @@ describe('perf-private-static-cache (advisory)', () => {
     const own = asset({ url: 'https://cdn.example.com/b.js', headers: { 'cache-control': 'private, max-age=86400' } });
     const warned = await privateStaticCacheRule.run(context({ assets: [pixel, own] }));
     expect(warned).toMatchObject({ status: 'warn', details: { files: ['https://cdn.example.com/b.js'] } });
-    expect(warned.message).toMatch(/^1 of the site's static file\(s\) are sent with Cache-Control: private/);
+    expect(warned.message).toMatch(/^1 of the site's static files is sent with Cache-Control: private/);
   });
 
   it('leaves a private API response alone', async () => {

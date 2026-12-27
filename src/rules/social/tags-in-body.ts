@@ -1,7 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 import { headLayout, shareKey } from '../htmlval/head-source.js';
-import { every } from '../count.js';
+import { agree, counted, every } from '../count.js';
 
 const ID = 'social-tags-in-body';
 
@@ -43,7 +43,7 @@ export const tagsInBodyRule = defineRule({
     const keys = [...new Set(inBody.map((tag) => shareKey(tag)!))];
     return warn(
       ID,
-      `${inBody.length} Open Graph or Twitter tag(s) are written in <body>, where share previews do not read them: ${keys.join(', ')}`,
+      `${counted(inBody.length, 'Open Graph or Twitter tag')} ${agree(inBody.length, 'is', 'are')} written in <body>, where share previews do not read them: ${keys.join(', ')}`,
       {
         inHead,
         inBody: inBody.length,

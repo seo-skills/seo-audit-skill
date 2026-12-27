@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail } from '../define-rule.js';
 import { movedFromHeadNote, outsideHead } from '../htmlval/head-source.js';
+import { counted } from '../count.js';
 
 /**
  * Position is judged by where the tag was written. A canonical written in
@@ -35,7 +36,7 @@ export const canonicalOutsideHeadRule = defineRule({
 
     return fail(
       'core-canonical-outside-head',
-      `${outsideHrefs.length} canonical element(s) found outside the <head>: ${outsideHrefs.join(', ')}`,
+      `${counted(outsideHrefs.length, 'canonical element')} found outside the <head>: ${outsideHrefs.join(', ')}`,
       {
         outsideHead: outsideHrefs.length,
         hrefs: outsideHrefs,

@@ -2,6 +2,7 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { pageStatus } from '../../site/groups.js';
 import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
+import { agree } from '../count.js';
 
 export const hreflangToRedirectRule = defineRule({
   id: 'i18n-hreflang-to-redirect',
@@ -104,7 +105,7 @@ export const hreflangToRedirectRule = defineRule({
 
     return warn(
       'i18n-hreflang-to-redirect',
-      `Found hreflang URL(s) likely to redirect: ${issues.join('; ')}`,
+      `Found hreflang ${agree(issues.length, 'URL', 'URLs')} likely to redirect: ${issues.join('; ')}`,
       {
         totalHreflang: hreflangElements.length,
         httpCount: httpUrls.length,

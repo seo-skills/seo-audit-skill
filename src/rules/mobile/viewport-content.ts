@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
+import { counted } from '../count.js';
 
 const CORRECT_INITIAL_SCALE = 1;
 
@@ -64,7 +65,7 @@ export const viewportContentRule = defineRule({
 
     return warn(
       'mobile-viewport-content',
-      `Viewport meta tag has ${issues.length} content issue(s): ${issues.join('; ')}`,
+      `Viewport meta tag has ${counted(issues.length, 'content issue')}: ${issues.join('; ')}`,
       {
         viewportContent: viewport,
         issues,

@@ -129,7 +129,7 @@ describe('resourceLoopRedirectRule', () => {
     );
     expect(result.status).toBe('fail');
     expect(result.score).toBe(0);
-    expect(result.message).toContain('1 page resource(s)');
+    expect(result.message).toContain('1 page resource is caught');
   });
 });
 

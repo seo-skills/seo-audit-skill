@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { agree, counted, every } from '../count.js';
 
 /**
  * Shape of a BCP 47 tag: a 2-3 letter primary subtag, then optional script,
@@ -49,13 +50,13 @@ export const validLangElementRule = defineRule({
     if (invalid.length > 0) {
       return warn(
         'a11y-valid-lang-element',
-        `${invalid.length} of ${total} element lang attribute(s) are not valid BCP 47: ${invalid
+        `${invalid.length} of ${counted(total, 'element lang attribute')} ${agree(invalid.length, 'is', 'are')} not valid BCP 47: ${invalid
           .map((i) => `${i.tag}="${i.lang}"`)
           .join(', ')}`,
         details
       );
     }
 
-    return pass('a11y-valid-lang-element', `All ${total} element lang attribute(s) are valid`, details);
+    return pass('a11y-valid-lang-element', `${every(total, 'element lang attribute')} ${agree(total, 'is', 'are')} valid`, details);
   },
 });

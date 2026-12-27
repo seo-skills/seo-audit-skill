@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail } from '../define-rule.js';
+import { counted } from '../count.js';
 
 /** Elements a list may legitimately contain besides <li> */
 const ALLOWED_IN_LIST = new Set(['li', 'script', 'template']);
@@ -50,7 +51,7 @@ export const listStructureRule = defineRule({
     const details = { url, issues: issues.slice(0, 25), total: issues.length };
 
     if (issues.length > 0) {
-      return fail('a11y-list-structure', `${issues.length} list structure problem(s) found`, details);
+      return fail('a11y-list-structure', `${counted(issues.length, 'list structure problem')} found`, details);
     }
 
     return pass('a11y-list-structure', 'List markup is well-formed', details);

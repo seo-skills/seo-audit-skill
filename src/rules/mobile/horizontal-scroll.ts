@@ -1,6 +1,7 @@
 import type { AuditContext, RuleResult } from '../../types.js';
 import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
 import { laidOutWiderThanScreen, type ContentWidth } from '../../render/phone-layout.js';
+import { agree, counted } from '../count.js';
 
 interface ScrollIssue {
   /** Element description */
@@ -121,7 +122,7 @@ export const horizontalScrollRule = defineRule({
 
     return warn(
       'mobile-horizontal-scroll',
-      `${issues.length} element(s) are fixed wider than a phone screen and may scroll the page sideways`,
+      `${counted(issues.length, 'element')} ${agree(issues.length, 'is', 'are')} fixed wider than a phone screen and may scroll the page sideways`,
       {
         issues: issues.slice(0, 10),
         totalIssues: issues.length,

@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
+import { counted } from '../count.js';
 
 interface HeadingSkip {
   /** Previous heading level */
@@ -92,14 +93,14 @@ export const headingOrderRule = defineRule({
     }
 
     if (skips.length > 3) {
-      return fail('a11y-heading-order', `Found ${issues.length} heading hierarchy issue(s)`, {
+      return fail('a11y-heading-order', `Found ${counted(issues.length, 'heading hierarchy issue')}`, {
         issues: issues.slice(0, 10),
         totalHeadings: headings.length,
         skips: skips.slice(0, 5),
       });
     }
 
-    return warn('a11y-heading-order', `Found ${issues.length} heading hierarchy issue(s)`, {
+    return warn('a11y-heading-order', `Found ${counted(issues.length, 'heading hierarchy issue')}`, {
       issues,
       totalHeadings: headings.length,
       skips,

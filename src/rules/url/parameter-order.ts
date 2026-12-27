@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { writtenSiteUrls } from './written-urls.js';
+import { agree, counted } from '../count.js';
 
 /** How many paths to list in details */
 const MAX_LISTED = 10;
@@ -54,7 +55,7 @@ export const parameterOrderRule = defineRule({
 
     return warn(
       'url-parameter-order',
-      `${reordered.length} URL(s) are written with their query parameters in more than one order`,
+      `${counted(reordered.length, 'URL')} ${agree(reordered.length, 'is', 'are')} written with ${agree(reordered.length, 'its', 'their')} query parameters in more than one order`,
       {
         reorderedCount: reordered.length,
         reordered: reordered.slice(0, MAX_LISTED),

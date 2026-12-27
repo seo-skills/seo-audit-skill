@@ -40,7 +40,7 @@ describe('unavailable_after dates', () => {
   it('warns a date within 30 days, from the header', async () => {
     const result = await unavailableAfterRule.run(page('', { 'x-robots-tag': 'unavailable_after: 2026-12-01' }));
     expect(result.status).toBe('warn');
-    expect(result.message).toContain('day(s) away');
+    expect(result.message).toContain(' days away');
   });
 
   it('passes a later date and shows it', async () => {

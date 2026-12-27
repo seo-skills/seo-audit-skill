@@ -6,6 +6,7 @@ import { rethrowIfAborted } from '../../shared/errors.js';
 import { internalLinkTargets } from './link-targets.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { observedRedirectEnd } from '../../site/first-hops.js';
+import { agree, counted } from '../count.js';
 
 const ID = 'links-avoidable-redirect';
 /**
@@ -127,7 +128,7 @@ export const avoidableRedirectRule = defineRule({
     }
 
     if (checked === 0) {
-      return notMeasured(ID, `None of the ${unknown} internal link(s) checked answered`, undefined, 'could-not-verify');
+      return notMeasured(ID, `${counted(unknown, 'internal link')} checked gave no answer`, undefined, 'could-not-verify');
     }
     const details = {
       checked,
@@ -141,7 +142,7 @@ export const avoidableRedirectRule = defineRule({
     const first = flagged[0];
     return warn(
       ID,
-      `${flagged.length} internal link(s) redirect only to change the URL's form; first, ${first.url} goes to ${first.finalUrl} (${first.changes.join(', ')})`,
+      `${counted(flagged.length, 'internal link')} ${agree(flagged.length, 'redirects', 'redirect')} only to change the URL's form; first, ${first.url} goes to ${first.finalUrl} (${first.changes.join(', ')})`,
       {
         ...details,
         flagged: flagged.slice(0, LISTED),

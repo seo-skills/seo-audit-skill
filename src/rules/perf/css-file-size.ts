@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
+import { counted } from '../count.js';
 
 /**
  * External stylesheet count thresholds
@@ -52,7 +53,7 @@ export const cssFileSizeRule = defineRule({
 
     return pass(
       'perf-css-file-size',
-      externalCount === 0 ? 'No external CSS files' : `${externalCount} external CSS file(s)`,
+      externalCount === 0 ? 'No external CSS files' : `${counted(externalCount, 'external CSS file')}`,
       details
     );
   },

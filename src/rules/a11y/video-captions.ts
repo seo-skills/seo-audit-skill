@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
+import { agree, counted } from '../count.js';
 
 interface VideoIssue {
   /** Video identifier */
@@ -134,14 +135,14 @@ export const videoCaptionsRule = defineRule({
     if (totalMedia === 0 && embeds > 0) {
       return notMeasured(
         'a11y-video-captions',
-        `${embeds} embedded player(s): whether the videos have captions is set on the video platform`,
+        `${counted(embeds, 'embedded player')}: whether ${agree(embeds, 'the video has', 'the videos have')} captions is set on the video platform`,
         { embeds, silentVideos },
         'could-not-verify'
       );
     }
 
     if (totalMedia === 0) {
-      return pass('a11y-video-captions', silentVideos > 0 ? `${silentVideos} muted video(s) have no sound to caption` : 'No video or audio elements found on page', {
+      return pass('a11y-video-captions', silentVideos > 0 ? `${counted(silentVideos, 'muted video')} ${agree(silentVideos, 'has', 'have')} no sound to caption` : 'No video or audio elements found on page', {
         silentVideos,
         note: 'If adding video content, include captions or transcripts',
       });
@@ -157,7 +158,7 @@ export const videoCaptionsRule = defineRule({
     if (issues.length > validVideos.length) {
       return fail(
         'a11y-video-captions',
-        `${issues.length} video/audio element(s) missing captions`,
+        `${counted(issues.length, 'video/audio element')} missing captions`,
         {
           issues: issues.slice(0, 10),
           totalMedia,
@@ -168,7 +169,7 @@ export const videoCaptionsRule = defineRule({
 
     return warn(
       'a11y-video-captions',
-      `${issues.length} video/audio element(s) may need captions`,
+      `${counted(issues.length, 'video/audio element')} may need captions`,
       {
         issues,
         totalMedia,

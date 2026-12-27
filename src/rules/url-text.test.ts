@@ -137,7 +137,7 @@ describe('the other rules that read the address', () => {
   it('url-underscores, url-repetitive-path and url-non-ascii quote the address', async () => {
     expect((await judge(underscoresRule, '/%C3%BCr%C3%BCn_ad%C4%B1')).details?.fix).toBe('Replace underscores with hyphens: /ürün-adı');
     expect((await judge(repetitivePathRule, '/Ürün/ürün')).message).toContain('/ürün/ürün/');
-    expect((await judge(nonAsciiRule, '/🍋')).message).toBe('URL path contains 1 non-ASCII character(s): 🍋');
+    expect((await judge(nonAsciiRule, '/🍋')).message).toBe('URL path contains 1 non-ASCII character: 🍋');
   });
 
   it('links-avoidable-redirect knows a redirect that only changes the case of a letter outside ASCII', () => {

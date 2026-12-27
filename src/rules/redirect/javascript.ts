@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { counted } from '../count.js';
 
 /**
  * Patterns that indicate JavaScript-based redirects.
@@ -62,7 +63,7 @@ export const javascriptRedirectRule = defineRule({
 
     return warn(
       'redirect-javascript',
-      `JavaScript redirect detected (${uniquePatterns.length} pattern(s) found); search engines may not follow`,
+      `JavaScript redirect detected (${counted(uniquePatterns.length, 'pattern')} found); search engines may not follow`,
       {
         matchedPatterns: uniquePatterns,
         inlineScriptCount: inlineScripts.length,

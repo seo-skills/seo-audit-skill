@@ -2,6 +2,7 @@ import type { AssetInfo, AuditContext, RuleResult } from '../../types.js';
 import { defineRule, pass, warn, notMeasured, notRecorded } from '../define-rule.js';
 import { assetContentLength, partitionBySizeKnown, unsizedReason } from './asset-size.js';
 import { judgeExternalFromText } from './minify-external.js';
+import { agree, counted } from '../count.js';
 
 const THRESHOLDS = {
   minBytesToCheck: 500,
@@ -77,7 +78,7 @@ function checkInlineJs(context: AuditContext): RuleResult {
       'perf-minify-js',
       scriptTagCount === 0
         ? 'No inline JavaScript found'
-        : `Inline JavaScript is minimal (${totalBytes} bytes across ${scriptTagCount} <script> tag(s))`,
+        : `Inline JavaScript is minimal (${totalBytes} bytes across ${counted(scriptTagCount, '<script> tag')})`,
       details
     );
   }
@@ -184,7 +185,7 @@ export const minifyJsRule = defineRule({
         ? `, and ${suspects.length - EXTERNAL_THRESHOLDS.maxListed} more`
         : '';
     const suspectMessage =
-      `${suspects.length} external script(s) appear unminified ` +
+      `${counted(suspects.length, 'external script')} ${agree(suspects.length, 'appears', 'appear')} unminified ` +
       `(heuristic: >${EXTERNAL_THRESHOLDS.minBytesToCheck} bytes and URL lacks ".min." — asset bodies are not inspected): ` +
       `${listed.join(', ')}${suffix}` +
       (unsized.length > 0 ? `; additionally, ${unsizedReason(unsized.length, 'script')}` : '');

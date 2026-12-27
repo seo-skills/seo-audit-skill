@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { counted } from '../count.js';
 
 /**
  * Maximum number of GIF URLs to include in details
@@ -64,7 +65,7 @@ export const videoForAnimationsRule = defineRule({
         : '';
       return warn(
         'perf-video-for-animations',
-        `Found ${gifCount} GIF image(s)${truncatedNote} — consider using <video> (MP4/WebM) or animated WebP/AVIF for much smaller file sizes`,
+        `Found ${counted(gifCount, 'GIF image')}${truncatedNote} — consider using <video> (MP4/WebM) or animated WebP/AVIF for much smaller file sizes`,
         details
       );
     }

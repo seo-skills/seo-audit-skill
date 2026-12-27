@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
 import { isAbsoluteId, fromSchemaNodes, loadSchemaNodes, NEEDS_ENTITY_CRAWL, NO_SCHEMA_NODES, ownSchemaNodes } from './entity-graph.js';
+import { agree, counted } from '../count.js';
 
 /** What the crawl knows about the page an @id lives on */
 function pageState(context: AuditContext, id: string): 'page' | 'unread' | 'missing' {
@@ -54,7 +55,7 @@ export const entityDanglingRule = defineRule({
     if (missing.size === 0 && unread.size > 0) {
       return notMeasured(
         'schema-entity-dangling',
-        `${unread.size} @id reference(s) belong to pages this crawl did not read: ${[...unread].slice(0, 3).join(', ')}`,
+        `${counted(unread.size, '@id reference')} ${agree(unread.size, 'belongs', 'belong')} to pages this crawl did not read: ${[...unread].slice(0, 3).join(', ')}`,
         { unread: [...unread].slice(0, 10) },
         'could-not-verify'
       );
@@ -69,7 +70,7 @@ export const entityDanglingRule = defineRule({
     const list = [...missing];
     return warn(
       'schema-entity-dangling',
-      `${list.length} schema @id reference(s) are never declared: ${list.slice(0, 3).join(', ')}`,
+      `${counted(list.length, 'schema @id reference')} ${agree(list.length, 'is', 'are')} never declared: ${list.slice(0, 3).join(', ')}`,
       {
         missing: list.slice(0, 10),
         recommendation:

@@ -1,7 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 import { baseUrlOf } from '../../crawler/url-filter.js';
-import { every } from '../count.js';
+import { agree, counted, every } from '../count.js';
 
 const ID = 'links-malformed-href';
 const LISTED = 10;
@@ -90,7 +90,7 @@ export const malformedHrefRule = defineRule({
     }
     const first = malformed[0];
     const where = first.resolvesTo ? ` and leads to ${first.resolvesTo}` : '';
-    return warn(ID, `${malformed.length} link address(es) are mistyped; first, "${first.href}" ${WHAT[first.problem]}${where}`, {
+    return warn(ID, `${counted(malformed.length, 'link address', 'link addresses')} ${agree(malformed.length, 'is', 'are')} mistyped; first, "${first.href}" ${WHAT[first.problem]}${where}`, {
       checked: anchors.length,
       malformedCount: malformed.length,
       malformed: malformed.slice(0, LISTED),

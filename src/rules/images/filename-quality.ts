@@ -3,7 +3,7 @@ import { imageFileName, sourceFile } from '../../crawler/image-proxy.js';
 import { registrableDomain } from '../../crawler/scope.js';
 import { LISTED, listed } from './markup.js';
 import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
-import { every } from '../count.js';
+import { agree, counted, every } from '../count.js';
 
 /**
  * Patterns that indicate poor filename quality
@@ -104,8 +104,8 @@ function hostsOf(files: Iterable<string>): Array<{ host: string; files: number }
 /** What the result says of the files on other domains; curly quotes hold the hosts, so pages with others group as one finding */
 function notJudged(files: ReadonlySet<string>, hosts: ReturnType<typeof hostsOf>): string {
   const named = hosts.slice(0, SHOWN_HOSTS).map(({ host, files: count }) => `${host}: ${count}`).join(', ');
-  const more = hosts.length > SHOWN_HOSTS ? `, and ${hosts.length - SHOWN_HOSTS} more host(s)` : '';
-  return `${files.size} image(s) hosted on another domain were not judged (“${named}${more}”): this audit cannot tell whether the site chose their names`;
+  const more = hosts.length > SHOWN_HOSTS ? `, and ${counted(hosts.length - SHOWN_HOSTS, 'more host')}` : '';
+  return `${counted(files.size, 'image')} hosted on another domain ${agree(files.size, 'was', 'were')} not judged (“${named}${more}”): this audit cannot tell whether the site chose ${agree(files.size, 'its name', 'their names')}`;
 }
 
 const SHOWN_NAME = 80;
@@ -186,7 +186,7 @@ export const filenameQualityRule = defineRule({
       );
       return warn(
         'images-filename-quality',
-        `Found ${poorFiles.size} image file(s) with non-descriptive filenames (${percentage}%)${poorFiles.size === 1 ? `: ${quoted(poorFilenames[0]!.filename)}` : ''}${leftOut}`,
+        `Found ${counted(poorFiles.size, 'image file')} with non-descriptive filenames (${percentage}%)${poorFiles.size === 1 ? `: ${quoted(poorFilenames[0]!.filename)}` : ''}${leftOut}`,
         {
           poorFilenameCount: poorFiles.size,
           totalImages: images.length,

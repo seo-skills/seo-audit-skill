@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { agree, counted } from '../count.js';
 
 const EXPECTED: Record<string, string> = {
   email: 'email',
@@ -39,7 +40,7 @@ export const autocompleteRule = defineRule({
 
     return warn(
       'a11y-autocomplete',
-      `${missing.length} email or telephone input(s) are missing the matching autocomplete token`,
+      `${counted(missing.length, 'email or telephone input')} ${agree(missing.length, 'is', 'are')} missing the matching autocomplete token`,
       {
         missing,
         recommendation: 'Set autocomplete="email" on email fields and autocomplete="tel" on telephone fields.',

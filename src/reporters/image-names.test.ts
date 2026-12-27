@@ -111,7 +111,7 @@ describe('names and advice for an image finding, in every report', () => {
   });
 
   it('groups a finding that names its one file across pages', () => {
-    const found = (name: string) => normalizeMessage(`Found 1 image file(s) with non-descriptive filenames (50.0%): “${name}”`);
+    const found = (name: string) => normalizeMessage(`Found 1 image file with non-descriptive filenames (50.0%): “${name}”`);
     expect(found('2.jpg')).toBe(found('Adsız tasarım (3).png'));
     expect(normalizeMessage('Missing "H1"')).not.toBe(normalizeMessage('Missing "H2"'));
   });

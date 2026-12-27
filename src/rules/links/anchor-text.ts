@@ -4,7 +4,7 @@ import { hasName } from '../a11y/button-name.js';
 import { isGenericAnchorText, isGenericLinkText } from '../generic-link-text.js';
 import { isInvisibleOnly, linkName, visibleText } from '../a11y/visible-text.js';
 import { baseUrlOf } from '../../crawler/url-filter.js';
-import { every } from '../count.js';
+import { counted, every } from '../count.js';
 
 /**
  * The alt text of images inside links that have no text of their own, keyed
@@ -113,7 +113,7 @@ export const anchorTextRule = defineRule({
       return countedUnder(
         'links-anchor-text',
         [...others].join(' and '),
-        `Found ${issues.length} link(s) with non-descriptive anchor text`,
+        `Found ${counted(issues.length, 'link')} with non-descriptive anchor text`,
         { issueCount: issues.length, totalLinks: links.length, issues: issues.slice(0, 10) }
       );
     }
@@ -123,7 +123,7 @@ export const anchorTextRule = defineRule({
 
       return warn(
         'links-anchor-text',
-        `Found ${issues.length} link(s) with non-descriptive anchor text (${percentage}% of all links)`,
+        `Found ${counted(issues.length, 'link')} with non-descriptive anchor text (${percentage}% of all links)`,
         {
           issueCount: issues.length,
           totalLinks: links.length,

@@ -126,8 +126,14 @@ A gate, a `rule_options` entry or a `disable` on a rule below needs a look. The
 | `htmlval-missing-charset` | Failed a page whose only sign of its encoding is a byte order mark | Warns | Stops failing there |
 | `links-onclick` | Failed an `<a>` whose onclick navigates, whatever its href | An `<a>` with an href a crawler can follow passes | Trips on fewer pages |
 | `links-local-file` | Failed any `href` or `src` starting with `/home/` or `/Users/` | Fails `file:` URLs, Windows drive paths and Windows network paths only | Stops failing sites with such routes |
-| `links-localhost` | Failed "localhost" or "127.0.0.1" anywhere in a URL | Matches the host and port only | Stops failing on words in a path |
+| `links-localhost` | Failed "localhost" or "127.0.0.1" anywhere in a URL | Matches the host, and a development port only on a private host or the site's own domain | Stops failing on words in a path, and on another company's port 8080 |
 | `security-https`, `security-https-redirect`, `links-localhost`, `security-password-http`, `core-canonical-http-mismatch`, `crawl-sitemap-domain` in an audit of `localhost` or 127.x | Judged the development server as the live site | Not measured, reason `not-applicable`; a link to another port of this computer still fails | Stops failing; audit the live or staging address to gate on them |
+| `links-external-valid` | Passed when some external links gave no answer or were past the budget | Not measured then, reason `could-not-verify`, unless one is broken, which warns as before | A gate on it **exits 1** on such a page |
+| `perf-source-maps` | Passed without reading the script files | Reads the site's own files with `--render`; without it, not measured, reason `needs-render`, on a page that has any | A gate on it **exits 1** without `--render` on most pages |
+| `technical-url-structure` | Failed a path with an uppercase letter | Leaves it to `url-uppercase`, which warns | Stops failing on uppercase paths |
+| `security-csp-xss` | Failed `https:` or a wildcard beside `'strict-dynamic'`; ignored a list of hosts | Passes the first, which browsers ignore; warns on a list of hosts without `'strict-dynamic'` | Stops failing strict policies |
+| `schema-article`, `schema-faq`, `schema-local-business`, `schema-organization`, `schema-product`, `schema-review`, `schema-video`, `schema-website-search`, `schema-rating-scope`, `eeat-geo-meta` | Read JSON-LD only | Read microdata and RDFa too, when the JSON-LD has none of the type | **Can start failing** on incomplete microdata or RDFa; `schema-website-search` stops warning on a homepage marked up in either |
+| `a11y-table-headers` | Warned on every table with merged cells and no `headers` | Accepts one whose headers all have a `scope`, unless column headers start again below the data | None: that case warns |
 | `links-excessive` | Warned above 100 links, failed above 300 | Warns above 1,000, fails above 3,000 | Trips on fewer pages |
 | `a11y-aria-valid` | Failed every `doc-*` and `graphics-*` role | Accepts the DPUB-ARIA and Graphics ARIA roles; `doc-biblioentry` and `doc-endnote` still fail as deprecated | Stops failing publishing markup and SVG icons |
 | `schema-required-fields` | Top-level and `@graph` nodes | Also a top-level array, and nested nodes that describe their thing | **Can start failing** on a nested node without its required fields |
@@ -177,7 +183,12 @@ median is lower, and passes index, contact, demo, sign-in and legal pages;
 give fewer false alarms; `links-inbound-anchor-text` reads a linked image's `alt`
 as its anchor and calls an anchor one page gives to three or more addresses
 generic; `a11y-aria-labels` warns on a link holding only an invisible character;
-`url-tracking-params` and `url-parameters` also read the page's links as written.
+`url-tracking-params` and `url-parameters` also read the page's links as written;
+`perf-font-loading` leaves out `preconnect` links; `eeat-privacy-policy` and
+`eeat-terms-of-service` no longer take an article about privacy or terms for the
+policy; `eeat-author-byline` and `eeat-editorial-policy` know more ways to write
+one; `a11y-skip-link` knows a full address, and `a11y-identical-links-purpose` keeps
+`<title>` apart from "title"; `url-stop-words` reads an acronym as one word.
 
 ### In a crawl
 
@@ -217,6 +228,8 @@ section](#a-crawl-reads-the-sitemap-urls-no-link-led-to) below.
 | `crawl-hreflang-to-noindex`, `crawl-hreflang-reciprocity`, `i18n-hreflang-to-broken`, `i18n-hreflang-to-redirect` | Judged only targets that a link had brought into the crawl | Also judge same-host hreflang targets the crawl now fetches | **Can start failing** on a noindex, missing return tag or broken locale page no anchor links |
 | `crawl-canonical-redirect` | Failed a canonical on a server that refuses HEAD; warned on a page with no canonical | Asks again with GET; a page with no canonical is not measured (`not-applicable`) | Stops failing HEAD-refusing servers |
 | `content-duplicate-description` (its missing-description failure applied to single pages too) | Failed a missing description; also warned on a unique one under 50 characters | Judges uniqueness only; not measured on a page without a description | It warns at most now: gate `core-description-present` for a missing one |
+| `crawl-blocked-images` | Read robots.txt as SEOmator | Reads it as `Googlebot-Image`: its group, else Googlebot's, else `*` | **Can start failing** where only Google's image crawler is kept out; stops failing where only SEOmator is |
+| `crawl-canonical-form-drift` | Compared the trailing slash of all canonicals on the site | Compares it between the two forms of one address; www and scheme as before | None: it warns at most |
 | `crawl-blocked-images`, `crawl-sitemap-disallowed`, when robots.txt answers 404 | Not measured, so a gate exited 1 | Measured: no robots.txt allows everything | Stops tripping on a site without a robots.txt |
 | A linked URL that redirects to another host (the host's `www.` form or bare name is the same site) | Scored as the site's page, with the other site's content | Recorded as a redirect in `coverage.offHost`; not scored, not read for links, and left out of `pages`, `attempted` and `measured`, though it still used one of the crawl's `max_pages` | A rule that failed only on such a page stops tripping. Cross-page rules (duplicates, hreflang and canonical targets) no longer compare that page, and read the URL as the redirect it is |
 | `core-title-unique`, `content-duplicate-exact`, `content-duplicate-near`, `content-duplicate-description`, `content-duplicate-h1`, `social-duplicate-og`, on a URL that only redirects | Compared as a page: it and the page it leads to were reported as duplicates of each other | Not compared, reason `not-compared`; the page it leads to is compared once. Two different pages with the same text are still flagged | The two content checks **stop failing** on redirects; the others warn at most. A page whose canonical names a URL that redirects back to it is compared now, so they **can start failing** on it when another page repeats it |

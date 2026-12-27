@@ -118,30 +118,14 @@ in their text.
   a past `unavailable_after` on the start page should cap the score like
   noindex.
 - **P2: Rules whose data is not collected yet.**
-  - `perf-source-maps` reads inline scripts and the document's headers only, so a
-    page whose external files reference public maps passes.
   - `cwv-cls` is one unthrottled lab sample. A page with a late font swap read 0
     in four of seven runs and 0.159 to 0.194 in the others. Throttle, or take
     several samples.
-  - `security-hsts-directives` (advisory) asks for HSTS preload on a subdomain,
-    which cannot be preloaded. `security-csp-xss` ignores host allowlists without
-    `'strict-dynamic'`.
   - Declarative shadow DOM: names projected through `<slot>` read as empty in
     `a11y-aria-labels`, `a11y-form-labels` and `a11y-link-text`, and Playwright's
     `page.content()` drops shadow roots, so the rendered DOM does not help.
-  - Most schema rules read JSON-LD only, so a microdata or RDFa site is told "No
-    X schema found". `schema-breadcrumb` and `schema-present` read all three.
   - The sitemap loader stops at 50,000 URLs. The report says it was cut, but a
     larger sitemap's other URLs are not read.
-- **P2: Judgment calls.**
-  - `technical-url-structure` fails an uppercase path that `url-uppercase`
-    already warns on. Downgrade, or leave uppercase to one rule.
-  - `crawl-canonical-form-drift` compares the trailing-slash form across
-    unrelated paths. Flag only one path in both forms, or a canonical that
-    differs from the form served.
-  - `eeat-author-byline` misses a visible "by X contributors",
-    `eeat-editorial-policy` misses a "Writing guidelines" link, and
-    `eeat-trust-signals` matches `[class*="member"]` inside "remember".
 - **P2: The core canonical checks pass with nothing to check.** Some rules pass
   when no canonical is declared, and `images` scores 100 on a page with no
   images. The page-level caps hold the overall score of a blank page down (30,
@@ -156,22 +140,6 @@ in their text.
   (`explain`, JSON, the rules doc) would let a reader of a compare tell a verdict
   fix from a change on the site. Decided against for 9.0; the
   [upgrade guide](docs/upgrading-to-9.md) lists the changes instead.
-- **P3: Messages and small verdicts, from checks on real pages.** Recheck each
-  before fixing; some rules have changed since.
-  - `url-stop-words` splits acronyms into letters (`H, T, M, L`).
-  - `perf-font-loading` claims `display=swap` from an empty list.
-  - `security-password-http` and `security-brand-impersonation` describe elements
-    that are absent.
-  - The E-E-A-T privacy and terms counts include documentation pages
-    (`/Web/Privacy`, `Define_terms_with_HTML`).
-  - `a11y-identical-links-purpose` strips punctuation, so `<title>` and "title"
-    read as one name.
-  - `crawl-sitemap-duplicate-urls` shows the normalized URL, not the one in the
-    file.
-  - `security-csp` says "configured with 1 directives".
-  - `links-localhost` flags development ports on any host.
-  - `crawl-blocked-images` reads SEOmator's own robots.txt group, not
-    Googlebot's.
 - **P3: Root causes of layout shift from a performance trace.** When the rendered
   layout-shift check cannot name the element that moved, read the DevTools
   trace's layout-shift records (sources and their rectangles) instead.

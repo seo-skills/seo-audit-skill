@@ -280,7 +280,7 @@ Core Web Vitals measurements and static performance optimization hints.
 | `perf-video-for-animations` | Video for Animations | 4 | warn | Warns on any GIF image and suggests `<video>`; it cannot tell whether the GIF is animated |
 | `perf-legacy-javascript` | Legacy JavaScript | 5 | warn | Detects polyfills and transpiler runtimes modern browsers do not need |
 | `perf-duplicate-js` | Duplicate JavaScript Libraries | 4 | warn | A known library is not loaded from more than one script URL |
-| `perf-source-maps` | Exposed Source Maps | 2 | warn | No sourceMappingURL comment or SourceMap header |
+| `perf-source-maps` | Exposed Source Maps | 2 | warn | No sourceMappingURL comment in the site's scripts, no SourceMap header; script files are read with `--render` and not measured without it |
 
 #### Core Web Vitals Thresholds
 
@@ -312,6 +312,7 @@ Core Web Vitals measurements and static performance optimization hints.
 - **Fix:** Bundle stylesheets, and move large inline scripts and styles into external files that browsers can cache
 
 #### perf-font-loading
+- **What it checks:** `@font-face` rules without `font-display`, Google Fonts stylesheets without a `display` value, font files with no preload, and more than 6 font files. A `preconnect` to the Google Fonts hosts loads no font and is not judged.
 - **Fix:** Add `font-display: swap`, preload critical fonts, add `&display=swap` to Google Fonts
 
 #### perf-render-blocking
@@ -410,7 +411,7 @@ Analyzes internal and external links, anchor text, broken links, and link qualit
 | `links-redirect-chains` | No Redirect Chains | 1 | warn/fail | Samples up to 20 internal link targets: 1-2 redirect hops warn, 3 or more fail |
 | `links-avoidable-redirect` | Internal Links Redirected for URL Form | 2 (advisory) | warn | Internal links whose redirect only changes a trailing slash, letter case or http to https (in a crawl also the query's parameter order); read from the crawl's own checks, else the 20 links `links-redirect-chains` samples |
 | `links-orphan-pages` | Inbound Internal Links | 6 | fail | No internal page links here (requires --crawl); one linking page passes, judged by `links-weak-inbound`. The pages that fail are those a crawl read from the sitemap; `crawl-sitemap-orphan-urls` lists every unlinked sitemap URL |
-| `links-localhost` | No Localhost Links | 8 | fail | Detects links whose host is localhost, `*.localhost`, 127.0.0.0/8, 0.0.0.0 or ::1, or that use a common dev-server port (:3000, :8080, :5173 and others); the words in a path do not count |
+| `links-localhost` | No Localhost Links | 8 | fail | Detects links whose host is localhost, `*.localhost`, 127.0.0.0/8, 0.0.0.0 or ::1, or that use a common dev-server port (:3000, :8080, :5173 and others) on a private host or the site's own domain; the words in a path do not count |
 | `links-local-file` | No Local File References | 8 | fail | Detects `file:` URLs, Windows drive paths (`C:\`) and Windows network paths (`\\host\share`) in `href` or `src`; site routes such as `/home/` pass |
 | `links-broken-fragment` | No Broken Fragment Links | 6 | warn | Detects #anchor links with no matching ID |
 | `links-excessive` | Reasonable Link Count | 5 | warn/fail | Warns above 1,000 links on the page and fails above 3,000 |
@@ -430,7 +431,7 @@ Analyzes internal and external links, anchor text, broken links, and link qualit
 - **Fix:** Update or remove links returning 404. Point to correct destination URLs.
 
 #### links-external-valid
-- **What it checks:** Every external link on the page. The run checks each target once (HEAD, then GET when HEAD fails) before rules run, so a link on many pages is one request. A target that is gone (404, 410, another 5xx, a domain that does not resolve) warns. A refusal (401, 403, 429, 999) or no answer is listed as could not verify and never changes the status. Settled answers are cached for `[external_links] cache_ttl_days`; `audit --refresh` checks again. Options: `max_urls` (2000) and `max_seconds` (300) bound a crawl's checks; a single page gets 30 seconds.
+- **What it checks:** Every external link on the page. The run checks each target once (HEAD, then GET when HEAD fails) before rules run, so a link on many pages is one request. A target that is gone (404, 410, another 5xx, a domain that does not resolve) warns. A refusal (401, 403, 429, 999) or no answer is listed as could not verify, never as broken. When no link is broken, a page passes only if every external link on it was answered; otherwise it is not measured (`could-not-verify`). Settled answers are cached for `[external_links] cache_ttl_days`; `audit --refresh` checks again. Options: `max_urls` (2000) and `max_seconds` (300) bound a crawl's checks; a single page gets 30 seconds.
 - **Fix:** Fix or remove dead external links.
 
 #### links-external-redirect
@@ -455,7 +456,7 @@ Analyzes internal and external links, anchor text, broken links, and link qualit
 
 #### links-localhost / links-local-file
 - **On a development server:** a page audited at a loopback address (`localhost`, `*.localhost`, 127.0.0.0/8, 0.0.0.0, ::1) links to itself with every link, so `links-localhost` is not measured there. The names of this computer count as one host. A link from it to another port of this computer (`http://localhost:5173/app.js` on a page at port 3000) still fails.
-- **What they check:** `links-localhost` parses each link and matches its host (localhost, `*.localhost`, 127.0.0.0/8, 0.0.0.0, ::1) and the common development ports; relative links stay on the page's own host and are skipped, and a word such as "localhost" in a path does not count. `links-local-file` flags only references that name a file on someone's own machine or network: `file:` URLs in any case, Windows drive paths (`C:\`, `D:/`) and Windows network paths (`\\host\share`, read from the raw attribute). Site routes such as `/home/` or `/Users/` pass.
+- **What they check:** `links-localhost` parses each link and matches its host (localhost, `*.localhost`, 127.0.0.0/8, 0.0.0.0, ::1) and the common development ports; a port counts on a private address, a name no public DNS answers for (`web`, `nas.local`) or the page's own domain at a port the page is not on, since another public host may serve anything on 8080. Relative links stay on the page's own host and are skipped, and a word such as "localhost" in a path does not count. `links-local-file` flags only references that name a file on someone's own machine or network: `file:` URLs in any case, Windows drive paths (`C:\`, `D:/`) and Windows network paths (`\\host\share`, read from the raw attribute). Site routes such as `/home/` or `/Users/` pass.
 - **Fix:** Remove development links (localhost, 127.0.0.1, file://) before deploying to production.
 
 #### links-broken-fragment
@@ -662,7 +663,7 @@ Validates HTTPS, security headers, mixed content, SSL, and leaked secrets.
 - **Fix:** Send `Cross-Origin-Opener-Policy: same-origin`.
 
 #### security-csp-xss
-- **Note:** Not measured when the response has no Content-Security-Policy; `security-csp` reports the missing policy. A policy with neither `script-src` nor `default-src` fails: it lets any script run.
+- **Note:** Not measured when the response has no Content-Security-Policy; `security-csp` reports the missing policy. A policy with neither `script-src` nor `default-src` fails: it lets any script run. A list of hosts in `script-src` warns, with or without a nonce: most such lists can be bypassed (Lighthouse). Beside `'strict-dynamic'` hosts and `https:` are fallbacks that current browsers ignore, and are not judged.
 - **Fix:** Drop `'unsafe-inline'`/`'unsafe-eval'` or pair them with a nonce or hash; set `object-src 'none'` and `base-uri 'none'`.
 
 #### security-info-disclosure
@@ -715,7 +716,7 @@ Validates HTTPS, security headers, mixed content, SSL, and leaked secrets.
 - **Fix:** Turn on TLS 1.2 and 1.3 on the server or CDN, and turn off 1.0 and 1.1.
 
 #### security-hsts-directives
-- **What it checks:** Whether the `Strict-Transport-Security` header has `includeSubDomains` and `preload`; either one missing warns. Advisory: both are a choice, and `preload` is hard to undo. `security-ssl-protocol` gave this advice up to 8.1. Not measured without the header, which `security-hsts` fails, or on a page served over HTTP, which `security-https` fails.
+- **What it checks:** Whether the `Strict-Transport-Security` header has `includeSubDomains` and `preload`; either one missing warns. `preload` is asked of a registered domain only (`example.com`): the preload list takes no subdomain, `www.` included. Advisory: both are a choice, and `preload` is hard to undo. `security-ssl-protocol` gave this advice up to 8.1. Not measured without the header, which `security-hsts` fails, or on a page served over HTTP, which `security-https` fails.
 - **Fix:** Once every subdomain works over HTTPS, send `Strict-Transport-Security: max-age=31536000; includeSubDomains; preload`.
 
 ---
@@ -732,7 +733,7 @@ Validates robots.txt, sitemap, status codes, URL structure, and analytics tag se
 | `technical-robots-txt-valid` | Robots.txt Valid Syntax | 1 | warn/fail | Validates robots.txt syntax |
 | `technical-sitemap-exists` | Sitemap Exists | 1 | warn/fail | Checks for XML sitemap |
 | `technical-sitemap-valid` | Sitemap Valid Structure | 1 | warn/fail | Validates sitemap format and entries |
-| `technical-url-structure` | URL Structure | 1 | warn/fail | Checks URL format (lowercase, hyphens) |
+| `technical-url-structure` | URL Structure | 1 | warn/fail | Checks URL format (hyphens, length, special characters) |
 | `technical-trailing-slash` | Trailing Slash Consistency | 1 | warn | Warns when one internal path is linked both with and without a trailing slash |
 | `technical-www-redirect` | WWW Redirect | 1 | warn/fail | Validates www/non-www consistency |
 | `technical-404-page` | Custom 404 Page | 1 | warn/fail | Checks for custom 404 page |
@@ -756,8 +757,8 @@ Validates robots.txt, sitemap, status codes, URL structure, and analytics tag se
 - **Fix:** Create sitemap.xml with all canonical URLs. Validate format and lastmod dates.
 
 #### technical-url-structure
-- **What it checks:** The path as it reads, with its letters decoded: `/t%C3%BCrk%C3%A7e` is `/türkçe`, 7 characters, all lowercase, and passes. Underscores or an uppercase letter of any script fail. A path over 100 characters, two hyphens in a row, special characters (a space, `%`, `+`, an encoded slash) and a server-side file extension warn. Characters outside ASCII are reported once, by `url-non-ascii`. The limit of 2,048 characters is for the encoded URL, as it is sent.
-- **Good:** Lowercase, hyphens, descriptive. **Bad:** Uppercase, underscores, special characters.
+- **What it checks:** The path as it reads, with its letters decoded: `/t%C3%BCrk%C3%A7e` is `/türkçe`, 7 characters, and passes. Underscores fail. Uppercase letters are `url-uppercase`'s finding. A path over 100 characters, two hyphens in a row, special characters (a space, `%`, `+`, an encoded slash) and a server-side file extension warn. Characters outside ASCII are reported once, by `url-non-ascii`. The limit of 2,048 characters is for the encoded URL, as it is sent.
+- **Good:** Hyphens, descriptive. **Bad:** Underscores, special characters.
 
 #### technical-trailing-slash
 - **What it checks:** The distinct internal paths the page links to. Warns when the same path is linked both with and without a trailing slash. Different paths in different forms pass. The root path, file paths and links to the page itself are skipped.
@@ -844,7 +845,7 @@ The cross-page rules (`crawl-sitemap-orphan-urls`, `crawl-pagination-isolated`, 
 | `crawl-hreflang-reciprocity` | Hreflang Reciprocity | 6 | warn | Crawled hreflang targets do not annotate this page in return (requires --crawl) |
 | `crawl-hreflang-target-canonicalized` | Hreflang Targets Are Canonical | 5 (advisory) | warn | A crawled hreflang target names a different URL as its canonical (requires --crawl) |
 | `crawl-isolated-url` | Isolated URL | 8 | fail | URL reachable only via canonicals, redirects, hreflang or rel=next/prev annotations, the sitemap, noindex,follow paths, or other isolated URLs (requires --crawl) |
-| `crawl-canonical-form-drift` | Canonical Form Drift | 6 | warn | Canonicals agree on www, scheme, and trailing slash (requires --crawl) |
+| `crawl-canonical-form-drift` | Canonical Form Drift | 6 | warn | Canonicals agree on www and scheme, and on the trailing slash of one address (requires --crawl) |
 | `crawl-sitemap-date-drift` | Sitemap Date Drift | 4 | warn | Sitemap lastmod and schema dateModified fall on the same day, local or UTC |
 | `crawl-pdf-size` | Linked PDF Size | 3 | warn | Linked PDF files are at most 10 MB; a missing Content-Length is skipped |
 
@@ -876,6 +877,7 @@ The cross-page rules (`crawl-sitemap-orphan-urls`, `crawl-pagination-isolated`, 
 - **Fix:** Split large sitemaps into a sitemap index with multiple smaller sitemaps.
 
 #### crawl-sitemap-duplicate-urls
+- **What it checks:** Entries that differ only in a trailing slash or in the case of their escapes (`%c3`, `%C3`) are duplicates too. `duplicates` names them as the file has them, and `otherForms` the earlier spelling.
 - **Fix:** Remove duplicate entries from sitemap. Each URL should appear once.
 
 #### crawl-sitemap-orphan-urls
@@ -886,7 +888,7 @@ The cross-page rules (`crawl-sitemap-orphan-urls`, `crawl-pagination-isolated`, 
 - **Fix:** Unblock CSS and JS in robots.txt so search engines can render pages correctly.
 
 #### crawl-blocked-images
-- **What it checks:** Same-origin image URLs matched against robots.txt with the RFC 9309 matcher; a disallowed image cannot be crawled, so it will not appear in image search. Not measured when robots.txt was not fetched.
+- **What it checks:** Same-origin image URLs matched against robots.txt with the RFC 9309 matcher, as `Googlebot-Image` reads it: its own group, else Googlebot's, else `*`; a disallowed image cannot be crawled, so it will not appear in image search. Not measured when robots.txt was not fetched.
 - **Fix:** Remove the disallow covering the image paths, or move images to an allowed path.
 
 #### crawl-sitemap-in-robotstxt
@@ -992,6 +994,9 @@ Checks for valid JSON-LD, Schema.org markup, and rich snippet eligibility.
 | `schema-entity-dangling` | Dangling Schema References | 6 | warn | Absolute @id references (publisher, author, isPartOf, about, brand, and others) are declared somewhere in the crawl (requires --crawl) |
 | `schema-entity-type-drift` | Schema Type Drift | 5 | warn | One absolute @id keeps the same @type across the crawl (requires --crawl) |
 | `schema-entity-split` | Split Schema Identity | 6 | warn | One organization or person name is not published under two absolute @ids (requires --crawl) |
+
+#### Which markup these rules read
+- `schema-article`, `schema-faq`, `schema-local-business`, `schema-organization`, `schema-product`, `schema-review`, `schema-video`, `schema-website-search` and `schema-rating-scope` read a type from JSON-LD, or, when the page's JSON-LD has none of it, from its microdata and RDFa. `schema-breadcrumb` and `schema-present` read all three. `schema-valid`, `schema-type`, `schema-required-fields` and the `schema-entity-*` rules read JSON-LD only.
 
 #### schema-present
 - **Fix:** Add `<script type="application/ld+json">` with appropriate schema for the page type.
@@ -1308,11 +1313,11 @@ Checks for WCAG compliance, screen reader support, and keyboard navigation.
 - **Bad:** "click here", "Buraya tıklayın", "read more", a URL, or only a zero-width space. **Fix:** Use descriptive text that makes sense out of context.
 
 #### a11y-skip-link
-- **What it checks:** That one of the first 5 focusable elements is a link to an `#id` on the page whose element is the main content, holds it, or lies at its start: `<main>`, `role="main"`, or without one the element with most of the page's text. The words are not needed, so it reads any language. A link that says it skips ("Skip to content", "İçeriğe geç", "Zum Inhalt springen"), or leads to an id such as `content`, may come within the first 10, after a cookie notice. `#`, a missing id, the footer, a wrapper that starts with the navigation and a menu entry for a section do not count. A page without navigation needs none.
+- **What it checks:** That one of the first 5 focusable elements is a link to an `#id` on the page (written `#id`, or with the page's address before it) whose element is the main content, holds it, or lies at its start: `<main>`, `role="main"`, or without one the element with most of the page's text. The words are not needed, so it reads any language. A link that says it skips ("Skip to content", "İçeriğe geç", "Zum Inhalt springen"), or leads to an id such as `content`, may come within the first 10, after a cookie notice. `#`, a missing id, the footer, a wrapper that starts with the navigation and a menu entry for a section do not count. A page without navigation needs none.
 - **Fix:** Add `<a href="#main" class="skip-link">Skip to content</a>` before navigation.
 
 #### a11y-table-headers
-- **What it checks:** Tables of two or more rows and columns. No `<th>` at all fails. Headers without `scope` warn only when both the first row and later rows have them (W3C H63: a table with headers in one place needs none), and merged cells without `headers` attributes warn.
+- **What it checks:** Tables of two or more rows and columns. No `<th>` at all fails. Headers without `scope` warn only when both the first row and later rows have them (W3C H63: a table with headers in one place needs none), and merged cells warn unless every header has a `scope` and no column header comes again below the data, or cells name their headers with `headers` (WAI table tutorials).
 - **Fix:** Use `<th scope="col">` for column headers, `<th scope="row">` for row headers.
 
 #### a11y-touch-targets
@@ -1346,7 +1351,7 @@ Checks for WCAG compliance, screen reader support, and keyboard navigation.
 - **Fix:** Keep one `<label for>` per control; move supplementary text to `aria-describedby`.
 
 #### a11y-identical-links-purpose
-- **What it checks:** Links with one name and different destinations. The name is the `aria-label`, the text, or the alt of the image inside, in any script.
+- **What it checks:** Links with one name and different destinations. Letter case and punctuation do not make another name, the signs of a name of code do: `<title>` is not "title", and C++ is not C. The name is the `aria-label`, the text, or the alt of the image inside, in any script.
 - **Fix:** Make the link text or `aria-label` unique per destination.
 
 #### a11y-iframe-title
@@ -1482,6 +1487,7 @@ Experience, Expertise, Authority, and Trust signals for content quality.
 
 #### eeat-author-byline / eeat-author-expertise
 - **What counts as an article:** Article markup, an entry of a blog or news section, an entry of a guides, learn, resources or insights section, or a page with one H1, three or more H2s and 700 words or more in paragraphs of running text. Legal texts, price lists, tools and homepages do not count. `eeat-content-dates` uses the same test; other pages are not measured.
+- **What counts as a byline:** Article markup's author, `rel="author"`, a meta author tag, an element named byline or author, and a credit to a group in the text ("by MDN contributors").
 - **Fix:** Add visible author name with link to bio page. Include credentials, professional background, and social links.
 
 #### eeat-citations
@@ -1498,6 +1504,7 @@ Experience, Expertise, Authority, and Trust signals for content quality.
 - **Fix:** Add appropriate disclaimers for medical, financial, or legal content (YMYL topics).
 
 #### eeat-editorial-policy
+- **What it checks:** A link to an editorial or content policy, writing guidelines, a fact-checking, review, ethics or corrections page, or signs of them in the text.
 - **Fix:** Add an editorial policy page documenting content standards, fact-checking process.
 - **Asked of:** Articles. Pages under integration, help, support, documentation, feature, product and solution folders are not asked, even with Article markup.
 
@@ -1505,6 +1512,7 @@ Experience, Expertise, Authority, and Trust signals for content quality.
 - **Fix:** Add business address using Schema.org PostalAddress in Organization or LocalBusiness schema.
 
 #### eeat-privacy-policy / eeat-terms-of-service
+- **What counts:** The link's words, or an address that names the page. A bare "privacy" or "terms" counts at the start or end of a part of the address, and not in a section of articles (`/docs/Web/Privacy`) unless the footer links it.
 - **Fix:** Add privacy policy and terms of service links in the footer of every page.
 
 #### eeat-trust-signals

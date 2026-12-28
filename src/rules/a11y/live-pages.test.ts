@@ -11,11 +11,14 @@ import { buttonNameRule } from './button-name.js';
 import { colorContrastRule } from './color-contrast.js';
 import { emptyHeadingRule } from './empty-heading.js';
 import { focusVisibleRule } from './focus-visible.js';
+import { headingOrderRule } from './heading-order.js';
 import { identicalLinksPurposeRule } from './identical-links-purpose.js';
 import { labelNameMismatchRule } from './label-name-mismatch.js';
 import { landmarkRegionsRule } from './landmark-regions.js';
 import { linkTextRule } from './link-text.js';
+import { redundantAltRule } from './redundant-alt.js';
 import { skipLinkRule } from './skip-link.js';
+import { svgImgAltRule } from './svg-img-alt.js';
 import { tableCaptionRule } from './table-caption.js';
 import { videoCaptionsRule } from './video-captions.js';
 import { anchorTextRule } from '../links/anchor-text.js';
@@ -206,5 +209,15 @@ describe('tables with a name', () => {
     ['aria-labelledby', tableCaptionRule, table('aria-labelledby="t"'), 'pass'],
     ['aria-labelledby to nothing', tableCaptionRule, table('aria-labelledby="gone"'), 'warn'],
     ['an empty aria-label', tableCaptionRule, table('aria-label=" "'), 'warn'],
+  ]);
+});
+
+describe('parts a screen reader does not meet', () => {
+  check([
+    ['a drawing that is not shown', svgImgAltRule, '<svg role="img" style="display:none;width:130px"><path d="M0 0"/></svg>', 'pass'],
+    ['a label read once', redundantAltRule, '<a href="/t"><img src="/t.webp" alt="Mono"><span aria-hidden="true">Mono</span></a>', 'pass'],
+    ['a label read twice', redundantAltRule, '<a href="/t"><img src="/t.webp" alt="Mono"><span>Mono</span></a>', 'warn'],
+    ['a heading in a closed dialog', headingOrderRule, '<h1>Jobs</h1><h2>Open roles</h2><div class="modal hidden" role="dialog"><h4>Engineer</h4></div>', 'pass'],
+    ['a heading some screens show', headingOrderRule, '<h1>Jobs</h1><div class="hidden md:block"><h4>Engineer</h4></div>', 'warn'],
   ]);
 });

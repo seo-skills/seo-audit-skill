@@ -1,6 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
-import { headingLevel } from './visible-text.js';
+import { headingLevel, hiddenByClass } from './visible-text.js';
 import { counted } from '../count.js';
 
 interface HeadingSkip {
@@ -45,7 +45,8 @@ export const headingOrderRule = defineRule({
     // Collect all headings in document order
     $('h1, h2, h3, h4, h5, h6, [role="heading"]').each((_, el) => {
       const level = headingLevel($, el);
-      if (level === null) return;
+      // Nor does a reader meet the heading of a closed dialog: `<div class="modal hidden">`
+      if (level === null || hiddenByClass($, el)) return;
       const text = $(el).text().trim().slice(0, 50);
 
       headings.push({ level, text });

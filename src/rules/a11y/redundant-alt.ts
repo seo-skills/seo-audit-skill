@@ -1,6 +1,8 @@
+import type { Element } from 'domhandler';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { agree, counted } from '../count.js';
+import { readText } from './visible-text.js';
 
 /** Normalise for comparison: case, punctuation and whitespace are not meaningful here; letters of every script are */
 function normalise(text: string): string {
@@ -31,10 +33,11 @@ export const redundantAltRule = defineRule({
       if (!alt) return;
 
       // The text of the nearest link or figure, excluding this image's own alt.
-      const $container = $el.closest('a, figure');
-      if ($container.length === 0) return;
+      const container = $el.closest('a, figure').get(0) as Element | undefined;
+      if (!container) return;
 
-      const surrounding = $container.text().trim();
+      // A label a screen reader does not read is not read twice
+      const surrounding = readText($, container);
       if (!surrounding) return;
 
       const words = normalise(alt);

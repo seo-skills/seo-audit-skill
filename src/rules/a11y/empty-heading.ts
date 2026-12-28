@@ -1,6 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { countedUnder, defineRule, pass, fail } from '../define-rule.js';
-import { headingLevel, visibleText } from './visible-text.js';
+import { headingLevel, readText, visibleText } from './visible-text.js';
 import { counted, every } from '../count.js';
 
 /**
@@ -29,7 +29,8 @@ export const emptyHeadingRule = defineRule({
       total++;
 
       const tag = (el as { tagName?: string }).tagName ?? 'h?';
-      const text = visibleText($el.text());
+      // What aria-hidden takes out, and characters that draw nothing, are not read
+      const text = readText($, el);
       // An image with alt text inside a heading names it perfectly well.
       const imgAlt = $el.find('img[alt]').toArray().some((img) => visibleText($(img).attr('alt')));
 
@@ -42,7 +43,7 @@ export const emptyHeadingRule = defineRule({
       if (labelled) return;
       if (visibleText($el.attr('aria-label')) || $el.attr('aria-labelledby')?.trim()) return;
       // The page's first H1 being empty is core-h1-present's finding
-      if (el === $('h1').get(0)) {
+      if (el === $('h1').get(0) && !visibleText($el.text())) {
         firstH1Empty = true;
         return;
       }

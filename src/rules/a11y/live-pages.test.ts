@@ -8,6 +8,7 @@ import type { AuditRule } from '../../types.js';
 import { ariaLabelsRule } from './aria-labels.js';
 import { autocompleteRule } from './autocomplete.js';
 import { buttonNameRule } from './button-name.js';
+import { emptyHeadingRule } from './empty-heading.js';
 import { focusVisibleRule } from './focus-visible.js';
 import { identicalLinksPurposeRule } from './identical-links-purpose.js';
 import { labelNameMismatchRule } from './label-name-mismatch.js';
@@ -168,4 +169,15 @@ describe('one field whose outline two rules remove', () => {
     const { issues } = await detailsOf(focusVisibleRule, `${css}<style>.btn{outline:0}</style><input class="field"><button class="btn">Go</button>`);
     expect((issues as string[])[1]).toMatch(/^\.btn takes the focus outline from 1 control,/);
   });
+});
+
+describe('headings nothing reads out', () => {
+  check([
+    ['text for the eye alone', emptyHeadingRule, '<h1>Help</h1><h2><span aria-hidden="true">Welcome</span></h2>', 'fail'],
+    ['a joiner and nothing else', emptyHeadingRule, '<h1>Help</h1><h2>\u200d</h2>', 'fail'],
+    ['that text beside a labelled image', emptyHeadingRule, '<h1>Help</h1><h2><span aria-hidden="true">W</span><img src="/w.png" alt="Welcome"></h2>', 'pass'],
+    ['that text under a label', emptyHeadingRule, '<h1>Help</h1><h2 aria-label="Welcome"><span aria-hidden="true">W</span></h2>', 'pass'],
+    ['an H1 without a word, which core-h1-present judges', emptyHeadingRule, '<h1></h1>', 'not-measured'],
+    ['an H1 whose words core-h1-present does count', emptyHeadingRule, '<h1><span aria-hidden="true">Welcome</span></h1>', 'fail'],
+  ]);
 });

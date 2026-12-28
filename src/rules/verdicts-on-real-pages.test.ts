@@ -38,7 +38,7 @@ const MARKUP: Case[] = [
   ['a11y-focus-visible', 'a class that ends in a tag name', doc('<a href="/">Home</a>', '<style>.data{outline:none}</style>'), 'pass'],
   ['a11y-focus-visible', 'an outline removed on focus with nothing drawn', doc('<a href="/">Home</a>', '<style>.link:focus{outline:none;color:#000}</style>'), 'warn'],
   ['a11y-focus-visible', 'buttons without an outline or a focus style', doc('<button>Go</button>', '<style>@media screen{button{outline:0}}</style>'), 'warn'],
-  ['a11y-color-contrast', 'white text, which sits on a dark block', doc('<div class="cta"><p style="color:#fff">Open article</p></div>'), 'pass'],
+  ['a11y-color-contrast', 'white text, which sits on a dark block', doc('<div class="cta"><p style="color:#fff">Open article</p></div>'), 'not-measured'],
   ['a11y-color-contrast', 'light grey text', doc('<p style="color:#bbbbbb">Fine print</p>'), 'warn'],
   ['a11y-color-contrast', 'two close colours in one style', doc('<p style="color:#777777;background-color:#888888">Low</p>'), 'warn'],
   ['content-hidden-text', 'the panel of a tab that is not selected', doc(`<div class="w-tab-pane" style="display:none">${'Useful words here. '.repeat(10)}</div>`), 'pass'],
@@ -79,7 +79,8 @@ const MARKUP: Case[] = [
   ['a11y-video-captions', 'a video with sound and no captions', doc('<video src="/a.mp4" controls></video>'), 'fail'],
   ['a11y-link-text', 'a page number and one text for two pages', doc('<a href="/a?p=2">2</a><a href="/a">Read the story</a><a href="/b">Read the story</a>'), 'pass'],
   ['a11y-heading-order', 'a menu heading before the H1', doc('<nav><h2>Menu</h2></nav><h1>Page</h1><h2>Part</h2>'), 'pass'],
-  ['a11y-empty-heading', 'an empty H1, which core-h1-present scores', doc('<h1></h1><h2>Part</h2>'), 'pass'],
+  ['a11y-empty-heading', 'an empty H1, which core-h1-present scores', doc('<h1></h1><h2>Part</h2>'), 'not-measured'],
+  ['a11y-empty-heading', 'an empty H2 beside an empty H1', doc('<h1></h1><h2></h2>'), 'fail'],
   ['a11y-table-headers', 'a table with headers in the first row only', doc('<table><tr><th>A</th><th>B</th></tr><tr><td>1</td><td>2</td></tr><tr><td>3</td><td>4</td></tr></table>'), 'pass'],
   ['a11y-table-headers', 'row and column headers with no scope', doc('<table><tr><th>A</th><th>B</th></tr><tr><th>1</th><td>2</td></tr><tr><th>3</th><td>4</td></tr></table>'), 'warn'],
   // About, contact, affiliate

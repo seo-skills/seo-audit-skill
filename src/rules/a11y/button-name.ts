@@ -2,7 +2,7 @@ import type { CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
-import { visibleText } from './visible-text.js';
+import { readText, visibleText } from './visible-text.js';
 import { agree, counted } from '../count.js';
 
 /** Input types whose `value` is the text drawn on the button, and so its name */
@@ -36,7 +36,7 @@ export function hasName($: CheerioAPI, el: Element): boolean {
   }
   if (node.attr('aria-labelledby')?.trim()) return true;
   if (node.attr('title')?.trim()) return true;
-  if (visibleText(node.text())) return true;
+  if (readText($, el)) return true;
   return namedByChild($, el);
 }
 
@@ -47,6 +47,9 @@ export function namedByChild($: CheerioAPI, el: Element): boolean {
     .toArray()
     .some((child) => $(child).closest('[aria-hidden="true"]').length === 0 && visibleText($(child).attr('aria-label') || $(child).attr('alt')) !== '');
 }
+
+/** Buttons a result names; the count is of all of them */
+const LISTED = 8;
 
 /**
  * Rule: Button accessible name
@@ -63,24 +66,27 @@ export const buttonNameRule = defineRule({
   run: (context: AuditContext) => {
     const { $ } = context;
     const unnamed: string[] = [];
+    let total = 0;
 
     $('button, [role="button"], input[type="button"], input[type="submit"], input[type="reset"]').each(
       (_, el) => {
         if (hasName($, el) || $(el).closest('[aria-hidden="true"], [hidden]').length > 0) return;
-        if (unnamed.length >= 8) return;
+        total++;
+        if (unnamed.length >= LISTED) return;
         const node = $(el);
         unnamed.push(node.attr('id') || node.attr('class') || node.prop('tagName')?.toString() || 'button');
       }
     );
 
-    if (unnamed.length === 0) {
+    if (total === 0) {
       return pass('a11y-button-name', 'Buttons have accessible names, or the page has none', {
         unnamed: [],
       });
     }
 
-    return warn('a11y-button-name', `${counted(unnamed.length, 'button')} ${agree(unnamed.length, 'has', 'have')} no accessible name`, {
+    return warn('a11y-button-name', `${counted(total, 'button')} ${agree(total, 'has', 'have')} no accessible name`, {
       unnamed,
+      totalUnnamed: total,
       recommendation:
         'Give the button text, an aria-label, or an img alt (a value on an input button). An icon alone is not a name.',
     });

@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
+import { headingLevel } from './visible-text.js';
 import { counted } from '../count.js';
 
 interface HeadingSkip {
@@ -26,7 +27,8 @@ interface HeadingSkip {
  * Invalid: H1 → H3 (skipped H2)
  *
  * The first heading may be any level: a menu or a banner often comes before
- * the H1, and a missing H1 is core-h1-present's finding.
+ * the H1, and a missing H1 is core-h1-present's finding. Headings a screen
+ * reader does not meet (`headingLevel`) take no place in the order.
  */
 export const headingOrderRule = defineRule({
   id: 'a11y-heading-order',
@@ -41,9 +43,9 @@ export const headingOrderRule = defineRule({
     const skips: HeadingSkip[] = [];
 
     // Collect all headings in document order
-    $('h1, h2, h3, h4, h5, h6').each((_, el) => {
-      const tag = el.tagName?.toLowerCase() || 'h1';
-      const level = parseInt(tag.charAt(1), 10);
+    $('h1, h2, h3, h4, h5, h6, [role="heading"]').each((_, el) => {
+      const level = headingLevel($, el);
+      if (level === null) return;
       const text = $(el).text().trim().slice(0, 50);
 
       headings.push({ level, text });

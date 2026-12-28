@@ -1,5 +1,5 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
+import { defineRule, warn, notMeasured } from '../define-rule.js';
 import { axeVerdict } from './axe-rules.js';
 import { counted } from '../count.js';
 
@@ -113,9 +113,13 @@ export const colorContrastRule = defineRule({
     });
 
     if (issues.length === 0) {
-      return pass('a11y-color-contrast', 'No obvious color contrast issues detected', {
-        note: 'Full WCAG contrast checking requires visual rendering',
-      });
+      // Most text takes its colours from stylesheets: a pass would vouch for them
+      return notMeasured(
+        'a11y-color-contrast',
+        'The inline colours show no problem; contrast set in stylesheets needs a rendered check',
+        { inlineStylesRead: examined, note: 'Full WCAG contrast checking requires visual rendering' },
+        'needs-render'
+      );
     }
 
     return warn('a11y-color-contrast', `Found ${counted(issues.length, 'potential contrast issue')}`, {

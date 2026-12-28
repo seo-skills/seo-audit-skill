@@ -173,7 +173,11 @@ export const skipLinkRule = defineRule({
       const href = $el.attr('href')?.trim() ?? '';
       if (el.name !== 'a') continue;
       const fragment = fragmentHere(href, context);
-      if (!fragment) continue;
+      if (!fragment) {
+        // Copied with another page's address before the `#`, it leaves this page
+        if (href.includes('#') && saysSkip(el)) missesContent ??= { text: nameOf(el), href };
+        continue;
+      }
       const target = targetOf($, fragment);
       if (!target) {
         if (saysSkip(el)) missesContent ??= { text: nameOf(el), href };

@@ -78,7 +78,7 @@ export const focusVisibleRule = defineRule({
       if (!OUTLINE_REMOVED.test(body)) continue;
       for (const selector of selectors) {
         const focus = selector.match(/^(.*):focus$/);
-        if (focus && !styled(focus[1])) {
+        if (focus && !styled(focus[1]) && !reachesNoControl($, focus[1])) {
           issues.push(`${selector} removes the focus outline and draws nothing in its place`);
         } else if (selector === '*' && !styled('*')) {
           issues.push('Global selector removes all outlines');
@@ -127,6 +127,25 @@ export const focusVisibleRule = defineRule({
     );
   },
 });
+
+/** What Tab stops at; `tabindex="-1"` takes the focus from a script only, as the target of a skip link does */
+const TAB_STOPS = 'a[href], area[href], button, input:not([type="hidden"]), select, textarea, summary, iframe, audio[controls], video[controls], [contenteditable]:not([contenteditable="false"]), [tabindex]';
+
+/**
+ * Whether the page has elements a `:focus` rule names and none of them takes
+ * the focus: a card's `<header>` in a shared stylesheet. A selector that
+ * matches nothing here stays in doubt, for a script may add what it styles.
+ */
+function reachesNoControl($: CheerioAPI, selector: string): boolean {
+  if (selector === '') return false;
+  try {
+    const found = $(selector);
+    return found.length > 0 && found.filter(TAB_STOPS).filter((_, el) => !(Number($(el).attr('tabindex')) < 0)).length === 0;
+  } catch {
+    // A selector the parser does not know: nothing to say about it
+    return false;
+  }
+}
 
 /** A selector that ends in a plain class: `.btn`, `a.btn`, `.card .btn` */
 const CLASS_SELECTOR = /^[^:[\]]*\.[\w-]+$/;

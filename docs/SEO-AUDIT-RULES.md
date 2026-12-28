@@ -1464,6 +1464,7 @@ Validates Open Graph, Twitter Cards, and social sharing metadata.
 - **Fix:** Move the `og:*` and `twitter:*` tags from `<body>` into `<head>`.
 
 #### social-share-buttons
+- **What it checks:** Links to share a page and share widgets. A page without any warns when it is an article; a homepage is not one, whatever its JSON-LD says.
 - **Fix:** Add share buttons for Facebook, Twitter/X, LinkedIn. 2+ platforms recommended.
 
 #### social-profiles

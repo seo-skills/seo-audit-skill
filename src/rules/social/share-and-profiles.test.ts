@@ -5,8 +5,8 @@ import { socialProfilesRule } from './social-profiles.js';
 import { twitterCardRule } from './twitter-card.js';
 
 const ARTICLE = '<script type="application/ld+json">{"@type":"BlogPosting","headline":"A"}</script>';
-const share = (body: string, { head = ARTICLE, attrs = '' } = {}) =>
-  shareButtonsRule.run(createTestContext(`<html><head>${head}</head><body ${attrs}>${body}</body></html>`, { url: 'https://example.com/post' }));
+const share = (body: string, { head = ARTICLE, attrs = '', url = 'https://example.com/post' } = {}) =>
+  shareButtonsRule.run(createTestContext(`<html><head>${head}</head><body ${attrs}>${body}</body></html>`, { url }));
 const profiles = (html: string) => socialProfilesRule.run(createTestContext(html));
 const footer = (...links: string[]) => `<html><body><footer>${links.map((href) => `<a href="${href}">x</a>`).join('')}</footer></body></html>`;
 
@@ -64,6 +64,17 @@ describe('social-share-buttons finds buttons, not the word "share"', () => {
     expect((await share('<a href="https://wa.me/905551112233?text=Merhaba">WhatsApp</a>')).message).toContain('No social sharing buttons');
     expect((await share('<a href="https://api.whatsapp.com/send?phone=905551112233&text=Merhaba">WhatsApp</a>')).message).toContain('No social sharing buttons');
     expect((await share('<a href="https://web.whatsapp.com/send?text=https%3A%2F%2Fexample.com">WhatsApp</a>')).details?.platforms).toEqual(['WhatsApp']);
+  });
+
+  it('asks none of a homepage, though a template marks it up as an article', async () => {
+    expect(await share('<h1>Help center</h1>', { url: 'https://help.example.com/' })).toMatchObject({ status: 'not-measured', reason: 'not-applicable' });
+    expect((await share('<h1>Set up</h1>', { url: 'https://help.example.com/set-up' })).status).toBe('warn');
+  });
+
+  it('does not take the field of an API reference for a widget', async () => {
+    const field = (id: string) => `<div id="${id}"><button>Copy link</button></div>`;
+    for (const id of ['body-is-image-sharing-enabled', 'isSharingEnabled', 'allow_share']) expect((await share(field(id))).status, id).toBe('warn');
+    for (const id of ['social-share-buttons', 'post-sharing', 'shareBar']) expect((await share(field(id))).status, id).toBe('pass');
   });
 
   it('asks none of a WordPress landing page an SEO plugin marks up as an article, but asks a post', async () => {

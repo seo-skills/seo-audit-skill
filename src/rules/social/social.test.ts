@@ -191,7 +191,7 @@ describe('Social Rules', () => {
 
     it('should warn when no share buttons found', async () => {
       const article = '<script type="application/ld+json">{"@type":"Article","headline":"A"}</script>';
-      const context = createContext(`<html><head>${article}</head><body><p>No share buttons here</p></body></html>`);
+      const context = createContext(`<html><head>${article}</head><body><p>No share buttons here</p></body></html>`, 'https://example.com/post');
       const result = await shareButtonsRule.run(context);
       expect(result.status).toBe('warn');
       expect(result.details?.hasShareButtons).toBe(false);

@@ -32,6 +32,8 @@ const WIDGETS = '.addthis_toolbox, .addtoany_share, .addtoany_shortcode, [class*
 
 /** A class, id or label that names sharing, as a word of its own: `share-btn`, `SocialShare`, not `slideshare` or `shareholder` */
 const SHARE_WORD = /(?:^|[^\p{L}])(?:share|sharing|sharer|payla[sş])(?:$|[^\p{L}])/iu;
+/** An id made from the name of a setting, as API references write for each field: `body-is-image-sharing-enabled` */
+const SETTING_ID = /(?:^|-)(?:is|has|can|allow|enable|disable)-(?:.*-)?(?:share|sharing|sharer|payla[sş])(?:-|$)/iu;
 const CONTROL = 'a, button, [role="button"], [onclick]';
 /**
  * Where the word names something else: an icon of a sprite, a heading and its
@@ -46,8 +48,8 @@ function namesSharing($: CheerioAPI, el: AnyNode): boolean {
   if ($el.attr('data-share') !== undefined) return true;
   // The id of a section is its anchor: `<section id="sharing-data">`
   const id = $el.is(`div, ul, nav, aside, ${CONTROL}`) ? $el.attr('id') : undefined;
-  const names = [$el.attr('class'), id].map((name) => name?.replace(/([a-z])([A-Z])/g, '$1-$2').replace(/_/g, '-'));
-  return [...names, $el.attr('aria-label')].some((name) => name !== undefined && SHARE_WORD.test(name));
+  const [className, idName] = [$el.attr('class'), id].map((name) => name?.replace(/([a-z])([A-Z])/g, '$1-$2').replace(/_/g, '-'));
+  return [className, idName !== undefined && SETTING_ID.test(idName) ? undefined : idName, $el.attr('aria-label')].some((name) => name !== undefined && SHARE_WORD.test(name));
 }
 
 /**

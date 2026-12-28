@@ -104,10 +104,12 @@ function showsOneArticle($: CheerioAPI, url: string): boolean {
 /**
  * Whether this page is itself an article: its own JSON-LD (not a list it
  * carries) says so, or `og:type` does and the page bears it out, or its URL is
- * an entry inside a blog or news section. Bylines, dates and editorial policies are asked of articles; a
+ * an entry inside a blog or news section. A homepage never is, though a help
+ * center's or a blog's template may mark it Article like the rest. Bylines, dates and editorial policies are asked of articles; a
  * homepage, a pricing page or the blog's index has no author to name.
  */
 export function isArticlePage($: CheerioAPI, url: string): boolean {
+  if (isHomepageUrl(url)) return false;
   for (const script of extractJsonLdScripts($)) {
     const top = Array.isArray(script) ? script : [script];
     const nodes = top.flatMap((node) => {

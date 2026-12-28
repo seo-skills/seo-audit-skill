@@ -2107,6 +2107,13 @@ scoring model stays 11.
 - **`images-filename-quality` sees a number behind the id of a CMS**
   (`6911e093344063818978aa61_1762239907357.png`), as it saw `1762239907357.png`. Six more
   pages warn on four live sites.
+- **A homepage is never an article**, also when its JSON-LD says `Article`, as the
+  templates of some help centers do. On two such homepages of four live sites,
+  `social-share-buttons` and `schema-article-missing` are now not measured
+  (`not-applicable`) and `eeat-editorial-policy` no longer warns.
+- **`social-share-buttons` does not take a field of an API reference for a share
+  widget**: an id like `body-is-image-sharing-enabled` passed one page of four live
+  sites.
 
 ### Security
 

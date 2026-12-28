@@ -4,7 +4,7 @@ import { markSitemapDiscoverySources } from '../audit/coverage-counts.js';
 import { createTestSite, type TestPage } from '../testing/test-context.js';
 import '../rules/loader.js';
 import { getRuleById } from '../rules/registry.js';
-import { ignoringScheme, listsPage } from './address-scheme.js';
+import { atOrigin, ignoringScheme, listsPage } from './address-scheme.js';
 
 /** An https site whose sitemap lists its pages under http:// */
 const html = (head = '') => `<html><head><title>t</title>${head}</head><body></body></html>`;
@@ -107,5 +107,16 @@ describe('what the scheme does not excuse', () => {
     const page = { url: 'https://example.com/c', html: html('<link rel="canonical" href="http://example.com/c">') };
     const { run } = await site('https://example.com', [page.url], [page]);
     expect((await run('crawl-sitemap-non-canonical', '/')).status).toBe('fail');
+  });
+});
+
+describe('atOrigin', () => {
+  it('writes a URL of the host under the scheme of the origin, and leaves every other URL alone', () => {
+    expect(atOrigin('http://example.com/a?b=1', 'https://example.com')).toBe('https://example.com/a?b=1');
+    expect(atOrigin('https://example.com/a', 'http://example.com')).toBe('http://example.com/a');
+    for (const url of ['https://example.com/a', 'http://www.example.com/a', 'http://example.com:8080/a', 'no address']) {
+      expect(atOrigin(url, 'https://example.com')).toBe(url);
+    }
+    expect(atOrigin('http://example.com/a', undefined)).toBe('http://example.com/a');
   });
 });

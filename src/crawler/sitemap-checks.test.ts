@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { MAX_SITEMAP_CHECKS, planSitemapChecks, sitemapCheckCap, summarizeSitemapChecks } from './sitemap-checks.js';
+import { atOrigin } from '../site/address-scheme.js';
 import { countedChecks, crawlDelayNotice } from './preflight.js';
 import type { RobotsSnapshot } from './robots.js';
 import type { SitemapFetchResult } from '../types.js';
@@ -39,6 +40,14 @@ describe('sitemapCheckCap', () => {
 });
 
 describe('planSitemapChecks', () => {
+  it('asks for an http:// listing once, under the scheme of the crawl', () => {
+    const file = `${S}/a.xml`;
+    const plain = S.replace('https:', 'http:');
+    const plan = planSitemapChecks(sitemap({ [file]: [`${plain}/a`, `${S}/a`, `${plain}/b`] }), 10, yes, (url) => url === `${S}/b`, (url) => atOrigin(url, S));
+    expect(plan.selected).toEqual([`${S}/a`]);
+    expect(plan.perSitemap).toEqual([{ sitemap: file, urls: [`${S}/a`] }]);
+  });
+
   it('takes one URL from each child sitemap in turn, in the order they were read', () => {
     const plan = planSitemapChecks(sitemap({ [`${S}/a.xml`]: list('a', 50), [`${S}/b.xml`]: list('b', 2) }), 5, yes, no);
     expect(plan.selected).toEqual([`${S}/a/0`, `${S}/b/0`, `${S}/a/1`, `${S}/b/1`, `${S}/a/2`]);

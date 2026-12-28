@@ -103,7 +103,8 @@ export class SiteCrawl {
                 await this.sitemapOf(host),
                 Infinity,
                 (url) => this.crawler.mayRequest(url),
-                (url) => this.crawler.hasObserved(url)
+                (url) => this.crawler.hasObserved(url),
+                (url) => this.crawler.asRequested(url)
               );
               urls.push(...plan.selected);
             }
@@ -224,7 +225,8 @@ export class SiteCrawl {
       sitemap,
       cap,
       (url) => this.crawler.mayRequest(url),
-      (url) => this.crawler.hasObserved(url)
+      (url) => this.crawler.hasObserved(url),
+      (url) => this.crawler.asRequested(url)
     );
     const { observed, givenUp } = await this.crawler.checkStatuses(plan.selected, { kind: 'sitemap-urls' });
     site.sitemapStatusByUrl = observed;

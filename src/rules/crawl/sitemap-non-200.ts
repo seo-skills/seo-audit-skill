@@ -3,6 +3,7 @@ import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
 import { pageStatus } from '../../site/groups.js';
 import { landingKey } from '../../site/redirect-aliases.js';
 import { checksCutShort } from '../../crawler/sitemap-checks.js';
+import { crawledKeyOf, otherScheme, sitemapCheckOf } from '../../site/address-scheme.js';
 import { counted, every } from '../count.js';
 
 const MAX_LISTED = 10;
@@ -37,6 +38,8 @@ interface Analysis {
   notVerified: string[];
   judged: number;
   notReached: number;
+  /** Read at the address the crawl asks for, which has the other scheme than the one listed */
+  otherScheme: number;
   /** Judged from a sitemap status check alone: the crawl never asked it */
   checkedOnly: number;
 }
@@ -53,10 +56,16 @@ function byStatus(status: number): Reading {
  * crawl fetched or checked that very URL), so a listed `/a` that redirects
  * to the `/a/` the crawl audited reads as the redirect it is. Without one,
  * the crawled page under the same key stands in.
+ *
+ * A URL listed under the other scheme than the crawl's (`http://` on an https
+ * site) that was not asked itself is read at the crawl's address.
  */
-function readingOf(site: SiteContext, url: string): { reading: Reading; checkedOnly: boolean } {
-  const crawled = site.formStatus?.get(url);
-  const observation = crawled ?? site.sitemapStatusByUrl?.get(url);
+function readingOf(site: SiteContext, url: string): { reading: Reading; checkedOnly: boolean; underOther?: boolean } {
+  const other = otherScheme(url);
+  const own = site.formStatus?.get(url);
+  const check = own ? undefined : sitemapCheckOf(site, url);
+  const crawled = own ?? (check || other === undefined ? undefined : site.formStatus?.get(other));
+  const observation = crawled ?? check?.answer;
   if (observation) {
     // Fetched for content: the crawl gave this URL its full retries
     const fetched = observation.finalStatus !== undefined;
@@ -64,21 +73,23 @@ function readingOf(site: SiteContext, url: string): { reading: Reading; checkedO
       observation.rateLimited || observation.status === 0
         ? { kind: fetched ? 'timed-out' : 'not-verified' }
         : byStatus(observation.status);
-    return { reading, checkedOnly: crawled === undefined };
+    return { reading, checkedOnly: crawled === undefined, underOther: !own && check?.asked !== url };
   }
-  const key = site.normalize(url);
+  const key = crawledKeyOf(site, url);
+  const underOther = key !== site.normalize(url);
   // The record of a URL that redirects holds the page it leads to: what it answered itself says more
-  const own = landingKey(site, key) !== key ? site.formStatus?.get(key) : undefined;
-  if (own && own.status >= 300 && own.status < 400) return { reading: byStatus(own.status), checkedOnly: false };
+  const hop = landingKey(site, key) !== key ? site.formStatus?.get(key) : undefined;
+  if (hop && hop.status >= 300 && hop.status < 400) return { reading: byStatus(hop.status), checkedOnly: false, underOther };
   const info = site.pages?.get(key);
   if (!info) return { reading: { kind: 'not-reached' }, checkedOnly: false };
   const status = pageStatus(info);
-  return { reading: status === null ? { kind: 'timed-out' } : byStatus(status), checkedOnly: false };
+  return { reading: status === null ? { kind: 'timed-out' } : byStatus(status), checkedOnly: false, underOther };
 }
 
 /** Whether a sitemap URL answers with a redirect: this rule's finding, whatever the page it leads to says */
 export function sitemapUrlRedirects(site: SiteContext, url: string): boolean {
-  return readingOf(site, url).reading.kind === 'redirect' || landingKey(site, url) !== site.normalize(url);
+  const key = crawledKeyOf(site, url);
+  return readingOf(site, url).reading.kind === 'redirect' || landingKey(site, key) !== key;
 }
 
 /** One analysis per crawl: every page of it reads the same sitemap */
@@ -96,10 +107,11 @@ function analyze(site: SiteContext, sitemapUrls: string[]): Analysis {
     notVerified: [],
     judged: 0,
     notReached: 0,
+    otherScheme: 0,
     checkedOnly: 0,
   };
   for (const url of new Set(sitemapUrls)) {
-    const { reading, checkedOnly } = readingOf(site, url);
+    const { reading, checkedOnly, underOther } = readingOf(site, url);
     if (reading.kind === 'not-reached') {
       analysis.notReached++;
       continue;
@@ -114,6 +126,7 @@ function analyze(site: SiteContext, sitemapUrls: string[]): Analysis {
     else if (reading.kind === 'redirect') analysis.redirects.push({ url, statusCode: reading.status });
     analysis.judged++;
     if (checkedOnly) analysis.checkedOnly++;
+    if (underOther) analysis.otherScheme++;
   }
   analyses.set(site, { sitemapUrls, analysis });
   return analysis;
@@ -161,6 +174,10 @@ export const sitemapNon200Rule = defineRule({
 
     const a = analyze(site, sitemapUrls);
     const checks = site.sitemapChecks;
+    // What an address listed under the other scheme answers itself was not asked
+    const [listedAs, readAt] = /^http:/i.test(site.origin ?? site.entryUrl) ? ['https://', 'http://'] : ['http://', 'https://'];
+    const schemeNote =
+      a.otherScheme > 0 ? `; ${counted(a.otherScheme, `listed ${listedAs} address was`, `listed ${listedAs} addresses were`)} read at ${a.otherScheme === 1 ? 'its' : 'their'} ${readAt} address` : '';
     const details = {
       sitemapUrlCount: sitemapUrls.length,
       checkedCount: a.judged,
@@ -170,6 +187,7 @@ export const sitemapNon200Rule = defineRule({
       forbiddenCount: a.clientErrors.filter((e) => e.statusCode === 403).length,
       redirectCount: a.redirects.length,
       timedOutCount: a.timedOut.length,
+      ...(a.otherScheme > 0 && { readUnderCrawlScheme: a.otherScheme }),
       notVerifiedCount: a.notVerified.length,
       serverErrors: a.serverErrors.slice(0, MAX_LISTED),
       clientErrors: a.clientErrors.slice(0, MAX_LISTED),
@@ -195,7 +213,7 @@ export const sitemapNon200Rule = defineRule({
       const total = a.serverErrors.length + a.clientErrors.length;
       return fail(
         'crawl-sitemap-non-200',
-        `${counted(total, 'sitemap URL returns', 'sitemap URLs return')} an error status (${listed([a.serverErrors.length, `${a.serverErrors.length} 5xx`], [a.clientErrors.length, `${a.clientErrors.length} 4xx`]).join(', ')})`,
+        `${counted(total, 'sitemap URL returns', 'sitemap URLs return')} an error status (${listed([a.serverErrors.length, `${a.serverErrors.length} 5xx`], [a.clientErrors.length, `${a.clientErrors.length} 4xx`]).join(', ')})${schemeNote}`,
         {
           ...details,
           impact:
@@ -250,7 +268,7 @@ export const sitemapNon200Rule = defineRule({
     if (a.redirects.length === 0 && a.timedOut.length > 0) {
       return notMeasured(
         'crawl-sitemap-non-200',
-        `${counted(a.timedOut.length, 'sitemap URL')} could not be fetched during the crawl (timed out or rate-limited); the other ${a.judged - a.timedOut.length} read ${a.judged - a.timedOut.length === 1 ? 'returns' : 'return'} a success status`,
+        `${counted(a.timedOut.length, 'sitemap URL')} could not be fetched during the crawl (timed out or rate-limited); the other ${a.judged - a.timedOut.length} read ${a.judged - a.timedOut.length === 1 ? 'returns' : 'return'} a success status${schemeNote}`,
         details,
         'could-not-verify'
       );
@@ -262,7 +280,7 @@ export const sitemapNon200Rule = defineRule({
         listed(
           [a.redirects.length, `${counted(a.redirects.length, 'sitemap URL redirects', 'sitemap URLs redirect')} (3xx)`],
           [a.timedOut.length, `${a.timedOut.length} could not be fetched during the crawl (timed out or rate-limited)`]
-        ).join(' and '),
+        ).join(' and ') + schemeNote,
         {
           ...details,
           impact:
@@ -275,7 +293,7 @@ export const sitemapNon200Rule = defineRule({
 
     return pass(
       'crawl-sitemap-non-200',
-      `${every(a.judged, 'sitemap URL')} the crawl fetched or checked ${a.judged === 1 ? 'returns' : 'return'} a success status`,
+      `${every(a.judged, 'sitemap URL')} the crawl fetched or checked ${a.judged === 1 ? 'returns' : 'return'} a success status${schemeNote}`,
       details
     );
   },

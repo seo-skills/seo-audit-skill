@@ -33,21 +33,24 @@ export interface SitemapCheckPlan {
  * from each sitemap in turn, in the order the sitemaps were read and the
  * order each lists its URLs, so every run picks the same URLs and a long
  * first sitemap does not use up the cap before the second is sampled.
+ * `asRequested` writes a listed URL under the scheme the crawl asks its host on.
  */
 export function planSitemapChecks(
   sitemap: Pick<SitemapFetchResult, 'urls' | 'documents' | 'urlSources' | 'gaps'>,
   cap: number,
   mayRequest: (url: string) => boolean,
-  observed: (url: string) => boolean
+  observed: (url: string) => boolean,
+  asRequested: (url: string) => string = (url) => url
 ): SitemapCheckPlan {
   const order = sitemap.documents.filter((doc) => !doc.isIndex).map((doc) => doc.url);
   const bySitemap = new Map<string, string[]>(order.map((url) => [url, []]));
   const seen = new Set<string>();
-  for (const url of sitemap.urls) {
+  for (const listed of sitemap.urls) {
+    const url = asRequested(listed);
     if (seen.has(url)) continue;
     seen.add(url);
     if (!mayRequest(url) || observed(url)) continue;
-    const source = sitemap.urlSources?.get(url)?.[0] ?? order[0] ?? '';
+    const source = sitemap.urlSources?.get(listed)?.[0] ?? order[0] ?? '';
     let list = bySitemap.get(source);
     if (!list) {
       list = [];

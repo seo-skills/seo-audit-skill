@@ -254,7 +254,9 @@ The rest get a status check only. With `check_sitemap_urls` on (the default),
 - **Which URLs.** Those on the origin the crawl settled on, allowed by
   `include`, `exclude` and robots.txt (when `respect_robots` is on), without
   `user:password@`, and whose exact URL the crawl did not request. Another
-  host, port or scheme is never asked.
+  host or port is never asked. A URL listed with `http://` for a host the crawl
+  reads on `https://` (or the reverse) is asked for under the crawl's scheme, here
+  and when it is audited as a page.
 - **How many.** At most 500, or `max_pages` when that is smaller. When a
   sitemap index lists several sitemaps, the checks take one URL from each
   sitemap in turn, in the order they were read, so a long first sitemap does
@@ -276,7 +278,7 @@ The rest get a status check only. With `check_sitemap_urls` on (the default),
   check already found an error, `crawl-noindex-in-sitemap` does the same
   unless it already found a noindex, and `audit` says how many were left.
 - **Nothing to check.** When no listed URL is one the crawl would request,
-  for example a sitemap of `http://` URLs for an `https` crawl,
+  for example a sitemap that lists only another host,
   `crawl-sitemap-non-200` is not measured (`not-applicable`), and a gate on
   it passes.
 - **What is reported.** The coverage line, for example `Sitemap: checked 10

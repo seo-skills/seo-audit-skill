@@ -209,6 +209,23 @@ describe('sitemapNon200Rule: what the run learned about each exact URL', () => {
     expect(await sitemapNon200Rule.run(ctx({ site, sitemapUrls: [SLOW] }))).toMatchObject({ reason: 'could-not-verify' });
   });
 
+  it('reads an http:// listing of an https site at its https address, and says so', async () => {
+    const site = makeSite({ [OK]: {}, [GONE]: { statusCode: 404 } });
+    const http = (url: string) => url.replace('https:', 'http:');
+    const checked = 'https://example.com/checked';
+    site.sitemapStatusByUrl = new Map([[checked, { status: 500 }]]);
+    const failed = await sitemapNon200Rule.run(ctx({ site, sitemapUrls: [OK, GONE, checked].map(http) }));
+    expect(failed).toMatchObject({ status: 'fail', details: { checkedCount: 3, clientErrorCount: 1, serverErrorCount: 1, readUnderCrawlScheme: 3 } });
+    expect(failed.message).toContain('3 listed http:// addresses were read at their https:// address');
+    const passed = await sitemapNon200Rule.run(ctx({ site, sitemapUrls: [http(OK)] }));
+    expect(passed).toMatchObject({ status: 'pass', message: expect.stringContaining('1 listed http:// address was read at its https:// address') });
+    expect((await sitemapNon200Rule.run(ctx({ site, sitemapUrls: [OK] }))).details).not.toHaveProperty('readUnderCrawlScheme');
+
+    // The answer of the http:// address itself comes first, when the crawl asked it
+    site.formStatus = new Map([[http(OK), { status: 301 }]]);
+    expect((await sitemapNon200Rule.run(ctx({ site, sitemapUrls: [http(OK)] }))).status).toBe('warn');
+  });
+
   it('says not requested when nothing listed was crawled and the checks were turned off', async () => {
     const site = makeSite({ [OK]: {} });
     site.sitemapChecks = { enabled: false, eligible: 0, cap: 0, checked: 0, notChecked: 0, perSitemap: [], unread: [] };
@@ -245,6 +262,17 @@ describe('sitemapNonCanonicalRule', () => {
     expect(result.status).toBe('fail');
     expect(result.details?.canonicalisedCount).toBe(1);
     expect(result.details?.canonicalisedUrls).toEqual([{ url: ALIAS, canonical: TARGET }]);
+  });
+
+  it('holds a canonical in the header of a checked http:// listing against the address it was asked at', async () => {
+    const site = makeSite({ [OK]: {} });
+    const asked = 'https://example.com/checked';
+    const run = (link: string) => {
+      site.sitemapStatusByUrl = new Map([[asked, { status: 200, link }]]);
+      return sitemapNonCanonicalRule.run(ctx({ site, sitemapUrls: [asked.replace('https:', 'http:')] }));
+    };
+    expect(await run(`<${asked}>; rel="canonical"`)).toMatchObject({ status: 'pass' });
+    expect(await run(`<${OK}>; rel="canonical"`)).toMatchObject({ status: 'fail' });
   });
 
   it('passes on self-referential canonicals, ignoring cosmetic differences', async () => {

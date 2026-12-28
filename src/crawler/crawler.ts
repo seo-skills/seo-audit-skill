@@ -38,6 +38,7 @@ import { HostPacing } from './host-pacing.js';
 import { CrawledHosts } from './crawled-hosts.js';
 import { PageQueue, type TakenPage } from './page-queue.js';
 import { LinkDiscovery, isNonHtmlResource } from './link-discovery.js';
+import { atOrigin } from '../site/address-scheme.js';
 import { FirstAnswers } from './first-answers.js';
 import { IdleWorkers } from './idle-workers.js';
 import { checkStatuses, checksReserveMs, type StatusCheckResult } from './status-checks.js';
@@ -708,15 +709,27 @@ export class Crawler {
     } catch {
       return false;
     }
-    const origin = this.landing?.origin ?? (this.entryUrl ? new URL(this.entryUrl).origin : null);
-    if (this.scope.wide) {
-      // The same test, against the host's own origin
-      if (this.hosts.originOf(parsed.host) !== parsed.origin || !this.scope.includes(parsed.host)) return false;
-    } else if (parsed.origin !== origin) return false;
+    if (this.originOf(parsed.host) !== parsed.origin) return false;
+    if (this.scope.wide && !this.scope.includes(parsed.host)) return false;
     // A listed URL carrying credentials is not sent them
     if (parsed.username || parsed.password) return false;
     if (!this.urlFilter.shouldCrawl(this.normalizeUrl(url))) return false;
     return this.hosts.matcherFor(url)?.isAllowed(url) ?? true;
+  }
+
+  /** The origin pages of a host are requested on: with one host, the crawl's own, whatever the host asked about */
+  private originOf(host: string): string | undefined {
+    if (this.scope.wide) return this.hosts.originOf(host);
+    return this.landing?.origin ?? (this.entryUrl ? new URL(this.entryUrl).origin : undefined);
+  }
+
+  /**
+   * A sitemap URL as the crawl asks for it. A sitemap often still lists
+   * `http://` addresses of a host read on https: the page is asked for once,
+   * under the crawl's scheme, and crawl-sitemap-domain reports the listing.
+   */
+  asRequested(url: string): string {
+    return URL.canParse(url) ? atOrigin(url, this.originOf(new URL(url).host)) : url;
   }
 
   /** Whether the crawl already knows what this exact URL answered first */

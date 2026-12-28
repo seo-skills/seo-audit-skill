@@ -1,9 +1,9 @@
 import { oncePerList } from '../../site/groups.js';
-import type { AuditContext, SiteContext, SitePageInfo } from '../../types.js';
+import type { AuditContext, SiteContext, SitePageInfo, UrlObservation } from '../../types.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
 import { canonicalFromLinkHeader } from '../../pages/indexability.js';
 import { landingKey } from '../../site/redirect-aliases.js';
-import { crawledKeyOf } from '../../site/address-scheme.js';
+import { crawledKeyOf, sitemapCheckOf } from '../../site/address-scheme.js';
 import { sitemapUrlRedirects } from './sitemap-non-200.js';
 import { counted } from '../count.js';
 
@@ -32,9 +32,10 @@ const crossReference = oncePerList((sitemapUrls: string[], site: SiteContext) =>
     const key = crawledKeyOf(site, url);
     const info = pages.get(key);
     if (!info) {
-      const canonical = headerCanonical(site, url);
+      const checked = sitemapCheckOf(site, url);
+      const canonical = checked && headerCanonical(checked.answer, checked.asked);
       if (canonical !== undefined) headersOnly++;
-      if (canonical !== undefined && elsewhere(canonical, url)) {
+      if (canonical !== undefined && elsewhere(canonical, checked!.asked)) {
         canonicalised.push({ url, canonical });
         continue;
       }
@@ -143,8 +144,7 @@ export const sitemapNonCanonicalRule = defineRule({
  * when its first response was a 2xx (a redirect's headers say nothing about
  * a page)
  */
-function headerCanonical(site: SiteContext, url: string): string | undefined {
-  const observation = site.sitemapStatusByUrl?.get(url);
-  if (!observation || observation.status < 200 || observation.status >= 300) return undefined;
+function headerCanonical(observation: UrlObservation, url: string): string | undefined {
+  if (observation.status < 200 || observation.status >= 300) return undefined;
   return canonicalFromLinkHeader(observation.link, url);
 }

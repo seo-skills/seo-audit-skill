@@ -2273,6 +2273,10 @@ scoring model stays 11.
   names the web page, and the others leave it to that rule. When robots.txt names a web page and
   there is another sitemap, `technical-sitemap-valid` still fails the named one. On four live sites
   this changed 63 pages of two hosts.
+- **`crawl-sitemap-non-200` reads a sitemap that lists `http://` addresses of an https
+  site.** It said that none of the URLs was one the crawl requests. It now reads each at its `https://`
+  address and says so (`readUnderCrawlScheme`). On one live site it judged 455 listed pages
+  in place of none, and found the one that answers 404.
 
 ### Security
 
@@ -2851,6 +2855,11 @@ scoring model stays 11.
   205 findings are about images between the two sizes.
 - `social-meta-multiple` and `social-twitter-attribute` say "in `<head>`" where they said
   that the page has no share tags: two pages had them in `<body>`.
+- **Sitemap pages listed with `http://` are crawled when the site is read on https.** The
+  crawl never asked for them, and the coverage did not say so: on one live site 27 pages
+  nothing links to were missing from a crawl that called itself complete. They are now
+  asked for once, at the `https://` address, like any other sitemap page;
+  `crawl-sitemap-domain` still reports the `http://` listing.
 
 ### Measured on recorded sites, step by step
 

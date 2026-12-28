@@ -116,7 +116,8 @@ export interface SiteContext {
   formStatus?: Map<string, UrlObservation>;
   /**
    * Sitemap URLs on the crawl's origin that the crawl did not request, each
-   * checked once for its first response, keyed by the URL as listed. Status
+   * checked once for its first response, keyed by the URL as asked: as listed,
+   * and under the crawl's scheme when the sitemap writes the other one. Status
    * records only: they are not pages, and no rule that reads `pages` sees
    * them. See `sitemapChecks` for how many there were and how many were
    * checked.

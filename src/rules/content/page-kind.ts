@@ -19,13 +19,15 @@ const statesArticle = (types: readonly unknown[]): boolean =>
 
 /**
  * Coarse kind for comparing a page with others like it.
- * Schema type wins. The path is only a fallback.
+ * Schema type wins. The path is only a fallback, and says nothing under
+ * `/docs/`: `/docs/theme/blog` documents a blog.
  */
 export function pageKindFrom(types: string[], url: string): PageKind {
   if (statesArticle(types)) return 'article';
   if (types.some((type) => PRODUCT.has(type))) return 'product';
   try {
     const path = new URL(url).pathname.toLowerCase();
+    if (/\/docs\//.test(path)) return 'other';
     if (/\/(blog|news|articles|posts)(\/|$)/.test(path)) return 'article';
     if (/\/(product|products|shop)(\/|$)/.test(path)) return 'product';
   } catch {

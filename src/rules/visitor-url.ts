@@ -10,7 +10,7 @@ const SIGN_IN =
 
 /** One path segment that names another page of the visitor's own */
 const OWN_PAGE =
-  /^(?:my-?account|account|cart|basket|shopping-?(?:cart|bag|basket)|checkout|wish-?list|favou?rites|register|sign-?up|log-?out|sign-?out|sepet(?:im)?|hesabim|odeme|favorilerim|warenkorb|kasse|merkzettel|mein-konto|panier|mon-compte|carrito|mi-cuenta|carrello|carrinho)(?:\.\w{2,5})?$/i;
+  /^(?:my-?account|account|cart|basket|shopping-?(?:cart|bag|basket)|checkout|wish-?list|favou?rites|register|sign-?up|(?:lost|forgot|reset)-?password|resend-?activation|log-?out|sign-?out|sepet(?:im)?|hesabim|odeme|favorilerim|warenkorb|kasse|merkzettel|mein-konto|panier|mon-compte|carrito|mi-cuenta|carrello|carrinho)(?:\.\w{2,5})?$/i;
 
 /** A query parameter that makes a request do something: WooCommerce, its wish lists and WordPress comments */
 const ACTION_PARAM = /^(?:add[-_]to[-_]\w+|remove[-_]item|undo[-_]item|replytocom|logout)$/i;

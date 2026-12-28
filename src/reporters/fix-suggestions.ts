@@ -266,7 +266,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'content-stale-copyright': 'Update the footer copyright year to the current year',
   'content-date-agreement': 'Make schema datePublished, the visible time element, and the year in the URL the same published year',
   'content-hidden-text': 'Remove long text hidden with an inline style; screen-reader text should use an sr-only class',
-  'content-thin-vs-site': 'Bring this page toward the word count of the other pages of the same kind',
+  'content-thin-vs-site': 'Bring this page toward the word count of the other pages of the same kind on its host',
   'content-title-pattern': 'Use the same title suffix the rest of the site uses, including the separator',
 
   // ============ JavaScript Rendering (16 rules) ============

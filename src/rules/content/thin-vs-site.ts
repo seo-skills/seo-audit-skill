@@ -19,7 +19,7 @@ const MIN_LISTED = 5;
 
 /** Contact, demo, sign-in and legal pages are as long as their form or their law needs */
 const FORM_OR_LEGAL =
-  /^(?:contact(?:-us)?|contacto|contato|contatti|kontakt|iletisim|log-?in|sign-?(?:in|up)|register|terms|privacy|legal|cookies?|gdpr|imprint|impressum)(?:-|$)|(?:^|-)(?:demo|policy)(?:-|$)/i;
+  /^(?:contact(?:-us)?|contacto|contato|contatti|kontakt|iletisim|bize-ulasin|log-?in|sign-?(?:in|up)|register|(?:lost|forgot|reset)-?password|resend-?activation|terms|privacy|legal|cookies?|gdpr|imprint|impressum)(?:-|$)|(?:^|-)(?:demo|policy)(?:-|$)/i;
 
 /** The folders of a URL, without a leading language code */
 function foldersOf(url: string): string[] {
@@ -37,13 +37,18 @@ function sectionOf(url: string): string | null {
   return folders.length > 1 ? folders[0] : null;
 }
 
+/** The host that serves a page: a help centre's articles are no yardstick for the blog's */
+const hostOf = (url: string): string => (URL.canParse(url) ? new URL(url).host : '');
+
 interface SiteLengths {
-  /** Word counts by kind, and by kind and section */
+  /** Word counts by kind, by host and kind, and by host, kind and section */
   samples: Map<string, number[]>;
   /** The median of each of those, worked out when a page first asks */
   medians: Map<string, number>;
   /** Crawled pages directly under each address */
   children: Map<string, number>;
+  /** Every host with a page that was counted */
+  hosts: Set<string>;
 }
 
 /** Grouped once per crawl: every page asks. A URL that redirects still counts as an address under its folder. */
@@ -63,15 +68,18 @@ function listsItsChildren(context: AuditContext, url: string): boolean {
 function lengthsOf(site: SiteContext, pages: NonNullable<SiteContext['pages']>): SiteLengths {
   const cached = lengthsCache.get(pages);
   if (cached) return cached;
-  const lengths: SiteLengths = { samples: new Map(), medians: new Map(), children: new Map() };
+  const lengths: SiteLengths = { samples: new Map(), medians: new Map(), children: new Map(), hosts: new Set() };
   for (const [url, info] of pages) {
     const parent = parentOf(url);
     lengths.children.set(parent, (lengths.children.get(parent) ?? 0) + 1);
     // The words of the page it leads to, counted there; an error page's are no page's length
     if (typeof info.wordCount !== 'number' || redirectsTo(site, url) !== undefined || noPageHere(site, url) !== undefined) continue;
     const kind = info.pageKind ?? 'other';
-    const section = sectionOf(landingKey(site, url));
-    for (const key of section === null ? [kind] : [kind, `${kind} ${section}`]) {
+    const landed = landingKey(site, url);
+    const section = sectionOf(landed);
+    const host = hostOf(landed);
+    lengths.hosts.add(host);
+    for (const key of [kind, `${host} ${kind}`, ...(section === null ? [] : [`${host} ${kind} ${section}`])]) {
       const sample = lengths.samples.get(key);
       if (sample) sample.push(info.wordCount);
       else lengths.samples.set(key, [info.wordCount]);
@@ -104,8 +112,8 @@ function median(values: number[]): number {
  * length. The same count on an article site whose articles run to 1,200
  * words is the outlier. A page is held to its own section where the crawl read
  * enough of it: a help article is not a short blog post, and a customer story
- * is not a guide. Indexes, contact and demo pages and legal texts are not
- * compared. The absolute word-count rule still applies on its own.
+ * is not a guide. In a crawl of several hosts it is held to its own host.
+ * Indexes, contact and demo pages and legal texts are not compared. The absolute word-count rule still applies on its own.
  */
 export const thinVsSiteRule = defineRule({
   id: 'content-thin-vs-site',
@@ -144,24 +152,27 @@ export const thinVsSiteRule = defineRule({
     const kind: PageKind = own?.pageKind ?? pageKindFrom([], context.url);
     const words = own?.wordCount ?? countWords(extractMainContent(context.$));
 
-    const { samples, medians, children } = lengthsOf(site, pages);
+    const { samples, medians, children, hosts } = lengthsOf(site, pages);
     const medianOf = (group: string): number => {
       let middle = medians.get(group);
       if (middle === undefined) medians.set(group, (middle = median(samples.get(group) ?? [])));
       return middle;
     };
-    const section = sectionOf(landingKey(site, key));
-    const inSection = section === null ? [] : (samples.get(`${kind} ${section}`) ?? []);
-    const ofKind = samples.get(kind) ?? [];
-    // Held to its section only where that asks less than the whole site does
-    const bySection = inSection.length >= MIN_SAMPLE && medianOf(`${kind} ${section}`) < medianOf(kind);
+    const landed = landingKey(site, key);
+    const section = sectionOf(landed);
+    const host = hostOf(landed);
+    const wide = `${host} ${kind}`;
+    const inSection = section === null ? [] : (samples.get(`${wide} ${section}`) ?? []);
+    const ofKind = samples.get(wide) ?? [];
+    // Held to its section only where that asks less than its host or the whole site does
+    const bySection = inSection.length >= MIN_SAMPLE && medianOf(`${wide} ${section}`) < Math.max(medianOf(wide), medianOf(kind));
     const sample = bySection ? inSection : ofKind;
     const name = kind === 'other' ? '' : `${kind} `;
-    const group = bySection ? `${name}pages under /${section}/` : `${name}pages of the site`;
+    const group = bySection ? `${name}pages under /${section}/` : `${name}pages of ${hosts.size > 1 ? host : 'the site'}`;
     const alike = bySection || kind !== 'other';
 
     if (sample.length < MIN_SAMPLE) {
-      return pass('content-thin-vs-site', `Fewer than ${MIN_SAMPLE} ${name}pages to compare`, {
+      return pass('content-thin-vs-site', `Fewer than ${MIN_SAMPLE} ${name}pages${hosts.size > 1 ? ` of ${host}` : ''} to compare`, {
         kind,
         words,
         sample: sample.length,
@@ -181,7 +192,7 @@ export const thinVsSiteRule = defineRule({
       return pass('content-thin-vs-site', 'A contact, demo, sign-in or legal page is not compared with the other pages', { kind, words });
     }
 
-    const typical = medianOf(bySection ? `${kind} ${section}` : kind);
+    const typical = medianOf(bySection ? `${wide} ${section}` : wide);
     if (words >= typical * OUTLIER_RATIO) {
       return pass('content-thin-vs-site', `${words} words, not under half the ${Math.round(typical)} that the ${group} have in the median`, {
         kind,

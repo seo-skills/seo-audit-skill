@@ -2,6 +2,8 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
 import { getText } from '../../net/url-service.js';
 import { siteOriginOf } from '../../crawler/robots.js';
+import { rethrowIfAborted } from '../../shared/errors.js';
+import { noAnswer } from '../no-answer.js';
 
 /**
  * Generates a random non-existent path for testing 404 responses
@@ -171,6 +173,9 @@ export const fourOhFourPageRule = defineRule({
       const result = await getText(context, testUrl);
       const { statusCode, html } = result;
 
+      // Too many requests is about this audit, not about missing pages
+      if (statusCode === 429) return noAnswer('technical-404-page', testUrl, 'HTTP 429, too many requests', { statusCode });
+
       // Check status code
       if (statusCode !== 404) {
         if (statusCode === 200) {
@@ -242,12 +247,8 @@ export const fourOhFourPageRule = defineRule({
         details
       );
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      return fail(
-        'technical-404-page',
-        `Failed to test 404 page: ${message}`,
-        { testUrl, error: message }
-      );
+      rethrowIfAborted(error, context.signal);
+      return noAnswer('technical-404-page', testUrl, error, { testUrl });
     }
   },
 });

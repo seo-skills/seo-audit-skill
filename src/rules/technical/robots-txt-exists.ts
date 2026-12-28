@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail } from '../define-rule.js';
+import { noAnswer } from '../no-answer.js';
 import { rethrowIfAborted } from '../../shared/errors.js';
 import { readRobotsTxt, robotsTxtUrlOf } from '../../crawler/robots.js';
 
@@ -43,11 +44,7 @@ export const robotsTxtExistsRule = defineRule({
       }
 
       if (statusCode === 0) {
-        return fail(
-          'technical-robots-txt-exists',
-          'Could not connect to robots.txt (timeout or network error)',
-          { url: robotsTxtUrl, statusCode }
-        );
+        return noAnswer('technical-robots-txt-exists', robotsTxtUrl, 'no HTTP status', { statusCode });
       }
 
       return fail(
@@ -57,12 +54,7 @@ export const robotsTxtExistsRule = defineRule({
       );
     } catch (error) {
       rethrowIfAborted(error, context.signal);
-      const message = error instanceof Error ? error.message : String(error);
-      return fail(
-        'technical-robots-txt-exists',
-        `Failed to check robots.txt: ${message}`,
-        { url: robotsTxtUrl, error: message }
-      );
+      return noAnswer('technical-robots-txt-exists', robotsTxtUrl, error);
     }
   },
 });

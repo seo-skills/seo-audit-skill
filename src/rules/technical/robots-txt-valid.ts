@@ -1,6 +1,8 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
 import { readRobotsTxt, robotsTxtUrlOf } from '../../crawler/robots.js';
+import { noAnswer } from '../no-answer.js';
+import { rethrowIfAborted } from '../../shared/errors.js';
 import { counted } from '../count.js';
 import { isHtmlDocument } from './robots-txt-exists.js';
 
@@ -186,12 +188,8 @@ export const robotsTxtValidRule = defineRule({
         }
       );
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      return fail(
-        'technical-robots-txt-valid',
-        `Failed to fetch robots.txt for validation: ${message}`,
-        { url: robotsTxtUrl, error: message }
-      );
+      rethrowIfAborted(error, context.signal);
+      return noAnswer('technical-robots-txt-valid', robotsTxtUrl, error);
     }
   },
 });

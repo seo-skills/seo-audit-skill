@@ -630,7 +630,7 @@ Validates HTTPS, security headers, mixed content, SSL, and leaked secrets.
 
 #### security-https / security-https-redirect
 - **On a development server:** an audit of a loopback address (`localhost`, `*.localhost`, 127.0.0.0/8, 0.0.0.0, ::1) cannot show how the live site is served. These rules are not measured there, reason `not-applicable`, and say so: `security-https`, `security-https-redirect`, `technical-www-redirect`; `security-ssl-expiry` and `security-ssl-protocol` over `http://` (over `https://` they read the certificate the server sends); `security-hsts` and `security-hsts-directives` when no header is sent; `security-password-http` on a page with a password field; `security-form-https` when the only `http://` action is the server itself; `core-canonical-http-mismatch` when the protocols differ; and `crawl-sitemap-domain` when the sitemap names one other host throughout, the live one. A private-network address (192.168.x) or a staging name is judged as any site is.
-- **What `security-https-redirect` checks:** The first response of the audited URL's path over `http://`, without following it. In a crawl the origin is asked once, at the start URL, and every page reads that answer. Not measured (`could-not-verify`) when the `http://` address gives no answer: a closed port 80 serves nothing unencrypted.
+- **What `security-https-redirect` checks:** The first response of the audited URL's path over `http://`, without following it. In a crawl the origin is asked once, at the start URL, and every page reads that answer. Not measured (`could-not-verify`) when the `http://` address gives no answer: a closed port 80 serves nothing unencrypted. The same holds for `technical-404-page`, `technical-www-redirect` and the robots.txt and sitemap rules when their own request times out or the run's time ends first.
 - **Fix:** Install SSL certificate, set up 301 redirect from HTTP to HTTPS.
 
 #### security-hsts
@@ -755,7 +755,7 @@ Validates robots.txt, sitemap, status codes, URL structure, and analytics tag se
 - **Fix:** Create robots.txt with proper User-agent, Allow, Disallow, and Sitemap directives.
 
 #### technical-sitemap-exists / technical-sitemap-valid
-- **What it checks:** `/sitemap.xml`, and the sitemaps robots.txt names when it is absent. A gzip file (`sitemap.xml.gz`) is judged by the XML in it, as the crawl reads it. technical-sitemap-valid fails a file without a `<urlset>` or `<sitemapindex>`, one without entries, and a gzip file that cannot be unpacked; it warns when a sitemap with entries has other mistakes, or when the sitemap robots.txt names could not be read. Without any sitemap it is not measured; technical-sitemap-exists reports that.
+- **What it checks:** `/sitemap.xml`, and the sitemaps robots.txt names when it is absent. A gzip file (`sitemap.xml.gz`) is judged by the XML in it, as the crawl reads it. technical-sitemap-valid fails a file without a `<urlset>` or `<sitemapindex>`, one without entries, and a gzip file that cannot be unpacked; it warns when a sitemap with entries has other mistakes, or when the sitemap robots.txt names answers 200 and cannot be read. Without any sitemap it is not measured; technical-sitemap-exists reports that.
 - **Fix:** Create sitemap.xml with all canonical URLs. Validate format and lastmod dates.
 
 #### technical-url-structure

@@ -152,7 +152,7 @@ describe('a stored crawl scored again by analyze', () => {
   // analyze rebuilds each page from its stored HTML and the values the crawl
   // measured, with no render of its own (src/commands/analyze.ts)
   it('reports the rules that need the render not measured, and the rest keep their fallback', async () => {
-    const url = 'https://example.com/stored';
+    const url = 'https://site.invalid/stored'; // No host answers to it, so no rule asks a real one
     const context = createAuditContext(
       url,
       { html: PAGE, $: cheerio.load(PAGE), headers: { 'content-type': 'text/html' }, statusCode: 200, responseTime: 120 },

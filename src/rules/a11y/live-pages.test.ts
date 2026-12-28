@@ -8,6 +8,7 @@ import type { AuditRule } from '../../types.js';
 import { ariaLabelsRule } from './aria-labels.js';
 import { autocompleteRule } from './autocomplete.js';
 import { buttonNameRule } from './button-name.js';
+import { focusVisibleRule } from './focus-visible.js';
 import { identicalLinksPurposeRule } from './identical-links-purpose.js';
 import { labelNameMismatchRule } from './label-name-mismatch.js';
 import { landmarkRegionsRule } from './landmark-regions.js';
@@ -153,5 +154,18 @@ describe('advice that fits the page', () => {
     const result = await autocompleteRule.run(createTestContext('<input type="tel" name="sms">'));
     expect(result.status).toBe('warn');
     expect(result.message).toMatch(/needed where it asks for the visitor's own data$/);
+  });
+});
+
+describe('one field whose outline two rules remove', () => {
+  const css = '<style>.field{outline:none}.field:focus{outline:none}</style>';
+  check([
+    ['the field alone', focusVisibleRule, `${css}<input class="field">`, 'warn', /^Found 1 /],
+    ['another control beside it', focusVisibleRule, `${css}<style>.btn{outline:0}</style><input class="field"><button class="btn">Go</button>`, 'warn', /^Found 2 /],
+  ]);
+
+  it('counts the other controls alone', async () => {
+    const { issues } = await detailsOf(focusVisibleRule, `${css}<style>.btn{outline:0}</style><input class="field"><button class="btn">Go</button>`);
+    expect((issues as string[])[1]).toMatch(/^\.btn takes the focus outline from 1 control,/);
   });
 });

@@ -35,6 +35,8 @@ export const focusVisibleRule = defineRule({
     const { $ } = context;
 
     const issues: string[] = [];
+    /** Controls an issue names already: `.field` and `.field:focus` of one field are one problem */
+    const told = new Set<Element>();
     /** Rules for something this page's HTML does not hold */
     const unused = new Set<string>();
     let hasOutlineNone = false;
@@ -100,7 +102,10 @@ export const focusVisibleRule = defineRule({
           if (reach !== 'no control') {
             const said = `${selector} removes the focus outline and draws nothing in its place`;
             if (reach === 'nothing here') unused.add(said);
-            else issues.push(said);
+            else {
+              issues.push(said);
+              for (const el of matching($, focus[1] || '*')) told.add(el);
+            }
           }
         } else if (selector === '*' && !styled('*')) {
           issues.push('Global selector removes all outlines');
@@ -109,7 +114,7 @@ export const focusVisibleRule = defineRule({
         }
       }
     }
-    const byClass = controlsWithoutFocus($, rules, drawn, drawnInside);
+    const byClass = controlsWithoutFocus($, rules, drawn, drawnInside, told);
     if (byClass) issues.push(byClass);
     if (issues.length > 0) hasOutlineNone = true;
 
@@ -179,6 +184,15 @@ function reachOf($: CheerioAPI, selector: string): 'a control' | 'no control' | 
   }
 }
 
+/** The elements a selector names; none for one the parser does not know */
+function matching($: CheerioAPI, selector: string): Element[] {
+  try {
+    return $(selector).toArray() as Element[];
+  } catch {
+    return [];
+  }
+}
+
 /** A selector that ends in a plain class: `.btn`, `a.btn`, `.card .btn` */
 const CLASS_SELECTOR = /^[^:[\]]*\.[\w-]+$/;
 const CONTROLS = 'a[href], button, input:not([type="hidden"]), select, textarea';
@@ -191,7 +205,8 @@ function controlsWithoutFocus(
   $: CheerioAPI,
   rules: Array<{ selectors: string[]; body: string }>,
   drawn: Set<string>,
-  drawnInside: Set<string>
+  drawnInside: Set<string>,
+  told: Set<Element>
 ): string | null {
   // `:focus-visible { outline: ... }` alone covers every control
   if (drawn.has('') || drawn.has('*')) return null;
@@ -212,7 +227,7 @@ function controlsWithoutFocus(
   const found = new Set<string>();
   let count = 0;
   for (const el of $(CONTROLS).toArray() as Element[]) {
-    if (el.attribs['tabindex'] === '-1' || 'disabled' in el.attribs) continue;
+    if (told.has(el) || el.attribs['tabindex'] === '-1' || 'disabled' in el.attribs) continue;
     const by = removing.find((selector) => matches(el, selector));
     if (!by || focusStyles.some((selector) => matches(el, selector))) continue;
     if ($(el).closest('[aria-hidden="true"], [hidden]').length > 0) continue;

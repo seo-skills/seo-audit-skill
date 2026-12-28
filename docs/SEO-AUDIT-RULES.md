@@ -1256,7 +1256,7 @@ Checks for WCAG compliance, screen reader support, and keyboard navigation.
 | `a11y-skip-link` | Skip Link | 6 | warn | One of the first links leads past the navigation to the main content, in any language |
 | `a11y-table-headers` | Table Headers | 6 | warn/fail | Data tables have `<th>` headers, with a `scope` where rows and columns both have them |
 | `a11y-touch-targets` | Touch Targets | 6 | warn/fail | With `--cwv --mobile` (single page), tap targets measured at a phone's width, as with `--cwv --phone-layout` in a crawl. With `--cwv` alone, axe-core's `target-size` on the laid-out page. Without, only a link or button that its own style, or a rule in the page's `<style>`, sizes under 24px warns; otherwise not measured |
-| `a11y-video-captions` | Video Captions | 8 | warn/fail | Videos with sound have captions or a transcript. A muted clip without controls passes; an embedded player is not measured |
+| `a11y-video-captions` | Video Captions | 8 | warn/fail | Videos with sound have captions or a transcript. A muted clip without controls, or one that plays by itself in a loop, passes; an audio player without a transcript warns; an embedded player is not measured |
 | `a11y-zoom-disabled` | Zoom Disabled | 10 | fail | Viewport doesn't disable user zoom |
 | `a11y-axe-names` | Accessible Names (axe) | 3 (advisory) | warn/fail | Needs `--cwv`. axe-core violations for names and labels: area alt, role="img", summary, dialog, meter, progressbar, tooltip, treeitem and tab names. Serious or critical fails |
 | `a11y-axe-landmarks` | Landmarks (axe) | 3 (advisory) | warn/fail | Needs `--cwv`. axe-core violations for landmarks: content outside landmarks, banner/contentinfo/main nesting and duplicates. Serious or critical fails |
@@ -1279,7 +1279,7 @@ Checks for WCAG compliance, screen reader support, and keyboard navigation.
 | `a11y-input-image-alt` | Image Button Alt Text | 4 | fail | `<input type="image">` elements have alt text |
 | `a11y-label-name-mismatch` | Accessible Name Matches Visible Label | 3 | warn | aria-label contains the element visible text |
 | `a11y-button-name` | Button Accessible Name | 6 | warn | Buttons and role=button controls have an accessible name; a submit, button or reset input is named by its `value`, and a submit or reset input without one by the browser's default label. With a render, a name a script gave the button counts |
-| `a11y-autocomplete` | Autocomplete Tokens | 3 | warn | Email and tel inputs set the matching autocomplete token |
+| `a11y-autocomplete` | Autocomplete Tokens | 3 | warn | Email and tel inputs set the matching autocomplete token, needed where they ask for the visitor's own data |
 | `a11y-xml-lang-mismatch` | lang and xml:lang Mismatch | 3 | warn | lang and xml:lang on html name the same language |
 | `a11y-aria-hidden-body` | aria-hidden on Document | 8 | fail | html and body are not aria-hidden |
 | `a11y-aria-required` | Required ARIA Structure | 4 | warn | Explicit ARIA widget roles have their required parent and child roles |
@@ -1289,7 +1289,7 @@ Checks for WCAG compliance, screen reader support, and keyboard navigation.
 | `a11y-presentation-role-conflict` | Presentation Role Conflicts | 3 | warn | role="none"/"presentation" not negated by ARIA or focusability |
 | `a11y-redundant-alt` | Non-Redundant Alt Text | 3 | warn | Alt text does not duplicate adjacent link or caption text |
 | `a11y-svg-img-alt` | SVG Image Alt Text | 3 | fail | SVGs with an img role have an accessible name |
-| `a11y-table-caption` | Table Captions | 3 | warn | Data tables use `<caption>` rather than a spanning cell |
+| `a11y-table-caption` | Table Captions | 3 | warn | Data tables have a `<caption>`, or a name from `aria-label` or `aria-labelledby`, rather than a spanning cell |
 | `a11y-tabindex-positive` | No Positive Tabindex | 3 | warn | No element uses a tabindex greater than 0 |
 | `a11y-valid-lang-element` | Valid Element Language Tags | 2 | warn | Element lang attributes are well-formed BCP 47 |
 
@@ -1308,11 +1308,11 @@ Checks for WCAG compliance, screen reader support, and keyboard navigation.
 - **Fix:** Add `aria-label`, visible text content, or `title` to interactive elements (buttons, links, inputs).
 
 #### a11y-color-contrast
-- **What it checks:** With `--cwv`, axe-core's `color-contrast` result on the rendered page, from computed colours: no violation passes, a serious or critical one fails, any other warns. Without a render, inline `style` colours only, by heuristic: a text and background colour set together with a ratio under 3:1 (or two names from a known low-contrast list), light grey text, and text over a `background-image` with no `background-color`. White text alone is not reported: its background is set elsewhere. The heuristic is not measured when no element has an inline colour or background image.
+- **What it checks:** With `--cwv`, axe-core's `color-contrast` result on the rendered page, from computed colours: no violation passes, a serious or critical one fails, any other warns. Without a render, inline `style` colours only, by heuristic: a text and background colour set together with a ratio under 3:1 (or two names from a known low-contrast list), light grey text, and text over a `background-image` with no `background-color`. Light grey text is left alone on an inline background it has a ratio of 4.5:1 with, unless a class on the way could set another background, and a gradient is not an image. White text alone is not reported: its background is set elsewhere. The heuristic is not measured when no element has an inline colour or background image.
 - **Fix:** Ensure minimum 4.5:1 contrast ratio for normal text, 3:1 for large text.
 
 #### a11y-focus-visible
-- **What it checks:** Inline styles and `<style>` elements. It warns when a `:focus` rule removes the outline and no `:focus` or `:focus-visible` rule for the same selector draws a ring, border, shadow or background, and when `*`, `a`, `button` or a form control loses its outline without a focus style. A class that removes the outline from a link, button or field on the page warns once, however many controls it covers, unless a rule in the page draws a focus style on them. More than three such rules fail. Linked stylesheets are not read.
+- **What it checks:** Inline styles and `<style>` elements. It warns when a `:focus` rule removes the outline and no `:focus` or `:focus-visible` rule for the same selector draws a ring, border, shadow or background, and when `*`, `a`, `button` or a form control loses its outline without a focus style. A class that removes the outline from a link, button or field on the page warns once, however many controls it covers, unless a rule in the page draws a focus style on them. More than three such rules fail. A control a `:focus` rule is reported for is not counted again for its class. Linked stylesheets are not read.
 - **Fix:** Keep visible focus indicators. Use `:focus-visible` for keyboard-only focus styles.
 
 #### a11y-form-labels
@@ -1323,14 +1323,14 @@ Checks for WCAG compliance, screen reader support, and keyboard navigation.
 
 #### a11y-landmark-regions
 - **What it checks:** Warns when `<main>`, `<nav>`, `<header>` or `<footer>` (or the matching ARIA role) is missing, when the page has more than one `<main>`, or when it has several `<nav>` elements and not all are labelled.
-- **Fix:** Add `<main>`, `<nav>`, `<header>`, `<footer>` elements for screen reader navigation.
+- **Fix:** Add the missing `<main>`, `<nav>`, `<header>` or `<footer>` element for screen reader navigation. Where there are several `<nav>` elements, give each its own `aria-label`.
 
 #### a11y-link-text
-- **What it checks:** The whole text of each link against a list of generic ones in English, Turkish, German, French, Spanish, Italian and Portuguese, whatever the page's language and in any case. "Weiterlesen" is generic; "Weiterlesen: Rosen im Winter schneiden" is not. `links-anchor-text` and `links-inbound-anchor-text` read the same list; "Download", "PDF" and "Information" count here only, "Website", "Site" and "Page" there only.
+- **What it checks:** The whole text of each link against a list of generic ones in English, Turkish, German, French, Spanish, Italian and Portuguese, whatever the page's language and in any case. "Weiterlesen" is generic; "Weiterlesen: Rosen im Winter schneiden" is not. `links-anchor-text` and `links-inbound-anchor-text` read the same list; "Download", "PDF" and "Information" count here only, "Website", "Site" and "Page" there only. A generic word that is right for its link is left alone, here and in `links-anchor-text`: the name of the page it leads to ("Link" on `/components/link`; never "more" or "here"), and a link to another page of the same list ("Weiter" on `?page=2`).
 - **Bad:** "click here", "Buraya tıklayın", "read more", a URL, or only a zero-width space. **Fix:** Use descriptive text that makes sense out of context.
 
 #### a11y-skip-link
-- **What it checks:** That one of the first 5 focusable elements is a link to an `#id` on the page (written `#id`, or with the page's address before it) whose element is the main content, holds it, or lies at its start: `<main>`, `role="main"`, or without one the element with most of the page's text. The words are not needed, so it reads any language. A link that says it skips ("Skip to content", "İçeriğe geç", "Zum Inhalt springen"), or leads to an id such as `content`, may come within the first 10, after a cookie notice. `#`, a missing id, the footer, a wrapper that starts with the navigation and a menu entry for a section do not count. A page without navigation needs none.
+- **What it checks:** That one of the first 5 focusable elements is a link to an `#id` on the page (written `#id`, or with the page's address before it) whose element is the main content, holds it, or lies at its start: `<main>`, `role="main"`, or without one the element with most of the page's text. The words are not needed, so it reads any language. A link that says it skips ("Skip to content", "İçeriğe geç", "Zum Inhalt springen"), or leads to an id such as `content`, may come within the first 10, after a cookie notice. `#`, a missing id, the footer, a wrapper that starts with the navigation and a menu entry for a section do not count. A page without navigation needs none, unless more than 20 links come before the content; the links of an `<aside>` or `<nav>` inside `<main>`, before its `<h1>`, are counted.
 - **Fix:** Add `<a href="#main" class="skip-link">Skip to content</a>` before navigation.
 
 #### a11y-table-headers
@@ -1342,7 +1342,8 @@ Checks for WCAG compliance, screen reader support, and keyboard navigation.
 - **Fix:** Ensure interactive elements are at least 44x44 CSS pixels (WCAG 2.5.5 Target Size, Level AAA). The Level AA minimum in WCAG 2.5.8 is 24x24.
 
 #### a11y-video-captions
-- **Fix:** Add `<track kind="captions">` to video elements or provide a transcript link nearby.
+- **What it checks:** Each `<video>` for a caption track or a transcript beside it. A muted one without controls, or muted, looping and playing by itself, has no sound to caption. An `<audio controls>` without a transcript warns: a recording of the page's own text needs none (WCAG 1.2.1), and the HTML does not say whether it is one. An `<audio>` without controls, such as a notification sound, is left out. Whether an embedded player has captions is not measured.
+- **Fix:** Add `<track kind="captions">` to video elements or provide a transcript link nearby. Give a recording a transcript unless it repeats the page's text.
 
 #### a11y-zoom-disabled
 - **Fix:** Let users zoom: take `user-scalable=no` and `maximum-scale=1` out of the viewport meta tag.
@@ -1362,13 +1363,14 @@ Checks for WCAG compliance, screen reader support, and keyboard navigation.
 - **Fix:** Make IDs unique, especially any that ARIA or a label targets.
 
 #### a11y-empty-heading
+- **What it checks:** What a screen reader reads of each heading: its text without `aria-hidden` parts and characters that draw nothing, the alt of an image inside, or an ARIA label.
 - **Fix:** Give the heading text, or remove it. An image inside a heading needs non-empty `alt`.
 
 #### a11y-form-multiple-labels
 - **Fix:** Keep one `<label for>` per control; move supplementary text to `aria-describedby`.
 
 #### a11y-identical-links-purpose
-- **What it checks:** Links with one name and different destinations. Letter case and punctuation do not make another name, the signs of a name of code do: `<title>` is not "title", and C++ is not C. The name is the `aria-label`, the text, or the alt of the image inside, in any script.
+- **What it checks:** Links with one name and different destinations. Letter case and punctuation do not make another name, the signs of a name of code do: `<title>` is not "title", and C++ is not C. The name is the `aria-label`, the text, or the alt of the image inside, in any script; what a `<noscript>` holds is not part of it. Two addresses are one destination when they differ in tracking parameters (`utm_source`, `ref`), in `http` and `https`, or in how a telephone number is spaced.
 - **Fix:** Make the link text or `aria-label` unique per destination.
 
 #### a11y-iframe-title
@@ -1378,6 +1380,7 @@ Checks for WCAG compliance, screen reader support, and keyboard navigation.
 - **Fix:** Add `alt="..."` describing what submitting the form does.
 
 #### a11y-label-name-mismatch
+- **What it checks:** That the `aria-label` of a link or button holds the text it shows. A keyboard shortcut beside the label (`⌘K`, `<kbd>`) is not part of it, and a control the markup keeps off the page is skipped.
 - **Fix:** Make the accessible name contain the visible text.
 
 #### a11y-list-structure
@@ -1399,7 +1402,7 @@ Checks for WCAG compliance, screen reader support, and keyboard navigation.
 - **Fix:** Add `<title>` as the SVG's first child, or an `aria-label`.
 
 #### a11y-table-caption
-- **Fix:** Use `<caption>` rather than a first row whose single cell spans the table.
+- **Fix:** Use `<caption>`, or an `aria-label`, rather than a first row whose single cell spans the table.
 
 #### a11y-tabindex-positive
 - **Fix:** Use `tabindex="0"` and rely on DOM order; a positive value overrides the whole page's tab sequence.

@@ -2144,6 +2144,47 @@ scoring model stays 11.
 - **`schema-article`** lists an article with two types, such as `Article` and
   `TechArticle`, once. It was counted as two, with the same missing fields twice.
 
+**Accessibility, checked again on four live sites (7,408 pages)**
+
+- `a11y-identical-links-purpose`, `a11y-aria-labels` and the other rules that read a link's
+  or button's name no longer take the copy of a lazy image in `<noscript>` for its text.
+  Two badges with one name and two targets looked different by their file names: 713 more
+  pages warn. Linked images without alt looked named: 6 pages list all of them (40 where
+  they said 1).
+- `a11y-identical-links-purpose`: addresses that differ in tracking parameters (`ref` too,
+  not `utm_` alone), in `http` and `https`, or in the spacing of a telephone number are one
+  destination. 24 pages no longer warn. The message quotes the link as the page writes it;
+  it was in lower case, which broke a Turkish `İ` in two. `a11y-link-text` does the same.
+- `a11y-link-text` and `links-anchor-text` leave a generic word alone where it fits: "Link"
+  on the page of a component called Link, and "Weiter" on the next page of a list. 51 pages
+  no longer warn. "More", "here" and "read more" are never taken for the name of a page.
+- `a11y-skip-link` counts the links of a sidebar inside `<main>` that come before the `<h1>`.
+  478 documentation pages with more than 20 of them passed as "simple enough" and warn now.
+- `a11y-video-captions`: an audio player without a transcript warns, and says a recording of
+  the page's own text needs none; it failed for missing captions (166 pages). An `<audio>`
+  without controls, such as a notification sound, is left out, and a video that is muted,
+  looping and playing by itself has no sound to caption: 61 pages no longer fail. Embeds
+  from `youtube-nocookie.com` are not measured, as other embeds are; 63 pages said they had
+  no video.
+- `a11y-label-name-mismatch`: a keyboard shortcut beside a label (`⌘K`) is not part of it,
+  and a button in a closed dialog is skipped. 104 pages no longer warn. The visible text is
+  listed with a space between two elements ("4.5 141 reviews").
+- `a11y-empty-heading` finds a heading that holds only `aria-hidden` text or a character
+  that draws nothing. 143 more pages fail.
+- `a11y-color-contrast`, without a render: light grey text on a dark inline background is not
+  reported, nor is text on a gradient as text on an image. 9 of 16 pages no longer warn, and
+  3 list half as many.
+- `a11y-table-caption` accepts `aria-label` and `aria-labelledby` as the name of a table. 8
+  pages no longer warn.
+- `a11y-svg-img-alt` skips a drawing the markup does not show (4 pages), `a11y-redundant-alt`
+  a label a screen reader does not read (3), and `a11y-heading-order` the headings of a box
+  hidden by its class, such as a closed dialog (2).
+- `a11y-focus-visible` counts a field once when both `.field` and `.field:focus` remove its
+  outline. 42 pages list one problem less.
+- `a11y-landmark-regions` advises a label for each `<nav>` where that is all a page lacks; it
+  asked for regions the page had. `a11y-autocomplete` says its token is needed where a field
+  asks for the visitor's own data.
+
 ### Security
 
 - **A browser render can be held to the private-address check, and over MCP it

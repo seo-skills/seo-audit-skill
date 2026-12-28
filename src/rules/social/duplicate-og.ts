@@ -1,6 +1,7 @@
-import type { AuditContext, RuleOptionValues } from '../../types.js';
+import type { AuditContext, RuleOptionValues, SiteContext, SitePageInfo } from '../../types.js';
 import { defineRule, pass, warn, notMeasured, readRuleOptions } from '../define-rule.js';
 import { ELIGIBILITY_RULE_OPTIONS, duplicatesOf, eligibilityFrom, listedUrls, pageEligibility, textKey } from '../../site/groups.js';
+import { landingKey } from '../../site/redirect-aliases.js';
 import { counted } from '../count.js';
 
 const ID = 'social-duplicate-og';
@@ -16,6 +17,20 @@ const FIELDS = [
   { field: 'twitterTitle', tag: 'twitter:title', urls: 'sameTwitterTitleUrls', og: 'ogTitle' },
   { field: 'twitterDescription', tag: 'twitter:description', urls: 'sameTwitterDescriptionUrls', og: 'ogDescription' },
 ] as const;
+
+/**
+ * Whether two pages are one page in two languages, which rightly share a name
+ * ("UNICEF"): their `lang` differs, and one names the other in its hreflang,
+ * or both declare the same set of versions. The set counts because a page
+ * often names itself under another of its URLs (`/fr/page-d-accueil` of `/fr`).
+ */
+function areLanguageVersions(site: SiteContext, [aUrl, a]: [string, SitePageInfo], [bUrl, b]: [string, SitePageInfo]): boolean {
+  if (!a.lang || !b.lang || a.lang.toLowerCase() === b.lang.toLowerCase()) return false;
+  const targets = (info: SitePageInfo) => new Set(Object.values(info.hreflangOut).map((url) => landingKey(site, url)));
+  const [ofA, ofB] = [targets(a), targets(b)];
+  if (ofA.has(landingKey(site, bUrl)) || ofB.has(landingKey(site, aUrl))) return true;
+  return ofA.size > 1 && ofA.size === ofB.size && [...ofA].every((url) => ofB.has(url));
+}
 
 /**
  * Rule: share titles and descriptions differ between pages
@@ -52,8 +67,17 @@ export const duplicateOgRule = defineRule({
       return notMeasured(ID, 'No share title or description (Open Graph or Twitter) on this page', undefined, 'not-applicable');
     }
 
+    let versions = 0;
     const found = declared
-      .map((entry) => ({ ...entry, others: duplicatesOf(site, context.url, entry.field, eligibility) ?? [] }))
+      .map((entry) => ({
+        ...entry,
+        others: (duplicatesOf(site, context.url, entry.field, eligibility) ?? []).filter((url) => {
+          const other = site.pages!.get(url);
+          if (!other || !areLanguageVersions(site, [context.url, self], [url, other])) return true;
+          versions++;
+          return false;
+        }),
+      }))
       .filter((entry) => entry.others.length > 0);
     const shared = found.filter((entry) => {
       if (!('og' in entry)) return true;
@@ -63,7 +87,7 @@ export const duplicateOgRule = defineRule({
     });
     if (shared.length === 0) {
       const tags = declared.map((entry) => entry.tag).join(', ');
-      return pass(ID, `${tags} ${declared.length === 1 ? 'is' : 'are'} unique across the crawl`);
+      return pass(ID, `${tags} ${declared.length === 1 ? 'is' : 'are'} unique across the crawl${versions > 0 ? ', other language versions of this page aside' : ''}`);
     }
     const details: Record<string, unknown> = {};
     for (const entry of shared) {

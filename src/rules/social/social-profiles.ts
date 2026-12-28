@@ -1,4 +1,8 @@
 import type { AuditContext } from '../../types.js';
+import type { Cheerio, CheerioAPI } from 'cheerio';
+import type { Element } from 'domhandler';
+import { finalUrlOf } from '../../crawler/url-filter.js';
+import { siteName } from '../../shared/site-name.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 
 /**
@@ -40,6 +44,39 @@ function withoutNoise(href: string): string {
   } catch {
     return href;
   }
+}
+
+/** A class or id that names the person who wrote the page, as a word of its own */
+const AUTHOR_WORD = /(?:^|[-_\s])(?:author|byline|bio|contributor)s?(?:$|[-_\s])/i;
+
+/** Whether a link stands in an author's bio: it is that person's account, not the site's */
+function isAuthorLink($: CheerioAPI, link: Cheerio<Element>): boolean {
+  // The page's own header and footer are the site's, whoever it is named after
+  const frame = link.closest('header, footer');
+  if (frame.length > 0 && frame.closest('article, main, section').length === 0) return false;
+  if (/(?:^|\s)author(?:\s|$)/i.test(link.attr('rel') ?? '')) return true;
+  return link
+    .parentsUntil('main, body')
+    .toArray()
+    .some((el) => {
+      const $el = $(el);
+      if (/schema\.org\/Person\b/i.test($el.attr('itemtype') ?? '')) return true;
+      return AUTHOR_WORD.test($el.attr('class') ?? '') || AUTHOR_WORD.test($el.attr('id') ?? '');
+    });
+}
+
+/**
+ * Whether a link outside the usual places is still the site's own: it says so
+ * (`rel="me"`), it stands outside the page's content, or the account carries
+ * the name of the site (`@SmashingMagazineVideos` on smashingmagazine.com). A
+ * link in the text to somebody else's account is none of the site's.
+ */
+function isOwnAccount($: CheerioAPI, link: Cheerio<Element>, site: string | undefined): boolean {
+  if (/(?:^|\s)me(?:\s|$)/i.test(link.attr('rel') ?? '')) return true;
+  if ($('main, article, [role="main"]').length > 0 && link.closest('main, article, [role="main"]').length === 0) return true;
+  const letters = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+  const name = letters(site ?? '');
+  return name.length >= 4 && letters(withoutNoise(link.attr('href') ?? '').replace(/^https?:\/\/[^/]+/i, '')).includes(name);
 }
 
 /** Objects of a JSON-LD script that may carry the site's `sameAs`: the top ones, and those of an `@graph` but a person, who is a post's author */
@@ -127,6 +164,7 @@ export const socialProfilesRule = defineRule({
     for (const container of socialLinkContainers) {
       try {
         $(`${container} a[href]`).each((_, el) => {
+          if (isAuthorLink($, $(el) as Cheerio<Element>)) return;
           const href = $(el).attr('href') || '';
           const { isProfile, platform } = isProfileLink(href);
           if (isProfile && platform && !platforms.has(platform)) {
@@ -139,9 +177,27 @@ export const socialProfilesRule = defineRule({
       }
     }
 
+    // Links elsewhere that are the site's own all the same
+    let site: string | undefined;
+    try {
+      site = siteName(new URL(finalUrlOf(context)).hostname);
+    } catch {
+      // No hostname to compare with
+    }
+    $('a[href]').each((_, el) => {
+      const link = $(el) as Cheerio<Element>;
+      const href = link.attr('href') || '';
+      const { isProfile, platform } = isProfileLink(href);
+      if (!isProfile || !platform || platforms.has(platform)) return;
+      if (isAuthorLink($, link) || !isOwnAccount($, link, site)) return;
+      platforms.add(platform);
+      detectedProfiles.push({ platform, url: href });
+    });
+
     // Also check all links as fallback
     if (detectedProfiles.length === 0) {
       $('a[href]').each((_, el) => {
+        if (isAuthorLink($, $(el) as Cheerio<Element>)) return;
         const href = $(el).attr('href') || '';
         const { isProfile, platform } = isProfileLink(href);
         if (isProfile && platform && !platforms.has(platform)) {

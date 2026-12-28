@@ -2049,6 +2049,9 @@ scoring model stays 11.
   for leftovers.** "A table for ___ at ___" and "A*** B***" were read as bold text, and an
   article that teaches Markdown was reported for its example. Three marks around words are
   still bold italics. On four live sites 7 of 17 warnings are gone; the other 10 are real.
+- **`content-reading-level` and `content-keyword-stuffing` no longer say "this page is not in
+  English (lang="en")".** A page that declares English, or no language, and has many words with
+  other letters is said not to read as English. It is not measured, as before.
 
 ### Security
 

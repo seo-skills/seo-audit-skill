@@ -10,6 +10,7 @@ import {
   stripUrls,
   tokenize,
   getWordFrequency,
+  notEnglishBecause,
   readsAsEnglish,
   declaredLanguage,
 } from './utils/text-extractor.js';
@@ -180,7 +181,7 @@ export const keywordStuffingRule = defineRule({
       const lang = declaredLanguage($);
       return notMeasured(
         'content-keyword-stuffing',
-        `Keyword density not measured: its stopword list and thresholds are calibrated for English, and this page is not in English${lang ? ` (lang="${lang}")` : ''}`,
+        `Keyword density not measured: its stopword list and thresholds are calibrated for English, and ${notEnglishBecause($)}`,
         { wordCount: allWords.length, language: lang },
         'unsupported'
       );

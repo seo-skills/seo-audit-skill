@@ -225,6 +225,13 @@ export function readsAsEnglish($: CheerioAPI, words: string[]): boolean {
   return ascii / words.length >= ENGLISH_ASCII_SHARE;
 }
 
+/** Why {@link readsAsEnglish} said no, as the end of a sentence: the language the page declares, or its words where it declares English or none */
+export function notEnglishBecause($: CheerioAPI): string {
+  const lang = declaredLanguage($);
+  if (lang && lang !== 'en' && !lang.startsWith('en-')) return `this page is not in English (lang="${lang}")`;
+  return `the text of this page does not read as English${lang ? `, though it declares lang="${lang}"` : ''}`;
+}
+
 /**
  * Count words in text
  */

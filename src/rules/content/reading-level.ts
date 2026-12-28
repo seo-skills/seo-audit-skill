@@ -1,7 +1,10 @@
 import type { CheerioAPI } from 'cheerio';
 import type { AuditContext } from '../../types.js';
 import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
-import { inMainContent, mainContentWithout, tokenize, countSentences, readsAsEnglish, declaredLanguage } from './utils/text-extractor.js';
+import { inMainContent, mainContentWithout, tokenize, countSentences, notEnglishBecause,
+  readsAsEnglish,
+  declaredLanguage,
+} from './utils/text-extractor.js';
 import { nodesAbove, nodesWithin } from './utils/nesting.js';
 import { listsOtherPages } from './page-kind.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
@@ -78,7 +81,7 @@ export const readingLevelRule = defineRule({
       const lang = declaredLanguage($);
       return notMeasured(
         'content-reading-level',
-        `Readability not measured: the Flesch reading-ease formula is calibrated for English, and this page is not in English${lang ? ` (lang="${lang}")` : ''}`,
+        `Readability not measured: the Flesch reading-ease formula is calibrated for English, and ${notEnglishBecause($)}`,
         { wordCount: allWords.length, language: lang },
         'unsupported'
       );

@@ -1098,7 +1098,7 @@ Analyzes text quality, readability, headings, and duplicate content.
 #### content-reading-level
 - **Optimal:** 60-70 Flesch-Kincaid (8th grade level, accessible to general audience).
 - **What it reads:** the main content. Where text runs on for more than 35 words between full stops (menus, tables, card grids), or on a page of under 150 words, only paragraphs written as sentences are read; with fewer than 100 such words, or when they are less than half of a page that runs on, it is not measured.
-- **English only:** the formula and its syllable counter are English. A page that declares another language, or whose words are mostly not ASCII, is reported as not measured.
+- **English only:** the formula and its syllable counter are English. A page that declares another language, or whose words are not nearly all ASCII, is reported as not measured, and the message says which of the two it was.
 - **Fix:** Use shorter sentences, simpler vocabulary, bullet points.
 
 #### content-keyword-stuffing

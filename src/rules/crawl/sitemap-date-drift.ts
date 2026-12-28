@@ -1,6 +1,7 @@
 import { oncePerList } from '../../site/groups.js';
 import type { AuditContext, SitemapEntry } from '../../types.js';
 import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
+import { ignoringScheme } from '../../site/address-scheme.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { extractJsonLdScripts, extractTypedItems } from '../schema/utils.js';
 
@@ -17,11 +18,11 @@ function utcDay(value: unknown): string | null {
   return Number.isNaN(time) ? null : new Date(time).toISOString().slice(0, 10);
 }
 
-/** One address however its last slash, query or fragment is written; what is no URL is only itself */
+/** One address however its scheme, last slash, query or fragment is written; what is no URL is only itself */
 function resourceKey(url: string): string {
   try {
     const { origin, pathname } = new URL(url);
-    return origin + (pathname.length > 1 && pathname.endsWith('/') ? pathname.slice(0, -1) : pathname);
+    return ignoringScheme(origin + (pathname.length > 1 && pathname.endsWith('/') ? pathname.slice(0, -1) : pathname));
   } catch {
     return `not a URL: ${url}`;
   }

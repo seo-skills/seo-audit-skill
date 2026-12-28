@@ -1,10 +1,12 @@
 import type { AuditContext, RuleResult, UrlObservation } from '../../types.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
-import { readSitemap } from '../sitemap-text.js';
-import { readRobotsTxt, robotsTxtUrlOf } from '../../crawler/robots.js';
+import { namedSitemaps, readSitemap } from '../sitemap-text.js';
+import { rethrowIfAborted } from '../../shared/errors.js';
+import { robotsTxtUrlOf } from '../../crawler/robots.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { googleHeaderDirectives } from '../../pages/indexability.js';
 import { checksCutShort } from '../../crawler/sitemap-checks.js';
+import { ignoringScheme } from '../../site/address-scheme.js';
 import { counted } from '../count.js';
 import { withUpperCaseEscapes } from '../url-text.js';
 
@@ -28,12 +30,12 @@ function getBaseUrl(url: string): string {
 function normalizeUrl(url: string): string {
   try {
     const urlObj = new URL(url);
-    // Normalize: lowercase host, remove trailing slash, remove query params for comparison
+    // Normalize: http read as https, lowercase host, remove trailing slash, remove query params for comparison
     let path = urlObj.pathname;
     if (path.length > 1 && path.endsWith('/')) {
       path = path.slice(0, -1);
     }
-    return withUpperCaseEscapes(`${urlObj.protocol}//${urlObj.host.toLowerCase()}${path}`);
+    return ignoringScheme(withUpperCaseEscapes(`${urlObj.protocol}//${urlObj.host.toLowerCase()}${path}`));
   } catch {
     return url.toLowerCase().replace(/\/$/, '');
   }
@@ -62,26 +64,6 @@ function hasNoindex($: AuditContext['$'], headers: Record<string, string>): bool
   }
 
   return false;
-}
-
-/**
- * Extracts sitemap URLs from robots.txt content
- */
-function extractSitemapUrlsFromRobotsTxt(content: string): string[] {
-  const sitemapUrls: string[] = [];
-  const lines = content.split('\n');
-
-  for (const line of lines) {
-    const trimmed = line.trim().toLowerCase();
-    if (trimmed.startsWith('sitemap:')) {
-      const url = line.substring(line.indexOf(':') + 1).trim();
-      if (url) {
-        sitemapUrls.push(url);
-      }
-    }
-  }
-
-  return sitemapUrls;
 }
 
 /**
@@ -142,33 +124,25 @@ async function judgePage(context: AuditContext): Promise<RuleResult> {
   // Every place answered, and none has a sitemap
   let absent = true;
 
-  try {
-    const reading = await readSitemap(context, sitemapUrl);
-    sitemapContent = reading.xml;
-    if (reading.xml === null && reading.problem !== 'absent') absent = false;
-  } catch {
-    absent = false;
-    // Try from robots.txt
-  }
-
-  // If not found, try from robots.txt
-  if (!sitemapContent) {
+  // The sitemap robots.txt names comes first, as in technical-sitemap-valid:
+  // /sitemap.xml may be an ordinary page of a site that names another
+  const named = await namedSitemaps(context);
+  const first = named.urls.find((url) => url === context.sitemapContentUrl) ?? named.urls[0];
+  for (const place of new Set([first ?? sitemapUrl, sitemapUrl])) {
     try {
-      const robotsResult = await readRobotsTxt(context);
-      if (robotsResult.statusCode === 200) {
-        const sitemapsInRobots = extractSitemapUrlsFromRobotsTxt(robotsResult.html);
-        if (sitemapsInRobots.length > 0) {
-          fetchedSitemapUrl = sitemapsInRobots[0];
-          const reading = await readSitemap(context, fetchedSitemapUrl);
-          sitemapContent = reading.xml;
-          if (reading.xml === null && reading.problem !== 'absent') absent = false;
-        }
-      } else if (robotsResult.statusCode === 0 || robotsResult.statusCode >= 500) absent = false;
-    } catch {
+      const reading = await readSitemap(context, place);
+      sitemapContent = reading.xml;
+      if (reading.xml === null && reading.problem !== 'absent') absent = false;
+    } catch (error) {
+      rethrowIfAborted(error, context.signal);
       absent = false;
-      // Could not fetch
+    }
+    if (sitemapContent) {
+      fetchedSitemapUrl = place;
+      break;
     }
   }
+  if (named.silent) absent = false;
 
   // If we can't get the sitemap, we can't check for conflict
   if (!sitemapContent) {

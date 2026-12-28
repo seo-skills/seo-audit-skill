@@ -1288,6 +1288,10 @@ and so did the page snapshot and the duplicate checks.
 - **`schema-required-fields`** checks only types that have requirements and no rule
   of their own. It reads a node nested in another (`about`, `mainEntity`) when it
   describes its thing: an application without `offers` there used to pass.
+- **`schema-required-fields` asks an app for a rating or a review.** Google wants one
+  of `aggregateRating` or `review` beside `name` and `offers`. When only that is
+  missing the rule warns, and the advice is to add a real one visitors can see on the
+  page, or none. `MobileApplication` is checked too, as Google treats it the same.
 - **`schema-type` and `schema-required-fields` read a top-level JSON-LD
   array.** A script whose body is `[{"@type":"Organization"},{"@type":"WebSite"}]`
   lists its nodes the way `@graph` does. Both rules ignored it, so
@@ -1680,6 +1684,14 @@ scoring model stays 11.
   to it.
 - `crawl-sitemap-domain` is not measured without a sitemap; `technical-sitemap-exists`
   reports that.
+- **A sitemap that lists `http://` addresses of an https site is reported once**, by
+  `crawl-sitemap-domain`. Every listed page used to be called missing from the sitemap,
+  and the whole sitemap not linked. The rules that compare the sitemap with the crawled
+  pages, and the "In sitemap" column, now read `http://` and `https://` of one host as
+  one address (default ports only).
+- **`technical-sitemap-valid`, `technical-sitemap-exists` and `crawl-noindex-in-sitemap`
+  start from the sitemap robots.txt names.** They asked `/sitemap.xml` first, and failed a site whose sitemap
+  is elsewhere and whose `/sitemap.xml` is an ordinary page.
 - `crawl-sitemap-duplicate-urls` leaves URLs that only repeat across files to
   `crawl-sitemap-cross-duplicates`.
 - `crawl-blocked-resources` ignores WooCommerce's rules for `/wp-content/uploads/`, and

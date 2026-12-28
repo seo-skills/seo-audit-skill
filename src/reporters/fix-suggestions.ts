@@ -159,7 +159,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   // ============ Technical SEO (17 rules) ============
   'technical-robots-txt-exists': 'Serve a plain-text robots.txt at the site root with User-agent and sitemap directives',
   'technical-robots-txt-valid': 'Fix syntax errors in robots.txt; use standard directives only',
-  'technical-sitemap-exists': 'Create XML sitemap at /sitemap.xml and reference in robots.txt',
+  'technical-sitemap-exists': 'Create an XML sitemap and name it in robots.txt',
   'technical-sitemap-valid': 'Fix sitemap XML errors; ensure all URLs are accessible',
   'technical-url-structure': 'Use short, descriptive URLs with hyphens between words, without underscores or special characters',
   'technical-trailing-slash': 'Be consistent with trailing slashes; redirect duplicates',
@@ -179,7 +179,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   // ============ Crawlability (35 rules) ============
   'crawl-schema-noindex-conflict': 'Remove noindex to allow rich results, or remove schema markup if page should stay hidden',
   'crawl-pagination-canonical': 'Each paginated page should have self-referencing canonical; do not canonicalize all pages to page 1',
-  'crawl-sitemap-domain': 'Remove cross-domain URLs from sitemap; all URLs must match sitemap host domain',
+  'crawl-sitemap-domain': 'Remove cross-domain URLs from sitemap; all URLs must match sitemap host domain, and use https:// when the site is served on https',
   'crawl-noindex-in-sitemap': 'Either remove noindexed page from sitemap or remove the noindex directive',
   'crawl-indexability-conflict': 'Choose one blocking method: either robots.txt disallow OR noindex meta, not both',
   'crawl-canonical-redirect': 'Point the canonical straight at the final URL, one that answers 200 without redirecting (a page with no canonical is core-canonical-present\'s finding)',
@@ -222,7 +222,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'schema-present': 'Add JSON-LD structured data for rich search results',
   'schema-valid': 'Fix JSON-LD syntax errors using Google Rich Results Test',
   'schema-type': 'Use appropriate schema type (Article, Product, LocalBusiness, etc.)',
-  'schema-required-fields': 'Add required schema fields for the chosen type',
+  'schema-required-fields': 'Add required schema fields for the chosen type; give an app a rating or review only if it is real and visible on the page',
   'schema-article': 'Add Article schema with headline, author (Person/Organization), datePublished, and image',
   'schema-article-missing': 'Add Article, NewsArticle or BlogPosting JSON-LD with headline, author, datePublished and image to the page',
   'schema-breadcrumb': 'Add BreadcrumbList schema with itemListElement array for navigation hierarchy',

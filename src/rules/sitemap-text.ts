@@ -1,7 +1,9 @@
 import type { AuditContext, UrlFailure } from '../types.js';
 import { MAX_SITEMAP_BYTES } from '../net/fetch.js';
 import { urlServiceFor } from '../net/url-service.js';
+import { readRobotsTxt, robotsTxtUrlOf } from '../crawler/robots.js';
 import { unpackSitemap } from '../crawler/sitemap.js';
+import { rethrowIfAborted } from '../shared/errors.js';
 
 /** A sitemap's XML; or why there is none to read */
 export type SitemapReading =
@@ -37,4 +39,36 @@ export async function readSitemap(
   let reading = unpacked.get(bytes);
   if (!reading) unpacked.set(bytes, (reading = { xml: unpackSitemap(bytes) }));
   return reading.xml === null ? { xml: null, problem: 'broken-gzip' } : { xml: reading.xml };
+}
+
+/** The sitemaps robots.txt names; `silent` when robots.txt gave no answer that says */
+export interface NamedSitemaps {
+  urls: string[];
+  silent?: { url: string; why: unknown };
+}
+
+/**
+ * Every sitemap robots.txt names, in its order, each once. A site's sitemap is
+ * the one named there: `/sitemap.xml` is only a guess for a site that names
+ * none, and may be an ordinary page of it. A path alone is read against
+ * robots.txt's own address.
+ */
+export async function namedSitemaps(context: AuditContext): Promise<NamedSitemaps> {
+  const robotsTxtUrl = robotsTxtUrlOf(context);
+  let robots: { statusCode: number; html: string };
+  try {
+    robots = await readRobotsTxt(context);
+  } catch (error) {
+    rethrowIfAborted(error, context.signal);
+    return { urls: [], silent: { url: robotsTxtUrl, why: error } };
+  }
+  const { statusCode } = robots;
+  if (statusCode === 429 || statusCode >= 500) return { urls: [], silent: { url: robotsTxtUrl, why: `HTTP ${statusCode}` } };
+  if (statusCode !== 200) return { urls: [] };
+  const urls = new Set<string>();
+  for (const [, named] of robots.html.matchAll(/^[^\S\n]*sitemap:[^\S\n]*([^\s#]\S*)/gim)) {
+    if (URL.canParse(named)) urls.add(named);
+    else if (URL.canParse(named, robotsTxtUrl)) urls.add(new URL(named, robotsTxtUrl).href);
+  }
+  return { urls: [...urls] };
 }

@@ -4,6 +4,7 @@ import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
 import { readSitemap } from '../sitemap-text.js';
 import { readRobotsTxt, robotsTxtUrlOf, siteOriginOf } from '../../crawler/robots.js';
 import { notToldFromLoopback } from '../loopback.js';
+import { ignoringScheme } from '../../site/address-scheme.js';
 import { counted } from '../count.js';
 
 /**
@@ -30,6 +31,17 @@ const hostsOf = oncePerList((sitemapUrls: string[], _: undefined) => {
     if (++host.count <= MAX_LISTED) host.first.push({ url, at });
   });
   return hosts;
+});
+
+/** The http:// addresses of an https site that its sitemap lists, once for all the pages of a run */
+const plainHttpOf = oncePerList((sitemapUrls: string[], origin: string) => {
+  const found = { count: 0, first: [] as string[] };
+  if (!origin.startsWith('https:')) return found;
+  for (const url of sitemapUrls) {
+    if (!/^http:/i.test(url) || !URL.canParse(url) || new URL(ignoringScheme(url)).origin !== origin) continue;
+    if (++found.count <= MAX_LISTED) found.first.push(url);
+  }
+  return found;
 });
 
 /**
@@ -84,11 +96,13 @@ function isSitemapIndex(content: string): boolean {
  *
  * Validates that all URLs in the sitemap belong to the expected domain.
  * Search engines will ignore URLs that don't match the sitemap's domain.
+ * An https site whose sitemap lists its http:// addresses is warned here, once:
+ * the checks that compare the sitemap with the crawl read the two as one.
  */
 export const sitemapDomainRule = defineRule({
   id: 'crawl-sitemap-domain',
   name: 'Sitemap Domain Validation',
-  description: 'Flags sitemap entries whose host differs from the audited site',
+  description: 'Flags sitemap entries whose host differs from the audited site, and http:// entries of an https site',
   category: 'crawl',
   weight: 15,
   run: async (context: AuditContext) => {
@@ -183,6 +197,10 @@ export const sitemapDomainRule = defineRule({
     );
     const invalidCount = foreign.reduce((sum, [, { count }]) => sum + count, 0);
 
+    const plainHttp = plainHttpOf(sitemapUrls, baseUrl);
+    const httpText = `the sitemap lists ${counted(plainHttp.count, 'http:// address', 'http:// addresses')}; the site is served on https`;
+    const httpAdvice = 'List the https:// address of each page in the sitemap';
+
     const details = {
       sitemapUrl: fetchedSitemapUrl,
       isSitemapIndex: isIndex,
@@ -194,7 +212,16 @@ export const sitemapDomainRule = defineRule({
         .sort((a, b) => a.at - b.at)
         .slice(0, MAX_LISTED)
         .map(({ url, hostname }) => ({ url, hostname })),
+      ...(plainHttp.count > 0 && { httpCount: plainHttp.count, httpUrls: plainHttp.first }),
     };
+
+    if (invalidCount === 0 && plainHttp.count > 0) {
+      return warn('crawl-sitemap-domain', `T${httpText.slice(1)}`, {
+        ...details,
+        impact: 'Search engines are asked to index addresses that are not the ones the site serves its pages under',
+        recommendation: `${httpAdvice}.`,
+      });
+    }
 
     if (invalidCount === 0) {
       return pass(
@@ -212,27 +239,28 @@ export const sitemapDomainRule = defineRule({
       if (local) return { ...local, details: { ...details, ...local.details } };
     }
 
+    const alsoHttp = plainHttp.count > 0 ? `; ${httpText}` : '';
     // Calculate severity based on percentage
     const invalidPercent = (invalidCount / sitemapUrls.length) * 100;
 
     if (invalidPercent > 10) {
       return fail(
         'crawl-sitemap-domain',
-        `${invalidCount} of ${sitemapUrls.length} sitemap URLs (${invalidPercent.toFixed(1)}%) have incorrect domain`,
+        `${invalidCount} of ${sitemapUrls.length} sitemap URLs (${invalidPercent.toFixed(1)}%) have incorrect domain${alsoHttp}`,
         {
           ...details,
           impact: 'Search engines will ignore URLs that do not match the sitemap domain',
-          recommendation: 'Remove cross-domain URLs from the sitemap or fix incorrect domain formatting',
+          recommendation: `Remove cross-domain URLs from the sitemap or fix incorrect domain formatting${plainHttp.count > 0 ? `. ${httpAdvice}` : ''}`,
         }
       );
     }
 
     return warn(
       'crawl-sitemap-domain',
-      `${counted(invalidCount, 'sitemap URL has a', 'sitemap URLs have a')} different domain than expected`,
+      `${counted(invalidCount, 'sitemap URL has a', 'sitemap URLs have a')} different domain than expected${alsoHttp}`,
       {
         ...details,
-        recommendation: 'Review and remove cross-domain URLs from the sitemap',
+        recommendation: `Review and remove cross-domain URLs from the sitemap${plainHttp.count > 0 ? `. ${httpAdvice}` : ''}`,
       }
     );
   },

@@ -2,29 +2,10 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
 import { urlServiceFor } from '../../net/url-service.js';
 import { rethrowIfAborted } from '../../shared/errors.js';
-import { readRobotsTxt, robotsTxtUrlOf, siteOriginOf } from '../../crawler/robots.js';
+import { siteOriginOf } from '../../crawler/robots.js';
+import { namedSitemaps } from '../sitemap-text.js';
 import { noAnswer } from '../no-answer.js';
 import { counted } from '../count.js';
-
-/**
- * Extracts sitemap URLs from robots.txt content
- */
-function extractSitemapUrlsFromRobotsTxt(content: string): string[] {
-  const sitemapUrls: string[] = [];
-  const lines = content.split('\n');
-
-  for (const line of lines) {
-    const trimmed = line.trim().toLowerCase();
-    if (trimmed.startsWith('sitemap:')) {
-      const url = line.substring(line.indexOf(':') + 1).trim();
-      if (url) {
-        sitemapUrls.push(url);
-      }
-    }
-  }
-
-  return sitemapUrls;
-}
 
 /**
  * Rule: Check that a sitemap exists
@@ -59,27 +40,16 @@ export const sitemapExistsRule = defineRule({
       }
     };
 
-    // Check default /sitemap.xml location
-    checkedLocations.push(sitemapUrl);
-    if (await isThere(sitemapUrl)) foundSitemaps.push(sitemapUrl);
-
-    // Check robots.txt for sitemap references
-    try {
-      const robotsResult = await readRobotsTxt(context);
-      if (robotsResult.statusCode === 200) {
-        const sitemapsInRobots = extractSitemapUrlsFromRobotsTxt(robotsResult.html);
-
-        for (const sitemapUrlFromRobots of sitemapsInRobots) {
-          if (!foundSitemaps.includes(sitemapUrlFromRobots)) {
-            checkedLocations.push(sitemapUrlFromRobots);
-            if (await isThere(sitemapUrlFromRobots)) foundSitemaps.push(sitemapUrlFromRobots);
-          }
-        }
-      }
-    } catch (error) {
-      rethrowIfAborted(error, context.signal);
-      silent ??= { url: robotsTxtUrlOf(context), why: error };
-    }
+    // The sitemaps robots.txt names; /sitemap.xml only when none of them is
+    // there, as technical-sitemap-valid reads them
+    const check = async (url: string) => {
+      checkedLocations.push(url);
+      if (await isThere(url)) foundSitemaps.push(url);
+    };
+    const named = await namedSitemaps(context);
+    for (const url of named.urls) await check(url);
+    if (foundSitemaps.length === 0 && !checkedLocations.includes(sitemapUrl)) await check(sitemapUrl);
+    silent ??= named.silent;
 
     if (foundSitemaps.length > 0) {
       return pass(

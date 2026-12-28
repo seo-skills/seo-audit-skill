@@ -1,6 +1,7 @@
 import type { AuditContext, SitemapEntry } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 import { hreflangRegionIssue, isHreflangCode } from '../i18n/language-tag.js';
+import { ignoringScheme } from '../../site/address-scheme.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { judgeRobotsTargets, siteOriginOf, TARGET_AGENT } from '../../crawler/robots.js';
 import { counted } from '../count.js';
@@ -33,11 +34,11 @@ function originOf(url: string): string | null {
   }
 }
 
-/** A sitemap URL's key, or null when it is not an absolute URL */
+/** A sitemap URL's key, http and https read as one, or null when it is not an absolute URL */
 function keyOf(url: string, key: (url: string) => string): string | null {
   try {
     new URL(url);
-    return key(url);
+    return ignoringScheme(key(url));
   } catch {
     return null;
   }

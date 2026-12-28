@@ -31,7 +31,7 @@ export const SITE_FINDINGS = {
   // The sitemaps, alone or against robots.txt and the pages of the crawl
   'technical-sitemap-exists': {},
   'technical-sitemap-valid': { names: ['issues'] },
-  'crawl-sitemap-domain': { names: ['invalidDomainUrls'] },
+  'crawl-sitemap-domain': { names: ['invalidDomainUrls', 'httpUrls'] },
   'crawl-sitemap-url-limit': {},
   'crawl-sitemap-size-limit': {},
   'crawl-sitemap-duplicate-urls': { names: ['duplicates'] },

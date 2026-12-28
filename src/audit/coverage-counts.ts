@@ -5,6 +5,7 @@
 import type { SiteContext, SitemapFetchResult, AuditCoverage } from '../types.js';
 import type { CrawledPage } from '../crawler/index.js';
 import { isErrorPage } from '../pages/error-pages.js';
+import { crawledKeyOf } from '../site/address-scheme.js';
 import { stripUserinfo } from '../crawler/url-filter.js';
 import type { RobotsSnapshot } from '../crawler/robots.js';
 
@@ -15,7 +16,7 @@ import type { RobotsSnapshot } from '../crawler/robots.js';
  * fetch; the crawler never sees sitemap data. Marks the source only — sitemap
  * URLs are deliberately NOT queued for crawling, which would blow up crawl
  * scope. Keys go through `site.normalize` so they line up with the crawler's
- * own map keys.
+ * own map keys; a page listed under the other scheme is marked under its own.
  */
 export function markSitemapDiscoverySources(
   site: SiteContext,
@@ -27,7 +28,7 @@ export function markSitemapDiscoverySources(
   site.discoverySourceByUrl = map;
 
   for (const url of sitemap.urls) {
-    const key = site.normalize(url);
+    const key = crawledKeyOf(site, url);
     let sources = map.get(key);
     if (!sources) {
       sources = new Set();

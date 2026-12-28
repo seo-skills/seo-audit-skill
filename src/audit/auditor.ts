@@ -20,6 +20,7 @@ import { loadAllRules } from '../rules/loader.js';
 import { applyScoreCaps, pageCaps, readPageFacts, siteCaps, type PageFacts } from '../scoring/score-caps.js';
 import { buildAuditResult, withTallies } from '../scoring/scoring.js';
 import { refuseCredentialedUrl, throwIfAborted } from '../shared/errors.js';
+import { listsPage } from '../site/address-scheme.js';
 import type { ExternalLinksExtras } from '../site/external-links.js';
 import type { AuditLinks } from '../site/page-links.js';
 import { pageRecord, type PageRecord } from '../site/page-record.js';
@@ -200,7 +201,7 @@ export class Auditor {
         info: buildSitePageInfo(crawled, facts.robotsDisallowed),
         depth: 0,
         render: this.options.measureCwv,
-        ...(context.sitemapUrls && { inSitemap: context.sitemapUrls.some((listed) => listed === url || listed === context.finalUrl) }),
+        ...(context.sitemapUrls && { inSitemap: listsPage(context.sitemapUrls, [url, context.finalUrl ?? url]) }),
       }),
       domNodes: metrics['dom_nodes'] ?? null,
       metrics,

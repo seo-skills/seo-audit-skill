@@ -759,7 +759,7 @@ Validates robots.txt, sitemap, status codes, URL structure, and analytics tag se
 - **Fix:** Create robots.txt with proper User-agent, Allow, Disallow, and Sitemap directives.
 
 #### technical-sitemap-exists / technical-sitemap-valid
-- **What it checks:** `/sitemap.xml`, and the sitemaps robots.txt names when it is absent. A gzip file (`sitemap.xml.gz`) is judged by the XML in it, as the crawl reads it. technical-sitemap-valid fails a file without a `<urlset>` or `<sitemapindex>`, one without entries, and a gzip file that cannot be unpacked; it warns when a sitemap with entries has other mistakes, or when the sitemap robots.txt names answers 200 and cannot be read. Without any sitemap it is not measured; technical-sitemap-exists reports that.
+- **What it checks:** The sitemaps robots.txt names, and `/sitemap.xml` only when it names none or none of them is there. So an ordinary page at `/sitemap.xml` is not judged as the sitemap of a site that names another. technical-sitemap-valid judges one file: the first named sitemap the audit read, on whatever host. When robots.txt gives no answer (or a 429 or 5xx), technical-sitemap-valid judges `/sitemap.xml` only if it is a sitemap, and technical-sitemap-exists does not call a sitemap missing: both are not measured instead, since robots.txt may name another. A gzip file (`sitemap.xml.gz`) is judged by the XML in it, as the crawl reads it. technical-sitemap-valid fails a file without a `<urlset>` or `<sitemapindex>`, one without entries, and a gzip file that cannot be unpacked; it warns when a sitemap with entries has other mistakes, or when the sitemap robots.txt names answers 200 and cannot be read. Without any sitemap it is not measured; technical-sitemap-exists reports that.
 - **Fix:** Create sitemap.xml with all canonical URLs. Validate format and lastmod dates.
 
 #### technical-url-structure
@@ -815,7 +815,7 @@ The cross-page rules (`crawl-sitemap-orphan-urls`, `crawl-pagination-isolated`, 
 |---------|------|-------:|----------|-------------|
 | `crawl-schema-noindex-conflict` | Schema + Noindex Conflict | 15 | fail | Rich result schema on noindexed pages |
 | `crawl-pagination-canonical` | Pagination Canonical | 10 | warn/fail | Paginated pages have self-referencing canonicals |
-| `crawl-sitemap-domain` | Sitemap Domain Validation | 15 | warn/fail | Sitemap page URLs, read through any index, sit on the audited host; over 10% elsewhere fails; not measured without a sitemap |
+| `crawl-sitemap-domain` | Sitemap Domain Validation | 15 | warn/fail | Sitemap page URLs, read through any index, sit on the audited host; over 10% elsewhere fails; `http://` addresses of an https site warn; not measured without a sitemap |
 | `crawl-noindex-in-sitemap` | Noindex in Sitemap | 15 | warn/fail | A noindex page is listed in the sitemap; not measured when the site has no sitemap or it could not be read. In a crawl, a sitemap URL the crawl only checked that answered 2xx with a noindex `X-Robots-Tag` fails every page |
 | `crawl-indexability-conflict` | Indexability Conflict | 15 | warn | Googlebot's robots.txt group disallows the page, whether or not the page also carries noindex |
 | `crawl-canonical-redirect` | Canonical Redirect Chain | 15 | warn/fail | Canonical URL redirects (1-2 hops warn, 3 or more fail) or returns 4xx/5xx; each hop is asked with HEAD, then GET when HEAD is refused. Not measured without a canonical |
@@ -863,11 +863,11 @@ The cross-page rules (`crawl-sitemap-orphan-urls`, `crawl-pagination-isolated`, 
 - **Fix:** Each paginated page should have its own self-referencing canonical. Never canonicalize all to page 1.
 
 #### crawl-sitemap-domain
-- **What it checks:** The page URLs the sitemap lists, read through any sitemap index, against the audited host; the www and non-www forms both count. More than 10% on another host fails, fewer warns. A sitemap that cannot be found or lists no URLs also warns
-- **Fix:** Remove cross-domain URLs from the sitemap. Every URL must be on the audited host, with or without `www.`.
+- **What it checks:** The page URLs the sitemap lists, read through any sitemap index, against the audited host; the www and non-www forms both count. More than 10% on another host fails, fewer warns. A sitemap that lists no URLs also warns. A sitemap that lists `http://` addresses of a site served on https warns here, once (`details.httpCount`, `httpUrls`): the checks that compare the sitemap with the crawled pages read `http://` and `https://` of one host as one address, on the default ports only. The crawl itself does not request the `http://` addresses
+- **Fix:** Remove cross-domain URLs from the sitemap. Every URL must be on the audited host, with or without `www.`, under the scheme the site is served on.
 
 #### crawl-noindex-in-sitemap
-- **What it checks:** Applies only to a page with noindex (the `robots` or `googlebot` meta tag, or X-Robots-Tag). It fetches `/sitemap.xml`, falling back to the first `Sitemap:` line in robots.txt, and reads at most the first 3 sitemaps of an index. Fails when the page is listed; not measured when there is no sitemap, or none of its files could be read. In a crawl it also reads the sitemap URLs the crawl did not reach but checked (`check_sitemap_urls`): their page was never downloaded, so only the first response's `X-Robots-Tag` counts, when the answer was a 2xx and the header says `noindex` or `none` for every crawler or for `googlebot`. Such a URL has no page of its own, so it fails the rule on every page of the crawl, with the URLs in `details.sitemapOnly`. When the time limit, or a host the crawl gave up on, stopped those checks short and nothing failed, the rule is not measured (`could-not-verify`); with the checks off, each page is judged alone
+- **What it checks:** Applies only to a page with noindex (the `robots` or `googlebot` meta tag, or X-Robots-Tag). It reads the sitemap robots.txt names, or `/sitemap.xml` when it names none or that one is not there, and at most the first 3 sitemaps of an index. Fails when the page is listed; not measured when there is no sitemap, or none of its files could be read. In a crawl it also reads the sitemap URLs the crawl did not reach but checked (`check_sitemap_urls`): their page was never downloaded, so only the first response's `X-Robots-Tag` counts, when the answer was a 2xx and the header says `noindex` or `none` for every crawler or for `googlebot`. Such a URL has no page of its own, so it fails the rule on every page of the crawl, with the URLs in `details.sitemapOnly`. When the time limit, or a host the crawl gave up on, stopped those checks short and nothing failed, the rule is not measured (`could-not-verify`); with the checks off, each page is judged alone
 - **Fix:** Either remove the page from the sitemap or remove the noindex directive.
 
 #### crawl-indexability-conflict
@@ -984,7 +984,7 @@ Checks for valid JSON-LD, Schema.org markup, and rich snippet eligibility.
 | `schema-present` | Structured Data Present | 25 | warn/fail | Fails with no JSON-LD, microdata, or RDFa (`typeof`); warns with microdata or RDFa only. Open Graph `property=` tags do not count |
 | `schema-valid` | Structured Data Valid JSON | 25 | warn/fail | Each JSON-LD script parses as JSON: some invalid warns, all invalid fails. Not measured without JSON-LD |
 | `schema-type` | Structured Data Type Present | 25 | warn/fail | Each JSON-LD script declares @type: some missing warns, none fails. Not measured without JSON-LD |
-| `schema-required-fields` | Structured Data Required Fields | 25 | fail | Required properties of Recipe, Event, Course, JobPosting, HowTo, Person, SoftwareApplication and WebApplication; other types have rules of their own or no requirement. Not measured when the page has none of them |
+| `schema-required-fields` | Structured Data Required Fields | 25 | warn/fail | Required properties of Recipe, Event, Course, JobPosting, HowTo, Person, SoftwareApplication, WebApplication and MobileApplication; other types have rules of their own or no requirement. Not measured when the page has none of them |
 | `schema-article` | Article Schema | 12 | warn | Article markup has a headline, an author, dates and an image; Google recommends them and requires none |
 | `schema-article-missing` | Article Without Article Schema | 4 (advisory) | warn | A blog post, news article, customer story or guide carries Article markup; not measured on other pages |
 | `schema-breadcrumb` | Breadcrumb Schema | 8 | warn | Pages other than the homepage have a BreadcrumbList in JSON-LD, RDFa, or microdata with at least 2 items |
@@ -1013,6 +1013,7 @@ Checks for valid JSON-LD, Schema.org markup, and rich snippet eligibility.
 
 #### schema-type / schema-required-fields
 - **Fix:** Include `@type` and all required properties for the chosen schema type.
+- **Apps:** SoftwareApplication, WebApplication and MobileApplication need `name`, `offers`, and one of `aggregateRating` or `review` ([Google's software app page](https://developers.google.com/search/docs/appearance/structured-data/software-app)). A missing `name` or `offers` fails; only the rating or review missing warns. Mark up a rating only when it is real and visitors can see it on the page. An app nobody has rated yet should leave it out, and gets no rich result until then. The price inside `offers` is not checked.
 - **Nested nodes:** A node inside another (`about`, `mainEntity`) is held to its type when it describes its thing. One with only a name, a URL and an image points at something described elsewhere, and the subject of a review is not checked. JSON-LD that does not parse is `schema-valid`'s finding alone.
 
 #### schema-article

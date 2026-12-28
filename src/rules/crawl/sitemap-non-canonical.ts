@@ -3,6 +3,7 @@ import type { AuditContext, SiteContext, SitePageInfo } from '../../types.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
 import { canonicalFromLinkHeader } from '../../pages/indexability.js';
 import { landingKey } from '../../site/redirect-aliases.js';
+import { crawledKeyOf } from '../../site/address-scheme.js';
 import { sitemapUrlRedirects } from './sitemap-non-200.js';
 import { counted } from '../count.js';
 
@@ -26,7 +27,9 @@ const crossReference = oncePerList((sitemapUrls: string[], site: SiteContext) =>
   const elsewhere = (canonical: string, url: string) => landingKey(site, canonical) !== landingKey(site, url);
 
   for (const url of sitemapUrls) {
-    const key = site.normalize(url);
+    // The scheme alone is crawl-sitemap-domain's finding, so the canonical is
+    // held against the address the page was crawled under
+    const key = crawledKeyOf(site, url);
     const info = pages.get(key);
     if (!info) {
       const canonical = headerCanonical(site, url);
@@ -49,7 +52,7 @@ const crossReference = oncePerList((sitemapUrls: string[], site: SiteContext) =>
       continue;
     }
 
-    if (elsewhere(info.canonical, url)) {
+    if (elsewhere(info.canonical, key)) {
       canonicalised.push({ url, canonical: info.canonical });
     }
   }

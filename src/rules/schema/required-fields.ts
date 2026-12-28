@@ -1,12 +1,32 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
+import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
 import { agree, counted, every } from '../count.js';
+
+interface TypeFields {
+  required: string[];
+  /** Google asks for one of these, whichever it is */
+  oneOf?: string[];
+  recommended: string[];
+}
+
+/**
+ * An app, as Google's software app page has it: name, offers, and one of
+ * aggregateRating or review. The price inside offers is not judged here.
+ */
+const APP_FIELDS: TypeFields = {
+  required: ['name', 'offers'],
+  oneOf: ['aggregateRating', 'review'],
+  recommended: ['operatingSystem', 'applicationCategory'],
+};
+
+/** The types that page names; a node with several of them is one app */
+const APP_TYPES = ['SoftwareApplication', 'WebApplication', 'MobileApplication'];
 
 /**
  * Required and recommended fields of the types that have no rule of their own
  * (Google Search Central, the structured data page of each feature)
  */
-const TYPE_REQUIRED_FIELDS: Record<string, { required: string[]; recommended: string[] }> = {
+const TYPE_REQUIRED_FIELDS: Record<string, TypeFields> = {
   Recipe: {
     required: ['name', 'image'],
     recommended: ['recipeIngredient', 'recipeInstructions', 'author', 'prepTime', 'cookTime', 'nutrition'],
@@ -31,15 +51,11 @@ const TYPE_REQUIRED_FIELDS: Record<string, { required: string[]; recommended: st
     required: ['title', 'description', 'datePosted', 'hiringOrganization'],
     recommended: ['validThrough', 'employmentType', 'jobLocation', 'baseSalary'],
   },
-  SoftwareApplication: {
-    required: ['name', 'offers'],
-    recommended: ['aggregateRating', 'operatingSystem', 'applicationCategory'],
-  },
-  WebApplication: {
-    required: ['name', 'offers'],
-    recommended: ['aggregateRating', 'operatingSystem', 'applicationCategory'],
-  },
+  ...Object.fromEntries(APP_TYPES.map((type) => [type, APP_FIELDS])),
 };
+
+const RATING_ADVICE =
+  'Google shows an app as a rich result only with a rating or a review. Add aggregateRating or review only for real ones that visitors can see on this page. With none, leave it out: never invent a rating.';
 
 /**
  * Interface for tracking field validation results
@@ -47,6 +63,8 @@ const TYPE_REQUIRED_FIELDS: Record<string, { required: string[]; recommended: st
 interface FieldValidation {
   type: string;
   missingRequired: string[];
+  /** The fields of which one is asked for, when none is there */
+  missingOneOf: string[];
   missingRecommended: string[];
   presentFields: string[];
 }
@@ -91,7 +109,9 @@ function extractTypedItems(data: unknown, nested = false): Array<{ type: string;
 
     const fields = Object.keys(obj).filter((k) => !k.startsWith('@'));
 
+    const app = types.find((type) => APP_TYPES.includes(type));
     for (const type of types) {
+      if (APP_TYPES.includes(type) && type !== app) continue;
       items.push({ type, fields });
     }
   }
@@ -171,6 +191,8 @@ export const structuredDataRequiredFieldsRule = defineRule({
           const missingRequired = typeSpec.required.filter(
             (field) => !item.fields.includes(field)
           );
+          const { oneOf = [] } = typeSpec;
+          const missingOneOf = oneOf.some((field) => item.fields.includes(field)) ? [] : oneOf;
           const missingRecommended = typeSpec.recommended.filter(
             (field) => !item.fields.includes(field)
           );
@@ -181,6 +203,7 @@ export const structuredDataRequiredFieldsRule = defineRule({
           validations.push({
             type: item.type,
             missingRequired,
+            missingOneOf,
             missingRecommended,
             presentFields: item.fields,
           });
@@ -199,18 +222,20 @@ export const structuredDataRequiredFieldsRule = defineRule({
       );
     }
 
-    const typesWithMissingRequired = validations.filter(
-      (v) => v.missingRequired.length > 0
-    );
+    const incomplete = validations.filter((v) => v.missingRequired.length + v.missingOneOf.length > 0);
 
-    if (typesWithMissingRequired.length > 0) {
-      const issues = typesWithMissingRequired.map(
-        (v) => `${v.type}: missing ${v.missingRequired.join(', ')}`
-      );
+    if (incomplete.length > 0) {
+      const issues = incomplete.map((v) => {
+        const oneOf = v.missingOneOf.length > 0 ? `one of ${v.missingOneOf.join(' or ')}` : '';
+        return `${v.type}: missing ${[v.missingRequired.join(', '), oneOf].filter(Boolean).join(', and ')}`;
+      });
+      const wantsRating = incomplete.some((v) => v.missingOneOf.length > 0);
+      // An app nobody has rated yet has nothing to add, so that gap alone is no failure
+      const report = totalMissingRequired > 0 ? fail : warn;
 
-      return fail(
+      return report(
         'schema-required-fields',
-        `${counted(typesWithMissingRequired.length, 'type')} missing required fields: ${issues.join('; ')}`,
+        `${counted(incomplete.length, 'type')} missing required fields: ${issues.join('; ')}`,
         {
           typesChecked,
           totalMissingRequired,
@@ -218,8 +243,10 @@ export const structuredDataRequiredFieldsRule = defineRule({
           validations: validations.map((v) => ({
             type: v.type,
             missingRequired: v.missingRequired,
+            ...(v.missingOneOf.length > 0 && { missingOneOf: v.missingOneOf }),
             missingRecommended: v.missingRecommended,
           })),
+          ...(wantsRating && { recommendation: RATING_ADVICE }),
         }
       );
     }

@@ -1,32 +1,12 @@
 import { oncePerList } from '../../site/groups.js';
 import type { AuditContext } from '../../types.js';
 import { defineRule, notMeasured, pass, warn, fail } from '../define-rule.js';
-import { readSitemap, type SitemapReading } from '../sitemap-text.js';
-import { readRobotsTxt, robotsTxtUrlOf, siteOriginOf } from '../../crawler/robots.js';
+import { namedSitemaps, readSitemap, type SitemapReading } from '../sitemap-text.js';
+import { robotsTxtUrlOf, siteOriginOf } from '../../crawler/robots.js';
 import { noAnswer } from '../no-answer.js';
 import { urlServiceFor } from '../../net/url-service.js';
 import { rethrowIfAborted } from '../../shared/errors.js';
 import { counted } from '../count.js';
-
-/**
- * Extracts sitemap URLs from robots.txt content
- */
-function extractSitemapUrlsFromRobotsTxt(content: string): string[] {
-  const sitemapUrls: string[] = [];
-  const lines = content.split('\n');
-
-  for (const line of lines) {
-    const trimmed = line.trim().toLowerCase();
-    if (trimmed.startsWith('sitemap:')) {
-      const url = line.substring(line.indexOf(':') + 1).trim();
-      if (url) {
-        sitemapUrls.push(url);
-      }
-    }
-  }
-
-  return sitemapUrls;
-}
 
 /**
  * Validates sitemap XML structure
@@ -137,38 +117,32 @@ export const sitemapValidRule = defineRule({
     const sitemapUrl = `${baseUrl}/sitemap.xml`;
     const robotsTxtUrl = robotsTxtUrlOf(context);
 
-    // Try to find a sitemap
+    // The sitemap robots.txt names comes first: of several, the one the audit
+    // read, so nothing is asked again. /sitemap.xml is the guess when it names
+    // none, or one that is not there
+    const named = await namedSitemaps(context);
+    const first = named.urls.find((url) => url === context.sitemapContentUrl) ?? named.urls[0];
+
     let reading: SitemapReading = { xml: null, problem: 'absent' };
     let validatedUrl = sitemapUrl;
-    /** The first place that gave no answer, or one that broke off */
+    /** The place that gave no answer, or one that broke off */
     let silent: { url: string; why: unknown } | undefined;
-    const isSilent = (tried: SitemapReading) => tried.xml === null && tried.problem === 'no-answer';
-
-    // First try default location
-    try {
-      reading = await readSitemap(context, sitemapUrl);
-      if (isSilent(reading)) silent = { url: sitemapUrl, why: 'no answer, or one that broke off' };
-    } catch (error) {
-      rethrowIfAborted(error, context.signal);
-      silent = { url: sitemapUrl, why: error };
-    }
-
-    // If not found, try from robots.txt
-    if (!reading.xml && !isBroken(reading)) {
+    for (const place of new Set([first ?? sitemapUrl, sitemapUrl])) {
+      validatedUrl = place;
       try {
-        const robotsResult = await readRobotsTxt(context);
-        if (robotsResult.statusCode === 200) {
-          const sitemapsInRobots = extractSitemapUrlsFromRobotsTxt(robotsResult.html);
-          if (sitemapsInRobots.length > 0) {
-            validatedUrl = sitemapsInRobots[0];
-            reading = await readSitemap(context, validatedUrl);
-            if (isSilent(reading)) silent = { url: validatedUrl, why: 'no answer, or one that broke off' };
-          }
-        }
+        reading = await readSitemap(context, place);
+        if (reading.xml === null && reading.problem === 'no-answer') silent = { url: place, why: 'no answer, or one that broke off' };
       } catch (error) {
         rethrowIfAborted(error, context.signal);
-        silent ??= { url: robotsTxtUrl, why: error };
+        silent = { url: place, why: error };
       }
+      if (silent || reading.xml || isBroken(reading)) break;
+    }
+    silent ??= reading.xml ? undefined : named.silent;
+
+    // robots.txt may name the real one: what is no sitemap at all is not judged as it
+    if (named.silent && reading.xml && !/<(?:urlset|sitemapindex)[\s>]/i.test(reading.xml)) {
+      return noAnswer('technical-sitemap-valid', named.silent.url, named.silent.why, { checkedUrls: [sitemapUrl, robotsTxtUrl] });
     }
 
     if (isBroken(reading)) {

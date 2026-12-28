@@ -16,6 +16,7 @@ import { labelNameMismatchRule } from './label-name-mismatch.js';
 import { landmarkRegionsRule } from './landmark-regions.js';
 import { linkTextRule } from './link-text.js';
 import { skipLinkRule } from './skip-link.js';
+import { tableCaptionRule } from './table-caption.js';
 import { videoCaptionsRule } from './video-captions.js';
 import { anchorTextRule } from '../links/anchor-text.js';
 
@@ -195,5 +196,15 @@ describe('light grey text and what is behind it', () => {
     ['text on a gradient', colorContrastRule, '<div style="background-image:linear-gradient(90deg, #159E91 0%, rgba(21, 158, 145, 0.92) 35%)">Sale</div>', 'not-measured'],
     ['text on an image', colorContrastRule, '<div style="background-image:url(/a.jpg)">Sale</div>', 'warn'],
     ['text on a gradient over an image', colorContrastRule, '<div style="background-image:linear-gradient(red, blue), url(/a.jpg)">Sale</div>', 'warn'],
+  ]);
+});
+
+describe('tables with a name', () => {
+  const table = (attributes: string) => `<h2 id="t">Invoices</h2><table ${attributes}><tr><th>No</th><th>Sum</th></tr><tr><td>1</td><td>10</td></tr></table>`;
+  check([
+    ['aria-label', tableCaptionRule, table('aria-label="Invoices"'), 'pass'],
+    ['aria-labelledby', tableCaptionRule, table('aria-labelledby="t"'), 'pass'],
+    ['aria-labelledby to nothing', tableCaptionRule, table('aria-labelledby="gone"'), 'warn'],
+    ['an empty aria-label', tableCaptionRule, table('aria-label=" "'), 'warn'],
   ]);
 });

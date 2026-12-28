@@ -323,7 +323,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'a11y-redundant-alt': 'Remove alt text that duplicates adjacent link or caption text; use empty alt for decorative repeats',
   'a11y-svg-img-alt': 'Add an accessible name (aria-label or <title>) to SVGs with role="img"',
   'a11y-tabindex-positive': 'Use tabindex="0" or remove tabindex; positive values break the natural tab order',
-  'a11y-table-caption': 'Add a <caption> element to data tables instead of a spanning header cell',
+  'a11y-table-caption': 'Add a <caption> element, or an aria-label, to data tables instead of a spanning header cell',
   'a11y-valid-lang-element': 'Use well-formed BCP 47 language tags in lang attributes (e.g. "en", "en-GB")',
 
   // ============ Social (9 rules) ============

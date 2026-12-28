@@ -2084,6 +2084,17 @@ scoring model stays 11.
   passes when the canonical names an address without it; otherwise the message says where it
   is. `url-underscores` counts only underscores between words, not the one in `/_draft`. One
   false finding of each on four live sites is gone.
+- **`images-size` asks with GET for a size HEAD does not state.** Many servers state
+  one to GET only, and the rule said "No image server stated a file size". Such a file
+  is now asked for once more, without reading its body: after every other image check,
+  the files on most pages first, spaced per host and within `max_seconds` of
+  `images-broken`. `images-responsive` and `images-modern-format` read the same sizes.
+  On two of four live sites the rule was not measured on 967 pages for this reason.
+  Replayed with the default 10 seconds and a server that states every size to GET, 50
+  and 59 requests settle 840 of them, and `images-responsive` is measured on all 38
+  pages it had left open on one of them. The checks take up to those 10 seconds longer.
+  Where the time ends first, the message says so (`sizeNotAskedCount`) and no longer
+  that the server states no size.
 
 ### Security
 

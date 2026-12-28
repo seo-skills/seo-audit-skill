@@ -33,4 +33,6 @@ export interface ImageCheck {
   results: Map<string, UrlInfo>;
   /** Images past a page's limit or the run's budget: never counted either way */
   notChecked: Set<string>;
+  /** Images that load, whose HEAD states no size and whose GET was not answered: whether the server states one is not known */
+  sizeNotAsked?: Set<string>;
 }

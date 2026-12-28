@@ -15,7 +15,7 @@ let server: http.Server;
 let base: string;
 let asked: Array<{ method: string; path: string; at: number }>;
 /** Answers for image paths; anything else under /img/ is a 1 KB image */
-let answers: Record<string, { status?: number; bytes?: number; headStatus?: number; unstated?: true }>;
+let answers: Record<string, { status?: number; bytes?: number; headStatus?: number; unstated?: true | 'head' }>;
 let pages: Record<string, string>;
 
 const img = (n: number | string) => `<img src="/img/${n}.png" alt="Picture ${n}">`;
@@ -33,7 +33,7 @@ beforeEach(async () => {
     if (pages[path]) return void res.writeHead(200, { 'content-type': 'text/html' }).end(html(pages[path]!));
     if (!path.startsWith('/img/')) return void res.writeHead(404).end();
     const { status = 200, bytes = 1024, headStatus, unstated } = answers[path] ?? {};
-    res.writeHead(req.method === 'HEAD' ? (headStatus ?? status) : status, { 'content-type': 'image/png', ...(!unstated && { 'content-length': bytes }) });
+    res.writeHead(req.method === 'HEAD' ? (headStatus ?? status) : status, { 'content-type': 'image/png', ...(unstated !== true && !(unstated && req.method === 'HEAD') && { 'content-length': bytes }) });
     res.end(req.method === 'HEAD' ? undefined : Buffer.alloc(bytes));
   });
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
@@ -262,6 +262,75 @@ describe('a file screens load in place of src', () => {
     pages['/'] = listed(1);
     answers['/img/1-s.png'] = { status: 404 };
     expect(verdict(await audit().audit(`${base}/`), 'images-broken')).toMatchObject({ status: 'fail', details: { brokenImages: [{ src: `${base}/img/1-s.png`, status: 404 }] } });
+  });
+});
+
+describe('a size HEAD does not state', () => {
+  const gets = () => imageRequests().filter((r) => r.method === 'GET').map((r) => r.path);
+
+  it('is asked for once with GET, whatever number of pages show the image', async () => {
+    pages['/'] = `<a href="/b">B</a>${img(1)}${img(2)}${img(3)}`;
+    pages['/b'] = img(1) + img(2) + img(3);
+    answers['/img/1.png'] = { unstated: 'head', bytes: 300 * 1024 };
+    answers['/img/2.png'] = { unstated: 'head', bytes: 2048 };
+    const result = await audit().auditWithCrawl(`${base}/`, 2, 1);
+    expect(gets().sort()).toEqual(['/img/1.png', '/img/2.png']);
+    for (const path of ['/', '/b']) {
+      expect(verdict(result, 'images-size', path)).toMatchObject({ status: 'warn', details: { measuredImages: 3, largestBytes: 300 * 1024 } });
+      expect(verdict(result, 'images-responsive', path)).toMatchObject({ status: 'warn', details: { images: [{ src: `${base}/img/1.png`, sizeKB: 300 }] } });
+      // 2 KB is not worth converting: only known with its size
+      expect(verdict(result, 'images-modern-format', path)).toMatchObject({ details: { legacyImageCount: 1, smallLegacyCount: 2 } });
+    }
+    const phases = (result.extras?.['crawl'] as { phases: Record<string, { requests: number }> }).phases;
+    expect(phases['imageChecks']!.requests).toBe(5);
+  });
+
+  it('is said not to be stated only when GET states none either', async () => {
+    pages['/'] = img(1);
+    answers['/img/1.png'] = { unstated: true };
+    const result = await audit().audit(`${base}/`);
+    expect(gets()).toEqual(['/img/1.png']);
+    expect(verdict(result, 'images-size')).toMatchObject({ status: 'not-measured', message: 'No image server stated a file size' });
+    expect(verdict(result, 'images-responsive')).toMatchObject({ status: 'not-measured' });
+  });
+
+  it('is asked for after every other check and within the budget, which the result says', async () => {
+    pages['/'] = img(1) + img(2);
+    answers['/img/1.png'] = { unstated: 'head' };
+    const result = await audit({ includePassed: true, ruleOptions: { 'images-broken': { max_seconds: 0 } } }).auditWithCrawl(`${base}/`, 1, 1);
+    expect(gets()).toEqual([]);
+    expect(verdict(result, 'images-size')).toMatchObject({ status: 'pass', message: expect.stringContaining('for 1 the answer to HEAD states none'), details: { sizeNotAskedCount: 1 } });
+
+    pages['/'] = img(1);
+    const alone = await audit({ ruleOptions: { 'images-broken': { max_seconds: 0 } } }).auditWithCrawl(`${base}/`, 1, 1);
+    expect(verdict(alone, 'images-size')).toMatchObject({ status: 'not-measured', message: expect.stringMatching(/^No image file size is known; for 1 /) });
+  });
+
+  it('is spaced like page requests, and not asked of a host that refuses', async () => {
+    pages['/'] = many(1, 5);
+    for (let n = 1; n <= 5; n++) answers[`/img/${n}.png`] = { unstated: 'head' };
+    await audit({ perHostDelayMs: 60 }).auditWithCrawl(`${base}/`, 1, 1);
+    const times = imageRequests().filter((r) => r.method === 'GET').map((r) => r.at);
+    expect(times).toHaveLength(5);
+    expect(aheadOfSlot(times[0]!, times, 60)).toBeLessThanOrEqual(CLOCK_MS);
+
+    const requests: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (_: unknown, init?: RequestInit) => {
+      requests.push(init!.method!);
+      return new Response(null, init!.method === 'HEAD' ? { status: 200 } : { status: 429, headers: { 'retry-after': '0' } });
+    }));
+    const images = Array.from({ length: 12 }, (_, i) => ({ src: `https://cdn.test/${i}.png` }));
+    const check = await checkImages(new UrlService({ siteUrl: 'https://example.com/', backoffBaseMs: 1, perHostConcurrency: 1 }), [{ images }], { maxPerPage: 200, maxUrls: 100, budgetMs: 5000, hostDelayMs: 20 });
+    expect(pageImages(check, images)).toMatchObject({ checked: 12, unverified: 0, unsized: 12, sizeNotAsked: 12 });
+    expect(requests.filter((method) => method === 'GET').length).toBeLessThan(12);
+  });
+
+  it('has the narrower files asked for when GET says src is heavy and no screen loads it', async () => {
+    pages['/'] = `<img src="/img/1.png" sizes="(max-width: 600px) 100vw, 200px" srcset="/img/1-s.png 800w, /img/1-m.png 1300w, /img/1.png 3840w" alt="Picture 1">`;
+    answers['/img/1.png'] = { unstated: 'head', bytes: 900 * 1024 };
+    answers['/img/1-s.png'] = { unstated: 'head', bytes: 700 * 1024 };
+    const result = await audit().audit(`${base}/`);
+    expect(verdict(result, 'images-size')).toMatchObject({ status: 'warn', details: { images: [{ src: `${base}/img/1-s.png`, sizeKB: 700 }] } });
   });
 });
 

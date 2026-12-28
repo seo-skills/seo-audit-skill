@@ -2,8 +2,8 @@
  * Image checking for a whole run.
  *
  * Every unique image URL of the run is asked once, however many pages show
- * it: HEAD, confirmed with GET when HEAD fails or states a weight the file
- * cannot have. The answers are shared by
+ * it: HEAD, confirmed with GET when HEAD fails, or states no weight or one the
+ * file cannot have. The answers are shared by
  * `images-broken` (does it load), `images-size` and `images-responsive` (how
  * large is the file the server states).
  *
@@ -128,6 +128,9 @@ function narrowerCount(target: string, { files, widest }: Shown, results: Readon
 
 /** The link cache remembers that an image loads, not how large it is */
 const isUnsized = (info: UrlInfo) => info.cached === true && info.verdict === 'ok' && info.contentLength === null;
+
+/** An image that loads, with no size stated yet */
+const isWeightless = (info: UrlInfo) => info.verdict === 'ok' && info.status === 200 && info.contentLength === null;
 
 /**
  * Files one page asks for, its images split at {@link ALWAYS_CHECKED}; `past`
@@ -330,12 +333,15 @@ export async function checkImages(
   const besideFirst = new Map<string, number>();
   /** And in place of the others, which waits for every image itself */
   const instead = new Map<string, number>();
+  /** Every file screens load, to the number of pages it is on; a `src` that none loads is not among them */
+  const onPages = new Map<string, number>();
   const notChecked = new Set<string>();
   const others: string[][] = [];
   for (const page of pages) {
     const { first: own, instead: ownInstead, rest, extra, past } = split(page.images, budget);
     for (const target of own) first.add(target);
     for (const target of new Set(ownInstead)) besideFirst.set(target, (besideFirst.get(target) ?? 0) + 1);
+    for (const file of new Set([...shownFiles(page.images).values()].flatMap(({ files }) => [...files]))) onPages.set(file, (onPages.get(file) ?? 0) + 1);
     others.push(rest);
     for (const target of rest) shown.set(target, (shown.get(target) ?? 0) + 1);
     for (const target of extra) instead.set(target, (instead.get(target) ?? 0) + 1);
@@ -358,6 +364,8 @@ export async function checkImages(
   for (const target of more) notChecked.add(target);
 
   const results = new Map(known);
+  /** Files whose GET was answered: what it did not state, the server does not state */
+  const weighed = new Set<string>();
   const total = new Set([...known.keys(), ...first, ...queue]).size;
   if (total > known.size) budget.onStart?.(total, () => results.size);
   const refusedBy = new Set([...known.values()].filter((info) => info.rateLimited).map((info) => new URL(info.url).host));
@@ -401,29 +409,23 @@ export async function checkImages(
       return info;
     });
     // An image service may answer HEAD with the size of the original it holds: 929 KB for a file it
-    // sends as 4. A weight no file of the width asked for can have is asked for again, with GET
+    // sends as 4. A weight no file of the width asked for can have is asked for again, with GET, and
+    // so is one HEAD does not state: a server need not. The body is not read
     const confirmWeight = async (target: string, stop?: AbortSignal): Promise<UrlInfo> => {
       const info = await service.get(target, { method: 'GET' }, stop);
-      if (info.verdict === 'ok' && info.status === 200 && info.contentLength !== null) results.set(target, info);
+      if (info.verdict === 'ok' && info.status === 200) {
+        weighed.add(target);
+        if (info.contentLength !== null) results.set(target, info);
+      }
       return info;
     };
     const confirmed = new Set<string>();
-    const confirmHeavy = async () => {
-      const heavy = [...results].filter(([target, info]) => !confirmed.has(target) && (statedSize(info) ?? 0) > heaviestOf(target)).map(([target]) => target);
-      for (const target of heavy) confirmed.add(target);
-      await askWithin(heavy, window, refusedBy, budget, confirmWeight);
+    const confirm = async (doubtful: (target: string, info: UrlInfo) => boolean) => {
+      const targets = [...results].filter(([target, info]) => !confirmed.has(target) && doubtful(target, info)).map(([target]) => target);
+      for (const target of targets) confirmed.add(target);
+      await askWithin(targets.sort((x, y) => (onPages.get(y) ?? 0) - (onPages.get(x) ?? 0)), window, refusedBy, budget, confirmWeight);
     };
-    await confirmHeavy();
-    // The narrower files of an image whose `src` is heavy and loaded by no screen: a phone's can
-    // be another picture, heavier than the widest. For `first` the widest is asked whatever the budget
-    const always = new Set<string>();
-    const within = new Set<string>();
-    for (const page of budget.srcOnly ? [] : pages) {
-      for (const [target, shownAs] of shownFiles(page.images)) {
-        if (!narrowerCount(target, shownAs, results)) continue;
-        for (const file of shownAs.files) if (!results.has(file) || isUnsized(results.get(file)!)) (first.has(target) && shownAs.widest.has(file) ? always : within).add(file);
-      }
-    }
+    const confirmHeavy = () => confirm((target, info) => (statedSize(info) ?? 0) > heaviestOf(target));
     const askSize = async (target: string, stop?: AbortSignal, turn?: () => Promise<void>) => {
       let info = results.get(target) ?? (await service.get(target, turn ? { beforeFallback: turn } : {}, stop));
       if (isUnsized(info)) {
@@ -434,19 +436,40 @@ export async function checkImages(
       if (info.rateLimited) refusedBy.add(new URL(target).host);
       return info;
     };
-    await Promise.all(
-      [...byHost([...always])].map(async ([host, own]) => {
-        for (const target of own) if (!refusedBy.has(host)) await askSize(target);
-      })
-    );
-    await askWithin([...within].filter((target) => !always.has(target)), window, refusedBy, budget, askSize);
-    await confirmHeavy();
+    // The narrower files of an image whose `src` is heavy and loaded by no screen: a phone's can
+    // be another picture, heavier than the widest. For `first` the widest is asked whatever the budget
+    const askNarrower = async () => {
+      const always = new Set<string>();
+      const within = new Set<string>();
+      for (const page of budget.srcOnly ? [] : pages) {
+        for (const [target, shownAs] of shownFiles(page.images)) {
+          if (!narrowerCount(target, shownAs, results)) continue;
+          for (const file of shownAs.files) if (!results.has(file) || isUnsized(results.get(file)!)) (first.has(target) && shownAs.widest.has(file) ? always : within).add(file);
+        }
+      }
+      await Promise.all(
+        [...byHost([...always])].map(async ([host, own]) => {
+          for (const target of own) if (!refusedBy.has(host)) await askSize(target);
+        })
+      );
+      await askWithin([...within].filter((target) => !always.has(target)), window, refusedBy, budget, askSize);
+    };
+    // The weights no server stated come after all else: they take no request from the other checks.
+    // The files on most pages go first, and a `src` no screen loads last: only the others settle a page.
+    // One of them may be a heavy `src`, whose narrower files are then asked for as well
+    for (let pass = 0; pass < 2; pass++) {
+      await confirmHeavy();
+      await askNarrower();
+      await confirmHeavy();
+      await confirm((_, info) => isWeightless(info));
+    }
   } finally {
     window.close();
   }
 
   for (const target of results.keys()) notChecked.delete(target);
-  return { results, notChecked };
+  const sizeNotAsked = new Set([...results].filter(([target, info]) => isWeightless(info) && !weighed.has(target)).map(([target]) => target));
+  return { results, notChecked, sizeNotAsked };
 }
 
 function byHost(targets: string[]): Map<string, string[]> {
@@ -573,12 +596,14 @@ export interface PageImages {
   narrowerNotChecked: number;
   /** Images that answered, with a file screens load in their place that was not asked: judged by `src` */
   loadedNotChecked: number;
-  /** Images whose server states no size for a file its `srcset` or `<picture>` makes screens load */
+  /** Images with no size known of a file its `srcset` or `<picture>` makes screens load */
   sizeNotStated: number;
   /** Images whose `src` has a stated size, and screens load a file in its place that is gone: no size to judge */
   loadedGone: number;
-  /** Images that load, with no file loaded in place of `src` that states a size, whose server states none either */
+  /** Images that load, with no size known of `src` nor of a file loaded in its place */
   unsized: number;
+  /** Of those two, the images whose server was not asked with GET, or did not answer it: it may state one */
+  sizeNotAsked: number;
 }
 
 /**
@@ -598,7 +623,7 @@ export function pageImages(check: ImageCheck, images: ReadonlyArray<ImageRef>): 
   const shown = shownFiles(images);
   const page: PageImages = {
     total: shown.size, checked: 0, notChecked: 0, unverified: 0, broken: [],
-    stated: new Map(), sizes: new Map(), imageOf: new Map(), sizeNotChecked: 0, narrowerNotChecked: 0, loadedNotChecked: 0, sizeNotStated: 0, loadedGone: 0, unsized: 0,
+    stated: new Map(), sizes: new Map(), imageOf: new Map(), sizeNotChecked: 0, narrowerNotChecked: 0, loadedNotChecked: 0, sizeNotStated: 0, loadedGone: 0, unsized: 0, sizeNotAsked: 0,
   };
   const broken = new Set<string>();
   for (const [target, shownAs] of shown) {
@@ -635,12 +660,13 @@ export function pageImages(check: ImageCheck, images: ReadonlyArray<ImageRef>): 
         continue;
       }
       if (unasked && bytes !== null && (!heaviest || bytes > heaviest.bytes)) heaviest = { file: target, bytes };
-      const unsized = weighed.some((file) => {
+      const unsized = weighed.filter((file) => {
         const info = check.results.get(file)!;
         return !isBrokenImage(info) && statedSize(info) === null;
       });
-      if (unsized) {
+      if (unsized.length > 0) {
         page.sizeNotStated++;
+        if (unsized.some((file) => check.sizeNotAsked?.has(file))) page.sizeNotAsked++;
         continue;
       }
     }
@@ -648,7 +674,10 @@ export function pageImages(check: ImageCheck, images: ReadonlyArray<ImageRef>): 
       page.sizes.set(heaviest.file, heaviest.bytes);
       if (!shown.has(heaviest.file)) page.imageOf.set(heaviest.file, target);
     } else if (bytes !== null) page.loadedGone++;
-    else if (own?.verdict === 'ok') page.unsized++;
+    else if (own?.verdict === 'ok') {
+      page.unsized++;
+      if (check.sizeNotAsked?.has(target)) page.sizeNotAsked++;
+    }
   }
   return page;
 }

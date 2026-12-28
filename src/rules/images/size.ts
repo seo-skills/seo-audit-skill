@@ -8,8 +8,8 @@ import { agree, counted } from '../count.js';
  * Rule: Check image file sizes aren't excessive
  *
  * Reads the size each image's server states (`Content-Length`), from the
- * run's one status check of every image (see `site/image-checks.ts`), so it
- * adds no request. The file judged is the heaviest one common screens load:
+ * run's one status check of every image (see `site/image-checks.ts`). Where
+ * the answer to HEAD states none, that check asks with GET, within its budget. The file judged is the heaviest one common screens load:
  * `src`, or what its `srcset` or `<picture>` gives them, whose widest file the
  * check asks for. A name or a width attribute says nothing about bytes:
  * "hero-2x.webp" can be 30 KB. A plain image whose size is not stated is not
@@ -43,6 +43,7 @@ export const sizeRule = defineRule({
       ...(page.loadedNotChecked > 0 && { loadedNotCheckedCount: page.loadedNotChecked }),
       ...(page.narrowerNotChecked > 0 && { narrowerNotCheckedCount: page.narrowerNotChecked }),
       ...(page.sizeNotStated > 0 && { sizeNotStatedCount: page.sizeNotStated }),
+      ...(page.sizeNotAsked > 0 && { sizeNotAskedCount: page.sizeNotAsked }),
       ...(page.loadedGone > 0 && { loadedGoneCount: page.loadedGone }),
       ...(known.length > 0 && {
         largestBytes: Math.max(...known.map((image) => image.bytes)),
@@ -75,21 +76,26 @@ export const sizeRule = defineRule({
         'could-not-verify'
       );
     }
+    const notAsked =
+      page.sizeNotAsked > 0
+        ? `; for ${page.sizeNotAsked} the answer to HEAD states none, and the request budget ended or the server refused before GET could tell`
+        : '';
     if (page.sizeNotStated > 0) {
       return notMeasured(
         'images-size',
-        `The server states no size for the file screens load for ${page.sizeNotStated} of ${counted(page.total, 'image')}${known.length > 0 ? `; the ${known.length} with a stated size ${agree(known.length, 'is', 'are')} at most 200 KB` : ''}`,
+        `${page.sizeNotAsked > 0 ? 'No size is known' : 'The server states no size'} for the file screens load for ${page.sizeNotStated} of ${counted(page.total, 'image')}${notAsked}${known.length > 0 ? `; the ${known.length} with a stated size ${agree(known.length, 'is', 'are')} at most 200 KB` : ''}`,
         details,
         'could-not-verify'
       );
     }
     const gone = page.loadedGone > 0 ? `${page.loadedGone} of ${counted(page.total, 'image')} ${agree(page.loadedGone, 'gives', 'give')} screens a file in place of src that does not load, so there is no size to judge` : '';
-    const unsized = page.unsized > 0 ? `; ${page.unsized} ${agree(page.unsized, 'states', 'state')} no size` : '';
+    const stateNone = page.unsized - page.sizeNotAsked;
+    const unsized = (stateNone > 0 ? `; ${stateNone} ${agree(stateNone, 'states', 'state')} no size` : '') + notAsked;
     if (known.length === 0 && gone) {
       return notMeasured('images-size', `${gone}${unsized}${aside}`, details, 'could-not-verify');
     }
     if (known.length === 0) {
-      return notMeasured('images-size', 'No image server stated a file size', details, 'could-not-verify');
+      return notMeasured('images-size', page.sizeNotAsked > 0 ? `No image file size is known${unsized}` : 'No image server stated a file size', details, 'could-not-verify');
     }
     return pass(
       'images-size',

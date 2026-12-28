@@ -184,7 +184,7 @@ describe('E-E-A-T Rules', () => {
         <html><head><meta name="author" content="Someone"></head>
         <body>Content</body></html>
       `;
-      const result = await authorExpertiseRule.run(createContext(html));
+      const result = await authorExpertiseRule.run(createContext(html, 'https://example.com/blog/a-post'));
       expect(result.status).toBe('warn');
     });
   });

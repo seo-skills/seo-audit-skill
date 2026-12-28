@@ -5,6 +5,7 @@ import type { CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
 import { foldAccents, foldHref } from './fold-accents.js';
 import { namesLegalPage } from './legal-link.js';
+import { namedWith } from './page-elements.js';
 
 /**
  * Terms of service link detection patterns. Text and hrefs are matched with
@@ -203,26 +204,30 @@ function detectLocation($: CheerioAPI, el: Element): string {
  * Detect if the site likely needs a ToS based on content indicators
  */
 function detectSiteType($: CheerioAPI): string | null {
-  // E-commerce indicators
-  const hasEcommerce = $(
-    '[class*="cart"], [class*="checkout"], [class*="add-to-cart"], [class*="buy-now"], [class*="product-price"], form[action*="checkout"], button:contains("Add to Cart"), button:contains("Buy Now")'
-  ).length > 0;
+  const has = (...words: string[]): boolean => words.some((word) => namedWith($, word).length > 0);
 
-  if (hasEcommerce) return 'e-commerce';
+  // E-commerce indicators
+  if (
+    has('cart', 'checkout', 'add-to-cart', 'buy-now', 'product-price') ||
+    $('form[action*="checkout"], button:contains("Add to Cart"), button:contains("Buy Now")').length > 0
+  ) {
+    return 'e-commerce';
+  }
 
   // SaaS/login indicators
-  const hasSaaS = $(
-    'form[action*="login"], form[action*="signup"], form[action*="register"], [class*="login"], [class*="signup"], [class*="register"], button:contains("Sign Up"), button:contains("Log In"), a:contains("Sign Up"), a:contains("Create Account")'
-  ).length > 0;
-
-  if (hasSaaS) return 'SaaS/membership';
+  if (
+    has('login', 'signup', 'register') ||
+    $(
+      'form[action*="login"], form[action*="signup"], form[action*="register"], button:contains("Sign Up"), button:contains("Log In"), a:contains("Sign Up"), a:contains("Create Account")'
+    ).length > 0
+  ) {
+    return 'SaaS/membership';
+  }
 
   // User-generated content indicators
-  const hasUGC = $(
-    '[class*="comment"], [class*="review"], form[action*="comment"], textarea[name*="comment"], [class*="user-content"]'
-  ).length > 0;
-
-  if (hasUGC) return 'user-generated content';
+  if (has('comment', 'review', 'user-content') || $('form[action*="comment"], textarea[name*="comment"]').length > 0) {
+    return 'user-generated content';
+  }
 
   return null;
 }

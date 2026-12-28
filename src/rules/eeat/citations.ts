@@ -1,7 +1,9 @@
 import type { AuditContext, RuleResult } from '../../types.js';
 import { defineRule } from '../define-rule.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
-import { isArticlePage } from '../content/page-kind.js';
+import { isArticlePage, isHomepageUrl } from '../content/page-kind.js';
+import { inMainContent, isLinkIndex } from '../content/utils/text-extractor.js';
+import { counted } from '../count.js';
 
 /**
  * Authoritative domain patterns
@@ -74,8 +76,8 @@ const CITATION_SELECTORS = [
  * Quality content often cites authoritative sources to back up claims.
  * This is especially important for YMYL content.
  */
-/** Site chrome: links here are navigation, not citations */
-const CHROME = 'nav, header, footer, aside, [role="navigation"], [role="banner"], [role="contentinfo"]';
+/** A button that posts the page to a network leads to no source */
+const SHARES = /\/sharer|\/intent\/|\/share(?:article|offsite)?(?:[/?]|$)|\/submit\?|\/pin\/create|whatsapp\.com\/send|\/share\/url/i;
 
 /**
  * The registrable part of a hostname, approximately: the last two labels, or
@@ -114,7 +116,7 @@ export const citationsRule = defineRule({
     // Check external links. Citations live in the content: links in the
     // navigation, header, footer or sidebar are site chrome, not sources.
     $('a[href^="http"]').each((_, el) => {
-      if ($(el).closest(CHROME).length > 0) return;
+      if (!inMainContent($, el)) return;
       const href = $(el).attr('href') || '';
       const rel = $(el).attr('rel') || '';
 
@@ -213,19 +215,19 @@ export const citationsRule = defineRule({
     const externalLinkCount = $('a[href^="http"]').filter((_, el) => {
       const href = $(el).attr('href') || '';
       try {
-        const linkDomain = new URL(href).hostname;
-        return linkDomain !== currentDomain;
+        return siteOf(new URL(href).hostname) !== currentSite && !SHARES.test(href) && inMainContent($, el);
       } catch {
         return false;
       }
     }).length;
 
-    if (externalLinkCount > 0 && isArticlePage($, finalUrlOf(context))) {
+    const pageUrl = finalUrlOf(context);
+    if (externalLinkCount > 0 && isArticlePage($, pageUrl) && !isHomepageUrl(pageUrl) && !isLinkIndex($)) {
       return {
         ruleId: 'eeat-citations',
         status: 'warn',
         score: 50,
-        message: `${externalLinkCount} external links found, but none to recognized authoritative sources`,
+        message: `${counted(externalLinkCount, 'external link')} found, but none to recognized authoritative sources`,
         details: {
           citationCount: 0,
           externalLinkCount,

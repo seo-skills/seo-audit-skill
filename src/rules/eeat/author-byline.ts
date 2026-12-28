@@ -1,5 +1,6 @@
 import { readsAsArticle } from '../content/page-kind.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
+import { canNameAuthor } from './page-elements.js';
 import { bodyText } from '../content/utils/visible-text.js';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
@@ -67,7 +68,7 @@ export const authorBylineRule = defineRule({
     }
 
     // 2. Check for rel="author" link
-    const authorLink = $('a[rel="author"]').first();
+    const authorLink = $('a[rel="author"]').filter((_, el) => canNameAuthor($, el)).first();
     if (authorLink.length > 0) {
       const authorName = authorLink.text().trim() || authorLink.attr('href');
       signals.push(`rel="author" link: "${authorName}"`);
@@ -92,8 +93,12 @@ export const authorBylineRule = defineRule({
       '[itemprop="author"]',
     ];
 
+    const isArticle = readsAsArticle($, finalUrlOf(context));
     for (const selector of bylineSelectors) {
-      const element = $(selector).first();
+      const named = $(selector).filter((_, el) => el.type === 'tag' && canNameAuthor($, el));
+      // On a list, each name belongs to what it stands beside: a post, a quote
+      if (!isArticle && named.length > 1) continue;
+      const element = named.first();
       if (element.length > 0) {
         const text = element.text().trim();
         if (text && text.length < 100) {
@@ -119,7 +124,7 @@ export const authorBylineRule = defineRule({
       );
     }
 
-    if (!readsAsArticle($, finalUrlOf(context))) {
+    if (!isArticle) {
       return notMeasured('eeat-author-byline', 'Not an article, so it needs no byline', undefined, 'not-applicable');
     }
 

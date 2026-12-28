@@ -3,6 +3,9 @@ import { finalUrlOf } from '../../crawler/url-filter.js';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 
+/** The day a person was born or an event is held is no publication date */
+const OTHER_DATE = /born|birth|death|died|event|due|expir|deadline|(?:start|end)[-_]?date|delivery/i;
+
 /**
  * Rule: Check for content date signals (E-E-A-T)
  *
@@ -86,7 +89,7 @@ export const contentDatesRule = defineRule({
     // 5. Check for common date patterns in page content
     const dateClasses = ['.published', '.date', '.post-date', '.entry-date', '[class*="date"]'];
     for (const selector of dateClasses) {
-      const element = $(selector).first();
+      const element = $(selector).filter((_, el) => !OTHER_DATE.test($(el).attr('class') ?? '')).first();
       if (element.length > 0) {
         const text = element.text().trim();
         // Basic date pattern check (avoid false positives)

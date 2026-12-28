@@ -1,5 +1,6 @@
 import type { AuditContext, RuleResult } from '../../types.js';
 import { defineRule } from '../define-rule.js';
+import { namedWith } from './page-elements.js';
 import { bodyText as visibleBodyText } from '../content/utils/visible-text.js';
 
 /**
@@ -87,7 +88,11 @@ const TRUST_BADGES = {
     ],
     selectors: [
       '[class*="press"]',
-      '[class*="media"]',
+      // Not "media" alone: that is any box with a picture in it
+      '[class*="media-mention"]',
+      '[class*="media-logo"]',
+      '[class*="media-coverage"]',
+      '[class*="in-the-media"]',
       '[class*="featured"]',
       '[class*="as-seen"]',
       '[class*="logo-bar"]',
@@ -119,8 +124,9 @@ const TRUST_BADGES = {
       /affiliated\s*with/i,
       /association/i,
       /board[-\s]?certified/i,
-      /licensed/i,
-      /registered/i,
+      // "Code licensed under MIT" and "a registered trademark" vouch for nobody
+      /(?<!un)licensed(?!\s+under)/i,
+      /registered(?!\s+trade)/i,
       /award[-\s]?winning/i,
       /best\s*of\s*\d{4}/i,
     ],
@@ -139,20 +145,17 @@ const CLASS_WORD = /^\[class\*="([^"]+)"\]$/;
 
 /**
  * The first element a selector finds. A class has to hold its word at the
- * start of a word: "member" is in `member-logos` and `trustMember`, not in
- * `remember-me`, "review" not in `preview`, "press" not in `compress`.
+ * start of a word, see `namedWith`: "press" is not in `compress`.
  */
 function firstMatch($: AuditContext['$'], selector: string) {
   const word = selector.match(CLASS_WORD)?.[1];
-  if (!word) return $(selector).first();
-  const afterSign = new RegExp(`(?:^|[^a-zA-Z])${word}`, 'i');
-  const inCamelCase = new RegExp(`[a-z]${word[0].toUpperCase()}${word.slice(1)}`);
-  return $(`[class*="${word}" i]`)
-    .filter((_, el) => {
-      const classes = $(el).attr('class') ?? '';
-      return afterSign.test(classes) || inCamelCase.test(classes);
-    })
-    .first();
+  if (!word) {
+    const found = $(selector);
+    // secure.gravatar.com is a host's name, not a seal
+    return /src\*=/.test(selector) ? found.filter((_, el) => /ssl|secure/i.test(($(el).attr('src') ?? '').replace(/^(?:https?:)?\/\/[^/]*/i, '').replace(/[?#].*$/, ''))).first() : found.first();
+  }
+  // A badge that vouches for a business is a picture; "New" beside a menu entry is not
+  return $(namedWith($, word)).filter((_, el) => word !== 'badge' || $(el).is('img') || $(el).find('img, svg').length > 0).first();
 }
 
 /**
@@ -210,7 +213,7 @@ export const trustSignalsRule = defineRule({
     // Check for Schema.org Review/Rating
     const hasSchemaReviews = $('script[type="application/ld+json"]').filter((_, el) => {
       const content = $(el).html() || '';
-      return /Review|AggregateRating|rating/i.test(content);
+      return /"@type"\s*:\s*(?:\[[^\]]*)?"(?:Review|(?:Aggregate|Endorse)?Rating|EmployerReview|CriticReview|UserReview)"/.test(content);
     }).length > 0;
 
     if (hasSchemaReviews && !foundSignals.find((s) => s.type === 'reviews')) {

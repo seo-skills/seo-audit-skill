@@ -161,7 +161,7 @@ describe('time to first byte: one source, web.dev 800/1800', () => {
 
   it('cwv-ttfb counts exactly 800ms as good, and weighs no more than perf-response-time', async () => {
     expect((await ttfbRule.run(createContext({ ttfb: 800 }))).status).toBe('pass');
-    expect((await ttfbRule.run(createContext({ ttfb: 1801 }))).status).toBe('fail');
+    expect((await ttfbRule.run({ ...createContext({ ttfb: 1801 }), responseTime: 1801 })).status).toBe('fail');
     expect(ttfbRule.weight).toBe(7);
     expect(responseTimeRule.weight).toBe(7);
   });

@@ -21,7 +21,8 @@ const PAGE_WITH: Record<string, (value: number) => AuditContext> = {
   cls: (cls) => cwv({ cls }),
   inp_ms: (inp) => cwv({ inp }),
   fcp_ms: (fcp) => cwv({ fcp }),
-  ttfb_ms: (ttfb) => cwv({ ttfb }),
+  // As slow in the audit's own request: two readings that disagree are not judged
+  ttfb_ms: (ttfb) => ({ ...cwv({ ttfb }), responseTime: ttfb }),
   response_ms: (responseTime) => createTestContext('<p>x</p>', { responseTime }),
   size_bytes: (bytes) => createTestContext('a'.repeat(bytes)),
   html_transfer_bytes: (transferBytes) =>

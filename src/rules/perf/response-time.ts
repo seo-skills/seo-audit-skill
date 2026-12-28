@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
+import { describeReadings, readingsDisagree } from './two-readings.js';
 import { TTFB_GOOD_MS, TTFB_POOR_MS } from './ttfb-thresholds.js';
 
 const ID = 'perf-response-time';
@@ -30,9 +31,12 @@ export const responseTimeRule = defineRule({
     const rendered = context.cwv?.ttfb;
 
     if (rendered !== undefined) {
+      const disagreement = readingsDisagree(context);
       return notMeasured(
         ID,
-        `The render measured time to first byte (${rendered}ms); cwv-ttfb scores it`,
+        disagreement
+          ? `Not judged: ${describeReadings(disagreement)}`
+          : `The render measured time to first byte (${rendered}ms); cwv-ttfb scores it`,
         { responseTimeMs: responseTime, renderTtfbMs: rendered },
         'not-applicable'
       );

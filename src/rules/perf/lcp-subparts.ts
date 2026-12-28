@@ -1,6 +1,7 @@
 import type { AuditContext, LcpParts } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 import { LCP_GOOD } from './lcp.js';
+import { describeReadings, slowByFirstByteAlone } from './two-readings.js';
 
 /**
  * A sub-part this long is worth working on by itself: a fifth of the 2.5 s
@@ -16,7 +17,7 @@ const PART_MS = 500;
  * delay. Each has its own fixes, so naming the largest says where to start.
  */
 const PARTS: Record<keyof LcpParts, string> = {
-  ttfb: 'time to first byte: the server answering the page request',
+  ttfb: 'time to first byte: the connection and server answering the page request',
   loadDelay: 'load delay: the wait before the browser starts fetching the LCP resource',
   loadTime: 'load time: downloading the LCP resource',
   renderDelay: 'render delay: the wait between the resource arriving and the element being drawn',
@@ -55,6 +56,15 @@ export const lcpSubpartsRule = defineRule({
       return pass('perf-lcp-subparts', `LCP is ${seconds(lcp)}, under 2.5s`, { ...base, ...(cwv.lcpParts && { parts: cwv.lcpParts }) });
     }
     const parts = cwv.lcpParts;
+    // cwv-lcp does not judge this value: there is no slow LCP to explain
+    const disagreement = slowByFirstByteAlone(context, lcp, LCP_GOOD);
+    if (disagreement) {
+      return notMeasured('perf-lcp-subparts', `LCP was ${seconds(lcp)}, but ${describeReadings(disagreement)}`, {
+        ...base,
+        ...(parts && { parts }),
+        ...disagreement,
+      }, 'could-not-verify');
+    }
     if (!parts) {
       return notMeasured(
         'perf-lcp-subparts',

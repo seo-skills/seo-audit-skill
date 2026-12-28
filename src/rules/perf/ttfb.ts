@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
+import { describeReadings, readingsDisagree } from './two-readings.js';
 import { TTFB_GOOD_MS as TTFB_GOOD, TTFB_POOR_MS as TTFB_POOR } from './ttfb-thresholds.js';
 
 /**
@@ -15,6 +16,10 @@ import { TTFB_GOOD_MS as TTFB_GOOD, TTFB_POOR_MS as TTFB_POOR } from './ttfb-thr
  * perf-response-time, which stands in for it on runs without a render.
  * Lighthouse gives its server-response audit weight 0; no public source sets
  * a weight, so this one is a judgment.
+ *
+ * It is one sample of whatever the network did at that moment. When it is poor
+ * and the run's own plain request of the page was answered within the good
+ * limit, neither number is taken as the server's: not measured, with both.
  */
 export const ttfbRule = defineRule({
   id: 'cwv-ttfb',
@@ -52,6 +57,11 @@ export const ttfbRule = defineRule({
 
     if (ttfb <= TTFB_POOR) {
       return warn('cwv-ttfb', `${sample} (needs improvement, should be ${TTFB_GOOD}ms or less)`, details);
+    }
+
+    const disagreement = readingsDisagree(context);
+    if (disagreement) {
+      return notMeasured('cwv-ttfb', `Not judged: ${describeReadings(disagreement)}`, { ...details, responseTimeMs: disagreement.responseTimeMs }, 'could-not-verify');
     }
 
     return fail('cwv-ttfb', `${sample} (poor, should be ${TTFB_GOOD}ms or less)`, details);

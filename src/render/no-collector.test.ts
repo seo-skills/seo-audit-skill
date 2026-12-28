@@ -94,7 +94,7 @@ describe('a render without the collector', () => {
   });
 
   it('cwv-lcp and cwv-cls score the values without naming an element', () => {
-    expect(find('cwv-lcp').message).toBe('LCP is 3.40s (needs improvement, should be under 2.5s)');
+    expect(find('cwv-lcp').message).toBe('LCP is 3.40s, one sample from the render (needs improvement, should be under 2.5s)');
     expect(find('cwv-cls').message).toBe('CLS is 0.300 (poor, should be under 0.1)');
   });
 

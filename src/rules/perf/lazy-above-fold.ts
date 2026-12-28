@@ -14,14 +14,21 @@ const ABOVE_FOLD_COUNT = 3;
 /**
  * The lazy images a render drew on the first screen, or undefined when it
  * measured no positions. One it did not list had not loaded or is hidden: the
- * browser itself judged it far from the screen.
+ * browser itself judged it far from the screen. An image in a closed menu can
+ * share its file with one the page shows, so each is matched to its own copy.
  */
 function onFirstScreen(context: AuditContext, lazy: AuditContext['images']): AuditContext['images'] | undefined {
   const sizing = readImageSizing(context.probes?.['imageSizing']);
   const screen = sizing?.screenHeight;
   if (!sizing || !screen) return undefined;
-  const above = new Set(sizing.images.filter(({ top }) => top !== undefined && top < screen).map(({ src }) => src));
-  return lazy.filter((img) => [img.src, ...(img.loaded ?? [])].some((file) => above.has(file)));
+  const key = (file: string, copy: number): string => `${copy} ${file}`;
+  const above = new Set(
+    sizing.images.filter(({ top }) => top !== undefined && top < screen).map(({ src, copy }) => key(src, copy ?? 0))
+  );
+  return lazy.filter((img) => {
+    const copy = context.images.slice(0, context.images.indexOf(img)).filter(({ src }) => src === img.src).length;
+    return [img.src, ...(img.loaded ?? [])].some((file) => above.has(key(file, copy)));
+  });
 }
 
 /**

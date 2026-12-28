@@ -40,6 +40,11 @@ function extractOrigin(url: string, pageUrl: string): string | null {
   }
 }
 
+/** A script the parser does not wait for: `async`, `defer`, or a module, which is deferred */
+const isLateScript = ($el: ReturnType<AuditContext['$']>): boolean =>
+  $el.is('script') &&
+  ($el.attr('async') !== undefined || $el.attr('defer') !== undefined || $el.attr('type')?.trim().toLowerCase() === 'module');
+
 /**
  * Analyze preconnect hints on the page
  */
@@ -47,6 +52,8 @@ function analyzePreconnects($: AuditContext['$'], pageUrl: string): PreconnectAn
   const preconnects: string[] = [];
   const dnsPrefetches: string[] = [];
   const thirdPartyOrigins = new Set<string>();
+  // Origins of anything but an async, deferred or module script
+  const neededEarly = new Set<string>();
 
   // Get page origin for comparison
   let pageOrigin: string;
@@ -82,6 +89,7 @@ function analyzePreconnects($: AuditContext['$'], pageUrl: string): PreconnectAn
         const origin = extractOrigin(url, pageUrl);
         if (origin && origin !== pageOrigin) {
           thirdPartyOrigins.add(origin);
+          if (!isLateScript($(el))) neededEarly.add(origin);
         }
       }
     });
@@ -101,7 +109,11 @@ function analyzePreconnects($: AuditContext['$'], pageUrl: string): PreconnectAn
 
   const missingPreconnects: string[] = [];
   for (const origin of thirdPartyOrigins) {
-    // Check if it's a critical origin that should have preconnect
+    // Check if it's a critical origin that should have preconnect. One that
+    // serves only scripts the page does not wait for is not: a connection
+    // opened early for them competes with the files the first view needs
+    // (web.dev, "Establish network connections early": only critical ones)
+    if (!neededEarly.has(origin)) continue;
     const hostname = new URL(origin).hostname;
     const isCritical = CRITICAL_ORIGINS.some(
       (critical) => hostname === critical || hostname.endsWith(`.${critical}`)
@@ -125,7 +137,8 @@ function analyzePreconnects($: AuditContext['$'], pageUrl: string): PreconnectAn
  *
  * Preconnect hints tell the browser to establish early connections
  * to third-party origins, reducing latency for critical resources.
- * Priority origins: fonts, analytics, CDNs
+ * Priority origins: fonts, analytics, CDNs, unless the page uses one only
+ * for async or deferred scripts
  */
 export const preconnectRule = defineRule({
   id: 'perf-preconnect',

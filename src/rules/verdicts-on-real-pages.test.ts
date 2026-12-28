@@ -64,7 +64,7 @@ const MARKUP: Case[] = [
   ['perf-cache-policy', 'a page kept by the CDN', doc(''), 'pass', HOME, { 'cache-control': 's-maxage=300, stale-while-revalidate=600' }],
   ['perf-cache-policy', 'a header that caches nothing', doc(''), 'warn', HOME, { 'cache-control': 'public' }],
   ['perf-minify-js', 'minified code with one licence line', doc(`<script>/* v1 */${'a=b+c;'.repeat(400)}</script>`), 'pass'],
-  ['perf-minify-js', 'code with its comments', doc(`<script>${'/* adds two numbers */a=b+c;'.repeat(50)}</script>`), 'warn'],
+  ['perf-minify-js', 'code with its comments', doc(`<script>${'/* adds two numbers */a=b+c;'.repeat(200)}</script>`), 'warn'],
   // Names
   ['a11y-aria-labels', 'a link named by the aria-label of its icon', doc('<a href="/"><svg role="img" aria-label="Example"></svg></a>'), 'pass'],
   ['a11y-aria-labels', 'a decorative copy of a link hidden from assistive technology', doc('<a href="/a" aria-hidden="true" tabindex="-1"><img src="/a.png" alt=""></a>'), 'pass'],

@@ -96,17 +96,24 @@ function analyzeFontLoading($: AuditContext['$']): FontAnalysis {
     }
   });
 
-  // Count total font file references (woff, woff2, ttf, otf, eot)
-  let totalFontLinks = 0;
-  $('link[rel="preload"][as="font"], link[href*=".woff"], link[href*=".woff2"], link[href*=".ttf"]').each(() => {
-    totalFontLinks++;
-  });
-  // Also count from @font-face src in styles
+  // Count font files (woff, woff2, ttf, otf, eot): one per @font-face, whose
+  // `src` lists the same font in several formats and the browser takes the
+  // first it can read. A file preloaded for a face is that face's file
+  const faces = new Map<string, string[]>();
   $('style').each((_, el) => {
-    const content = $(el).html() || '';
-    const fontSrcMatches = content.match(/url\s*\([^)]*\.(woff2?|ttf|otf|eot)/gi) || [];
-    totalFontLinks += fontSrcMatches.length;
+    for (const fontFace of ($(el).html() || '').match(/@font-face\s*\{[^}]*\}/g) || []) {
+      const files = [...fontFace.matchAll(/url\s*\(\s*['"]?([^'")]*\.(?:woff2?|ttf|otf|eot)[^'")]*)/gi)].map((match) => match[1].trim());
+      const taken = files.find((file) => /\.woff2/i.test(file)) ?? files.find((file) => !/\.eot/i.test(file)) ?? files[0];
+      if (taken) faces.set(taken, [...(faces.get(taken) ?? []), ...files]);
+    }
   });
+  const inFaces = new Set([...faces.values()].flat());
+  const linked = new Set<string>();
+  $('link[rel="preload"][as="font"], link[href*=".woff"], link[href*=".woff2"], link[href*=".ttf"]').each((_, el) => {
+    const href = $(el).attr('href')?.trim();
+    if (href && !inFaces.has(href)) linked.add(href);
+  });
+  const totalFontLinks = faces.size + linked.size;
 
   const hasAnyOptimization =
     preloadedFonts.length > 0 ||
@@ -213,7 +220,7 @@ export const fontLoadingRule = defineRule({
 
     // Check for too many font files
     if (analysis.totalFontLinks > THRESHOLDS.maxFontFiles) {
-      issues.push(`${analysis.totalFontLinks} font files loaded (consider reducing)`);
+      issues.push(`${analysis.totalFontLinks} font files declared (consider reducing)`);
       if (severity === 'pass') severity = 'warn';
     }
 

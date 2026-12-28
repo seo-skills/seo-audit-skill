@@ -2352,6 +2352,40 @@ scoring model stays 11.
   render these five rules now say `not-measured`, with the reason `needs-render`. A page of
   which the server sends any link, heading or `<main>` is judged as before, and so is the
   `<head>` of a shell.
+- **A documentation theme's menu inside `<main>` is no longer the page's text.** A list of
+  15 or more links that stands before the box of the H1 is left out, as one beside `<main>`
+  already was; a list after the title stays, so an index page keeps what it is about. The
+  menu filled the 500 words `content-duplicate-near` compares: on four live sites it called
+  135 different help articles "100% similar", and now none. `content-article-links` no
+  longer counts the menu's links (33 articles were "too dense"), `content-heading-hierarchy`
+  no longer starts the page at the menu's headings, or at one that is neither drawn nor read
+  out (114 findings gone), and `content-word-count` finds 56 short help pages it had passed.
+- **The content of a `<template>` is not counted as text**, unless it is a declarative
+  shadow root. API pages read as 2,600 to 8,300 words longer than they are. A page whose
+  markup says `APIReference` beside `TechArticle` is no article: `content-article-links`
+  no longer asks 59 such pages for more links, and the rules about authors and dates leave
+  them alone. `content-word-count` now sees 6 that hold only "Page not found".
+- **`content-duplicate-near` no longer calls two endpoints of a reference alike for the code
+  samples they share**: the text without `<pre>` has to be as similar too. On four live
+  sites 43 such findings are gone. Pages with the same text beside their code are
+  still found, and no page is found that was not before.
+- **`content-duplicate-near` no longer tells pages linked with hreflang to link them with
+  hreflang**, nor that they compete. The finding stays: the text was not translated, and it
+  says so (about 1,630 findings on four live sites).
+- **`content-duplicate-h1` lets pages that name each other in hreflang share an H1**, as
+  `content-duplicate-description` does. A person or a product has one name in every
+  language; 290 of 569 findings on four live sites were such pairs. An H1 of invisible
+  characters is not measured, as an empty one is.
+- **`content-word-count` and `content-thin-vs-site` leave the forms for a lost password and
+  an activation mail alone** (40 pages on four live sites were told to grow to 300 words).
+  Links to them count as links to a visitor's own pages in the other rules too.
+- **The empty shell of an application is not measured without a render**, where it was
+  "0 words": an empty root element, a script and no text. `content-word-count`,
+  `content-thin-vs-site`, `content-duplicate-near` and `geo-content-structure` say so.
+- **`content-thin-vs-site` compares a page with the pages of its own host** in a crawl of
+  several. A help article was held to the median of the blog, 3,060 words where the help
+  articles have 280. Short pages that another host's median hid are found now. An address
+  under `/docs/` no longer makes a page an article or a product.
 
 ### Security
 

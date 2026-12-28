@@ -32,3 +32,28 @@ describe('url-stop-words suggests an address in the same folder', () => {
     expect(result.details?.suggestions).toEqual(['Consider: /about/what-box.html']);
   });
 });
+
+describe('url-stop-words tells a name from filler', () => {
+  const on = (url: string) => stopWordsRule.run(createTestContext('<html><body></body></html>', { url }));
+
+  it('leaves the name of the site alone, as on who.int', async () => {
+    const academy = await on('https://www.who.int/about/who-academy');
+    expect(academy.status).toBe('pass');
+    expect(academy.details?.stopWordsFound).toEqual([]);
+    const invest = await on('https://www.who.int/about/funding/invest-in-who');
+    expect(invest.status).toBe('pass');
+    expect(invest.details?.suggestions).toEqual(['Consider: /about/funding/invest-who']);
+    expect((await on('https://www.who.co.uk/news/who-we-help')).details?.stopWordsFound).toEqual(['we']);
+  });
+
+  it('reads /about as the name of a section, and still counts the word inside a slug', async () => {
+    expect((await on('https://example.com/about/our-team')).status).toBe('pass');
+    expect((await on('https://example.com/about/all-about-you')).details?.stopWordsFound).toEqual(['all', 'about', 'you']);
+  });
+
+  it('still reports the same words on another site, and filler on a site named by a stop word', async () => {
+    expect((await on('https://example.com/who-academy-is-for')).status).toBe('warn');
+    expect((await on('https://it.example.com/what-is-it')).details?.stopWordsFound).toContain('it');
+    expect((await on('https://www.who.int/this-is-the-one')).status).toBe('warn');
+  });
+});

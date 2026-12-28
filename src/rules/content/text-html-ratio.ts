@@ -55,7 +55,7 @@ export const textHtmlRatioRule = defineRule({
     if (ratio < LOW_RATIO) {
       return fail(
         'content-text-html-ratio',
-        `Very low text-to-HTML ratio: ${roundedRatio}% (${textLength} text bytes / ${htmlLength} HTML bytes)`,
+        `Very low text-to-HTML ratio: ${roundedRatio}% (${textLength} characters of text / ${htmlLength} of HTML)`,
         {
           ...details,
           impact:
@@ -69,7 +69,7 @@ export const textHtmlRatioRule = defineRule({
     if (ratio < GOOD_RATIO) {
       return warn(
         'content-text-html-ratio',
-        `Low text-to-HTML ratio: ${roundedRatio}% (${textLength} text bytes / ${htmlLength} HTML bytes)`,
+        `Low text-to-HTML ratio: ${roundedRatio}% (${textLength} characters of text / ${htmlLength} of HTML)`,
         {
           ...details,
           impact:
@@ -82,7 +82,7 @@ export const textHtmlRatioRule = defineRule({
 
     return pass(
       'content-text-html-ratio',
-      `Good text-to-HTML ratio: ${roundedRatio}% (${textLength} text bytes / ${htmlLength} HTML bytes)`,
+      `Good text-to-HTML ratio: ${roundedRatio}% (${textLength} characters of text / ${htmlLength} of HTML)`,
       details
     );
   },

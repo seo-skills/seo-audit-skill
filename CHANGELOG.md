@@ -2036,6 +2036,9 @@ scoring model stays 11.
   finds it by its `id` and shows or fills it. Text hidden with `display:none` that nothing on
   the page opens is still reported. On four live sites all 19 warnings were of these kinds and
   are gone.
+- **`content-text-html-ratio` calls its numbers characters.** The message said "bytes" for
+  counts of characters, which differ on any page with an accented letter. The numbers, the
+  ratio and the verdict are the same.
 
 ### Security
 

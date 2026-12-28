@@ -1054,7 +1054,7 @@ Checks for valid JSON-LD, Schema.org markup, and rich snippet eligibility.
 - **Fix:** Add WebSite schema with `name` and `url` to the homepage.
 
 #### schema-entity-split
-- **Warn:** The same organization or person name is published under two or more absolute `@id`s. Needs a crawl of at least two pages. Relative `@id`s are ignored.
+- **Warn:** The same organization or person name is published under two or more absolute `@id`s. Needs a crawl of at least two pages. Relative `@id`s are ignored. Names are compared by their letters and numbers, in any script, without regard to case.
 
 ---
 

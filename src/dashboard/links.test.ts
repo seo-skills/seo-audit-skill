@@ -302,14 +302,14 @@ describe('links to pages of the site that answer 4xx', () => {
   const GONE = ['/gone', 'broken', 404, 'HTTP 404', 2, 2, ['/', '/a']];
   const MEMBERS = ['/members', 'broken', 403, 'HTTP 403', 1, 1, ['/']];
 
-  /** @param stopAt - Cancel once this many pages are stored */
-  async function crawl(writer: AuditWriter, max: number, stopAt = Infinity) {
+  /** @param stopAt - Cancel once these pages are stored: which one is scored first is not fixed */
+  async function crawl(writer: AuditWriter, max: number, stopAt: string[] = []) {
     const controller = new AbortController();
-    let stored = 0;
+    const missing = new Set(stopAt);
     const store = writer.page.bind(writer);
     writer.page = (...args) => {
       store(...args);
-      if (++stored === stopAt) controller.abort();
+      if (missing.delete(short(args[0].url)) && missing.size === 0) controller.abort();
     };
     return new Auditor({ ...settings, recorder: writer, signal: controller.signal }).auditWithCrawl(`${base}/`, max, 1);
   }
@@ -328,7 +328,7 @@ describe('links to pages of the site that answer 4xx', () => {
 
   it('are broken in a crawl that was cut short, and the same once it is continued', async () => {
     const first = AuditWriter.begin(`${base}/`, { db });
-    await expect(crawl(first, 20, 4)).rejects.toThrow();
+    await expect(crawl(first, 20, ['/', '/a', '/gone', '/members'])).rejects.toThrow();
     first.interrupt(true);
     expect(db.getAudit(first.auditId)).toMatchObject({ status: 'interrupted' });
     // "/", "/a", "/gone" and "/members" were stored: both answers are known, and named as such

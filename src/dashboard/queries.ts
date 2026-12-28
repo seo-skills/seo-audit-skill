@@ -501,6 +501,7 @@ function storedCoverageDetail(value: unknown): Partial<AuditCoverage> {
   const stored = value as Record<string, unknown>;
   const detail: Partial<AuditCoverage> = {};
   if (typeof stored['redirected'] === 'number') detail.redirected = stored['redirected'];
+  if (typeof stored['redirectsJudged'] === 'number') detail.redirectsJudged = stored['redirectsJudged'];
   if (typeof stored['errorResponses'] === 'number') detail.errorResponses = stored['errorResponses'];
   // Absent in an audit stored before the pages were named
   if (Array.isArray(stored['errorPagesSample'])) {

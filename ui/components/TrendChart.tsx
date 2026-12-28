@@ -41,7 +41,8 @@ export function scoreScale(scores: readonly number[]): [low: number, high: numbe
 }
 
 const day = (date: string) => new Date(date).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
-const pagesOf = ({ pagesAudited }: ScoreTrendPointDto) => (pagesAudited === undefined ? '' : ` · ${pagesAudited.toLocaleString()} ${pagesAudited === 1 ? 'page' : 'pages'}`);
+/** The count is of every URL asked for, which is more than the pages the checks judged */
+const pagesOf = ({ pagesAudited }: ScoreTrendPointDto) => (pagesAudited === undefined ? '' : ` · ${pagesAudited.toLocaleString()} ${pagesAudited === 1 ? 'page' : 'pages, redirects and errors included'}`);
 
 /** A point leads to its audit, wherever there is somewhere to lead */
 function Point({ to, label, children }: { to: string | null; label: string; children: ReactNode }) {

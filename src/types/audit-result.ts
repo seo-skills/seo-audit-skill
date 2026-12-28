@@ -352,6 +352,12 @@ export interface AuditCoverage {
    */
   redirectedPages?: string[];
   /**
+   * How many of `redirected` stand in for a page the crawl has under no other
+   * address, and are judged as that page. Absent when none, and in an audit
+   * stored before it was counted.
+   */
+  redirectsJudged?: number;
+  /**
    * Set when the crawl stopped because it had requested `max_pages` URLs:
    * that limit, and how many URLs it had found by then and never requested.
    * There may be more behind those. Not a gap: the crawl did what it was

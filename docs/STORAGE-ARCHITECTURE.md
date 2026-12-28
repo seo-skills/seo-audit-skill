@@ -173,7 +173,7 @@ One row per URL a run requested, in crawl order. `id` is the page's identity wit
 | `in_sitemap` | INTEGER | `1` or `0`: listed in a sitemap the run read. NULL when that is not known. |
 | `content_hash` | TEXT | Hash of the visible text. |
 | `main_hash` | TEXT | Hash of the main content without what changes on every load (build ids, relative dates, counters): it differs between two audits when the content was edited. |
-| `fail_count`, `warn_count`, `not_measured_count` | INTEGER | Findings on this page. |
+| `fail_count`, `warn_count`, `not_measured_count` | INTEGER | Findings on this page, those of advisory rules included. `audits.failed_count` and `warning_count` leave advisory rules out, so the pages add up to more. |
 | `render_state` | TEXT | What became of the page's browser render. See below. |
 | `lcp_ms`, `cls`, `inp_ms`, `fcp_ms`, `ttfb_ms`, `tbt_ms` | REAL | The Core Web Vitals and the timings around them, as measured on this page, pass or not. NULL when not measured. `inp_ms` exists only on a run with `--simulate-interaction`. |
 | `dom_nodes` | INTEGER | DOM nodes, from `perf-dom-size`. |

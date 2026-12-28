@@ -65,13 +65,22 @@ export function botProtectionClause(coverage: AuditCoverage): string {
   return `${count(total)} ${total === 1 ? 'URL was' : 'URLs were'} answered by a protection page, so what the site serves there was not measured${named.length > 0 ? ` (${named.join(', ')}${more})` : ''}`;
 }
 
+/**
+ * What became of the redirects that are judged like pages, or nothing when
+ * there are none: without it the rules show more pages than the line does.
+ */
+export function redirectsJudgedNote({ redirectsJudged: judged, redirected }: AuditCoverage): string {
+  if (!judged) return '';
+  return ` (${judged === redirected ? '' : `${count(judged)} of them `}judged as that page, which the crawl has under no other address)`;
+}
+
 /** "Of 5,000 URLs: 4,500 pages, 250 redirected to a page, 250 answered 4xx or 5xx" */
 function answersClause(coverage: AuditCoverage): string {
   const measured = coverage.measured ?? 0;
   const { redirected = 0, errorResponses = 0 } = coverage;
   const pages = measured - redirected - errorResponses;
   const what = [`${count(pages)} ${pages === 1 ? 'page' : 'pages'}`];
-  if (redirected) what.push(`${count(redirected)} redirected to a page`);
+  if (redirected) what.push(`${count(redirected)} redirected to a page${redirectsJudgedNote(coverage)}`);
   if (errorResponses) what.push(`${count(errorResponses)} answered 4xx or 5xx${errorPagesNamed(coverage)}`);
   return `Of ${count(measured)} ${measured === 1 ? 'URL' : 'URLs'}: ${what.join(', ')}`;
 }

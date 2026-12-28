@@ -264,7 +264,7 @@ describe('page limit', () => {
     const { redirected = 0, errorResponses = 0, errorPages = [], pageLimit } = limited.coverage!;
     expect(limited.completionState).toBe('completed');
     expect(coverageLine(limited)).toBe(
-      `Of 7 URLs: ${7 - redirected - errorResponses} pages, 2 redirected to a page, ${errorResponses} answered 4xx or 5xx (${errorPages.slice(0, 3).join(', ')}${errorPages.length > 3 ? ` and ${errorPages.length - 3} more` : ''}) · ` +
+      `Of 7 URLs: ${7 - redirected - errorResponses} pages, 2 redirected to a page (1 of them judged as that page, which the crawl has under no other address), ${errorResponses} answered 4xx or 5xx (${errorPages.slice(0, 3).join(', ')}${errorPages.length > 3 ? ` and ${errorPages.length - 3} more` : ''}) · ` +
         `Page limit: stopped at 7 URLs (max_pages); ${pageLimit!.notCrawled} more found and not crawled`
     );
     // Every URL found is either crawled or counted

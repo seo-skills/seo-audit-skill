@@ -190,6 +190,7 @@ function summarize(outcome: RunOutcome) {
         failed: result.coverage.failed ?? 0,
         notFetched: result.coverage.notFetched ?? 0,
         ...(result.coverage.redirected && { redirected: result.coverage.redirected }),
+        ...(result.coverage.redirectsJudged && { redirectsJudged: result.coverage.redirectsJudged }),
         ...(result.coverage.errorResponses && {
           errorResponses: result.coverage.errorResponses,
           errorPagesSample: (result.coverage.errorPages ?? result.coverage.errorPagesSample ?? []).slice(0, 50),

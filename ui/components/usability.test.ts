@@ -61,6 +61,8 @@ describe('an audit that is still running', () => {
     expect(html).toContain('href="/run"');
     expect(html).toContain('23 / 60');
     expect(html).toContain('href="/audits/other"');
+    // More than the pages the checks judged
+    expect(html).toContain('title="Every URL of the site the audit asked for, redirects and errors included">Pages<');
   });
 
   it('says so on its own page, with no score', () => {
@@ -113,6 +115,8 @@ describe('the score trend', () => {
     expect(html).toContain('audits of one page');
     expect(html).toContain('90 (one page), 61, 91 (one page), 64');
     expect(html).toContain('href="/audits/a1"');
+    expect(html).toContain('500 pages, redirects and errors included');
+    expect(html).not.toContain('1 page,');
   });
   it('has a scale the movement can be seen on', () => {
     expect(scoreScale([72, 75, 71])).toEqual([60, 80]);

@@ -276,6 +276,7 @@ function storedCoverageDetail(coverage: AuditResult['coverage']): Record<string,
   if (!coverage) return undefined;
   const detail: Record<string, unknown> = {};
   if (coverage.redirected) detail['redirected'] = coverage.redirected;
+  if (coverage.redirectsJudged) detail['redirectsJudged'] = coverage.redirectsJudged;
   if (coverage.errorResponses) {
     detail['errorResponses'] = coverage.errorResponses;
     detail['errorPagesSample'] = (coverage.errorPages ?? coverage.errorPagesSample ?? []).slice(0, ERROR_PAGES_SAMPLE).map(stripUserinfo);

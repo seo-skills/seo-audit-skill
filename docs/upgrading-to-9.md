@@ -529,6 +529,7 @@ there, with the same meaning. New fields:
 | `coverage.errorPagesSample` | In a stored audit, the first 50 URLs that answered 4xx or 5xx |
 | `coverage.botProtected`, `botProtectedSample` | How many of the error answers came from a bot protection service, and the first 50 of them. Present when above zero |
 | `coverage.redirectedPages` | URLs that only redirect to a page the crawl has under another address: only the redirect rules ran on them. Present when there are any |
+| `coverage.redirectsJudged` | How many of `redirected` are judged as the page they lead to, because the crawl has it under no other address. Present when above zero |
 | `coverage.notRendered`, `renderTimeLimited`, `notRenderedSample` | Pages whose render did not finish |
 | `extras.crawl.stoppedByMemory` | Whether the crawl stopped near the heap limit. Always present on a crawl |
 | `extras.crawl.phases` | `{ ms, requests }` for each part of the crawl; `pageRules` is time inside `crawl`'s |

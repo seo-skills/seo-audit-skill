@@ -93,6 +93,15 @@ describe('a stored crawl that reached its page limit', () => {
   });
 });
 
+describe('a stored crawl that read a page only through a redirect', () => {
+  it('says that the redirect is judged as the page, as the live one does', () => {
+    const live = crawl('completed', { attempted: 60, measured: 60, rateLimited: 0, failed: 0, notFetched: 0, redirected: 20, redirectsJudged: 13 });
+    const stored = storedCopy(live);
+    expect(coverageLine(stored)).toBe(coverageLine(live));
+    expect(coverageLine(stored)).toBe('Of 60 URLs: 40 pages, 20 redirected to a page (13 of them judged as that page, which the crawl has under no other address)');
+  });
+});
+
 describe('a stored crawl that met error pages', () => {
   it('names the first of them, as the live one does', () => {
     const errorPages = Array.from({ length: 60 }, (_, i) => `https://site.test/gone-${i}`);

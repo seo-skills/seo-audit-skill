@@ -7,6 +7,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import * as http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { Auditor } from '../audit/auditor.js';
+import { coverageLine } from '../reporters/coverage-line.js';
 import { REDIRECT_RULES } from './redirect-pages.js';
 import { passedPages, ruleTallies } from '../scoring/rule-tally.js';
 import { getRulePages } from '../dashboard/queries.js';
@@ -79,6 +80,7 @@ describe('a URL that redirects to a page the crawl has too', () => {
     expect(result.crawledPages).toBe(4);
     expect(result.coverage).toMatchObject({ measured: 4, redirected: 1, redirectedPages: [`${base}/blog/old`] });
     expect(result.coverage!.pages).toContain(`${base}/blog/old`);
+    expect(result.coverage).not.toHaveProperty('redirectsJudged');
     expect(result.coverage!.finalUrls).toMatchObject({ [`${base}/blog/old`]: `${base}/blog/new` });
   });
 
@@ -153,7 +155,9 @@ describe('a page the crawl has under no address of its own', () => {
     ]);
     expect(rulesOn(result, '/old-a')).toContain(missing);
     expect(tally(result, missing).failed).toBe(2);
-    expect(result.coverage).toMatchObject({ redirected: 2, redirectedPages: [`${base}/old-b`] });
+    expect(result.coverage).toMatchObject({ redirected: 2, redirectsJudged: 1, redirectedPages: [`${base}/old-b`] });
+    // Two pages are judged where one URL is a page: the line says why
+    expect(coverageLine(result)).toContain('Of 3 URLs: 1 page, 2 redirected to a page (1 of them judged as that page, which the crawl has under no other address)');
   });
 });
 

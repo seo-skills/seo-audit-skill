@@ -43,6 +43,7 @@ export function crawlCoverage(
     if (served !== undefined && !page.redirectLoop) finalUrls[stripUserinfo(page.url)] = stripUserinfo(served);
   }
   const { redirectedPages, judged } = splitRedirects(onSite, site);
+  const redirectsJudged = answerCounts(judged).redirected ?? 0;
   return {
     pages: onSite.map((p) => stripUserinfo(p.url)),
     detail: 'per-page' as const,
@@ -54,6 +55,7 @@ export function crawlCoverage(
     notFetched: report.notFetched.length,
     ...answerCounts(onSite),
     ...(redirectedPages.length > 0 && { redirectedPages: redirectedPages.map((page) => stripUserinfo(page.url)) }),
+    ...(redirectsJudged > 0 && { redirectsJudged }),
     ...((report.pastLimit ?? 0) > 0 && { pageLimit: { limit: maxPages, notCrawled: report.pastLimit! } }),
     ...((report.loops ?? 0) > 0 && { loops: report.loops }),
     ...((report.offHost ?? 0) > 0 && { offHost: report.offHost, offHostSample: report.offHostSample ?? [] }),

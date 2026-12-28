@@ -49,7 +49,7 @@ export function AuditList({ audits, loading, linkTo }: AuditListProps) {
             <th>When</th>
             <th>URL</th>
             <th className="num">Score</th>
-            <th className="num">Pages</th>
+            <th className="num" title="Every URL of the site the audit asked for, redirects and errors included">Pages</th>
             <th className="num">
               <span className="status justify-end"><StatusShape status="fail" /><span>Fails</span></span>
             </th>

@@ -163,11 +163,11 @@ describe('i18n Rules', () => {
       expect(result.details?.conflictCount).toBe(1);
     });
 
-    it('should fail when the same URL is targeted by multiple different language codes', async () => {
+    it('should fail when the same URL is given for two languages', async () => {
       const context = createContext(`
         <html><head>
           <link rel="alternate" hreflang="en" href="https://example.com/en/">
-          <link rel="alternate" hreflang="en-us" href="https://example.com/en/">
+          <link rel="alternate" hreflang="de" href="https://example.com/en/">
           <link rel="alternate" hreflang="fr" href="https://example.com/fr/">
         </head></html>
       `);
@@ -179,15 +179,46 @@ describe('i18n Rules', () => {
       }>;
       expect(urlConflicts).toHaveLength(1);
       expect(urlConflicts[0].url).toBe('https://example.com/en/');
-      expect(urlConflicts[0].hreflangs).toEqual(['en', 'en-us']);
+      expect(urlConflicts[0].hreflangs).toEqual(['en', 'de']);
     });
 
-    it('should fail when the page self-references under multiple different language codes', async () => {
+    it('allows one URL for several regions of a language, also for the page itself (Google\'s catch-all page)', async () => {
+      const context = createContext(`
+        <html><head>
+          <link rel="alternate" hreflang="en" href="https://example.com/en/">
+          <link rel="alternate" hreflang="en-IE" href="https://example.com/en/">
+          <link rel="alternate" hreflang="en-AU" href="https://example.com/au/">
+          <link rel="alternate" hreflang="no" href="https://example.com/no/">
+          <link rel="alternate" hreflang="nb-NO" href="https://example.com/no/">
+        </head></html>
+      `);
+      const result = await hreflangConflictingRule.run(context);
+      expect(result.status).toBe('pass');
+      expect(result.details?.sharedUrls).toEqual([
+        { url: 'https://example.com/en/', hreflangs: ['en', 'en-ie'] },
+        { url: 'https://example.com/no/', hreflangs: ['no', 'nb-no'] },
+      ]);
+    });
+
+    it('still fails when a regional code of a shared URL points at a second one', async () => {
+      const context = createContext(`
+        <html><head>
+          <link rel="alternate" hreflang="en" href="https://example.com/en/">
+          <link rel="alternate" hreflang="en-IE" href="https://example.com/en/">
+          <link rel="alternate" hreflang="en-ie" href="https://example.com/ie/">
+        </head></html>
+      `);
+      const result = await hreflangConflictingRule.run(context);
+      expect(result.status).toBe('fail');
+      expect(result.details?.conflictCount).toBe(1);
+    });
+
+    it('should fail when the page references itself for two languages', async () => {
       const context = createContext(
         `
         <html><head>
           <link rel="alternate" hreflang="en" href="https://example.com/en/">
-          <link rel="alternate" hreflang="en-gb" href="https://example.com/en/">
+          <link rel="alternate" hreflang="de" href="https://example.com/en/">
           <link rel="alternate" hreflang="fr" href="https://example.com/fr/">
         </head></html>
       `,
@@ -195,7 +226,7 @@ describe('i18n Rules', () => {
       );
       const result = await hreflangConflictingRule.run(context);
       expect(result.status).toBe('fail');
-      expect(result.details?.selfReferencingLangs).toEqual(['en', 'en-gb']);
+      expect(result.details?.selfReferencingLangs).toEqual(['en', 'de']);
     });
 
     it('should not fail when a language annotation shares its target with x-default', async () => {

@@ -22,6 +22,9 @@ describe('social-share-buttons finds buttons, not the word "share"', () => {
   it('does not take an icon of the sprite or a word that contains "share" for one', async () => {
     const result = await share('<svg><symbol id="icon-slideshare"></symbol><symbol id="share"></symbol></svg><a class="shareholder-news" href="/ir">News</a>');
     expect(result.status).toBe('warn');
+    // who.int/westernpacific: a news link
+    const news = await share('<a href="/news/item/1" aria-label="Different journeys, shared purpose: Countries learn together">Read</a>');
+    expect(news.status).toBe('warn');
   });
 
   it('does not take a heading about sharing, with its anchor link, for one', async () => {
@@ -83,6 +86,19 @@ describe('social-profiles counts the profiles a page links', () => {
     expect(await found('https://t.me/webtekno', 'https://www.youtube.com/subscription_center?add_user=webteknotv')).toEqual(['Telegram', 'YouTube']);
     expect(await found('https://uk.pinterest.com/ikeauk/', 'https://www.tiktok.com/@ikea-uk?lang=en', 'https://tr.linkedin.com/company/x?trk=y')).toEqual(['Pinterest', 'TikTok', 'LinkedIn']);
     expect(await found('https://medium.com/@someone')).toEqual(['Medium']);
+  });
+
+  it('reads the follow button of X beside channel links with a query, as who.int writes them', async () => {
+    const result = await profiles(
+      footer(
+        'https://twitter.com/intent/follow?original_referer=https%3A%2F%2Fwww.who.int%2F&ref_src=twsrc%5Etfw&screen_name=who&tw_p=followbutton',
+        'https://www.youtube.com/user/who?sub_confirmation=1',
+        'https://www.tiktok.com/@who?lang=en'
+      )
+    );
+    expect(result.message).toBe('Found links to 3 social profiles: Twitter/X, YouTube, TikTok');
+    const shares = ['https://twitter.com/intent/tweet?text=a&screen_name=who', 'https://x.com/intent/post?url=a', 'https://x.com/intent/follow'];
+    expect((await profiles(footer(...shares))).status).toBe('warn');
   });
 
   it('a video, a playlist, a group invitation and a share link are no profile', async () => {

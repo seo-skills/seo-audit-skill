@@ -133,6 +133,16 @@ const MIN_WORDS = 3;
 /** Between the words of a camelCase name. An acronym is one word: `HTMLGuide` is "HTML" and "Guide" */
 const CAMEL_CASE = /(?<=[\p{Ll}\p{N}])(?=\p{Lu})|(?<=\p{Lu})(?=\p{Lu}\p{Ll})/u;
 
+/** `www.example.co.uk` is "example": the `co` belongs to the suffix */
+const SUFFIX_PART = /^(?:com?|org|net|gov|edu|ac)$/;
+
+/** The name in a hostname. In the site's own paths it is that name: on who.int, "who" is the organisation */
+function siteName(hostname: string): string | undefined {
+  const labels = hostname.split('.').slice(0, -1);
+  if (labels.length > 1 && SUFFIX_PART.test(labels.at(-1)!)) labels.pop();
+  return labels.at(-1);
+}
+
 /**
  * Analyze URL for stop words
  */
@@ -155,7 +165,9 @@ function analyzeStopWords(url: string): {
 
     // Split segments by hyphens/underscores to get individual words
     const words: string[] = [];
-    const acronyms = new Set<string>();
+    const names = new Set<string>([siteName(urlObj.hostname) ?? '']);
+    // How often a word is a whole folder or page name, as in `/about/team`: there it is the name, not filler
+    const wholeSegments = new Map<string, number>();
     for (const segment of segments) {
       // Remove file extension
       const cleanSegment = segment.replace(/\.[^.]+$/, '');
@@ -164,10 +176,14 @@ function analyzeStopWords(url: string): {
         .split(/[-_]/)
         .flatMap((w) => w.split(CAMEL_CASE))
         .filter((w) => w.length > 0);
+      if (segmentWords.length === 1) {
+        const only = lowerCaseAddress(segmentWords[0]!);
+        wholeSegments.set(only, (wholeSegments.get(only) ?? 0) + 1);
+      }
       for (const written of segmentWords) {
         const word = lowerCaseAddress(written);
         words.push(word);
-        if (mixedCase && /^\p{Lu}{2,}$/u.test(written)) acronyms.add(word);
+        if (mixedCase && /^\p{Lu}{2,}$/u.test(written)) names.add(word);
       }
     }
 
@@ -182,7 +198,7 @@ function analyzeStopWords(url: string): {
     }
 
     // Find stop words (excluding important compound words)
-    const isStopWord = (word: string) => STOP_WORDS.has(word) && !acronyms.has(word);
+    const isStopWord = (word: string) => STOP_WORDS.has(word) && !names.has(word);
     const stopWords = words.filter((word) => {
       // Check if it's part of a compound word we should keep
       for (const keep of KEEP_WORDS) {
@@ -193,7 +209,10 @@ function analyzeStopWords(url: string): {
           }
         }
       }
-      return isStopWord(word);
+      if (!isStopWord(word)) return false;
+      const asName = wholeSegments.get(word) ?? 0;
+      if (asName > 0) wholeSegments.set(word, asName - 1);
+      return asName === 0;
     });
 
     const stopWordRatio = words.length > 0 ? stopWords.length / words.length : 0;

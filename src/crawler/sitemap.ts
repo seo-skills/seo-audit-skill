@@ -1,6 +1,7 @@
 import { gunzipSync } from 'node:zlib';
 import { getUserAgent } from './user-agent.js';
 import { rethrowIfAborted, throwIfAborted } from '../shared/errors.js';
+import { isHtmlDocument } from '../shared/html-document.js';
 import type { SitemapAlternate, SitemapDocument, SitemapEntry, SitemapFetchResult, SitemapGap } from '../types.js';
 import { netFetch, readBodyCapped, MAX_SITEMAP_BYTES } from '../net/fetch.js';
 
@@ -293,6 +294,11 @@ export async function fetchSitemap(
 
     const xml = await read(start);
     if (xml === null) continue;
+    // A web page is no sitemap: no rule is handed one to read as XML
+    if (isHtmlDocument(xml)) {
+      gaps.push({ kind: 'invalid', url: start });
+      continue;
+    }
 
     sources.push(start);
     if (rootContent === undefined) rootContent = xml;

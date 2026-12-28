@@ -65,7 +65,7 @@ describe('the sitemap robots.txt names', () => {
     const other = 'https://cdn.example.net/s.xml';
     const { valid, exists } = await judge({ ...robots(other, NAMED), [other]: XML, [NAMED]: PAGE });
     expect(valid).toMatchObject({ status: 'pass', details: { url: other } });
-    expect(exists.details?.foundSitemaps).toEqual([other, NAMED]);
+    expect(exists.details?.foundSitemaps).toEqual([other]);
   });
 
   it('fails when it is no sitemap, whatever /sitemap.xml holds', async () => {
@@ -88,8 +88,16 @@ describe('the sitemap robots.txt names', () => {
 describe('/sitemap.xml', () => {
   it('is judged when robots.txt names no sitemap', async () => {
     expect((await judge({ ...robots(), [DEFAULT]: XML })).valid.status).toBe('pass');
-    expect((await judge({ ...robots(), [DEFAULT]: PAGE })).valid.status).toBe('fail');
-    expect((await judge({ [DEFAULT]: PAGE })).valid.status).toBe('fail');
+    expect((await judge({ ...robots(), [DEFAULT]: '<feed></feed>' })).valid.status).toBe('fail');
+  });
+
+  it('is no sitemap when it answers with a web page: every rule says so, and one reports it', async () => {
+    for (const files of [{ [DEFAULT]: PAGE }, { ...robots(), [DEFAULT]: PAGE }, { ...robots(DEFAULT), [DEFAULT]: PAGE }]) {
+      const { valid, exists, noindex } = await judge(files);
+      expect(exists).toMatchObject({ status: 'fail', message: '/sitemap.xml answers with an HTML page, not a sitemap' });
+      expect(valid).toMatchObject({ status: 'not-measured', reason: 'not-applicable' });
+      expect(noindex).toMatchObject({ status: 'not-measured', reason: 'not-applicable' });
+    }
   });
 
   it.each([[null], [503]])('is judged when robots.txt answers %s only if it is a sitemap', async (answer) => {

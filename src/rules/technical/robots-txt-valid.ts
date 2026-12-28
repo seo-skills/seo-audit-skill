@@ -4,7 +4,7 @@ import { readRobotsTxt, robotsTxtUrlOf } from '../../crawler/robots.js';
 import { noAnswer } from '../no-answer.js';
 import { rethrowIfAborted } from '../../shared/errors.js';
 import { counted } from '../count.js';
-import { isHtmlDocument } from './robots-txt-exists.js';
+import { isHtmlDocument } from '../../shared/html-document.js';
 
 /**
  * Validates robots.txt content syntax

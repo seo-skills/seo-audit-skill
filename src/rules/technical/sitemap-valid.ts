@@ -121,16 +121,20 @@ export const sitemapValidRule = defineRule({
     // read, so nothing is asked again. /sitemap.xml is the guess when it names
     // none, or one that is not there
     const named = await namedSitemaps(context);
-    const first = named.urls.find((url) => url === context.sitemapContentUrl) ?? named.urls[0];
+    const notSitemaps = new Set(context.sitemapGaps?.flatMap((gap) => (gap.kind === 'invalid' ? [gap.url] : [])));
+    const first = named.urls.find((url) => url === context.sitemapContentUrl || notSitemaps.has(url)) ?? named.urls[0];
 
     let reading: SitemapReading = { xml: null, problem: 'absent' };
     let validatedUrl = sitemapUrl;
     /** The place that gave no answer, or one that broke off */
     let silent: { url: string; why: unknown } | undefined;
+    /** Places that answer with a web page */
+    const htmlPages: string[] = [];
     for (const place of new Set([first ?? sitemapUrl, sitemapUrl])) {
       validatedUrl = place;
       try {
         reading = await readSitemap(context, place);
+        if (reading.xml === null && reading.problem === 'html') htmlPages.push(place);
         if (reading.xml === null && reading.problem === 'no-answer') silent = { url: place, why: 'no answer, or one that broke off' };
       } catch (error) {
         rethrowIfAborted(error, context.signal);
@@ -143,6 +147,14 @@ export const sitemapValidRule = defineRule({
     // robots.txt may name the real one: what is no sitemap at all is not judged as it
     if (named.silent && reading.xml && !/<(?:urlset|sitemapindex)[\s>]/i.test(reading.xml)) {
       return noAnswer('technical-sitemap-valid', named.silent.url, named.silent.why, { checkedUrls: [sitemapUrl, robotsTxtUrl] });
+    }
+
+    // With another sitemap there, technical-sitemap-exists has nothing to report
+    if (first && htmlPages.includes(first) && (reading.xml !== null || context.sitemapContent !== undefined)) {
+      return fail('technical-sitemap-valid', 'The sitemap robots.txt names answers with an HTML page, not a sitemap', {
+        url: first,
+        issues: ['The file is an HTML page'],
+      });
     }
 
     if (isBroken(reading)) {
@@ -170,8 +182,10 @@ export const sitemapValidRule = defineRule({
       }
       return notMeasured(
         'technical-sitemap-valid',
-        'No sitemap found, so there is no structure to check; technical-sitemap-exists reports it',
-        { checkedUrls: [sitemapUrl, robotsTxtUrl] },
+        htmlPages.length > 0
+          ? `${htmlPages[0]} answers with an HTML page, not a sitemap, so there is no structure to check; technical-sitemap-exists reports it`
+          : 'No sitemap found, so there is no structure to check; technical-sitemap-exists reports it',
+        { checkedUrls: [sitemapUrl, robotsTxtUrl], ...(htmlPages.length > 0 && { htmlPages }) },
         'not-applicable'
       );
     }

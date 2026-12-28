@@ -2266,6 +2266,13 @@ scoring model stays 11.
   pages. It gives the text a visitor sees, or the alt text of the link's image.
 - The fix text of **`security-mixed-content`** suggested protocol-relative URLs, which
   `security-protocol-relative` asks to remove. It asks for `https://`.
+- **A web page served at `/sitemap.xml` is no sitemap, and all sitemap rules say so.** An
+  app that sends every address to its sign-in page passed `technical-sitemap-exists`,
+  while `technical-sitemap-valid` called the page broken XML, `crawl-sitemap-domain` an
+  empty sitemap, and the two limit rules an index. Now `technical-sitemap-exists` fails and
+  names the web page, and the others leave it to that rule. When robots.txt names a web page and
+  there is another sitemap, `technical-sitemap-valid` still fails the named one. On four live sites
+  this changed 63 pages of two hosts.
 
 ### Security
 

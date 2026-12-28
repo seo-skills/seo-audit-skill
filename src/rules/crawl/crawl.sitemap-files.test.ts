@@ -91,6 +91,19 @@ describe('sitemap limits are checked per sitemap file (ISSUE-009)', () => {
     expect((await sitemapSizeLimitRule.run(context)).status).toBe('not-measured');
   });
 
+  it('reads a web page at /sitemap.xml as no sitemap, and calls only an index an index', async () => {
+    const page = await contextFor({ [`${ORIGIN}/sitemap.xml`]: '<!DOCTYPE html><html><body>Sign in</body></html>' });
+    expect(page.sitemapContent).toBeUndefined();
+    for (const rule of [sitemapUrlLimitRule, sitemapSizeLimitRule]) {
+      expect((await rule.run(page)).message).toBe('No sitemap content available to check');
+    }
+    expect(await sitemapDomainRule.run(page)).toMatchObject({ status: 'not-measured', reason: 'not-applicable' });
+    const feed = await contextFor({ [`${ORIGIN}/sitemap.xml`]: '<rss><channel></channel></rss>' });
+    for (const rule of [sitemapUrlLimitRule, sitemapSizeLimitRule]) {
+      expect(await rule.run(feed)).toMatchObject({ status: 'not-measured', message: expect.not.stringContaining('index') });
+    }
+  });
+
   it('crawl-sitemap-size-limit measures the child sitemaps, not the index', async () => {
     const context = await contextFor({
       [`${ORIGIN}/sitemap.xml`]: INDEX,

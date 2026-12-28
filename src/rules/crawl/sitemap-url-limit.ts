@@ -73,7 +73,9 @@ export const sitemapUrlLimitRule = defineRule({
     if (files.length === 0) {
       return notMeasured(
         'crawl-sitemap-url-limit',
-        'The sitemap is an index, and none of the sitemaps it lists could be fetched',
+        sitemapDocuments?.some((doc) => doc.isIndex)
+          ? 'The sitemap is an index, and none of the sitemaps it lists could be fetched'
+          : 'What answers at the address of the sitemap is not a sitemap, so there is no file to measure',
         { sitemapsChecked: 0, skippedSitemaps }
       );
     }

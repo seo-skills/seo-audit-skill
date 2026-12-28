@@ -4,12 +4,13 @@ import { urlServiceFor } from '../net/url-service.js';
 import { readRobotsTxt, robotsTxtUrlOf } from '../crawler/robots.js';
 import { unpackSitemap } from '../crawler/sitemap.js';
 import { rethrowIfAborted } from '../shared/errors.js';
+import { isHtmlDocument } from '../shared/html-document.js';
 
 /** A sitemap's XML; or why there is none to read */
 export type SitemapReading =
   | { xml: string }
-  /** `absent`: any answer but 200. `no-answer`: none, or one that broke off. `broken-gzip`: a gzip file that does not unpack */
-  | { xml: null; problem: 'absent' | 'broken-gzip' }
+  /** `absent`: any answer but 200. `no-answer`: none, or one that broke off. `html`: a web page, not a sitemap. `broken-gzip`: a gzip file that does not unpack */
+  | { xml: null; problem: 'absent' | 'html' | 'broken-gzip' }
   | { xml: null; problem: 'no-answer'; failure?: UrlFailure };
 
 /** Every page of a run asks for the same document */
@@ -38,7 +39,8 @@ export async function readSitemap(
   const bytes = info.bytes ?? new Uint8Array(0);
   let reading = unpacked.get(bytes);
   if (!reading) unpacked.set(bytes, (reading = { xml: unpackSitemap(bytes) }));
-  return reading.xml === null ? { xml: null, problem: 'broken-gzip' } : { xml: reading.xml };
+  if (reading.xml === null) return { xml: null, problem: 'broken-gzip' };
+  return isHtmlDocument(reading.xml) ? { xml: null, problem: 'html' } : { xml: reading.xml };
 }
 
 /** The sitemaps robots.txt names; `silent` when robots.txt gave no answer that says */

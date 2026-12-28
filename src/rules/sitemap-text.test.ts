@@ -83,7 +83,7 @@ describe('technical-sitemap-valid with a gzip sitemap', () => {
     ['packed', (text: string) => gzipSync(text)],
     ['plain', (text: string) => text],
   ])('still fails an invalid sitemap, %s', async (_, pack) => {
-    const { context } = await site(GZ, () => ({ body: pack('<html>Welcome</html>') }));
+    const { context } = await site(GZ, () => ({ body: pack('<feed>Welcome</feed>') }));
     expect(await sitemapValidRule.run(context)).toMatchObject({ status: 'fail', message: 'Sitemap has invalid XML structure' });
   });
 });

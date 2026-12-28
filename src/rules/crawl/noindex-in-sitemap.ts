@@ -132,7 +132,7 @@ async function judgePage(context: AuditContext): Promise<RuleResult> {
     try {
       const reading = await readSitemap(context, place);
       sitemapContent = reading.xml;
-      if (reading.xml === null && reading.problem !== 'absent') absent = false;
+      if (reading.xml === null && reading.problem !== 'absent' && reading.problem !== 'html') absent = false;
     } catch (error) {
       rethrowIfAborted(error, context.signal);
       absent = false;

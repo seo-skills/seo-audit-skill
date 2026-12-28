@@ -3,7 +3,7 @@ import { defineRule, pass, warn, fail } from '../define-rule.js';
 import { urlServiceFor } from '../../net/url-service.js';
 import { rethrowIfAborted } from '../../shared/errors.js';
 import { siteOriginOf } from '../../crawler/robots.js';
-import { namedSitemaps } from '../sitemap-text.js';
+import { namedSitemaps, readSitemap } from '../sitemap-text.js';
 import { noAnswer } from '../no-answer.js';
 import { counted } from '../count.js';
 
@@ -23,6 +23,8 @@ export const sitemapExistsRule = defineRule({
 
     const checkedLocations: string[] = [];
     const foundSitemaps: string[] = [];
+    /** Places that answer 200 with a web page */
+    const htmlPages: string[] = [];
     /** The first place that gave no answer: a sitemap may be there */
     let silent: { url: string; why: unknown } | undefined;
     const isThere = async (url: string): Promise<boolean> => {
@@ -32,12 +34,23 @@ export const sitemapExistsRule = defineRule({
         if (status === 429 || (status === 0 && failure !== 'dns' && failure !== 'refused')) {
           silent ??= { url, why: status === 429 ? 'HTTP 429, too many requests' : (failure ?? 'network') };
         }
-        return status === 200;
+        if (status !== 200) return false;
       } catch (error) {
         rethrowIfAborted(error, context.signal);
         silent ??= { url, why: error };
         return false;
       }
+      try {
+        const reading = await readSitemap(context, url);
+        if (reading.xml === null && reading.problem === 'html') {
+          htmlPages.push(url);
+          return false;
+        }
+      } catch (error) {
+        // The server said it is there; technical-sitemap-valid reports what cannot be read
+        rethrowIfAborted(error, context.signal);
+      }
+      return true;
     };
 
     // The sitemaps robots.txt names; /sitemap.xml only when none of them is
@@ -63,6 +76,15 @@ export const sitemapExistsRule = defineRule({
     }
 
     if (silent) return noAnswer('technical-sitemap-exists', silent.url, silent.why, { checkedLocations, foundSitemaps: [] });
+
+    if (htmlPages.length > 0) {
+      const [first] = htmlPages;
+      return fail(
+        'technical-sitemap-exists',
+        `${first === sitemapUrl ? '/sitemap.xml' : `The sitemap robots.txt names, ${first},`} answers with an HTML page, not a sitemap`,
+        { checkedLocations, foundSitemaps: [], htmlPages }
+      );
+    }
 
     if (checkedLocations.length === 1) {
       return fail(

@@ -8,7 +8,7 @@
  */
 import { useCallback, useLayoutEffect, useMemo, useReducer, useRef, useState, type RefObject, type UIEvent } from 'react';
 import { flushSync } from 'react-dom';
-import { itemAt, type Item } from './model.js';
+import { heightAt, itemAt, type Item } from './model.js';
 
 /** A list this short is drawn whole, so the browser's own find, printing and selection work on all of it */
 const WHOLE = 400;
@@ -29,6 +29,12 @@ export interface VirtualRows {
   show: (place: number, always?: boolean) => void;
   /** Places at the top and the bottom of the screen, with fractions */
   view: { top: number; bottom: number };
+  /** The part on screen, as shares of the strip's height */
+  screen: { from: number; to: number };
+  /** Where a place starts on the strip, 0 to 1. By height, as it is drawn: a row in view and its mark stand at the same part of the screen and of the box. */
+  shareOf: (place: number) => number;
+  /** The place at a share of the strip */
+  placeAt: (share: number) => number;
 }
 
 export function useVirtualRows(
@@ -87,6 +93,9 @@ export function useVirtualRows(
   };
 
   const seen = Math.max(0, at.height - head);
+  // A list shorter than the screen does not fill the strip either, so its marks are level with its rows
+  const full = Math.max(1, tops[items.length]!, seen);
+  const shareOf = useCallback((place: number) => heightAt(items, tops, place) / full, [items, tops, full]);
   const whole = items.length <= WHOLE;
   const first = whole ? 0 : Math.max(0, locate(at.top - AROUND).index);
   const last = whole ? items.length : Math.min(items.length, locate(at.top + seen + AROUND).index + 1);
@@ -171,5 +180,9 @@ export function useVirtualRows(
     onScroll,
     show,
     view: { top: locate(at.top).place, bottom: locate(at.top + seen).place },
+    screen: { from: at.top / full, to: (at.top + seen) / full },
+    shareOf,
+    // A hair further, so that the start of a row is that row and not the end of the one before
+    placeAt: (share) => locate(share * full + 0.01).place,
   };
 }

@@ -2124,6 +2124,7 @@ scoring model stays 11.
   summary, one entry per check", whose `contents` field says what it is. In a
   terminal: `seomator report <id> --format json --all-findings`.
 - **The desktop app's Edit menu has Substitutions and Speech again** on macOS.
+- **The marks beside a page's source are level with the rows they stand for.** They were placed by line number, folded lines included, from the top of the date row.
 - **The number of changes in a page's panel agrees with what is under it.**
   Compared with an audit of an older version, the menu said "Changes 23" and the
   section opened with "Nothing on the page itself changed". It opens with the

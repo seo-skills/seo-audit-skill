@@ -79,6 +79,15 @@ export function itemAt(items: readonly Item[], place: number): number {
   return Math.max(0, low);
 }
 
+/** How far down the drawn list a place starts: inside a fold by its share of the fold, and for a row that is not in the list at the end of the one before. `tops` has where each item starts, and the end of the last. */
+export function heightAt(items: readonly Item[], tops: ArrayLike<number>, place: number): number {
+  const index = itemAt(items, place);
+  const item = items[index];
+  if (!item) return 0;
+  const share = Math.min(1, Math.max(0, (place - item.place) / (item.fold ? item.count : 1)));
+  return tops[index]! + share * (tops[index + 1]! - tops[index]!);
+}
+
 // ─── Changes ──────────────────────────────────────────────────────────────
 
 /** The change after or before `ordinal`, going round at the ends; 0 when there is none */
@@ -107,7 +116,7 @@ export function changeOfRow(total: number, changes: readonly DiffChange[]): Uint
   return of;
 }
 
-/** A mark on the position strip; places are shares of the page, 0 to 1 */
+/** A mark on the position strip; places are shares of the strip, 0 to 1 */
 export interface Mark {
   top: number;
   height: number;
@@ -117,13 +126,15 @@ export interface Mark {
   after: boolean;
 }
 
-/** Changes as marks on a strip. Those that would fall on one spot are one mark, so a page with thousands draws a few hundred. */
-export function stripMarks(changes: readonly DiffChange[], total: number, spots = 300): Mark[] {
+/** Changes as marks on a strip. Those that would fall on one spot are one mark, so a page with thousands draws a few hundred; one whose rows are not in the list has none. */
+export function stripMarks(changes: readonly DiffChange[], shareOf: (place: number) => number, spots = 300): Mark[] {
   const marks: Mark[] = [];
   let last = -1;
   for (const change of changes) {
     const [before, after] = [change.removed + change.changed > 0, change.added + change.changed > 0];
-    const [top, height] = [change.from / total, change.rows / total];
+    const top = shareOf(change.from);
+    const height = shareOf(change.from + change.rows) - top;
+    if (height <= 0) continue;
     const spot = Math.floor(top * spots);
     const open = marks[marks.length - 1];
     if (open && (spot === last || top <= open.top + open.height)) {
@@ -136,9 +147,15 @@ export function stripMarks(changes: readonly DiffChange[], total: number, spots 
   return marks;
 }
 
-/** Where the search matches are, one entry a spot */
-export function matchMarks(matches: readonly Match[], total: number, spots = 300): number[] {
-  return [...new Set(matches.map(({ place }) => Math.floor((place / total) * spots)))].map((spot) => spot / spots);
+/** Where the middles of the rows with a search match are, one entry a spot */
+export function matchMarks(matches: readonly Match[], shareOf: (place: number) => number, spots = 300): number[] {
+  const marks = new Map<number, number>();
+  for (const { place } of matches) {
+    const share = shareOf(place + 0.5);
+    const spot = Math.floor(share * spots);
+    if (!marks.has(spot)) marks.set(spot, share);
+  }
+  return [...marks.values()];
 }
 
 // ─── Search ───────────────────────────────────────────────────────────────

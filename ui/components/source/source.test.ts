@@ -14,6 +14,7 @@ import {
   changeOfRow,
   drawnPart,
   findMatches,
+  heightAt,
   itemAt,
   lineParts,
   listItems,
@@ -287,18 +288,43 @@ describe('folding', () => {
   });
 
   it('marks changes on the strip where they are, each side in its half', () => {
-    const marks = stripMarks([change(1, 0, 1, { changed: 0, added: 1 }), change(2, 50, 10), change(3, 90, 1, { changed: 0, removed: 1 })], 100);
+    const marks = stripMarks([change(1, 0, 1, { changed: 0, added: 1 }), change(2, 50, 10), change(3, 90, 1, { changed: 0, removed: 1 })], (place) => place / 100);
     expect(marks).toEqual([
-      { top: 0, height: 0.01, before: false, after: true },
-      { top: 0.5, height: 0.1, before: true, after: true },
-      { top: 0.9, height: 0.01, before: true, after: false },
+      { top: 0, height: expect.closeTo(0.01), before: false, after: true },
+      { top: 0.5, height: expect.closeTo(0.1), before: true, after: true },
+      { top: 0.9, height: expect.closeTo(0.01), before: true, after: false },
     ]);
-    const many = stripMarks(Array.from({ length: 20_000 }, (_, i) => change(i + 1, i * 2)), 40_000);
+    const many = stripMarks(Array.from({ length: 20_000 }, (_, i) => change(i + 1, i * 2)), (place) => place / 40_000);
     expect(many.length).toBeLessThanOrEqual(300);
-    expect(matchMarks([{ place: 50, side: 'after', from: 0, to: 1 }, { place: 50, side: 'after', from: 3, to: 4 }], 100)).toEqual([0.5]);
+    expect(matchMarks([{ place: 50, side: 'after', from: 0, to: 1 }, { place: 50, side: 'after', from: 3, to: 4 }], (place) => place / 100)).toEqual([0.505]);
     const { html } = compare(filler(0, 100), filler(0, 100).replace('Line 50<', 'Other 50<'));
-    expect(html).toContain('class="src-strip-mark" style="top:50%;height:1%"');
+    expect(html.match(/class="src-strip-mark"/g)).toHaveLength(1);
     expect(html).toContain('role="slider"');
+  });
+
+  it('puts a mark level with its row: by height as drawn, with a fold as tall as its button', () => {
+    // Rows 17 to 23 around the change, 20px each and the changed one wrapped to 60px, between two folds of 35px
+    const one = change(1, 20);
+    const items = listItems(shownRows(100, [one]));
+    const tops = [0];
+    for (const item of items) tops.push(tops.at(-1)! + (item.fold ? 35 : item.place === 20 ? 60 : 20));
+    const y = (place: number) => heightAt(items, tops, place);
+    expect([y(0), y(17), y(20), y(21), y(100)]).toEqual([0, 35, 95, 155, 250]);
+    expect(y(8.5)).toBe(17.5);
+    expect(stripMarks([one], (place) => y(place) / 250)).toEqual([{ top: 95 / 250, height: 60 / 250, before: true, after: true }]);
+    // Only the rows with a match are listed: a change that is not among them has no mark
+    const only = [{ fold: false, place: 5 }, { fold: false, place: 40 }] as const;
+    expect(stripMarks([change(1, 2), one, change(3, 40), change(4, 60)], (place) => heightAt(only, [0, 20, 40], place) / 40)).toEqual([{ top: 0.5, height: 0.5, before: true, after: true }]);
+  });
+
+  it('starts the strip under the dates, and does not stretch a page shorter than the screen over it', () => {
+    // First drawn 800px tall, 37 of them the dates; the text's rows are guessed 26px
+    const { html } = compare(filler(0, 5), filler(0, 5).replace('Line 2<', 'Other 2<'));
+    expect(html).toMatch(/class="src-strip" style="margin-top:36px;border-top-width:1px"/);
+    const [, top, height] = /class="src-strip-mark" style="top:min\(([\d.]+)%, 100% - 4px\);height:([\d.]+)%"/.exec(html)!;
+    expect(Number(top)).toBeCloseTo((52 / 763) * 100, 1);
+    expect(Number(height)).toBeCloseTo((26 / 763) * 100, 1);
+    expect(alone('<p>One</p>')).toMatch(/class="src-strip"(?! style)/);
   });
 });
 

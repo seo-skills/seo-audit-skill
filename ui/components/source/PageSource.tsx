@@ -178,8 +178,6 @@ export function SourceViewer({
   const shown = useMemo(() => (folds ? shownRows(rows.length, changes, now.opened) : new Uint8Array(rows.length).fill(1)), [folds, rows, changes, now.opened]);
   const items = useMemo<Item[]>(() => (only ? matchRows.map((place) => ({ fold: false, place })) : listItems(shown)), [only, matchRows, shown]);
   const ofChange = useMemo(() => changeOfRow(rows.length, changes), [rows, changes]);
-  const marks = useMemo(() => stripMarks(changes, rows.length), [changes, rows]);
-  const hitMarks = useMemo(() => matchMarks(matches, Math.max(1, rows.length)), [matches, rows]);
 
   const parts = useMemo(() => (as === 'html' ? lineParts(rows) : NO_PARTS), [as, rows]);
   // 11px mono is 6.6px a letter
@@ -196,6 +194,10 @@ export function SourceViewer({
       if (changes.length > 0) read({ change: changeInView(changes, top, bottom) });
     },
   });
+
+  const { shareOf } = virtual;
+  const marks = useMemo(() => stripMarks(changes, shareOf), [changes, shareOf]);
+  const hitMarks = useMemo(() => matchMarks(matches, shareOf), [matches, shareOf]);
 
   // Going somewhere can open a fold first: the jump waits for the list that has the row
   const [target, setTarget] = useState<{ place: number; always: boolean } | null>(null);
@@ -223,8 +225,8 @@ export function SourceViewer({
     setTarget({ place: match.place, always: false });
   };
   const stepMatch = (by: 1 | -1) => matches.length > 0 && goToMatch((now.hit + by + matches.length) % matches.length);
-  const goToPlace = (share: number) => {
-    const place = Math.min(rows.length - 1, Math.floor(share * rows.length + 1e-6));
+  const goToPlace = (to: number) => {
+    const place = Math.min(rows.length - 1, Math.floor(to));
     read({ change: ofChange[place] || changeInView(changes, place, place) });
     setTarget({ place, always: true });
   };
@@ -285,7 +287,6 @@ export function SourceViewer({
 
   const failure = readFailure(source);
   const current = matches[now.hit] ?? null;
-  const share = (place: number) => (rows.length > 0 ? place / rows.length : 0);
   const reason = content?.kind === 'none' ? content.reason : content?.kind === 'page' ? content.reason : null;
   const copies = copiesOf(content);
   const dates = content?.kind === 'diff' ? [content.answer.before!.startedAt, content.answer.after.startedAt] : [];
@@ -436,11 +437,12 @@ export function SourceViewer({
             <PositionStrip
               marks={marks}
               matches={hitMarks}
-              from={share(virtual.view.top)}
-              to={share(virtual.view.bottom)}
+              from={virtual.screen.from}
+              to={virtual.screen.to}
+              head={diff ? head : 0}
               label={changes.length > 0 ? `Change ${now.change} of ${changes.length}` : `${unitsOf(as, 1)} ${count(Math.floor(top) + 1)} of ${count(source.total)}`}
-              onJump={goToPlace}
-              onStep={(by) => (changes.length > 0 ? stepTo(by) : wanted !== '' ? stepMatch(by) : goToPlace(share(Math.max(0, itemsStep(items, top, virtual.view.bottom, by)))))}
+              onJump={(share) => goToPlace(virtual.placeAt(share))}
+              onStep={(by) => (changes.length > 0 ? stepTo(by) : wanted !== '' ? stepMatch(by) : goToPlace(itemsStep(items, top, virtual.view.bottom, by)))}
             />
           </>
         )}

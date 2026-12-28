@@ -133,8 +133,10 @@ up in **History** and in `seomator compare <domain>`.
   each check's name, id and message.
 - The tabs over **All checks** count checks, not page results: **Fails**,
   **Warnings**, **Passes**, **Advisory** and **Not measured**. The numbers beside
-  the score lead to them. In a crawl, the small number under a tab counts its
-  results on every page, and each category says its own **Page by page**.
+  the score lead to them. In a crawl, one sentence under the tabs adds up the
+  pages: "8 checks fail and 20 warn, 147 times in total across 6 pages." It counts
+  the same checks as the tabs, so it follows a search too. Each category says its
+  own **Page by page**.
 - A fix whose message is about one page says **On one page:** in front of it.
   Open the fix for its first pages, each with what was seen there; **All N pages,
   with what we saw on each** opens the page list, and its CSV has the same column.

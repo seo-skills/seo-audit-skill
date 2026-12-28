@@ -288,7 +288,7 @@ is a table, a field or a menu, never a box around a section.
 4. **Fix queue** (rank · status · fix + what we saw · category · pages on a crawl only · points), from 01, with no fix singled out above it. The docked agent (`focused`, 28px) introduces it with its one sentence. Eight rows, then "Show N more". A row opens in place to evidence (what we saw, Full check result, Copy for a developer | why it matters, how to fix, the rule id and its points). Filter: All / Fails / Warnings.
 5. **Where the points went.** The points strip (below), and "Show as a table".
 6. **What we could not measure.** Reasons with counts: needs a crawl, needs a mobile render, does not apply, could not check; then advisory. Site findings sit here as one quiet line.
-7. **All checks.** Filters and search over every result, grouped by category, collapsed. Tabs and categories count checks; a crawl's results page by page are the small number under a tab and the second line of a category.
+7. **All checks.** Filters and search over every result, grouped by category, collapsed. Tabs and categories count checks; on a crawl one sentence under the tabs says how many times the fails and warnings occur over all pages, and the second line of a category has its results page by page.
 8. **Where the numbers come from.** How the score, the points and caps are computed, and the engine and scoring versions.
 
 The report page has no category sidebar: the strip and the table replace it.

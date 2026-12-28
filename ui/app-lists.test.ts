@@ -602,15 +602,21 @@ describe('a comparison with a crawl that went further', () => {
   });
 });
 
-it('the report counts its checks once, and beside that on every page: on the tabs and on each closed category', async () => {
+it('the report counts its checks once on the tabs, says their pages in one sentence, and again on each closed category', async () => {
   await open(`/audits/${id}`);
   const tabs = await until(() => $('[aria-label="Filter checks"]'));
   const read = () => [...tabs.children].map((one) => one.textContent!.replace(/\s+/g, ' ').trim());
-  expect(read()).toEqual(['All 2page by page 502', 'Fails 1page by page 84', 'Warnings 0page by page 0', 'Passes 0page by page 167', 'Advisory 1page by page 251']);
+  expect(read()).toEqual(['All 2', 'Fails 1', 'Warnings 0', 'Passes 0', 'Advisory 1']);
+  const said = '1 check fails, 84 times in total across 251 pages.';
+  expect(text('#screen')).toContain(said);
   const core = $('#category-core > button')!;
   expect(core.getAttribute('aria-expanded')).toBe('false');
   expect(core.textContent).toContain('Page by page: 84 fails · 0 warnings · 167 passes');
-  // A search counts the checks it finds; what they are on every page it does not say
+  // The tabs count what a search finds, and so does the sentence
   await open(`/audits/${id}?find=title`);
-  expect((await until(() => $('[aria-label="Filter checks"]'))).textContent).not.toContain('page by page');
+  await until(() => $('[aria-label="Filter checks"]')?.textContent.includes('All 1'));
+  expect(text('#screen')).toContain(said);
+  await open(`/audits/${id}?find=llms`);
+  await until(() => $('[aria-label="Filter checks"]')?.textContent.includes('Fails 0'));
+  expect(text('#screen')).not.toContain('in total across');
 });

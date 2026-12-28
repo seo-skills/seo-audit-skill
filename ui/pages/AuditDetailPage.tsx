@@ -18,14 +18,13 @@ import { useAddress } from '../lib/useAddress.js';
 import { useEntryState } from '../lib/useEntryState.js';
 import { entryName, readEntry } from '../lib/entry-store.js';
 import { jumpTo } from '../lib/navigation.js';
-import { checksOf, checkState, countChecks, isFilterStatus, matchesCheck, type FilterStatus } from '../lib/checks.js';
+import { checksOf, checkState, countChecks, issueSentence, isFilterStatus, matchesCheck, type FilterStatus } from '../lib/checks.js';
 import { startFailure } from '../hooks/useAudit.js';
 import { PageError, readFailure } from '../components/PageError.js';
 import { coversSeveralHosts } from '../../src/pages/page-label.js';
 import type { AuditDetail } from '../../src/dashboard/contract.js';
 import type { AuditResult } from '../../src/types.js';
 import { CategorySection } from '../components/CategorySection.js';
-import { advisoryReadings } from '../../src/scoring/rule-tally.js';
 import { FilterTabs } from '../components/FilterTabs.js';
 import { SearchField } from '../components/SearchField.js';
 import { ConfirmDelete } from '../components/ConfirmDelete.js';
@@ -327,7 +326,9 @@ export function AuditDetailPage() {
     checks: entry.checks.filter((check) => matchesCheck(check, { find, reason: gapReason }, ruleMetadata[check.ruleId]?.name)),
   }));
   // Of what was searched for, so a tab's number is the number of checks under it
-  const counts = countChecks(found.flatMap((entry) => entry.checks));
+  const foundChecks = found.flatMap((entry) => entry.checks);
+  const counts = countChecks(foundChecks);
+  const issues = issueSentence(foundChecks, result.crawledPages, find !== '' || gapReason !== null);
   const allChecks = countChecks(checks.flatMap((entry) => entry.checks));
   const filtering = filter !== 'all' || find !== '' || gapReason !== null;
   const isOpen = (categoryId: string) => sections[categoryId] ?? filtering;
@@ -346,24 +347,6 @@ export function AuditDetailPage() {
   const advisory = advisoryCount(result);
   const notMeasuredRules = notMeasuredByReason(result).reduce((sum, group) => sum + group.ruleIds.length, 0);
   const scoredRules = allChecks.fail + allChecks.warn + allChecks.pass;
-  const pageResults = result.categoryResults.reduce(
-    (sum, category) => ({
-      pass: sum.pass + category.passCount,
-      warn: sum.warn + category.warnCount,
-      fail: sum.fail + category.failCount,
-      notMeasured: sum.notMeasured + (category.notMeasuredCount ?? 0),
-    }),
-    { pass: 0, warn: 0, fail: 0, notMeasured: 0 }
-  );
-  const advisoryResults = result.categoryResults.reduce((sum, category) => sum + advisoryReadings(category), 0);
-  const onPages = {
-    all: pageResults.fail + pageResults.warn + pageResults.pass + advisoryResults + pageResults.notMeasured,
-    fail: pageResults.fail,
-    warn: pageResults.warn,
-    pass: pageResults.pass,
-    advisory: advisoryResults,
-    notmeasured: pageResults.notMeasured,
-  };
   const missing = missingPoints(allFixes);
   const crawl = result.crawledPages > 1;
   const severalHosts = coversSeveralHosts(result);
@@ -494,7 +477,7 @@ export function AuditDetailPage() {
           <div className="w-52 [&_input]:w-full">
             <SearchField value={find} onChange={(next) => show({ find: next })} placeholder="Find a check" label="Find a check by name, id or message" />
           </div>
-          <FilterTabs active={filter} counts={counts} onPages={crawl && find === '' && gapReason === null ? onPages : undefined} onChange={(next) => show({ checks: next === 'all' ? null : next, reason: null })} />
+          <FilterTabs active={filter} counts={counts} onChange={(next) => show({ checks: next === 'all' ? null : next, reason: null })} />
           <button
             type="button"
             className="btn"
@@ -511,12 +494,7 @@ export function AuditDetailPage() {
             </button>
           </p>
         )}
-        {crawl && (
-          <p className="mb-3 figure text-xs text-[var(--color-text-muted)]">
-            Counted once per check; the small numbers count it on each page. Page by page, over {result.crawledPages.toLocaleString()} pages: {pageResults.fail.toLocaleString()} fails ·{' '}
-            {pageResults.warn.toLocaleString()} warnings · {pageResults.pass.toLocaleString()} passes · {pageResults.notMeasured.toLocaleString()} not measured
-          </p>
-        )}
+        {issues && <p className="mb-3 text-[13px] text-[var(--color-text-secondary)]">{issues}</p>}
         {counts[filter] === 0 ? (
           <NoMatchingChecks filter={filter} find={find} onClear={() => show({ checks: null, reason: null, find: null })} />
         ) : (

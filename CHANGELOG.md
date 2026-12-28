@@ -557,6 +557,9 @@ All are advisory: reported in every format, never scored.
   pages and the date, which were missing on paper. Bars and shapes are drawn,
   every finding has its fix and its first pages open, a finding is not cut
   by the end of a page, and a dark report prints in light colours.
+- **The tabs over All checks show one number each**, the checks they list. On a
+  crawl one sentence under them says the rest: "8 checks fail and 20 warn, 147
+  times in total across 6 pages." It follows a search, as the tabs do.
 - **A new scoring model is told of on the report**, once: a score that moved
   because the model did is where the question comes up. **Got it** puts it away.
 - **The report's sections and a new audit are reachable with the keyboard.** Links

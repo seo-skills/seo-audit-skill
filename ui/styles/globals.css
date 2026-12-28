@@ -112,14 +112,6 @@
   white-space: nowrap;
   transition: background-color 120ms ease, color 120ms ease, transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
 }
-/* A second count under the first: how often it is so page by page */
-.segment-under {
-  display: block;
-  font-size: 11px;
-  line-height: 14px;
-  text-align: right;
-  opacity: 0.8;
-}
 
 @media (hover: hover) and (pointer: fine) {
   .segment:hover:not(.segment-active) {

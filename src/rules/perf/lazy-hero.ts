@@ -39,6 +39,8 @@ function isLarge({ attribs }: Element): boolean {
   const slots = sizes.split(',').map((size) => size.trim().match(/(?:^|\s)(\d+)px$/)?.[1]);
   if (sizes && slots.every((px) => px !== undefined && Number(px) < MIN_WIDTH)) return false;
   const width = parseInt(attribs['width'] ?? '', 10);
+  // An article's cover shown small in a list says so in its class
+  if (Number.isNaN(width) && /(?:^|[^a-z])thumbs?(?:$|[^a-z])/i.test(attribs['class'] ?? '')) return false;
   if (Number.isNaN(width)) return /(?:^|[^a-z])(?:hero|cover|banner)(?:$|[^a-z])/i.test(`${src} ${alt}`);
   const height = parseInt(attribs['height'] ?? '', 10);
   return width >= MIN_WIDTH && (Number.isNaN(height) || height >= MIN_HEIGHT);

@@ -52,8 +52,21 @@ interface FontAnalysis {
   googleFontsLinks: GoogleFontsLink[];
   fontFacesWithDisplay: number;
   fontFacesWithoutDisplay: number;
+  /** Fonts declared: a font split by unicode-range is one, however many files hold it */
   totalFontLinks: number;
+  /** The files that hold them */
+  fontFileCount: number;
   hasAnyOptimization: boolean;
+}
+
+/** What a face is one slice of, when it has a `unicode-range`: its family, weight and style */
+function slicedFont(fontFace: string): string | null {
+  const value = (name: string): string | undefined =>
+    fontFace.match(new RegExp(`[{;\\s]${name}\\s*:\\s*([^;}]+)`, 'i'))?.[1].replace(/['"]/g, '').trim().toLowerCase();
+  if (value('unicode-range') === undefined) return null;
+  const weight = value('font-weight') ?? '400';
+  const named: Record<string, string> = { normal: '400', bold: '700' };
+  return [value('font-family'), named[weight] ?? weight, value('font-style') ?? 'normal'].join('|');
 }
 
 /**
@@ -100,11 +113,20 @@ function analyzeFontLoading($: AuditContext['$']): FontAnalysis {
   // `src` lists the same font in several formats and the browser takes the
   // first it can read. A file preloaded for a face is that face's file
   const faces = new Map<string, string[]>();
+  // A browser fetches a face with a `unicode-range` only when the page uses a
+  // character in it (MDN, "unicode-range"), so the slices of one font are not
+  // that many fonts to load
+  const slices = new Map<string, Set<string>>();
+  const whole = new Set<string>();
   $('style').each((_, el) => {
     for (const fontFace of ($(el).html() || '').match(/@font-face\s*\{[^}]*\}/g) || []) {
       const files = [...fontFace.matchAll(/url\s*\(\s*['"]?([^'")]*\.(?:woff2?|ttf|otf|eot)[^'")]*)/gi)].map((match) => match[1].trim());
       const taken = files.find((file) => /\.woff2/i.test(file)) ?? files.find((file) => !/\.eot/i.test(file)) ?? files[0];
-      if (taken) faces.set(taken, [...(faces.get(taken) ?? []), ...files]);
+      if (!taken) continue;
+      faces.set(taken, [...(faces.get(taken) ?? []), ...files]);
+      const font = slicedFont(fontFace);
+      if (font === null) whole.add(taken);
+      else slices.set(font, (slices.get(font) ?? new Set()).add(taken));
     }
   });
   const inFaces = new Set([...faces.values()].flat());
@@ -113,7 +135,15 @@ function analyzeFontLoading($: AuditContext['$']): FontAnalysis {
     const href = $(el).attr('href')?.trim();
     if (href && !inFaces.has(href)) linked.add(href);
   });
-  const totalFontLinks = faces.size + linked.size;
+  // The weights of a variable font share its files, and those count once
+  const seen = new Set(whole);
+  let slicedFonts = 0;
+  for (const files of slices.values()) {
+    if ([...files].some((file) => !seen.has(file))) slicedFonts++;
+    for (const file of files) seen.add(file);
+  }
+  const totalFontLinks = whole.size + slicedFonts + linked.size;
+  const fontFileCount = faces.size + linked.size;
 
   const hasAnyOptimization =
     preloadedFonts.length > 0 ||
@@ -126,6 +156,7 @@ function analyzeFontLoading($: AuditContext['$']): FontAnalysis {
     fontFacesWithDisplay,
     fontFacesWithoutDisplay,
     totalFontLinks,
+    fontFileCount,
     hasAnyOptimization,
   };
 }
@@ -139,6 +170,9 @@ function analyzeFontLoading($: AuditContext['$']): FontAnalysis {
  * - Use font-display: swap or optional in @font-face
  * - Preload critical fonts
  * - Add &display=swap to Google Fonts URLs (icon fonts excepted)
+ *
+ * More than 6 fonts warn. The slices of one font, split by `unicode-range`,
+ * count as one.
  *
  * Fonts declared in an external stylesheet are not in the HTML. A render lists
  * the files the page loaded, a Google Fonts stylesheet another one imports
@@ -220,7 +254,11 @@ export const fontLoadingRule = defineRule({
 
     // Check for too many font files
     if (analysis.totalFontLinks > THRESHOLDS.maxFontFiles) {
-      issues.push(`${analysis.totalFontLinks} font files declared (consider reducing)`);
+      issues.push(
+        analysis.fontFileCount > analysis.totalFontLinks
+          ? `${analysis.totalFontLinks} fonts declared, in ${analysis.fontFileCount} files split by unicode-range (consider reducing)`
+          : `${analysis.totalFontLinks} font files declared (consider reducing)`
+      );
       if (severity === 'pass') severity = 'warn';
     }
 
@@ -235,6 +273,7 @@ export const fontLoadingRule = defineRule({
       fontFacesWithDisplay: analysis.fontFacesWithDisplay,
       fontFacesWithoutDisplay: analysis.fontFacesWithoutDisplay,
       totalFontLinks: analysis.totalFontLinks,
+      fontFileCount: analysis.fontFileCount,
     };
 
     if (severity === 'fail') {

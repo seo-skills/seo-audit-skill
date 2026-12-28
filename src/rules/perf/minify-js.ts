@@ -32,9 +32,20 @@ function calculateWhitespaceRatio(text: string): number {
   return wastedChars / text.length;
 }
 
-function countBlockCommentBytes(text: string): number {
-  const comments = text.match(/\/\*[\s\S]*?\*\//g) || [];
-  return comments.reduce((sum, c) => sum + c.length, 0);
+/**
+ * Characters in the block comments of one script. Given one script at a time:
+ * a comment cannot run from one into the next, and a slash and a star in a string
+ * ("/assets/*") would else pair with the end of a later script's comment.
+ */
+function countBlockCommentBytes(script: string): number {
+  let total = 0;
+  for (let start = script.indexOf('/*'); start !== -1; ) {
+    const end = script.indexOf('*/', start + 2);
+    if (end === -1) break;
+    total += end + 2 - start;
+    start = script.indexOf('/*', end + 2);
+  }
+  return total;
 }
 
 function findCandidateScripts(assets: AssetInfo[]): AssetInfo[] {
@@ -52,6 +63,7 @@ function checkInlineJs(context: AuditContext): RuleResult {
 
   let totalInlineJs = '';
   let scriptTagCount = 0;
+  let blockCommentBytes = 0;
 
   $('script:not([src])').each((_, el) => {
     const content = $(el).html() || '';
@@ -61,6 +73,7 @@ function checkInlineJs(context: AuditContext): RuleResult {
     }
     if (content.trim().length > 0) {
       totalInlineJs += content;
+      blockCommentBytes += countBlockCommentBytes(content);
       scriptTagCount++;
     }
   });
@@ -84,7 +97,6 @@ function checkInlineJs(context: AuditContext): RuleResult {
   }
 
   const whitespaceRatio = calculateWhitespaceRatio(totalInlineJs);
-  const blockCommentBytes = countBlockCommentBytes(totalInlineJs);
 
   details.whitespaceRatio = Math.round(whitespaceRatio * 1000) / 1000;
   details.blockCommentBytes = blockCommentBytes;

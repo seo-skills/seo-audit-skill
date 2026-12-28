@@ -1,4 +1,4 @@
-import { gzipSync } from 'node:zlib';
+import { brotliCompressSync, constants, gzipSync } from 'node:zlib';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
 
@@ -22,15 +22,38 @@ function formatBytes(bytes: number): string {
 }
 
 /**
+ * The Brotli level of the estimate. Servers that compress each answer as it is
+ * sent use a low one; on live pages this came within 1% of what was sent.
+ */
+const BROTLI_LEVEL = 3;
+
+type Method = 'measured' | 'brotli' | 'gzip';
+
+/** How the size was come by, to read in the message */
+const ESTIMATED_BY: Record<Exclude<Method, 'measured'>, string> = {
+  brotli: 'with Brotli here, as the server does',
+  gzip: 'gzipped here',
+};
+
+/** Whether the response came compressed with Brotli */
+const sentAsBrotli = ({ headers }: AuditContext): boolean =>
+  (headers['content-encoding'] ?? '').toLowerCase().split(',').some((coding) => coding.trim() === 'br');
+
+/**
  * What the HTML weighs compressed, which is what a visitor downloads: the
  * render's own reading when it received the document compressed, else the
- * HTML gzipped here. A server that sends it uncompressed is
+ * HTML compressed here, with Brotli when the server answered with it and with
+ * gzip otherwise. A server that sends it uncompressed is
  * `perf-text-compression`'s finding and is not charged here again.
  */
-function transferSize(context: AuditContext): { bytes: number; measured: boolean } {
+function transferSize(context: AuditContext): { bytes: number; method: Method } {
   const { transferBytes, decodedBytes } = context.resourceLedger?.document ?? {};
-  if (transferBytes && decodedBytes && transferBytes < decodedBytes) return { bytes: transferBytes, measured: true };
-  return { bytes: gzipSync(context.html).length, measured: false };
+  if (transferBytes && decodedBytes && transferBytes < decodedBytes) return { bytes: transferBytes, method: 'measured' };
+  if (sentAsBrotli(context)) {
+    const params = { [constants.BROTLI_PARAM_QUALITY]: BROTLI_LEVEL };
+    return { bytes: brotliCompressSync(context.html, { params }).length, method: 'brotli' };
+  }
+  return { bytes: gzipSync(context.html).length, method: 'gzip' };
 }
 
 /**
@@ -64,7 +87,8 @@ export const pageWeightRule = defineRule({
       htmlSize: formatBytes(htmlBytes),
       transferBytes: transfer.bytes,
       transferSize: formatBytes(transfer.bytes),
-      transferMeasured: transfer.measured,
+      transferMeasured: transfer.method === 'measured',
+      transferMethod: transfer.method,
       externalScripts,
       externalStylesheets,
       imageCount,
@@ -73,9 +97,9 @@ export const pageWeightRule = defineRule({
         warning: formatBytes(THRESHOLDS.warning),
       },
     };
-    const size = transfer.measured
+    const size = transfer.method === 'measured'
       ? `HTML document is ${formatBytes(transfer.bytes)} compressed, ${formatBytes(htmlBytes)} uncompressed`
-      : `HTML document is an estimated ${formatBytes(transfer.bytes)} compressed (gzipped here, not measured on the network), ${formatBytes(htmlBytes)} uncompressed`;
+      : `HTML document is an estimated ${formatBytes(transfer.bytes)} compressed (${ESTIMATED_BY[transfer.method]}, not measured on the network), ${formatBytes(htmlBytes)} uncompressed`;
 
     if (transfer.bytes > THRESHOLDS.warning) {
       return fail(

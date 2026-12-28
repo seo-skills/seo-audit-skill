@@ -423,6 +423,12 @@ one request. `links-external-valid` reads the answers.
   `links-external-valid`, and bound the same check when only
   `links-external-redirect` runs. Links past the budget are reported as not
   checked.
+- **Hosts that refuse or stay silent.** After a few failures in a row the rest of
+  a host's links and images are not asked and are reported as not verified, with
+  the reason. For 429 that is 3 URLs and 3 pauses, or one pause when the host
+  asks for far longer than `max_retry_after_ms`; for no answer in time, 3 URLs
+  (20 once the host has answered). One answer starts the count again. It holds
+  for the site's own links too, whose check has no other time limit.
 - Every report lists broken targets once each, with the pages that link to
   them. JSON carries the list in `extras.externalLinks`.
 

@@ -185,6 +185,18 @@
   background: var(--color-bg-active);
 }
 
+/* ─── Number fields ────────────────────────────────────────────────────────
+   No stepper: the browser draws it as a light box on the dark field. The arrow
+   keys still step the value. */
+input[type='number'] {
+  appearance: textfield;
+}
+input[type='number']::-webkit-inner-spin-button,
+input[type='number']::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
+}
+
 /* ─── Scrollbar Styling ────────────────────────────────────────────────── */
 ::-webkit-scrollbar {
   width: 6px;

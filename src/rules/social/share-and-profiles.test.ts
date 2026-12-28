@@ -116,6 +116,31 @@ describe('social-profiles counts the profiles a page links', () => {
   });
 });
 
+describe('social-profiles tells the site from a person', () => {
+  const run = (body: string) => socialProfilesRule.run(createTestContext(`<html><body>${body}</body></html>`, { url: 'https://www.smashingmagazine.com/author/eleanor-hecks' }));
+  const BIO =
+    '<main><div class="author__related"><ul class="author__related__list"><li><a href="https://twitter.com/EleanorHecks">Twitter</a></li>' +
+    '<li><a href="https://www.linkedin.com/in/eleanor-hecks/">LinkedIn</a></li></ul></div></main>';
+  const MASTODON = '<a rel="me" href="https://mastodon.social/@smashingmag"></a>';
+
+  it('leaves out the author of the page and finds the link outside its content', async () => {
+    const result = await run(BIO + MASTODON);
+    expect(result.details?.profiles).toEqual([{ platform: 'Mastodon', url: 'https://mastodon.social/@smashingmag' }]);
+    expect((await run(BIO)).details?.hasProfiles).toBe(false);
+  });
+
+  it('finds the channel that carries the name of the site, not one the text mentions', async () => {
+    const text = '<main><p><a href="https://www.youtube.com/@SmashingMagazineVideos">Our channel</a> <a href="https://www.instagram.com/someone">someone</a></p></main>';
+    const result = await run(text + MASTODON);
+    expect(result.message).toContain('(YouTube, Mastodon)');
+  });
+
+  it('keeps the links in the footer of a site named after its author', async () => {
+    const result = await run('<footer class="site-author"><a href="https://github.com/jane">GitHub</a><a href="https://bsky.app/profile/jane.dev">Bluesky</a></footer>');
+    expect(result.details?.profileCount).toBe(2);
+  });
+});
+
 describe('social-twitter-card reads the card X reads', () => {
   const card = (meta: string) => twitterCardRule.run(createTestContext(`<html><head>${meta}</head><body></body></html>`));
 

@@ -29,7 +29,7 @@ interface HreflangIssue {
  *
  * Requirements:
  * - Each page should have self-referencing hreflang
- * - Should include x-default for fallback
+ * - x-default is optional: `i18n-hreflang-x-default` says whether there is one
  * - All URLs should be absolute
  * - Language codes should be valid ISO 639-1
  * - Region codes should be valid ISO 3166-1 Alpha-2
@@ -203,13 +203,6 @@ const check = defineRule({
     if (!hasSelfReference) {
       issues.push({
         issue: 'Missing self-referencing hreflang for current page',
-      });
-    }
-
-    // Check for missing x-default (warning, not required)
-    if (!hasXDefault && hreflangTags.length > 1) {
-      issues.push({
-        issue: 'Consider adding x-default for fallback language',
       });
     }
 

@@ -113,7 +113,7 @@ Essential SEO checks for meta tags, canonical URLs, H1 headings, and indexing di
 | `core-h1-single` | Single H1 Tag | 1 | warn/fail | Validates only one `<h1>` per page |
 | `core-canonical-header` | Canonical Header Validation | 7 (advisory, a note) | warn | Notes a mismatch between the HTML canonical and the HTTP Link header; the mismatch is scored by `core-canonical-conflicting` |
 | `core-nosnippet` | Nosnippet Directive | 7 | warn | Detects `nosnippet` or `max-snippet:0`; `max-snippet:-1` (no limit) passes |
-| `core-robots-meta` | Robots Meta | 5 | warn | Checks for noindex, nofollow, noarchive directives |
+| `core-robots-meta` | Robots Meta | 5 | warn | Checks for noindex, nofollow, nosnippet and similar directives |
 | `core-title-unique` | Title Uniqueness | 5 | warn/fail | Checks titles are unique across crawled pages; a page without a title fails (requires --crawl) |
 | `core-canonical-conflicting` | Conflicting Canonical URLs | 8 | fail | Fails when the HTML canonical and the Link header canonical point to different URLs |
 | `core-canonical-to-homepage` | Canonical Pointing to Homepage | 6 | fail | Flags deep pages canonicalizing to homepage |
@@ -172,7 +172,7 @@ Essential SEO checks for meta tags, canonical URLs, H1 headings, and indexing di
 - **Fix:** Remove nosnippet unless needed for sensitive content
 
 #### core-robots-meta
-- **Detects:** noindex, nofollow, noarchive, noimageindex, none in meta tags and X-Robots-Tag
+- **Detects:** noindex, nofollow, nosnippet, noimageindex, none in meta tags and X-Robots-Tag. `noarchive` passes: it only hides a cached copy
 - **Fix:** Remove restrictive directives unless intentionally blocking search engines
 
 #### core-title-unique
@@ -192,7 +192,7 @@ Essential SEO checks for meta tags, canonical URLs, H1 headings, and indexing di
 - **Fix:** Match the canonical protocol to the page protocol (prefer HTTPS)
 
 #### core-canonical-loop
-- **What it checks:** Whether the canonical points to a URL other than this page (compared lowercase, without a trailing slash). Such a page is canonicalized: search engines index the named URL instead. That is right for a duplicate and wrong for a page that should rank, so the rule is an advisory note and never moves the score. The target is not fetched; `crawl-canonical-loop` follows real loops in a crawl. The id is kept so existing config still applies.
+- **What it checks:** Whether the canonical points to a URL other than this page (compared lowercase, without a trailing slash). Such a page is canonicalized: search engines index the named URL instead. That is right for a duplicate and wrong for a page that should rank, so the rule is an advisory note and never moves the score. When the canonical is known to redirect, the message says where: back to this page, or to another URL. `crawl-canonical-loop` follows real loops in a crawl. The id is kept so existing config still applies.
 - **Fix:** If this page should be indexed, point its canonical at itself; if it is a duplicate, nothing to do
 
 #### core-canonical-to-noindex
@@ -1455,6 +1455,7 @@ Validates Open Graph, Twitter Cards, and social sharing metadata.
 - **Fix:** Add share buttons for Facebook, Twitter/X, LinkedIn. 2+ platforms recommended.
 
 #### social-profiles
+- **What it checks:** Links to accounts in the header, footer, navigation and social blocks, `sameAs` in structured data, and other links that are the site's own: `rel="me"`, outside the page's main content, or with the site's name in the account. The accounts in an author's bio are the author's and do not count.
 - **Fix:** Add profile links in header/footer. Include in Organization schema `sameAs`. 3+ profiles recommended.
 
 ---
@@ -1569,7 +1570,7 @@ These rules read the address as written, not its percent-encoding: `/t%C3%BCrk%C
 - **Fix:** Remove unnecessary stop words. Prefer `/best-running-shoes` over `/the-best-running-shoes-for-you`.
 
 #### url-uppercase
-- **What it checks:** The letters of the path, in any script: `/Ürün` has one uppercase letter, `/ürün` none. The hex digits of an escape (`%C3%BC`) are not letters of the address.
+- **What it checks:** The letters of the path, in any script: `/Ürün` has one uppercase letter, `/ürün` none. The hex digits of an escape (`%C3%BC`) are not letters of the address, and a folder that names a language and region in its usual case (`/en-US/`, `/zh-Hant/`) is a code.
 - **Fix:** Use lowercase URLs. Set up redirects from uppercase to lowercase versions.
 
 #### url-underscores
@@ -1593,7 +1594,7 @@ These rules read the address as written, not its percent-encoding: `/t%C3%BCrk%C
 - **Fix:** Remove repeated segments like `/shoes/shoes/blue-shoes`.
 
 #### url-parameters
-- **What it checks:** Excessive query parameters (3-5 warn, more than 5 fail), plus malformed query strings: the same parameter name repeated, or more than one literal `?` in the URL (usually a concatenation mistake). When the page's own URL passes, the page's internal links are read as written, and a link with a malformed query string warns: a crawl sorts and re-encodes the URLs it requests, so only the href still shows the mistake.
+- **What it checks:** Excessive query parameters (3-5 warn, more than 5 fail) in the address a search result shows: the canonical on the same site, else the page's own URL. A noindex page is not asked. `url-length` and `url-slug-keywords` read the same address. Plus malformed query strings: the same parameter name repeated, or more than one literal `?` in the URL (usually a concatenation mistake). When the page's own URL passes, the page's internal links are read as written, and a link with a malformed query string warns: a crawl sorts and re-encodes the URLs it requests, so only the href still shows the mistake.
 - **Fix:** Minimize query parameters. Use clean URL paths instead. Join values of repeated parameters and ensure only one `?` separates the path from the query
 
 #### url-session-ids
@@ -1753,7 +1754,7 @@ Checks language declarations and multi-language hreflang implementation.
 | `i18n-hreflang-to-noindex` | Hreflang to Noindex Conflict | 10 | fail | Fails when this page declares hreflang and also carries noindex (robots or googlebot meta tag, or X-Robots-Tag) |
 | `i18n-hreflang-to-non-canonical` | Hreflang to Non-Canonical URL | 10 | warn | Warns when the hreflang entry for this page points at a URL other than the page's canonical |
 | `i18n-hreflang-to-broken` | Hreflang to Broken URLs | 10 | warn/fail | Malformed hreflang URLs; in crawl mode also targets that returned 4xx/5xx, or timed out (warn) |
-| `i18n-hreflang-to-redirect` | Hreflang to Redirect | 8 | warn | Hreflang target redirects (HTTP on HTTPS site; in crawl mode also crawled 3xx targets) |
+| `i18n-hreflang-to-redirect` | Hreflang to Redirect | 8 | warn | Hreflang target redirects (HTTP on HTTPS site, or a redirect the run saw) |
 | `i18n-hreflang-conflicting` | Conflicting Hreflang Annotations | 10 | fail | Conflicting hreflang declarations |
 | `i18n-hreflang-lang-mismatch` | Hreflang Lang Mismatch | 8 | warn | Warns when the primary language of `<html lang>` differs from the page's hreflang self-reference code |
 | `i18n-hreflang-multiple-methods` | Hreflang Multiple Methods | 6 | warn | Warns when hreflang is declared in both HTML link tags and the HTTP Link header |
@@ -1767,8 +1768,8 @@ Checks language declarations and multi-language hreflang implementation.
 - **Fix:** Add `<html lang="en">` with a valid BCP 47 language code (e.g., "en", "en-US", "zh-Hans").
 
 #### i18n-hreflang
-- **What it checks:** Each `<link rel="alternate" hreflang>`. An empty value, a code that is not an ISO 639-1 language with an optional ISO 15924 script and ISO 3166-1 alpha-2 region (`en`, `en-GB`, `zh-Hant`, `zh-Hans-US`, in any case; numeric regions such as `es-419` are not hreflang codes), or a repeated code (`en-GB` and `en-gb` are one code) fails. A relative href, no self-reference, or no x-default among two or more annotations warns. A page with no hreflang link elements passes when the HTTP `Link` header declares hreflang. Otherwise it warns only when the page links to its own path under another locale prefix (`/en/docs/x` to `/fr/docs/x`) and its first path segment matches `<html lang>`. Hreflang in the XML sitemap is not read here; the advisory `crawl-sitemap-hreflang` checks it.
-- **Fix:** Add `<link rel="alternate" hreflang="xx" href="...">` for each language version. Include x-default.
+- **What it checks:** Each `<link rel="alternate" hreflang>`. An empty value, a code that is not an ISO 639-1 language with an optional ISO 15924 script and ISO 3166-1 alpha-2 region (`en`, `en-GB`, `zh-Hant`, `zh-Hans-US`, in any case; numeric regions such as `es-419` are not hreflang codes), or a repeated code (`en-GB` and `en-gb` are one code) fails. A relative href or no self-reference warns. The optional `x-default` is `i18n-hreflang-x-default`'s subject. A page with no hreflang link elements passes when the HTTP `Link` header declares hreflang. Otherwise it warns only when the page links to its own path under another locale prefix (`/en/docs/x` to `/fr/docs/x`) and its first path segment matches `<html lang>`. Hreflang in the XML sitemap is not read here; the advisory `crawl-sitemap-hreflang` checks it.
+- **Fix:** Add `<link rel="alternate" hreflang="xx" href="...">` for each language version.
 
 #### i18n-hreflang-return-links
 - **What it checks:** Whether the page's own hreflang set contains an entry whose href is this page (same host and path). It does not fetch the targets. In a crawl, `crawl-hreflang-reciprocity` checks that targets annotate this page in return.
@@ -1782,7 +1783,7 @@ Checks language declarations and multi-language hreflang implementation.
 - **Fix:** Point hreflang to canonical URLs only. Don't reference non-canonical URL variants.
 
 #### i18n-hreflang-to-broken / i18n-hreflang-to-redirect
-- **What it checks:** Statically: empty, fragment-only, `javascript:`, unparsable or non-HTTP(S) hreflang hrefs (broken), and hreflang using HTTP on an HTTPS page (redirect heuristic). In crawl mode (`--crawl`) both rules add a live check against the crawled targets' status codes: 4xx/5xx fail as broken, fetch timeouts warn, and 3xx responses warn as redirects. Targets the crawl never visited are skipped; `i18n-hreflang-to-broken` gives `targetsCrawled`, how many of the page's targets were crawled
+- **What it checks:** Statically: empty, fragment-only, `javascript:`, unparsable or non-HTTP(S) hreflang hrefs (broken), and hreflang using HTTP on an HTTPS page (redirect heuristic). In crawl mode (`--crawl`) both rules add a live check against the crawled targets' status codes: 4xx/5xx fail as broken, fetch timeouts warn, and 3xx responses warn as redirects. `i18n-hreflang-to-redirect` also reads what the run's link checks saw (`targetsAnswered`). Targets nobody asked are skipped; `i18n-hreflang-to-broken` gives `targetsCrawled`, how many of the page's targets were crawled
 - **Fix:** Update hreflang targets to valid, non-redirecting URLs. All hreflang targets should return 200.
 
 #### i18n-hreflang-conflicting

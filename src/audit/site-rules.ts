@@ -44,6 +44,7 @@ export const SITE_RULES: ReadonlySet<string> = new Set<string>([
   'content-duplicate-near',
   'content-thin-vs-site',
   'content-title-pattern',
+  'core-canonical-loop',
   'core-title-unique',
   'crawl-canonical-chain',
   'crawl-canonical-form-drift',

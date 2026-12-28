@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn, fail } from '../define-rule.js';
+import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
+import { NOT_SHOWN, searchAddress } from './search-address.js';
 import { writtenSiteUrls } from './written-urls.js';
 import { agree, counted } from '../count.js';
 
@@ -60,7 +61,14 @@ export const parametersRule = defineRule({
         );
       }
 
-      if (paramCount <= PARAMS_GOOD) {
+      // How many are too many is asked of the address a search result shows
+      const address = searchAddress(context);
+      const judgedNames = address === undefined ? [] : Array.from(new URL(address).searchParams.keys());
+      const judged = judgedNames.length;
+      const subject = address !== undefined && address !== url ? 'Canonical URL' : 'URL';
+      if (subject === 'Canonical URL') Object.assign(details, { canonicalUrl: address, canonicalParameterCount: judged });
+
+      if (judged <= PARAMS_GOOD) {
         // The site's own links, as written. A crawl sorts every URL's
         // parameters and re-encodes a second '?', so the query string a page
         // was fetched under no longer shows these mistakes; its links do.
@@ -80,19 +88,24 @@ export const parametersRule = defineRule({
           );
         }
 
+        if (address === undefined && paramCount > PARAMS_GOOD) {
+          return notMeasured('url-parameters', NOT_SHOWN, details, 'not-applicable');
+        }
+
+        const shown = address === undefined ? paramCount : judged;
         return pass(
           'url-parameters',
-          paramCount === 0
-            ? 'URL has no query parameters'
-            : `URL has ${counted(paramCount, 'query parameter')} (acceptable)`,
+          shown === 0
+            ? `${subject} has no query parameters`
+            : `${subject} has ${counted(shown, 'query parameter')} (acceptable)`,
           details
         );
       }
 
-      if (paramCount <= PARAMS_WARN) {
+      if (judged <= PARAMS_WARN) {
         return warn(
           'url-parameters',
-          `URL has ${paramCount} query parameters: ${paramNames.join(', ')}`,
+          `${subject} has ${judged} query parameters: ${judgedNames.join(', ')}`,
           {
             ...details,
             fix: 'Reduce query parameters or use canonical tags to consolidate variations',
@@ -102,10 +115,10 @@ export const parametersRule = defineRule({
 
       return fail(
         'url-parameters',
-        `URL has ${paramCount} query parameters (exceeds ${PARAMS_WARN}): ${paramNames.join(', ')}`,
+        `${subject} has ${judged} query parameters (exceeds ${PARAMS_WARN}): ${judgedNames.join(', ')}`,
         {
           ...details,
-          fix: 'Reduce query parameters; use canonical tags or parameter handling in Google Search Console',
+          fix: 'Reduce query parameters; point variations at a clean URL with a canonical tag',
         }
       );
     } catch {

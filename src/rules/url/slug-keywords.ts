@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn, fail } from '../define-rule.js';
+import { NOT_SHOWN, searchAddress } from './search-address.js';
+import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
 import { pathText } from '../url-text.js';
 import { hreflangRegionIssue, isHreflangCode } from '../i18n/language-tag.js';
 
@@ -195,10 +196,13 @@ export const slugKeywordsRule = defineRule({
   weight: 15,
   run: async (context: AuditContext) => {
     const { url } = context;
-    const analysis = analyzeSlug(url);
+    const address = searchAddress(context);
+    if (address === undefined) return notMeasured('url-slug-keywords', NOT_SHOWN, { url }, 'not-applicable');
+    const analysis = analyzeSlug(address);
 
     const details = {
       url,
+      ...(address !== url && { canonicalUrl: address }),
       path: analysis.path,
       slugSegments: analysis.slugs,
       hasDescriptiveSlug: analysis.hasDescriptiveSlug,

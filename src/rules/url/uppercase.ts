@@ -1,7 +1,19 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { lowerCaseAddress, pathText, uppercaseLetters } from '../url-text.js';
+import { isHreflangCode } from '../i18n/language-tag.js';
 import { counted } from '../count.js';
+
+/**
+ * A folder that names a language and a region or script, in the case BCP 47
+ * writes them: `/en-US/`, `/zh-Hant/`, `/pt_BR/`. Its capitals are part of the
+ * code, and every page of the site carries them.
+ */
+const LOCALE_CASE = /^[a-z]{2}(?:[-_][A-Z][a-z]{3})?(?:[-_][A-Z]{2})?$/;
+
+function isLocaleSegment(segment: string): boolean {
+  return LOCALE_CASE.test(segment) && isHreflangCode(segment.replace(/_/g, '-'));
+}
 
 /**
  * Rule: Check if URL path contains uppercase letters
@@ -28,10 +40,11 @@ export const uppercaseRule = defineRule({
       const pathname = urlObj.pathname;
 
       const address = pathText(urlObj);
-      const uppercaseChars = uppercaseLetters(address);
+      const segments = address.split('/');
+      const uppercaseChars = segments.filter((segment) => !isLocaleSegment(segment)).flatMap(uppercaseLetters);
 
       if (uppercaseChars.length === 0) {
-        return pass('url-uppercase', 'URL path is all lowercase', {
+        return pass('url-uppercase', uppercaseLetters(address).length === 0 ? 'URL path is all lowercase' : 'URL path is all lowercase but for its language folder', {
           url,
           path: pathname,
         });
@@ -48,7 +61,7 @@ export const uppercaseRule = defineRule({
           ...(address !== pathname && { decodedPath: address }),
           uppercaseCharacters: uniqueUppercase,
           uppercaseCount: uppercaseChars.length,
-          fix: `Change URL to lowercase: ${lowerCaseAddress(address)}`,
+          fix: `Change URL to lowercase: ${segments.map((segment) => (isLocaleSegment(segment) ? segment : lowerCaseAddress(segment))).join('/')}`,
         }
       );
     } catch {

@@ -24,7 +24,7 @@ const ABOUT_THE_PAGE: Record<string, readonly string[]> = {
     'core-title-unique', 'social-duplicate-og',
   ],
   'where the canonical and the hreflang of the page lead, and who names it': [
-    'crawl-canonical-chain', 'crawl-canonical-loop', 'crawl-canonical-redirect', 'crawl-canonical-to-disallowed', 'crawl-canonical-to-noindex',
+    'core-canonical-loop', 'crawl-canonical-chain', 'crawl-canonical-loop', 'crawl-canonical-redirect', 'crawl-canonical-to-disallowed', 'crawl-canonical-to-noindex',
     'crawl-hreflang-disallowed-target', 'crawl-hreflang-incoming-conflict', 'crawl-hreflang-reciprocity', 'crawl-hreflang-target-canonicalized', 'crawl-hreflang-to-disallowed', 'crawl-hreflang-to-noindex',
     'i18n-hreflang-incoming-invalid', 'i18n-hreflang-to-broken', 'i18n-hreflang-to-redirect',
   ],

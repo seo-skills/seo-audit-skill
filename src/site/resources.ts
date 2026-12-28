@@ -72,9 +72,13 @@ export function fromNetwork(asset: AssetInfo): boolean {
   return !/^(?:blob|data):/i.test(asset.url);
 }
 
-/** Whether the response was sent with a content encoding */
+/**
+ * Whether the response was sent with a content encoding. `dcb` and `dcz` are
+ * Brotli and Zstandard against a dictionary the browser already holds
+ * (RFC 9842), which Chrome is sent for a file after the first of a set.
+ */
 export function isCompressed(asset: AssetInfo): boolean {
-  return /gzip|br|deflate|zstd/i.test(asset.headers['content-encoding'] || '');
+  return /gzip|br|deflate|zstd|dcb|dcz/i.test(asset.headers['content-encoding'] || '');
 }
 
 /**

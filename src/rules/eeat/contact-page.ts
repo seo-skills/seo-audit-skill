@@ -1,9 +1,9 @@
 import type { AuditContext, RuleResult } from '../../types.js';
-import { defineRule } from '../define-rule.js';
+import { defineRule, notMeasured } from '../define-rule.js';
 import { CONTACT_LINK_TEXT, everyLanguage } from '../local-phrases.js';
 import type { CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
-import { namedWith, REPLIES } from './page-elements.js';
+import { leadsToAnotherSite, linksNeedRender, namedWith, REPLIES } from './page-elements.js';
 import { bodyText as visibleBodyText } from '../content/utils/visible-text.js';
 
 /**
@@ -92,6 +92,9 @@ export const contactPageRule = defineRule({
     $('a[href]').each((_, el) => {
       const href = $(el).attr('href') || '';
       const text = $(el).text().trim();
+
+      // The contact page of a partner or an app's maker does not reach the owner of this site
+      if (leadsToAnotherSite(context, href)) return;
 
       // Check link text
       for (const pattern of CONTACT_PATTERNS.linkText) {
@@ -190,6 +193,15 @@ export const contactPageRule = defineRule({
           links: foundLinks.slice(0, 3),
         },
       };
+    }
+
+    if (linksNeedRender(context)) {
+      return notMeasured(
+        'eeat-contact-page',
+        'This page is built by a script and was not rendered, so whether it links a contact page is not known; rerun with --render',
+        { hasContactPage: false },
+        'needs-render'
+      );
     }
 
     if (methodCount === 1) {

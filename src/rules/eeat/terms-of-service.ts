@@ -5,7 +5,7 @@ import type { CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
 import { foldAccents, foldHref } from './fold-accents.js';
 import { legalHubLink, namesLegalPage } from './legal-link.js';
-import { namedWith } from './page-elements.js';
+import { linksNeedRender, namedWith, shopParts } from './page-elements.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { isHomepageUrl } from '../content/page-kind.js';
 
@@ -145,6 +145,15 @@ export const termsOfServiceRule = defineRule({
       );
     }
 
+    if (likelyNeedsToS && linksNeedRender(context)) {
+      return notMeasured(
+        'eeat-terms-of-service',
+        'This page is built by a script and was not rendered, so whether it links terms of service is not known; rerun with --render',
+        { hasTermsOfService: false },
+        'needs-render'
+      );
+    }
+
     if (likelyNeedsToS) {
       return {
         ruleId: 'eeat-terms-of-service',
@@ -238,7 +247,7 @@ function detectSiteType($: CheerioAPI): string | null {
 
   // E-commerce indicators
   if (
-    has('cart', 'checkout', 'add-to-cart', 'buy-now', 'product-price') ||
+    ['cart', 'checkout', 'add-to-cart', 'buy-now', 'product-price'].some((word) => shopParts($, word).some((el) => !subscribes(el))) ||
     $('form[action*="checkout"], button:contains("Add to Cart"), button:contains("Buy Now")').length > 0
   ) {
     return 'e-commerce';

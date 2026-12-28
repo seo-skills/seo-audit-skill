@@ -1,10 +1,12 @@
 import type { AuditContext, RuleResult } from '../../types.js';
 import { defineRule, notMeasured } from '../define-rule.js';
 import { PRIVACY_LINK_TEXT, everyLanguage } from '../local-phrases.js';
+import { baseUrlOf } from '../../crawler/url-filter.js';
 import type { CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
 import { foldAccents, foldHref } from './fold-accents.js';
-import { legalHubLink, namesLegalPage } from './legal-link.js';
+import { EXPLAINS, legalHubLink, namesLegalPage, pathOf } from './legal-link.js';
+import { leadsToAnotherSite, linksNeedRender } from './page-elements.js';
 
 /**
  * Privacy policy link detection patterns. Text and hrefs are matched with
@@ -86,9 +88,18 @@ export const privacyPolicyRule = defineRule({
       const combinedText = foldAccents(`${text} ${ariaLabel} ${title}`);
       const foldedHref = foldHref(href);
 
-      // Check link text
+      const inFooter = detectLocation($, el) === 'footer';
+      // The privacy policy of a service the page names (a captcha, a partner) is
+      // not this site's. One kept with an outside service is linked from the footer
+      if (!inFooter && leadsToAnotherSite(context, href)) return;
+      // "How to add a privacy policy" explains one
+      if (/\/how-to-/i.test(pathOf(foldedHref, baseUrlOf(context)) ?? '')) return;
+
+      // Check link text. A link to an article or a document may say the words in
+      // passing, so there the address has to name the policy too
+      const saysPolicy = inFooter || !EXPLAINS.test(foldedHref);
       for (const pattern of PRIVACY_PATTERNS.linkText) {
-        if (pattern.test(combinedText)) {
+        if (saysPolicy && pattern.test(combinedText)) {
           const location = detectLocation($, el);
           foundLinks.push({ href, text: text.slice(0, 50), location });
           return;
@@ -146,6 +157,15 @@ export const privacyPolicyRule = defineRule({
         `No link names a privacy policy; the footer's "${hub.text}" page may hold it, which this page does not show`,
         { hasPrivacyPolicy: false, legalPage: hub.href },
         'could-not-verify'
+      );
+    }
+
+    if (linksNeedRender(context)) {
+      return notMeasured(
+        'eeat-privacy-policy',
+        'This page is built by a script and was not rendered, so whether it links a privacy policy is not known; rerun with --render',
+        { hasPrivacyPolicy: false },
+        'needs-render'
       );
     }
 

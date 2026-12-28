@@ -15,7 +15,7 @@ export const CONTACT_LINK_TEXT: LinkText = {
   de: [/^kontakt$/i],
   fr: [/^contactez[-\s]nous$/i],
   es: [/^contacto$/i],
-  it: [/^contatti$/i],
+  it: [/^contatt(?:i|aci)$/i],
   tr: [/^(?:bize\s+ula(?:ş|s)(?:ı|i)n|(?:i|İ|ı)leti(?:ş|s)im)$/i],
   pt: [/^contato$/i],
 };

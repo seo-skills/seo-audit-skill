@@ -1,7 +1,7 @@
 import type { AuditContext, RuleResult } from '../../types.js';
-import { defineRule } from '../define-rule.js';
+import { defineRule, notMeasured } from '../define-rule.js';
 import { ABOUT_LINK_TEXT, everyLanguage } from '../local-phrases.js';
-import { leadsToOwnSite } from './page-elements.js';
+import { leadsToOwnSite, linksNeedRender } from './page-elements.js';
 import type { CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
 
@@ -108,6 +108,15 @@ export const aboutPageRule = defineRule({
           links: foundLinks.slice(0, 3),
         },
       };
+    }
+
+    if (linksNeedRender(context)) {
+      return notMeasured(
+        'eeat-about-page',
+        'This page is built by a script and was not rendered, so whether it links an about page is not known; rerun with --render',
+        { hasAboutPage: false },
+        'needs-render'
+      );
     }
 
     return {

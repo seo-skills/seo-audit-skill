@@ -34,7 +34,7 @@ export function legalHubLink(context: AuditContext): { href: string; text: strin
 }
 
 /** Sections that explain things: `/docs/Web/Privacy` is an article about privacy, not the site's policy */
-const EXPLAINS =
+export const EXPLAINS =
   /\/(?:docs?|documentation|wiki|learn|reference|guides?|tutorials?|blog|articles?|news|questions|glossary)(?:\/|$)/i;
 
 /**

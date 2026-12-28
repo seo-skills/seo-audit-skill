@@ -4,7 +4,7 @@ import { finalUrlOf } from '../../crawler/url-filter.js';
 import { CONTACT_LINK_TEXT, everyLanguage } from '../local-phrases.js';
 import { foldAccents, foldHref } from './fold-accents.js';
 import { pathOf } from './legal-link.js';
-import { leadsToOwnSite, namedWith } from './page-elements.js';
+import { leadsToOwnSite, namedWith, shopParts } from './page-elements.js';
 
 /**
  * Address pattern detection
@@ -23,11 +23,12 @@ import { leadsToOwnSite, namedWith } from './page-elements.js';
  * streets. A US address may have no name before its street word ("1585
  * Broadway") and one more comma-separated part before the town ("Highway 55,",
  * "Gateway Center,", "Suite 400,"); the comma ends that part, so it cannot
- * overlap the town.
+ * overlap the town. "Trail" counts only with a state and ZIP code behind it:
+ * "30 day audit trail, ..." is no street.
  */
 const ADDRESS_PATTERNS = {
   // US-style: 123 Main St, City, ST 12345
-  us: /\d{1,6} [\w ]{0,80}\b(?:street|st|avenue|ave|road|rd|drive|dr|lane|ln|boulevard|blvd|way|court|ct|place|pl|parkway|pkwy|broadway|highway|hwy|freeway|fwy|expressway|expy|gateway)\.?[ ,]{1,3}(?:[\w ]{1,80}, ?)?[\w ]{1,80},? ?[A-Z]{2} ?\d{5}(-\d{4})?/i,
+  us: /\d{1,6} [\w ]{0,80}\b(?:street|st|avenue|ave|road|rd|drive|dr|lane|ln|boulevard|blvd|way|court|ct|place|pl|parkway|pkwy|broadway|highway|hwy|freeway|fwy|expressway|expy|gateway|trail)\.?[ ,]{1,3}(?:[\w ]{1,80}, ?)?[\w ]{1,80},? ?[A-Z]{2} ?\d{5}(-\d{4})?/i,
   // UK-style: 123 High Street, London, SW1A 1AA (the street and town either
   // run together or are split by one comma, then an optional comma)
   uk: /\d{1,6} (?:[\w ]{2,160}|[\w ]{1,80},[\w ]{1,80}),? ?[A-Z]{1,2}\d{1,2}[A-Z]? ?\d[A-Z]{2}/i,
@@ -295,7 +296,9 @@ function addressPage(context: AuditContext): { href: string; text: string } | nu
  */
 function sellsSomething($: AuditContext['$']): boolean {
   if ($('form[action*="checkout"]').length > 0) return true;
-  if (['cart', 'shop', 'booking', 'appointment'].some((word) => namedWith($, word).length > 0)) return true;
-  if (namedWith($, 'store').some((el) => !/(?:app|play|web|google)[-_]?store/i.test($(el).attr('class') ?? ''))) return true;
+  if (['cart', 'shop', 'booking', 'appointment'].some((word) => shopParts($, word).length > 0)) return true;
+  // A theme of the shop platform names every section so; an app button of the same name is on other pages too
+  if (namedWith($, 'shopify-section').length > 0) return true;
+  if (shopParts($, 'store').some((el) => !/(?:app|play|web|google)[-_]?store/i.test($(el).attr('class') ?? ''))) return true;
   return namedWith($, 'product').length > 0 && (namedWith($, 'price').length > 0 || $('[itemprop="price"]').length > 0);
 }

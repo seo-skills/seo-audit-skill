@@ -8,6 +8,7 @@ import type { AuditRule } from '../../types.js';
 import { ariaLabelsRule } from './aria-labels.js';
 import { buttonNameRule } from './button-name.js';
 import { identicalLinksPurposeRule } from './identical-links-purpose.js';
+import { labelNameMismatchRule } from './label-name-mismatch.js';
 import { linkTextRule } from './link-text.js';
 import { skipLinkRule } from './skip-link.js';
 import { videoCaptionsRule } from './video-captions.js';
@@ -113,4 +114,22 @@ describe('sound and video', () => {
     ['a video and a recording', videoCaptionsRule, '<video src="/a.mp4" controls></video><audio controls src="/a.mp3"></audio>', 'fail', /^1 video element missing captions; 1 audio player without/],
     ['an embed from the domain without cookies', videoCaptionsRule, '<iframe src="https://www.youtube-nocookie.com/embed/x"></iframe>', 'not-measured', /^1 embedded player/],
   ]);
+});
+
+describe('what a button shows beside its label', () => {
+  check([
+    ['a shortcut in <kbd>', labelNameMismatchRule, '<button aria-label="Find a part"><span>Find a part</span><kbd>⌘K</kbd></button>', 'pass'],
+    ['a shortcut in plain text', labelNameMismatchRule, '<button aria-label="Search..."><span>Search...</span><span>⌘<!-- -->K</span></button>', 'pass'],
+    ['a shortcut in words', labelNameMismatchRule, '<button aria-label="Search">Search <span>Ctrl K</span></button>', 'pass'],
+    ['a button that shows a key alone', labelNameMismatchRule, '<button aria-label="Close"><kbd>esc</kbd></button>', 'warn'],
+    ['that button in a closed dialog', labelNameMismatchRule, '<dialog><button aria-label="Close"><kbd>esc</kbd></button></dialog>', 'pass'],
+    ['another label beside a shortcut', labelNameMismatchRule, '<button aria-label="Find">Search <kbd>⌘K</kbd></button>', 'warn'],
+    ['a label that only looks like a shortcut', labelNameMismatchRule, '<button aria-label="Choose">Option 1</button>', 'warn'],
+    ['a word in two elements', labelNameMismatchRule, '<button aria-label="Save"><b>S</b>ave</button>', 'pass'],
+  ]);
+
+  it('writes a space between two elements', async () => {
+    const { mismatched } = await detailsOf(labelNameMismatchRule, '<a href="/r" aria-label="Reviews"><span>4.5</span><span>141 reviews</span></a>');
+    expect(mismatched).toEqual([{ tag: 'a', visible: '4.5 141 reviews', accessible: 'Reviews' }]);
+  });
 });

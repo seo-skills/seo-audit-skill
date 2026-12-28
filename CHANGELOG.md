@@ -2232,6 +2232,41 @@ scoring model stays 11.
   403 is `unverified`, not `broken`; a link that was not checked says why (time limit, number
   limit, checks turned off); and a 503 is called unavailable, not rate-limited.
 
+**Performance and security, checked on four live sites**
+
+- **`security-leaked-secrets`** took an email link with `https://` put before it
+  (`https://mailto:ann@example.com`) for a user name and password. It no longer does, nor
+  for `tel:` and `sms:`. All three findings on the four sites were this.
+- **`perf-js-file-size`** told pages to move scripts to a file, and to split bundles, for
+  data the framework sends with the page (React Server Components, React Router loaders).
+  The message and `pageDataBytes` now give that data apart, and the advice is to send
+  less of it. Verdicts and limits are the same. On all 2,135 pages it reported, less
+  than 50 KB was left without that data.
+- **`perf-lcp-hints`, `perf-lazy-above-fold`** and **`perf-dom-size`** passed a page whose
+  HTML is a shell scripts fill ("The page has no image…"). Without a render they are now
+  not measured there, reason `needs-render`: 54 pages. A shell that is over a limit as it is
+  still warns or fails.
+- **`perf-page-weight`** estimated the compressed size with gzip also for a server that
+  answers with Brotli, which came out larger than what it sends. It uses Brotli when the
+  response did, and the message names the method. 64 warnings are gone, and the 41 on
+  pages over the limit with Brotli too remain.
+- **`perf-font-loading`** counted each `unicode-range` file of a font as a font. The files of
+  one family, weight and style now count once; `fontFileCount` has the number of files.
+  64 pages with three fonts in 15 files no longer warn.
+- **`perf-minify-js`** joined a page's scripts before it looked for comments, so `/*` in a
+  string of one script could pair with `*/` in a later one, and code was called a comment.
+  Each script is now read by itself. All 65 findings on the four sites were this.
+- **`perf-video-for-animations`** missed a GIF behind an image service
+  (`/_next/image?url=…`), on 32 pages. The message says that such a GIF is likely
+  animated, not certainly.
+- **`perf-lazy-above-fold`** took a cover shown as a small picture in a list for the first
+  large image. An image of no written width whose class says `thumb` is no longer
+  one (four pages).
+- **`security-external-links`** gave the HTML inside a `<noscript>` as a link's text, on 1,201
+  pages. It gives the text a visitor sees, or the alt text of the link's image.
+- The fix text of **`security-mixed-content`** suggested protocol-relative URLs, which
+  `security-protocol-relative` asks to remove. It asks for `https://`.
+
 ### Security
 
 - **A browser render can be held to the private-address check, and over MCP it

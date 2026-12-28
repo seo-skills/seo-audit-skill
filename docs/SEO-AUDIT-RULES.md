@@ -304,27 +304,27 @@ Core Web Vitals measurements and static performance optimization hints.
 - **Fix FCP:** Reduce render-blocking resources, inline critical CSS
 
 #### perf-dom-size
-- **Thresholds:** more than 800 nodes warns, more than 1,500 fails; nesting deeper than 32 warns, deeper than 48 fails; an element with more than 60 children warns
+- **Thresholds:** more than 800 nodes warns, more than 1,500 fails; nesting deeper than 32 warns, deeper than 48 fails; an element with more than 60 children warns. Without a render, HTML that is only a shell scripts fill (as `js-ssr-check` reads it, and with no image) is not measured, reason `needs-render`, unless it is over a limit as it is
 - **Fix:** Remove unused elements, use virtualization for long lists
 
 #### perf-css-file-size / perf-inline-css-size / perf-js-file-size
-- **Thresholds:** `perf-css-file-size`: more than 3 external stylesheets warns, more than 6 fails. `perf-inline-css-size`: CSS in `<style>` elements over 50KB in total warns, over 100KB fails, counted in UTF-8 bytes. `perf-js-file-size`: inline JavaScript (scripts without `src`) over 50KB in total warns, over 150KB fails. External script files are not measured.
+- **Thresholds:** `perf-css-file-size`: more than 3 external stylesheets warns, more than 6 fails. `perf-inline-css-size`: CSS in `<style>` elements over 50KB in total warns, over 100KB fails, counted in UTF-8 bytes. `perf-js-file-size`: inline JavaScript (scripts without `src`) over 50KB in total warns, over 150KB fails. Data a framework sends with the page in scripts (React Server Components, React Router and Remix loaders) is in the total, and is also named apart in the message and as `pageDataBytes`: it cannot move to a file. External script files are not measured.
 - **Advisory:** the two inline checks. No public source gives a limit for inline code; web.dev's critical-CSS guidance (under 14 KB compressed, inline sparingly) is about the first view, and the search harm of a heavy HTML file, past the 2 MB Googlebot reads, is `htmlval-size-limit`'s.
-- **Fix:** Bundle stylesheets, and move large inline scripts and styles into external files that browsers can cache
+- **Fix:** Bundle stylesheets, and move large inline scripts and styles into external files that browsers can cache. For page data, pass fewer fields to client components and return fewer from loaders
 
 #### perf-font-loading
-- **What it checks:** `@font-face` rules without `font-display`, Google Fonts stylesheets without a `display` value, font files with no preload, and more than 6 font files. A `preconnect` to the Google Fonts hosts loads no font and is not judged.
+- **What it checks:** `@font-face` rules without `font-display`, Google Fonts stylesheets without a `display` value, font files with no preload, and more than 6 fonts. A font split into files by `unicode-range` counts once for each family, weight and style, because a browser fetches only the files whose characters the page uses; `fontFileCount` in the details counts the files. A `preconnect` to the Google Fonts hosts loads no font and is not judged.
 - **Fix:** Add `font-display: swap`, preload critical fonts, add `&display=swap` to Google Fonts
 
 #### perf-render-blocking
 - **Fix:** Add `async` for independent scripts, `defer` for scripts needing DOM
 
 #### perf-lazy-above-fold
-- **What it checks:** Without a render, only what the HTML places on the first screen: the first large image within 300 characters after the H1 (400px wide or more, or named cover or hero) warns when it is lazy, and so does a first image that spans the full width at the top of the page, when it is named cover, hero or banner or a block right around it has a height of 200px or more (or 25vh) in its style. A full-width background whose height only a stylesheet knows, such as an announcement bar, is not measured. Logos, vector images, icons, and images after a video do not count. An image with both `loading="lazy"` and `fetchpriority="high"` fails. Other lazy images among the first three are not measured. With a render, the hero is the LCP element the browser reported, so a lazy LCP image fails even when a script inserted it or it sits further down the source, and a lazy first image that is not the LCP element warns.
+- **What it checks:** Without a render, only what the HTML places on the first screen: the first large image within 300 characters after the H1 (400px wide or more, or named cover or hero) warns when it is lazy, and so does a first image that spans the full width at the top of the page, when it is named cover, hero or banner or a block right around it has a height of 200px or more (or 25vh) in its style. A full-width background whose height only a stylesheet knows, such as an announcement bar, is not measured. Logos, vector images, icons, images after a video, and images of no written width whose class calls them a `thumb` do not count. An image with both `loading="lazy"` and `fetchpriority="high"` fails. Other lazy images among the first three are not measured, and neither is a page with no image whose HTML is only a shell scripts fill. With a render, the hero is the LCP element the browser reported, so a lazy LCP image fails even when a script inserted it or it sits further down the source, and a lazy first image that is not the LCP element warns.
 - **Fix:** Remove `loading="lazy"` from above-fold images; add `fetchpriority="high"` to hero image
 
 #### perf-lcp-hints
-- **What it checks:** With a render, the LCP element as the browser reported it (tag, `loading`, `fetchpriority`, the image it loaded): a lazy LCP image is left to `perf-lazy-above-fold`, so it is charged once; an LCP image that the initial HTML neither shows nor preloads warns, because the browser finds it only after a script or stylesheet runs; one without `fetchpriority="high"` (on the image or its preload) warns. A preload counts in the HTML (`<link rel="preload" as="image">`, `href` or `imagesrcset`) or in the HTTP `Link` header. The HTML's URLs resolve against the URL that served the page and its `<base href>`, a header's against the URL that served the page. A text LCP element or an inline `data:` image passes. Without a render the LCP element is unknown, so the rule fails only a page that contradicts itself (an image preloaded with `fetchpriority="high"` whose every `<img>` is lazy), passes a page with no image, and is otherwise not measured. An image that is both lazy and `fetchpriority="high"` is `perf-lazy-above-fold`'s finding.
+- **What it checks:** With a render, the LCP element as the browser reported it (tag, `loading`, `fetchpriority`, the image it loaded): a lazy LCP image is left to `perf-lazy-above-fold`, so it is charged once; an LCP image that the initial HTML neither shows nor preloads warns, because the browser finds it only after a script or stylesheet runs; one without `fetchpriority="high"` (on the image or its preload) warns. A preload counts in the HTML (`<link rel="preload" as="image">`, `href` or `imagesrcset`) or in the HTTP `Link` header. The HTML's URLs resolve against the URL that served the page and its `<base href>`, a header's against the URL that served the page. A text LCP element or an inline `data:` image passes. Without a render the LCP element is unknown, so the rule fails only a page that contradicts itself (an image preloaded with `fetchpriority="high"` whose every `<img>` is lazy), passes a page with no image unless its HTML is only a shell scripts fill, and is otherwise not measured. An image that is both lazy and `fetchpriority="high"` is `perf-lazy-above-fold`'s finding.
 - **Fix:** Put the LCP image in the HTML as an `<img>` (or preload it), never lazy-load it, and give it `fetchpriority="high"`
 
 #### perf-lcp-subparts
@@ -355,7 +355,7 @@ Core Web Vitals measurements and static performance optimization hints.
 - **Fix:** Send a `Cache-Control` header with the HTML, or at least `ETag` or `Last-Modified` so browsers can revalidate
 
 #### perf-minify-css / perf-minify-js
-- **What it checks:** Inline CSS and JavaScript directly, once there is more than 500 bytes of it: more than 15% whitespace, or block comments over 2% of the JavaScript, warns. With a render that collected coverage (the CLI and the web dashboard), each external stylesheet and script is judged from its own text while the page is in memory: the characters that dropping comments and unneeded whitespace would remove, kept as a count, never the text. A file warns when that is over 10% of a script, or 5% of a stylesheet, and the same share of the bytes the file took to download is over 2 KiB (the floors of Lighthouse's `unminified-javascript` and `unminified-css`, which also scale the saving by the transfer size). A file with no counted transfer size is estimated from the page's ratio of transferred to decoded bytes for its kind. The estimate leaves out renaming, so it errs low. A file over 8 million characters is not read, and with the inline check passing the rule then reports not measured. A render that reported its files but collected no coverage falls back to the heuristic: external files over 2KB by content-length whose URL has no `.min.` marker are flagged, and files that could not be sized leave the rule not measured. Without a render the inline verdict stands and `details.externalNotMeasured` says external files were not measured and why.
+- **What it checks:** Inline CSS and JavaScript directly, once there is more than 500 bytes of it: more than 15% whitespace, or block comments over 2% of the JavaScript (counted in each script by itself), warns. With a render that collected coverage (the CLI and the web dashboard), each external stylesheet and script is judged from its own text while the page is in memory: the characters that dropping comments and unneeded whitespace would remove, kept as a count, never the text. A file warns when that is over 10% of a script, or 5% of a stylesheet, and the same share of the bytes the file took to download is over 2 KiB (the floors of Lighthouse's `unminified-javascript` and `unminified-css`, which also scale the saving by the transfer size). A file with no counted transfer size is estimated from the page's ratio of transferred to decoded bytes for its kind. The estimate leaves out renaming, so it errs low. A file over 8 million characters is not read, and with the inline check passing the rule then reports not measured. A render that reported its files but collected no coverage falls back to the heuristic: external files over 2KB by content-length whose URL has no `.min.` marker are flagged, and files that could not be sized leave the rule not measured. Without a render the inline verdict stands and `details.externalNotMeasured` says external files were not measured and why.
 - **Fix:** Use build tools (esbuild, terser, cssnano) to minify CSS and JavaScript
 
 #### perf-asset-cache-policy
@@ -379,11 +379,11 @@ Core Web Vitals measurements and static performance optimization hints.
 - **Fix:** Enable HTTP/2 or HTTP/3 on the server or CDN that serves the origins named
 
 #### perf-page-weight
-- **Thresholds:** the HTML document alone, compressed: over 100KB warns, over 300KB fails. The size is what the render received, or the HTML gzipped by the audit when there was no render. The uncompressed size is reported and not judged: `htmlval-size-limit` holds it to what Googlebot reads, and `perf-dom-size` judges how much there is to parse. A server that sends the HTML uncompressed is `perf-text-compression`'s finding. Images, scripts and stylesheets are counted in the details but not weighed.
+- **Thresholds:** the HTML document alone, compressed: over 100KB warns, over 300KB fails. The size is what the render received, or the HTML compressed by the audit when there was no render: with Brotli when the response came as `br`, else with gzip. The message says which, and `transferMethod` in the details. The uncompressed size is reported and not judged: `htmlval-size-limit` holds it to what Googlebot reads, and `perf-dom-size` judges how much there is to parse. A server that sends the HTML uncompressed is `perf-text-compression`'s finding. Images, scripts and stylesheets are counted in the details but not weighed.
 - **Fix:** Move inline scripts, styles and embedded data out of the HTML, or split very long pages
 
 #### perf-video-for-animations
-- **What it checks:** GIF images referenced by `<img>`, `<source type="image/gif">` or an inline `style`. Any GIF warns; the rule cannot tell whether it is animated.
+- **What it checks:** GIF images referenced by `<img>`, `<source type="image/gif">` or an inline `style`. A GIF behind an image service (`/_next/image?url=…`) counts too; such a service may convert a still one, so the message calls it likely animated, not certainly. Any GIF warns; the rule cannot tell whether it is animated.
 - **Fix:** Convert animated GIFs to `<video>` elements (up to 90% smaller)
 
 ---
@@ -660,7 +660,7 @@ Validates HTTPS, security headers, mixed content, SSL, and leaked secrets.
 - **Fix:** Add `X-Content-Type-Options: nosniff` to prevent MIME sniffing.
 
 #### security-external-links
-- **What it checks:** External links with `target="_blank"` and neither `noopener` nor `noreferrer` in `rel` warn. Advisory: current browsers treat `target="_blank"` as `noopener` on their own (WHATWG HTML; Chrome 88, Firefox 79, Safari 12.1), so the rel matters only for older browsers.
+- **What it checks:** External links with `target="_blank"` and neither `noopener` nor `noreferrer` in `rel` warn. Advisory: current browsers treat `target="_blank"` as `noopener` on their own (WHATWG HTML; Chrome 88, Firefox 79, Safari 12.1), so the rel matters only for older browsers. Details name each link by its text, or by the alt text of its images.
 - **Fix:** Add `rel="noopener noreferrer"` to all external `target="_blank"` links.
 
 #### security-mixed-content
@@ -690,7 +690,7 @@ Validates HTTPS, security headers, mixed content, SSL, and leaked secrets.
 - **Fix:** Add `Referrer-Policy: strict-origin-when-cross-origin`
 
 #### security-leaked-secrets
-- **Detects:** AWS keys, API tokens, OAuth client secrets, private keys, database URLs in page source. A Google API key or a Firebase address is meant for the browser, so it warns: limit the key to the website and to the APIs it needs. A Google OAuth client ID is public and only listed in the details.
+- **Detects:** AWS keys, API tokens, OAuth client secrets, private keys, database URLs in page source. An email, phone or SMS link with `https://` put before it (`https://mailto:ann@example.com`) is not read as a login. A Google API key or a Firebase address is meant for the browser, so it warns: limit the key to the website and to the APIs it needs. A Google OAuth client ID is public and only listed in the details.
 - **Fix:** Remove secrets immediately and rotate compromised credentials.
 
 #### security-password-http

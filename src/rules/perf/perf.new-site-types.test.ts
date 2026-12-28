@@ -102,6 +102,19 @@ describe('perf-lazy-above-fold with measured positions', () => {
   it('still warns of one on the first screen', async () => {
     expect((await run(300)).status).toBe('warn');
   });
+
+  it('counts the lazy images on the first screen, not those further down', async () => {
+    const files = ['/avatar.jpg', '/a.jpg', '/b.jpg'].map((path) => `https://example.com${path}`);
+    const result = await lazyAboveFoldRule.run(
+      createTestContext('', {
+        images: files.map((file) => ({ src: file, alt: '', hasAlt: true, isLazyLoaded: true })) as unknown as AuditContext['images'],
+        cwv: { lcp: 700, lcpElement: 'h1', lcpNode: { tag: 'h1' } } as AuditContext['cwv'],
+        probes: { imageSizing: { screenHeight: 940, images: [418, 1122, 2715].map((top, i) => ({ src: files[i], naturalWidth: 40, naturalHeight: 40, width: 40, height: 40, top })) } },
+      })
+    );
+    expect(result.message).toContain('1 of the first 3 images has loading="lazy" and is drawn on the first screen');
+    expect(result.details).toMatchObject({ lazyAboveFoldCount: 1, lazyImages: [files[0]] });
+  });
 });
 
 describe('perf-image-encoding', () => {

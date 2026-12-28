@@ -111,10 +111,14 @@ export const lazyAboveFoldRule = defineRule({
         );
       }
       if (lazyAboveFold.length > 0) {
+        // Where the render measured positions, only the images it drew there count
+        const lazy = drawnAbove ?? lazyAboveFold;
         return warn(
           'perf-lazy-above-fold',
-          `${lazyAboveFold.length} of the first ${ABOVE_FOLD_COUNT} images have loading="lazy" (the LCP element, ${lcpLabel}, does not)`,
-          measured
+          `${lazy.length} of the first ${ABOVE_FOLD_COUNT} images ${agree(lazy.length, 'has', 'have')} loading="lazy"${drawnAbove ? ` and ${agree(lazy.length, 'is', 'are')} drawn on the first screen` : ''} (the LCP element, ${lcpLabel}, does not)`,
+          drawnAbove
+            ? { ...measured, lazyAboveFoldCount: lazy.length, lazyOnFirstScreen: lazy.length, lazyImages: lazy.map((img) => img.src) }
+            : measured
         );
       }
       return pass('perf-lazy-above-fold', `The LCP element (${lcpLabel}) and the first images load without lazy loading`, measured);

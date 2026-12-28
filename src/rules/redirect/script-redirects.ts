@@ -195,7 +195,38 @@ function functionMode(code: string, script: string, brace: number): Mode | null 
   return method && !/^(?:if|for|while|switch|catch|with)$/.test(method[1]) ? { name: method[1] } : null;
 }
 
-/** How often an inline script changes the address as the page loads, and how often only once the visitor acts */
+/** `location.hash`, or a variable that holds it */
+const HASH = '(?:(?:window|document|self)\\s*\\.\\s*)?location\\s*\\.\\s*hash';
+
+/** The condition of the `if (...)` a piece of code ends with, as written; undefined when it ends with none */
+function conditionBefore(code: string, script: string, at: number): string | undefined {
+  let end = at - 1;
+  while (end >= 0 && /\s/.test(code[end])) end--;
+  if (code[end] !== ')') return undefined;
+  let depth = 0;
+  for (let i = end; i >= 0; i--) {
+    if (code[i] === ')') depth++;
+    else if (code[i] === '(' && --depth === 0) return /\bif\s*$/.test(code.slice(Math.max(0, i - 12), i)) ? script.slice(i + 1, end) : undefined;
+  }
+  return undefined;
+}
+
+/**
+ * Whether a condition holds only for an address with a certain #fragment:
+ * `old.includes(location.hash)`, `hash === '#team'`. A crawler requests no
+ * fragment, so what follows never runs for it. `!location.hash` is the
+ * opposite, and an `||` may hold without one.
+ */
+function needsFragment(condition: string, fragments: string[]): boolean {
+  if (condition.includes('||')) return false;
+  const hash = `(?:${[HASH, ...fragments.map((name) => `(?<![\\w$.])${name.replace(/\$/g, '\\$&')}(?![\\w$])`)].join('|')})`;
+  const holds = new RegExp(
+    `^(?:${hash}(?:\\s*\\.\\s*length(?:\\s*>\\s*\\d+)?)?|[\\w$.]+\\.(?:includes|has)\\(\\s*${hash}\\s*\\)|${hash}\\s*\\.\\s*(?:startsWith|includes|match)\\(\\s*[^)\\s][^)]*\\)|${hash}\\s*={2,3}\\s*(?:"[^"]+"|'[^']+'))$`
+  );
+  return condition.split('&&').some((part) => holds.test(part.trim()));
+}
+
+/** How often an inline script changes the address as the page loads, and how often only once the visitor acts or comes with a #fragment */
 export function addressChanges(script: string): { onLoad: string[]; later: number } {
   const onLoad: string[] = [];
   let later = 0;
@@ -237,8 +268,15 @@ export function addressChanges(script: string): { onLoad: string[]; later: numbe
     return true;
   };
 
+  const fragments = [...code.matchAll(new RegExp(`([\\w$]+)\\s*=\\s*${HASH}\\s*(?:\\.\\s*(?:slice|substring|substr|replace|toLowerCase)\\([^()]*\\)\\s*)*(?=[;,\\n]|$)`, 'g'))].map((match) => match[1]);
+  const forFragment = (at: number): boolean => {
+    const conditions = [conditionBefore(code, script, at)];
+    for (let block = innermost(at); block; block = block.parent) if (block.mode === null) conditions.push(conditionBefore(code, script, block.start));
+    return conditions.some((condition) => condition !== undefined && needsFragment(condition, fragments));
+  };
+
   for (const { index, 0: text } of changes) {
-    if (runsOnLoad(innermost(index))) onLoad.push(text.replace(/\s+/g, ''));
+    if (runsOnLoad(innermost(index)) && !forFragment(index)) onLoad.push(text.replace(/\s+/g, ''));
     else later++;
   }
   return { onLoad, later };

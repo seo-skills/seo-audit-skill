@@ -64,3 +64,20 @@ describe('an address changed as the page loads is still found', () => {
     expect(await run(script)).toMatchObject({ status: 'warn', details: { inlineScriptCount: 1 } });
   });
 });
+
+describe('an address changed for a #fragment', () => {
+  it.each([
+    ['an old section', `const old = ['#team']; const f = location.hash; if (old.includes(f) && !document.getElementById(f.slice(1))) { location.replace('/about' + f); }`, 0],
+    ['no braces', `if (location.hash === '#team') location.href = '/team';`, 0],
+    ['a hash-bang address', `if (window.location.hash.startsWith('#!')) { window.location = '/x'; }`, 0],
+    ['any fragment', `var h = location.hash.slice(1); if (h) { location.replace('/' + h); }`, 0],
+    ['no fragment', `if (!location.hash) { location.replace('/start'); }`, 1],
+    ['an empty fragment', `if (location.hash === '') { location.replace('/start'); }`, 1],
+    ['a fragment or not', `if (location.hash === '#a' || innerWidth < 600) { location.replace('/m'); }`, 1],
+    ['the other branch', `if (location.hash) { show(); } else { location.replace('/start'); }`, 1],
+    ['after the condition', `if (location.hash) { show(); } location.replace('/start');`, 1],
+    ['another condition', `const f = location.hash; if (innerWidth < 600) { location.replace('/m' + f); }`, 1],
+  ])('%s', (_what, script, onLoad) => {
+    expect(addressChanges(script).onLoad).toHaveLength(onLoad);
+  });
+});

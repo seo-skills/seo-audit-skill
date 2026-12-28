@@ -319,7 +319,7 @@ export function renderHtmlReport(result: StoredAuditResult): string {
                 <span class="rule-id">${escapeHtml(issue.ruleId)}</span>
               </div>
               ${issue.status === 'notmeasured' ? `<div class="rule-notmeasured-tag">Not measured${issue.reasons ? `: ${escapeHtml([...new Set([...issue.reasons].map((r) => notMeasuredReason(r).label))].join(', '))}` : ''}</div>` : ''}
-              <div class="rule-message">${escapeHtml(issue.message)}</div>
+              <div class="rule-message">${escapeHtml(issue.message)}${issue.ofFirstPage ? ' (first page; others may differ)' : ''}</div>
               ${fixHtml ? '' : descriptionHtml}
               ${imagesHtml}
               ${pagesHtml}

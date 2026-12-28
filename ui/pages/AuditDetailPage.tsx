@@ -372,7 +372,7 @@ export function AuditDetailPage() {
   const measured = result.run ? result : { ...result, ...(audit.run && { run: audit.run }) };
   const rendered = Boolean(measured.run?.measureCwv);
   const coverage = coverageText(result);
-  const hintText = renderHint(result, true);
+  const hintText = renderHint(measured, true);
   const hint = hintText ? { text: hintText, href: rerunHref(audit.startUrl, measured, true, audit.auditId) } : null;
   const picked = stripCategory ? { id: stripCategory, name: CATEGORY_NAMES[stripCategory] ?? stripCategory } : null;
   // A run that just finished gets one reaction: delighted when the score went

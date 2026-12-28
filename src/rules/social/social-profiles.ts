@@ -79,12 +79,23 @@ function isOwnAccount($: CheerioAPI, link: Cheerio<Element>, site: string | unde
   return name.length >= 4 && letters(withoutNoise(link.attr('href') ?? '').replace(/^https?:\/\/[^/]+/i, '')).includes(name);
 }
 
-/** Objects of a JSON-LD script that may carry the site's `sameAs`: the top ones, and those of an `@graph` but a person, who is a post's author */
+/**
+ * Objects of a JSON-LD script that may carry the site's `sameAs`: the top ones,
+ * and those of an `@graph` but a person, who is a post's author. The person a
+ * `WebSite` names as its publisher is the site's owner, and counts.
+ */
 function profileOwners(script: unknown): Array<Record<string, unknown>> {
   const top = (Array.isArray(script) ? script : [script]).filter((node) => node !== null && typeof node === 'object') as Array<Record<string, unknown>>;
   return top.flatMap((node) => {
     const graph = Array.isArray(node['@graph']) ? (node['@graph'] as Array<Record<string, unknown> | null>) : [];
-    return [node, ...graph.filter((entry) => entry !== null && typeof entry === 'object' && ![entry['@type']].flat().includes('Person'))] as Array<Record<string, unknown>>;
+    const isType = (entry: Record<string, unknown>, type: string): boolean => [entry['@type']].flat().includes(type);
+    const entries = graph.filter((entry) => entry !== null && typeof entry === 'object') as Array<Record<string, unknown>>;
+    const owners = [node, ...entries]
+      .filter((entry) => isType(entry, 'WebSite'))
+      .map((entry) => entry['publisher'] as Record<string, unknown> | null | undefined)
+      .filter((owner) => owner !== null && typeof owner === 'object');
+    const ownerIds = new Set(owners.map((owner) => owner?.['@id']).filter((id) => typeof id === 'string'));
+    return [node, ...owners, ...entries.filter((entry) => !isType(entry, 'Person') || ownerIds.has(entry['@id'] as string))] as Array<Record<string, unknown>>;
   });
 }
 

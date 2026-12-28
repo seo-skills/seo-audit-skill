@@ -2,7 +2,7 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { isHomepageUrl } from '../content/page-kind.js';
-import { findItemsByType, getMissingFields, hasField, isReference } from './utils.js';
+import { findItemsByType, getMissingFields, hasField, isAffiliation, isReference } from './utils.js';
 import { counted } from '../count.js';
 
 /**
@@ -65,9 +65,10 @@ export const structuredDataOrganizationRule = defineRule({
     // or a person's employer only has to be named.
     // Useful on the homepage, and free to leave out
     const optional: string[] = [];
-    if (isHomepageUrl(finalUrlOf(context))) {
-      optional.push(...OPTIONAL.filter((field) => !orgs.some((org) => hasField(org, field))));
-      const missing = RECOMMENDED.filter((field) => !orgs.some((org) => hasField(org, field)));
+    const own = orgs.filter((org) => !isAffiliation(org));
+    if (own.length > 0 && isHomepageUrl(finalUrlOf(context))) {
+      optional.push(...OPTIONAL.filter((field) => !own.some((org) => hasField(org, field))));
+      const missing = RECOMMENDED.filter((field) => !own.some((org) => hasField(org, field)));
       if (missing.length > 0) warnings.push(`the homepage's Organization has no ${missing.join(' or ')}`);
     }
 

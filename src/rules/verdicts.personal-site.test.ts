@@ -73,6 +73,26 @@ describe('eeat-contact-page', () => {
     const result = await run('eeat-contact-page', createTestContext(page('<a href="/cdn-cgi/l/email-protection#f1949c"><span class="__cf_email__" data-cfemail="f1949c">[email&#160;protected]</span></a>')));
     expect(result.details).toMatchObject({ contactMethods: ['email'] });
   });
+
+  const methods = async (body: string) => (await run('eeat-contact-page', createTestContext(page(body)))).details?.contactMethods;
+
+  it('takes no price, timestamp or byte count for a phone number', async () => {
+    for (const text of ['It costs $0.0000133334 per GB-second', 'iat: 1794558157, exp: 1797150157', 'v26.13.0 3221225472 1632', '[184208.986950] node invoked', '12/Nov/2026:21:32:17 +0000 10.91.0.100 TCP_MISS/200', '"cost_per_call": 0.000310774716']) {
+      expect(await methods(`<p>${text}</p>`), text).toEqual([]);
+    }
+  });
+
+  it('still reads a phone number', async () => {
+    for (const text of ['Call us: 555-123-4567.', '(555) 123-4567', '(555)123-4567', '+1 555 123 4567', '1-800-555-1234', '0212 555 1234', '+902125551234', '+90 (212) 555 12 34', '+44 20 7946 0958', 'Phone: 5551234567', '555.123.4567']) {
+      expect(await methods(`<p>${text}</p>`), text).toEqual(['phone (visible)']);
+    }
+  });
+
+  it('takes no chat log or prompt for a live chat or a contact form', async () => {
+    expect(await methods('<section class="chat"><p class="chat-role">Me</p><svg><rect class="wt-chat"/></svg><form class="composer"><textarea id="chat-input"></textarea></form></section>')).toEqual([]);
+    expect(await methods('<form><input name="name"><textarea name="message"></textarea></form><button class="chat-launcher">Chat</button>')).toEqual(['contact form', 'live chat']);
+    expect(await methods('<div class="livechat"></div>')).toEqual(['live chat']);
+  });
 });
 
 describe('content-article-links', () => {
@@ -164,5 +184,72 @@ describe('a11y-button-name', () => {
   it('still reports a button that stays without one, or that no render has shown', async () => {
     expect((await judge(served)).status).toBe('warn');
     expect((await judge()).status).toBe('warn');
+  });
+});
+
+describe('the organizations a person belongs to', () => {
+  const home = (graph: unknown[]) => createTestContext(page('', `<script type="application/ld+json">${JSON.stringify({ '@graph': graph })}</script>`));
+  const person = { '@type': 'Person', '@id': 'https://example.com/#me', name: 'Ada', worksFor: { '@type': 'Organization', name: 'Acme' }, alumniOf: { '@type': 'CollegeOrUniversity', name: 'A University' } };
+
+  it('are not the site’s own, so the homepage lacks no logo and no @id', async () => {
+    expect((await run('schema-organization', home([person]))).status).toBe('pass');
+    expect((await run('schema-entity-id', home([person]))).status).toBe('pass');
+  });
+
+  it('do not hide the site’s own organization', async () => {
+    const graph = [person, { '@type': 'WebSite', '@id': 'https://example.com/#site', publisher: { '@type': 'Organization', name: 'Shop', url: 'https://example.com/' } }];
+    const organization = await run('schema-organization', home(graph));
+    expect(organization.status).toBe('warn');
+    expect(organization.message).toContain('no logo');
+    expect((await run('schema-entity-id', home(graph))).details).toMatchObject({ missing: ['Organization'] });
+  });
+});
+
+describe('social-profiles', () => {
+  const links = (publisher: unknown) =>
+    createTestContext(page('', `<script type="application/ld+json">${JSON.stringify({
+      '@graph': [
+        { '@type': 'Person', '@id': '#ada', sameAs: ['https://github.com/ada', 'https://medium.com/@ada', 'https://www.linkedin.com/in/ada/'] },
+        { '@type': 'WebSite', publisher },
+      ],
+    })}</script>`));
+
+  it('counts the profiles of the person who publishes the site', async () => {
+    expect((await run('social-profiles', links({ '@id': '#ada' }))).details).toMatchObject({ profileCount: 3 });
+  });
+
+  it('does not count those of a post’s author', async () => {
+    expect((await run('social-profiles', links({ '@id': '#shop' }))).details).toMatchObject({ profileCount: 0 });
+  });
+});
+
+describe('legal-cookie-consent', () => {
+  const tracker = '<script src="https://www.googletagmanager.com/gtag/js?id=G-1"></script>';
+  const judge = (body: string) => {
+    const html = page(`${tracker}${body}`);
+    return run('legal-cookie-consent', createTestContext(html, { rendered$: cheerio.load(html) }));
+  };
+
+  it('takes no page about consent, and no sentence, for a banner', async () => {
+    for (const body of [
+      '<script>self.__next_f.push([1,"{\\"title\\":\\"GDPR Consent Form\\",\\"slug\\":\\"/templates/gdpr-consent-form\\"}"])</script>',
+      '<script id="__NEXT_DATA__" type="application/json">{"title":"GDPR Consent Form"}</script>',
+      '<a href="/a">records of the client\u2019s treatment history, preferences, and the results achieved, aid the stylist</a>',
+      '<a href="/a">Email preferences</a>',
+    ]) {
+      expect((await judge(body)).status, body).toBe('warn');
+    }
+  });
+
+  it('still finds a banner', async () => {
+    for (const body of [
+      '<script>self.__next_f.push([1,"5:I[123,[],\\"CookieConsent\\"]"])</script>',
+      '<script>window.cookieconsent.initialise({})</script>',
+      '<button>Manage your preferences</button>',
+      '<button>Preferences</button>',
+      '<button>Accept all cookies</button>',
+    ]) {
+      expect((await judge(body)).details, body).toMatchObject({ hasConsent: true });
+    }
   });
 });

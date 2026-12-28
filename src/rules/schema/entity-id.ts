@@ -1,6 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
-import { extractJsonLdScripts, extractTypedItems, type TypedItem } from './utils.js';
+import { extractJsonLdScripts, extractTypedItems, isAffiliation, type TypedItem } from './utils.js';
 
 const IDENTITY = new Set([
   'Organization',
@@ -23,11 +23,11 @@ const PERSON_OF_THE_SITE = new Set(['author', 'creator', 'editor', 'publisher', 
 
 /**
  * Whether other pages could mean the same entity. A review's author or a
- * company's founder is a name inside another node, and nothing else on the
- * site refers to it.
+ * company's founder is a name inside another node, and so is a person's
+ * employer or school: nothing else on the site refers to it.
  */
 function isSharedEntity(item: TypedItem): boolean {
-  if (!isIdentity(item.type)) return false;
+  if (!isIdentity(item.type) || isAffiliation(item)) return false;
   if (item.type !== 'Person' || !item.within) return true;
   const holder = [item.within.data['@type']].flat();
   return PERSON_OF_THE_SITE.has(item.within.key) && !holder.includes('Review');

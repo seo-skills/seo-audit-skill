@@ -35,6 +35,11 @@ export interface Finding {
   status: RuleStatus;
   message: string;
   details: Record<string, unknown> | undefined;
+  /**
+   * The message is that of the first page alone: a stored audit has one row for
+   * a rule, whatever its other pages said ("No profile", "Only 2 profiles")
+   */
+  ofFirstPage?: boolean;
   /** Pages this was seen on, in first-seen order; empty for a single-page audit */
   pages: string[];
   /** How many pages it affected — from the stored count when there is one */
@@ -147,6 +152,7 @@ export function collectFindings(result: StoredAuditResult): Finding[] {
           status,
           message: ruleResult.message,
           details: ruleResult.details,
+          ...((summary.affectedPages ?? 0) > 1 && { ofFirstPage: true }),
           pages: [],
           // A stored row already knows how many pages it affected across the
           // whole crawl; a live row speaks only for its own page.

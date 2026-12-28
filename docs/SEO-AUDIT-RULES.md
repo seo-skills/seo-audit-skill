@@ -1507,7 +1507,7 @@ Experience, Expertise, Authority, and Trust signals for content quality.
 - **Fix:** Link to authoritative sources (.gov, .edu, research papers, industry publications).
 
 #### eeat-contact-page
-- **What it checks:** A link to a contact page, or contact methods on the page itself. An e-mail address Cloudflare hid in the served HTML counts as one.
+- **What it checks:** A link to a contact page, or contact methods on the page itself. An e-mail address Cloudflare hid in the served HTML counts as one. A phone number in the text counts when it is written as one: in groups, with a country code, or after a word such as "phone". A form that is only a text box (a chat, a prompt) is no contact form.
 - **Fix:** Add a contact page with email, phone, contact form, and/or physical address.
 
 #### eeat-content-dates

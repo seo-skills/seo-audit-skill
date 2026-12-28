@@ -12,8 +12,8 @@ import { isIgnoredByConfig } from '../rules/overrides.js';
 
 const REASONS: Record<NotMeasuredReason, { label: string; action?: string }> = {
   'not-applicable': { label: 'did not apply' },
-  'needs-render': { label: 'needs a browser render', action: 'rerun with --render' },
-  'not-requested': { label: 'not asked for in this run', action: 'rerun with --render to read it' },
+  'needs-render': { label: 'needs a browser render', action: 'rerun with --render, or with the option the check names' },
+  'not-requested': { label: 'not asked for in this run', action: 'rerun with --render, or with the option the check names' },
   'needs-crawl': { label: 'needs a crawl', action: 'rerun with --crawl' },
   'could-not-verify': { label: 'could not verify', action: 'rerun later; the site or a third party did not answer' },
   'not-compared': { label: 'not compared', action: 'only indexable, self-canonical pages are compared' },
@@ -28,7 +28,7 @@ const REASONS: Record<NotMeasuredReason, { label: string; action?: string }> = {
  * this one does not know, and an old one has none at all.
  */
 export function notMeasuredReason(reason: string | undefined): { label: string; action?: string } {
-  if (reason === undefined) return { label: 'reason not recorded' };
+  if (reason === undefined) return { label: 'other reasons', action: 'each check says why' };
   return Object.hasOwn(REASONS, reason) ? REASONS[reason as NotMeasuredReason] : { label: `not measured (${reason})` };
 }
 

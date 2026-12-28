@@ -69,7 +69,7 @@ describe('not-measured checks by reason', () => {
 
   it('is a section in Markdown and HTML, with each check named', () => {
     const markdown = renderMarkdownReport(mixed);
-    expect(markdown).toContain('| needs a browser render | 2 | rerun with \\-\\-render |');
+    expect(markdown).toContain('| needs a browser render | 2 | rerun with \\-\\-render, or with the option the check names |');
     expect(markdown).toContain('- `core-c`: core\\-c took no reading');
     const html = renderHtmlReport(mixed);
     expect(html).toContain('id="not-measured"');

@@ -705,7 +705,7 @@ export function createMcpServer(options: McpServerOptions): McpServer {
         // A finding that needs a render says how to get one here. Its stored
         // message says "add --render", a CLI flag; the message itself stays
         // as stored.
-        const renderHint = 'Run the audit again with render: true to take this reading.';
+        const renderHint = 'Run the audit again with render: true, or with the option the message names, to take this reading.';
         const detail = getAuditDetail(getAuditsDatabase(), id);
         if (!detail) {
           return failure({ code: 'audit-not-found', message: `No stored audit with id ${id}.`, hint: 'Call list_audits for the ids.' });

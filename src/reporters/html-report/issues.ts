@@ -7,7 +7,7 @@ import type { RuleSummary } from '../../dashboard/contract.js';
 import { rulePriority } from '../../rules/priority.js';
 import { getCategoryById } from '../../categories/index.js';
 import { imageNames, imageAdvice } from '../image-names.js';
-import type { Finding } from '../findings.js';
+import { normalizeMessage, type Finding } from '../findings.js';
 import { ruleTallies, passedPages, pagesOfResult, measuredPages } from '../../scoring/rule-tally.js';
 import { getRuleById } from '../../rules/registry.js';
 import { type DisplayStatus, toDisplayStatus, fromDisplayStatus } from './format.js';
@@ -34,6 +34,8 @@ export interface AggregatedIssue {
   ruleDescription: string;
   pages: Array<{ url: string; details: Record<string, unknown> }>;
   pageCount: number;
+  /** Other pages may say something else than `message`, which is the first one's */
+  ofFirstPage?: boolean;
   /** Pages of a stored row that failed and that warned, when it holds both */
   split?: Finding['split'];
   /**
@@ -140,7 +142,8 @@ export function aggregateIssuesByRule(
       const seenOn = pagesOfResult(r, url);
       seenOn.urls.forEach((page) => group.pages.push({ url: page, details: page === url ? r.details || {} : {} }));
       group.pageCount += seenOn.count;
-      const { failedPages, warnedPages } = r as Partial<RuleSummary>;
+      const { affectedPages = 0, failedPages, warnedPages } = r as Partial<RuleSummary>;
+      if (displayStatus !== 'pass' && (affectedPages > 1 || (r.message !== group.message && normalizeMessage(r.message) !== normalizeMessage(group.message)))) group.ofFirstPage = true;
       if (failedPages && warnedPages) group.split = { failed: failedPages, warned: warnedPages };
 
       // A stored audit arrives as `RuleSummary`, already ranked server-side

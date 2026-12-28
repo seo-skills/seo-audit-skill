@@ -136,6 +136,8 @@ interface IssueData {
   measuredPages: number;
   /** Of those, how many failed and how many warned, when a stored row holds both */
   split?: Finding['split'];
+  /** The message is the first page's; others may say something else */
+  ofFirstPage?: boolean;
 }
 
 /**
@@ -303,6 +305,7 @@ export function renderLlmReport(result: StoredAuditResult, layout: LlmLayout = '
     pages: f.pages,
     pageCount: f.pageCount,
     split: f.split,
+    ofFirstPage: f.ofFirstPage,
     measuredPages: f.measuredPages,
   }));
 
@@ -329,7 +332,7 @@ export function renderLlmReport(result: StoredAuditResult, layout: LlmLayout = '
           `${t3}<on>${issue.pages.slice(0, 5).map(escapeXml).join(' ')}</on>${nl}`
         );
       }
-      lines.push(`${t3}<msg>${wrapUntrusted(oneLine(issue.msg), nonce)}</msg>${nl}`);
+      lines.push(`${t3}<msg${issue.ofFirstPage ? ' of="first page"' : ''}>${wrapUntrusted(oneLine(issue.msg), nonce)}</msg>${nl}`);
 
       const finding = { ruleId: issue.rule, status: issue.severity === 'critical' ? ('fail' as const) : ('warn' as const), details: issue.details };
       const fix = imageAdvice(finding) ?? getFixSuggestion(issue.rule);

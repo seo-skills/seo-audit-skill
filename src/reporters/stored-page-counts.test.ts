@@ -51,4 +51,15 @@ describe('the pages of a stored finding', () => {
     expect(renderMarkdownReport(stored(39, 0))).not.toContain('with a warning)');
     expect(renderLlmReport(stored(39, 0))).not.toContain('warned=');
   });
+
+  it('may say something else than the first one, whose message is shown', () => {
+    const many = stored(39, 0);
+    expect(renderMarkdownReport(many)).toContain('**Message (first page; others may differ):** No canonical link');
+    expect(renderHtmlReport(many as never)).toContain('No canonical link (first page; others may differ)');
+    expect(renderLlmReport(many)).toContain('<msg of="first page">');
+    const one = stored(1, 0);
+    expect(renderMarkdownReport(one)).toContain('**Message:** No canonical link');
+    expect(renderHtmlReport(one as never)).not.toContain('others may differ');
+    expect(renderLlmReport(one)).not.toContain('of="first page"');
+  });
 });

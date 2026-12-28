@@ -216,7 +216,7 @@ export function renderMarkdownReport(result: StoredAuditResult): string {
       lines.push('');
       lines.push(`- **Category:** ${escapeMarkdown(f.categoryName)}`);
       lines.push(`- **Status:** ${getStatusIcon(f.status)} Failed${f.advisory ? ' (advisory: not scored)' : ''}`);
-      lines.push(`- **Message:** ${escapeMarkdown(f.message)}`);
+      lines.push(`- **Message${f.ofFirstPage ? ' (first page; others may differ)' : ''}:** ${escapeMarkdown(f.message)}`);
       const where = pageAttribution(f);
       if (where) lines.push(where);
       lines.push(...imageLines(f));
@@ -247,7 +247,7 @@ export function renderMarkdownReport(result: StoredAuditResult): string {
       lines.push('');
       lines.push(`- **Category:** ${escapeMarkdown(f.categoryName)}`);
       lines.push(`- **Status:** ${getStatusIcon(f.status)} Warning${f.advisory ? ' (advisory: not scored)' : ''}`);
-      lines.push(`- **Message:** ${escapeMarkdown(f.message)}`);
+      lines.push(`- **Message${f.ofFirstPage ? ' (first page; others may differ)' : ''}:** ${escapeMarkdown(f.message)}`);
       const where = pageAttribution(f);
       if (where) lines.push(where);
       lines.push(...imageLines(f));

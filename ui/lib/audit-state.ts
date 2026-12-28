@@ -14,8 +14,8 @@ import { CATEGORY_NAMES } from './fixes.js';
 /** Each reason's label, and the one thing to do about it */
 export const NOT_MEASURED_REASONS: Record<NotMeasuredReason, { label: string; action?: string }> = {
   'not-applicable': { label: 'did not apply' },
-  'needs-render': { label: 'needs a browser render', action: 'Run again with "Core Web Vitals and the rendered page" on' },
-  'not-requested': { label: 'not asked for in this run', action: 'Run again with "Core Web Vitals and the rendered page" on to read it' },
+  'needs-render': { label: 'needs a browser render', action: 'Run again with "Core Web Vitals and the rendered page" on, or with the option the check names' },
+  'not-requested': { label: 'not asked for in this run', action: 'Run again with "Core Web Vitals and the rendered page" on, or with the option the check names' },
   'needs-crawl': { label: 'needs a crawl', action: 'Run again with "Crawl linked pages" on' },
   'could-not-verify': { label: 'could not verify', action: 'Run again later; the site or a third party did not answer' },
   'not-compared': { label: 'not compared', action: 'Only indexable, self-canonical pages are compared' },
@@ -61,6 +61,8 @@ export function notMeasuredByReason(result: AuditResult): Array<{ reason: NotMea
 
 /** "N checks need a browser render", or null when none do */
 export function renderHint(result: AuditResult, browserRender: boolean): string | null {
+  // What a rendered run still lacks is a phone's screen; another render brings nothing
+  if (result.run?.measureCwv) return null;
   const count = notMeasuredByReason(result).find((group) => group.reason === 'needs-render')?.ruleIds.length ?? 0;
   if (count === 0) return null;
   const checks = `${count} check${count === 1 ? '' : 's'} need${count === 1 ? 's' : ''} a browser render`;

@@ -61,7 +61,7 @@ const CONSENT_PATTERNS = {
     /cookie.*settings/i,
     /manage.*cookie/i,
     /customize.*cookie/i,
-    /preferences/i,
+    /^(?:(?:manage|change|edit|update|set|save|customi[sz]e|your|my|our|cookies?|consent|privacy)\s+)*preferences$/i,
     /decline.*cookie/i,
     /reject.*cookie/i,
     ...everyLanguage(COOKIE_SETTINGS_TEXT),
@@ -88,6 +88,15 @@ const CONSENT_PATTERNS = {
     'efilli.com',
   ],
 };
+
+/** Longest text of a control; a sentence of an article that is a link says nothing of a banner */
+const LONGEST_BUTTON = 80;
+
+/** Data a framework hands its scripts: the page's own text and addresses, not code */
+const PAGE_DATA = /^\s*(?:\(?\s*(?:self|window)\.__next_f\b|window\.__(?:NUXT|INITIAL_STATE|APOLLO_STATE|remixContext)\w*)/;
+/** Consent named in code, and as a component in a framework's data: `"CookieConsent"`, not the words "GDPR Consent Form" or `/gdpr-consent-form` */
+const CONSENT_IN_CODE = /cookie.?consent|gdpr.?consent|accept.?cookies|cookie.?banner/i;
+const CONSENT_COMPONENT = /["']\w*(?:cookies?[-_]?(?:consent|banner)|gdpr[-_]?consent|accept[-_]?cookies)\w*\\?["']/i;
 
 /** A site's own script named for its banner: `partials-cookie-script-popup-C9JlYmIY.js` */
 const BANNER_SCRIPT = /cookies?[-_.]?(?:consent|banner|notice|script|popup|law|bar|manager)[^/]*\.m?js/i;
@@ -191,6 +200,7 @@ export const cookieConsentRule = defineRule({
       // Check for consent-related buttons
       $('button, a, [role="button"]').each((_, el) => {
         const text = foldAccents($(el).text().trim());
+        if (text.length > LONGEST_BUTTON) return;
         for (const pattern of CONSENT_PATTERNS.buttons) {
           if (pattern.test(text)) {
             detected.push(`Button: "${text.slice(0, 30)}..."`);
@@ -209,7 +219,7 @@ export const cookieConsentRule = defineRule({
           return false;
         }
         if (
-          /cookie.?consent|gdpr.?consent|accept.?cookies|cookie.?banner/i.test(content) &&
+          (/json/i.test($(el).attr('type') ?? '') || PAGE_DATA.test(content) ? CONSENT_COMPONENT : CONSENT_IN_CODE).test(content) &&
           content.length < 50000 // Avoid scanning huge scripts
         ) {
           detected.push('Inline consent script');

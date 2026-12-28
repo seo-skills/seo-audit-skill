@@ -1926,6 +1926,23 @@ scoring model stays 11.
 - The markdown report prints the values under Details as they are. It put a backslash
   before every dot and dash, so a copied URL did not open.
 
+**A second look at both sites**
+
+- `eeat-contact-page` no longer takes a price, a timestamp or a byte count for a phone
+  number, an AI prompt for a contact form, or any element named `chat-…` for a live chat.
+- `social-profiles` counts the `sameAs` of the person a `WebSite` names as its publisher.
+- `schema-organization` and `schema-entity-id` leave out a person's employer and school:
+  they are not the site's own organization.
+- `redirect-javascript` leaves out an address changed only for a certain `#fragment`,
+  which no crawler requests.
+- `legal-cookie-consent` no longer passes a page for the words "GDPR Consent Form" in a
+  framework's data, or for "preferences" inside a sentence that is a link.
+- `perf-lazy-above-fold` counts and lists the lazy images the render drew on the first
+  screen (`lazyImages`), not every lazy one among the first three.
+- A finding of several pages shows the message of the first one; the reports say so.
+- "Not measured" no longer says "reason not recorded" over checks that give their reason,
+  nor asks for a render of a crawl that was rendered.
+
 **The crawl itself**
 
 - A crawl no longer waits for hours on a host that keeps refusing it. After a few refusals

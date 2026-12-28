@@ -42,18 +42,31 @@ const CONTACT_METHODS = {
     selector: 'a[href^="mailto:"], a[href*="/cdn-cgi/l/email-protection"], .__cf_email__, [data-cfemail]',
   },
   phone: {
-    pattern: /(\+?1?[-.\s]?)?\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}/,
+    // Written as a number to call: in groups, with a `+`, or after a word that
+    // says so. Ten digits in a row are a timestamp or a byte count, and digits
+    // after a point are a price ($0.0000133334)
+    pattern: new RegExp(
+      [
+        /(?<![\d.,$€£-])(?:\+?\d{1,3}[-.\s]?|0)?(?:\(\d{3}\)\s?|\d{3}[-.\s])\d{3}[-.\s]?\d{4}(?![\d.,-]*\d)/.source,
+        /(?<![\d.])\+[1-9]\d{0,2}[-.\s()\d]{6,16}\d/.source,
+        /(?:\b(?:tel|phone|telephone|telefon|call|mobile|fax)\b\.?)\s*(?:us|number|no\.?)?\s*:?\s*(?:at\s+)?\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}(?!\d)/.source,
+      ].join('|'),
+      'i'
+    ),
     selector: 'a[href^="tel:"]',
   },
   form: {
-    selector: 'form[action*="contact"], form[id*="contact"], form[class*="contact"], form:has(textarea)',
+    // A text box alone is a chat or a prompt; a message to answer comes with a name or an address
+    selector: 'form[action*="contact"], form[id*="contact"], form[class*="contact"], form:has(textarea):has(input:not([type]), input[type="text" i], input[type="email" i], input[type="tel" i])',
   },
   address: {
     // Schema.org PostalAddress
     selector: '[itemtype*="PostalAddress"], [itemprop="address"]',
   },
   chat: {
-    words: ['chat', 'intercom', 'zendesk', 'crisp', 'drift'],
+    words: ['intercom', 'zendesk', 'crisp', 'drift'],
+    // `chat` alone names a chat log, a drawing of one or an AI prompt as often as a way to reach the owner
+    name: /(?:live|support|help|customer|online)[-_]?chat|chat[-_]?(?:widget|bubble|launcher|button|btn|support|with[-_]?us|icon|popup|box)(?![a-z])/i,
   },
 };
 
@@ -132,7 +145,7 @@ export const contactPageRule = defineRule({
     }
 
     // Live chat
-    if (CONTACT_METHODS.chat.words.some((word) => namedWith($, word).length > 0) || namedWith($, 'chat', 'id').length > 0) {
+    if (CONTACT_METHODS.chat.words.some((word) => namedWith($, word).length > 0) || (['class', 'id'] as const).some((attribute) => namedWith($, 'chat', attribute).concat($(`[${attribute}*="livechat" i]`).toArray() as Element[]).some((el) => CONTACT_METHODS.chat.name.test($(el).attr(attribute) ?? '')))) {
       foundMethods.push('live chat');
     }
 

@@ -45,7 +45,7 @@ export const javascriptRedirectRule = defineRule({
     if (uniquePatterns.length === 0) {
       return later === 0
         ? pass('redirect-javascript', 'No JavaScript redirects detected in inline scripts')
-        : pass('redirect-javascript', 'Inline scripts change the address only when called on, by a click or a form for example, not as the page loads', {
+        : pass('redirect-javascript', 'Inline scripts change the address only when called on, by a click, a form or a #fragment in the address for example, not for every visit', {
             onAction: later,
           });
     }

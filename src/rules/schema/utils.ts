@@ -147,6 +147,14 @@ export function isReference(item: TypedItem): boolean {
   return item.fields.length === 0 && typeof item.data['@id'] === 'string';
 }
 
+/** Properties of a person that name an organization that person belongs to */
+const AFFILIATION = new Set(['worksFor', 'alumniOf', 'affiliation', 'memberOf']);
+
+/** Whether an organization is somebody's employer, school or club: another entity than the site's own */
+export function isAffiliation(item: TypedItem): boolean {
+  return item.within !== undefined && AFFILIATION.has(item.within.key) && [item.within.data['@type']].flat().includes('Person');
+}
+
 /**
  * Get missing fields from a required list
  * Returns field names that fail the hasField check

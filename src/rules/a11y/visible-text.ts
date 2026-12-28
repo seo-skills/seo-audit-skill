@@ -21,6 +21,9 @@ export function isInvisibleOnly(text: string): boolean {
   return text.trim() !== '' && visibleText(text) === '';
 }
 
+/** Off the page by its own markup, whatever the stylesheet says */
+export const NOT_ON_PAGE = '[hidden], dialog:not([open]), [style*="display:none" i], [style*="display: none" i]';
+
 /**
  * The text of an element a screen reader reads: what `aria-hidden="true"`
  * takes out, such as the word an icon font draws its arrow with, is no name.
@@ -49,7 +52,7 @@ export function quoted(id: string): string {
 export function headingLevel($: CheerioAPI, el: Element): number | null {
   const role = ($(el).attr('role') ?? '').trim().toLowerCase();
   if (role !== '' && role !== 'heading') return null;
-  if ($(el).closest('[aria-hidden="true"], [hidden]').length > 0) return null;
+  if ($(el).closest(`[aria-hidden="true"], ${NOT_ON_PAGE}`).length > 0) return null;
   const stated = Number($(el).attr('aria-level'));
   if (Number.isInteger(stated) && stated > 0) return stated;
   const own = /^h([1-6])$/i.exec(el.name)?.[1];

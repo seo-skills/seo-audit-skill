@@ -7,6 +7,10 @@ import { agree, counted } from '../count.js';
 const OUTLINE_REMOVED = /outline\s*:\s*(?:none|0(?:px)?)\s*(?:!important\s*)?(?:;|$)/i;
 const DRAWS_FOCUS = /(?:box-shadow|border(?:-[a-z]+)?|background(?:-color)?|outline)\s*:\s*(?!none|transparent|0(?:px)?\s*(?:;|!|$))/i;
 
+const OPACITY_SHOWN = /(?:^|[;{\s])opacity\s*:\s*(?:0?\.0*[1-9]|1)/i;
+/** `.tab .ripple.is-focused::before`: what comes before the part that knows of the focus. Nothing focusable lies in a control, so the focus is the control's */
+const FOCUS_INSIDE = /^(.*\S)\s+[^\s>+~]*focus[^\s>+~]*$/i;
+
 /**
  * Rule: Focus Visible
  *
@@ -32,7 +36,7 @@ export const focusVisibleRule = defineRule({
 
     const issues: string[] = [];
     /** Rules for something this page's HTML does not hold */
-    const unused: string[] = [];
+    const unused = new Set<string>();
     let hasOutlineNone = false;
     let hasFocusVisibleSupport = false;
 
@@ -75,6 +79,17 @@ export const focusVisibleRule = defineRule({
         if (selector.endsWith(':focus-visible')) hasFocusVisibleSupport = true;
       }
     }
+    // Drawn on a part inside the control: Material's tab lights its `.mdc-tab__ripple::before`
+    const drawnInside = new Set<string>();
+    for (const { selectors, body } of rules) {
+      const onBox = OPACITY_SHOWN.test(body);
+      if (!onBox && !DRAWS_FOCUS.test(body)) continue;
+      for (const selector of selectors) {
+        const at = FOCUS_INSIDE.exec(selector);
+        // Opacity shows a box the control draws, or a tooltip, which is no focus style
+        if (at && (DRAWS_FOCUS.test(body) || /::?(?:before|after)$/.test(selector))) drawnInside.add(at[1]!);
+      }
+    }
     const styled = (base: string) => drawn.has(base) || drawn.has('') || drawn.has('*');
     for (const { selectors, body } of rules) {
       if (!OUTLINE_REMOVED.test(body)) continue;
@@ -82,7 +97,11 @@ export const focusVisibleRule = defineRule({
         const focus = selector.match(/^(.*):focus$/);
         if (focus && !styled(focus[1])) {
           const reach = reachOf($, focus[1]);
-          if (reach !== 'no control') (reach === 'nothing here' ? unused : issues).push(`${selector} removes the focus outline and draws nothing in its place`);
+          if (reach !== 'no control') {
+            const said = `${selector} removes the focus outline and draws nothing in its place`;
+            if (reach === 'nothing here') unused.add(said);
+            else issues.push(said);
+          }
         } else if (selector === '*' && !styled('*')) {
           issues.push('Global selector removes all outlines');
         } else if (/^(?:a|button|input|select|textarea)$/i.test(selector) && !styled(selector)) {
@@ -90,7 +109,7 @@ export const focusVisibleRule = defineRule({
         }
       }
     }
-    const byClass = controlsWithoutFocus($, rules, drawn);
+    const byClass = controlsWithoutFocus($, rules, drawn, drawnInside);
     if (byClass) issues.push(byClass);
     if (issues.length > 0) hasOutlineNone = true;
 
@@ -100,11 +119,11 @@ export const focusVisibleRule = defineRule({
     // Check link tags for external stylesheets (can't analyze, but note it)
     const externalStyles = $('link[rel="stylesheet"]').length;
 
-    if (issues.length === 0 && !hasOutlineNone && unused.length > 0) {
+    if (issues.length === 0 && !hasOutlineNone && unused.size > 0) {
       return notMeasured(
         'a11y-focus-visible',
-        `The page's CSS takes the focus outline from ${counted(unused.length, 'selector')} that ${agree(unused.length, 'matches', 'match')} nothing in its HTML; whether a script adds such a control needs a rendered check`,
-        { unusedRules: unused.slice(0, 10), externalStylesheets: externalStyles },
+        `The page's CSS takes the focus outline from ${counted(unused.size, 'selector')} that ${agree(unused.size, 'matches', 'match')} nothing in its HTML; whether a script adds such a control needs a rendered check`,
+        { unusedRules: [...unused].slice(0, 10), externalStylesheets: externalStyles },
         'could-not-verify'
       );
     }
@@ -171,7 +190,8 @@ const CONTROLS = 'a[href], button, input:not([type="hidden"]), select, textarea'
 function controlsWithoutFocus(
   $: CheerioAPI,
   rules: Array<{ selectors: string[]; body: string }>,
-  drawn: Set<string>
+  drawn: Set<string>,
+  drawnInside: Set<string>
 ): string | null {
   // `:focus-visible { outline: ... }` alone covers every control
   if (drawn.has('') || drawn.has('*')) return null;
@@ -188,7 +208,7 @@ function controlsWithoutFocus(
       return false;
     }
   };
-  const focusStyles = [...drawn];
+  const focusStyles = [...drawn, ...drawnInside];
   const found = new Set<string>();
   let count = 0;
   for (const el of $(CONTROLS).toArray() as Element[]) {

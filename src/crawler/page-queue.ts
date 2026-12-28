@@ -54,7 +54,7 @@ export class PageQueue {
   private linkDepth = new Map<string, number>();
   /** Depth of each such form being fetched */
   private linkInFlight = new Map<string, number>();
-  /** Click distance from the entry URL, set when a URL is first discovered */
+  /** Steps from the entry URL, set when a URL is first discovered; the site graph replaces them with clicks once the crawl is over */
   readonly depthByUrl: Map<string, number> = new Map();
   /** Page keys no link from the start page leads to: found in the sitemap, or on such a page */
   readonly unreached = new Set<string>();

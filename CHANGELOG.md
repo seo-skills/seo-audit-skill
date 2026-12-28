@@ -2184,6 +2184,14 @@ scoring model stays 11.
 - `a11y-landmark-regions` advises a label for each `<nav>` where that is all a page lacks; it
   asked for regions the page had. `a11y-autocomplete` says its token is needed where a field
   asks for the visitor's own data.
+- **`links-depth` counts clicks only.** A page that only an hreflang, a `rel=next` or a
+  canonical names was given a depth, as if that were a link, and a link that goes through a
+  redirect gave none to the page it leads to. Depth is now counted over followed links when
+  the crawl is over; a redirect is no click. A page no such link leads to has no depth and is
+  not measured, except on another host with a home page of its own, where the clicks count
+  from there. On three live sites 56 findings were about pages no link leads to, 3 more were
+  too deep by our count only, and 20 pages that are too deep are now found. Compare may show a
+  changed depth once.
 
 ### Security
 

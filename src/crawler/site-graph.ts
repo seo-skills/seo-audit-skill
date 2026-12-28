@@ -20,7 +20,7 @@ export interface CrawledSite {
   normalizeUrl: (url: string) => string;
   /** One page's record, as the crawl took it */
   infoOf: (page: CrawledPage) => SitePageInfo;
-  /** Kept by reference: with a wider scope its depths are shortened here */
+  /** The queue's depths. Kept by reference: clicks along followed links take their place here */
   depthByUrl: Map<string, number>;
   discoverySourceByUrl: Map<string, Set<DiscoverySource>>;
   formStatus: Map<string, UrlObservation>;
@@ -117,7 +117,12 @@ export function buildSiteGraph(crawl: CrawledSite): SiteContext {
     outboundLinksByUrl.set(from, targets);
   }
 
-  if (crawl.scope.wide) shortenDepths(crawl.depthByUrl, inboundEdgesByUrl);
+  measureDepths(crawl.depthByUrl, {
+    start: [startKey, crawl.entryUrl],
+    pages: pages.keys(),
+    edges: inboundEdgesByUrl,
+    redirects: redirectTargetByUrl,
+  });
   const unreached = unreachedKeys(crawl.unreached, inboundLinksByUrl);
 
   const site: SiteContext = {
@@ -162,31 +167,45 @@ function unreachedKeys(found: ReadonlySet<string>, inbound: ReadonlyMap<string, 
 }
 
 /**
- * Hosts take turns by their delays, not by depth, so a page may be found
- * first over a longer way. Once every link is known, each page's depth is
- * the shortest one along followed links.
+ * Clicks from the start page to each page of the crawl, over followed links
+ * alone. A URL that redirects is as far as the page it leads to. What a crawl
+ * found another way (an hreflang alternate, a rel=next, a canonical, the
+ * sitemap) has a place in its queue and no way to click there, so it gets no
+ * depth. Hosts take turns by their delays, so the way a page was found first
+ * need not be the shortest either.
+ *
+ * `depthByUrl` is rewritten: until now it held the queue's own order.
  */
-function shortenDepths(depthByUrl: Map<string, number>, edges: ReadonlyMap<string, readonly InboundEdge[]>): void {
+function measureDepths(
+  depthByUrl: Map<string, number>,
+  { start, pages, edges, redirects }: {
+    /** Every key of the start page */
+    start: readonly string[];
+    pages: Iterable<string>;
+    edges: ReadonlyMap<string, readonly InboundEdge[]>;
+    redirects: ReadonlyMap<string, string>;
+  }
+): void {
+  const known = new Set([...depthByUrl.keys(), ...pages, ...start]);
   const outbound = new Map<string, string[]>();
   for (const [to, inbound] of edges) {
-    if (!depthByUrl.has(to)) continue;
+    if (!known.has(to)) continue;
     for (const { from, nofollow } of inbound) {
-      if (nofollow || !depthByUrl.has(from)) continue;
+      if (nofollow) continue;
       const targets = outbound.get(from);
       if (targets) targets.push(to);
       else outbound.set(from, [to]);
     }
   }
-  const levels: string[][] = [];
-  for (const [key, depth] of depthByUrl) (levels[depth] ??= []).push(key);
-  for (let depth = 0; depth < levels.length; depth++) {
-    for (const from of levels[depth] ?? []) {
-      if (depthByUrl.get(from) !== depth) continue;
-      for (const to of outbound.get(from) ?? []) {
-        if (depthByUrl.get(to)! <= depth + 1) continue;
-        depthByUrl.set(to, depth + 1);
-        (levels[depth + 1] ??= []).push(to);
-      }
+  depthByUrl.clear();
+  const reached: string[] = [];
+  const reach = (first: string, depth: number) => {
+    for (let key: string | undefined = first; key !== undefined && known.has(key) && !depthByUrl.has(key); key = redirects.get(key)) {
+      depthByUrl.set(key, depth);
+      reached.push(key);
     }
-  }
+  };
+  for (const key of start) reach(key, 0);
+  // The list grows while it is read: pages come in order of their distance
+  for (const from of reached) for (const to of outbound.get(from) ?? []) reach(to, depthByUrl.get(from)! + 1);
 }

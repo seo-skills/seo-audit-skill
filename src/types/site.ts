@@ -64,7 +64,7 @@ export interface SiteContext {
   entryUrl: string;
   /** Number of pages successfully crawled */
   pageCount: number;
-  /** Click distance from the entry URL, by normalised URL */
+  /** Clicks from the entry URL along followed links and redirects, by normalised URL; a URL none of them leads to has none */
   depthByUrl: Map<string, number>;
   /** Normalised URLs that link TO each normalised URL */
   inboundLinksByUrl: Map<string, Set<string>>;

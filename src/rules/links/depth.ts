@@ -51,7 +51,8 @@ const depthOnOwnHost = oncePerCrawl((site) => {
     const landing = site.redirectTargetByUrl?.get(url);
     if (landing !== undefined && bareHost(landing) === bareHost(url)) reach(landing, depth);
   };
-  for (const url of site.depthByUrl.keys()) {
+  // A home page no link leads to from the start page is still where its host is entered
+  for (const url of site.pages?.keys() ?? site.depthByUrl.keys()) {
     if (bareHost(url) !== start && isHomepageUrl(url) && noPageHere(site, url) === undefined) reach(url, 0);
   }
   // The list grows while it is read: pages come in order of their distance
@@ -73,7 +74,8 @@ const depthOnOwnHost = oncePerCrawl((site) => {
  * graph knows which, so this runs in crawl mode.
  *
  * In a crawl of several hosts, a page on another host than the start page's is
- * judged from its own host's home page when that is nearer.
+ * judged from its own host's home page when that is nearer, or when no link
+ * leads to it from the start page.
  */
 export const depthRule = defineRule({
   id: 'links-depth',
@@ -98,19 +100,21 @@ export const depthRule = defineRule({
     const url = site.normalize(context.url);
     const depth = site.depthByUrl.get(url);
 
-    if (depth === undefined) {
+    const onHost = depthOnOwnHost(site).get(url);
+    const clicks = Math.min(depth ?? Infinity, onHost ?? Infinity);
+
+    if (clicks === Infinity) {
       return notMeasured('links-depth', 'Page was not reached by following links from the entry point', {
         url,
       });
     }
 
-    const onHost = depthOnOwnHost(site).get(url);
-    const clicks = Math.min(depth, onHost ?? depth);
-    const from = clicks < depth ? `the home page of ${new URL(url).hostname}` : 'the entry point';
+    const nearer = depth === undefined || clicks < depth;
+    const from = nearer ? `the home page of ${new URL(url).hostname}` : 'the entry point';
 
     const details = {
-      depth,
-      ...(clicks < depth && { depthOnHost: clicks }),
+      ...(depth !== undefined && { depth }),
+      ...(nearer && { depthOnHost: clicks }),
       entryUrl: site.entryUrl,
       maxRecommended: MAX_RECOMMENDED_DEPTH,
       pagesCrawled: site.pageCount,
@@ -121,7 +125,8 @@ export const depthRule = defineRule({
     }
 
     if (clicks === 0) {
-      return pass('links-depth', `Home page of its own host, ${counted(depth, 'click')} from the entry point`, details);
+      const fromEntry = depth === undefined ? 'which no followed link leads to from the entry point' : `${counted(depth, 'click')} from the entry point`;
+      return pass('links-depth', `Home page of its own host, ${fromEntry}`, details);
     }
 
     if (clicks > SEVERE_DEPTH) {

@@ -443,8 +443,9 @@ Analyzes internal and external links, anchor text, broken links, and link qualit
 - **Bad:** "click here", "read more", "link" and the same in Turkish, German, French, Spanish, Italian and Portuguese (the list of `a11y-link-text`), or a linked image with no alt. **Good:** Descriptive text explaining the destination. An image link's text is the image's `alt`, so a linked image with alt text is not empty. A link that holds only an invisible character, such as a zero-width space, has no text. When every such link is already charged to `a11y-aria-labels` (no name) or `a11y-link-text` ("click here"), this rule is not measured and says so.
 
 #### links-depth
+- **What it counts:** the fewest followed `<a>` links from the start page. A link to a URL that redirects reaches the page it leads to with the same click. A page that only an hreflang, a rel=next, a canonical or the sitemap names has no depth, and is not measured.
 - **Fix:** Restructure navigation so all important pages are within 3 clicks of the homepage.
-- **In a crawl of several hosts:** a page on another host than the start page's is judged from its own host's home page when that is nearer. `depth` stays the distance from the start page; `depthOnHost` is the one judged.
+- **In a crawl of several hosts:** a page on another host than the start page's is judged from its own host's home page when that is nearer, or when no link leads to it from the start page. `depth` stays the distance from the start page; `depthOnHost` is the one judged.
 
 #### links-dead-end-pages
 - **Fix:** Add navigation links, related content, or breadcrumbs.

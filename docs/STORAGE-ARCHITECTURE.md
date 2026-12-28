@@ -164,7 +164,7 @@ One row per URL a run requested, in crawl order. `id` is the page's identity wit
 | `redirects`, `redirect_target`, `final_url` | INTEGER, TEXT, TEXT | Redirects followed; where the first one pointed (NULL without any); and where they ended, which is the URL itself without any. |
 | `error` | TEXT | Why there is no page, when there is none. |
 | `content_type`, `lang`, `page_kind` | TEXT | From the response header, the `<html lang>`, and the page's schema and markup. |
-| `depth` | INTEGER | Clicks from the start page. |
+| `depth` | INTEGER | Clicks from the start page along followed links; a redirect is no click. NULL when none lead there. |
 | `indexability`, `indexability_reason` | TEXT | `indexable`, `noindex`, `blocked` (robots.txt), `canonicalised`, `redirect`, `error` or `not-a-page`, and why in words. |
 | `nofollow` | INTEGER | `1` when a robots directive says nofollow. |
 | `title`, `description`, `h1`, `canonical` | TEXT | From the served HTML. |

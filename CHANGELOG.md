@@ -2127,6 +2127,10 @@ scoring model stays 11.
 - **`geo-llms-txt`** advises creating `/llms.txt` and no longer offers a
   `<link rel="llms">` in its place: without the file the link ends in the same warning. A
   page's own link is still read.
+- **`geo-content-signals` and `geo-rsl-license`** pass on a site without robots.txt and
+  say that it has none, as they do for a robots.txt without the line. They said the file
+  "was not fetched", on 289 pages of two live sites. A 5xx or no answer is still not
+  measured.
 
 ### Security
 

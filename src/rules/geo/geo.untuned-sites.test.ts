@@ -18,6 +18,7 @@ import { blockedBots } from './blocked-bots.js';
 import { contentSignalsRule } from './content-signals.js';
 import { contentStructureRule } from './content-structure.js';
 import { llmsTxtRule } from './llms-txt.js';
+import { rslLicenseRule } from './rsl-license.js';
 import { schemaDriftRule } from './schema-drift.js';
 import { semanticHtmlRule } from './semantic-html.js';
 
@@ -54,6 +55,14 @@ describe('geo-schema-drift, node by node', () => {
     expect(await drift([{ '@type': 'BreadcrumbList' }, article])).toMatchObject({ status: 'fail', details: { parsedSchemas: 2 } });
     expect(await drift([{ ...article, headline: 'Guides to layout' }])).toMatchObject({ status: 'pass', details: { totalChecks: 1 } });
     expect((await drift([{ '@graph': [article] }, null])).status).toBe('fail');
+  });
+});
+
+describe('robots.txt that is not there', () => {
+  it.each([['geo-content-signals', contentSignalsRule], ['geo-rsl-license', rslLicenseRule]] as const)('%s says so, and passes as a robots.txt without the line does', async (_, rule) => {
+    expect(await rule.run(page('', { robotsTxtStatus: 'absent' }))).toMatchObject({ status: 'pass', message: expect.stringContaining('The site has no robots.txt') });
+    expect(await rule.run(page('', { robotsTxtStatus: 'ok', robotsTxtContent: 'User-agent: *' }))).toMatchObject({ status: 'pass', message: expect.stringContaining('robots.txt has no') });
+    expect((await rule.run(page('', { robotsTxtStatus: 'error' }))).status).toBe('not-measured');
   });
 });
 

@@ -1937,7 +1937,7 @@ Checks for Generative Engine Optimization: semantic HTML, content structure, and
 
 #### geo-content-signals
 - **Pass:** No `Content-Signal` line, or a valid one that does not contradict robots.txt. **Warn:** A bad key or value, or `ai-train=yes` while GPTBot, CCBot, Google-Extended, ClaudeBot, or Bytespider is `Disallow: /`.
-- **Not measured:** robots.txt was not fetched.
+- **No robots.txt:** Passes, as a robots.txt without the line does. **Not measured:** robots.txt could not be read (a 5xx or no answer).
 
 #### geo-noai-signals
 - **Pass either way.** Lists `noai` and `noimageai` from robots meta tags and `X-Robots-Tag`. Declaring them is not a penalty.

@@ -53,7 +53,8 @@ function parseSignals(content: string): SignalParse {
  *
  * Absence is fine: the directive is optional. A typo, an unknown key, or
  * ai-train=yes next to a blanket disallow of a training crawler is not.
- * Without robots.txt on the context there is nothing to read.
+ * A site without robots.txt has no directive; one whose robots.txt could not be
+ * read is not measured.
  */
 export const contentSignalsRule = defineRule({
   id: 'geo-content-signals',
@@ -63,17 +64,19 @@ export const contentSignalsRule = defineRule({
   category: 'geo',
   weight: 6,
   run: (context: AuditContext) => {
-    if (context.robotsTxtContent === undefined) {
+    const absent = context.robotsTxtStatus === 'absent';
+    const content = absent ? '' : context.robotsTxtContent;
+    if (content === undefined) {
       return notMeasured(
         'geo-content-signals',
-        'robots.txt was not fetched, so Content-Signal cannot be checked',
+        'robots.txt could not be read, so Content-Signal cannot be checked',
         { reason: 'robotsTxtContent missing' },
         'could-not-verify'
       );
     }
 
-    const parsed = parseSignals(context.robotsTxtContent);
-    const blocked = blockedBots(context.robotsTxtContent, TRAINING_BOTS);
+    const parsed = parseSignals(content);
+    const blocked = blockedBots(content, TRAINING_BOTS);
     const train = parsed.pairs.get('ai-train');
     const contradiction = train === 'yes' && blocked.length > 0;
 
@@ -85,7 +88,7 @@ export const contentSignalsRule = defineRule({
     };
 
     if (!parsed.present) {
-      return pass('geo-content-signals', 'robots.txt has no Content-Signal directive', details);
+      return pass('geo-content-signals', absent ? 'The site has no robots.txt, so no Content-Signal directive' : 'robots.txt has no Content-Signal directive', details);
     }
 
     if (parsed.errors.length > 0 || contradiction) {

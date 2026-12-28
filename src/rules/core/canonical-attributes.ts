@@ -6,10 +6,13 @@ const INVALID_ATTRIBUTES = ['hreflang', 'lang', 'media', 'type'];
 
 const ALLOWED_ATTRIBUTES = ['rel', 'href'];
 
+/** A site's own notes to its scripts, which frameworks write on every head tag; HTML gives them no meaning */
+const isDataAttribute = (name: string): boolean => name.startsWith('data-');
+
 export const canonicalAttributesRule = defineRule({
   id: 'core-canonical-attributes',
   name: 'Canonical Attributes',
-  description: 'Checks that <link rel="canonical"> elements carry only rel and href attributes',
+  description: 'Checks that <link rel="canonical"> elements carry only rel and href attributes, data-* aside',
   category: 'core',
   weight: 7,
   run: async (context: AuditContext) => {
@@ -26,11 +29,16 @@ export const canonicalAttributesRule = defineRule({
 
     const invalid = new Set<string>();
     const superfluous = new Set<string>();
+    let hasData = false;
 
     canonicals.each((_, el) => {
       const attribs = (el as { attribs?: Record<string, string> }).attribs ?? {};
       for (const name of Object.keys(attribs)) {
         const lower = name.toLowerCase();
+        if (isDataAttribute(lower)) {
+          hasData = true;
+          continue;
+        }
         if (ALLOWED_ATTRIBUTES.includes(lower)) continue;
         if (INVALID_ATTRIBUTES.includes(lower)) {
           invalid.add(lower);
@@ -69,7 +77,7 @@ export const canonicalAttributesRule = defineRule({
 
     return pass(
       'core-canonical-attributes',
-      'Canonical element carries only rel and href attributes',
+      hasData ? 'Canonical element carries only rel and href, and data-* attributes, which change nothing' : 'Canonical element carries only rel and href attributes',
       { found: true }
     );
   },

@@ -670,7 +670,7 @@ the launch checklist.
 | `core-canonical-loop` | Page is canonicalized to another URL (advisory) |
 | `core-canonical-to-noindex` | A noindexed page should not also canonicalize to a different URL |
 | `core-canonical-outside-head` | No canonical element outside the `<head>` |
-| `core-canonical-attributes` | Canonical elements carry only rel and href attributes |
+| `core-canonical-attributes` | Canonical elements carry only rel and href attributes, data-* aside |
 | `core-canonical-multiple` | Multiple canonical elements should agree |
 | `core-canonical-external` | Canonical left on a local or platform host; any other host is reported |
 | `core-robots-directive-mismatch` | Robots directives in meta tags and X-Robots-Tag header should be consistent |

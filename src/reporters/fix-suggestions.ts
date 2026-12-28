@@ -27,7 +27,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'core-canonical-http-mismatch': 'Ensure canonical URL uses the same protocol (HTTP/HTTPS) as the page; prefer HTTPS',
   'core-canonical-loop': 'Nothing to fix if this page should fold into its canonical target; if it should rank on its own, point its canonical at itself (loops are reported by crawl-canonical-loop)',
   'core-canonical-to-noindex': 'Either remove noindex from the canonical target or change canonical to point to an indexable page',
-  'core-canonical-attributes': 'Remove invalid or superfluous attributes from canonical elements; keep only rel and href',
+  'core-canonical-attributes': 'Remove invalid or superfluous attributes from canonical elements; keep only rel and href (data-* attributes do no harm)',
   'core-canonical-external': 'Confirm this cross-domain canonical is intentional; the page cedes its ranking signals to the other host',
   'core-canonical-multiple': 'Keep a single <link rel="canonical"> element pointing at the correct URL',
   'core-canonical-outside-head': 'Move the <link rel="canonical"> element from <body> into the <head>; canonicals outside <head> are ignored (one written in <head> after an element that closes it is htmlval-invalid-head\'s finding)',

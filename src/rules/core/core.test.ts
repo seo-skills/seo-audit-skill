@@ -438,11 +438,18 @@ describe('Core SEO Rules', () => {
     });
 
     it('should warn when the canonical carries a superfluous attribute', async () => {
-      const html = '<html><head><link rel="canonical" href="https://example.com/" data-testid="true"></head></html>';
+      const html = '<html><head><link rel="canonical" href="https://example.com/" id="c" data-testid="true"></head></html>';
       const context = createContext(html);
       const result = await canonicalAttributesRule.run(context);
       expect(result.status).toBe('warn');
-      expect(result.details?.superfluousAttributes).toContain('data-testid');
+      expect(result.details?.superfluousAttributes).toEqual(['id']);
+    });
+
+    it('should pass data-* attributes, which a framework writes and nothing reads', async () => {
+      const html = '<html><head><link rel="canonical" href="https://example.com/" data-next-head=""></head></html>';
+      const result = await canonicalAttributesRule.run(createContext(html));
+      expect(result.status).toBe('pass');
+      expect(result.message).toContain('data-*');
     });
 
     it('should fail when invalid and superfluous attributes are combined', async () => {

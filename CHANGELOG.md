@@ -2062,6 +2062,9 @@ scoring model stays 11.
   now says so and names the code to add. On four live sites the message changes on 62 pages
   (all still warn), and one false `i18n-hreflang-return-links` warning is gone. The fix text
   of `i18n-hreflang-return-links` now describes what it checks.
+- `core-canonical-attributes` no longer warns about `data-*` attributes, which frameworks
+  write on every tag of the head and which change nothing: 60 pages on four live sites. Any
+  other extra attribute is reported as before.
 
 ### Security
 

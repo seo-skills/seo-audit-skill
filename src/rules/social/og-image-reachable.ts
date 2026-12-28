@@ -1,6 +1,6 @@
 import type { AuditContext, RuleStatus } from '../../types.js';
 import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
-import { MAX_SHARE_IMAGE_BYTES, fetchShareImage, shareImages, type FetchedShareImage } from './share-image.js';
+import { MAX_SHARE_IMAGE_BYTES, fetchShareImage, shareImages, type FetchedShareImage, type ShareImage } from './share-image.js';
 
 const ID = 'social-og-image-reachable';
 
@@ -17,6 +17,19 @@ interface Finding {
   message: string;
 }
 
+/** Facebook's least size for a share image, in pixels on each side */
+const FACEBOOK_MIN = 200;
+
+/** What platforms do with an image under its shape's `min` */
+function tooSmall({ role, shape }: ShareImage, width: number, height: number): string {
+  const [minWidth, minHeight] = SHAPES[shape].min;
+  if (shape === 'square') return `the minimum is ${minWidth}×${minHeight}`;
+  if (role === 'twitter:image') return `under ${minWidth}×${minHeight} it is too small for a sharp large card`;
+  return width < FACEBOOK_MIN || height < FACEBOOK_MIN
+    ? `Facebook takes no image under ${FACEBOOK_MIN}×${FACEBOOK_MIN}, and shows the large card from ${minWidth}×${minHeight}`
+    : `under ${minWidth}×${minHeight} Facebook shows a small picture instead of the large card (its minimum is ${FACEBOOK_MIN}×${FACEBOOK_MIN})`;
+}
+
 const mb = (bytes: number) => `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 
 /** What is wrong with one fetched image, worst first; empty when nothing is */
@@ -24,6 +37,8 @@ function assess(fetched: FetchedShareImage): Finding[] {
   const { image, info, header, size } = fetched;
   const label = `${image.role} ${image.url}`;
   if (fetched.broken) return [{ status: 'fail', message: `${label} cannot be loaded (${fetched.broken})` }];
+
+  if (info?.bytes?.length === 0 && !size) return [{ status: 'fail', message: `${label} is an empty file (0 bytes)` }];
 
   const findings: Finding[] = [];
   const type = info?.contentType?.split(';')[0].trim().toLowerCase() ?? '';
@@ -43,7 +58,7 @@ function assess(fetched: FetchedShareImage): Finding[] {
     // width decides how sharp it is: 1200×628 and 1200×600 are as sharp as 1200×630
     const fits = Math.abs(ratio - shape.ratio) / shape.ratio <= RATIO_TOLERANCE;
     if (width < shape.min[0] || height < shape.min[1]) {
-      findings.push({ status: 'fail', message: `${label} is ${width}×${height}; the minimum is ${shape.min[0]}×${shape.min[1]}` });
+      findings.push({ status: 'fail', message: `${label} is ${width}×${height}; ${tooSmall(image, width, height)}` });
     } else if (width < shape.good[0] || (height < shape.good[1] && !fits)) {
       findings.push({ status: 'warn', message: `${label} is ${width}×${height}; ${shape.good[0]}×${shape.good[1]} displays sharply` });
     }

@@ -3,7 +3,8 @@
  *
  * `social-og-image-reachable` and `social-og-image-size` both read the same
  * answer: one ranged GET of the first 64 KB, enough for the image's header,
- * shared through the run's URL service by every page that uses the image.
+ * shared through the run's URL service by every page that uses the image. A
+ * second GET, for the whole file, follows only a 206 that is not an image.
  */
 import type { AuditContext } from '../../types.js';
 import { urlServiceFor, type UrlInfo } from '../../net/url-service.js';
@@ -79,7 +80,14 @@ export async function fetchShareImage(context: AuditContext, image: ShareImage):
     return { image, size: null, unverified: { reason: 'disabled', why: 'external requests are off ([external_links] enabled = false)' } };
   }
 
-  const info = await urlServiceFor(context).get(image.url, { method: 'GET', needBytes: SHARE_IMAGE_BYTES });
+  const urls = urlServiceFor(context);
+  let info = await urls.get(image.url, { method: 'GET', needBytes: SHARE_IMAGE_BYTES });
+  // Some servers send a part of their "not found" page as 206 to a request for a part of the image:
+  // only the whole file's answer says that it is gone
+  if (info.status === 206 && info.contentType && !/^\s*image\//i.test(info.contentType)) {
+    const whole = await urls.get(image.url, { method: 'GET' });
+    if (whole.status !== 0 && !whole.rateLimited) info = whole;
+  }
   // No answer, or one the host kept rate-limiting, says nothing about the image
   if (info.status === 0 || info.rateLimited) {
     return { image, info, size: null, unverified: { reason: 'could-not-verify', why: info.rateLimited ? `rate-limited (HTTP ${info.status})` : (info.failure ?? 'no response') } };

@@ -2095,6 +2095,9 @@ scoring model stays 11.
   pages it had left open on one of them. The checks take up to those 10 seconds longer.
   Where the time ends first, the message says so (`sizeNotAskedCount`) and no longer
   that the server states no size.
+- **`social-og-image-reachable` fails an empty image file.** A share image of 0 bytes
+  served as `image/png` passed. One page on four live sites. A file with an unknown
+  header that is not empty still passes.
 
 ### Security
 
@@ -2662,6 +2665,15 @@ scoring model stays 11.
 - **The console names a value that says nothing alone**: `linkCount: 31`, not `31`.
 - **The console and HTML reports count the custom-check pages and values they do not
   print**; they cut the list without a word.
+- **`social-og-image-reachable` says that a missing share image is missing.** Some
+  servers answer a request for part of a file with 206 and their "not found" page, and
+  the finding said "is not an image (served as text/html)". The whole file is then asked
+  for once, and the finding says "cannot be loaded (HTTP 404)". It was 235 pages of one
+  site, all naming one image.
+- **`social-og-image-reachable` says what a small image does.** It said "the minimum is
+  600×315". Facebook shows an image under that size as a small picture instead of the
+  large card, and takes none under 200×200. The verdict is unchanged; on four live sites
+  205 findings are about images between the two sizes.
 
 ### Measured on recorded sites, step by step
 

@@ -80,6 +80,53 @@ describe('social-og-image-reachable', () => {
     expect(result.message).toContain('not an image');
   });
 
+  it('says an image is gone when only the answer to a range hides it', async () => {
+    const answers = (whole: Answer) => {
+      const calls: Array<string | undefined> = [];
+      vi.stubGlobal('fetch', vi.fn(async (_: unknown, init?: RequestInit) => {
+        const range = (init?.headers as Record<string, string>)['Range'];
+        calls.push(range);
+        const answer = range ? { status: 206, body: '<!doctype html>', headers: { 'content-type': 'text/html', 'content-range': 'bytes 0-14/15' } } : whole;
+        return new Response((answer.body ?? null) as BodyInit | null, { status: answer.status ?? 200, headers: answer.headers ?? {} });
+      }));
+      return calls;
+    };
+    const calls = answers({ status: 404 });
+    expect((await ogImageReachableRule.run(page(og(SAME)))).message).toBe(`og:image ${SAME} cannot be loaded (HTTP 404)`);
+    expect(calls).toEqual(['bytes=0-65535', undefined]);
+    answers({ headers: { 'content-type': 'text/html' } });
+    expect((await ogImageReachableRule.run(page(og(SAME)))).message).toContain('is not an image (served as text/html)');
+    // No use for a second answer that says nothing
+    answers({ status: 429, headers: { 'retry-after': '0' } });
+    expect((await ogImageReachableRule.run(page(og(SAME)))).message).toContain('is not an image (served as text/html)');
+  });
+
+  it('asks once for a part that is an image', async () => {
+    const calls = serve({ [SAME]: { status: 206, body: png(1200, 630), headers: { 'content-type': 'image/png' } } });
+    expect((await ogImageReachableRule.run(page(og(SAME)))).status).toBe('pass');
+    expect(calls).toHaveLength(1);
+  });
+
+  it('fails an empty file, and not one whose header it cannot read', async () => {
+    serve({ [SAME]: { body: new Uint8Array(0), headers: { 'content-type': 'image/png', 'content-length': '0' } } });
+    expect(await ogImageReachableRule.run(page(og(SAME)))).toMatchObject({ status: 'fail', message: `og:image ${SAME} is an empty file (0 bytes)` });
+    serve({ [SAME]: { body: 'some other format', headers: { 'content-type': 'image/x-new' } } });
+    expect((await ogImageReachableRule.run(page(og(SAME)))).status).toBe('pass');
+  });
+
+  it('says what platforms do with a small image', async () => {
+    const said = async (width: number, height: number, tag = og(SAME)) => {
+      serve({ [SAME]: { body: png(width, height) } });
+      const { status, message } = await ogImageReachableRule.run(page(tag));
+      expect(status).toBe('fail');
+      return message;
+    };
+    expect(await said(540, 540)).toContain('is 540×540; under 600×315 Facebook shows a small picture instead of the large card (its minimum is 200×200)');
+    expect(await said(200, 199)).toContain('is 200×199; Facebook takes no image under 200×200');
+    expect(await said(400, 210, `<meta name="twitter:image" content="${SAME}">`)).not.toContain('Facebook');
+    expect(await said(100, 100, `<meta name="twitter:card" content="summary"><meta name="twitter:image" content="${SAME}">`)).toContain('the minimum is 144×144');
+  });
+
   it('reads a 6 MB image size from the Content-Range total of a 206', async () => {
     serve({ [SAME]: { status: 206, body: png(1200, 630), headers: { 'content-type': 'image/png', 'content-range': 'bytes 0-65535/6291456' } } });
     const result = await ogImageReachableRule.run(page(og(SAME)));

@@ -568,7 +568,9 @@ All are advisory: reported in every format, never scored.
 - **A crawl its page limit stopped offers to crawl more**, from the audit's page.
 - **The run screen answers while a large crawl is scored.** The dashboard and the
   desktop app were sent the run's state after every rule on every page; they now get
-  the latest ten times a second, and the start, the end and each phase at once.
+  the latest ten times a second, and the start, the end and each phase at once. The
+  scoring also lets the app answer between two categories of a page: it held a window
+  for a minute and a half after 10,000 pages.
 - **The HTML report prints as a document.** The first page names the site, the
   pages and the date, which were missing on paper. Bars and shapes are drawn,
   every finding has its fix and its first pages open, a finding is not cut

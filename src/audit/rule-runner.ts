@@ -96,9 +96,11 @@ export class RuleRunner {
       // Notify complete
       if (announce) this.options.onCategoryComplete(category.id, category.name, categoryResult);
 
-      // Between categories the crawl gets its turn: a response that waits for
-      // a whole page's rules would be timed late
-      if (phase.kind === 'page') await nextTurn();
+      // Between categories everything else gets its turn: during a crawl a
+      // response that waits for a whole page's rules would be timed late, and
+      // after it the desktop window and the dashboard would not answer until
+      // every page is scored
+      await nextTurn();
     }
 
     if (phase.kind === 'page') phase.onComputed(busyMs);

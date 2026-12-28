@@ -244,6 +244,16 @@ export const fontLoadingRule = defineRule({
     if (analysis.googleFontsLinks.some((f) => f.hasDisplaySwap)) optimizations.push('display set on Google Fonts');
     if (optimizations.length === 0) optimizations.push('only icon fonts, which need no display value');
 
+    // Without a render, fonts a stylesheet of the site declares are unknown: say so
+    const unread = loaded ? 0 : $('link[rel="stylesheet"][href]').length - analysis.googleFontsLinks.length;
+    if (unread > 0) {
+      return pass(
+        'perf-font-loading',
+        `The fonts declared in the HTML load well (${optimizations.join(', ')}); ${counted(unread, 'other external stylesheet')} ${agree(unread, 'was', 'were')} not read for fonts`,
+        { ...details, stylesheetsNotRead: unread }
+      );
+    }
+
     return pass(
       'perf-font-loading',
       `Font loading is optimized (${optimizations.join(', ')})`,

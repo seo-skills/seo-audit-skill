@@ -11,6 +11,8 @@ import { assetCompressionRule } from './asset-compression.js';
 import { preconnectRule } from './preconnect.js';
 import { renderBlockingRule } from './render-blocking.js';
 import { domSizeRule } from './dom-size.js';
+import { cssFileSizeRule } from './css-file-size.js';
+import { videoForAnimationsRule } from './video-for-animations.js';
 import { unusedCssRule, unusedJsRule } from './unused-code.js';
 
 const asset = (url: string, resourceType: string, extra: Partial<AssetInfo> = {}): AssetInfo => ({
@@ -195,5 +197,35 @@ describe('unused code', () => {
     const context = createTestContext('', { coverage: { js: [file], css: [file] } });
     expect((await unusedJsRule.run(context)).message).toBe('586 KiB of JavaScript (uncompressed) loaded but never run during page load');
     expect((await unusedCssRule.run(context)).message).toBe('586 KiB of CSS (uncompressed) loaded that no element used during page load');
+  });
+});
+
+describe('perf-css-file-size', () => {
+  it('counts a stylesheet linked more than once as one file', async () => {
+    const link = (href: string) => `<link rel="stylesheet" href="${href}">`;
+    const same = await cssFileSizeRule.run(createTestContext(['a.css', 'embed.css', 'embed.css', './embed.css'].map(link).join('')));
+    expect(same.status).toBe('pass');
+    expect(same.details?.externalCssCount).toBe(2);
+    const versions = await cssFileSizeRule.run(createTestContext(['a.css?v=1', 'a.css?v=2', 'b.css', 'c.css'].map(link).join('')));
+    expect(versions.status).toBe('warn');
+  });
+});
+
+describe('perf-video-for-animations', () => {
+  it('does not call a GIF animated that it did not read', async () => {
+    const result = await videoForAnimationsRule.run(createTestContext('<img style="background:url(/flags/india-flag.gif)" alt="India">'));
+    expect(result.status).toBe('warn');
+    expect(result.message).toContain('whether a GIF is animated was not checked');
+  });
+});
+
+describe('perf-font-loading beside stylesheets it did not read', () => {
+  const google = '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans&display=swap">';
+
+  it('says how many it did not read without a render', async () => {
+    const result = await fontLoadingRule.run(createTestContext(`${google}<link rel="stylesheet" href="/main.css">`));
+    expect(result.status).toBe('pass');
+    expect(result.message).toContain('1 other external stylesheet was not read');
+    expect((await fontLoadingRule.run(createTestContext(google))).message).toContain('Font loading is optimized');
   });
 });

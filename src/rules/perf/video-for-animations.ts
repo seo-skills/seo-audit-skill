@@ -65,7 +65,7 @@ export const videoForAnimationsRule = defineRule({
         : '';
       return warn(
         'perf-video-for-animations',
-        `Found ${counted(gifCount, 'GIF image')}${truncatedNote} — consider using <video> (MP4/WebM) or animated WebP/AVIF for much smaller file sizes`,
+        `Found ${counted(gifCount, 'GIF image')}${truncatedNote}; whether a GIF is animated was not checked. An animated one is much smaller as <video> (MP4/WebM) or animated WebP/AVIF, a still one as PNG or WebP`,
         details
       );
     }

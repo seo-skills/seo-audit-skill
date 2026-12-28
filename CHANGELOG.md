@@ -2052,6 +2052,10 @@ scoring model stays 11.
 - **`content-reading-level` and `content-keyword-stuffing` no longer say "this page is not in
   English (lang="en")".** A page that declares English, or no language, and has many words with
   other letters is said not to read as English. It is not measured, as before.
+- `mobile-horizontal-scroll`, without a render, no longer counts elements that have no box
+  on a phone (the desktop copy of a table in `hidden xl:grid`), nor boxes that an inline
+  `clip-path` cuts away entirely. On four live sites 102 of its 105 warnings were about such
+  a box; those pages are "not measured" now, and the other 3 count 3 tables instead of 6.
 
 ### Security
 

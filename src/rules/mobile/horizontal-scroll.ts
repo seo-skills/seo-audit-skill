@@ -2,6 +2,7 @@ import type { AuditContext, RuleResult } from '../../types.js';
 import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
 import { laidOutWiderThanScreen, type ContentWidth } from '../../render/phone-layout.js';
 import { agree, counted } from '../count.js';
+import { hasNoBox, isClippedAway } from './markup.js';
 
 interface ScrollIssue {
   /** Element description */
@@ -33,6 +34,8 @@ const property = (style: string, name: string): string | undefined =>
  * Without a render the rule can only read what the HTML itself fixes: an
  * inline `width` in pixels wider than a phone, or a wide `width` attribute on
  * a table, with no `max-width` and no inline scrolling or clipping around it.
+ * An element with no box on a phone (`hidden xl:grid`) is left out, and so is
+ * one an inline `clip-path` cuts away entirely.
  * It warns at most, because a stylesheet it cannot read may still hold the
  * element in. An image, video or iframe is judged only on a page with no
  * stylesheet at all, and so is a <pre> with long lines: nothing can be holding
@@ -84,20 +87,19 @@ export const horizontalScrollRule = defineRule({
       if (isMedia && (!unstyled || tag === 'source' || tag === 'image' || 'srcset' in el.attribs || 'sizes' in el.attribs)) return;
       const $el = $(el);
       const style = $el.attr('style') ?? '';
-      if (property(style, 'max-width') || property(style, 'display') === 'none') return;
+      if (property(style, 'max-width') || isClippedAway(style)) return;
 
       const inline = /^(\d+(?:\.\d+)?)px\b/.exec(property(style, 'width') ?? property(style, 'min-width') ?? '');
       const attribute = /^\s*(\d+)\s*(?:px)?\s*$/i.exec(property(style, 'width') ? '' : ($el.attr('width') ?? ''));
       const takesWidth = isMedia || tag === 'table' || tag === 'td' || tag === 'th';
       const width = inline ? parseFloat(inline[1]) : takesWidth && attribute ? parseInt(attribute[1], 10) : 0;
-      if (width <= PHONE_WIDTH) return;
+      if (width <= PHONE_WIDTH || hasNoBox($, el)) return;
 
       // Something around it scrolls or clips, or it was counted already
       const held = $el.parents().toArray().some((parent) => {
         const around = $(parent).attr('style') ?? '';
         return (
           /auto|scroll|hidden|clip/.test(`${property(around, 'overflow') ?? ''} ${property(around, 'overflow-x') ?? ''}`) ||
-          property(around, 'display') === 'none' ||
           $(parent).hasClass('table-responsive')
         );
       });
@@ -114,7 +116,7 @@ export const horizontalScrollRule = defineRule({
     if (issues.length === 0) {
       return notMeasured(
         'mobile-horizontal-scroll',
-        'No element in the HTML is fixed wider than a phone screen, but whether the page scrolls sideways is known only once a phone lays it out: audit the page by itself with --mobile, or crawl with --render --phone-layout',
+        'No visible element in the HTML is fixed wider than a phone screen, but whether the page scrolls sideways is known only once a phone lays it out: audit the page by itself with --mobile, or crawl with --render --phone-layout',
         { totalIssues: 0 },
         'needs-render'
       );

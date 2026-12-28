@@ -2217,7 +2217,7 @@ scoring model stays 11.
   findings were this link.
 - **`links-dead-end-pages` and `links-internal-present` are not measured (`needs-render`) on
   a page a script fills, when it was not rendered.** They said that it has no links, which
-  the served HTML cannot tell. The signs are those `js-ssr-check` reads. On two live sites 43
+  the served HTML cannot tell. The signs are those `js-ssr-check` reads. On two live sites 18
   of 73 pages were such shells, in both rules.
 - **A misspelt `http(s)` (`ttps://`, `httpshttps://`) is called a misspelling, by
   `links-invalid` only.** `links-non-http-protocol` said that browsers hand such a link to

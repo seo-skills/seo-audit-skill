@@ -2282,6 +2282,8 @@ scoring model stays 11.
   was given. That answer is now not measured (`could-not-verify`), and the text says to check that
   search engine crawlers are let through. On four live sites this was the case on 20 of the 20
   pages that answered 403.
+- **`crawl-isolated-url` fails a page that only links to itself.** It was not measured, with
+  the text that the crawl's records disagree. On four live sites that is 30 pages.
 
 ### Security
 

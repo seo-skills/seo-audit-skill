@@ -104,6 +104,18 @@ export const crawlIsolatedUrlRule = defineRule({
 
     const linkers = site.inboundLinksByUrl.get(url);
     if (!linkers || linkers.size === 0) {
+      // The link graph leaves out a page's links to itself; how the crawl found the URL counts them
+      if (context.links.some((link) => link.isInternal && site.normalize(link.href) === url)) {
+        const foundVia = REPORTABLE_SOURCES.filter((s) => sources.has(s)).map((s) => SOURCE_LABELS[s]);
+        return fail('crawl-isolated-url', 'URL is isolated: the only page that links to it is the page itself', {
+          isolationKind: 'no-inbound-links',
+          selfLinkOnly: true,
+          discoverySources: [...sources],
+          foundVia,
+          impact: 'Without internal anchor links from other pages, search engines may never discover this page, and it receives no internal link equity.',
+          recommendation: 'Link to this page from ordinary anchors on other relevant, indexable pages.',
+        });
+      }
       return notMeasured(
         'crawl-isolated-url',
         'Discovery records show an inbound link but the link graph has none - the records disagree',

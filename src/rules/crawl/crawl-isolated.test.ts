@@ -209,6 +209,19 @@ describe('crawlIsolatedUrlRule', () => {
     expect(result.status).toBe('pass');
   });
 
+  it('fails when the only page that links to the URL is the page itself', async () => {
+    const site = makeSite(HOME, { [HOME]: ['entry'], [PAGE_A]: ['link', 'sitemap'] });
+    const context = createTestContext('<html></html>', {
+      url: PAGE_A,
+      site,
+      links: [{ href: PAGE_A, text: '2', isInternal: true, isNoFollow: false }] as AuditContext['links'],
+    });
+    expect(await crawlIsolatedUrlRule.run(context)).toMatchObject({
+      status: 'fail',
+      details: { isolationKind: 'no-inbound-links', selfLinkOnly: true, foundVia: ['the XML sitemap'] },
+    });
+  });
+
   it('reports unmeasured when discovery shows a link but the graph has no inbound edge', async () => {
     const site = makeSite(HOME, { [HOME]: ['entry'], [PAGE_A]: ['link'] });
     const result = await crawlIsolatedUrlRule.run(pageIn(PAGE_A, site));

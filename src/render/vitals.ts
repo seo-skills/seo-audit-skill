@@ -259,6 +259,15 @@ export const VITALS_READ_SCRIPT = `(() => {
           return false;
         }
       };
+      // An image in a fixed or absolutely placed box (a cookie banner) is out
+      // of the flow: it can grow without moving what is outside that box
+      const outOfFlow = (img, moved) => {
+        for (let el = img; el && !el.contains(moved); el = el.parentElement) {
+          const position = getComputedStyle(el).position;
+          if (position === 'fixed' || position === 'absolute') return true;
+        }
+        return false;
+      };
       const sources = (entry.sources || [])
         .map((s) => s.node)
         .filter((n) => n && (n.nodeType === 1 || n.nodeType === 3) && n.isConnected && holder(n));
@@ -271,7 +280,7 @@ export const VITALS_READ_SCRIPT = `(() => {
           if (!img.isConnected || sources.includes(img)) continue;
           // The image comes before the first moved element in the document
           if (!(img.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING)) continue;
-          if (img.contains(first)) continue;
+          if (img.contains(first) || outOfFlow(img, first)) continue;
           const box = img.getBoundingClientRect();
           if (box.height < 1 || box.width < 1) continue;
           preceding.push({ img, at: load.at, box });

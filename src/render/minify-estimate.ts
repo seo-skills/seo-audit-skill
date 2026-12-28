@@ -28,6 +28,20 @@ function isSpace(code: number): boolean {
   return code === 32 || code === 9 || code === 10 || code === 13 || code === 12 || code === 11 || code === 0xa0 || code === 0xfeff;
 }
 
+/**
+ * Reads template literal text from `from` to the backtick that ends it or the
+ * `${` that opens an expression, and says which it was
+ */
+function skipTemplateText(text: string, from: number): { end: number; opens: boolean } {
+  for (let i = from; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    if (code === 92) i++;
+    else if (code === 96) return { end: i + 1, opens: false };
+    else if (code === 36 && text.charCodeAt(i + 1) === 123) return { end: i + 2, opens: true };
+  }
+  return { end: text.length, opens: false };
+}
+
 /** Index just past the quoted literal starting at `start` (the quote itself) */
 function skipQuoted(text: string, start: number): number {
   const quote = text.charCodeAt(start);
@@ -41,7 +55,7 @@ function skipQuoted(text: string, start: number): number {
     i++;
     if (code === quote) break;
     // An unterminated string ends at the line end
-    if (code === 10 && quote !== 96) break;
+    if (code === 10) break;
   }
   return Math.min(i, text.length);
 }
@@ -87,6 +101,8 @@ export function minifiedLength(text: string, kind: 'js' | 'css'): number {
   /** The last kept word, to tell a regex from a division after a keyword */
   let lastWord = '';
   let pendingSpace = false;
+  /** Open braces inside each `${...}` being read, innermost last: templates nest */
+  const templates: number[] = [];
   const n = text.length;
 
   const keep = (from: number, to: number): void => {
@@ -126,8 +142,22 @@ export function minifiedLength(text: string, kind: 'js' | 'css'): number {
       pendingSpace = true;
       continue;
     }
+    if (kind === 'js' && (code === 96 || (code === 125 && templates[templates.length - 1] === 0))) {
+      // A template literal starts, or goes on after an expression in it
+      if (code === 125) templates.pop();
+      const { end, opens } = skipTemplateText(text, i + 1);
+      keep(i, end);
+      if (opens) templates.push(0);
+      lastWord = '';
+      i = end;
+      continue;
+    }
+    if (templates.length > 0) {
+      if (code === 123) templates[templates.length - 1]++;
+      else if (code === 125) templates[templates.length - 1]--;
+    }
     // Literals are kept whole
-    if (code === 34 || code === 39 || (kind === 'js' && code === 96)) {
+    if (code === 34 || code === 39) {
       const end = skipQuoted(text, i);
       keep(i, end);
       lastWord = '';

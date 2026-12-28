@@ -64,6 +64,14 @@ export function seenByLedger(asset: AssetInfo): boolean {
   return asset.transferBytes !== undefined || asset.protocol !== undefined;
 }
 
+/**
+ * Whether a server sent the file. A `blob:` URL is memory a script filled, and
+ * a `data:` URL is the file itself: neither has headers to judge.
+ */
+export function fromNetwork(asset: AssetInfo): boolean {
+  return !/^(?:blob|data):/i.test(asset.url);
+}
+
 /** Whether the response was sent with a content encoding */
 export function isCompressed(asset: AssetInfo): boolean {
   return /gzip|br|deflate|zstd/i.test(asset.headers['content-encoding'] || '');
@@ -175,6 +183,7 @@ export function optsOutOfLongCaching(asset: AssetInfo): boolean {
 export function hasShortCacheLifetime(asset: AssetInfo, now?: number): boolean {
   return (
     isSuccess(asset) &&
+    fromNetwork(asset) &&
     CACHEABLE_TYPES.has(asset.resourceType) &&
     !optsOutOfLongCaching(asset) &&
     cacheLifetimeSeconds(asset, now) < MIN_CACHE_LIFETIME_SECONDS

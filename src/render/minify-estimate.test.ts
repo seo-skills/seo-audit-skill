@@ -24,6 +24,18 @@ describe('minifiedLength (js)', () => {
     expect(minifiedLength(code, 'js')).toBe("var s='a   b';var t=`x   ${s}   y`;".length);
   });
 
+  it('reads a template literal nested in another, as bundlers write them, and finds nothing to remove', () => {
+    // From a bundle: the inner backtick ended the outer literal, and the // of
+    // the URL then read as a comment up to the end of a very long line
+    const code = 'let u=(e,t)=>`${e?`?q=${encodeURIComponent(t)}`:``}#//x  y`,v={a:`https://a.dev/${u(1,{b:`}`})}`};run(v);';
+    expect(minifiedLength(code, 'js')).toBe(code.length);
+  });
+
+  it('still drops comments and indentation after and inside template expressions', () => {
+    const code = 'const a = `x ${ f( { b: 1 } ) }  y`;\n// a note\nconst c = `z`;\n';
+    expect(minifiedLength(code, 'js')).toBe('const a=`x ${f({b:1})}  y`;const c=`z`;'.length);
+  });
+
   it('reads a slash after an operator or keyword as a regular expression, not a comment', () => {
     const code = 'var r = /a\\/\\/ b/g;\nreturn /[/]  x/.test(s)';
     expect(minifiedLength(code, 'js')).toBe('var r=/a\\/\\/ b/g;return/[/]  x/.test(s)'.length);

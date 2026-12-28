@@ -216,6 +216,17 @@ describe.skipIf(!available)('the collector in a real browser', () => {
     expect(sized).toEqual({ 'img#css': true, 'img#attrs': true, 'img#bare': false, 'img#inline': true });
   }, 60_000);
 
+  it('leaves out an image in a fixed overlay, which cannot push the page, and keeps one in the flow', async () => {
+    const shift = await shiftReading(
+      `<cookie-popup style="position:fixed;bottom:8px;right:8px"><div><img id="popup" src="${svg}"></div></cookie-popup>
+       <main><img id="inflow" src="${svg}"><p id="moved">Text</p></main>`
+    );
+    expect(shift.precedingImages.map((i) => i.element)).toEqual(['img#inflow']);
+    // The moved text is inside the fixed box too: there the image does push it
+    const inside = await shiftReading(`<div style="position:fixed"><img id="popup" src="${svg}"><p id="moved">Text</p></div>`);
+    expect(inside.precedingImages.map((i) => i.element)).toEqual(['img#popup']);
+  }, 60_000);
+
   it('keeps a long image URL short: a data: URI to its start, any other to 2,048 characters', async () => {
     const big = `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="100" height="50"><!-- ${'pad '.repeat(5000)} --></svg>`)}`;
     const shift = await shiftReading(`<img id="big" src="${big}"><p id="moved">Text</p>`);

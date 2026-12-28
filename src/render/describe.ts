@@ -1,7 +1,8 @@
 /**
  * Page JavaScript defining `describe(element)`: a short selector for an
  * element in a probe result, such as `main>div.card>img` or `button#menu`.
- * It stops at an id or after four levels, and keeps the last 160 characters.
+ * It stops at an id or after four levels, and keeps the last levels that fit in
+ * 160 characters.
  * Interpolated into the probe and collector scripts, which run in the page.
  */
 export const DESCRIBE_ELEMENT = `const describe = (node) => {
@@ -20,5 +21,7 @@ export const DESCRIBE_ELEMENT = `const describe = (node) => {
       el = el.parentElement;
     }
     const text = parts.join('>');
-    return text.length > 160 ? text.slice(text.length - 160) : text;
+    if (text.length <= 160) return text;
+    const end = text.slice(text.length - 160);
+    return end.slice(end.indexOf('>') + 1);
   };`;

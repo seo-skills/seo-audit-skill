@@ -1781,8 +1781,8 @@ Checks language declarations and multi-language hreflang implementation.
 - **Fix:** Update hreflang targets to valid, non-redirecting URLs. All hreflang targets should return 200.
 
 #### i18n-hreflang-conflicting
-- **What it checks:** Three conflict forms: the same language/region code pointing to multiple different URLs, the same URL targeted by multiple different codes, and the current page self-referenced by multiple different codes. A language code that shares its target with x-default is not a conflict, because x-default is a fallback declaration.
-- **Fix:** Resolve conflicting hreflang declarations. Each language/region pair should map to exactly one URL, each URL to exactly one code, and the page should self-reference under a single code.
+- **What it checks:** Three conflict forms: the same language/region code pointing to multiple different URLs, the same URL given for several languages, and the current page self-referenced for several languages. One URL for several regions of one language (`en` and `en-IE`) is not a conflict: Google allows the catch-all page of a language to be one of the regional pages (`sharedUrls` in the details). A language code that shares its target with x-default is not a conflict, because x-default is a fallback declaration.
+- **Fix:** Resolve conflicting hreflang declarations. Each language/region pair should map to exactly one URL, and each URL, the page itself included, to one language.
 
 #### i18n-hreflang-lang-mismatch
 - **What it checks:** The primary language subtag of `<html lang>` against that of the hreflang entry pointing at this page, so `en-US` matches `en`. The page text is not analysed. Without a lang attribute or a self-reference, the rule passes.

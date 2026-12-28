@@ -2,6 +2,7 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
 import { bodyTextWithout } from '../content/utils/text-extractor.js';
 import { agree, counted } from '../count.js';
+import { ORG_TYPES } from '../schema/organization.js';
 
 /**
  * Extracts the title and the visible text of the page, stripping scripts,
@@ -66,8 +67,12 @@ function extractStringValue(value: unknown): string | null {
 const typesOf = (node: Record<string, unknown>): string[] =>
   (Array.isArray(node['@type']) ? node['@type'] : [node['@type']]).filter((type): type is string => typeof type === 'string');
 
-/** Nodes about the whole site: what they say of themselves stands on every page and is copied from none */
-const ABOUT_THE_SITE = new Set(['Organization', 'NewsMediaOrganization', 'Corporation', 'WebSite', 'Person']);
+/**
+ * Nodes that name something else than the page: the site, an organization such
+ * as its parent company, a video it embeds. Their name is no headline of the
+ * page, and their description is not the page's.
+ */
+const ANOTHER_ENTITY = new Set([...ORG_TYPES, 'WebSite', 'VideoObject']);
 
 /** The `@id`s that another node names as its author */
 function authorIds(schemas: Array<Record<string, unknown>>): Set<string> {
@@ -96,7 +101,7 @@ interface DriftCheck {
  * misleading, and AI systems may generate inaccurate citations.
  *
  * Checks:
- * - name/headline in schema vs. visible text
+ * - name/headline in schema vs. visible text, but for the nodes of `ANOTHER_ENTITY`
  * - description in schema vs. meta description or body text
  * - author.name in schema vs. visible text
  *
@@ -131,16 +136,12 @@ export const schemaDriftRule = defineRule({
       const raw = $(el).html();
       if (!raw) return;
       try {
-        const parsed = JSON.parse(raw);
-        // Handle @graph arrays
-        if (parsed['@graph'] && Array.isArray(parsed['@graph'])) {
-          for (const item of parsed['@graph']) {
-            if (item && typeof item === 'object') {
-              schemas.push(item as Record<string, unknown>);
-            }
+        // A top-level array lists its nodes the way @graph does
+        for (const node of [JSON.parse(raw)].flat()) {
+          const listed = Array.isArray(node?.['@graph']) ? node['@graph'] : [node];
+          for (const item of listed) {
+            if (item && typeof item === 'object') schemas.push(item as Record<string, unknown>);
           }
-        } else if (parsed && typeof parsed === 'object') {
-          schemas.push(parsed as Record<string, unknown>);
         }
       } catch {
         // Invalid JSON-LD is handled by the schema-valid rule
@@ -167,9 +168,9 @@ export const schemaDriftRule = defineRule({
       const types = typesOf(schema);
       // The writer of the page, in a node of their own: an author not shown, not a headline
       const isAuthor = types.includes('Person') && typeof schema['@id'] === 'string' && authors.has(schema['@id']);
+      const ofAnother = types.some((type) => ANOTHER_ENTITY.has(type));
       // Check name / headline
-      // A WebSite node names the site, "UNICEF Monde", on every page: no headline of this one
-      const nameValue = types.includes('WebSite')
+      const nameValue = ofAnother
         ? null
         : extractStringValue(schema.name) || extractStringValue(schema.headline);
 
@@ -186,7 +187,7 @@ export const schemaDriftRule = defineRule({
       }
 
       // Check description
-      const descValue = types.some((type) => ABOUT_THE_SITE.has(type)) ? null : extractStringValue(schema.description);
+      const descValue = ofAnother || types.includes('Person') ? null : extractStringValue(schema.description);
       if (descValue) {
         // Check against both visible text and meta description
         const foundInBody = textAppearsIn(descValue, visibleText);
@@ -213,7 +214,7 @@ export const schemaDriftRule = defineRule({
     if (checks.length === 0) {
       return pass(
         'geo-schema-drift',
-        'JSON-LD found but no name, description, or author fields to verify',
+        'The JSON-LD gives no name, description or author of the page itself to verify',
         {
           jsonLdCount: jsonLdScripts.length,
           parsedSchemas: schemas.length,

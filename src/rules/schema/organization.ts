@@ -9,7 +9,7 @@ import { counted } from '../count.js';
  * Organization and its schema.org subtypes. LocalBusiness and what is under it
  * are schema-local-business's, which asks for an address too.
  */
-const ORG_TYPES = [
+export const ORG_TYPES = [
   'Organization', 'Airline', 'Consortium', 'Cooperative', 'Corporation', 'GovernmentOrganization', 'LibrarySystem',
   'NGO', 'NewsMediaOrganization', 'OnlineBusiness', 'OnlineStore', 'PoliticalParty', 'Project', 'FundingAgency',
   'ResearchProject', 'ResearchOrganization', 'SearchRescueOrganization', 'WorkersUnion',

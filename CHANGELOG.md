@@ -2114,6 +2114,12 @@ scoring model stays 11.
 - **`social-share-buttons` does not take a field of an API reference for a share
   widget**: an id like `body-is-image-sharing-enabled` passed one page of four live
   sites.
+- **`geo-schema-drift`** no longer takes the name of an organization or of a video for
+  the page's headline, nor a video's description for the page's. A parent company in the
+  JSON-LD, or an embedded video, failed or warned on 78 pages of two live sites; none do
+  now. The headline, author and description of the page's own node are still compared.
+- **`geo-schema-drift`** reads every node of a JSON-LD script that is a list. It took the
+  list for one node without a name and passed 220 pages of a live site unread.
 
 ### Security
 

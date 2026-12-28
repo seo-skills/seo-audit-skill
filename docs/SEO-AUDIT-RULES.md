@@ -1932,7 +1932,7 @@ Checks for Generative Engine Optimization: semantic HTML, content structure, and
 - **Fix:** Add a `/llms.txt` file describing your site for AI systems (see llmstxt.org), and reference it, for example with `<link rel="llms" href="/llms.txt">` in `<head>`.
 
 #### geo-schema-drift
-- **Not compared:** The name of a `WebSite` node, which names the site and not the page.
+- **Not compared:** The name and description of a node about something else than the page: a `WebSite`, an `Organization` or one of its subtypes such as `Corporation`, and a `VideoObject`. The headline, author and description of the page's own node are.
 - **Fix:** Ensure structured data (schema.org) accurately reflects the visible page content. Don't include schema for content that doesn't exist on the page.
 
 #### geo-content-signals

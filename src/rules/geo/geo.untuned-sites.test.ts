@@ -39,6 +39,24 @@ describe('geo-schema-drift', () => {
   });
 });
 
+describe('geo-schema-drift, node by node', () => {
+  const drift = (json: unknown) => schemaDriftRule.run(page(`<script type="application/ld+json">${JSON.stringify(json)}</script><h1>Guides to layout</h1>`));
+  const article = { '@type': 'Article', headline: 'Marmalade orchestras' };
+  it.each([
+    ['a parent company', { '@type': 'Corporation', name: 'Zebra Holding Inc.', description: 'Quantum xylophones' }],
+    ['a news publisher', { '@type': ['NewsMediaOrganization', 'Organization'], name: 'Zebra Holding Inc.' }],
+    ['an embedded video', { '@type': 'VideoObject', name: 'Zebra walkthrough', description: 'Quantum xylophones' }],
+  ])('does not take the name of %s for the headline', async (_, node) => {
+    expect(await drift(node)).toMatchObject({ status: 'pass', message: expect.stringContaining('of the page itself') });
+    expect(await drift({ '@graph': [node, article] })).toMatchObject({ status: 'fail', details: { driftFields: [{ schemaValue: article.headline }] } });
+  });
+  it('reads every node of a top-level array', async () => {
+    expect(await drift([{ '@type': 'BreadcrumbList' }, article])).toMatchObject({ status: 'fail', details: { parsedSchemas: 2 } });
+    expect(await drift([{ ...article, headline: 'Guides to layout' }])).toMatchObject({ status: 'pass', details: { totalChecks: 1 } });
+    expect((await drift([{ '@graph': [article] }, null])).status).toBe('fail');
+  });
+});
+
 describe('geo-content-signals', () => {
   const blocked = async (robotsTxtContent: string) => ((await contentSignalsRule.run(page('', { robotsTxtContent }))).details as { blockedTrainingBots: string[] }).blockedTrainingBots;
   it('does not merge a group that only allows with the next', async () => {

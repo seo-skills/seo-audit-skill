@@ -2224,6 +2224,13 @@ scoring model stays 11.
 - **`links-external-valid` asks a link that answered 500, 502 or 504 once more** after the
   other links, and the second answer counts. A 5xx that stays is called a server error; the
   advice said that the page no longer exists.
+- **`links-broken-internal` calls a link to a host name that does not resolve, or that
+  refuses the connection, broken,** as `links-external-valid` does. A crawl kept every failed
+  request as a network error, so such a link was only "could not be verified". A timeout still
+  is.
+- **The stored links of an audit agree with the rules.** An internal link that answers 401 or
+  403 is `unverified`, not `broken`; a link that was not checked says why (time limit, number
+  limit, checks turned off); and a 503 is called unavailable, not rate-limited.
 
 ### Security
 

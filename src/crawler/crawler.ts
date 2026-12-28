@@ -9,7 +9,7 @@ import type { SitePageInfo, SiteContext } from '../types.js';
 import { CrawlUrlFilter, type UrlFilter } from './url-filter.js';
 import type { RobotsSnapshot } from './robots.js';
 import { requestFailureWords } from '../net/failure-words.js';
-import type { RequestPace } from '../net/url-service.js';
+import { failureOf, type RequestPace } from '../net/url-service.js';
 import { parkPage } from './park.js';
 import { OldGenerationWatch, processOldGenerationLimit } from './heap.js';
 import { isHtmlAnswer } from './html-answer.js';
@@ -499,7 +499,8 @@ export class Crawler {
         // as it does for a single page: scoring the failure read as a site
         // that got worse, not a job that is broken
         if (isEntry) throw error;
-        this.answers.observe(url, { status: 0, failure: 'network', finalStatus: 0 });
+        const failure = failureOf(error, error instanceof AuditError && error.code === 'timeout');
+        this.answers.observe(url, { status: 0, failure, finalStatus: 0 });
         this.settle(key, { url, context: emptyContext(url), error: requestFailureWords(error) }, false, true);
         this.pacing.noteFailure(host);
         return;

@@ -4,7 +4,7 @@
  * the network, so a URL the crawl already asked is not asked again, and a
  * page linked as `/b` is judged by what `/b` answered, not by `/b/`.
  */
-import type { SiteContext, UrlObservation } from '../types.js';
+import type { SiteContext, UrlFailure, UrlObservation } from '../types.js';
 
 /** Most redirects followed through observations before giving up */
 const MAX_HOPS = 10;
@@ -71,4 +71,21 @@ export function observedFinalStatus(site: SiteContext | undefined, url: string):
     return observation.status;
   }
   return null;
+}
+
+/**
+ * Why a URL reached no page, read from the crawl's observations: the failure
+ * of the step its redirects stopped at. Undefined when a step answered, or
+ * was not observed.
+ */
+export function observedFailure(site: SiteContext | undefined, url: string): UrlFailure | undefined {
+  let current = url;
+  for (let hop = 0; hop <= MAX_HOPS; hop++) {
+    const observation = observationFor(site, current);
+    if (!observation) return undefined;
+    if (observation.failure !== undefined) return observation.failure as UrlFailure;
+    if (observation.location === undefined) return undefined;
+    current = observation.location;
+  }
+  return undefined;
 }

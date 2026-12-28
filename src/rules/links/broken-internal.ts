@@ -4,7 +4,8 @@ import { urlServiceFor } from '../../net/url-service.js';
 import { rethrowIfAborted } from '../../shared/errors.js';
 import { internalLinkTargets } from './link-targets.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
-import { observedFinalStatus } from '../../site/first-hops.js';
+import { observedFailure, observedFinalStatus } from '../../site/first-hops.js';
+import { brokenReason } from '../../site/external-links.js';
 import { isHiddenMailUrl, restoresHiddenMail } from '../../site/hidden-mail.js';
 import { counted, every } from '../count.js';
 
@@ -25,7 +26,8 @@ function unverifiedMessage(total: number, unchecked: number, hostRefused: boolea
  * Rule: Check that internal links return 200 (fail if 404/410/5xx)
  *
  * Another 4xx, such as 401 or 403, is the server refusing this client. It says
- * neither that a visitor gets the page nor that the link is broken.
+ * neither that a visitor gets the page nor that the link is broken. A host name
+ * that does not resolve, or a refused connection, is broken, as for an external link.
  */
 export const brokenInternalRule = defineRule({
   id: 'links-broken-internal',
@@ -47,7 +49,7 @@ export const brokenInternalRule = defineRule({
 
     const targets = internalLinkTargets(links, finalUrlOf(context)).filter((href) => !(isHiddenMailUrl(href) && restoresHiddenMail(context.$)));
 
-    const brokenLinks: Array<{ href: string; statusCode: number }> = [];
+    const brokenLinks: Array<{ href: string; statusCode: number; reason?: string }> = [];
     // Status 0 means the check got no answer (timeout or network error). That
     // says nothing about the page, and on developer.mozilla.org every such URL
     // answered 200 when asked again, so it is reported apart from broken.
@@ -61,7 +63,11 @@ export const brokenInternalRule = defineRule({
     const answers = await Promise.all(
       targets.map(async (href) => {
         const observed = observedFinalStatus(context.site, href);
-        if (observed !== undefined) return observed === null ? null : { status: observed, rateLimited: false };
+        if (observed === null) {
+          const failure = observedFailure(context.site, href);
+          return failure === undefined ? null : { status: 0, failure };
+        }
+        if (observed !== undefined) return { status: observed, rateLimited: false };
         try {
           return await urls.status(href);
         } catch (error) {
@@ -72,6 +78,10 @@ export const brokenInternalRule = defineRule({
     );
     targets.forEach((href, i) => {
       const info = answers[i];
+      if (info?.status === 0 && (info.failure === 'dns' || info.failure === 'refused')) {
+        brokenLinks.push({ href, statusCode: 0, reason: brokenReason(info) });
+        return;
+      }
       // A host still rate-limiting after the retries said nothing about the page
       if (!info || info.status === 0 || info.rateLimited) {
         uncheckedLinks.push(href);

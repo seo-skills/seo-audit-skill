@@ -129,11 +129,15 @@ export function matchTargetsToPages(db: Database.Database, auditId: number): voi
         redirects_to = CASE WHEN p.redirects > 0 THEN p.final_url END,
         verdict = CASE WHEN p.state = 'redirect-loop' THEN 'broken'
                        WHEN p.state IN ('error', 'rate-limited') OR p.status_code IS NULL THEN 'unverified'
-                       WHEN p.status_code >= 400 THEN 'broken' ELSE 'ok' END,
+                       WHEN p.status_code IN (404, 410) OR (p.status_code BETWEEN 500 AND 599 AND p.status_code <> 503) THEN 'broken'
+                       WHEN p.status_code >= 400 THEN 'unverified' ELSE 'ok' END,
         reason = CASE WHEN p.state = 'redirect-loop' THEN 'redirects in a loop'
-                      WHEN p.state = 'rate-limited' THEN 'rate-limited'
+                      WHEN p.status_code = 503 THEN 'unavailable (HTTP 503)'
+                      WHEN p.state = 'rate-limited' THEN 'rate-limited (HTTP ' || p.status_code || ')'
                       WHEN p.state = 'error' OR p.status_code IS NULL THEN COALESCE(p.error, 'no response')
-                      WHEN p.status_code >= 400 THEN 'HTTP ' || p.status_code END
+                      WHEN p.status_code BETWEEN 500 AND 599 THEN 'HTTP ' || p.status_code || ' (server error)'
+                      WHEN p.status_code IN (404, 410) THEN 'HTTP ' || p.status_code
+                      WHEN p.status_code >= 400 THEN 'refused (HTTP ' || p.status_code || ')' END
     FROM audit_pages p
     WHERE audit_link_targets.audit_id = @audit AND audit_link_targets.verdict IS NULL
       AND p.audit_id = @audit AND p.url = audit_link_targets.url

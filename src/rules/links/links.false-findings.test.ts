@@ -8,6 +8,7 @@ import { createAuditContext, type FetchResult } from '../../crawler/fetcher.js';
 import { createTestContext, createTestSite } from '../../testing/test-context.js';
 import type { AuditContext, AuditRule, InboundEdge, LinkInfo, RuleResult, UrlInfo } from '../../types.js';
 import { anchorTextRule } from './anchor-text.js';
+import { brokenInternalRule } from './broken-internal.js';
 import { chromeInboundRule } from './chrome-inbound.js';
 import { depthRule } from './depth.js';
 import { deadEndPagesRule } from './dead-end-pages.js';
@@ -174,6 +175,24 @@ describe('links-external-valid: a server error is not a page that is gone', () =
     expect(error).toMatchObject({ status: 'warn', details: { brokenLinks: [{ reason: 'HTTP 500 (server error)' }] } });
     expect(error.details!.recommendation).not.toContain('no longer exist');
     expect((await judge(404)).details!.recommendation).toBe('Update or remove links to pages that no longer exist.');
+  });
+});
+
+describe('links-broken-internal: a host that does not exist', () => {
+  it('is broken, and a timeout is not', async () => {
+    const DEAD = 'https://old.shop.test/';
+    const judge = (failure: string) =>
+      run(brokenInternalRule, createTestContext('', {
+        url: HOME,
+        links: [link(DEAD, true)],
+        site: {
+          entryUrl: HOME, pageCount: 1, depthByUrl: new Map(), inboundLinksByUrl: new Map(), outboundLinksByUrl: new Map(), normalize: (url: string) => url,
+          formStatus: new Map([[DEAD, { status: 0, failure, finalStatus: 0 }]]),
+        },
+      }));
+    expect(await judge('dns')).toMatchObject({ status: 'fail', details: { brokenLinks: [{ href: DEAD, reason: 'domain does not resolve' }] } });
+    expect((await judge('refused')).status).toBe('fail');
+    expect((await judge('timeout')).status).toBe('not-measured');
   });
 });
 

@@ -10,7 +10,7 @@ import type { AuditContext, ExternalLinkCheck, LinkInfo, SiteContext, UrlObserva
 import type { PageRecord } from './page-record.js';
 import { verdictFor, type UrlFailure, type UrlInfo } from '../net/url-service.js';
 import { redactUserinfo, stripUserinfo } from '../crawler/url-filter.js';
-import { brokenReason, externalTarget, unverifiedReason } from './external-links.js';
+import { brokenReason, externalTarget, notCheckedReason, unverifiedReason } from './external-links.js';
 import { isHiddenMailUrl } from './hidden-mail.js';
 import { observedRedirectEnd } from './first-hops.js';
 import type { LinkCheck, LinkType } from '../storage/audits-db/links-model.js';
@@ -41,7 +41,7 @@ export interface LinkTarget {
   status: number | null;
   /** Where its redirects end; null without any, or when that is not known */
   redirectsTo: string | null;
-  /** Why it is broken or unverified, in words */
+  /** Why it is broken, unverified or not checked, in words */
   reason: string | null;
 }
 
@@ -101,13 +101,22 @@ const NOT_CHECKED: Answer = { check: 'not-checked', status: null, redirectsTo: n
 /** The 404 it answers is no visitor's: the page's script turns the link into `mailto:` first */
 const HIDDEN_MAIL: Answer = { ...NOT_CHECKED, reason: 'a mail address Cloudflare hides, restored by a script on the page' };
 
+/** What a status says of a link: a 4xx but 404 and 410 is the server refusing this check, as `links-broken-internal` reads it */
+function answerOfStatus(status: number, redirectsTo: string | null): Answer {
+  const verdict = verdictFor(status);
+  if (verdict === 'ok') return { check: 'ok', status, redirectsTo, reason: null };
+  return verdict === 'broken'
+    ? { check: 'broken', status, redirectsTo, reason: brokenReason({ status }) }
+    : { check: 'unverified', status, redirectsTo, reason: unverifiedReason({ status }) };
+}
+
 /** What the crawl recorded of a page is what its URL answered */
 function answerOfPage(page: PageRecord, observed: UrlObservation | undefined): Answer {
   const status = page.statusCode || null;
   const redirectsTo = page.redirects > 0 ? page.finalUrl : null;
   switch (page.state) {
     case 'rate-limited':
-      return { check: 'unverified', status, redirectsTo: null, reason: 'rate-limited' };
+      return { check: 'unverified', status, redirectsTo: null, reason: unverifiedReason({ status: page.statusCode, rateLimited: true }) };
     case 'redirect-loop':
       return { check: 'broken', status: null, redirectsTo: null, reason: 'redirects in a loop' };
     case 'error': {
@@ -115,16 +124,14 @@ function answerOfPage(page: PageRecord, observed: UrlObservation | undefined): A
       return { check: broken ? 'broken' : 'unverified', status, redirectsTo: null, reason: page.error ?? 'no response' };
     }
     default:
-      return status === null || status < 400
-        ? { check: status === null ? 'unverified' : 'ok', status, redirectsTo, reason: status === null ? 'no response' : null }
-        : { check: 'broken', status, redirectsTo, reason: `HTTP ${status}` };
+      return status === null ? { check: 'unverified', status, redirectsTo, reason: 'no response' } : answerOfStatus(status, redirectsTo);
   }
 }
 
-function answerOf({ end, first }: { end?: UrlInfo; first?: UrlInfo }, internal: boolean): Answer {
+function answerOf({ end, first }: { end?: UrlInfo; first?: UrlInfo }): Answer {
   const info = end ?? (first && !(first.status >= 300 && first.status < 400) ? first : undefined);
   if (!info) return NOT_CHECKED;
-  const broken = info.verdict === 'broken' || (internal && info.status >= 400 && !info.rateLimited);
+  const broken = info.verdict === 'broken';
   const check = broken ? 'broken' : info.verdict === 'ok' ? 'ok' : 'unverified';
   const redirected = info.finalUrl !== info.url && withoutFragment(info.finalUrl) !== info.url;
   return {
@@ -133,6 +140,13 @@ function answerOf({ end, first }: { end?: UrlInfo; first?: UrlInfo }, internal: 
     redirectsTo: redirected ? stripUserinfo(info.finalUrl) : null,
     reason: check === 'ok' ? null : broken ? brokenReason(info) : unverifiedReason(info),
   };
+}
+
+/** Why nothing is known of a linked URL */
+function whyNotChecked(url: string, internal: boolean, external: ExternalLinkCheck | undefined): string {
+  if (!isWebUrl(url)) return 'not a web address';
+  const target = !internal && external ? externalTarget(url) : null;
+  return target === null ? 'not asked in this run' : notCheckedReason(external!, target);
 }
 
 /**
@@ -174,23 +188,19 @@ export async function resolveLinkTargets(
       const end = observedRedirectEnd(site, url);
       if (end?.loop) answer = { check: 'broken', status: null, redirectsTo: null, reason: 'redirects in a loop' };
       else if (end) {
-        const { status } = end;
-        answer = {
-          check: status < 400 ? 'ok' : 'broken',
-          status,
-          redirectsTo: end.hops > 0 ? stripUserinfo(end.finalUrl) : null,
-          reason: status < 400 ? null : `HTTP ${status}`,
-        };
+        answer = answerOfStatus(end.status, end.hops > 0 ? stripUserinfo(end.finalUrl) : null);
       }
     }
     if (!answer && !internal) {
       const target = externalTarget(url);
       const end = target ? external?.results.get(target) : undefined;
-      if (end) answer = answerOf({ end }, false);
+      if (end) answer = answerOf({ end });
     }
-    if (!answer && service && isWebUrl(url)) answer = answerOf(await service.known(url), internal);
+    if (!answer && service && isWebUrl(url)) answer = answerOf(await service.known(url));
     if (page && (!answer || answer.check === 'not-checked')) answer = answerOfPage(page, undefined);
-    targets.push({ url, internal, page: page?.position ?? null, ...(answer ?? NOT_CHECKED) });
+    answer ??= NOT_CHECKED;
+    if (answer.check === 'not-checked') answer = { ...answer, reason: whyNotChecked(url, internal, external) };
+    targets.push({ url, internal, page: page?.position ?? null, ...answer });
   }
   return targets;
 }

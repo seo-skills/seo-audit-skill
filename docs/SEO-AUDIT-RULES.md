@@ -1931,7 +1931,7 @@ Privacy and legal compliance signals.
 
 | Rule ID | Name | Weight | Severity | Description |
 |---------|------|-------:|----------|-------------|
-| `legal-cookie-consent` | Cookie Consent | 15 | warn | Checks for cookie consent mechanism |
+| `legal-cookie-consent` | Cookie Consent | 15 | warn | Checks for cookie consent mechanism; not measured without a render when trackers load and a script of the page may add the banner |
 
 #### legal-cookie-consent
 - **Detects:** Consent platforms by name (CookieYes, OneTrust, Cookiebot, Termly, Quantcast, TrustArc, CookiePro, iubenda, Osano, Civic), cookie or consent banner classes and IDs, consent button text, and consent platform scripts.

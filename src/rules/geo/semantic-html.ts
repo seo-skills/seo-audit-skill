@@ -61,7 +61,8 @@ export const semanticHtmlRule = defineRule({
     const elementCounts: Record<string, number> = {};
 
     for (const element of SEMANTIC_ELEMENTS) {
-      const count = $(element).length;
+      // `<section role="main">` names the main area as `<main>` does
+      const count = $(element === 'main' ? 'main, [role="main"]' : element).length;
       if (count > 0) {
         found.push(element);
         elementCounts[element] = count;

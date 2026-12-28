@@ -14,6 +14,7 @@ vi.mock('./probe.js', async (original) => ({
   probeOnce: async (_: unknown, url: string) => answers.get(url) ?? null,
 }));
 
+import { blockedBots } from './blocked-bots.js';
 import { contentSignalsRule } from './content-signals.js';
 import { contentStructureRule } from './content-structure.js';
 import { llmsTxtRule } from './llms-txt.js';
@@ -78,21 +79,50 @@ describe('the structure of a page', () => {
     expect((await contentStructureRule.run(forward)).status).toBe('not-measured');
     expect((await semanticHtmlRule.run(forward)).status).toBe('not-measured');
     expect((await semanticHtmlRule.run(page('<div>Text</div>'))).status).toBe('fail');
+    const marked = (role: string) => semanticHtmlRule.run(page(`<header>a</header><nav>b</nav><section ${role}>c</section>`));
+    expect((await marked('role="main"')).details?.missingRecommended).not.toContain('main');
+    expect((await marked('')).details?.missingRecommended).toContain('main');
   });
 });
 
 describe('legal-cookie-consent', () => {
   const GTM = "<script>(function(w,d,s,l,i){j.src='https://www.googletagmanager.com/gtm.js?id='+i})(window,document,'script','dataLayer','GTM-X');</script>";
   it('sees a tag manager loaded by an inline script or a noscript frame', async () => {
-    expect((await cookieConsentRule.run(page(GTM))).status).toBe('warn');
-    expect((await cookieConsentRule.run(page('<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-X"></iframe></noscript>'))).status).toBe('warn');
+    const container = { status: 'not-measured', reason: 'needs-render', details: { hasTracking: true } };
+    expect(await cookieConsentRule.run(page(GTM))).toMatchObject(container);
+    expect(await cookieConsentRule.run(page('<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-X"></iframe></noscript>'))).toMatchObject(container);
+    // The site's own bundle may bring the banner as well
+    const GTAG = '<script async src="https://www.googletagmanager.com/gtag/js?id=G-X"></script><script>gtag("config", "G-X")</script>';
+    expect(await cookieConsentRule.run(page(`${GTAG}<script src="/main.js"></script>`))).toMatchObject(container);
+    // Nothing here could; and a rendered page shows that nothing did
+    expect((await cookieConsentRule.run(page(GTAG))).status).toBe('warn');
+    expect((await cookieConsentRule.run(page(GTM, { rendered$: cheerio.load(GTM) }))).status).toBe('warn');
     expect((await cookieConsentRule.run(page('<script type="application/ld+json">{"url":"https://www.googletagmanager.com"}</script>'))).status).toBe('pass');
+  });
+  it('reads the consent service a lazy loader names', async () => {
+    const lazy = "<script>window.loadScriptLazy('https://bundles.efilli.com/site.com.prod.js');</script>";
+    expect((await cookieConsentRule.run(page(GTM + lazy))).details).toMatchObject({ detected: ['Script: efilli.com'] });
+    expect((await cookieConsentRule.run(page(`${GTM}<script type="application/json">{"u":"https://bundles.efilli.com/a.js"}</script>`))).status).toBe('not-measured');
   });
   it('finds the banner a script adds to the rendered page', async () => {
     const rendered$ = cheerio.load('<div class="docs-cookies-popup">This site uses cookies</div>');
     expect((await cookieConsentRule.run(page(GTM, { rendered$ }))).details).toMatchObject({ hasConsent: true });
   });
   it('does not take the checkbox of a comment form for a consent banner', async () => {
-    expect((await cookieConsentRule.run(page(`${GTM}<form class="comment-form"><p class="comment-form-cookies-consent"></p></form>`))).status).toBe('warn');
+    expect((await cookieConsentRule.run(page(`${GTM}<form class="comment-form"><p class="comment-form-cookies-consent"></p></form>`))).status).toBe('not-measured');
+  });
+});
+
+describe('bots a robots.txt keeps off the site', () => {
+  const BOTS = ['GPTBot', 'CCBot', 'ClaudeBot'] as const;
+  it.each([
+    ['one group for several bots', 'User-agent: GPTBot\nUser-agent: CCBot\nDisallow: /', ['GPTBot', 'CCBot']],
+    ['several bots with empty lines and remarks between them', 'User-agent: GPTBot # training\n\nUser-agent: CCBot\n# all\nDisallow: / # nothing', ['GPTBot', 'CCBot']],
+    ['a bot let in where everybody is kept out', 'User-agent: *\nDisallow: /\n\nUser-agent: ClaudeBot\nAllow: /', ['GPTBot', 'CCBot']],
+    ['a group that ends with its Allow line', 'User-agent: ClaudeBot\nAllow: /\nUser-agent: GPTBot\nDisallow: /', ['GPTBot']],
+    ['one folder', 'User-agent: *\nDisallow: /wp-admin/', []],
+    ['everything but one folder', 'User-agent: GPTBot\nDisallow: /\nAllow: /press/', ['GPTBot']],
+  ])('%s', (_, content, blocked) => {
+    expect(blockedBots(content, BOTS)).toEqual(blocked);
   });
 });

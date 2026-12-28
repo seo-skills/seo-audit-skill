@@ -1,6 +1,6 @@
 import type { CheerioAPI } from 'cheerio';
 import type { AuditContext, RuleResult } from '../../types.js';
-import { defineRule } from '../define-rule.js';
+import { defineRule, notMeasured } from '../define-rule.js';
 import { REPLIES } from '../eeat/page-elements.js';
 
 /**
@@ -71,6 +71,14 @@ const CONSENT_PATTERNS = {
     'iubenda.com',
     'osano.com',
     'civiccomputing.com',
+    'usercentrics.eu',
+    'privacy-center.org',
+    'consentmanager.net',
+    'cookiehub.net',
+    'cookieinformation.com',
+    'cookiefirst.com',
+    'axept.io',
+    'efilli.com',
   ],
 };
 
@@ -87,6 +95,27 @@ function loadsTracker($: CheerioAPI): boolean {
     $('script:not([src])').toArray().some((el) => !/json/i.test($(el).attr('type') ?? '') && TRACKERS.test($(el).html() ?? '')) ||
     $('noscript').toArray().some((el) => /<(?:iframe|img)\b/i.test($(el).html() ?? '') && TRACKERS.test($(el).html() ?? ''))
   );
+}
+
+/** A container fills itself after the page has loaded: with trackers, and often with the consent banner */
+const TAG_MANAGERS = /googletagmanager\.com\/(?:gtm\.js|ns\.html)|cdn\.segment\.com/i;
+/** What an inline script needs to add something to the page */
+const ADDS_TO_PAGE = /createElement|appendChild|insertBefore|insertAdjacent|innerHTML|document\.write|import\s*\(|import\s+['"{]|load\w*Script|\$\.getScript/i;
+
+/**
+ * Whether a script of this page may add a banner its HTML does not show: a tag
+ * manager, or any script that is not a known tracker. A site's own bundle does
+ * it as often as a consent service.
+ */
+function mayAddBanner($: CheerioAPI): boolean {
+  return $('script, noscript').toArray().some((el) => {
+    if (/json|template/i.test($(el).attr('type') ?? '')) return false;
+    const src = $(el).attr('src');
+    const text = src ?? $(el).html() ?? '';
+    if (TAG_MANAGERS.test(text)) return true;
+    if (el.name === 'noscript' || TRACKERS.test(text)) return false;
+    return src !== undefined || ADDS_TO_PAGE.test(text);
+  });
 }
 
 /**
@@ -164,6 +193,12 @@ export const cookieConsentRule = defineRule({
       // Check for inline scripts with consent logic
       $('script:not([src])').each((_, el) => {
         const content = $(el).html() || '';
+        // A lazy loader names the service: loadScriptLazy('https://bundles.efilli.com/site.js')
+        const platform = CONSENT_PATTERNS.scripts.find((name) => new RegExp(`//(?:[\\w-]+\\.)*${name.replace('.', '\\.')}/`).test(content));
+        if (platform && !/json/i.test($(el).attr('type') ?? '')) {
+          detected.push(`Script: ${platform}`);
+          return false;
+        }
         if (
           /cookie.?consent|gdpr.?consent|accept.?cookies|cookie.?banner/i.test(content) &&
           content.length < 50000 // Avoid scanning huge scripts
@@ -192,6 +227,15 @@ export const cookieConsentRule = defineRule({
 
     // Check if the site likely needs consent (has tracking/analytics)
     const hasTracking = pages.some(loadsTracker);
+
+    if (hasTracking && !context.rendered$ && mayAddBanner(context.$)) {
+      return notMeasured(
+        'legal-cookie-consent',
+        "Trackers are loaded and the HTML shows no consent banner, but the page's scripts may add one; audit with a render to see",
+        { hasConsent: false, hasTracking: true },
+        'needs-render'
+      );
+    }
 
     if (hasTracking) {
       issues.push('Tracking scripts detected but no cookie consent mechanism found');

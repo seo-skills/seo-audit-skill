@@ -1,5 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
+import { isSignInUrl } from '../visitor-url.js';
 import { pageRedirectChain } from './page-chain.js';
 
 /** HTTP status codes that represent permanent redirects */
@@ -51,6 +53,16 @@ export const redirectTypeRule = defineRule({
         `Permanent redirect (${statusCodes.join(' → ')}) correctly used`,
         { statusCodes, type: 'permanent' }
       );
+    }
+
+    // Signed in, the visitor gets the page: a permanent redirect would be wrong
+    const end = finalUrlOf(context);
+    if (isSignInUrl(end) && !isSignInUrl(hops[0].url)) {
+      return pass('redirect-type', `Temporary redirect (${temporary.map((entry) => entry.statusCode).join(', ')}) to the sign-in page, which is the right kind`, {
+        statusCodes,
+        type: 'sign-in',
+        signInUrl: end,
+      });
     }
 
     // Temporary redirect - not ideal for SEO

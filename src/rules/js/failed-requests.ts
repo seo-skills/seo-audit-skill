@@ -21,6 +21,14 @@ function countByType(requests: FailedRequestInfo[]): Record<string, number> {
   return counts;
 }
 
+/** What the failed requests were for, named in the message: a fetch is neither a script nor a stylesheet */
+function criticalNoun(requests: FailedRequestInfo[]): string {
+  const code = requests.some((request) => ['script', 'stylesheet'].includes(request.resourceType));
+  const data = requests.some((request) => ['fetch', 'xhr'].includes(request.resourceType));
+  const frame = requests.some((request) => request.resourceType === 'document');
+  return `${[code && 'script/stylesheet', data && 'data', frame && 'document'].filter(Boolean).join(' or ')} request`;
+}
+
 /** Compact one failure into a single reportable line */
 function describe(request: FailedRequestInfo): string {
   return `${request.resourceType} ${request.failure}: ${request.url}`;
@@ -92,11 +100,12 @@ export const failedRequestsRule = defineRule({
     if (critical.length > 0) {
       return fail(
         'js-failed-requests',
-        `${counted(critical.length, 'script/stylesheet request')} failed while rendering: ${describe(critical[0])}`,
+        `${counted(critical.length, criticalNoun(critical))} failed while rendering: ${describe(critical[0])}`,
         {
           ...details,
-          impact:
-            'A script that never loads cannot render the content it is responsible for, and a missing stylesheet can leave content hidden from a rendering crawler.',
+          impact: critical.some((request) => ['script', 'stylesheet'].includes(request.resourceType))
+            ? 'A script that never loads cannot render the content it is responsible for, and a missing stylesheet can leave content hidden from a rendering crawler.'
+            : 'What a script would have built from this answer may be missing for a rendering crawler.',
         }
       );
     }

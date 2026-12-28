@@ -1,5 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
+import { renderedAnotherPage } from './utils/refresh-page.js';
+import { missingAfterRender } from './utils/compare-dom.js';
 import { DOCUMENT_TITLE } from '../document-title.js';
 
 /**
@@ -25,6 +27,8 @@ export const renderedTitleRule = defineRule({
         'Rendered DOM not available - run with --cwv to enable JavaScript rendering checks'
       );
     }
+    const elsewhere = renderedAnotherPage('js-rendered-title', context);
+    if (elsewhere) return elsewhere;
 
     const titleText = rendered$(DOCUMENT_TITLE).first().text().trim();
 
@@ -34,7 +38,7 @@ export const renderedTitleRule = defineRule({
         'Title tag is missing or empty in the rendered DOM after JavaScript execution',
         {
           renderedTitle: titleText || null,
-          recommendation: 'Ensure your JavaScript framework injects the <title> tag during rendering',
+          ...missingAfterRender(context.$(DOCUMENT_TITLE).first().text().trim(), 'the <title> tag'),
         }
       );
     }

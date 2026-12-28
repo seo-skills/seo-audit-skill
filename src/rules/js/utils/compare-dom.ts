@@ -61,3 +61,17 @@ export function compareAttribute(
     differs: rawValue !== renderedValue,
   };
 }
+
+/**
+ * Where an element missing from the rendered DOM went missing, for the
+ * details of the rule reporting it: a script removed it, or the server never
+ * sent it, which on a page without a JavaScript framework is the usual case.
+ *
+ * @param inHtml - The element's value in the raw HTML, empty when it has none
+ * @param tag - How the advice names the element
+ */
+export function missingAfterRender(inHtml: string | undefined, tag: string): { inRawHtml: boolean; recommendation: string } {
+  return inHtml
+    ? { inRawHtml: true, recommendation: `The HTML has ${tag} and a script removed or emptied it: keep it when the page renders` }
+    : { inRawHtml: false, recommendation: `Put ${tag} in the HTML the server sends; the HTML does not have it either` };
+}

@@ -1,5 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
+import { renderedAnotherPage } from './utils/refresh-page.js';
+import { missingAfterRender } from './utils/compare-dom.js';
 
 /**
  * Rule: Rendered Canonical Present
@@ -24,6 +26,8 @@ export const renderedCanonicalRule = defineRule({
         'Rendered DOM not available - run with --cwv to enable JavaScript rendering checks'
       );
     }
+    const elsewhere = renderedAnotherPage('js-rendered-canonical', context);
+    if (elsewhere) return elsewhere;
 
     const canonicalHref = rendered$('link[rel="canonical"]').attr('href')?.trim();
 
@@ -33,7 +37,7 @@ export const renderedCanonicalRule = defineRule({
         'Canonical link tag is missing in the rendered DOM after JavaScript execution',
         {
           renderedCanonical: null,
-          recommendation: 'Ensure your JavaScript framework injects <link rel="canonical"> during rendering',
+          ...missingAfterRender(context.$('link[rel="canonical"]').attr('href')?.trim(), '<link rel="canonical">'),
         }
       );
     }

@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
+import { renderedAnotherPage } from './utils/refresh-page.js';
 import { bodyText } from '../content/utils/visible-text.js';
 
 /**
@@ -25,6 +26,8 @@ export const renderedContentRule = defineRule({
         'Rendered DOM not available - run with --cwv to enable JavaScript rendering checks'
       );
     }
+    const elsewhere = renderedAnotherPage('js-rendered-content', context);
+    if (elsewhere) return elsewhere;
 
     const rawLen = bodyText(context.$).length;
     const renderedLen = bodyText(rendered$).length;

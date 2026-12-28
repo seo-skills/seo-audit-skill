@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
+import { renderedAnotherPage } from './utils/refresh-page.js';
 import { compareAttribute } from './utils/compare-dom.js';
 
 /**
@@ -25,6 +26,8 @@ export const descriptionModifiedRule = defineRule({
         'Rendered DOM not available - run with --cwv to enable JavaScript rendering checks'
       );
     }
+    const elsewhere = renderedAnotherPage('js-description-modified', context);
+    if (elsewhere) return elsewhere;
 
     const comparison = compareAttribute(
       context.$,

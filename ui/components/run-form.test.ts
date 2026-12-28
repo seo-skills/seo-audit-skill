@@ -201,9 +201,16 @@ it('has every other setting in one closed row, which names what was changed', ()
     categories: ['core', 'links'], staging: true, timeout: 60, save: false,
   });
   expect(changed()).toEqual([
-    'rendered in a browser', 'mobile parity', 'phone layout', '20 pages', '2 at once (6 set)', '30 minutes', 'crawl-delay ignored', 'sitemap pages not audited',
+    '20 pages', '2 at once (6 set)', '30 minutes', 'crawl-delay ignored', 'sitemap pages not audited',
     'Core, Links', 'staging', 'not saved', '60 s timeout',
   ]);
+  // The browser render is named at its own option, and the row does not call it a default
+  show({ measureCwv: true, phoneLayout: true });
+  expect(more().textContent).toBe('More settings');
+  click(more());
+  expect(labelled('Core Web Vitals and the rendered page').textContent).toContain('page (rendered in a browser)');
+  click(input('Core Web Vitals and the rendered page'));
+  expect(labelled('Core Web Vitals and the rendered page').textContent).not.toContain('(rendered');
   show({ hosts: ['docs.x.test'], excludeHosts: ['old.x.test'], maxPagesPerHost: 5 });
   expect(changed()).toEqual(['1 more host', '1 left out', '5 a host']);
 });
@@ -222,11 +229,14 @@ it('offers the extra browser tests under the render they need, and only those th
   expect(document.body.textContent).not.toContain('not in this app');
 });
 
-it('opens when its line cannot say what is in it', () => {
+it('starts closed, and opens at a wrong host when the run is sent off', () => {
   show({ categories: ['core', 'links', 'perf', 'images'] });
-  expect(isOpen()).toBe(true);
+  expect(isOpen()).toBe(false);
+  expect(changed()).toEqual(['4 of 20 categories']);
   show({ hosts: ['https://docs.x.test/'] });
-  expect(isOpen()).toBe(true);
+  expect(isOpen()).toBe(false);
+  expect(changed()).toContain('a host to correct');
+  click(more());
   expect(document.body.textContent).toContain('must be a hostname');
   // Shut away and sent off: it opens again, at the field, and nothing runs
   click(more());

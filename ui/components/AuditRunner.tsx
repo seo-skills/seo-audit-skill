@@ -111,12 +111,9 @@ export function AuditRunner({
   ];
   const chosenNames =
     partial && chosen.length <= NAMED_CATEGORIES ? allCategories.filter((c) => chosen.includes(c.id)).map((c) => c.name).join(', ') : null;
-  // What the closed row says: every setting in it that is not at its default
+  // What the closed row says: every setting in it that is not at its default,
+  // but for the browser render and its tests, which say so at their own option
   const changes = [
-    rendering && 'rendered in a browser',
-    rendering && canMobile && options.mobile && 'mobile parity',
-    rendering && canInteract && options.simulateInteraction && 'interaction',
-    rendering && canPhone && options.crawl && options.phoneLayout && 'phone layout',
     ...(options.crawl ? crawlChanges : []),
     partial && (chosenNames ?? `${chosen.length} of ${allCategories.length} categories`),
     options.staging && 'staging',
@@ -125,9 +122,8 @@ export function AuditRunner({
     options.timeout !== DEFAULTS.timeout && `${options.timeout} s timeout`,
   ].filter((change): change is string => typeof change === 'string');
 
-  // Closed at first, but for what its line cannot say: a host that is none, or
-  // more categories than fit by name
-  const [moreOpen, setMoreOpen] = useState(() => wrongHost !== undefined || (initialOptions?.categories?.length ?? 0) > NAMED_CATEGORIES);
+  // Always closed at first; a host that is none opens it when the run is sent off
+  const [moreOpen, setMoreOpen] = useState(false);
 
   const trimmed = url.trim();
   // "example.com" gets https; "ftp://example.com" is sent as typed, so the
@@ -244,10 +240,10 @@ export function AuditRunner({
         )}
 
         <div className="mt-3 border-t border-[var(--color-border)]">
-          <Disclosure title="More settings" changes={changes} open={moreOpen} onToggle={() => setMoreOpen(!moreOpen)}>
+          <Disclosure title="More settings" changes={changes} atDefaults={!rendering} open={moreOpen} onToggle={() => setMoreOpen(!moreOpen)}>
             <div className="ml-[26px]">
               <Option
-                label="Core Web Vitals and the rendered page"
+                label={`Core Web Vitals and the rendered page${rendering ? ' (rendered in a browser)' : ''}`}
                 hint={`LCP, CLS, ${canInteract ? 'INP, ' : ''}TBT, accessibility (axe)${canCover ? ', unused JavaScript and CSS' : ''}, image sizing. 5 to 15 seconds more a page.`}
                 note={rendering && options.crawl ? renderCost(options) : undefined}
                 checked={rendering}
@@ -517,7 +513,7 @@ function Group({ id, title, note, children }: { id?: string; title: string; note
  * A row that opens in place. Closed, it names what differs from the default,
  * never cut off, so a setting chosen inside it is never out of sight.
  */
-function Disclosure({ title, changes, open, onToggle, children }: { title: string; changes: string[]; open: boolean; onToggle: () => void; children: ReactNode }) {
+function Disclosure({ title, changes, atDefaults, open, onToggle, children }: { title: string; changes: string[]; /** Whether no changes means none at all */ atDefaults: boolean; open: boolean; onToggle: () => void; children: ReactNode }) {
   const bodyId = useId();
   return (
     <section className="border-b border-[var(--color-border)] min-w-0" aria-label={title}>
@@ -544,7 +540,7 @@ function Disclosure({ title, changes, open, onToggle, children }: { title: strin
             {title}
           </span>
           <span className="figure ml-auto min-w-0 text-right text-xs text-[var(--color-text-muted)]">
-            {changes.length === 0 && 'all at their defaults'}
+            {changes.length === 0 && atDefaults && 'all at their defaults'}
             {changes.map((change, i) => (
               <Fragment key={change}>
                 <strong className="font-medium text-[var(--color-text)]">{change}</strong>

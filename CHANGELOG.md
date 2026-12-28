@@ -561,7 +561,8 @@ All are advisory: reported in every format, never scored.
   one-page audit stays one page. `seomator audit`, `seomator.toml`, MCP and the HTTP
   API keep their defaults.
 - **The New audit form is short again.** Every setting that is not needed each time
-  is under one closed row, **More settings**, which names what was changed. The
+  is under one closed row, **More settings**, which names what was changed; the
+  browser render is named at its own option. The
   column at the right is gone: the project's settings file and the same run as a
   command open from **⋯** in the toolbar, and a settings file in use is named under
   the address. With rendering on, the form says

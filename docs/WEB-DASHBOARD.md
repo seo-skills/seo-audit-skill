@@ -66,7 +66,8 @@ curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:7360/
 4. Pick the options. The form remembers what you change for the next audit, but not
    what **Run again** or another link filled in, and not the hosts, which are of one site.
    - **Include subdomains** (off) crawls every other host of the domain too.
-   - The rest is under **More settings**. Closed, it names what you changed. What would
+   - The rest is under **More settings**. It starts closed and names what you changed, but for the browser
+     render and its tests, which are named at their own option. What would
      do nothing is not shown.
      - **Core Web Vitals and the rendered page** opens each page in a real
        browser for Core Web Vitals, accessibility (axe-core), unused code and

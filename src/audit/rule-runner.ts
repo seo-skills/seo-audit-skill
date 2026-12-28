@@ -5,6 +5,7 @@ import type { AuditContext, AuditRule, CategoryResult, RuleResult } from '../typ
 import { redactUserinfo, redactUserinfoDeep, stripUserinfo } from '../crawler/url-filter.js';
 import { replayScope } from '../net/replay.js';
 import { ERROR_PAGE_RULES, isErrorPage } from '../pages/error-pages.js';
+import { instantRefreshTarget, NOT_ASKED_OF_REFRESH } from '../pages/refresh-pages.js';
 import { notMeasured, RENDER_NOT_REQUESTED } from '../rules/define-rule.js';
 import { getRulesByCategory } from '../rules/registry.js';
 import { buildCategoryResult } from '../scoring/scoring.js';
@@ -136,6 +137,21 @@ export class RuleRunner {
               : RENDER_NOT_REQUESTED,
           { pageUrl: stripUserinfo(context.url) },
           requested ? 'could-not-verify' : rule.requiresRender ? 'needs-render' : 'not-requested'
+        ),
+        ...(rule.advisory && { advisory: true }),
+      };
+      this.options.onRuleComplete(rule.id, rule.name, result);
+      return result;
+    }
+    // A page that only sends the reader on has no reader of its own
+    const goesTo = NOT_ASKED_OF_REFRESH.has(rule.id) ? instantRefreshTarget(context) : undefined;
+    if (goesTo !== undefined) {
+      const result: RuleResult = {
+        ...notMeasured(
+          rule.id,
+          redactUserinfo(`This page only redirects, by an instant refresh to ${goesTo}; redirect-meta-refresh reports it`),
+          { pageUrl: stripUserinfo(context.url) },
+          'not-applicable'
         ),
         ...(rule.advisory && { advisory: true }),
       };

@@ -395,7 +395,7 @@ Analyzes internal and external links, anchor text, broken links, and link qualit
 
 | Rule ID | Name | Weight | Severity | Description |
 |---------|------|-------:|----------|-------------|
-| `links-broken-internal` | No Broken Internal Links | 1 | warn/fail | Fails on internal links that return 404, 410 or 5xx; warns when some links got no answer and could not be checked |
+| `links-broken-internal` | No Broken Internal Links | 1 | fail | Fails on internal links that return 404, 410 or 5xx; not measured when none is broken and some got no answer |
 | `links-external-valid` | External Links Valid | 1 | warn | Checks external links are accessible |
 | `links-external-redirect` | External Links That Redirect | 2 (advisory) | warn | External links whose address redirects, listed with the URL each ends at |
 | `links-internal-present` | Internal Links Present | 1 | warn | Checks page has internal links |
@@ -809,7 +809,7 @@ The cross-page rules (`crawl-sitemap-orphan-urls`, `crawl-pagination-isolated`, 
 |---------|------|-------:|----------|-------------|
 | `crawl-schema-noindex-conflict` | Schema + Noindex Conflict | 15 | fail | Rich result schema on noindexed pages |
 | `crawl-pagination-canonical` | Pagination Canonical | 10 | warn/fail | Paginated pages have self-referencing canonicals |
-| `crawl-sitemap-domain` | Sitemap Domain Validation | 15 | warn/fail | Sitemap page URLs, read through any index, sit on the audited host; over 10% elsewhere fails, and a missing sitemap warns |
+| `crawl-sitemap-domain` | Sitemap Domain Validation | 15 | warn/fail | Sitemap page URLs, read through any index, sit on the audited host; over 10% elsewhere fails; not measured without a sitemap |
 | `crawl-noindex-in-sitemap` | Noindex in Sitemap | 15 | warn/fail | A noindex page is listed in the sitemap; warns when no sitemap could be fetched to check. In a crawl, a sitemap URL the crawl only checked that answered 2xx with a noindex `X-Robots-Tag` fails every page |
 | `crawl-indexability-conflict` | Indexability Conflict | 15 | warn | Googlebot's robots.txt group disallows the page, whether or not the page also carries noindex |
 | `crawl-canonical-redirect` | Canonical Redirect Chain | 15 | warn/fail | Canonical URL redirects (1-2 hops warn, 3 or more fail) or returns 4xx/5xx; each hop is asked with HEAD, then GET when HEAD is refused. Not measured without a canonical |
@@ -830,7 +830,7 @@ The cross-page rules (`crawl-sitemap-orphan-urls`, `crawl-pagination-isolated`, 
 | `crawl-pagination-noindex` | Pagination Noindex Check | 6 | warn | Paginated pages have noindex |
 | `crawl-pagination-orphaned` | Pagination Orphaned | 5 | warn | A URL shaped like a paginated page (such as `?page=N` or `/page/N`) has no `rel="next"` or `rel="prev"` tag |
 | `crawl-pagination-isolated` | Pagination URL Without Incoming Links | 5 | fail | Paginated URL has no incoming internal anchor links (requires --crawl) |
-| `crawl-sitemap-non-200` | Non-200 URLs in Sitemap | 10 | warn/fail | Sitemap URLs the crawl fetched or status-checked; 4xx/5xx fail, 3xx and timeouts warn (requires --crawl) |
+| `crawl-sitemap-non-200` | Non-200 URLs in Sitemap | 10 | warn/fail | Sitemap URLs the crawl fetched or status-checked; 4xx/5xx fail, 3xx warns; timeouts alone are not measured (requires --crawl) |
 | `crawl-sitemap-non-canonical` | Canonicalised URLs in Sitemap | 7 | fail | Sitemap URLs whose canonical (element, or `Link` header on a checked URL) resolves to a different URL (requires --crawl) |
 | `crawl-sitemap-disallowed` | Disallowed URLs in Sitemap | 7 | fail | Sitemap URLs disallowed by robots.txt (requires --crawl) |
 | `crawl-sitemap-cross-duplicates` | URLs in Multiple Sitemaps | 2 | warn | URLs declared by more than one sitemap document (requires --crawl) |

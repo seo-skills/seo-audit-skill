@@ -56,6 +56,7 @@ export const blockedImagesRule = defineRule({
 
     const details = {
       imageCount,
+      ...(robots.skipped > 0 && { onOtherHosts: robots.skipped }),
       blockedCount: blockedImages.length,
       blockedImages: blockedImages.slice(0, MAX_LISTED),
     };
@@ -76,7 +77,11 @@ export const blockedImagesRule = defineRule({
 
     return pass(
       'crawl-blocked-images',
-      imageCount === 0 ? 'No image URL to check against robots.txt' : `No images are disallowed by robots.txt (${imageCount} checked)`,
+      imageCount === 0
+        ? robots.skipped > 0
+          ? `None of the page's ${counted(robots.skipped, 'image')} is on this host, so its robots.txt says nothing about them`
+          : 'No image URL to check against robots.txt'
+        : `No images are disallowed by robots.txt (${imageCount} checked)`,
       details
     );
   },

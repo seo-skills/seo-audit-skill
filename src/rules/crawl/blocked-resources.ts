@@ -75,7 +75,9 @@ function findBlockedResources(disallowRules: string[]): {
 
     // Check if rule matches any common resource path
     for (const pattern of RESOURCE_PATH_PATTERNS) {
-      if (lowerRule === pattern || lowerRule.startsWith(pattern)) {
+      // WooCommerce keeps its logs and downloads under /wp-content/uploads/
+      // and disallows them in every shop; a page loads no CSS or JS from there
+      if (lowerRule.startsWith(pattern) && !lowerRule.startsWith('/wp-content/uploads/')) {
         blockedPaths.push(rule);
         break;
       }
@@ -97,7 +99,10 @@ function findBlockedResources(disallowRules: string[]): {
 /**
  * Rule: Blocked Resources
  *
- * Checks if robots.txt blocks important CSS or JavaScript resources.
+ * Checks if robots.txt blocks important CSS or JavaScript resources. It reads
+ * the rules of the file, one answer for the site; whether a rule of another
+ * shape stops a script of a page is `js-blocked-resources`.
+ *
  * When search engines cannot access CSS and JS files, they cannot render
  * the page properly, which negatively impacts indexing and ranking.
  */
@@ -161,7 +166,7 @@ export const blockedResourcesRule = defineRule({
 
     return pass(
       'crawl-blocked-resources',
-      'robots.txt does not block important CSS/JS resources',
+      'No robots.txt rule names a CSS/JS directory or file type (js-blocked-resources judges the scripts each page loads)',
       details
     );
   },

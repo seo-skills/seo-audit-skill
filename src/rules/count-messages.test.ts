@@ -46,8 +46,8 @@ describe('crawl-sitemap-non-200 says what it found, and no zeros', () => {
   it.each<[number[], string, string]>([
     [[301], 'warn', '1 sitemap URL redirects (3xx)'],
     [[301, 302], 'warn', '2 sitemap URLs redirect (3xx)'],
-    [[0], 'warn', '1 sitemap URL could not be fetched during the crawl (timed out or rate-limited)'],
-    [[0, 0], 'warn', '2 sitemap URLs could not be fetched during the crawl (timed out or rate-limited)'],
+    [[0], 'not-measured', '1 sitemap URL could not be fetched during the crawl (timed out or rate-limited); the other 4 read return a success status'],
+    [[0, 0], 'not-measured', '2 sitemap URLs could not be fetched during the crawl (timed out or rate-limited); the other 3 read return a success status'],
     [[301, 0], 'warn', '1 sitemap URL redirects (3xx) and 1 could not be fetched during the crawl (timed out or rate-limited)'],
     [[404], 'fail', '1 sitemap URL returns an error status (1 4xx)'],
     [[404, 500, 500], 'fail', '3 sitemap URLs return an error status (2 5xx, 1 4xx)'],

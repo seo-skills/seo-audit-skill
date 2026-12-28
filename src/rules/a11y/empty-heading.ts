@@ -1,6 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { countedUnder, defineRule, pass, fail } from '../define-rule.js';
-import { headingLevel, readText, visibleText } from './visible-text.js';
+import { headingLevel, isLoading, readText, visibleText } from './visible-text.js';
 import { counted, every } from '../count.js';
 
 /**
@@ -42,6 +42,7 @@ export const emptyHeadingRule = defineRule({
         .some((part) => visibleText($(part).attr('aria-label')) !== '' && $(part).closest('[aria-hidden="true"]').length === 0);
       if (labelled) return;
       if (visibleText($el.attr('aria-label')) || $el.attr('aria-labelledby')?.trim()) return;
+      if (isLoading($, el)) return;
       // The page's first H1 being empty is core-h1-present's finding
       if (el === $('h1').get(0) && !visibleText($el.text())) {
         firstH1Empty = true;

@@ -2395,6 +2395,8 @@ scoring model stays 11.
   several. A help article was held to the median of the blog, 3,060 words where the help
   articles have 280. Short pages that another host's median hid are found now. An address
   under `/docs/` no longer makes a page an article or a product.
+- `core-h1-present` and `a11y-empty-heading` do not call a heading empty that its page marks as
+  loading (`aria-busy="true"`), and `content-thin-vs-site` holds no page to a median under 100 words.
 - **Timings from the render are not called a slow server when a second measurement says
   otherwise.** On four live sites 49 of 65 `cwv-ttfb` failures were pages whose first byte
   took over 1.8 s in the render and 0.8 s or less in the audit's own request. `cwv-ttfb` is

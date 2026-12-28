@@ -38,6 +38,13 @@ describe('a heading or title of zero-width characters alone', () => {
   });
 });
 
+it('does not call a heading empty while its page says it is loading', async () => {
+  const skeleton = '<span aria-busy="true"><span class="skeleton">\u200c</span></span>';
+  expect((await run('core-h1-present', doc('Title', skeleton))).status).toBe('not-measured');
+  expect((await run('a11y-empty-heading', doc('Title', 'Stats', `<h2>${skeleton}</h2>`))).status).toBe('pass');
+  expect((await run('a11y-empty-heading', doc('Title', 'Stats', '<h2></h2>'))).status).toBe('fail');
+});
+
 it('keeps a joiner that is part of a word', async () => {
   const text = 'می\u200cخواهم';
   const result = await run('core-h1-present', doc(text, text));

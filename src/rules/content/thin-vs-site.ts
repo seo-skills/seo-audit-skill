@@ -11,6 +11,9 @@ import { isHomepageUrl, isListingUrl, listsOtherPages, pageKindFrom, type PageKi
 /** Below this many siblings of the same kind, a median is noise. */
 const MIN_SAMPLE = 4;
 
+/** Pages this short in the median (lists of topics, tools) say nothing of how long a page should be */
+const MIN_TYPICAL = 100;
+
 /** This many crawled pages directly under a page's address make it their index */
 const MIN_CHILDREN = 3;
 
@@ -193,6 +196,9 @@ export const thinVsSiteRule = defineRule({
     }
 
     const typical = medianOf(bySection ? `${wide} ${section}` : wide);
+    if (typical < MIN_TYPICAL) {
+      return pass('content-thin-vs-site', `The ${group} have ${Math.round(typical)} words in the median, too few to compare with`, { kind, words, median: typical });
+    }
     if (words >= typical * OUTLIER_RATIO) {
       return pass('content-thin-vs-site', `${words} words, not under half the ${Math.round(typical)} that the ${group} have in the median`, {
         kind,

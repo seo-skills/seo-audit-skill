@@ -53,6 +53,12 @@ describe('content-thin-vs-site in a crawl of several hosts', () => {
     expect(short.details).toMatchObject({ median: 601 });
   });
 
+  it('compares nothing with pages that are hardly longer than a line', async () => {
+    const topics = [1, 2, 3, 4, 5].map((n) => page(`https://forum.example.com/c/topic-${n}`, 15));
+    const result = await verdict([...topics, page('https://forum.example.com/c/new', 5)], 'https://forum.example.com/c/new');
+    expect(result).toMatchObject({ status: 'pass', details: { median: 16 } });
+  });
+
   it('names the host, and compares nothing where it has too few pages', async () => {
     const few = await verdict([...blog, page('https://help.example.com/news/one', 72)], 'https://help.example.com/news/one');
     expect(few.status).toBe('pass');

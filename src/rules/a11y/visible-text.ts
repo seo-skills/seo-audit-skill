@@ -130,3 +130,8 @@ export function linkName($: CheerioAPI, el: Element): string {
     .join(' ');
   return inside || visibleText(link.attr('title'));
 }
+
+/** Whether a heading is a placeholder its page marks as loading (`aria-busy="true"`, as skeleton screens do): a script writes the text */
+export function isLoading($: CheerioAPI, el: Element): boolean {
+  return $(el).closest('[aria-busy="true"]').length > 0 || $(el).find('[aria-busy="true"]').length > 0;
+}

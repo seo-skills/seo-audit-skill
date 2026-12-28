@@ -3,12 +3,17 @@ import cliProgress from 'cli-progress';
 import chalk from 'chalk';
 import type { CategoryResult, RuleResult, RuleStatus } from '../types.js';
 import type { RunStep } from '../audit/auditor-options.js';
+import type { LinkCheckProgress } from '../audit/check-progress.js';
+import { checkCounts, givenUpWords, waitReason } from '../audit/check-words.js';
 import type { CrawlProgress, StatusCheckProgress } from '../crawler/crawler.js';
 import { getCategoryById } from '../categories/index.js';
 import { getRuleCount } from '../rules/registry.js';
 
 /** Whether a bar or a spinner draws on stderr: in a pipe or a log neither shows anything */
 const isTerminal = (): boolean => process.stderr.isTTY === true && process.stderr.columns !== 0;
+
+/** Where nothing redraws, how often a line says how far the link checks are */
+const CHECK_LINE_EVERY_MS = 60_000;
 
 /**
  * Progress reporter using ora spinners and cli-progress bars
@@ -20,6 +25,9 @@ export class ProgressReporter {
   /** The crawl phase's own bar, replaced by `progressBar` once scoring starts */
   private crawlBar: cliProgress.SingleBar | null = null;
   private categoryResults: Map<string, CategoryResult> = new Map();
+  /** What the link checks wrote a line about: each host waited for, and each given up */
+  private readonly checksSaid = new Set<string>();
+  private checkLineAt = 0;
   private isJsonMode: boolean;
   private isCrawlMode: boolean;
   private isVerbose: boolean;
@@ -334,6 +342,42 @@ export class ProgressReporter {
       return;
     }
     if (progress.checked === 0 || progress.done) process.stderr.write(`${chalk.dim(`  ${message}`)}\n`);
+  }
+
+  /**
+   * The links and images are being checked: how far they are, and the host
+   * most requests wait for. The live bar or the spinner is redrawn each time.
+   * Elsewhere a line says when a host is first waited for and when one is
+   * given up, and once a minute how far the checks are.
+   */
+  onLinkChecks(progress: LinkCheckProgress): void {
+    const now = Date.now();
+    const counts = checkCounts(progress);
+    const [wait, ...others] = progress.waits;
+    const left = wait?.until ? `, ${Math.max(0, Math.ceil((wait.until - now) / 1000))} s left` : '';
+    const waiting = wait && `${waitReason(wait)}${left}${others.length > 0 ? ` (and ${others.length} more)` : ''}`;
+    const bar = this.progressBar ?? this.crawlBar;
+    // The wait first: the end of a long line is cut at the terminal's width
+    if (bar) bar.update({ url: waiting ? `${waiting} | ${counts}` : `checking ${counts}` });
+    else if (this.spinner) this.spinner.text = chalk.yellow(waiting ? `${waiting} | ${counts}` : `checking ${counts}`);
+    if ((bar || this.spinner) && isTerminal()) return;
+
+    const lines: string[] = [];
+    const sayOnce = (key: string, line: string) => {
+      if (!this.checksSaid.has(key)) lines.push(line);
+      this.checksSaid.add(key);
+    };
+    for (const each of progress.waits) {
+      const seconds = each.until ? `, ${Math.max(0, Math.ceil((each.until - now) / 1000))} s` : '';
+      sayOnce(`${each.host} ${each.reason}`, `waiting: ${waitReason(each)}${seconds}`);
+    }
+    for (const host of progress.givenUp) sayOnce(`${host.host} given up`, givenUpWords(host));
+    this.checkLineAt ||= now;
+    if (now - this.checkLineAt >= CHECK_LINE_EVERY_MS && !progress.done) {
+      this.checkLineAt = now;
+      lines.push(`checking ${counts}${waiting ? `; ${waiting}` : ''}`);
+    }
+    for (const line of lines) process.stderr.write(`${chalk.dim(`  ${line}`)}\n`);
   }
 
   /** Build a page bar with the shared format */

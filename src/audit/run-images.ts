@@ -9,6 +9,7 @@ import type { UrlInfo, UrlService } from '../net/url-service.js';
 import { getRuleById } from '../rules/registry.js';
 import { checkImages, EarlyImageChecks, SINGLE_PAGE_IMAGE_BUDGET_MS, type ImageBudget } from '../site/image-checks.js';
 import type { ResolvedAuditorOptions } from './auditor-options.js';
+import type { CheckProgress } from './check-progress.js';
 import type { RuleSelection } from './rule-selection.js';
 
 /** What a crawl's image checks may take: its time limit, and the pause between two requests to a host */
@@ -67,7 +68,7 @@ export class RunImages {
    * images past its first 20 half a minute, and a crawl with a time limit
    * what is left of it.
    */
-  async ask(urls: UrlService | undefined, contexts: AuditContext[], crawl: boolean): Promise<void> {
+  async ask(urls: UrlService | undefined, contexts: AuditContext[], crawl: boolean, progress?: CheckProgress): Promise<void> {
     const options = this.checkOptions();
     if (!options || contexts.length === 0) return;
     const { deadline, hostDelayMs = this.options.perHostDelayMs } = crawl ? this.limits : {};
@@ -82,6 +83,7 @@ export class RunImages {
         budgetMs: crawl ? options.maxSeconds * 1000 : SINGLE_PAGE_IMAGE_BUDGET_MS,
         ...(deadline !== undefined && { deadline }),
         hostDelayMs,
+        onStart: (total, checked) => progress?.begin('images', total, checked),
         ...(this.options.signal && { signal: this.options.signal }),
       },
       known

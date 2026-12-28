@@ -118,6 +118,11 @@ export class SiteCrawl {
       renderPage: render && (answers ? (pageUrl) => answers.render(pageUrl, () => render(pageUrl)) : render),
     });
     urls.pace = this.crawler.pace;
+    // The status checks after the pages wait too. Images asked meanwhile on
+    // other hosts hold nothing up
+    urls.onRefused = ({ host, waitMs, status }) => {
+      if (urls.isSite(`https://${host}/`)) options.onWaiting?.({ host, waitMs, reason: 'rate-limited', status });
+    };
   }
 
   /**

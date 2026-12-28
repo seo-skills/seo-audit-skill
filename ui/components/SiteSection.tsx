@@ -16,6 +16,7 @@ import { coverageText } from '../lib/audit-state.js';
 interface CrawlExtras {
   rateLimitedPages?: number;
   rateLimitedHosts?: Array<{ host: string; pages: number }>;
+  givenUpHosts?: Array<{ host: string; reason: 'refused' | 'silent'; status?: number; notAsked: number }>;
   notFetched?: number;
   abandonedHosts?: string[];
   stoppedByDeadline?: boolean;
@@ -95,6 +96,10 @@ export function SiteSection({ result, auditId }: { result: StoredAuditResult; /*
     crawl?.crawlDelayApplied && `${crawl.crawlDelayApplied.host} asked for ${crawl.crawlDelayApplied.delayMs / 1000} s between requests; the crawl waited.`,
     ...(crawl?.rateLimitedHosts ?? []).map((h) => `${h.host} rate-limited ${h.pages} page${h.pages === 1 ? '' : 's'}; they were not scored.`),
     ...(crawl?.abandonedHosts ?? []).map((host) => `${host} kept failing; the crawl stopped asking it.`),
+    ...(crawl?.givenUpHosts ?? []).map(
+      ({ host, reason, status, notAsked }) =>
+        `${host} ${reason === 'refused' ? `kept refusing requests (HTTP ${status})` : 'did not answer'}; ${notAsked.toLocaleString('en-US')} more request${notAsked === 1 ? ' to it was' : 's to it were'} not made, and the links and images they check are not verified.`
+    ),
     crawl?.stoppedByDeadline && 'The crawl reached its time limit and scored the pages it had.',
     crawl?.stoppedByMemory && 'The crawl stopped near the memory limit and scored the pages it had.',
     crawl?.notFetched ? `${crawl.notFetched} queued page${crawl.notFetched === 1 ? ' was' : 's were'} not fetched.` : null,

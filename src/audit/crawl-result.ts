@@ -84,7 +84,7 @@ export function crawlExtras(
   { site, landing }: CrawledSite,
   onSite: CrawledPage[],
   report: CrawlReport,
-  run: Pick<AuditRun, 'startedAt' | 'externalLinks' | 'custom' | 'phases'>
+  run: Pick<AuditRun, 'startedAt' | 'externalLinks' | 'custom' | 'phases' | 'urls'>
 ): NonNullable<AuditResult['extras']> {
   const { judged } = splitRedirects(onSite, site);
   // A metric, not a rule: shown in reports, changes no score
@@ -93,6 +93,7 @@ export function crawlExtras(
     judged.map((page) => ({ url: stripUserinfo(page.url), ledger: page.context?.resourceLedger, assets: page.context?.assets })),
     { now: run.startedAt }
   );
+  const givenUpHosts = run.urls?.givenUpHosts().filter((host) => host.notAsked > 0) ?? [];
   return {
     ...(linkScores.size > 0 && {
       linkScores: Object.fromEntries(linkScores),
@@ -106,6 +107,7 @@ export function crawlExtras(
       rateLimitedHosts: report.rateLimitedHosts,
       notFetched: report.notFetched.length,
       abandonedHosts: report.abandonedHosts,
+      ...(givenUpHosts.length > 0 && { givenUpHosts }),
       stoppedByDeadline: report.stoppedByDeadline,
       stoppedByMemory: report.stoppedByMemory === true,
       crawlDelayApplied: report.crawlDelay,

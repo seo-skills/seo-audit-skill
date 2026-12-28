@@ -81,7 +81,7 @@ export function ProgressStream({ run, onStop, onRestartWithoutDelay }: ProgressS
   // Under a Crawl-delay the block below says what the activity says, and the sentence is free for the page
   const activity = delay && !run.checks ? null : run.activity;
   const sentence = limited
-    ? limited.sentence
+    ? `${limited.sentence}${run.linkChecks && activity ? ` ${activity}.` : ''}`
     : activity
       ? `${activity}.`.replace(/\.\.$/, '.')
       : currentUrl

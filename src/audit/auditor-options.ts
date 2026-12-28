@@ -11,6 +11,7 @@ import type { NetMode } from '../net/policy.js';
 import { replayOptionsFromEnv, type ReplayOptions } from '../net/replay.js';
 import type { StatusCache } from '../net/url-service.js';
 import type { CustomConfig } from '../config/schema.js';
+import type { LinkCheckProgress } from './check-progress.js';
 import type { CrawlDelayNotice, CrawlWaiting, StatusCheckProgress } from '../crawler/crawler.js';
 
 /**
@@ -218,6 +219,11 @@ export interface AuditorOptions {
   onStep?: (step: RunStep) => void;
   /** Told how many unique external URLs the run is about to check */
   onExternalLinks?: (count: number) => void;
+  /**
+   * Told once a second while the links and images are checked, and once when
+   * they are done: how far each part is, and which hosts it waits for
+   */
+  onLinkChecks?: (progress: LinkCheckProgress) => void;
   /** `[[custom.search]]` and `[[custom.extract]]`: a separate pass, never scored */
   custom?: Partial<CustomConfig>;
   /**
@@ -285,6 +291,7 @@ type OptionalAuditorKeys =
   | 'onWaiting'
   | 'onStatusChecks'
   | 'onExternalLinks'
+  | 'onLinkChecks'
   | 'onStep'
   | 'custom'
   | 'robotsSnapshot'
@@ -344,6 +351,7 @@ export function resolveAuditorOptions(options: AuditorOptions): ResolvedAuditorO
     onStatusChecks: options.onStatusChecks,
     externalLinks: options.externalLinks ?? {},
     onExternalLinks: options.onExternalLinks,
+    onLinkChecks: options.onLinkChecks,
     onStep: options.onStep,
     custom: options.custom,
     robotsSnapshot: options.robotsSnapshot,

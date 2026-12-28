@@ -59,6 +59,8 @@ export interface ImageBudget {
   signal?: AbortSignal;
   /** Ask for no file screens load in place of `src`: only `images-size` and `images-broken` read them */
   srcOnly?: boolean;
+  /** Told how many images the run is about to check, those already known among them, and how to read how many are answered */
+  onStart?: (total: number, checked: () => number) => void;
 }
 
 /** The URL to request for an image, or null for one that is not http(s) */
@@ -346,6 +348,8 @@ export async function checkImages(
   for (const target of more) notChecked.add(target);
 
   const results = new Map(known);
+  const total = new Set([...known.keys(), ...first, ...queue]).size;
+  if (total > known.size) budget.onStart?.(total, () => results.size);
   const refusedBy = new Set([...known.values()].filter((info) => info.rateLimited).map((info) => new URL(info.url).host));
   /** Each host's first answer, which says whether it can take more */
   const answered = new Map<string, Promise<unknown>>();

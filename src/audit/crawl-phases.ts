@@ -69,15 +69,16 @@ export class PhaseClock {
   /**
    * Run one part of a crawl, recording how long it took and how many
    * requests it started (see {@link CrawlPhases}), counting from `before`:
-   * what the part did before the run's service existed
+   * what the part did before the run's service existed. `before.requests` is
+   * read when the part ends: some it began with may still have been under way
    */
   async time<T>(name: keyof CrawlPhases, fn: () => Promise<T>, before?: PhaseReading): Promise<T> {
-    const tally: RequestTally = { requests: before?.requests ?? 0 };
+    const tally: RequestTally = { requests: 0 };
     const started = Date.now() - (before?.ms ?? 0);
     try {
       return await countRequests(tally, fn);
     } finally {
-      this.phases[name] = { ms: Date.now() - started, requests: tally.requests };
+      this.phases[name] = { ms: Date.now() - started, requests: tally.requests + (before?.requests ?? 0) };
     }
   }
 

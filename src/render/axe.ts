@@ -25,6 +25,12 @@ let source: string | undefined;
  * Runs axe-core in the rendered page: every rule except experimental and
  * deprecated ones, reporting violations only. "Needs review" results are
  * left out; they are noise as findings.
+ *
+ * axe downloads every stylesheet of another origin again, by XHR, before it
+ * runs. Those requests are not the page's, and one the other server does not
+ * allow lands in its console and among its failed requests. None of the rules
+ * run here reads them (`css-orientation-lock`, which does, is experimental),
+ * so only the media preload stays, which `no-autoplay-audio` needs.
  */
 export const AXE_PROBE: RenderProbe = {
   id: 'axe',
@@ -42,7 +48,7 @@ export const AXE_PROBE: RenderProbe = {
   const ids = axe.getRules()
     .filter((rule) => !rule.tags.includes('experimental') && !rule.tags.includes('deprecated'))
     .map((rule) => rule.ruleId);
-  const result = await axe.run(document, { runOnly: { type: 'rule', values: ids }, resultTypes: ['violations'] });
+  const result = await axe.run(document, { runOnly: { type: 'rule', values: ids }, resultTypes: ['violations'], preload: { assets: ['media'] } });
   return {
     version: axe.version,
     violations: result.violations.map((v) => ({

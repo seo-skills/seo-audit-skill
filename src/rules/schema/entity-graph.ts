@@ -19,6 +19,22 @@ const schemaNodesOf = oncePerCrawl((site) => {
   return nodes;
 });
 
+/** Every JSON-LD summary with the main language of its page (`en` of `en-GB`), empty where the page names none */
+export const schemaNodesWithLanguage = oncePerCrawl((site) => {
+  const nodes: Array<{ node: SchemaNodeSummary; language: string }> = [];
+  const repeated = repeatedRecords(site);
+  for (const [key, info] of site.pages ?? []) {
+    if (repeated.has(key)) continue;
+    for (const node of info.schemaNodes ?? []) nodes.push({ node, language: mainLanguage(info.lang) });
+  }
+  return nodes;
+});
+
+/** `en` of `en-GB` */
+export function mainLanguage(lang: string | undefined): string {
+  return (lang ?? '').trim().toLowerCase().split(/[-_]/)[0];
+}
+
 /** What a check works out from every page's JSON-LD, once a crawl */
 export const fromSchemaNodes = <T>(compute: (nodes: readonly SchemaNodeSummary[]) => T) => {
   const known = new WeakMap<readonly SchemaNodeSummary[], { value: T }>();

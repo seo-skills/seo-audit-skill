@@ -115,7 +115,8 @@ const MARKUP: Case[] = [
   ['core-description-present', 'a name attribute in capitals', doc('<p>Text</p>', '<meta name="Description" content="What the page is about">'), 'pass'],
   ['perf-brotli', 'no compression, which perf-text-compression scores', doc('<p>Text</p>'), 'not-measured'],
   ['perf-brotli', 'Zstandard', doc('<p>Text</p>'), 'pass', HOME, { 'content-encoding': 'zstd' }],
-  ['security-csp-xss', 'a policy that sets no script rules', doc(''), 'fail', HOME, { 'content-security-policy': "frame-ancestors 'self'" }],
+  // security-csp warns that the script directives are missing; a page with no policy is judged the same
+  ['security-csp-xss', 'a policy that sets no script rules', doc(''), 'not-measured', HOME, { 'content-security-policy': "frame-ancestors 'self'" }],
   ['security-trusted-types', 'a policy that sets no script rules', doc(''), 'not-measured', HOME, { 'content-security-policy': "frame-ancestors 'self'" }],
   // Content
   ['content-heading-length', 'a two-word heading', doc('<h1>FAQ</h1><h2>Our team</h2>'), 'pass'],
@@ -131,7 +132,7 @@ const MARKUP: Case[] = [
   ['social-share-buttons', 'a landing page', doc('<main>Plans</main>'), 'not-measured', 'https://example.com/pricing'],
   // Structured data
   ['schema-article', 'a headline, an author, dates and an image', ld({ '@type': 'Article', headline: 'A', author: { '@type': 'Person', name: 'B' }, datePublished: '2026-01-01', dateModified: '2026-01-02', image: 'https://example.com/a.png' }), 'pass', POST],
-  ['schema-article', 'no headline', ld({ '@type': 'Article', author: 'B' }), 'fail', POST],
+  ['schema-article', 'no headline', ld({ '@type': 'Article', author: 'B' }), 'warn', POST],
   ['schema-review', 'a review inside the product it reviews', ld({ '@type': 'Product', name: 'P', review: { '@type': 'Review', author: { '@type': 'Person', name: 'B' }, reviewRating: { '@type': 'Rating', ratingValue: 5 } } }), 'pass'],
   ['schema-product', 'a price range', ld({ '@type': 'Product', name: 'P', image: 'https://example.com/a.png', offers: { '@type': 'AggregateOffer', lowPrice: 0, priceCurrency: 'USD' } }), 'pass'],
   ['schema-product', 'an offer without a price', ld({ '@type': 'Product', name: 'P', image: 'https://example.com/a.png', offers: { '@type': 'Offer', priceCurrency: 'USD' } }), 'fail'],

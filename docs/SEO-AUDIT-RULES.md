@@ -663,7 +663,7 @@ Validates HTTPS, security headers, mixed content, SSL, and leaked secrets.
 - **Fix:** Send `Cross-Origin-Opener-Policy: same-origin`.
 
 #### security-csp-xss
-- **Note:** Not measured when the response has no Content-Security-Policy; `security-csp` reports the missing policy. A policy with neither `script-src` nor `default-src` fails: it lets any script run. A list of hosts in `script-src` warns, with or without a nonce: most such lists can be bypassed (Lighthouse). Beside `'strict-dynamic'` hosts and `https:` are fallbacks that current browsers ignore, and are not judged.
+- **Note:** Not measured when the response has no Content-Security-Policy, or one with neither `script-src` nor `default-src` (`frame-ancestors` alone, say); `security-csp` reports the missing policy or directives. A list of hosts in `script-src` warns, with or without a nonce: most such lists can be bypassed (Lighthouse). Beside `'strict-dynamic'` hosts and `https:` are fallbacks that current browsers ignore, and are not judged.
 - **Fix:** Drop `'unsafe-inline'`/`'unsafe-eval'` or pair them with a nonce or hash; set `object-src 'none'` and `base-uri 'none'`.
 
 #### security-info-disclosure
@@ -980,7 +980,7 @@ Checks for valid JSON-LD, Schema.org markup, and rich snippet eligibility.
 | `schema-valid` | Structured Data Valid JSON | 25 | warn/fail | Each JSON-LD script parses as JSON: some invalid warns, all invalid fails. Not measured without JSON-LD |
 | `schema-type` | Structured Data Type Present | 25 | warn/fail | Each JSON-LD script declares @type: some missing warns, none fails. Not measured without JSON-LD |
 | `schema-required-fields` | Structured Data Required Fields | 25 | fail | Required properties of Recipe, Event, Course, JobPosting, HowTo, Person, SoftwareApplication and WebApplication; other types have rules of their own or no requirement. Not measured when the page has none of them |
-| `schema-article` | Article Schema | 12 | warn/fail | Article markup has a headline; warns without an author, dates or an image |
+| `schema-article` | Article Schema | 12 | warn | Article markup has a headline, an author, dates and an image; Google recommends them and requires none |
 | `schema-article-missing` | Article Without Article Schema | 4 (advisory) | warn | A blog post, news article, customer story or guide carries Article markup; not measured on other pages |
 | `schema-breadcrumb` | Breadcrumb Schema | 8 | warn | Pages other than the homepage have a BreadcrumbList in JSON-LD, RDFa, or microdata with at least 2 items |
 | `schema-faq` | FAQ Schema | 8 | fail | Validates FAQPage structure |
@@ -992,7 +992,7 @@ Checks for valid JSON-LD, Schema.org markup, and rich snippet eligibility.
 | `schema-website-search` | WebSite Schema | 8 | warn | The homepage has WebSite markup with the name and URL Google uses for the site name |
 | `schema-entity-id` | Schema Entity @id | 8 (advisory) | warn | Organization, WebSite, Person, and Business entities use an absolute @id; a review's author or a company's founder needs none |
 | `schema-rating-scope` | AggregateRating Scope | 8 | warn | AggregateRating is not on a legal or account URL, and ratingValue is visible |
-| `schema-entity-conflict` | Schema Entity Conflicts | 6 | warn | One absolute @id does not carry two logos or two phone numbers (requires --crawl) |
+| `schema-entity-conflict` | Schema Entity Conflicts | 6 | warn | One absolute @id does not carry two logos on pages of one language, or two phone numbers (requires --crawl) |
 | `schema-entity-dangling` | Dangling Schema References | 6 | warn | Absolute @id references (publisher, author, isPartOf, about, brand, and others) are declared somewhere in the crawl (requires --crawl) |
 | `schema-entity-type-drift` | Schema Type Drift | 5 | warn | One absolute @id keeps the same @type across the crawl (requires --crawl) |
 | `schema-entity-split` | Split Schema Identity | 6 | warn | One organization or person name is not published under two absolute @ids (requires --crawl) |

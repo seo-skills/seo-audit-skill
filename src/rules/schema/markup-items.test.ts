@@ -71,7 +71,7 @@ describe('the rules on a page without JSON-LD', () => {
     ['schema-product', '<p>None</p>', 'pass'],
     ['schema-faq', micro('FAQPage', FAQ), 'pass'],
     ['schema-faq', micro('FAQPage', FAQ.replace('acceptedAnswer', 'other')), 'fail'],
-    ['schema-article', micro('Article', prop('author', 'Ada')), 'fail'],
+    ['schema-article', micro('Article', prop('author', 'Ada')), 'warn'],
     ['schema-video', micro('VideoObject', prop('name', 'V')), 'fail'],
     ['schema-local-business', micro('Restaurant', prop('name', 'R')), 'fail'],
     ['schema-organization', micro('Organization', prop('url', 'https://example.com/')), 'warn'],

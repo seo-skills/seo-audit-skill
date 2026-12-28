@@ -132,6 +132,44 @@ describe('schema-product', () => {
   });
 });
 
+describe('schema-entity-conflict', () => {
+  // unicef.org: one @id, and a logo drawn for each language
+  const page = (path: string, lang: string | null, logo: string, telephone?: string) => ({
+    url: `https://example.com/${path}`,
+    html: doc({ '@type': 'Organization', '@id': 'https://example.com/#organization', name: 'UNICEF', logo: { '@type': 'ImageObject', url: `https://example.com/${logo}.png` }, ...(telephone && { telephone }) }).replace('<html>', lang === null ? '<html>' : `<html lang="${lang}">`),
+  });
+  const conflict = async (pages: Array<ReturnType<typeof page>>, at = pages[0].url) => {
+    const { contexts } = await createTestSite(pages);
+    return getRuleById('schema-entity-conflict')!.run(contexts.get(at)!);
+  };
+
+  it('compares logos among pages of one language', async () => {
+    const versions = [page('', 'en', 'EN'), page('supply', 'en-GB', 'EN'), page('fr', 'fr', 'FR'), page('zh', 'zh-hans', 'CH')];
+    expect((await conflict(versions)).status).toBe('pass');
+    expect((await conflict([...versions, page('old', null, 'EN')])).status).toBe('pass');
+  });
+
+  it('still finds two logos in one language, on the pages of that language only', async () => {
+    const pages = [page('', 'en', 'EN'), page('supply', 'en', 'OLD'), page('fr', 'fr', 'FR')];
+    expect(await conflict(pages)).toMatchObject({ status: 'warn', message: 'https://example.com/#organization has 2 logos on pages in en' });
+    expect((await conflict(pages, 'https://example.com/fr')).status).toBe('pass');
+  });
+
+  it('still finds a stray logo on a page that names no language, and two phone numbers across languages', async () => {
+    expect((await conflict([page('', 'en', 'EN'), page('fr', 'fr', 'FR'), page('old', null, 'OLD')])).status).toBe('warn');
+    expect((await conflict([page('', null, 'EN'), page('b', null, 'OLD')])).status).toBe('warn');
+    expect((await conflict([page('', 'en', 'EN', '+1 1'), page('fr', 'fr', 'FR', '+1 2')])).message).toContain('2 phone numbers');
+  });
+});
+
+describe('schema-article', () => {
+  it('warns on a bare Article scope around a terms page (mozilla.org)', async () => {
+    const result = await run('schema-article', '<main itemscope itemtype="http://schema.org/Article"><h1>Terms</h1></main>');
+    expect(result.status).toBe('warn');
+    expect(result.message).toContain('headline, author');
+  });
+});
+
 describe('schema-breadcrumb', () => {
   const empty = '<html><body><p>Text</p></body></html>';
   it.each([

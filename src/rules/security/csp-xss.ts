@@ -44,7 +44,19 @@ export const cspXssRule = defineRule({
     }
 
     const directives = parseDirectives(header);
-    const scriptSrc = directives.get('script-src') ?? directives.get('default-src') ?? [];
+    const scriptSrc = directives.get('script-src') ?? directives.get('default-src') ?? directives.get('script-src-elem') ?? [];
+
+    // A policy about framing or upgrades alone has no word on scripts, the same
+    // as no policy: security-csp lists the script directives it lacks
+    if (!directives.has('script-src') && !directives.has('script-src-elem') && !directives.has('default-src')) {
+      return notMeasured(
+        'security-csp-xss',
+        'The Content-Security-Policy sets no rules for scripts, so there is none to grade; security-csp lists the missing directives',
+        { url, directives: [...directives.keys()] },
+        'not-applicable'
+      );
+    }
+
     const sources = scriptSrc.map((s) => s.toLowerCase());
 
     const hasNonceOrHash = sources.some(
@@ -55,11 +67,6 @@ export const cspXssRule = defineRule({
     const critical: string[] = [];
     const advisory: string[] = [];
 
-    // Without either directive a browser runs any script: the policy may
-    // exist (upgrade-insecure-requests alone, say) and protect against none
-    if (!directives.has('script-src') && !directives.has('script-src-elem') && !directives.has('default-src')) {
-      critical.push('no script-src or default-src directive');
-    }
     // A nonce or hash makes 'unsafe-inline' inert in browsers that support CSP2+,
     // so it is only a real hole when nothing else constrains inline script.
     if (sources.includes("'unsafe-inline'") && !hasNonceOrHash && !hasStrictDynamic) {

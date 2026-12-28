@@ -1,6 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
-import { renderedGoogleTags } from './google-tags.js';
+import { renderedGoogleTags, tagCode, tagIdsInData } from './google-tags.js';
 
 const GOOGLE_TAG = /googletagmanager\.com|google-analytics\.com|gtag\s*\(|\bG-[A-Z0-9]{8,}\b|\bUA-\d+-\d+\b/;
 /** A Tag Manager container: consent is usually set inside it, by its settings or a consent tag, where the page does not show it */
@@ -22,11 +22,11 @@ export const consentModeRule = defineRule({
   category: 'technical',
   weight: 3,
   run: (context: AuditContext) => {
-    const source = context.html;
-    if (!GOOGLE_TAG.test(source)) {
-      const added = renderedGoogleTags(context);
+    const code = tagCode(context.$);
+    if (!GOOGLE_TAG.test(code) && !TAG_MANAGER.test(code)) {
+      const added = [...renderedGoogleTags(context), ...tagIdsInData(context.$)];
       if (added.length > 0) {
-        if (CONSENT.test(context.renderedHtml ?? '')) {
+        if (CONSENT.test(`${context.html}\n${context.renderedHtml ?? ''}`)) {
           return pass('technical-consent-mode', 'Google tag is paired with a consent update', { googleTag: true, consent: true, tags: added });
         }
         // The bundle that adds the tag is where its consent call would be too
@@ -39,13 +39,13 @@ export const consentModeRule = defineRule({
       }
       return pass('technical-consent-mode', 'No Google tag found', { googleTag: false });
     }
-    if (CONSENT.test(source)) {
+    if (CONSENT.test(context.html)) {
       return pass('technical-consent-mode', 'Google tag is paired with a consent update', {
         googleTag: true,
         consent: true,
       });
     }
-    if (TAG_MANAGER.test(source) && !OWN_TAG.test(source)) {
+    if (TAG_MANAGER.test(code) && !OWN_TAG.test(code)) {
       return notMeasured(
         'technical-consent-mode',
         'The page loads Google Tag Manager; whether its container sets consent cannot be read from the page',

@@ -103,6 +103,22 @@ describe('security-csp', () => {
   });
 });
 
+describe('a policy with no word on scripts', () => {
+  const csp = (value: string) => ({ headers: { 'content-security-policy': value } });
+
+  it('is reported by security-csp and graded by nobody, as no policy is (kitapyurdu.com, unicef.org)', async () => {
+    const framing = csp("frame-ancestors 'self' https://example.net");
+    expect(await run('security-csp-xss', '', framing)).toMatchObject({ status: 'not-measured', reason: 'not-applicable' });
+    const listed = await run('security-csp', '', framing);
+    expect(listed.status).toBe('warn');
+    expect(listed.message).toContain('script-src');
+  });
+
+  it.each(["script-src 'unsafe-inline'", "default-src * 'unsafe-inline'", "script-src-elem 'unsafe-inline'"])('still fails %s', async (weak) => {
+    expect((await run('security-csp-xss', '', csp(`frame-ancestors 'self'; ${weak}`))).status).toBe('fail');
+  });
+});
+
 describe('security-https-redirect', () => {
   it('measures nothing where port 80 does not answer', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('fetch failed'); }));

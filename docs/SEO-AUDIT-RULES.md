@@ -1141,7 +1141,7 @@ Analyzes text quality, readability, headings, and duplicate content.
 - **Fix:** Write a distinct meta description that expands on the title and encourages clicks from search results
 
 #### content-duplicate-h1
-- **What it checks:** This page's H1 is the exact same text as the H1 of at least one other crawled page. Identical H1s suggest templated or duplicated content. Requires `--crawl`. A missing or empty H1 reports not measured, because the heading rules cover that case. Two pages in different languages, or that name each other in hreflang, may share an H1
+- **What it checks:** This page's H1 is the exact same text as the H1 of at least one other crawled page. Identical H1s suggest templated or duplicated content. Requires `--crawl`. A missing or empty H1 reports not measured, because the heading rules cover that case. Two pages in different languages, or that name each other in hreflang, may share an H1 that is only the site's name
 - **Fix:** Give each page a distinct H1 that describes its specific content
 
 #### content-mojibake

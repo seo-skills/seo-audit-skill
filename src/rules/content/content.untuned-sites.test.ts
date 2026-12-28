@@ -124,12 +124,13 @@ describe('a second set of sites', () => {
     expect((await page('Smashing Magazine: For Designers')).message).toBe('Title tag and H1 heading are different');
   });
 
-  it('content-duplicate-h1 lets two languages share the name of a brand', async () => {
-    const page = (path: string, lang: string) => ({ url: HOST + path, html: `<html lang="${lang}"><body><h1>UNICEF</h1><p>${path}</p></body></html>` });
-    const { contexts } = await createTestSite([page('/', 'en'), page('/fr', 'fr'), page('/one', 'es'), page('/two', 'es')]);
+  it('content-duplicate-h1 lets two languages share the name of the site, not a sentence', async () => {
+    const page = (path: string, lang: string, h1 = 'Example') => ({ url: HOST + path, html: `<html lang="${lang}"><body><h1>${h1}</h1><p>${path}</p></body></html>` });
+    const { contexts } = await createTestSite([page('/', 'en'), page('/fr', 'fr'), page('/one', 'es'), page('/two', 'es'), page('/tr', 'tr', 'Başarılı Markaların Altyapısı'), page('/de', 'de', 'Başarılı Markaların Altyapısı')]);
     const status = async (path: string) => (await duplicateH1Rule.run(contexts.get(HOST + path)!)).status;
     expect(await status('/fr')).toBe('pass');
     expect(await status('/one')).toBe('warn');
+    expect(await status('/de')).toBe('warn');
   });
 
   it('content-thin-vs-site holds no page to a median of unlike ones', async () => {

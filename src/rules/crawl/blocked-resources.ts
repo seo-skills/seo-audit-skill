@@ -19,8 +19,12 @@ const RESOURCE_DIRECTORIES: ReadonlyArray<[path: string, extensions: readonly st
   ['/themes/', ['.css', '.js']],
 ];
 
-/** A rule for a file type, such as `/*.css`, `/*.js$` or `/*.js?ver=`; `/*.json` is another type */
-const RESOURCE_EXTENSION = /\*\.(?:css|js)(?![a-z0-9])|\.(?:css|js)\$$/i;
+/**
+ * A rule for a file type, such as `/*.css`, `/*.min.js$` or `/*.js?ver=`, or one
+ * that names a CSS or JS file to its end (`/app.js$`). `/*.json` is another type,
+ * and `/lib/chat*.js` covers the versions of the file `chat`, not a type.
+ */
+const RESOURCE_EXTENSION = /(?:^|[/*])\*\.(?:css|js)(?![a-z0-9])|(?:^|\/)(?:\*[^/]*|[^/*]+)\.(?:css|js)\$$/i;
 
 /**
  * Whether an Allow of the same group opens a path that a Disallow covers: the

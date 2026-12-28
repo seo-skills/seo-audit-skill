@@ -2284,6 +2284,10 @@ scoring model stays 11.
   pages that answered 403.
 - **`crawl-isolated-url` fails a page that only links to itself.** It was not measured, with
   the text that the crawl's records disagree. On four live sites that is 30 pages.
+- **`crawl-blocked-resources` no longer takes a rule for one named file
+  (`Disallow: /assets/chat*.js`) for a rule about all JS files.** In a folder that usually holds
+  scripts it is still listed, off the score. On one live site this took 141 pages off the
+  score of the rule.
 
 ### Security
 

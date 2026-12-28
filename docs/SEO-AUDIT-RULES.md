@@ -897,7 +897,7 @@ The cross-page rules (`crawl-sitemap-orphan-urls`, `crawl-pagination-isolated`, 
 - **Fix:** Add internal links to sitemap-only URLs, or remove them from the sitemap.
 
 #### crawl-blocked-resources
-- **What it checks:** The Disallow rules Googlebot and Bingbot obey, one answer for the site. A rule for the file type (`/*.css$`) warns. A rule for a directory that usually holds CSS or JS (`/wp-includes/`) is advisory, since the rule does not look whether a page loads a file from there; `js-blocked-resources` names the scripts a page does load.
+- **What it checks:** The Disallow rules Googlebot and Bingbot obey, one answer for the site. A rule for the file type (`/*.css$`) warns; one for files by name (`/assets/chat*.js`) is not such a rule. A rule for a directory that usually holds CSS or JS (`/wp-includes/`) is advisory, since the rule does not look whether a page loads a file from there; `js-blocked-resources` names the scripts a page does load.
 - **Fix:** Unblock CSS and JS in robots.txt so search engines can render pages correctly.
 
 #### crawl-blocked-images

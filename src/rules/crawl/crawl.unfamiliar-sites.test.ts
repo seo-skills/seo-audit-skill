@@ -46,6 +46,16 @@ describe('crawl-blocked-resources, by the name of a folder', () => {
     expect(result.message).toContain('was not checked here');
   });
 
+  it('does not take a rule for the versions of one named file for a rule about the file type', async () => {
+    expect(await judge('/assets/chat*.js')).toMatchObject({ status: 'warn', advisory: true, details: { blockedResourceExtensions: [] } });
+    expect((await judge('/lib/chat*.js')).status).toBe('pass');
+    for (const rule of ['/*.js', '*.css', '/lib/*.js?ver=', '/lib/*.min.js$', '/lib/**.js']) {
+      const result = await judge(rule);
+      expect(result, rule).toMatchObject({ status: 'warn', details: { blockedResourceExtensions: [rule] } });
+      expect(result.advisory, rule).toBeUndefined();
+    }
+  });
+
   it('does not take a rule for one HTML file or PDF for a rule about CSS or JS', async () => {
     expect((await judge('/wp-content/uploads/demos/BarGraph/index.html')).status).toBe('pass');
     expect((await judge('/wp-content/uploads/book.pdf$')).status).toBe('pass');

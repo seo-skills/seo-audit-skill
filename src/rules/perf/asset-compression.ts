@@ -1,7 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured, renderRecordMissing } from '../define-rule.js';
 import { unsizedReason } from './asset-size.js';
-import { decodedSize, isCompressed, isTextAsset, MIN_COMPRESSIBLE_BYTES } from '../../site/resources.js';
+import { decodedSize, fromNetwork, isCompressed, isTextAsset, MIN_COMPRESSIBLE_BYTES } from '../../site/resources.js';
 import { counted } from '../count.js';
 
 const THRESHOLDS = {
@@ -39,7 +39,7 @@ export const assetCompressionRule = defineRule({
     }
 
     const candidates = assets.filter(
-      (a) => a.statusCode >= 200 && a.statusCode < 300 && isTextAsset(a) && !isCompressed(a)
+      (a) => fromNetwork(a) && a.statusCode >= 200 && a.statusCode < 300 && isTextAsset(a) && !isCompressed(a)
     );
     const sized = candidates.filter((a) => decodedSize(a) !== null);
     const unsized = candidates.filter((a) => decodedSize(a) === null);

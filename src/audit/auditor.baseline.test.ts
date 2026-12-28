@@ -118,7 +118,10 @@ const EXPECTED_CATEGORIES: Record<string, [number, number, number, number, numbe
   // 91 -> 95, two warnings to not measured: without a render nothing says which
   // image is the LCP element (perf-lcp-hints), and a fixture sent without
   // compression is perf-text-compression's finding alone (perf-brotli).
-  perf: [95, 14, 2, 0, 18],
+  // 95 -> 94, a pass to not measured: the fixture's HTML declares no font but
+  // links a stylesheet nobody read, so perf-font-loading no longer says the
+  // page has none.
+  perf: [94, 13, 2, 0, 19],
   links: [97, 17, 1, 1, 8],
   // Not measured 0 -> 1: images-oversized-delivery needs a render. No score moves.
   // 1 -> 2: images-loaded-not-shown (advisory) needs a render too.

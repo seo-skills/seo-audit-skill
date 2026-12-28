@@ -1,8 +1,7 @@
 import type { CheerioAPI } from 'cheerio';
 import type { AuditContext } from '../../../types.js';
-import { finalUrlOf, baseUrlOf } from '../../../crawler/url-filter.js';
 import { oncePerDocument } from '../../../pages/page-document.js';
-import { parseRefresh } from '../../redirect/refresh.js';
+import { instantRefreshTarget } from '../../../pages/refresh-pages.js';
 import { countWords, extractMainContent } from './text-extractor.js';
 
 /** A refresh this quick is a redirect: nobody reads the page */
@@ -14,18 +13,7 @@ const AT_ONCE_SECONDS = 1;
  * addresses; their text, headings and landmarks are nobody's content.
  */
 export function forwardsTo(context: AuditContext): string | null {
-  const content = context.$('meta[http-equiv="refresh" i]').first().attr('content');
-  const refresh = content === undefined ? null : parseRefresh(content);
-  if (!refresh?.targetUrl || refresh.delay > AT_ONCE_SECONDS) return null;
-  try {
-    const target = new URL(refresh.targetUrl, baseUrlOf(context));
-    target.hash = '';
-    const own = new URL(finalUrlOf(context));
-    own.hash = '';
-    return target.href === own.href ? null : target.href;
-  } catch {
-    return null;
-  }
+  return instantRefreshTarget(context, AT_ONCE_SECONDS) ?? null;
 }
 
 /** A script that puts text into the page */

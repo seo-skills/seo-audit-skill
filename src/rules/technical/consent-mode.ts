@@ -2,7 +2,9 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
 import { renderedGoogleTags } from './google-tags.js';
 
-const GOOGLE_TAG = /googletagmanager\.com|google-analytics\.com|gtag\s*\(|\bG-[A-Z0-9]{4,}\b|\bUA-\d+-\d+\b/;
+const GOOGLE_TAG = /googletagmanager\.com|google-analytics\.com|gtag\s*\(|\bG-[A-Z0-9]{8,}\b|\bUA-\d+-\d+\b/;
+/** A Tag Manager container: consent is usually set inside it, by its settings or a consent tag, where the page does not show it */
+const TAG_MANAGER = /googletagmanager\.com\/(?:gtm\.js|ns\.html)|\bGTM-[A-Z0-9]{4,}\b/;
 const CONSENT = /gtag\s*\(\s*['"]consent['"]|ad_user_data|ad_personalization|ad_storage/;
 
 /**
@@ -40,6 +42,14 @@ export const consentModeRule = defineRule({
         googleTag: true,
         consent: true,
       });
+    }
+    if (TAG_MANAGER.test(source)) {
+      return notMeasured(
+        'technical-consent-mode',
+        'The page loads Google Tag Manager; whether its container sets consent cannot be read from the page',
+        { googleTag: true, tagManager: true },
+        'could-not-verify'
+      );
     }
     return warn('technical-consent-mode', 'Google tag is present and no consent update was found', {
       googleTag: true,

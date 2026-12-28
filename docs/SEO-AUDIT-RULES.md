@@ -451,7 +451,7 @@ Analyzes internal and external links, anchor text, broken links, and link qualit
 - **Fix:** Add navigation links, related content, or breadcrumbs.
 
 #### links-redirect-chains
-- **What it leaves out:** a link that ends at the sign-in form, and one that a temporary redirect sends to the same path with a language in front (`/privacy/` to `/en-US/privacy/`): the link names the right address. `redirectedForThisVisit` counts them.
+- **What it leaves out:** a link that ends at the sign-in form, a temporary redirect from the site's own sign-in to another host's ("Sign in with …"), and one that a temporary redirect sends to the same path with a language in front (`/privacy/` to `/en-US/privacy/`): the link names the right address. `redirectedForThisVisit` counts them.
 - **Warn:** 1-2 hops. **Fail:** 3+ hops. **Fix:** Update links to point to final destination URL.
 
 #### links-avoidable-redirect

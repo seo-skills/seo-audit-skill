@@ -5,13 +5,14 @@
 import { describe, expect, it } from 'vitest';
 import * as cheerio from 'cheerio';
 import { createAuditContext, type FetchResult } from '../../crawler/fetcher.js';
-import { createTestSite } from '../../testing/test-context.js';
-import type { AuditContext, AuditRule, InboundEdge, RuleResult } from '../../types.js';
+import { createTestContext, createTestSite } from '../../testing/test-context.js';
+import type { AuditContext, AuditRule, InboundEdge, LinkInfo, RuleResult } from '../../types.js';
 import { anchorTextRule } from './anchor-text.js';
 import { chromeInboundRule } from './chrome-inbound.js';
 import { depthRule } from './depth.js';
 import { inboundAnchorTextRule } from './inbound-anchor-text.js';
 import { orphanPagesRule } from './orphan-pages.js';
+import { redirectChainsRule } from './redirect-chains.js';
 
 const HOME = 'https://shop.test/';
 const run = async (rule: AuditRule, context: AuditContext): Promise<RuleResult> => rule.run(context);
@@ -21,6 +22,8 @@ function page(url: string, html: string): AuditContext {
   const fetched = { html, $: cheerio.load(html), headers: {}, statusCode: 200, responseTime: 1 } as FetchResult;
   return createAuditContext(url, fetched);
 }
+
+const link = (href: string, isInternal: boolean, text = 'x'): LinkInfo => ({ href, text, isInternal, isNoFollow: false });
 
 describe('links-inbound-anchor-text: pages whose links say nothing by design', () => {
   /** One page linked only as "2" */
@@ -88,6 +91,24 @@ describe('links-anchor-text: a word that is the name of the target', () => {
     expect((await judge('<a href="/ui-kit/components/table">Page</a>')).status).toBe('warn');
     expect((await judge('<a href="#p1">Page</a><h2 id="p1">Tables</h2>')).status).toBe('warn');
     expect((await judge('<a href="/more">More</a>')).details).toMatchObject({ issueCount: 1 });
+  });
+});
+
+describe('links-redirect-chains: sign in with another account', () => {
+  const FROM = 'https://shop.test/login/partner-initiate';
+  async function judge(status: number, to = 'https://accounts.partner.test/v3/signin/identifier?state=f650'): Promise<RuleResult> {
+    const context = createTestContext('', { url: HOME, links: [link(FROM, true)] });
+    context.site = {
+      entryUrl: HOME, pageCount: 1, depthByUrl: new Map(), inboundLinksByUrl: new Map(), outboundLinksByUrl: new Map(), normalize: (url: string) => url,
+      formStatus: new Map([[FROM, { status, location: to }], [to, { status: 200 }]]),
+    };
+    return run(redirectChainsRule, context);
+  }
+
+  it('leaves out a temporary redirect to the sign-in of another host, and counts a permanent one', async () => {
+    expect(await judge(302)).toMatchObject({ status: 'pass', details: { redirectedForThisVisit: 1 } });
+    expect((await judge(301)).status).toBe('warn');
+    expect((await judge(302, 'https://shop.test/account/login')).status).toBe('warn');
   });
 });
 

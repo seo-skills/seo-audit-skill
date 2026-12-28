@@ -24,12 +24,14 @@ const withoutHash = (url: string): string => {
 
 /**
  * Whether where a link ended is an answer to this visit: the sign-in form in
- * front of an account page, or a temporary redirect to the visitor's language.
- * The link names the right address, and a direct one would be wrong.
+ * front of an account page, a temporary redirect from the site's own sign-in to
+ * another host's ("Sign in with ..."), whose address holds a one-time token, or
+ * one to the visitor's language. The link names the right address, and a direct
+ * one would be wrong.
  */
 async function endsForThisVisit(context: AuditContext, from: string, to: string): Promise<boolean> {
   if (isSignInUrl(to) && !isSignInUrl(from)) return true;
-  if (!addsLanguage(from, to)) return false;
+  if (!addsLanguage(from, to) && !(isSignInUrl(to) && new URL(from).host !== new URL(to).host)) return false;
   const first = observationFor(context.site, from) ?? (await urlServiceFor(context).firstHop(from));
   return first.status === 302 || first.status === 303 || first.status === 307;
 }

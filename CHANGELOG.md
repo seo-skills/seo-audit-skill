@@ -2202,6 +2202,10 @@ scoring model stays 11.
   `/components/page`, or to a heading that reads "Page". Only words that can be a name (page,
   link, website) count; "More" to `/more` is still reported. On one live site 101 of
   139 findings were such links.
+- **`links-redirect-chains` leaves "Sign in with …" links out.** They go by a temporary
+  redirect to another host's sign-in page, at an address made for that visit, and the advice
+  was to link to that address. A permanent redirect still counts. On one live site 38 of 125
+  findings were this link.
 
 ### Security
 

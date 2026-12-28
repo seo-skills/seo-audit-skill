@@ -16,7 +16,9 @@ export const invalidLinksRule = defineRule({
   category: 'links',
   weight: 1,
   run: (context: AuditContext) => {
-    const { invalidLinks } = context;
+    // `<a href="#" role="button">` says that it is a button: nobody, a crawler
+    // included, is told that it leads somewhere
+    const invalidLinks = context.invalidLinks.filter((link) => !(link.isButton && link.reason !== 'malformed'));
 
     if (invalidLinks.length === 0) {
       return pass(

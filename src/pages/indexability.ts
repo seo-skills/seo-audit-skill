@@ -224,9 +224,9 @@ function barePath(url: URL): string {
   return url.pathname.replace(/\/+$/, '').toLowerCase();
 }
 
-/** A path that ends in a number, cut before it: `/blog/3` is `/blog` and 3 */
+/** A path that ends in a number, cut before it: `/blog/3` is `/blog` and 3, and so is `/blog/3/index.html` */
 function numberedPath(url: URL): { series: string; number: number } | undefined {
-  const match = /^(.*)\/(\d+)$/.exec(barePath(url));
+  const match = /^(.*)\/(\d+)(?:\/index\.(?:html?|php))?$/.exec(barePath(url));
   return match ? { series: match[1], number: parseInt(match[2], 10) } : undefined;
 }
 
@@ -299,7 +299,9 @@ export function readPagination(page: IndexabilityInput): Pagination | undefined 
 
 /**
  * Whether the page is a later page of a series (page 2 and on), which repeats
- * the first one's title by design.
+ * the first one's title by design. `/tag/x/page/1` is the first page, so it is
+ * compared; `?page=1` is not taken for one, because some systems (Drupal)
+ * count from 0 there and mean the second page.
  *
  * `rel="prev"` marks it; `rel="next"` alone does not, because the first page
  * of a series links forward and is the page that should be compared. Nor does
@@ -307,6 +309,7 @@ export function readPagination(page: IndexabilityInput): Pagination | undefined 
  */
 export function isPaginatedPage(page: IndexabilityInput): boolean {
   if (page.$('link[rel="prev"]').length > 0) return true;
-  if (pageNumberInUrl(page.url, PAGE_PARAMS.filter((param) => !param.items))) return true;
+  const stated = pageNumberInUrl(page.url, PAGE_PARAMS.filter((param) => !param.items));
+  if (stated) return stated.method !== 'path' || stated.pageNumber > 1;
   return readPagination(page)?.bare === true;
 }

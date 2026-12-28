@@ -2,6 +2,7 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
 import { noPageHere } from '../../site/groups.js';
 import { redirectsTo } from '../../site/redirect-aliases.js';
+import { asFarAsRead } from './partial-crawl.js';
 import { getInboundEdges, linkingPages, NEEDS_SITE_GRAPH_MESSAGE } from './inbound.js';
 
 /**
@@ -61,12 +62,13 @@ export const weakInboundRule = defineRule({
     }
 
     const redirected = throughRedirects === followed.length ? ', through a URL that redirects here' : '';
-    return warn('links-weak-inbound', `Only one page links here with a followed internal link${redirected}`, {
+    const finding = warn('links-weak-inbound', `Only one page links here with a followed internal link${redirected}`, {
       from: linking[0].from,
       anchor: followed[0].anchor,
       followed: followed.length,
       ...through,
       recommendation: 'Add a followed internal link from another relevant page.',
     });
+    return asFarAsRead(context, finding);
   },
 });

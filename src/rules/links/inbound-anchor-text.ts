@@ -1,6 +1,8 @@
 import { crawlOf, noPageHere } from '../../site/groups.js';
 import type { AuditContext, SiteContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
+import { asFarAsRead } from './partial-crawl.js';
+import { linkedByDesign } from './linked-by-design.js';
 import { getInboundEdges, NEEDS_SITE_GRAPH_MESSAGE } from './inbound.js';
 import { isGenericAnchorText } from '../generic-link-text.js';
 import { GENERIC_ALT_PATTERNS } from '../images/alt-quality.js';
@@ -83,7 +85,9 @@ export const inboundAnchorTextRule = defineRule({
     };
 
     if (generic.length === followed.length) {
-      return warn(
+      const byDesign = linkedByDesign(context);
+      if (byDesign) return pass('links-inbound-anchor-text', byDesign, details);
+      return asFarAsRead(context, warn(
         'links-inbound-anchor-text',
         `${every(followed.length, 'followed inbound internal link')} ${agree(followed.length, 'uses', 'use')} generic anchor text`,
         {
@@ -91,7 +95,7 @@ export const inboundAnchorTextRule = defineRule({
           suggestion:
             'Ask for descriptive anchor text on internal links pointing here - it tells search engines what this page is about',
         }
-      );
+      ));
     }
 
     return pass(

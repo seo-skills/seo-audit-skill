@@ -291,7 +291,7 @@ describe('form checks', () => {
     const result = await crawl(10, 2);
     expect(result.coverage).toMatchObject({ formChecks: 2, formChecksEligible: 2, failed: 0 });
     const links = onPage(result, 'links-broken-internal', `${base}/hub`);
-    expect(links?.status).toBe('warn');
+    expect(links).toMatchObject({ status: 'not-measured', reason: 'could-not-verify' });
     expect(links?.details?.['uncheckedCount']).toBe(2);
     expect(links?.details?.['brokenLinks']).toBeUndefined();
   });

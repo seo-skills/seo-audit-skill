@@ -58,6 +58,33 @@ function namelessLinks(context: AuditContext): Map<string, string> {
 }
 
 /**
+ * The generic words that are a heading here, each heading holding a link to
+ * itself: `<h2 id="more-information"><a href="#more-information">More
+ * information</a></h2>`. Such a link leads nowhere else, so it has no page to
+ * describe. A word another link of the page uses too is left out.
+ */
+function headingPermalinks(context: AuditContext): Set<string> {
+  const { $ } = context;
+  const own = new Map<string, boolean>();
+  $('a[href]').each((_, el) => {
+    const link = $(el);
+    const text = visibleText(link.text()).toLowerCase();
+    if (!text || !isGenericAnchorText(text)) return;
+    const href = link.attr('href')!.trim();
+    const heading = link.closest('h1, h2, h3, h4, h5, h6');
+    const itself =
+      href.length > 1 &&
+      href.startsWith('#') &&
+      heading.length > 0 &&
+      [link, heading, ...heading.parents().toArray().map((up) => $(up)), ...heading.find('[id]').toArray().map((in_) => $(in_))].some(
+        (at) => at.attr('id') === href.slice(1)
+      );
+    own.set(text, itself && own.get(text) !== false);
+  });
+  return new Set([...own].filter(([, itself]) => itself).map(([text]) => text));
+}
+
+/**
  * Rule: Check anchor text is descriptive (warn if "click here", "read more")
  *
  * A link around an image takes the image's alt text as its text.
@@ -73,6 +100,8 @@ export const anchorTextRule = defineRule({
     const issues: Array<{ href: string; text: string; issue: string }> = [];
     const altByHref = imageAltByHref(context);
     const nameless = namelessLinks(context);
+    const permalinks = headingPermalinks(context);
+    let empty = 0;
 
     for (const link of links) {
       const text = (visibleText(link.text) || altByHref.get(link.href) || '').toLowerCase();
@@ -82,11 +111,12 @@ export const anchorTextRule = defineRule({
       if (!text) {
         const issue = nameless.get(link.href);
         if (issue) issues.push({ href: link.href, text: link.text, issue });
+        else empty++;
         continue;
       }
 
       // Check for non-descriptive patterns
-      if (isGenericAnchorText(text)) {
+      if (isGenericAnchorText(text) && !permalinks.has(text)) {
         issues.push({
           href: link.href,
           text: link.text,
@@ -135,8 +165,10 @@ export const anchorTextRule = defineRule({
 
     return pass(
       'links-anchor-text',
-      `${every(links.length, 'link')} ${links.length === 1 ? 'has' : 'have'} descriptive anchor text`,
-      { totalLinks: links.length }
+      empty === 0
+        ? `${every(links.length, 'link')} ${links.length === 1 ? 'has' : 'have'} descriptive anchor text`
+        : `No link has generic anchor text; ${empty} of ${links.length} ${empty === 1 ? 'has' : 'have'} no text at all, which a11y-aria-labels judges`,
+      { totalLinks: links.length, ...(empty > 0 && { linksWithoutText: empty }) }
     );
   },
 });

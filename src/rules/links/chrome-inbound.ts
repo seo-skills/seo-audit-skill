@@ -2,7 +2,9 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
 import { noPageHere } from '../../site/groups.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
-import { isHomepageUrl } from '../content/page-kind.js';
+import { isVisitorUrl } from '../visitor-url.js';
+import { asFarAsRead } from './partial-crawl.js';
+import { linkedByDesign, sendsOn } from './linked-by-design.js';
 import { getInboundEdges, NEEDS_SITE_GRAPH_MESSAGE } from './inbound.js';
 import { counted } from '../count.js';
 
@@ -28,9 +30,13 @@ export const chromeInboundRule = defineRule({
     const missing = noPageHere(context.site!, context.url);
     if (missing !== undefined) return notMeasured('links-chrome-inbound', `Not judged: ${missing}`, undefined, 'not-compared');
 
-    // The logo and the language menu are where a homepage is linked from
-    if (isHomepageUrl(finalUrlOf(context))) {
-      return pass('links-chrome-inbound', 'A homepage is linked from the header by design', { inbound: edges.length });
+    // The logo and the language menu are where a homepage is linked from, and
+    // the pager, often a <nav>, where page 2 of a list is
+    const byDesign = linkedByDesign(context) ?? (isVisitorUrl(finalUrlOf(context)) ? 'A sign-in, account or basket page is linked from the header by design' : undefined);
+    if (byDesign) return pass('links-chrome-inbound', byDesign, { inbound: edges.length });
+
+    if (sendsOn(context)) {
+      return pass('links-chrome-inbound', 'The page only leads on to another, which is the one to link (redirect-meta-refresh reports it)', { inbound: edges.length });
     }
 
     if (edges.length === 0) {
@@ -54,9 +60,12 @@ export const chromeInboundRule = defineRule({
       });
     }
 
-    return warn('links-chrome-inbound', 'Every inbound internal link is in the nav, header, or footer', {
-      inbound: edges.length,
-      recommendation: 'Link to this page from body copy on a relevant page, not only from sitewide chrome.',
-    });
+    return asFarAsRead(
+      context,
+      warn('links-chrome-inbound', 'Every inbound internal link is in the nav, header, or footer', {
+        inbound: edges.length,
+        recommendation: 'Link to this page from body copy on a relevant page, not only from sitewide chrome.',
+      })
+    );
   },
 });

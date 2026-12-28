@@ -40,6 +40,16 @@ export function isListingUrl(url: string): boolean {
   }
 }
 
+/** Whether an address is one of a developer documentation: `docs.example.com`, `/docs/`, `/api-reference/` */
+export function isDocumentationUrl(url: string): boolean {
+  try {
+    const { hostname, pathname } = new URL(url);
+    return [hostname.split('.')[0], ...pathname.split('/')].some((part) => /^(?:docs?|documentation|developers?|(?:api-)?reference)$/i.test(part));
+  } catch {
+    return false;
+  }
+}
+
 /** Words from which a WordPress page (not a post) may be an article */
 const PAGE_ARTICLE_WORDS = 300;
 

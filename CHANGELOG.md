@@ -2039,6 +2039,16 @@ scoring model stays 11.
 - **`content-text-html-ratio` calls its numbers characters.** The message said "bytes" for
   counts of characters, which differ on any page with an accented letter. The numbers, the
   ratio and the verdict are the same.
+- **`content-placeholder-text` knows an example in six languages, and an address pattern in
+  documentation.** Only English words such as "for example" marked a `{{tag}}` as shown on
+  purpose; "örneğin", "z. B.", "zum Beispiel", "par exemple", "por ejemplo" and "ad esempio"
+  now do too. On a documentation page, a tag inside a full address
+  (`https://example.com/{{app_id}}`) is the form of that address. On four live sites all 8
+  failures were of these two kinds and are gone.
+- **`content-unrendered-markup` no longer takes blanks, masked names or a lesson in Markdown
+  for leftovers.** "A table for ___ at ___" and "A*** B***" were read as bold text, and an
+  article that teaches Markdown was reported for its example. Three marks around words are
+  still bold italics. On four live sites 7 of 17 warnings are gone; the other 10 are real.
 
 ### Security
 

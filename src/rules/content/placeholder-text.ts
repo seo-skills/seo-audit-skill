@@ -2,6 +2,8 @@ import type { CheerioAPI } from 'cheerio';
 import type { AnyNode } from 'domhandler';
 import type { AuditContext } from '../../types.js';
 import { defineRule, fail, pass, warn } from '../define-rule.js';
+import { isDocumentationUrl } from './page-kind.js';
+import { GIVES_EXAMPLE } from './utils/example-words.js';
 import { collectVisibleText } from './utils/visible-text.js';
 
 /** Template syntax that only makes sense before render. */
@@ -13,8 +15,8 @@ const NOTE = /\b(?:TODO|FIXME)\s*:/;
 /** Words for the syntax itself: text that uses one is explaining it */
 const NAMES_SYNTAX =
   /\b(?:(?:merge|liquid|smart|personali[sz]ation|template|dynamic)[\s-]+(?:tags?|fields?|variables?|syntax)|placeholders?|shortcodes?|handlebars|mustache|jinja2?|liquid)\b/i;
-/** "e.g.", "for example": what follows in the same text is shown, not left over */
-const GIVES_EXAMPLE = /\be\.\s?g\.|\bfor (?:example|instance)\b|\bexamples?:/i;
+/** An address with a part to fill in: `https://example.com/apps/{{app_id}}` */
+const ADDRESS_PATTERN = /https?:\/\/[^\s{}[\]]*(?:\{\{[^{}]{1,80}\}\}[^\s{}[\]]*)+/g;
 
 /** A paragraph and the like: a sentence with bold or coloured parts is several text nodes in one of these */
 const BLOCK = 'p, li, dd, dt, td, th, h1, h2, h3, h4, h5, h6, blockquote, figcaption, label, button, div, section, article, main, body';
@@ -74,9 +76,12 @@ export const placeholderTextRule = defineRule({
 
     const chunks = collectVisibleText(context.$);
     const shown = chunks.some((chunk) => templateIn(chunk)) ? shownExamples(context.$) : new Set<string>();
+    const documentation = isDocumentationUrl(context.url);
+    /** Documentation writes the form of an address this way */
+    const isAddressPattern = (chunk: string): boolean => documentation && templateIn(chunk.replace(ADDRESS_PATTERN, ' ')) === undefined;
     for (const chunk of chunks) {
       const template = templateIn(chunk);
-      const list = shown.has(chunk) ? examples : templates;
+      const list = shown.has(chunk) || isAddressPattern(chunk) ? examples : templates;
       if (template && list.length < SAMPLE_LIMIT) list.push(template);
       const note = chunk.match(NOTE)?.[0];
       if (note && notes.length < SAMPLE_LIMIT) notes.push(chunk.replace(/\s+/g, ' ').trim().slice(0, 80));

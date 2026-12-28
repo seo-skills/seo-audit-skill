@@ -1158,11 +1158,11 @@ Analyzes text quality, readability, headings, and duplicate content.
 - **Fix:** Re-save the source as UTF-8 and serve `charset=utf-8`.
 
 #### content-unrendered-markup
-- **Warn:** Literal Markdown (`**bold**`, `[label](url)`) outside `code` and `pre`.
+- **Warn:** Literal Markdown (`**bold**`, `[label](url)`) outside `code` and `pre`. Blanks to fill in (`___`) and masked names (`A***`) are not Markdown. On a page that names Markdown, marks after "for example" or the like are an example.
 - **Fix:** Render the field to HTML before publishing.
 
 #### content-placeholder-text
-- **Fail:** `{{ }}`, `{% %}`, `<% %>`, or `[object Object]` in visible text. **Warn:** `TODO:` or `FIXME:`. Syntax a page shows on purpose passes and is listed in `examples`: its paragraph names merge tags, variables or placeholders, or has "e.g." or "for example" before it.
+- **Fail:** `{{ }}`, `{% %}`, `<% %>`, or `[object Object]` in visible text. **Warn:** `TODO:` or `FIXME:`. Syntax a page shows on purpose passes and is listed in `examples`: its paragraph names merge tags, variables or placeholders, or has "e.g." or "for example" before it, in English, Turkish, German, French, Spanish or Italian. On a documentation page (`docs.` hosts, `/docs/`, `/reference/`) so does a tag inside a full address, `https://example.com/{{app_id}}`.
 - **Fix:** Render the template and remove author notes. Lorem ipsum stays on `htmlval-lorem-ipsum`.
 
 #### content-stale-copyright

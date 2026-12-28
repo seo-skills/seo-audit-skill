@@ -2124,6 +2124,9 @@ scoring model stays 11.
   cache can answer a request for the first 16 KB with a 206 out of its stored 404 page,
   as one live site did, on 724 pages. An HTML 206 is asked again in full, and that status
   counts, for every check that looks for a file at a fixed address.
+- **`geo-llms-txt`** advises creating `/llms.txt` and no longer offers a
+  `<link rel="llms">` in its place: without the file the link ends in the same warning. A
+  page's own link is still read.
 
 ### Security
 

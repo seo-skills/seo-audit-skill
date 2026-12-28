@@ -1929,7 +1929,7 @@ Checks for Generative Engine Optimization: semantic HTML, content structure, and
 
 #### geo-llms-txt
 - **What it checks:** The page HTML for a reference to llms.txt: `<link rel="llms">`, `<meta name="llms">`, or an `<a>` or `<link>` whose href ends in `/llms.txt` or `/.well-known/llms.txt`. Without a reference the rule asks for `/llms.txt` once per origin and passes when it is served; an HTML page in its place does not count, and no answer is not measured.
-- **Fix:** Add a `/llms.txt` file describing your site for AI systems (see llmstxt.org), and reference it, for example with `<link rel="llms" href="/llms.txt">` in `<head>`.
+- **Fix:** Add a `/llms.txt` file describing your site for AI systems (see llmstxt.org).
 
 #### geo-schema-drift
 - **Not compared:** The name and description of a node about something else than the page: a `WebSite`, an `Organization` or one of its subtypes such as `Corporation`, and a `VideoObject`. The headline, author and description of the page's own node are.

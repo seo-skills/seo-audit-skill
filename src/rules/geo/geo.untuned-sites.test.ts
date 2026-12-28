@@ -76,6 +76,13 @@ describe('geo-llms-txt', () => {
     answers.set('https://example.com/llms.txt', { status: 404, contentType: 'text/plain', body: '' });
     expect((await llmsTxtRule.run(link)).message).toContain('answers 404');
   });
+  it('advises the file, not a link that would lead nowhere', async () => {
+    answers.set('https://example.com/llms.txt', { status: 404, contentType: 'text/html', body: '' });
+    const { status, details } = await llmsTxtRule.run(page('<p>Text</p>'));
+    expect(status).toBe('warn');
+    expect(details?.recommendation).toMatch(/^Create \/llms\.txt/);
+    expect(details?.recommendation).not.toContain('<link');
+  });
   it('passes when it is there, or cannot be asked', async () => {
     answers.set('https://example.com/llms.txt', { status: 200, contentType: 'text/plain', body: '# Example' });
     expect((await llmsTxtRule.run(link)).status).toBe('pass');

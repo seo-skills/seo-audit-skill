@@ -136,7 +136,7 @@ export const llmsTxtRule = defineRule({
       {
         ...details,
         recommendation:
-          'Add <link rel="llms" href="/llms.txt"> in <head>, or create /llms.txt describing your site for LLMs (see llmstxt.org)',
+          'Create /llms.txt describing your site for LLMs (see llmstxt.org)',
       }
     );
   },

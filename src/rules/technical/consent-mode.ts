@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn } from '../define-rule.js';
+import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
+import { renderedGoogleTags } from './google-tags.js';
 
 const GOOGLE_TAG = /googletagmanager\.com|google-analytics\.com|gtag\s*\(|\bG-[A-Z0-9]{4,}\b|\bUA-\d+-\d+\b/;
 const CONSENT = /gtag\s*\(\s*['"]consent['"]|ad_user_data|ad_personalization|ad_storage/;
@@ -8,7 +9,7 @@ const CONSENT = /gtag\s*\(\s*['"]consent['"]|ad_user_data|ad_personalization|ad_
  * Rule: Google consent mode
  *
  * Advertising tags in the EEA expect a consent update. Pages with no Google
- * tag pass. Pages that call gtag('consent') or name the consent parameters pass.
+ * tag, served or rendered, pass. Pages that call gtag('consent') or name the consent parameters pass.
  */
 export const consentModeRule = defineRule({
   id: 'technical-consent-mode',
@@ -19,6 +20,19 @@ export const consentModeRule = defineRule({
   run: (context: AuditContext) => {
     const source = context.html;
     if (!GOOGLE_TAG.test(source)) {
+      const added = renderedGoogleTags(context);
+      if (added.length > 0) {
+        if (CONSENT.test(context.renderedHtml ?? '')) {
+          return pass('technical-consent-mode', 'Google tag is paired with a consent update', { googleTag: true, consent: true, tags: added });
+        }
+        // The bundle that adds the tag is where its consent call would be too
+        return notMeasured(
+          'technical-consent-mode',
+          "The page's own script adds a Google tag; whether that script also sets consent cannot be read from the page",
+          { googleTag: true, tags: added },
+          'could-not-verify'
+        );
+      }
       return pass('technical-consent-mode', 'No Google tag found', { googleTag: false });
     }
     if (CONSENT.test(source)) {

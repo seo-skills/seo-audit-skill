@@ -1,6 +1,6 @@
 import { oncePerList } from '../../site/groups.js';
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn, fail } from '../define-rule.js';
+import { defineRule, notMeasured, pass, warn, fail } from '../define-rule.js';
 import { readSitemap, type SitemapReading } from '../sitemap-text.js';
 import { readRobotsTxt, robotsTxtUrlOf, siteOriginOf } from '../../crawler/robots.js';
 import { counted } from '../count.js';
@@ -175,10 +175,11 @@ export const sitemapValidRule = defineRule({
           { url: validatedUrl, checkedUrls: [sitemapUrl, robotsTxtUrl, validatedUrl] }
         );
       }
-      return warn(
+      return notMeasured(
         'technical-sitemap-valid',
-        'Could not find sitemap to validate',
-        { checkedUrls: [sitemapUrl, robotsTxtUrl] }
+        'No sitemap found, so there is no structure to check; technical-sitemap-exists reports it',
+        { checkedUrls: [sitemapUrl, robotsTxtUrl] },
+        'not-applicable'
       );
     }
 

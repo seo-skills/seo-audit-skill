@@ -2,6 +2,7 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
 import { readRobotsTxt, robotsTxtUrlOf } from '../../crawler/robots.js';
 import { counted } from '../count.js';
+import { isHtmlDocument } from './robots-txt-exists.js';
 
 /**
  * Validates robots.txt content syntax
@@ -34,6 +35,11 @@ function validateRobotsTxt(content: string): {
     'request-rate',
     'visit-time',
     'noindex',
+    // Published extensions that say how AI may use the content: contentsignals.org,
+    // the IETF AI Preferences drafts, and Really Simple Licensing (rslstandard.org)
+    'content-signal',
+    'content-usage',
+    'license',
   ];
 
   for (let i = 0; i < lines.length; i++) {
@@ -135,6 +141,14 @@ export const robotsTxtValidRule = defineRule({
       }
 
       const content = result.html;
+      if (isHtmlDocument(content)) {
+        return notMeasured(
+          'technical-robots-txt-valid',
+          '/robots.txt answers with an HTML page, so there is no syntax to check; technical-robots-txt-exists reports it',
+          { url: robotsTxtUrl, statusCode: result.statusCode },
+          'not-applicable'
+        );
+      }
       const validation = validateRobotsTxt(content);
 
       if (validation.isValid) {

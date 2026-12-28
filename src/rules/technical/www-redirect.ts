@@ -4,6 +4,7 @@ import { redirectChain, urlServiceFor } from '../../net/url-service.js';
 import { rethrowIfAborted } from '../../shared/errors.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { notToldFromLoopback } from '../loopback.js';
+import { registrableDomain } from '../../crawler/scope.js';
 
 /**
  * Gets the www and non-www versions of a URL
@@ -133,7 +134,7 @@ export const wwwRedirectRule = defineRule({
 
       return pass(
         'technical-www-redirect',
-        `${silentHost} does not respond, so only the ${accessibleVersion} version serves the site`,
+        `${silentHost} does not respond over ${new URL(url).protocol.slice(0, -1)} (no DNS entry, connection or valid certificate), so only the ${accessibleVersion} version serves the site`,
         details
       );
     }
@@ -170,6 +171,17 @@ export const wwwRedirectRule = defineRule({
       return fail(
         'technical-www-redirect',
         'Both www and non-www versions are accessible (should redirect to one canonical version)',
+        details
+      );
+    }
+
+    // Only a registered domain has a www. people try: nobody publishes or types
+    // www.blog.example.com, so an error there loses no visitor
+    const bareHost = new URL(nonWwwUrl).hostname;
+    if (!isWww && results.wwwStatus >= 400 && registrableDomain(bareHost) !== bareHost) {
+      return pass(
+        'technical-www-redirect',
+        `${bareHost} is a subdomain, and its www. form serves no page (HTTP ${results.wwwStatus})`,
         details
       );
     }

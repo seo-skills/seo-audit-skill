@@ -4,6 +4,14 @@ import { rethrowIfAborted } from '../../shared/errors.js';
 import { readRobotsTxt, robotsTxtUrlOf } from '../../crawler/robots.js';
 
 /**
+ * Whether what `/robots.txt` answered is a web page. A single-page app serves
+ * its shell, with status 200, at every address it does not know.
+ */
+export function isHtmlDocument(body: string): boolean {
+  return /^\uFEFF?\s*(?:<!--[\s\S]*?-->\s*)*<(?:!doctype\s+html|html|head|body)[\s>]/i.test(body);
+}
+
+/**
  * Rule: Check that /robots.txt exists and returns 200
  */
 export const robotsTxtExistsRule = defineRule({
@@ -16,7 +24,15 @@ export const robotsTxtExistsRule = defineRule({
     const robotsTxtUrl = robotsTxtUrlOf(context);
 
     try {
-      const statusCode = (await readRobotsTxt(context)).statusCode;
+      const { statusCode, html: body } = await readRobotsTxt(context);
+
+      if (statusCode === 200 && isHtmlDocument(body)) {
+        return fail(
+          'technical-robots-txt-exists',
+          '/robots.txt answers with an HTML page, not a robots.txt; crawlers read no rules from it',
+          { url: robotsTxtUrl, statusCode, html: true }
+        );
+      }
 
       if (statusCode === 200) {
         return pass(

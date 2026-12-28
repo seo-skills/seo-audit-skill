@@ -350,6 +350,10 @@ steps during development; only the last step ships.
   The coverage line, the dashboard and MCP say so, and the sitemap checks are not
   measured for that reason; they said "No sitemap was found". A sitemap or a robots.txt
   that gives no answer is asked for once more first.
+- **A page that gives no answer is asked for once more** in a crawl, a second later,
+  while its host answers other pages. One connection that timed out left the page out,
+  and the pages only it links to looked like orphans. `i18n-hreflang-to-broken` and
+  `crawl-hreflang-reciprocity` no longer warn about a target the crawl could not load.
 - **`coverage.formChecks` and `coverage.formChecksEligible`**: how many other
   forms pages linked an audited page in (`/a` beside the `/a/` fetched), and
   how many of them were checked. The coverage line says `Link forms: checked

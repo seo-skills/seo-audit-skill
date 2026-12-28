@@ -1782,7 +1782,7 @@ Checks language declarations and multi-language hreflang implementation.
 | `i18n-hreflang-return-links` | Hreflang Return Links | 12 | warn | Warns when the page's hreflang set has no entry pointing at this page (self-reference) |
 | `i18n-hreflang-to-noindex` | Hreflang to Noindex Conflict | 10 | fail | Fails when this page declares hreflang and also carries noindex (robots or googlebot meta tag, or X-Robots-Tag) |
 | `i18n-hreflang-to-non-canonical` | Hreflang to Non-Canonical URL | 10 | warn | Warns when the hreflang entry for this page points at a URL other than the page's canonical |
-| `i18n-hreflang-to-broken` | Hreflang to Broken URLs | 10 | warn/fail | Malformed hreflang URLs; in crawl mode also targets that returned 4xx/5xx, or timed out (warn) |
+| `i18n-hreflang-to-broken` | Hreflang to Broken URLs | 10 | fail | Malformed hreflang URLs; in crawl mode also targets that returned 4xx/5xx |
 | `i18n-hreflang-to-redirect` | Hreflang to Redirect | 8 | warn | Hreflang target redirects (HTTP on HTTPS site, or a redirect the run saw) |
 | `i18n-hreflang-conflicting` | Conflicting Hreflang Annotations | 10 | fail | Conflicting hreflang declarations |
 | `i18n-hreflang-lang-mismatch` | Hreflang Lang Mismatch | 8 | warn | Warns when the primary language of `<html lang>` differs from the page's hreflang self-reference code |
@@ -1812,7 +1812,7 @@ Checks language declarations and multi-language hreflang implementation.
 - **Fix:** Point hreflang to canonical URLs only. Don't reference non-canonical URL variants.
 
 #### i18n-hreflang-to-broken / i18n-hreflang-to-redirect
-- **What it checks:** Statically: empty, fragment-only, `javascript:`, unparsable or non-HTTP(S) hreflang hrefs (broken), and hreflang using HTTP on an HTTPS page (redirect heuristic). In crawl mode (`--crawl`) both rules add a live check against the crawled targets' status codes: 4xx/5xx fail as broken, fetch timeouts warn, and 3xx responses warn as redirects. `i18n-hreflang-to-redirect` also reads what the run's link checks saw (`targetsAnswered`). Targets nobody asked are skipped; `i18n-hreflang-to-broken` gives `targetsCrawled`, how many of the page's targets were crawled
+- **What it checks:** Statically: empty, fragment-only, `javascript:`, unparsable or non-HTTP(S) hreflang hrefs (broken), and hreflang using HTTP on an HTTPS page (redirect heuristic). In crawl mode (`--crawl`) both rules add a live check against the crawled targets' status codes: 4xx/5xx fail as broken, targets the crawl could not load are not measured, and 3xx responses warn as redirects. `i18n-hreflang-to-redirect` also reads what the run's link checks saw (`targetsAnswered`). Targets nobody asked are skipped; `i18n-hreflang-to-broken` gives `targetsCrawled`, how many of the page's targets were crawled
 - **Fix:** Update hreflang targets to valid, non-redirecting URLs. All hreflang targets should return 200.
 
 #### i18n-hreflang-conflicting

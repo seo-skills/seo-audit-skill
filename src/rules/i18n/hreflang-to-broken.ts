@@ -1,5 +1,5 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn, fail } from '../define-rule.js';
+import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
 import { pageStatus } from '../../site/groups.js';
 import { baseUrlOf } from '../../crawler/url-filter.js';
 import { agree, counted, every } from '../count.js';
@@ -97,7 +97,7 @@ export const hreflangToBrokenRule = defineRule({
     }
 
     if (brokenTotal === 0) {
-      return warn(
+      return notMeasured(
         'i18n-hreflang-to-broken',
         `${counted(timeoutUrls.length, 'hreflang target')} could not be fetched during the crawl (timed out or rate-limited)`,
         {
@@ -107,7 +107,8 @@ export const hreflangToBrokenRule = defineRule({
           timeoutUrls: timeoutUrls.slice(0, 10),
           recommendation:
             'Re-crawl or fetch these URLs manually to confirm they are reachable',
-        }
+        },
+        'could-not-verify'
       );
     }
 

@@ -360,7 +360,7 @@ describe('i18n Rules', () => {
       expect(result.details?.errorCount).toBe(1);
     });
 
-    it('should warn when a crawled hreflang target timed out (statusCode 0)', async () => {
+    it('does not judge a crawled hreflang target that timed out (statusCode 0)', async () => {
       const site = makeSiteWithPages({
         'https://example.com/fr/': { statusCode: 0 },
       });
@@ -375,9 +375,7 @@ describe('i18n Rules', () => {
         site
       );
       const result = await hreflangToBrokenRule.run(context);
-      expect(result.status).toBe('warn');
-      expect(result.weight).not.toBe(0);
-      expect(result.details?.timeoutCount).toBe(1);
+      expect(result).toMatchObject({ status: 'not-measured', reason: 'could-not-verify', details: { timeoutCount: 1 } });
     });
 
     it('should pass when every crawled hreflang target returned 200', async () => {

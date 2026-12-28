@@ -30,6 +30,8 @@ import {
   LOOK_AGAIN_AFTER_MS,
   scoringReserve,
   MAX_RATE_LIMIT_RETRIES,
+  NO_ANSWER,
+  NO_ANSWER_WAIT_MS,
 } from './crawl-limits.js';
 import type { CrawlDelayNotice } from './preflight.js';
 import { fileContext, applyRender, emptyContext, buildSitePageInfo } from './site-page-info.js';
@@ -501,6 +503,13 @@ export class Crawler {
         // that got worse, not a job that is broken
         if (isEntry) throw error;
         const failure = failureOf(error, error instanceof AuditError && error.code === 'timeout');
+        // One broken connection says nothing about the page, and a page left
+        // out makes the pages it links to look unlinked: it is asked for again
+        if (NO_ANSWER.has(failure) && this.pacing.mayAskAgain(url)) {
+          this.pacing.keepDistance(host, NO_ANSWER_WAIT_MS);
+          this.queue.requeue(taken, key);
+          return;
+        }
         this.answers.observe(url, { status: 0, failure, finalStatus: 0 });
         this.settle(key, { url, context: emptyContext(url), error: requestFailureWords(error) }, false, true);
         this.pacing.noteFailure(host);

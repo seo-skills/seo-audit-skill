@@ -1,3 +1,5 @@
+import '../rules/loader.js';
+import { getRuleById } from '../rules/registry.js';
 import { describe, it, expect } from 'vitest';
 import * as cheerio from 'cheerio';
 import '../rules/loader.js';
@@ -136,8 +138,9 @@ describe('a page the site kept rate-limiting is unknown, not broken', () => {
     expect(sitemap.status).not.toBe('fail');
 
     const hreflang = await hreflangToBrokenRule.run(home);
-    expect(hreflang.status).toBe('warn');
-    expect(hreflang.details).toMatchObject({ timeoutCount: 1 });
+    expect(hreflang).toMatchObject({ status: 'not-measured', details: { timeoutCount: 1 } });
+    // Nor is it known whether that page annotates this one in return
+    expect((await getRuleById('crawl-hreflang-reciprocity')!.run(home)).status).toBe('not-measured');
   });
 });
 

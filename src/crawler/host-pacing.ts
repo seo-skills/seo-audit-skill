@@ -180,6 +180,15 @@ export class HostPacing {
     return waitMs;
   }
 
+  /**
+   * Whether a page that gave no answer is worth a second request: its first,
+   * and to a host whose last page answered. One that is down fails them all,
+   * and each may take the whole timeout.
+   */
+  mayAskAgain(url: string): boolean {
+    return this.state(hostOf(url)).consecutiveFailures === 0 && this.countAttempt(url) === 1;
+  }
+
   /** Count a page that ended badly against its host, and give the host up past the limit */
   noteFailure(host: string): void {
     const state = this.state(host);

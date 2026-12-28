@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 import { resolveCanonical, resolveHreflangOut, lookupPage, isSameUrl } from './site-page-utils.js';
+import { pageStatus } from '../../site/groups.js';
 import { landingKey } from '../../site/redirect-aliases.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { counted } from '../count.js';
@@ -38,7 +39,8 @@ export const hreflangReciprocityRule = defineRule({
     let toCanonical = 0;
     for (const [code, targetUrl] of annotations) {
       const target = lookupPage(site, targetUrl);
-      if (!target) {
+      // One the crawl could not load has no annotations to read either
+      if (!target || pageStatus(target) === null) {
         unknown++;
         continue;
       }

@@ -2,6 +2,8 @@
  * The numbers a crawl stops, waits or samples at.
  */
 
+import type { UrlFailure } from '../types.js';
+
 /** Retries per URL on 429 and 503 before it is recorded as rate-limited */
 export const MAX_RATE_LIMIT_RETRIES = 3;
 /** `crawler.per_host_delay_ms` when nobody set it: it spaces pages. A larger one was asked for, and spaces every request. */
@@ -19,6 +21,10 @@ export const MAX_ADAPTIVE_DELAY_MS = 60_000;
  * a host that does limit is tried less and less often.
  */
 export const ANSWERS_TO_EASE = 10;
+/** What a page fetch without an answer can end in that a second request may not: not a name without a DNS record, nor an address the run refuses */
+export const NO_ANSWER: ReadonlySet<UrlFailure> = new Set<UrlFailure>(['network', 'refused', 'timeout']);
+/** The wait before that second request */
+export const NO_ANSWER_WAIT_MS = 1_000;
 /** Consecutive failed pages (rate-limited or 5xx) before a host is given up */
 export const HOST_FAILURE_LIMIT = 10;
 /**

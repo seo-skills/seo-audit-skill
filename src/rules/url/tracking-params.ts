@@ -50,6 +50,11 @@ const TRACKING_PARAMS = new Set([
   'spm',
 ]);
 
+/** Whether a query parameter only says where a visit came from */
+export function isTrackingParam(name: string): boolean {
+  return TRACKING_PARAMS.has(name) || /^(?:utm_|_ga)/i.test(name);
+}
+
 /**
  * Rule: Check for tracking parameters in URL
  *

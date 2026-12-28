@@ -54,6 +54,13 @@ describe('printedDetails', () => {
 });
 
 describe('details in the reports', () => {
+  it('the markdown report prints a value as it is, so it can be copied', () => {
+    const md = renderMarkdownReport(report({ pageUrl: 'https://example.com/a_b-c?x=1&y=2', code: 'a `b` c', lines: 'one\ntwo' }));
+    expect(md).toContain('  - pageUrl: `https://example.com/a_b-c?x=1&y=2`');
+    expect(md).toContain('  - code: `` a `b` c ``');
+    expect(md).toContain('  - lines: `one two`');
+  });
+
   it('the LLM report prints no empty field', () => {
     const xml = renderLlmReport(report(DETAILS));
     expect(xml).toContain('>zero=0, no=false, nested={&quot;count&quot;:0,&quot;ok&quot;:false}');

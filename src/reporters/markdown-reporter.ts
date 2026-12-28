@@ -62,6 +62,24 @@ function escapeMarkdown(text: string | null | undefined): string {
 }
 
 /**
+ * A value as inline code, so it can be copied as it is.
+ *
+ * Nothing is escaped: a backslash or an entity inside a code span is printed
+ * literally. A fence longer than any run of backticks in the value keeps the
+ * value from closing the span.
+ */
+function codeSpan(text: string): string {
+  const value = text
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/g, '')
+    .replace(/\r\n|[\r\n]/g, ' ');
+  const longest = Math.max(0, ...(value.match(/`+/g) ?? []).map((run) => run.length));
+  const fence = '`'.repeat(longest + 1);
+  // One space each side is dropped by the renderer, and keeps a backtick at the edge off the fence
+  const pad = longest > 0 ? ' ' : '';
+  return `${fence}${pad}${value}${pad}${fence}`;
+}
+
+/**
  * Generate Markdown report for audit result
  * @param result - Audit result to render
  * @returns Markdown string
@@ -210,7 +228,7 @@ export function renderMarkdownReport(result: StoredAuditResult): string {
           const truncated = displayValue.length > 100
             ? displayValue.substring(0, 97) + '...'
             : displayValue;
-          lines.push(`  - ${escapeMarkdown(key)}: \`${escapeMarkdown(truncated)}\``);
+          lines.push(`  - ${escapeMarkdown(key)}: ${codeSpan(truncated)}`);
         }
       }
       lines.push('');
@@ -241,7 +259,7 @@ export function renderMarkdownReport(result: StoredAuditResult): string {
           const truncated = displayValue.length > 100
             ? displayValue.substring(0, 97) + '...'
             : displayValue;
-          lines.push(`  - ${escapeMarkdown(key)}: \`${escapeMarkdown(truncated)}\``);
+          lines.push(`  - ${escapeMarkdown(key)}: ${codeSpan(truncated)}`);
         }
       }
       lines.push('');
@@ -268,7 +286,7 @@ export function renderMarkdownReport(result: StoredAuditResult): string {
     lines.push(`<summary>Ignored by config (${ignored.length})</summary>`);
     lines.push('');
     for (const i of ignored) {
-      lines.push(`- \`${escapeMarkdown(i.ruleId)}\` (${i.status === 'fail' ? 'failed' : 'warning'})`);
+      lines.push(`- ${codeSpan(i.ruleId)} (${i.status === 'fail' ? 'failed' : 'warning'})`);
     }
     lines.push('');
     lines.push('</details>');

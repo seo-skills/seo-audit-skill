@@ -74,6 +74,9 @@ describe('images-figure-captions', () => {
     ['an avatar that is no figure', '<figure role="presentation" class="bio-image"><a href="/author/v"><img src="/v.jpg" alt=""></a></figure>', 'pass'],
     ['a figure nothing describes', '<figure><img src="/a.jpg"></figure>', 'warn'],
     ['one image of two described', '<figure><img src="/a.jpg" alt="Sofa"><img src="/b.jpg" alt=""></figure>', 'warn'],
+    ['a decoration over a described image', '<figure><img src="/a.jpg" alt="Sofa"><img src="/pencil.webp" alt="" aria-hidden="true"></figure>', 'pass'],
+    ['a decoration over an undescribed image', '<figure><img src="/a.jpg"><img src="/pencil.webp" alt="" aria-hidden="true"></figure>', 'warn'],
+    ['a decoration beside text', '<figure><img src="/clip.webp" alt="" aria-hidden="true"><p>Free plan</p></figure>', 'pass'],
   ])('%s', async (_what, body, status) => {
     expect((await result('images-figure-captions', body)).status).toBe(status);
   });

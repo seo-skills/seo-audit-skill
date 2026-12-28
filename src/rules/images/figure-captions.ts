@@ -6,10 +6,17 @@ import { listed } from './markup.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { agree, counted, every } from '../count.js';
 
+/** Whether an image's author took it out of what a screen reader says; an empty alt alone may be an oversight */
+function isDecoration(img: Element): boolean {
+  const role = (img.attribs['role'] ?? '').trim().toLowerCase();
+  return img.attribs['aria-hidden'] === 'true' || role === 'presentation' || role === 'none';
+}
+
 /**
  * Whether a figure needs no caption: its images say what they show, it has a
  * name of its own, or its author says it is no figure (`role="presentation"`,
- * an avatar beside a name).
+ * an avatar beside a name). An image hidden from assistive technology is
+ * decoration laid over the figure, and says nothing about the others.
  */
 function isDescribed($: CheerioAPI, figure: Element): boolean {
   const role = (figure.attribs['role'] ?? '').trim().toLowerCase();
@@ -18,6 +25,7 @@ function isDescribed($: CheerioAPI, figure: Element): boolean {
   return $(figure)
     .find('img')
     .toArray()
+    .filter((img) => !isDecoration(img))
     .every((img) => {
       const source = imageSource($, img);
       return Boolean((source ? imageAttribute(img, source, 'alt') : img.attribs['alt'])?.trim());

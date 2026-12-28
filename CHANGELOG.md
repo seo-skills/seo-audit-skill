@@ -1916,6 +1916,16 @@ scoring model stays 11.
 - When a rule failed on some pages and warned on others, the reports of a stored audit
   give both numbers: "39 of 76 pages (18 failed, 21 with a warning)".
 
+**A form builder's marketing site**
+
+- `images-figure-captions` leaves out an image its author hid from assistive technology
+  (`aria-hidden="true"`, `role="presentation"`): a decoration laid over a described
+  picture no longer makes the figure undescribed.
+- `crawl-pagination-canonical` warns, and no longer fails, when a page of a filtered list
+  names the list without the filter. `details.droppedParameters` lists the filters.
+- The markdown report prints the values under Details as they are. It put a backslash
+  before every dot and dash, so a copied URL did not open.
+
 **The crawl itself**
 
 - A crawl no longer waits for hours on a host that keeps refusing it. After a few refusals

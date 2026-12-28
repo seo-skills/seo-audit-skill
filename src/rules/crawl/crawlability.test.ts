@@ -153,6 +153,40 @@ describe('Crawlability Rules', () => {
       expect(result.message).toContain('canonicalizes to page 1');
     });
 
+    it.each([
+      ['a filter the canonical drops', '?category=hr&page=2', '', 'warn'],
+      ['a filter the canonical keeps', '?category=hr&page=2', '?category=hr', 'fail'],
+      ['a tracking parameter', '?utm_source=x&page=2', '', 'fail'],
+      ['a click id', '?msclkid=x&page=2', '', 'fail'],
+    ])('tells a filtered list from page 1: %s', async (_what, query, canonicalQuery, status) => {
+      const context = createContext(
+        `<html><head><link rel="canonical" href="https://example.com/list${canonicalQuery}"></head></html>`,
+        `https://example.com/list${query}`
+      );
+      const result = await paginationCanonicalRule.run(context);
+      expect(result.status).toBe(status);
+      if (status === 'warn') expect(result.details?.droppedParameters).toEqual(['category']);
+    });
+
+    it.each([
+      ['another list', '/list?category=hr&page=2', '/sale', 'fail'],
+      ['the home page', '/templates?category=hr&page=2', '/', 'fail'],
+      ['the parent category', '/shop/shoes?color=red&page=2', '/shop', 'fail'],
+      ['the parent of a list paged by its path', '/blog/news/page/3?tag=a', '/blog', 'fail'],
+      ['the list, paged by its path', '/blog/page/3?tag=a', '/blog', 'warn'],
+      ['the list, paged by a translated word', '/blog/sayfa/3?tag=a', '/blog/', 'warn'],
+      ['its numbered first page', '/blog/page/3?tag=a', '/blog/page/1', 'warn'],
+      ['the list, paged by a bare number', '/blog/3?tag=a', '/blog', 'warn'],
+      ['the list in another order', '/shop?sort=price&page=2', '/shop', 'fail'],
+      ['the list without a session', '/shop?PHPSESSID=x&page=2', '/shop', 'fail'],
+    ])('reads a canonical that names %s', async (_what, path, canonical, status) => {
+      const context = createContext(
+        `<html><head><link rel="canonical" href="https://example.com${canonical}"></head></html>`,
+        `https://example.com${path}`
+      );
+      expect((await paginationCanonicalRule.run(context)).status).toBe(status);
+    });
+
     it('should detect pagination via path pattern /page/2/', async () => {
       const context = createContext(
         '<html><head><link rel="canonical" href="https://example.com/blog/page/2/"></head></html>',

@@ -1,8 +1,40 @@
 import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
-import { pageNumberInUrl, readPagination, trailingNumber } from '../../pages/indexability.js';
+import { pageNumberInUrl, readPagination, trailingNumber, type Pagination } from '../../pages/indexability.js';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
+import { isTrackingParam } from '../url/tracking-params.js';
 import { comparableUrl } from './comparable-url.js';
+
+/** Parameters that order a list or name a visit: the list holds the same items without them */
+const NOT_A_FILTER = /^(?:sort|sort_?by|order|order_?by|dir|direction|phpsessid|jsessionid|aspsessionid.*|sid|session_?id)$/i;
+
+/** The path of a list, without its page number where the path carries it: `/blog/page/3` is `/blog` */
+function listPath(url: string, numbered: boolean, bare: boolean): string {
+  const path = new URL(url).pathname.replace(/\/+$/, '');
+  if (!numbered) return path;
+  return path.replace(bare ? /\/\d+$/ : /\/[^/]+\/\d+$/, '');
+}
+
+/**
+ * The parameters that narrow a list and that its canonical leaves out:
+ * `/templates?category=hr&page=2` that names `/templates` folds a filtered view
+ * into the whole list, which is not page 2 of a list naming its page 1. Only the
+ * same list counts: the home page or a parent category is another one. The page
+ * number, the order, a session and tracking parameters narrow nothing.
+ */
+function droppedFilters(url: string, canonicalUrl: string, pagination: Pagination | undefined): string[] {
+  const from = new URL(url);
+  const to = new URL(canonicalUrl);
+  const byPath = pagination?.method === 'path';
+  // The canonical may number its first page too: `/blog/page/1`
+  const toNumbered = byPath && (pageNumberInUrl(canonicalUrl)?.method === 'path' || (pagination?.bare === true && trailingNumber(canonicalUrl) !== undefined));
+  const bare = pagination?.bare === true;
+  if (from.host !== to.host || listPath(url, byPath, bare) !== listPath(canonicalUrl, toNumbered, bare)) return [];
+  const names = [...from.searchParams.keys()].filter(
+    (name) => name.toLowerCase() !== pagination?.method && !NOT_A_FILTER.test(name) && !isTrackingParam(name) && !to.searchParams.has(name)
+  );
+  return [...new Set(names)];
+}
 
 /**
  * Rule: Pagination Canonical Check
@@ -84,6 +116,19 @@ export const paginationCanonicalRule = defineRule({
     const pointsToPageOne = canonicalNumber === undefined || canonicalNumber <= 1;
 
     if (pointsToPageOne && isPaginated && number > 1) {
+      const filters = droppedFilters(url, canonicalUrl, pagination);
+      if (filters.length > 0) {
+        return warn(
+          'crawl-pagination-canonical',
+          `Page ${number} of a filtered list canonicalizes to the list without the filter (${filters.join(', ')})`,
+          {
+            ...details,
+            droppedParameters: filters,
+            recommendation:
+              'Nothing to fix if the filtered list should not rank and the full list links to every item. If it should rank, give each of its pages a self-referencing canonical',
+          }
+        );
+      }
       return fail(
         'crawl-pagination-canonical',
         `Paginated page ${number} canonicalizes to page 1 (incorrect)`,

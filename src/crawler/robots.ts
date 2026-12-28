@@ -157,31 +157,29 @@ export class RobotsMatcher {
    * crawler's product tokens, case-insensitively: "SEOmator" and
    * "seomatorbot" govern SEOmatorBot, but "bot" does not, which a substring
    * match of the whole user-agent string let through. A named group wins over
-   * `*`, and among named groups the longest wins.
+   * `*`, and among named groups the longest wins. Several groups for that same
+   * name are read as one (RFC 9309, section 2.2.1): css-tricks.com allows `/`
+   * in one `*` group and disallows its admin pages in the next. The longest of
+   * their crawl delays holds.
    */
   private static selectGroup(groups: RobotsGroup[], userAgent: string): RobotsGroup | null {
     const tokens = RobotsMatcher.productTokens(userAgent);
+    const governs = (agent: string) => agent === '*' || tokens.some((token) => token.startsWith(agent));
+    const rank = (agent: string) => (agent === '*' ? 0 : agent.length);
 
-    let best: RobotsGroup | null = null;
-    let bestLength = -1;
-
-    for (const group of groups) {
-      for (const agent of group.agents) {
-        if (agent === '*') {
-          if (bestLength < 0) {
-            best = group;
-            bestLength = 0;
-          }
-          continue;
-        }
-        if (tokens.some((token) => token.startsWith(agent)) && agent.length > bestLength) {
-          best = group;
-          bestLength = agent.length;
-        }
-      }
+    let name: string | undefined;
+    for (const agent of groups.flatMap((group) => group.agents)) {
+      if (governs(agent) && (name === undefined || rank(agent) > rank(name))) name = agent;
     }
+    if (name === undefined) return null;
 
-    return best;
+    const matching = groups.filter((group) => group.agents.includes(name));
+    const delays = matching.flatMap((group) => group.crawlDelay ?? []);
+    return {
+      agents: [name],
+      rules: matching.flatMap((group) => group.rules),
+      ...(delays.length > 0 && { crawlDelay: Math.max(...delays) }),
+    };
   }
 
   /**

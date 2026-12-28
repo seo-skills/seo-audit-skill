@@ -6,6 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { createTestContext } from '../../testing/test-context.js';
 import { blockedResourcesRule } from './blocked-resources.js';
+import { RobotsMatcher } from '../../crawler/robots.js';
 import { crawlDelayRule } from './crawl-delay.js';
 
 const judge = (rule: typeof crawlDelayRule, lines: string[]) => rule.run(createTestContext('', { robotsTxtContent: lines.join('\n') }));
@@ -70,5 +71,25 @@ describe('crawl-crawl-delay', () => {
     const short = ['User-agent: *', 'Crawl-delay: 1', ''];
     expect(await judge(crawlDelayRule, [...short, 'User-agent: bingbot', 'Crawl-delay: 30'])).toMatchObject({ status: 'warn', details: { crawlDelay: 30, userAgent: 'Bingbot' } });
     expect(await judge(crawlDelayRule, short)).toMatchObject({ status: 'pass', details: { crawlDelay: 1, userAgent: '*' } });
+  });
+});
+
+describe('several groups for one agent (css-tricks.com)', () => {
+  const FILE = ['User-agent: *', 'Allow: /', '', 'User-agent: AhrefsBot', 'Disallow: /', '', 'User-agent: *', 'Disallow: /wp-admin/', 'Disallow: /js/', '', 'User-agent: *', 'Crawl-delay: 20'];
+
+  it('are read as one', async () => {
+    const matcher = new RobotsMatcher(FILE.join('\n'), 'SEOmatorBot/9.0');
+    expect(matcher.explain('https://css-tricks.test/wp-admin/x')).toEqual({ allowed: false, pattern: '/wp-admin/' });
+    expect(matcher.isAllowed('https://css-tricks.test/a-guide/')).toBe(true);
+    expect(matcher.crawlDelaySeconds).toBe(20);
+    expect((await judge(blockedResourcesRule, FILE)).status).toBe('warn');
+    expect((await judge(crawlDelayRule, FILE)).status).toBe('warn');
+  });
+
+  it('are still replaced by a group that names the crawler', () => {
+    const matcher = new RobotsMatcher([...FILE, 'User-agent: SEOmatorBot', 'Disallow: /private/'].join('\n'), 'SEOmatorBot/9.0');
+    expect(matcher.isAllowed('https://css-tricks.test/wp-admin/x')).toBe(true);
+    expect(matcher.isAllowed('https://css-tricks.test/private/x')).toBe(false);
+    expect(matcher.crawlDelaySeconds).toBeUndefined();
   });
 });

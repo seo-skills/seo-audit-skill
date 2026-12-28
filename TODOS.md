@@ -26,6 +26,10 @@ in their text.
 - **P2: A site with an expired certificate gets an error, not a score.** The
   audit stops with exit 2 and says so. A report whose first finding is the
   certificate would say more.
+- **P3: Late single checks under a time limit.** On a site with a crawl delay
+  and `--max-duration`, the 404 page, the https redirect, the sitemap and the
+  share image are asked last and often end as not measured. Asking them before
+  the pages would settle them.
 - **P3: A proxy password in the desktop render.** The desktop app's browser
   window has no answer for a proxy that asks for a password unless the render
   guard is on (`SEOMATOR_RENDER_GUARD=1`), which sends it.

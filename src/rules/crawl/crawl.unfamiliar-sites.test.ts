@@ -28,7 +28,7 @@ describe('crawl-blocked-resources', () => {
     expect(await judge('/wp-content/uploads/wc-logs/', '/wp-content/uploads/woocommerce_uploads/', '/wp-content/uploads/woocommerce_transient_files/')).toMatchObject({ status: 'pass' });
   });
 
-  it.each(['/wp-content/', '/wp-content/themes/', '/wp-content/uploads', '/wp-includes/js/'])('still reports %s', async (rule) => {
+  it.each(['/wp-content/', '/wp-content/themes/', '/wp-content/uploads', '/wp-content/uploads/', '/wp-content/uploads/elementor/', '/wp-includes/js/'])('still reports %s', async (rule) => {
     expect((await judge('/wp-content/uploads/wc-logs/', rule)).status).not.toBe('pass');
   });
 });

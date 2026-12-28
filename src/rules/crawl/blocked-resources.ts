@@ -30,6 +30,8 @@ function reopened(rules: readonly RobotsRule[], disallow: RobotsRule, path: stri
   return rules.some((rule) => rule.allow && rule.pattern.length >= disallow.pattern.length && rule.regex.test(path));
 }
 
+const WOOCOMMERCE_FOLDER = /^\/wp-content\/uploads\/(?:wc-|woocommerce)/;
+
 /** The Disallow rules of one group that keep CSS or JS from the crawler it governs */
 function findBlockedResources(rules: readonly RobotsRule[]): { paths: string[]; extensions: string[] } {
   const paths: string[] = [];
@@ -42,9 +44,9 @@ function findBlockedResources(rules: readonly RobotsRule[]): { paths: string[]; 
     /** An address the pattern covers; one that ends in `$` covers no longer one */
     const covered = pattern.replace(/\$$/, '').replaceAll('*', 'x');
 
-    // WooCommerce keeps its logs and downloads under /wp-content/uploads/
-    // and disallows them in every shop; a page loads no CSS or JS from there
-    const directory = lower.startsWith('/wp-content/uploads/') ? undefined : RESOURCE_DIRECTORIES.find(([path]) => lower.startsWith(path));
+    // WooCommerce disallows its folders of logs and downloads in every shop; a
+    // page loads no CSS or JS from them. Page builders do keep CSS in other uploads
+    const directory = WOOCOMMERCE_FOLDER.test(lower) ? undefined : RESOURCE_DIRECTORIES.find(([path]) => lower.startsWith(path));
     if (directory) {
       const files = pattern.endsWith('$') ? [covered] : directory[1].map((extension) => `${covered}x${extension}`);
       if (!files.every((file) => reopened(rules, rule, file))) paths.push(pattern);

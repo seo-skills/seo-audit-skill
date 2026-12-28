@@ -15,6 +15,11 @@ describe('technical-consent-mode and Tag Manager', () => {
     expect((await run(tag)).status).toBe('warn');
   });
 
+  it('still warns when the page configures its own tag beside the container', async () => {
+    const both = `<script>gtag('js', new Date()); gtag('config', 'G-EP331KDLPN');</script><script src="https://www.googletagmanager.com/gtm.js?id=GTM-ABC1234"></script>`;
+    expect((await run(both)).status).toBe('warn');
+  });
+
   it('passes a container beside a consent default', async () => {
     const consent = `<script>gtag('consent','default',{ad_storage:'denied'})</script><script src="https://www.googletagmanager.com/gtm.js?id=GTM-ABC1234"></script>`;
     expect((await run(consent)).status).toBe('pass');

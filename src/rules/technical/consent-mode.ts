@@ -5,6 +5,8 @@ import { renderedGoogleTags } from './google-tags.js';
 const GOOGLE_TAG = /googletagmanager\.com|google-analytics\.com|gtag\s*\(|\bG-[A-Z0-9]{8,}\b|\bUA-\d+-\d+\b/;
 /** A Tag Manager container: consent is usually set inside it, by its settings or a consent tag, where the page does not show it */
 const TAG_MANAGER = /googletagmanager\.com\/(?:gtm\.js|ns\.html)|\bGTM-[A-Z0-9]{4,}\b/;
+/** A Google tag the page configures itself, outside any container */
+const OWN_TAG = /gtag\s*\(\s*['"]config['"]|\bga\s*\(\s*['"]create['"]/;
 const CONSENT = /gtag\s*\(\s*['"]consent['"]|ad_user_data|ad_personalization|ad_storage/;
 
 /**
@@ -43,7 +45,7 @@ export const consentModeRule = defineRule({
         consent: true,
       });
     }
-    if (TAG_MANAGER.test(source)) {
+    if (TAG_MANAGER.test(source) && !OWN_TAG.test(source)) {
       return notMeasured(
         'technical-consent-mode',
         'The page loads Google Tag Manager; whether its container sets consent cannot be read from the page',

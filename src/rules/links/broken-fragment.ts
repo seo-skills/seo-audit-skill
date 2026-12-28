@@ -33,10 +33,22 @@ function placeholderFragments($: AuditContext['$']): Set<string> {
 /** An inline script that reads the fragment of the address: `location.hash`, jQuery's `$(location).attr('hash')`, a `hashchange` listener */
 const READS_FRAGMENT = /\blocation\s*\.\s*hash\b(?!\s*=[^=])|\$\(\s*(?:window\.|document\.)?location\s*\)\s*\.\s*(?:attr|prop)\(\s*['"]hash['"]\s*\)|\bhashchange\b/;
 
-function readsFragment($: AuditContext['$']): boolean {
-  return $('script:not([src])')
-    .toArray()
-    .some((el) => READS_FRAGMENT.test($(el).text()));
+/** A comparison of the fragment with one name, `location.hash === '#signup'`: it says nothing about the others */
+const ONE_FRAGMENT = /\blocation\s*\.\s*hash\s*[!=]==?\s*(["'`])#?([^"'`]*)\1|(["'`])#?([^"'`]*)\3\s*[!=]==?\s*(?:window\.|document\.)?location\s*\.\s*hash\b/g;
+
+/** Which of the page's fragments an inline script may answer: all of them, or those it names */
+function fragmentsRead($: AuditContext['$']): (fragment: string) => boolean {
+  const named = new Set<string>();
+  for (const el of $('script:not([src])').toArray()) {
+    const rest = $(el)
+      .text()
+      .replace(ONE_FRAGMENT, (_, _q, after?: string, _r?: string, before?: string) => {
+        named.add(after ?? before ?? '');
+        return ' ';
+      });
+    if (READS_FRAGMENT.test(rest)) return () => true;
+  }
+  return (fragment) => named.has(fragment);
 }
 
 /**
@@ -144,7 +156,7 @@ export const brokenFragmentRule = defineRule({
         })),
       };
       // `/countries#A` opens the countries under A: the script, not an id, answers
-      if (readsFragment($)) {
+      if (brokenFragments.every(fragmentsRead($))) {
         return notMeasured(
           'links-broken-fragment',
           `${counted(brokenFragments.length, 'fragment has', 'fragments have')} no matching ID, but a script of the page reads the fragment and may act on it`,

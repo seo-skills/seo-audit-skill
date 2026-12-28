@@ -99,6 +99,12 @@ describe('links-broken-fragment, on who.int', () => {
     });
   });
 
+  it('still warns where a script asks for one other fragment only', async () => {
+    const popup = `<script>if (window.location.hash === '#signup') openPopup(); if ('#cart' == location.hash) openCart();</script>`;
+    expect((await run(brokenFragmentRule, page(PAGE, LETTERS + popup))).status).toBe('warn');
+    expect((await run(brokenFragmentRule, page(PAGE, `<a href="#signup">Sign up</a>${popup}`))).status).toBe('not-measured');
+  });
+
   it('still warns where no script reads it, one that only sets it included', async () => {
     expect((await run(brokenFragmentRule, page(PAGE, LETTERS))).status).toBe('warn');
     expect((await run(brokenFragmentRule, page(PAGE, `${LETTERS}<script>location.hash = 'A'; var hash = md5(x);</script>`))).status).toBe('warn');

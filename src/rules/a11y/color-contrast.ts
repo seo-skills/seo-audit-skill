@@ -2,6 +2,8 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, warn, notMeasured } from '../define-rule.js';
 import { axeVerdict } from './axe-rules.js';
 import { counted } from '../count.js';
+import type { CheerioAPI } from 'cheerio';
+import type { Element } from 'domhandler';
 
 interface ContrastIssue {
   /** Element selector/description */
@@ -85,7 +87,10 @@ export const colorContrastRule = defineRule({
 
       if (colorMatch) {
         const color = colorMatch[1].trim().toLowerCase();
-        if (isLightGray(color)) {
+        const behind = isLightGray(color) ? inlineBackground($, el as Element) : null;
+        const text = parseColor(color);
+        // On a dark block light grey is the readable choice: 4.5:1 is enough for text of any size
+        if (isLightGray(color) && !(behind && text && contrastRatio(text, behind) >= 4.5)) {
           const text = $el.text().trim();
           if (text.length > 0 && text.length < 100) {
             issues.push({
@@ -103,7 +108,11 @@ export const colorContrastRule = defineRule({
       const style = $el.attr('style') || '';
       const text = $el.text().trim();
 
-      if (text.length > 0 && !style.includes('background-color')) {
+      // A gradient is drawn from colours, and `none` draws nothing
+      const image = /background-image\s*:([^;]*(?:\([^)]*\)[^;]*)*)/i.exec(style)?.[1] ?? '';
+      const drawn = image.trim().toLowerCase() === 'none' || (/gradient\(/i.test(image) && !/(?:url|image-set|var|element|cross-fade|paint)\(/i.test(image));
+
+      if (text.length > 0 && !drawn && !style.includes('background-color')) {
         const tag = el.tagName?.toLowerCase() || 'element';
         issues.push({
           element: tag,
@@ -184,6 +193,29 @@ function isLightGray(color: string): boolean {
   if (!rgb) return false;
   const [r, g, b] = rgb;
   return Math.abs(r - g) < 20 && Math.abs(g - b) < 20 && r > 150 && r < 240;
+}
+
+const OPAQUE_NAMES: Record<string, [number, number, number]> = { black: [0, 0, 0], white: [255, 255, 255] };
+
+/** Colour values that let what is behind an element show through */
+const SEE_THROUGH = /^(?:none|transparent|initial|unset|rgba\([^)]*,\s*0?\.?0+\s*\))$/i;
+
+/**
+ * The background an element's text stands on, when the markup says it: the
+ * nearest inline colour, or a table's `bgcolor`. Null when nothing says it,
+ * and when a class on the way could set another one.
+ */
+function inlineBackground($: CheerioAPI, el: Element): [number, number, number] | null {
+  for (const node of [el, ...$(el).parents().toArray()] as Element[]) {
+    const stated = (node.attribs['style'] ?? '').match(/(?:^|;)\s*background(?:-color)?\s*:\s*([^;]+)/gi)?.at(-1);
+    const value = stated?.slice(stated.indexOf(':') + 1).replace(/!important/i, '').trim();
+    if (/background-image/i.test(node.attribs['style'] ?? '')) return null;
+    if (value && !SEE_THROUGH.test(value)) return OPAQUE_NAMES[value.toLowerCase()] ?? parseColor(value);
+    if (value) continue;
+    if (node.attribs['class']?.trim()) return null;
+    if (node.attribs['bgcolor']) return parseColor(node.attribs['bgcolor']);
+  }
+  return null;
 }
 
 /** An opaque `#rgb`, `#rrggbb` or `rgb()` colour, or null */

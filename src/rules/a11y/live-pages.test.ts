@@ -8,6 +8,7 @@ import type { AuditRule } from '../../types.js';
 import { ariaLabelsRule } from './aria-labels.js';
 import { autocompleteRule } from './autocomplete.js';
 import { buttonNameRule } from './button-name.js';
+import { colorContrastRule } from './color-contrast.js';
 import { emptyHeadingRule } from './empty-heading.js';
 import { focusVisibleRule } from './focus-visible.js';
 import { identicalLinksPurposeRule } from './identical-links-purpose.js';
@@ -179,5 +180,20 @@ describe('headings nothing reads out', () => {
     ['that text under a label', emptyHeadingRule, '<h1>Help</h1><h2 aria-label="Welcome"><span aria-hidden="true">W</span></h2>', 'pass'],
     ['an H1 without a word, which core-h1-present judges', emptyHeadingRule, '<h1></h1>', 'not-measured'],
     ['an H1 whose words core-h1-present does count', emptyHeadingRule, '<h1><span aria-hidden="true">Welcome</span></h1>', 'fail'],
+  ]);
+});
+
+describe('light grey text and what is behind it', () => {
+  const on = (block: string, p = '') => `<div style="${block}"><p ${p} style="color:#c9c9d1">Eight credits</p></div>`;
+  check([
+    ['a dark block', colorContrastRule, on('background-color:#111113'), 'not-measured'],
+    ['a white block', colorContrastRule, on('background:#fff'), 'warn', /^Found 1 /],
+    ['a dark block, and a class that may set another colour', colorContrastRule, on('background:#111', 'class="note"'), 'warn'],
+    ['a dark page behind a white block', colorContrastRule, `<div style="background:#111">${on('background:#fff')}</div>`, 'warn'],
+    ['a dark block behind a see-through one', colorContrastRule, `<div style="background:#111">${on('background:transparent')}</div>`, 'not-measured'],
+    ['a block nothing says the colour of', colorContrastRule, on('padding:4px'), 'warn'],
+    ['text on a gradient', colorContrastRule, '<div style="background-image:linear-gradient(90deg, #159E91 0%, rgba(21, 158, 145, 0.92) 35%)">Sale</div>', 'not-measured'],
+    ['text on an image', colorContrastRule, '<div style="background-image:url(/a.jpg)">Sale</div>', 'warn'],
+    ['text on a gradient over an image', colorContrastRule, '<div style="background-image:linear-gradient(red, blue), url(/a.jpg)">Sale</div>', 'warn'],
   ]);
 });

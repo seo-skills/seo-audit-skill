@@ -107,6 +107,63 @@ describe('the status checks after the page crawl', () => {
   });
 });
 
+describe('the checks of links and images', () => {
+  const parts = [
+    { kind: 'own-links' as const, checked: 12, total: 500 },
+    { kind: 'images' as const, checked: 3, total: 9 },
+  ];
+  const refusing = { host: 'www.x.test', reason: 'rate-limited' as const, status: 429 };
+
+  it('say in the live bar which host they wait for, why, how long and how far they are', () => {
+    captureOutput();
+    const tty = Object.getOwnPropertyDescriptor(process.stderr, 'isTTY');
+    Object.defineProperty(process.stderr, 'isTTY', { value: true, configurable: true });
+    vi.useFakeTimers({ now: 0, toFake: ['Date'] });
+    try {
+      const progress = new ProgressReporter({ crawl: true });
+      progress.startCrawlProgress(5);
+      const shown = () => (progress as unknown as { crawlBar: { payload: { url: string } } }).crawlBar.payload.url;
+      progress.onLinkChecks({ parts, waits: [], givenUp: [], done: false });
+      expect(shown()).toBe('checking own links 12 of 500, images 3 of 9');
+      const silent = { host: 'cdn.x.test', reason: 'no-answer' as const, unanswered: 2 };
+      progress.onLinkChecks({ parts, waits: [{ ...refusing, until: 90_000 }, silent], givenUp: [], done: false });
+      expect(shown()).toBe('www.x.test asked to slow down (HTTP 429), 90 s left (and 1 more) | own links 12 of 500, images 3 of 9');
+      progress.onLinkChecks({ parts, waits: [silent], givenUp: [], done: false });
+      expect(shown()).toBe('cdn.x.test does not answer (2 links so far) | own links 12 of 500, images 3 of 9');
+      progress.onLinkChecks({ parts, waits: [{ host: 'x.test', reason: 'pace', gapMs: 10_000 }], givenUp: [], done: false });
+      expect(shown()).toContain('x.test is asked once every 10 s');
+      progress.stop();
+    } finally {
+      vi.useRealTimers();
+      if (tty) Object.defineProperty(process.stderr, 'isTTY', tty);
+      else delete (process.stderr as { isTTY?: boolean }).isTTY;
+    }
+  });
+
+  it('are lines in a log: each wait and each host given up once, and how far they are once a minute', () => {
+    const written = captureOutput();
+    vi.useFakeTimers({ now: 1_000, toFake: ['Date'] });
+    try {
+      const progress = new ProgressReporter({ json: true });
+      for (let second = 0; second < 150; second++) {
+        const until = 121_000;
+        const waits = Date.now() < until ? [{ ...refusing, until }] : [];
+        const givenUp = waits.length === 0 ? [{ host: 'www.x.test', reason: 'refused' as const, status: 429 }] : [];
+        progress.onLinkChecks({ parts, waits, givenUp, done: false });
+        vi.setSystemTime(Date.now() + 1_000);
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(written.map((line) => line.trim())).toEqual([
+      expect.stringContaining('waiting: www.x.test asked to slow down (HTTP 429), 120 s'),
+      expect.stringContaining('checking own links 12 of 500, images 3 of 9; www.x.test asked to slow down (HTTP 429), 60 s left'),
+      expect.stringContaining('www.x.test kept refusing requests (HTTP 429): its other links and images are not verified'),
+      expect.stringContaining('checking own links 12 of 500, images 3 of 9'),
+    ]);
+  });
+});
+
 describe('the parts of a run', () => {
   const CHECKS = { step: 'checks', pages: 1 } as const;
 

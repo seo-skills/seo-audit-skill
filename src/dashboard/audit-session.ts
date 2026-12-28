@@ -13,7 +13,10 @@
 
 import { Auditor, runProfileOf, type AuditorOptions } from '../audit/auditor.js';
 import { hostPatternProblem } from '../crawler/scope.js';
+import type { LinkCheckProgress } from '../audit/check-progress.js';
+import { checkCounts } from '../audit/check-words.js';
 import { countedChecks, type StatusCheckProgress } from '../crawler/crawler.js';
+import type { HostWait } from '../types.js';
 import { resolveBrowserRender } from '../audit/browser-render.js';
 import type { AuditResult, CategoryResult, ConfigUsed, RuleResult } from '../types.js';
 import { getCategoryById, getCategoryIds } from '../categories/index.js';
@@ -198,12 +201,16 @@ export interface RunState {
    * sitemap URLs it did not reach), while they run; absent otherwise
    */
   checks?: StatusCheckProgress;
+  /** How far the checks of links and images are, while they run, and every host they wait for; absent otherwise */
+  linkChecks?: LinkCheckProgress;
   /**
    * A host that answered "slow down", and when the crawl asks it again. Absent
    * when no host did; past `until` the wait is over, whether or not a page has
-   * come since.
+   * come since. While links and images are checked it is the host most of them
+   * wait for, and the reason can also be that it does not answer, or is asked
+   * at a slow pace; `until` is then the time of the reading.
    */
-  waiting?: { host: string; reason: 'rate-limited'; status: number; until: string };
+  waiting?: Omit<HostWait, 'until'> & { until: string };
   /** The pause between requests that robots.txt asks for, when the crawl honours one, and what it comes to */
   crawlDelay?: { host: string; delayMs: number; projectedMs: number; /** The status checks counted in it, in words */ checks: string };
   /**
@@ -934,6 +941,18 @@ export class AuditSession {
             status: waiting.status,
             until: new Date(this.now().getTime() + waiting.waitMs).toISOString(),
           },
+        });
+      },
+      onLinkChecks: (linkChecks) => {
+        if (linkChecks.done) {
+          this.patch({ activity: null, waiting: undefined, linkChecks: undefined });
+          return;
+        }
+        const [wait] = linkChecks.waits;
+        this.patch({
+          activity: `Checking ${checkCounts(linkChecks)}`,
+          waiting: wait && { ...wait, until: new Date(wait.until ?? this.now().getTime()).toISOString() },
+          linkChecks,
         });
       },
       onStatusChecks: (checks) => {

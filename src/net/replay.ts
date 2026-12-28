@@ -68,6 +68,7 @@ import { networkDispatcher } from './fetch.js';
 import { PrivateAddressError, findPrivateAddressError } from './address.js';
 import { ReplayMissError, findReplayMiss } from './replay-miss.js';
 import { deliverError } from './deliver-error.js';
+import { closeAfterBreak, KeptConnections } from './head-connections.js';
 import { isTlsUnreadable, type TlsReading } from './tls.js';
 
 export type ReplayMode = 'record' | 'playback';
@@ -635,7 +636,7 @@ export class ReplaySession {
 
     // Recording: a request that failed last time is tried again
     const scope = scopes.getStore();
-    return this.network.dispatch(
+    return new KeptConnections(this.network).dispatch(
       options,
       recordingHandler(
         handler,
@@ -644,6 +645,7 @@ export class ReplaySession {
             delete this.failures[key];
             this.store(options, key, captured);
           } else if (error && !isAbort(error)) {
+            closeAfterBreak(String(options.origin), error);
             this.failures[key] = describeFailure(error);
           } else {
             this.addMiss(method, url, scope?.label() ?? 'run');

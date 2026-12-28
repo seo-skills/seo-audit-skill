@@ -15,8 +15,10 @@ export type UrlVerdict = 'ok' | 'broken' | 'blocked' | 'unknown';
 /**
  * Why a request got no HTTP status. `replay-miss`: a run replaying
  * recordings had none for this request (developer tooling; `replay.ts`).
+ * `host-refused` and `host-silent`: not asked, because the host had kept
+ * refusing or not answering (`net/host-patience.ts`).
  */
-export type UrlFailure = 'timeout' | 'dns' | 'refused' | 'network' | 'private-address' | 'too-large' | 'replay-miss' | 'time-limit';
+export type UrlFailure = 'timeout' | 'dns' | 'refused' | 'network' | 'private-address' | 'too-large' | 'replay-miss' | 'time-limit' | 'host-refused' | 'host-silent';
 
 export interface UrlRequest {
   /** Omit for a status check: HEAD, confirmed with GET when HEAD fails */
@@ -59,6 +61,21 @@ export interface UrlInfo {
   failure?: UrlFailure;
   /** Answered from the persisted link cache, not the network: a status and a final URL, no headers and no size */
   cached?: boolean;
+}
+
+/** What requests to one host are waiting for */
+export interface HostWait {
+  host: string;
+  /** It asked to slow down; it gives no answer; or it is asked one request at a time with a gap between */
+  reason: 'rate-limited' | 'no-answer' | 'pace';
+  /** What it refused with */
+  status?: number;
+  /** When it is asked again (epoch ms), after a refusal */
+  until?: number;
+  /** URLs in a row it did not answer */
+  unanswered?: number;
+  /** The gap between two requests, in ms */
+  gapMs?: number;
 }
 
 /**

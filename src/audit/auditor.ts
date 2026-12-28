@@ -52,6 +52,7 @@ export type {
   RunStep,
 } from './auditor-options.js';
 export type { PhaseReading, CrawlPhases } from './crawl-phases.js';
+export type { LinkCheckProgress } from './check-progress.js';
 export { markSitemapDiscoverySources } from './coverage-counts.js';
 
 /** A run while it goes on: its URL service is open */
@@ -185,6 +186,7 @@ export class Auditor {
     // Run all categories
     step('checks');
     await askForPage(run, context, this.rules, this.options);
+    run.urls.tryGivenUpAgain();
     step('rules');
     const everyResult = await this.runAllCategories(context);
     const metrics = collectMetrics(everyResult.flatMap((category) => category.results));

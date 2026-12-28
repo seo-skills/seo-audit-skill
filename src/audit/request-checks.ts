@@ -1,7 +1,7 @@
 /**
  * The links and images a run asks before its rules read the answers.
  */
-import type { AuditContext } from '../types.js';
+import type { AuditContext, UrlInfo } from '../types.js';
 import { finalUrlOf } from '../crawler/url-filter.js';
 import type { UrlService } from '../net/url-service.js';
 import { internalLinkTargets } from '../rules/links/link-targets.js';
@@ -16,10 +16,11 @@ import {
 } from '../site/external-links.js';
 import { observedFinalStatus } from '../site/first-hops.js';
 import type { AuditRun } from './audit-run.js';
+import { CheckProgress } from './check-progress.js';
 import type { ResolvedAuditorOptions } from './auditor-options.js';
 import type { RuleSelection } from './rule-selection.js';
 
-type CheckOptions = Pick<ResolvedAuditorOptions, 'externalLinks' | 'onExternalLinks' | 'signal'>;
+type CheckOptions = Pick<ResolvedAuditorOptions, 'externalLinks' | 'onExternalLinks' | 'onLinkChecks' | 'onWaiting' | 'signal'>;
 type CheckRun = Pick<AuditRun, 'urls' | 'images' | 'phases' | 'externalLinks'>;
 
 /**
@@ -29,15 +30,32 @@ type CheckRun = Pick<AuditRun, 'urls' | 'images' | 'phases' | 'externalLinks'>;
  * one slow host of several does not hold the others up.
  */
 const LINKS_IN_HAND = 200;
+/** The same for the links asked once more, and how many of those in a row may stay without an answer */
+const RETRIES_IN_HAND = 4;
+const RETRIES_IN_VAIN = 5;
+
+/**
+ * Run the checks, telling how far they are. That says what they wait for; the
+ * requests of the rules after them tell `onWaiting`, as a crawl's pages do.
+ */
+async function whileChecking(urls: UrlService | undefined, options: CheckOptions, progress: CheckProgress, checks: () => Promise<unknown>): Promise<void> {
+  const tellWaiting: UrlService['onRefused'] = (refusal) => options.onWaiting?.({ ...refusal, reason: 'rate-limited' });
+  if (urls) urls.onRefused = options.onLinkChecks ? undefined : tellWaiting;
+  await progress.during(checks);
+  if (urls) urls.onRefused = tellWaiting;
+}
 
 /** Ask the external links and the images of a page audited alone */
 export async function askForPage(run: CheckRun, context: AuditContext, rules: RuleSelection, options: CheckOptions): Promise<void> {
-  await Promise.all([
-    askExternalLinks(run.urls, [context], false, rules, options).then((report) => {
-      run.externalLinks = report;
-    }),
-    run.images.ask(run.urls, [context], false),
-  ]);
+  const progress = new CheckProgress(run.urls, options.onLinkChecks);
+  await whileChecking(run.urls, options, progress, () =>
+    Promise.all([
+      askExternalLinks(run.urls, [context], false, rules, options, progress).then((report) => {
+        run.externalLinks = report;
+      }),
+      run.images.ask(run.urls, [context], false, progress),
+    ])
+  );
 }
 
 /**
@@ -48,17 +66,23 @@ export async function askForPage(run: CheckRun, context: AuditContext, rules: Ru
  * fetched pages.
  */
 export async function askForCrawl(run: CheckRun, audited: AuditContext[], rules: RuleSelection, options: CheckOptions): Promise<void> {
-  await Promise.all([
-    run.phases.time('ownLinkChecks', () => askOwnLinks(run.urls, audited, rules, options.signal)),
+  const progress = new CheckProgress(run.urls, options.onLinkChecks);
+  await whileChecking(run.urls, options, progress, () => Promise.all([
+    run.phases.time('ownLinkChecks', () => askOwnLinks(run.urls, audited, rules, options.signal, progress)),
     audited.some((context) => !context.externalLinks)
       ? run.phases.time('externalChecks', async () => {
-          run.externalLinks = await askExternalLinks(run.urls, audited, true, rules, options);
+          run.externalLinks = await askExternalLinks(run.urls, audited, true, rules, options, progress);
         })
       : undefined,
     audited.some((context) => !context.imageCheck)
-      ? run.phases.time('imageChecks', () => run.images.ask(run.urls, audited, true), { ms: 0, requests: run.images.earlyRequests.requests })
+      ? run.phases.time('imageChecks', () => run.images.ask(run.urls, audited, true, progress), {
+          ms: 0,
+          get requests() {
+            return run.images.earlyRequests.requests;
+          },
+        })
       : undefined,
-  ]);
+  ]));
 }
 
 /**
@@ -78,7 +102,8 @@ async function askExternalLinks(
   contexts: AuditContext[],
   crawl: boolean,
   rules: RuleSelection,
-  options: Pick<ResolvedAuditorOptions, 'externalLinks' | 'onExternalLinks'>
+  options: Pick<ResolvedAuditorOptions, 'externalLinks' | 'onExternalLinks'>,
+  progress: CheckProgress
 ): Promise<ExternalLinksExtras | undefined> {
   if (contexts.length === 0) return undefined;
   if (options.externalLinks.enabled === false) {
@@ -92,7 +117,10 @@ async function askExternalLinks(
   const limits = rules.optionsFor(rule);
   const maxUrls = Number(limits['max_urls']);
   const budgetMs = crawl ? Number(limits['max_seconds']) * 1000 : SINGLE_PAGE_BUDGET_MS;
-  const check = await checkExternalLinks(urls!, contexts, { maxUrls, budgetMs }, options.onExternalLinks);
+  const check = await checkExternalLinks(urls!, contexts, { maxUrls, budgetMs }, (targets, checked) => {
+    progress.begin('external-links', targets, checked);
+    options.onExternalLinks?.(targets);
+  });
   for (const context of contexts) context.externalLinks = check;
   // The run's list of broken targets is `links-external-valid`'s finding
   return listsBroken ? externalLinksExtras(check) : undefined;
@@ -103,13 +131,15 @@ async function askExternalLinks(
  * scoring and in the site's own request pool: the answers
  * `links-broken-internal` reads. A target the crawl already fetched or
  * checked is read from what it answered then, as the rule does, so it is
- * not asked. Skipped when the rule will not run.
+ * not asked. One that got no answer is asked once more after the others.
+ * Skipped when the rule will not run.
  */
 async function askOwnLinks(
   urls: UrlService | undefined,
   contexts: AuditContext[],
   rules: RuleSelection,
-  signal: AbortSignal | undefined
+  signal: AbortSignal | undefined,
+  progress: CheckProgress
 ): Promise<void> {
   if (!rules.willRun('links-broken-internal')) return;
   const targets = new Set<string>();
@@ -118,14 +148,36 @@ async function askOwnLinks(
       if (observedFinalStatus(context.site, href) === undefined) targets.add(href);
     }
   }
-  const waiting = targets.values();
-  const worker = async () => {
-    for (const href of waiting) {
-      await urls!.status(href).catch((error) => {
-        // An unanswered check is the rule's to read; a cancelled run stops
-        rethrowIfAborted(error, signal);
-      });
-    }
+  let checked = 0;
+  progress.begin('own-links', targets.size, () => checked);
+  const askAll = async (hrefs: ReadonlySet<string>, inHand: number, ask: (href: string) => Promise<UrlInfo>, onAnswer: (href: string, info: UrlInfo) => void) => {
+    const waiting = hrefs.values();
+    const worker = async () => {
+      for (const href of waiting) {
+        try {
+          onAnswer(href, await ask(href));
+        } catch (error) {
+          // An unanswered check is the rule's to read; a cancelled run stops
+          rethrowIfAborted(error, signal);
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(inHand, hrefs.size) }, worker));
   };
-  await Promise.all(Array.from({ length: Math.min(LINKS_IN_HAND, targets.size) }, worker));
+  const unanswered = new Set<string>();
+  await askAll(targets, LINKS_IN_HAND, (href) => urls!.status(href).finally(() => checked++), (href, { failure }) => {
+    if (failure === 'timeout' || failure === 'network') unanswered.add(href);
+  });
+  // ikea.com's /cat/dogs-39570/ timed out here and answered a rule's request
+  // minutes later, yet stayed in the report as not checked
+  let silentInRow = 0;
+  await askAll(
+    unanswered,
+    RETRIES_IN_HAND,
+    // A site that answers none of them now is left alone
+    (href) => (silentInRow >= RETRIES_IN_VAIN ? urls!.status(href) : urls!.statusAgain(href)),
+    (_, { status }) => {
+      silentInRow = status === 0 ? silentInRow + 1 : 0;
+    }
+  );
 }

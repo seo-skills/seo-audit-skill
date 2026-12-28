@@ -53,7 +53,7 @@ export async function checkExternalLinks(
   service: UrlRequester,
   pages: Array<{ url: string; links: LinkInfo[] }>,
   budget: ExternalLinkBudget,
-  onStart?: (targets: number) => void
+  onStart?: (targets: number, checked: () => number) => void
 ): Promise<ExternalLinkCheck> {
   const linkedFrom = new Map<string, string[]>();
   for (const page of pages) {
@@ -72,9 +72,9 @@ export async function checkExternalLinks(
     (a, b) => linkedFrom.get(b)!.length - linkedFrom.get(a)!.length || a.localeCompare(b)
   );
   const toCheck = targets.slice(0, budget.maxUrls);
-  if (toCheck.length > 0) onStart?.(toCheck.length);
   const notChecked = new Set(targets.slice(budget.maxUrls));
   const results = new Map<string, UrlInfo>();
+  if (toCheck.length > 0) onStart?.(toCheck.length, () => results.size);
 
   const stop = new AbortController();
   const timer = setTimeout(() => stop.abort(), budget.budgetMs);
@@ -103,6 +103,8 @@ export function unverifiedReason(info: UrlInfo): string {
   if (info.failure === 'private-address') return 'private address';
   if (info.failure === 'replay-miss') return 'not recorded (replay-miss)';
   if (info.failure === 'time-limit') return 'not asked: the time limit came first';
+  if (info.failure === 'host-refused') return 'not asked: its host kept refusing requests';
+  if (info.failure === 'host-silent') return 'not asked: its host stopped answering';
   return 'no response';
 }
 

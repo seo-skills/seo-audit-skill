@@ -194,6 +194,7 @@ export class PageScorer {
     }
     this.options.onStep?.({ step: 'checks', pages: audited.length });
     await askForCrawl(this.run, audited, this.rules, this.options);
+    this.run.urls?.tryGivenUpAgain();
     this.options.onStep?.({ step: 'rules', pages: audited.length });
 
     // Pages are scored a few at a time, so one page's slow requests do not

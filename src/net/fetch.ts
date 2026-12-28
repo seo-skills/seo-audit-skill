@@ -29,6 +29,7 @@ import { currentNetPolicy, hostPortKey, pinKey, privateAddressesOf, runWithNetPo
 import { getUserAgent } from '../crawler/user-agent.js';
 import { ReplayMissError } from './replay-miss.js';
 import { deliverError } from './deliver-error.js';
+import { KeptConnections, MAX_SENDS } from './head-connections.js';
 import { HopWatcher, type OnAnswer } from './hop-watcher.js';
 import { bodyReadError } from './failure-words.js';
 import { dispatchThrough, proxyFor, proxySettings, type ProxySettings } from './proxy.js';
@@ -322,8 +323,19 @@ export async function netFetch(input: string | URL, init?: RequestInit, onAnswer
 
   // The platform fetch with a guarded dispatcher, rather than undici's own
   // fetch: one fetch implementation for every request, policy or not.
+  const send = (network: Dispatcher) =>
+    globalThis.fetch(input, { ...init, dispatcher: onAnswer ? new HopWatcher(network, onAnswer) : network } as RequestInit);
   const network = networkDispatcher(policy);
-  return globalThis.fetch(input, { ...init, dispatcher: onAnswer ? new HopWatcher(network, onAnswer) : network } as RequestInit);
+  const repeatable = !init?.method || init.method === 'GET' || init.method === 'HEAD';
+  for (let sends = 1; ; sends++) {
+    const kept = new KeptConnections(network);
+    try {
+      return await send(kept);
+    } catch (error) {
+      if (!repeatable || init?.signal?.aborted || !kept.mayAskAgain(error) || sends === MAX_SENDS) throw error;
+      if (tally) tally.requests++;
+    }
+  }
 }
 
 /** A body larger than its cap; the request is abandoned at the cap */

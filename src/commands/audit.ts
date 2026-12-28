@@ -31,6 +31,7 @@ import { classifyError } from '../shared/classify-error.js';
 import { setUserAgent } from '../crawler/user-agent.js';
 import { stripUserinfo } from '../crawler/url-filter.js';
 import { countedChecks } from '../crawler/crawler.js';
+import type { GivenUpHost } from '../net/host-patience.js';
 import { saveReport, createReport, saveAuditToDatabase, storeCrawl, getAuditsDbPath, getAuditsDatabase, findInterrupted, canContinue, resumeCommand, htmlPolicy, type AuditWriter, type RunJournal } from '../storage/index.js';
 import { resolvePersistence, SAVE_DEPRECATION_NOTICE } from './persistence.js';
 import { assertRunnableConfig, configFileWarnings } from './run-config.js';
@@ -333,6 +334,7 @@ export function crawlWarnings(result: AuditResult, minCoverage: number): string[
     | {
         rateLimitedHosts?: Array<{ host: string; pages: number; lastRetryAfterS: number | null }>;
         abandonedHosts?: string[];
+        givenUpHosts?: GivenUpHost[];
         stoppedByDeadline?: boolean;
         stoppedByMemory?: boolean;
         startUrlWarning?: string;
@@ -349,6 +351,12 @@ export function crawlWarnings(result: AuditResult, minCoverage: number): string[
   }
   for (const host of crawl?.abandonedHosts ?? []) {
     warnings.push(`${host} kept failing, so the crawl stopped requesting it; its remaining pages were not fetched.`);
+  }
+  for (const { host, reason, status, notAsked } of crawl?.givenUpHosts ?? []) {
+    warnings.push(
+      `${host} ${reason === 'refused' ? `kept refusing requests (HTTP ${status})` : 'did not answer'}, so ${notAsked} more ` +
+        `${notAsked === 1 ? 'request to it was' : 'requests to it were'} not made; the links and images they check are not verified.`
+    );
   }
   if (crawl?.stoppedByDeadline) {
     warnings.push('The crawl reached its time limit; pages still queued were not fetched.');
@@ -603,6 +611,9 @@ export async function runAudit(url: string, options: AuditOptions): Promise<void
       onExternalLinks: (count) => {
         if (saysSteps) progress.onExternalLinks(count);
       },
+      onLinkChecks: (checks) => {
+        if (saysSteps) progress.onLinkChecks(checks);
+      },
       // The checks after the pages can run for minutes under a Crawl-delay
       onStatusChecks: (checks) => {
         if (saysSteps) progress.onStatusChecks(checks);
@@ -626,7 +637,7 @@ export async function runAudit(url: string, options: AuditOptions): Promise<void
       },
       onWaiting: (waiting) => {
         // A sub-second pause is not worth a line; a long one should not look like a hang
-        if ((outputFormat === 'console' || isVerbose) && waiting.waitMs >= 1000) {
+        if (saysSteps && waiting.waitMs >= 1000) {
           progress.note(chalk.dim(`  waiting on ${waiting.host} (rate limited, ${Math.ceil(waiting.waitMs / 1000)} s)`));
         }
       },

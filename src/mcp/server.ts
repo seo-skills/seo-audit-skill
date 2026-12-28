@@ -600,6 +600,8 @@ export function createMcpServer(options: McpServerOptions): McpServer {
         ...(state.crawl && { crawled: state.crawl.crawled, discovered: state.crawl.discovered }),
         // The status checks after a crawl's pages, while they run
         ...(state.checks && { checks: state.checks }),
+        // The checks of links and images, and the hosts they wait for
+        ...(state.linkChecks && { linkChecks: state.linkChecks }),
       },
       configPath: record.configPath,
       ...(warnings.length > 0 && { warnings }),

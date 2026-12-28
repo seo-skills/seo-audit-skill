@@ -85,9 +85,10 @@ export const brokenInternalRule = defineRule({
 
     if (uncheckedLinks.length > 0) {
       // Our request failed, not the page's link: nothing to fix, and no pass either
+      const refused = answers.some((info) => info && 'failure' in info && info.failure === 'host-refused');
       return notMeasured(
         'links-broken-internal',
-        `No broken internal links found, but ${uncheckedLinks.length} of ${targets.length} could not be checked (no answer, or the host was limiting requests)`,
+        `No broken internal links found, but ${uncheckedLinks.length} of ${targets.length} could not be checked (${refused ? 'the site kept refusing requests' : 'no answer, or the host was limiting requests'})`,
         details,
         'could-not-verify'
       );

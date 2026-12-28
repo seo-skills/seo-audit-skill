@@ -4,6 +4,7 @@
  * without a reason reads as a run that died.
  */
 import type { AuditRunArgs, RunState } from '../../electron/shared/ipc-types.js';
+import { waitReason } from '../../src/audit/check-words.js';
 import { formatDuration } from './eta.js';
 
 export interface RateLimit {
@@ -13,12 +14,13 @@ export interface RateLimit {
   announced: string;
 }
 
-/** The host that asked to slow down, until an answer has come after the wait; null when there is none */
+/** The host waited for, until an answer has come after the wait; null when there is none */
 export function rateLimit(run: Pick<RunState, 'waiting'>, now: number): RateLimit | null {
   const { waiting } = run;
   if (!waiting) return null;
   const left = Math.ceil((Date.parse(waiting.until) - now) / 1000);
-  const why = `${waiting.host} asked to slow down (HTTP ${waiting.status})`;
+  const why = waitReason(waiting);
+  if (waiting.reason !== 'rate-limited') return { sentence: `${why}.`, announced: `Waiting: ${waiting.host} ${waiting.reason === 'pace' ? 'is asked slowly' : 'does not answer'}` };
   return { sentence: `${why}. ${left > 0 ? `Asking again in ${formatDuration(left)}` : 'Asking again now'}.`, announced: `${why}; waiting before asking again` };
 }
 

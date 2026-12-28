@@ -331,6 +331,28 @@ describe('AuditSession', () => {
     fake.reject(new Error('done'));
   });
 
+  it('says how far the link checks are and which host they wait for, for the dashboard and the desktop app', async () => {
+    const fake = makeFakeAuditor();
+    const now = new Date('2026-01-01T00:00:00Z');
+    const session = new AuditSession({ source: 'dashboard', createAuditor: fake.createAuditor, now: () => now });
+    const run = session.start({ url: URL_UNDER_TEST, crawl: true, maxPages: 20, save: false });
+    const parts = [{ kind: 'own-links' as const, checked: 3, total: 40 }];
+    const refusing = { host: 'x.test', reason: 'rate-limited' as const, status: 429, until: now.getTime() + 60_000 };
+
+    fake.callbacks().onLinkChecks?.({ parts, waits: [refusing], givenUp: [], done: false });
+    expect(session.getState().activity).toBe('Checking own links 3 of 40');
+    expect(session.getState().waiting).toEqual({ ...refusing, until: '2026-01-01T00:01:00.000Z' });
+    fake.callbacks().onLinkChecks?.({ parts, waits: [{ host: 'y.test', reason: 'no-answer', unanswered: 2 }], givenUp: [], done: false });
+    expect(session.getState().waiting).toEqual({ host: 'y.test', reason: 'no-answer', unanswered: 2, until: now.toISOString() });
+    fake.callbacks().onLinkChecks?.({ parts, waits: [], givenUp: [], done: true });
+    expect(session.getState()).toMatchObject({ activity: null });
+    expect(session.getState().waiting).toBeUndefined();
+    expect(session.getState().linkChecks).toBeUndefined();
+
+    fake.settle(makeResult());
+    await run;
+  });
+
   it('says what the status checks after the pages are doing, and stops when they end', async () => {
     const fake = makeFakeAuditor();
     const session = new AuditSession({ source: 'dashboard', createAuditor: fake.createAuditor });

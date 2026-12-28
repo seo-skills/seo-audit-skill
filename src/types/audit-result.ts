@@ -415,6 +415,12 @@ export interface AuditCoverage {
    */
   robotsTxtProblem?: { url: string; problem: string };
   /**
+   * The sitemaps that gave no answer, a 429 or a 5xx, on any crawled host:
+   * pages only they list were not crawled. `problem` is `no answer` or
+   * `HTTP 503`. The first 10.
+   */
+  sitemapProblems?: Array<{ url: string; problem: string }>;
+  /**
    * Pages whose browser render did not finish: scored from their HTML, with
    * every check that needs the render not measured. A single page whose
    * mobile render alone did not finish counts too.

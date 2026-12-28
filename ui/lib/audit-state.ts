@@ -101,6 +101,7 @@ export function runSummary(result: AuditResult, status: AuditStatus = 'completed
   }
   if (coverage?.notRendered) said.push(`${n(coverage.notRendered)} ${coverage.notRendered === 1 ? 'page' : 'pages'} not rendered.`);
   if (coverage?.robotsTxtProblem) said.push('robots.txt could not be read.');
+  if (coverage?.sitemapProblems?.length) said.push(coverage.sitemapProblems.length === 1 ? 'A sitemap could not be read.' : `${n(coverage.sitemapProblems.length)} sitemaps could not be read.`);
   return said.join(' ');
 }
 

@@ -89,6 +89,16 @@ describe('how the robots.txt request ended', () => {
     expect(message).toContain('stops Google from crawling the site');
   });
 
+  it('asks once more when the connection broke', async () => {
+    let asked = 0;
+    const origin = await serve((_req, res) => {
+      if (asked++ === 0) return void res.destroy();
+      res.writeHead(200, { 'content-type': 'text/plain' }).end('User-agent: *');
+    });
+    expect(await loadRobotsSnapshot(origin)).toMatchObject({ outcome: 'ok', status: 200 });
+    expect(asked).toBe(2);
+  });
+
   it('reads a robots.txt that never answers as timed out', async () => {
     const base = await serve(() => {
       // Never answers

@@ -369,6 +369,20 @@ describe('sitemap URLs the crawl did not reach', () => {
     expect(requestsFor('/loop-b')).toEqual([]);
   }, 30000);
 
+  it('says which sitemap did not answer, instead of calling the site one without', async () => {
+    robots = { status: 200, body: `Sitemap: ${base}/down.xml\n` };
+    routes['/down.xml'] = { status: 500 };
+    const result = await crawl();
+    const problem = { url: `${base}/down.xml`, problem: 'HTTP 500' };
+    expect(result.coverage?.sitemapProblems).toEqual([problem]);
+    expect(coverageLine(result)).toContain(`Sitemap: ${base}/down.xml answered HTTP 500; pages only listed there were not crawled`);
+    for (const id of ['crawl-indexable-not-in-sitemap', 'crawl-sitemap-non-200', 'crawl-sitemap-orphan-urls', 'crawl-sitemap-duplicate-urls']) {
+      expect(rule(result, id), id).toMatchObject({ status: 'not-measured', reason: 'could-not-verify', message: `Not checked: the sitemap ${base}/down.xml answered HTTP 500` });
+    }
+    robots = { status: 200, body: 'User-agent: *\nAllow: /\n' };
+    expect((await crawl()).coverage?.sitemapProblems).toBeUndefined(); // 404 at /sitemap.xml: the site has none
+  });
+
   it('goes ahead when robots.txt answers 5xx, as the crawl does', async () => {
     robots = { status: 503, body: 'down' };
     sitemaps['/sitemap.xml'] = urlset(['/', '/gone']);

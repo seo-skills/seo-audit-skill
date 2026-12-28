@@ -345,6 +345,11 @@ steps during development; only the last step ships.
   that could not be read) and `coverage.finalUrls` (where each page was
   served from). The coverage line names them even when every page was
   measured. Stored audits keep them.
+- **`coverage.sitemapProblems`** names the sitemaps that gave no answer, a 429 or a
+  5xx, on every crawled host, since pages only they list are missing from the crawl.
+  The coverage line, the dashboard and MCP say so, and the sitemap checks are not
+  measured for that reason; they said "No sitemap was found". A sitemap or a robots.txt
+  that gives no answer is asked for once more first.
 - **`coverage.formChecks` and `coverage.formChecksEligible`**: how many other
   forms pages linked an audited page in (`/a` beside the `/a/` fetched), and
   how many of them were checked. The coverage line says `Link forms: checked

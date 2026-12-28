@@ -235,6 +235,9 @@ export function robotsUrl(origin: string): string {
   return `${origin}/robots.txt`;
 }
 
+/** The wait before a robots.txt that gave no answer is asked for a second time */
+const NO_ANSWER_WAIT_MS = 1_000;
+
 /** Options for {@link loadRobotsSnapshot} */
 export interface RobotsLoadOptions {
   /** Per request, in ms, body included (default 10 s) */
@@ -256,7 +259,8 @@ export interface RobotsLoadOptions {
  *
  * A 429 is the site asking for fewer requests, so it is retried the way a
  * start page is: after its `Retry-After` (capped), or 5 s doubling when it
- * sends none. Redirects are followed. A cancelled run throws; every other
+ * sends none. No answer is asked for once more, a second later: one broken
+ * connection should not cost the run its robots checks. Redirects are followed. A cancelled run throws; every other
  * failure becomes the `error` outcome, never an exception.
  *
  * @param siteUrl - Any URL on the origin whose robots.txt is wanted
@@ -265,6 +269,7 @@ export async function loadRobotsSnapshot(siteUrl: string, options: RobotsLoadOpt
   const { timeoutMs = 10_000, signal, maxRetryAfterMs = 120_000, retries = MAX_RATE_LIMIT_RETRIES, backoffBaseMs = 5_000, onWait } = options;
   const origin = new URL(siteUrl).origin;
   const url = `${origin}/robots.txt`;
+  let askedAgain = false;
   for (let attempt = 0; ; attempt++) {
     throwIfAborted(signal);
     const request = requestSignal(timeoutMs, signal);
@@ -282,6 +287,13 @@ export async function loadRobotsSnapshot(siteUrl: string, options: RobotsLoadOpt
       await response.body?.cancel().catch(() => {});
     } catch (error) {
       rethrowIfAborted(error, signal);
+      if (!askedAgain) {
+        askedAgain = true;
+        attempt--;
+        request.dispose();
+        await waitUnlessAborted(NO_ANSWER_WAIT_MS, signal);
+        continue;
+      }
       return { url, origin, outcome: 'error', status: null, problem: request.timedOut() ? 'timed out' : 'network error' };
     } finally {
       request.dispose();

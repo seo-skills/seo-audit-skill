@@ -43,6 +43,7 @@ export function coverageLine(result: StoredAuditResult): string | null {
   if (coverage.outOfScope?.length) parts.push(outOfScopeClause(coverage));
   if (coverage.notRendered) parts.push(renderClause(coverage));
   if (coverage.robotsTxtProblem) parts.push(robotsProblemClause(coverage.robotsTxtProblem, Boolean(coverage.attempted)));
+  if (coverage.sitemapProblems?.length) parts.push(sitemapProblemsClause(coverage.sitemapProblems));
   return parts.length > 0 ? parts.join(' · ') : null;
 }
 
@@ -162,6 +163,13 @@ function renderClause(coverage: AuditCoverage): string {
 
 function count(n: number): string {
   return n.toLocaleString('en-US');
+}
+
+/** "https://example.com/sitemap.xml did not answer: pages only it lists were not crawled" */
+function sitemapProblemsClause([first, ...rest]: NonNullable<AuditCoverage['sitemapProblems']>): string {
+  const what = first.problem === 'no answer' ? 'did not answer' : `answered ${first.problem}`;
+  const more = rest.length > 0 ? `, nor could ${count(rest.length)} more ${rest.length === 1 ? 'sitemap' : 'sitemaps'} be read` : '';
+  return `Sitemap: ${first.url} ${what}${more}; pages only listed there were not crawled`;
 }
 
 /** "robots.txt returned 503: crawled as if absent; robots checks not measured" */

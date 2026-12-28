@@ -564,6 +564,12 @@ function storedCoverageDetail(value: unknown): Partial<AuditCoverage> {
   if (problem && typeof problem.url === 'string' && typeof problem.problem === 'string') {
     detail.robotsTxtProblem = { url: problem.url, problem: problem.problem };
   }
+  if (Array.isArray(stored['sitemapProblems'])) {
+    const problems = stored['sitemapProblems'].filter(
+      (row): row is { url: string; problem: string } => typeof row?.url === 'string' && typeof row?.problem === 'string'
+    );
+    if (problems.length > 0) detail.sitemapProblems = problems;
+  }
   const finalUrls = stored['finalUrls'];
   if (finalUrls && typeof finalUrls === 'object' && !Array.isArray(finalUrls)) {
     detail.finalUrls = Object.fromEntries(

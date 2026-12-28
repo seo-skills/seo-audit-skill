@@ -1,5 +1,6 @@
 import type { AuditContext, SiteContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
+import { sitemapUnread } from '../sitemap-text.js';
 import { pageOutcome } from '../../site/groups.js';
 import { crawledKeyOf, ignoringScheme } from '../../site/address-scheme.js';
 import { describeSitemapGaps } from '../../crawler/sitemap.js';
@@ -84,6 +85,8 @@ export const sitemapOrphanUrlsRule = defineRule({
 
     const sitemapUrls = context.sitemapUrls ?? [];
     if (sitemapUrls.length === 0) {
+      const unread = sitemapUnread('crawl-sitemap-orphan-urls', context);
+      if (unread) return unread;
       return pass('crawl-sitemap-orphan-urls', 'No sitemap URLs available for orphan detection', {
         sitemapUrlCount: 0,
       });

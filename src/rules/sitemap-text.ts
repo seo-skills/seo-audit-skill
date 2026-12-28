@@ -1,8 +1,9 @@
-import type { AuditContext, UrlFailure } from '../types.js';
+import type { AuditContext, RuleResult, UrlFailure } from '../types.js';
+import { notMeasured } from './define-rule.js';
 import { MAX_SITEMAP_BYTES } from '../net/fetch.js';
 import { urlServiceFor } from '../net/url-service.js';
 import { readRobotsTxt, robotsTxtUrlOf } from '../crawler/robots.js';
-import { unpackSitemap } from '../crawler/sitemap.js';
+import { unansweredSitemaps, unpackSitemap } from '../crawler/sitemap.js';
 import { rethrowIfAborted } from '../shared/errors.js';
 import { isHtmlDocument } from '../shared/html-document.js';
 
@@ -41,6 +42,18 @@ export async function readSitemap(
   if (!reading) unpacked.set(bytes, (reading = { xml: unpackSitemap(bytes) }));
   if (reading.xml === null) return { xml: null, problem: 'broken-gzip' };
   return isHtmlDocument(reading.xml) ? { xml: null, problem: 'html' } : { xml: reading.xml };
+}
+
+/**
+ * The result of a rule that has no sitemap URL to check because the sitemap
+ * did not answer the run: that is not the same as a site without one. Null
+ * when the sitemap answered, or there is none.
+ */
+export function sitemapUnread(ruleId: string, context: Pick<AuditContext, 'sitemapGaps'>): RuleResult | null {
+  const [first] = unansweredSitemaps(context.sitemapGaps);
+  if (!first) return null;
+  const why = first.problem === 'no answer' ? 'did not answer' : `answered ${first.problem}`;
+  return notMeasured(ruleId, `Not checked: the sitemap ${first.url} ${why}`, { sitemapUrl: first.url, problem: first.problem }, 'could-not-verify');
 }
 
 /** The sitemaps robots.txt names; `silent` when robots.txt gave no answer that says */

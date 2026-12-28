@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
+import { sitemapUnread } from '../sitemap-text.js';
 import { counted } from '../count.js';
 
 const MAX_LISTED = 10;
@@ -29,6 +30,8 @@ export const sitemapCrossDuplicatesRule = defineRule({
     }
 
     if (!sitemapUrls || sitemapUrls.length === 0) {
+      const unread = sitemapUnread('crawl-sitemap-cross-duplicates', context);
+      if (unread) return unread;
       return notMeasured(
         'crawl-sitemap-cross-duplicates',
         'No sitemap URLs available to check for cross-sitemap duplication'

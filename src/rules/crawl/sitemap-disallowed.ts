@@ -1,6 +1,7 @@
 import { oncePerList } from '../../site/groups.js';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
+import { sitemapUnread } from '../sitemap-text.js';
 import { judgeRobotsTargets, robotsSnapshotOf, STAGING_NOT_APPLICABLE, TARGET_AGENT } from '../../crawler/robots.js';
 import { counted } from '../count.js';
 
@@ -31,6 +32,8 @@ export const sitemapDisallowedRule = defineRule({
     }
 
     if (!sitemapUrls || sitemapUrls.length === 0) {
+      const unread = sitemapUnread('crawl-sitemap-disallowed', context);
+      if (unread) return unread;
       return notMeasured(
         'crawl-sitemap-disallowed',
         'No sitemap URLs available to cross-reference against robots.txt'

@@ -238,6 +238,7 @@ function summarize(outcome: RunOutcome) {
           notRenderedSample: result.coverage.notRenderedSample ?? [],
         }),
         ...(result.coverage.robotsTxtProblem && { robotsTxtProblem: result.coverage.robotsTxtProblem }),
+        ...(result.coverage.sitemapProblems && { sitemapProblems: result.coverage.sitemapProblems }),
       },
     }),
     ...(result.scoreCap && { scoreCap: result.scoreCap }),

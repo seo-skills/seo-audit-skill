@@ -1,6 +1,7 @@
 import { oncePerList } from '../../site/groups.js';
 import type { AuditContext, SiteContext, SitePageInfo, UrlObservation } from '../../types.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
+import { sitemapUnread } from '../sitemap-text.js';
 import { canonicalFromLinkHeader } from '../../pages/indexability.js';
 import { landingKey } from '../../site/redirect-aliases.js';
 import { crawledKeyOf, sitemapCheckOf } from '../../site/address-scheme.js';
@@ -90,6 +91,8 @@ export const sitemapNonCanonicalRule = defineRule({
     }
 
     if (!sitemapUrls || sitemapUrls.length === 0) {
+      const unread = sitemapUnread('crawl-sitemap-non-canonical', context);
+      if (unread) return unread;
       return notMeasured(
         'crawl-sitemap-non-canonical',
         'No sitemap URLs available to cross-reference against canonicals'

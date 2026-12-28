@@ -11,7 +11,7 @@ import { renderCoverage } from '../render/time-limit.js';
 import { computeLinkScores, linkScoreSummary } from '../site/link-score.js';
 import { summarizeResources } from '../site/resources.js';
 import type { AuditRun } from './audit-run.js';
-import { answerCounts, robotsCoverage, sitemapCoverage } from './coverage-counts.js';
+import { answerCounts, robotsCoverage, sitemapCoverage, unreadSitemaps } from './coverage-counts.js';
 import type { CrawledSite } from './site-crawl.js';
 
 /** How many hosts of the domain left out of a crawl its coverage lists */
@@ -31,7 +31,7 @@ function splitRedirects(onSite: CrawledPage[], site: CrawledSite['site']): { red
  * @param onSite - The crawled URLs that are the site's own, files left out
  */
 export function crawlCoverage(
-  { crawledPages, robots, site, hostSites }: CrawledSite,
+  { crawledPages, robots, site, sitemapData, hostSites }: CrawledSite,
   onSite: CrawledPage[],
   report: CrawlReport,
   { maxPages, sitemapCap }: { maxPages: number; sitemapCap: number }
@@ -65,6 +65,7 @@ export function crawlCoverage(
       robotsBlockedSample: report.robotsBlockedSample ?? [],
     }),
     ...robotsCoverage(robots),
+    ...unreadSitemaps(hostSites ? [...hostSites.values()].map((host) => host.sitemap) : [sitemapData]),
     ...renderCoverage(judged.map((page) => page.context)),
     ...(Object.keys(finalUrls).length > 0 && { finalUrls }),
     ...((report.formChecksEligible ?? 0) > 0 && {

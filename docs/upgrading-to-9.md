@@ -518,6 +518,7 @@ there, with the same meaning. New fields:
 | `pageMetrics` | For each audited page its `url`, what became of its browser `render`, and `metrics`: every number measured on it by name, pass or not. [The names](./STORAGE-ARCHITECTURE.md#page-metrics) do not change |
 | `gate.skipped` | `fail_ci` rules that passed only because the run did not ask for their reading. Always present, usually empty |
 | `coverage.loops`, `robotsBlocked` (first 50 URLs in `robotsBlockedSample`), `robotsTxtProblem` (`{ url, problem }`), `finalUrls` | Redirect loops, internal links robots.txt kept the crawl from, a robots.txt that could not be read, and the URL that served each requested URL. Present only when set |
+| `coverage.sitemapProblems` (`[{ url, problem }]`, the first 10) | Sitemaps that gave no answer, a 429 or a 5xx: pages only they list were not crawled. Present only when set |
 | `coverage.formChecks`, `formChecksEligible` | The other forms pages linked an audited page in, and how many were checked |
 | `coverage.sitemapEligible`, `sitemapChecked`, `sitemapCap`, `sitemapNotChecked`; `run.checkSitemapUrls` | The sitemap URLs the crawl did not reach, and whether it checked them. `compare` reads two crawls that differ in it as measured differently |
 | `coverage.sitemapPages`; `run.crawlSitemapUrls` | How many pages came from the sitemap alone, and whether the crawl audited such pages |

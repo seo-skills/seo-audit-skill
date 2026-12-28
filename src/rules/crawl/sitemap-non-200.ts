@@ -1,5 +1,6 @@
 import type { AuditContext, SiteContext } from '../../types.js';
 import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
+import { sitemapUnread } from '../sitemap-text.js';
 import { pageStatus } from '../../site/groups.js';
 import { landingKey } from '../../site/redirect-aliases.js';
 import { checksCutShort } from '../../crawler/sitemap-checks.js';
@@ -166,6 +167,8 @@ export const sitemapNon200Rule = defineRule({
     }
 
     if (!sitemapUrls || sitemapUrls.length === 0) {
+      const unread = sitemapUnread('crawl-sitemap-non-200', context);
+      if (unread) return unread;
       return notMeasured(
         'crawl-sitemap-non-200',
         'No sitemap URLs available to cross-reference against crawled status codes'

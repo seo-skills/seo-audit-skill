@@ -1,6 +1,7 @@
 import { oncePerList } from '../../site/groups.js';
 import type { AuditContext } from '../../types.js';
 import { countedUnder, defineRule, pass, warn } from '../define-rule.js';
+import { sitemapUnread } from '../sitemap-text.js';
 import { counted } from '../count.js';
 import { comparableUrl } from './comparable-url.js';
 
@@ -49,6 +50,8 @@ export const sitemapDuplicateUrlsRule = defineRule({
     const sitemapUrls = context.sitemapUrls;
 
     if (!sitemapUrls || sitemapUrls.length === 0) {
+      const unread = sitemapUnread('crawl-sitemap-duplicate-urls', context);
+      if (unread) return unread;
       return pass(
         'crawl-sitemap-duplicate-urls',
         'No sitemap URLs available to check',

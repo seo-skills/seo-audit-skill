@@ -9,6 +9,7 @@ import { isErrorPage } from '../pages/error-pages.js';
 import { crawledKeyOf } from '../site/address-scheme.js';
 import { stripUserinfo } from '../crawler/url-filter.js';
 import type { RobotsSnapshot } from '../crawler/robots.js';
+import { unansweredSitemaps } from '../crawler/sitemap.js';
 
 /**
  * Mark every sitemap URL as sitemap-discovered on the shared site graph.
@@ -48,6 +49,15 @@ export function sitemapCoverage(
   const sum = (field: 'eligible' | 'checked' | 'notChecked') => checks.reduce((total, check) => total + check[field], 0);
   if (sum('eligible') === 0) return {};
   return { sitemapEligible: sum('eligible'), sitemapChecked: sum('checked'), sitemapCap: cap, sitemapNotChecked: sum('notChecked') };
+}
+
+/** How many unanswered sitemaps a coverage names */
+const SITEMAP_PROBLEMS = 10;
+
+/** The coverage clause for sitemaps that did not answer: the pages only they list are missing from the crawl */
+export function unreadSitemaps(sitemaps: SitemapFetchResult[]): Pick<AuditCoverage, 'sitemapProblems'> {
+  const problems = sitemaps.flatMap(({ gaps }) => unansweredSitemaps(gaps)).map(({ url, problem }) => ({ url: stripUserinfo(url), problem }));
+  return problems.length > 0 ? { sitemapProblems: problems.slice(0, SITEMAP_PROBLEMS) } : {};
 }
 
 /** How many of the URLs bot protection answered for a coverage names */

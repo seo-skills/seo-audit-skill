@@ -323,6 +323,7 @@ function storedCoverageDetail(coverage: AuditResult['coverage']): Record<string,
   if (coverage.robotsTxtProblem) {
     detail['robotsTxtProblem'] = { url: stripUserinfo(coverage.robotsTxtProblem.url), problem: coverage.robotsTxtProblem.problem };
   }
+  if (coverage.sitemapProblems?.length) detail['sitemapProblems'] = coverage.sitemapProblems;
   if (coverage.finalUrls && Object.keys(coverage.finalUrls).length > 0) {
     detail['finalUrls'] = Object.fromEntries(
       Object.entries(coverage.finalUrls).map(([requested, served]) => [stripUserinfo(requested), stripUserinfo(served)])

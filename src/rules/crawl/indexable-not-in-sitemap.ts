@@ -1,5 +1,6 @@
 import type { AuditContext, SiteContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
+import { sitemapUnread } from '../sitemap-text.js';
 import { pageEligibility } from '../../site/groups.js';
 import { landingKey } from '../../site/redirect-aliases.js';
 import { ignoringScheme } from '../../site/address-scheme.js';
@@ -47,6 +48,8 @@ export const indexableNotInSitemapRule = defineRule({
     }
     const sitemapUrls = context.sitemapUrls ?? [];
     if (sitemapUrls.length === 0) {
+      const unread = sitemapUnread(ID, context);
+      if (unread) return unread;
       return notMeasured(ID, 'No sitemap was found (technical-sitemap-exists reports it)', undefined, 'not-applicable');
     }
     // A page in a sitemap that was never read would be flagged wrongly

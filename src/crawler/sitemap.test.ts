@@ -5,6 +5,7 @@ import {
   parseSitemapDeclarations,
   isSitemapIndex,
   fetchSitemap,
+  unansweredSitemaps,
 } from './sitemap.js';
 
 const URLSET = `<?xml version="1.0" encoding="UTF-8"?>
@@ -237,6 +238,27 @@ describe('fetchSitemap says when its inventory is partial', () => {
     expect(result.complete).toBe(false);
     expect(result.gaps).toEqual([{ kind: 'fetch-failed', url: 'https://example.com/b.xml', status: 503 }]);
     expect(result.urls).toHaveLength(2);
+  });
+
+  it('asks once more when no answer came, and not after an error answer', async () => {
+    let asked = 0;
+    const answers = (...given: Array<Response | null>) => {
+      asked = 0;
+      vi.stubGlobal('fetch', vi.fn(async () => {
+        const answer = given[Math.min(asked++, given.length - 1)];
+        if (answer === null) throw new TypeError('fetch failed');
+        return answer;
+      }));
+    };
+    answers(null, new Response(urlset(2)));
+    expect(await fetchSitemap('https://example.com/')).toMatchObject({ complete: true, urls: { length: 2 } });
+    answers(null);
+    const silent = await fetchSitemap('https://example.com/');
+    expect(asked).toBe(2);
+    expect(unansweredSitemaps(silent.gaps)).toEqual([{ url: 'https://example.com/sitemap.xml', problem: 'no answer' }]);
+    answers(new Response('', { status: 404 }));
+    const none = await fetchSitemap('https://example.com/');
+    expect([asked, unansweredSitemaps(none.gaps)]).toEqual([1, []]);
   });
 
   it('names a child sitemap that could not be fetched', async () => {

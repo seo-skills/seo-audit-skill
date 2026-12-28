@@ -2120,6 +2120,10 @@ scoring model stays 11.
   now. The headline, author and description of the page's own node are still compared.
 - **`geo-schema-drift`** reads every node of a JSON-LD script that is a list. It took the
   list for one node without a name and passed 220 pages of a live site unread.
+- **`schema-required-fields`** no longer asks a page for the price and the rating of
+  somebody else's app. An app a page is only `about` failed 51 integration pages of a
+  live site; none do now. An app with the page's own name, or in `mainEntity`, is still
+  checked.
 - **`geo-agents-md`** no longer says that a missing file "returned an HTML document". A
   cache can answer a request for the first 16 KB with a 206 out of its stored 404 page,
   as one live site did, on 724 pages. An HTML 206 is asked again in full, and that status

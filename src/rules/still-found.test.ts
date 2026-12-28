@@ -348,6 +348,8 @@ const PAIRS: Case[] = [
   ['content-keyword-stuffing', 'a video list with the length under each title', doc(`<ul>${Array.from({ length: 26 }, (_, i) => `<li>Lesson${wordFor(i)} setup <span>${40 + i} min</span> Watch recording</li>`).join('')}</ul><p>${englishProse}</p>`), 'pass'],
   ['schema-required-fields', 'a nested application without offers', ld({ '@type': 'WebPage', name: 'Popup', about: { '@type': 'SoftwareApplication', name: 'Popup', operatingSystem: 'Web' } }), 'fail'],
   ['schema-required-fields', 'a nested application that is only named', ld({ '@type': 'WebPage', name: 'Popup', about: { '@type': 'SoftwareApplication', name: 'Popup', url: HOME } }), 'not-measured'],
+  ['schema-required-fields', "somebody else's application a guide is about", ld({ '@type': 'WebPage', name: 'How to add a form to Acme CMS', about: { '@type': 'SoftwareApplication', name: 'Acme CMS', operatingSystem: 'Web' } }), 'not-measured'],
+  ['schema-required-fields', 'an application the page is mainly about', ld({ '@type': 'WebPage', name: 'Forms for your site', mainEntity: { '@type': 'SoftwareApplication', name: 'Popup', operatingSystem: 'Web' } }), 'fail'],
   ['schema-required-fields', 'the application a review is about', ld({ '@type': 'Review', itemReviewed: { '@type': 'SoftwareApplication', name: 'Popup', operatingSystem: 'Web' } }), 'not-measured'],
   ['eeat-editorial-policy', 'a blog post with no policy', doc('<h1>Post</h1>'), 'warn', { url: POST }],
   ['eeat-editorial-policy', 'an integration page marked up as an article', ld({ '@type': 'Article', headline: 'Popup for Wix' }), 'pass', { url: HOME + 'integrations/wix' }],

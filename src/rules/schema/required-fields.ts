@@ -86,6 +86,17 @@ function isReference(node: Record<string, unknown>): boolean {
 /** What these hold is the subject of a review or a listing, which its own page describes */
 const REFERENCING_KEYS = new Set(['itemReviewed', 'mentions', 'isPartOf', 'hasPart', 'isRelatedTo', 'isSimilarTo']);
 
+const nameOf = (node: Record<string, unknown>): string => String(node.name ?? node.headline ?? '').trim().toLowerCase();
+
+/**
+ * What a page is `about` is often somebody else's: a guide to a plugin names
+ * the app it works with, and has no price or rating of it to give. It is the
+ * page's own to describe when the two have one name.
+ */
+function isOnlySubject(key: string, value: unknown, page: Record<string, unknown>): boolean {
+  return key === 'about' && !!value && typeof value === 'object' && nameOf(value as Record<string, unknown>) !== nameOf(page);
+}
+
 /**
  * Extracts all items with @type from JSON-LD (handles @graph and nested nodes)
  */
@@ -117,7 +128,8 @@ function extractTypedItems(data: unknown, nested = false): Array<{ type: string;
   }
 
   for (const [key, value] of Object.entries(obj)) {
-    if (!key.startsWith('@') && !REFERENCING_KEYS.has(key)) items.push(...extractTypedItems(value, true));
+    if (key.startsWith('@') || REFERENCING_KEYS.has(key)) continue;
+    items.push(...extractTypedItems([value].flat().filter((entry) => !isOnlySubject(key, entry, obj)), true));
   }
 
   // Check @graph array

@@ -40,7 +40,7 @@ export const paginationCanonicalRule = defineRule({
     if (!isPaginated && !hasPaginationLinks) {
       return pass(
         'crawl-pagination-canonical',
-        'Page does not appear to be paginated',
+        'Not page 2 or later of a list, and no rel=prev/next tag, so there is no pagination canonical to check',
         {
           isPaginated: false,
           hasPaginationLinks: false,

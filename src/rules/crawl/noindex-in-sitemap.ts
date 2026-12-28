@@ -1,5 +1,5 @@
 import type { AuditContext, RuleResult, UrlObservation } from '../../types.js';
-import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
+import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
 import { readSitemap } from '../sitemap-text.js';
 import { readRobotsTxt, robotsTxtUrlOf } from '../../crawler/robots.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
@@ -139,10 +139,15 @@ async function judgePage(context: AuditContext): Promise<RuleResult> {
   // Try to fetch sitemap
   let sitemapContent: string | null = null;
   let fetchedSitemapUrl = sitemapUrl;
+  // Every place answered, and none has a sitemap
+  let absent = true;
 
   try {
-    sitemapContent = (await readSitemap(context, sitemapUrl)).xml;
+    const reading = await readSitemap(context, sitemapUrl);
+    sitemapContent = reading.xml;
+    if (reading.xml === null && reading.problem !== 'absent') absent = false;
   } catch {
+    absent = false;
     // Try from robots.txt
   }
 
@@ -154,44 +159,52 @@ async function judgePage(context: AuditContext): Promise<RuleResult> {
         const sitemapsInRobots = extractSitemapUrlsFromRobotsTxt(robotsResult.html);
         if (sitemapsInRobots.length > 0) {
           fetchedSitemapUrl = sitemapsInRobots[0];
-          sitemapContent = (await readSitemap(context, fetchedSitemapUrl)).xml;
+          const reading = await readSitemap(context, fetchedSitemapUrl);
+          sitemapContent = reading.xml;
+          if (reading.xml === null && reading.problem !== 'absent') absent = false;
         }
-      }
+      } else if (robotsResult.statusCode === 0 || robotsResult.statusCode >= 500) absent = false;
     } catch {
+      absent = false;
       // Could not fetch
     }
   }
 
   // If we can't get the sitemap, we can't check for conflict
   if (!sitemapContent) {
-    return warn(
+    return notMeasured(
       'crawl-noindex-in-sitemap',
-      'Page has noindex but could not verify sitemap status',
+      absent ? 'Page has noindex, and the site has no sitemap that could list it' : 'Page has noindex but could not verify sitemap status',
       {
         isNoindexed: true,
         sitemapChecked: false,
         checkedUrls: [sitemapUrl, robotsTxtUrl],
-      }
+      },
+      absent ? 'not-applicable' : 'could-not-verify'
     );
   }
 
   // Handle sitemap index - check first level sitemaps
   const isIndex = isSitemapIndex(sitemapContent);
   let allSitemapUrls: string[] = [];
+  let unread = 0;
+  let children = 0;
 
   if (isIndex) {
     // Get URLs of child sitemaps
     const childSitemapUrls = extractUrlsFromSitemap(sitemapContent);
     // Fetch first child sitemap to check (limit HTTP requests)
+    children = childSitemapUrls.length;
     for (const childUrl of childSitemapUrls.slice(0, 3)) {
       try {
         const { xml } = await readSitemap(context, childUrl);
-        if (xml !== null && !isSitemapIndex(xml)) {
+        if (xml === null) unread++;
+        else if (!isSitemapIndex(xml)) {
           const urls = extractUrlsFromSitemap(xml);
           allSitemapUrls.push(...urls);
         }
       } catch {
-        // Skip failed child sitemaps
+        unread++;
       }
     }
   } else {
@@ -218,6 +231,15 @@ async function judgePage(context: AuditContext): Promise<RuleResult> {
         impact: 'Sitemaps indicate pages should be indexed; noindex contradicts this',
         recommendation: 'Either remove the page from sitemap or remove the noindex directive',
       }
+    );
+  }
+
+  if (allSitemapUrls.length === 0 && unread > 0) {
+    return notMeasured(
+      'crawl-noindex-in-sitemap',
+      `Page has noindex, but none of the files the sitemap index names could be read`,
+      { isNoindexed: true, sitemapChecked: false, sitemapUrl: fetchedSitemapUrl, sitemapFiles: children },
+      'could-not-verify'
     );
   }
 
@@ -320,7 +342,7 @@ function withCheckedOnly(context: AuditContext, own: RuleResult): RuleResult {
   }
   const cutShort = checksCutShort(checks);
   if (cutShort) {
-    return notMeasured(RULE_ID, cutShort + (own.status === 'warn' ? `; ${own.message}` : ''), details, 'could-not-verify');
+    return notMeasured(RULE_ID, cutShort + (own.status === 'not-measured' ? `; ${own.message}` : ''), details, 'could-not-verify');
   }
   return { ...own, details };
 }

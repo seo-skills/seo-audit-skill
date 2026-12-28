@@ -1,6 +1,7 @@
 /**
  * What the crawl rules said wrongly on sites they were not written against
- * (angular.dev, css-tricks.com, ikea.com, webtekno.com, a WooCommerce shop),
+ * (angular.dev, css-tricks.com, ikea.com, webtekno.com, a WooCommerce shop,
+ * mozilla.org, smashingmagazine.com, unicef.org),
  * each with the closest real problem, which must still be found.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -9,6 +10,8 @@ import { createTestContext, createTestSite } from '../../testing/test-context.js
 import { isPaginatedPage, readPagination } from '../../pages/indexability.js';
 import { blockedImagesRule } from './blocked-images.js';
 import { blockedResourcesRule } from './blocked-resources.js';
+import { hreflangReciprocityRule } from './hreflang-reciprocity.js';
+import { noindexInSitemapRule } from './noindex-in-sitemap.js';
 import { paginationOrphanedRule } from './pagination-orphaned.js';
 import { schemaNoindexConflictRule } from './schema-noindex-conflict.js';
 import { sitemapDateDriftRule } from './sitemap-date-drift.js';
@@ -16,6 +19,7 @@ import { sitemapDomainRule } from './sitemap-domain.js';
 import { sitemapDuplicateUrlsRule } from './sitemap-duplicate-urls.js';
 import { sitemapInRobotstxtRule } from './sitemap-in-robotstxt.js';
 import { sitemapUrlLimitRule } from './sitemap-url-limit.js';
+import { sitemapNonCanonicalRule } from './sitemap-non-canonical.js';
 import { sitemapOrphanUrlsRule } from './sitemap-orphan-urls.js';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -30,6 +34,28 @@ describe('crawl-blocked-resources', () => {
 
   it.each(['/wp-content/', '/wp-content/themes/', '/wp-content/uploads', '/wp-content/uploads/', '/wp-content/uploads/elementor/', '/wp-includes/js/'])('still reports %s', async (rule) => {
     expect((await judge('/wp-content/uploads/wc-logs/', rule)).status).not.toBe('pass');
+  });
+});
+
+describe('crawl-blocked-resources, by the name of a folder', () => {
+  const judge = (rule: string) => blockedResourcesRule.run(createTestContext('', { robotsTxtContent: `User-agent: *\nDisallow: ${rule}` }));
+
+  it('says that it did not look whether a page loads a file from there, off the score', async () => {
+    const result = await judge('/wp-includes/');
+    expect(result).toMatchObject({ status: 'warn', advisory: true, details: { blockedResourcePaths: ['/wp-includes/'] } });
+    expect(result.message).toContain('was not checked here');
+  });
+
+  it('does not take a rule for one HTML file or PDF for a rule about CSS or JS', async () => {
+    expect((await judge('/wp-content/uploads/demos/BarGraph/index.html')).status).toBe('pass');
+    expect((await judge('/wp-content/uploads/book.pdf$')).status).toBe('pass');
+    for (const rule of ['/wp-content/themes/shop/style.css', '/static/app.js$', '/assets/v2.1', '/assets/v2.1/']) expect((await judge(rule)).status).toBe('warn');
+  });
+
+  it('still counts a rule for the file type', async () => {
+    const result = await judge('/*.css$');
+    expect(result.status).toBe('warn');
+    expect(result.advisory).toBeUndefined();
   });
 });
 
@@ -186,5 +212,64 @@ describe('crawl-sitemap-url-limit', () => {
     expect(full.message).toContain('the most a file may hold');
     expect((await judge(45_000)).message).toContain('approaching the 50,000 limit');
     expect((await judge(50_001)).status).toBe('fail');
+  });
+});
+
+describe('crawl-noindex-in-sitemap', () => {
+  const URL_ = 'https://www.mozilla.test/en-US/privacy/data-preferences/';
+  const judge = (answer: (url: string) => { status: number; bytes?: string }) => {
+    const get = async (url: string) => {
+      const { status, bytes = '' } = answer(url);
+      return { url, finalUrl: url, status, headers: {}, contentType: null, contentLength: null, bytes: Buffer.from(bytes) };
+    };
+    const robotsTxt = { url: 'https://www.mozilla.test/robots.txt', origin: 'https://www.mozilla.test', status: 200, outcome: 'ok', content: 'User-agent: *\nDisallow: /etc/' } as AuditContext['robotsTxt'];
+    return noindexInSitemapRule.run(createTestContext('<meta name="robots" content="noindex,follow">', { url: URL_, robotsTxt, urls: { get } as unknown as AuditContext['urls'] }));
+  };
+
+  it('has nothing to compare on a site without a sitemap', async () => {
+    expect(await judge(() => ({ status: 404 }))).toMatchObject({ status: 'not-measured', reason: 'not-applicable' });
+  });
+
+  it('does not call it absent when the server gave no answer, nor consistent when no file of the index was read', async () => {
+    expect(await judge(() => ({ status: 0 }))).toMatchObject({ status: 'not-measured', reason: 'could-not-verify' });
+    const index = '<sitemapindex><sitemap><loc>https://www.mozilla.test/a.xml</loc></sitemap></sitemapindex>';
+    expect(await judge((url) => (url.endsWith('/sitemap.xml') ? { status: 200, bytes: index } : { status: 404 }))).toMatchObject({ status: 'not-measured', reason: 'could-not-verify' });
+  });
+
+  it('still fails a noindex page the sitemap lists', async () => {
+    expect((await judge(() => ({ status: 200, bytes: `<urlset><url><loc>${URL_}</loc></url></urlset>` }))).status).toBe('fail');
+  });
+});
+
+describe('the crawl rules that compare pages', () => {
+  const ORIGIN = 'https://www.unicef.test';
+  const info = (hreflangOut: Record<string, string>, more = {}) => ({ statusCode: 200, noindex: false, nofollow: false, disallowed: false, hreflangOut, ...more });
+  const SET = { en: `${ORIGIN}/`, es: `${ORIGIN}/es/pagina-de-inicio` };
+  const judge = (target: Record<string, string>) => {
+    const pages = new Map([[`${ORIGIN}/es`, info(SET)], [`${ORIGIN}/`, info(target)]]) as SiteContext['pages'];
+    const links = Object.entries(SET).map(([code, href]) => `<link rel="alternate" hreflang="${code}" href="${href}">`).join('');
+    return hreflangReciprocityRule.run(createTestContext(`<html lang="es"><head>${links}</head></html>`, { url: `${ORIGIN}/es`, site: { pages, entryUrl: ORIGIN, normalize: (at: string) => at } as unknown as SiteContext }));
+  };
+
+  it('crawl-hreflang-reciprocity names the other address the whole set has for this page', async () => {
+    const result = await judge(SET);
+    expect(result).toMatchObject({ status: 'warn', details: { missingReturn: [{ code: 'en', namesInstead: SET.es }] } });
+    expect(result.message).toContain(SET.es);
+    expect(String(result.details?.recommendation)).not.toContain('Add reciprocal');
+  });
+
+  it('crawl-hreflang-reciprocity still asks a target without a return tag to add one', async () => {
+    const result = await judge({ en: `${ORIGIN}/` });
+    expect(result.status).toBe('warn');
+    expect(String(result.details?.recommendation)).toContain('Add reciprocal');
+    expect((await judge({ es: `${ORIGIN}/es` })).status).toBe('pass');
+  });
+
+  it('crawl-sitemap-non-canonical does not pass a sitemap of which it read no page', async () => {
+    const listed = (pages: SiteContext['pages']) =>
+      sitemapNonCanonicalRule.run(createTestContext('', { url: `${ORIGIN}/`, sitemapUrls: [`${ORIGIN}/a`, `${ORIGIN}/b`], site: { pages, entryUrl: ORIGIN, normalize: (at: string) => at } as unknown as SiteContext }));
+    expect((await listed(new Map())).status).toBe('not-measured');
+    expect((await listed(new Map([[`${ORIGIN}/a`, info({})]]) as SiteContext['pages'])).status).toBe('pass');
+    expect((await listed(new Map([[`${ORIGIN}/a`, info({}, { canonical: `${ORIGIN}/c` })]]) as SiteContext['pages'])).status).toBe('fail');
   });
 });

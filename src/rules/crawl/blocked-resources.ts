@@ -30,6 +30,9 @@ function reopened(rules: readonly RobotsRule[], disallow: RobotsRule, path: stri
   return rules.some((rule) => rule.allow && rule.pattern.length >= disallow.pattern.length && rule.regex.test(path));
 }
 
+/** A rule for one file of another type, `/wp-content/uploads/demos/index.html`: it covers no CSS or JS */
+const OTHER_FILE = /\/[^/*]+\.(?!css$|js$)[a-z][a-z0-9]{1,4}\$?$/;
+
 const WOOCOMMERCE_FOLDER = /^\/wp-content\/uploads\/(?:wc-|woocommerce)/;
 
 /** The Disallow rules of one group that keep CSS or JS from the crawler it governs */
@@ -46,7 +49,7 @@ function findBlockedResources(rules: readonly RobotsRule[]): { paths: string[]; 
 
     // WooCommerce disallows its folders of logs and downloads in every shop; a
     // page loads no CSS or JS from them. Page builders do keep CSS in other uploads
-    const directory = WOOCOMMERCE_FOLDER.test(lower) ? undefined : RESOURCE_DIRECTORIES.find(([path]) => lower.startsWith(path));
+    const directory = WOOCOMMERCE_FOLDER.test(lower) || OTHER_FILE.test(lower) ? undefined : RESOURCE_DIRECTORIES.find(([path]) => lower.startsWith(path));
     if (directory) {
       const files = pattern.endsWith('$') ? [covered] : directory[1].map((extension) => `${covered}x${extension}`);
       if (!files.every((file) => reopened(rules, rule, file))) paths.push(pattern);
@@ -65,6 +68,9 @@ function findBlockedResources(rules: readonly RobotsRule[]): { paths: string[]; 
  * shape stops a script of a page is `js-blocked-resources`. Only the group a
  * search engine obeys counts, and a Disallow that an Allow opens for CSS and JS
  * blocks nothing.
+ *
+ * A directory's name says that CSS or JS may be in it, not that a page loads any
+ * from it: with no rule for a file type, the finding is advisory.
  *
  * When search engines cannot access CSS and JS files, they cannot render
  * the page properly, which negatively impacts indexing and ranking.
@@ -113,21 +119,23 @@ export const blockedResourcesRule = defineRule({
     if (totalBlocked > 0) {
       const issues: string[] = [];
       if (blockedPaths.length > 0) {
-        issues.push(`${counted(blockedPaths.length, 'path rule')} blocking resource directories`);
+        issues.push(`${counted(blockedPaths.length, 'path rule')} for ${blockedPaths.length === 1 ? 'a directory that usually holds' : 'directories that usually hold'} them (${blockedPaths.slice(0, 3).join(', ')})`);
       }
       if (blockedExtensions.length > 0) {
         issues.push(`${counted(blockedExtensions.length, 'rule')} blocking CSS/JS file extensions`);
       }
 
-      return warn(
+      const byFolderOnly = blockedExtensions.length === 0;
+      const finding = warn(
         'crawl-blocked-resources',
-        `robots.txt may block CSS/JS resources: ${issues.join('; ')}`,
+        `robots.txt may block CSS/JS resources: ${issues.join('; ')}${byFolderOnly ? '. Whether a page loads a file from there was not checked here; js-blocked-resources names the scripts one does' : ''}`,
         {
           ...details,
           impact: 'Search engines cannot render pages properly without CSS and JavaScript',
           recommendation: 'Allow search engines to access CSS and JS files by removing or adjusting these Disallow rules',
         }
       );
+      return byFolderOnly ? { ...finding, advisory: true } : finding;
     }
 
     return pass(

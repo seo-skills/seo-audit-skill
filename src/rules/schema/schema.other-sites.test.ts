@@ -99,6 +99,19 @@ describe('schema-video', () => {
     expect(await run('schema-video', doc(video))).toMatchObject({ status: 'warn', message: 'VideoObject: consider adding contentUrl or embedUrl' });
   });
 
+  it.each([
+    ['https://youtu.be/abc123', 'warn'],
+    ['https://www.youtube.com/watch?v=abc123', 'warn'],
+    ['https://m.youtube.com/watch?v=abc123', 'warn'],
+    ['https://www.youtube.com/embed/abc123', 'pass'],
+    ['https://www.youtube-nocookie.com/embed/abc123', 'pass'],
+    ['https://player.example.com/watch?v=abc123', 'pass'],
+  ])('takes the embedUrl %s for a player or a page to watch it on', async (embedUrl, status) => {
+    const result = await run('schema-video', doc({ ...video, contentUrl: 'https://example.com/v.mp4', embedUrl }));
+    expect(result.status).toBe(status);
+    if (status === 'warn') expect(result.message).toContain('embedUrl is the page to watch the video on');
+  });
+
   it('names a contentUrl that is the page itself', async () => {
     const result = await run('schema-video', doc({ ...video, contentUrl: 'https://example.com/a/b' }));
     expect(result.status).toBe('warn');

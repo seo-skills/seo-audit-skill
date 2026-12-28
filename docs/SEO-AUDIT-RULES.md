@@ -1046,7 +1046,7 @@ Checks for valid JSON-LD, Schema.org markup, and rich snippet eligibility.
 - **Fix:** Include author, and reviewRating with ratingValue. A review that stands alone also needs itemReviewed; one inside the thing it reviews does not.
 
 #### schema-video
-- **What it checks:** Besides the required fields, `contentUrl` or `embedUrl`; a `contentUrl` that is the page's own address warns.
+- **What it checks:** Besides the required fields, `contentUrl` or `embedUrl`; a `contentUrl` that is the page's own address warns, and so does an `embedUrl` that is a YouTube watch page (`youtu.be/…`, `youtube.com/watch`) and not its player (`youtube.com/embed/…`).
 - **Fix:** Include name, thumbnailUrl, uploadDate. Use ISO 8601 for duration (PT1M30S).
 
 #### schema-website-search

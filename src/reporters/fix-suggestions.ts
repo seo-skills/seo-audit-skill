@@ -231,7 +231,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'schema-organization': 'Add Organization schema with name, logo, url, and sameAs for social profiles',
   'schema-product': 'Give each Product a name and offers (price, priceCurrency, availability), a review or an aggregateRating; add an image for merchant listings',
   'schema-review': 'Add Review schema with itemReviewed, author, reviewRating; or AggregateRating with ratingValue, reviewCount',
-  'schema-video': 'Give each VideoObject a name, thumbnailUrl, uploadDate and description, and contentUrl (the video file, not the page) or embedUrl',
+  'schema-video': 'Give each VideoObject a name, thumbnailUrl, uploadDate and description, and contentUrl (the video file, not the page) or embedUrl (the player, such as https://www.youtube.com/embed/VIDEO_ID, not the page to watch it on)',
   'schema-website-search': 'Add WebSite markup with name and url to the homepage; Google reads the site name shown in results from it',
   'schema-entity-id': 'Give Organization, WebSite, and Person one absolute @id and reuse that URL on every page',
   'schema-rating-scope': 'Keep AggregateRating on the page it describes and show the same ratingValue in the visible text',

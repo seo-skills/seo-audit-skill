@@ -16,6 +16,14 @@ function address(value: unknown, base: string): string | null {
   }
 }
 
+/** Whether an address is a YouTube page to watch a video on, not the player that embeds it */
+function isWatchPage(value: unknown): boolean {
+  if (typeof value !== 'string' || !URL.canParse(value.trim())) return false;
+  const { hostname, pathname } = new URL(value.trim());
+  const host = hostname.replace(/^(www|m)\./, '');
+  return (host === 'youtu.be' && pathname !== '/') || (host === 'youtube.com' && pathname === '/watch');
+}
+
 const REQUIRED = ['name', 'thumbnailUrl', 'uploadDate'];
 /** A view count is optional: few sites can publish one, and nothing depends on it */
 const RECOMMENDED = ['description', 'duration'];
@@ -77,6 +85,11 @@ export const structuredDataVideoRule = defineRule({
       // page where the video lives"
       if (address(video.data.contentUrl, baseUrlOf(context)) === address(finalUrlOf(context), finalUrlOf(context))) {
         warnings.push('contentUrl is the address of this page, not of the video file');
+      }
+
+      // The same page of Google's, on embedUrl: the address of a player for the video
+      if (isWatchPage(video.data.embedUrl)) {
+        warnings.push('embedUrl is the page to watch the video on, not its player (https://www.youtube.com/embed/VIDEO_ID)');
       }
 
       const missingRecommended = getMissingFields(video, RECOMMENDED);

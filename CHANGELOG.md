@@ -2139,6 +2139,8 @@ scoring model stays 11.
   say that it has none, as they do for a robots.txt without the line. They said the file
   "was not fetched", on 289 pages of two live sites. A 5xx or no answer is still not
   measured.
+- **`schema-video`** warns of an `embedUrl` that is a YouTube watch page (`youtu.be/…`,
+  `youtube.com/watch`) and not the player: 19 pages of a live site.
 
 ### Security
 

@@ -18,7 +18,7 @@
 import { randomBytes } from 'node:crypto';
 import { scoreToVerdict } from '../scoring/verdict.js';
 import { ruleTallies } from '../scoring/rule-tally.js';
-import { collectFindings } from './findings.js';
+import { collectFindings, type Finding } from './findings.js';
 import { collectIgnoredFindings } from '../rules/overrides.js';
 import { coverageLine } from './coverage-line.js';
 import { brokenExternalSection } from './external-links-section.js';
@@ -134,6 +134,8 @@ interface IssueData {
   /** Pages affected, and how many the rule could be measured on */
   pageCount: number;
   measuredPages: number;
+  /** Of those, how many failed and how many warned, when a stored row holds both */
+  split?: Finding['split'];
 }
 
 /**
@@ -300,6 +302,7 @@ export function renderLlmReport(result: StoredAuditResult, layout: LlmLayout = '
     advisory: f.advisory,
     pages: f.pages,
     pageCount: f.pageCount,
+    split: f.split,
     measuredPages: f.measuredPages,
   }));
 
@@ -315,7 +318,7 @@ export function renderLlmReport(result: StoredAuditResult, layout: LlmLayout = '
     for (const issue of issues) {
       const scope =
         issue.pageCount > 0 && issue.measuredPages > 1
-          ? ` pages="${issue.pageCount}" of="${issue.measuredPages}"`
+          ? ` pages="${issue.pageCount}" of="${issue.measuredPages}"${issue.split ? ` failed="${issue.split.failed}" warned="${issue.split.warned}"` : ''}`
           : '';
       lines.push(
         `${t2}<issue severity="${issue.severity}" rule="${issue.rule}" cat="${issue.cat}"${scope}${issue.advisory ? ' advisory="true"' : ''}>${nl}`

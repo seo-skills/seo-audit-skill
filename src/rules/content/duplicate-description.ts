@@ -2,6 +2,7 @@ import type { AuditContext, RuleOptionValues } from '../../types.js';
 import { defineRule, pass, warn, notMeasured, readRuleOptions } from '../define-rule.js';
 import {
   ELIGIBILITY_RULE_OPTIONS,
+  areAlternates,
   duplicatesOf,
   eligibilityFrom,
   listedUrls,
@@ -13,8 +14,10 @@ import {
  *
  * Compares this page's description with every other crawled page a search
  * engine would index. Every page in a duplicate group is flagged, whatever
- * order the pages are scored in. Duplicate descriptions reduce click-through
- * because search results cannot tell the pages apart.
+ * order the pages are scored in. A page's versions for other languages and
+ * regions, as hreflang names them, are not compared with it. Duplicate
+ * descriptions reduce click-through because search results cannot tell the
+ * pages apart.
  *
  * Length is not judged here: Google sets no length for a description, and
  * core-description-length reports one past 160 characters as an advisory
@@ -61,7 +64,8 @@ export const duplicateDescriptionRule = defineRule({
       );
     }
 
-    const others = duplicatesOf(context.site, url, 'description', eligibility) ?? [];
+    const site = context.site;
+    const others = (duplicatesOf(site, url, 'description', eligibility) ?? []).filter((other) => !areAlternates(site, url, other));
 
     if (others.length > 0) {
       const listed = listedUrls(others);

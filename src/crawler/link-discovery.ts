@@ -27,6 +27,9 @@ export function isNonHtmlResource(url: string): boolean {
   try {
     const urlObj = new URL(url);
     const pathname = urlObj.pathname.toLowerCase();
+    // Cloudflare's own endpoints on every host it serves: the address a hidden
+    // e-mail link leads to, image resizing, challenges. None is a page
+    if (pathname.startsWith('/cdn-cgi/')) return true;
     return NON_HTML_EXTENSIONS.some(ext => pathname.endsWith(ext));
   } catch {
     return false;

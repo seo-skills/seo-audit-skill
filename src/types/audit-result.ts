@@ -331,6 +331,8 @@ export interface AuditCoverage {
    * read the answer itself ran on them (`src/pages/error-pages.ts`).
    */
   errorPages?: string[];
+  /** The first of `errorPages`, up to 50: what a stored audit keeps of them */
+  errorPagesSample?: string[];
   /**
    * URLs that only redirect: the page each leads to was crawled under another
    * address, which has its findings, so only the rules on the redirect itself

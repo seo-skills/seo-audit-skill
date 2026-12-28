@@ -93,6 +93,19 @@ describe('a stored crawl that reached its page limit', () => {
   });
 });
 
+describe('a stored crawl that met error pages', () => {
+  it('names the first of them, as the live one does', () => {
+    const errorPages = Array.from({ length: 60 }, (_, i) => `https://site.test/gone-${i}`);
+    const live = crawl('completed', { attempted: 100, measured: 100, rateLimited: 0, failed: 0, notFetched: 0, errorResponses: 60, errorPages });
+    const stored = storedCopy(live);
+    expect(coverageLine(stored)).toBe(coverageLine(live));
+    expect(coverageLine(stored)).toBe(
+      'Of 100 URLs: 40 pages, 60 answered 4xx or 5xx (https://site.test/gone-0, https://site.test/gone-1, https://site.test/gone-2 and 57 more)'
+    );
+    expect(stored.coverage!.errorPagesSample).toEqual(errorPages.slice(0, 50));
+  });
+});
+
 describe('a stored crawl of a site whose links all redirect', () => {
   it('keeps every coverage note, and its final URLs, past the size of one section', () => {
     const long = 'x'.repeat(200);

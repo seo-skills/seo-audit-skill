@@ -39,6 +39,11 @@ export interface Finding {
   pages: string[];
   /** How many pages it affected — from the stored count when there is one */
   pageCount: number;
+  /**
+   * Of those, how many failed and how many warned, when a stored audit's row
+   * holds both. A live audit has a finding of its own for each
+   */
+  split?: { failed: number; warned: number };
   /** How many pages the rule could be measured on */
   measuredPages: number;
   priority: number;
@@ -84,6 +89,11 @@ interface Grouping {
  */
 export function normalizeMessage(message: string): string {
   return withoutAgreement(message.replace(/“[^”]*”/g, '“…”')).replace(/(?<![A-Za-z0-9])\d+(?:\.\d+)?/g, 'N');
+}
+
+/** " (18 failed, 21 with a warning)" when a finding's pages did not all end the same way; else nothing */
+export function splitNote(split: Finding['split']): string {
+  return split ? ` (${split.failed.toLocaleString('en-US')} failed, ${split.warned.toLocaleString('en-US')} with a warning)` : '';
 }
 
 function pageOf(result: RuleResult): string | null {
@@ -141,6 +151,7 @@ export function collectFindings(result: StoredAuditResult): Finding[] {
           // A stored row already knows how many pages it affected across the
           // whole crawl; a live row speaks only for its own page.
           pageCount: summary.affectedPages ?? 0,
+          ...(summary.failedPages && summary.warnedPages && { split: { failed: summary.failedPages, warned: summary.warnedPages } }),
           measuredPages: summary.measuredPages ?? measuredByRule.get(ruleResult.ruleId) ?? 0,
           priority: 0,
           ...(ruleResult.overridden?.priority && { override: ruleResult.overridden.priority }),

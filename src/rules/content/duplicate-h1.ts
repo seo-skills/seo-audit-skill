@@ -1,6 +1,6 @@
 import type { AuditContext, RuleOptionValues, SiteContext, SitePageInfo } from '../../types.js';
 import { defineRule, pass, warn, notMeasured, readRuleOptions } from '../define-rule.js';
-import { ELIGIBILITY_RULE_OPTIONS, duplicatesOf, eligibilityFrom, pageEligibility } from '../../site/groups.js';
+import { ELIGIBILITY_RULE_OPTIONS, areAlternates, duplicatesOf, eligibilityFrom, pageEligibility } from '../../site/groups.js';
 import { counted } from '../count.js';
 
 const nameKey = (text: string): string => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
@@ -22,7 +22,7 @@ function isTranslation(site: SiteContext, url: string, other: string): boolean {
   if (!a || !b) return false;
   const language = (lang: string | undefined): string | undefined => lang?.trim().toLowerCase().split(/[-_]/)[0] || undefined;
   if (language(a.lang) !== undefined && language(b.lang) !== undefined && language(a.lang) !== language(b.lang)) return true;
-  return Object.values(a.hreflangOut).some((to) => site.normalize(to) === other) || Object.values(b.hreflangOut).some((to) => site.normalize(to) === url);
+  return areAlternates(site, url, other);
 }
 
 export const duplicateH1Rule = defineRule({

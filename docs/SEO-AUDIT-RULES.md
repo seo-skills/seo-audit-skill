@@ -176,7 +176,7 @@ Essential SEO checks for meta tags, canonical URLs, H1 headings, and indexing di
 - **Fix:** Remove restrictive directives unless intentionally blocking search engines
 
 #### core-title-unique
-- **What it checks:** Duplicate titles across crawled pages, compared without case or extra whitespace. Every page of a group warns. A page with no title is `core-title-present`'s finding. A URL that only redirects is not compared: it is an address of the page it leads to, and that page is compared once. The same holds for the duplicate content, description, H1 and share-text checks. A single-page audit reports it not measured.
+- **What it checks:** Duplicate titles across crawled pages, compared without case or extra whitespace. Every page of a group warns. A page with no title is `core-title-present`'s finding. A URL that only redirects is not compared: it is an address of the page it leads to, and that page is compared once. The same holds for the duplicate content, description, H1 and share-text checks. Two pages of which one names the other in hreflang are one page in two languages or regions, and may share a title; `content-duplicate-description` reads descriptions the same way. A single-page audit reports it not measured.
 - **Fix:** Create unique titles using pattern "Page Topic | Brand Name"
 
 #### core-canonical-conflicting
@@ -1016,6 +1016,7 @@ Checks for valid JSON-LD, Schema.org markup, and rich snippet eligibility.
 
 #### schema-article
 - **Required (missing fails):** headline. **Recommended (missing warns):** author, datePublished, dateModified, image, the properties Google lists. An `author` given as a plain string instead of a Person or Organization warns.
+- **Whose articles:** The page's own. An entry of a list, a translation (`workTranslation`, `translationOfWork`) or a bare `@id` that names an article of another page is not judged.
 
 #### schema-breadcrumb
 - **What it checks:** Pages two or more levels below the homepage (or a language's front page, such as `/de` or `/gb/en/`).
@@ -1062,7 +1063,7 @@ Analyzes text quality, readability, headings, and duplicate content.
 | `content-word-count` | Word Count | 4 | warn/fail | Checks content length for thin content |
 | `content-reading-level` | Reading Level | 3 | warn | Analyzes readability using Flesch-Kincaid; reads sentences only, and is not measured on lists of pages, labels and tables |
 | `content-keyword-stuffing` | Keyword Stuffing | 5 | warn | Detects excessive keyword repetition |
-| `content-article-links` | Article Link Density | 4 | warn | Checks an article's link-to-content ratio; other pages only record it |
+| `content-article-links` | Article Link Density | 4 | warn | Checks an article's link-to-content ratio; code and program output in a `<pre>` is not counted as text; other pages only record it |
 | `content-broken-html` | Broken HTML | 4 | warn/fail | Block elements inside inline ones, images with no source, and elements HTML removed |
 | `content-meta-in-body` | Meta Tags in Body | 8 | fail | `<meta>`, `<title>` and icon links written in `<body>`; share tags and canonicals are left to the rules that score them |
 | `content-mime-type` | MIME Type Validation | 5 | warn/fail | Validates Content-Type header |
@@ -1200,7 +1201,7 @@ Compares the served HTML with the DOM after JavaScript runs, and checks the rend
 | `js-ssr-check` | Server-Side Rendering Check | 10 | warn/fail | Checks if server-side rendering is implemented |
 | `js-ajax-crawling-scheme` | AJAX Crawling Scheme | 5 (advisory) | fail | Internal `#!` links or `<meta name="fragment" content="!">`: Google stopped supporting the scheme in 2018 |
 | `js-console-errors` | JavaScript Console Errors | 8 | warn/fail | Uncaught exceptions (fail) and console errors (warn) captured while rendering (requires render; not measured without --cwv) |
-| `js-failed-requests` | Failed Resource Requests | 8 | warn/fail | Subresources that failed to load while rendering; a failed script, stylesheet, document, fetch or XHR fails. The listed failures stop at 50; details give the render's full count (requires render; not measured without --cwv) |
+| `js-failed-requests` | Failed Resource Requests | 8 | warn/fail | Subresources that failed to load while rendering; a failed script, stylesheet, document, fetch or XHR fails, except one to an analytics host, which warns. A cancelled data request (`net::ERR_ABORTED`) is counted apart and is no failure. The listed failures stop at 50; details give the render's full count (requires render; not measured without --cwv) |
 | `js-document-write` | No document.write() | 7 | warn | Inline scripts do not use `document.write()` |
 
 #### js-rendered-title / js-rendered-description / js-rendered-h1 / js-rendered-canonical
@@ -1270,7 +1271,7 @@ Checks for WCAG compliance, screen reader support, and keyboard navigation.
 | `a11y-iframe-title` | Frame Titles | 5 | fail | `<iframe>` and `<frame>` elements have a title |
 | `a11y-input-image-alt` | Image Button Alt Text | 4 | fail | `<input type="image">` elements have alt text |
 | `a11y-label-name-mismatch` | Accessible Name Matches Visible Label | 3 | warn | aria-label contains the element visible text |
-| `a11y-button-name` | Button Accessible Name | 6 | warn | Buttons and role=button controls have an accessible name; a submit, button or reset input is named by its `value`, and a submit or reset input without one by the browser's default label |
+| `a11y-button-name` | Button Accessible Name | 6 | warn | Buttons and role=button controls have an accessible name; a submit, button or reset input is named by its `value`, and a submit or reset input without one by the browser's default label. With a render, a name a script gave the button counts |
 | `a11y-autocomplete` | Autocomplete Tokens | 3 | warn | Email and tel inputs set the matching autocomplete token |
 | `a11y-xml-lang-mismatch` | lang and xml:lang Mismatch | 3 | warn | lang and xml:lang on html name the same language |
 | `a11y-aria-hidden-body` | aria-hidden on Document | 8 | fail | html and body are not aria-hidden |
@@ -1490,6 +1491,7 @@ Experience, Expertise, Authority, and Trust signals for content quality.
 | `eeat-nap-consistency` | NAP Consistency | 4 | warn | One organization name keeps a single phone number and address across the crawl's JSON-LD (requires --crawl) |
 
 #### eeat-about-page
+- **What it checks:** A link of the site's own to an about page, by its text or its address: a company's ("About us", "Hakkımızda") or one person's ("About me", "Hakkımda", "Über mich"), in eight languages.
 - **Fix:** Add an "About" or "About Us" page explaining who you are and your expertise.
 
 #### eeat-affiliate-disclosure
@@ -1505,6 +1507,7 @@ Experience, Expertise, Authority, and Trust signals for content quality.
 - **Fix:** Link to authoritative sources (.gov, .edu, research papers, industry publications).
 
 #### eeat-contact-page
+- **What it checks:** A link to a contact page, or contact methods on the page itself. An e-mail address Cloudflare hid in the served HTML counts as one.
 - **Fix:** Add a contact page with email, phone, contact form, and/or physical address.
 
 #### eeat-content-dates

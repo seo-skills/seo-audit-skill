@@ -12,6 +12,26 @@ import { agree, counted } from '../count.js';
  */
 const INDEXING_CRITICAL_TYPES = new Set(['script', 'stylesheet', 'document', 'fetch', 'xhr']);
 
+/** What a script asks for or sends once it runs, as opposed to a file the page is built from */
+const DATA_TYPES = new Set(['fetch', 'xhr', 'ping']);
+
+/** Hosts that only count visits or record them: nothing a page shows comes from there */
+const MEASUREMENT_HOST =
+  /(?:^|\.)(?:google-analytics\.com|analytics\.google\.com|googletagmanager\.com|doubleclick\.net|clarity\.ms|hotjar\.(?:com|io)|connect\.facebook\.net|mxpnl\.com|mixpanel\.com|segment\.(?:com|io)|mc\.yandex\.(?:ru|com)|bat\.bing\.com|analytics\.tiktok\.com)$/i;
+
+function isMeasurement({ url }: FailedRequestInfo): boolean {
+  return URL.canParse(url) && MEASUREMENT_HOST.test(new URL(url).hostname);
+}
+
+/**
+ * A data request the page or the browser called off before its answer came.
+ * No server refused it: an analytics beacon still under way when the render
+ * ends is recorded this way on every page.
+ */
+function isCancelled(request: FailedRequestInfo): boolean {
+  return request.failure === 'net::ERR_ABORTED' && (DATA_TYPES.has(request.resourceType) || isMeasurement(request));
+}
+
 /** Group failures by resource type for a readable summary */
 function countByType(requests: FailedRequestInfo[]): Record<string, number> {
   const counts: Record<string, number> = {};
@@ -44,6 +64,9 @@ function describe(request: FailedRequestInfo): string {
  * A 404 on a script is invisible to a static HTML audit: the tag is present
  * and well-formed, and only a real fetch reveals that nothing came back.
  *
+ * A cancelled data request is counted apart, and a request to an analytics
+ * host never fails the page: neither changes what a crawler reads.
+ *
  * The listed failures stop at a cap; when the render reported a resource
  * ledger, its count of every failed request is given beside them.
  */
@@ -67,23 +90,23 @@ export const failedRequestsRule = defineRule({
       );
     }
 
-    const failures = diagnostics.failedRequests;
+    const cancelled = diagnostics.failedRequests.filter(isCancelled);
+    const failures = diagnostics.failedRequests.filter((request) => !isCancelled(request));
     // Requests the network policy did not let the browser make say nothing of
     // the page's own files: counted beside the failures, never among them
     const notRequested = diagnostics.blockedRequests ?? [];
-    const critical = failures.filter((request) =>
-      INDEXING_CRITICAL_TYPES.has(request.resourceType)
-    );
+    const critical = failures.filter((request) => INDEXING_CRITICAL_TYPES.has(request.resourceType) && !isMeasurement(request));
 
     // The list is capped; the ledger counts every request
     const total = context.resourceLedger?.failedRequests;
-    const beyondList = total !== undefined && total > failures.length ? total : undefined;
+    const beyondList = total !== undefined && total > diagnostics.failedRequests.length ? total - cancelled.length : undefined;
     const details = {
       failedCount: failures.length,
       ...(beyondList !== undefined && { totalFailedRequests: beyondList }),
       indexingCriticalCount: critical.length,
       byResourceType: countByType(failures),
       failures: failures.slice(0, 10).map(describe),
+      ...(cancelled.length > 0 && { cancelledCount: cancelled.length, cancelled: cancelled.slice(0, 10).map(describe) }),
       ...(notRequested.length > 0 && { notRequestedCount: notRequested.length, notRequested: notRequested.slice(0, 10).map(describe) }),
     };
 

@@ -5,6 +5,7 @@ import { getCategoryById } from '../categories/index.js';
 import { getFixSuggestion } from './fix-suggestions.js';
 import { NAMED_IMAGES } from './image-names.js';
 import { pointsByRule } from '../rules/points.js';
+import { splitNote } from './findings.js';
 import { nextGradeLine, splitFix, formatPoints } from './fix-brief.js';
 import { coverageLine } from './coverage-line.js';
 import {
@@ -194,7 +195,7 @@ export function renderHtmlReport(result: StoredAuditResult): string {
 
   // Helper function to generate pages list HTML
   // `total` is more than `pages` holds when a stored audit kept a sample.
-  const generatePagesListHtml = (pages: Array<{ url: string; details: Record<string, unknown> }>, total: number): string => {
+  const generatePagesListHtml = (pages: Array<{ url: string; details: Record<string, unknown> }>, total: number, split?: AggregatedIssue['split']): string => {
     if (pages.length === 0) return '';
 
     // A per-rule page link answers "which of the crawled pages is this about".
@@ -233,7 +234,7 @@ export function renderHtmlReport(result: StoredAuditResult): string {
     const rest = total - shown.length;
     return `
       <details class="pages-toggle">
-        <summary>${total} pages affected</summary>
+        <summary>${total} pages affected${splitNote(split)}</summary>
         <div class="pages-list">
           ${shown.map(p => `<a href="${escapeHtml(p.url)}" target="_blank" rel="noopener">${escapeHtml(getShortUrl(p.url))}</a>`).join('')}
           ${rest > 0 ? `<span class="pages-more">and ${rest.toLocaleString()} more</span>` : ''}
@@ -277,7 +278,7 @@ export function renderHtmlReport(result: StoredAuditResult): string {
       const pageBits = encodePages(issue.pages.map(p => p.url), pageIndexOf, uniqueUrls.length);
 
       // Generate pages list HTML (collapsible for 4+ pages)
-      const pagesHtml = generatePagesListHtml(issue.pages, issue.pageCount);
+      const pagesHtml = generatePagesListHtml(issue.pages, issue.pageCount, issue.split);
 
       // The rule's generic description ("checks that the page has a title")
       // sat under the finding's own message ("title is 51 characters"): noise

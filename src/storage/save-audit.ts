@@ -262,6 +262,9 @@ export function saveAuditToDatabase(result: AuditResult, options: SaveAuditOptio
 /** Most bytes one extras section may take; a larger one is stored as a marker */
 export const MAX_EXTRAS_SECTION_BYTES = 1024 * 1024;
 
+/** Most error pages a stored audit names; `errorResponses` counts them all */
+const ERROR_PAGES_SAMPLE = 50;
+
 /**
  * The coverage notes a crawl adds to its counts: redirected URLs and error
  * pages, URLs past the page limit, redirect loops, redirects
@@ -273,7 +276,10 @@ function storedCoverageDetail(coverage: AuditResult['coverage']): Record<string,
   if (!coverage) return undefined;
   const detail: Record<string, unknown> = {};
   if (coverage.redirected) detail['redirected'] = coverage.redirected;
-  if (coverage.errorResponses) detail['errorResponses'] = coverage.errorResponses;
+  if (coverage.errorResponses) {
+    detail['errorResponses'] = coverage.errorResponses;
+    detail['errorPagesSample'] = (coverage.errorPages ?? coverage.errorPagesSample ?? []).slice(0, ERROR_PAGES_SAMPLE).map(stripUserinfo);
+  }
   if (coverage.pageLimit) detail['pageLimit'] = coverage.pageLimit;
   if (coverage.loops) detail['loops'] = coverage.loops;
   if (coverage.offHost) {

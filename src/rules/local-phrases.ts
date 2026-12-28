@@ -22,13 +22,13 @@ export const CONTACT_LINK_TEXT: LinkText = {
 
 /** Text of a link to the about page; matched as written */
 export const ABOUT_LINK_TEXT: LinkText = {
-  de: [/^\u00fcber\s*uns$/i],
-  fr: [/^qui\s+sommes[-\s]nous$/i, /^(?:à|a)\s+propos(?:\s+de\s+nous)?$/i],
-  es: [/^sobre\s+nosotros$/i],
-  it: [/^chi\s+siamo$/i],
-  tr: [/^hakk(?:ı|i)m(?:ı|i)zda$/i],
-  pt: [/^(?:quem\s+somos|sobre\s+n(?:ó|o)s)$/i],
-  nl: [/^over\s+ons$/i],
+  de: [/^\u00fcber\s*(?:uns|mich)$/i],
+  fr: [/^qui\s+(?:sommes[-\s]nous|suis[-\s]je)\s*\??$/i, /^(?:à|a)\s+propos(?:\s+de\s+nous)?$/i],
+  es: [/^sobre\s+(?:nosotros|m(?:í|i))$/i, /^qui(?:é|e)n\s+soy$/i],
+  it: [/^chi\s+(?:siamo|sono)$/i],
+  tr: [/^hakk(?:ı|i)(?:m(?:ı|i)z|m|n)da$/i],
+  pt: [/^(?:quem\s+(?:somos|sou)|sobre\s+(?:n(?:ó|o)s|mim))$/i],
+  nl: [/^over\s+(?:ons|mij)$/i],
 };
 
 /** How a page says that its links or its content are paid for; matched as written */

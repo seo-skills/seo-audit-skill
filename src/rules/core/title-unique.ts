@@ -3,6 +3,7 @@ import { defineRule, pass, warn, notMeasured, readRuleOptions } from '../define-
 import { DOCUMENT_TITLE } from '../document-title.js';
 import {
   ELIGIBILITY_RULE_OPTIONS,
+  areAlternates,
   duplicatesOf,
   eligibilityFrom,
   listedUrls,
@@ -15,7 +16,8 @@ import {
  * Compares this page's title with every other crawled page that a search
  * engine would index: status 200, not noindex, self-canonical, not a later
  * page of a series. Every page in a duplicate group is flagged, whatever
- * order the pages are scored in.
+ * order the pages are scored in. A page's versions for other languages and
+ * regions, as hreflang names them, are not compared with it.
  */
 export const titleUniqueRule = defineRule({
   id: 'core-title-unique',
@@ -53,7 +55,8 @@ export const titleUniqueRule = defineRule({
       return notMeasured('core-title-unique', `Not compared: ${eligible.reason}`, { title }, 'not-compared');
     }
 
-    const others = duplicatesOf(context.site, url, 'title', eligibility) ?? [];
+    const site = context.site;
+    const others = (duplicatesOf(site, url, 'title', eligibility) ?? []).filter((other) => !areAlternates(site, url, other));
     if (others.length > 0) {
       const listed = listedUrls(others);
       return warn('core-title-unique', `Duplicate title found on ${others.length + 1} pages`, {

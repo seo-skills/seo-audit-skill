@@ -38,7 +38,8 @@ const CONTACT_PATTERNS = {
 const CONTACT_METHODS = {
   email: {
     pattern: /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/,
-    selector: 'a[href^="mailto:"]',
+    // Cloudflare rewrites an address in the served HTML, and its script turns it back for a reader
+    selector: 'a[href^="mailto:"], a[href*="/cdn-cgi/l/email-protection"], .__cf_email__, [data-cfemail]',
   },
   phone: {
     pattern: /(\+?1?[-.\s]?)?\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}/,

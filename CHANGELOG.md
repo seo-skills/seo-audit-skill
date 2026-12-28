@@ -1892,6 +1892,30 @@ scoring model stays 11.
   container, because the consent default may be set inside it. A page that configures
   Google Analytics itself still warns.
 
+**A personal site in two languages**
+
+- `js-failed-requests`: a data request the browser cancelled (`net::ERR_ABORTED`), such as
+  an analytics beacon still under way when the render ends, is counted apart
+  (`cancelledCount`) and no longer fails the page. A request to an analytics host that
+  does fail is a warning.
+- `eeat-about-page` knows the about page of one person: "About me", "Hakkımda",
+  "Über mich", "Qui suis-je" and the like, by text and by address.
+- `eeat-contact-page` counts an e-mail address Cloudflare hid in the served HTML.
+- `content-article-links` leaves the words and links of a `<pre>` out of the density, and
+  gives their number as `codeWords`.
+- `core-title-unique` and `content-duplicate-description` no longer compare a page with
+  the versions its hreflang tags name.
+- `schema-article` judges the page's own articles. List entries, translations and bare
+  references that name an article of another page are left out.
+- `a11y-button-name` accepts a name a script gave the button, when the page was rendered.
+- The crawl no longer requests `/cdn-cgi/` addresses as pages.
+- The coverage line names the first three URLs that answered 4xx or 5xx, and a stored
+  audit keeps the first 50 (`coverage.errorPagesSample`).
+- The markdown report of a stored audit counted the pages left over from its sample of
+  five ("and 2 more" of 76 pages); it counts them all.
+- When a rule failed on some pages and warned on others, the reports of a stored audit
+  give both numbers: "39 of 76 pages (18 failed, 21 with a warning)".
+
 **The crawl itself**
 
 - A crawl no longer waits for hours on a host that keeps refusing it. After a few refusals

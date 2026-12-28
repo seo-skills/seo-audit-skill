@@ -51,6 +51,19 @@ export function namedByChild($: CheerioAPI, el: Element): boolean {
 /** Buttons a result names; the count is of all of them */
 const LISTED = 8;
 
+function unnamedButtons($: CheerioAPI): { unnamed: string[]; total: number } {
+  const unnamed: string[] = [];
+  let total = 0;
+  $('button, [role="button"], input[type="button"], input[type="submit"], input[type="reset"]').each((_, el) => {
+    if (hasName($, el) || $(el).closest(`[aria-hidden="true"], ${NOT_ON_PAGE}`).length > 0) return;
+    total++;
+    if (unnamed.length >= LISTED) return;
+    const node = $(el);
+    unnamed.push(node.attr('id') || node.attr('class') || node.prop('tagName')?.toString() || 'button');
+  });
+  return { unnamed, total };
+}
+
 /**
  * Rule: Button accessible name
  *
@@ -63,20 +76,10 @@ export const buttonNameRule = defineRule({
   description: 'Checks that buttons and role=button controls have an accessible name',
   category: 'a11y',
   weight: 6,
-  run: (context: AuditContext) => {
-    const { $ } = context;
-    const unnamed: string[] = [];
-    let total = 0;
-
-    $('button, [role="button"], input[type="button"], input[type="submit"], input[type="reset"]').each(
-      (_, el) => {
-        if (hasName($, el) || $(el).closest(`[aria-hidden="true"], ${NOT_ON_PAGE}`).length > 0) return;
-        total++;
-        if (unnamed.length >= LISTED) return;
-        const node = $(el);
-        unnamed.push(node.attr('id') || node.attr('class') || node.prop('tagName')?.toString() || 'button');
-      }
-    );
+  run: ({ $, rendered$ }: AuditContext) => {
+    let { unnamed, total } = unnamedButtons($);
+    // A script may name the button once it runs, and a reader hears that name
+    if (total > 0 && rendered$) ({ unnamed, total } = unnamedButtons(rendered$));
 
     if (total === 0) {
       return pass('a11y-button-name', 'Buttons have accessible names, or the page has none', {

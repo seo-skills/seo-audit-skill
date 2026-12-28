@@ -45,6 +45,17 @@ export function coverageLine(result: StoredAuditResult): string | null {
   return parts.length > 0 ? parts.join(' · ') : null;
 }
 
+/** Error pages a coverage line names; the JSON report lists them all */
+const NAMED_ERROR_PAGES = 3;
+
+/** " (https://example.com/a, https://example.com/b)": which URLs answered an error, or nothing when the audit did not keep them */
+export function errorPagesNamed(coverage: AuditCoverage): string {
+  const named = (coverage.errorPages ?? coverage.errorPagesSample ?? []).slice(0, NAMED_ERROR_PAGES);
+  if (named.length === 0) return '';
+  const more = (coverage.errorResponses ?? named.length) - named.length;
+  return ` (${named.join(', ')}${more > 0 ? ` and ${count(more)} more` : ''})`;
+}
+
 /** "Of 5,000 URLs: 4,500 pages, 250 redirected to a page, 250 answered 4xx or 5xx" */
 function answersClause(coverage: AuditCoverage): string {
   const measured = coverage.measured ?? 0;
@@ -52,7 +63,7 @@ function answersClause(coverage: AuditCoverage): string {
   const pages = measured - redirected - errorResponses;
   const what = [`${count(pages)} ${pages === 1 ? 'page' : 'pages'}`];
   if (redirected) what.push(`${count(redirected)} redirected to a page`);
-  if (errorResponses) what.push(`${count(errorResponses)} answered 4xx or 5xx`);
+  if (errorResponses) what.push(`${count(errorResponses)} answered 4xx or 5xx${errorPagesNamed(coverage)}`);
   return `Of ${count(measured)} ${measured === 1 ? 'URL' : 'URLs'}: ${what.join(', ')}`;
 }
 

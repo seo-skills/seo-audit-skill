@@ -11,7 +11,7 @@ import type { Element } from 'domhandler';
 const ABOUT_PATTERNS = {
   // Link text patterns (case insensitive)
   linkText: [
-    /^about\s*us$/i,
+    /^about\s*(?:us|me)$/i,
     /^about$/i,
     /^about\s+the\s+(company|team|author)/i,
     /^who\s+we\s+are$/i,
@@ -21,13 +21,13 @@ const ABOUT_PATTERNS = {
   ],
   // URL path patterns
   urlPaths: [
-    /\/about[-_]?us\/?$/i,
+    /\/about[-_]?(?:us|me)\/?$/i,
     /\/about\/?$/i,
     /\/company\/?$/i,
     /\/who[-_]?we[-_]?are\/?$/i,
     /\/our[-_]?(story|team|mission)\/?$/i,
     /\/meet[-_]?the[-_]?team\/?$/i,
-    /\/(?:hakkimizda|(?:ue?ber|over)-(?:uns|ons)|a-propos(?:-de-nous)?|qui-sommes-nous|sobre(?:-(?:nosotros|nos))?|quienes-somos|quem-somos|chi-siamo)\/?$/i,
+    /\/(?:hakki(?:miz|m|n)da|(?:ue?ber|over)-(?:uns|ons|mich|mij)|a-propos(?:-de-(?:nous|moi))?|qui-(?:sommes-nous|suis-je)|sobre(?:-(?:nosotros|nos|mi|mim))?|quienes-somos|quien-soy|quem-(?:somos|sou)|chi-(?:siamo|sono))\/?$/i,
   ],
 };
 

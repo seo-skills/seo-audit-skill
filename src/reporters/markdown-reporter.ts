@@ -2,7 +2,7 @@ import type { AuditResult, CategoryResult, LinkScoreSummary, StoredAuditResult }
 import { printedDetails } from './details.js';
 import { hasScore } from '../types.js';
 import { advisoryReadings } from '../scoring/rule-tally.js';
-import { collectFindings, type Finding } from './findings.js';
+import { collectFindings, splitNote, type Finding } from './findings.js';
 import { NAMED_IMAGES, imageAdvice, imageNames } from './image-names.js';
 import { collectIgnoredFindings } from '../rules/overrides.js';
 import { coverageLine } from './coverage-line.js';
@@ -77,14 +77,15 @@ function pageAttribution(finding: Finding): string {
       : '';
   }
   const shown = finding.pages.slice(0, 3).map((p) => escapeMarkdown(p));
-  const rest = finding.pages.length - shown.length;
+  // `pages` is a sample when the audit was stored; the count is of all of them
+  const rest = Math.max(finding.pageCount, finding.pages.length) - shown.length;
   const where = shown.length
     ? `${shown.join(', ')}${rest > 0 ? ` and ${rest} more` : ''}`
     : 'across the crawl';
   const scope = finding.measuredPages > 0
     ? `${finding.pageCount} of ${finding.measuredPages} pages`
     : `${finding.pageCount} pages`;
-  return `- **Affects:** ${scope} — ${where}`;
+  return `- **Affects:** ${scope}${splitNote(finding.split)} — ${where}`;
 }
 
 /** The images an image rule's finding names, and how to fix it; nothing for another rule */

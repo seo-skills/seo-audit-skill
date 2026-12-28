@@ -7,6 +7,7 @@ import type { RuleSummary } from '../../dashboard/contract.js';
 import { rulePriority } from '../../rules/priority.js';
 import { getCategoryById } from '../../categories/index.js';
 import { imageNames, imageAdvice } from '../image-names.js';
+import type { Finding } from '../findings.js';
 import { ruleTallies, passedPages, pagesOfResult, measuredPages } from '../../scoring/rule-tally.js';
 import { getRuleById } from '../../rules/registry.js';
 import { type DisplayStatus, toDisplayStatus, fromDisplayStatus } from './format.js';
@@ -33,6 +34,8 @@ export interface AggregatedIssue {
   ruleDescription: string;
   pages: Array<{ url: string; details: Record<string, unknown> }>;
   pageCount: number;
+  /** Pages of a stored row that failed and that warned, when it holds both */
+  split?: Finding['split'];
   /**
    * How much attention this finding deserves relative to the others in this
    * audit. Ordering by severity alone put a weight-1 warning above a weight-25
@@ -137,6 +140,8 @@ export function aggregateIssuesByRule(
       const seenOn = pagesOfResult(r, url);
       seenOn.urls.forEach((page) => group.pages.push({ url: page, details: page === url ? r.details || {} : {} }));
       group.pageCount += seenOn.count;
+      const { failedPages, warnedPages } = r as Partial<RuleSummary>;
+      if (failedPages && warnedPages) group.split = { failed: failedPages, warned: warnedPages };
 
       // A stored audit arrives as `RuleSummary`, already ranked server-side
       // against the full page counts. Prefer that over anything derived here.

@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
-import { findItemsByType, getMissingFields, hasField } from './utils.js';
+import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
+import { findItemsByType, getMissingFields, hasField, isReference, type TypedItem } from './utils.js';
 import { every } from '../count.js';
 
 const ARTICLE_TYPES = [
@@ -14,6 +15,34 @@ const ARTICLE_TYPES = [
 // properties; instead, add the properties that apply to your content", with
 // these recommended
 const RECOMMENDED = ['headline', 'author', 'datePublished', 'dateModified', 'image'];
+
+/** Properties that name an article's version in another language */
+const TRANSLATION_KEYS = new Set(['workTranslation', 'translationOfWork']);
+
+/** An address to compare: without its fragment and its closing slash */
+function pageKey(address: string, base: string): string | undefined {
+  if (!URL.canParse(address, base)) return undefined;
+  const url = new URL(address, base);
+  return `${url.host}${url.pathname.replace(/\/$/, '')}${url.search}`;
+}
+
+/**
+ * Whether an item only names an article of another page: an entry of a list,
+ * a translation, a bare reference. That article's own page carries its dates
+ * and its image.
+ */
+function isOfAnotherPage(article: TypedItem, context: AuditContext): boolean {
+  if (isReference(article)) return true;
+  if (!article.within) return false;
+  // What the page is about, whatever address it gives
+  if (article.within.key === 'mainEntity') return false;
+  if (TRANSLATION_KEYS.has(article.within.key)) return true;
+  const address = [article.data['url'], article.data['@id']].find((value) => typeof value === 'string' && value !== '' && !value.startsWith('_:'));
+  if (typeof address !== 'string') return false;
+  const base = baseUrlOf(context);
+  const named = pageKey(address, base);
+  return named !== undefined && named !== pageKey(finalUrlOf(context), base) && named !== pageKey(context.url, base);
+}
 
 /**
  * Rule: Validate Article schema structured data
@@ -30,7 +59,12 @@ export const structuredDataArticleRule = defineRule({
   category: 'schema',
   weight: 12,
   run: async (context: AuditContext) => {
-    const articles = findItemsByType(context, ARTICLE_TYPES);
+    const found = findItemsByType(context, ARTICLE_TYPES);
+    const articles = found.filter((article) => !isOfAnotherPage(article, context));
+
+    if (articles.length === 0 && found.length > 0) {
+      return pass('schema-article', 'The Article schema here only names articles of other pages', { articlesFound: 0, articlesNamed: found.length });
+    }
 
     if (articles.length === 0) {
       return pass(

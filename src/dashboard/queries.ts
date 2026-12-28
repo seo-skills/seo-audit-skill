@@ -502,6 +502,10 @@ function storedCoverageDetail(value: unknown): Partial<AuditCoverage> {
   const detail: Partial<AuditCoverage> = {};
   if (typeof stored['redirected'] === 'number') detail.redirected = stored['redirected'];
   if (typeof stored['errorResponses'] === 'number') detail.errorResponses = stored['errorResponses'];
+  // Absent in an audit stored before the pages were named
+  if (Array.isArray(stored['errorPagesSample'])) {
+    detail.errorPagesSample = stored['errorPagesSample'].filter((url): url is string => typeof url === 'string');
+  }
   const pageLimit = stored['pageLimit'] as { limit?: unknown; notCrawled?: unknown } | undefined;
   if (pageLimit && typeof pageLimit.limit === 'number' && typeof pageLimit.notCrawled === 'number') {
     detail.pageLimit = { limit: pageLimit.limit, notCrawled: pageLimit.notCrawled };

@@ -1,7 +1,7 @@
 import { isArticlePage, isHomepageUrl } from './page-kind.js';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
-import { extractMainContent, countWords, inMainContent, isLinkIndex } from './utils/text-extractor.js';
+import { extractMainContent, mainContentWithout, countWords, inMainContent, isLinkIndex } from './utils/text-extractor.js';
 import { counted } from '../count.js';
 import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
 
@@ -33,7 +33,7 @@ function contentLinks({ $, isInternalHost }: AuditContext, pageUrl: string, base
   const found: ContentLink[] = [];
   $('body a[href]').each((_, el) => {
     const href = ($(el).attr('href') ?? '').trim();
-    if (href.startsWith('#') || !inMainContent($, el)) return;
+    if (href.startsWith('#') || !inMainContent($, el) || $(el).closest('pre').length > 0) return;
     // The header of an article holds its share buttons and its category beside the first lines
     if ($(el).closest('header').length > 0 && $(el).closest('p').length === 0) return;
     try {
@@ -58,16 +58,21 @@ export const articleLinksRule = defineRule({
     const { $ } = context;
 
     // Extract main content and count words
-    const mainContent = extractMainContent($);
-    const wordCount = countWords(mainContent);
+    const wordCount = countWords(extractMainContent($));
+    // Code and program output in a <pre> is no place for a link, so its words
+    // do not ask for one: a log of 115,000 words made an article with 19 links
+    // look like one with none
+    const proseWords = $('pre').length > 0 ? countWords(mainContentWithout($, 'pre')) : wordCount;
+    const codeWords = wordCount - proseWords;
 
     // Skip check for very short content
-    if (wordCount < MIN_WORDS_FOR_CHECK) {
+    if (proseWords < MIN_WORDS_FOR_CHECK) {
       return pass(
         'content-article-links',
-        `Content too short for link density check (${wordCount} words)`,
+        `Content too short for link density check (${proseWords} words)`,
         {
           wordCount,
+          ...(codeWords > 0 && { codeWords }),
           linkCount: contentLinks(context, finalUrlOf(context), baseUrlOf(context)).length,
           skipped: true,
           reason: `Minimum ${MIN_WORDS_FOR_CHECK} words required for meaningful link density analysis`,
@@ -84,15 +89,16 @@ export const articleLinksRule = defineRule({
     const externalLinks = totalLinks - internalLinks;
 
     // Calculate density (links per 100 words)
-    const linksPer100Words = (totalLinks / wordCount) * 100;
+    const linksPer100Words = (totalLinks / proseWords) * 100;
 
     // The cards under an article ("read next") are the template's; its writer
     // is asked only about the links in the text
     const cardLinks = links.filter((l) => l.isCard).length;
-    const textLinksPer100Words = ((totalLinks - cardLinks) / wordCount) * 100;
+    const textLinksPer100Words = ((totalLinks - cardLinks) / proseWords) * 100;
 
     const details = {
       wordCount,
+      ...(codeWords > 0 && { codeWords }),
       totalLinks,
       internalLinks,
       externalLinks,
@@ -114,7 +120,7 @@ export const articleLinksRule = defineRule({
     // Too few links
     if (details.linksPer100Words < MIN_LINKS_PER_100_WORDS) {
       const suggestedLinks = Math.ceil(
-        (wordCount * MIN_LINKS_PER_100_WORDS) / 100
+        (proseWords * MIN_LINKS_PER_100_WORDS) / 100
       );
 
       return warn(
@@ -124,7 +130,7 @@ export const articleLinksRule = defineRule({
           ...details,
           impact:
             'Sparse linking misses opportunities for internal SEO and external citations',
-          recommendation: `Add more relevant links. For ${wordCount} words, aim for at least ${suggestedLinks} links. Include internal links to related content and external links to authoritative sources.`,
+          recommendation: `Add more relevant links. For ${proseWords} words, aim for at least ${suggestedLinks} links. Include internal links to related content and external links to authoritative sources.`,
         }
       );
     }

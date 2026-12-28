@@ -19,7 +19,7 @@ import { brokenExternalSection } from './external-links-section.js';
 import { customResults, customSearchRows } from './custom-section.js';
 import { notMeasuredGroups, notMeasuredReason } from './not-measured.js';
 import type { OverridePriority } from '../types.js';
-import { normalizeMessage } from './findings.js';
+import { normalizeMessage, type Finding } from './findings.js';
 import { NAMED_IMAGES, imageAdvice, imageNames } from './image-names.js';
 import { pagesOfResult } from '../scoring/rule-tally.js';
 import type { RuleSummary } from '../dashboard/contract.js';
@@ -40,6 +40,8 @@ interface GroupedIssue {
   pages: string[];
   /** Pages affected; more than `pages` names when a stored audit kept a sample */
   pageCount: number;
+  /** Pages of a stored row that failed and that warned, when it holds both */
+  split?: Finding['split'];
   /** Reported, never counted in the score */
   advisory: boolean;
   details: Array<{ key: string; value: string }>;
@@ -190,6 +192,8 @@ function groupIssuesByCategory(result: AuditResult): CategoryIssues[] {
         }
       }
       existingIssue.pageCount += seenOn.count;
+      const { failedPages, warnedPages } = ruleResult as Partial<RuleSummary>;
+      if (failedPages && warnedPages) existingIssue.split = { failed: failedPages, warned: warnedPages };
 
       if (!isNotMeasured(ruleResult)) {
         existingIssue.measuredPages += (ruleResult as Partial<RuleSummary>).measuredPages ?? 1;
@@ -495,7 +499,7 @@ export function renderTerminalReport(unsafeResult: StoredAuditResult): void {
           : isNotMeasured(issue)
             ? chalk.gray('–')
             : chalk.yellow('⚠');
-        const pageCount = issue.pageCount > 1 ? ` (${issue.pageCount} pages)` : '';
+        const pageCount = issue.pageCount > 1 ? ` (${issue.pageCount} pages${issue.split ? `: ${issue.split.failed} failed, ${issue.split.warned} with a warning` : ''})` : '';
         console.log(`    ${icon} ${issue.ruleId}: ${issue.message}${chalk.gray(pageCount)}`);
 
         // Show affected pages

@@ -517,6 +517,7 @@ there, with the same meaning. New fields:
 | `coverage.offHost`, `offHostSample` | Linked URLs that redirect to another host. Present when above zero |
 | `coverage.notHtml`, `notHtmlSample` (`[{ url, contentType, sizeBytes }]`) | Linked URLs that answered with a file, not an HTML page. Present when above zero |
 | `coverage.redirected`, `errorResponses`, `pageLimit` | What the page limit was spent on |
+| `coverage.errorPagesSample` | In a stored audit, the first 50 URLs that answered 4xx or 5xx |
 | `coverage.redirectedPages` | URLs that only redirect to a page the crawl has under another address: only the redirect rules ran on them. Present when there are any |
 | `coverage.notRendered`, `renderTimeLimited`, `notRenderedSample` | Pages whose render did not finish |
 | `extras.crawl.stoppedByMemory` | Whether the crawl stopped near the heap limit. Always present on a crawl |

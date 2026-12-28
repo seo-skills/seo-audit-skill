@@ -190,7 +190,10 @@ function summarize(outcome: RunOutcome) {
         failed: result.coverage.failed ?? 0,
         notFetched: result.coverage.notFetched ?? 0,
         ...(result.coverage.redirected && { redirected: result.coverage.redirected }),
-        ...(result.coverage.errorResponses && { errorResponses: result.coverage.errorResponses }),
+        ...(result.coverage.errorResponses && {
+          errorResponses: result.coverage.errorResponses,
+          errorPagesSample: (result.coverage.errorPages ?? result.coverage.errorPagesSample ?? []).slice(0, 50),
+        }),
         ...(result.coverage.pageLimit && { pageLimit: result.coverage.pageLimit }),
         // Why queued pages were not fetched, when the crawl was cut short
         ...(crawlStop(result, 'stoppedByDeadline') && { stoppedByDeadline: true }),

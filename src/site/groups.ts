@@ -213,6 +213,27 @@ export function duplicatesOf(
   return group.filter((other) => other !== key);
 }
 
+/** For each page, the crawled pages its own hreflang tags name */
+const hreflangTargets = oncePerCrawl((site) => {
+  const targets = new Map<string, Set<string>>();
+  for (const [url, info] of site.pages ?? []) {
+    const named = Object.values(info.hreflangOut);
+    if (named.length > 0) targets.set(url, new Set(named.map((to) => site.normalize(to))));
+  }
+  return targets;
+});
+
+/**
+ * Whether one of two pages names the other as its version for another language
+ * or region. A search engine shows a searcher one of the two, so they do not
+ * compete with each other however alike they look.
+ */
+export function areAlternates(site: SiteContext, a: string, b: string): boolean {
+  const [one, two] = [site.normalize(a), site.normalize(b)];
+  const targets = hreflangTargets(site);
+  return targets.get(one)?.has(two) === true || targets.get(two)?.has(one) === true;
+}
+
 const nearCache = new WeakMap<object, Map<string, NearDuplicateAnalysis>>();
 
 /**

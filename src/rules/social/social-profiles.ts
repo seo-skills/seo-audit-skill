@@ -5,23 +5,55 @@ import { defineRule, pass, warn } from '../define-rule.js';
  * Social media profile URL patterns
  */
 const SOCIAL_PROFILE_PATTERNS = [
-  { platform: 'Facebook', pattern: /^https?:\/\/(www\.)?facebook\.com\/(?!sharer|share)[\w.-]+\/?$/i },
-  { platform: 'Twitter/X', pattern: /^https?:\/\/(www\.)?(twitter|x)\.com\/(?!intent|share)[\w]+\/?$/i },
+  { platform: 'Facebook', pattern: /^https?:\/\/([\w-]+\.)?facebook\.com\/(?!sharer|share)([\w.-]+|(pages|people)\/[^/]+\/\d+)\/?$/i },
+  { platform: 'Facebook', pattern: /^https?:\/\/([\w-]+\.)?facebook\.com\/profile\.php\?id=\d+$/i },
+  { platform: 'Twitter/X', pattern: /^https?:\/\/((www|mobile)\.)?(twitter|x)\.com\/(?!intent|share)@?[\w]+\/?$/i },
   { platform: 'Instagram', pattern: /^https?:\/\/(www\.)?instagram\.com\/[\w.]+\/?$/i },
-  { platform: 'LinkedIn', pattern: /^https?:\/\/(www\.)?linkedin\.com\/(company|in)\/[\w-]+\/?$/i },
-  { platform: 'YouTube', pattern: /^https?:\/\/(www\.)?youtube\.com\/(@[\w]+|channel\/[\w-]+|c\/[\w-]+|user\/[\w-]+)\/?$/i },
-  { platform: 'TikTok', pattern: /^https?:\/\/(www\.)?tiktok\.com\/@[\w.]+\/?$/i },
-  { platform: 'Pinterest', pattern: /^https?:\/\/(www\.)?pinterest\.com\/[\w]+\/?$/i },
+  { platform: 'LinkedIn', pattern: /^https?:\/\/([\w-]+\.)?linkedin\.com\/(company|in|school|showcase)\/[\w%-]+\/?$/i },
+  { platform: 'YouTube', pattern: /^https?:\/\/((www|m)\.)?youtube\.com\/(@[\w.%-]+|channel\/[\w-]+|c\/[\w%-]+|user\/[\w-]+)\/?$/i },
+  // The short address of a channel, youtube.com/angular, and a subscribe link
+  { platform: 'YouTube', pattern: /^https?:\/\/((www|m)\.)?youtube\.com\/(?!(?:watch|playlist|embed|shorts|live|results|feed|hashtag|gaming|premium|music|redirect|about|t|c|user|channel|subscription_center)\/?$)[\w-]+\/?$/i },
+  { platform: 'YouTube', pattern: /^https?:\/\/((www|m)\.)?youtube\.com\/subscription_center\?add_user=[\w-]+$/i },
+  { platform: 'TikTok', pattern: /^https?:\/\/(www\.)?tiktok\.com\/@[\w.-]+\/?$/i },
+  { platform: 'Pinterest', pattern: /^https?:\/\/([\w-]+\.)?pinterest\.[a-z.]{2,6}\/[\w]+\/?$/i },
   { platform: 'GitHub', pattern: /^https?:\/\/(www\.)?github\.com\/[\w-]+\/?$/i },
-  { platform: 'Threads', pattern: /^https?:\/\/(www\.)?threads\.net\/@[\w.]+\/?$/i },
+  { platform: 'Threads', pattern: /^https?:\/\/(www\.)?threads\.(net|com)\/@[\w.]+\/?$/i },
   { platform: 'Bluesky', pattern: /^https?:\/\/bsky\.app\/profile\/[\w.-]+\/?$/i },
+  // t.me/name is a public channel or account; t.me/+x and /joinchat/x are invitations
+  { platform: 'Telegram', pattern: /^https?:\/\/(t|telegram)\.me\/(?!share|joinchat)(s\/)?\w+\/?$/i },
+  { platform: 'Medium', pattern: /^https?:\/\/(www\.)?medium\.com\/@[\w.-]+\/?$/i },
+  // Any host may run Mastodon, so this comes after every other /@name
   { platform: 'Mastodon', pattern: /^https?:\/\/[\w.-]+\/@[\w]+\/?$/i },
 ];
+
+/** Parameters that name the account; any other query (`?lang=en`, `?utm_source=`) or fragment says nothing about it */
+const NAMES_ACCOUNT = /^(?:id|add_user)$/;
+
+function withoutNoise(href: string): string {
+  try {
+    const url = new URL(href);
+    for (const key of [...url.searchParams.keys()]) if (!NAMES_ACCOUNT.test(key)) url.searchParams.delete(key);
+    url.hash = '';
+    return url.href;
+  } catch {
+    return href;
+  }
+}
+
+/** Objects of a JSON-LD script that may carry the site's `sameAs`: the top ones, and those of an `@graph` but a person, who is a post's author */
+function profileOwners(script: unknown): Array<Record<string, unknown>> {
+  const top = (Array.isArray(script) ? script : [script]).filter((node) => node !== null && typeof node === 'object') as Array<Record<string, unknown>>;
+  return top.flatMap((node) => {
+    const graph = Array.isArray(node['@graph']) ? (node['@graph'] as Array<Record<string, unknown> | null>) : [];
+    return [node, ...graph.filter((entry) => entry !== null && typeof entry === 'object' && ![entry['@type']].flat().includes('Person'))] as Array<Record<string, unknown>>;
+  });
+}
 
 /**
  * Check if link is likely a profile link (not a share/action link)
  */
-function isProfileLink(href: string): { isProfile: boolean; platform?: string } {
+function isProfileLink(link: string): { isProfile: boolean; platform?: string } {
+  const href = withoutNoise(link.trim());
   for (const { platform, pattern } of SOCIAL_PROFILE_PATTERNS) {
     if (pattern.test(href)) {
       return { isProfile: true, platform };
@@ -68,12 +100,9 @@ export const socialProfilesRule = defineRule({
         const content = $(el).html();
         if (!content) return;
 
-        const data = JSON.parse(content);
-        const items = Array.isArray(data) ? data : [data];
-
-        for (const item of items) {
+        for (const item of profileOwners(JSON.parse(content))) {
           // Check sameAs property
-          const sameAs = item.sameAs || item['sameAs'];
+          const sameAs = item.sameAs;
           if (sameAs) {
             const urls = Array.isArray(sameAs) ? sameAs : [sameAs];
             for (const url of urls) {

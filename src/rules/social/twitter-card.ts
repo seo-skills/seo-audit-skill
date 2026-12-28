@@ -24,7 +24,10 @@ const check = defineRule({
   run: async (context: AuditContext) => {
     // Only tags written in <head> count: share previews do not read <body>
     const $ = headTags$(context);
-    const twitterCardElement = $('meta[name="twitter:card" i]');
+    // X's card parser falls back to `property=`, so a card declared that way
+    // works; `social-twitter-attribute` reports the attribute
+    const named = $('meta[name="twitter:card" i]');
+    const twitterCardElement = named.length > 0 ? named : $('meta[property="twitter:card" i]');
 
     if (twitterCardElement.length === 0) {
       return fail(

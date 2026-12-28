@@ -1,0 +1,115 @@
+import { describe, expect, it } from 'vitest';
+import { createTestContext } from '../../testing/test-context.js';
+import { shareButtonsRule } from './share-buttons.js';
+import { socialProfilesRule } from './social-profiles.js';
+import { twitterCardRule } from './twitter-card.js';
+
+const ARTICLE = '<script type="application/ld+json">{"@type":"BlogPosting","headline":"A"}</script>';
+const share = (body: string, { head = ARTICLE, attrs = '' } = {}) =>
+  shareButtonsRule.run(createTestContext(`<html><head>${head}</head><body ${attrs}>${body}</body></html>`, { url: 'https://example.com/post' }));
+const profiles = (html: string) => socialProfilesRule.run(createTestContext(html));
+const footer = (...links: string[]) => `<html><body><footer>${links.map((href) => `<a href="${href}">x</a>`).join('')}</footer></body></html>`;
+
+describe('social-share-buttons finds buttons, not the word "share"', () => {
+  it('does not take the share part of a closed photo lightbox for one (WooCommerce)', async () => {
+    const lightbox =
+      '<div class="pswp" role="dialog" aria-hidden="true"><button class="pswp__button pswp__button--share" aria-label="Share"></button>' +
+      '<div class="pswp__share-modal pswp__share-modal--hidden"><div class="pswp__share-tooltip"></div></div></div>';
+    expect((await share(lightbox, { head: '' })).status).toBe('not-measured');
+    expect((await share(lightbox)).status).toBe('warn');
+  });
+
+  it('does not take an icon of the sprite or a word that contains "share" for one', async () => {
+    const result = await share('<svg><symbol id="icon-slideshare"></symbol><symbol id="share"></symbol></svg><a class="shareholder-news" href="/ir">News</a>');
+    expect(result.status).toBe('warn');
+  });
+
+  it('does not take a heading about sharing, with its anchor link, for one', async () => {
+    const result = await share('<h3 id="sharing-between-elements">Sharing between elements<a class="aal_anchor" id="sharing-between-elements" href="#sharing-between-elements">#</a></h3>');
+    expect(result.status).toBe('warn');
+    expect((await share('<div id="share-bar"><button>f</button></div>')).status).toBe('pass');
+  });
+
+  it('is not measured when the only share button waits for a script', async () => {
+    const result = await share('<button class="tarot-share" type="button" hidden=""><span>Share this version</span></button>');
+    expect(result.status).toBe('not-measured');
+    expect((await share('<div class="social-share"></div>')).reason).toBe('could-not-verify');
+  });
+
+  it('still finds a visible share button, and a widget a script fills', async () => {
+    for (const body of [
+      '<button class="tarot-share" type="button">Share</button>',
+      '<div class="share-items"><a class="share-btn" href="#">f</a></div>',
+      '<button aria-label="Share this article"></button>',
+      '<button class="btnShare">x</button>',
+      '<button aria-label="Paylaş"></button>',
+      '<div class="addtoany_share"></div>',
+    ]) {
+      expect((await share(body)).status, body).toBe('pass');
+    }
+  });
+
+  it('counts every form of the LinkedIn share address', async () => {
+    const facebook = '<a href="https://www.facebook.com/sharer/sharer.php?u=x">f</a>';
+    for (const path of ['cws/share?url=x', 'shareArticle?url=x', 'sharing/share-offsite/?url=x']) {
+      const result = await share(`${facebook}<a href="https://www.linkedin.com/${path}">in</a>`);
+      expect(result.details?.platforms, path).toEqual(['Facebook', 'LinkedIn']);
+    }
+  });
+
+  it('a WhatsApp link with a phone number is a chat, not a share', async () => {
+    expect((await share('<a href="https://wa.me/905551112233?text=Merhaba">WhatsApp</a>')).message).toContain('No social sharing buttons');
+    expect((await share('<a href="https://api.whatsapp.com/send?phone=905551112233&text=Merhaba">WhatsApp</a>')).message).toContain('No social sharing buttons');
+    expect((await share('<a href="https://web.whatsapp.com/send?text=https%3A%2F%2Fexample.com">WhatsApp</a>')).details?.platforms).toEqual(['WhatsApp']);
+  });
+
+  it('asks none of a WordPress landing page an SEO plugin marks up as an article, but asks a post', async () => {
+    const page = 'class="wp-singular page-template page-template-page-newsletters page page-id-249427 page-parent"';
+    expect((await share('<h1>Newsletters</h1>', { attrs: page })).reason).toBe('not-applicable');
+    expect((await share('<h1>A post</h1>', { attrs: 'class="wp-singular single single-post postid-395816"' })).status).toBe('warn');
+  });
+});
+
+describe('social-profiles counts the profiles a page links', () => {
+  const found = async (...links: string[]) => ((await profiles(footer(...links))).details?.profiles as Array<{ platform: string }> | undefined)?.map((p) => p.platform);
+
+  it('reads the short YouTube address, as angular.dev writes it', async () => {
+    const result = await profiles(footer('https://x.com/angular', 'https://bsky.app/profile/angular.dev', 'https://www.youtube.com/angular'));
+    expect(result.status).toBe('pass');
+    expect(result.message).toContain('3 social profiles');
+  });
+
+  it('reads Telegram, subscribe links, regional hosts and links with a query', async () => {
+    expect(await found('https://t.me/webtekno', 'https://www.youtube.com/subscription_center?add_user=webteknotv')).toEqual(['Telegram', 'YouTube']);
+    expect(await found('https://uk.pinterest.com/ikeauk/', 'https://www.tiktok.com/@ikea-uk?lang=en', 'https://tr.linkedin.com/company/x?trk=y')).toEqual(['Pinterest', 'TikTok', 'LinkedIn']);
+    expect(await found('https://medium.com/@someone')).toEqual(['Medium']);
+  });
+
+  it('a video, a playlist, a group invitation and a share link are no profile', async () => {
+    const result = await profiles(
+      footer('https://www.youtube.com/watch?v=h5OJUSS_8IA', 'https://youtube.com/playlist?list=PL1', 'https://www.youtube.com/premium', 'https://t.me/share/url?url=x', 'https://t.me/+AbC')
+    );
+    expect(result.message).toContain('No social media profile links');
+  });
+
+  it('reads sameAs of the organisation in an @graph, not of a post author', async () => {
+    const graph = (type: string) =>
+      `<html><head><script type="application/ld+json">${JSON.stringify({ '@graph': [{ '@type': type, sameAs: ['https://x.com/a', 'https://www.instagram.com/a', 'https://www.facebook.com/a'] }] })}</script></head><body></body></html>`;
+    expect((await profiles(graph('Organization'))).status).toBe('pass');
+    expect((await profiles(graph('Person'))).status).toBe('warn');
+  });
+});
+
+describe('social-twitter-card reads the card X reads', () => {
+  const card = (meta: string) => twitterCardRule.run(createTestContext(`<html><head>${meta}</head><body></body></html>`));
+
+  it('accepts property=, which X falls back to', async () => {
+    expect((await card('<meta property="twitter:card" content="summary_large_image">')).status).toBe('pass');
+  });
+
+  it('still fails with no card, an empty one or an unknown type', async () => {
+    expect((await card('<meta property="twitter:title" content="A">')).status).toBe('fail');
+    expect((await card('<meta property="twitter:card" content="">')).status).toBe('fail');
+    expect((await card('<meta property="twitter:card" content="large">')).status).toBe('warn');
+  });
+});

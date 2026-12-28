@@ -38,13 +38,16 @@ function assess(fetched: FetchedShareImage): Finding[] {
   if (header?.width && header.height) {
     const shape = SHAPES[image.shape];
     const { width, height } = header;
+    const ratio = width / height;
+    // An image of about the card's shape is drawn at the card's width, so the
+    // width decides how sharp it is: 1200×628 and 1200×600 are as sharp as 1200×630
+    const fits = Math.abs(ratio - shape.ratio) / shape.ratio <= RATIO_TOLERANCE;
     if (width < shape.min[0] || height < shape.min[1]) {
       findings.push({ status: 'fail', message: `${label} is ${width}×${height}; the minimum is ${shape.min[0]}×${shape.min[1]}` });
-    } else if (width < shape.good[0] || height < shape.good[1]) {
+    } else if (width < shape.good[0] || (height < shape.good[1] && !fits)) {
       findings.push({ status: 'warn', message: `${label} is ${width}×${height}; ${shape.good[0]}×${shape.good[1]} displays sharply` });
     }
-    const ratio = width / height;
-    if (Math.abs(ratio - shape.ratio) / shape.ratio > RATIO_TOLERANCE) {
+    if (!fits) {
       findings.push({ status: 'warn', message: `${label} is ${ratio.toFixed(2)}:1; cards crop to ${shape.ratio}:1` });
     }
   }

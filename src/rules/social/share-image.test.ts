@@ -94,6 +94,17 @@ describe('social-og-image-reachable', () => {
     expect(result.details?.images).toEqual([expect.objectContaining({ format: 'avif', bytes: 40000 })]);
   });
 
+  it('passes a card-shaped image 1200 wide, though a little under 630 high (css-tricks.com)', async () => {
+    for (const height of [628, 600]) {
+      serve({ [SAME]: { body: png(1200, height) } });
+      expect((await ogImageReachableRule.run(page(og(SAME)))).status, String(height)).toBe('pass');
+    }
+    serve({ [SAME]: { body: png(1100, 576) } });
+    expect((await ogImageReachableRule.run(page(og(SAME)))).message).toContain('displays sharply');
+    serve({ [SAME]: { body: png(1200, 400) } });
+    expect((await ogImageReachableRule.run(page(og(SAME)))).message).toContain('cards crop');
+  });
+
   it('fails an image under 600×315 and warns one under 1200×630', async () => {
     serve({ [SAME]: { body: png(400, 210) }, 'https://example.com/mid.png': { body: png(1000, 523) } });
     expect((await ogImageReachableRule.run(page(og(SAME)))).status).toBe('fail');

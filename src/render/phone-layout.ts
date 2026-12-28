@@ -231,6 +231,9 @@ export const TAP_TARGET_PROBE: RenderProbe = {
     if (style.display === 'none' || style.visibility !== 'visible' || style.pointerEvents === 'none') continue;
     const rect = el.getBoundingClientRect();
     if (rect.width < 1 || rect.height < 1) continue;
+    // Hidden from sight for screen readers, or until it has the focus (a skip
+    // link, the radio behind a colour swatch): a finger cannot meet it
+    if ((rect.width <= 2 && rect.height <= 2) || (/^(absolute|fixed)$/.test(style.position) && /^rect[(][01](px)?,? [01](px)?,? [01](px)?,? [01](px)?[)]$/.test(style.clip)) || /^inset[(](50|100)%[)]$/.test(style.clipPath)) continue;
     if (style.display === 'inline' && inSentence(el)) continue;
     // As displayed: a zoomed-out page shows every target smaller
     const box = { left: rect.left * zoom, top: rect.top * zoom, right: rect.right * zoom, bottom: rect.bottom * zoom, width: rect.width * zoom, height: rect.height * zoom };

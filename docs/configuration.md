@@ -169,6 +169,10 @@ fetch instead of scoring it.
   and not crawled`. More may lie behind those. Reaching the limit is not a gap:
   `completionState` stays `completed`. JSON has both as `coverage.redirected`,
   `errorResponses` and `pageLimit`, with the URLs that only redirect in `redirectedPages`.
+- **What bot protection answered.** A 403, 429 or 503 with a protection service's page is
+  no reading of the site. The coverage line counts such URLs apart: `Bot protection: 19
+  URLs were answered by a protection page, so what the site serves there was not
+  measured`. JSON has `coverage.botProtected` and the first 50 in `botProtectedSample`.
 - **What was out of scope.** A crawl of one host names the other hosts of its
   domain that its pages link to: `Not crawled (other hosts of this domain):
   support.example.com (962 pages link to it) and 4 more; include them with

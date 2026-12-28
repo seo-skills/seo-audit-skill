@@ -2277,6 +2277,11 @@ scoring model stays 11.
   site.** It said that none of the URLs was one the crawl requests. It now reads each at its `https://`
   address and says so (`readUnderCrawlScheme`). On one live site it judged 455 listed pages
   in place of none, and found the one that answers 404.
+- **`technical-4xx-non-404` tells the site's own 403 from the page of a bot protection
+  service.** It told the owner to check server permissions for an answer only this audit
+  was given. That answer is now not measured (`could-not-verify`), and the text says to check that
+  search engine crawlers are let through. On four live sites this was the case on 20 of the 20
+  pages that answered 403.
 
 ### Security
 
@@ -2860,6 +2865,10 @@ scoring model stays 11.
   nothing links to were missing from a crawl that called itself complete. They are now
   asked for once, at the `https://` address, like any other sitemap page;
   `crawl-sitemap-domain` still reports the `http://` listing.
+- **The coverage says which pages bot protection answered.** They counted as measured
+  without a word. The coverage line, the dashboard, the desktop app, `audit_status` and JSON
+  (`coverage.botProtected`, `botProtectedSample`) now say how many, and that what the site
+  serves there was not measured.
 
 ### Measured on recorded sites, step by step
 

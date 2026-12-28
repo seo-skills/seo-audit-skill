@@ -7,7 +7,7 @@ import { MAX_SITEMAP_CHECKS } from '../crawler/sitemap-checks.js';
  * markdown and the agent report never disagree about coverage.
  *
  * What the crawl spent its page limit on (redirects and error pages count) and
- * what the limit left out, loops, redirects off the host, files that are no page, URLs robots.txt kept out, other linked forms of a page checked,
+ * what the limit left out, URLs bot protection answered, loops, redirects off the host, files that are no page, URLs robots.txt kept out, other linked forms of a page checked,
  * sitemap URLs crawled and checked, the hosts of a crawl of several, the other
  * hosts of the domain a crawl left out, pages whose browser render did not finish and a
  * robots.txt that could not be read are said even
@@ -24,6 +24,7 @@ export function coverageLine(result: StoredAuditResult): string | null {
     if (coverage.notFetched) parts.push(`${count(coverage.notFetched)} not fetched`);
   }
   if (coverage.redirected || coverage.errorResponses) parts.push(answersClause(coverage));
+  if (coverage.botProtected) parts.push(`Bot protection: ${botProtectionClause(coverage)}`);
   if (coverage.pageLimit) {
     const { limit, notCrawled } = coverage.pageLimit;
     parts.push(`Page limit: stopped at ${count(limit)} URLs (max_pages); ${count(notCrawled)} more found and not crawled`);
@@ -54,6 +55,14 @@ export function errorPagesNamed(coverage: AuditCoverage): string {
   if (named.length === 0) return '';
   const more = (coverage.errorResponses ?? named.length) - named.length;
   return ` (${named.join(', ')}${more > 0 ? ` and ${count(more)} more` : ''})`;
+}
+
+/** "19 of those URLs were answered by a protection page, so what the site serves there was not measured (https://example.com/a and 18 more)" */
+export function botProtectionClause(coverage: AuditCoverage): string {
+  const total = coverage.botProtected ?? 0;
+  const named = (coverage.botProtectedSample ?? []).slice(0, NAMED_ERROR_PAGES);
+  const more = total > named.length ? ` and ${count(total - named.length)} more` : '';
+  return `${count(total)} ${total === 1 ? 'URL was' : 'URLs were'} answered by a protection page, so what the site serves there was not measured${named.length > 0 ? ` (${named.join(', ')}${more})` : ''}`;
 }
 
 /** "Of 5,000 URLs: 4,500 pages, 250 redirected to a page, 250 answered 4xx or 5xx" */

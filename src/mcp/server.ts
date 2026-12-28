@@ -194,6 +194,10 @@ function summarize(outcome: RunOutcome) {
           errorResponses: result.coverage.errorResponses,
           errorPagesSample: (result.coverage.errorPages ?? result.coverage.errorPagesSample ?? []).slice(0, 50),
         }),
+        ...(result.coverage.botProtected && {
+          botProtected: result.coverage.botProtected,
+          botProtectedSample: result.coverage.botProtectedSample ?? [],
+        }),
         ...(result.coverage.pageLimit && { pageLimit: result.coverage.pageLimit }),
         // Why queued pages were not fetched, when the crawl was cut short
         ...(crawlStop(result, 'stoppedByDeadline') && { stoppedByDeadline: true }),

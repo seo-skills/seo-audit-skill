@@ -6,7 +6,7 @@
 import { UrlWords } from './UrlText.js';
 import { Link } from 'react-router-dom';
 import type { ExternalLinksExtras, LinkScoreSummary, StoredAuditResult } from '../../src/types.js';
-import { errorPagesNamed } from '../../src/reporters/coverage-line.js';
+import { botProtectionClause, errorPagesNamed } from '../../src/reporters/coverage-line.js';
 import { coversSeveralHosts, pageLabel } from '../../src/pages/page-label.js';
 import { HostsCovered } from './HostsCovered.js';
 import { LivePage } from './LivePage.js';
@@ -72,6 +72,7 @@ export function SiteSection({ result, auditId }: { result: StoredAuditResult; /*
     coverage?.redirected || coverage?.errorResponses
       ? `Of ${(coverage.measured ?? 0).toLocaleString('en-US')} URLs, ${(coverage.redirected ?? 0).toLocaleString('en-US')} redirected to a page and ${(coverage.errorResponses ?? 0).toLocaleString('en-US')} answered 4xx or 5xx${errorPagesNamed(coverage)}.`
       : null,
+    coverage?.botProtected ? `${botProtectionClause(coverage)}.` : null,
     coverage?.pageLimit
       ? `The crawl stopped at its limit of ${coverage.pageLimit.limit.toLocaleString('en-US')} URLs; ${coverage.pageLimit.notCrawled.toLocaleString('en-US')} more were found and not crawled.`
       : null,

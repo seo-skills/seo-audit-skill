@@ -789,7 +789,7 @@ Validates robots.txt, sitemap, status codes, URL structure, and analytics tag se
 - **Fix:** Return proper 404 status codes for pages that don't exist. Don't serve error content with 200.
 
 #### technical-server-error / technical-4xx-non-404 / technical-timeout
-- **What it checks:** The audited page's status and response time. technical-server-error fails on 5xx. technical-4xx-non-404 fails on 401, 403 and other 4xx codes, and warns on 410 and 429. technical-timeout warns at a response time of 3 seconds or more and fails above 10 seconds. A single-page audit of a page that returns 4xx or 5xx stops with exit code 2 (`http-error`), so the two status rules report findings in crawls.
+- **What it checks:** The audited page's status and response time. technical-server-error fails on 5xx. technical-4xx-non-404 fails on 401, 403 and other 4xx codes, and warns on 410 and 429. A 403, 429 or 503 that carries the page or header of a bot protection service is not measured (`could-not-verify`): it is what the service gave this audit, not what the site gives visitors. technical-timeout warns at a response time of 3 seconds or more and fails above 10 seconds. A single-page audit of a page that returns 4xx or 5xx stops with exit code 2 (`http-error`), so the two status rules report findings in crawls.
 - **Fix:** Investigate and fix server errors (5xx), access issues (403), gone pages (410), and timeout issues.
 
 #### technical-bad-content-type

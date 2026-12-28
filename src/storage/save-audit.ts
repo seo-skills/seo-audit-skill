@@ -267,7 +267,7 @@ const ERROR_PAGES_SAMPLE = 50;
 
 /**
  * The coverage notes a crawl adds to its counts: redirected URLs and error
- * pages, URLs past the page limit, redirect loops, redirects
+ * pages, URLs bot protection answered, URLs past the page limit, redirect loops, redirects
  * off the host, URLs robots.txt kept out, link forms checked, a robots.txt
  * that could not be read, sitemap pages, the hosts crawled and those left out, pages whose render did not finish, and final URLs.
  * Every URL is stored without credentials.
@@ -279,6 +279,10 @@ function storedCoverageDetail(coverage: AuditResult['coverage']): Record<string,
   if (coverage.errorResponses) {
     detail['errorResponses'] = coverage.errorResponses;
     detail['errorPagesSample'] = (coverage.errorPages ?? coverage.errorPagesSample ?? []).slice(0, ERROR_PAGES_SAMPLE).map(stripUserinfo);
+  }
+  if (coverage.botProtected) {
+    detail['botProtected'] = coverage.botProtected;
+    detail['botProtectedSample'] = (coverage.botProtectedSample ?? []).map(stripUserinfo);
   }
   if (coverage.pageLimit) detail['pageLimit'] = coverage.pageLimit;
   if (coverage.loops) detail['loops'] = coverage.loops;

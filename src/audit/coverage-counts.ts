@@ -4,6 +4,7 @@
  */
 import type { SiteContext, SitemapFetchResult, AuditCoverage } from '../types.js';
 import type { CrawledPage } from '../crawler/index.js';
+import { isBotProtection } from '../pages/bot-protection.js';
 import { isErrorPage } from '../pages/error-pages.js';
 import { crawledKeyOf } from '../site/address-scheme.js';
 import { stripUserinfo } from '../crawler/url-filter.js';
@@ -49,16 +50,28 @@ export function sitemapCoverage(
   return { sitemapEligible: sum('eligible'), sitemapChecked: sum('checked'), sitemapCap: cap, sitemapNotChecked: sum('notChecked') };
 }
 
-/** How many measured URLs were redirected to a page, and how many answered with an error; absent when none */
-export function answerCounts(pages: CrawledPage[]): Pick<AuditCoverage, 'redirected' | 'errorResponses' | 'errorPages'> {
+/** How many of the URLs bot protection answered for a coverage names */
+const BOT_PROTECTED_SAMPLE = 50;
+
+/** How many measured URLs were redirected to a page, how many answered with an error, and which of those were bot protection's answer; absent when none */
+export function answerCounts(
+  pages: CrawledPage[]
+): Pick<AuditCoverage, 'redirected' | 'errorResponses' | 'errorPages' | 'botProtected' | 'botProtectedSample'> {
   let redirected = 0;
   const errorPages: string[] = [];
+  const botProtected: string[] = [];
   for (const { url, error, redirectLoop, context } of pages) {
     if (error || redirectLoop) continue;
-    if (isErrorPage(context)) errorPages.push(stripUserinfo(url));
-    else if ((context.redirectChain?.length ?? 0) > 1) redirected++;
+    if (isErrorPage(context)) {
+      errorPages.push(stripUserinfo(url));
+      if (isBotProtection(context)) botProtected.push(stripUserinfo(url));
+    } else if ((context.redirectChain?.length ?? 0) > 1) redirected++;
   }
-  return { ...(redirected > 0 && { redirected }), ...(errorPages.length > 0 && { errorResponses: errorPages.length, errorPages }) };
+  return {
+    ...(redirected > 0 && { redirected }),
+    ...(errorPages.length > 0 && { errorResponses: errorPages.length, errorPages }),
+    ...(botProtected.length > 0 && { botProtected: botProtected.length, botProtectedSample: botProtected.slice(0, BOT_PROTECTED_SAMPLE) }),
+  };
 }
 
 /**

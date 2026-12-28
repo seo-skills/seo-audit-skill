@@ -337,6 +337,13 @@ export interface AuditCoverage {
   /** The first of `errorPages`, up to 50: what a stored audit keeps of them */
   errorPagesSample?: string[];
   /**
+   * URLs of `errorResponses` where bot protection answered this audit in place
+   * of the site (`src/pages/bot-protection.ts`), and the first 50 of them, in
+   * crawl order: fetched, but what the site serves there was not measured.
+   */
+  botProtected?: number;
+  botProtectedSample?: string[];
+  /**
    * URLs that only redirect: the page each leads to was crawled under another
    * address, which has its findings, so only the rules on the redirect itself
    * ran here (`src/pages/redirect-pages.ts`). In crawl order. A URL `redirected`

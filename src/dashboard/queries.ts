@@ -506,6 +506,11 @@ function storedCoverageDetail(value: unknown): Partial<AuditCoverage> {
   if (Array.isArray(stored['errorPagesSample'])) {
     detail.errorPagesSample = stored['errorPagesSample'].filter((url): url is string => typeof url === 'string');
   }
+  if (typeof stored['botProtected'] === 'number') {
+    detail.botProtected = stored['botProtected'];
+    const sample = stored['botProtectedSample'];
+    detail.botProtectedSample = Array.isArray(sample) ? sample.filter((url): url is string => typeof url === 'string') : [];
+  }
   const pageLimit = stored['pageLimit'] as { limit?: unknown; notCrawled?: unknown } | undefined;
   if (pageLimit && typeof pageLimit.limit === 'number' && typeof pageLimit.notCrawled === 'number') {
     detail.pageLimit = { limit: pageLimit.limit, notCrawled: pageLimit.notCrawled };

@@ -1,6 +1,8 @@
 import type { AuditContext } from '../../types.js';
 import { countedUnder, defineRule, pass, warn } from '../define-rule.js';
 import { counted } from '../count.js';
+import { neverTogether, someScreensOf } from '../images/css-box.js';
+import { isForNobody } from './utils/heading-text.js';
 import { inMainContent } from './utils/text-extractor.js';
 
 interface DuplicateInfo {
@@ -32,10 +34,14 @@ export const contentUniqueRule = defineRule({
     /** Headings only narrow screens show, and those only wide ones do */
     const narrow = new Set<string>();
     const wide = new Set<string>();
+    /** By text, the screens of the counted headings the page's own CSS shows on some only, until a twin shown on others is found */
+    const single = new Map<string, string[]>();
 
     $('h1, h2, h3, h4, h5, h6').each((_, el) => {
       // A sidebar or footer repeats the titles of the page it stands beside
       if (el.tagName?.toLowerCase() !== 'h1' && !inMainContent($, el)) return;
+      // The first line of a table of contents, a copy of the H1 for the script alone
+      if (isForNobody($, el)) return;
       const tagName = el.tagName?.toLowerCase() || '';
       const level = parseInt(tagName.replace('h', ''), 10);
       const text = $(el).text().trim().toLowerCase();
@@ -47,6 +53,17 @@ export const contentUniqueRule = defineRule({
           const twinShown = twin.has(text) && !shown.has(text);
           shown.add(text);
           if (twinShown) return;
+        }
+        const screens = someScreensOf($, el);
+        if (screens) {
+          const alike = single.get(text) ?? [];
+          const twin = alike.findIndex((others) => neverTogether(others, screens));
+          if (twin !== -1) {
+            alike.splice(twin, 1);
+            return;
+          }
+          alike.push(screens);
+          single.set(text, alike);
         }
         const existing = headingTexts.get(text);
         if (existing) {

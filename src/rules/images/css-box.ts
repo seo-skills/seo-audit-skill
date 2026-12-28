@@ -402,6 +402,15 @@ function shownOn($: CheerioAPI, el: Element): readonly boolean[] {
   return result;
 }
 
+/** Which of the screens draw an element, as a mask with a 1 for each, or null where all of them do or none does */
+export function someScreensOf($: CheerioAPI, el: Element): string | null {
+  const screens = shownOn($, el);
+  return screens.includes(true) && screens.includes(false) ? screens.map(Number).join('') : null;
+}
+
+/** Whether no screen is in both masks: one block written once for narrow screens and once for wide ones */
+export const neverTogether = (a: string, b: string): boolean => ![...a].some((is, i) => is === '1' && b[i] === '1');
+
 /** Whether an element itself is drawn on a screen when the page loads: a closed menu is not; `maybe` where it depends, as `hidden dark:block` does */
 export function isDrawn($: CheerioAPI, el: Element, view: View): boolean | 'maybe' {
   const [plain, ...others] = valuesAt(appliedTo($, el), 'display', VIEWS[view], true);

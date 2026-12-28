@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { agree, counted } from '../count.js';
+import { headingText } from './utils/heading-text.js';
 
 const MAX_LENGTH = 70;
 
@@ -30,7 +31,7 @@ export const contentLengthRule = defineRule({
     $('h1, h2, h3, h4, h5, h6').each((_, el) => {
       const tagName = el.tagName?.toLowerCase() || '';
       const level = parseInt(tagName.replace('h', ''), 10);
-      const text = $(el).text().trim();
+      const text = headingText($, el);
       const length = text.length;
 
       const info: HeadingLengthInfo = { level, text, length };

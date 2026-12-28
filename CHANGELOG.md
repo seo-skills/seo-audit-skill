@@ -2015,6 +2015,16 @@ scoring model stays 11.
   it asked to slow down (with the seconds left), it does not answer, or it is asked at a
   slow pace.
 - `Auditor` option `onLinkChecks`, told the same once a second.
+- **`content-heading-unique` counts a heading once where each visitor meets it once.** Two
+  copies of a block, of which the page's own `<style>` shows one on narrow screens and the
+  other on wide ones, were called duplicates; only Tailwind class names were read. So was a
+  copy of the H1 that is `sr-only` and `aria-hidden` at once, which nobody sees or hears. Two
+  copies that some screen shows together are still reported. On four live sites 367 of 713
+  warnings are gone, on pages with no other duplicate.
+- **`content-heading-length` counts the characters of a heading that are seen.** The
+  `aria-hidden` "#" of an anchor link and the line breaks and indents of the source were
+  counted, so a heading of 70 characters was reported at 71. On four live sites 15 of 1,009
+  warnings are gone and others give the right length.
 
 ### Security
 

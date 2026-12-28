@@ -4,6 +4,7 @@ import { counted } from '../count.js';
 import { neverTogether, someScreensOf } from '../images/css-box.js';
 import { isForNobody } from './utils/heading-text.js';
 import { inMainContent } from './utils/text-extractor.js';
+import { visibleText } from '../a11y/visible-text.js';
 
 interface DuplicateInfo {
   text: string;
@@ -44,7 +45,7 @@ export const contentUniqueRule = defineRule({
       if (isForNobody($, el)) return;
       const tagName = el.tagName?.toLowerCase() || '';
       const level = parseInt(tagName.replace('h', ''), 10);
-      const text = $(el).text().trim().toLowerCase();
+      const text = visibleText($(el).text()).toLowerCase();
 
       if (text) {
         const shown = inBoxOf(el, HIDDEN_FROM_A_WIDTH) ? narrow : inBoxOf(el, HIDDEN_BY_DEFAULT) ? wide : null;

@@ -2,11 +2,12 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail } from '../define-rule.js';
 import type { Cheerio, CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
+import { visibleText } from '../a11y/visible-text.js';
 
-/** What a heading says: its text, else the alt of its images (a logo), else its ARIA label */
+/** What a heading says: its text, else the alt of its images (a logo), else its ARIA label. '' when nobody can see any of it */
 function headingText($: CheerioAPI, h1: Cheerio<Element>): string {
-  const alts = h1.find('img[alt], input[type="image"][alt]').toArray().map((img) => $(img).attr('alt')!.trim());
-  return h1.text().trim() || alts.filter(Boolean).join(' ') || h1.attr('aria-label')?.trim() || '';
+  const alts = h1.find('img[alt], input[type="image"][alt]').toArray().map((img) => visibleText($(img).attr('alt')));
+  return visibleText(h1.text()) || alts.filter(Boolean).join(' ') || visibleText(h1.attr('aria-label'));
 }
 
 /**

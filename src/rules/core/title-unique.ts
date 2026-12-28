@@ -1,6 +1,7 @@
 import type { AuditContext, RuleOptionValues } from '../../types.js';
 import { defineRule, pass, warn, notMeasured, readRuleOptions } from '../define-rule.js';
 import { DOCUMENT_TITLE } from '../document-title.js';
+import { visibleText } from '../a11y/visible-text.js';
 import {
   ELIGIBILITY_RULE_OPTIONS,
   areAlternates,
@@ -30,7 +31,7 @@ export const titleUniqueRule = defineRule({
     const { $, url } = context;
     const eligibility = eligibilityFrom(readRuleOptions(titleUniqueRule, options));
 
-    const title = $(DOCUMENT_TITLE).first().text()?.trim();
+    const title = visibleText($(DOCUMENT_TITLE).first().text());
     if (!title) {
       // The missing title is core-title-present's finding
       return notMeasured(

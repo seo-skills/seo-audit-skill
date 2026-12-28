@@ -1,4 +1,5 @@
 import type { CheerioAPI } from 'cheerio';
+import { visibleText } from '../../a11y/visible-text.js';
 
 /**
  * Compare a specific element between raw and rendered DOM.
@@ -11,8 +12,8 @@ export function compareDomElement(
 ): { rawText: string; renderedText: string; differs: boolean } | null {
   if (!rendered$) return null;
 
-  const rawText = raw$(selector).first().text().trim();
-  const renderedText = rendered$(selector).first().text().trim();
+  const rawText = visibleText(raw$(selector).first().text());
+  const renderedText = visibleText(rendered$(selector).first().text());
 
   return {
     rawText,

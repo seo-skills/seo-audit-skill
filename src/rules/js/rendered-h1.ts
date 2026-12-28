@@ -1,4 +1,5 @@
 import type { AuditContext } from '../../types.js';
+import { visibleText } from '../a11y/visible-text.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
 import { renderedAnotherPage } from './utils/refresh-page.js';
 import { missingAfterRender } from './utils/compare-dom.js';
@@ -29,7 +30,7 @@ export const renderedH1Rule = defineRule({
     const elsewhere = renderedAnotherPage('js-rendered-h1', context);
     if (elsewhere) return elsewhere;
 
-    const h1Text = rendered$('h1').first().text().trim();
+    const h1Text = visibleText(rendered$('h1').first().text());
 
     if (!h1Text) {
       return fail(
@@ -37,7 +38,7 @@ export const renderedH1Rule = defineRule({
         'H1 heading is missing or empty in the rendered DOM after JavaScript execution',
         {
           renderedH1: null,
-          ...missingAfterRender(context.$('h1').first().text().trim(), 'an H1 heading'),
+          ...missingAfterRender(visibleText(context.$('h1').first().text()), 'an H1 heading'),
         }
       );
     }

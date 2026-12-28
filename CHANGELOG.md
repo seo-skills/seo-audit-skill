@@ -2065,6 +2065,11 @@ scoring model stays 11.
 - `core-canonical-attributes` no longer warns about `data-*` attributes, which frameworks
   write on every tag of the head and which change nothing: 60 pages on four live sites. Any
   other extra attribute is reported as before.
+- A heading or title that holds only zero-width characters is empty to every rule that
+  asks: `core-h1-present`, `core-title-present`, `a11y-empty-heading`, the title and heading
+  comparisons and the rendered H1 and title checks. On four live sites `core-h1-present` now
+  fails 3 pages whose H1 is a loading placeholder, and `a11y-empty-heading` finds empty
+  headings on 4 more pages. Text that uses a zero-width joiner inside a word is kept as is.
 
 ### Security
 

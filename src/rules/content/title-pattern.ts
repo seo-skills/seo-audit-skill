@@ -4,6 +4,7 @@ import { forwardsTo } from './utils/unread-page.js';
 import type { AuditContext } from '../../types.js';
 import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
 import { DOCUMENT_TITLE } from '../document-title.js';
+import { visibleText } from '../a11y/visible-text.js';
 import { noPageHere, oncePerCrawl } from '../../site/groups.js';
 import { redirectsTo } from '../../site/redirect-aliases.js';
 
@@ -87,7 +88,7 @@ export const titlePatternRule = defineRule({
     }
 
     const own = pages.get(site.normalize(context.url))?.title
-      ?? context.$(DOCUMENT_TITLE).first().text().replace(/\s+/g, ' ').trim();
+      ?? visibleText(context.$(DOCUMENT_TITLE).first().text().replace(/\s+/g, ' '));
     if (!own) {
       return pass('content-title-pattern', 'This page has no title to compare', { dominant });
     }

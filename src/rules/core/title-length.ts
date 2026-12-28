@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 import { DOCUMENT_TITLE } from '../document-title.js';
+import { visibleText } from '../a11y/visible-text.js';
 
 const ID = 'core-title-length';
 
@@ -61,7 +62,7 @@ export const titleLengthRule = defineRule({
   run: async (context: AuditContext) => {
     const { $ } = context;
     const titleElement = $(DOCUMENT_TITLE);
-    const titleText = titleElement.length > 0 ? titleElement.first().text().trim() : '';
+    const titleText = titleElement.length > 0 ? visibleText(titleElement.first().text()) : '';
 
     if (!titleText) {
       return notMeasured(

@@ -29,9 +29,9 @@ export const emptyHeadingRule = defineRule({
       total++;
 
       const tag = (el as { tagName?: string }).tagName ?? 'h?';
-      const text = $el.text().trim();
+      const text = visibleText($el.text());
       // An image with alt text inside a heading names it perfectly well.
-      const imgAlt = $el.find('img[alt]').toArray().some((img) => $(img).attr('alt')?.trim());
+      const imgAlt = $el.find('img[alt]').toArray().some((img) => visibleText($(img).attr('alt')));
 
       if (text || imgAlt) return;
       // Nor is one whose link or icon has a label: `<h2><a aria-label="Mozilla Ads"><svg>`
@@ -40,7 +40,7 @@ export const emptyHeadingRule = defineRule({
         .toArray()
         .some((part) => visibleText($(part).attr('aria-label')) !== '' && $(part).closest('[aria-hidden="true"]').length === 0);
       if (labelled) return;
-      if ($el.attr('aria-label')?.trim() || $el.attr('aria-labelledby')?.trim()) return;
+      if (visibleText($el.attr('aria-label')) || $el.attr('aria-labelledby')?.trim()) return;
       // The page's first H1 being empty is core-h1-present's finding
       if (el === $('h1').get(0)) {
         firstH1Empty = true;

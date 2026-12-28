@@ -8,6 +8,7 @@ import { pageKindFrom } from '../rules/content/page-kind.js';
 import { extractMainContent, countWords } from '../rules/content/utils/text-extractor.js';
 import { stripUserinfo, baseUrlOf } from './url-filter.js';
 import { DOCUMENT_TITLE } from '../rules/document-title.js';
+import { visibleText } from '../rules/a11y/visible-text.js';
 import type { UrlInfo } from '../net/url-service.js';
 import { createHash } from 'node:crypto';
 import { readCanonical, isNoindex, isNofollow, isPaginatedPage } from '../pages/indexability.js';
@@ -164,10 +165,10 @@ export function buildSitePageInfo(
     }
   });
 
-  const h1 = $('h1').first().text().trim();
+  const h1 = visibleText($('h1').first().text());
   if (h1) info.h1 = h1;
 
-  const title = $(DOCUMENT_TITLE).first().text().replace(/\s+/g, ' ').trim();
+  const title = visibleText($(DOCUMENT_TITLE).first().text().replace(/\s+/g, ' '));
   if (title) info.title = title;
   const mainContent = extractMainContent($);
   info.wordCount = countWords(mainContent);

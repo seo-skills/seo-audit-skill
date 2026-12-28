@@ -2,6 +2,7 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
 import { estimatePixelWidth, TITLE_FONT_PX } from './utils/pixel-width.js';
 import { DOCUMENT_TITLE } from '../document-title.js';
+import { visibleText } from '../a11y/visible-text.js';
 
 /**
  * Google SERP title pixel width thresholds
@@ -27,7 +28,7 @@ export const titlePixelWidthRule = defineRule({
   run: async (context: AuditContext) => {
     const { $ } = context;
 
-    const title = $(DOCUMENT_TITLE).first().text().trim();
+    const title = visibleText($(DOCUMENT_TITLE).first().text());
 
     if (!title) {
       // Missing title is handled by core rules

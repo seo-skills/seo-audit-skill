@@ -131,7 +131,7 @@ Essential SEO checks for meta tags, canonical URLs, H1 headings, and indexing di
 | `core-preview-directives` | Search Preview Directives | 2 (advisory) | warn | Lists `max-image-preview`, `max-video-preview`, `notranslate`, `indexifembedded` and `data-nosnippet`; warns only on `max-image-preview:none` |
 
 #### core-title-present
-- **What it checks:** A non-empty `<title>` element exists. A `<title>` inside inline SVG does not count. A missing or empty title fails.
+- **What it checks:** A non-empty `<title>` element exists. A `<title>` inside inline SVG does not count. A missing or empty title fails, and so does one that holds only zero-width characters.
 - **Fix:** Add `<title>Page Title</title>` in `<head>`
 
 #### core-title-length
@@ -161,6 +161,7 @@ Essential SEO checks for meta tags, canonical URLs, H1 headings, and indexing di
 - **Recommended formats:** .ico (legacy), .svg (modern); add apple-touch-icon for iOS alongside them.
 
 #### core-h1-present / core-h1-single
+- **Empty H1:** an H1 whose text is only zero-width characters, as a loading placeholder writes it, is empty.
 - **Fix:** Add exactly one descriptive `<h1>` per page representing the main topic. Convert extra H1s to H2.
 
 #### core-canonical-header

@@ -3,6 +3,7 @@ import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
 import { renderedAnotherPage } from './utils/refresh-page.js';
 import { missingAfterRender } from './utils/compare-dom.js';
 import { DOCUMENT_TITLE } from '../document-title.js';
+import { visibleText } from '../a11y/visible-text.js';
 
 /**
  * Rule: Rendered Title Present
@@ -30,7 +31,7 @@ export const renderedTitleRule = defineRule({
     const elsewhere = renderedAnotherPage('js-rendered-title', context);
     if (elsewhere) return elsewhere;
 
-    const titleText = rendered$(DOCUMENT_TITLE).first().text().trim();
+    const titleText = visibleText(rendered$(DOCUMENT_TITLE).first().text());
 
     if (!titleText) {
       return fail(
@@ -38,7 +39,7 @@ export const renderedTitleRule = defineRule({
         'Title tag is missing or empty in the rendered DOM after JavaScript execution',
         {
           renderedTitle: titleText || null,
-          ...missingAfterRender(context.$(DOCUMENT_TITLE).first().text().trim(), 'the <title> tag'),
+          ...missingAfterRender(visibleText(context.$(DOCUMENT_TITLE).first().text()), 'the <title> tag'),
         }
       );
     }

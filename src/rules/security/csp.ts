@@ -107,7 +107,8 @@ export const cspRule = defineRule({
 
     return pass(
       'security-csp',
-      `Content-Security-Policy is properly configured with ${counted(directives.length, 'directive')}`,
+      // How strict its sources are is security-csp-xss's to say
+      `Content-Security-Policy is set and covers the recommended directives with ${counted(directives.length, 'directive')}`,
       details
     );
   },

@@ -111,6 +111,16 @@ export const hstsRule = defineRule({
       );
     }
 
+    // RFC 6797, 6.1.1: "A max-age value of zero ... signals the UA to cease
+    // regarding the host as a Known HSTS Host"
+    if (parsed.maxAge === 0) {
+      return fail(
+        'security-hsts',
+        'HSTS is switched off: max-age=0 tells browsers to forget the policy',
+        details
+      );
+    }
+
     if (parsed.maxAge < RECOMMENDED_MAX_AGE) {
       return warn(
         'security-hsts',

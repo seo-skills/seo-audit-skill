@@ -1,5 +1,5 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn, fail } from '../define-rule.js';
+import { defineRule, notMeasured, pass, warn, fail } from '../define-rule.js';
 import { rethrowIfAborted } from '../../shared/errors.js';
 import { urlServiceFor } from '../../net/url-service.js';
 import { notToldFromLoopback } from '../loopback.js';
@@ -52,10 +52,12 @@ export const httpsRedirectRule = defineRule({
       };
 
       if (statusCode === 0) {
-        return warn(
+        // A closed port 80 serves nothing unencrypted, and a slow network looks the same
+        return notMeasured(
           'security-https-redirect',
-          'Could not connect to HTTP version (timeout or network error)',
-          details
+          'The http:// address gave no answer, so there is no redirect to check',
+          details,
+          'could-not-verify'
         );
       }
 

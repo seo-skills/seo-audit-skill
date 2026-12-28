@@ -64,7 +64,8 @@ steps during development; only the last step ships.
 - **A gate on a rule that now needs a browser exits 1 without one.**
   `perf-lcp-hints`, `mobile-font-size`, `mobile-horizontal-scroll` and
   `a11y-touch-targets` guessed from the source and passed when they found nothing.
-  Without the render that measures them they are now not measured, and a `fail_ci`
+  Without the render that measures them they now judge only what the HTML and CSS
+  prove and are otherwise not measured, and a `fail_ci`
   gate on a rule that could not look fails. In a crawl, the two mobile rules need
   `--render --phone-layout`. [What to
   do](docs/upgrading-to-9.md#gates-that-now-need-a-render).
@@ -136,7 +137,7 @@ steps during development; only the last step ships.
   not crawled or not measured is listed as that, and no longer shown as
   "Improved" or "fixed".
 - **A finding about the site is listed once, and changes no page.** The 31 rules
-  that read robots.txt, the sitemaps or the crawl as a whole give every page the same
+  about robots.txt, the sitemaps, the certificate and the like give every page the same
   answer, so one URL that redirects in the sitemap put an issue on every page and
   called all of them changed. `compare` and the compare page now have **Site
   findings**: what appeared, was resolved or is still there, with the message and
@@ -924,8 +925,8 @@ and so did the page snapshot and the duplicate checks.
   the head early is `htmlval-invalid-head`'s finding, so these two pass and
   note it instead of failing the same mistake again. A tag written in `<body>`
   is judged as before.
-- **`core-canonical-present`, `core-robots-meta` and `i18n-hreflang`** keep their
-  verdicts and add a note when their tag comes after the head was closed.
+- **`core-canonical-present`, `core-robots-meta` and `i18n-hreflang`** add a note
+  when their tag comes after the head was closed; the tag still counts.
 - **`core-nosnippet`** passes `max-snippet:-1`, which means no limit; only
   `nosnippet` and `max-snippet:0` block a snippet.
 
@@ -1308,7 +1309,7 @@ and so did the page snapshot and the duplicate checks.
   lists its nodes the way `@graph` does. Both rules ignored it, so
   `schema-type` failed the page for having no `@type` and
   `schema-required-fields` warned that it found no types to check.
-- **`schema-article`** requires a headline only; **`schema-review`** accepts a
+- **`schema-article`** requires no field, and warns when the headline is missing; **`schema-review`** accepts a
   review inside the thing it reviews; **`schema-product`** accepts a price range
   and a price of 0, and lists missing recommended fields without warning;
   **`schema-organization`** asks for a logo on the homepage only;
@@ -1347,7 +1348,7 @@ and so did the page snapshot and the duplicate checks.
 - **`content-hidden-text`** skips tab panels and blocks a script fades in;
   **`content-unrendered-markup`** skips names such as `__init__`.
 - **`content-reading-level`** reads the paragraphs where the page's text is not in
-  sentences; **`content-date-agreement`** accepts a visible update date;
+  sentences, and does not measure a page that has too few of them; **`content-date-agreement`** accepts a visible update date;
   **`content-heading-length`** has no minimum; **`content-title-pattern`** accepts
   a homepage, and a title that names the site elsewhere.
 - **`content-broken-html`** allows a block inside a link, and leaves duplicate IDs,
@@ -1862,7 +1863,7 @@ scoring model stays 11.
 - The minify estimate reads nested template literals; it reported minified bundles as
   unminified.
 - Images inside fixed or absolute boxes are no longer named as layout shift causes.
-- `perf-render-blocking` and `perf-unused-code` word body scripts and uncompressed bytes
+- `perf-render-blocking`, `perf-unused-js` and `perf-unused-css` word body scripts and uncompressed bytes
   as what they are.
 - `perf-css-file-size` counts a stylesheet linked more than once as one file.
 - `perf-font-loading` says how many external stylesheets it did not read for fonts,
@@ -2061,7 +2062,7 @@ scoring model stays 11.
   instead of allowing nothing.
 - **The MCP `crawl-too-slow` error says both durations to the second.** Rounded
   to minutes, an estimate of 59 s against a limit of 6 s read "may take up to 1
-  min, past the 1 min limit". It now reads "50 s, past the 6 s limit", and a
+  min, past the 1 min limit". It now reads "59 s, past the 6 s limit", and a
   longer one "49 min 50 s".
 - **An MCP server left running no longer holds every run's result.** Each
   finished run kept its whole result, page records and session until the server
@@ -2089,7 +2090,7 @@ scoring model stays 11.
   started 200 at a time: 40,000 links peak at 30 MB of heap instead of 121 MB.
 - **`--max-duration` says what it limits.** It stops page requests; the link checks and
   the scoring come after it, and can take longer than the limit. The help, the
-  docs and the run form ("Time limit for pages, minutes") now say so.
+  docs and the run form ("Time limit, hours", for pages) now say so.
 - **The link cache no longer answers for an address the run may not reach.** A strict
   MCP run could read the status an earlier run had stored for a private URL. The
   network policy is checked first now, and such a link reads "private address".
@@ -2280,7 +2281,7 @@ scoring model stays 11.
   audited pages open in the browser, not in a second app window.
 - **Smaller things in both apps**: the theme follows the system until you pick
   one; deleting an audit asks with focus on **Keep**, and Escape keeps it; the run
-  form shows its time limit in minutes and how many pages it will really read at
+  form shows its time limit in hours and how many pages it will really read at
   once; fields and checkboxes have a border that can be seen; long tables keep
   their header in view.
 
@@ -2339,9 +2340,9 @@ scoring model stays 11.
     version with that number was published before this change.
   - `seomator duplicates` still says how many redirecting URLs the checks of an
     older audit counted; for a new audit there are none.
-- **A URL that answers 4xx or 5xx is no longer told to get more links.** The rules
-  that ask to improve a page's links or hold it to the rest of the site do not
-  run on an error page now: `links-orphan-pages`, `links-weak-inbound`,
+- **A URL that answers 4xx or 5xx is no longer told to get more links.** Among the
+  rules an error page no longer meets are those that ask to improve a page's links or
+  hold it to the rest of the site: `links-orphan-pages`, `links-weak-inbound`,
   `links-chrome-inbound`, `links-depth`, `links-inbound-*`, `crawl-isolated-url`,
   `crawl-pagination-isolated`, `content-title-pattern` and `content-thin-vs-site`.
   On the stored crawl of 5,000 URLs that is 58 of 610 warnings of

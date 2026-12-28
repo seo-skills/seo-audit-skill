@@ -88,7 +88,7 @@ export function duplicateGroups(db: Database.Database, auditId: number, query: D
         : fromFindings && rule!.measured === 0
           ? `Not stored for this audit: ${ruleId} compared no page.${rule!.why ? ` ${rule!.why}` : ''}`
           : kind === 'content' && ![...pages.values()].some(({ contentHash }) => contentHash !== null) && !fromFindings
-            ? 'Not stored for this audit: its pages have no content hash.'
+            ? 'No page has enough text to compare: 50 characters or more.'
             : null;
     if (unavailable) return { ...summary, unavailable };
 

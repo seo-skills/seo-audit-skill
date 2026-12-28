@@ -1,20 +1,25 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 
+const LIBRARIES = ['react-dom', 'react', 'jquery', 'lodash', 'moment', 'vue', 'angular'];
+
+/** What a library's own file name may carry besides the name: a build, a format, an environment */
+const BUILD_WORD =
+  /^(?:min|slim|latest|core|full|prod|production|dev|development|debug|global|runtime|browser|bundle|bundled|pack|packed|umd|cjs|esm|es|module|common|legacy|compat|with|locales|all|js|git)$/;
+
 /**
- * Library name from a script filename. react-dom is not react, so a page
- * that loads both is not reported as a duplicate.
+ * Library name from a script filename. Plugins and companions carry the
+ * library's name too (jquery.blockUI, jquery-migrate, vue-router,
+ * moment-timezone, react-dom) and are other code, so whatever follows the name
+ * must be a version, a content hash or a word for the build.
  */
 function libraryOf(src: string): string | null {
-  const file = (src.split('?')[0].split('/').pop() ?? '').toLowerCase();
-  if (file.startsWith('react-dom')) return 'react-dom';
-  if (/^react([.-]|$)/.test(file)) return 'react';
-  if (/^jquery([.-]|$)/.test(file)) return 'jquery';
-  if (file.startsWith('lodash')) return 'lodash';
-  if (file.startsWith('moment')) return 'moment';
-  if (/^vue([.-]|$)/.test(file)) return 'vue';
-  if (file.startsWith('angular')) return 'angular';
-  return null;
+  const file = (src.split(/[?#]/)[0].split('/').pop() ?? '').toLowerCase().replace(/\.[mc]?js(?![a-z]).*$/, '');
+  const library = LIBRARIES.find((name) => file === name || (file.startsWith(name) && /^[-._@\d]/.test(file.slice(name.length))));
+  if (!library) return null;
+  const rest = file.slice(library.length).split(/[-._@+]/).filter(Boolean);
+  const own = rest.every((part) => BUILD_WORD.test(part) || /^v?\d+(?:x|rc\d*|beta\d*|alpha\d*)?$/.test(part) || /^(?=.*\d)[a-f\d]{6,}$/.test(part));
+  return own ? library : null;
 }
 
 /**

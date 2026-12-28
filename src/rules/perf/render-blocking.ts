@@ -1,6 +1,6 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
-import { counted } from '../count.js';
+import { agree, counted } from '../count.js';
 
 /**
  * Thresholds for render-blocking resources
@@ -186,12 +186,15 @@ export const renderBlockingRule = defineRule({
     }
 
     const optimizedCount = analysis.asyncScripts + analysis.deferScripts + analysis.moduleScripts;
+    // A plain script in the body is not charged, but the parser waits for it
+    // and what follows is painted later: the pass speaks of the head alone
+    const inBody = analysis.blockingScripts.length - blockingInHead.length;
     const message =
-      optimizedCount > 0
-        ? `No render-blocking scripts (${optimizedCount} async/defer/module)`
-        : analysis.blockingScripts.length === 0
-          ? 'No external scripts in head'
-          : 'Scripts properly optimized';
+      inBody > 0
+        ? `No render-blocking scripts in <head>; ${counted(inBody, 'script')} in <body> without async/defer ${agree(inBody, 'holds', 'hold')} up what follows`
+        : optimizedCount > 0
+          ? `No render-blocking scripts (${optimizedCount} async/defer/module)`
+          : 'No external scripts in head';
 
     return pass('perf-render-blocking', message, details);
   },

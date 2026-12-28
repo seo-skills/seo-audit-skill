@@ -1,5 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
+import { renderedAnotherPage } from './utils/refresh-page.js';
+import { missingAfterRender } from './utils/compare-dom.js';
 
 /**
  * Rule: Rendered Meta Description Present
@@ -24,6 +26,8 @@ export const renderedDescriptionRule = defineRule({
         'Rendered DOM not available - run with --cwv to enable JavaScript rendering checks'
       );
     }
+    const elsewhere = renderedAnotherPage('js-rendered-description', context);
+    if (elsewhere) return elsewhere;
 
     const description = rendered$('meta[name="description" i]').attr('content')?.trim();
 
@@ -33,7 +37,7 @@ export const renderedDescriptionRule = defineRule({
         'Meta description is missing in the rendered DOM after JavaScript execution',
         {
           renderedDescription: null,
-          recommendation: 'Ensure your JavaScript framework injects <meta name="description"> during rendering',
+          ...missingAfterRender(context.$('meta[name="description" i]').attr('content')?.trim(), '<meta name="description">'),
         }
       );
     }

@@ -1,5 +1,6 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn, fail } from '../define-rule.js';
+import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
+import { refreshTarget, renderedAnotherPage } from './utils/refresh-page.js';
 import { bodyText as visibleBodyText } from '../content/utils/visible-text.js';
 
 /**
@@ -20,6 +21,14 @@ const NOSCRIPT_JS_PATTERNS = [
   /requires\s+javascript/i,
 ];
 
+/** Below this many characters of text the HTML shows little of a page */
+const THIN_TEXT = 200;
+/** Above this many the page has content of its own */
+const ENOUGH_TEXT = 500;
+
+/** Script types the browser runs; JSON-LD and templates add nothing to the page */
+const RUNNABLE_TYPE = /^(?:|module|(?:text|application)\/(?:x-)?(?:java|ecma)script)$/i;
+
 /**
  * Rule: SSR Check
  *
@@ -27,6 +36,11 @@ const NOSCRIPT_JS_PATTERNS = [
  * on client-side rendering (CSR). Client-side only pages may not be
  * indexed properly by search engines, especially if JavaScript rendering
  * is delayed or fails.
+ *
+ * An empty root element is one sign of it. A page can also be written by an
+ * inline script with no such element, which the HTML alone does not show: with
+ * a render the two texts are compared, and without one a page with almost no
+ * text and scripts that could add some is not measured.
  */
 export const ssrCheckRule = defineRule({
   id: 'js-ssr-check',
@@ -120,6 +134,37 @@ export const ssrCheckRule = defineRule({
           noscriptMessage,
           recommendation: 'Implement SSR so search engines can access content without JavaScript',
         }
+      );
+    }
+
+    const target = refreshTarget(context);
+    if (target && bodyTextLength < THIN_TEXT) {
+      return notMeasured('js-ssr-check', `This page only sends the browser on to ${target.url}`, { ...details, refreshTarget: target.url }, 'not-applicable');
+    }
+
+    const ownRender = context.rendered$ && !renderedAnotherPage('js-ssr-check', context) ? context.rendered$ : undefined;
+    if (ownRender && bodyTextLength < ENOUGH_TEXT) {
+      const renderedTextLength = visibleBodyText(ownRender).length;
+      if (renderedTextLength > ENOUGH_TEXT && renderedTextLength > bodyTextLength * 3) {
+        return warn(
+          'js-ssr-check',
+          `Page relies on client-side rendering: the HTML has ${bodyTextLength} characters of text, the page after JavaScript ${renderedTextLength.toLocaleString('en-US')}`,
+          {
+            ...details,
+            renderedTextLength,
+            recommendation: 'Send the main content in the HTML (SSR or static generation) instead of writing it with JavaScript',
+          }
+        );
+      }
+    }
+
+    const runnable = $('script').toArray().some((el) => RUNNABLE_TYPE.test((el.attribs['type'] ?? '').split(';')[0].trim()));
+    if (!context.rendered$ && bodyTextLength < THIN_TEXT && runnable) {
+      return notMeasured(
+        'js-ssr-check',
+        `The HTML has only ${bodyTextLength} characters of text; whether scripts add the rest takes a browser render to see`,
+        details,
+        'needs-render'
       );
     }
 

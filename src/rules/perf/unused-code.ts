@@ -51,11 +51,12 @@ function judge(id: string, kind: 'js' | 'css', context: AuditContext): RuleResul
       ? 'Split bundles by route and load code when it is needed; drop libraries the page does not use.'
       : 'Remove unused selectors, split CSS by page, and inline only what the first screen needs.';
 
+  // Coverage counts characters of the decoded file, which is more than the page downloads
   if (total >= FAIL_TOTAL_BYTES) {
-    return fail(id, `${kib(total)} of ${label} loaded but never run during page load`, { ...details, recommendation: fix });
+    return fail(id, kind === 'js' ? `${kib(total)} of JavaScript (uncompressed) loaded but never run during page load` : `${kib(total)} of CSS (uncompressed) loaded that no element used during page load`, { ...details, recommendation: fix });
   }
   if (wasteful.length > 0) {
-    return warn(id, `${counted(wasteful.length, `${label} file`)} ${agree(wasteful.length, 'is', 'are')} mostly unused during load (${kib(total)} in total)`, { ...details, recommendation: fix });
+    return warn(id, `${counted(wasteful.length, `${label} file`)} ${agree(wasteful.length, 'is', 'are')} mostly unused during load (${kib(total)} uncompressed in total)`, { ...details, recommendation: fix });
   }
   return pass(id, `${label} loaded is mostly used (${kib(total)} unused)`, details);
 }

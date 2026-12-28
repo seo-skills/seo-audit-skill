@@ -1,5 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
+import { renderedAnotherPage } from './utils/refresh-page.js';
+import { missingAfterRender } from './utils/compare-dom.js';
 
 /**
  * Rule: Rendered H1 Present
@@ -24,6 +26,8 @@ export const renderedH1Rule = defineRule({
         'Rendered DOM not available - run with --cwv to enable JavaScript rendering checks'
       );
     }
+    const elsewhere = renderedAnotherPage('js-rendered-h1', context);
+    if (elsewhere) return elsewhere;
 
     const h1Text = rendered$('h1').first().text().trim();
 
@@ -33,7 +37,7 @@ export const renderedH1Rule = defineRule({
         'H1 heading is missing or empty in the rendered DOM after JavaScript execution',
         {
           renderedH1: null,
-          recommendation: 'Ensure your JavaScript framework renders an H1 heading element',
+          ...missingAfterRender(context.$('h1').first().text().trim(), 'an H1 heading'),
         }
       );
     }

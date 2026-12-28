@@ -2,6 +2,7 @@ import { isTag, type Element } from 'domhandler';
 import type { AuditContext } from '../../types.js';
 import { writtenChildren, writtenParent } from '../../pages/parse-html.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
+import { renderedAnotherPage } from '../js/utils/refresh-page.js';
 
 /**
  * DOM size thresholds based on Lighthouse recommendations
@@ -67,6 +68,11 @@ export function calculateDomStats($: AuditContext['$']): DomStats {
  * - Total nodes: <800 (good), <1500 (acceptable)
  * - Max depth: <32 levels
  * - Max children per element: <60
+ *
+ * With a render, the DOM the browser ended with is measured, scripts' elements
+ * included, as Lighthouse does; without one, the HTML's own. The numbers
+ * kept as page metrics are the HTML's in both, so runs with and without a
+ * render stay comparable; the rendered ones are under `rendered`.
  */
 export const domSizeRule = defineRule({
   id: 'perf-dom-size',
@@ -75,8 +81,10 @@ export const domSizeRule = defineRule({
   category: 'perf',
   weight: 15,
   run: (context: AuditContext) => {
-    const { $ } = context;
-    const stats = calculateDomStats($);
+    // A page that sent the browser elsewhere is measured by its own HTML
+    const rendered = context.rendered$ && !renderedAnotherPage('perf-dom-size', context) ? context.rendered$ : undefined;
+    const inHtml = calculateDomStats(context.$);
+    const stats = rendered ? calculateDomStats(rendered) : inHtml;
 
     const issues: string[] = [];
     let severity: 'pass' | 'warn' | 'fail' = 'pass';
@@ -106,11 +114,8 @@ export const domSizeRule = defineRule({
     }
 
     const details = {
-      totalNodes: stats.totalNodes,
-      maxDepth: stats.maxDepth,
-      maxChildren: stats.maxChildren,
-      deepestSelector: stats.deepestSelector,
-      widestSelector: stats.widestSelector,
+      ...inHtml,
+      ...(rendered && { rendered: stats }),
       thresholds: THRESHOLDS,
     };
 

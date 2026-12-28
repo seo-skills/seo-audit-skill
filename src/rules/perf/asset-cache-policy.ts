@@ -3,6 +3,7 @@ import { defineRule, pass, warn, renderRecordMissing } from '../define-rule.js';
 import {
   CACHEABLE_TYPES,
   cacheLifetimeSeconds,
+  fromNetwork,
   hasShortCacheLifetime,
   MIN_CACHE_LIFETIME_SECONDS,
   optsOutOfLongCaching,
@@ -59,7 +60,7 @@ export const assetCachePolicyRule = defineRule({
     }
 
     const staticAssets = assets.filter(
-      (a) => CACHEABLE_TYPES.has(a.resourceType) && a.statusCode >= 200 && a.statusCode < 300
+      (a) => fromNetwork(a) && CACHEABLE_TYPES.has(a.resourceType) && a.statusCode >= 200 && a.statusCode < 300
     );
     const optedOut = staticAssets.filter(optsOutOfLongCaching);
 

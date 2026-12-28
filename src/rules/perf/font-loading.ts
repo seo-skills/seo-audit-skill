@@ -1,6 +1,6 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn, fail } from '../define-rule.js';
-import { counted } from '../count.js';
+import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
+import { agree, counted } from '../count.js';
 
 /**
  * Font loading thresholds
@@ -9,9 +9,47 @@ const THRESHOLDS = {
   maxFontFiles: 6, // Warn if more than 6 font files
 };
 
+interface GoogleFontsLink {
+  href: string;
+  hasDisplaySwap: boolean;
+  /** Only icon fonts: no display value is asked of it */
+  iconFont?: true;
+}
+
+const hasDisplay = (href: string): boolean => /[?&]display=(?:swap|optional|fallback|block)\b/.test(href);
+
+/**
+ * Whether a Google Fonts URL asks for nothing but Material Icons or Symbols.
+ * An icon is a word in the page ("search") that its font draws as a picture.
+ * With `swap` the word shows until the font is there, so the advice for text
+ * fonts is wrong for these.
+ */
+function onlyIconFonts(href: string): boolean {
+  const families = [...href.matchAll(/[?&](?:amp;)?family=([^&]+)/g)].flatMap((match) => match[1].split(/\||%7C/i));
+  return families.length > 0 && families.every((family) => /^Material(?:\+|%20| )(?:Icons|Symbols)/i.test(family));
+}
+
+/** What the render says of fonts the HTML does not declare; undefined without a render's file list */
+function loadedFonts(context: AuditContext): { files: string[]; googleWithoutDisplay: string[] } | undefined {
+  if (!context.assets) return undefined;
+  const ok = context.assets.filter((asset) => asset.statusCode >= 200 && asset.statusCode < 300);
+  const inHtml = new Set<string>();
+  context.$('link[href*="fonts.googleapis.com"]').each((_, el) => {
+    inHtml.add((context.$(el).attr('href') ?? '').replace(/^(?:https?:)?\/\//, ''));
+  });
+  return {
+    files: [...new Set(ok.filter((asset) => asset.resourceType === 'font').map((asset) => asset.url))],
+    googleWithoutDisplay: ok
+      .map((asset) => asset.url)
+      .filter((url) => /^https?:\/\/fonts\.googleapis\.com\/(?:css|icon)/.test(url) && !hasDisplay(url) && !onlyIconFonts(url))
+      // One the HTML links is judged from its tag
+      .filter((url, index, all) => all.indexOf(url) === index && !inHtml.has(url.replace(/^https?:\/\//, ''))),
+  };
+}
+
 interface FontAnalysis {
   preloadedFonts: string[];
-  googleFontsLinks: Array<{ href: string; hasDisplaySwap: boolean }>;
+  googleFontsLinks: GoogleFontsLink[];
   fontFacesWithDisplay: number;
   fontFacesWithoutDisplay: number;
   totalFontLinks: number;
@@ -23,7 +61,7 @@ interface FontAnalysis {
  */
 function analyzeFontLoading($: AuditContext['$']): FontAnalysis {
   const preloadedFonts: string[] = [];
-  const googleFontsLinks: Array<{ href: string; hasDisplaySwap: boolean }> = [];
+  const googleFontsLinks: GoogleFontsLink[] = [];
   let fontFacesWithDisplay = 0;
   let fontFacesWithoutDisplay = 0;
 
@@ -40,8 +78,7 @@ function analyzeFontLoading($: AuditContext['$']): FontAnalysis {
   $('link[rel="stylesheet"]').each((_, el) => {
     const href = $(el).attr('href') || '';
     if (href.includes('fonts.googleapis.com') || href.includes('fonts.gstatic.com')) {
-      const hasDisplaySwap = /[?&]display=(?:swap|optional|fallback|block)\b/.test(href);
-      googleFontsLinks.push({ href, hasDisplaySwap });
+      googleFontsLinks.push({ href, hasDisplaySwap: hasDisplay(href), ...(onlyIconFonts(href) && { iconFont: true as const }) });
     }
   });
 
@@ -94,7 +131,12 @@ function analyzeFontLoading($: AuditContext['$']): FontAnalysis {
  * Best practices:
  * - Use font-display: swap or optional in @font-face
  * - Preload critical fonts
- * - Add &display=swap to Google Fonts URLs
+ * - Add &display=swap to Google Fonts URLs (icon fonts excepted)
+ *
+ * Fonts declared in an external stylesheet are not in the HTML. A render lists
+ * the files the page loaded, a Google Fonts stylesheet another one imports
+ * included; without one, a page with external stylesheets and no font in its
+ * HTML is not measured.
  */
 export const fontLoadingRule = defineRule({
   id: 'perf-font-loading',
@@ -109,7 +151,11 @@ export const fontLoadingRule = defineRule({
     const issues: string[] = [];
     let severity: 'pass' | 'warn' | 'fail' = 'pass';
 
-    // No fonts detected - pass
+    const loaded = loadedFonts(context);
+    const imported = loaded?.googleWithoutDisplay ?? [];
+    const importedIssue = `${counted(imported.length, 'Google Fonts stylesheet')} imported by another stylesheet or a script ${agree(imported.length, 'is', 'are')} missing display=swap: ${imported.slice(0, 3).join(', ')}`;
+
+    // No fonts in the HTML
     if (
       analysis.googleFontsLinks.length === 0 &&
       analysis.fontFacesWithDisplay === 0 &&
@@ -117,16 +163,37 @@ export const fontLoadingRule = defineRule({
       analysis.preloadedFonts.length === 0 &&
       analysis.totalFontLinks === 0
     ) {
-      return pass('perf-font-loading', 'No custom fonts detected', {
-        preloadedFonts: [],
-        googleFontsLinks: [],
-        fontFacesWithDisplay: 0,
-        fontFacesWithoutDisplay: 0,
-      });
+      const none = { preloadedFonts: [], googleFontsLinks: [], fontFacesWithDisplay: 0, fontFacesWithoutDisplay: 0 };
+      if (imported.length > 0) {
+        return warn('perf-font-loading', `Font loading could be improved: ${importedIssue}`, { ...none, importedWithoutDisplay: imported.slice(0, 5) });
+      }
+      if (loaded && loaded.files.length > 0) {
+        return notMeasured(
+          'perf-font-loading',
+          `${counted(loaded.files.length, 'font file')} came from an external stylesheet; the render does not record the font-display of those`,
+          { ...none, fontFiles: loaded.files.slice(0, 10) },
+          'could-not-verify'
+        );
+      }
+      const stylesheets = $('link[rel="stylesheet"][href]').length;
+      if (!loaded && stylesheets > 0) {
+        return notMeasured(
+          'perf-font-loading',
+          `The HTML declares no fonts; whether its ${counted(stylesheets, 'external stylesheet')} ${agree(stylesheets, 'loads', 'load')} any takes a browser render to see`,
+          { ...none, externalStylesheets: stylesheets },
+          'needs-render'
+        );
+      }
+      return pass('perf-font-loading', 'No custom fonts detected', none);
+    }
+
+    if (imported.length > 0) {
+      issues.push(importedIssue);
+      severity = 'warn';
     }
 
     // Check Google Fonts without display=swap
-    const googleFontsWithoutSwap = analysis.googleFontsLinks.filter((f) => !f.hasDisplaySwap);
+    const googleFontsWithoutSwap = analysis.googleFontsLinks.filter((f) => !f.hasDisplaySwap && !f.iconFont);
     if (googleFontsWithoutSwap.length > 0) {
       issues.push(`${counted(googleFontsWithoutSwap.length, 'Google Fonts URL')} missing display=swap`);
       severity = 'warn';
@@ -174,7 +241,8 @@ export const fontLoadingRule = defineRule({
     const optimizations: string[] = [];
     if (analysis.preloadedFonts.length > 0) optimizations.push(`${analysis.preloadedFonts.length} preloaded`);
     if (analysis.fontFacesWithDisplay > 0) optimizations.push(`font-display set`);
-    if (analysis.googleFontsLinks.length > 0) optimizations.push('display set on Google Fonts');
+    if (analysis.googleFontsLinks.some((f) => f.hasDisplaySwap)) optimizations.push('display set on Google Fonts');
+    if (optimizations.length === 0) optimizations.push('only icon fonts, which need no display value');
 
     return pass(
       'perf-font-loading',

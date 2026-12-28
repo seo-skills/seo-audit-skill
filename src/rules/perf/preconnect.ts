@@ -27,13 +27,14 @@ interface PreconnectAnalysis {
 }
 
 /**
- * Extract origin from URL
+ * The origin a URL on the page connects to, a scheme-relative
+ * `//cdn.example.com` included
  */
-function extractOrigin(url: string): string | null {
+function extractOrigin(url: string, pageUrl: string): string | null {
   try {
-    const parsed = new URL(url, 'https://example.com');
-    if (parsed.hostname === 'example.com') return null;
-    return parsed.origin;
+    const parsed = new URL(url, pageUrl);
+    // data:, blob: and about: open no connection
+    return /^https?:$/.test(parsed.protocol) ? parsed.origin : null;
   } catch {
     return null;
   }
@@ -59,12 +60,8 @@ function analyzePreconnects($: AuditContext['$'], pageUrl: string): PreconnectAn
   $('link[rel="preconnect"]').each((_, el) => {
     const href = $(el).attr('href');
     if (href) {
-      try {
-        const origin = new URL(href).origin;
-        preconnects.push(origin);
-      } catch {
-        preconnects.push(href);
-      }
+      const origin = extractOrigin(href, pageUrl);
+      if (origin && !preconnects.includes(origin)) preconnects.push(origin);
     }
   });
 
@@ -72,7 +69,8 @@ function analyzePreconnects($: AuditContext['$'], pageUrl: string): PreconnectAn
   $('link[rel="dns-prefetch"]').each((_, el) => {
     const href = $(el).attr('href');
     if (href) {
-      dnsPrefetches.push(href.replace(/^\/\//, 'https://'));
+      const origin = extractOrigin(href, pageUrl);
+      if (origin && !dnsPrefetches.includes(origin)) dnsPrefetches.push(origin);
     }
   });
 
@@ -81,7 +79,7 @@ function analyzePreconnects($: AuditContext['$'], pageUrl: string): PreconnectAn
     $(selector).each((_, el) => {
       const url = $(el).attr(attr);
       if (url) {
-        const origin = extractOrigin(url);
+        const origin = extractOrigin(url, pageUrl);
         if (origin && origin !== pageOrigin) {
           thirdPartyOrigins.add(origin);
         }
@@ -99,16 +97,7 @@ function analyzePreconnects($: AuditContext['$'], pageUrl: string): PreconnectAn
   collectOrigins('iframe[src]', 'src');
 
   // Find missing preconnects for critical origins
-  const existingHints = new Set([
-    ...preconnects,
-    ...dnsPrefetches.map((d) => {
-      try {
-        return new URL(d).origin;
-      } catch {
-        return d;
-      }
-    }),
-  ]);
+  const existingHints = new Set([...preconnects, ...dnsPrefetches]);
 
   const missingPreconnects: string[] = [];
   for (const origin of thirdPartyOrigins) {
@@ -173,11 +162,18 @@ export const preconnectRule = defineRule({
     }
 
     // All critical origins have preconnect/dns-prefetch
-    const hintCount = analysis.preconnects.length + analysis.dnsPrefetches.length;
-    if (hintCount > 0) {
+    const dnsOnly = analysis.dnsPrefetches.filter((origin) => !analysis.preconnects.includes(origin)).length;
+    if (analysis.preconnects.length === 0 && dnsOnly > 0) {
       return pass(
         'perf-preconnect',
-        `Preconnect hints configured (${counted(hintCount, 'origin')})`,
+        `DNS prefetch hints configured (${counted(dnsOnly, 'origin')}), no preconnect; a preconnect also opens the connection`,
+        details
+      );
+    }
+    if (analysis.preconnects.length > 0) {
+      return pass(
+        'perf-preconnect',
+        `Preconnect hints configured (${counted(analysis.preconnects.length, 'origin')})${dnsOnly > 0 ? `; ${dnsOnly} more with dns-prefetch only` : ''}`,
         details
       );
     }

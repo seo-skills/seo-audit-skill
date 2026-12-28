@@ -69,9 +69,12 @@ export function compareAttribute(
  *
  * @param inHtml - The element's value in the raw HTML, empty when it has none
  * @param tag - How the advice names the element
+ * @param emptyInHtml - The HTML has the element, with nothing in it
  */
-export function missingAfterRender(inHtml: string | undefined, tag: string): { inRawHtml: boolean; recommendation: string } {
+export function missingAfterRender(inHtml: string | undefined, tag: string, emptyInHtml = false): { inRawHtml: boolean; recommendation: string } {
   return inHtml
     ? { inRawHtml: true, recommendation: `The HTML has ${tag} and a script removed or emptied it: keep it when the page renders` }
+    : emptyInHtml
+    ? { inRawHtml: true, recommendation: `The HTML the server sends has ${tag} without a value: fill it in there` }
     : { inRawHtml: false, recommendation: `Put ${tag} in the HTML the server sends; the HTML does not have it either` };
 }

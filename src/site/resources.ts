@@ -202,16 +202,44 @@ export function isPrivateCache(asset: AssetInfo): boolean {
   return /(?:^|,)\s*private\s*(?:,|$)/i.test(cacheControl) && !hasDirective(cacheControl, 'no-store');
 }
 
+/** A Google tag container or tag asked for by its ID: `?id=GTM-MW3R8V` */
+const GOOGLE_TAG_ID = /[?&]id=(?:GTM|GT|G|AW|DC)-[A-Z0-9]+(?:[&#]|$)/i;
+
+/** The origins that answered one of the page's requests for a Google tag: with a server-side container, the site's own */
+export function tagServerOrigins(assets: AssetInfo[]): ReadonlySet<string> {
+  return new Set(assets.filter((a) => a.resourceType === 'script' && GOOGLE_TAG_ID.test(a.url)).map((a) => originOf(a.url)));
+}
+
+/**
+ * A script a tag server writes for each request, not a file: one asked for by
+ * a Google tag's ID, or one without a file name on a host of its own that
+ * serves such tags. Google sends them `private` from its own hosts too.
+ */
+function isGeneratedTag(pageUrl: string, asset: AssetInfo, tagServers?: ReadonlySet<string>): boolean {
+  if (asset.resourceType !== 'script') return false;
+  if (GOOGLE_TAG_ID.test(asset.url)) return true;
+  const origin = originOf(asset.url);
+  return origin !== originOf(pageUrl) && tagServers?.has(origin) === true && !/\.[a-z0-9]{2,5}$/i.test(asset.url.split(/[?#]/)[0]);
+}
+
 /**
  * The page's own static files a shared cache may not keep, as
  * perf-private-static-cache reports them. Other sites' files (a tracking
- * pixel, an embed) are left out: the site cannot change their headers.
+ * pixel, an embed) are left out: the site cannot change their headers. So are
+ * Google tags the site's own server-side container writes per request.
  *
  * @param pageUrl - The audited page
  * @param asset - One of its rows
+ * @param tagServers - `tagServerOrigins` of all its rows
  */
-export function isOwnPrivateStaticFile(pageUrl: string, asset: AssetInfo): boolean {
-  return STATIC_TYPES.has(asset.resourceType) && isSuccess(asset) && sameSite(asset.url, pageUrl) && isPrivateCache(asset);
+export function isOwnPrivateStaticFile(pageUrl: string, asset: AssetInfo, tagServers?: ReadonlySet<string>): boolean {
+  return (
+    STATIC_TYPES.has(asset.resourceType) &&
+    isSuccess(asset) &&
+    sameSite(asset.url, pageUrl) &&
+    isPrivateCache(asset) &&
+    !isGeneratedTag(pageUrl, asset, tagServers)
+  );
 }
 
 /**
@@ -312,6 +340,8 @@ export interface FlagPage {
   url: string;
   /** The page's origins `perf-http2` reports (`slowHttp1Origins`) */
   slowOrigins?: ReadonlySet<string>;
+  /** Its `tagServerOrigins` */
+  tagServers?: ReadonlySet<string>;
 }
 
 /**
@@ -337,7 +367,7 @@ export function resourceFlags(asset: AssetInfo, page: FlagPage, now?: number): R
     }
     if (hasShortCacheLifetime(asset, now)) flags.push('short-cache');
   }
-  if (isOwnPrivateStaticFile(page.url, asset)) flags.push('private-cache');
+  if (isOwnPrivateStaticFile(page.url, asset, page.tagServers)) flags.push('private-cache');
   // One of the files perf-http2 counted against an origin it reports
   if (STATIC_TYPES.has(asset.resourceType) && isHttp1(asset.protocol) && page.slowOrigins?.has(originOf(asset.url))) flags.push('http1');
   return flags;
@@ -439,6 +469,7 @@ export function summarizeResources(
     // Judged per page, as perf-http2 judges it; a file many pages load takes
     // the verdict of the first page that loaded it
     const slowOrigins = new Set(slowHttp1Origins(page.url, page.assets ?? []).keys());
+    const tagServers = tagServerOrigins(page.assets ?? []);
     // A page can list one file twice (a preload, then its use): count the page once
     const onThisPage = new Set<string>();
     for (const asset of page.assets ?? []) {
@@ -447,7 +478,7 @@ export function summarizeResources(
       const known = byUrl.get(asset.url);
       if (known) known.pages++;
       if (known !== undefined) continue;
-      const flags = resourceFlags(asset, { url: page.url, slowOrigins }, options.now);
+      const flags = resourceFlags(asset, { url: page.url, slowOrigins, tagServers }, options.now);
       if (flags.length === 0) {
         byUrl.set(asset.url, null);
         continue;

@@ -29,15 +29,20 @@ export const renderedDescriptionRule = defineRule({
     const elsewhere = renderedAnotherPage('js-rendered-description', context);
     if (elsewhere) return elsewhere;
 
-    const description = rendered$('meta[name="description" i]').attr('content')?.trim();
+    const tag = rendered$('meta[name="description" i]');
+    const description = tag.attr('content')?.trim();
 
     if (!description) {
       return fail(
         'js-rendered-description',
-        'Meta description is missing in the rendered DOM after JavaScript execution',
+        `Meta description is ${tag.length > 0 ? 'empty' : 'missing'} in the rendered DOM after JavaScript execution`,
         {
           renderedDescription: null,
-          ...missingAfterRender(context.$('meta[name="description" i]').attr('content')?.trim(), '<meta name="description">'),
+          ...missingAfterRender(
+            context.$('meta[name="description" i]').attr('content')?.trim(),
+            '<meta name="description">',
+            context.$('meta[name="description" i]').length > 0
+          ),
         }
       );
     }

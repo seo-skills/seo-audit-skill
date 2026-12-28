@@ -75,7 +75,26 @@ export function lazyHeroInHtml({ $ }: AuditContext): LazyHero | null {
   }
 
   const large = firstLargeAfterH1($);
+  if (large && heroHoldsOtherImages($, large)) return null;
   return large && isLazy(large) ? { src: large.attribs['src'] ?? '', where: 'is the first large image after the H1' } : null;
+}
+
+/**
+ * Whether the H1 stands in a `<header>` or `<section>` of its own that shows
+ * images whose size the HTML does not give. Those may fill the first screen,
+ * and then a large image after that part of the page is below it: the HTML
+ * cannot say. An icon, a logo or a small picture beside the H1 (an author's
+ * photo with its width) leaves the place of the next image as it was.
+ */
+function heroHoldsOtherImages($: AuditContext['$'], large: Element): boolean {
+  const hero = $('h1').first().closest('header, section');
+  if (hero.length === 0 || hero.find('img').toArray().includes(large)) return false;
+  return hero.find('img').toArray().some((img) => {
+    const { src = '', alt = '', class: className = '', width, height, sizes } = img.attribs;
+    if (width !== undefined || height !== undefined || sizes !== undefined || isLazy(img)) return false;
+    if (!src || /\.svg(?:$|[?#&])|^data:/i.test(src) || /logo|icon|avatar/i.test(`${src} ${alt} ${className}`)) return false;
+    return ![img, ...($(img).parentsUntil(hero.get(0) as Element).toArray() as Element[])].some(isHidden);
+  });
 }
 
 /** The first large content image right after the H1, while text and images still share the screen, or null */

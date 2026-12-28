@@ -127,3 +127,15 @@ describe('failed requests', () => {
     expect((await failed('fetch')).status).toBe('fail');
   });
 });
+
+describe('js-rendered-description', () => {
+  it('tells an empty description from one that is not there', async () => {
+    const empty = page('<h1>Monitor</h1>', '<meta name="description" content="">');
+    const none = page('<h1>Monitor</h1>');
+    const result = await renderedDescriptionRule.run(rendered(empty, empty));
+    expect(result.status).toBe('fail');
+    expect(result.message).toContain('is empty');
+    expect(result.details?.recommendation).toContain('without a value');
+    expect((await renderedDescriptionRule.run(rendered(none, none))).message).toContain('is missing');
+  });
+});

@@ -11,6 +11,8 @@ export interface ImageSizingEntry {
   height: number;
   /** From the top of the page to the box, CSS pixels; absent in older results */
   top?: number;
+  /** How many `<img>` with the same `src` come before this one in the page; absent when none do */
+  copy?: number;
 }
 
 /** What the image-sizing probe reports */
@@ -60,7 +62,10 @@ export const IMAGE_SIZING_PROBE: RenderProbe = {
     const images = [];
     const notShown = [];
     let loadedNotShown = 0;
+    const copies = new Map();
     for (const img of Array.from(document.images)) {
+      const copy = copies.get(img.src) || 0;
+      copies.set(img.src, copy + 1);
       if (!img.naturalWidth || !img.naturalHeight) continue;
       const box = img.getBoundingClientRect();
       const style = getComputedStyle(img);
@@ -80,6 +85,7 @@ export const IMAGE_SIZING_PROBE: RenderProbe = {
         width: Math.round(box.width),
         height: Math.round(box.height),
         top: Math.round(box.top + window.scrollY),
+        ...(copy > 0 && { copy }),
       });
     }
     return { images, loadedNotShown, loadedNotShownSample: notShown, screenHeight: window.innerHeight };

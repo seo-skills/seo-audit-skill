@@ -1,7 +1,7 @@
 import type { AssetInfo, AuditContext, RuleResult } from '../../types.js';
 import { defineRule, pass, warn, notMeasured, notRecorded } from '../define-rule.js';
 import { assetContentLength, partitionBySizeKnown, unsizedReason } from './asset-size.js';
-import { judgeExternalFromText } from './minify-external.js';
+import { judgeExternalFromText, MIN_SAVINGS_BYTES } from './minify-external.js';
 import { agree, counted } from '../count.js';
 
 const THRESHOLDS = {
@@ -101,6 +101,14 @@ function checkInlineJs(context: AuditContext): RuleResult {
       reasons.push(`${blockCommentBytes} bytes in block comments`);
     }
     const estimatedSavings = Math.round(totalBytes * whitespaceRatio) + blockCommentBytes;
+    // The limit an external file's saving has to pass
+    if (estimatedSavings <= MIN_SAVINGS_BYTES) {
+      return pass(
+        'perf-minify-js',
+        `Inline JavaScript is not minified, but that would save only ~${estimatedSavings} of its ${totalBytes} bytes`,
+        { ...details, estimatedSavingsBytes: estimatedSavings }
+      );
+    }
     return warn(
       'perf-minify-js',
       `Inline JavaScript appears unminified (${totalBytes} bytes, ${reasons.join(', ')}) — minification could save ~${estimatedSavings} bytes`,

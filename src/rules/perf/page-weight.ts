@@ -73,7 +73,9 @@ export const pageWeightRule = defineRule({
         warning: formatBytes(THRESHOLDS.warning),
       },
     };
-    const size = `HTML document is ${formatBytes(transfer.bytes)} compressed, ${formatBytes(htmlBytes)} uncompressed`;
+    const size = transfer.measured
+      ? `HTML document is ${formatBytes(transfer.bytes)} compressed, ${formatBytes(htmlBytes)} uncompressed`
+      : `HTML document is an estimated ${formatBytes(transfer.bytes)} compressed (gzipped here, not measured on the network), ${formatBytes(htmlBytes)} uncompressed`;
 
     if (transfer.bytes > THRESHOLDS.warning) {
       return fail(

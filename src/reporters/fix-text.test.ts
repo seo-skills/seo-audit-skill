@@ -283,13 +283,13 @@ const CASES: FixCase[] = [
   },
   {
     ruleId: 'perf-minify-css',
-    offending: () => page(`<html><head><style>${'p {\n  color: red;\n\n\n}\n'.repeat(80)}</style></head></html>`),
+    offending: () => page(`<html><head><style>${'p {\n  color: red;\n\n\n}\n'.repeat(800)}</style></head></html>`),
     corrected: () => page('<html><head><style>p{color:red}</style></head></html>'),
     fix: 'judged only when the run renders',
   },
   {
     ruleId: 'perf-minify-js',
-    offending: () => page(`<html><head><script>${'function a() {\n    return 1;\n\n\n}\n'.repeat(80)}</script></head></html>`),
+    offending: () => page(`<html><head><script>${'function a() {\n    return 1;\n\n\n}\n'.repeat(800)}</script></head></html>`),
     corrected: () => page('<html><head><script>function a(){return 1}</script></head></html>'),
     fix: 'judged only when the run renders',
   },

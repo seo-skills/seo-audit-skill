@@ -8,6 +8,8 @@ const SOCIAL_PROFILE_PATTERNS = [
   { platform: 'Facebook', pattern: /^https?:\/\/([\w-]+\.)?facebook\.com\/(?!sharer|share)([\w.-]+|(pages|people)\/[^/]+\/\d+)\/?$/i },
   { platform: 'Facebook', pattern: /^https?:\/\/([\w-]+\.)?facebook\.com\/profile\.php\?id=\d+$/i },
   { platform: 'Twitter/X', pattern: /^https?:\/\/((www|mobile)\.)?(twitter|x)\.com\/(?!intent|share)@?[\w]+\/?$/i },
+  // The follow button of X. intent/tweet and intent/post share a page
+  { platform: 'Twitter/X', pattern: /^https?:\/\/((www|mobile)\.)?(twitter|x)\.com\/intent\/(follow|user)\/?\?(screen_name|user_id)=\w+$/i },
   { platform: 'Instagram', pattern: /^https?:\/\/(www\.)?instagram\.com\/[\w.]+\/?$/i },
   { platform: 'LinkedIn', pattern: /^https?:\/\/([\w-]+\.)?linkedin\.com\/(company|in|school|showcase)\/[\w%-]+\/?$/i },
   { platform: 'YouTube', pattern: /^https?:\/\/((www|m)\.)?youtube\.com\/(@[\w.%-]+|channel\/[\w-]+|c\/[\w%-]+|user\/[\w-]+)\/?$/i },
@@ -27,7 +29,7 @@ const SOCIAL_PROFILE_PATTERNS = [
 ];
 
 /** Parameters that name the account; any other query (`?lang=en`, `?utm_source=`) or fragment says nothing about it */
-const NAMES_ACCOUNT = /^(?:id|add_user)$/;
+const NAMES_ACCOUNT = /^(?:id|add_user|screen_name|user_id)$/;
 
 function withoutNoise(href: string): string {
   try {

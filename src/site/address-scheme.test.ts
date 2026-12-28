@@ -68,6 +68,8 @@ describe('a sitemap of http:// addresses on an https site', () => {
     Object.assign(page, {
       sitemapContent: '<urlset><url><loc>http://example.com/d</loc></url></urlset>',
       sitemapContentUrl: `${HTTPS}/sitemap.xml`,
+      // The run's own reading: without one the rule asks the real host
+      robotsTxt: { url: `${HTTPS}/robots.txt`, origin: HTTPS, status: 404, outcome: 'absent' },
     });
     expect((await run('crawl-noindex-in-sitemap', '/d')).status).toBe('fail');
   });

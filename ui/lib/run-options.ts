@@ -115,12 +115,6 @@ export const coversHosts = (o: Pick<RunFormOptions, 'includeSubdomains' | 'hosts
 /** Seconds as minutes, for reading and for typing: 90 is 1.5 */
 export const minutes = (seconds: number): number => Math.round((seconds / 60) * 100) / 100;
 
-/** "up to 100, 2 at once": what will happen, so a single host shows the 2 it gets and not the number asked for */
-export function pagesPlan(o: Pick<RunFormOptions, 'maxPages' | 'concurrency' | 'includeSubdomains' | 'hosts'>): string {
-  const upTo = `up to ${o.maxPages.toLocaleString()}`;
-  return coversHosts(o) ? `${upTo}, ${o.concurrency} at once, 2 on one host` : `${upTo}, ${Math.min(o.concurrency, 2)} at once`;
-}
-
 const count = (n: number, one: string): string => `${n.toLocaleString('en-US')} ${one}${n === 1 ? '' : 's'}`;
 
 /** The address is a page of the site rather than its start */

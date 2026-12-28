@@ -559,9 +559,9 @@ All are advisory: reported in every format, never scored.
   remembered gives way once, other remembered options stay, and **Run again** of a
   one-page audit stays one page. `seomator audit`, `seomator.toml`, MCP and the HTTP
   API keep their defaults.
-- **The New audit form is short again.** The settings of a crawl and of a browser
-  render are closed rows, like Categories, that show their values and what was
-  changed. With rendering on, the form says how long it takes for that many pages. The
+- **The New audit form is short again.** Every setting that is not needed each time
+  is under one closed row, **More settings**, which names what was changed. The
+  list of the same choices at the right is gone. With rendering on, the form says how long it takes for that many pages. The
   command it prints now includes the one-hour time limit its crawls have.
 - **A crawl its page limit stopped offers to crawl more**, from the audit's page.
 - **The HTML report prints as a document.** The first page names the site, the

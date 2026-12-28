@@ -256,8 +256,8 @@ need the signature; Electron does.
 
 Expected. The desktop app renders pages in a hidden Electron window, which
 renders a page once, at desktop size, and does not drive an interaction. **Phone
-layout on every page** is offered for a crawl. With Core Web
-Vitals ticked, the form says so in one line instead of offering them. Use `seomator audit <url> --cwv --mobile --simulate-interaction` or the
+layout on every page** is offered for a crawl, under **Extra browser tests**; an
+audit of one page has no such row. For the other two, use `seomator audit <url> --cwv --mobile --simulate-interaction` or the
 web dashboard.
 
 ### An audit finished but was not saved
@@ -456,7 +456,7 @@ protocol, and measures `mobile-font-size`, `mobile-horizontal-scroll` and
 (touch targets use axe's `target-size` on the desktop render).
 
 An app has no folder it was started in, so its project's settings are a file you
-choose: **Choose a seomator.toml…**, under "This run" in the form. The app
+choose: **Choose a seomator.toml…**, under **Project settings** beside the form. The app
 remembers the path in its own data directory and reads the file at the start of
 every run, as [`seomator serve --config`](WEB-DASHBOARD.md#use-a-projects-settings)
 does; **Stop using it** goes back to the global settings. A file that was moved

@@ -310,17 +310,17 @@ toolbar already says "New audit", so the page heading is for screen readers), a
 and the sitemap"; it follows the settings), and **This page only**. Below a
 hairline, the everyday options with their cost: **Core Web Vitals and the rendered
 page**, which says the time it adds to a crawl of this size once ticked, and
-**Include subdomains**. Below another, closed rows that open in place: **Crawl**
-(limits, pace, sitemap, hosts), **Browser render** (mobile parity, interaction,
-phone layout), **Categories** (all 20 with their weights, at least one) and **More
-settings** (staging, checking external links again, saving to history, page
-timeout). A closed row prints its values, those changed from the default in ink,
-and wraps rather than cuts them. A row whose settings would do nothing is left out:
-Crawl for one page, Browser render without a browser. A row opens itself when its
+**Include subdomains**. Below another, one closed row, **More settings**,
+which names every change from the default in ink. Open, it holds three rows that
+open in place, **Crawl** (limits, pace, sitemap, hosts), **Extra browser tests**
+(mobile parity, interaction, phone layout) and **Categories** (all 20 with their
+weights, at least one), then staging, checking external links again, saving to
+history and the page timeout. Those rows print their values, too, and every line
+wraps rather than cuts them. A row whose settings would do nothing is left out:
+Crawl for one page, Extra browser tests where the host has none. A row opens itself when its
 line cannot say what is in it: a wrong host, or more than three categories from a
-link. What the host cannot do is one line in its row, not a disabled option each. The
-right column is a live summary of every choice, including those in closed rows,
-and the same run as a `seomator audit` command, each flag kept whole when it
+link. What the host cannot do is not mentioned in the form. The
+right column has the project's settings and the same run as a `seomator audit` command, each flag kept whole when it
 wraps. During a run the headline becomes the phase ("Auditing
 seomator.com"), the agent is `crawling` beside one sentence that updates per
 step, a 2px orange line shows pages done, then elapsed time, the latest three
@@ -514,3 +514,4 @@ data, never a slogan, never a claim the numbers don't support. Examples:
 | 2026-12-26 | The toolbar is solid, not blurred | "No frosted panels" already said so; what scrolled under it showed as smears |
 | 2026-12-26 | Two versions of a page are red and green rows with stronger words, and `−`/`+` on every changed row; the old view was grey | Owner: the grey diff could not be read. An exception to "green only for change since the previous run" in form, not in meaning: it is a change since another audit |
 | 2026-12-28 | Run form: the whole site by default, as a choice under the address; the settings of a crawl and of a render move into closed rows | Owner: somebody who typed a domain got one page and could take it for the site; and the open settings "look cluttered". With a crawl and a render on, the form was 1,095px high; it now fits 800px at 1280 wide |
+| 2026-12-28 | Run form: one closed row, More settings, holds every setting that is not needed each time; the "This run" list is gone, and so is the line about what the host cannot do | Owner: the settings take less room under one row, and a row that says "nothing to add in this app" has no reason to be there. The closed row names what was changed, so nothing chosen is out of sight |

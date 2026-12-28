@@ -10,7 +10,6 @@ import { PageError, readFailure } from './PageError.js';
 import { ProgressStream } from './ProgressStream.js';
 import { RunningAudit } from './RunningAudit.js';
 import { TrendChart, scoreScale } from './TrendChart.js';
-import { pagesPlan } from '../lib/run-options.js';
 import { ChangedPages, PageRow, crowding } from './compare/ChangedPages.js';
 import { IssueChanges } from './compare/IssueChanges.js';
 import { IDLE_RUN_STATE, useAuditStore } from '../stores/audit-store.js';
@@ -104,11 +103,6 @@ it('shows what a check saw on each page when the list is that check’s pages', 
   const columns = (search: string) => pageListState(new URLSearchParams(search)).query.columns;
   expect(columns('f=issue%3Dcore-title')?.slice(0, 2)).toEqual(['url', 'finding']);
   expect(columns('')).not.toContain('finding');
-});
-
-it('says how many pages are read at once on one host, not the number asked for', () => {
-  expect(pagesPlan({ maxPages: 100, concurrency: 6, includeSubdomains: false, hosts: [] })).toBe('up to 100, 2 at once');
-  expect(pagesPlan({ maxPages: 1000, concurrency: 6, includeSubdomains: true, hosts: [] })).toBe('up to 1,000, 6 at once, 2 on one host');
 });
 
 describe('the score trend', () => {

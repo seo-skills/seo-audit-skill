@@ -5,6 +5,9 @@ import { LISTED, listed } from './markup.js';
 import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
 import { agree, counted, every } from '../count.js';
 
+/** A number and nothing else: 12345.jpg */
+const NUMBER_NAME = /^\d+\.(jpg|png|gif|webp|avif)/i;
+
 /**
  * Patterns that indicate poor filename quality
  */
@@ -17,7 +20,7 @@ const BAD_FILENAME_PATTERNS = [
   /^screenshot[_-]?\d*/i, // screenshot, screenshot_1
   /^untitled/i, // untitled
   /^unnamed/i, // unnamed
-  /^\d+\.(jpg|png|gif|webp|avif)/i, // 12345.jpg
+  NUMBER_NAME,
   /^[a-f0-9]{32}\./i, // MD5 hash filenames
   /^[a-f0-9-]{36}\./i, // UUID filenames
 ];
@@ -82,7 +85,7 @@ function hasDescriptiveFilename(
     }
   }
 
-  return saysNothing(filename) ? { isGood: false, issue: 'Non-descriptive filename pattern' } : { isGood: true };
+  return saysNothing(filename) || NUMBER_NAME.test(filename.replace(ID_PREFIX, '')) ? { isGood: false, issue: 'Non-descriptive filename pattern' } : { isGood: true };
 }
 
 /** A name a CMS or an image service writes by itself: a hash, a UUID, or a width: "image_540.webp" */

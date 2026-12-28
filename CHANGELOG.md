@@ -2098,6 +2098,15 @@ scoring model stays 11.
 - **`social-og-image-reachable` fails an empty image file.** A share image of 0 bytes
   served as `image/png` passed. One page on four live sites. A file with an unknown
   header that is not empty still passes.
+- **`images-background-seo` leaves out backgrounds search does not lose**: on an element
+  hidden with `aria-hidden="true"` on it or around it, on a `<video>`, and of a file the
+  page also shows as an `<img>`. All 12 pages it warned on across four live sites were
+  such cases; they pass, with the number left out in `leftOutCount`.
+- **`images-figure-captions` reads `aria-hidden` around an image too**, not only on it.
+  Five pages of four live sites warned for logos inside a drawing hidden as a whole.
+- **`images-filename-quality` sees a number behind the id of a CMS**
+  (`6911e093344063818978aa61_1762239907357.png`), as it saw `1762239907357.png`. Six more
+  pages warn on four live sites.
 
 ### Security
 

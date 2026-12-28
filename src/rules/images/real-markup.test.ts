@@ -415,6 +415,17 @@ describe('images-background-seo', () => {
     expect(await count('<div style="background:#fff"></div><div style="background:url(data:image/png;base64,AAAA)"></div><div style="background-color:red;--x:url(/a.jpg)"></div>')).toEqual(['pass', 0]);
   });
 
+  it('leaves out what search does not lose', async () => {
+    const two = (one: string) => one + one;
+    expect(await count(two('<div aria-hidden="true"><span style="background-image:url(/art.svg)"></span></div>'))).toEqual(['pass', 0]);
+    expect(await count(two(`<video style="background: transparent url('/poster.jpg') 50% 50% / cover no-repeat"></video>`))).toEqual(['pass', 0]);
+    expect(await count(two('<span style="background-image:url(/brands/a.svg)"></span>') + '<img src="/_next/image?url=%2Fbrands%2Fa.svg&amp;w=64&amp;q=75" alt="A">')).toEqual(['pass', 0]);
+    const { message, details } = await judge('images-background-seo', document(two('<i aria-hidden="true" style="background:url(/a.png)"></i>')));
+    expect([message.includes('2 left out'), details?.['leftOutCount']]).toEqual([true, 2]);
+    // Another file than the <img>'s is content, and so is one in a box marked as not hidden
+    expect(await count(`${photos(2)}<img src="/other.jpg" alt="A"><div aria-hidden="false">${photo(9)}</div>`)).toEqual(['warn', 3]);
+  });
+
   it('warns from 2 to 5 and fails above', async () => {
     expect(await count(photos(1))).toEqual(['pass', 1]);
     expect(await count(photos(2))).toEqual(['warn', 2]);

@@ -575,10 +575,11 @@ Each finding names up to ten images in the JSON report and up to five in the con
 - **Fix:** Fix or remove image references that do not load.
 
 #### images-figure-captions
+- **What it checks:** Each `<figure>` that holds an image has a `<figcaption>`, a name of its own or alt text on its images. An image the author hides from screen readers, with `aria-hidden="true"` on it or around it, needs none.
 - **Fix:** Add `<figcaption>` inside `<figure>` elements to describe the content.
 
 #### images-filename-quality
-- **What it checks:** The name of the file, read through an image service (`/_next/image?url=…`, Cloudflare, Notion and others). It says nothing when it holds only words like "image", "screenshot", "untitled", "görsel" or "Bildschirmfoto" and numbers, a layer name with its number (`Frame-427319542.png`), or a hash, UUID or id. A source file counts once (`poorFilenameCount`, of `totalFiles`), at every width a service gives it; the list's `count` says in how many places the page shows it. An id before a real name, or a size after it, changes nothing: `659415b4…_Linkedin.svg` passes and `65ea4898…_image 42.avif` does not. When one file is the finding, the message names it.
+- **What it checks:** The name of the file, read through an image service (`/_next/image?url=…`, Cloudflare, Notion and others). It says nothing when it holds only words like "image", "screenshot", "untitled", "görsel" or "Bildschirmfoto" and numbers, a layer name with its number (`Frame-427319542.png`), a number alone after a CMS id, or a hash, UUID or id. A source file counts once (`poorFilenameCount`, of `totalFiles`), at every width a service gives it; the list's `count` says in how many places the page shows it. An id before a real name, or a size after it, changes nothing: `659415b4…_Linkedin.svg` passes and `65ea4898…_image 42.avif` does not. When one file is the finding, the message names it.
 - **Other domains:** A file on another registrable domain than the page (Gravatar, Medium, Sanity) is not judged, because the service that serves it usually names it. The message says how many there are (`otherDomainFiles`). A site's own CDN on a second domain is among them; one on a subdomain is judged.
 - **Fix:** Descriptive names, for images meant to be found in image search; icons and decoration do not need them. Where the CMS wrote the name, set it there or upload the file again.
 - **Bad:** `IMG_001.jpg`, `DSC1234.png`, `image_540.webp`. **Good:** `red-running-shoes.jpg`, `team-photo.webp`
@@ -590,7 +591,7 @@ Each finding names up to ten images in the JSON report and up to five in the con
 - **Fix:** Every `<picture>` must contain an `<img>` element as fallback.
 
 #### images-background-seo
-- **What it checks:** Elements whose inline `style` sets an image with `background-image` or the `background` shorthand, excluding data URLs, gradients and the marks some editors put on a page's anchors (an empty `<a>` with an id and no `href`). One passes, 2 to 5 warn, more than 5 fail. Backgrounds set in stylesheets are not seen.
+- **What it checks:** Elements whose inline `style` sets an image with `background-image` or the `background` shorthand, excluding data URLs, gradients and the marks some editors put on a page's anchors (an empty `<a>` with an id and no `href`). Left out, and counted in `leftOutCount`, are pictures search does not lose: on an element hidden from screen readers (`aria-hidden="true"` on it or around it), on a `<video>`, or of a file the page also shows as an `<img>`. One passes, 2 to 5 warn, more than 5 fail. Backgrounds set in stylesheets are not seen.
 - **Fix:** Use `<img>` tags instead of CSS `background-image` for content-relevant images so search engines can index them.
 
 #### images-loaded-not-shown

@@ -1,5 +1,8 @@
 import type { Element } from 'domhandler';
 import type { AuditContext } from '../../types.js';
+import type { CheerioAPI } from 'cheerio';
+import { sourceFile } from '../../crawler/image-proxy.js';
+import { baseUrlOf } from '../../crawler/url-filter.js';
 import { inTemplate } from '../../crawler/image-source.js';
 import { listed } from './markup.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
@@ -49,6 +52,15 @@ function isEditorAnchor({ name, attribs, children }: Element): boolean {
 }
 
 /**
+ * Whether search loses nothing with the picture: its author hides it from
+ * screen readers as decoration, it stands in for a `<video>`, which an `<img>`
+ * cannot, or the page shows the same file as an `<img>` too.
+ */
+function losesNothing($: CheerioAPI, el: Element, url: string, shown: ReadonlySet<string>): boolean {
+  return el.name === 'video' || $(el).closest('[aria-hidden="true"]').length > 0 || shown.has(sourceFile(url));
+}
+
+/**
  * Rule: Background Images SEO
  *
  * Detects important images loaded as CSS background images via inline styles.
@@ -70,12 +82,19 @@ export const backgroundSeoRule = defineRule({
     const { $ } = context;
 
     const found: BackgroundImageItem[] = [];
+    let leftOut = 0;
+    const shown = new Set(context.images.flatMap(({ src, loaded }) => [src, ...(loaded ?? [])]).map(sourceFile));
 
     // `background-image`, and the `background` shorthand that sets it
     $('[style*="background" i]').each((_, el) => {
       const $el = $(el);
       const bgUrl = backgroundUrl($el.attr('style') || '');
       if (!bgUrl || isEditorAnchor(el) || inTemplate(el)) {
+        return;
+      }
+      const file = URL.canParse(bgUrl, baseUrlOf(context)) ? new URL(bgUrl, baseUrlOf(context)).href : bgUrl;
+      if (losesNothing($, el, file, shown)) {
+        leftOut++;
         return;
       }
       const tag = el.tagName?.toLowerCase() || 'unknown';
@@ -91,8 +110,10 @@ export const backgroundSeoRule = defineRule({
     if (found.length === 0) {
       return pass(
         'images-background-seo',
-        'No inline CSS background images detected',
-        { count: 0 }
+        leftOut > 0
+          ? `No inline CSS background image that needs an <img>; ${leftOut} left out (hidden from screen readers as decoration, on a <video>, or a file the page also shows as an <img>)`
+          : 'No inline CSS background images detected',
+        { count: 0, ...(leftOut > 0 && { leftOutCount: leftOut }) }
       );
     }
 
@@ -101,6 +122,7 @@ export const backgroundSeoRule = defineRule({
 
     const details = {
       totalCount: found.length,
+      ...(leftOut > 0 && { leftOutCount: leftOut }),
       importantCount,
       examples: listed(
         found.map((item) => ({

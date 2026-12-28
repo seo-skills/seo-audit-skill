@@ -39,6 +39,8 @@ describe('images-alt-quality', () => {
 
 describe('images-filename-quality', () => {
   it.each([
+    ['a number after the id of a CMS', '6911e093344063818978aa61_1762239907357.png', 'warn'],
+    ['a number and a word after it', '6911e093344063818978aa61_3-steps-to-launch.png', 'pass'],
     ["words after a camera's number", 'img_4235-2-ukraine-response2.jpg', 'pass'],
     ["a camera's number", 'IMG_4235.jpg', 'warn'],
     ['what an editor adds to one', 'IMG_4235-edited-2.jpg', 'warn'],
@@ -76,6 +78,9 @@ describe('images-figure-captions', () => {
     ['one image of two described', '<figure><img src="/a.jpg" alt="Sofa"><img src="/b.jpg" alt=""></figure>', 'warn'],
     ['a decoration over a described image', '<figure><img src="/a.jpg" alt="Sofa"><img src="/pencil.webp" alt="" aria-hidden="true"></figure>', 'pass'],
     ['a decoration over an undescribed image', '<figure><img src="/a.jpg"><img src="/pencil.webp" alt="" aria-hidden="true"></figure>', 'warn'],
+    ['a drawing hidden as a whole', '<figure><div aria-hidden="true"><div><img src="/logo.webp" alt=""></div></div></figure>', 'pass'],
+    ['a hidden drawing beside an undescribed image', '<figure><div aria-hidden="true"><img src="/logo.webp" alt=""></div><img src="/a.jpg"></figure>', 'warn'],
+    ['a figure in a hidden box', '<div aria-hidden="true"><figure><img src="/a.jpg" alt=""></figure></div>', 'pass'],
     ['a decoration beside text', '<figure><img src="/clip.webp" alt="" aria-hidden="true"><p>Free plan</p></figure>', 'pass'],
   ])('%s', async (_what, body, status) => {
     expect((await result('images-figure-captions', body)).status).toBe(status);

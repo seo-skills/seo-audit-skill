@@ -6,10 +6,10 @@ import { listed } from './markup.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { agree, counted, every } from '../count.js';
 
-/** Whether an image's author took it out of what a screen reader says; an empty alt alone may be an oversight */
-function isDecoration(img: Element): boolean {
+/** Whether the author took an image out of what a screen reader says, itself or with what is around it; an empty alt alone may be an oversight */
+function isDecoration($: CheerioAPI, img: Element): boolean {
   const role = (img.attribs['role'] ?? '').trim().toLowerCase();
-  return img.attribs['aria-hidden'] === 'true' || role === 'presentation' || role === 'none';
+  return $(img).closest('[aria-hidden="true"]').length > 0 || role === 'presentation' || role === 'none';
 }
 
 /**
@@ -20,12 +20,12 @@ function isDecoration(img: Element): boolean {
  */
 function isDescribed($: CheerioAPI, figure: Element): boolean {
   const role = (figure.attribs['role'] ?? '').trim().toLowerCase();
-  if (role === 'presentation' || role === 'none' || figure.attribs['aria-hidden'] === 'true') return true;
+  if (role === 'presentation' || role === 'none' || $(figure).closest('[aria-hidden="true"]').length > 0) return true;
   if (figure.attribs['aria-label']?.trim() || figure.attribs['aria-labelledby']?.trim()) return true;
   return $(figure)
     .find('img')
     .toArray()
-    .filter((img) => !isDecoration(img))
+    .filter((img) => !isDecoration($, img))
     .every((img) => {
       const source = imageSource($, img);
       return Boolean((source ? imageAttribute(img, source, 'alt') : img.attribs['alt'])?.trim());

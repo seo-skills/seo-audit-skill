@@ -16,6 +16,7 @@ import {
 import { listsOtherPages, teaserCards } from './page-kind.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { getKeywordWords } from './utils/stopwords.js';
+import { nodesAbove, nodesWithin, withDescendants } from './utils/nesting.js';
 
 /**
  * Keyword density thresholds
@@ -108,13 +109,20 @@ const TEXT_BLOCK_WORDS = 15;
 
 /** The text of a listing outside its cards: the paragraphs a shop writes under its products */
 function textAboutTheList($: CheerioAPI, cards: ReadonlySet<Element>): string {
+  const holdsBlocks = nodesAbove($, 'p, div, ul, ol, table, section, article, h1, h2, h3, h4');
+  const besides = nodesWithin($, 'a, li, article, table');
+  const inCards = withDescendants(cards);
+  const headings = new Map<AnyNode | null, number>();
+  const linkedHeadingsBeside = (el: Element): number => {
+    let count = headings.get(el.parent);
+    if (count === undefined) headings.set(el.parent, (count = $(el).parent().find('h2 a, h3 a, h4 a, a h2, a h3, a h4').length));
+    return count;
+  };
   return $('p, div, section')
     .toArray()
-    .filter((el) => el.name === 'p' || $(el).find('p, div, ul, ol, table, section, article, h1, h2, h3, h4').length === 0)
-    .filter((el) => inMainContent($, el) && $(el).closest('a, li, article, table').length === 0)
-    .filter((el) => ![el, ...$(el).parents().toArray()].some((box) => cards.has(box as Element)))
+    .filter((el) => (el.name === 'p' || !holdsBlocks.has(el)) && !besides.has(el) && !inCards.has(el) && inMainContent($, el))
     // Beside one linked heading stand the first lines of the page it leads to
-    .filter((el) => $(el).parent().find('h2 a, h3 a, h4 a, a h2, a h3, a h4').length !== 1)
+    .filter((el) => linkedHeadingsBeside(el) !== 1)
     .map((el) => $(el).text())
     .filter((text) => tokenize(text).length >= TEXT_BLOCK_WORDS)
     .join('\n');

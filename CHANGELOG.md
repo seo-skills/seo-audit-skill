@@ -1995,7 +1995,9 @@ scoring model stays 11.
   stopped with exit 2. Pages are now read at most 512 levels deep, as in Chrome;
   `perf-dom-size` still reports the depth as written. A page with 200,000 elements
   side by side takes 2.8 seconds instead of 36, and half a surrogate pair in a
-  rendered page no longer stops the run.
+  rendered page no longer stops the run. `content-reading-level` and
+  `content-keyword-stuffing` read such a page once, not once per paragraph: 20,000
+  paragraphs took over a minute.
 - **Dependencies updated.** The advisories that have a fixed release are cleared,
   `cross-spawn` (critical, Windows) among them. Nine remain in the packages under
   cheerio, which has no release without them; the item above covers the ones a

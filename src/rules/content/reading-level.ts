@@ -2,6 +2,7 @@ import type { CheerioAPI } from 'cheerio';
 import type { AuditContext } from '../../types.js';
 import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
 import { inMainContent, mainContentWithout, tokenize, countSentences, readsAsEnglish, declaredLanguage } from './utils/text-extractor.js';
+import { nodesAbove, nodesWithin } from './utils/nesting.js';
 import { listsOtherPages } from './page-kind.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import {
@@ -27,9 +28,11 @@ const HOLDS_BLOCKS = 'p, div, ul, ol, li, dl, dd, table, blockquote, section, ar
 
 /** The blocks that end as sentences do, in the page's main content */
 function proseBlocks($: CheerioAPI): string[] {
+  const holdsBlocks = nodesAbove($, HOLDS_BLOCKS);
+  const notWriting = nodesWithin($, NOT_WRITING);
   return $('p, blockquote, dd, li, td, div, section')
     .toArray()
-    .filter((el) => (el.name === 'p' || $(el).find(HOLDS_BLOCKS).length === 0) && inMainContent($, el) && $(el).closest(NOT_WRITING).length === 0)
+    .filter((el) => (el.name === 'p' || !holdsBlocks.has(el)) && !notWriting.has(el) && inMainContent($, el))
     .map((el) => $(el).text().replace(/\s+/g, ' ').trim())
     .filter((text) => /[.!?]["'”’)]*$/.test(text));
 }

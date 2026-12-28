@@ -443,6 +443,7 @@ Analyzes internal and external links, anchor text, broken links, and link qualit
 
 #### links-depth
 - **Fix:** Restructure navigation so all important pages are within 3 clicks of the homepage.
+- **In a crawl of several hosts:** a page on another host than the start page's is judged from its own host's home page when that is nearer. `depth` stays the distance from the start page; `depthOnHost` is the one judged.
 
 #### links-dead-end-pages
 - **Fix:** Add navigation links, related content, or breadcrumbs.

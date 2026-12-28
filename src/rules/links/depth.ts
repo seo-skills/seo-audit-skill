@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
-import { noPageHere } from '../../site/groups.js';
+import { noPageHere, oncePerCrawl } from '../../site/groups.js';
+import { isHomepageUrl } from '../content/page-kind.js';
 import { counted } from '../count.js';
 
 /**
@@ -14,6 +15,52 @@ const MAX_RECOMMENDED_DEPTH = 3;
 /** Beyond this, a page is effectively buried. */
 const SEVERE_DEPTH = 5;
 
+function bareHost(url: string): string {
+  try {
+    return new URL(url).hostname.toLowerCase().replace(/^www\./, '');
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * Clicks from the home page of a page's own host, for the hosts a crawl
+ * covers besides its start page's: a visitor of a help centre enters at its
+ * home page, not at the shop's. Only links between pages of that host count.
+ */
+const depthOnOwnHost = oncePerCrawl((site) => {
+  const start = bareHost(site.entryUrl);
+  const depths = new Map<string, number>();
+  const outbound = new Map<string, string[]>();
+  const add = (from: string, to: string) => {
+    const targets = outbound.get(from);
+    if (targets) targets.push(to);
+    else outbound.set(from, [to]);
+  };
+  if (site.inboundEdgesByUrl) {
+    for (const [to, edges] of site.inboundEdgesByUrl) for (const { from, nofollow } of edges) if (!nofollow) add(from, to);
+  } else {
+    for (const [from, targets] of site.outboundLinksByUrl ?? []) for (const to of targets) add(from, to);
+  }
+
+  const reached: string[] = [];
+  const reach = (url: string, depth: number) => {
+    if (depths.has(url)) return;
+    depths.set(url, depth);
+    reached.push(url);
+    const landing = site.redirectTargetByUrl?.get(url);
+    if (landing !== undefined && bareHost(landing) === bareHost(url)) reach(landing, depth);
+  };
+  for (const url of site.depthByUrl.keys()) {
+    if (bareHost(url) !== start && isHomepageUrl(url) && noPageHere(site, url) === undefined) reach(url, 0);
+  }
+  // The list grows while it is read: pages come in order of their distance
+  for (const from of reached) {
+    for (const to of outbound.get(from) ?? []) if (bareHost(to) === bareHost(from)) reach(to, depths.get(from)! + 1);
+  }
+  return depths;
+});
+
 /**
  * Rule: Page Depth
  *
@@ -24,6 +71,9 @@ const SEVERE_DEPTH = 5;
  * `/a/b/c/d/` may be linked directly from the homepage (depth 1), and a page
  * at `/promo` may be reachable only through four other pages. Only the crawl
  * graph knows which, so this runs in crawl mode.
+ *
+ * In a crawl of several hosts, a page on another host than the start page's is
+ * judged from its own host's home page when that is nearer.
  */
 export const depthRule = defineRule({
   id: 'links-depth',
@@ -54,8 +104,13 @@ export const depthRule = defineRule({
       });
     }
 
+    const onHost = depthOnOwnHost(site).get(url);
+    const clicks = Math.min(depth, onHost ?? depth);
+    const from = clicks < depth ? `the home page of ${new URL(url).hostname}` : 'the entry point';
+
     const details = {
       depth,
+      ...(clicks < depth && { depthOnHost: clicks }),
       entryUrl: site.entryUrl,
       maxRecommended: MAX_RECOMMENDED_DEPTH,
       pagesCrawled: site.pageCount,
@@ -65,10 +120,14 @@ export const depthRule = defineRule({
       return pass('links-depth', 'Crawl entry point (depth 0)', details);
     }
 
-    if (depth > SEVERE_DEPTH) {
+    if (clicks === 0) {
+      return pass('links-depth', `Home page of its own host, ${counted(depth, 'click')} from the entry point`, details);
+    }
+
+    if (clicks > SEVERE_DEPTH) {
       return fail(
         'links-depth',
-        `Page is ${depth} clicks from the entry point, well beyond the ${MAX_RECOMMENDED_DEPTH}-click guideline`,
+        `Page is ${clicks} clicks from ${from}, well beyond the ${MAX_RECOMMENDED_DEPTH}-click guideline`,
         {
           ...details,
           impact:
@@ -77,17 +136,17 @@ export const depthRule = defineRule({
       );
     }
 
-    if (depth > MAX_RECOMMENDED_DEPTH) {
+    if (clicks > MAX_RECOMMENDED_DEPTH) {
       return warn(
         'links-depth',
-        `Page is ${depth} clicks from the entry point (more than the recommended ${MAX_RECOMMENDED_DEPTH})`,
+        `Page is ${clicks} clicks from ${from} (more than the recommended ${MAX_RECOMMENDED_DEPTH})`,
         details
       );
     }
 
     return pass(
       'links-depth',
-      `Page is ${counted(depth, 'click')} from the entry point`,
+      `Page is ${counted(clicks, 'click')} from ${from}`,
       details
     );
   },

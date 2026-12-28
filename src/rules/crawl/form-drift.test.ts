@@ -56,6 +56,27 @@ describe('crawl-canonical-form-drift', () => {
     );
     expect(result.status).toBe('warn');
   });
+
+  const drift = (canonicals: Record<string, string>) =>
+    canonicalFormDriftRule.run(createTestContext('<html></html>', { site: site(canonicals) }));
+
+  it('lets each subdomain of a crawl name its own host, with www or without', async () => {
+    const result = await drift({
+      'https://www.example.com/': 'https://www.example.com/',
+      'https://help.example.com/': 'https://help.example.com/',
+      'https://apps.example.com/a': 'https://apps.example.com/a',
+    });
+    expect(result.status).toBe('pass');
+  });
+
+  it('warns when the pages of one host name two hosts', async () => {
+    const result = await drift({
+      'https://example.com/': 'https://example.com/',
+      'https://example.com/a': 'https://staging.example.com/a',
+      'https://help.example.com/': 'https://help.example.com/',
+    });
+    expect(result).toMatchObject({ status: 'warn', message: 'Canonicals disagree on hostnames example.com, staging.example.com' });
+  });
 });
 
 describe('crawl-sitemap-date-drift', () => {

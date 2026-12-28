@@ -2124,6 +2124,11 @@ scoring model stays 11.
   summary, one entry per check", whose `contents` field says what it is. In a
   terminal: `seomator report <id> --format json --all-findings`.
 - **The desktop app's Edit menu has Substitutions and Speech again** on macOS.
+- **A crawl of several subdomains is no longer judged as one host.**
+  `crawl-canonical-form-drift` warned on every page because `help.example.com`
+  and `example.com` name their own host; it compares the pages of each host now.
+  `links-depth` counts a page of another host from that host's home page when that
+  is nearer than the start page, and keeps the depth from the start in `depth`.
 - **The marks beside a page's source are level with the rows they stand for.** They were placed by line number, folded lines included, from the top of the date row.
 - **The number of changes in a page's panel agrees with what is under it.**
   Compared with an audit of an older version, the menu said "Changes 23" and the

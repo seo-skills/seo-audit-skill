@@ -27,6 +27,16 @@ function formOf(canonical: string): CanonicalForm | null {
   }
 }
 
+const bareHost = (host: string): string => host.replace(/^www\./, '');
+
+function hostOf(url: string): string | null {
+  try {
+    return new URL(url).hostname.toLowerCase();
+  } catch {
+    return null;
+  }
+}
+
 /** Every form the crawl's canonicals take, and where those disagree */
 const canonicalForms = oncePerCrawl((site) => {
   const repeated = repeatedRecords(site);
@@ -42,22 +52,20 @@ const canonicalForms = oncePerCrawl((site) => {
   const protocols = new Set(forms.map((form) => form.protocol));
   if (protocols.size > 1) issues.push(`schemes ${[...protocols].join(' and ')}`);
 
-  const hosts = new Set<string>();
-  let sawWww = false;
-  let sawApex = false;
-  for (const info of pages.values()) {
-    if (typeof info.canonical !== 'string') continue;
-    try {
-      const host = new URL(info.canonical).hostname.toLowerCase();
-      hosts.add(host.replace(/^www\./, ''));
-      if (host.startsWith('www.')) sawWww = true;
-      else sawApex = true;
-    } catch {
-      // formOf already skipped unparseable values
-    }
+  // A crawl can cover several subdomains, each a site with a host of its own:
+  // only the canonicals of one host's pages have to agree on a host
+  const named = new Map<string, Set<string>>();
+  for (const [key, info] of pages) {
+    const canonical = typeof info.canonical === 'string' ? hostOf(info.canonical) : null;
+    if (!canonical) continue;
+    const own = bareHost(hostOf(key) ?? canonical);
+    named.set(own, (named.get(own) ?? new Set()).add(canonical));
   }
-  if (sawWww && sawApex) issues.push('www and apex hosts');
-  if (hosts.size > 1) issues.push(`hostnames ${[...hosts].join(', ')}`);
+  const groups = [...named.values()];
+  const hasBoth = (hosts: Set<string>) => [...hosts].some((host) => host.startsWith('www.') && hosts.has(bareHost(host)));
+  if (groups.some(hasBoth)) issues.push('www and apex hosts');
+  const mixed = groups.map((hosts) => [...new Set([...hosts].map(bareHost))]).filter((hosts) => hosts.length > 1);
+  if (mixed.length > 0) issues.push(`hostnames ${[...new Set(mixed.flat())].join(', ')}`);
 
   const slashes = new Map<string, Set<boolean>>();
   for (const { page, slash } of forms) slashes.set(page, (slashes.get(page) ?? new Set()).add(slash));
@@ -77,7 +85,8 @@ const canonicalForms = oncePerCrawl((site) => {
  * named with a trailing slash here and without it there. Two different paths
  * may end differently: Google takes each URL as it is written, and a slash
  * says nothing about another path (Google Search Central blog, "To slash or
- * not to slash").
+ * not to slash"). In a crawl of several subdomains, the host is compared
+ * among the pages of each one.
  */
 export const canonicalFormDriftRule = defineRule({
   id: 'crawl-canonical-form-drift',

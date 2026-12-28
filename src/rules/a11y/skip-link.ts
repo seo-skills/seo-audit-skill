@@ -230,9 +230,14 @@ export const skipLinkRule = defineRule({
     // A menu can be built of plain boxes: then its links stand before the content, or fill a page that marks none
     const start = $('main, [role="main"], h1').get(0);
     const links = $('a[href]').toArray().filter((el) => $(el).closest(HIDDEN).length === 0);
-    const all = start ? $('body *').toArray() : [];
-    const from = start ? all.indexOf(start) : -1;
-    const linksToPass = start ? links.filter((el) => all.indexOf(el) < from).length : links.length;
+    const order = new Map((start ? $('body *').toArray() : []).map((el, at) => [el, at]));
+    const before = (el: AnyNode | undefined) => (link: Element) => order.get(link)! < (el ? order.get(el as Element)! : -1);
+    // A documentation layout puts its sidebar inside <main>: Tab goes through that before the heading too
+    const $main = $('main, [role="main"]').first();
+    const heading = start === $main.get(0) ? $main.find('h1').get(0) : undefined;
+    const inSidebars = new Set($main.find(`aside, [role="complementary"], ${NAVIGATION}`).find('a[href]').toArray());
+    const sidebarLinks = links.filter(before(heading)).filter((el) => inSidebars.has(el)).length;
+    const linksToPass = start ? links.filter(before(start)).length + sidebarLinks : links.length;
     const isSimplePage = navElements === 0 && headerSize < 100 && linksToPass <= MANY_LINKS;
 
     if (isSimplePage) {
@@ -252,7 +257,9 @@ export const skipLinkRule = defineRule({
         hasMainLandmark,
         ...(missesContent && { skipLink: missesContent }),
         recommendation: hasMainLandmark
-          ? 'Add a skip link pointing to your <main> element'
+          ? sidebarLinks > 0
+            ? 'Add a skip link pointing past the navigation inside your <main> element, to where the content starts'
+            : 'Add a skip link pointing to your <main> element'
           : 'Add <main> landmark and a skip link at the top of the page',
         example: '<a href="#main" class="skip-link">Skip to content</a>',
       }

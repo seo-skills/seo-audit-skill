@@ -9,6 +9,7 @@ import { ariaLabelsRule } from './aria-labels.js';
 import { buttonNameRule } from './button-name.js';
 import { identicalLinksPurposeRule } from './identical-links-purpose.js';
 import { linkTextRule } from './link-text.js';
+import { skipLinkRule } from './skip-link.js';
 import { anchorTextRule } from '../links/anchor-text.js';
 
 type Case = [what: string, rule: AuditRule, html: string, status: string, message?: RegExp, url?: string];
@@ -83,5 +84,20 @@ describe('two addresses of one destination', () => {
   it('lists the addresses as the page writes them', async () => {
     const { ambiguous } = await detailsOf(identicalLinksPurposeRule, '<a href="http://shop.test/a?ref=x">Shop</a><a href="/b">Shop</a>');
     expect(ambiguous).toEqual([{ text: 'Shop', destinations: ['http://shop.test/a?ref=x', 'https://example.com/b'], count: 2 }]);
+  });
+});
+
+describe('a sidebar inside <main>', () => {
+  const links = (count: number) => Array.from({ length: count }, (_, i) => `<a href="/k/${i}">Page ${i}</a>`).join('');
+  check([
+    ['many links before the heading', skipLinkRule, `<main><aside>${links(40)}</aside><h1>Components</h1></main>`, 'warn'],
+    ['few links before the heading', skipLinkRule, `<main><aside>${links(15)}</aside><h1>Components</h1></main>`, 'pass'],
+    ['a sidebar after the heading', skipLinkRule, `<main><h1>Components</h1><aside>${links(40)}</aside></main>`, 'pass'],
+    ['content links before a late heading', skipLinkRule, `<main><aside>${links(3)}</aside><div>${links(40)}</div><h1>About</h1></main>`, 'pass'],
+  ]);
+
+  it('does not send the skip link to the start of that <main>', async () => {
+    const { recommendation } = await detailsOf(skipLinkRule, `<main><aside>${links(40)}</aside><h1>Components</h1></main>`);
+    expect(recommendation).toContain('past the navigation inside your <main>');
   });
 });

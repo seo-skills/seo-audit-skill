@@ -1051,7 +1051,7 @@ Analyzes text quality, readability, headings, and duplicate content.
 | Rule ID | Name | Weight | Severity | Description |
 |---------|------|-------:|----------|-------------|
 | `content-word-count` | Word Count | 4 | warn/fail | Checks content length for thin content |
-| `content-reading-level` | Reading Level | 3 | warn | Analyzes readability using Flesch-Kincaid |
+| `content-reading-level` | Reading Level | 3 | warn | Analyzes readability using Flesch-Kincaid; reads sentences only, and is not measured on lists of pages, labels and tables |
 | `content-keyword-stuffing` | Keyword Stuffing | 5 | warn | Detects excessive keyword repetition |
 | `content-article-links` | Article Link Density | 4 | warn | Checks an article's link-to-content ratio; other pages only record it |
 | `content-broken-html` | Broken HTML | 4 | warn/fail | Block elements inside inline ones, images with no source, and elements HTML removed |
@@ -1465,7 +1465,7 @@ Experience, Expertise, Authority, and Trust signals for content quality.
 | `eeat-about-page` | About Page | 8 | warn | Checks for About/About Us page |
 | `eeat-affiliate-disclosure` | Affiliate Disclosure | 5 | warn | Checks affiliate content has FTC disclosure |
 | `eeat-author-byline` | Author Bylines | 8 | warn | Checks for author attribution |
-| `eeat-author-expertise` | Author Expertise | 8 | warn | Checks for author credentials and bio; not measured when the page has no author |
+| `eeat-author-expertise` | Author Expertise | 8 | warn | Checks for author credentials and bio; not measured when the page has no author or is no article |
 | `eeat-citations` | Citations | 6 | warn | Links in the page content to authoritative sources; nav, header, footer and aside links do not count |
 | `eeat-contact-page` | Contact Page | 8 | warn | Checks for contact information |
 | `eeat-content-dates` | Content Dates | 8 | warn | Checks for datePublished/dateModified |
@@ -1879,7 +1879,7 @@ Checks for Generative Engine Optimization: semantic HTML, content structure, and
 | `geo-semantic-html` | Semantic HTML Structure | 25 | warn/fail | Checks for semantic HTML5 elements |
 | `geo-content-structure` | Content Structure for AI | 25 | warn/fail | Checks content is well-structured for extraction |
 | `geo-ai-bot-access` | AI Bot Access | 20 | warn/fail | Warns when robots.txt blocks some AI answer-engine crawlers with `Disallow: /`, fails when it blocks all; training-only crawlers are not penalised |
-| `geo-llms-txt` | llms.txt Reference | 15 | warn | Warns when the site serves no `/llms.txt` (asked once per origin) and the page references none |
+| `geo-llms-txt` | llms.txt Reference | 15 | warn | Warns when the site serves no `/llms.txt` (asked once per origin) and the page references none, or references one on its own site that does not answer |
 | `geo-schema-drift` | Schema Content Drift | 15 | warn/fail | Checks schema markup matches actual content |
 | `geo-content-signals` | Content-Signal Policy | 6 | warn | robots.txt Content-Signal syntax and contradictions with training-crawler blocks |
 | `geo-noai-signals` | AI Opt-Out Directives | 1 (advisory) | pass only | Reports noai and noimageai without scoring them down |

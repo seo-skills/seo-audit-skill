@@ -59,6 +59,15 @@ export const hreflangToNoindexRule = defineRule({
       );
     }
 
+    if (self === annotations.length) {
+      return notMeasured(
+        'crawl-hreflang-to-noindex',
+        'Every hreflang annotation points to this page itself, so there is no other target to check',
+        { hreflangCount: annotations.length, targetsCrawled: self },
+        'not-applicable'
+      );
+    }
+
     if (unknown + self === annotations.length) {
       return notMeasured(
         'crawl-hreflang-to-noindex',

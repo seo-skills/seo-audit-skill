@@ -964,7 +964,7 @@ The cross-page rules (`crawl-sitemap-orphan-urls`, `crawl-pagination-isolated`, 
 - **Fix:** Make every page in the hreflang cluster annotate each member URL with the same single language/region code
 
 #### crawl-hreflang-reciprocity
-- **What it checks:** Every crawled hreflang target of this page annotates this page in return (return tags), because annotations are only honoured when mutual. Warns rather than fails, since missing return tags are usually a template gap. Targets the crawl never visited are skipped, and details give `targetsCrawled` of `hreflangCount`; when none were crawled the rule is not measured. When the target and this page both name one other address for this page's language, the message and `namesInstead` give it: the set has the wrong address, not a missing tag
+- **What it checks:** Every crawled hreflang target of this page annotates this page in return (return tags), because annotations are only honoured when mutual. Warns rather than fails, since missing return tags are usually a template gap. Targets the crawl never visited are skipped, and details give `targetsCrawled` of `hreflangCount`; when none were crawled the rule is not measured. When the target and this page both name one other address for this page's language, the message and `namesInstead` give it: the set has the wrong address, not a missing tag. A page whose canonical names another address (`/a?ref=1` with the canonical `/a`) is not compared (`not-compared`) when the targets annotate that canonical; targets that annotate neither still warn
 - **Fix:** Add reciprocal hreflang annotations on the target pages pointing back at this URL, or use the address this page is served at in the whole set
 
 #### crawl-hreflang-target-canonicalized

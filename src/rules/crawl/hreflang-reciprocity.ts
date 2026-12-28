@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
-import { resolveHreflangOut, lookupPage, isSameUrl } from './site-page-utils.js';
+import { resolveCanonical, resolveHreflangOut, lookupPage, isSameUrl } from './site-page-utils.js';
+import { landingKey } from '../../site/redirect-aliases.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { counted } from '../count.js';
 
@@ -31,6 +32,10 @@ export const hreflangReciprocityRule = defineRule({
     const ownCode = Object.keys(own).find((code) => code.toLowerCase() === language);
     const missingReturn: Array<{ code: string; target: string; namesInstead?: string }> = [];
     let unknown = 0;
+    // `/a?ref=1` whose canonical is `/a`: the set belongs to `/a`, and a return tag names that
+    const canonical = resolveCanonical(context);
+    const elsewhere = canonical && landingKey(site, canonical) !== landingKey(site, finalUrlOf(context)) ? canonical : undefined;
+    let toCanonical = 0;
     for (const [code, targetUrl] of annotations) {
       const target = lookupPage(site, targetUrl);
       if (!target) {
@@ -41,7 +46,9 @@ export const hreflangReciprocityRule = defineRule({
         // A return link names the URL that served this page, or the one requested
         isSameUrl(site, back, finalUrlOf(context)) || isSameUrl(site, back, context.url)
       );
-      if (!reciprocates) {
+      if (!reciprocates && elsewhere && Object.values(target.hreflangOut).some((back) => isSameUrl(site, back, elsewhere))) {
+        toCanonical++;
+      } else if (!reciprocates) {
         const instead = ownCode === undefined ? undefined : target.hreflangOut[ownCode];
         // Both sides name the same address for this page's language, and it is not this page's
         const alias = instead !== undefined && isSameUrl(site, instead, own[ownCode!]) && !isSameUrl(site, instead, targetUrl) ? instead : undefined;
@@ -67,10 +74,20 @@ export const hreflangReciprocityRule = defineRule({
           hreflangCount: annotations.length,
           targetsCrawled: annotations.length - unknown,
           uncheckedTargets: unknown,
+          ...(toCanonical > 0 && { canonical: elsewhere, annotateCanonical: toCanonical }),
           recommendation: alias
             ? `Use one address for the ${ownCode} page: put the address this page is served at in the whole hreflang set, or serve and canonicalise the page at ${alias}.`
             : 'Add reciprocal hreflang annotations on the target pages pointing back at this URL.',
         }
+      );
+    }
+
+    if (toCanonical > 0) {
+      return notMeasured(
+        'crawl-hreflang-reciprocity',
+        `Not compared: this page names ${elsewhere} as its canonical, and that is the address the hreflang targets annotate`,
+        { hreflangCount: annotations.length, targetsCrawled: annotations.length - unknown, uncheckedTargets: unknown, canonical: elsewhere, annotateCanonical: toCanonical },
+        'not-compared'
       );
     }
 

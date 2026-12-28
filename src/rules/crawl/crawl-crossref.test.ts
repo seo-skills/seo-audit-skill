@@ -150,6 +150,12 @@ describe('canonicalToDisallowedRule', () => {
 });
 
 describe('hreflangToNoindexRule', () => {
+  it('has nothing to check when every annotation points to the page itself', async () => {
+    const site = makeSite(HOME, { [PAGE_A]: { hreflangOut: { en: PAGE_A, 'x-default': PAGE_A } } });
+    const result = await hreflangToNoindexRule.run(pageIn(PAGE_A, site));
+    expect(result).toMatchObject({ status: 'not-measured', reason: 'not-applicable', message: expect.stringContaining('points to this page itself') });
+  });
+
   it('reports unmeasured without crawl state', async () => {
     const result = await hreflangToNoindexRule.run(createTestContext('<html></html>', { url: PAGE_A }));
     expect(result.weight).toBe(0);

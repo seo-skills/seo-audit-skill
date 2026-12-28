@@ -153,6 +153,26 @@ describe('hreflangReciprocityRule', () => {
     expect(missing).toEqual([{ code: 'fr', target: PAGE_B }]);
   });
 
+  it('does not compare a copy whose canonical is the address the targets annotate', async () => {
+    const COPY = `${PAGE_A}?ref=1`;
+    const set = { en: PAGE_A, fr: PAGE_B, de: PAGE_C };
+    const site = makeSite(HOME, {
+      [COPY]: { canonical: PAGE_A, hreflangOut: set },
+      [PAGE_A]: { canonical: PAGE_A, hreflangOut: set },
+      [PAGE_B]: { hreflangOut: set },
+      [PAGE_C]: { hreflangOut: set },
+    });
+    const result = await hreflangReciprocityRule.run(pageIn(COPY, site));
+    expect(result).toMatchObject({ status: 'not-measured', reason: 'not-compared', details: { canonical: PAGE_A, annotateCanonical: 3 } });
+
+    // A target that annotates neither address still lacks its return tag
+    site.pages!.get(PAGE_C)!.hreflangOut = { de: PAGE_C };
+    expect(await hreflangReciprocityRule.run(pageIn(COPY, site))).toMatchObject({
+      status: 'warn',
+      details: { missingReturn: [{ code: 'de', target: PAGE_C }], annotateCanonical: 2 },
+    });
+  });
+
   it('passes when all crawled targets reciprocate', async () => {
     const site = makeSite(HOME, {
       [PAGE_A]: { hreflangOut: { en: PAGE_A, fr: PAGE_B } },

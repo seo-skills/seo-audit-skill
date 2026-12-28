@@ -2306,6 +2306,13 @@ scoring model stays 11.
 - **The advice of `crawl-pagination-orphaned` is about its finding**, the missing
   `rel="next"` and `rel="prev"` tags. It asked for links from the list page, and did not say
   that Google no longer uses the tags.
+- **`crawl-hreflang-reciprocity` does not ask for return tags to a copy of a page.** An
+  address with a parameter (`/a?ref=1`) whose canonical is `/a` was told that the other
+  languages should annotate it. When they annotate its canonical, it is not compared
+  (`not-compared`); a target that annotates neither address still warns. On four live
+  sites all 883 warnings were such copies.
+- `crawl-hreflang-to-noindex` says when every annotation points to the page itself. It said
+  that the other targets were not crawled, and there were none.
 
 ### Security
 

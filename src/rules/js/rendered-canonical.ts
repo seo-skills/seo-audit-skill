@@ -1,5 +1,6 @@
+import { isNoindex } from '../../pages/indexability.js';
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
+import { countedUnder, defineRule, pass, fail, notMeasured } from '../define-rule.js';
 import { renderedAnotherPage } from './utils/refresh-page.js';
 import { missingAfterRender } from './utils/compare-dom.js';
 
@@ -9,6 +10,9 @@ import { missingAfterRender } from './utils/compare-dom.js';
  * Checks that a canonical link tag exists in the rendered DOM after JavaScript
  * execution. If the canonical is only injected by JavaScript and rendering fails,
  * search engines may not discover the preferred URL for the page.
+ *
+ * As `core-canonical-present` has it, a noindex page needs none, and one the
+ * HTML never had is that rule's finding; this one reports a tag a script lost.
  */
 export const renderedCanonicalRule = defineRule({
   id: 'js-rendered-canonical',
@@ -32,14 +36,15 @@ export const renderedCanonicalRule = defineRule({
     const canonicalHref = rendered$('link[rel="canonical"]').attr('href')?.trim();
 
     if (!canonicalHref) {
-      return fail(
-        'js-rendered-canonical',
-        'Canonical link tag is missing in the rendered DOM after JavaScript execution',
-        {
-          renderedCanonical: null,
-          ...missingAfterRender(context.$('link[rel="canonical"]').attr('href')?.trim(), '<link rel="canonical">'),
-        }
-      );
+      const written = context.$('link[rel="canonical"]').attr('href')?.trim();
+      const details = { renderedCanonical: null, ...missingAfterRender(written, '<link rel="canonical">') };
+      if (isNoindex(context)) {
+        return notMeasured('js-rendered-canonical', 'The page is noindex, so it needs no canonical', details, 'not-applicable');
+      }
+      if (!written) {
+        return countedUnder('js-rendered-canonical', 'core-canonical-present', 'The HTML has no canonical URL, and no script added one', details);
+      }
+      return fail('js-rendered-canonical', 'Canonical link tag is missing in the rendered DOM after JavaScript execution', details);
     }
 
     return pass(

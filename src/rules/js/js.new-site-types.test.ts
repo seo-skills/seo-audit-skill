@@ -2,6 +2,8 @@ import { describe, it, expect } from 'vitest';
 import * as cheerio from 'cheerio';
 import type { AuditContext, AuditRule } from '../../types.js';
 import { createTestContext } from '../../testing/test-context.js';
+import { canonicalPresentRule } from '../core/canonical-present.js';
+import { descriptionPresentRule } from '../core/description-present.js';
 import { ssrCheckRule } from './ssr-check.js';
 import { blockedResourcesRule } from './blocked-resources.js';
 import { failedRequestsRule } from './failed-requests.js';
@@ -87,10 +89,18 @@ describe('a page that is only a meta refresh', () => {
 describe('an element missing after the render', () => {
   it('says whether a script removed it or the server never sent it', async () => {
     const without = await renderedCanonicalRule.run(rendered(page('x'), page('x')));
-    expect(without).toMatchObject({ status: 'fail', details: { inRawHtml: false } });
+    expect(without).toMatchObject({ status: 'not-measured', details: { inRawHtml: false, countedUnder: 'core-canonical-present' } });
     expect(String(without.details?.['recommendation'])).toContain('the server sends');
     const removed = await renderedCanonicalRule.run(rendered(page('x', '<link rel="canonical" href="https://example.com/">'), page('x')));
     expect(removed).toMatchObject({ status: 'fail', details: { inRawHtml: true } });
+  });
+
+  it('asks for no canonical on a noindex page, as core-canonical-present does', async () => {
+    const kept = page('x', '<meta name="robots" content="noindex, follow">');
+    const result = await renderedCanonicalRule.run(rendered(kept, kept));
+    expect(result).toMatchObject({ status: 'not-measured', reason: 'not-applicable' });
+    expect(result.message).toBe('The page is noindex, so it needs no canonical');
+    expect(result.message).toBe((await canonicalPresentRule.run(rendered(kept, kept))).message);
   });
 });
 
@@ -129,13 +139,21 @@ describe('failed requests', () => {
 });
 
 describe('js-rendered-description', () => {
-  it('tells an empty description from one that is not there', async () => {
+  it('leaves a description the HTML never had to core-description-present, and says whether it was empty', async () => {
     const empty = page('<h1>Monitor</h1>', '<meta name="description" content="">');
     const none = page('<h1>Monitor</h1>');
     const result = await renderedDescriptionRule.run(rendered(empty, empty));
-    expect(result.status).toBe('fail');
-    expect(result.message).toContain('is empty');
+    expect(result).toMatchObject({ status: 'not-measured', details: { countedUnder: 'core-description-present' } });
+    expect((await descriptionPresentRule.run(rendered(empty, empty))).status).toBe('fail');
+    expect(result.message).toContain('an empty meta description');
     expect(result.details?.recommendation).toContain('without a value');
-    expect((await renderedDescriptionRule.run(rendered(none, none))).message).toContain('is missing');
+    expect((await renderedDescriptionRule.run(rendered(none, none))).message).toContain('has no meta description');
+  });
+
+  it('fails when a script lost the one the HTML had', async () => {
+    const had = page('<h1>Monitor</h1>', '<meta name="description" content="Uptime for small teams">');
+    const lost = await renderedDescriptionRule.run(rendered(had, page('<h1>Monitor</h1>')));
+    expect(lost).toMatchObject({ status: 'fail', details: { inRawHtml: true } });
+    expect((await renderedDescriptionRule.run(rendered(had, had.replace('Uptime for small teams', '')))).message).toContain('is empty');
   });
 });

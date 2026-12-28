@@ -120,7 +120,7 @@ export const FIX_SUGGESTIONS: Record<string, string> = {
   'images-size': 'Compress images to reduce file size while maintaining quality',
   'images-responsive': 'Use srcset and sizes for responsive images on different devices',
   'images-broken': 'Fix or remove broken image references (404 errors)',
-  'images-figure-captions': 'Add figcaption elements to describe figure content for accessibility',
+  'images-figure-captions': 'Add alt text to the image, or a figcaption, so that something describes the figure',
   'images-filename-quality': 'Use descriptive filenames like "red-running-shoes.jpg" instead of "IMG_001.jpg" for images meant to be found in image search',
   'images-inline-svg-size': 'Move large SVGs (>5KB) to external files for better caching',
   'images-picture-element': 'Ensure every <picture> element contains an <img> fallback element',

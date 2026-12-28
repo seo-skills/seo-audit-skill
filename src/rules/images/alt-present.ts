@@ -59,7 +59,7 @@ export const altPresentRule = defineRule({
 
     return pass(
       'images-alt-present',
-      `${every(images.length, 'image')} ${images.length === 1 ? 'has an alt attribute' : 'have alt attributes'}${decorative > 0 ? ', or are marked as decoration' : ''}`,
+      `${every(images.length, 'image')} ${images.length === 1 ? 'has an alt attribute' : 'have alt attributes'}${decorative > 0 ? `, or ${images.length === 1 ? 'is' : 'are'} marked as decoration` : ''}`,
       { totalImages: images.length, ...(decorative > 0 && { decorativeWithoutAlt: decorative }) }
     );
   },

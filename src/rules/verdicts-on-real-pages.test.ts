@@ -36,7 +36,7 @@ const MARKUP: Case[] = [
   // Focus, contrast, hidden text
   ['a11y-focus-visible', 'an outline moved from :focus to :focus-visible', doc('<a href="/">Home</a>', '<style>a:focus{outline:none}a:focus-visible{outline:2px solid blue}</style>'), 'pass'],
   ['a11y-focus-visible', 'a class that ends in a tag name', doc('<a href="/">Home</a>', '<style>.data{outline:none}</style>'), 'pass'],
-  ['a11y-focus-visible', 'an outline removed on focus with nothing drawn', doc('<a href="/">Home</a>', '<style>.link:focus{outline:none;color:#000}</style>'), 'warn'],
+  ['a11y-focus-visible', 'an outline removed on focus with nothing drawn', doc('<a class="link" href="/">Home</a>', '<style>.link:focus{outline:none;color:#000}</style>'), 'warn'],
   ['a11y-focus-visible', 'buttons without an outline or a focus style', doc('<button>Go</button>', '<style>@media screen{button{outline:0}}</style>'), 'warn'],
   ['a11y-color-contrast', 'white text, which sits on a dark block', doc('<div class="cta"><p style="color:#fff">Open article</p></div>'), 'not-measured'],
   ['a11y-color-contrast', 'light grey text', doc('<p style="color:#bbbbbb">Fine print</p>'), 'warn'],

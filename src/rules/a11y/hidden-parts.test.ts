@@ -50,7 +50,7 @@ const CASES: Case[] = [
 
   ['a focus rule for a header nobody reaches', focusVisibleRule, '<style>.card-header:focus{outline:none}</style><header class="card-header">DatePipe</header>', 'pass'],
   ['the same rule on a header Tab reaches', focusVisibleRule, '<style>.card-header:focus{outline:none}</style><header class="card-header" tabindex="0">DatePipe</header>', 'warn'],
-  ['the same rule with nothing on the page to judge by', focusVisibleRule, '<style>.card-header:focus{outline:none}</style><p>Text</p>', 'warn'],
+  ['the same rule on a page without the header', focusVisibleRule, '<style>.card-header:focus{outline:none}</style><p>Text</p>', 'not-measured'],
 
   ['inline colours that show no problem', colorContrastRule, '<p style="color:#222">Text</p>', 'not-measured'],
   ['light grey text', colorContrastRule, '<p style="color:#bbb">Text</p>', 'warn'],

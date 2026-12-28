@@ -253,12 +253,14 @@ describe('Core SEO Rules', () => {
       expect(result.details?.issues).toContain('robots: "nofollow"');
     });
 
-    it('should warn when noarchive is present', async () => {
+    it('should pass noarchive, which only hides a cached copy, and still warn about what stands beside it', async () => {
       const html = '<html><head><meta name="robots" content="noarchive"></head></html>';
-      const context = createContext(html);
-      const result = await robotsMetaRule.run(context);
-      expect(result.status).toBe('warn');
-      expect(result.details?.issues).toContain('robots: "noarchive"');
+      const result = await robotsMetaRule.run(createContext(html));
+      expect(result.status).toBe('pass');
+      expect(result.details?.allDirectives).toEqual([{ source: 'meta[name="robots" i]', directives: ['noarchive'] }]);
+      const both = await robotsMetaRule.run(createContext(html.replace('noarchive', 'noarchive,noindex')));
+      expect(both.status).toBe('warn');
+      expect(both.details?.issues).toEqual(['robots: "noindex"']);
     });
 
     it('should warn when none is present (equivalent to noindex, nofollow)', async () => {

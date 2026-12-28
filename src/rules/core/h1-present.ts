@@ -1,5 +1,13 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail } from '../define-rule.js';
+import type { Cheerio, CheerioAPI } from 'cheerio';
+import type { Element } from 'domhandler';
+
+/** What a heading says: its text, else the alt of its images (a logo), else its ARIA label */
+function headingText($: CheerioAPI, h1: Cheerio<Element>): string {
+  const alts = h1.find('img[alt], input[type="image"][alt]').toArray().map((img) => $(img).attr('alt')!.trim());
+  return h1.text().trim() || alts.filter(Boolean).join(' ') || h1.attr('aria-label')?.trim() || '';
+}
 
 /**
  * Rule: Check that at least one <h1> tag exists in the document
@@ -27,7 +35,7 @@ export const h1PresentRule = defineRule({
       );
     }
 
-    const h1Text = h1Elements.first().text().trim();
+    const h1Text = headingText($, h1Elements.first());
 
     if (!h1Text) {
       return fail(

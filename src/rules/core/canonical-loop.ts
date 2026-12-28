@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
+import { knownRedirect } from '../known-redirect.js';
 
 /**
  * Normalize a URL for comparison by lowercasing and removing trailing slashes.
@@ -80,6 +81,33 @@ export const canonicalLoopRule = defineRule({
           pageUrl: url,
           canonicalUrl: canonicalUrl.href,
           selfReferencing: true,
+        }
+      );
+    }
+
+    // A canonical that redirects names no page of its own: on
+    // smashingmagazine.com /category/mobile/ names /categories/mobile/, which
+    // redirects back to it
+    if (context.urls && canonicalUrl.host === new URL(url).host) {
+      // The question `crawl-canonical-redirect` asks: a run sends it once
+      await context.urls.firstHop(canonicalUrl.href, context.signal);
+    }
+    const redirect = await knownRedirect(context, canonicalUrl.href);
+    if (redirect) {
+      const back = normalizeUrl(redirect.finalUrl) === normalizedPage;
+      return warn(
+        'core-canonical-loop',
+        back
+          ? `The canonical (${canonicalUrl.href}) redirects back to this page, so it names no other URL to index`
+          : `Page is canonicalized to ${canonicalUrl.href}, which redirects to ${redirect.finalUrl}`,
+        {
+          pageUrl: url,
+          canonicalUrl: canonicalUrl.href,
+          selfReferencing: false,
+          canonicalRedirectsTo: redirect.finalUrl,
+          recommendation: back
+            ? `Point the canonical at this page's own URL (${url}).`
+            : `Point the canonical at ${redirect.finalUrl}, or at this page if it should rank on its own.`,
         }
       );
     }

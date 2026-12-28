@@ -29,7 +29,7 @@ function splitDirectives(content: string): string[] {
 /**
  * Rule: Check robots meta tag for indexing directives
  *
- * Detects directives like noindex, nofollow, noarchive that may
+ * Detects directives like noindex, nofollow, nosnippet that may
  * limit search visibility or indexation, and the misspelt ones (`no index`)
  * that were meant to and do nothing.
  */
@@ -45,11 +45,11 @@ const check = defineRule({
     const issues: string[] = [];
     const allDirectives: { source: string; directives: string[] }[] = [];
 
-    // Restrictive directives that limit visibility
+    // Restrictive directives that limit visibility. `noarchive` is none: it
+    // hides a cached copy, and the page is indexed, ranked and shown as before
     const restrictiveDirectives = [
       'noindex',
       'nofollow',
-      'noarchive',
       'nosnippet', // Also checked by nosnippet rule, but relevant here for completeness
       'noimageindex',
       'none', // Equivalent to noindex, nofollow

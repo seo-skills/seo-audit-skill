@@ -1,7 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail, notMeasured } from '../define-rule.js';
 import { formsNaming } from '../../site/canonical-forms.js';
-import { noPageHere } from '../../site/groups.js';
+import { canonicalElsewhere, noPageHere } from '../../site/groups.js';
 import { addressesOf, landingKey, linkingPageCount, redirectsTo } from '../../site/redirect-aliases.js';
 import { counted } from '../count.js';
 
@@ -108,6 +108,10 @@ export const orphanPagesRule = defineRule({
     }
 
     if (inboundCount === 0) {
+      const canonical = canonicalElsewhere(site, url);
+      if (canonical !== undefined) {
+        return notMeasured('links-orphan-pages', `Not judged: the page names ${canonical} as its canonical, so that is the page to link to`, details, 'not-applicable');
+      }
       return fail(
         'links-orphan-pages',
         `No internal links point to this page across ${site.pageCount} crawled pages${

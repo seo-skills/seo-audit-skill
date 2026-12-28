@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
-import { finalUrlOf } from '../../crawler/url-filter.js';
-import { pageNumberInUrl } from '../../pages/indexability.js';
+import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
+import { readPagination } from '../../pages/indexability.js';
+import { canonicalElsewhere } from '../../site/groups.js';
 import { parseRefresh } from '../redirect/refresh.js';
 import { isHomepageUrl } from '../content/page-kind.js';
 
@@ -32,7 +33,12 @@ function isFrontPage(url: string): boolean {
  */
 export function linkedByDesign(context: AuditContext): string | undefined {
   if (isFrontPage(finalUrlOf(context))) return 'A homepage is linked from the header by design';
-  if (pageNumberInUrl(context.url)) return 'A page of a series is linked by its number, from the pager, by design';
+  const { $, headers, url } = context;
+  // `/blog/2` too, when the page itself says that the number counts pages
+  const series = readPagination({ $, headers, url, finalUrl: finalUrlOf(context), baseUrl: baseUrlOf(context) });
+  // One that names the unnumbered address as its canonical may be a place on that page (`/topic/107/2`)
+  const place = series?.bare && context.site && canonicalElsewhere(context.site, url) !== undefined;
+  if (series?.pageNumber !== undefined && !place) return 'A page of a series is linked by its number, from the pager, by design';
   return undefined;
 }
 

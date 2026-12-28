@@ -1,10 +1,11 @@
 import { landingKey } from '../../site/redirect-aliases.js';
-import { crawlOf, noPageHere } from '../../site/groups.js';
+import { canonicalElsewhere, crawlOf, noPageHere } from '../../site/groups.js';
 import type { AuditContext, SiteContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 import { asFarAsRead } from './partial-crawl.js';
 import { linkedByDesign } from './linked-by-design.js';
 import { getInboundEdges, NEEDS_SITE_GRAPH_MESSAGE } from './inbound.js';
+import { getOwnPageInfo } from '../crawl/site-page-utils.js';
 import { isGenericAnchorText } from '../generic-link-text.js';
 import { GENERIC_ALT_PATTERNS } from '../images/alt-quality.js';
 import { agree, counted, every } from '../count.js';
@@ -100,6 +101,14 @@ export const inboundAnchorTextRule = defineRule({
     if (generic.length === followed.length) {
       const byDesign = linkedByDesign(context);
       if (byDesign) return pass('links-inbound-anchor-text', byDesign, details);
+      // The anchor tells a search engine what a page to be found is about: not this one
+      if (getOwnPageInfo(context)?.noindex) {
+        return notMeasured('links-inbound-anchor-text', 'Not judged: the page is noindex, so the text of links to it tells search engines nothing', details, 'not-applicable');
+      }
+      const canonical = canonicalElsewhere(context.site!, context.url);
+      if (canonical !== undefined) {
+        return notMeasured('links-inbound-anchor-text', `Not judged: the page names ${canonical} as its canonical, so that is the page to link to`, details, 'not-applicable');
+      }
       return asFarAsRead(context, warn(
         'links-inbound-anchor-text',
         `${every(followed.length, 'followed inbound internal link')} ${agree(followed.length, 'uses', 'use')} generic anchor text`,

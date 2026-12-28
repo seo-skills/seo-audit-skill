@@ -2192,6 +2192,12 @@ scoring model stays 11.
   from there. On three live sites 56 findings were about pages no link leads to, 3 more were
   too deep by our count only, and 20 pages that are too deep are now found. Compare may show a
   changed depth once.
+- **`links-inbound-anchor-text` knows `/blog/2` as a page of a series,** when its
+  `rel=prev`, `rel=next` or canonical says so; only `?page=2` was known. It does not judge a
+  noindex page, or one whose canonical names another page. On two live sites 331 findings
+  became 22: 91 were page numbers, 218 noindex pages.
+- **`links-orphan-pages` does not call a page an orphan when its canonical names another
+  page:** that is the page to link to. On one live site 12 of 25 findings were such copies.
 
 ### Security
 

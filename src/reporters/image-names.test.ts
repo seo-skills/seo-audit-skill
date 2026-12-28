@@ -28,7 +28,7 @@ describe('the images a finding names in the terminal', () => {
   it('are listed under the finding, five of them, once for all its pages', async () => {
     const lines: string[] = [];
     vi.spyOn(console, 'log').mockImplementation((line = '') => void lines.push(String(line).replace(/\u001b\[[0-9;]*m/g, '')));
-    const figures = (names: string[]) => names.map((name) => `<figure><img src="/${name}.jpg"></figure>`).join('');
+    const figures = (names: string[]) => names.map((name) => `<figure><img src="/${name}.jpg" alt=""></figure>`).join('');
     const results = await Promise.all(
       [['a', 'b', 'c'], ['a', 'd', 'e'], ['f', 'g', 'a']].map(async (names, i) => {
         const result = await judge('images-figure-captions', page(figures(names)));

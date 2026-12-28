@@ -124,13 +124,25 @@ function judgeMeasured(context: AuditContext): RuleResult | null {
     );
   }
   if (lazy) return leftToLazyRule();
-  const high = (node.fetchPriority ?? '').toLowerCase() === 'high' || found.preloadHigh === true;
+  // Only an <img> takes the attribute itself. A background, a video's poster
+  // and an SVG's image get their priority from a preload alone
+  const onElement = node.tag === 'img';
+  const high = (onElement && (node.fetchPriority ?? '').toLowerCase() === 'high') || found.preloadHigh === true;
+  if (!high && !onElement) {
+    return warn(
+      'perf-lcp-hints',
+      `The LCP image ${resourceUrl} (${label}) ${found.preloadHigh === null ? 'is not preloaded' : 'is preloaded without high priority'}; this element takes no fetchpriority, so use <link rel="preload" as="image" fetchpriority="high">`,
+      details
+    );
+  }
   if (!high) {
     return warn('perf-lcp-hints', `The LCP image ${resourceUrl} (${label}) has no fetchpriority="high"`, details);
   }
   return pass(
     'perf-lcp-hints',
-    `The LCP image ${resourceUrl} (${label}) is in the initial HTML with fetchpriority="high"`,
+    onElement
+      ? `The LCP image ${resourceUrl} (${label}) is in the initial HTML with fetchpriority="high"`
+      : `The LCP image ${resourceUrl} (${label}) is preloaded with fetchpriority="high"`,
     details
   );
 }
@@ -165,7 +177,8 @@ export function preloadedLazyImage(context: AuditContext): string | null {
  * (web.dev, "Optimize LCP"):
  * - it is named in the initial HTML, or preloaded with
  *   <link rel="preload" as="image">;
- * - it carries fetchpriority="high";
+ * - it carries fetchpriority="high", or its preload does: the only way for a
+ *   CSS background or a video's poster, whose element takes no fetchpriority;
  * - it is never lazy-loaded.
  *
  * The LCP element is the one the browser reported. Without a render, only a

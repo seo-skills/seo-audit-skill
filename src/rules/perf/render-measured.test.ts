@@ -75,6 +75,19 @@ describe('perf-lcp-hints with the measured LCP element', () => {
     expect((await lcpHintsRule.run(page(preload, hero({ tag: 'div' }, 'https://www.example.com/bg.jpg')))).status).toBe('pass');
   });
 
+  it.each([
+    // A footer's lazy <img> draws the same file the hero has as its background
+    ['div', '<img src="/hero.jpg" loading="lazy" alt="">'],
+    ['video', '<video poster="/hero.jpg"></video>'],
+  ])('asks for a preload where the LCP element, a <%s>, takes no fetchpriority', async (tag, body) => {
+    const measure = (head: string) => lcpHintsRule.run(page(`<html><head>${head}</head><body>${body}</body></html>`, hero({ tag, fetchPriority: 'high' })));
+    const without = await measure('');
+    expect(without.status).toBe('warn');
+    expect(without.message).toContain('is not preloaded; this element takes no fetchpriority, so use <link rel="preload" as="image" fetchpriority="high">');
+    expect((await measure('<link rel="preload" as="image" href="/hero.jpg">')).message).toContain('is preloaded without high priority');
+    expect((await measure('<link rel="preload" as="image" href="/hero.jpg" fetchpriority="high">')).status).toBe('pass');
+  });
+
   it('resolves the HTML against the URL that served the page, after a redirect', async () => {
     // Requested on the apex without a slash; served from www. with one
     const html = '<html><body><img src="hero.jpg" fetchpriority="high" alt="Hero"></body></html>';
@@ -210,7 +223,7 @@ describe('cwv-lcp and cwv-cls show what the render saw', () => {
       page('<html></html>', { lcp: 3200, lcpElement: 'main>img.hero', lcpResourceUrl: 'https://www.example.com/hero.jpg', lcpParts: parts })
     );
     expect(result.status).toBe('warn');
-    expect(result.message).toBe('LCP is 3.20s (needs improvement, should be under 2.5s); LCP element: main>img.hero');
+    expect(result.message).toBe('LCP is 3.20s, one sample from the render (needs improvement, should be under 2.5s); LCP element: main>img.hero');
     expect(result.details).toMatchObject({ parts, element: 'main>img.hero', resourceUrl: 'https://www.example.com/hero.jpg' });
   });
 
@@ -224,7 +237,7 @@ describe('cwv-lcp and cwv-cls show what the render saw', () => {
 
   it('keep their messages when the render reported no attribution', async () => {
     expect((await lcpRule.run(page('<html></html>', { lcp: 3200 }))).message).toBe(
-      'LCP is 3.20s (needs improvement, should be under 2.5s)'
+      'LCP is 3.20s, one sample from the render (needs improvement, should be under 2.5s)'
     );
     expect((await clsRule.run(page('<html></html>', { cls: 0.3 }))).message).toBe('CLS is 0.300 (poor, should be under 0.1)');
   });

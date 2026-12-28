@@ -84,6 +84,13 @@ function lengthsOf(site: SiteContext, pages: NonNullable<SiteContext['pages']>):
 /** A page this far under its kind's median is the outlier. */
 const OUTLIER_RATIO = 0.5;
 
+/**
+ * Pages of kind "other" outside a section of their own are a hub, a licence and
+ * an events calendar beside each other: their median is no page's norm. Only a
+ * page that is next to empty beside them stands out.
+ */
+const OUTLIER_RATIO_UNLIKE = 0.25;
+
 function median(values: number[]): number {
   const sorted = [...values].sort((a, b) => a - b);
   const mid = Math.floor(sorted.length / 2);
@@ -149,10 +156,12 @@ export const thinVsSiteRule = defineRule({
     // Held to its section only where that asks less than the whole site does
     const bySection = inSection.length >= MIN_SAMPLE && medianOf(`${kind} ${section}`) < medianOf(kind);
     const sample = bySection ? inSection : ofKind;
-    const group = bySection ? `/${section}/ ${kind}` : kind;
+    const name = kind === 'other' ? '' : `${kind} `;
+    const group = bySection ? `${name}pages under /${section}/` : `${name}pages of the site`;
+    const alike = bySection || kind !== 'other';
 
     if (sample.length < MIN_SAMPLE) {
-      return pass('content-thin-vs-site', `Fewer than ${MIN_SAMPLE} ${kind} pages to compare`, {
+      return pass('content-thin-vs-site', `Fewer than ${MIN_SAMPLE} ${name}pages to compare`, {
         kind,
         words,
         sample: sample.length,
@@ -174,7 +183,7 @@ export const thinVsSiteRule = defineRule({
 
     const typical = medianOf(bySection ? `${kind} ${section}` : kind);
     if (words >= typical * OUTLIER_RATIO) {
-      return pass('content-thin-vs-site', `${words} words is within the ${group} median of ${Math.round(typical)}`, {
+      return pass('content-thin-vs-site', `${words} words, not under half the ${Math.round(typical)} that the ${group} have in the median`, {
         kind,
         ...(bySection && { section }),
         words,
@@ -182,15 +191,24 @@ export const thinVsSiteRule = defineRule({
       });
     }
 
+    if (!alike && words > typical * OUTLIER_RATIO_UNLIKE) {
+      return notMeasured(
+        'content-thin-vs-site',
+        `Not compared: ${words} words, and the crawl found no group of pages like this one to hold it to`,
+        { kind, words, median: typical },
+        'not-compared'
+      );
+    }
+
     return warn(
       'content-thin-vs-site',
-      `${words} words is under half the ${group} median of ${Math.round(typical)}`,
+      `${words} words, ${alike ? 'under half' : 'a quarter or less of'} the ${Math.round(typical)} that the ${group} have in the median`,
       {
         kind,
         ...(bySection && { section }),
         words,
         median: typical,
-        recommendation: `Bring this ${kind} page toward the length of the other ${group} pages, about ${Math.round(typical)} words.`,
+        recommendation: `Bring this page toward the length of the other ${group}, about ${Math.round(typical)} words.`,
       }
     );
   },

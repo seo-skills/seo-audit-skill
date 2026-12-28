@@ -50,10 +50,34 @@ function isShortWordPressPage($: CheerioAPI): boolean {
   return /(?:^|\s)page-id-\d+(?:\s|$)/.test($('body').attr('class') ?? '') && runningWords($) < PAGE_ARTICLE_WORDS;
 }
 
+/** What a page prints beside an article's title */
+const DATE_OR_BYLINE = 'time, [itemprop="datePublished"], [itemprop="author"], [rel="author"], [class*="byline"], [class*="published"], [class*="post-date"], [class*="entry-date"], [class*="article-date"]';
+
+/** Whether a date or a byline goes with the H1. One that goes with a lower heading dates a book or an event on a list */
+function isDatedBesideH1($: CheerioAPI): boolean {
+  return $(DATE_OR_BYLINE).toArray().some((el) => {
+    const box = $(el).parents().filter((_, parent) => $(parent).find('h1, h2, h3, h4').length > 0).first();
+    return box.find('h1').length > 0 && inMainContent($, el);
+  });
+}
+
+/**
+ * Whether the page's make fits its claim to be one article. Some templates write
+ * the meta tags of an article on every page: the homepage, the listings, the
+ * newsletter's sign-up form. An article has an `<article>` around its H1, or
+ * at least is not a listing and shows whose or of when it is.
+ */
+function showsOneArticle($: CheerioAPI, url: string): boolean {
+  const articles = $('article');
+  if (articles.toArray().some((el) => $(el).find('h1').length > 0)) return true;
+  if (isHomepageUrl(url) || isListingUrl(url) || articles.length > 1) return false;
+  return articles.length === 1 || isDatedBesideH1($) || $('meta[name="author" i]').length > 0 || hasTheMakeOfAnArticle($, url);
+}
+
 /**
  * Whether this page is itself an article: its own JSON-LD (not a list it
- * carries) or `og:type` says so, or its URL is an entry inside a blog or news
- * section. Bylines, dates and editorial policies are asked of articles; a
+ * carries) says so, or `og:type` does and the page bears it out, or its URL is
+ * an entry inside a blog or news section. Bylines, dates and editorial policies are asked of articles; a
  * homepage, a pricing page or the blog's index has no author to name.
  */
 export function isArticlePage($: CheerioAPI, url: string): boolean {
@@ -72,7 +96,8 @@ export function isArticlePage($: CheerioAPI, url: string): boolean {
   // too, and the publication time only on posts
   if (
     $('meta[property="og:type" i]').first().attr('content')?.trim().toLowerCase() === 'article' &&
-    $('meta[property="article:published_time" i]').length > 0
+    $('meta[property="article:published_time" i]').length > 0 &&
+    showsOneArticle($, url)
   ) {
     return true;
   }
@@ -209,7 +234,11 @@ function runningWords($: CheerioAPI): number {
  * own markup calls it a plain WebPage: length alone does not overrule it.
  */
 export function readsAsArticle($: CheerioAPI, url: string): boolean {
-  if (isArticlePage($, url)) return true;
+  return isArticlePage($, url) || hasTheMakeOfAnArticle($, url);
+}
+
+/** The part of {@link readsAsArticle} that goes by text and address alone */
+function hasTheMakeOfAnArticle($: CheerioAPI, url: string): boolean {
   let segments: string[];
   try {
     segments = decodeURI(new URL(url).pathname).split('/').filter(Boolean);

@@ -2,6 +2,7 @@ import { isArticlePage, isHomepageUrl } from './page-kind.js';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { extractMainContent, countWords, inMainContent, isLinkIndex } from './utils/text-extractor.js';
+import { counted } from '../count.js';
 import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
 
 /**
@@ -107,7 +108,7 @@ export const articleLinksRule = defineRule({
     // An SEO plugin marks a homepage and an index of guides Article too
     const pageUrl = finalUrlOf(context);
     if (!isArticlePage($, pageUrl) || isHomepageUrl(pageUrl) || isLinkIndex($)) {
-      return pass('content-article-links', 'Not an article, so its link density is not judged', { ...details, isArticle: false });
+      return pass('content-article-links', 'Nothing marks this page as an article, so its link density is not judged', { ...details, isArticle: false });
     }
 
     // Too few links
@@ -145,7 +146,9 @@ export const articleLinksRule = defineRule({
 
     return pass(
       'content-article-links',
-      `Link density is appropriate: ${details.linksPer100Words} links per 100 words`,
+      cardLinks > 0
+        ? `Link density in the text is appropriate: ${parseFloat(textLinksPer100Words.toFixed(2))} links per 100 words, beside ${counted(cardLinks, 'linked card')}`
+        : `Link density is appropriate: ${details.linksPer100Words} links per 100 words`,
       {
         ...details,
         recommendation:

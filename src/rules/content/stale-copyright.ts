@@ -1,4 +1,5 @@
 import type { AuditContext } from '../../types.js';
+import type { CheerioAPI } from 'cheerio';
 import { defineRule, pass, warn } from '../define-rule.js';
 
 /**
@@ -9,12 +10,28 @@ const COPYRIGHT = /(?:©|\(c\)|copyright)([^©\d]{0,60}?)(?<!\d)((?:19|20)\d{2})
 /** "© Acme. Since 1985": the year the company began */
 const BEGAN = /\b(?:since|est|established|founded|seit|gegründet|depuis|desde|dal|sinds)\b/i;
 
+const FOOTER = 'footer, [role="contentinfo"]';
+/** `footer`, `site-footer`, `footer-bottom`; `card-footer` ends a card */
+const NAMES_FOOTER = /(?:^|\s)(?:(?:site|page|main|global|web|desktop|mobile)[-_]+)?footer(?=$|\s|[-_])/i;
+
+/** The text of the page's footer, also where the template built it from a `<div>` */
+function footerText($: CheerioAPI): string {
+  const named = $('[class*="footer" i], [id*="footer" i]').filter(
+    (_, el) => NAMES_FOOTER.test($(el).attr('class') ?? '') || NAMES_FOOTER.test($(el).attr('id') ?? '')
+  );
+  const boxes = new Set([...$(FOOTER).get(), ...named.not('body, html, script, style').filter((_, el) => $(el).closest('main, article').length === 0 && $(el).find('main, h1').length === 0).get()]);
+  return [...boxes]
+    .filter((el) => !$(el).parents().toArray().some((parent) => boxes.has(parent)))
+    .map((el) => $(el).text())
+    .join('\n');
+}
+
 /**
  * Rule: Stale footer copyright year
  *
  * An old year in the footer is a cheap signal the site has not been touched.
- * Body copy that mentions a year is left alone; only footer and
- * role=contentinfo are read.
+ * Body copy that mentions a year is left alone; only the footer is read: the
+ * element, role=contentinfo, or a box named footer that no other content holds.
  */
 export const staleCopyrightRule = defineRule({
   id: 'content-stale-copyright',
@@ -24,7 +41,7 @@ export const staleCopyrightRule = defineRule({
   weight: 2,
   run: (context: AuditContext) => {
     const currentYear = new Date(context.now ?? Date.now()).getFullYear();
-    const footer = context.$('footer, [role="contentinfo"]').text();
+    const footer = footerText(context.$);
     const years: number[] = [];
 
     for (const match of footer.matchAll(COPYRIGHT)) {

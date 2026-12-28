@@ -7,7 +7,9 @@ import type { AuditContext, AuditRule } from '../../types.js';
 import { createTestContext, createTestSite } from '../../testing/test-context.js';
 import * as cheerio from 'cheerio';
 import { articleLinksRule } from './article-links.js';
+import { brokenHtmlRule } from './broken-html.js';
 import { dateAgreementRule } from './date-agreement.js';
+import { duplicateH1Rule } from './duplicate-h1.js';
 import { hierarchyRule } from './heading-hierarchy.js';
 import { contentUniqueRule } from './heading-unique.js';
 import { hiddenTextRule } from './hidden-text.js';
@@ -16,6 +18,7 @@ import { isArticlePage, listsOtherPages } from './page-kind.js';
 import { readingLevelRule } from './reading-level.js';
 import { staleCopyrightRule } from './stale-copyright.js';
 import { thinVsSiteRule } from './thin-vs-site.js';
+import { titleSameAsH1Rule } from './title-same-as-h1.js';
 import { titlePatternRule } from './title-pattern.js';
 import { countWords, extractMainContent } from './utils/text-extractor.js';
 import { wordCountRule } from './word-count.js';
@@ -34,6 +37,110 @@ const words = (html: string): number => countWords(extractMainContent(cheerio.lo
 const ARTICLE = '<script type="application/ld+json">{"@type":"NewsArticle","headline":"Phones"}</script>';
 const CHROME = `<div class="push-menu scroll-thin" id="pushMenu"><h3>Kategoriler</h3>${links(100)}</div>`;
 const FOOTER = `<div class="webtekno-footer bg-white">${links(100, 'Alt')}</div>`;
+
+describe('a second set of sites', () => {
+  const OG = '<meta property="og:type" content="article"><meta property="article:published_time" content="2021-03-22">';
+  const HOST = 'https://example.com';
+  const article = (path: string, body: string): boolean => isArticlePage(cheerio.load(`<head>${OG}</head><body>${body}</body>`), HOST + path);
+
+  it('takes og:type article for an article only where the page is made like one', () => {
+    const card = '<article><h2><a href="/2026/12/a">A</a></h2><time datetime="2026-12-01">Dec 1</time></article>';
+    expect(article('/', `<h1>Home</h1>${card}`)).toBe(false);
+    expect(article('/articles/', `<h1>Articles</h1>${card.repeat(10)}`)).toBe(false);
+    expect(article('/category/privacy/', `<h1>Privacy</h1>${card}`)).toBe(false);
+    expect(article('/the-newsletter/', '<main><h1>Newsletter</h1><form><input type="email"></form></main>')).toBe(false);
+    expect(article('/printed-books/', '<main><h1>Books</h1><div><h2>One</h2><li class="meta-box--published">Published on May 2026</li></div></main>')).toBe(false);
+
+    expect(article('/2021/03/guide/', '<article><h1>Guide</h1></article>')).toBe(true);
+    expect(article('/2021/03/guide/', '<main><h1>Guide</h1><time datetime="2021-03-22">Mar 22</time><h2>Part</h2></main>')).toBe(true);
+    // An article that names neither author nor date is the one to report
+    expect(article('/a-guide-to-phones/', `<main><h1>Guide</h1><h2>A</h2><h2>B</h2><h2>C</h2>${`<p>${prose(40)}</p>`.repeat(20)}</main>`)).toBe(true);
+  });
+
+  it('counts sentences in linked cards as writing, and their titles as links', () => {
+    const cards = (text: string) => Array.from({ length: 20 }, (_, i) => `<a href="https://github.com/${i}"><h3>Forms ${letters(i)}</h3><p>${text}</p></a>`).join('');
+    const page = (text: string) => listsOtherPages(cheerio.load(`<body><main><h1>Roadmap</h1><p>${prose(20)}</p>${cards(text)}</main></body>`), `${HOST}/roadmap`);
+    expect(page('We introduced new signal APIs for flexible asynchronous data handling.')).toBe(false);
+    expect(page('Signals and forms')).toBe(true);
+  });
+
+  it('content-word-count leaves the pages of a visitor alone', async () => {
+    expect((await run(wordCountRule, '<h1>Favorilerim</h1>', { url: `${HOST}/favorilerim` })).status).toBe('not-measured');
+    expect((await run(wordCountRule, '<h1>Fotolar</h1>', { url: `${HOST}/fotolar` })).status).toBe('fail');
+  });
+
+  it('counts Chinese words, which no space divides', () => {
+    expect(words('<p>联合国儿童基金会致力于保护每一个儿童的权利</p>')).toBeGreaterThan(8);
+    expect(words('<p>two words 儿童</p>')).toBe(3);
+  });
+
+  it('content-keyword-stuffing does not count the names in a list of links', async () => {
+    const text = (extra: string) => `<h1>Speed test</h1><p>${prose(260)}</p>${extra}`;
+    const names = (tag: (i: number) => string) => `<ul>${Array.from({ length: 45 }, (_, i) => tag(i)).join('')}</ul>`;
+    expect((await run(keywordStuffingRule, text(names((i) => `<li><a href="/t-${i}">${letters(i)}z Generator</a></li>`)))).status).toBe('pass');
+    expect((await run(keywordStuffingRule, text(names((i) => `<li>${letters(i)}z generator</li>`)))).status).toBe('warn');
+  });
+
+  it('content-broken-html reads an attribute written twice in the source', async () => {
+    const link = (rest: string) => run(brokenHtmlRule, '<h1>A</h1>', {}, `<link rel="preload" href="/a.woff2" media="(prefers-reduced-data: no-preference)" ${rest}>`);
+    const twice = await link('as="font" media="screen"');
+    expect(twice.status).toBe('warn');
+    expect(JSON.stringify(twice.details)).toContain('<link media>');
+    expect((await link('as="font" title="media=1 media=2"')).status).toBe('pass');
+    // A stray quote opens no value, and what follows it is no list of attributes
+    expect((await run(brokenHtmlRule, '<a href="/a"" target="_blank" title="a _blank b _blank">A</a>')).status).toBe('pass');
+  });
+
+  it('content-date-agreement reads "Updated" as the day of an update', async () => {
+    const page = (label: string) => run(dateAgreementRule, `<li><span>${label}</span> <time datetime="2022-05-25">May 25, 2022</time></li>`, { url: `${HOST}/2021/03/guide/` });
+    expect((await page('Updated')).status).toBe('pass');
+    expect((await page('Published')).status).toBe('warn');
+  });
+
+  it('content-hidden-text leaves the choices of a filter alone', async () => {
+    const choice = (name: string) => `<label class="checkbox"><input type="checkbox"> <span>${name}</span></label>`;
+    const hidden = (inner: string) => run(hiddenTextRule, `<button>Filtrele</button><div id="types" style="display: none">${inner}</div>`);
+    expect((await hidden(['Yazar', 'Seslendiren', 'Çevirmen', 'Fotoğraf', 'Derleyici', 'Çizer', 'Müziklendiren', 'Sadeleştiren', 'Editör', 'Kapak'].map(choice).join(''))).status).toBe('pass');
+    expect((await hidden(`${choice('Yazar')}<p>${prose(40)}</p>`)).status).toBe('warn');
+  });
+
+  it('content-heading-unique leaves a basket in the site header out', async () => {
+    const cart = '<div class="cart"><h4>Sepetim</h4></div>';
+    expect((await run(contentUniqueRule, `<div id="header">${cart}</div><main><h2>Sepetim</h2></main>`)).status).toBe('pass');
+    expect((await run(contentUniqueRule, `<main>${cart}<h2>Sepetim</h2></main>`)).status).toBe('warn');
+  });
+
+  it('content-stale-copyright reads a footer built from a div', async () => {
+    const now = Date.parse('2026-12-28');
+    const year = (html: string) => run(staleCopyrightRule, html, { now });
+    expect((await year('<div class="footer footer--desktop"><span>© 2026 Kitap</span></div>')).details).toMatchObject({ years: [2026] });
+    expect((await year('<div class="site-footer"><div class="footer-bottom">© 2019 Kitap</div></div>')).details).toMatchObject({ years: [2019] });
+    expect((await year('<main><div class="card-footer">© 2019 Photo</div></main>')).details).toMatchObject({ years: [] });
+  });
+
+  it('content-title-same-as-h1 reads a logo by its alternative text', async () => {
+    const page = (title: string) => run(titleSameAsH1Rule, '<h1><a href="/"><img src="/l.svg" alt="Smashing Magazine"></a></h1>', {}, `<title>${title}</title>`);
+    expect((await page('Smashing Magazine')).status).toBe('warn');
+    expect((await page('Smashing Magazine: For Designers')).message).toBe('Title tag and H1 heading are different');
+  });
+
+  it('content-duplicate-h1 lets two languages share the name of a brand', async () => {
+    const page = (path: string, lang: string) => ({ url: HOST + path, html: `<html lang="${lang}"><body><h1>UNICEF</h1><p>${path}</p></body></html>` });
+    const { contexts } = await createTestSite([page('/', 'en'), page('/fr', 'fr'), page('/one', 'es'), page('/two', 'es')]);
+    const status = async (path: string) => (await duplicateH1Rule.run(contexts.get(HOST + path)!)).status;
+    expect(await status('/fr')).toBe('pass');
+    expect(await status('/one')).toBe('warn');
+  });
+
+  it('content-thin-vs-site holds no page to a median of unlike ones', async () => {
+    const page = (path: string, count: number) => ({ url: HOST + path, html: `<html lang="en"><body><main><h1>H</h1><p>${prose(count)}</p></main></body></html>` });
+    const { contexts } = await createTestSite([page('/a', 400), page('/b', 420), page('/c', 440), page('/d', 460), page('/licence', 178), page('/empty', 25)]);
+    const verdict = (path: string) => thinVsSiteRule.run(contexts.get(HOST + path)!);
+    expect((await verdict('/licence')).status).toBe('not-measured');
+    expect((await verdict('/empty')).status).toBe('warn');
+    expect((await verdict('/d')).message).toMatch(/^461 words, not under half the \d+ that the pages of the site have/);
+  });
+});
 
 describe('menus, sidebars and footers built from divs', () => {
   it('counts the page, not the push menu and the footer around it', async () => {
@@ -140,7 +247,7 @@ describe('content-keyword-stuffing', () => {
 });
 
 describe('content-reading-level', () => {
-  const HARD = 'Organizational interoperability necessitates comprehensive architectural consideration of heterogeneous infrastructure dependencies. '.repeat(8);
+  const HARD = 'Organizational interoperability necessitates comprehensive architectural consideration of heterogeneous infrastructure dependencies. '.repeat(12);
   it('does not score product labels, a form or a list of teasers', async () => {
     const labels = Array.from({ length: 60 }, () => '<div><span>Cabinet</span> <span>£5.50</span> <span>Previous price: £7.25</span></div>').join('');
     expect((await run(readingLevelRule, `<h1>Storage</h1><p>New.</p>${labels}`)).status).toBe('not-measured');
@@ -300,10 +407,10 @@ describe('headers, templates and menus of a large public site', () => {
   });
 
   it('reads a description a shop prints twice once', async () => {
-    const text = 'There is a bud on this plant. To support its weight, the legs and trunk grow thick and strong. It will bloom into a large flower soon, when it lies in the sun.';
+    const text = 'There is a bud on this plant. To support its weight, the legs and trunk grow thick and strong. It will bloom into a large flower soon, when it lies in the sun. ' + 'The bud grows as the plant takes in light and rain, and a sweet smell means it is close to its bloom.';
     const extra = '<li>Seed</li><li>Overgrow</li>';
     expect((await run(readingLevelRule, `<main><h1>Ivysaur</h1><p>${text}</p><ul>${extra}</ul><div id="tab-description"><p>${text}</p></div></main>`)).status).toBe('not-measured');
-    const more = 'The cat sat on the mat. The dog ran to the park. We like to play in the sun all day. '.repeat(1);
+    const more = 'The cat sat on the mat. The dog ran to the park. We like to play in the sun all day. A bird sat in the tree and sang a song to us. Then we all went home to eat and rest. It was a good day for us.';
     expect((await run(readingLevelRule, `<main><h1>Ivysaur</h1><p>${text}</p><p>${more}</p></main>`)).status).toBe('warn');
   });
 });

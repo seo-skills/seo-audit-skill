@@ -31,7 +31,9 @@ export const titleSameAsH1Rule = defineRule({
     const { $ } = context;
 
     const title = $(DOCUMENT_TITLE).first().text().trim();
-    const h1 = $('h1').first().text().trim();
+    // A logo in the H1 is read by its alternative text
+    const heading = $('h1').first();
+    const h1 = heading.text().trim() || heading.find('img[alt]').toArray().map((img) => $(img).attr('alt')?.trim()).filter(Boolean).join(' ');
 
     // If either is missing, this rule is not applicable (other rules handle those)
     if (!title || !h1) {

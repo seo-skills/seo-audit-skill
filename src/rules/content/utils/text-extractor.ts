@@ -21,6 +21,7 @@ const SPEAKS_OF_IT = /:|(?:^|[-_])(?:no|has|with|without|and)[-_]|(?:list|grid|c
 const namesSidebar = (name: string): boolean => /(?:^|[-_])side-?bar(?:$|[-_])/.test(name) && !SPEAKS_OF_IT.test(name);
 function namesMenuOrFooter(name: string): boolean {
   if (SPEAKS_OF_IT.test(name)) return false;
+  if (/^(?:(?:site|main|global|top)-?)?header$|^masthead$/.test(name)) return true;
   if (/^(?:push|mobile|mega|side|hamburger)[-_]?menu(?:$|[-_])|^off-?canvas(?:$|[-_])/.test(name)) return true;
   return (/^footer(?:$|[-_])|[-_]footer$/.test(name)) && !OWN_FOOTER.test(name);
 }
@@ -44,7 +45,7 @@ function runningWords($: CheerioAPI, el: Element): number {
 }
 
 /** Whether nearly all an element says is links: a menu, on a page that names none */
-function isLinkList($: CheerioAPI, el: Element): boolean {
+export function isLinkList($: CheerioAPI, el: Element): boolean {
   const code = new Set<AnyNode>($(el).find('script, style, noscript').get());
   const all = wordsIn(textOf([el], code));
   // Links do not nest, but a button may hold one
@@ -228,7 +229,22 @@ export function readsAsEnglish($: CheerioAPI, words: string[]): boolean {
  * Count words in text
  */
 export function countWords(text: string): number {
-  return tokenize(text).length;
+  // `match` first: a page of any other script never makes a segmenter
+  const unspaced = text.match(UNSPACED)?.reduce((total, run) => total + wordsOfRun(run), 0) ?? 0;
+  return unspaced + tokenize(unspaced === 0 ? text : text.replace(UNSPACED, ' ')).length;
+}
+
+/** Scripts written without spaces between words: Chinese, Japanese, Thai, Lao, Khmer, Burmese */
+const UNSPACED =
+  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}ー]+/gu;
+
+let segmenter: Intl.Segmenter | undefined;
+
+function wordsOfRun(run: string): number {
+  segmenter ??= new Intl.Segmenter(undefined, { granularity: 'word' });
+  let words = 0;
+  for (const part of segmenter.segment(run)) if (part.isWordLike) words++;
+  return words;
 }
 
 /**
@@ -257,16 +273,24 @@ export function getWordFrequency(words: string[]): Map<string, number> {
 const INDEX_LINKS = 15;
 /** Share of the words inside links from which a page is an index, not a text with links */
 const INDEX_SHARE = 0.5;
+/** A paragraph of this many words that ends as a sentence is writing, though the card around it is one link */
+const SENTENCE_WORDS = 8;
 
 /**
  * How much of the page's own content is links: an index of guides, a wall of
- * teasers. A link's words are counted once, however it is nested.
+ * teasers. A link's words are counted once, however it is nested. Paragraphs of
+ * full sentences are the page's writing also where the whole card is the link.
  */
 export const linkShare = oncePerDocument(($: CheerioAPI): { links: number; share: number } => {
   const dropped = nonContentElements($);
   const links = $('body a[href]').toArray().filter((el) => inMainContent($, el) && !($(el).attr('href') ?? '').startsWith('#'));
   const words = countWords(extractMainContent($));
-  return { links: links.length, share: words === 0 ? 0 : countWords(links.map((el) => textOf([el], dropped)).join(' ')) / words };
+  const written = $('a[href] p').toArray().filter((p) => {
+    const text = $(p).text().trim();
+    return /[.!?]["'”’)]*$/.test(text) && countWords(text) >= SENTENCE_WORDS;
+  });
+  const linkText = new Set<AnyNode>([...dropped, ...written]);
+  return { links: links.length, share: words === 0 ? 0 : countWords(links.map((el) => textOf([el], linkText)).join(' ')) / words };
 });
 
 /** Whether the page's content is an index of links */

@@ -46,14 +46,20 @@ describe('url-stop-words tells a name from filler', () => {
     expect((await on('https://www.who.co.uk/news/who-we-help')).details?.stopWordsFound).toEqual(['we']);
   });
 
-  it('reads /about as the name of a section, and still counts the word inside a slug', async () => {
+  it('reads /about as the name of a section, and a short phrase as the name of a page (unicef.org)', async () => {
     expect((await on('https://example.com/about/our-team')).status).toBe('pass');
-    expect((await on('https://example.com/about/all-about-you')).details?.stopWordsFound).toEqual(['all', 'about', 'you']);
+    for (const path of ['who-we-are/executive-leadership', 'what-we-do', 'about/who-we-are']) {
+      const result = await on(`https://www.unicef.org/${path}`);
+      expect(result.status).toBe('pass');
+      expect(result.details?.stopWordsFound).toEqual([]);
+    }
+    expect((await on('https://example.com/about/this-is-all-about-you')).status).toBe('warn');
+    expect((await on('https://example.com/who-we-are/the-ones-who-do-it-for-you')).details?.suggestions).toEqual(['Consider: /who-we-are/ones']);
   });
 
   it('still reports the same words on another site, and filler on a site named by a stop word', async () => {
     expect((await on('https://example.com/who-academy-is-for')).status).toBe('warn');
-    expect((await on('https://it.example.com/what-is-it')).details?.stopWordsFound).toContain('it');
+    expect((await on('https://it.example.com/what-is-it-for-you')).details?.stopWordsFound).toContain('it');
     expect((await on('https://www.who.int/this-is-the-one')).status).toBe('warn');
   });
 });

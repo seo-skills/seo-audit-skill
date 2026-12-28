@@ -2,6 +2,7 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 import { lowerCaseAddress, pathText } from '../url-text.js';
 import { counted } from '../count.js';
+import { siteName } from '../../shared/site-name.js';
 
 /**
  * Common English stop words that don't add SEO value to URLs
@@ -133,16 +134,6 @@ const MIN_WORDS = 3;
 /** Between the words of a camelCase name. An acronym is one word: `HTMLGuide` is "HTML" and "Guide" */
 const CAMEL_CASE = /(?<=[\p{Ll}\p{N}])(?=\p{Lu})|(?<=\p{Lu})(?=\p{Lu}\p{Ll})/u;
 
-/** `www.example.co.uk` is "example": the `co` belongs to the suffix */
-const SUFFIX_PART = /^(?:com?|org|net|gov|edu|ac)$/;
-
-/** The name in a hostname. In the site's own paths it is that name: on who.int, "who" is the organisation */
-function siteName(hostname: string): string | undefined {
-  const labels = hostname.split('.').slice(0, -1);
-  if (labels.length > 1 && SUFFIX_PART.test(labels.at(-1)!)) labels.pop();
-  return labels.at(-1);
-}
-
 /**
  * Analyze URL for stop words
  */
@@ -165,9 +156,9 @@ function analyzeStopWords(url: string): {
 
     // Split segments by hyphens/underscores to get individual words
     const words: string[] = [];
+    // In the site's own paths its name is that name: on who.int, "who" is the organisation
     const names = new Set<string>([siteName(urlObj.hostname) ?? '']);
-    // How often a word is a whole folder or page name, as in `/about/team`: there it is the name, not filler
-    const wholeSegments = new Map<string, number>();
+    const wordsOf: string[][] = [];
     for (const segment of segments) {
       // Remove file extension
       const cleanSegment = segment.replace(/\.[^.]+$/, '');
@@ -176,10 +167,7 @@ function analyzeStopWords(url: string): {
         .split(/[-_]/)
         .flatMap((w) => w.split(CAMEL_CASE))
         .filter((w) => w.length > 0);
-      if (segmentWords.length === 1) {
-        const only = lowerCaseAddress(segmentWords[0]!);
-        wholeSegments.set(only, (wholeSegments.get(only) ?? 0) + 1);
-      }
+      wordsOf.push(segmentWords.map(lowerCaseAddress));
       for (const written of segmentWords) {
         const word = lowerCaseAddress(written);
         words.push(word);
@@ -199,7 +187,10 @@ function analyzeStopWords(url: string): {
 
     // Find stop words (excluding important compound words)
     const isStopWord = (word: string) => STOP_WORDS.has(word) && !names.has(word);
-    const stopWords = words.filter((word) => {
+    // `/about`, `/who-we-are` and `/what-we-do` are names: without its stop
+    // words such a short segment says nothing
+    const isPhrase = (segment: string[]) => segment.length <= MIN_WORDS && segment.filter((word) => !isStopWord(word)).length < 2;
+    const stopWords = wordsOf.filter((segment) => !isPhrase(segment)).flat().filter((word) => {
       // Check if it's part of a compound word we should keep
       for (const keep of KEEP_WORDS) {
         if (path.toLowerCase().includes(keep)) {
@@ -209,10 +200,7 @@ function analyzeStopWords(url: string): {
           }
         }
       }
-      if (!isStopWord(word)) return false;
-      const asName = wholeSegments.get(word) ?? 0;
-      if (asName > 0) wholeSegments.set(word, asName - 1);
-      return asName === 0;
+      return isStopWord(word);
     });
 
     const stopWordRatio = words.length > 0 ? stopWords.length / words.length : 0;
@@ -221,8 +209,9 @@ function analyzeStopWords(url: string): {
     const suggestions: string[] = [];
     if (stopWords.length > 0) {
       // The same address without its stop words: the folders stay, and a
-      // segment made of nothing else (/about) keeps its name
-      const shorter = segments.map((segment) => {
+      // segment that is a name (/about, /who-we-are) or nothing else keeps it
+      const shorter = segments.map((segment, at) => {
+        if (isPhrase(wordsOf[at]!)) return lowerCaseAddress(segment);
         const [, name, extension] = /^(.*?)(\.[^.]+)?$/.exec(segment)!;
         const kept = name.split(/[-_]/).filter((word) => word.length > 0 && !isStopWord(lowerCaseAddress(word)));
         return kept.length > 0 ? lowerCaseAddress(kept.join('-')) + (extension ?? '') : segment;
@@ -277,7 +266,7 @@ export const stopWordsRule = defineRule({
     if (analysis.stopWords.length === 0) {
       return pass(
         'url-stop-words',
-        'URL contains no stop words',
+        analysis.words.some((word) => STOP_WORDS.has(word)) ? 'URL has no stop words to leave out: those in it are part of a name' : 'URL contains no stop words',
         details
       );
     }

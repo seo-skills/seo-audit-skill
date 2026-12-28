@@ -3,8 +3,11 @@
  * be known from what the audit had read.
  */
 import { describe, expect, it } from 'vitest';
+import * as cheerio from 'cheerio';
+import { createAuditContext, type FetchResult } from '../../crawler/fetcher.js';
 import { createTestSite } from '../../testing/test-context.js';
 import type { AuditContext, AuditRule, InboundEdge, RuleResult } from '../../types.js';
+import { anchorTextRule } from './anchor-text.js';
 import { chromeInboundRule } from './chrome-inbound.js';
 import { depthRule } from './depth.js';
 import { inboundAnchorTextRule } from './inbound-anchor-text.js';
@@ -12,6 +15,12 @@ import { orphanPagesRule } from './orphan-pages.js';
 
 const HOME = 'https://shop.test/';
 const run = async (rule: AuditRule, context: AuditContext): Promise<RuleResult> => rule.run(context);
+
+/** A page as the crawler reads it */
+function page(url: string, html: string): AuditContext {
+  const fetched = { html, $: cheerio.load(html), headers: {}, statusCode: 200, responseTime: 1 } as FetchResult;
+  return createAuditContext(url, fetched);
+}
 
 describe('links-inbound-anchor-text: pages whose links say nothing by design', () => {
   /** One page linked only as "2" */
@@ -63,6 +72,22 @@ describe('links-orphan-pages: a page that names another as its canonical', () =>
       details: { inboundLinkCount: 0 },
     });
     expect((await run(orphanPagesRule, contexts.get('https://shop.test/list')!)).status).toBe('fail');
+  });
+});
+
+describe('links-anchor-text: a word that is the name of the target', () => {
+  const PAGE = 'https://shop.test/ui-kit';
+  const judge = (html: string) => run(anchorTextRule, page(PAGE, html));
+
+  it('passes "Page" to /components/page and to a heading that reads "Page"', async () => {
+    expect((await judge('<a href="/ui-kit/components/page">Page</a>')).status).toBe('pass');
+    expect((await judge('<a href="#p1">Page</a><h2 id="p1">Page</h2>')).status).toBe('pass');
+  });
+
+  it('still flags the word when it is no name, and "More" to /more', async () => {
+    expect((await judge('<a href="/ui-kit/components/table">Page</a>')).status).toBe('warn');
+    expect((await judge('<a href="#p1">Page</a><h2 id="p1">Tables</h2>')).status).toBe('warn');
+    expect((await judge('<a href="/more">More</a>')).details).toMatchObject({ issueCount: 1 });
   });
 });
 

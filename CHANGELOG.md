@@ -2198,6 +2198,10 @@ scoring model stays 11.
   became 22: 91 were page numbers, 218 noindex pages.
 - **`links-orphan-pages` does not call a page an orphan when its canonical names another
   page:** that is the page to link to. On one live site 12 of 25 findings were such copies.
+- **`links-anchor-text` passes a word that is its target's name:** "Page" to
+  `/components/page`, or to a heading that reads "Page". Only words that can be a name (page,
+  link, website) count; "More" to `/more` is still reported. On one live site 101 of
+  139 findings were such links.
 
 ### Security
 

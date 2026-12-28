@@ -87,7 +87,8 @@ function headingPermalinks(context: AuditContext): Set<string> {
 /**
  * Rule: Check anchor text is descriptive (warn if "click here", "read more")
  *
- * A link around an image takes the image's alt text as its text.
+ * A link around an image takes the image's alt text as its text. "Page" to
+ * `/components/page` is the name of what it leads to, not a generic word.
  */
 export const anchorTextRule = defineRule({
   id: 'links-anchor-text',

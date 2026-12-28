@@ -1,6 +1,7 @@
 import type { AuditContext } from '../types.js';
 import { baseUrlOf, finalUrlOf } from '../crawler/url-filter.js';
 import { pagesOfOneList } from '../pages/indexability.js';
+import { visibleText } from './a11y/visible-text.js';
 import { foldAccents } from './eeat/fold-accents.js';
 
 /**
@@ -109,7 +110,8 @@ function fold(text: string): string {
 const setOf = (...lists: ReadonlyArray<readonly string[]>): ReadonlySet<string> => new Set(lists.flat().map(fold));
 const linkTexts = setOf(...Object.values(GENERIC), OUT_OF_CONTEXT);
 const anchorTexts = setOf(...Object.values(GENERIC), SITE_WORDS);
-const names = setOf(CAN_BE_A_NAME, OUT_OF_CONTEXT);
+/** The generic words a page or a heading can be called by: a UI kit's "Page" or "Link" component */
+const names = setOf(CAN_BE_A_NAME, OUT_OF_CONTEXT, SITE_WORDS);
 
 /** Whether a link's whole text says nothing to a reader who hears it on its own */
 export function isGenericLinkText(text: string): boolean {
@@ -131,11 +133,30 @@ function lastSegment(url: string): string {
   }
 }
 
+const HEADINGS = 'h1, h2, h3, h4, h5, h6';
+
+/** The heading an address within this page leads to, by its text; '' for any other address */
+function headingAt(context: AuditContext, to: string): string {
+  const { $ } = context;
+  const [page, id] = to.split('#');
+  if (!id || page !== finalUrlOf(context).split('#')[0]) return '';
+  let name = id;
+  try {
+    name = decodeURIComponent(id);
+  } catch {
+    // An id with a bare "%" is looked for as written
+  }
+  const target = $('[id]').filter((_, el) => $(el).attr('id') === name).first();
+  const heading = target.closest(HEADINGS);
+  return visibleText((heading.length > 0 ? heading : target.find(HEADINGS).first()).text());
+}
+
 /**
  * Whether a generic word is the right one for this link after all: it is the
- * name of the page it leads to ("Link" on `/prop-types/link`), or it turns
- * the pages of the list it stands on ("Weiter" on `?page=2`). A word that
- * leads to several addresses here (`/a/details`, `/b/details`) names none.
+ * name of the page or of the heading here it leads to ("Link" on
+ * `/prop-types/link`, "Page" on `#component-page`), or it turns the pages of
+ * the list it stands on ("Weiter" on `?page=2`). A word that leads to several
+ * addresses here (`/a/details`, `/b/details`) names none.
  */
 export function genericTextFits(context: AuditContext, text: string, href: string): boolean {
   let to: string;
@@ -146,8 +167,10 @@ export function genericTextFits(context: AuditContext, text: string, href: strin
   }
   if (pagesOfOneList(to, finalUrlOf(context))) return true;
   const word = fold(text);
-  if (!names.has(word) || lastSegment(to) !== word) return false;
+  if (!names.has(word)) return false;
   const { $ } = context;
+  if (fold(headingAt(context, to)) === word) return true;
+  if (lastSegment(to) !== word) return false;
   return $('a[href]').toArray().every((el) => {
     if (fold($(el).text()) !== word) return true;
     try {

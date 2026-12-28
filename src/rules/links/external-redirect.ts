@@ -2,10 +2,35 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 import { urlServiceFor } from '../../net/url-service.js';
 import { SINGLE_PAGE_BUDGET_MS, checkExternalLinks, externalTarget } from '../../site/external-links.js';
-import { stripUserinfo } from '../../crawler/url-filter.js';
+import { finalUrlOf, stripUserinfo } from '../../crawler/url-filter.js';
 import { agree, counted } from '../count.js';
+import { isSignInUrl } from '../visitor-url.js';
 
 const ID = 'links-external-redirect';
+
+/** Whether a URL's query holds another URL, spelled with or without percent-encoding */
+function carries(url: string, other: string): boolean {
+  const bare = (text: string) => text.replace(/^https?:\/\//, '').replace(/[#/]+$/, '');
+  try {
+    const wanted = bare(decodeURI(other));
+    return wanted !== '' && [...new URL(url).searchParams.values()].some((value) => bare(value).includes(wanted));
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Whether where a link ended is an answer to this one visit, not the link's new
+ * address: the sign-in form that leads back to the link (`?return_to=`), the
+ * form of a share button, or the same URL with parameters added (`?gi=ab12`).
+ */
+function endsForThisVisit(from: string, to: string, pageUrl: string): boolean {
+  if (isSignInUrl(to) && !isSignInUrl(from)) return true;
+  if (carries(from, pageUrl) && carries(to, pageUrl)) return true;
+  const [asked, ended] = [new URL(from), new URL(to)];
+  if (asked.origin !== ended.origin || asked.pathname !== ended.pathname || asked.searchParams.size >= ended.searchParams.size) return false;
+  return [...asked.searchParams].every(([name, value]) => ended.searchParams.getAll(name).includes(value));
+}
 const LISTED = 10;
 /** What `links-external-valid` checks on a single page when no option says otherwise */
 const DEFAULT_MAX_URLS = 2000;
@@ -58,6 +83,7 @@ export const externalRedirectRule = defineRule({
 
     const redirecting: Array<{ url: string; finalUrl: string; status: number }> = [];
     let checked = 0;
+    let forThisVisit = 0;
     let notChecked = 0;
     for (const target of targets) {
       const info = check.results.get(target);
@@ -69,7 +95,8 @@ export const externalRedirectRule = defineRule({
         // ends on the same address without it
         const from = stripUserinfo(target);
         const to = stripUserinfo(info.finalUrl);
-        if (to !== from) redirecting.push({ url: from, finalUrl: to, status: info.status });
+        if (to !== from && endsForThisVisit(from, to, finalUrlOf(context))) forThisVisit++;
+        else if (to !== from) redirecting.push({ url: from, finalUrl: to, status: info.status });
       } else notChecked++;
     }
 
@@ -77,6 +104,7 @@ export const externalRedirectRule = defineRule({
       totalExternal: targets.length,
       checked,
       ...(notChecked > 0 && { noAnswer: notChecked }),
+      ...(forThisVisit > 0 && { redirectedForThisVisit: forThisVisit }),
     };
 
     if (redirecting.length > 0) {
@@ -94,6 +122,9 @@ export const externalRedirectRule = defineRule({
     if (notChecked > 0) {
       const message = `${counted(checked, 'external link')} checked ${agree(checked, 'does', 'do')} not redirect, but ${notChecked} of ${targets.length} gave no answer or were not asked`;
       return notMeasured(ID, message, details, 'could-not-verify');
+    }
+    if (forThisVisit > 0) {
+      return pass(ID, `None of the ${checked} external links checked moved to a new address; ${forThisVisit} led to a sign-in, a share form or the same URL with parameters added`, details);
     }
     return pass(ID, checked === 1 ? 'The 1 external link checked does not redirect' : `None of the ${checked} external links checked redirects`, details);
   },

@@ -1,6 +1,8 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, fail } from '../define-rule.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
 import { counted } from '../count.js';
+import { isVisitorUrl } from '../visitor-url.js';
 
 /**
  * Schema types that should typically be indexed for rich results
@@ -128,6 +130,16 @@ export const schemaNoindexConflictRule = defineRule({
           richResultTypes,
         }
       );
+    }
+
+    // A sign-in, account or basket page is kept out on purpose, and carries
+    // what an SEO plugin writes on every page
+    if (isVisitorUrl(finalUrlOf(context))) {
+      return pass('crawl-schema-noindex-conflict', "A sign-in, account or basket page is noindexed by design; its markup does no harm", {
+        isNoindexed: true,
+        schemaTypes,
+        richResultTypes,
+      });
     }
 
     // Conflict detected: rich schema on noindexed page

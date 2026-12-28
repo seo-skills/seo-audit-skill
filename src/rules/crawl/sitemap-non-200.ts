@@ -126,18 +126,19 @@ function analyze(site: SiteContext, sitemapUrls: string[]): Analysis {
  * was neither carries no reading; one whose check got no answer could not be
  * verified, and is never called broken.
  *
- * 4xx and 5xx fail outright. Redirects (3xx) and timeouts warn: the target
- * may still be fine, but the sitemap should name the final URL and the
- * timeout may be transient. When the time limit, or a host the crawl gave
- * up on, stopped the checks short of the cap and nothing failed, the rule
- * says it could not verify rather than speak for URLs nobody asked. When no listed URL is one the crawl would
- * request, there is nothing to read.
+ * 4xx and 5xx fail outright. Redirects (3xx) warn: the target may still be
+ * fine, but the sitemap should name the final URL. A timeout says nothing
+ * about the sitemap: it is counted, and alone it is no reading. When the time
+ * limit, or a host the crawl gave up on, stopped the checks short of the cap
+ * and nothing failed, the rule says it could not verify rather than speak for
+ * URLs nobody asked. When no listed URL is one the crawl would request, there
+ * is nothing to read.
  */
 export const sitemapNon200Rule = defineRule({
   id: 'crawl-sitemap-non-200',
   name: 'Non-200 URLs in Sitemap',
   description:
-    'Reads the status of sitemap URLs the crawl fetched or checked; fails on 4xx/5xx, warns on 3xx and timed-out URLs',
+    'Reads the status of sitemap URLs the crawl fetched or checked; fails on 4xx/5xx, warns on 3xx URLs',
   category: 'crawl',
   weight: 10,
   run: (context: AuditContext) => {
@@ -245,12 +246,22 @@ export const sitemapNon200Rule = defineRule({
       );
     }
 
-    if (a.redirects.length > 0 || a.timedOut.length > 0) {
+    // Our own requests got no answer: nothing in the sitemap to change
+    if (a.redirects.length === 0 && a.timedOut.length > 0) {
+      return notMeasured(
+        'crawl-sitemap-non-200',
+        `${counted(a.timedOut.length, 'sitemap URL')} could not be fetched during the crawl (timed out or rate-limited); the other ${a.judged - a.timedOut.length} read ${a.judged - a.timedOut.length === 1 ? 'returns' : 'return'} a success status`,
+        details,
+        'could-not-verify'
+      );
+    }
+
+    if (a.redirects.length > 0) {
       return warn(
         'crawl-sitemap-non-200',
         listed(
           [a.redirects.length, `${counted(a.redirects.length, 'sitemap URL redirects', 'sitemap URLs redirect')} (3xx)`],
-          [a.timedOut.length, `${a.redirects.length > 0 ? a.timedOut.length : counted(a.timedOut.length, 'sitemap URL')} could not be fetched during the crawl (timed out or rate-limited)`]
+          [a.timedOut.length, `${a.timedOut.length} could not be fetched during the crawl (timed out or rate-limited)`]
         ).join(' and '),
         {
           ...details,

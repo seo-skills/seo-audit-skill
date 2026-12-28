@@ -65,6 +65,8 @@ export interface InvalidLinkInfo {
   reason: 'empty' | 'javascript' | 'malformed';
   /** Link text content */
   text: string;
+  /** The element says it is a button (`role="button"`) */
+  isButton?: true;
 }
 
 /**

@@ -1,6 +1,6 @@
 import { oncePerList } from '../../site/groups.js';
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn, fail } from '../define-rule.js';
+import { defineRule, pass, warn, fail, notMeasured } from '../define-rule.js';
 import { readSitemap } from '../sitemap-text.js';
 import { readRobotsTxt, robotsTxtUrlOf, siteOriginOf } from '../../crawler/robots.js';
 import { notToldFromLoopback } from '../loopback.js';
@@ -158,11 +158,10 @@ export const sitemapDomainRule = defineRule({
       }
 
       if (!sitemapContent) {
-        return warn(
-          'crawl-sitemap-domain',
-          broken ? 'The sitemap is a gzip file that cannot be unpacked, so its URLs were not checked' : 'Could not find sitemap to validate',
-          { checkedUrls: [sitemapUrl, robotsTxtUrl] }
-        );
+        const checked = { checkedUrls: [sitemapUrl, robotsTxtUrl] };
+        // No sitemap names no foreign host; that there is none is one finding, not two
+        if (!broken) return notMeasured('crawl-sitemap-domain', 'No sitemap was found (technical-sitemap-exists reports it)', checked, 'not-applicable');
+        return warn('crawl-sitemap-domain', 'The sitemap is a gzip file that cannot be unpacked, so its URLs were not checked', checked);
       }
 
       // Extract URLs from sitemap

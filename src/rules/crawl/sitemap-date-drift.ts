@@ -1,6 +1,7 @@
 import { oncePerList } from '../../site/groups.js';
 import type { AuditContext, SitemapEntry } from '../../types.js';
 import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
 import { extractJsonLdScripts, extractTypedItems } from '../schema/utils.js';
 
 function day(value: unknown): string | null {
@@ -67,7 +68,9 @@ export const sitemapDateDriftRule = defineRule({
       if (modified) break;
     }
 
-    const entry = entriesByResource(context.sitemapEntries, undefined).get(resourceKey(context.url));
+    // The markup is of the page that answered, which `/account` leading to
+    // `/account/login/` is not
+    const entry = entriesByResource(context.sitemapEntries, undefined).get(resourceKey(finalUrlOf(context)));
     const lastmod = day(entry?.lastmod);
 
     if (!modified || !lastmod) {

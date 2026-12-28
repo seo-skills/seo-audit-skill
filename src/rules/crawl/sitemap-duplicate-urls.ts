@@ -1,6 +1,6 @@
 import { oncePerList } from '../../site/groups.js';
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn } from '../define-rule.js';
+import { countedUnder, defineRule, pass, warn } from '../define-rule.js';
 import { counted } from '../count.js';
 import { comparableUrl } from './comparable-url.js';
 
@@ -17,6 +17,19 @@ const repeatedUrls = oncePerList((sitemapUrls: string[], _: undefined) => {
   }
   const entries = [...repeated.values()];
   return { unique: first.size, duplicates: entries.map(({ url }) => url), otherForms: entries.filter((entry) => entry.alsoListedAs) };
+});
+
+/** Whether no file lists an address twice: each repeat stands in another file */
+const onlyAcrossFiles = oncePerList((sitemapUrls: string[], sources: Map<string, string[]>) => {
+  const entries = new Map<string, { times: number; files: Set<string> }>();
+  for (const url of sitemapUrls) {
+    const key = comparableUrl(url);
+    let entry = entries.get(key);
+    if (!entry) entries.set(key, (entry = { times: 0, files: new Set() }));
+    entry.times++;
+    for (const file of sources.get(url) ?? []) entry.files.add(file);
+  }
+  return [...entries.values()].every(({ times, files }) => times === 1 || times <= files.size);
 });
 
 /**
@@ -53,6 +66,18 @@ export const sitemapDuplicateUrlsRule = defineRule({
       // The same page, listed once with a trailing slash and once without, say
       ...(otherForms.length > 0 && { otherForms: otherForms.slice(0, 5) }),
     };
+
+    // The same file listed under two names, or two files that overlap: no file
+    // repeats an entry, and crawl-sitemap-cross-duplicates names both files.
+    // It needs the crawl's records; without them this rule is the one to say it
+    if (duplicates.length > 0 && context.site?.pages && context.sitemapUrlSources && onlyAcrossFiles(sitemapUrls, context.sitemapUrlSources)) {
+      return countedUnder(
+        'crawl-sitemap-duplicate-urls',
+        'crawl-sitemap-cross-duplicates',
+        `${counted(duplicates.length, 'URL is', 'URLs are')} listed twice, each time in another sitemap file; no file repeats one`,
+        details
+      );
+    }
 
     if (duplicates.length > 0) {
       return warn(

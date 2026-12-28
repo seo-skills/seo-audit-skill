@@ -224,9 +224,9 @@ function barePath(url: URL): string {
   return url.pathname.replace(/\/+$/, '').toLowerCase();
 }
 
-/** A path that ends in a number, cut before it: `/blog/3` is `/blog` and 3 */
+/** A path that ends in a number, cut before it: `/blog/3` is `/blog` and 3, and so is `/blog/3/index.html` */
 function numberedPath(url: URL): { series: string; number: number } | undefined {
-  const match = /^(.*)\/(\d+)$/.exec(barePath(url));
+  const match = /^(.*)\/(\d+)(?:\/index\.(?:html?|php))?$/.exec(barePath(url));
   return match ? { series: match[1], number: parseInt(match[2], 10) } : undefined;
 }
 

@@ -463,12 +463,15 @@ function extractLinks($: CheerioAPI, baseUrl: string, internalHosts: { has(host:
     const text = (ownText || $el.attr('title') || '').slice(0, 200);
     const imageAlt = ownText ? '' : imageAltOf($, $el);
 
+    const isButton = $el.attr('role')?.trim().toLowerCase() === 'button' && { isButton: true as const };
+
     // Check for empty or hash-only href
     if (!href || href === '' || href === '#') {
       invalidLinks.push({
         href: href || '',
         reason: 'empty',
         text,
+        ...isButton,
       });
       return;
     }
@@ -479,6 +482,7 @@ function extractLinks($: CheerioAPI, baseUrl: string, internalHosts: { has(host:
         href,
         reason: 'javascript',
         text,
+        ...isButton,
       });
       return;
     }
@@ -597,8 +601,11 @@ function extractSpecialLinks($: CheerioAPI): SpecialLinkInfo[] {
     // Check for mailto: links
     if (/^mailto:/i.test(href)) {
       // Extract email (before any ? for subject/body params)
-      const value = href.replace(/^mailto:/i, '').split('?')[0];
-      const validation = isValidEmail(value);
+      const [value, query = ''] = href.replace(/^mailto:/i, '').split('?');
+      // A share link names a message and leaves the address to the visitor:
+      // `to` is optional (RFC 6068, section 2)
+      const composes = !value && /(?:^|&)(?:to|cc|bcc|subject|body)=[^&]/i.test(query);
+      const validation = composes ? { isValid: true } : isValidEmail(value);
       specialLinks.push({
         type: 'mailto',
         href,

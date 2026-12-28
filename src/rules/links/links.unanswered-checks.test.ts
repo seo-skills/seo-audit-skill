@@ -85,7 +85,7 @@ describe('links-broken-internal (ISSUE-005)', () => {
     );
     const context = createTestContext('<html></html>', { url: PAGE, links: [link(`${PAGE}/busy`)] });
     const result = await brokenInternalRule.run(context);
-    expect(result.status).toBe('warn');
+    expect(result).toMatchObject({ status: 'not-measured', reason: 'could-not-verify' });
     expect(result.details).toMatchObject({ uncheckedCount: 1 });
     expect(result.details?.brokenLinks).toBeUndefined();
   });

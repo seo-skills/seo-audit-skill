@@ -3,12 +3,13 @@ import { defineRule, pass, warn } from '../define-rule.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { counted, every } from '../count.js';
 
-/**
- * Escape a string for safe use inside a CSS selector.
- * Handles characters that have special meaning in CSS selectors.
- */
-function cssEscape(value: string): string {
-  return value.replace(/([!"#$%&'()*+,./:;<=>?@[\\\]^`{|}~])/g, '\\$1');
+/** A fragment as an id may spell it; one that is no valid percent-encoding stands as it is */
+function decoded(fragment: string): string {
+  try {
+    return decodeURIComponent(fragment);
+  } catch {
+    return fragment;
+  }
 }
 
 /**
@@ -81,16 +82,22 @@ export const brokenFragmentRule = defineRule({
 
     // De-duplicate fragments to avoid checking the same ID multiple times
     const uniqueFragments = [...new Set(fragmentLinks.map((f) => f.fragment))];
+    // What a browser scrolls to (HTML, "find a potential indicated element"):
+    // an element with that id, or an `a` with that name
+    const targets = new Set<string>();
+    $('[id], a[name]').each((_, el) => {
+      const { id, name } = el.attribs;
+      if (id) targets.add(id);
+      if (el.tagName === 'a' && name) targets.add(name);
+    });
     const brokenFragments: string[] = [];
 
     for (const fragment of uniqueFragments) {
-      const escaped = cssEscape(fragment);
-      const byId = $(`#${escaped}`).length > 0;
-      const byName = $(`[name="${escaped}"]`).length > 0;
-
-      if (!byId && !byName) {
-        brokenFragments.push(fragment);
-      }
+      // `#section:~:text=words` names the section and words to highlight
+      const name = fragment.split(':~:')[0];
+      // `#top`, in any case, is the top of the document where no element has that id
+      if (!name || targets.has(name) || targets.has(decoded(name)) || decoded(name).toLowerCase() === 'top') continue;
+      brokenFragments.push(fragment);
     }
 
     if (brokenFragments.length > 0) {

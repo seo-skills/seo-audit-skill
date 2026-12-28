@@ -53,8 +53,9 @@ const SECRET_PATTERNS: Array<{ name: string; pattern: RegExp }> = [
   { name: 'PEM Private Key', pattern: /-----BEGIN PRIVATE KEY-----/g },
 
   // Generic patterns (stricter to avoid false positives)
-  // Basic Auth: username must be alphanumeric, password must not contain / or quotes, host must have a dot
-  { name: 'Basic Auth in URL', pattern: /https?:\/\/[a-zA-Z0-9_-]+:[^/@\s"'<>]+@[a-zA-Z0-9][-a-zA-Z0-9]*(?:\.[a-zA-Z0-9][-a-zA-Z0-9]*)+/gi },
+  // Basic Auth: username must be alphanumeric, password must not contain / or quotes, host must have a dot.
+  // `https://mailto:ann@example.com` is an email link with https:// put before it, no user name and password
+  { name: 'Basic Auth in URL', pattern: /https?:\/\/(?!(?:mailto|tel|sms):)[a-zA-Z0-9_-]+:[^/@\s"'<>]+@[a-zA-Z0-9][-a-zA-Z0-9]*(?:\.[a-zA-Z0-9][-a-zA-Z0-9]*)+/gi },
   { name: 'Bearer Token (JWT)', pattern: /bearer\s+eyJ[a-zA-Z0-9_-]+\.eyJ[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+/gi },
 
   // Database connection strings (stricter: username alphanumeric, password no slashes, host must have dot or be localhost)

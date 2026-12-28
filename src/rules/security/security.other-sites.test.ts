@@ -47,6 +47,15 @@ describe('security-leaked-secrets', () => {
     expect(result).toMatchObject({ status: 'fail', details: { byType: { 'Google OAuth Client Secret': 1 } } });
   });
 
+  it('does not read an email link with https:// before it as a user name and password', async () => {
+    for (const url of ['https://mailto:ann@example.com', 'http://tel:15550100@example.com']) {
+      expect((await run('security-leaked-secrets', `<script>var a={"url":"${url}"}</script>`)).status).toBe('pass');
+    }
+    const login = ['https://', 'ann:s3cret', '@example.com'].join('');
+    const result = await run('security-leaked-secrets', `<script>var a={"url":"${login}"}</script>`);
+    expect(result).toMatchObject({ status: 'fail', details: { byType: { 'Basic Auth in URL': 1 } } });
+  });
+
   it('asks to check a Maps key and does not call it a secret', async () => {
     const result = await run('security-leaked-secrets', `<script>window.config={"gmak":"${mapsKey}"}</script>`);
     expect(result.status).toBe('warn');

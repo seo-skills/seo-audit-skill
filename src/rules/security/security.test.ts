@@ -158,4 +158,11 @@ describe('security-external-links (advisory)', () => {
     expect(result.status).toBe('warn');
     expect(externalLinksSecurityRule.advisory).toBe(true);
   });
+
+  it('names a link by what it shows, not by the HTML in its <noscript>', async () => {
+    const link = (inner: string) => `<a href="https://other.example/" target="_blank">${inner}</a>`;
+    const lazy = '<img src="data:image/gif;base64,R0" alt="Photo app"><noscript><img src="/icon.png" alt="Photo app"></noscript>';
+    const result = await externalLinksSecurityRule.run(createTestContext(link(lazy) + link('Other') + link('<svg></svg>')));
+    expect(result.details?.insecureLinks).toMatchObject([{ text: 'Photo app' }, { text: 'Other' }, { text: '[no text]' }]);
+  });
 });

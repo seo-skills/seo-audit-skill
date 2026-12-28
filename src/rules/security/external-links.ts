@@ -1,12 +1,13 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { imageAltOf, shownText } from '../../crawler/fetcher.js';
 import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
 import { counted } from '../count.js';
 
 interface InsecureLink {
   /** Link href */
   href: string;
-  /** Link text (truncated) */
+  /** What the link shows (truncated): its text, or the alt text of its images */
   text: string;
   /** Current rel attribute */
   rel: string;
@@ -80,7 +81,7 @@ export const externalLinksSecurityRule = defineRule({
       if (!hasNoopener && !hasNoreferrer) {
         insecureLinks.push({
           href,
-          text: $link.text().trim().slice(0, 50) || '[no text]',
+          text: (shownText($link) || imageAltOf($, $link)).slice(0, 50) || '[no text]',
           rel: rel || '[none]',
           missingNoopener: true,
           missingNoreferrer: true,

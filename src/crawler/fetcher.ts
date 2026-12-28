@@ -411,7 +411,7 @@ interface LinkExtractionResult {
  * returns what a <noscript> holds: a lazy image inside a link was read as the
  * link's text, tag and all.
  */
-function shownText($el: Cheerio<Element>): string {
+export function shownText($el: Cheerio<Element>): string {
   if ($el.find('noscript, script, style, template').length === 0) return $el.text().trim();
   const copy = $el.clone();
   copy.find('noscript, script, style, template').remove();
@@ -419,7 +419,7 @@ function shownText($el: Cheerio<Element>): string {
 }
 
 /** What the images in a link say, for a link with no text of its own */
-function imageAltOf($: CheerioAPI, $el: Cheerio<Element>): string {
+export function imageAltOf($: CheerioAPI, $el: Cheerio<Element>): string {
   return $el
     .find('img[alt]')
     .toArray()

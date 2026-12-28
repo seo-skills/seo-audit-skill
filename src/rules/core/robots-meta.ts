@@ -14,11 +14,24 @@ export function parseRobotsDirectives(content: string): string[] {
     .filter((d) => d.length > 0);
 }
 
+/** A directive split in two, `no index` or `no-follow`: crawlers read `noindex` as one word and skip anything else */
+const SPLIT_DIRECTIVE = /^no[\s_-]+(index|follow|archive|snippet|imageindex)$/;
+
+/** The split directives in one robots value, as written */
+function splitDirectives(content: string): string[] {
+  return content
+    .toLowerCase()
+    .split(',')
+    .map((part) => part.replace(/^\s*[\w-]+\s*:/, '').trim())
+    .filter((part) => SPLIT_DIRECTIVE.test(part));
+}
+
 /**
  * Rule: Check robots meta tag for indexing directives
  *
  * Detects directives like noindex, nofollow, noarchive that may
- * limit search visibility or indexation.
+ * limit search visibility or indexation, and the misspelt ones (`no index`)
+ * that were meant to and do nothing.
  */
 const check = defineRule({
   id: 'core-robots-meta',
@@ -109,6 +122,24 @@ const check = defineRule({
           allDirectives,
           impact: 'These directives may limit search visibility or prevent indexation',
           recommendation: 'Remove restrictive directives unless intentionally blocking search engines',
+        }
+      );
+    }
+
+    const values = $('meta[name="robots" i], meta[name="googlebot" i], meta[name="bingbot" i]')
+      .toArray()
+      .map((el) => $(el).attr('content') ?? '');
+    const ignored = [...new Set([...values, xRobotsTag].flatMap(splitDirectives))];
+    if (ignored.length > 0) {
+      const correct = ignored.map((directive) => directive.replace(/[\s_-]+/, ''));
+      return warn(
+        'core-robots-meta',
+        `Robots directive ${ignored.map((directive) => `"${directive}"`).join(', ')} is not one search engines know, so they ignore it: write ${correct.join(', ')}`,
+        {
+          ignoredDirectives: ignored,
+          allDirectives,
+          impact: 'The page can be indexed and its links followed, although the tag was written to stop that',
+          recommendation: `Write ${correct.join(', ')} as one word, or remove the tag if the page should be indexed`,
         }
       );
     }

@@ -2029,6 +2029,13 @@ scoring model stays 11.
   the related posts under an article were compared with its `datePublished` when their cards
   stood inside the same `<article>`. A page whose own date is another year is still reported.
   On one live site all 32 warnings came from such cards and are gone.
+- **`content-hidden-text` leaves out text the visitor can open, and text that is in view.**
+  It reported the text behind a "Read more" button, a tab, the result box of a calculator,
+  text with a size of its own inside a `font-size:0` box, and blocks at `opacity:0` waiting to
+  fade in. Text counts as shown on demand when a control names its `id`, or an inline script
+  finds it by its `id` and shows or fills it. Text hidden with `display:none` that nothing on
+  the page opens is still reported. On four live sites all 19 warnings were of these kinds and
+  are gone.
 
 ### Security
 

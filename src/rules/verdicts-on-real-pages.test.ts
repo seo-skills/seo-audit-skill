@@ -43,7 +43,7 @@ const MARKUP: Case[] = [
   ['a11y-color-contrast', 'two close colours in one style', doc('<p style="color:#777777;background-color:#888888">Low</p>'), 'warn'],
   ['content-hidden-text', 'the panel of a tab that is not selected', doc(`<div class="w-tab-pane" style="display:none">${'Useful words here. '.repeat(10)}</div>`), 'pass'],
   ['content-hidden-text', 'a block a script fades in', doc(`<div data-w-id="1" style="opacity:0">${'Useful words here. '.repeat(10)}</div>`), 'pass'],
-  ['content-hidden-text', 'a block nothing shows', doc(`<div style="opacity:0">${'Useful words here. '.repeat(10)}</div>`), 'warn'],
+  ['content-hidden-text', 'a block nothing shows', doc(`<div style="display:none">${'Useful words here. '.repeat(10)}</div>`), 'warn'],
   ['content-unrendered-markup', 'a Python name in a sentence', doc('<p>Print the __version__ first.</p>'), 'pass'],
   ['content-unrendered-markup', 'bold text left as underscores', doc('<p>It is __very important__ here.</p>'), 'warn'],
   ['content-keyword-stuffing', 'a comparison table full of ticks', doc(`<p>${WORDS}</p><table>${'<tr><td>Included</td></tr>'.repeat(100)}</table>`), 'pass'],

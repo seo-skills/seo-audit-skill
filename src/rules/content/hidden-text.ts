@@ -1,12 +1,21 @@
 import type { CheerioAPI } from 'cheerio';
-import type { Element } from 'domhandler';
+import { isTag, type AnyNode, type Element } from 'domhandler';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
+import { oncePerDocument } from '../../pages/page-document.js';
 import { agree, counted } from '../count.js';
 
-/** Inline styles that remove text from view. Stylesheets are not fetched. */
-const HIDDEN_STYLE =
-  /display\s*:\s*none|visibility\s*:\s*hidden|font-size\s*:\s*0(?![.\d])|text-indent\s*:\s*-\d{3,}px|opacity\s*:\s*0(?:\.0+)?(?![.\d])/i;
+/**
+ * Inline styles that remove text from view. Stylesheets are not fetched.
+ * `opacity: 0` alone is none of them: it is how an element a script fades in
+ * starts, whatever library does it.
+ */
+const REMOVED = /display\s*:\s*none|visibility\s*:\s*hidden|text-indent\s*:\s*-\d{3,}px/i;
+const NO_SIZE = /font-size\s*:\s*0(?![.\d])/i;
+/** A size of its own: a share of the parent's (`em`, `%`) is nothing where the parent has none */
+const OWN_SIZE = /font-size\s*:\s*(?!0(?![.\d]))(?:[\d.]+(?:px|pt|pc|rem|v[wh]|vmin|vmax|cm|mm|in)|(?:x{0,3}-)?(?:small|large)\b|medium|calc|clamp|min|max)|(?:^|;)\s*font\s*:[^;]*\d(?:px|pt|rem)/i;
+
+const styleOf = (el: AnyNode): string => ('attribs' in el && el.attribs['style']) || '';
 
 /** Screen-reader utilities and UI that is hidden on purpose. */
 const EXEMPT =
@@ -14,11 +23,6 @@ const EXEMPT =
 
 /** The panels of a tab set or an accordion: a click shows them */
 const PANEL = '[role="tabpanel"], [class*="tab-pane"], [class*="tabpanel"], [class*="tab-content"], [class*="tab-group"], [class*="accordion"], [class*="collapse"], details';
-
-/** Transparent until a script fades it in: Webflow, AOS and Framer mark such elements */
-const FADES_IN = '[data-w-id], [data-aos], [data-framer-appear-id], [style*="transform"], [style*="will-change"]';
-const ONLY_TRANSPARENT = /opacity\s*:\s*0/i;
-const REMOVED = /display\s*:\s*none|visibility\s*:\s*hidden|font-size\s*:\s*0(?![.\d])|text-indent\s*:\s*-\d{3,}px/i;
 
 /** Ignore short labels. Cloaking that matters is a block of text. */
 const MIN_CHARS = 80;
@@ -50,10 +54,108 @@ function isFullTitle($: CheerioAPI, el: Element, text: string): boolean {
     .siblings()
     .toArray()
     .some((shown) => {
-      if (HIDDEN_STYLE.test($(shown).attr('style') ?? '')) return false;
+      if (REMOVED.test(styleOf(shown)) || NO_SIZE.test(styleOf(shown))) return false;
       const start = $(shown).text().replace(/\s+/g, ' ').trim();
       return start === text || (/(?:\.\.\.|…)$/.test(start) && start.length >= 20 && text.startsWith(start.replace(/[\s.…]+$/, '')));
     });
+}
+
+/** What an inline script does to an element to show it or to write its text. Setting `display` to "none" is neither, nor is reading the text */
+const SHOWS = String.raw`\s*\??\.\s*(?:${[
+  String.raw`style\.(?:display|visibility)\s*=(?!=|\s*["'](?:none|hidden))`,
+  String.raw`hidden\s*=(?!=|\s*true)`,
+  String.raw`classList\.|className\s*=(?!=)`,
+  String.raw`(?:innerHTML|innerText|textContent)\s*\+?=(?!=)`,
+  String.raw`(?:html|text)\((?!\s*\))`,
+  String.raw`(?:show|toggle|toggleClass|addClass|removeClass|fadeIn|fadeToggle|slideDown|slideToggle)\(`,
+].join('|')})`;
+/** How far after `more = document.getElementById('more')` its use is looked for: minified code reuses short names */
+const NEAR = 3000;
+
+/** Attributes by which a control names what it opens */
+const OPENS = ['aria-controls', 'data-target', 'data-bs-target', 'popovertarget', 'commandfor'];
+const CONTROLS = [...OPENS.map((name) => `[${name}]`), '[data-toggle][href]', '[data-bs-toggle][href]'].join(', ');
+const HANDLERS = '[onclick], [onchange], [oninput], [onkeydown], [onkeyup], [onsubmit], [onmouseover], [onmouseenter], [onfocus], [ontoggle]';
+const NEXT_ELEMENT = /nextElementSibling|nextSibling|\.next\(/;
+/** `getElementById('more')`, `querySelector('#more')`, `$('#more')` */
+const LOOKUP = /(?:getElementById\(\s*["'`]|(?:querySelector|\$|jQuery)\(\s*["'`]#)([^"'`\s]+)["'`]\s*\)/g;
+
+const handlersOf = (control: Element): string =>
+  Object.entries(control.attribs).filter(([name]) => name.startsWith('on')).map(([, code]) => code).join(';');
+
+/** The ids the page's controls name, each with those controls, and the ids its inline scripts show or write into */
+const openedIds = oncePerDocument(($: CheerioAPI): { byControl: ReadonlyMap<string, Element[]>; byScript: ReadonlySet<string> } => {
+  const byControl = new Map<string, Element[]>();
+  const add = (id: string, control: Element): void => {
+    const known = byControl.get(id);
+    if (known) known.push(control);
+    else byControl.set(id, [control]);
+  };
+  for (const control of $(CONTROLS).toArray() as Element[]) {
+    const { attribs } = control;
+    const targets = OPENS.flatMap((name) => (attribs[name] ?? '').split(/\s+/));
+    if ('data-toggle' in attribs || 'data-bs-toggle' in attribs) targets.push(attribs['href'] ?? '');
+    for (const target of targets) add(target.replace(/^#/, ''), control);
+  }
+  for (const control of $(HANDLERS).toArray() as Element[]) {
+    for (const [, id] of handlersOf(control).matchAll(/["'`]#?([^"'`]+)["'`]/g)) add(id!, control);
+  }
+
+  const byScript = new Set<string>();
+  const usedAtOnce = new RegExp(`^${SHOWS}`);
+  for (const script of $('script:not([src])').toArray()) {
+    const code = $(script).text();
+    for (const found of code.matchAll(LOOKUP)) {
+      if (byScript.has(found[1]!)) continue;
+      const rest = code.slice(found.index + found[0].length, found.index + NEAR);
+      // Or kept in a variable first
+      const kept = /([\w$]{1,80})\s*=\s*(?:document\s*\.\s*)?$/.exec(code.slice(Math.max(0, found.index - 120), found.index))?.[1];
+      if (usedAtOnce.test(rest) || (kept && new RegExp(`(?<![\\w$.])${kept.replace(/\$/g, '\\$&')}${SHOWS}`).test(rest))) byScript.add(found[1]!);
+    }
+  }
+  return { byControl, byScript };
+});
+
+/**
+ * Whether the page itself shows this text to a visitor who asks for it: a
+ * control names the element's id or, written just before it, acts on what
+ * comes next; or an inline script finds the element by its id and shows it or
+ * writes into it. A script that only mentions the id is not enough: a
+ * framework's page data repeats the whole markup.
+ */
+function isShownOnDemand($: CheerioAPI, el: Element): boolean {
+  let before = el.prev;
+  while (before && !isTag(before)) before = before.prev;
+  if (before && NEXT_ELEMENT.test(handlersOf(before))) return true;
+  const id = el.attribs['id']?.trim();
+  if (!id) return false;
+  const { byControl, byScript } = openedIds($);
+  // A button inside the hidden text can close it, not open it
+  const isInside = (control: Element): boolean => {
+    let at: AnyNode | null = control;
+    while (at && at !== el) at = at.parent;
+    return at !== null;
+  };
+  return byScript.has(id) || (byControl.get(id) ?? []).some((control) => !isInside(control));
+}
+
+/** The text of a box that an inline style hides, without the parts that `font-size: 0` leaves in view because they set a size again */
+function hiddenCopy($: CheerioAPI, el: Element): string {
+  const left = `${NOT_COPY}, ${CHOICES}`;
+  if ($(el).is(left)) return '';
+  const sized = REMOVED.test(styleOf(el)) ? [] : $(el).find('[style]').toArray();
+  if ($(el).find(left).length === 0 && !sized.some((part) => OWN_SIZE.test(styleOf(part)))) return $(el).text();
+  const copy = $(el).clone();
+  if (sized.length > 0) copy.find('[style]').filter((_, part) => OWN_SIZE.test(styleOf(part))).remove();
+  return copy.find(left).remove().end().text();
+}
+
+/** Whether a box around the element hides it already, and so was judged with it */
+function isInHiddenBox($: CheerioAPI, el: Element): boolean {
+  return $(el).parents('[style]').toArray().some((box) => {
+    if (REMOVED.test(styleOf(box))) return true;
+    return NO_SIZE.test(styleOf(box)) && ![el, ...$(el).parentsUntil(box).toArray()].some((between) => OWN_SIZE.test(styleOf(between)));
+  });
 }
 
 /**
@@ -61,8 +163,8 @@ function isFullTitle($: CheerioAPI, el: Element, text: string): boolean {
  *
  * Text a crawler reads and a visitor cannot see is the pattern Google's
  * hidden-text spam policy describes. Only inline styles are visible here.
- * Navigation, dialogs, tab panels, entrance animations and screen-reader
- * classes are exempt.
+ * Navigation, dialogs, tab panels, screen-reader classes and text the page
+ * shows on demand are exempt.
  */
 export const hiddenTextRule = defineRule({
   id: 'content-hidden-text',
@@ -78,25 +180,19 @@ export const hiddenTextRule = defineRule({
     $('[style]').each((_, el) => {
       if (samples.length >= SAMPLE_LIMIT) return;
       const node = $(el);
-      const style = node.attr('style') || '';
-      if (!HIDDEN_STYLE.test(style)) return;
+      if (!REMOVED.test(styleOf(el)) && !NO_SIZE.test(styleOf(el))) return;
       if (node.closest('script, style, noscript, svg, template, nav, [role="navigation"], [role="dialog"], [role="menu"]').length) {
         return;
       }
-      if (node.parents('[style]').toArray().some((parent) => HIDDEN_STYLE.test($(parent).attr('style') || ''))) {
-        return;
-      }
+      if (isInHiddenBox($, el)) return;
       const classAndId = `${node.attr('class') || ''} ${node.attr('id') || ''}`;
       if (EXEMPT.test(classAndId) || node.closest(PANEL).length) return;
-      if (ONLY_TRANSPARENT.test(style) && !REMOVED.test(style) && node.is(FADES_IN)) return;
 
       if (isMenuPanel($, el)) return;
 
-      const left = `${NOT_COPY}, ${CHOICES}`;
-      const copy = node.is(left) ? '' : node.find(left).length > 0 ? node.clone().find(left).remove().end().text() : node.text();
-      const text = copy.replace(/\s+/g, ' ').trim();
+      const text = hiddenCopy($, el).replace(/\s+/g, ' ').trim();
       if (text.length < MIN_CHARS) return;
-      if (isFullTitle($, el, text)) return;
+      if (isShownOnDemand($, el) || isFullTitle($, el, text)) return;
       samples.push(text.slice(0, 120));
     });
 

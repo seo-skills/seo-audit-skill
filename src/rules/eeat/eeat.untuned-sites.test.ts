@@ -13,6 +13,7 @@ import { citationsRule } from './citations.js';
 import { contactPageRule } from './contact-page.js';
 import { contentDatesRule } from './content-dates.js';
 import { disclaimersRule } from './disclaimers.js';
+import { editorialPolicyRule } from './editorial-policy.js';
 import { physicalAddressRule } from './physical-address.js';
 import { termsOfServiceRule } from './terms-of-service.js';
 import { trustSignalsRule } from './trust-signals.js';
@@ -22,6 +23,10 @@ const POST = 'https://example.com/blog/a-post';
 const run = async (rule: AuditRule, body: string, extra: Partial<AuditContext> = {}, head = '') =>
   rule.run(createTestContext(`<html><head>${head}</head><body>${body}</body></html>`, { url: SHOP, ...extra }));
 const ARTICLE = '<script type="application/ld+json">{"@type":"NewsArticle","headline":"Phones","description":"An app store for phones"}</script>';
+const WEB_PAGE = '<script type="application/ld+json">{"@type":"WebPage","name":"Strengthening"}</script>';
+const PROGRAMME = 'https://example.org/countries/country-office-strengthening';
+const LONG_PAGE = `<h1>Strengthening</h1><h2>A</h2><h2>B</h2><h2>C</h2>${`<p>${'offices plan their work with the ministries '.repeat(10)}</p>`.repeat(12)}`;
+const NEWS = `<h1>Public health campaigns</h1><p>${'The government marks public health days. '.repeat(5)}</p>`;
 
 const CASES: Array<[rule: AuditRule, what: string, body: string, status: string, extra?: Partial<AuditContext>, head?: string]> = [
   [aboutPageRule, 'the own about page with its full address', '<footer><a href="https://example.com/gb/en/this-is-ikea/about-us/">About us</a></footer>', 'pass'],
@@ -36,6 +41,14 @@ const CASES: Array<[rule: AuditRule, what: string, body: string, status: string,
   [authorBylineRule, 'a theme credit and a comment form on a post', '<div id="respond"><p class="comment-form-author"><label>Name *</label></p></div><footer class="site-footer"><a rel="author" href="https://woocommerce.com">Built with Storefront</a></footer>', 'warn', { url: POST }],
   [authorBylineRule, 'an author in the footer of the article', '<article><footer>By <a rel="author" href="/ada">Ada Lovelace</a></footer></article>', 'pass', { url: POST }],
   [authorBylineRule, 'the people quoted on a list', '<small class="author">Albert Einstein</small><small class="author">Jane Austen</small>', 'not-measured'],
+
+  [authorBylineRule, 'a long page that calls itself a WebPage', LONG_PAGE, 'not-measured', { url: PROGRAMME }, WEB_PAGE],
+  [authorBylineRule, 'the same page that says nothing of itself', LONG_PAGE, 'warn', { url: PROGRAMME }],
+  [authorBylineRule, 'a post beside the WebPage a plugin writes', LONG_PAGE, 'warn', { url: PROGRAMME }, WEB_PAGE + ARTICLE],
+
+  [disclaimersRule, 'a calendar of public health days', NEWS, 'pass', {}, '<title>Public health campaigns</title>'],
+  [editorialPolicyRule, 'an article with no policy but a department of ethics policy', '<a href="/products/fact-sheet">Facts</a>', 'warn', { url: POST }],
+  [editorialPolicyRule, 'the ethics code a newspaper links beside an article', '<footer><a href="/ethics">Ethics</a></footer>', 'pass', { url: POST }],
 
   [authorExpertiseRule, 'a reference page signed by a team', '<h1>NgClass</h1>', 'not-measured', {}, '<meta name="author" content="Angular Team">'],
   [authorExpertiseRule, 'a post signed by a name alone', '<h1>Post</h1>', 'warn', { url: POST }, '<meta name="author" content="Ada">'],
@@ -88,5 +101,18 @@ describe('sites the E-E-A-T rules were not tuned for', () => {
     expect(await types('<img src="/img/secure-checkout.png">')).toEqual(['security']);
     expect(await types('<div class="trust-badge"><img src="/a.png"></div>')).toEqual(['professional']);
     expect(await types('<p>A licensed contractor.</p>')).toEqual(['professional']);
+  });
+});
+
+describe('links that name something else', () => {
+  it('does not take a department called Ethics for an editorial policy', async () => {
+    expect((await run(editorialPolicyRule, '<nav><a href="/about/ethics">Ethics</a></nav>')).details).toMatchObject({ hasEditorialPolicy: false });
+    expect((await run(editorialPolicyRule, '<nav><a href="/about/editorial-policy">Editorial policy</a></nav>')).details).toMatchObject({ hasEditorialPolicy: true });
+  });
+
+  it('does not take the licence of campaign logos for the terms of the site', async () => {
+    const url = 'https://example.org/campaigns';
+    expect((await run(termsOfServiceRule, '<p>Terms for our logos <a href="/campaigns/terms-of-use">here</a>.</p>', { url })).details).toMatchObject({ hasTermsOfService: false });
+    expect((await run(termsOfServiceRule, '<p>By joining you accept <a href="/terms-of-use">these</a>.</p>', { url })).details).toMatchObject({ hasTermsOfService: true });
   });
 });

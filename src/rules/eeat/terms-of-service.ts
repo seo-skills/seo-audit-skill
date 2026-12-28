@@ -6,6 +6,8 @@ import type { Element } from 'domhandler';
 import { foldAccents, foldHref } from './fold-accents.js';
 import { namesLegalPage } from './legal-link.js';
 import { namedWith } from './page-elements.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
+import { isHomepageUrl } from '../content/page-kind.js';
 
 /**
  * Terms of service link detection patterns. Text and hrefs are matched with
@@ -91,6 +93,9 @@ export const termsOfServiceRule = defineRule({
         }
       }
 
+      // `/campaigns/terms-of-use` behind the word "here" on /campaigns is the licence of what that section offers
+      if (isTermsOfSection(href, finalUrlOf(context)) && detectLocation($, el) === 'body') return;
+
       // Check URL path
       for (const pattern of TOS_PATTERNS.urlPaths) {
         if (pattern.test(foldedHref)) {
@@ -156,6 +161,17 @@ export const termsOfServiceRule = defineRule({
     };
   },
 });
+
+/** Whether a link leads to a page in the folder of the page it stands on: the section's own terms, not the site's */
+function isTermsOfSection(href: string, pageUrl: string): boolean {
+  try {
+    const page = new URL(pageUrl);
+    const own = page.pathname.replace(/\/+$/, '');
+    return own.split('/').length > 1 && !isHomepageUrl(pageUrl) && new URL(href, page).pathname.startsWith(`${own}/`);
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Detect if element is in header, footer, or main content

@@ -89,12 +89,19 @@ export const editorialPolicyRule = defineRule({
   run(context: AuditContext): RuleResult {
     const { $ } = context;
     const foundLinks: Array<{ href: string; text: string }> = [];
+    // Only an article has editorial standards to point to; a class name with
+    // "blog" or "article" in it is on most marketing pages
+    const url = finalUrlOf(context);
+    const isContentSite = isArticlePage($, url) && !isInProductSection(url);
     const foundSignals: string[] = [];
 
     // Check for editorial policy links
     $('a[href]').each((_, el) => {
       const href = $(el).attr('href') || '';
       const text = $(el).text().trim();
+
+      // "Ethics" is an editor's code beside an article, elsewhere a department
+      if (!isContentSite && /^ethics$/i.test(text)) return;
 
       // Check link text
       for (const pattern of EDITORIAL_PATTERNS.linkText) {
@@ -157,11 +164,6 @@ export const editorialPolicyRule = defineRule({
     if (hasSchemaEditorial) {
       foundSignals.push('schema.org editorial markup');
     }
-
-    // Only an article has editorial standards to point to; a class name with
-    // "blog" or "article" in it is on most marketing pages
-    const url = finalUrlOf(context);
-    const isContentSite = isArticlePage($, url) && !isInProductSection(url);
 
     if (foundLinks.length > 0) {
       return {

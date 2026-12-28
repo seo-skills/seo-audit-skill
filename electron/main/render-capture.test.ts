@@ -129,6 +129,44 @@ describe('captureRender', () => {
     expect(assets!.map((a) => a.url)).toEqual([`${SITE}/gone.js`]);
   });
 
+  it('marks a request its frame gave up, and leaves one that never came a failure', async () => {
+    const { devtools, emit } = standIn();
+    const capture = (await captureRender(devtools))!;
+    const abort = (requestId: string) => emit('Network.loadingFailed', { requestId, errorText: 'net::ERR_ABORTED' });
+    // Asked for again and loaded
+    emit('Network.requestWillBeSent', request('1', '/embed', 'Document', { frameId: 'a' }));
+    abort('1');
+    emit('Network.requestWillBeSent', request('2', '/embed', 'Document', { frameId: 'b' }));
+    emit('Network.responseReceived', answer('2', '/embed', 'Document', 200));
+    // In a frame taken out of the page, and in one that only moved to its own process
+    emit('Network.requestWillBeSent', request('3', '/gone.css', 'Stylesheet', { frameId: 'a' }));
+    emit('Network.requestWillBeSent', request('4', '/needed.css', 'Stylesheet', { frameId: 'c' }));
+    abort('3');
+    abort('4');
+    emit('Page.frameDetached', { frameId: 'a', reason: 'remove' });
+    emit('Page.frameDetached', { frameId: 'c', reason: 'swap' });
+    // Its frame went on to another document
+    emit('Network.requestWillBeSent', request('5', '/first', 'Document', { frameId: 'd' }));
+    abort('5');
+    emit('Network.requestWillBeSent', request('6', '/second', 'Document', { frameId: 'd' }));
+    emit('Network.responseReceived', answer('6', '/second', 'Document', 200));
+    // Begun and called off itself: its own answer is no replacement
+    emit('Network.requestWillBeSent', request('7', '/half', 'Document', { frameId: 'e' }));
+    emit('Network.responseReceived', answer('7', '/half', 'Document', 200));
+    abort('7');
+    emit('Network.requestWillBeSent', request('8', '/waiting.js', 'Script'));
+
+    expect(capture.pending()).toEqual(expect.arrayContaining([{ url: `${SITE}/waiting.js`, resourceType: 'script' }]));
+    const { failedRequests } = (await capture.result(`${SITE}/`)).diagnostics!;
+    expect(failedRequests.map(({ url, cancelled }) => [url.slice(SITE.length), cancelled])).toEqual([
+      ['/embed', 'loaded-later'],
+      ['/gone.css', 'replaced'],
+      ['/needed.css', undefined],
+      ['/first', 'replaced'],
+      ['/half', undefined],
+    ]);
+  });
+
   it('records uncaught errors and console messages, and not what Electron prints itself', async () => {
     const { devtools, emit } = standIn();
     const capture = (await captureRender(devtools))!;

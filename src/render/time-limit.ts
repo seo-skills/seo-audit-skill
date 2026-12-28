@@ -48,6 +48,41 @@ export class RenderCrashError extends Error {
   }
 }
 
+/** A request the browser was still waiting for */
+export interface PendingRequest {
+  url: string;
+  resourceType: string;
+}
+
+/**
+ * The page did not fire its load event in time. Named as Playwright names its
+ * own timeout, with what the page was still waiting for.
+ */
+export class LoadTimeoutError extends Error {
+  constructor(readonly pending: PendingRequest[]) {
+    super('The page did not finish loading in time');
+    this.name = 'TimeoutError';
+  }
+}
+
+/** Requests a page's load event does not wait for: data its scripts ask for, and what it sends */
+const NOT_WAITED_FOR = new Set(['fetch', 'xhr', 'ping', 'eventsource', 'websocket', 'preflight', 'manifest', 'cspviolationreport']);
+/** Pending requests named, and the characters of each URL shown */
+const PENDING_NAMED = 3;
+const PENDING_URL_CHARS = 120;
+
+/** `; still waiting for script https://…`, or nothing when nothing the page waits for was pending */
+function stillWaitingFor(pending: PendingRequest[]): string {
+  const holding = pending.filter(({ url, resourceType }) => /^https?:/i.test(url) && !NOT_WAITED_FOR.has(resourceType));
+  if (holding.length === 0) return '';
+  const named = holding.slice(0, PENDING_NAMED).map(({ url, resourceType }) => {
+    const shown = stripUserinfo(url);
+    return `${resourceType} ${shown.length > PENDING_URL_CHARS ? `${shown.slice(0, PENDING_URL_CHARS)}…` : shown}`;
+  });
+  const more = holding.length - named.length;
+  return `; still waiting for ${named.join(', ')}${more > 0 ? ` and ${more} more` : ''}`;
+}
+
 function seconds(ms: number): string {
   return `${Number((ms / 1000).toFixed(1))} s`;
 }
@@ -76,7 +111,7 @@ export function renderProblem(error: unknown, navigationTimeoutMs: number): Rend
   const refused = findPrivateAddressError(error);
   if (refused) return { kind: 'failed', message: `The browser render stopped: ${refused.message}` };
   if (error instanceof Error && error.name === 'TimeoutError') {
-    return { kind: 'load-timeout', message: `The page did not finish loading in the browser within ${seconds(navigationTimeoutMs)}` };
+    return { kind: 'load-timeout', message: `The page did not finish loading in the browser within ${seconds(navigationTimeoutMs)}${error instanceof LoadTimeoutError ? stillWaitingFor(error.pending) : ''}` };
   }
   return { kind: 'failed', message: 'The browser render failed for this page' };
 }

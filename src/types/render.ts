@@ -170,6 +170,12 @@ export interface FailedRequestInfo {
   failure: string;
   /** HTTP status, when the request completed with an error status */
   statusCode?: number;
+  /**
+   * Set when the browser called the request off and nothing was lost by it:
+   * the same address loaded afterwards, or the frame that asked for it was
+   * removed or went on to another document.
+   */
+  cancelled?: 'loaded-later' | 'replaced';
 }
 
 /**

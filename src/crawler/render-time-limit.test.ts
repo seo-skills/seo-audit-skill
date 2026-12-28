@@ -85,7 +85,7 @@ const auditor = () =>
   });
 
 const STOPPED = 'The browser render was stopped at its 15 s limit while reading the rendered HTML';
-const NOT_LOADED = 'The page did not finish loading in the browser within 5 s';
+const NOT_LOADED = 'The page did not finish loading in the browser within 5 s; still waiting for image';
 
 describe.skipIf(!available)('a render that never finishes', () => {
   it(
@@ -97,14 +97,14 @@ describe.skipIf(!available)('a render that never finishes', () => {
       expect(result.coverage?.notRenderedSample).toEqual(
         expect.arrayContaining([
           { url: `${origin}/loops`, problem: STOPPED },
-          { url: `${origin}/waits`, problem: NOT_LOADED },
+          { url: `${origin}/waits`, problem: `${NOT_LOADED} ${origin}/never.png` },
         ])
       );
 
       // A rule that needs the render: no reading on the two, a reading on the others
       const rendered = byPath(result, 'js-rendered-title');
       expect(rendered['/loops']).toMatchObject({ status: 'not-measured', reason: 'could-not-verify', weight: 0, message: STOPPED });
-      expect(rendered['/waits']).toMatchObject({ status: 'not-measured', reason: 'could-not-verify', weight: 0, message: NOT_LOADED });
+      expect(rendered['/waits']).toMatchObject({ status: 'not-measured', reason: 'could-not-verify', weight: 0, message: `${NOT_LOADED} ${origin}/never.png` });
       for (const path of ['/', '/normal-1', '/normal-2']) expect(rendered[path]?.status).toBe('pass');
 
       // A rule that reads the fetched HTML is scored on every page

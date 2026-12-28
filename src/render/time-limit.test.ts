@@ -5,6 +5,7 @@ import { parityInputs } from '../rules/mobile/utils/parity.js';
 import { crawlWarnings } from '../commands/audit.js';
 import {
   DEFAULT_RENDER_TIMEOUT_MS,
+  LoadTimeoutError,
   NO_BROWSER_MESSAGE,
   RenderCrashError,
   RenderTimeLimitError,
@@ -42,6 +43,14 @@ describe('renderProblem', () => {
       kind: 'load-timeout',
       message: 'The page did not finish loading in the browser within 30 s',
     });
+    const waiting = (count: number) => renderProblem(new LoadTimeoutError([
+      { url: 'https://example.com/api', resourceType: 'fetch' },
+      ...Array.from({ length: count }, (_, i) => ({ url: `https://me:secret@cdn.example.net/${i}.js`, resourceType: 'script' })),
+    ]), 30_000).message;
+    expect(waiting(0)).toBe('The page did not finish loading in the browser within 30 s');
+    expect(waiting(4)).toBe(
+      'The page did not finish loading in the browser within 30 s; still waiting for script https://cdn.example.net/0.js, script https://cdn.example.net/1.js, script https://cdn.example.net/2.js and 1 more'
+    );
     expect(renderProblem(new RenderCrashError('loading the page'), 30_000)).toEqual({
       kind: 'failed',
       message: 'The browser tab crashed while loading the page',

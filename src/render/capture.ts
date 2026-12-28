@@ -48,6 +48,20 @@ const KEPT_ASSET_HEADERS = new Set([
 /** One request, as a failure names it */
 type RequestFacts = Pick<FailedRequestInfo, 'url' | 'resourceType' | 'method'>;
 
+/** Where and when a request was made, to tell one its own frame gave up from one that failed */
+export interface RequestOrigin {
+  /** The frame that asked, by any identity the caller keeps to */
+  frame?: unknown;
+  /** Its place among the render's requests, counted from the first */
+  order?: number;
+}
+
+/** What the browser says of a request it, or the page, called off */
+const ABORTED = 'net::ERR_ABORTED';
+
+/** Whether a response brought a document or file, as opposed to an error, a redirect or nothing (204, 205) */
+const delivered = (status: number): boolean => (status >= 200 && status < 300 && status !== 204 && status !== 205) || status === 304;
+
 /**
  * What a browser says of a request whose connection the render's guard
  * (`net/render-guard.ts`) did not open: a tunnel that failed, or no answer.
@@ -103,6 +117,12 @@ export class DiagnosticsLog {
    */
   private readonly failuresByUrl = new Map<string, FailedRequestInfo>();
 
+  /** Requests called off, with the frame that made each; read by `settle` */
+  private readonly aborted: Array<{ url: string } & RequestOrigin> = [];
+  /** The last request that brought each frame a document */
+  private readonly documents = new Map<unknown, number>();
+  private readonly removedFrames = new Set<unknown>();
+
   /** An uncaught exception's message */
   pageError(message: string): void {
     if (this.diagnostics.pageErrors.length < MAX_PAGE_ERRORS) this.diagnostics.pageErrors.push(message);
@@ -155,7 +175,12 @@ export class DiagnosticsLog {
   }
 
   /** A network-level failure: DNS, connection refused, blocked by the client */
-  requestFailed({ url, resourceType, method }: RequestFacts, failure: string | undefined): void {
+  requestFailed({ url, resourceType, method, frame, order }: RequestFacts & RequestOrigin, failure: string | undefined): void {
+    if (failure === ABORTED) {
+      if (this.aborted.length < MAX_ASSETS) this.aborted.push({ url, frame, order });
+      // The copy that had begun to load was called off too
+      delete this.failuresByUrl.get(url)?.cancelled;
+    }
     const refusal = this.refusalOf(url);
     if (refusal?.kind === 'private-address') return this.blocked({ url, resourceType, method }, refusedRequestMessage(refusal));
     const reason = refusal && failure && NOT_CONNECTED.test(failure) ? refusal.error : failure;
@@ -168,9 +193,38 @@ export class DiagnosticsLog {
    * broken for the page. The main document's own status is reported
    * separately as statusCode.
    */
-  response({ url, resourceType, method }: RequestFacts, statusCode: number): void {
+  response({ url, resourceType, method, frame, order }: RequestFacts & RequestOrigin, statusCode: number): void {
+    if (delivered(statusCode)) {
+      this.markCancelled(url, 'loaded-later');
+      if (resourceType === 'document' && frame !== undefined && order !== undefined) this.documents.set(frame, order);
+    }
     if (statusCode < 400 || resourceType === 'document') return;
     this.record({ url, resourceType, method, failure: `HTTP ${statusCode}`, statusCode }, true);
+  }
+
+  /** A frame was taken out of the page */
+  frameRemoved(frame: unknown): void {
+    this.removedFrames.add(frame);
+  }
+
+  /**
+   * Mark the called-off requests whose own frame is gone or has loaded another
+   * document since. Call it when the page is read, before its tab closes:
+   * closing calls off whatever is still under way.
+   */
+  settle(): void {
+    const stood = new Set(this.aborted.filter((one) => !this.wasReplaced(one)).map(({ url }) => url));
+    for (const { url } of this.aborted) if (!stood.has(url)) this.markCancelled(url, 'replaced');
+  }
+
+  private wasReplaced({ frame, order }: RequestOrigin): boolean {
+    if (frame === undefined || order === undefined) return false;
+    return this.removedFrames.has(frame) || (this.documents.get(frame) ?? -1) > order;
+  }
+
+  private markCancelled(url: string, how: NonNullable<FailedRequestInfo['cancelled']>): void {
+    const failed = this.failuresByUrl.get(url);
+    if (failed && failed.failure === ABORTED && failed.statusCode === undefined) failed.cancelled ??= how;
   }
 
   private record(info: FailedRequestInfo, authoritative: boolean): void {

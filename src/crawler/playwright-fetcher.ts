@@ -1,7 +1,7 @@
 import { spawnSync, type ChildProcess } from 'node:child_process';
 import { subscribe, unsubscribe } from 'node:diagnostics_channel';
 import { existsSync } from 'node:fs';
-import { chromium, type Browser, type BrowserContext, type Page, type Request, type Response } from 'playwright';
+import { chromium, type Browser, type BrowserContext, type Frame, type Page, type Request, type Response } from 'playwright';
 import type { AssetInfo, CoreWebVitals, RenderDiagnostics, ResourceLedger } from '../types.js';
 import { getUserAgent, MOBILE_USER_AGENT } from './user-agent.js';
 import { AuditAbortedError, rethrowIfAborted, throwIfAborted } from '../shared/errors.js';
@@ -17,7 +17,7 @@ import { PrivateAddressError } from '../net/address.js';
 import { GUARD_BYPASS, GUARDED_BROWSER_ARGS, guardsRenders, openRenderGuard, type RenderGuard } from '../net/render-guard.js';
 import { currentReplay } from '../net/replay.js';
 import { ReplayMissError } from '../net/replay-miss.js';
-import { RenderCrashError, RenderTimeLimitError, renderLimitMs, settlesWithin } from '../render/time-limit.js';
+import { LoadTimeoutError, RenderCrashError, RenderTimeLimitError, renderLimitMs, settlesWithin, type PendingRequest } from '../render/time-limit.js';
 
 let browserPromise: Promise<Browser> | null = null;
 
@@ -310,22 +310,44 @@ export interface PlaywrightFetchResult {
  *
  * @param page - The page about to be navigated
  * @param refusalOf - Why the render's guard opened no connection for a URL
- * @returns The collector that fills as the page loads
+ * @returns The collector that fills as the page loads, and the requests not answered yet
  */
-function collectDiagnostics(page: Page, refusalOf?: RefusalOf): RenderDiagnostics {
+function collectDiagnostics(page: Page, refusalOf?: RefusalOf): { log: DiagnosticsLog; pending: () => PendingRequest[] } {
   const log = new DiagnosticsLog(refusalOf);
+  const orders = new WeakMap<Request, number>();
+  const open = new Set<Request>();
+  let count = 0;
+  const frameOf = (request: Request): Frame | undefined => {
+    try {
+      return request.frame();
+    } catch {
+      return undefined; // A service worker's request belongs to no frame
+    }
+  };
   const facts = (request: Request) => ({
     url: request.url(),
     resourceType: request.resourceType(),
     method: request.method(),
+    frame: frameOf(request),
+    order: orders.get(request),
   });
+
+  page.on('request', (request) => {
+    orders.set(request, count++);
+    open.add(request);
+  });
+  page.on('requestfinished', (request) => open.delete(request));
+  page.on('framedetached', (frame) => log.frameRemoved(frame));
 
   page.on('pageerror', (error) => log.pageError(error.message));
   page.on('console', (message) => log.consoleMessage(message.type(), message.text(), message.location()));
-  page.on('requestfailed', (request) => log.requestFailed(facts(request), request.failure()?.errorText));
+  page.on('requestfailed', (request) => {
+    open.delete(request);
+    log.requestFailed(facts(request), request.failure()?.errorText);
+  });
   page.on('response', (response) => log.response({ ...facts(response.request()), url: response.url() }, response.status()));
 
-  return log.diagnostics;
+  return { log, pending: () => [...open].map((request) => ({ url: request.url(), resourceType: request.resourceType() })) };
 }
 
 /**
@@ -615,7 +637,7 @@ async function renderInTab(
     });
   }
   // Listeners must be attached before goto to see load-time errors.
-  let diagnostics = collectDiagnostics(page, refusalOf);
+  const { log, pending } = collectDiagnostics(page, refusalOf);
   // Where the page itself was last sent and did not arrive
   let lostNavigation: string | undefined;
   page.on('requestfailed', (request) => {
@@ -649,6 +671,7 @@ async function renderInTab(
     // the same refusal the engine's own request for it ends with
     const refusal = guard?.refusalOf(lostNavigation ?? url);
     if (refusal?.kind === 'private-address') throw new PrivateAddressError(refusal.host, refusal.address);
+    if (error instanceof Error && error.name === 'TimeoutError') throw new LoadTimeoutError(pending());
     throw error;
   });
 
@@ -691,6 +714,8 @@ async function renderInTab(
   const ledger = networkLedger?.result(rows.length, droppedRows, (one) => refusalOf?.(one)?.kind === 'private-address');
   if (ledger) annotateAssets(rows, ledger.byUrl);
 
+  log.settle();
+  let { diagnostics } = log;
   let mobileProbes: Record<string, unknown> | undefined;
   if (options.phoneLayout && !options.mobile) {
     // What the narrower layout loads or logs is not part of the render

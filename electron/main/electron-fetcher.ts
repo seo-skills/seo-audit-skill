@@ -14,7 +14,7 @@ import { browserBypass, proxySettings } from '@core/net/proxy.js';
 import { currentNetPolicy } from '@core/net/policy.js';
 import { PrivateAddressError } from '@core/net/address.js';
 import { GUARD_BYPASS, openRenderGuard, type RenderGuard } from '@core/net/render-guard.js';
-import { renderLimitMs } from '@core/render/time-limit.js';
+import { LoadTimeoutError, renderLimitMs } from '@core/render/time-limit.js';
 import { vitalsInitScript, VITALS_READ_SCRIPT } from '@core/render/vitals.js';
 import type { CoreWebVitals } from '@core/types.js';
 import { boundedRender, loadWithin, type RenderProgress } from './bounded-render.js';
@@ -185,6 +185,7 @@ async function renderInWindow(
     // the same refusal the engine's own request for it ends with
     const refusal = guard?.refusalOf(lostNavigation ?? url);
     if (refusal?.kind === 'private-address') throw new PrivateAddressError(refusal.host, refusal.address);
+    if (capture && error instanceof Error && error.name === 'TimeoutError') throw new LoadTimeoutError(capture.pending());
     throw error;
   });
 

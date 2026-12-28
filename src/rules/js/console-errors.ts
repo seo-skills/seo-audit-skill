@@ -1,4 +1,4 @@
-import type { AuditContext } from '../../types.js';
+import type { AuditContext, ConsoleMessageInfo } from '../../types.js';
 import { defineRule, pass, warn, fail, renderRecordMissing } from '../define-rule.js';
 import { counted } from '../count.js';
 
@@ -20,8 +20,18 @@ const IGNORABLE_PATTERNS: RegExp[] = [
   /Third-party cookie will be blocked/i,
 ];
 
-function isIgnorable(text: string): boolean {
-  return IGNORABLE_PATTERNS.some((pattern) => pattern.test(text));
+/**
+ * Cloudflare's challenge script writes styled test lines (`%c%d
+ * font-size:0;color:transparent NaN`) to the console with `console.error`,
+ * on every page that carries a widget. What it says in words, such as a wrong
+ * site key, does not start that way and is reported.
+ */
+function isChallengeProbe({ text, sourceUrl }: ConsoleMessageInfo): boolean {
+  return text.startsWith('%c') && /^https:\/\/challenges\.cloudflare\.com\//i.test(sourceUrl ?? '');
+}
+
+function isIgnorable(message: ConsoleMessageInfo): boolean {
+  return IGNORABLE_PATTERNS.some((pattern) => pattern.test(message.text)) || isChallengeProbe(message);
 }
 
 /** Trim a message for reporting without losing the identifying part */
@@ -64,7 +74,7 @@ export const consoleErrorsRule = defineRule({
 
     const pageErrors = diagnostics.pageErrors.map(summarise);
     const consoleErrors = diagnostics.consoleMessages
-      .filter((message) => message.level === 'error' && !isIgnorable(message.text))
+      .filter((message) => message.level === 'error' && !isIgnorable(message))
       .map((message) => summarise(message.text));
 
     const details = {

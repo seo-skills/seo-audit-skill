@@ -33,6 +33,39 @@ describe('js-failed-requests', () => {
 
   it('warns about a tracker that did not load, and does not fail the page', async () => {
     expect((await judge([failed('https://www.googletagmanager.com/gtag/js?id=G-1', 'script', 'net::ERR_NAME_NOT_RESOLVED')])).status).toBe('warn');
+    expect((await judge([failed('https://o1.ingest.us.sentry.io/api/1/envelope/', 'fetch', 'net::ERR_CERT_AUTHORITY_INVALID')])).status).toBe('warn');
+  });
+
+  it('does not hold the site to requests that are not its own, and lists them apart', async () => {
+    const status = (url: string, type: string, statusCode: number) => ({ ...failed(url, type, `HTTP ${statusCode}`), statusCode });
+    const others = [
+      failed('chrome-extension://invalid/', 'fetch', 'net::ERR_FAILED'),
+      status('https://example.com/cdn-cgi/rum?', 'xhr', 404),
+      status('https://reviews.example.net/event', 'ping', 418),
+      status('https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/b/pat/9f/1/abc', 'fetch', 401),
+      failed('https://probe.challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/i/9f/x', 'fetch', 'net::ERR_NAME_NOT_RESOLVED'),
+    ];
+    expect(await judge(others, 60)).toMatchObject({ status: 'pass', details: { failedCount: 0, notTheSitesCount: 5 } });
+    // The widget itself, and the site's own answers, are another matter
+    for (const request of [
+      status('https://challenges.cloudflare.com/turnstile/v0/api.js', 'script', 404),
+      status('https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/b/pat/9f/1/abc', 'fetch', 500),
+      status('https://example.com/api/inquiry', 'fetch', 503),
+      status('https://example.com/api/pat/1', 'fetch', 401),
+    ]) expect((await judge([...others, request])).status, request.url).toBe('fail');
+  });
+
+  it("warns about a font provider's stylesheet as it does about a font, and fails for the site's own", async () => {
+    const css = (url: string) => judge([failed(url, 'stylesheet', 'HTTP 400')]);
+    expect((await css('https://fonts.googleapis.com/css2?family=System-ui')).status).toBe('warn');
+    expect((await css('https://example.com/fonts.googleapis.com/a.css')).status).toBe('fail');
+  });
+
+  it('counts a file called off apart only when it loaded later or its frame was replaced', async () => {
+    const frame = failed('https://video.example.net/embed/1', 'document', 'net::ERR_ABORTED');
+    expect((await judge([frame])).status).toBe('fail');
+    expect((await judge([{ ...frame, cancelled: 'loaded-later' }])).status).toBe('pass');
+    expect((await judge([{ ...frame, cancelled: 'replaced' }])).details).toMatchObject({ failedCount: 0, cancelledCount: 1 });
   });
 
   it('still fails for the data and the scripts of the page, beside a cancelled beacon', async () => {
@@ -45,6 +78,18 @@ describe('js-failed-requests', () => {
       expect(result.status, request.url).toBe('fail');
       expect(result.message).toContain(request.url);
     }
+  });
+});
+
+describe('js-console-errors', () => {
+  const judge = (text: string, sourceUrl: string) =>
+    run('js-console-errors', createTestContext(page(''), { renderDiagnostics: { pageErrors: [], failedRequests: [], consoleMessages: [{ level: 'error', text, sourceUrl }] } }));
+
+  it("skips the test lines of Cloudflare's challenge script, and nothing else it or the page says", async () => {
+    const challenge = 'https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/b/turnstile/f/x';
+    expect((await judge('%c%d font-size:0;color:transparent NaN', challenge)).status).toBe('pass');
+    expect((await judge('[Cloudflare Turnstile] Error: 110200.', challenge)).status).toBe('warn');
+    expect((await judge('%cCould not load the cart color:red', 'https://example.com/app.js')).status).toBe('warn');
   });
 });
 

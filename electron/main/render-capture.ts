@@ -24,6 +24,7 @@ import {
 import type { PlaywrightFetchResult } from '@core/crawler/playwright-fetcher.js';
 import { DiagnosticsLog, MAX_ASSETS, assetRow, type RefusalOf } from '@core/render/capture.js';
 import { cssUsage, jsUsage, type CodeCoverage } from '@core/render/coverage.js';
+import type { PendingRequest } from '@core/render/time-limit.js';
 import type { AssetInfo } from '@core/types.js';
 
 /** The part of `webContents.debugger` this uses */
@@ -96,11 +97,16 @@ interface TrackedRequest {
   from?: TrackedRequest;
   /** The browser's own icon request, which Playwright reports nothing of */
   favicon: boolean;
+  /** The frame that asked, and its place among the requests: see `DiagnosticsLog.settle` */
+  frame?: string;
+  order: number;
 }
 
 export interface RenderCapture {
   /** Everything seen until now. Ends the coverage, so call it once, after the last reading of the page. */
   result(pageUrl: string): Promise<Captured>;
+  /** The requests not answered yet: what a page that never finished loading was waiting for */
+  pending(): PendingRequest[];
 }
 
 /**
@@ -123,6 +129,7 @@ export async function captureRender(devtools: CaptureDebugger, limitMs = START_L
   const assets: AssetInfo[] = [];
   let droppedRows = 0;
   const requests = new Map<string, TrackedRequest>();
+  let requestCount = 0;
   const workers = new Set<string>();
   let ownContext: string | undefined;
   const scripts = new Map<string, Promise<string | undefined>>();
@@ -147,7 +154,7 @@ export async function captureRender(devtools: CaptureDebugger, limitMs = START_L
     ]);
   };
 
-  const onRequest = (event: RequestWillBeSent & { initiator?: { type: string }; redirectResponse?: Answer; request: { url: string; method: string } }) => {
+  const onRequest = (event: RequestWillBeSent & { frameId?: string; initiator?: { type: string }; redirectResponse?: Answer; request: { url: string; method: string } }) => {
     // A failed preflight fails the request it guarded, which is reported
     if (event.request.url.startsWith('data:') || event.initiator?.type === 'preflight') return;
     const from = event.redirectResponse ? requests.get(event.requestId) : undefined;
@@ -161,6 +168,8 @@ export async function captureRender(devtools: CaptureDebugger, limitMs = START_L
       statusCode: 0,
       ...(from && { from }),
       favicon: event.request.url.endsWith('/favicon.ico') || from?.favicon === true,
+      ...(event.frameId && { frame: event.frameId }),
+      order: requestCount++,
     });
   };
 
@@ -207,6 +216,10 @@ export async function captureRender(devtools: CaptureDebugger, limitMs = START_L
         if (request && !request.favicon) log.requestFailed(request, params.errorText || params.blockedReason || '');
         return;
       }
+      case 'Page.frameDetached':
+        // 'swap': the frame moved to a process of its own and is still in the page
+        if (params.reason !== 'swap') log.frameRemoved(params.frameId);
+        return;
       case 'Runtime.exceptionThrown':
         return log.pageError(exceptionMessage(params.exceptionDetails));
       case 'Runtime.consoleAPICalled': {
@@ -288,12 +301,14 @@ export async function captureRender(devtools: CaptureDebugger, limitMs = START_L
   return {
     async result(pageUrl) {
       const coverage = covering ? await readCoverage(send, scripts, styles, pageUrl).catch(() => undefined) : undefined;
+      log.settle();
       // Responses still arrive until the window closes: read all of it at one moment
       const rows = assets.slice();
       const { ledger: resourceLedger, byUrl } = ledger.result(rows.length, droppedRows, (one) => refusalOf?.(one)?.kind === 'private-address');
       annotateAssets(rows, byUrl);
       return { diagnostics: structuredClone(log.diagnostics), assets: rows, resourceLedger, ...(coverage && { coverage }) };
     },
+    pending: () => [...requests.values()].filter((one) => !one.favicon).map(({ url, resourceType }) => ({ url, resourceType })),
   };
 }
 

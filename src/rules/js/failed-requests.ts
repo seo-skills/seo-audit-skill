@@ -15,21 +15,55 @@ const INDEXING_CRITICAL_TYPES = new Set(['script', 'stylesheet', 'document', 'fe
 /** What a script asks for or sends once it runs, as opposed to a file the page is built from */
 const DATA_TYPES = new Set(['fetch', 'xhr', 'ping']);
 
-/** Hosts that only count visits or record them: nothing a page shows comes from there */
+/** Hosts that only count visits, or record them and their errors: nothing a page shows comes from there */
 const MEASUREMENT_HOST =
-  /(?:^|\.)(?:google-analytics\.com|analytics\.google\.com|googletagmanager\.com|doubleclick\.net|clarity\.ms|hotjar\.(?:com|io)|connect\.facebook\.net|mxpnl\.com|mixpanel\.com|segment\.(?:com|io)|mc\.yandex\.(?:ru|com)|bat\.bing\.com|analytics\.tiktok\.com)$/i;
+  /(?:^|\.)(?:google-analytics\.com|analytics\.google\.com|googletagmanager\.com|doubleclick\.net|clarity\.ms|hotjar\.(?:com|io)|connect\.facebook\.net|mxpnl\.com|mixpanel\.com|segment\.(?:com|io)|mc\.yandex\.(?:ru|com)|bat\.bing\.com|analytics\.tiktok\.com|ingest(?:\.[a-z]+)?\.sentry\.io)$/i;
 
 function isMeasurement({ url }: FailedRequestInfo): boolean {
   return URL.canParse(url) && MEASUREMENT_HOST.test(new URL(url).hostname);
 }
 
 /**
- * A data request the page or the browser called off before its answer came.
- * No server refused it: an analytics beacon still under way when the render
- * ends is recorded this way on every page.
+ * A request the page or the browser called off before its answer came. No
+ * server refused it: an analytics beacon still under way when the render ends
+ * is recorded this way on every page. A file the page is built from counts
+ * here only when nothing was lost: the same address loaded afterwards, or the
+ * frame that asked for it was replaced. One that never came stays a failure.
  */
 function isCancelled(request: FailedRequestInfo): boolean {
-  return request.failure === 'net::ERR_ABORTED' && (DATA_TYPES.has(request.resourceType) || isMeasurement(request));
+  if (request.failure !== 'net::ERR_ABORTED') return false;
+  return request.cancelled !== undefined || DATA_TYPES.has(request.resourceType) || isMeasurement(request);
+}
+
+/**
+ * Requests that say nothing of the site when they fail:
+ * - an address that is no web address, such as `chrome-extension://`: nothing
+ *   was asked of a server;
+ * - a `ping`, which only reports a visit and whose answer nobody reads;
+ * - `/cdn-cgi/rum`, where Cloudflare's own measuring script reports;
+ * - the 401 of a Turnstile challenge's `/pat/` address, which Cloudflare
+ *   documents as expected: it asks for a Private Access Token few browsers
+ *   have, and goes on without one;
+ * - what the same challenge asks of a host under `challenges.cloudflare.com`,
+ *   a test of the visitor's connection to a name that may not resolve.
+ * A widget that does not load fails on its script, which is reported.
+ */
+function isNotTheSites({ url, resourceType, statusCode }: FailedRequestInfo): boolean {
+  if (resourceType === 'ping') return true;
+  if (!URL.canParse(url)) return false;
+  const { protocol, hostname, pathname } = new URL(url);
+  if (protocol !== 'http:' && protocol !== 'https:') return true;
+  if (pathname === '/cdn-cgi/rum') return true;
+  if (!pathname.startsWith('/cdn-cgi/challenge-platform/')) return false;
+  if (hostname === 'challenges.cloudflare.com') return statusCode === 401 && pathname.includes('/pat/');
+  return hostname.endsWith('.challenges.cloudflare.com') && DATA_TYPES.has(resourceType);
+}
+
+/** Hosts whose stylesheets only declare fonts: without one, the text shows in a fallback font */
+const FONT_CSS_HOST = /^(?:fonts\.googleapis\.com|fonts\.bunny\.net|use\.typekit\.net|p\.typekit\.net)$/i;
+
+function isFontStylesheet({ url, resourceType }: FailedRequestInfo): boolean {
+  return resourceType === 'stylesheet' && URL.canParse(url) && FONT_CSS_HOST.test(new URL(url).hostname);
 }
 
 /** Group failures by resource type for a readable summary */
@@ -64,8 +98,9 @@ function describe(request: FailedRequestInfo): string {
  * A 404 on a script is invisible to a static HTML audit: the tag is present
  * and well-formed, and only a real fetch reveals that nothing came back.
  *
- * A cancelled data request is counted apart, and a request to an analytics
- * host never fails the page: neither changes what a crawler reads.
+ * A cancelled request, and one that is not the site's own (`isNotTheSites`),
+ * is counted apart. A request to an analytics host or for a font never fails
+ * the page: neither changes what a crawler reads.
  *
  * The listed failures stop at a cap; when the render reported a resource
  * ledger, its count of every failed request is given beside them.
@@ -90,16 +125,20 @@ export const failedRequestsRule = defineRule({
       );
     }
 
-    const cancelled = diagnostics.failedRequests.filter(isCancelled);
-    const failures = diagnostics.failedRequests.filter((request) => !isCancelled(request));
+    const notTheSites = diagnostics.failedRequests.filter(isNotTheSites);
+    const theSites = diagnostics.failedRequests.filter((request) => !isNotTheSites(request));
+    const cancelled = theSites.filter(isCancelled);
+    const failures = theSites.filter((request) => !isCancelled(request));
     // Requests the network policy did not let the browser make say nothing of
     // the page's own files: counted beside the failures, never among them
     const notRequested = diagnostics.blockedRequests ?? [];
-    const critical = failures.filter((request) => INDEXING_CRITICAL_TYPES.has(request.resourceType) && !isMeasurement(request));
+    const critical = failures.filter(
+      (request) => INDEXING_CRITICAL_TYPES.has(request.resourceType) && !isMeasurement(request) && !isFontStylesheet(request)
+    );
 
     // The list is capped; the ledger counts every request
     const total = context.resourceLedger?.failedRequests;
-    const beyondList = total !== undefined && total > diagnostics.failedRequests.length ? total - cancelled.length : undefined;
+    const beyondList = total !== undefined && total > diagnostics.failedRequests.length ? total - cancelled.length - notTheSites.length : undefined;
     const details = {
       failedCount: failures.length,
       ...(beyondList !== undefined && { totalFailedRequests: beyondList }),
@@ -107,6 +146,7 @@ export const failedRequestsRule = defineRule({
       byResourceType: countByType(failures),
       failures: failures.slice(0, 10).map(describe),
       ...(cancelled.length > 0 && { cancelledCount: cancelled.length, cancelled: cancelled.slice(0, 10).map(describe) }),
+      ...(notTheSites.length > 0 && { notTheSitesCount: notTheSites.length, notTheSites: notTheSites.slice(0, 10).map(describe) }),
       ...(notRequested.length > 0 && { notRequestedCount: notRequested.length, notRequested: notRequested.slice(0, 10).map(describe) }),
     };
 

@@ -36,7 +36,7 @@ export const structuredDataArticleMissingRule = defineRule({
     }
 
     const types = extractJsonLdScripts($)
-      .flatMap(extractTypedItems)
+      .flatMap((script) => extractTypedItems(script))
       .map((item) => item.type);
     $('[itemtype], [typeof]').each((_, el) => {
       types.push(...`${$(el).attr('itemtype') ?? ''} ${$(el).attr('typeof') ?? ''}`.split(/\s+/).filter(Boolean));

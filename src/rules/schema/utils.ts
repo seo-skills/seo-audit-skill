@@ -37,7 +37,7 @@ export function extractJsonLdScripts($: CheerioAPI): unknown[] {
  * Extract all items with @type from JSON-LD data
  * Handles @graph arrays and nested objects recursively
  */
-export function extractTypedItems(data: unknown): TypedItem[] {
+export function extractTypedItems(data: unknown, within?: TypedItem['within']): TypedItem[] {
   const items: TypedItem[] = [];
 
   if (!data || typeof data !== 'object') {
@@ -47,7 +47,7 @@ export function extractTypedItems(data: unknown): TypedItem[] {
   // Handle arrays (including top-level arrays)
   if (Array.isArray(data)) {
     for (const item of data) {
-      items.push(...extractTypedItems(item));
+      items.push(...extractTypedItems(item, within));
     }
     return items;
   }
@@ -74,6 +74,7 @@ export function extractTypedItems(data: unknown): TypedItem[] {
         type,
         data: obj,
         fields,
+        ...(within && { within }),
       });
     }
   }
@@ -82,7 +83,7 @@ export function extractTypedItems(data: unknown): TypedItem[] {
   for (const [key, value] of Object.entries(obj)) {
     if (key === '@graph') continue;
     if (value && typeof value === 'object') {
-      items.push(...extractTypedItems(value));
+      items.push(...extractTypedItems(value, { key, data: obj }));
     }
   }
 
@@ -135,6 +136,15 @@ export function hasField(item: TypedItem, field: string): boolean {
 
   // Objects and other truthy values
   return true;
+}
+
+/**
+ * Whether an item only points at a node declared elsewhere: `{"@type":
+ * "Organization", "@id": "https://example.com/#org"}`. It has no fields of its
+ * own to judge; schema-entity-dangling reports an @id nothing declares.
+ */
+export function isReference(item: TypedItem): boolean {
+  return item.fields.length === 0 && typeof item.data['@id'] === 'string';
 }
 
 /**
@@ -204,15 +214,23 @@ export function summarizeSchemaNodes($: CheerioAPI): SchemaNodeSummary[] {
   const seen = new Set<string>();
 
   for (const script of extractJsonLdScripts($)) {
-    for (const item of extractTypedItems(script)) {
+    // One item per type: a node with several types is still one node, and split
+    // up it would look like two that disagree on what they are
+    const typesOf = new Map<Record<string, unknown>, string[]>();
+    const items = extractTypedItems(script);
+    for (const item of items) typesOf.set(item.data, [...(typesOf.get(item.data) ?? []), item.type]);
+
+    for (const item of items) {
+      const types = typesOf.get(item.data)!;
+      if (item.type !== types[0]) continue;
       const id = textValue(item.data['@id']);
       const name = textValue(item.data.name);
-      const key = `${id ?? ''}|${item.type}|${name ?? ''}`;
+      const key = `${id ?? ''}|${types.join('+')}|${name ?? ''}`;
       if (seen.has(key)) continue;
       seen.add(key);
 
       const node: SchemaNodeSummary = {
-        types: [item.type],
+        types,
         refs: refsFrom(item.data),
       };
       if (id) node.id = id;

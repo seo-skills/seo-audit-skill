@@ -2,7 +2,7 @@ import type { CheerioAPI } from 'cheerio';
 import type { Element } from 'domhandler';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
-import { readText, visibleText } from './visible-text.js';
+import { NOT_ON_PAGE, readText, visibleText } from './visible-text.js';
 import { agree, counted } from '../count.js';
 
 /** Input types whose `value` is the text drawn on the button, and so its name */
@@ -70,7 +70,7 @@ export const buttonNameRule = defineRule({
 
     $('button, [role="button"], input[type="button"], input[type="submit"], input[type="reset"]').each(
       (_, el) => {
-        if (hasName($, el) || $(el).closest('[aria-hidden="true"], [hidden]').length > 0) return;
+        if (hasName($, el) || $(el).closest(`[aria-hidden="true"], ${NOT_ON_PAGE}`).length > 0) return;
         total++;
         if (unnamed.length >= LISTED) return;
         const node = $(el);

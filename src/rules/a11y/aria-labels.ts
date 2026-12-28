@@ -1,5 +1,5 @@
 import { namedByChild } from './button-name.js';
-import { quoted, readText, visibleText } from './visible-text.js';
+import { NOT_ON_PAGE, quoted, readText, visibleText } from './visible-text.js';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
 import type { Cheerio, CheerioAPI } from 'cheerio';
@@ -131,7 +131,7 @@ export const ariaLabelsRule = defineRule({
         if (!('tagName' in node)) return;
         const el: Element = node;
         // Assistive technology skips it; a11y-aria-hidden-focusable judges those a keyboard still reaches
-        if ($(el).closest('[aria-hidden="true"], [hidden]').length > 0) return;
+        if ($(el).closest(`[aria-hidden="true"], ${NOT_ON_PAGE}`).length > 0) return;
         checkedCount.total++;
 
         if (!hasAccessibleName($, el)) {

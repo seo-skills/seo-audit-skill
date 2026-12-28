@@ -27,11 +27,23 @@ describe('images-alt-quality', () => {
     ['a template placeholder', '[unpopulated]', 'warn'],
     ['an unfilled variable', '{{ image.alt }}', 'warn'],
     ['a storage id', 'gdRwzFuw1YjTPo6TJ1sPRXWx-h1yzSKA0WPFMLf9sM1-H2E9pko9WLiQpXqgafdezh', 'warn'],
+    ["a camera's name", 'FLB_4394', 'warn'],
+    ['a standard', 'ISO 9001', 'pass'],
     ['a credit in brackets', '[Foto: Anadolu Ajansı]', 'pass'],
     ['words joined by hyphens', 'Samsung-Galaxy-S27-Ultra-Kamera-4K', 'pass'],
     ['one long word', 'Sicherheitsbeauftragtenverordnung', 'pass'],
   ])('%s', async (_what, alt, status) => {
     expect((await result('images-alt-quality', `<img src="/a.jpg" alt="${alt}">`)).status).toBe(status);
+  });
+});
+
+describe('images-filename-quality', () => {
+  it.each([
+    ["words after a camera's number", 'img_4235-2-ukraine-response2.jpg', 'pass'],
+    ["a camera's number", 'IMG_4235.jpg', 'warn'],
+    ['what an editor adds to one', 'IMG_4235-edited-2.jpg', 'warn'],
+  ])('%s', async (_what, file, status) => {
+    expect((await result('images-filename-quality', `<img src="/${file}" alt="Food aid">`)).status).toBe(status);
   });
 });
 

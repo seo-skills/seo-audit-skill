@@ -30,6 +30,11 @@ const CASES: Case[] = [
   ['a slide hidden beside a closed dialog', ariaHiddenFocusableRule, '<div role="dialog" aria-hidden="true"><button>Close</button></div><div aria-hidden="true"><a href="/sale">Sale</a></div>', 'fail', /^1 aria-hidden problem/],
   ['a hidden wrapper the browser does not show', ariaHiddenFocusableRule, '<div aria-hidden="true" style="display:none"><a href="/sale">Sale</a></div>', 'pass'],
 
+  ['a level of a sidebar menu its button says is closed', ariaHiddenFocusableRule, '<button aria-expanded="false" aria-controls="acc">Data</button><ul id="acc" class="is-collapsed" aria-hidden="true"><li><a href="/data">Data</a></li></ul>', 'not-measured'],
+  ['the same level under a button that says it is open', ariaHiddenFocusableRule, '<button aria-expanded="true" aria-controls="acc">Data</button><ul id="acc" aria-hidden="true"><li><a href="/data">Data</a></li></ul>', 'fail'],
+
+  ['a hook of a donation widget the browser does not show', ariaLabelsRule, '<a href="#XWVXNQGG" style="display: none"></a>', 'pass'],
+  ['an empty link the browser shows', ariaLabelsRule, '<li><a href="#"></a><a href="/data">Data</a></li>', 'warn'],
   ['a link whose only word draws an icon', ariaLabelsRule, '<a href="/tutorials/2"><button><docs-icon aria-hidden="true">chevron_right</docs-icon></button></a>', 'warn'],
   ['a link with an icon and a word', ariaLabelsRule, '<a href="/tutorials/2">Next <docs-icon aria-hidden="true">chevron_right</docs-icon></a>', 'pass'],
   ['a code editor without a name', ariaLabelsRule, '<div class="cm-content" role="textbox" contenteditable="true" aria-multiline="true"><div class="cm-line">import</div></div>', 'warn'],
@@ -51,6 +56,10 @@ const CASES: Case[] = [
   ['a focus rule for a header nobody reaches', focusVisibleRule, '<style>.card-header:focus{outline:none}</style><header class="card-header">DatePipe</header>', 'pass'],
   ['the same rule on a header Tab reaches', focusVisibleRule, '<style>.card-header:focus{outline:none}</style><header class="card-header" tabindex="0">DatePipe</header>', 'warn'],
   ['the same rule on a page without the header', focusVisibleRule, '<style>.card-header:focus{outline:none}</style><p>Text</p>', 'not-measured'],
+
+  ['a tab that draws its focus on a part of itself', focusVisibleRule, '<style>.mdc-tab{outline:none}.mdc-tab .mdc-tab__ripple:not(.up):focus::before,.mdc-tab .mdc-tab__ripple.up--background-focused::before{transition-duration:75ms;opacity:.12}</style><button class="mdc-tab">News<span class="mdc-tab__ripple"></span></button>', 'pass'],
+  ['a tab without such a part', focusVisibleRule, '<style>.mdc-tab{outline:none}.mdc-tab .mdc-tab__ripple::before{opacity:.12}</style><button class="mdc-tab">News</button>', 'warn'],
+  ['a tab whose focus only shows a tooltip', focusVisibleRule, '<style>.mdc-tab{outline:none}.mdc-tab .tip.focused{opacity:1}</style><button class="mdc-tab">News<span class="tip">New</span></button>', 'warn'],
 
   ['inline colours that show no problem', colorContrastRule, '<p style="color:#222">Text</p>', 'not-measured'],
   ['light grey text', colorContrastRule, '<p style="color:#bbb">Text</p>', 'warn'],

@@ -55,6 +55,17 @@ function saysNothing(filename: string): boolean {
   return words.some(isGeneric) && words.every((word) => /^\d/.test(word) || isGeneric(word) || EMPTY_WORDS.has(word));
 }
 
+const CAMERA_NUMBER = /^(?:IMG|DSC|DCIM)[_-]?\d+/i;
+/** What an editor or a CMS adds to a camera's name */
+const EDITED = new Set(['edited', 'edit', 'scaled', 'rotated', 'final', 'crop', 'cropped', 'resized', 'small', 'large', 'thumb', 'düzenlendi', 'bearbeitet']);
+
+/** Whether words someone wrote follow a camera's number: "img_4235-2-ukraine-response2.jpg", not "IMG_4235-edited.jpg" */
+function describesAfterNumber(filename: string): boolean {
+  if (!CAMERA_NUMBER.test(filename)) return false;
+  const words = filename.replace(CAMERA_NUMBER, '').replace(FILE_TYPE, '').toLowerCase().match(/\p{L}+/gu) ?? [];
+  return words.some((word) => word.length >= 4 && !EDITED.has(word) && !GENERIC_WORDS.has(word) && !EMPTY_WORDS.has(word));
+}
+
 /**
  * Check if filename is descriptive
  */
@@ -66,7 +77,7 @@ function hasDescriptiveFilename(
   }
 
   for (const pattern of BAD_FILENAME_PATTERNS) {
-    if (pattern.test(filename)) {
+    if (pattern.test(filename) && !describesAfterNumber(filename)) {
       return { isGood: false, issue: 'Non-descriptive filename pattern' };
     }
   }

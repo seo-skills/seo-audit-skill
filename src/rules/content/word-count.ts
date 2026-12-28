@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn, fail } from '../define-rule.js';
+import { defineRule, notMeasured, pass, warn, fail } from '../define-rule.js';
 import { extractMainContent, countWords } from './utils/text-extractor.js';
+import { forwardsTo, textIsInScript } from './utils/unread-page.js';
 
 /**
  * Thresholds for word count
@@ -26,11 +27,30 @@ export const wordCountRule = defineRule({
     const { $ } = context;
 
     // Extract main content (excludes nav, footer, scripts, etc.)
-    const mainContent = extractMainContent($);
-    const wordCount = countWords(mainContent);
+    const served = countWords(extractMainContent($));
+
+    const target = forwardsTo(context);
+    if (target !== null) {
+      return notMeasured('content-word-count', `Not judged: the page forwards to ${target} at once`, { wordCount: served }, 'not-applicable');
+    }
+
+    // Google indexes the rendered page, so a page that would be called thin is
+    // counted again there: a script may have written its text
+    const rendered = served < THIN_CONTENT_THRESHOLD && context.rendered$ ? countWords(extractMainContent(context.rendered$)) : 0;
+    const wordCount = Math.max(served, rendered);
+
+    if (wordCount < THIN_CONTENT_THRESHOLD && !context.rendered$ && textIsInScript($)) {
+      return notMeasured(
+        'content-word-count',
+        `Not judged: a script writes this page's text, and the HTML holds ${served} words; audit it with rendering to count them`,
+        { wordCount: served },
+        'needs-render'
+      );
+    }
 
     const details = {
       wordCount,
+      ...(rendered > served && { servedWordCount: served }),
       thresholds: {
         fail: EXTREMELY_THIN_THRESHOLD,
         warn: THIN_CONTENT_THRESHOLD,

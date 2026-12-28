@@ -11,7 +11,7 @@ const EXEMPT =
   /(?:^|\s)(?:sr-only|visually-hidden|screen-reader-text|screen-reader-only|visuallyhidden)(?:\s|$)|cookie|consent|gdpr|banner|modal|dialog|popup|drawer|offcanvas|submenu/i;
 
 /** The panels of a tab set or an accordion: a click shows them */
-const PANEL = '[role="tabpanel"], [class*="tab-pane"], [class*="tabpanel"], [class*="tab-content"], [class*="accordion"], [class*="collapse"], details';
+const PANEL = '[role="tabpanel"], [class*="tab-pane"], [class*="tabpanel"], [class*="tab-content"], [class*="tab-group"], [class*="accordion"], [class*="collapse"], details';
 
 /** Transparent until a script fades it in: Webflow, AOS and Framer mark such elements */
 const FADES_IN = '[data-w-id], [data-aos], [data-framer-appear-id], [style*="transform"], [style*="will-change"]';
@@ -22,6 +22,9 @@ const REMOVED = /display\s*:\s*none|visibility\s*:\s*hidden|font-size\s*:\s*0(?!
 const MIN_CHARS = 80;
 
 const SAMPLE_LIMIT = 3;
+
+/** Text no reader is meant to miss: a script, and code whose viewer shows one file at a time */
+const NOT_COPY = 'script, style, noscript, template, textarea, pre, code';
 
 /**
  * Rule: Text hidden with an inline style
@@ -57,7 +60,8 @@ export const hiddenTextRule = defineRule({
       if (EXEMPT.test(classAndId) || node.closest(PANEL).length) return;
       if (ONLY_TRANSPARENT.test(style) && !REMOVED.test(style) && node.is(FADES_IN)) return;
 
-      const text = node.text().replace(/\s+/g, ' ').trim();
+      const copy = node.is(NOT_COPY) ? '' : node.find(NOT_COPY).length > 0 ? node.clone().find(NOT_COPY).remove().end().text() : node.text();
+      const text = copy.replace(/\s+/g, ' ').trim();
       if (text.length < MIN_CHARS) return;
       samples.push(text.slice(0, 120));
     });

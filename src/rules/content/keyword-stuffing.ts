@@ -1,14 +1,19 @@
+import type { CheerioAPI } from 'cheerio';
+import type { AnyNode } from 'domhandler';
 import type { AuditContext } from '../../types.js';
 import { defineRule, notMeasured, pass, warn } from '../define-rule.js';
 import {
-  bodyTextWithout,
-  NON_CONTENT_SELECTOR,
+  inMainContent,
+  mainContentWithout,
+  nonContentElements,
   stripUrls,
   tokenize,
   getWordFrequency,
   readsAsEnglish,
   declaredLanguage,
 } from './utils/text-extractor.js';
+import { listsOtherPages } from './page-kind.js';
+import { finalUrlOf } from '../../crawler/url-filter.js';
 import { getKeywordWords } from './utils/stopwords.js';
 
 /**
@@ -54,6 +59,65 @@ const DATE_LINE = new RegExp(
 /** "52 min", "12 min read": the length a list prints under each video or post */
 const DURATION = /(?<!\d)\d+\s*(?:-\s*)?(?:min(?:ute)?s?|sec(?:ond)?s?|hrs?|hours?)\b(?:\s+(?:read|watch))?/gi;
 
+/** Code repeats its own names: `100px`, `width`, `color-mix()` */
+const NOT_WRITING = 'table, [role="table"], time, pre, code, samp, kbd, select, textarea';
+
+/** A label is short: "Price", "Add to compare" */
+const MAX_LABEL_CHARS = 60;
+
+/** Text to compare: "4.5 out of 5 stars" and "3 out of 5 stars" are one label */
+const wording = (text: string): string => text.replace(/\d+(?:[.,]\d+)*/g, '0').replace(/\s+/g, ' ').trim().toLowerCase();
+
+/**
+ * The labels a template prints on every card, all but the first: "Price",
+ * "Review", "Compare" on each of 40 products are one choice of words, not 40.
+ *
+ * Only a label is left out, a short text beside other text in its box. A list
+ * item or a paragraph that says nothing but the repeated words is counted each time.
+ */
+function repeatedLabels($: CheerioAPI): Set<AnyNode> {
+  const dropped = nonContentElements($);
+  const byText = new Map<string, AnyNode[]>();
+  $('body span, body div, body button, body a, body strong, body b, body em, body small').each((_, el) => {
+    if (el.children.length !== 1 || el.children[0].type !== 'text' || dropped.has(el)) return;
+    const text = wording(el.children[0].data);
+    // "52 min" goes with the word after it ("watch"), below
+    if (!text || text.length > MAX_LABEL_CHARS || text.replace(DURATION, '').trim() === '') return;
+    const same = byText.get(text);
+    if (same) same.push(el);
+    else byText.set(text, [el]);
+  });
+
+  const labels = new Set<AnyNode>();
+  for (const [text, elements] of byText) {
+    if (elements.length < 3) continue;
+    for (const el of elements.slice(1)) {
+      let box: AnyNode = el;
+      while (box.parent && 'name' in box && !/^(?:li|p|td|dd|h[1-6])$/.test(box.name) && wording($(box).text()) === text) box = box.parent as AnyNode;
+      // Three lines in a row that say the same are written so, whatever stands around them
+      const alike = $(box).children().toArray().filter((child) => wording($(child).text()) === text).length;
+      if (alike < 3 && wording($(box).text()) !== text) labels.add(el);
+    }
+  }
+  return labels;
+}
+
+/** A block this long is text, a shorter one a label */
+const TEXT_BLOCK_WORDS = 15;
+
+/** The text of a listing outside its cards: the paragraphs a shop writes under its products */
+function textAboutTheList($: CheerioAPI): string {
+  return $('p, div, section')
+    .toArray()
+    .filter((el) => el.name === 'p' || $(el).find('p, div, ul, ol, table, section, article, h1, h2, h3, h4').length === 0)
+    .filter((el) => inMainContent($, el) && $(el).closest('a, li, article, table').length === 0)
+    // Beside one linked heading stand the first lines of the page it leads to
+    .filter((el) => $(el).parent().find('h2 a, h3 a, h4 a, a h2, a h3, a h4').length !== 1)
+    .map((el) => $(el).text())
+    .filter((text) => tokenize(text).length >= TEXT_BLOCK_WORDS)
+    .join('\n');
+}
+
 interface OverusedWord {
   word: string;
   count: number;
@@ -80,9 +144,13 @@ export const keywordStuffingRule = defineRule({
     const { $ } = context;
 
     // Main content without URLs, whose domains tokenize into fragments like
-    // "com"; without tables, where every ticked cell repeats "Included"; and
-    // without the date and length a listing prints under each post
-    const mainContent = stripUrls(bodyTextWithout($, `${NON_CONTENT_SELECTOR}, table, [role="table"], time`))
+    // "com"; without tables, where every ticked cell repeats "Included";
+    // without code; without the labels each card repeats; and without the
+    // date and length a listing prints under each post
+    // A list of guides to CSS says CSS in each title: there, only what is
+    // written about the list is read
+    const listing = listsOtherPages($, finalUrlOf(context), true);
+    const mainContent = stripUrls(listing ? textAboutTheList($) : mainContentWithout($, NOT_WRITING, repeatedLabels($)))
       .replace(DATE_LINE, ' ')
       .replace(DURATION, ' ');
     const allWords = tokenize(mainContent);
@@ -108,7 +176,9 @@ export const keywordStuffingRule = defineRule({
     if (contentWords.length < MIN_CONTENT_WORDS) {
       return pass(
         'content-keyword-stuffing',
-        `Content too short for keyword analysis (${contentWords.length} content words)`,
+        listing
+          ? `The page lists other pages, and the text about the list is too short for keyword analysis (${contentWords.length} content words)`
+          : `Content too short for keyword analysis (${contentWords.length} content words)`,
         {
           totalWords: allWords.length,
           contentWords: contentWords.length,

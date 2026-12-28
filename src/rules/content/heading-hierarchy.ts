@@ -1,11 +1,15 @@
 import type { AuditContext } from '../../types.js';
-import { defineRule, pass, warn, fail } from '../define-rule.js';
+import { defineRule, notMeasured, pass, warn, fail } from '../define-rule.js';
 import { counted } from '../count.js';
+import { inMainContent } from './utils/text-extractor.js';
+import { forwardsTo } from './utils/unread-page.js';
 
 interface HeadingInfo {
   level: number;
   text: string;
   index: number;
+  /** In the page's own content, not in a menu or a sidebar */
+  own: boolean;
 }
 
 /**
@@ -31,8 +35,13 @@ export const hierarchyRule = defineRule({
       const tagName = el.tagName?.toLowerCase() || '';
       const level = parseInt(tagName.replace('h', ''), 10);
       const text = $(el).text().trim();
-      headings.push({ level, text, index });
+      headings.push({ level, text, index, own: inMainContent($, el) });
     });
+
+    const target = forwardsTo(context);
+    if (target !== null) {
+      return notMeasured('content-heading-hierarchy', `Not judged: the page forwards to ${target} at once`, { headingCount: headings.length }, 'not-applicable');
+    }
 
     if (headings.length === 0) {
       return fail('content-heading-hierarchy', 'No headings found in the document', {
@@ -42,10 +51,12 @@ export const hierarchyRule = defineRule({
 
     const issues: string[] = [];
 
-    // Check if the first heading is an h1
-    if (headings[0].level !== 1) {
+    // Check if the first heading is an h1. The title of a menu that stands
+    // before the page in the HTML ("Categories") does not start the page
+    const first = headings.find((h) => h.level === 1 || h.own) ?? headings[0];
+    if (first.level !== 1) {
       issues.push(
-        `Document should start with an <h1>, but starts with <h${headings[0].level}>`
+        `Document should start with an <h1>, but starts with <h${first.level}>`
       );
     }
 

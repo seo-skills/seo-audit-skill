@@ -5,7 +5,8 @@ import { noPageHere } from '../../site/groups.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { landingKey, redirectsTo } from '../../site/redirect-aliases.js';
 import { countWords, extractMainContent } from './utils/text-extractor.js';
-import { isHomepageUrl, isListingUrl, pageKindFrom, type PageKind } from './page-kind.js';
+import { forwardsTo, textIsInScript } from './utils/unread-page.js';
+import { isHomepageUrl, isListingUrl, listsOtherPages, pageKindFrom, type PageKind } from './page-kind.js';
 
 /** Below this many siblings of the same kind, a median is noise. */
 const MIN_SAMPLE = 4;
@@ -123,6 +124,14 @@ export const thinVsSiteRule = defineRule({
       return notMeasured('content-thin-vs-site', `Not compared: redirects to ${page}`, undefined, 'not-compared');
     }
 
+    const target = forwardsTo(context);
+    if (target !== null) {
+      return notMeasured('content-thin-vs-site', `Not compared: forwards to ${target} at once`, undefined, 'not-compared');
+    }
+    if (textIsInScript(context.$)) {
+      return notMeasured('content-thin-vs-site', "Not compared: a script writes this page's text, and lengths are compared in the HTML", undefined, 'not-compared');
+    }
+
     const key = site.normalize(context.url);
     const own = pages.get(key);
     const kind: PageKind = own?.pageKind ?? pageKindFrom([], context.url);
@@ -156,7 +165,7 @@ export const thinVsSiteRule = defineRule({
     }
 
     const finalUrl = finalUrlOf(context);
-    if (isListingUrl(finalUrl) || (children.get(folderOf(key)) ?? 0) >= MIN_CHILDREN || listsItsChildren(context, finalUrl)) {
+    if (isListingUrl(finalUrl) || listsOtherPages(context.$, finalUrl) || (children.get(folderOf(key)) ?? 0) >= MIN_CHILDREN || listsItsChildren(context, finalUrl)) {
       return pass('content-thin-vs-site', 'A page that lists other pages is not compared with them', { kind, words });
     }
     if (foldersOf(finalUrl).some((folder) => FORM_OR_LEGAL.test(folder))) {

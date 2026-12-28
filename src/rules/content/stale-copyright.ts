@@ -1,8 +1,13 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn } from '../define-rule.js';
 
-/** A copyright marker followed by a year, or by a range whose end year counts. */
-const COPYRIGHT = /(?:©|\(c\)|copyright)\s*(\d{4})(?:\s*[-–—]\s*(\d{4}))?/gi;
+/**
+ * A copyright marker followed by a year, or by a range whose end year counts.
+ * The owner may stand between them: "© Inter IKEA Systems B.V 1999-2026".
+ */
+const COPYRIGHT = /(?:©|\(c\)|copyright)([^©\d]{0,60}?)(?<!\d)((?:19|20)\d{2})(?!\d)(?:\s*[-–—]\s*(\d{4}))?/gi;
+/** "© Acme. Since 1985": the year the company began */
+const BEGAN = /\b(?:since|est|established|founded|seit|gegründet|depuis|desde|dal|sinds)\b/i;
 
 /**
  * Rule: Stale footer copyright year
@@ -23,7 +28,8 @@ export const staleCopyrightRule = defineRule({
     const years: number[] = [];
 
     for (const match of footer.matchAll(COPYRIGHT)) {
-      years.push(Number(match[2] ?? match[1]));
+      if (BEGAN.test(match[1])) continue;
+      years.push(Number(match[3] ?? match[2]));
     }
 
     if (years.length === 0) {

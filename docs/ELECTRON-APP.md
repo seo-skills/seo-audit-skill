@@ -456,7 +456,7 @@ protocol, and measures `mobile-font-size`, `mobile-horizontal-scroll` and
 (touch targets use axe's `target-size` on the desktop render).
 
 An app has no folder it was started in, so its project's settings are a file you
-choose: **Choose a seomator.toml…**, under **Project settings** beside the form. The app
+choose: **Choose a seomator.toml…**, under **⋯** in the toolbar. The app
 remembers the path in its own data directory and reads the file at the start of
 every run, as [`seomator serve --config`](WEB-DASHBOARD.md#use-a-projects-settings)
 does; **Stop using it** goes back to the global settings. A file that was moved

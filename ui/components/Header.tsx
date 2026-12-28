@@ -9,7 +9,8 @@
  * While a run is live, its segment counts it on every screen and leads to it.
  */
 
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useTheme } from '../hooks/useTheme.js';
 import { Logo, LogoMark } from './Logo.js';
@@ -33,14 +34,14 @@ export function Header({ canRunAudits }: HeaderProps) {
 
   return (
     <header
-      className={`toolbar drag-region fixed top-0 left-0 right-0 h-[var(--header-height)] z-50 flex items-center ${desktop ? 'pl-[var(--traffic-light-width)]' : 'pl-3'} pr-3 gap-3`}
+      className={`toolbar drag-region fixed top-0 left-0 right-0 h-[var(--header-height)] z-50 flex items-center ${desktop ? 'pl-[var(--traffic-light-width)]' : 'pl-3'} pr-3 gap-3 max-[560px]:gap-2`}
     >
       {/* Brand. The lockup names the product, so no text beside it; its
           wordmark is painted in currentColor and follows the theme. */}
       <div className="flex items-center shrink-0" style={{ color: 'var(--color-text)' }}>
         {/* Without room for the wordmark, the emblem: a small desktop window zoomed in is 450px wide */}
-        <Logo height={20} className={desktop ? 'max-[560px]:hidden!' : 'max-[340px]:hidden!'} />
-        <LogoMark size={20} className={desktop ? 'min-[560px]:hidden!' : 'min-[340px]:hidden!'} />
+        <Logo height={20} className={desktop ? 'max-[560px]:hidden!' : 'max-[440px]:hidden!'} />
+        <LogoMark size={20} className={desktop ? 'min-[560px]:hidden!' : 'min-[440px]:hidden!'} />
       </div>
 
       {desktop && (
@@ -73,9 +74,12 @@ export function Header({ canRunAudits }: HeaderProps) {
         )}
       </nav>
 
-      <div className="flex-1 min-w-0 px-2 flex justify-end">
+      <div className="flex-1 min-w-0 lg:px-2 flex justify-end">
         <UpdateLine className="max-lg:hidden truncate" />
       </div>
+
+      {/* What a screen adds to the toolbar; see ToolbarActions */}
+      <div id={TOOLBAR_ACTIONS} className="no-drag shrink-0 empty:hidden" />
 
       {/* Appearance */}
       <button
@@ -88,6 +92,15 @@ export function Header({ canRunAudits }: HeaderProps) {
       </button>
     </header>
   );
+}
+
+const TOOLBAR_ACTIONS = 'toolbar-actions';
+
+/** Puts a screen's own button in the toolbar, beside the appearance toggle, while that screen is open */
+export function ToolbarActions({ children }: { children: ReactNode }) {
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  useEffect(() => setSlot(document.getElementById(TOOLBAR_ACTIONS)), []);
+  return slot && createPortal(children, slot);
 }
 
 function Segment({ to, label, active }: { to: string; label: ReactNode; active: boolean }) {

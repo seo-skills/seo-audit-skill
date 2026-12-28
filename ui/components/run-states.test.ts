@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { createElement, type ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
-import { AuditRunner } from './AuditRunner.js';
+import { DEFAULTS, cliCommand } from '../lib/run-options.js';
 import { AuditList } from './AuditList.js';
 import { ProgressStream } from './ProgressStream.js';
 import { RunNotices } from './RunNotices.js';
@@ -102,9 +102,9 @@ describe('what became of a run', () => {
   });
 });
 
-describe('the run form', () => {
+describe('the command of a run', () => {
   const form = (initialOptions: object) =>
-    draw(createElement(AuditRunner, { isRunning: false, capabilities: null, categories: null, project: null, onProjectChange: () => {}, initialUrl: 'https://x.test/', initialOptions: { crawl: true, ...initialOptions }, onRun: () => {}, onCancel: () => {} }));
+    cliCommand('https://x.test/', { ...DEFAULTS, ...initialOptions }, 20, null).join(' ');
 
   it('prints the flag of the sitemap check and of the sitemap pages', () => {
     expect(form({})).not.toContain('sitemap-urls');

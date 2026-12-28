@@ -302,7 +302,7 @@ its lost points. Labels show where they fit; every column has an
 `aria-label` and a title with name, score, weight and points, and the table
 fallback lists them all. Clicking a column filters the queue.
 
-**Run screen:** the same 8/4 split, and the form fits a laptop window without
+**Run screen:** the form is one centred column, 820px at most, and fits a laptop window without
 scrolling. Before a run, the left side is the form: the agent's sentence (the
 toolbar already says "New audit", so the page heading is for screen readers), a
 40px URL field and "Run audit" (orange), then one radio group, a line each:
@@ -317,9 +317,11 @@ once ticked and then offers mobile parity, interaction and phone layout; **Crawl
 one); **Other** (staging, checking external links again, saving to history, page
 timeout). What would do nothing is left out, as Crawl is for one page. The row opens
 itself when its line cannot say what is in it: a wrong host, or more than three
-categories from a link. What the host cannot do is not mentioned in the form. The
-right column has the project's settings and the same run as a `seomator audit` command, each flag kept whole when it
-wraps. During a run the headline becomes the phase ("Auditing
+categories from a link. What the host cannot do is not mentioned in the form.
+A **⋯** in the toolbar, beside the appearance toggle, opens the project's settings file and
+the same run as a `seomator audit` command, each flag kept whole when it wraps. A settings
+file in use, and what is wrong with it, is named under the address. During a run the
+screen has the 8/4 split, the headline becomes the phase ("Auditing
 seomator.com"), the agent is `crawling` beside one sentence that updates per
 step, a 2px orange line shows pages done, then elapsed time, the latest three
 events and a full log on request. The right column is the run's scope and Stop.

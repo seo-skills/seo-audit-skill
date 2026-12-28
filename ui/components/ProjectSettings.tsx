@@ -58,22 +58,14 @@ export function ProjectSettings({ project, onChange }: { project: ProjectSetting
       setFailure(cause instanceof Error ? cause.message : 'The file could not be remembered.');
     }
   };
-  const { file, settings, warnings, problem } = project;
+  const { file, settings } = project;
   return (
-    <section id="project-settings" aria-label="Project settings" className="mt-6 text-[13px] [overflow-wrap:anywhere]">
+    <section id="project-settings" aria-label="Project settings" className="text-[13px] [overflow-wrap:anywhere]">
       <div className="label mb-2">Project settings</div>
       <p className={file ? 'figure text-xs' : 'text-[var(--color-text-secondary)]'}>
         {file ?? (settings.length > 0 ? 'From the settings files' : 'None: every check on its defaults')}
       </p>
       {settings.length > 0 && <p className="mt-1 figure text-xs text-[var(--color-text-muted)]" title={settings.join('\n')}>{named(settings)}</p>}
-      {problem && (
-        <p role="alert" className="mt-2 whitespace-pre-line text-[var(--color-fail)]">
-          {problem}
-        </p>
-      )}
-      {warnings.map((warning) => (
-        <p key={warning} className="mt-2 text-xs text-[var(--color-text-secondary)]">{warning}</p>
-      ))}
       {failure && <p role="alert" className="mt-2 text-[var(--color-fail)]">{failure}</p>}
       {configFile ? (
         <div className="mt-2 flex flex-wrap gap-2">
@@ -97,6 +89,34 @@ export function ProjectSettings({ project, onChange }: { project: ProjectSetting
   );
 }
 
+/**
+ * The settings in use, in the form itself: a file that changes the result, or one
+ * that refuses the run, is not left behind a button. Nothing when there are none.
+ */
+export function ProjectInUse({ project }: { project: ProjectSettingsDto | null }) {
+  if (!project) return null;
+  const { file, settings, warnings, problem } = project;
+  if (!file && settings.length === 0 && !problem && warnings.length === 0) return null;
+  return (
+    <div id="project-in-use" className="mt-3 text-xs [overflow-wrap:anywhere]">
+      {(file || settings.length > 0) && (
+        <p className="text-[var(--color-text-secondary)]" title={settings.join('\n') || undefined}>
+          Project settings: <span className="figure">{file ?? 'from the settings files'}</span>
+          {settings.length > 0 && <span className="figure text-[var(--color-text-muted)]"> · {named(settings)}</span>}
+        </p>
+      )}
+      {problem && (
+        <p role="alert" className="mt-1 text-[13px] whitespace-pre-line text-[var(--color-fail)]">
+          {problem}
+        </p>
+      )}
+      {warnings.map((warning) => (
+        <p key={warning} className="mt-1 text-[var(--color-text-secondary)]">{warning}</p>
+      ))}
+    </div>
+  );
+}
+
 /** Said where the options are, before the run: two scores under other settings do not compare */
 export function LostSettings({ project }: { project: ProjectSettingsDto | null }) {
   const lost = project?.lost ?? [];
@@ -108,7 +128,7 @@ export function LostSettings({ project }: { project: ProjectSettingsDto | null }
       </p>
       <p className="mt-1 figure text-xs text-[var(--color-text-secondary)]">{named(lost, 12)}</p>
       <p className="mt-1 text-[var(--color-text-secondary)]">
-        {getRuns().configFile ? 'Choose its seomator.toml under Project settings' : <>Start the dashboard with its file (<code className="figure text-xs whitespace-nowrap">seomator serve --config &lt;file&gt;</code>)</>}, or
+        {getRuns().configFile ? 'Choose its seomator.toml under ⋯ in the toolbar' : <>Start the dashboard with its file (<code className="figure text-xs whitespace-nowrap">seomator serve --config &lt;file&gt;</code>)</>}, or
         read the difference between the two scores with that in mind.
       </p>
     </div>

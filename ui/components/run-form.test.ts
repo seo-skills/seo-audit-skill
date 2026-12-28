@@ -7,7 +7,9 @@ import { DEFAULT_CAPABILITIES, RUN_LIMITS, normalizeRunArgs, type AuditRunArgs }
 import { DEFAULTS, MOST_PAGES, MOST_TIME, renderCost, wholeSitePlan, type RunFormOptions } from '../lib/run-options.js';
 import { crawlMore, rerunHref, rerunOptions } from '../lib/audit-state.js';
 import type { AuditResult } from '../../src/types.js';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { AuditRunner } from './AuditRunner.js';
+import { ProjectInUse } from './ProjectSettings.js';
 
 const KEY = 'seomator:run-options';
 let root: Root | null = null;
@@ -31,7 +33,7 @@ afterEach(shut);
 
 function show(initialOptions?: Partial<RunFormOptions>, initialUrl = 'https://x.test/', capabilities: object | null = null): void {
   shut();
-  document.body.innerHTML = '<div id="root"></div>';
+  document.body.innerHTML = '<div id="toolbar-actions"></div><div id="root"></div>';
   root = createRoot(document.getElementById('root')!);
   const props = { isRunning: false, capabilities: capabilities as never, categories: null, project: null, onProjectChange: () => {}, initialUrl, onRun, onCancel: () => {} };
   act(() => root!.render(createElement(AuditRunner, { ...props, ...(initialOptions && { initialOptions }) })));
@@ -50,7 +52,11 @@ const type = (field: HTMLInputElement, text: string) =>
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, text);
     field.dispatchEvent(new Event('input', { bubbles: true }));
   });
-const command = () => document.querySelector('pre')!.textContent!.replace(/\s+/g, ' ').trim();
+const command = () => {
+  const button = document.querySelector<HTMLButtonElement>('#toolbar-actions button')!;
+  if (button.getAttribute('aria-expanded') === 'false') click(button);
+  return document.querySelector('pre')!.textContent!.replace(/\s+/g, ' ').trim();
+};
 const submit = () => act(() => document.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
 const stored = () => JSON.parse(localStorage.getItem(KEY)!) as Record<string, unknown>;
 
@@ -167,6 +173,17 @@ it('runs a one-page audit again as one page, and does not make that the next cho
   show();
   expect(input('Whole site').checked).toBe(true);
   expect(command()).toContain('-m 10000');
+});
+
+it('keeps the settings file and the command behind one button, and names a file in use in the form', () => {
+  show();
+  expect(document.querySelector('pre')).toBeNull();
+  expect(document.querySelector('#toolbar-actions button')!.getAttribute('aria-label')).toBe('Project settings and command');
+  expect(document.querySelector('#project-in-use')).toBeNull();
+  const inUse = (project: object) => renderToStaticMarkup(createElement(ProjectInUse, { project: { file: null, settings: [], warnings: [], problem: null, ...project } as never }));
+  expect(inUse({ file: '/work/seomator.toml', settings: ['crawler.exclude'] })).toMatch(/\/work\/seomator\.toml.*crawler\.exclude/);
+  expect(inUse({ problem: 'line 3 is wrong' })).toMatch(/role="alert".*line 3 is wrong/);
+  expect(inUse({})).toBe('');
 });
 
 it('has every other setting in one closed row, which names what was changed', () => {

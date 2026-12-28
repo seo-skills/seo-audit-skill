@@ -562,7 +562,9 @@ All are advisory: reported in every format, never scored.
   API keep their defaults.
 - **The New audit form is short again.** Every setting that is not needed each time
   is under one closed row, **More settings**, which names what was changed. The
-  list of the same choices at the right is gone. With rendering on, the form says
+  column at the right is gone: the project's settings file and the same run as a
+  command open from **⋯** in the toolbar, and a settings file in use is named under
+  the address. With rendering on, the form says
   how long it takes for that many pages. The command it prints now includes the
   time limit its crawls have.
 - **A crawl its page limit stopped offers to crawl more**, from the audit's page.

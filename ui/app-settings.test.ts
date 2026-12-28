@@ -57,17 +57,19 @@ it('says on Run again which of its settings the new run leaves out', async () =>
   await click((await until(() => control('Run again')))!);
   await until(() => $('#lost-settings'));
   expect(text('#lost-settings')).toContain('used 2 settings this run will not apply.crawler.exclude, rules.override.core-title-present');
+  expect($('#project-in-use')).toBeNull();
+  await click((await until(() => control('Project settings and command')))!);
   expect(text('#project-settings')).toContain('None: every check on its defaults');
 });
 
 it('shows what the next run reads, and why it would be refused', async () => {
   settings({ crawler: { exclude: ['/cart/*'] } });
   await open('/run');
-  await until(() => text('#project-settings')?.includes('crawler.exclude'));
+  await until(() => text('#project-in-use')?.includes('crawler.exclude'));
   expect($('#lost-settings')).toBeNull();
   settings({ external_links: { concurrency: 900 } });
   await open('/run');
-  await until(() => text('#project-settings [role=alert]')?.includes('external_links.concurrency'));
+  await until(() => text('#project-in-use [role=alert]')?.includes('external_links.concurrency'));
 });
 
 it('quotes a path for the shell and leaves its ~ to it', () => {

@@ -9,8 +9,9 @@
  * another. What would do nothing is not there: Crawl for one page, the extra
  * browser tests without a browser or where the host has none.
  *
- * The right column has the project's own settings and the same run as a CLI
+ * The ⋯ in the toolbar has the project's settings file and the same run as a CLI
  * command: every option here is a real flag, so the two can be copied across.
+ * A settings file in use is named under the address.
  * Choices persist, because the second audit of a site is almost always run the
  * same way as the first; what a link filled in does not.
  */
@@ -24,7 +25,9 @@ import { hostPatternProblem } from '../../src/crawler/scope.js';
 import {
   DEFAULTS, HOUR, MOST_PAGES, MOST_TIME, TIME_LIMIT, cliCommand, coversHosts, loadOptions, rememberOption, renderCost, timeLimit, wholeSitePlan, type RunFormOptions,
 } from '../lib/run-options.js';
-import { ProjectSettings } from './ProjectSettings.js';
+import { ToolbarActions } from './Header.js';
+import { Popover } from './Popover.js';
+import { ProjectInUse, ProjectSettings } from './ProjectSettings.js';
 
 interface AuditRunnerProps {
   isRunning: boolean;
@@ -178,8 +181,8 @@ export function AuditRunner({
   const commandParts = cliCommand(normalizedUrl, canPhone ? options : { ...options, phoneLayout: false }, allCategories.length, project?.file ?? null);
 
   return (
-    <form onSubmit={handleSubmit} className="grid lg:grid-cols-[8fr_4fr]">
-      <div className="py-8 lg:pr-12 min-w-0">
+    <form onSubmit={handleSubmit} className="max-w-[820px] mx-auto">
+      <div className="py-8 min-w-0">
         {header}
 
         <div className="flex gap-3">
@@ -208,6 +211,8 @@ export function AuditRunner({
             </button>
           )}
         </div>
+
+        <ProjectInUse project={project} />
 
         <div role="radiogroup" aria-label="What to audit" className="mt-4">
           <Choice
@@ -432,27 +437,33 @@ export function AuditRunner({
         </div>
       </div>
 
-      <aside className="py-8 lg:pl-8 border-t lg:border-t-0 lg:border-l border-[var(--color-border)] min-w-0">
-        <div className="[&>:first-child]:mt-0 lg:sticky lg:top-[calc(var(--header-height)+24px)]">
-          {project && <ProjectSettings project={project} onChange={onProjectChange} />}
-
-          {/* The desktop app does not come with the CLI, so there the command waits behind a line that says so */}
-          {getHost() === 'web' ? (
-            <div className="mt-6">
-              <div className="label mb-2">Same run from the terminal</div>
-              <Command parts={commandParts} />
-            </div>
-          ) : (
-            <details className="mt-6 text-[13px]">
-              <summary className="cursor-pointer w-fit underline underline-offset-[3px] text-[var(--color-text-muted)]">For the command line tool, installed separately</summary>
-              <div className="mt-3">
+      {/* Needed once in a while, so behind one button rather than in a column of their own */}
+      <ToolbarActions>
+        <Popover label="Project settings and command" button={<MoreIcon />} className="toolbar-button" align="right" width={400}>
+          {() => (
+            <div className="p-2 space-y-5">
+              {project && <ProjectSettings project={project} onChange={onProjectChange} />}
+              <section aria-label="Same run from the terminal">
+                <div className="label mb-2">Same run from the terminal</div>
+                {/* The desktop app does not come with the CLI */}
+                {getHost() !== 'web' && <p className="mb-2 text-xs text-[var(--color-text-muted)]">With the command line tool, installed separately.</p>}
                 <Command parts={commandParts} />
-              </div>
-            </details>
+              </section>
+            </div>
           )}
-        </div>
-      </aside>
+        </Popover>
+      </ToolbarActions>
     </form>
+  );
+}
+
+function MoreIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <circle cx="5" cy="12" r="1.8" />
+      <circle cx="12" cy="12" r="1.8" />
+      <circle cx="19" cy="12" r="1.8" />
+    </svg>
   );
 }
 

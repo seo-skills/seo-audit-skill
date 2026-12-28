@@ -86,7 +86,7 @@ curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:7360/
      - **Other**: staging, checking external links again, saving to history, page
        timeout.
 
-   The right column shows the project settings the run reads and the same run as a `seomator audit` command.
+   **⋯**, at the right of the toolbar, shows the project settings the run reads and the same run as a `seomator audit` command.
 5. Click **Run audit**. A crawl shows pages being discovered, then each page as
    it is scored. You can leave the screen: the bar at the top counts the run on
    every other one (**Running 23 / 60**) and leads back to it. **Stop** ends the run. The pages scored until then are kept as an
@@ -105,8 +105,8 @@ same folder: rule filters, `[rules.override]`, `[rule_options]`,
 with `seomator serve --config <file>`. The file is read at the start of every
 run, so an edit needs no restart.
 
-- **Project settings**, beside the form, names the file and what it
-  sets. What the form shows comes first: a page limit, a timeout or the hosts of
+- **Project settings**, under **⋯** in the toolbar, names the file and what it
+  sets. A file in use is named under the address too. What the form shows comes first: a page limit, a timeout or the hosts of
   a crawl in the file are for runs that do not say their own (`serve --audit`,
   `POST /api/runs`).
 - A file that cannot be read or has a mistake in it refuses the run and says

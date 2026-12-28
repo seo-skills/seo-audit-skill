@@ -5,14 +5,14 @@ import { counted } from '../count.js';
 /**
  * Rule: Check for invalid links
  *
- * Invalid links include empty hrefs, javascript: pseudo-URLs, and
- * malformed URLs that can't be parsed. These indicate poor code quality
- * and can hurt accessibility and crawlability.
+ * Empty hrefs, javascript: pseudo-URLs and malformed URLs that can't be
+ * parsed. `href="#"` is a valid address, the top of the page; a link that has it
+ * leads to no other page, so it is reported in those words.
  */
 export const invalidLinksRule = defineRule({
   id: 'links-invalid',
   name: 'No Invalid Links',
-  description: 'Checks for empty, javascript:, or malformed link hrefs',
+  description: 'Checks for links that lead to no page: empty, "#", javascript: or malformed hrefs',
   category: 'links',
   weight: 1,
   run: (context: AuditContext) => {
@@ -31,7 +31,8 @@ export const invalidLinksRule = defineRule({
     // Group by reason
     const byReason = invalidLinks.reduce(
       (acc, link) => {
-        acc[link.reason] = (acc[link.reason] || 0) + 1;
+        const reason = link.reason === 'empty' && link.href === '#' ? 'top' : link.reason;
+        acc[reason] = (acc[reason] || 0) + 1;
         return acc;
       },
       {} as Record<string, number>
@@ -40,6 +41,9 @@ export const invalidLinksRule = defineRule({
     const issues: string[] = [];
     if (byReason.empty) {
       issues.push(`${counted(byReason.empty, 'empty href')}`);
+    }
+    if (byReason.top) {
+      issues.push(`${byReason.top} to "#", the top of the page`);
     }
     if (byReason.javascript) {
       issues.push(`${counted(byReason.javascript, 'javascript: link')}`);
@@ -50,7 +54,7 @@ export const invalidLinksRule = defineRule({
 
     return warn(
       'links-invalid',
-      `Found ${counted(invalidLinks.length, 'invalid link')}: ${issues.join(', ')}`,
+      `${counted(invalidLinks.length, 'link leads', 'links lead')} to no page: ${issues.join(', ')}`,
       {
         invalidCount: invalidLinks.length,
         byReason,
@@ -60,7 +64,7 @@ export const invalidLinksRule = defineRule({
           text: l.text,
         })),
         recommendation:
-          'Replace javascript: links with buttons, fix malformed URLs, add proper hrefs to empty links',
+          'Use a button for what a script does (javascript: and "#" links), fix malformed URLs, add proper hrefs to empty links',
       }
     );
   },

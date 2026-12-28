@@ -51,6 +51,15 @@ function fragmentsRead($: AuditContext['$']): (fragment: string) => boolean {
   return (fragment) => named.has(fragment);
 }
 
+/** Names a script scrolls to: `<div data-anchor="puzzle-300">`. A link that carries its own name proves no target */
+function scriptAnchors($: AuditContext['$']): Set<string> {
+  const names = new Set<string>();
+  $('body *:not(a)').each((_, el) => {
+    for (const [name, value] of Object.entries(el.attribs)) if (/^data-(?:[\w-]+-)?anchor(?:-(?:id|name))?$/.test(name)) names.add(value.replace(/^#/, ''));
+  });
+  return names;
+}
+
 /**
  * Rule: Check for broken fragment (anchor) links
  *
@@ -130,17 +139,23 @@ export const brokenFragmentRule = defineRule({
       if (id) targets.add(id);
       if (el.tagName === 'a' && name) targets.add(name);
     });
-    const brokenFragments: string[] = [];
+    const unmatched: string[] = [];
 
     for (const fragment of uniqueFragments) {
       // `#section:~:text=words` names the section and words to highlight
       const name = fragment.split(':~:')[0];
       // `#top`, in any case, is the top of the document where no element has that id
       if (!name || targets.has(name) || targets.has(decoded(name)) || decoded(name).toLowerCase() === 'top') continue;
-      brokenFragments.push(fragment);
+      unmatched.push(fragment);
     }
 
-    if (brokenFragments.length > 0) {
+    if (unmatched.length > 0) {
+      // `/countries#A` opens the countries under A: the script, not an id, answers
+      const isRead = fragmentsRead($);
+      const anchors = scriptAnchors($);
+      const unanswered = unmatched.filter((fragment) => !isRead(fragment) && !anchors.has(fragment) && !anchors.has(decoded(fragment)));
+      const brokenFragments = unanswered.length > 0 ? unanswered : unmatched;
+      const byScript = unmatched.length - unanswered.length;
       // Map broken fragments back to the full hrefs for actionable details
       const brokenLinks = fragmentLinks
         .filter((f) => brokenFragments.includes(f.fragment))
@@ -150,16 +165,16 @@ export const brokenFragmentRule = defineRule({
         brokenCount: brokenFragments.length,
         totalFragmentLinks: fragmentLinks.length,
         brokenFragments: brokenFragments.slice(0, 5),
+        ...(byScript > 0 && { leftToScript: byScript }),
         brokenLinks: brokenLinks.map((l) => ({
           href: l.href,
           fragment: l.fragment,
         })),
       };
-      // `/countries#A` opens the countries under A: the script, not an id, answers
-      if (brokenFragments.every(fragmentsRead($))) {
+      if (unanswered.length === 0) {
         return notMeasured(
           'links-broken-fragment',
-          `${counted(brokenFragments.length, 'fragment has', 'fragments have')} no matching ID, but a script of the page reads the fragment and may act on it`,
+          `${counted(brokenFragments.length, 'fragment has', 'fragments have')} no matching ID, but a script of the page reads the fragment, or an element is marked as its anchor`,
           details,
           'could-not-verify'
         );

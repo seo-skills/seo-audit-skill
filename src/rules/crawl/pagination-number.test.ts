@@ -37,7 +37,7 @@ describe('a number at the end of a URL', () => {
   ])('is no page number alone: %s', async (_, path, canonical) => {
     const page = shopPage(path, canonical);
     const result = await paginationCanonicalRule.run(page);
-    expect(result).toMatchObject({ status: 'pass', message: 'Page does not appear to be paginated', details: { isPaginated: false } });
+    expect(result).toMatchObject({ status: 'pass', message: expect.stringContaining('Not page 2 or later of a list'), details: { isPaginated: false } });
     expect((await paginationOrphanedRule.run(page)).status).toBe('pass');
     expect(isPaginatedPage(page)).toBe(false);
   });

@@ -99,6 +99,7 @@ export const SITE_RULES: ReadonlySet<string> = new Set<string>([
   'links-inbound-anchor-text',
   'links-inbound-low-quality',
   'links-inbound-mixed-follow',
+  'links-nofollow-internal',
   'links-orphan-pages',
   'links-redirect-chains',
   'links-weak-inbound',

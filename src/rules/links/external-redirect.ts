@@ -5,6 +5,7 @@ import { SINGLE_PAGE_BUDGET_MS, checkExternalLinks, externalTarget } from '../..
 import { finalUrlOf, stripUserinfo } from '../../crawler/url-filter.js';
 import { agree, counted } from '../count.js';
 import { isSignInUrl } from '../visitor-url.js';
+import { addsLanguage } from '../language-redirect.js';
 
 const ID = 'links-external-redirect';
 
@@ -84,6 +85,7 @@ export const externalRedirectRule = defineRule({
     const redirecting: Array<{ url: string; finalUrl: string; status: number }> = [];
     let checked = 0;
     let forThisVisit = 0;
+    const toLanguage: Array<{ url: string; finalUrl: string }> = [];
     let notChecked = 0;
     for (const target of targets) {
       const info = check.results.get(target);
@@ -96,6 +98,7 @@ export const externalRedirectRule = defineRule({
         const from = stripUserinfo(target);
         const to = stripUserinfo(info.finalUrl);
         if (to !== from && endsForThisVisit(from, to, finalUrlOf(context))) forThisVisit++;
+        else if (to !== from && addsLanguage(from, to)) toLanguage.push({ url: from, finalUrl: to });
         else if (to !== from) redirecting.push({ url: from, finalUrl: to, status: info.status });
       } else notChecked++;
     }
@@ -105,6 +108,7 @@ export const externalRedirectRule = defineRule({
       checked,
       ...(notChecked > 0 && { noAnswer: notChecked }),
       ...(forThisVisit > 0 && { redirectedForThisVisit: forThisVisit }),
+      ...(toLanguage.length > 0 && { redirectedToLanguage: toLanguage.length, languageRedirects: toLanguage.slice(0, LISTED) }),
     };
 
     if (redirecting.length > 0) {
@@ -123,8 +127,12 @@ export const externalRedirectRule = defineRule({
       const message = `${counted(checked, 'external link')} checked ${agree(checked, 'does', 'do')} not redirect, but ${notChecked} of ${targets.length} gave no answer or were not asked`;
       return notMeasured(ID, message, details, 'could-not-verify');
     }
-    if (forThisVisit > 0) {
-      return pass(ID, `None of the ${checked} external links checked moved to a new address; ${forThisVisit} led to a sign-in, a share form or the same URL with parameters added`, details);
+    if (forThisVisit + toLanguage.length > 0) {
+      const led = [
+        ...(forThisVisit > 0 ? [`${forThisVisit} led to a sign-in, a share form or the same URL with parameters added`] : []),
+        ...(toLanguage.length > 0 ? [`${toLanguage.length} led to the same page in a language`] : []),
+      ];
+      return pass(ID, `None of the ${checked} external links checked moved to a new address; ${led.join(', ')}`, details);
     }
     return pass(ID, checked === 1 ? 'The 1 external link checked does not redirect' : `None of the ${checked} external links checked redirects`, details);
   },

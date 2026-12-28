@@ -20,12 +20,16 @@ export const hreflangReciprocityRule = defineRule({
       );
     }
 
-    const annotations = Object.entries(resolveHreflangOut(context));
+    const own = resolveHreflangOut(context);
+    const annotations = Object.entries(own);
     if (annotations.length === 0) {
       return pass('crawl-hreflang-reciprocity', 'No hreflang annotations on this page');
     }
 
-    const missingReturn: Array<{ code: string; target: string }> = [];
+    // The code this page has in its own set, when the set names it by another address
+    const language = context.$('html').attr('lang')?.trim().toLowerCase();
+    const ownCode = Object.keys(own).find((code) => code.toLowerCase() === language);
+    const missingReturn: Array<{ code: string; target: string; namesInstead?: string }> = [];
     let unknown = 0;
     for (const [code, targetUrl] of annotations) {
       const target = lookupPage(site, targetUrl);
@@ -38,7 +42,10 @@ export const hreflangReciprocityRule = defineRule({
         isSameUrl(site, back, finalUrlOf(context)) || isSameUrl(site, back, context.url)
       );
       if (!reciprocates) {
-        missingReturn.push({ code, target: targetUrl });
+        const instead = ownCode === undefined ? undefined : target.hreflangOut[ownCode];
+        // Both sides name the same address for this page's language, and it is not this page's
+        const alias = instead !== undefined && isSameUrl(site, instead, own[ownCode!]) && !isSameUrl(site, instead, targetUrl) ? instead : undefined;
+        missingReturn.push({ code, target: targetUrl, ...(alias && { namesInstead: alias }) });
       }
     }
 
@@ -51,16 +58,18 @@ export const hreflangReciprocityRule = defineRule({
     }
 
     if (missingReturn.length > 0) {
+      const alias = missingReturn.find((entry) => entry.namesInstead)?.namesInstead;
       return warn(
         'crawl-hreflang-reciprocity',
-        `${counted(missingReturn.length, 'hreflang target does', 'hreflang targets do')} not annotate this page in return`,
+        `${counted(missingReturn.length, 'hreflang target does', 'hreflang targets do')} not annotate this page in return${alias ? `; for ${ownCode} the set names ${alias}, not the address of this page` : ''}`,
         {
           missingReturn: missingReturn.slice(0, 10),
           hreflangCount: annotations.length,
           targetsCrawled: annotations.length - unknown,
           uncheckedTargets: unknown,
-          recommendation:
-            'Add reciprocal hreflang annotations on the target pages pointing back at this URL.',
+          recommendation: alias
+            ? `Use one address for the ${ownCode} page: put the address this page is served at in the whole hreflang set, or serve and canonicalise the page at ${alias}.`
+            : 'Add reciprocal hreflang annotations on the target pages pointing back at this URL.',
         }
       );
     }

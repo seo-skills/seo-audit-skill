@@ -118,6 +118,15 @@ export const sitemapNonCanonicalRule = defineRule({
       );
     }
 
+    if (checked + headersOnly === 0) {
+      return notMeasured(
+        'crawl-sitemap-non-canonical',
+        `The canonical of none of the ${counted(sitemapUrls.length, 'sitemap URL')} was read: ${notCrawled} not crawled, ${redirected} redirected`,
+        details,
+        'not-compared'
+      );
+    }
+
     return pass(
       'crawl-sitemap-non-canonical',
       `No sitemap URLs canonicalise to a different URL (${checked} checked)`,

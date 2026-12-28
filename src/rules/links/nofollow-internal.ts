@@ -3,6 +3,9 @@ import { defineRule, pass, warn } from '../define-rule.js';
 import { baseUrlOf, finalUrlOf } from '../../crawler/url-filter.js';
 import { agree, counted } from '../count.js';
 import { judgeRobotsTargets, TARGET_AGENT } from '../../crawler/robots.js';
+import { urlServiceFor } from '../../net/url-service.js';
+import { observationFor } from '../../site/first-hops.js';
+import { rethrowIfAborted } from '../../shared/errors.js';
 import { isActionUrl, isVisitorUrl } from '../visitor-url.js';
 
 const SAMPLE_LIMIT = 8;
@@ -31,6 +34,29 @@ function internalTarget(href: string, context: AuditContext): string | undefined
 }
 
 /**
+ * Whether an address only passes a visitor on, as an advert's click counter
+ * does (`?route=ad/redirect&ad_id=1469`): it answers with a temporary redirect,
+ * so there is no page a followed link would help. A page that moved for good
+ * answers 301 or 308, and a nofollow on a link to it is still reported.
+ *
+ * `links-broken-internal` asks for every link's status; only one that ended
+ * elsewhere is asked for its first answer, which `links-redirect-chains` shares.
+ */
+async function onlyPassesOn(context: AuditContext, url: string): Promise<boolean> {
+  let first: { status: number } | undefined = observationFor(context.site, url);
+  if (!first && context.urls) {
+    try {
+      const info = await context.urls.status(url);
+      if (info.status === 0 || info.finalUrl === url) return false;
+      first = await urlServiceFor(context).firstHop(url);
+    } catch (error) {
+      rethrowIfAborted(error, context.signal);
+    }
+  }
+  return first !== undefined && [302, 303, 307].includes(first.status);
+}
+
+/**
  * Rule: nofollow on an internal link
  *
  * rel=nofollow on a link to your own host tells crawlers to ignore that
@@ -38,7 +64,8 @@ function internalTarget(href: string, context: AuditContext): string | undefined
  *
  * Where the target is nothing to crawl, nofollow is right or changes nothing:
  * an address that acts ("add to basket"), a sign-in, account or basket page,
- * and one the site's robots.txt keeps Googlebot from. Those are counted apart.
+ * one that only passes the visitor on, and one the site's robots.txt keeps
+ * Googlebot from. Those are counted apart.
  */
 export const nofollowInternalRule = defineRule({
   id: 'links-nofollow-internal',
@@ -46,7 +73,7 @@ export const nofollowInternalRule = defineRule({
   description: 'Checks that same-host links do not carry rel=nofollow',
   category: 'links',
   weight: 4,
-  run: (context: AuditContext) => {
+  run: async (context: AuditContext) => {
     const nofollowed: Array<{ href: string; text: string; target: string }> = [];
 
     context.$('a[href]').each((_, el) => {
@@ -61,14 +88,16 @@ export const nofollowInternalRule = defineRule({
 
     const robots = nofollowed.length > 0 ? judgeRobotsTargets(context, nofollowed.map(({ target }) => target), TARGET_AGENT) : undefined;
     const disallowed = new Set(robots?.kind === 'judged' ? robots.blocked.map(({ url }) => url) : []);
-    const found = nofollowed.filter(({ target }) => !isActionUrl(target) && !isVisitorUrl(target) && !disallowed.has(target));
+    const toPages = nofollowed.filter(({ target }) => !isActionUrl(target) && !isVisitorUrl(target) && !disallowed.has(target));
+    const passedOn = await Promise.all(toPages.map(({ target }) => onlyPassesOn(context, target)));
+    const found = toPages.filter((_, i) => !passedOn[i]);
     const notForCrawlers = nofollowed.length - found.length;
 
     if (found.length === 0) {
       const message =
         notForCrawlers === 0
           ? 'No internal links carry rel=nofollow'
-          : `No internal link to a page for search carries rel=nofollow; ${counted(notForCrawlers, 'that does leads', 'that do lead')} to an action, a visitor's own page or an address robots.txt disallows`;
+          : `No internal link to a page for search carries rel=nofollow; ${counted(notForCrawlers, 'that does leads', 'that do lead')} to an action, a visitor's own page, a click counter or an address robots.txt disallows`;
       return pass('links-nofollow-internal', message, { links: [], ...(notForCrawlers > 0 && { notForCrawlers }) });
     }
 

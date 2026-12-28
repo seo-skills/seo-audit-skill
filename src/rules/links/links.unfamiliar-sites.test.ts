@@ -1,6 +1,7 @@
 /**
  * What the link rules said wrongly on sites they were not written against
- * (angular.dev, css-tricks.com, ikea.com, webtekno.com, a WooCommerce shop),
+ * (angular.dev, css-tricks.com, ikea.com, webtekno.com, a WooCommerce shop,
+ * kitapyurdu.com, mozilla.org, smashingmagazine.com, unicef.org),
  * each with the closest real problem, which must still be found.
  */
 import * as cheerio from 'cheerio';
@@ -9,15 +10,20 @@ import type { AuditContext, InboundEdge, RuleResult, SiteContext } from '../../t
 import { createAuditContext } from '../../crawler/fetcher.js';
 import type { UrlInfo } from '../../net/url-service.js';
 import { anchorTextRule } from './anchor-text.js';
+import { avoidableRedirectRule } from './avoidable-redirect.js';
 import { brokenFragmentRule } from './broken-fragment.js';
+import { brokenInternalRule } from './broken-internal.js';
 import { chromeInboundRule } from './chrome-inbound.js';
 import { externalRedirectRule } from './external-redirect.js';
 import { inboundAnchorTextRule } from './inbound-anchor-text.js';
 import { invalidLinksRule } from './invalid-links.js';
 import { onclickRule } from './onclick.js';
 import { nofollowInternalRule } from './nofollow-internal.js';
+import { nonHttpProtocolRule } from './non-http-protocol.js';
+import { redirectChainsRule } from './redirect-chains.js';
 import { telMailtoRule } from './tel-mailto.js';
 import { weakInboundRule } from './weak-inbound.js';
+import { whitespaceHrefRule } from './whitespace-href.js';
 
 /** A page as the crawler reads it */
 function page(url: string, body: string, more: Partial<AuditContext> = {}): AuditContext {
@@ -206,7 +212,16 @@ describe('links-external-redirect', () => {
     expect(await judge(from, to)).toMatchObject({ status: 'pass', details: { redirectedForThisVisit: 1 } });
   });
 
+  it('does not offer the visitor\'s language as the new address, and lists where it led', async () => {
+    const [from, to] = ['https://www.firefox.com/?utm_source=www.mozilla.org', 'https://www.firefox.com/en-US/?utm_source=www.mozilla.org'];
+    expect(await judge(from, to)).toMatchObject({ status: 'pass', details: { redirectedToLanguage: 1, languageRedirects: [{ url: from, finalUrl: to }] } });
+  });
+
   it.each([
+    ['another path in a language', 'https://www.mozilla.org/firefox/', 'https://www.mozilla.org/en-US/products/'],
+    ['one language for another', 'https://blog.test/en/a', 'https://blog.test/de/en/a'],
+    ['a short folder that is no language', 'https://blog.test/a', 'https://blog.test/new/a'],
+    ['documentation on a new host', 'https://firefox-source-docs.mozilla.org/devtools-user/', 'https://source.firefox.dev/docs/devtools-user/'],
     ['another path', 'https://blog.test/old', 'https://blog.test/new?gi=ab12cd'],
     ['another host', 'https://twitter.com/angular', 'https://x.com/angular'],
     ['parameters that were dropped', 'https://blog.test/p?id=4', 'https://blog.test/p'],
@@ -279,6 +294,15 @@ describe('the inbound rules', () => {
     expect(whole.advisory).toBeUndefined();
   });
 
+  it('links-weak-inbound asks no more links for a page that is kept out of search', async () => {
+    const context = linked(`${ORIGIN}/privacy/data-preferences`, {}, 1);
+    const own = context.site!.pages!.get(context.url) ?? context.site!.pages!.get(`${ORIGIN}/start-here`)!;
+    context.site!.pages!.set(context.url, { ...own, noindex: true });
+    expect(await run(weakInboundRule, context)).toMatchObject({ status: 'not-measured', reason: 'not-applicable' });
+    context.site!.pages!.set(context.url, { ...own, noindex: false });
+    expect((await run(weakInboundRule, context)).status).toBe('warn');
+  });
+
   it('do not call a name generic because it leads to one page under several addresses', async () => {
     const at = (path: string) => `${ORIGIN}${path}`;
     const judge = async (canonicals: Record<string, string>) => {
@@ -292,5 +316,111 @@ describe('the inbound rules', () => {
     expect(await judge({ '/europe/home': '/europe', '/europe/home?v=welcome': '/europe' })).toBe('pass');
     // Three pages by one name: it tells none of them apart
     expect(await judge({ '/europe/home': '/europe/home', '/europe/home?v=welcome': '/europe/home?v=welcome' })).toBe('warn');
+  });
+});
+
+describe('links that redirect for this visit', () => {
+  const PAGE = 'https://www.kitapyurdu.com/';
+  /** A run whose requests answer from a list: `[status, location]` */
+  const answering = (answers: Record<string, [number, string?]>): AuditContext['urls'] => {
+    const info = (url: string, finalUrl: string, status: number, location?: string) =>
+      ({ url, finalUrl, status, headers: {}, contentType: null, contentLength: null, verdict: 'ok', ...(location && { location }) }) as UrlInfo;
+    const firstHop = async (url: string) => info(url, url, answers[url]?.[0] ?? 200, answers[url]?.[1]);
+    const status = async (url: string) => info(url, answers[url]?.[1] ?? url, 200);
+    return { firstHop, status } as unknown as AuditContext['urls'];
+  };
+
+  const LOGIN = `${PAGE}index.php?route=account/login`;
+  const MOVED = `${PAGE}kategori/oyun/935.html`;
+  const HOBBY = `${PAGE}kategori/hobi-oyun/935.html`;
+
+  it('links-redirect-chains leaves an account page behind the sign-in form alone, and lists the category that moved', async () => {
+    const urls = answering({ [`${PAGE}index.php?route=account/favorite`]: [302, LOGIN], [MOVED]: [301, HOBBY] });
+    const account = '<a href="/index.php?route=account/favorite">Favorilerim</a>';
+    expect(await run(redirectChainsRule, page(PAGE, account, { urls }))).toMatchObject({ status: 'pass', details: { redirectedForThisVisit: 1 } });
+    const both = await run(redirectChainsRule, page(PAGE, `${account}<a href="/kategori/oyun/935.html">Oyun</a>`, { urls }));
+    expect(both).toMatchObject({ status: 'warn', details: { redirectingLinkCount: 1, redirectingLinks: [{ url: MOVED }] } });
+  });
+
+  it.each([
+    [302, 'pass'],
+    [301, 'warn'],
+  ])('links-redirect-chains reads a %i to the same path in a language as %s', async (status, verdict) => {
+    const urls = answering({ 'https://www.mozilla.org/products/vpn/': [status, 'https://www.mozilla.org/en-US/products/vpn/'] });
+    expect((await run(redirectChainsRule, page('https://www.mozilla.org/en-US/', '<a href="/products/vpn/">VPN</a>', { urls }))).status).toBe(verdict);
+  });
+
+  it('links-avoidable-redirect judges the links after the first 20 too', async () => {
+    const first = Array.from({ length: 24 }, (_, i) => `<a href="/kitap/${i}">Kitap ${i}</a>`).join('');
+    const urls = answering({ [`${PAGE}yazar`]: [301, `${PAGE}yazar/`] });
+    expect(await run(avoidableRedirectRule, page(PAGE, `${first}<a href="/yazar">Yazarlar</a>`, { urls }))).toMatchObject({
+      status: 'warn',
+      details: { checked: 25, flagged: [{ url: `${PAGE}yazar`, changes: ['trailing slash'] }] },
+    });
+  });
+
+  it("links-nofollow-internal accepts nofollow on an advert's click counter, not on a page that moved or stands", async () => {
+    const urls = answering({ [`${PAGE}index.php?route=ad/redirect&ad_id=1469`]: [302, `${PAGE}kitap/her-seyin-sonu/778358.html`], [MOVED]: [301, HOBBY] });
+    const advert = '<div class="ad-large" id="ad-16"><a href="/index.php?route=ad/redirect&amp;ad_id=1469" rel="nofollow" data-ad-layout="16"><img src="/a.jpg" alt=""></a></div>';
+    expect(await run(nofollowInternalRule, page(PAGE, advert, { urls }))).toMatchObject({ status: 'pass', details: { notForCrawlers: 1 } });
+    const pages = '<a href="/kategori/oyun/935.html" rel="nofollow">Oyun</a><a href="/yayinevi" rel="nofollow">Yayınevleri</a>';
+    expect(await run(nofollowInternalRule, page(PAGE, advert + pages, { urls }))).toMatchObject({ status: 'warn', details: { linkCount: 2, notForCrawlers: 1 } });
+  });
+
+  it('links-broken-internal knows a mail address Cloudflare hid, while its script is on the page', async () => {
+    const dead = `${PAGE}index.php?route=account/confirmation`;
+    const mail = `${PAGE}cdn-cgi/l/email-protection`;
+    const urls = { status: async (url: string) => ({ url, finalUrl: url, status: url === dead || url === mail ? 404 : 200 }) } as unknown as AuditContext['urls'];
+    const hidden = '<a href="/cdn-cgi/l/email-protection" class="__cf_email__" data-cfemail="f1949c">[email&#160;protected]</a><a href="/cdn-cgi/l/email-protection#a4cdca">Mail</a>';
+    const script = '<script data-cfasync="false" src="/cdn-cgi/scripts/5c5dd728/cloudflare-static/email-decode.min.js"></script>';
+    expect((await run(brokenInternalRule, page(PAGE, hidden + script, { urls }))).status).toBe('pass');
+    expect(await run(brokenInternalRule, page(PAGE, `${hidden}${script}<a href="/index.php?route=account/confirmation">Onay</a>`, { urls }))).toMatchObject({
+      status: 'fail',
+      details: { brokenLinks: [{ href: dead }] },
+    });
+    // A copy of the page without the script keeps the dead link
+    expect((await run(brokenInternalRule, page(PAGE, hidden, { urls }))).status).toBe('fail');
+  });
+});
+
+describe('hrefs that lead to no page', () => {
+  const PAGE = 'https://www.mozilla.org/en-US/';
+
+  it('links-invalid calls "#" what it is, and an empty href empty', async () => {
+    const top = await run(invalidLinksRule, page(PAGE, '<a href="#">Previous page</a>'));
+    expect(top).toMatchObject({ status: 'warn', details: { invalidCount: 1, byReason: { top: 1 } } });
+    expect(top.message).toBe('1 link leads to no page: 1 to "#", the top of the page');
+    const both = await run(invalidLinksRule, page(PAGE, '<a href="">Next</a><a href="javascript:void(0)">Open</a>'));
+    expect(both.message).toBe('2 links lead to no page: 1 empty href, 1 javascript: link');
+  });
+
+  it('links-whitespace-href notes spaces around an address, and warns on an href of nothing else', async () => {
+    const around = '<a href="/en-US/about/legal/defend-mozilla-trademarks/ ">Report misuse</a>';
+    expect(await run(whitespaceHrefRule, page(PAGE, around))).toMatchObject({ status: 'warn', advisory: true, details: { untrimmedCount: 1 } });
+    const blank = await run(whitespaceHrefRule, page(PAGE, `${around}<a href=" ">Next</a>`));
+    expect(blank).toMatchObject({ status: 'warn', details: { whitespaceOnlyCount: 1, untrimmedCount: 1 } });
+    expect(blank.advisory).toBeUndefined();
+  });
+
+  it('links-non-http-protocol does not say that a javascript: link uses HTTP', async () => {
+    const result = await run(nonHttpProtocolRule, page(PAGE, '<a href="/a">A</a><a href="javascript:;">Open</a>'));
+    expect(result).toMatchObject({ status: 'pass', details: { javascriptLinks: 1 } });
+    expect(result.message).not.toContain('All links');
+    expect((await run(nonHttpProtocolRule, page(PAGE, '<a href="ftp://ftp.mozilla.org/pub">Files</a><a href="javascript:;">Open</a>'))).status).toBe('warn');
+  });
+});
+
+describe('links-broken-fragment, where a script scrolls', () => {
+  const PAGE = 'https://www.kitapyurdu.com/kingofpuzzle';
+  const LINKS = '<a href="#puzzle-300">300 Parça</a><a href="#puzzle-500">500 Parça</a>';
+  const anchor = (n: number) => `<div class="ky-landing-anchor" data-anchor="puzzle-${n}" tabindex="-1"></div>`;
+
+  it('does not call a fragment broken when an element is marked as its anchor', async () => {
+    expect(await run(brokenFragmentRule, page(PAGE, LINKS + anchor(300) + anchor(500)))).toMatchObject({ status: 'not-measured' });
+  });
+
+  it('still names the one no element carries, and is not calmed by the link itself or another attribute', async () => {
+    expect(await run(brokenFragmentRule, page(PAGE, LINKS + anchor(300)))).toMatchObject({ status: 'warn', details: { brokenFragments: ['puzzle-500'], leftToScript: 1 } });
+    expect((await run(brokenFragmentRule, page(PAGE, '<a href="#a" data-anchor="a">A</a><li data-index="a"></li>'))).status).toBe('warn');
   });
 });

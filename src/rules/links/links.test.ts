@@ -648,7 +648,7 @@ describe('links-avoidable-redirect in a crawl', () => {
       }),
     ];
     for (const page of reached) {
-      expect((await redirectTypeRule.run(page)).message).toBe('Page is not a redirect');
+      expect((await redirectTypeRule.run(page)).message).toBe("The page's own address does not redirect");
       expect((await brokenRedirectRule.run(page)).message).toBe('The page was reached without a redirect');
     }
 

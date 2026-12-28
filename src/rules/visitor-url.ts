@@ -15,9 +15,21 @@ const OWN_PAGE =
 /** A query parameter that makes a request do something: WooCommerce, its wish lists and WordPress comments */
 const ACTION_PARAM = /^(?:add[-_]to[-_]\w+|remove[-_]item|undo[-_]item|replytocom|logout)$/i;
 
+/** The page a front controller is asked for, written as a path: `index.php?route=account/login` */
+const ROUTE = /^[\w-]+(?:\/[\w-]+)+$/;
+
+/**
+ * The steps of an address. Where one script serves every page, the path names
+ * the script and the first path-like parameter names the page. A return address
+ * (`?next=/account/login`) starts with a slash or a scheme, and is none.
+ */
 function segmentsOf(url: string): string[] {
   try {
-    return new URL(url).pathname.split('/').filter(Boolean);
+    const { pathname, searchParams } = new URL(url);
+    const segments = pathname.split('/').filter(Boolean);
+    if (segments.length > 0 && !/\.php$/i.test(segments[segments.length - 1])) return segments;
+    const route = [...searchParams.values()].find((value) => ROUTE.test(value));
+    return route === undefined ? segments : [...segments, ...route.split('/')];
   } catch {
     return [];
   }

@@ -30,7 +30,7 @@ const ABOUT_THE_PAGE: Record<string, readonly string[]> = {
   ],
   "the page's own entry in the sitemap, or that it has none": ['crawl-indexable-not-in-sitemap', 'crawl-noindex-in-sitemap', 'crawl-sitemap-date-drift', 'crawl-sitemap-hreflang'],
   'the links on the page, or to it': [
-    'a11y-identical-links-purpose', 'crawl-isolated-url', 'crawl-pagination-isolated', 'crawl-pdf-size', 'links-avoidable-redirect', 'links-broken-internal', 'links-chrome-inbound', 'links-depth', 'links-external-redirect', 'links-external-valid',
+    'a11y-identical-links-purpose', 'crawl-isolated-url', 'crawl-pagination-isolated', 'crawl-pdf-size', 'links-avoidable-redirect', 'links-broken-internal', 'links-chrome-inbound', 'links-depth', 'links-external-redirect', 'links-external-valid', 'links-nofollow-internal',
     'links-inbound-all-nofollow', 'links-inbound-anchor-text', 'links-inbound-low-quality', 'links-inbound-mixed-follow', 'links-orphan-pages', 'links-redirect-chains', 'links-weak-inbound',
   ],
   'the images and scripts of the page': [

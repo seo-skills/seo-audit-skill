@@ -405,25 +405,25 @@ Analyzes internal and external links, anchor text, broken links, and link qualit
 | `links-dead-end-pages` | No Dead-End Pages | 1 | warn | Checks page has outgoing internal links |
 | `links-https-downgrade` | No HTTPS Downgrade Links | 1 | warn | Checks HTTPS pages don't link to HTTP |
 | `links-external-count` | External Links Count | 1 | warn | Warns if >100 external links |
-| `links-invalid` | No Invalid Links | 1 | warn | Detects empty, javascript:, or malformed hrefs |
+| `links-invalid` | No Invalid Links | 1 | warn | Detects links that lead to no page: empty, `#` (the top of the page), javascript: or malformed hrefs |
 | `links-malformed-href` | Malformed Link Addresses | 3 (advisory) | warn | Hrefs the URL parser accepts but that are mistyped: `www.` with no scheme, `http//`, `https:/`, backslashes in the path |
 | `links-tel-mailto` | Valid Tel & Mailto Links | 1 | warn | Validates tel: and mailto: link formats |
 | `links-redirect-chains` | No Redirect Chains | 1 | warn/fail | Samples up to 20 internal link targets: 1-2 redirect hops warn, 3 or more fail |
-| `links-avoidable-redirect` | Internal Links Redirected for URL Form | 2 (advisory) | warn | Internal links whose redirect only changes a trailing slash, letter case or http to https (in a crawl also the query's parameter order); read from the crawl's own checks, else the 20 links `links-redirect-chains` samples |
+| `links-avoidable-redirect` | Internal Links Redirected for URL Form | 2 (advisory) | warn | Internal links whose redirect only changes a trailing slash, letter case or http to https (in a crawl also the query's parameter order); read from the crawl's own checks, else from the status check of every link |
 | `links-orphan-pages` | Inbound Internal Links | 6 | fail | No internal page links here (requires --crawl); one linking page passes, judged by `links-weak-inbound`. The pages that fail are those a crawl read from the sitemap; `crawl-sitemap-orphan-urls` lists every unlinked sitemap URL |
 | `links-localhost` | No Localhost Links | 8 | fail | Detects links whose host is localhost, `*.localhost`, 127.0.0.0/8, 0.0.0.0 or ::1, or that use a common dev-server port (:3000, :8080, :5173 and others) on a private host or the site's own domain; the words in a path do not count |
 | `links-local-file` | No Local File References | 8 | fail | Detects `file:` URLs, Windows drive paths (`C:\`) and Windows network paths (`\\host\share`) in `href` or `src`; site routes such as `/home/` pass |
-| `links-broken-fragment` | No Broken Fragment Links | 6 | warn | Detects #anchor links with no matching ID |
+| `links-broken-fragment` | No Broken Fragment Links | 6 | warn | Detects #anchor links with no matching ID; not measured where a script of the page answers them |
 | `links-excessive` | Reasonable Link Count | 5 | warn/fail | Warns above 1,000 links on the page and fails above 3,000 |
 | `links-onclick` | No Onclick Navigation | 5 | fail | Detects onclick-based navigation with no crawlable href: an `<a>` whose href a crawler can follow passes |
-| `links-whitespace-href` | No Whitespace in Hrefs | 4 | warn | Detects href values with leading/trailing whitespace |
+| `links-whitespace-href` | No Whitespace in Hrefs | 4 | warn | Detects href values of nothing but whitespace; whitespace around an address is advisory |
 | `links-non-http-protocol` | No Non-HTTP Protocol Links | 4 | warn | Detects anchor links using protocols other than HTTP(S), tel: or mailto: (e.g. ftp:, file:, intent:) |
 | `links-inbound-all-nofollow` | Inbound Links All Nofollow | 2 | warn | Every inbound internal link is nofollow, so no link equity reaches the page (requires --crawl) |
 | `links-inbound-mixed-follow` | Mixed Follow/Nofollow Inbound Links | 2 | warn | Page receives both followed and nofollowed internal links, suggesting inconsistent nofollow usage (requires --crawl) |
 | `links-inbound-low-quality` | Inbound Links Passing No Link Equity | 3 | warn | Every inbound internal link is nofollow or comes from a page canonicalized elsewhere (requires --crawl) |
 | `links-inbound-anchor-text` | Descriptive Inbound Anchor Text | 2 | warn | All followed inbound internal links use generic anchor text like "click here" (requires --crawl) |
-| `links-nofollow-internal` | Nofollow On Internal Links | 4 | warn | Same-host links must not carry rel=nofollow |
-| `links-weak-inbound` | Single Inbound Link | 3 | warn | A non-entry page is linked with a followed link from more than one distinct page (requires --crawl) |
+| `links-nofollow-internal` | Nofollow On Internal Links | 4 | warn | Same-host links must not carry rel=nofollow, except to an action, a visitor's own page, an address that only passes the visitor on (a temporary redirect) or one robots.txt disallows |
+| `links-weak-inbound` | Single Inbound Link | 3 | warn | A non-entry page is linked with a followed link from more than one distinct page (requires --crawl); a noindex page is not judged |
 | `links-chrome-inbound` | Chrome-Only Inbound Links | 4 | warn | At least one inbound link sits outside nav, header, and footer (requires --crawl) |
 
 #### links-broken-internal
@@ -435,7 +435,7 @@ Analyzes internal and external links, anchor text, broken links, and link qualit
 - **Fix:** Fix or remove dead external links.
 
 #### links-external-redirect
-- **What it checks:** The same run-wide check of each external target that `links-external-valid` reads, so it sends no request of its own. A target whose answer came from a different URL than the one linked (the request followed one or more redirects) warns, and the details list each link with the URL it ends at and that URL's status; the message names the first. An answer from the link cache says where the link ends too, and counts like a fresh one; `audit --refresh` checks again. When no link redirects, a page passes only if every external link on it was answered. Otherwise it is not measured, and `noAnswer` counts the links that gave no answer or were past the budget. No external links, or checking turned off: not measured. Credentials in a link are left out of the report. Advisory
+- **What it checks:** The same run-wide check of each external target that `links-external-valid` reads, so it sends no request of its own. A target whose answer came from a different URL than the one linked (the request followed one or more redirects) warns, and the details list each link with the URL it ends at and that URL's status; the message names the first. A redirect that only answers this visit does not count: to a sign-in or share form, to the same URL with parameters added, or to the same path with a language in front (`/plus` to `/en-US/plus`, listed in `languageRedirects`). An answer from the link cache says where the link ends too, and counts like a fresh one; `audit --refresh` checks again. When no link redirects, a page passes only if every external link on it was answered. Otherwise it is not measured, and `noAnswer` counts the links that gave no answer or were past the budget. No external links, or checking turned off: not measured. Credentials in a link are left out of the report. Advisory
 - **Fix:** Point each link at the URL it ends at, after checking that page is still the one you meant
 
 #### links-anchor-text
@@ -448,10 +448,11 @@ Analyzes internal and external links, anchor text, broken links, and link qualit
 - **Fix:** Add navigation links, related content, or breadcrumbs.
 
 #### links-redirect-chains
+- **What it leaves out:** a link that ends at the sign-in form, and one that a temporary redirect sends to the same path with a language in front (`/privacy/` to `/en-US/privacy/`): the link names the right address. `redirectedForThisVisit` counts them.
 - **Warn:** 1-2 hops. **Fail:** 3+ hops. **Fix:** Update links to point to final destination URL.
 
 #### links-avoidable-redirect
-- **What it checks:** Where each internal link's redirects end. In a crawl, every link the crawl fetched or status-checked in that exact form is read from what it answered then, with no request of its own; the rest, and every link of a single-page audit, are judged only among the first 20 targets, the same ones `links-redirect-chains` follows (one first-hop check per hop, shared by both rules). A link whose redirects end at a URL that differs only in scheme (http to https), the letter case of the path, or a trailing slash warns; the message names the first link and what changed. In a crawl, a query that differs only in what the crawl's page key ignores (parameter order, dropped parameters) counts too: the redirect rules leave such a hop out of the page it reaches (`redirect-type`, `redirect-broken`), so this is where the link is named. A redirect to another host, path or query is a real move and is left to `links-redirect-chains`, and so is a loop. Pages without internal links are not measured, and so is a page where no link checked answered. Advisory
+- **What it checks:** Where each internal link's redirects end. In a crawl, every link the crawl fetched or status-checked in that exact form is read from what it answered then, with no request of its own; of the rest, and in a single-page audit, the first 20 are followed hop by hop with `links-redirect-chains` (one check per hop, shared by both rules), and the others are read from the status check `links-broken-internal` makes of every link. A link whose redirects end at a URL that differs only in scheme (http to https), the letter case of the path, or a trailing slash warns; the message names the first link and what changed. In a crawl, a query that differs only in what the crawl's page key ignores (parameter order, dropped parameters) counts too: the redirect rules leave such a hop out of the page it reaches (`redirect-type`, `redirect-broken`), so this is where the link is named. A redirect to another host, path or query is a real move and is left to `links-redirect-chains`, and so is a loop. Pages without internal links are not measured, and so is a page where no link checked answered. Advisory
 - **Fix:** Write each link the way the server serves the page
 
 #### links-localhost / links-local-file
@@ -460,6 +461,7 @@ Analyzes internal and external links, anchor text, broken links, and link qualit
 - **Fix:** Remove development links (localhost, 127.0.0.1, file://) before deploying to production.
 
 #### links-broken-fragment
+- **What a script answers:** not measured when an inline script reads the fragment (`location.hash`), or another element is marked as its anchor (`<div data-anchor="puzzle-300">`); fragments neither covers are still reported.
 - **Fix:** Ensure `#anchor` links have a matching `id` attribute on the target element.
 
 #### links-onclick
@@ -467,6 +469,7 @@ Analyzes internal and external links, anchor text, broken links, and link qualit
 - **Fix:** Use proper `<a href="...">` links instead of `onclick` handlers for navigation.
 
 #### links-whitespace-href
+- **What it checks:** An href of nothing but whitespace, which leads back to the page itself, warns. Whitespace around an address is stripped by every browser before it is read, so it is listed as advisory.
 - **Fix:** Trim whitespace from href attribute values.
 
 #### links-malformed-href
@@ -812,7 +815,7 @@ The cross-page rules (`crawl-sitemap-orphan-urls`, `crawl-pagination-isolated`, 
 | `crawl-schema-noindex-conflict` | Schema + Noindex Conflict | 15 | fail | Rich result schema on noindexed pages |
 | `crawl-pagination-canonical` | Pagination Canonical | 10 | warn/fail | Paginated pages have self-referencing canonicals |
 | `crawl-sitemap-domain` | Sitemap Domain Validation | 15 | warn/fail | Sitemap page URLs, read through any index, sit on the audited host; over 10% elsewhere fails; not measured without a sitemap |
-| `crawl-noindex-in-sitemap` | Noindex in Sitemap | 15 | warn/fail | A noindex page is listed in the sitemap; warns when no sitemap could be fetched to check. In a crawl, a sitemap URL the crawl only checked that answered 2xx with a noindex `X-Robots-Tag` fails every page |
+| `crawl-noindex-in-sitemap` | Noindex in Sitemap | 15 | warn/fail | A noindex page is listed in the sitemap; not measured when the site has no sitemap or it could not be read. In a crawl, a sitemap URL the crawl only checked that answered 2xx with a noindex `X-Robots-Tag` fails every page |
 | `crawl-indexability-conflict` | Indexability Conflict | 15 | warn | Googlebot's robots.txt group disallows the page, whether or not the page also carries noindex |
 | `crawl-canonical-redirect` | Canonical Redirect Chain | 15 | warn/fail | Canonical URL redirects (1-2 hops warn, 3 or more fail) or returns 4xx/5xx; each hop is asked with HEAD, then GET when HEAD is refused. Not measured without a canonical |
 | `crawl-sitemap-url-limit` | Sitemap URL Limit | 6 | warn/fail | A sitemap file lists over 40,000 URLs (warn) or 50,000 (fail); each file behind an index is judged on its own |
@@ -820,7 +823,7 @@ The cross-page rules (`crawl-sitemap-orphan-urls`, `crawl-pagination-isolated`, 
 | `crawl-sitemap-duplicate-urls` | Sitemap Duplicate URLs | 6 | warn | A page URL appears more than once across the fetched sitemap files |
 | `crawl-sitemap-orphan-urls` | Sitemap Orphan URLs | 7 | warn | Sitemap URLs not linked from any crawled page (requires --crawl). Reported without a score when the crawl left more than a tenth of the linked pages unread: the link may be on one of them |
 | `crawl-indexable-not-in-sitemap` | Indexable Page In Sitemap | 5 (advisory) | warn | Crawl: a 200, indexable, self-canonical page missing from the sitemap. Not measured when the sitemap was read only in part |
-| `crawl-blocked-resources` | Blocked Resources | 7 | warn | CSS/JS blocked by robots.txt |
+| `crawl-blocked-resources` | Blocked Resources | 7 | warn | CSS/JS blocked by robots.txt: a rule for the file type; a rule for a directory that usually holds them is advisory |
 | `crawl-blocked-images` | Blocked Images | 7 | fail | Image URLs disallowed by robots.txt cannot be crawled for image indexing |
 | `crawl-crawl-delay` | Crawl Delay | 5 | warn | Crawl-delay above 10 seconds for `*`, Googlebot or Bingbot in robots.txt |
 | `crawl-sitemap-in-robotstxt` | Sitemap in robots.txt | 6 | warn | Sitemap not referenced in robots.txt |
@@ -863,7 +866,7 @@ The cross-page rules (`crawl-sitemap-orphan-urls`, `crawl-pagination-isolated`, 
 - **Fix:** Remove cross-domain URLs from the sitemap. Every URL must be on the audited host, with or without `www.`.
 
 #### crawl-noindex-in-sitemap
-- **What it checks:** Applies only to a page with noindex (the `robots` or `googlebot` meta tag, or X-Robots-Tag). It fetches `/sitemap.xml`, falling back to the first `Sitemap:` line in robots.txt, and reads at most the first 3 sitemaps of an index. Fails when the page is listed; warns when no sitemap could be fetched. In a crawl it also reads the sitemap URLs the crawl did not reach but checked (`check_sitemap_urls`): their page was never downloaded, so only the first response's `X-Robots-Tag` counts, when the answer was a 2xx and the header says `noindex` or `none` for every crawler or for `googlebot`. Such a URL has no page of its own, so it fails the rule on every page of the crawl, with the URLs in `details.sitemapOnly`. When the time limit, or a host the crawl gave up on, stopped those checks short and nothing failed, the rule is not measured (`could-not-verify`); with the checks off, each page is judged alone
+- **What it checks:** Applies only to a page with noindex (the `robots` or `googlebot` meta tag, or X-Robots-Tag). It fetches `/sitemap.xml`, falling back to the first `Sitemap:` line in robots.txt, and reads at most the first 3 sitemaps of an index. Fails when the page is listed; not measured when there is no sitemap, or none of its files could be read. In a crawl it also reads the sitemap URLs the crawl did not reach but checked (`check_sitemap_urls`): their page was never downloaded, so only the first response's `X-Robots-Tag` counts, when the answer was a 2xx and the header says `noindex` or `none` for every crawler or for `googlebot`. Such a URL has no page of its own, so it fails the rule on every page of the crawl, with the URLs in `details.sitemapOnly`. When the time limit, or a host the crawl gave up on, stopped those checks short and nothing failed, the rule is not measured (`could-not-verify`); with the checks off, each page is judged alone
 - **Fix:** Either remove the page from the sitemap or remove the noindex directive.
 
 #### crawl-indexability-conflict
@@ -887,6 +890,7 @@ The cross-page rules (`crawl-sitemap-orphan-urls`, `crawl-pagination-isolated`, 
 - **Fix:** Add internal links to sitemap-only URLs, or remove them from the sitemap.
 
 #### crawl-blocked-resources
+- **What it checks:** The Disallow rules Googlebot and Bingbot obey, one answer for the site. A rule for the file type (`/*.css$`) warns. A rule for a directory that usually holds CSS or JS (`/wp-includes/`) is advisory, since the rule does not look whether a page loads a file from there; `js-blocked-resources` names the scripts a page does load.
 - **Fix:** Unblock CSS and JS in robots.txt so search engines can render pages correctly.
 
 #### crawl-blocked-images
@@ -916,7 +920,7 @@ The cross-page rules (`crawl-sitemap-orphan-urls`, `crawl-pagination-isolated`, 
 - **Fix:** Remove dead URLs from the sitemap, and list final destination URLs instead of redirecting ones
 
 #### crawl-sitemap-non-canonical
-- **What it checks:** Sitemap URLs whose canonical link element resolves to a different URL. The sitemap says "index this", the canonical says "index that", and the canonical wins. A sitemap URL the crawl only status-checked is reported when its 2xx answer names another URL as canonical in the HTTP `Link` header; its HTML is not read, so it is otherwise skipped, like URLs the crawl did not visit. A sitemap URL that redirects is `crawl-sitemap-non-200`'s finding and is only counted here (`redirectedCount`); a canonical that redirects back to the listed URL is `crawl-canonical-redirect`'s
+- **What it checks:** Sitemap URLs whose canonical link element resolves to a different URL. The sitemap says "index this", the canonical says "index that", and the canonical wins. A sitemap URL the crawl only status-checked is reported when its 2xx answer names another URL as canonical in the HTTP `Link` header; its HTML is not read, so it is otherwise skipped, like URLs the crawl did not visit. A sitemap URL that redirects is `crawl-sitemap-non-200`'s finding and is only counted here (`redirectedCount`); a canonical that redirects back to the listed URL is `crawl-canonical-redirect`'s. Not measured when the canonical of no listed URL was read
 - **Fix:** List only canonical (self-referencing) URLs in the sitemap
 
 #### crawl-sitemap-disallowed
@@ -952,8 +956,8 @@ The cross-page rules (`crawl-sitemap-orphan-urls`, `crawl-pagination-isolated`, 
 - **Fix:** Make every page in the hreflang cluster annotate each member URL with the same single language/region code
 
 #### crawl-hreflang-reciprocity
-- **What it checks:** Every crawled hreflang target of this page annotates this page in return (return tags), because annotations are only honoured when mutual. Warns rather than fails, since missing return tags are usually a template gap. Targets the crawl never visited are skipped, and details give `targetsCrawled` of `hreflangCount`; when none were crawled the rule is not measured
-- **Fix:** Add reciprocal hreflang annotations on the target pages pointing back at this URL
+- **What it checks:** Every crawled hreflang target of this page annotates this page in return (return tags), because annotations are only honoured when mutual. Warns rather than fails, since missing return tags are usually a template gap. Targets the crawl never visited are skipped, and details give `targetsCrawled` of `hreflangCount`; when none were crawled the rule is not measured. When the target and this page both name one other address for this page's language, the message and `namesInstead` give it: the set has the wrong address, not a missing tag
+- **Fix:** Add reciprocal hreflang annotations on the target pages pointing back at this URL, or use the address this page is served at in the whole set
 
 #### crawl-hreflang-target-canonicalized
 - **What it checks:** Each hreflang target of this page, other than the page itself (under the URL it was asked for or the one that served it), against the canonical the crawl recorded for the target. A target whose page names a different URL as canonical warns, since the annotation then points at a URL Google folds into another one; the message names the first. Targets with no canonical, or a self-canonical, pass. A target the crawl saw redirect to another page is left to `i18n-hreflang-to-redirect` (`redirecting` in the details), and one that answered 4xx or 5xx or redirected in a loop to `i18n-hreflang-to-broken` and `i18n-hreflang-to-redirect` (`failed`). Targets the crawl could not read are counted by why, from the run's robots.txt reading as `crawl-hreflang-to-disallowed` judges them: `robotsBlocked`, `otherOrigin` (another site's), or `notCrawled` (not fetched, or no answer). When none could be read the rule is not measured: not applicable when every target redirects, failed or is disallowed, since other rules report those, otherwise could not verify. The page's own self-annotation is left to `i18n-hreflang-to-non-canonical`. Advisory, crawl mode only
@@ -1658,7 +1662,7 @@ In a crawl, `redirect-broken`, `redirect-loop` and `redirect-type` are the only 
 
 #### redirect-type
 - **301 (permanent):** For pages that have moved permanently. Passes link equity.
-- **302 (temporary):** For temporary moves only. **Fix:** Use 301 for permanent redirects.
+- **302 (temporary):** For temporary moves only, for the sign-in form in front of a page, and for a language chosen for the visitor (`/privacy/` to `/en-US/privacy/`): those pass. **Fix:** Use 301 for permanent redirects.
 - **In a crawl:** a hop from one linked form of the page to another form of the same page (`/a` to `/a/`, or one that only drops a tracking parameter) is skipped, as in `redirect-broken`: which form the crawl fetched first is its own choice. The redirect is reported on the pages that link `/a`, by `links-redirect-chains`. A hop that changes letter case is still judged, and so is the start URL's own hop: that form is the one you asked for.
 
 #### redirect-broken

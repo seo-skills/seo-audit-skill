@@ -8,6 +8,15 @@ import { observedFinalStatus } from '../../site/first-hops.js';
 import { counted, every } from '../count.js';
 
 /**
+ * Cloudflare writes each mail address of a page as a link to this address, and
+ * the script it adds to the page turns it back into `mailto:`. A copy of such a
+ * page without the script keeps a link that leads nowhere.
+ */
+function isHiddenMail(href: string, $: AuditContext['$']): boolean {
+  return /^https?:\/\/[^/]+\/cdn-cgi\/l\/email-protection$/.test(href) && $('script[src*="/email-decode"]').length > 0;
+}
+
+/**
  * Rule: Check that internal links return 200 (fail if 404/410/5xx)
  */
 export const brokenInternalRule = defineRule({
@@ -28,7 +37,7 @@ export const brokenInternalRule = defineRule({
       );
     }
 
-    const targets = internalLinkTargets(links, finalUrlOf(context));
+    const targets = internalLinkTargets(links, finalUrlOf(context)).filter((href) => !isHiddenMail(href, context.$));
 
     const brokenLinks: Array<{ href: string; statusCode: number }> = [];
     // Status 0 means the check got no answer (timeout or network error). That

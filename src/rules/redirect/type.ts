@@ -2,6 +2,7 @@ import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { isSignInUrl } from '../visitor-url.js';
+import { addsLanguage } from '../language-redirect.js';
 import { pageRedirectChain } from './page-chain.js';
 
 /** HTTP status codes that represent permanent redirects */
@@ -38,8 +39,12 @@ export const redirectTypeRule = defineRule({
     );
 
     if (hops.length === 0) {
-      return pass('redirect-type', 'Page is not a redirect', {
+      // `pageRedirectChain` leaves out the hop from another form of the address,
+      // so the message is the same whichever form the crawl asked first
+      const otherForm = context.redirectChain?.find((entry) => PERMANENT_REDIRECTS.has(entry.statusCode) || TEMPORARY_REDIRECTS.has(entry.statusCode));
+      return pass('redirect-type', "The page's own address does not redirect", {
         statusCode: context.statusCode,
+        ...(otherForm && { otherForm: { url: otherForm.url, statusCode: otherForm.statusCode } }),
       });
     }
 
@@ -62,6 +67,15 @@ export const redirectTypeRule = defineRule({
         statusCodes,
         type: 'sign-in',
         signInUrl: end,
+      });
+    }
+
+    // The next visitor may be sent to another language
+    if (addsLanguage(hops[0].url, end)) {
+      return pass('redirect-type', `Temporary redirect (${temporary.map((entry) => entry.statusCode).join(', ')}) to the page in a language, which is the right kind`, {
+        statusCodes,
+        type: 'language',
+        languageUrl: end,
       });
     }
 

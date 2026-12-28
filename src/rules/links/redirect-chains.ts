@@ -1,4 +1,4 @@
-import { observedRedirectEnd } from '../../site/first-hops.js';
+import { observationFor, observedRedirectEnd } from '../../site/first-hops.js';
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, fail } from '../define-rule.js';
 import { redirectChain, urlServiceFor } from '../../net/url-service.js';
@@ -6,6 +6,8 @@ import { rethrowIfAborted } from '../../shared/errors.js';
 import { internalLinkTargets } from './link-targets.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
 import { counted, every } from '../count.js';
+import { isSignInUrl } from '../visitor-url.js';
+import { addsLanguage } from '../language-redirect.js';
 
 /** Links asked about when the crawl has no record of them */
 const SAMPLE = 20;
@@ -19,6 +21,18 @@ const withoutHash = (url: string): string => {
     return url;
   }
 };
+
+/**
+ * Whether where a link ended is an answer to this visit: the sign-in form in
+ * front of an account page, or a temporary redirect to the visitor's language.
+ * The link names the right address, and a direct one would be wrong.
+ */
+async function endsForThisVisit(context: AuditContext, from: string, to: string): Promise<boolean> {
+  if (isSignInUrl(to) && !isSignInUrl(from)) return true;
+  if (!addsLanguage(from, to)) return false;
+  const first = observationFor(context.site, from) ?? (await urlServiceFor(context).firstHop(from));
+  return first.status === 302 || first.status === 303 || first.status === 307;
+}
 
 /**
  * Rule: Check for redirect chains in internal links
@@ -55,7 +69,7 @@ export const redirectChainsRule = defineRule({
     const asked = new Set(uniqueUrls.slice(0, SAMPLE));
     let sampleSize = 0;
 
-    const redirectingLinks: Array<{
+    const found: Array<{
       url: string;
       finalUrl: string;
       redirectCount: number;
@@ -76,7 +90,7 @@ export const redirectChainsRule = defineRule({
           if (info.status === 0 || info.rateLimited) continue;
           sampleSize++;
           if (withoutHash(info.finalUrl) !== withoutHash(url)) {
-            redirectingLinks.push({ url, finalUrl: info.finalUrl, redirectCount: 1, chain: [url, info.finalUrl] });
+            found.push({ url, finalUrl: info.finalUrl, redirectCount: 1, chain: [url, info.finalUrl] });
           }
         } catch (error) {
           rethrowIfAborted(error, context.signal);
@@ -87,7 +101,7 @@ export const redirectChainsRule = defineRule({
       if (observed) {
         if (observed.loop) loopingLinks.push({ url, chain: [url] });
         else if (observed.hops > 0) {
-          redirectingLinks.push({ url, finalUrl: observed.finalUrl, redirectCount: observed.hops, chain: [url, observed.finalUrl] });
+          found.push({ url, finalUrl: observed.finalUrl, redirectCount: observed.hops, chain: [url, observed.finalUrl] });
         }
         continue;
       }
@@ -97,7 +111,7 @@ export const redirectChainsRule = defineRule({
         if (result.loop) {
           loopingLinks.push({ url, chain: result.chain });
         } else if (result.redirectCount > 0) {
-          redirectingLinks.push({
+          found.push({
             url,
             finalUrl: result.finalUrl,
             redirectCount: result.redirectCount,
@@ -110,6 +124,11 @@ export const redirectChainsRule = defineRule({
       }
     }
 
+    const redirectingLinks: typeof found = [];
+    for (const link of found) if (!(await endsForThisVisit(context, link.url, link.finalUrl))) redirectingLinks.push(link);
+    const forThisVisit = found.length - redirectingLinks.length;
+    const visit = forThisVisit > 0 && { redirectedForThisVisit: forThisVisit };
+
     if (loopingLinks.length > 0) {
       return fail(
         'links-redirect-chains',
@@ -118,6 +137,7 @@ export const redirectChainsRule = defineRule({
           totalChecked: sampleSize,
           totalInternalLinks: uniqueUrls.length,
           loopCount: loopingLinks.length,
+          ...visit,
           loops: loopingLinks.slice(0, 5),
           longChainCount: redirectingLinks.filter((l) => l.redirectCount >= 3).length,
           shortChainCount: redirectingLinks.filter((l) => l.redirectCount < 3).length,
@@ -129,8 +149,11 @@ export const redirectChainsRule = defineRule({
     if (redirectingLinks.length === 0) {
       return pass(
         'links-redirect-chains',
-        `${every(sampleSize, 'internal link')} checked ${sampleSize === 1 ? 'resolves' : 'resolve'} directly`,
+        forThisVisit > 0
+          ? `No internal link of the ${sampleSize} checked goes to an address that moved; ${forThisVisit} led to a sign-in or to the visitor's language`
+          : `${every(sampleSize, 'internal link')} checked ${sampleSize === 1 ? 'resolves' : 'resolve'} directly`,
         {
+          ...visit,
           totalChecked: sampleSize,
           totalInternalLinks: uniqueUrls.length,
         }
@@ -151,6 +174,7 @@ export const redirectChainsRule = defineRule({
           totalInternalLinks: uniqueUrls.length,
           longChainCount: longChains.length,
           shortChainCount: shortChains.length,
+          ...visit,
           longChains: longChains.slice(0, 5).map((l) => ({
             url: l.url,
             finalUrl: l.finalUrl,
@@ -170,6 +194,7 @@ export const redirectChainsRule = defineRule({
         totalChecked: sampleSize,
         totalInternalLinks: uniqueUrls.length,
         redirectingLinkCount: shortChains.length,
+        ...visit,
         redirectingLinks: shortChains.slice(0, 10).map((l) => ({
           url: l.url,
           finalUrl: l.finalUrl,

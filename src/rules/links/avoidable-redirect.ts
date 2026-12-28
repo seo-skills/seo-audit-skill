@@ -1,7 +1,7 @@
 import type { AuditContext } from '../../types.js';
 import { defineRule, pass, warn, notMeasured } from '../define-rule.js';
 import { addressText, lowerCaseAddress } from '../url-text.js';
-import { redirectChain } from '../../net/url-service.js';
+import { redirectChain, urlServiceFor } from '../../net/url-service.js';
 import { rethrowIfAborted } from '../../shared/errors.js';
 import { internalLinkTargets } from './link-targets.js';
 import { finalUrlOf } from '../../crawler/url-filter.js';
@@ -12,9 +12,9 @@ const ID = 'links-avoidable-redirect';
 /**
  * The same targets `links-redirect-chains` follows, in the same order, so in
  * a run where both rules run every hop is asked once (the run's URL service
- * remembers each first response). Links the crawl already asked are read
- * from its records and cost nothing, so in a crawl they are judged whether
- * or not they fall in the sample.
+ * remembers each first response). A link outside the sample is judged too:
+ * from the crawl's records, or from the status check `links-broken-internal`
+ * makes of every link, which also says where the link ended.
  */
 const SAMPLE = 20;
 const LISTED = 10;
@@ -106,11 +106,15 @@ export const avoidableRedirectRule = defineRule({
     for (const url of targets) {
       let end: LinkEnd | undefined = observedRedirectEnd(context.site, url);
       if (end !== undefined) fromCrawl++;
-      else if (!sampled.has(url)) continue;
       else {
         try {
-          const chain = await redirectChain(context, url, 5);
-          end = chain.statusCode === 0 && !chain.loop ? null : { finalUrl: chain.finalUrl, hops: chain.redirectCount, ...(chain.loop && { loop: true as const }) };
+          if (!sampled.has(url)) {
+            const info = await urlServiceFor(context).status(url);
+            end = info.status === 0 || info.rateLimited ? null : { finalUrl: info.finalUrl, hops: info.finalUrl === url ? 0 : 1 };
+          } else {
+            const chain = await redirectChain(context, url, 5);
+            end = chain.statusCode === 0 && !chain.loop ? null : { finalUrl: chain.finalUrl, hops: chain.redirectCount, ...(chain.loop && { loop: true as const }) };
+          }
         } catch (error) {
           rethrowIfAborted(error, context.signal);
           end = null;

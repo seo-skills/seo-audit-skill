@@ -308,13 +308,13 @@ toolbar already says "New audit", so the page heading is for screen readers), a
 40px URL field and "Run audit" (orange), then one radio group, a line each:
 **Whole site**, the default, with what it will do ("up to 10,000 pages, from links
 and the sitemap"; it follows the settings), and **This page only**. Below a
-hairline, **Include subdomains**. Below another, one closed row, **More settings**,
+hairline, one closed row, **More settings**,
 closed at first, which names every change from the default in ink and wraps rather than
 cuts them, but for the browser render, named at its own option.
 Open, it shows everything under plain titles, and no row opens inside it: **Core Web
 Vitals and the rendered page**, which says the time it adds to a crawl of this size
 and "(rendered in a browser)" once ticked and then offers mobile parity, interaction and phone layout; **Crawl**
-(limits, pace, sitemap, hosts); **Categories** (all 20 with their weights, at least
+(subdomains, limits, pace, sitemap, hosts); **Categories** (all 20 with their weights, at least
 one); **Other** (staging, checking external links again, saving to history, page
 timeout). What would do nothing is left out, as Crawl is for one page. The row opens
 itself only when a run is sent off with a wrong host in it. What the host cannot do is not mentioned in the form.

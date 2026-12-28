@@ -68,7 +68,7 @@ export function HostsCovered({ hosts, outOfScope, outOfScopeHosts, auditId }: Ho
       {outOfScope?.some((row) => !row.excluded) && (
         <p className="text-xs mt-1" style={{ color: 'var(--color-text-muted)' }}>
           {more > 0 && `and ${count(more)} more not crawled. `}
-          Crawl them with “Include subdomains” in the run form, or --include-subdomains.
+          Crawl them with “Include subdomains” under More settings in the run form, or --include-subdomains.
         </p>
       )}
     </>

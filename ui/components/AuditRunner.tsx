@@ -3,9 +3,8 @@
  * run screen).
  *
  * Under the address stands the one choice that decides what a run is: the whole
- * site or this page, and Include subdomains. Everything else waits in one closed
- * row, More settings, that names what differs from the default, so nothing set is
- * out of sight. Open, it shows all of it under plain titles: no row opens inside
+ * site or this page. Everything else waits in one closed row, More settings, that
+ * names what differs from the default. Open, it shows all of it under plain titles: no row opens inside
  * another. What would do nothing is not there: Crawl for one page, the extra
  * browser tests without a browser or where the host has none.
  *
@@ -97,6 +96,7 @@ export function AuditRunner({
 
   const count = (n: number, one: string): string => `${n.toLocaleString('en-US')} ${one}${n === 1 ? '' : 's'}`;
   const crawlChanges = [
+    options.includeSubdomains && 'subdomains too',
     options.maxPages !== DEFAULTS.maxPages && count(options.maxPages, 'page'),
     // One host gets two whatever was asked for: a choice that waits for more hosts is still named
     options.concurrency !== DEFAULTS.concurrency &&
@@ -227,18 +227,6 @@ export function AuditRunner({
           />
         </div>
 
-        {options.crawl && (
-          <div className="mt-3 pt-3 border-t border-[var(--color-border)]">
-            <Option
-              label="Include subdomains"
-              hint="Crawls support., docs. and every other host of the domain, each by its own robots.txt, within the page limit."
-              checked={options.includeSubdomains}
-              disabled={isRunning}
-              onChange={(value) => set('includeSubdomains', value)}
-            />
-          </div>
-        )}
-
         <div className="mt-3 border-t border-[var(--color-border)]">
           <Disclosure title="More settings" changes={changes} atDefaults={!rendering} open={moreOpen} onToggle={() => setMoreOpen(!moreOpen)}>
             <div className="ml-[26px]">
@@ -284,6 +272,13 @@ export function AuditRunner({
 
               {options.crawl && (
                 <Group id="audit-crawl" title="Crawl">
+                  <Option
+                    label="Include subdomains"
+                    hint="Crawls support., docs. and every other host of the domain, each by its own robots.txt, within the page limit."
+                    checked={options.includeSubdomains}
+                    disabled={isRunning}
+                    onChange={(value) => set('includeSubdomains', value)}
+                  />
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 py-1.5">
                     <NumberField
                       label="Pages, at most"

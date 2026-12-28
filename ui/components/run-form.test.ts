@@ -211,6 +211,14 @@ it('has every other setting in one closed row, which names what was changed', ()
   expect(labelled('Core Web Vitals and the rendered page').textContent).toContain('page (rendered in a browser)');
   click(input('Core Web Vitals and the rendered page'));
   expect(labelled('Core Web Vitals and the rendered page').textContent).not.toContain('(rendered');
+  // Off until it is asked for, and named when it is
+  show();
+  expect(labelled('Include subdomains')).toBeUndefined();
+  click(more());
+  expect(input('Include subdomains').checked).toBe(false);
+  click(input('Include subdomains'));
+  expect(changed()).toEqual(['subdomains too']);
+  localStorage.clear();
   show({ hosts: ['docs.x.test'], excludeHosts: ['old.x.test'], maxPagesPerHost: 5 });
   expect(changed()).toEqual(['1 more host', '1 left out', '5 a host']);
 });

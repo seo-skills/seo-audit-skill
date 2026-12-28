@@ -65,8 +65,7 @@ curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:7360/
    theirs.
 4. Pick the options. The form remembers what you change for the next audit, but not
    what **Run again** or another link filled in, and not the hosts, which are of one site.
-   - **Include subdomains** (off) crawls every other host of the domain too.
-   - The rest is under **More settings**. It starts closed and names what you changed, but for the browser
+   - They are all under **More settings**. It starts closed and names what you changed, but for the browser
      render and its tests, which are named at their own option. What would
      do nothing is not shown.
      - **Core Web Vitals and the rendered page** opens each page in a real
@@ -77,7 +76,8 @@ curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:7360/
        how many checks a render would add and links to a rerun with rendering on.
        With it on, **Mobile parity**, **Simulate interaction** and, for a crawl, the
        phone layout of each page are offered under it (all off).
-     - **Crawl**, for the whole site: "Pages, at most" (1 to 10,000), "Pages at
+     - **Crawl**, for the whole site: **Include subdomains** (off), which crawls every
+       other host of the domain too, "Pages, at most" (1 to 10,000), "Pages at
        once" (1 to 20, at most 2 per host), a time limit for the pages (six hours
        when empty, a day at most), whether the URLs in the sitemap are checked (on), whether
        pages only the sitemap lists are audited (on; it needs the first, as in the
